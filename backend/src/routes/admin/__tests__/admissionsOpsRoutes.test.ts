@@ -1,5 +1,8 @@
 jest.mock('jsonwebtoken', () => ({ verify: jest.fn() }));
 jest.mock('../../../config/env', () => require('../../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+// AO3.4: Today's systems card reads stored sync state; here it returns the sample's eight systems.
+const mockReadSystems = jest.fn(async () => jest.requireActual('../../../services/admissionsOps/todayFixture').buildTodaySample(new Date()).systems);
+jest.mock('../../../services/admissionsOps/sources/freshnessService', () => ({ readSystems: (...a: unknown[]) => mockReadSystems(...(a as [])), checkNow: jest.fn() }));
 
 import express from 'express';
 import request from 'supertest';
@@ -59,5 +62,13 @@ describe('AO2.1 GET /api/admin/admissions-ops/today', () => {
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'Could not load Today.' });
     expect(errSpy.mock.calls.map((c) => String(c[0])).join(' ')).toMatch(/admissions_ops_today_failed.*RangeError/);
+  });
+
+  it('AO3.4 the systems card is the stored state (systems_source live), and a failed read of it is a 500', async () => {
+    const ok = await request(app).get(PATH).set(as({ role: 'admin', mgmt_role: 'owner' }));
+    expect(ok.body.systems_source).toBe('live');
+    expect(mockReadSystems).toHaveBeenCalled();
+    mockReadSystems.mockRejectedValueOnce(new Error('db down'));
+    expect((await request(app).get(PATH).set(as({ role: 'admin', mgmt_role: 'owner' }))).status).toBe(500);
   });
 });

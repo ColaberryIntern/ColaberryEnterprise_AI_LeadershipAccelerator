@@ -52,7 +52,11 @@ export function TodayView({ data, now }: { data: TodayPayload; now: Date }): Rea
   return (
     <div className="ops-today" data-testid="ops-today">
       {data.sample && (
-        <p className="ops-sample" role="note" data-testid="today-sample">Sample data. Every name and number on this screen is invented. Nothing here is live.</p>
+        <p className="ops-sample" role="note" data-testid="today-sample">
+          {data.systems_source === 'live'
+            ? 'Sample data. Every name and number in the briefing, target and queue is invented. Only Connected systems is live.'
+            : 'Sample data. Every name and number on this screen is invented. Nothing here is live.'}
+        </p>
       )}
       <div className="ops-today-top">
         <section className="ops-briefing" aria-label={`Morning briefing from ${AGENT_NAME}`} data-testid="today-briefing">

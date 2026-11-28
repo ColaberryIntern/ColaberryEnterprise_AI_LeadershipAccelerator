@@ -6,19 +6,24 @@ import { buildManifest, ManifestResponse } from '../../services/admissionsOps/ag
 import { logFailure, sendValidated } from '../campusRoutes';
 import agentRoutes from './admissionsOpsAgentRoutes';
 import identityRoutes from './admissionsOpsIdentityRoutes';
+import systemsRoutes from './admissionsOpsSystemsRoutes';
+import { readSystems } from '../../services/admissionsOps/sources/freshnessService';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
  * mgmtSectionGate maps to 'admissions_ops'; each route also carries requireSection('admissions_ops') so the file is
  * guarded on its own (route-auth lint) and a legacy token without the section is refused.
  *
- * GET /today: the Today payload. Release 1 serves the invented sample (`sample: true`), validated against the Zod
+ * GET /today: the Today payload. The systems card is live (AO3.4); the rest is still the invented sample (`sample: true`), validated against the Zod
  * contract at the boundary (fail loud in development, log and continue in production). No external call is made,
  * so there is nothing to time out or retry; a builder failure is logged with its error class and returns 500.
  */
-export function getToday(_req: Request, res: Response): void {
+export async function getToday(_req: Request, res: Response): Promise<void> {
   try {
-    sendValidated(res, TodayPayload, buildTodaySample(new Date()), 'admissions_ops_today');
+    const now = new Date();
+    // AO3.4: the connected-systems card reads the same stored state as Setup.
+    const systems = (await readSystems(now)).map(({ id, name, record_for, status, synced_at }) => ({ id, name, record_for, status, synced_at }));
+    sendValidated(res, TodayPayload, buildTodaySample(now, systems), 'admissions_ops_today');
   } catch (err) {
     logFailure('admissions_ops_today_failed', err);
     res.status(500).json({ error: 'Could not load Today.' });
@@ -42,5 +47,7 @@ router.get('/api/admin/admissions-ops/agent/manifest', requireSection('admission
 router.use(agentRoutes);
 // AO3.3: identity links (resolve, the possible-duplicates queue, a person's decision).
 router.use(identityRoutes);
+// AO3.4: every system's freshness for Setup, and a person's Check now.
+router.use(systemsRoutes);
 
 export default router;

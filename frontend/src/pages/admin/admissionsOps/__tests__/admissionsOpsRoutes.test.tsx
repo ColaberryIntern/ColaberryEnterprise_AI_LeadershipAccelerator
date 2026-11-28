@@ -9,16 +9,20 @@ import { admissionsOpsChildRoutes } from '../admissionsOpsRoutes';
 import { SCREENS, screenHref, WORK_SECTIONS, TOOL_SECTIONS, OPS_BASE, type ScreenId } from '../screens';
 import { currentScreen } from '../currentScreen';
 import { TODAY_SAMPLE } from '../today/todaySample.fixture';
-import { getApprovalCount, getToday, postIntent } from '../../../../services/admissionsOpsApi';
+import { checkSystems, getApprovalCount, getSystems, getToday, postIntent } from '../../../../services/admissionsOpsApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
-jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), newRequestId: () => 'req-test-0001' }));
+jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: () => 'req-test-0001' }));
 beforeEach(() => {
   (getToday as jest.Mock).mockResolvedValue(TODAY_SAMPLE);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
+  (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
+  (checkSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
 });
+// Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4).
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +56,7 @@ const urlFor = (id: ScreenId) => (id === 'student360' ? `${OPS_BASE}/students/sa
 describe('AO1.4 the Admissions & Ops route tree', () => {
   it.each(SCREENS.map((s) => [s.id]))('resolves %s inside the layout, with the section bar', async (id) => {
     await renderAt(urlFor(id as ScreenId));
-    expect(q(id === 'today' ? 'ops-today' : `ops-placeholder-${id}`)).not.toBeNull();
+    expect(q(REAL[id as ScreenId] ?? `ops-placeholder-${id}`)).not.toBeNull();
     expect(sectionBar()).not.toBeNull();
   });
 
@@ -102,7 +106,7 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
   });
 
   it('no placeholder shows a figure of any kind', async () => {
-    for (const s of SCREENS.filter((x) => x.id !== 'today')) {
+    for (const s of SCREENS.filter((x) => !REAL[x.id])) {
       await renderAt(urlFor(s.id));
       // Screen names are not figures ("Student 360" is a name), nor is the ref this test put in the URL.
       let text = (q(`ops-placeholder-${s.id}`)?.textContent ?? '').replace(/sample-ref/g, '');

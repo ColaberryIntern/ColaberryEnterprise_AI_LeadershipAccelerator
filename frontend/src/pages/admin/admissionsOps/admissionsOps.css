@@ -111,3 +111,6 @@
 .ops-badge { display: inline-block; margin-left: 0.375rem; min-width: 1.25rem; padding: 0 0.375rem; border-radius: 999px; background: var(--red-600); color: var(--neutral-0); font-size: 0.75rem; font-weight: 700; text-align: center; }
 /* The "not connected yet" note must be readable on the dark dock (it is the only thing saying the agent is not live). */
 .ops-dock-ask .form-control:disabled::placeholder { color: var(--neutral-200); opacity: 1; }
+
+/* AO3.4 Setup: a system's status as a small labelled pill (colour from trust.ts levelMeta, text always present). */
+.ops-status-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }

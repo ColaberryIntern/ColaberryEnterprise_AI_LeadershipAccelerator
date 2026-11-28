@@ -28,6 +28,7 @@ describe('AO2.1 Today', () => {
     mockGet.mockResolvedValue(TODAY_SAMPLE);
     await mount();
     expect(q('today-sample')?.textContent).toMatch(/Sample data/);
+    expect(q('today-sample')?.textContent).toMatch(/Nothing here is live/);
     expect(q('today-briefing')?.textContent).toMatch(/2 things need you today\. Start with: Paid but not activated: Marcus Bell/);
     expect(q('today-target')?.textContent).toMatch(/5 a day/);
     expect(q('today-target')?.textContent).toMatch(/1,850/);
@@ -118,5 +119,23 @@ describe('todayFormat', () => {
   it('filterQueue puts today first and keeps order otherwise', () => {
     expect(filterQueue(TODAY_SAMPLE.queue, 'all').map((x) => x.id)).toEqual(['q-marcus', 'q-ticket', 'q-tfc']);
     expect(filterQueue(TODAY_SAMPLE.queue, 'events')).toEqual([]);
+  });
+  it('AO3.4 when the systems card is live, the label says only that card is live', async () => {
+    mockGet.mockResolvedValue({ ...TODAY_SAMPLE, systems_source: 'live' });
+    await mount();
+    expect(q('today-sample')?.textContent).toMatch(/Only Connected systems is live/);
+  });
+  it('AO3.4 with live systems and PaySimple up, the sample target makes no claim of a real pull', async () => {
+    mockGet.mockResolvedValue({ ...TODAY_SAMPLE, systems_source: 'live', systems: TODAY_SAMPLE.systems.map((s) => ({ ...s, status: 'ok' })) });
+    await mount();
+    const src = q('today-target-source')?.textContent ?? '';
+    expect(src).toMatch(/Sample figures\. Nothing was pulled from PaySimple/);
+    expect(src).not.toMatch(/pulled \d/);
+  });
+  it.each(['stale', 'down'])('AO3.4 sample figures with live PaySimple %s: no "last pull" note contradicts the sample line', async (status) => {
+    mockGet.mockResolvedValue({ ...TODAY_SAMPLE, systems_source: 'live', systems: TODAY_SAMPLE.systems.map((s) => (s.id === 'paysimple' ? { ...s, status, synced_at: null } : s)) });
+    await mount();
+    expect(q('today-target-not-current')).toBeNull();
+    expect(q('today-target-source')?.textContent).toMatch(/Sample figures/);
   });
 });

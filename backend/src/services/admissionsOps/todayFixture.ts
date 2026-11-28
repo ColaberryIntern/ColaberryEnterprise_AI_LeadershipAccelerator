@@ -8,7 +8,7 @@
  * Zendesk is down and Retool is stale in the sample, so the down and stale paths render and are tested.
  */
 import { planTarget } from './targetMath';
-import { TodayPayload, type QueueItem, type SectionId, type SystemId, type SourceStatus } from './todaySchema';
+import { TodayPayload, type QueueItem, type SectionId, type SystemId, type SourceStatus, type SystemState } from './todaySchema';
 
 const minutesAgo = (now: Date, m: number) => new Date(now.getTime() - m * 60_000).toISOString();
 
@@ -77,8 +77,13 @@ const MAY_DO = [
   { level: 5, name: 'Mandatory approval', rule: 'Refunds, recalls, adjustments, suspensions, bulk sends: prepared, never executed.' },
 ];
 
-export function buildTodaySample(now: Date): TodayPayload {
-  const systems = SYSTEMS.map((s) => ({ id: s.id, name: s.name, record_for: s.record_for, status: s.status, synced_at: s.age_min === null ? null : minutesAgo(now, s.age_min) }));
+/**
+ * AO3.4: pass the real systems (from source_sync_state) and ONLY the connected-systems card shows them. The briefing,
+ * queue and target are invented, so their pull times and down flags stay the sample's own: a real sync time is never
+ * attached to an invented figure. Release 3 replaces the sample.
+ */
+export function buildTodaySample(now: Date, liveSystems?: SystemState[]): TodayPayload {
+  const systems: SystemState[] = SYSTEMS.map((s) => ({ id: s.id, name: s.name, record_for: s.record_for, status: s.status, synced_at: s.age_min === null ? null : minutesAgo(now, s.age_min) }));
   const byId = new Map(systems.map((s) => [s.id, s]));
   const queue: QueueItem[] = ROWS.map((r) => {
     const times = r.systems_checked.map((id) => byId.get(id)!.synced_at);
@@ -100,6 +105,7 @@ export function buildTodaySample(now: Date): TodayPayload {
     sections: SECTION_DEFS.map((d) => ({ ...d, count: queue.filter((q) => q.section === d.id).length })),
     queue,
     may_do: MAY_DO,
-    systems,
+    systems: liveSystems ?? systems,
+    systems_source: liveSystems ? 'live' : 'sample',
   };
 }

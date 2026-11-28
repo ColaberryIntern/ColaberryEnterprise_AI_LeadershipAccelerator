@@ -6,9 +6,9 @@ import AdmissionsOpsLayout from '../../AdmissionsOpsLayout';
 import { admissionsOpsChildRoutes } from '../../admissionsOpsRoutes';
 import { OPS_BASE, SCREENS, screenHref, type ScreenId } from '../../screens';
 import { TODAY_SAMPLE } from '../../today/todaySample.fixture';
-import { getApprovalCount, getToday, newRequestId, postIntent } from '../../../../../services/admissionsOpsApi';
+import { getApprovalCount, getSystems, getToday, newRequestId, postIntent } from '../../../../../services/admissionsOpsApi';
 
-jest.mock('../../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), newRequestId: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: jest.fn() }));
 const mockCount = getApprovalCount as jest.Mock;
 const mockIntent = postIntent as jest.Mock;
 
@@ -20,6 +20,7 @@ function Where(): null { where = useLocation().pathname; return null; }
 beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
   (getToday as jest.Mock).mockResolvedValue(TODAY_SAMPLE);
+  (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
   mockCount.mockResolvedValue(0);
   mockIntent.mockResolvedValue({ outcome: 'done' });
   (newRequestId as jest.Mock).mockReturnValue('req-dock-0001');
