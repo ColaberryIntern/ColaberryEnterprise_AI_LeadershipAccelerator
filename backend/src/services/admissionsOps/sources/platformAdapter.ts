@@ -12,7 +12,7 @@ import { sequelize } from '../../../config/database';
 import Enrollment from '../../../models/Enrollment';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourceEvent, type SourcePersonRef, type StatusFact } from './sourceTypes';
 
-const ATTRS = ['id', 'email', 'phone', 'full_name', 'status', 'cohort_id', 'enrollment_type', 'portal_enabled', 'enrolled_at', 'created_at'];
+const ATTRS = ['id', 'email', 'phone', 'full_name', 'status', 'cohort_id', 'enrollment_type', 'portal_enabled', 'paysimple_customer_id', 'enrolled_at', 'created_at'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACADEMIC: Record<string, string> = { active: 'Active', completed: 'Completed', withdrawn: 'Withdrawn', suspended: 'Suspended' };
 
@@ -66,6 +66,20 @@ export const platformAdapter: SourceAdapter = {
       .filter(Boolean).join('; ');
     // The platform keeps no status-change time, so as_of is the read time (sourceTypes.ts says when that is allowed).
     return [{ system: 'app_colaberry', kind: 'academic', value: ACADEMIC[status] ?? status, detail, as_of: new Date().toISOString() }];
+  },
+  /** The PaySimple customer id stored on the enrollment: an ID link, the strongest kind. */
+  async linkedIds(id) {
+    const r = await byId(id);
+    const ps = r ? s(r, 'paysimple_customer_id') : null;
+    return ps && /^\d{1,12}$/.test(ps) ? { paysimple: ps } : {};
+  },
+  /** Other enrollments with exactly this name (case-insensitive). For the possible-duplicates queue ONLY. */
+  async sameName(id) {
+    const r = await byId(id);
+    const name = r ? (s(r, 'full_name') ?? '').trim().toLowerCase() : '';
+    if (name.length < 3) return [];
+    const rows = (await Enrollment.findAll({ where: sqlWhere(fn('lower', fn('btrim', col('full_name'))), name), attributes: ATTRS, limit: 10 })) as unknown as Row[];
+    return rows.filter((x) => s(x, 'id') !== id).map(toRef);
   },
   async history(id): Promise<SourceEvent[]> {
     const r = await byId(id);

@@ -50,4 +50,9 @@ export interface SourceAdapter {
   findPerson(q: PersonQuery): Promise<SourcePersonRef[]>;
   statusFacts(systemId: string): Promise<StatusFact[]>;
   history(systemId: string): Promise<SourceEvent[]>;
+  /** AO3.3, the system of record only: ids this record already holds for other systems (e.g. a PaySimple customer id). */
+  linkedIds?(systemId: string): Promise<Partial<Record<SystemId, string>>>;
+  /** AO3.3, the system of record only: OTHER records with the same name. Used ONLY to queue possible duplicates for a
+   *  person; a name never links anything. */
+  sameName?(systemId: string): Promise<SourcePersonRef[]>;
 }

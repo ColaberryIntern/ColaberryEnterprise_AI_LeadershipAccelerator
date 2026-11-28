@@ -5,6 +5,7 @@ import { TodayPayload } from '../../services/admissionsOps/todaySchema';
 import { buildManifest, ManifestResponse } from '../../services/admissionsOps/agentManifest';
 import { logFailure, sendValidated } from '../campusRoutes';
 import agentRoutes from './admissionsOpsAgentRoutes';
+import identityRoutes from './admissionsOpsIdentityRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -39,5 +40,7 @@ router.get('/api/admin/admissions-ops/today', requireSection('admissions_ops'), 
 router.get('/api/admin/admissions-ops/agent/manifest', requireSection('admissions_ops'), getManifest);
 // AO2.3: intents, the person's decision on what was prepared, and the open-approval count (own file, own guards).
 router.use(agentRoutes);
+// AO3.3: identity links (resolve, the possible-duplicates queue, a person's decision).
+router.use(identityRoutes);
 
 export default router;

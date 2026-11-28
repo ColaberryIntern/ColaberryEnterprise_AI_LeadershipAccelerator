@@ -173,6 +173,32 @@ describe('AO3.2 platform adapter', () => {
     expect(f.detail).toBe('No cohort assigned; Portal access off (not activated)');
   });
 
+  it('AO3.3 linkedIds returns the stored PaySimple customer id only when it is a real id', async () => {
+    enrollment.findByPk.mockResolvedValue(row({ id: 'x', paysimple_customer_id: '4242' }));
+    expect(await platformAdapter.linkedIds!('11111111-1111-4111-8111-111111111111')).toEqual({ paysimple: '4242' });
+    enrollment.findByPk.mockResolvedValue(row({ id: 'x', paysimple_customer_id: 'n/a' }));
+    expect(await platformAdapter.linkedIds!('11111111-1111-4111-8111-111111111111')).toEqual({});
+    enrollment.findByPk.mockResolvedValue(row({ id: 'x', paysimple_customer_id: null }));
+    expect(await platformAdapter.linkedIds!('11111111-1111-4111-8111-111111111111')).toEqual({});
+  });
+
+  it('AO3.3 sameName finds OTHER records with the exact name (never itself), reads only, and skips short names', async () => {
+    const ME = '11111111-1111-4111-8111-111111111111';
+    const OTHER = '22222222-2222-4222-8222-222222222222';
+    enrollment.findByPk.mockResolvedValue(row({ id: ME, full_name: '  Renee Okafor ' }));
+    enrollment.findAll.mockResolvedValue([row({ id: ME, full_name: 'Renee Okafor' }), row({ id: OTHER, email: 'r.o@example.test', full_name: 'renee okafor' })]);
+    expect((await platformAdapter.sameName!(ME)).map((r) => r.system_id)).toEqual([OTHER]);
+    const where = JSON.stringify(enrollment.findAll.mock.calls[0][0].where);
+    expect(where).toMatch(/lower/);
+    expect(where).toContain('renee okafor');
+    expect(where).not.toMatch(/iLike|like/i);
+    enrollment.findAll.mockClear();
+    enrollment.findByPk.mockResolvedValue(row({ id: ME, full_name: 'Al' }));
+    expect(await platformAdapter.sameName!(ME)).toEqual([]);
+    expect(enrollment.findAll).not.toHaveBeenCalled();
+    for (const m of ['create', 'update', 'destroy', 'upsert', 'bulkCreate'] as const) expect(enrollment[m]).not.toHaveBeenCalled();
+  });
+
   it('a database failure is UpstreamUnavailable', async () => {
     mockQuery.mockRejectedValue(new Error('connection terminated'));
     await expect(platformAdapter.health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });

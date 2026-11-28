@@ -12,7 +12,7 @@ import { ghlAdapter } from './ghlAdapter';
 import { paysimpleAdapter } from './paysimpleAdapter';
 import { platformAdapter } from './platformAdapter';
 import { DEFAULT_GUARD, Guard, type GuardConfig } from './guardedCall';
-import { SourceError, type PersonQuery, type SourceAdapter, type SourceHealth, type SystemId } from './sourceTypes';
+import { SourceError, type PersonQuery, type SourceAdapter, type SourceHealth, type SourcePersonRef, type SystemId } from './sourceTypes';
 
 export interface GuardedSource {
   adapter: SourceAdapter;
@@ -20,6 +20,10 @@ export interface GuardedSource {
   findPerson(q: PersonQuery): ReturnType<SourceAdapter['findPerson']>;
   statusFacts(id: string): ReturnType<SourceAdapter['statusFacts']>;
   history(id: string): ReturnType<SourceAdapter['history']>;
+  /** AO3.3: ids this record holds for other systems; {} when the adapter has none. */
+  linkedIds(id: string): Promise<Partial<Record<SystemId, string>>>;
+  /** AO3.3: other records with the same name, for the possible-duplicates queue only; [] when unsupported. */
+  sameName(id: string): Promise<SourcePersonRef[]>;
 }
 
 export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD): GuardedSource {
@@ -29,6 +33,8 @@ export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD
     findPerson: (q) => guard.call('findPerson', () => adapter.findPerson(q)),
     statusFacts: (id) => guard.call('statusFacts', () => adapter.statusFacts(id)),
     history: (id) => guard.call('history', () => adapter.history(id)),
+    linkedIds: (id) => (adapter.linkedIds ? guard.call('linkedIds', () => adapter.linkedIds!(id)) : Promise.resolve({})),
+    sameName: (id) => (adapter.sameName ? guard.call('sameName', () => adapter.sameName!(id)) : Promise.resolve([])),
   };
 }
 
