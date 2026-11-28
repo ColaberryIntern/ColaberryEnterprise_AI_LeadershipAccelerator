@@ -1,4 +1,5 @@
 import { ensureAdmissionsOpsAgentSchema } from '../db/ensureAdmissionsOpsAgentSchema';
+import { ensureAdmissionsOpsSourceSchema } from '../db/ensureAdmissionsOpsSourceSchema';
 
 /**
  * Admissions & Ops Command Center: everything the workspace needs at boot, in ONE place, so server.ts (4,000+ lines,
@@ -7,4 +8,5 @@ import { ensureAdmissionsOpsAgentSchema } from '../db/ensureAdmissionsOpsAgentSc
  */
 export async function startAdmissionsOps(): Promise<void> {
   await ensureAdmissionsOpsAgentSchema();
+  await ensureAdmissionsOpsSourceSchema(); // AO3.1: per-system sync state
 }
