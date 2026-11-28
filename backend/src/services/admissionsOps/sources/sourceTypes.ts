@@ -31,7 +31,9 @@ export interface StatusFact {
   kind: 'academic' | 'contract' | 'financial' | 'placement' | 'lead';
   value: string;
   detail: string | null;
-  as_of: string; // ISO time the source recorded it
+  /** ISO time the source recorded it; for a source that keeps no such time (the platform's enrollment status), the
+   *  time it was read. Screens label it "as of", never "changed on". */
+  as_of: string;
 }
 
 /** One event in a person's history, as the source recorded it. */

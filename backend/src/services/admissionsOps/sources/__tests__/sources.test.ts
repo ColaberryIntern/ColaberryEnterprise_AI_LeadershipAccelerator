@@ -4,6 +4,12 @@ jest.mock('../../../../models/AdmissionsOpsSourceSyncState', () => ({
   default: { upsert: jest.fn(async (values: Record<string, unknown>, opts: { fields: string[] }) => { upserts.push({ values, fields: opts.fields }); return [values, true]; }) },
 }));
 
+// The three live adapters (AO3.2) are tested in liveAdapters.test.ts; here they stand in as their fixtures so the
+// registry test needs no database, settings or network.
+jest.mock('../platformAdapter', () => ({ platformAdapter: jest.requireActual('../fixtureAdapters').FIXTURE_ADAPTERS.find((a: { id: string }) => a.id === 'app_colaberry') }));
+jest.mock('../ghlAdapter', () => ({ ghlAdapter: jest.requireActual('../fixtureAdapters').FIXTURE_ADAPTERS.find((a: { id: string }) => a.id === 'ghl') }));
+jest.mock('../paysimpleAdapter', () => ({ paysimpleAdapter: jest.requireActual('../fixtureAdapters').FIXTURE_ADAPTERS.find((a: { id: string }) => a.id === 'paysimple') }));
+
 import { FIXTURE_ADAPTERS } from '../fixtureAdapters';
 import { allSources, checkAllSources, checkAndRecord, guarded, source } from '../sourceRegistry';
 import { SourceError, type SourceAdapter } from '../sourceTypes';

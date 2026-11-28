@@ -8,6 +8,9 @@
  */
 import AdmissionsOpsSourceSyncState from '../../../models/AdmissionsOpsSourceSyncState';
 import { FIXTURE_ADAPTERS } from './fixtureAdapters';
+import { ghlAdapter } from './ghlAdapter';
+import { paysimpleAdapter } from './paysimpleAdapter';
+import { platformAdapter } from './platformAdapter';
 import { DEFAULT_GUARD, Guard, type GuardConfig } from './guardedCall';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourceHealth, type SystemId } from './sourceTypes';
 
@@ -29,7 +32,11 @@ export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD
   };
 }
 
-const SOURCES = new Map<SystemId, GuardedSource>(FIXTURE_ADAPTERS.map((a) => [a.id, guarded(a)]));
+// AO3.2 (M0 Q4 default): the systems this repo already reaches are read live; the rest stay fixtures (Not connected).
+const LIVE: readonly SourceAdapter[] = [platformAdapter, ghlAdapter, paysimpleAdapter];
+const SOURCES = new Map<SystemId, GuardedSource>(
+  FIXTURE_ADAPTERS.map((a) => [a.id, guarded(LIVE.find((l) => l.id === a.id) ?? a)]),
+);
 
 export function source(id: SystemId): GuardedSource {
   const s = SOURCES.get(id);

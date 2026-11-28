@@ -1,0 +1,180 @@
+// AO3.2 the three live adapters: read only, exact matching, classified failures, no card or bank data out.
+const mockSetting = jest.fn();
+jest.mock('../../../settingsService', () => ({ getSetting: (...a: unknown[]) => mockSetting(...a) }));
+const enrollment = { findAll: jest.fn(), findByPk: jest.fn(), create: jest.fn(), update: jest.fn(), destroy: jest.fn(), upsert: jest.fn(), bulkCreate: jest.fn() };
+jest.mock('../../../../models/Enrollment', () => ({ __esModule: true, default: enrollment }));
+const mockQuery = jest.fn();
+jest.mock('../../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
+jest.mock('../../../paysimpleService', () => {
+  class PaySimpleError extends Error { constructor(m: string, readonly errorClass: string) { super(m); } }
+  return { PaySimpleError, apiRequest: jest.fn() };
+});
+
+import { makeGhlAdapter } from '../ghlAdapter';
+import { makePaysimpleAdapter } from '../paysimpleAdapter';
+import { platformAdapter } from '../platformAdapter';
+import { PaySimpleError } from '../../../paysimpleService';
+
+beforeEach(() => { jest.clearAllMocks(); mockSetting.mockResolvedValue('test-key'); });
+
+const json = (body: unknown, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => body }) as unknown as Response;
+
+describe('AO3.2 GHL adapter', () => {
+  const calls: Array<{ url: string; method: string }> = [];
+  const fakeFetch = (resp: Response) => jest.fn(async (url: string, init: RequestInit) => { calls.push({ url, method: init.method ?? 'GET' }); return resp; }) as unknown as typeof fetch;
+  beforeEach(() => { calls.length = 0; });
+
+  it('finds by exact email only, rejecting GHL fuzzy matches; every request is a GET', async () => {
+    const ghl = makeGhlAdapter(fakeFetch(json({ contacts: [
+      { id: 'c1abcdef', email: 'renee.okafor@example.test', firstName: 'Renee', lastName: 'Okafor' },
+      { id: 'c2abcdef', email: 'renee.okafor2@example.test' },
+    ] })));
+    const found = await ghl.findPerson({ email: 'Renee.Okafor@example.test' });
+    expect(found).toEqual([{ system: 'ghl', system_id: 'c1abcdef', email: 'renee.okafor@example.test', phone: null, display_name: 'Renee Okafor' }]);
+    expect(await ghl.findPerson({ email: 'Renee Okafor' })).toEqual([]);
+    expect(calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  it('matches a phone on its last ten digits and refuses short numbers', async () => {
+    const ghl = makeGhlAdapter(fakeFetch(json({ contacts: [{ id: 'c3abcdef', phone: '+1 (555) 010-0101' }, { id: 'c4abcdef', phone: '+15550100999' }] })));
+    expect((await ghl.findPerson({ phone: '5550100101' })).map((r) => r.system_id)).toEqual(['c3abcdef']);
+    expect(await ghl.findPerson({ phone: '0101' })).toEqual([]);
+  });
+
+  it('classifies failures: 401 AuthError, 500 UpstreamUnavailable, non-JSON ContractViolation, no key NotConnected', async () => {
+    await expect(makeGhlAdapter(fakeFetch(json({}, 401))).health()).rejects.toMatchObject({ error_class: 'AuthError' });
+    await expect(makeGhlAdapter(fakeFetch(json({}, 503))).health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+    const notJson = { status: 200, ok: true, json: async () => { throw new SyntaxError('x'); } } as unknown as Response;
+    await expect(makeGhlAdapter(fakeFetch(notJson)).health()).rejects.toMatchObject({ error_class: 'ContractViolation' });
+    await expect(makeGhlAdapter(fakeFetch(json({ nope: 1 }))).health()).rejects.toMatchObject({ error_class: 'ContractViolation' });
+    mockSetting.mockResolvedValue(null);
+    await expect(makeGhlAdapter(fakeFetch(json({ contacts: [] }))).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
+  });
+
+  it('a contact that is gone (404 on the single-contact read) is not found, not a broken contract', async () => {
+    const ghl = makeGhlAdapter(fakeFetch(json({ message: 'not found' }, 404)));
+    expect(await ghl.findPerson({ systemId: 'c9abcdef' })).toEqual([]);
+    expect(await ghl.statusFacts('c9abcdef')).toEqual([]);
+  });
+
+  it('a 404 from the list or search endpoint is an outage: health is down, search fails loud (never "nobody")', async () => {
+    const ghl = makeGhlAdapter(fakeFetch(json({ message: 'moved' }, 404)));
+    await expect(ghl.health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+    await expect(ghl.findPerson({ email: 'renee.okafor@example.test' })).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+    await expect(ghl.findPerson({ phone: '+1 555 010 0101' })).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+  });
+
+  it('states the lead as "In GHL" with tags, never a guessed stage', async () => {
+    const ghl = makeGhlAdapter(fakeFetch(json({ contact: { id: 'c1abcdef', tags: ['ai-member', 'open-house'] } })));
+    const [f] = await ghl.statusFacts('c1abcdef');
+    expect(f).toMatchObject({ system: 'ghl', kind: 'lead', value: 'In GHL', detail: 'Tags: ai-member, open-house' });
+    expect(await ghl.statusFacts('bad id!')).toEqual([]);
+  });
+});
+
+describe('AO3.2 PaySimple adapter', () => {
+  const request = jest.fn();
+  const ps = makePaysimpleAdapter(request as never, () => true);
+  const PAYMENT = { Id: 9, Status: 'Failed', Amount: 199, CustomerId: 42, PaymentDate: '2026-11-26T12:00:00Z', FailureData: { Code: 'x' }, ProviderAuthCode: 'R01' };
+
+  it('every request is a GET', async () => {
+    request.mockResolvedValue([{ Id: 42, Email: 'dana.whitfield@example.test', FirstName: 'Dana', LastName: 'Whitfield' }]);
+    await ps.findPerson({ email: 'dana.whitfield@example.test' });
+    request.mockResolvedValue([PAYMENT]);
+    await ps.statusFacts('42');
+    await ps.history('42');
+    expect(request.mock.calls.every((c) => c[0] === 'GET')).toBe(true);
+  });
+
+  it('keeps the exact-email guard (PaySimple may ignore the filter) and never guesses by phone', async () => {
+    request.mockResolvedValue([{ Id: 1, Email: 'someone.else@example.test' }, { Id: 42, Email: 'Dana.Whitfield@example.test' }]);
+    expect((await ps.findPerson({ email: 'dana.whitfield@example.test' })).map((r) => r.system_id)).toEqual(['42']);
+    expect(await ps.findPerson({ phone: '+15550100103' })).toEqual([]);
+  });
+
+  /** Answers by path: payments, schedules (wrapped in Response, as PaySimple sometimes does), or customers. */
+  const route = (payments: unknown[], schedules: unknown[]) => request.mockImplementation(async (_m: string, path: string) =>
+    (path.startsWith('/v4/recurringpayment') ? { Response: schedules } : path.startsWith('/v4/payment') ? payments : []));
+  const SCHED = { Id: 5, CustomerId: 42, ScheduleStatus: 'Active', PaymentAmount: 199, AccountId: 777, BillingFrequency: 'Monthly' };
+
+  it('reports the latest payment and every schedule; nothing card-, bank- or account-shaped leaves the adapter', async () => {
+    route([PAYMENT, { ...PAYMENT, Id: 10, CustomerId: 7 }], [SCHED, { ...SCHED, Id: 6, CustomerId: 99 }]);
+    const facts = await ps.statusFacts('42');
+    expect(facts.map((f) => [f.kind, f.value])).toEqual([['financial', 'Payment failing'], ['financial', 'Recurring schedule active']]);
+    const out = JSON.stringify([facts, await ps.history('42')]);
+    expect(out).not.toMatch(/FailureData|ProviderAuthCode|R01|CardNumber|AccountId|777|Account/);
+    expect(await ps.history('42')).toHaveLength(1);
+    expect(request.mock.calls.every((c) => c[0] === 'GET')).toBe(true);
+    expect(request.mock.calls.some((c) => String(c[1]).startsWith('/v4/recurringpayment'))).toBe(true);
+  });
+
+  it('a suspended schedule is stated as suspended', async () => {
+    route([PAYMENT], [{ ...SCHED, ScheduleStatus: 'Suspended' }]);
+    expect((await ps.statusFacts('42')).map((f) => f.value)).toContain('Recurring schedule suspended');
+  });
+
+  it('says so explicitly when no payment falls in the window or no schedule exists (never an empty answer)', async () => {
+    route([{ ...PAYMENT, CustomerId: 7 }], []);
+    const facts = await ps.statusFacts('42');
+    expect(facts.map((f) => f.value)).toEqual(['No recent payment found', 'No recurring schedule']);
+    expect(facts[0].detail).toMatch(/newest 600 account payments; older payments were not read/);
+  });
+
+  it('a schedule list that is not a list is a ContractViolation', async () => {
+    request.mockImplementation(async (_m: string, path: string) => (path.startsWith('/v4/recurringpayment') ? { Response: 'nope' } : []));
+    await expect(ps.statusFacts('42')).rejects.toMatchObject({ error_class: 'ContractViolation' });
+  });
+
+  it('maps PaySimple error classes and refuses when not configured', async () => {
+    request.mockRejectedValue(new (PaySimpleError as unknown as new (m: string, c: string) => Error)('x', 'AuthError'));
+    await expect(ps.health()).rejects.toMatchObject({ error_class: 'AuthError' });
+    request.mockRejectedValue(new (PaySimpleError as unknown as new (m: string, c: string) => Error)('x', 'RateLimitError'));
+    await expect(ps.health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+    request.mockResolvedValue({ not: 'a list' });
+    await expect(ps.findPerson({ email: 'a@example.test' })).rejects.toMatchObject({ error_class: 'ContractViolation' });
+    await expect(makePaysimpleAdapter(request as never, () => false).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
+  });
+});
+
+describe('AO3.2 platform adapter', () => {
+  const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k] });
+
+  it('reads only: no create, update, destroy, upsert or bulkCreate is ever called', async () => {
+    enrollment.findAll.mockResolvedValue([row({ id: '11111111-1111-4111-8111-111111111111', email: 'a@example.test', status: 'active' })]);
+    enrollment.findByPk.mockResolvedValue(row({ id: 'x', status: 'withdrawn', cohort_id: null, enrolled_at: '2026-10-01T15:00:00Z' }));
+    mockQuery.mockResolvedValue([[{ '?column?': 1 }]]);
+    await platformAdapter.health();
+    await platformAdapter.findPerson({ email: 'a@example.test' });
+    await platformAdapter.findPerson({ phone: '+1 555 010 0101' });
+    await platformAdapter.statusFacts('11111111-1111-4111-8111-111111111111');
+    await platformAdapter.history('11111111-1111-4111-8111-111111111111');
+    for (const m of ['create', 'update', 'destroy', 'upsert', 'bulkCreate'] as const) expect(enrollment[m]).not.toHaveBeenCalled();
+  });
+
+  it('matches email exactly through lower(), never LIKE, so wildcards cannot widen it; a name is not a key', async () => {
+    enrollment.findAll.mockResolvedValue([]);
+    await platformAdapter.findPerson({ email: '%@example.test' });
+    const where = JSON.stringify(enrollment.findAll.mock.calls[0][0].where);
+    expect(where).toMatch(/lower/);
+    expect(where).not.toMatch(/iLike|like/i);
+    expect(await platformAdapter.findPerson({ email: 'Renee Okafor' })).toEqual([]);
+    expect(await platformAdapter.findPerson({ systemId: 'not-a-uuid' })).toEqual([]);
+  });
+
+  it('answers academic status only (withdrawn stays withdrawn; nothing about money or contracts)', async () => {
+    enrollment.findByPk.mockResolvedValue(row({ status: 'withdrawn', cohort_id: null, enrollment_type: 'standard' }));
+    const facts = await platformAdapter.statusFacts('11111111-1111-4111-8111-111111111111');
+    expect(facts.map((f) => [f.kind, f.value])).toEqual([['academic', 'Withdrawn']]);
+  });
+
+  it('states activation from portal access (paid but not activated is visible)', async () => {
+    enrollment.findByPk.mockResolvedValue(row({ status: 'active', cohort_id: null, enrollment_type: 'standard', portal_enabled: false }));
+    const [f] = await platformAdapter.statusFacts('11111111-1111-4111-8111-111111111111');
+    expect(f.detail).toBe('No cohort assigned; Portal access off (not activated)');
+  });
+
+  it('a database failure is UpstreamUnavailable', async () => {
+    mockQuery.mockRejectedValue(new Error('connection terminated'));
+    await expect(platformAdapter.health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+  });
+});
