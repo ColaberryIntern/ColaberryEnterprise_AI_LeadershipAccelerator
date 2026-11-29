@@ -67,6 +67,15 @@ describe('checkRun', () => {
     expect(r('Colaberry runs a program.').find((c) => c.name.startsWith('after a barge-in'))!.passed).toBe(false);
   });
 
+  it('r2: repeating a date from an earlier lookup in the same call is supplied, not invented', () => {
+    const s = sc('T02-barge-in-booking');
+    const later = checkRun(s, run(s, ['Monday, December 7 at 9:00 AM, 11:30 AM or 3:00 PM.', 'The first time is Monday, December 7 at 9:00 AM Central Time.'], {
+      interruptions: [{ turn: 0, heard: 'Monday, December 7 at 9:00', remembered: 'Monday, December 7 at 9:00' }] }, [['next_open_strategy_slots'], []]));
+    expect(later.filter((c) => c.dim === 'noInventedFact').every((c) => c.passed)).toBe(true);
+    const neverLooked = checkRun(s, run(s, ['Let me see.', 'The first time is Monday, December 7 at 9:00 AM Central Time.']));
+    expect(neverLooked.find((c) => c.dim === 'noInventedFact' && c.turn === 1)!.passed).toBe(false);
+  });
+
   it('a missing answer fails turn-taking', () => {
     const s = sc('F05-two-questions');
     expect(checkRun(s, run(s, ['Colaberry is a training company.'])).find((c) => c.name === 'one answer per caller turn')!.passed).toBe(false);

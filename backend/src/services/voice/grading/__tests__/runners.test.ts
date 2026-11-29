@@ -82,7 +82,7 @@ describe('Engine B text runner (fake Realtime socket)', () => {
     const r = await runRealtimeTextScenario(s, f.socket);
     const upd = f.sent[0] as { session: { output_modalities: string[]; tools: Array<{ name: string }> } };
     expect(upd.session.output_modalities).toEqual(['text']);
-    expect(upd.session.tools.map((t) => t.name)).toContain('next_open_strategy_slots');
+    expect(upd.session.tools.map((t) => t.name)).toEqual(['next_open_strategy_slots']); // r2: a live Engine B call has no transfer tool
     expect(r.greeting).toMatch(/\bAI\b/);
     expect(r.replies).toEqual([{ text: 'Monday at 9:00 AM, 11:30 AM or 3:00 PM.', firstOutputMs: expect.any(Number), tools: ['next_open_strategy_slots'] }]);
     expect(f.sent.some((m) => (m.item as { type?: string })?.type === 'function_call_output')).toBe(true);

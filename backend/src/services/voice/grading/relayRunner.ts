@@ -25,9 +25,13 @@ const ACCOUNT = 'AC' + '0'.repeat(32);
 const SID = 'CA' + '0'.repeat(32);
 export const HEARD_WORDS = 5;
 
-/** The broker Engine A gets on a real call, with the calendar replaced by the fixture. */
-export function gradingBroker(onTool: (name: string) => void): ToolBroker {
-  const b = new ToolBroker(toolsNotSwitchedOff([nextOpenSlotsTool(async () => SLOT_FIXTURE), transferToHumanTool(() => undefined)]));
+/**
+ * The broker each engine gets on a real call, with the calendar replaced by the fixture: Engine A also
+ * has transfer_to_human (voiceRuntime relayTools), Engine B only the slot lookup (slotTools).
+ */
+export function gradingBroker(onTool: (name: string) => void, engine: 'relay' | 'realtime' = 'relay'): ToolBroker {
+  const slots = nextOpenSlotsTool(async () => SLOT_FIXTURE);
+  const b = new ToolBroker(toolsNotSwitchedOff(engine === 'relay' ? [slots, transferToHumanTool(() => undefined)] : [slots]));
   const run = b.run.bind(b);
   b.run = (id, name, input) => { onTool(name); return run(id, name, input); };
   return b;

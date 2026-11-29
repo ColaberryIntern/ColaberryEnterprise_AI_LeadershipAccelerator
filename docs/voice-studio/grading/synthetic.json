@@ -1,0 +1,2267 @@
+{
+ "rubric": "vs4.4-r1",
+ "command": "cd backend && npx jest --ci --json <SYNTHETIC_SUITES in services/voice/grading/rawEvidence.ts>",
+ "ranAt": "2026-11-29T22:41:51.605Z",
+ "numTotalTestSuites": 25,
+ "numTotalTests": 526,
+ "numPassedTests": 511,
+ "numFailedTests": 0,
+ "numPendingTests": 15,
+ "success": true,
+ "suites": [
+  {
+   "file": "src/services/voice/gateway/__tests__/voiceReservation.integration.test.ts",
+   "status": "skipped",
+   "tests": [
+    [
+     "pending",
+     "voice dial reservation against Postgres reserves on a database where the legacy voice_dial_log table does not exist (regression: parse-time relation error)"
+    ],
+    [
+     "pending",
+     "voice dial reservation against Postgres 20 concurrent requests for one destination admit exactly the cap (2)"
+    ],
+    [
+     "pending",
+     "voice dial reservation against Postgres the same idempotency key replays the same reservation instead of a second one"
+    ],
+    [
+     "pending",
+     "voice dial reservation against Postgres an ambiguous reservation keeps counting; an expired held one does not"
+    ],
+    [
+     "pending",
+     "voice dial reservation against Postgres legacy voice_dial_log dials count toward the same cap"
+    ],
+    [
+     "pending",
+     "voice dial reservation against Postgres transitions happen at most once (a retried markAccepted is a no-op)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/metering/__tests__/meterStore.integration.test.ts",
+   "status": "skipped",
+   "tests": [
+    [
+     "pending",
+     "call meter writes against Postgres turns and usage land under the call's own tenant; replaying both changes nothing"
+    ],
+    [
+     "pending",
+     "call meter writes against Postgres a write for a call that does not exist inserts nothing and is not an error"
+    ],
+    [
+     "pending",
+     "call meter writes against Postgres the database itself refuses a second total for the same call, provider and unit"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/security/__tests__/testLabLimits.integration.test.ts",
+   "status": "skipped",
+   "tests": [
+    [
+     "pending",
+     "Test Lab limits against Postgres of 30 at once, one holds the lock and the rest are refused at once, leaving the pool usable"
+    ],
+    [
+     "pending",
+     "Test Lab limits against Postgres an opt-out on a test call stops that run, and only that run"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/optout/__tests__/optOut.integration.test.ts",
+   "status": "skipped",
+   "tests": [
+    [
+     "pending",
+     "opt-out against Postgres a failed suppression is retried by the sweep until it succeeds, then left alone"
+    ],
+    [
+     "pending",
+     "opt-out against Postgres test calls and calls without a lead are marked and never swept"
+    ],
+    [
+     "pending",
+     "opt-out against Postgres an unknown call is not an error"
+    ],
+    [
+     "pending",
+     "opt-out against Postgres a later fallback, or a later state change, does not erase the opt-out"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/relay/__tests__/relayEngine.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Engine A protocol: greeting, answer, end (VS2.3) the greeting discloses the AI before anything else is said"
+    ],
+    [
+     "passed",
+     "Engine A protocol: greeting, answer, end (VS2.3) setup opens one session; a final prompt streams tokens and closes the talk cycle with last=true"
+    ],
+    [
+     "passed",
+     "Engine A protocol: greeting, answer, end (VS2.3) a non-final (partial) prompt does not start an answer"
+    ],
+    [
+     "passed",
+     "Engine A protocol: greeting, answer, end (VS2.3) max call duration: the worker ends the call and Twilio is told to end"
+    ],
+    [
+     "passed",
+     "Engine A protocol: greeting, answer, end (VS2.3) the socket closing closes the session (caller hung up)"
+    ],
+    [
+     "passed",
+     "Engine A protocol: interruption (VS2.3) interrupt mid-sentence: nothing after the interrupt is spoken, the generation never resumes, history keeps only what was heard"
+    ],
+    [
+     "passed",
+     "Engine A protocol: interruption (VS2.3) interrupt AFTER the answer finished streaming (Twilio still speaking it): history is cut to what was heard"
+    ],
+    [
+     "passed",
+     "Engine A protocol: interruption (VS2.3) a provider that keeps delivering tokens after the abort is still never heard (engine-side guards)"
+    ],
+    [
+     "passed",
+     "Engine A protocol: interruption (VS2.3) double interrupt is harmless and the call keeps working"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the read-only tool (VS2.3) a tool request runs the tool once, records it, then speaks the answer"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the read-only tool (VS2.3) the same tool-call id is never run twice (idempotent broker)"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the read-only tool (VS2.3) unknown tool, invalid input, failure and timeout all become speakable error results, never throws"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the read-only tool (VS2.3) a model that keeps calling tools is stopped after the round limit with a spoken apology"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the caller acts while a tool is running (VS2.3, verifier attempt 1) caller speaks again (a new turn) mid-tool: history stays valid, the tool ran once, and later turns are answered normally"
+    ],
+    [
+     "passed",
+     "Engine A protocol: the caller acts while a tool is running (VS2.3, verifier attempt 1) caller interrupts the filler line mid-tool: history stays valid, the tool ran once, and later turns are answered normally"
+    ],
+    [
+     "passed",
+     "Engine A protocol: DTMF, provider errors, language (VS2.3) a keypad press becomes a caller turn the model can answer"
+    ],
+    [
+     "passed",
+     "Engine A protocol: DTMF, provider errors, language (VS2.3) a provider error frame is logged with an error class and the call continues"
+    ],
+    [
+     "passed",
+     "Engine A protocol: DTMF, provider errors, language (VS2.3) a supported language change switches Relay once; an unsupported one is ignored"
+    ],
+    [
+     "passed",
+     "Engine A protocol: refusals, errors and limits (VS2.3) an LLM failure speaks a short apology and the call returns to listening"
+    ],
+    [
+     "passed",
+     "Engine A protocol: refusals, errors and limits (VS2.3) a refusal that survives the fallback chain gets a safe line, not silence"
+    ],
+    [
+     "passed",
+     "Engine A protocol: refusals, errors and limits (VS2.3) a runaway answer is cut at the response-length limit and closed with last=true"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) refuses a forged ref and opens no session"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) refuses another account and opens no session"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) refuses a CallSid that is not this call and opens no session"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) a replayed session ref (second socket, same ref) is refused"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) a message before setup closes the socket"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) one malformed frame is logged and ignored; 10 close the socket (1007)"
+    ],
+    [
+     "passed",
+     "Engine A protocol: setup and malformed input (VS2.3) logs never contain the caller transcript"
+    ],
+    [
+     "passed",
+     "VS3.5: a tool the broker refuses reaches the durable record with its error class"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/gateway/__tests__/voiceGateway.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "authorizeVoiceCall authorizes and mints a valid AuthorizedDispatch (happy path)"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall rejects a malformed request with ContractViolation before reading anything"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall an unreadable kill switch blocks (fail closed)"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall a consent read that throws blocks as consent_unknown; suppression that throws blocks as suppression_unknown"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall a destination lookup that throws blocks with the failing fact named"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall never reserves when policy blocks"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall a reservation denial blocks with its reason; an unconfigured route blocks"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall reserves by a keyed hash, never by the raw number in the hash field"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall a kill-switch reader that returns undefined is treated as unreadable, not off"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall a staff destination whose consent read throws is BLOCKED (no blanket staff exemption)"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall exemption staff reserves against a finite per-destination budget of 48"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall exemption test reserves against a finite per-destination budget of 3"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall exemption null reserves against a finite per-destination budget of 2"
+    ],
+    [
+     "passed",
+     "authorizeVoiceCall logs blocks without the destination number"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized accepted: reservation goes dispatching then accepted"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized refused before acceptance: reservation is released"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized timeout: outcome unknown, reservation marked AMBIGUOUS (never released)"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized a provider throw is treated as unknown (the request may have reached the carrier)"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized kill switch flipped between authorize and dial: no dial, reservation expired"
+    ],
+    [
+     "passed",
+     "dispatchAuthorized a reservation that cannot move to dispatching (expired lease, or already used) does not dial (idempotency)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/realtime/__tests__/realtimeSupport.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "mu-law codec (VS2.4) round-trips a 1 kHz tone within G.711 quantization error"
+    ],
+    [
+     "passed",
+     "mu-law codec (VS2.4) decoding is stable: every byte decodes and re-encodes to itself (except the two zero codes)"
+    ],
+    [
+     "passed",
+     "mu-law codec (VS2.4) silence is 0xFF and duration is 8 bytes per ms"
+    ],
+    [
+     "passed",
+     "Media Streams protocol (VS2.4) builds raw media, mark and clear frames exactly as documented"
+    ],
+    [
+     "passed",
+     "Media Streams protocol (VS2.4) TwiML: bidirectional Connect/Stream, ref as a Parameter, no query string allowed"
+    ],
+    [
+     "passed",
+     "Media Streams protocol (VS2.4) rejects not JSON"
+    ],
+    [
+     "passed",
+     "Media Streams protocol (VS2.4) rejects an unknown event"
+    ],
+    [
+     "passed",
+     "Media Streams protocol (VS2.4) rejects a start with a bad CallSid"
+    ],
+    [
+     "passed",
+     "Realtime protocol (VS2.4) truncation is floored to whole ms and never negative"
+    ],
+    [
+     "passed",
+     "Realtime protocol (VS2.4) unhandled server events are ignored, not errors; malformed handled events are rejected"
+    ],
+    [
+     "passed",
+     "Realtime protocol (VS2.4) a configured voice is set; unset leaves the API default"
+    ],
+    [
+     "passed",
+     "Media Streams handshake (VS2.4) accepts a signature over our URL with or without the trailing slash (Twilio's Media Streams advice)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/realtime/__tests__/realtimeBridge.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Engine B: setup and session (VS2.4) configures the model for mu-law in and out, server VAD with interruption, and the broker tools"
+    ],
+    [
+     "passed",
+     "Engine B: setup and session (VS2.4) caller audio before the model is ready is prebuffered in order, then flushed; the greeting discloses the AI"
+    ],
+    [
+     "passed",
+     "Engine B: setup and session (VS2.4) the prebuffer is bounded at 150 frames (oldest dropped, logged once)"
+    ],
+    [
+     "passed",
+     "Engine B: setup and session (VS2.4) refuses a forged ref and opens neither a session nor a model connection"
+    ],
+    [
+     "passed",
+     "Engine B: setup and session (VS2.4) media before start closes the stream"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) each audio chunk goes to Twilio as raw base64 media followed by a mark of ms sent so far (no header)"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) barge-in with DELAYED marks: truncation equals audio actually PLAYED (acked), not audio sent"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) no marks back yet: truncation is 0 ms (nothing is known to have been heard)"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) repeated interrupts: the second one clears and truncates nothing (nothing is playing)"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) a fully played answer is not cleared or truncated when the caller then speaks"
+    ],
+    [
+     "passed",
+     "Engine B: playback, marks and barge-in (VS2.4) silence and noise frames are just forwarded; they change nothing by themselves"
+    ],
+    [
+     "passed",
+     "Engine B: tools (VS2.4) a function call runs once, its output is always returned, and the answer continues"
+    ],
+    [
+     "passed",
+     "Engine B: tools (VS2.4) REAL wire order: response.done (completed) arrives before the tool returns; the answer still continues (verifier attempt 1)"
+    ],
+    [
+     "passed",
+     "Engine B: tools (VS2.4) two tool calls in one response: both outputs returned, ONE follow-up, after the last one finishes"
+    ],
+    [
+     "passed",
+     "Engine B: tools (VS2.4) a tool that finishes after the caller moved on still returns its output but requests no stale answer"
+    ],
+    [
+     "passed",
+     "Engine B: tools (VS2.4) a keypad press becomes a user message and a response"
+    ],
+    [
+     "passed",
+     "Engine B: disconnect and teardown (VS2.4) the model disconnecting mid-call ends the stream and the session (no leak)"
+    ],
+    [
+     "passed",
+     "Engine B: disconnect and teardown (VS2.4) Twilio stop closes the model and the session; teardown is idempotent; later frames are ignored"
+    ],
+    [
+     "passed",
+     "Engine B: disconnect and teardown (VS2.4) the max call duration ends the stream"
+    ],
+    [
+     "passed",
+     "Engine B: disconnect and teardown (VS2.4) 10 malformed Twilio frames close the stream (1007); a bad model event is only logged"
+    ],
+    [
+     "passed",
+     "Engine B: disconnect and teardown (VS2.4) logs carry no audio payload"
+    ],
+    [
+     "passed",
+     "VS3.5: a tool the broker refuses reaches the durable record with its error class"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools stops asking for follow-ups after the limit, and goes back to listening"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools a new caller turn gets a fresh allowance, but the whole call has a limit"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools an answer that ends incomplete returns the call to listening"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools an answer that ends failed returns the call to listening"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools a played mark can never claim more than was sent, or audio that was never sent"
+    ],
+    [
+     "passed",
+     "VS4.2: a caller cannot loop paid answers through tools bounds one spoken answer"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/metering/__tests__/meterStore.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "writeWithRetry a brief database blip is retried, then the write lands"
+    ],
+    [
+     "passed",
+     "writeWithRetry after 3 failures the row is logged as lost (call id, kind, class; no content) and nothing throws"
+    ],
+    [
+     "passed",
+     "the SQL is idempotent and scoped to a real call turn"
+    ],
+    [
+     "passed",
+     "the SQL is idempotent and scoped to a real call usage"
+    ],
+    [
+     "passed",
+     "the SQL is idempotent and scoped to a real call usage is marked measured with no price"
+    ],
+    [
+     "passed",
+     "the sink writes each turn and each usage row with its replacements"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/session/__tests__/stateMachine.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) covers all 99 state x event pairs"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) connecting + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) greeting + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) listening + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) thinking + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) speaking + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) interrupted + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) transferring + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) ending + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + connected: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + greeting_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + caller_turn: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + generation_started: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + generation_done: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + interrupt: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + interrupt_handled: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + transfer: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + end: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + closed: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed + timeout: allowed exactly when the table says so, landing on the table target"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) closed accepts nothing; end and closed are allowed from every live state"
+    ],
+    [
+     "passed",
+     "session state machine: the transition table (VS2.2) never mutates its input"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) a late result from an earlier turn can never speak into the newer turn"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) trailing output of a FINISHED generation is refused once the next turn starts (only the turn id differs)"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) interrupt while THINKING, then a new caller turn: the old request's late generation_started is stale"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) a stale generation_started (an id that is not next) is rejected as stale"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) double interrupt: each one cancels, every earlier generation stays dead, and the call recovers"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) nothing is accepted on an ending or closed call"
+    ],
+    [
+     "passed",
+     "session state machine: late results and interrupts (VS2.2) response length: the generation is cut at the limit"
+    ],
+    [
+     "passed",
+     "session state machine: tools (VS2.2) a committed tool is recorded even though its speech was interrupted"
+    ],
+    [
+     "passed",
+     "session state machine: tools (VS2.2) start and finish are idempotent; nothing starts on a closed call"
+    ],
+    [
+     "passed",
+     "session state machine: tools (VS2.2) records are bounded, dropping uncommitted ones before committed ones"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) connecting times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) greeting times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) listening times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) thinking times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) speaking times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) interrupted times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) transferring times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) ending times out exactly at its limit"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) max call duration wins over the state timer; ending and closed ignore it"
+    ],
+    [
+     "passed",
+     "session state machine: timeouts (VS2.2) a thinking timeout cancels the generation and returns to listening (the model was too slow)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/relay/__tests__/relayMetering.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Engine A meter records each caller turn and each answer with its time to first word, in order, when the call ends"
+    ],
+    [
+     "passed",
+     "Engine A meter a barge-in marks the answer the caller was hearing"
+    ],
+    [
+     "passed",
+     "Engine A meter token usage from every model request in the call is totalled under the configured provider"
+    ],
+    [
+     "passed",
+     "Engine A meter a failed model request has no usage and does not stop the meter"
+    ],
+    [
+     "passed",
+     "Engine A meter without a meter sink (tests, the load harness) the engine runs as before"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/session/__tests__/sessionWorker.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "session worker: lifecycle and leaks (VS2.2) no leaked sessions, timers, queues or orphans after 1,000 connect/disconnect cycles"
+    ],
+    [
+     "passed",
+     "session worker: lifecycle and leaks (VS2.2) closing aborts the generation signal and empties the queue; a closed handle is inert"
+    ],
+    [
+     "passed",
+     "session worker: concurrency (VS2.2) refuses a duplicate call id, a third session for one agent, and anything over capacity"
+    ],
+    [
+     "passed",
+     "session worker: concurrency (VS2.2) the bounded queue pushes back instead of dropping silently"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) an interrupt aborts the in-flight generation and discards its queued speech"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) a late model result for the previous turn is refused"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) double interrupt: two cancels, no stale generation accepted, call returns to listening"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) disconnect mid-tool: the committed result is still recorded, once, marked afterClose"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) a failing tool-record sink is logged with an error class, never thrown into the call"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) a tool finishing on a live call is recorded with afterClose false"
+    ],
+    [
+     "passed",
+     "session worker: interruption, late results, tools (VS2.2) a rejected transition is logged with its reason and not applied"
+    ],
+    [
+     "passed",
+     "session worker: timeouts (VS2.2) a slow model times thinking back to listening; max call duration ends the call; ending closes"
+    ],
+    [
+     "passed",
+     "session worker: graceful drain (VS2.2) refuses new sessions, resolves when live ones finish before the deadline"
+    ],
+    [
+     "passed",
+     "session worker: graceful drain (VS2.2) force-closes what is left at the deadline and hands each to reconcile; a reconcile error is logged"
+    ],
+    [
+     "passed",
+     "session worker: graceful drain (VS2.2) SIGTERM starts the drain once; a second SIGTERM reuses it"
+    ],
+    [
+     "passed",
+     "session worker: graceful drain (VS2.2) draining an idle worker resolves immediately"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/realtime/__tests__/realtimeMetering.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Engine B meter greeting, caller turn and answer are recorded; latency runs from the end of the caller speech to the first audio"
+    ],
+    [
+     "passed",
+     "Engine B meter a barge-in while the answer is audible marks that answer"
+    ],
+    [
+     "passed",
+     "Engine B meter usage from every response.done, the greeting included, is totalled by text and audio, once"
+    ],
+    [
+     "passed",
+     "Engine B meter our cancel arriving after the server already canceled is expected, not a warning (LIVE-02)"
+    ],
+    [
+     "passed",
+     "realtimeUsage falls back to the totals when the split is not reported"
+    ],
+    [
+     "passed",
+     "realtimeUsage unreadable usage undefined is [] and never an error"
+    ],
+    [
+     "passed",
+     "realtimeUsage unreadable usage null is [] and never an error"
+    ],
+    [
+     "passed",
+     "realtimeUsage unreadable usage \"x\" is [] and never an error"
+    ],
+    [
+     "passed",
+     "realtimeUsage unreadable usage {\"input_tokens\": \"ten\"} is [] and never an error"
+    ],
+    [
+     "passed",
+     "realtimeUsage unreadable usage {\"input_tokens\": -1} is [] and never an error"
+    ],
+    [
+     "passed",
+     "realtimeUsage a response.done with a usage shape we did not expect still parses, so the answer still ends"
+    ],
+    [
+     "passed",
+     "realtimeUsage speech_stopped is a handled event"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/gateway/__tests__/voicePolicy.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts allows a consented, unsuppressed call inside hours (happy path)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"killSwitch\":\"on\"} blocks with kill_switch_active"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"killSwitch\":\"unreadable\"} blocks with kill_switch_unreadable"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"voiceEnabled\":false} blocks with feature_disabled"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"pathAllowed\":false} blocks with path_not_allowed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"destinationE164\":null} blocks with invalid_destination"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"destinationE164\":\"5555550123\"} blocks with invalid_destination"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"suppressed\":null} blocks with suppression_unknown"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"suppressed\":true} blocks with suppressed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"consent\":\"missing\"} blocks with consent_missing"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"consent\":\"revoked\"} blocks with consent_revoked"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"consent\":\"expired\"} blocks with consent_expired"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"consent\":\"unknown\"} blocks with consent_unknown"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts {\"consent\":\"staff_internal\"} blocks with consent_missing"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts kill switch outranks everything, including a staff exemption"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts staff with internal-alert consent are exempt from call hours (as voiceDialGuard is today)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts staff are NOT exempt from consent: revoked blocks with consent_revoked (directive section 5; verifier VS1.5 attempt 1)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts staff are NOT exempt from consent: expired blocks with consent_expired (directive section 5; verifier VS1.5 attempt 1)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts staff are NOT exempt from consent: missing blocks with consent_missing (directive section 5; verifier VS1.5 attempt 1)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts staff are NOT exempt from consent: unknown blocks with consent_unknown (directive section 5; verifier VS1.5 attempt 1)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected consent value \"GRANTED\" fails closed (allowlist; verifier VS1.5 attempt 2)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected consent value \"\" fails closed (allowlist; verifier VS1.5 attempt 2)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected consent value \"pending\" fails closed (allowlist; verifier VS1.5 attempt 2)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected consent value undefined fails closed (allowlist; verifier VS1.5 attempt 2)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected consent value null fails closed (allowlist; verifier VS1.5 attempt 2)"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected suppression value undefined fails closed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected suppression value \"no\" fails closed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected suppression value 0 fails closed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts an unexpected kill-switch value fails closed"
+    ],
+    [
+     "passed",
+     "voicePolicy: ordered, fail-closed verdicts a test destination still needs consent and hours (no blanket exemption)"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) at 15:59Z (Central = UTC-6 in November) allowed=false"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) at 16:00Z (Central = UTC-6 in November) allowed=true"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) at 01:59Z (Central = UTC-6 in November) allowed=true"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) at 02:00Z (Central = UTC-6 in November) allowed=false"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) follows DST: 10:00 Central is 15:00Z in summer (CDT, UTC-5)"
+    ],
+    [
+     "passed",
+     "voicePolicy: the legacy Central window, edges and DST (boundary) on the fall-back day (2026-11-01) the window is computed in local time"
+    ],
+    [
+     "passed",
+     "voicePolicy: direct mode adds the recipient local window (stricter wins) unknown or invalid recipient timezone fails closed"
+    ],
+    [
+     "passed",
+     "voicePolicy: direct mode adds the recipient local window (stricter wins) blocks a Pacific recipient at 8:30 local even though Central is 10:30"
+    ],
+    [
+     "passed",
+     "voicePolicy: direct mode adds the recipient local window (stricter wins) blocks an Eastern recipient at 8:15 PM local even though Central is 7:15 PM"
+    ],
+    [
+     "passed",
+     "voicePolicy: direct mode adds the recipient local window (stricter wins) allows when both windows hold, and legacy mode ignores the recipient zone (unchanged behavior)"
+    ],
+    [
+     "passed",
+     "voicePolicy: direct mode adds the recipient local window (stricter wins) is deterministic for the same facts (idempotent)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/metering/__tests__/callMeter.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "turns caller and agent turns share one index in order; latency runs from the end of the caller turn to the first output"
+    ],
+    [
+     "passed",
+     "turns a greeting has no caller turn before it, so its latency is null, not 0"
+    ],
+    [
+     "passed",
+     "turns an interruption after the model finished (the caller is still hearing it) still marks the turn"
+    ],
+    [
+     "passed",
+     "turns an interruption before the model finished ends the turn there"
+    ],
+    [
+     "passed",
+     "turns an interruption with no agent turn open is ignored"
+    ],
+    [
+     "passed",
+     "turns output after a tool round, with no new caller turn, stays in the same agent turn"
+    ],
+    [
+     "passed",
+     "turns a caller turn the agent never answered (the caller hung up) writes no agent turn"
+    ],
+    [
+     "passed",
+     "usage totals per provider and unit, written once at close"
+    ],
+    [
+     "passed",
+     "usage quantity 0 is ignored"
+    ],
+    [
+     "passed",
+     "usage quantity -3 is ignored"
+    ],
+    [
+     "passed",
+     "usage quantity NaN is ignored"
+    ],
+    [
+     "passed",
+     "usage quantity Infinity is ignored"
+    ],
+    [
+     "passed",
+     "usage quantity undefined is ignored"
+    ],
+    [
+     "passed",
+     "usage quantity null is ignored"
+    ],
+    [
+     "passed",
+     "usage nothing is recorded after close"
+    ],
+    [
+     "passed",
+     "a throwing sink is reported, never thrown into the call"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/gateway/__tests__/legacyFacade.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway accepted: returns the legacy success shape with call_id, reservation accepted (happy path)"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway dials the gateway-authorized number, not whatever the body carried"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway HTTP 500: legacy failure shape, reservation released (Synthflow created no call)"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway network throw: legacy failure shape, reservation AMBIGUOUS (never released, never retried)"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway cap reached: skipped with the legacy reason name callers already handle"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway kill switch on: skipped kill_switch_active, no dial"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway outside Central call hours: skipped outside_call_hours, exactly as voiceDialGuard reported it"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway staff alert numbers dial after hours and reserve against the staff budget"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway a reservation DB failure maps to the legacy dial_guard_unavailable reason (fail closed)"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway every gateway block reason that has a legacy equivalent is mapped (boundary)"
+    ],
+    [
+     "passed",
+     "legacy facade: triggerVoiceCall shapes through the gateway never logs the destination number"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/__tests__/setupRaces.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Engine B, while the session reference is being checked caller audio does not end the call and reaches the model once it is ready"
+    ],
+    [
+     "passed",
+     "Engine B, while the session reference is being checked a hang-up (socket close) opens no session and no model connection"
+    ],
+    [
+     "passed",
+     "Engine B, while the session reference is being checked a hang-up (twilio stop) opens no session and no model connection"
+    ],
+    [
+     "passed",
+     "Engine B, while the session reference is being checked audio before any start still ends the socket"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked an early caller turn is answered instead of ending the call"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked early messages replay in order: the newest caller turn is the one answered, after the older"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked an early interrupt cuts the early answer that came before it"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked the early queue is bounded"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked a hang-up opens no session"
+    ],
+    [
+     "passed",
+     "Engine A, while the session reference is being checked a caller turn before any setup still ends the socket"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/relay/__tests__/voiceWsPaths.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws/relay -> relay"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws/stream -> stream"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws/realtime -> unknown_voice"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws/ -> unknown_voice"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws -> unknown_voice"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-ws/relay/extra -> unknown_voice"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /socket.io/ -> other"
+    ],
+    [
+     "passed",
+     "classifyUpgradePath /api/voice-wsx -> other"
+    ],
+    [
+     "passed",
+     "attachVoiceWsServer path handling (real socket) refuses an unknown voice path with 404 immediately (no hang)"
+    ],
+    [
+     "passed",
+     "attachVoiceWsServer path handling (real socket) known voice paths still go through the flag gate (404 NotEnabled with flags off)"
+    ],
+    [
+     "passed",
+     "attachVoiceWsServer path handling (real socket) leaves non-voice upgrades to other listeners"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener answers an upgrade to /preview/x at once and holds no socket"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener answers an upgrade to / at once and holds no socket"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener answers an upgrade to /socket.io/?EIO=4 at once and holds no socket"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener handles socket errors on /preview/x"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener handles socket errors on /api/voice-ws/relay"
+    ],
+    [
+     "passed",
+     "as production runs it: no other upgrade listener handles socket errors on /api/voice-ws/nope"
+    ],
+    [
+     "passed",
+     "a handler failure on /api/voice-ws/relay closes that socket with 1011 and is logged, not thrown"
+    ],
+    [
+     "passed",
+     "a handler failure on /api/voice-ws/stream closes that socket with 1011 and is logged, not thrown"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/testlab/__tests__/testLab.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) rejects a raw phone number field with 400"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) rejects a phone number as the destination with 400"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) rejects an unknown key with 400"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) rejects no confirmation with 400"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) rejects an unknown destination id with 400"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) a run id with a date in it is an id, not a phone number (regression)"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) names the phone-number rule explicitly when a number is sent"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) the 4th attempt in a run is refused; concurrency, CI, disabled, budget each refuse"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) worst case of a full run (3 x 180 s at the worst rate) is about $1.04, under the $5 ceiling"
+    ],
+    [
+     "passed",
+     "Test Lab request policy (VS2.5) CI detection covers the common CI variables and ignores \"false\""
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) happy path: authorize (server-side destination, test mode) -> insert the call row -> ONE dispatch"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) budget/attempt exhaustion: a 4th attempt in the same run is refused and never dials"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) a concurrent second test is refused (409) while the first is in flight; only one dials"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) CI refuses before anything runs"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) no automatic retry: an unknown outcome is reported once, stays \"in flight\", and blocks the next attempt"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) a refused dial is recorded as failed, so it does not block the next test"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) the kill switch flipped between authorize and dial is a 403 refusal, not a 502"
+    ],
+    [
+     "passed",
+     "Test Lab service (VS2.5) a gateway refusal (e.g. kill switch, outside hours) returns 403 and never dials"
+    ],
+    [
+     "passed",
+     "Test Lab gateway deps (VS2.5) resolves ONLY the approved id to the configured number; anything else resolves to nothing"
+    ],
+    [
+     "passed",
+     "Test Lab gateway deps (VS2.5) uses its own tenant id"
+    ],
+    [
+     "passed",
+     "direct engine provider (VS2.5) places the call with a signed single-use answer ref and records the CallSid on accept only"
+    ],
+    [
+     "passed",
+     "voice:grade (VS2.5) an empty manifest exits nonzero and lists every missing artifact"
+    ],
+    [
+     "passed",
+     "voice:grade (VS2.5) a complete, good run passes with visible per-dimension math"
+    ],
+    [
+     "passed",
+     "voice:grade (VS2.5) a failed critical gate fails the run even with a high total (no AI disclosure)"
+    ],
+    [
+     "passed",
+     "voice:grade (VS2.5) a total of exactly 90 still FAILS when a critical gate failed (preflight not passed)"
+    ],
+    [
+     "passed",
+     "voice:grade (VS2.5) a manifest with a phone number or unknown field is invalid (strict), never graded as passing"
+    ],
+    [
+     "passed",
+     "voice:test:live CLI (VS2.5) refuses in CI before loading anything"
+    ],
+    [
+     "passed",
+     "voice:test:live CLI (VS2.5) without --confirm the Test Lab refuses with 400 (exit 2)"
+    ],
+    [
+     "passed",
+     "voice:numbers:register (VS2.5) reads an owned voice number by SID; a number not on the account or without voice is refused"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/testlab/__tests__/voiceStudioRoutes.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) does not exist while VOICE_TEST_ENABLED is off"
+    ],
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) requires an admin (401 without)"
+    ],
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) VS4.2: a scoped admin cannot start a call"
+    ],
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) passes the body and the admin id (never an email) to the Test Lab and returns its status"
+    ],
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) a raw phone number in the body is a 400 from the real policy (no mock)"
+    ],
+    [
+     "passed",
+     "Voice Studio admin route (VS2.5) the status route validates the id"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/__tests__/wsLimits.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "/api/voice-ws/relay: a socket that never becomes a session is closed at the deadline"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/stream: a socket that never becomes a session is closed at the deadline"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/relay: an established session outlives the setup deadline"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/stream: an established session outlives the setup deadline"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/relay: a frame over 64 KB closes the socket (1009) before any handler sees it"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/stream: a frame over 64 KB closes the socket (1009) before any handler sees it"
+    ],
+    [
+     "passed",
+     "over the socket limit the upgrade is refused 503, and a freed place is usable again"
+    ],
+    [
+     "passed",
+     "a peer that stops reading is dropped instead of buffered without end"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/relay: a rejecting message handler closes that socket and is logged, every time"
+    ],
+    [
+     "passed",
+     "/api/voice-ws/stream: a rejecting message handler closes that socket and is logged, every time"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/optout/__tests__/optOut.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "detectsOptOut yes: Please stop calling me."
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop calling"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: don't call me again"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: Do not call me"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: don’t ever call this number"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: never call here again"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: take me off your list"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: remove my number"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: Remove me from the list please"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: put me on the do not call list"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: no more calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I want to opt out"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: unsubscribe"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: quit bothering me"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: no me llame"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: put me on your do-not-call list"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I don't want you to call me again"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I don't want any more calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I do not want to be called"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: Please don't call anymore"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: don't you call me again"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop all calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop the calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop ringing me"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: lose my number"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: delete my number"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: leave me alone"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: STOP"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: Stop."
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: no me vuelvan a llamar"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: deja de llamarme"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: don't call."
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I don't want you calling me"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you can't call me anymore"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you shouldn't be calling me"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I'd rather you didn't call"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I don't wanna be called"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I no longer wish to receive calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I do not wish to be contacted"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I do not consent to these calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: I don't want to hear from you again"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop with these calls"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop it"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: okay stop"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: stop please"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: add me to your DNC"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: no quiero que me llamen"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: quíteme de la lista"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you can't call me at this number anymore"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you can't call me on this number"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you cannot call me at work"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you can't call me here"
+    ],
+    [
+     "passed",
+     "detectsOptOut yes: you must not call us"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Can you call me back tomorrow?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I did not get the call"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: When should I call you?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Stop by the office"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: What time is the call?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I have to take my kid off the bus"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: They never called me"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: "
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I want you to call me"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Do you take calls on Sunday?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Stop, go back to the first option"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I forgot my number"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Why did you not call yesterday?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I will not be able to call you until noon"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I don't want to miss your call"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I don't want to end the call yet"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: do not want to lose this call"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: you can't call me after five"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: you can't call me at noon"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: you can't call me on Mondays"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: you can't call me this morning"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: you can't call me at 5"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I don't want to cancel the call"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I can't call you until noon"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: Can you stop for a second?"
+    ],
+    [
+     "passed",
+     "detectsOptOut no: I don't want to do it. Could you call me later?"
+    ],
+    [
+     "passed",
+     "recordOptOut a real call to a lead: marked, suppressed, then recorded"
+    ],
+    [
+     "passed",
+     "recordOptOut {\"leadId\":7,\"testMode\":true} is marked only"
+    ],
+    [
+     "passed",
+     "recordOptOut {\"leadId\":null,\"testMode\":false} is marked only"
+    ],
+    [
+     "passed",
+     "recordOptOut a failed suppression is not called recorded, so the sweep retries it; nothing is thrown"
+    ],
+    [
+     "passed",
+     "a live call reports an opt-out once, and never its words"
+    ],
+    [
+     "passed",
+     "a live call an ordinary call reports none"
+    ],
+    [
+     "passed",
+     "a live call a failing sink does not end the call"
+    ],
+    [
+     "passed",
+     "live engines follow the call rules and the tool kill switch the live prompt ends with the call rules"
+    ],
+    [
+     "passed",
+     "live engines follow the call rules and the tool kill switch AGENT_TOOLS_DISABLED removes the tool from both engines"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/relay/__tests__/relaySupport.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "ConversationRelay TwiML (VS2.3) connects to our wss URL with the disclosure greeting, ElevenLabs TTS, interruptible, DTMF on"
+    ],
+    [
+     "passed",
+     "ConversationRelay TwiML (VS2.3) the session ref rides in a <Parameter>, never in the URL"
+    ],
+    [
+     "passed",
+     "ConversationRelay TwiML (VS2.3) escapes attribute values and refuses a non-wss URL"
+    ],
+    [
+     "passed",
+     "ConversationRelay TwiML (VS2.3) a configured voice is passed through; unset uses Twilio's documented default"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) parses each documented inbound type"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) rejects not JSON"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) rejects an unknown type"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) rejects a bad CallSid"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) rejects a bad DTMF digit"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) rejects an oversized frame"
+    ],
+    [
+     "passed",
+     "ConversationRelay messages (VS2.3) builds outbound text and end frames"
+    ],
+    [
+     "passed",
+     "WebSocket upgrade decision (VS2.3) does not exist while every voice flag is off"
+    ],
+    [
+     "passed",
+     "WebSocket upgrade decision (VS2.3) fails closed without the auth token or the WS base URL"
+    ],
+    [
+     "passed",
+     "WebSocket upgrade decision (VS2.3) accepts a valid signature over our wss URL or its https form; refuses anything else"
+    ],
+    [
+     "passed",
+     "support pieces (VS2.3) LLM errors map to stable classes; an abort is never reported as a failure"
+    ],
+    [
+     "passed",
+     "support pieces (VS2.3) slots are offered as at most three Central-time options, never booked"
+    ],
+    [
+     "passed",
+     "support pieces (VS2.3) tool runs persist idempotently with bounded retry; a permanent failure is logged, not thrown"
+    ],
+    [
+     "passed",
+     "support pieces (VS2.3) the insert is ON CONFLICT DO NOTHING keyed on the tool-call id (replay-safe)"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/security/__tests__/security.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "what a live call is really given both engines get the call rules at the end of the prompt"
+    ],
+    [
+     "passed",
+     "what a live call is really given Engine A reports an opt-out to the real recorder"
+    ],
+    [
+     "passed",
+     "what a live call is really given a tool that writes, or is not granted, never reaches a live call"
+    ],
+    [
+     "passed",
+     "the Test Lab starts one test at a time a busy lock is 409 test_starting, and nothing is dialed"
+    ],
+    [
+     "passed",
+     "the Test Lab starts one test at a time any other lock failure is not mistaken for a busy lock"
+    ],
+    [
+     "passed",
+     "a session we end does not hold its socket closes the socket after the grace period if Twilio has not"
+    ]
+   ]
+  },
+  {
+   "file": "src/services/voice/engines/relay/__tests__/relayTransferTranscript.test.ts",
+   "status": "passed",
+   "tests": [
+    [
+     "passed",
+     "transcript hand-off to post-call hands over greeting, caller and agent lines once, on close"
+    ],
+    [
+     "passed",
+     "transcript hand-off to post-call an interruption keeps only what the caller heard"
+    ],
+    [
+     "passed",
+     "transcript hand-off to post-call the session ending first (worker onEnd) also hands it over, still once"
+    ],
+    [
+     "passed",
+     "human transfer a teammate available: the agent says its sentence, THEN one end with the transfer handoff"
+    ],
+    [
+     "passed",
+     "human transfer no teammate (outside hours or no number): no handoff, the agent offers a callback"
+    ],
+    [
+     "passed",
+     "human transfer the control never reaches the model history (only content goes back as tool_result)"
+    ],
+    [
+     "passed",
+     "live wiring the Engine A live broker offers transfer_to_human; the Engine B one does not (it cannot act on the control yet)"
+    ]
+   ]
+  }
+ ]
+}

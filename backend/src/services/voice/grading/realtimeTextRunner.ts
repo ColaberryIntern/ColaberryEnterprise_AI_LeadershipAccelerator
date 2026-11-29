@@ -55,7 +55,7 @@ function nextResponse(listen: (h: ((ev: Record<string, unknown>) => void) | null
   });
 }
 
-export async function runRealtimeTextScenario(s: Scenario, socket: TextSocket, broker: ToolBroker = gradingBroker(() => undefined)): Promise<ScenarioRun> {
+export async function runRealtimeTextScenario(s: Scenario, socket: TextSocket, broker: ToolBroker = gradingBroker(() => undefined, 'realtime')): Promise<ScenarioRun> {
   const profile = liveProfile();
   let handler: ((ev: Record<string, unknown>) => void) | null = null;
   const listen = (h: typeof handler) => { handler = h; };
