@@ -128,7 +128,15 @@ th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; back
 td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
 th:first-child, td:first-child { padding-left: 20px; }
 th:last-child, td:last-child { padding-right: 20px; }
-td.title { font-weight: 600; white-space: nowrap; }
+/*
+ * NOT nowrap, and that one word was costing the last column on a laptop.
+ *
+ * A composed title ("Mosswick Dental · 8:30 AM CST-2:30 PM CST") held the first column open at
+ * 392px, which put the table 18px past its wrapper at 1280 and 198px past it at 1100. The
+ * wrapper scrolls, so nothing was lost, but a column cut down the middle reads as broken, and
+ * this is the screen a client is shown first. Wrapping it costs a second line on three rows.
+ */
+td.title { font-weight: 600; }
 td.title a { display: inline-flex; align-items: center; min-height: 32px; }
 .num { font-variant-numeric: tabular-nums; }
 .meter { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -262,8 +270,10 @@ dl.facts dd { margin: 0; min-width: 0; }
 .nowline text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--now); }
 
 /* a value against its target */
-.vbar { display: flex; align-items: center; gap: 8px; min-width: 150px; }
-.vbar .track { position: relative; flex: 1; height: 7px; border-radius: 4px; background: var(--wash); overflow: visible; }
+/* 120, not 150: two meters in one table were 60px of the overflow, and the bar is still
+ * readable at 48. The floor stays, because a bar thinner than that is a dash, not a measure. */
+.vbar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.vbar .track { position: relative; flex: 1; min-width: 48px; height: 7px; border-radius: 4px; background: var(--wash); overflow: visible; }
 .vbar .fill { height: 100%; border-radius: 4px; background: var(--series); }
 .vbar.warn .fill { background: var(--att); }
 .vbar.over .fill { background: var(--bad-ink); }
@@ -679,6 +689,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       (href ? '. <a href="#' + esc(href) + '">See all</a>' : '.') + '</p>';
   }
   /** Shorten to fit the label gutter, then escape: cutting escaped text can split an entity. */
+  /**
+   * The subject of a composed title: "Mosswick Dental · 8:30 AM CST-2:30 PM CST" is about
+   * Mosswick Dental. Used where there is room for a name and not for the whole title.
+   *
+   * Unescaped, because the one caller passes the result to `clip`, which escapes.
+   */
+  function subjectOf(t) {
+    var s = String(t === null || t === undefined ? '' : t);
+    var cut = s.indexOf(' · ');
+    return cut > 0 ? s.slice(0, cut) : s;
+  }
   function clip(v, n) {
     var t = String(v === null || v === undefined ? '' : v);
     return esc(t.length > n ? t.slice(0, n - 1).replace(/[\s·-]+$/, '') + '…' : t);
@@ -794,8 +815,16 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return '<div class="tile measured' + (over ? ' att' : '') + '"><span class="n">' + esc(v) +
         (f.unit ? '<small> ' + esc(f.unit) + '</small>' : '') + '</span>' +
         '<span><strong>' + esc(f.label || fkey) + '</strong>' +
+        /*
+         * The SUBJECT of the title, not the whole of it.
+         *
+         * A tile is a number and a line of context, and a composed title is longer than the line
+         * it has: "Target: 30 min · Mosswick Dental · 8:30…" ended mid-clock, which reads as a
+         * rendering fault rather than as a shortened name. The first segment of a composed title
+         * is the thing itself, so the tile names it whole.
+         */
         '<span>Target: ' + esc(max) + (f.unit ? ' ' + esc(f.unit) : '') +
-        ' · ' + esc(clip(title(ekey, worst), 24)) + '</span></span></div>';
+        ' · ' + clip(subjectOf(title(ekey, worst)), 24) + '</span></span></div>';
     }).join('');
     return out;
   }
@@ -1035,7 +1064,9 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       // The work's own name, not its id. A column of "g101, g102, g103" tells a reader nothing
       // about which piece of work went wrong, which is the only question this picture answers.
       var key = found.row ? title(found.key, found.row) : work;
-      return '<div class="steps-row"><span class="steps-key">' + esc(clip(key, 24)) + '</span><div class="steps">' + steps + '</div></div>';
+      // `clip` escapes what it returns, so the outer `esc` here was escaping it twice: a work
+      // item named "Smith & Co" would have read "Smith &amp; Co" on the page.
+      return '<div class="steps-row"><span class="steps-key">' + clip(key, 24) + '</span><div class="steps">' + steps + '</div></div>';
     }).join('');
     return out ? '<section class="card chart">' + chartHead('How the work actually went', '') + '<div class="scroller">' + out + '</div></section>' : '';
   }
