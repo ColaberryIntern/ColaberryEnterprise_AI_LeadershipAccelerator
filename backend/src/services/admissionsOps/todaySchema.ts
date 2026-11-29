@@ -14,7 +14,7 @@ export type SystemId = z.infer<typeof SystemId>;
 export const SectionId = z.enum(['admissions', 'communications', 'students', 'payments', 'compliance', 'events']);
 export type SectionId = z.infer<typeof SectionId>;
 
-const IsoTime = z.string().datetime({ offset: true });
+export const IsoTime = z.string().datetime({ offset: true });
 
 export const SystemState = z.object({
   id: SystemId,
@@ -24,6 +24,7 @@ export const SystemState = z.object({
   /** Last successful pull. Null when never synced (or not connected). */
   synced_at: IsoTime.nullable(),
 });
+export type SystemState = z.infer<typeof SystemState>;
 
 export const QueueItem = z.object({
   id: z.string().min(1),
@@ -66,5 +67,7 @@ export const TodayPayload = z.object({
   queue: z.array(QueueItem),
   may_do: z.array(z.object({ level: z.number().int().min(1).max(5), name: z.string().min(1), rule: z.string().min(1) })).length(5),
   systems: z.array(SystemState).length(8),
+  /** AO3.4: 'live' when the systems card reads admissions_ops_source_sync_state, 'sample' when it is invented too. */
+  systems_source: z.enum(['sample', 'live']),
 });
 export type TodayPayload = z.infer<typeof TodayPayload>;

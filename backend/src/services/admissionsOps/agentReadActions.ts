@@ -1,0 +1,131 @@
+/**
+ * The agent's read-only actions, levels 1 and 2 (AO4.3). Each runs through POST .../agent/intents (intentService), as
+ * the signed-in staff member, reads only what that person's Admissions & Ops section already shows them, changes
+ * nothing, and returns every record it read so the audit row can list them. Deterministic: no model, no generated
+ * text; a summary is the records restated, each statement with its source.
+ *
+ *   students.search        universal search (studentSearch.ts), live systems only
+ *   students.filter        the Students list with filters (the sample list until Release 3, flagged sample)
+ *   student360.summarize   one statement per status card, open item and unknown, each naming its system and record
+ *   student360.showHistory the 360 history, optionally one source
+ *   today.explainItem      one Today queue item: why it is there, what was checked, the next step
+ *
+ * Failure modes: a source that is down appears in the result as down (from the 360 or search payload); an unknown
+ * student or item is a refusal with reason not_found; anything else throws and the intent service records 'failed'.
+ */
+import { readSystems } from './sources/freshnessService';
+import { buildTodaySample } from './todayFixture';
+import { searchStudents } from './students/studentSearch';
+import { buildStudentsSample } from './students/rosterSample';
+import { buildStudent360 } from './students/student360';
+import type { Student360Payload, StatusKind } from './students/student360Schema';
+import type { StudentRow } from './students/studentsSchema';
+
+export interface SourceRef { system: string; ref: string }
+export interface Statement { text: string; source: SourceRef | null }
+
+export type ReadData =
+  | { kind: 'search'; query: string; hits: Array<{ system: string; system_id: string; display_name: string; enterprise_ref: string | null }>; not_connected: string[]; skipped: Array<{ system: string; error_class: string }> }
+  | { kind: 'students'; rows: Array<{ ref: string; name: string; academic: string; contract: string; financial: string; placement: string; needs_attention: string | null }> }
+  | { kind: 'summary'; ref: string; name: string; statements: Statement[] }
+  | { kind: 'history'; ref: string; source: string | null; events: Array<{ system: string; at: string; summary: string }> }
+  | { kind: 'queue_item'; id: string; statements: Statement[] };
+
+export type ReadOutcome = { ok: true; sample: boolean; data: ReadData; sources: SourceRef[] } | { ok: false; reason: 'not_found' };
+
+/** The actions this module runs. Anything else is not a read action. */
+export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem'] as const;
+export type ReadActionId = (typeof READ_ACTIONS)[number];
+export const isReadAction = (id: string | undefined): id is ReadActionId => !!id && (READ_ACTIONS as readonly string[]).includes(id);
+
+const TITLE: Record<StatusKind, string> = { academic: 'Academic', contract: 'Contract', financial: 'Financial', placement: 'Placement' };
+const uniq = (s: SourceRef[]) => [...new Map(s.map((x) => [`${x.system}:${x.ref}`, x])).values()];
+
+async function search(p: Record<string, string>): Promise<ReadOutcome> {
+  const r = await searchStudents(p.query, 'auto');
+  return {
+    ok: true, sample: false,
+    data: { kind: 'search', query: r.query, hits: r.hits.map(({ system, system_id, display_name, enterprise_ref }) => ({ system, system_id, display_name, enterprise_ref })), not_connected: r.not_connected, skipped: r.skipped },
+    sources: r.hits.map((h) => ({ system: h.system, ref: h.system_id })),
+  };
+}
+
+/** The four statuses are matched separately: `status` matches any one of them, never a combination. */
+export function filterRows(rows: StudentRow[], p: Record<string, string>): StudentRow[] {
+  const has = (v: string, want: string | undefined) => !want || v.toLowerCase().includes(want.trim().toLowerCase());
+  return rows.filter((r) => has(r.program, p.program) && has(r.cohort ?? '', p.cohort) && (!p.priority || r.priority === p.priority)
+    && (!p.status || [r.academic, r.contract, r.financial, r.placement].some((c) => has(c.value, p.status))));
+}
+
+function filter(p: Record<string, string>, now: Date): ReadOutcome {
+  const list = buildStudentsSample(now);
+  const rows = filterRows(list.rows, p);
+  return {
+    ok: true, sample: list.sample,
+    data: { kind: 'students', rows: rows.map((r) => ({ ref: r.ref, name: r.name, academic: r.academic.value, contract: r.contract.value, financial: r.financial.value, placement: r.placement.value, needs_attention: r.needs_attention })) },
+    sources: rows.map((r) => ({ system: 'sample', ref: r.ref })),
+  };
+}
+
+/** Every record the 360 actually read, one entry per system record. */
+function readRefs(s: Student360Payload): SourceRef[] {
+  return s.systems.filter((x) => x.state === 'ok' || x.state === 'sample').flatMap((x) => x.record_ids.map((ref) => ({ system: x.system, ref })));
+}
+
+export function summarize360(s: Student360Payload): Statement[] {
+  const recordOf = (system: string | null): SourceRef | null => {
+    const sys = s.systems.find((x) => x.system === system);
+    return system && sys?.record_ids[0] ? { system, ref: sys.record_ids[0] } : null;
+  };
+  const out: Statement[] = [];
+  for (const k of ['academic', 'contract', 'financial', 'placement'] as StatusKind[]) {
+    const c = s.cards[k];
+    if (c.facts.length) {
+      for (const f of c.facts) out.push({ text: `${TITLE[k]}: ${f.value}${f.detail ? ` (${f.detail})` : ''}.`, source: recordOf(f.system) });
+    } else {
+      out.push({ text: `${TITLE[k]}: not known. ${c.note ?? ''}`.trim(), source: c.source ? { system: c.source, ref: recordOf(c.source)?.ref ?? 'not read' } : null });
+    }
+  }
+  for (const o of s.open_items) out.push({ text: `Open: ${o.text}`, source: o.system ? { system: o.system, ref: recordOf(o.system)?.ref ?? 'not read' } : null });
+  return out;
+}
+
+async function student(p: Record<string, string>, now: Date, history: boolean): Promise<ReadOutcome> {
+  const s = await buildStudent360(p.ref, now);
+  if (!s) return { ok: false, reason: 'not_found' };
+  const sources = readRefs(s);
+  if (!history) return { ok: true, sample: s.sample, data: { kind: 'summary', ref: p.ref, name: s.identity.name, statements: summarize360(s) }, sources };
+  const only = p.source?.trim() || null;
+  const events = s.history.filter((e) => !only || e.system === only).map((e) => ({ system: e.system, at: e.at, summary: e.summary }));
+  return { ok: true, sample: s.sample, data: { kind: 'history', ref: p.ref, source: only, events }, sources: only ? sources.filter((x) => x.system === only) : sources };
+}
+
+async function explainItem(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
+  const systems = (await readSystems(now)).map(({ id, name, record_for, status, synced_at }) => ({ id, name, record_for, status, synced_at }));
+  const today = buildTodaySample(now, systems);
+  const item = today.queue.find((q) => q.id === p.itemId);
+  if (!item) return { ok: false, reason: 'not_found' };
+  const src: SourceRef = { system: 'today', ref: item.id };
+  const statements: Statement[] = [
+    { text: `${item.subject.label}: ${item.trigger}.`, source: src },
+    { text: `Why it is here: ${item.why}`, source: src },
+    { text: `Checked in: ${item.systems_checked.join(', ')}.`, source: src },
+    ...(item.down_systems.length ? [{ text: `Possibly out of date: ${item.down_systems.join(', ')} did not answer.`, source: src }] : []),
+    { text: `Next step: ${item.next_step}${item.approval === 'read_only' ? ' (changes nothing).' : ' (needs a person to approve).'}`, source: src },
+  ];
+  return { ok: true, sample: today.sample, data: { kind: 'queue_item', id: item.id, statements }, sources: [src] };
+}
+
+export async function runReadAction(id: ReadActionId, params: Record<string, string>, now: Date = new Date()): Promise<ReadOutcome> {
+  const out = await (async () => {
+    switch (id) {
+      case 'students.search': return search(params);
+      case 'students.filter': return filter(params, now);
+      case 'student360.summarize': return student(params, now, false);
+      case 'student360.showHistory': return student(params, now, true);
+      case 'today.explainItem': return explainItem(params, now);
+      default: { const never: never = id; throw new Error(`ContractViolation: unknown read action ${String(never)}`); }
+    }
+  })();
+  return out.ok ? { ...out, sources: uniq(out.sources) } : out;
+}

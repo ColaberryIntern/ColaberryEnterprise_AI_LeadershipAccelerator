@@ -28,6 +28,21 @@ describe('AO2.1 planTarget (kit SPEC 4.11)', () => {
   });
 });
 
+describe('AO3.4 Today with the stored systems', () => {
+  it('only the card follows the systems passed in; invented figures keep the sample\'s own times and flags', () => {
+    const sample = buildTodaySample(NOW);
+    const live = sample.systems.map((s) => ({ ...s, status: s.id === 'paysimple' ? 'down' as const : 'ok' as const, synced_at: NOW.toISOString() }));
+    const t = buildTodaySample(NOW, live);
+    expect(t.systems_source).toBe('live');
+    expect(t.systems).toEqual(live);
+    expect(TodayPayload.safeParse(t).success).toBe(true);
+    expect(t.queue).toEqual(sample.queue);
+    expect(t.target).toEqual(sample.target);
+    expect(t.target.pulled_at).not.toBe(NOW.toISOString());
+    expect(sample.systems_source).toBe('sample');
+  });
+});
+
 describe('AO2.1 the Today sample', () => {
   const today = buildTodaySample(NOW);
 

@@ -12,7 +12,10 @@ export function TargetCard({ data, now }: { data: TodayPayload; now: Date }): Re
   const pct = Math.min(100, Math.round((t.confirmed_paid / t.target) * 100));
   // A figure is never shown as current when its source is down or stale.
   const status = data.systems.find((s) => s.id === t.source)?.status ?? 'not_connected';
-  const notCurrent = status !== 'ok';
+  // AO3.4: when the card is live but the figures are still invented, no pull happened, so there is no "last pull" to
+  // call not current; the source line says they are sample figures instead.
+  const inventedOverLive = data.sample && data.systems_source === 'live';
+  const notCurrent = !inventedOverLive && status !== 'ok';
   return (
     <SectionCard title="Enrollment target" icon="flag-line">
       <div data-testid="today-target" data-current={notCurrent ? 'no' : 'yes'} className={notCurrent ? 'ops-not-current' : undefined}>
@@ -27,8 +30,10 @@ export function TargetCard({ data, now }: { data: TodayPayload; now: Date }): Re
           <div><dt>{whole(t.daily_required)} a day</dt><dd>needed to close {whole(t.remaining)} remaining in {whole(t.days_left)} days</dd></div>
           <div><dt>{whole(t.prospects_needed)}</dt><dd>qualified prospects at an assumed {Math.round(t.assumed_rate * 1000) / 10}%</dd></div>
         </dl>
-        <p className="ops-source mb-0">
-          Counts paid enrollments only, from {systemNames([t.source], data.systems)}, pulled {centralTime(t.pulled_at, now)}. A planning scenario, not a forecast.
+        <p className="ops-source mb-0" data-testid="today-target-source">
+          {data.sample
+            ? `Sample figures. Nothing was pulled from ${systemNames([t.source], data.systems)}. A planning scenario, not a forecast.`
+            : `Counts paid enrollments only, from ${systemNames([t.source], data.systems)}, pulled ${centralTime(t.pulled_at, now)}. A planning scenario, not a forecast.`}
         </p>
       </div>
     </SectionCard>

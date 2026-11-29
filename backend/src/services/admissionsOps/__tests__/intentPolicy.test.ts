@@ -45,7 +45,7 @@ describe('AO2.3 rule 3: Answer mode changes nothing on screen', () => {
 describe('AO2.3 the other levels', () => {
   it('levels 1 and 2 run when available; an unavailable action is refused, not attempted', () => {
     expect(decideIntent({ type: 'invoke', actor: 'agent', mode: 'answer', action: ACTIONS.get('today.readQueue')! }).outcome).toBe('done');
-    expect(decideIntent({ type: 'invoke', actor: 'agent', mode: 'answer', action: ACTIONS.get('today.explainItem')! })).toEqual(
+    expect(decideIntent({ type: 'invoke', actor: 'agent', mode: 'answer', action: ACTIONS.get('payments.runReconciliation')! })).toEqual(
       { outcome: 'refused', reason: 'not_available_yet', createApproval: false });
   });
   it('level 3 and (no level 4 authorized yet) level 4 are prepared for a person once available', () => {
@@ -63,5 +63,12 @@ describe('AO2.3 audit params are redacted', () => {
   it('replaces sensitive keys and clips long values', () => {
     expect(redactParams({ ref: 'sample-1', body: 'Hi Renee', email: 'x@y.z', note: 'n', query: 'q'.repeat(300) })).toEqual(
       { ref: 'sample-1', body: '[redacted]', email: '[redacted]', note: '[redacted]', query: 'q'.repeat(200) });
+  });
+});
+
+describe('AO4.3 contact details are redacted by value, whatever the key', () => {
+  it('an email or a phone number typed into a search is not stored', () => {
+    expect(redactParams({ query: 'renee.okafor@example.test', q2: '+1 (555) 010-0101', ref: 'sample-renee-okafor', itemId: 'q-renee', id: '11111111-1111-4111-8111-111111111111' }))
+      .toEqual({ query: '[redacted]', q2: '[redacted]', ref: 'sample-renee-okafor', itemId: 'q-renee', id: '11111111-1111-4111-8111-111111111111' }); // a record id is kept
   });
 });

@@ -6,9 +6,12 @@ import AdmissionsOpsLayout from '../../AdmissionsOpsLayout';
 import { admissionsOpsChildRoutes } from '../../admissionsOpsRoutes';
 import { OPS_BASE, SCREENS, screenHref, type ScreenId } from '../../screens';
 import { TODAY_SAMPLE } from '../../today/todaySample.fixture';
-import { getApprovalCount, getToday, newRequestId, postIntent } from '../../../../../services/admissionsOpsApi';
+import { getApprovalCount, getSystems, getToday, newRequestId, postIntent } from '../../../../../services/admissionsOpsApi';
+import { getReviewQueue, getStudents, listViews } from '../../../../../services/admissionsOpsStudentsApi';
+// AO4.1: Students reads its own module; answered here so every screen renders.
+jest.mock('../../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 
-jest.mock('../../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), newRequestId: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: jest.fn() }));
 const mockCount = getApprovalCount as jest.Mock;
 const mockIntent = postIntent as jest.Mock;
 
@@ -20,6 +23,10 @@ function Where(): null { where = useLocation().pathname; return null; }
 beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
   (getToday as jest.Mock).mockResolvedValue(TODAY_SAMPLE);
+  (getStudents as jest.Mock).mockResolvedValue({ sample: true, generated_at: '2026-12-01T15:00:00.000Z', rows: [] });
+  (listViews as jest.Mock).mockResolvedValue([]);
+  (getReviewQueue as jest.Mock).mockResolvedValue([]);
+  (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
   mockCount.mockResolvedValue(0);
   mockIntent.mockResolvedValue({ outcome: 'done' });
   (newRequestId as jest.Mock).mockReturnValue('req-dock-0001');

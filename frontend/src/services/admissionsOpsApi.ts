@@ -40,10 +40,35 @@ export interface TodayPayload {
   queue: QueueItem[];
   may_do: Array<{ level: number; name: string; rule: string }>;
   systems: SystemState[];
+  /** AO3.4: 'live' when the systems card is the stored sync state; 'sample' when it is invented too. */
+  systems_source: 'sample' | 'live';
 }
 
 export async function getToday(): Promise<TodayPayload> {
   const { data } = await api.get<TodayPayload>('/api/admin/admissions-ops/today');
+  return data;
+}
+
+/** AO3.4: one system as Setup shows it. Mirrors backend routes/admin/admissionsOpsSystemsRoutes.ts. */
+export interface SystemFreshness extends SystemState {
+  connection: 'live' | 'fixture';
+  connects_via: string;
+  agent_reads: string;
+  needed: string | null;
+  last_checked_at: string | null;
+  error_class: string | null;
+  stale_after_min: number;
+}
+export interface SystemsPayload { generated_at: string; systems: SystemFreshness[] }
+
+export async function getSystems(): Promise<SystemsPayload> {
+  const { data } = await api.get<SystemsPayload>('/api/admin/admissions-ops/systems');
+  return data;
+}
+
+/** Run the health check now (read-only against every system) and return the result. */
+export async function checkSystems(): Promise<SystemsPayload> {
+  const { data } = await api.post<SystemsPayload>('/api/admin/admissions-ops/systems/check');
   return data;
 }
 

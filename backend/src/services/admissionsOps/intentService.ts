@@ -4,29 +4,86 @@
  * result and writes nothing (unique indexes on both tables; the second insert is ignored and the stored row is read).
  * Database failures are not caught here: the route logs them with their error class and answers 500.
  */
+import { randomUUID } from 'crypto';
 import { sequelize } from '../../config/database';
-import AdmissionsOpsAgentLog from '../../models/AdmissionsOpsAgentLog';
+import AdmissionsOpsAgentLog, { type AgentLogOutcome } from '../../models/AdmissionsOpsAgentLog';
 import AdmissionsOpsApproval from '../../models/AdmissionsOpsApproval';
 import { ACTIONS } from './agentManifest';
 import { decideAllowed, decideIntent, redactParams, type ActorKind, type IntentType, type Mode } from './intentPolicy';
+import { isReadAction, runReadAction, type ReadData, type ReadOutcome, type SourceRef } from './agentReadActions';
+import { SourceError } from './sources/sourceTypes';
 
 export interface Caller { onBehalfOf: string; mgmtRole?: string; actor: ActorKind; agentId: string | null; agentVersion: string | null }
 export interface IntentRequest { request_id: string; type: IntentType; screen: string; action?: string; params: Record<string, string> }
-export interface IntentResult { request_id: string; outcome: string; reason: string | null; approval_id: string | null; replayed: boolean }
+/** What a read action returned (AO4.3): its data and every record it read. null for anything that is not a read. */
+export interface ReadResult { sample: boolean; data: ReadData; sources: SourceRef[] }
+export interface IntentResult { request_id: string; outcome: string; reason: string | null; approval_id: string | null; replayed: boolean; result: ReadResult | null }
 
 /** The mode the workspace runs in. Answer only until Guide mode ships (AO9.1, M0 Q10). */
 export const CURRENT_MODE: Mode = 'answer';
 
-async function existing(requestId: string): Promise<IntentResult | null> {
+type StoredRow = { intent_type: string; action: string | null; on_behalf_of: string; actor_kind: string; params: Record<string, unknown> };
+async function existing(requestId: string): Promise<{ result: IntentResult; row: StoredRow } | null> {
   const row = await AdmissionsOpsAgentLog.findOne({ where: { request_id: requestId } });
-  return row ? { request_id: requestId, outcome: row.outcome, reason: row.reason, approval_id: row.approval_id, replayed: true } : null;
+  return row ? { result: { request_id: requestId, outcome: row.outcome, reason: row.reason, approval_id: row.approval_id, replayed: true, result: null }, row } : null;
+}
+
+/** A replay is the same request only when the type, action, caller and (redacted) params all match the stored row. */
+export function sameRequest(row: StoredRow, req: IntentRequest, caller: Caller): boolean {
+  const a = JSON.stringify(Object.entries(row.params ?? {}).sort());
+  const b = JSON.stringify(Object.entries(redactParams(req.params)).sort());
+  return row.intent_type === req.type && (row.action ?? null) === (req.action ?? null) && row.on_behalf_of === caller.onBehalfOf
+    && row.actor_kind === caller.actor && a === b;
+}
+
+const strip = (r: ReadOutcome): ReadResult | null => (r.ok ? { sample: r.sample, data: r.data, sources: r.sources } : null);
+
+/**
+ * AO4.3: an allowed invoke of a level 1 or 2 read action runs here, before the audit row is written, so the row lists
+ * every record it read (sources_read). A read that throws is recorded as 'failed' with its error class; an unknown
+ * student or item is 'refused' (not_found). A replay (same request id) never reads: it returns the first outcome with
+ * result null and writes no second row, so every read that runs has its own audit row.
+ */
+async function runRead(id: string, params: Record<string, string>, caller: Caller): Promise<{ read: ReadOutcome | null; failed: string | null }> {
+  if (!isReadAction(id)) return { read: null, failed: null };
+  try { return { read: await runReadAction(id, params), failed: null }; } catch (err) {
+    const errorClass = err instanceof SourceError ? err.error_class : (err as { name?: string })?.name || 'UpstreamUnavailable';
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'admissions_ops_read_action_failed',
+      outcome: 'failure', error_class: errorClass, context: { action: id, actor: caller.actor } }));
+    return { read: null, failed: errorClass };
+  }
 }
 
 export async function handleIntent(req: IntentRequest, caller: Caller): Promise<IntentResult> {
   const prior = await existing(req.request_id);
-  if (prior) return prior;
+  if (prior) {
+    // A request id reused for a DIFFERENT request (another action, student, caller or type) runs nothing. The refusal
+    // is logged under its own id, so no read can ever happen without an audit row.
+    if (!sameRequest(prior.row, req, caller)) {
+      await AdmissionsOpsAgentLog.bulkCreate([{
+        request_id: `reuse-${randomUUID()}`, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
+        on_behalf_of: caller.onBehalfOf, mode: CURRENT_MODE, intent_type: req.type, screen: req.screen, action: req.action ?? null,
+        level: null, params: { ...redactParams(req.params), reused_request_id: req.request_id }, sources_read: [], outcome: 'refused',
+        reason: 'request_id_reused', approval_id: null,
+      }]);
+      return { request_id: req.request_id, outcome: 'refused', reason: 'request_id_reused', approval_id: null, replayed: true, result: null };
+    }
+    // A replay NEVER reads. Stored params are redacted (two different email searches look alike), so a replay cannot be
+    // proven to be the same read; running one would be a read with no audit row. The first outcome comes back with
+    // result null; to read again, send a new request id, which is logged like any other call.
+    return prior.result;
+  }
   const action = req.action ? ACTIONS.get(req.action) ?? null : null;
-  const decision = decideIntent({ type: req.type, actor: caller.actor, mode: CURRENT_MODE, action });
+  const policy = decideIntent({ type: req.type, actor: caller.actor, mode: CURRENT_MODE, action });
+  let decision: { outcome: string; reason: string | null; createApproval: boolean } = policy;
+  let read: ReadOutcome | null = null;
+  if (policy.outcome === 'done' && req.type === 'invoke' && action && action.level <= 2) {
+    const r = await runRead(action.id, req.params, caller);
+    read = r.read;
+    if (r.failed) decision = { outcome: 'failed', reason: r.failed, createApproval: false };
+    else if (read && !read.ok) decision = { outcome: 'refused', reason: read.reason, createApproval: false };
+  }
+  const sourcesRead: SourceRef[] = read?.ok ? read.sources : [];
   return sequelize.transaction(async (t) => {
     let approvalId: string | null = null;
     if (decision.createApproval && action) {
@@ -41,13 +98,21 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
       });
       approvalId = approval.id;
     }
+    const rowId = randomUUID();
     await AdmissionsOpsAgentLog.bulkCreate([{
-      request_id: req.request_id, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
+      id: rowId, request_id: req.request_id, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
       on_behalf_of: caller.onBehalfOf, mode: CURRENT_MODE, intent_type: req.type, screen: req.screen, action: action?.id ?? req.action ?? null,
-      level: action?.level ?? null, params: redactParams(req.params), sources_read: [], outcome: decision.outcome, reason: decision.reason,
+      level: action?.level ?? null, params: redactParams(req.params), sources_read: sourcesRead, outcome: decision.outcome as AgentLogOutcome, reason: decision.reason,
       approval_id: approvalId,
     }], { ignoreDuplicates: true, transaction: t });
-    return { request_id: req.request_id, outcome: decision.outcome, reason: decision.reason, approval_id: approvalId, replayed: false };
+    // Did OUR row land? Two first-time calls with one new request id can both get here; the unique index keeps one row.
+    // The loser's insert was ignored, so it answers as a replay of the winner and returns no data: nothing it read is
+    // handed out without an audit row of its own (AO4.4 hardening).
+    const stored = await AdmissionsOpsAgentLog.findOne({ where: { request_id: req.request_id }, transaction: t });
+    if (stored && stored.id !== rowId) {
+      return { request_id: req.request_id, outcome: stored.outcome, reason: stored.reason, approval_id: stored.approval_id, replayed: true, result: null };
+    }
+    return { request_id: req.request_id, outcome: decision.outcome, reason: decision.reason, approval_id: approvalId, replayed: false, result: read ? strip(read) : null };
   });
 }
 

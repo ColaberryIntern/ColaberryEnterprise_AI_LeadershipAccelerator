@@ -32,9 +32,15 @@ company-managed machine identity at M4 removes the dependence on it.
 | `POST /agent/intents` | `{ request_id, type: navigate \| invoke \| annotate, screen, action?, params? }`. Params are validated against the action's declared params; anything undeclared is a 400. |
 | `POST /approvals/:id/decide` | People only: `{ decision: approve \| hold }`. |
 | `GET /approvals/count` | `{ open }`. |
+| `GET /agent/session` | Release 2: `{ mode, acting_for, actor, agent_id, runs_levels, approval_levels, may_decide_levels }`. Built from the signed-in token only; no header or body can change who the agent acts for. |
+| `GET /agent/log` | Release 2: the audit log, newest first. Filters: `actor` (agent, person), `outcome`, `action`, `screen`, `on_behalf_of`, `since` (ISO time), `limit` (1 to 200, default 50). An unknown filter is a 400. Also shown on Setup. |
 
 `request_id` (8 to 64 letters, digits or dashes) makes a request idempotent: sending the same one again returns the
-first result and records nothing new.
+first outcome and records nothing new. A replay never runs a read: its `result` is null, and reading again needs a new
+`request_id`, which is logged like any other call (so no read ever happens without its own audit row). It is a replay only when
+the type, action, params and the signed-in caller all match the first request: a request id reused for anything
+else runs nothing, answers `refused` with reason `request_id_reused`, and that refusal is logged under its own id.
+An email address or a phone-shaped number in any parameter (a search for a person, say) is stored as `[redacted]`.
 
 ## The rules
 
@@ -48,3 +54,11 @@ first result and records nothing new.
    so each one is prepared for a person like a level-3 draft.
 5. Every request is written to an append-only audit log (the database refuses updates and deletes), with sensitive
    parameters redacted.
+6. Release 2 read actions (level 1 and 2, they change nothing) run straight away through `invoke` and answer with
+   `result: { sample, data, sources }`. `sources` lists every record read, and the same list is stored in that
+   request's audit row (`sources_read`). The five: `students.search` (`query`), `students.filter` (`status`,
+   `program`, `cohort`, `priority`), `student360.summarize` (`ref`), `student360.showHistory` (`ref`, `source`),
+   `today.explainItem` (`itemId`). A summary is the records restated, one statement per status card and open item,
+   each with its system and record; no text is generated. An unknown student or item is `refused` with reason
+   `not_found`; a read that fails is `failed` with its error class. `sample: true` means the data is the invented
+   sample, not a real person.

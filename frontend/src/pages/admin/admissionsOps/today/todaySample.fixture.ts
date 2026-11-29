@@ -6,6 +6,7 @@ import type { TodayPayload } from '../../../../services/admissionsOpsApi';
 
 export const TODAY_SAMPLE: TodayPayload = {
   sample: true,
+  systems_source: 'sample',
   generated_at: '2026-11-30T15:00:00.000Z',
   briefing: { headline: '2 things need you today.', start_with: 'Paid but not activated: Marcus Bell', detail: 'Every draft is waiting in Approvals. Nothing has been sent.' },
   target: { target: 150, confirmed_paid: 2, days_left: 34, assumed_rate: 0.08, remaining: 148, daily_required: 5, prospects_needed: 1850, source: 'paysimple', pulled_at: '2026-11-30T14:51:00.000Z' },

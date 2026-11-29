@@ -9,16 +9,35 @@ import { admissionsOpsChildRoutes } from '../admissionsOpsRoutes';
 import { SCREENS, screenHref, WORK_SECTIONS, TOOL_SECTIONS, OPS_BASE, type ScreenId } from '../screens';
 import { currentScreen } from '../currentScreen';
 import { TODAY_SAMPLE } from '../today/todaySample.fixture';
-import { getApprovalCount, getToday, postIntent } from '../../../../services/admissionsOpsApi';
+import { checkSystems, getApprovalCount, getSystems, getToday, postIntent } from '../../../../services/admissionsOpsApi';
+import { getReviewQueue, getStudents, listViews } from '../../../../services/admissionsOpsStudentsApi';
+import { getStudent360 } from '../../../../services/admissionsOpsStudent360Api';
+import { getAgentLog } from '../../../../services/admissionsOpsAgentLogApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
-jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), newRequestId: () => 'req-test-0001' }));
+jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: () => 'req-test-0001' }));
+// AO4.1: Students reads its own module; answered here so every screen renders.
+// AO4.2: Student 360 reads its own module; answered 404 here so it renders its "no such student" state.
+// AO4.3: Setup's audit log reads its own module.
+jest.mock('../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
   (getToday as jest.Mock).mockResolvedValue(TODAY_SAMPLE);
+  (getStudents as jest.Mock).mockResolvedValue({ sample: true, generated_at: '2026-12-01T15:00:00.000Z', rows: [] });
+  (listViews as jest.Mock).mockResolvedValue([]);
+  (getReviewQueue as jest.Mock).mockResolvedValue([]);
+  (getStudent360 as jest.Mock).mockRejectedValue({ response: { status: 404 } });
+  (getAgentLog as jest.Mock).mockResolvedValue([]);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
+  (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
+  (checkSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
 });
+// Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
+// Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,7 +71,7 @@ const urlFor = (id: ScreenId) => (id === 'student360' ? `${OPS_BASE}/students/sa
 describe('AO1.4 the Admissions & Ops route tree', () => {
   it.each(SCREENS.map((s) => [s.id]))('resolves %s inside the layout, with the section bar', async (id) => {
     await renderAt(urlFor(id as ScreenId));
-    expect(q(id === 'today' ? 'ops-today' : `ops-placeholder-${id}`)).not.toBeNull();
+    expect(q(REAL[id as ScreenId] ?? `ops-placeholder-${id}`)).not.toBeNull();
     expect(sectionBar()).not.toBeNull();
   });
 
@@ -71,7 +90,7 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
 
   it('the active tab follows the URL, and only one tab is active', async () => {
     await renderAt(`${OPS_BASE}/students/abc`);
-    expect(q('ops-placeholder-student360')).not.toBeNull();
+    expect(q('student360-error')).not.toBeNull();
     expect(q('ops-section-students')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
@@ -88,8 +107,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     expect([...reached].sort()).toEqual(SCREENS.map((s) => s.id).sort());
   });
 
+  // Students is real since AO4.1 (its rows link to Student 360); a placeholder that still cross-links is used here.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('students'));
+    await renderAt(screenHref('academics'));
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');
@@ -102,7 +122,7 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
   });
 
   it('no placeholder shows a figure of any kind', async () => {
-    for (const s of SCREENS.filter((x) => x.id !== 'today')) {
+    for (const s of SCREENS.filter((x) => !REAL[x.id])) {
       await renderAt(urlFor(s.id));
       // Screen names are not figures ("Student 360" is a name), nor is the ref this test put in the URL.
       let text = (q(`ops-placeholder-${s.id}`)?.textContent ?? '').replace(/sample-ref/g, '');
