@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import EnterpriseClientDemoCard, { ClientDemo } from '../EnterpriseClientDemoCard';
+import { MemoryRouter } from 'react-router-dom';
+import EnterpriseClientDemoCard, { ClientDemo, ClientBusinessAccount } from '../EnterpriseClientDemoCard';
 
 const base: ClientDemo = { state: 'waiting', message: 'Plain words here.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null };
 const html = (over: Partial<ClientDemo>) => renderToStaticMarkup(<EnterpriseClientDemoCard demo={{ ...base, ...over }} />);
@@ -33,6 +34,26 @@ describe('EnterpriseClientDemoCard', () => {
 
   it('a Command Center without a demo shows one button', () => {
     expect(html({ state: 'ready', commandCenterUrl: 'https://x.test/cc/' })).not.toContain('Open demo');
+  });
+
+  it('W41: a linked business account shows its link, name, people and status', () => {
+    const acct: ClientBusinessAccount = { id: 'org-1', name: 'Acme Co', status: 'active', members: 2, adminUrl: '/admin/business-accounts/org-1' };
+    const h = renderToStaticMarkup(<MemoryRouter><EnterpriseClientDemoCard demo={base} businessAccount={acct} /></MemoryRouter>);
+    expect(h).toContain('href="/admin/business-accounts/org-1"');
+    expect(h).toContain('Business account');
+    expect(h).toContain('Acme Co');
+    expect(h).toContain('2 people');
+  });
+
+  it('W41: one person reads as person, not people', () => {
+    const acct: ClientBusinessAccount = { id: 'org-1', name: 'Acme Co', status: 'active', members: 1, adminUrl: '/admin/business-accounts/org-1' };
+    expect(renderToStaticMarkup(<MemoryRouter><EnterpriseClientDemoCard demo={base} businessAccount={acct} /></MemoryRouter>)).toContain('1 person');
+  });
+
+  it('W41: no account yet says so, with no link', () => {
+    const h = html({});
+    expect(h).toContain('No business account linked yet');
+    expect(h).not.toContain('/admin/business-accounts');
   });
 
   it('renders nothing without demo data', () => {

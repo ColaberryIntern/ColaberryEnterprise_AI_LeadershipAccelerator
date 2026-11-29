@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { SectionCard, StatusBadge } from '../../components/admin/shell';
 import type { Tone } from '../../components/admin/shell/StatusBadge';
 
@@ -15,6 +16,15 @@ export interface ClientDemo {
   linkExpiresAt: string | null;
 }
 
+/** W41: the client's business account (training login and coworkers). Null until it is linked. */
+export interface ClientBusinessAccount {
+  id: string;
+  name: string;
+  status: string;
+  members: number;
+  adminUrl: string;
+}
+
 const BADGE: Record<ClientDemo['state'], { label: string; tone: Tone }> = {
   no_interview: { label: 'Waiting for the interview', tone: 'neutral' },
   waiting: { label: 'Not started yet', tone: 'neutral' },
@@ -26,11 +36,11 @@ const BADGE: Record<ClientDemo['state'], { label: string; tone: Tone }> = {
   unknown: { label: 'Unknown', tone: 'warning' },
 };
 
-export function EnterpriseClientDemoCard({ demo }: { demo?: ClientDemo | null }): React.ReactElement | null {
+export function EnterpriseClientDemoCard({ demo, businessAccount }: { demo?: ClientDemo | null; businessAccount?: ClientBusinessAccount | null }): React.ReactElement | null {
   if (!demo) return null;
   const badge = BADGE[demo.state] || BADGE.unknown;
   return (
-    <SectionCard title="Command Center and demo" icon="window-line">
+    <SectionCard title="Command Center, demo and account" icon="window-line">
       <div data-testid="demo-card" className="small">
         <div className="mb-2">
           <StatusBadge label={badge.label} tone={badge.tone} />
@@ -57,6 +67,20 @@ export function EnterpriseClientDemoCard({ demo }: { demo?: ClientDemo | null })
             ) : null}
           </>
         ) : null}
+        <div className="border-top pt-2 mt-2" data-testid="business-account">
+          {businessAccount ? (
+            <>
+              <Link className="btn btn-outline-secondary btn-sm" to={businessAccount.adminUrl}>
+                Business account
+              </Link>
+              <span className="text-muted ms-2">
+                {businessAccount.name} &middot; {businessAccount.members} {businessAccount.members === 1 ? 'person' : 'people'} &middot; {businessAccount.status}
+              </span>
+            </>
+          ) : (
+            <span className="text-muted">No business account linked yet. It is made when the form arrives and retried every few minutes.</span>
+          )}
+        </div>
       </div>
     </SectionCard>
   );

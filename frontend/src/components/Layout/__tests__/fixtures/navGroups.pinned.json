@@ -9,7 +9,6 @@
    "/admin/leads",
    "/admin/pipeline",
    "/admin/enterprise-clients",
-   "/admin/business-accounts",
    "/admin/opportunities",
    "/admin/funnel"
   ]
