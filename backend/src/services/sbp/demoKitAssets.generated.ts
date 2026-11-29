@@ -28,7 +28,24 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
  */
 :root {
   color-scheme: light;
-  --accent: #0F766E;
+  /*
+   * COLABERRY ENTERPRISE is the default, and the accent is BLUE, not cherry.
+   *
+   * The enterprise design system says it in its own words, and the rule is easy to get
+   * backwards: "Brand constants - logo artwork only; UI surfaces never use these directly"
+   * (--brand-cherry, --brand-leaf, --brand-berry), and "Accent marks only the primary action
+   * and active state." So the red belongs to the logo and #2E6A86 is the UI accent. The same
+   * correction was already made to the public site in \`frontend/src/styles/enterprise-brand.css\`,
+   * which existed because enterprise.colaberry.ai was painted in the career-school cherry.
+   *
+   * This is the DEFAULT, not a lock: \`app.accent\` still overrides it, because a demo of a
+   * client's product may need to look like the client. A spec that says nothing now looks like
+   * Colaberry Enterprise instead of a teal nobody chose.
+   *
+   * Everything else derives from this one token, so the rail, the links, the "ok" tones and
+   * the chart series all move with it.
+   */
+  --accent: #2E6A86;
   --accent-ink: #FFFFFF;
   --rail: color-mix(in srgb, var(--accent) 34%, #0A1513);
   --rail-hi: color-mix(in srgb, var(--accent) 52%, #0A1513);
@@ -42,10 +59,12 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
   --wash: #EEF1F0;
   --ok-bg: color-mix(in srgb, var(--accent) 14%, #FFFFFF);
   --ok-ink: color-mix(in srgb, var(--accent) 78%, #000000);
-  --att: #B45309;
-  --att-bg: #FDF1E3;
-  --att-ink: #7C3A06;
-  --att-line: #F3D3AC;
+  /* The enterprise ramp's own amber, so "needs a person" is the same colour here as it is in
+     the portal: --amber-text #B5710A on --amber-bg #FDF4E6. */
+  --att: #B5710A;
+  --att-bg: #FDF4E6;
+  --att-ink: #8A5608;
+  --att-line: #F2D9AE;
   /* A failed or reverted action needs a tone of its own. Reusing the amber
      "attention" tone for it would make "a person must look at this" and "this
      did not happen" look identical, which is the confusion the trust standard
@@ -2754,7 +2773,16 @@ const one = (xs) => xs[Math.floor(rnd() * xs.length)];
 const FIRST = ['Ana', 'Ben', 'Elena', 'Jo', 'Leah', 'Marcus', 'Priya', 'Sam', 'Tomas', 'Noor', 'Wei', 'Imani', 'Luca', 'Dara'];
 const LAST = ['Flores', 'Carter', 'Ruiz', 'Tanaka', 'Brandt', 'Bell', 'Nair', 'Okafor', 'Vega', 'Haddad', 'Chen', 'Mbeki', 'Rossi', 'Quinn'];
 const AREAS = ['North side', 'Riverside', 'Old Town', 'East End', 'Hillcrest', 'Lakeview'];
-const ACCENTS = ['#0F766E', '#1D4ED8', '#7C3AED', '#9D174D', '#0E7490', '#3F6212'];
+/*
+ * The Colaberry Enterprise accent, and only it.
+ *
+ * This used to pick one of six colours off the plan's hash, so a project's palette was decided
+ * by a checksum: two builds of the same system in the same cohort came out purple and olive for
+ * no reason anyone could name. The enterprise design system sets the UI accent at #2E6A86 and
+ * reserves the cherry for logo artwork, so that is what a demo starts as. A student or an agent
+ * who has a real brand to match still sets \`app.accent\` themselves.
+ */
+const ENTERPRISE_ACCENT = '#2E6A86';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -3241,7 +3269,7 @@ const spec = {
     seed: String(seed),
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
-    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ACCENTS[seed % ACCENTS.length],
+    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ENTERPRISE_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: \`\${DAYS[base.getUTCDay()]}, \${LONG_MONTHS[base.getUTCMonth()]} \${base.getUTCDate()}\`,
     command_center_href: '../index.html',
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),

@@ -17,7 +17,24 @@
  */
 :root {
   color-scheme: light;
-  --accent: #0F766E;
+  /*
+   * COLABERRY ENTERPRISE is the default, and the accent is BLUE, not cherry.
+   *
+   * The enterprise design system says it in its own words, and the rule is easy to get
+   * backwards: "Brand constants - logo artwork only; UI surfaces never use these directly"
+   * (--brand-cherry, --brand-leaf, --brand-berry), and "Accent marks only the primary action
+   * and active state." So the red belongs to the logo and #2E6A86 is the UI accent. The same
+   * correction was already made to the public site in `frontend/src/styles/enterprise-brand.css`,
+   * which existed because enterprise.colaberry.ai was painted in the career-school cherry.
+   *
+   * This is the DEFAULT, not a lock: `app.accent` still overrides it, because a demo of a
+   * client's product may need to look like the client. A spec that says nothing now looks like
+   * Colaberry Enterprise instead of a teal nobody chose.
+   *
+   * Everything else derives from this one token, so the rail, the links, the "ok" tones and
+   * the chart series all move with it.
+   */
+  --accent: #2E6A86;
   --accent-ink: #FFFFFF;
   --rail: color-mix(in srgb, var(--accent) 34%, #0A1513);
   --rail-hi: color-mix(in srgb, var(--accent) 52%, #0A1513);
@@ -31,10 +48,12 @@
   --wash: #EEF1F0;
   --ok-bg: color-mix(in srgb, var(--accent) 14%, #FFFFFF);
   --ok-ink: color-mix(in srgb, var(--accent) 78%, #000000);
-  --att: #B45309;
-  --att-bg: #FDF1E3;
-  --att-ink: #7C3A06;
-  --att-line: #F3D3AC;
+  /* The enterprise ramp's own amber, so "needs a person" is the same colour here as it is in
+     the portal: --amber-text #B5710A on --amber-bg #FDF4E6. */
+  --att: #B5710A;
+  --att-bg: #FDF4E6;
+  --att-ink: #8A5608;
+  --att-line: #F2D9AE;
   /* A failed or reverted action needs a tone of its own. Reusing the amber
      "attention" tone for it would make "a person must look at this" and "this
      did not happen" look identical, which is the confusion the trust standard

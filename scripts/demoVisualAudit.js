@@ -234,7 +234,22 @@ const CHECKS = String(function checks() {
   add('G5', 'Honesty', 'The sample shows something that did not succeed', () => naUnless(has('.feed.trace') || has('.mk'), () => /fail|revert|declin|escalat|exception/i.test(body)));
   add('G6', 'Honesty', 'The rules the system must keep are reachable', () => $('a').some((a) => /rule|guardrail|trust/i.test(txt(a))));
   add('G7', 'Honesty', 'A private field shows its notice, never a value', () => naUnless(has('.locked, .private'), () => $('.locked, .private').every((n) => txt(n).length > 0)));
-  add('G8', 'Honesty', 'The real Command Center is one click away', () => $('a').some((a) => /command center/i.test(txt(a))));
+  /*
+   * Asked only of a demo that CLAIMS a Command Center. Ali's decision, 2026-11-29.
+   *
+   * A platform-built demo is served unauthenticated to people with no account, and the only
+   * correct destination is behind a login, so there is nothing honest to link to and the field
+   * is deliberately absent. Scoring that as a failure on all ten screens was the rubric asking
+   * for something the product had decided not to do.
+   *
+   * It still has teeth where it matters: a demo inside a student's own repository DOES have a
+   * Command Center beside it, and if the spec names one, this checks that the link is really
+   * on the page rather than only in the spec.
+   */
+  add('G8', 'Honesty', 'A claimed Command Center link is really on the page', () => naUnless(
+    /command center/i.test(body),
+    () => $('a').some((a) => /command center/i.test(txt(a))),
+  ));
 
   /* H. Reading */
   add('H1', 'Reading', 'One first-level heading', () => $('h1').length <= 1);

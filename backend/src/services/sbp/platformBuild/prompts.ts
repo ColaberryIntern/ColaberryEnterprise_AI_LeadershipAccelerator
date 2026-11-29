@@ -96,7 +96,20 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
       + 'It must satisfy `docs/demo-kit/DEMO_SPEC_CONTRACT.md`.',
     '- Do not write `demo/index.html` or `demo/standalone.html`, and do not run the standalone '
       + 'builder. The platform serves its own copy of the engine around your spec.',
-    '- Set `app.command_center_href` to `../index.html`.',
+    /*
+     * NO Command Center link on a platform-built demo. Ali's decision, 2026-11-29.
+     *
+     * This used to say `../index.html`, which is right inside a student's own repository and
+     * wrong here: the platform serves this demo at `/api/public/demo/:token`, unauthenticated,
+     * where that path resolves to `/api/public/demo/` and is neither a demo nor a project page.
+     * The only correct destination for a platform-built project is the portal project page,
+     * which is behind a login, so the link would send a prospect to a sign-in screen.
+     *
+     * A demo with no link is better than a link to a door the reader cannot open. The demo
+     * already carries its own provenance in the strip: plan version and hash.
+     */
+    '- Do NOT set `app.command_center_href`. This demo is served on its own, to people who have '
+      + 'no account, so there is no Command Center for them to open. Leave the field out.',
     `- When the spec is complete and valid JSON, end with this exact line on its own: ${PLATFORM_BUILD_DONE}`,
     '',
     '---',

@@ -50,7 +50,16 @@ const one = (xs) => xs[Math.floor(rnd() * xs.length)];
 const FIRST = ['Ana', 'Ben', 'Elena', 'Jo', 'Leah', 'Marcus', 'Priya', 'Sam', 'Tomas', 'Noor', 'Wei', 'Imani', 'Luca', 'Dara'];
 const LAST = ['Flores', 'Carter', 'Ruiz', 'Tanaka', 'Brandt', 'Bell', 'Nair', 'Okafor', 'Vega', 'Haddad', 'Chen', 'Mbeki', 'Rossi', 'Quinn'];
 const AREAS = ['North side', 'Riverside', 'Old Town', 'East End', 'Hillcrest', 'Lakeview'];
-const ACCENTS = ['#0F766E', '#1D4ED8', '#7C3AED', '#9D174D', '#0E7490', '#3F6212'];
+/*
+ * The Colaberry Enterprise accent, and only it.
+ *
+ * This used to pick one of six colours off the plan's hash, so a project's palette was decided
+ * by a checksum: two builds of the same system in the same cohort came out purple and olive for
+ * no reason anyone could name. The enterprise design system sets the UI accent at #2E6A86 and
+ * reserves the cherry for logo artwork, so that is what a demo starts as. A student or an agent
+ * who has a real brand to match still sets `app.accent` themselves.
+ */
+const ENTERPRISE_ACCENT = '#2E6A86';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -537,7 +546,7 @@ const spec = {
     seed: String(seed),
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
-    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ACCENTS[seed % ACCENTS.length],
+    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ENTERPRISE_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: `${DAYS[base.getUTCDay()]}, ${LONG_MONTHS[base.getUTCMonth()]} ${base.getUTCDate()}`,
     command_center_href: '../index.html',
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
