@@ -167,6 +167,13 @@ function analyticalDataBlock(): string[] {
     + 'event per story, all with different `work_id`s, draws neither.',
   ));
   lines.push(bullet(
+    '**Set `app.command_center_href`.** It is the one link out of the demo, and without it a '
+    + 'reader who wants to know what is actually true about this project has nowhere to go from '
+    + 'here. The demo is the fiction and the Command Center is the record; they are only worth '
+    + 'anything side by side. A visual audit of the first real demo found this missing on all '
+    + 'ten of its screens.',
+  ));
+  lines.push(bullet(
     '**Let a person act in the timeline, not only agents.** Where your plan keeps a decision for '
     + 'a human, the release is its own event with `actor.type: "human"`, `autonomy_tier: "A0"`, '
     + 'and the agent\'s action as its child. The demo\'s whole claim is that a person is in the '

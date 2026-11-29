@@ -106,8 +106,18 @@ main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
 .card-head a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 .cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
 .cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-.cols > .narrow { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; }
+/*
+ * 340, not 300. The activity column carries a title, a reason and a row of chips per entry, and
+ * at 300px every entry wrapped to six or seven lines: seven actions filled a screen and a half,
+ * which is a list nobody scans. Forty pixels takes most entries back to three or four lines.
+ */
+.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+/*
+ * 165, not 200: five tiles beside a 232px rail need 1,000px at the old minimum and had about
+ * 1,000 to live in, so the fifth wrapped onto a line of its own and the row stopped reading as
+ * one row of numbers. The reference fits six across.
+ */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); gap: 12px; }
 .tile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); color: var(--ink); }
 .tile .n { font: 600 34px/1 var(--display); font-variant-numeric: tabular-nums; }
@@ -679,9 +689,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var q = SPEC.screens[sid], rows = pick(q.entity, q.pending);
     if (limit) rows = rows.slice(0, limit);
     return rows.map(function (r) {
-      var h = '<section class="card pad att"><div class="card-head" style="padding:0;border:0"><h2>' + esc(fill(q.card_title || '{id}', q.entity, r)) + '</h2><span class="pill attention">Waiting on ' + esc(SPEC.app.persona.name) + '</span></div>';
+      // `qcard` is the hook the visual audit scores a decision by. Without a name of its own, a
+      // decision card is just another `.card.att` and a rubric cannot tell it from a tip box.
+      var h = '<section class="card pad att qcard"><div class="card-head" style="padding:0;border:0"><h2>' + esc(fill(q.card_title || '{id}', q.entity, r)) + '</h2><span class="pill attention">Waiting on ' + esc(SPEC.app.persona.name) + '</span></div>';
       if (q.summary) h += '<p style="font-size:15px">' + esc(fill(q.summary, q.entity, r)) + '</p>';
-      if ((q.facts || []).length) h += '<dl class="facts">' + q.facts.map(function (k) { return '<dt>' + esc(label(q.entity, k)) + '</dt><dd>' + show(q.entity, k, r) + '</dd>'; }).join('') + '</dl>';
+      /*
+       * A DRAFT IS QUOTED, not squeezed into a definition list.
+       *
+       * The one fact on these cards that a person actually reads before deciding is the message
+       * the agent prepared, and it arrived as the right-hand half of a two-column row, wrapping
+       * six lines deep against its own label. The reference sets it in a sunken block of its
+       * own, which is what tells a reader "this is the thing you are approving".
+       */
+      var facts = (q.facts || []).filter(function (k) { return String(r[k] == null ? '' : r[k]).length <= 120; });
+      var quoted = (q.facts || []).filter(function (k) { return String(r[k] == null ? '' : r[k]).length > 120; });
+      if (facts.length) h += '<dl class="facts">' + facts.map(function (k) { return '<dt>' + esc(label(q.entity, k)) + '</dt><dd>' + show(q.entity, k, r) + '</dd>'; }).join('') + '</dl>';
+      h += quoted.map(function (k) {
+        return '<figure class="quote"><figcaption>' + esc(label(q.entity, k)) + '</figcaption><blockquote>' +
+          esc(String(r[k])) + '</blockquote></figure>';
+      }).join('');
       h += '<div class="actions">' + actionButtons(q.entity, r, q.actions) + (q.rule ? '<span class="note">' + esc(q.rule) + '</span>' : '') + '</div></section>';
       return h;
     }).join('');
@@ -718,7 +744,9 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return '<li class="' + (e.status === 'failed' ? 'bad' : held ? 'held' : '') + '">' +
         '<time>' + esc(t === null ? '' : clockLabel(t)) + '</time>' +
         '<div><b>' + esc(e.action) + '</b>' +
-        (e.reason_summary ? '<p class="why">' + clip(e.reason_summary, 160) + '</p>' : '') +
+        // 110, because the line is a reason and not the record: the full sentence is on the
+        // event itself, and at 160 a seven-entry list ran a screen and a half deep.
+        (e.reason_summary ? '<p class="why">' + clip(e.reason_summary, 110) + '</p>' : '') +
         '<div class="meta"><strong>' + esc(e.actor ? e.actor.label : 'the system') + '</strong>' + chips + '</div></div></li>';
     }).join('') + '</ol>';
   }
@@ -1434,7 +1462,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
 
   var RENDER = {
     home: function (s, sid) {
-      var wide = '', narrow = '', top = '', lead = '';
+      var wide = '', narrow = '', top = '', lead = '', foot = '';
       (s.blocks || []).forEach(function (b) {
         if (b.type === 'counts') {
           top += '<div class="tiles">' + b.items.map(function (it) {
@@ -1446,7 +1474,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         } else if (b.type === 'list') {
           wide += '<section class="card"><div class="card-head"><h2>' + esc(b.title) + '</h2>' + (b.more ? '<a href="#' + esc(b.more) + '">See all</a>' : '') + '</div>' + table(b.entity, pick(b.entity, b.where).slice(0, b.limit || 5), b.columns || columnsOf(b.entity)) + '</section>';
         } else if (b.type === 'feed') {
-          narrow += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + (vActivity(b.limit || 6) || feedList(b.feed, b.limit || 6)) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
+          /*
+           * THE TRACE RUNS FULL WIDTH, UNDER the two columns.
+           *
+           * It was the right-hand column, 340px wide, carrying a title, a reason and a row of
+           * chips per entry: every entry wrapped to six or seven lines and seven actions filled
+           * a screen and a half. The same seven entries across the full width are three lines
+           * each, which is the shape the reference uses and the only one that can be scanned.
+           * The event trace is the demo's whole claim; it should not be the narrowest thing on
+           * the page.
+           */
+          foot += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + (vActivity(b.limit || 6) || feedList(b.feed, b.limit || 6)) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
         }
       });
       /*
@@ -1476,7 +1514,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
           .map(function (b) { return vFunnel(b); }).join('');
         wide = wide + dec + fun + vQuote(blockOf(sp, 'quote_block'));
       }
-      return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + lead + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>';
+      return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + lead + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>' + foot;
     },
     list: function (s, sid) {
       var rows = pick(s.entity, s.where), chips = '';
