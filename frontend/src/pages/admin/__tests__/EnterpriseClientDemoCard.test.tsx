@@ -52,7 +52,7 @@ describe('EnterpriseClientDemoCard', () => {
 
   it('W41: no account yet says so, with no link', () => {
     const h = html({});
-    expect(h).toContain('No business account linked yet');
+    expect(h).toContain('No business account linked');
     expect(h).not.toContain('/admin/business-accounts');
   });
 

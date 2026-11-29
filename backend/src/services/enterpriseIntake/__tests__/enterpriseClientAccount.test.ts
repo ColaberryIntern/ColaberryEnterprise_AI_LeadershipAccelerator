@@ -74,6 +74,11 @@ describe('ensureClientAccount', () => {
 });
 
 describe('syncClientAccounts (the sweep)', () => {
+  it('the window is 7 days and a run takes at most 10', () => {
+    expect(ACCOUNT_LOOKBACK_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(ACCOUNTS_PER_SWEEP).toBe(10);
+  });
+
   const NOW = new Date('2026-11-29T20:00:00Z');
 
   it('asks only for unlinked intakes from the last 7 days, capped per run', async () => {

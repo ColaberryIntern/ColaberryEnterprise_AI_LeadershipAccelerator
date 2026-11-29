@@ -359,6 +359,8 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
         const enr = await Enrollment.findByPk(ownerEnrollmentId);
         if (enr) {
           signInToken = crypto.randomUUID();
+          // any: the Enrollment model's attribute type does not declare the portal_token columns;
+          // the same write as inviteMembers below, which has always gone through this cast.
           await (enr as any).update({
             portal_token: signInToken,
             portal_token_expires_at: new Date(Date.now() + INVITE_TOKEN_TTL_MS),

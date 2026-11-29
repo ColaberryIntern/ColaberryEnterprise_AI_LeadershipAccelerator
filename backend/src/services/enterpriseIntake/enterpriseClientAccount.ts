@@ -60,7 +60,7 @@ export async function ensureClientAccount(intakeId: string): Promise<AccountResu
       phone: i.phone,
       accountType: 'enterprise_customer',
       signIn: true,
-    } as Parameters<typeof registerManager>[0]);
+    });
     const [linked] = await EnterpriseIntake.update(
       { org_id: out.organization.id },
       { where: { id: i.id, org_id: { [Op.is]: null } } as never },

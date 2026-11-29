@@ -78,7 +78,7 @@ export function EnterpriseClientDemoCard({ demo, businessAccount }: { demo?: Cli
               </span>
             </>
           ) : (
-            <span className="text-muted">No business account linked yet. It is made when the form arrives and retried every few minutes.</span>
+            <span className="text-muted">No business account linked. One is made when the form arrives and retried for 7 days; older clients predate this.</span>
           )}
         </div>
       </div>
