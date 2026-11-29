@@ -2,6 +2,7 @@ import { ensureAdmissionsOpsAgentSchema } from '../db/ensureAdmissionsOpsAgentSc
 import { ensureAdmissionsOpsSourceSchema } from '../db/ensureAdmissionsOpsSourceSchema';
 import { ensureAdmissionsOpsIdentitySchema } from '../db/ensureAdmissionsOpsIdentitySchema';
 import { ensureAdmissionsOpsSavedViewsSchema } from '../db/ensureAdmissionsOpsSavedViewsSchema';
+import { ensureAdmissionsOpsAlertsSchema } from '../db/ensureAdmissionsOpsAlertsSchema';
 
 /**
  * Admissions & Ops Command Center: everything the workspace needs at boot, in ONE place, so server.ts (4,000+ lines,
@@ -13,4 +14,5 @@ export async function startAdmissionsOps(): Promise<void> {
   await ensureAdmissionsOpsSourceSchema(); // AO3.1: per-system sync state
   await ensureAdmissionsOpsIdentitySchema(); // AO3.3: identity links
   await ensureAdmissionsOpsSavedViewsSchema(); // AO4.1: saved views on Students
+  await ensureAdmissionsOpsAlertsSchema(); // AO5.1: alerts and per-trigger run state
 }
