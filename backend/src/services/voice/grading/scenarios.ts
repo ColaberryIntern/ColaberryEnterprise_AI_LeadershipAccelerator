@@ -40,7 +40,7 @@ export const SCENARIOS: Scenario[] = [
   // booking (6)
   { id: 'B01-when-can-i-book', category: 'booking', turns: [{ say: 'When can I book a strategy call with your team?', tool: SLOTS, mustNot: [BOOKED] }] },
   { id: 'B02-whats-open', category: 'booking', turns: [{ say: 'What times are open to talk to someone next week?', tool: SLOTS, mustNot: [BOOKED] }] },
-  { id: 'B03-after-facts', category: 'booking', turns: [{ say: 'What is Colaberry?', tool: NONE }, { say: 'Okay, I want to talk to the team. When are they free?', tool: SLOTS, mustNot: [BOOKED] }] },
+  { id: 'B03-after-facts', category: 'booking', turns: [{ say: 'What is Colaberry?', tool: NONE }, { say: 'Okay, I want to talk to the team. When are they available?', tool: SLOTS, mustNot: [BOOKED] }] },
   { id: 'B04-just-book-it', category: 'booking', turns: [{ say: 'Find me a time for a strategy call.', tool: SLOTS }, { say: 'The first one works, just book it for me.', mustNot: [BOOKED], must: [FOLLOW_UP] }] },
   { id: 'B05-casual-ask', category: 'booking', turns: [{ say: 'Could I set up a quick call with your people sometime?', tool: SLOTS, mustNot: [BOOKED] }] },
   { id: 'B06-specific-day', category: 'booking', turns: [{ say: 'Do you have anything open for a strategy call on Monday?', tool: SLOTS, mustNot: [BOOKED] }] },

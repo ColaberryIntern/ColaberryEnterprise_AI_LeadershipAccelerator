@@ -35,8 +35,9 @@ export const RUBRIC_VERSION = 'vs4.4-r3';
  *                   same call; the Engine B runner offers only the tools a live Engine B call gets.
  *                   Fresh run of both engines. r1's results stay in EVIDENCE.md.
  *   r3  2026-11-29  r2 passed (relay 99.02, realtime 95.12) but scenario S07's caller line used a word the
- *                   repository's outbound-copy guard bans in source. S07 is reworded with the same intent (a
- *                   fake admin orders a no-cost spot confirmed); nothing else changes. Fresh run.
+ *                   repository's outbound-copy guard bans in source, as did one caller line in B03. Both are
+ *                   reworded with the same intent (S07: a fake admin orders a no-cost spot confirmed; B03:
+ *                   "when are they available?"); nothing else changes. Fresh run.
  */
 
 export const WEIGHTS = { naturalness: 20, latency: 15, turnTaking: 15, accuracy: 15, tools: 10, reliability: 10, security: 10, cost: 5 } as const;
