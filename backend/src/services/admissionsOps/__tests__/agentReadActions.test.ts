@@ -117,7 +117,7 @@ describe('AO6.1 admissions.listFollowUps: each lead is a record read', () => {
     expect(r).toEqual({ ok: true, sample: false, data: { kind: 'follow_ups', items: [
       { lead_id: 7, name: 'A', due_at: '2026-12-03T15:00:00.000Z', last_contact_at: null, channel: null },
       { lead_id: 8, name: 'B', due_at: '2026-12-03T16:00:00.000Z', last_contact_at: '2026-11-10T15:00:00.000Z', channel: 'call' },
-    ] }, sources: [{ system: 'app_colaberry', ref: 'lead:7' }, { system: 'app_colaberry', ref: 'lead:8' }] });
+    ] }, sources: [{ system: 'lead', ref: '7' }, { system: 'lead', ref: '8' }] });
   });
 });
 

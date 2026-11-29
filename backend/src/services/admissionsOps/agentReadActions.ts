@@ -135,7 +135,7 @@ async function searchPolicies(p: Record<string, string>, now: Date): Promise<Rea
 async function listFollowUps(now: Date): Promise<ReadOutcome> {
   const a = await buildAdmissions(now);
   const items = a.follow_ups.map((f) => ({ lead_id: f.lead_id, name: f.name, due_at: f.due_at, last_contact_at: f.last_contact?.at ?? null, channel: f.last_contact?.channel ?? null }));
-  return { ok: true, sample: false, data: { kind: 'follow_ups', items }, sources: items.map((i) => ({ system: 'app_colaberry', ref: `lead:${i.lead_id}` })) };
+  return { ok: true, sample: false, data: { kind: 'follow_ups', items }, sources: items.map((i) => ({ system: 'lead', ref: String(i.lead_id) })) };
 }
 
 /** Failed recurring payments with one suggested step; each student is a record read. No card or bank detail. */

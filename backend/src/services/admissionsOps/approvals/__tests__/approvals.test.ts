@@ -151,3 +151,12 @@ describe('AO6.3 a payment-assistance draft lands in Approvals, never sent', () =
     expect((await listApprovals('open')).find((v) => v.action === 'payments.draftPaymentAssistance')).toMatchObject({ records: [{ system: 'app_colaberry', ref: 'e-5' }], copy_text: null });
   });
 });
+
+describe('AO6.4 the TFC inquiry draft lands in Approvals, never sent to TFC', () => {
+  it('tfcAudit.draftInquiry: one open level-3 item with the draft, no copy until approved', async () => {
+    const r = await handleIntent({ request_id: 'tfc-inquiry-ao64-001', type: 'invoke', screen: 'tfcAudit', action: 'tfcAudit.draftInquiry',
+      params: { body: 'Please confirm in writing the charge-off status for the 3 accounts listed.' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', result: null });
+    expect((await listApprovals('open')).find((v) => v.action === 'tfcAudit.draftInquiry')).toMatchObject({ level: 3, records: [], copy_text: null, draft: 'Please confirm in writing the charge-off status for the 3 accounts listed.' });
+  });
+});

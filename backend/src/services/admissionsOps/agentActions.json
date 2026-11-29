@@ -93,7 +93,7 @@
       { "id": "tfcAudit.open", "label": "Open the TFC audit", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "tfcAudit.classifyAccounts", "label": "Classify the accounts", "level": 2, "kind": "view", "available": false, "params": [] },
       { "id": "tfcAudit.export", "label": "Export the audit", "level": 4, "kind": "execute", "available": false, "params": [] },
-      { "id": "tfcAudit.draftInquiry", "label": "Draft the inquiry to TFC", "level": 3, "kind": "prepare", "available": false, "params": [] },
+      { "id": "tfcAudit.draftInquiry", "label": "Draft the inquiry to TFC", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "tfcAudit.requestContractRecall", "label": "Request a contract recall", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] }
     ],
     "suggestions": [
