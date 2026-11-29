@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 284,
+ "total": 286,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,7 +8,7 @@
   "CALLER": 11,
   "CONFIG": 20,
   "UI": 33,
-  "CONSUMER": 76,
+  "CONSUMER": 78,
   "MENTION": 132
  },
  "rows": [
@@ -1341,6 +1341,18 @@
   },
   {
    "path": "backend/src/services/voice/gateway/voiceReservation.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/grading/liveWindow.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/grading/realtimeTextRunner.ts",
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
