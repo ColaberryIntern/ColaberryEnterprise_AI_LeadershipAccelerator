@@ -472,6 +472,40 @@ describe('what the shipped scaffold produces is something the engine can draw', 
     expect(timeline!.items.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('gives every lane a span that runs forwards and a label of its own', () => {
+    /*
+     * Two defects a reviewer saw in the same picture. The first generated shift ran from 9:00 AM
+     * to 8:00 AM, because each time field drew its value independently and the engine drew
+     * exactly that: a bar whose end is to the left of its start. And every row's text field read
+     * "Sample office", so six lanes carried one label.
+     */
+    const gap = (spec.entities as Record<string, {
+      rows: Array<Record<string, unknown>>;
+    }>).gap;
+    /*
+     * The DAY counts, not only the clock. The first version of this compared clock times alone
+     * and called "Jan 4, 11:00 PM" to "Jan 5, 2:00 AM" backwards, which is a correctly ordered
+     * overnight span. A test that fails on right answers gets loosened until it checks nothing.
+     */
+    const minutes = (v: unknown): number | null => {
+      const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2}):(\d{2}) (AM|PM)$/.exec(String(v ?? ''));
+      if (!m) return null;
+      const day = ('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3) * 31 + Number(m[2]);
+      return (day * 24 + (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0)) * 60 + Number(m[4]);
+    };
+    let spans = 0;
+    for (const r of gap.rows) {
+      const a = minutes(r.starts_at);
+      const z = minutes(r.ends_at);
+      if (a === null || z === null) continue;
+      spans += 1;
+      expect({ id: r.id, forwards: z >= a }).toEqual({ id: r.id, forwards: true });
+    }
+    expect(spans).toBeGreaterThan(1);
+    const labels = new Set(gap.rows.map((r) => String(r.office)));
+    expect(labels.size).toBeGreaterThan(1);
+  });
+
   it('draws the path a piece of work took, which needs a real causal chain', () => {
     const steps = plan.screens.flatMap((s) => s.blocks).find((b) => b.kind === 'step_path');
     expect(steps).toBeDefined();

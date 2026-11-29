@@ -108,9 +108,12 @@ export function buildEvents({ stories, agents, workIds, projectLabel, persona, b
   if (gatedCount >= 2) for (let i = 0; i < stories.length; i += 1) if (gated[i]) awaiting = i;
 
   const events = [];
+  const offsets = [];
   const lastOnWork = {};
   let minutes = 0;
-  const at = (offset) => new Date(base.getTime() + offset * 60 * 1000).toISOString();
+  // Offsets are collected as the timeline is built and turned into instants at the end, so the
+  // LAST action lands on the demo's own moment. See the note by the rewrite below.
+  const at = (offset) => { offsets.push(offset); return ''; };
 
   stories.forEach((s, i) => {
     const work = (workIds && workIds.length) ? String(workIds[i % workIds.length]) : s.id;
@@ -192,6 +195,21 @@ export function buildEvents({ stories, agents, workIds, projectLabel, persona, b
     });
     lastOnWork[work] = eventId;
     minutes += 23;
+  });
+
+  /*
+   * The timeline ENDS at the demo's moment rather than starting there.
+   *
+   * Both are one line of arithmetic, and the difference is whether the picture hangs together.
+   * The sample rows are a day's work: shifts at seven and eight and nine in the morning. Starting
+   * the actions at the demo's clock put every mark hours after every bar, so the timeline showed
+   * agents acting on shifts that had already passed, with the "now" line off to the right of
+   * everything. Ending here means the last action just happened, which is what "one moment with
+   * something in flight" means.
+   */
+  const span = offsets.length ? offsets[offsets.length - 1] : 0;
+  events.forEach((e, i) => {
+    e.occurred_at = new Date(base.getTime() + (offsets[i] - span) * 60 * 1000).toISOString();
   });
 
   return events;

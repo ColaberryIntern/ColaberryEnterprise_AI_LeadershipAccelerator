@@ -154,10 +154,11 @@ function analyticalDataBlock(): string[] {
     + 'Inventing a target to get a nicer picture is inventing data.',
   ));
   lines.push(bullet(
-    '**Give every enum value a tone** in `tones`: `ok`, `attention`, or `strong` for the state '
-    + 'that matters most. Status is the one thing a reader scans for, and a tone is what makes '
-    + 'it visible in a column of grey. Order `values` the way the work actually moves, earliest '
-    + 'state first, because that order is what the funnel and the pills read.',
+    '**Give each enum value that means good or bad a tone** in `tones`: `ok`, `attention`, or '
+    + '`strong` for the state that matters most. A neutral middle state ("offered", "in review") '
+    + 'keeps none, because there is no neutral tone and the absence is what grey means. Status is '
+    + 'the one thing a reader scans for, so order `values` the way the work actually moves, '
+    + 'earliest state first: that order is what the funnel and the pills read.',
   ));
   lines.push(bullet(
     '**Several actions per piece of work, linked by cause.** Each event\'s `parent_event_id` is '

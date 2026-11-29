@@ -163,8 +163,16 @@ export interface TimeAnchor {
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
-/** `2026-11-22`, with an optional time and an optional zone. The one unambiguous form. */
-const ISO_FORM = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+/**
+ * `2026-11-22`, with an optional time, optional fractional seconds and an optional zone. The one
+ * unambiguous form.
+ *
+ * The fraction is not optional in practice: `new Date().toISOString()` always writes it, and
+ * every `occurred_at` a generator produces comes from there. Leaving it out of this pattern made
+ * every event time unplaceable, so a timeline drew its lanes and not one of the marks on them.
+ * The tests all passed, because every fixture had been typed by hand without milliseconds.
+ */
+const ISO_FORM = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(\.\d{1,9})?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
 /** `Nov 22`, `Nov 22, 2026`, `November 22, 2026, 1:20 PM`, `Nov 22 1:20 PM`. */
 const WORD_FORM = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:,?\s+(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?)?/i;
 /** `8:30 AM`, `14:05`, `2:30 PM CST`. A clock with no day, so it needs the anchor. */
@@ -211,13 +219,14 @@ export function instantOf(value: unknown, anchor?: TimeAnchor | null): number | 
   if (iso) {
     // An explicit zone means the string is already unambiguous, so the platform's own parser
     // owns it. A zoneless one is read as UTC: see the header on why not as local time.
-    if (iso[7]) {
+    if (iso[8]) {
       const ms = Date.parse(s);
       return Number.isNaN(ms) ? null : ms;
     }
     return Date.UTC(
       Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]),
       Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0),
+      Math.round(Number(iso[7] || 0) * 1000),
     );
   }
 

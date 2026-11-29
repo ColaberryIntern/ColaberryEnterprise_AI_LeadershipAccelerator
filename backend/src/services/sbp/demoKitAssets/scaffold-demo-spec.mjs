@@ -145,7 +145,18 @@ for (const t of tables) {
   const bestRef = [...refs].sort((a, b) => (named(a) ? (person(a) ? 1 : 0) : 2) - (named(b) ? (person(b) ? 1 : 0) : 2))[0];
   let title = fields.some((f) => f.key === 'name') ? 'name' : null;
   if (!title) {
-    const parts = [bestRef, fields.find((f) => ['date', 'datetime'].includes(f.type))].filter(Boolean).map((f) => `{${f.key}}`);
+    /*
+     * A record titled `id` is a lane on the timeline labelled "g101".
+     *
+     * The first version looked for a ref and then a `date` or `datetime`, so a table whose only
+     * times were `time` fields, and which pointed at nothing, fell through to the id. That is
+     * exactly the shape of a shift: an office and two clock times. A text field is accepted as
+     * the subject when there is no ref, and `time` counts as a moment, so the lane reads
+     * "North side · 8:00 AM" instead of a code.
+     */
+    const subject = bestRef || fields.find((f) => f.type === 'text');
+    const moment = fields.find((f) => ['date', 'datetime', 'time'].includes(f.type));
+    const parts = [subject, moment].filter(Boolean).map((f) => `{${f.key}}`);
     title = parts.length ? parts.join(' · ') : 'id';
   }
   const inTitle = (title.match(/\{(\w+)\}/g) || [title]).map((k) => k.replace(/[{}]/g, ''));

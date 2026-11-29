@@ -31,6 +31,21 @@ describe('an ISO instant is read exactly, and a zone is honored', () => {
     expect(instantOf('2026-11-25T13:20:00Z')).toBe(utc(2026, 10, 25, 13, 20));
   });
 
+  it('reads the form `toISOString()` actually writes, milliseconds and all', () => {
+    /*
+     * Every `occurred_at` a generator produces comes from `toISOString()`, which ALWAYS writes a
+     * fraction. The first version of this parser had no place for one, so every event time was
+     * unplaceable: the timeline drew its lanes and not one mark on them, and the whole suite
+     * stayed green because every fixture had been typed by hand without milliseconds. Found by
+     * rendering the page and counting the marks.
+     */
+    expect(instantOf('2026-01-05T12:00:00.000Z')).toBe(Date.UTC(2026, 0, 5, 12, 0, 0));
+    expect(instantOf(new Date(Date.UTC(2026, 0, 5, 12, 0, 0, 456)).toISOString()))
+      .toBe(Date.UTC(2026, 0, 5, 12, 0, 0, 456));
+    // And without a zone, where this parser does the arithmetic itself.
+    expect(instantOf('2026-01-05T12:00:00.456')).toBe(Date.UTC(2026, 0, 5, 12, 0, 0, 456));
+  });
+
   it('reads an offset instant as the moment it names, not as the wall clock', () => {
     // 07:34 at -06:00 is 13:34 UTC. The generated specs carry offsets, so this is not academic.
     expect(instantOf('2026-11-25T07:34:00-06:00')).toBe(utc(2026, 10, 25, 13, 34));

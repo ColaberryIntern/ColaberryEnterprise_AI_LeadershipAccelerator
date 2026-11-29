@@ -128,6 +128,23 @@ describe('a list screen keeps its table and adds what the table cannot show', ()
     expect(gaps.text).toContain('How the work actually went');
     expect(gaps.text).toContain('18 min');
   });
+
+  it('names each path by the work it is about, not by its id', () => {
+    /*
+     * The picture answers one question: which piece of work went wrong, and where did the time
+     * go. A column of "g101, g102, g103" down its left edge answers none of it. The timeline
+     * beside it had always looked the row up; this printed the raw id, so the same work was
+     * named two different ways on one screen.
+     */
+    const gaps = boot(shiftCoverage, 'gaps');
+    const keys = gaps.all('.steps-key').map((n) => n.textContent);
+    expect(keys.length).toBeGreaterThan(0);
+    for (const k of keys) {
+      expect({ key: k, isARawId: /^g\d+$/.test(String(k)) }).toEqual({ key: k, isARawId: false });
+    }
+    // And it is the row's own title, which is what the lane beside it says.
+    expect(keys.some((k) => String(k).length > 3)).toBe(true);
+  });
 });
 
 describe('the roster is built from the events', () => {

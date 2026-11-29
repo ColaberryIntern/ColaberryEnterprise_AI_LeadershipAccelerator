@@ -602,8 +602,16 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         return out.sort((a, b) => a.id.localeCompare(b.id));
     }
     const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-    /** \`2026-11-22\`, with an optional time and an optional zone. The one unambiguous form. */
-    const ISO_FORM = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?\\s*(Z|[+-]\\d{2}:?\\d{2})?$/i;
+    /**
+     * \`2026-11-22\`, with an optional time, optional fractional seconds and an optional zone. The one
+     * unambiguous form.
+     *
+     * The fraction is not optional in practice: \`new Date().toISOString()\` always writes it, and
+     * every \`occurred_at\` a generator produces comes from there. Leaving it out of this pattern made
+     * every event time unplaceable, so a timeline drew its lanes and not one of the marks on them.
+     * The tests all passed, because every fixture had been typed by hand without milliseconds.
+     */
+    const ISO_FORM = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{1,2}):(\\d{2})(?::(\\d{2})(\\.\\d{1,9})?)?)?\\s*(Z|[+-]\\d{2}:?\\d{2})?$/i;
     /** \`Nov 22\`, \`Nov 22, 2026\`, \`November 22, 2026, 1:20 PM\`, \`Nov 22 1:20 PM\`. */
     const WORD_FORM = /^([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?(?:,?\\s+(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?)?/i;
     /** \`8:30 AM\`, \`14:05\`, \`2:30 PM CST\`. A clock with no day, so it needs the anchor. */
@@ -651,11 +659,11 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         if (iso) {
             // An explicit zone means the string is already unambiguous, so the platform's own parser
             // owns it. A zoneless one is read as UTC: see the header on why not as local time.
-            if (iso[7]) {
+            if (iso[8]) {
                 const ms = Date.parse(s);
                 return Number.isNaN(ms) ? null : ms;
             }
-            return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0));
+            return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0), Math.round(Number(iso[7] || 0) * 1000));
         }
         const word = WORD_FORM.exec(s);
         if (word) {
@@ -1530,6 +1538,39 @@ table.matrix td { font-variant-numeric: tabular-nums; }
   }
 
   /** The one picture of the whole: a lane per work item, event marks, and a now line. */
+  /**
+   * The row a \`work_id\` names, wherever it lives.
+   *
+   * A work id names a row somewhere, but not always in the entity the block came from: real
+   * specs mix ids from several entities. So the lookup tries the hint, then walks the entities,
+   * and only gives up when nothing claims it, which is honest rather than pretty.
+   *
+   * The last attempt is a repair. Generated specs have named work \`<entity>-<row id>\`
+   * ("gap-lark") while the row itself is \`lark\`, so nothing matched and every lane was labelled
+   * with a raw id. Split on the FIRST hyphen, only when the prefix is a real entity key, then
+   * look the remainder up there: it either finds the row or it does not, so nothing is invented.
+   * The contract now forbids writing ids that way; this stays for the specs already written.
+   */
+  function workRow(work, hint) {
+    var row = hint ? find(hint, work) : null, key = hint;
+    if (!row) {
+      Object.keys(SPEC.entities || {}).some(function (k) {
+        var h = find(k, work); if (h) { row = h; key = k; } return !!h;
+      });
+    }
+    if (!row) {
+      var cut = String(work).indexOf('-');
+      if (cut > 0) {
+        var pre = String(work).slice(0, cut), rest = String(work).slice(cut + 1);
+        if (SPEC.entities && SPEC.entities[pre]) {
+          var h2 = find(pre, rest);
+          if (h2) { row = h2; key = pre; }
+        }
+      }
+    }
+    return { row: row, key: key };
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -1546,35 +1587,8 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; });
         var times = evs.map(function (e) { return msOf(e.occurred_at); }).filter(function (t) { return t !== null; });
         if (!times.length) return;
-        /*
-         * A work id names a row somewhere, but not always in the primary entity: real specs mix
-         * ids from several entities and the scaffold uses the STORY id for work it generated. So
-         * the lookup walks the entities and only falls back to the raw id when nothing claims it,
-         * which is honest rather than pretty.
-         */
-        var row = b.entity ? find(b.entity, work) : null, rowKey = b.entity;
-        if (!row) {
-          Object.keys(SPEC.entities || {}).some(function (k) {
-            var hit = find(k, work); if (hit) { row = hit; rowKey = k; } return !!hit;
-          });
-        }
-        /*
-         * Generated specs name work as \`<entity>-<row id>\` ("gap-lark") while the row itself is
-         * \`lark\`, so nothing matched and every lane was labelled with a raw id. Split on the
-         * FIRST hyphen and only when the prefix is a real entity key, then look the remainder up
-         * in that entity: it either finds the row or it does not, so nothing is invented. The
-         * generator should stop doing this; until it does, the lanes say what they are.
-         */
-        if (!row) {
-          var cut = work.indexOf('-');
-          if (cut > 0) {
-            var pre = work.slice(0, cut), rest = work.slice(cut + 1);
-            if (SPEC.entities && SPEC.entities[pre]) {
-              var hit2 = find(pre, rest);
-              if (hit2) { row = hit2; rowKey = pre; }
-            }
-          }
-        }
+        var hit = workRow(work, b.entity);
+        var row = hit.row, rowKey = hit.key;
         lanes.push({
           id: work, label: row ? title(rowKey, row) : work,
           a: Math.min.apply(null, times), z: Math.max.apply(null, times),
@@ -1697,6 +1711,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
   function vSteps(b) {
     if (!b) return '';
     var out = b.items.slice(0, 3).map(function (work) {
+      var found = workRow(work, b.entity);
       var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; })
         .sort(function (p, q) { return (msOf(p.occurred_at) || 0) - (msOf(q.occurred_at) || 0); });
       if (evs.length < 2) return '';
@@ -1709,7 +1724,10 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         return gap + '<span class="step ' + esc(e.status) + '"><b>' + esc(e.action) + '</b>' +
           '<small>' + esc(e.status) + ' · ' + esc(clockLabel(msOf(e.occurred_at))) + '</small></span>';
       }).join('');
-      return '<div class="steps-row"><span class="steps-key">' + esc(work) + '</span><div class="steps">' + steps + '</div></div>';
+      // The work's own name, not its id. A column of "g101, g102, g103" tells a reader nothing
+      // about which piece of work went wrong, which is the only question this picture answers.
+      var key = found.row ? title(found.key, found.row) : work;
+      return '<div class="steps-row"><span class="steps-key">' + esc(clip(key, 24)) + '</span><div class="steps">' + steps + '</div></div>';
     }).join('');
     return out ? '<section class="card chart">' + chartHead('How the work actually went', '') + '<div class="scroller">' + out + '</div></section>' : '';
   }
@@ -2331,7 +2349,18 @@ for (const t of tables) {
   const bestRef = [...refs].sort((a, b) => (named(a) ? (person(a) ? 1 : 0) : 2) - (named(b) ? (person(b) ? 1 : 0) : 2))[0];
   let title = fields.some((f) => f.key === 'name') ? 'name' : null;
   if (!title) {
-    const parts = [bestRef, fields.find((f) => ['date', 'datetime'].includes(f.type))].filter(Boolean).map((f) => \`{\${f.key}}\`);
+    /*
+     * A record titled \`id\` is a lane on the timeline labelled "g101".
+     *
+     * The first version looked for a ref and then a \`date\` or \`datetime\`, so a table whose only
+     * times were \`time\` fields, and which pointed at nothing, fell through to the id. That is
+     * exactly the shape of a shift: an office and two clock times. A text field is accepted as
+     * the subject when there is no ref, and \`time\` counts as a moment, so the lane reads
+     * "North side · 8:00 AM" instead of a code.
+     */
+    const subject = bestRef || fields.find((f) => f.type === 'text');
+    const moment = fields.find((f) => ['date', 'datetime', 'time'].includes(f.type));
+    const parts = [subject, moment].filter(Boolean).map((f) => \`{\${f.key}}\`);
     title = parts.length ? parts.join(' · ') : 'id';
   }
   const inTitle = (title.match(/\\{(\\w+)\\}/g) || [title]).map((k) => k.replace(/[{}]/g, ''));
@@ -2826,9 +2855,12 @@ export function buildEvents({ stories, agents, workIds, projectLabel, persona, b
   if (gatedCount >= 2) for (let i = 0; i < stories.length; i += 1) if (gated[i]) awaiting = i;
 
   const events = [];
+  const offsets = [];
   const lastOnWork = {};
   let minutes = 0;
-  const at = (offset) => new Date(base.getTime() + offset * 60 * 1000).toISOString();
+  // Offsets are collected as the timeline is built and turned into instants at the end, so the
+  // LAST action lands on the demo's own moment. See the note by the rewrite below.
+  const at = (offset) => { offsets.push(offset); return ''; };
 
   stories.forEach((s, i) => {
     const work = (workIds && workIds.length) ? String(workIds[i % workIds.length]) : s.id;
@@ -2910,6 +2942,21 @@ export function buildEvents({ stories, agents, workIds, projectLabel, persona, b
     });
     lastOnWork[work] = eventId;
     minutes += 23;
+  });
+
+  /*
+   * The timeline ENDS at the demo's moment rather than starting there.
+   *
+   * Both are one line of arithmetic, and the difference is whether the picture hangs together.
+   * The sample rows are a day's work: shifts at seven and eight and nine in the morning. Starting
+   * the actions at the demo's clock put every mark hours after every bar, so the timeline showed
+   * agents acting on shifts that had already passed, with the "now" line off to the right of
+   * everything. Ending here means the last action just happened, which is what "one moment with
+   * something in flight" means.
+   */
+  const span = offsets.length ? offsets[offsets.length - 1] : 0;
+  events.forEach((e, i) => {
+    e.occurred_at = new Date(base.getTime() + (offsets[i] - span) * 60 * 1000).toISOString();
   });
 
   return events;
