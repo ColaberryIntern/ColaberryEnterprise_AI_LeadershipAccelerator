@@ -52,7 +52,7 @@ describe('AO2.2 the manifest', () => {
 
   it('above level 2 only the two Student 360 drafts are available (AO5.3; they only ever reach Approvals), and every level-5 action is declared', () => {
     const all = [...ACTIONS.values()];
-    expect(all.filter((a) => a.available && a.level > 2).map((a) => a.id).sort()).toEqual(['student360.addNote', 'student360.draftMessage']);
+    expect(all.filter((a) => a.available && a.level > 2).map((a) => a.id).sort()).toEqual(['admissions.draftOutreach', 'student360.addNote', 'student360.draftMessage']);
     expect(all.filter((a) => a.available && a.level === 5)).toEqual([]);
     expect(all.filter((a) => a.level === 5).map((a) => a.id).sort()).toEqual([
       'academics.draftCohortAnnouncement', 'communications.sendBulk', 'payments.requestRefund', 'tfcAudit.requestContractRecall', 'weeklyReport.sendToLeadership',

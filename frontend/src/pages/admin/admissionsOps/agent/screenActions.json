@@ -18,8 +18,8 @@
     "description": "Opportunity counts, the lifecycle, exceptions, follow-ups due and Open House tracks.",
     "actions": [
       { "id": "admissions.open", "label": "Open Admissions", "level": 1, "kind": "navigate", "available": true, "params": [] },
-      { "id": "admissions.listFollowUps", "label": "List follow-ups due", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "admissions.draftOutreach", "label": "Draft outreach to a prospect", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "subjectRef", "type": "string", "required": true }] },
+      { "id": "admissions.listFollowUps", "label": "List follow-ups due", "level": 1, "kind": "view", "available": true, "params": [] },
+      { "id": "admissions.draftOutreach", "label": "Draft outreach to a prospect", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "subjectRef", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "admissions.createFollowUpTask", "label": "Create a follow-up task", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "subjectRef", "type": "string", "required": true }, { "name": "dueOn", "type": "date", "required": true }] },
       { "id": "admissions.buildOpportunityReport", "label": "Build the opportunity report", "level": 4, "kind": "execute", "available": false, "params": [] }
     ],

@@ -111,3 +111,14 @@ describe('AO5.3 deciding', () => {
     expect(approvals.get(a)!.status).toBe('held');
   });
 });
+
+describe('AO6.1 a draft to a prospect lands in Approvals, linked to the lead, never sent', () => {
+  it('admissions.draftOutreach by the agent: one open item; the record is the lead', async () => {
+    const r = await handleIntent({ request_id: 'outreach-000001', type: 'invoke', screen: 'admissions', action: 'admissions.draftOutreach',
+      params: { subjectRef: '42', channel: 'email', body: 'Hi, following up on the Open House.', title: 'Follow up with lead 42' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', result: null });
+    const view = (await listApprovals('open')).find((v) => v.action === 'admissions.draftOutreach')!;
+    expect(view).toMatchObject({ what: 'Follow up with lead 42', channel: 'email', records: [{ system: 'lead', ref: '42', href: '/admin/leads/42' }], copy_text: null });
+    expect(logRows.find((x) => x.request_id === 'outreach-000001')!.params).toMatchObject({ body: '[redacted]' });
+  });
+});

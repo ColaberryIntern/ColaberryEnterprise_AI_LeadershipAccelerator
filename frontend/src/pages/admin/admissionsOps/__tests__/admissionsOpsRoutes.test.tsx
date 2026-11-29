@@ -30,6 +30,8 @@ jest.mock('../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: j
 jest.mock('../../../../services/admissionsOpsApprovalsApi', () => ({ listApprovals: jest.fn(), decideApproval: jest.fn() }));
 // AO5.4: Knowledge reads its own module.
 jest.mock('../../../../services/admissionsOpsKnowledgeApi', () => ({ getKnowledge: jest.fn(), getVersions: jest.fn(), addDocument: jest.fn(), searchKnowledge: jest.fn() }));
+// AO6.1: Admissions reads its own module (left pending here: the route test only needs its root).
+jest.mock('../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissions: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -49,7 +51,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

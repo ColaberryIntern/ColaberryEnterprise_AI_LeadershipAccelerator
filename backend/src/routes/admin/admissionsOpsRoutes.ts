@@ -11,6 +11,7 @@ import studentsRoutes from './admissionsOpsStudentsRoutes';
 import targetsRoutes from './admissionsOpsTargetsRoutes';
 import approvalsRoutes from './admissionsOpsApprovalsRoutes';
 import knowledgeRoutes from './admissionsOpsKnowledgeRoutes';
+import admissionsRoutes from './admissionsOpsAdmissionsRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -58,5 +59,7 @@ router.use(targetsRoutes);
 router.use(approvalsRoutes);
 // AO5.4: versioned knowledge and saved findings.
 router.use(knowledgeRoutes);
+// AO6.1: the Admissions screen.
+router.use(admissionsRoutes);
 
 export default router;

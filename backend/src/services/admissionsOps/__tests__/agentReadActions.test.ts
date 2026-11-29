@@ -10,6 +10,8 @@ jest.mock('../sources/sourceRegistry', () => {
   return { allSources: () => FIXTURE_ADAPTERS.map((a: { id: string }) => guarded({ ...a, connection: mockLiveIds.has(a.id) ? 'live' : 'fixture' }, { timeoutMs: 1000, retries: 0, backoffMs: [], failureThreshold: 99, cooldownMs: 1 })) };
 });
 
+const mockAdmissions = jest.fn();
+jest.mock('../admissions/admissionsOverview', () => ({ buildAdmissions: (...a: unknown[]) => mockAdmissions(...a) }));
 const mockVersions = jest.fn();
 jest.mock('../knowledge/knowledgeStore', () => ({ allVersions: (...a: unknown[]) => mockVersions(...a) }));
 import { READ_ACTIONS, isReadAction, runReadAction } from '../agentReadActions';
@@ -103,5 +105,16 @@ describe('AO5.4 knowledge.searchPolicies: the current approved version, cited, o
     const r = await runReadAction('knowledge.searchPolicies', { query: 'withdrawal writing' }, NOW);
     expect(r).toMatchObject({ ok: true, data: { kind: 'policies', known: true, matches: [{ version: 2 }] }, sources: [{ system: 'knowledge', ref: 'withdrawals@v2' }] });
     expect(await runReadAction('knowledge.searchPolicies', { query: 'withdrawal text' }, NOW)).toMatchObject({ ok: true, data: { known: false, matches: [] }, sources: [] });
+  });
+});
+
+describe('AO6.1 admissions.listFollowUps: each lead is a record read', () => {
+  it('maps the follow-ups and cites each lead', async () => {
+    mockAdmissions.mockResolvedValue({ follow_ups: [{ lead_id: 7, name: 'A', due_at: '2026-12-03T15:00:00.000Z', last_contact: null }, { lead_id: 8, name: 'B', due_at: '2026-12-03T16:00:00.000Z', last_contact: { at: '2026-11-10T15:00:00.000Z', channel: 'call', gist: null } }] });
+    const r = await runReadAction('admissions.listFollowUps', {}, NOW);
+    expect(r).toEqual({ ok: true, sample: false, data: { kind: 'follow_ups', items: [
+      { lead_id: 7, name: 'A', due_at: '2026-12-03T15:00:00.000Z', last_contact_at: null, channel: null },
+      { lead_id: 8, name: 'B', due_at: '2026-12-03T16:00:00.000Z', last_contact_at: '2026-11-10T15:00:00.000Z', channel: 'call' },
+    ] }, sources: [{ system: 'app_colaberry', ref: 'lead:7' }, { system: 'app_colaberry', ref: 'lead:8' }] });
   });
 });
