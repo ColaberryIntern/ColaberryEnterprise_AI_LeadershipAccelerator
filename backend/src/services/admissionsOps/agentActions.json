@@ -77,8 +77,8 @@
     "actions": [
       { "id": "payments.open", "label": "Open Payments", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "payments.runReconciliation", "label": "Run a reconciliation check", "level": 2, "kind": "view", "available": false, "params": [{ "name": "check", "type": "string", "required": true }] },
-      { "id": "payments.listFailures", "label": "List failed recurring payments", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "payments.draftPaymentAssistance", "label": "Draft a payment-assistance message", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "payments.listFailures", "label": "List failed recurring payments", "level": 1, "kind": "view", "available": true, "params": [] },
+      { "id": "payments.draftPaymentAssistance", "label": "Draft a payment-assistance message", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "payments.requestRefund", "label": "Request a refund", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": true }] }
     ],
     "suggestions": [

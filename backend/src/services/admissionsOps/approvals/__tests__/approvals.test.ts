@@ -132,3 +132,22 @@ describe('AO6.2 a check-in draft lands in Approvals, linked to the student, neve
     expect(view).toMatchObject({ what: 'Check in with Priya', records: [{ system: 'app_colaberry', ref: 'e-9', href: '/admin/admissions-ops/students/e-9' }], copy_text: null });
   });
 });
+
+describe('AO6.3 a refund request from the agent: an Approvals item, nothing executes, and the agent cannot decide it', () => {
+  it('payments.requestRefund (level 5) is prepared, never run; only the owner may decide', async () => {
+    const r = await handleIntent({ request_id: 'refund-ao63-001', type: 'invoke', screen: 'payments', action: 'payments.requestRefund', params: { ref: 'e-5', reason: 'Duplicate charge' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', reason: 'level_5_needs_a_person', result: null });
+    expect(await decideApproval(r.approval_id as string, 'approve', AGENT, 'dec-ao63-0001')).toEqual({ status: 'refused', reason: 'the_agent_cannot_decide' });
+    expect(await decideApproval(r.approval_id as string, 'approve', PERSON, 'dec-ao63-0002')).toEqual({ status: 'refused', reason: 'level_5_needs_a_leadership_approver' });
+    expect(approvals.get(r.approval_id as string)!.status).toBe('open');
+  });
+});
+
+describe('AO6.3 a payment-assistance draft lands in Approvals, never sent', () => {
+  it('payments.draftPaymentAssistance: one open item linked to the student', async () => {
+    const r = await handleIntent({ request_id: 'assist-ao63-001', type: 'invoke', screen: 'payments', action: 'payments.draftPaymentAssistance',
+      params: { ref: 'e-5', channel: 'email', body: 'Hi Dana, we can move your payment date.' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', result: null });
+    expect((await listApprovals('open')).find((v) => v.action === 'payments.draftPaymentAssistance')).toMatchObject({ records: [{ system: 'app_colaberry', ref: 'e-5' }], copy_text: null });
+  });
+});

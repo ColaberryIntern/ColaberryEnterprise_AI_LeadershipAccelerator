@@ -10,6 +10,8 @@ jest.mock('../sources/sourceRegistry', () => {
   return { allSources: () => FIXTURE_ADAPTERS.map((a: { id: string }) => guarded({ ...a, connection: mockLiveIds.has(a.id) ? 'live' : 'fixture' }, { timeoutMs: 1000, retries: 0, backoffMs: [], failureThreshold: 99, cooldownMs: 1 })) };
 });
 
+const mockFailures = jest.fn();
+jest.mock('../payments/paymentsQueries', () => ({ readFailures: (...a: unknown[]) => mockFailures(...a) }));
 const mockAdmissions = jest.fn();
 jest.mock('../admissions/admissionsOverview', () => ({ buildAdmissions: (...a: unknown[]) => mockAdmissions(...a) }));
 const mockVersions = jest.fn();
@@ -116,5 +118,14 @@ describe('AO6.1 admissions.listFollowUps: each lead is a record read', () => {
       { lead_id: 7, name: 'A', due_at: '2026-12-03T15:00:00.000Z', last_contact_at: null, channel: null },
       { lead_id: 8, name: 'B', due_at: '2026-12-03T16:00:00.000Z', last_contact_at: '2026-11-10T15:00:00.000Z', channel: 'call' },
     ] }, sources: [{ system: 'app_colaberry', ref: 'lead:7' }, { system: 'app_colaberry', ref: 'lead:8' }] });
+  });
+});
+
+describe('AO6.3 payments.listFailures: each student is a record read', () => {
+  it('lists failures with one step', async () => {
+    mockFailures.mockResolvedValue([{ enrollment_id: 'e5', full_name: 'Dana', plan: 'monthly', reason: 'Card expired', last_attempt: '2026-11-24T12:00:00Z' }]);
+    expect(await runReadAction('payments.listFailures', {}, NOW)).toEqual({ ok: true, sample: false,
+      data: { kind: 'failures', items: [{ enrollment_id: 'e5', name: 'Dana', plan: 'monthly', what_happened: 'Card expired', step: 'Send an update-card link' }] },
+      sources: [{ system: 'app_colaberry', ref: 'e5' }] });
   });
 });
