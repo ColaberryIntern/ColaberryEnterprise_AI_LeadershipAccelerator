@@ -1571,6 +1571,21 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     return { row: row, key: key };
   }
 
+  /**
+   * A work id reduced to the ROW it names, so two spellings of one piece of work compare equal.
+   *
+   * \`gap-lark\` and \`lark\` are the same shift. Memoized because this is called once per event per
+   * lane and the answer cannot change inside a render.
+   */
+  var WORK_KEYS = {};
+  function workKey(work, hint) {
+    var cacheKey = String(work) + '|' + (hint || '');
+    if (Object.prototype.hasOwnProperty.call(WORK_KEYS, cacheKey)) return WORK_KEYS[cacheKey];
+    var f = workRow(work, hint);
+    WORK_KEYS[cacheKey] = f.row ? f.key + '/' + f.row.id : String(work);
+    return WORK_KEYS[cacheKey];
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -1618,9 +1633,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var marks = '';
     lanes.forEach(function (l, i) {
       var y = 36 + i * 34;
-      // Events on this lane, merged when they would overlap, so a cluster reads as a count
-      // rather than as one mark hiding four.
-      var evs = (SPEC.events || []).filter(function (e) { return e.work_id === l.id; })
+      /*
+       * Events on this lane, merged when they would overlap, so a cluster reads as a count
+       * rather than as one mark hiding four.
+       *
+       * Matched on the ROW each id names, not on the strings. When the lanes come from the rows
+       * their ids are row ids (\`lark\`) while a generated spec may have written the work as
+       * \`gap-lark\`, and a plain equality found nothing: three lanes drawn, every mark missing,
+       * no error. On the live demo that read as a finished chart of empty bars.
+       */
+      var mine = workKey(l.id, b.entity);
+      var evs = (SPEC.events || []).filter(function (e) { return workKey(e.work_id, b.entity) === mine; })
         .map(function (e) { return { t: msOf(e.occurred_at), status: e.status }; })
         .filter(function (e) { return e.t !== null; })
         .sort(function (p, q) { return p.t - q.t; });

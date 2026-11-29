@@ -129,6 +129,29 @@ describe('a list screen keeps its table and adds what the table cannot show', ()
     expect(gaps.text).toContain('18 min');
   });
 
+  it('puts the marks on the lane even when the spec spells the work id differently', () => {
+    /*
+     * Found on the live demo, after a deploy, by counting marks on a page that looked finished.
+     *
+     * A generated spec writes the work as `<table>-<row id>` ("gap-lark") while the row itself
+     * is `lark`. When the lanes come from the ROWS their ids are row ids, so matching the two as
+     * strings found nothing: three lanes drawn, every one of the twenty-three marks missing, no
+     * error anywhere. The chart was of empty bars and read as a finished picture.
+     *
+     * Both spellings are reduced to the row they name before they are compared.
+     */
+    const prefixed = {
+      ...shiftCoverage,
+      events: shiftCoverage.events.map((e) => ({ ...e, work_id: `gap-${e.work_id}` })),
+    };
+    const home = boot(prefixed);
+    expect(home.all('.chart svg .lane').length).toBeGreaterThanOrEqual(2);
+    expect(home.all('.chart svg .mk').length).toBeGreaterThan(0);
+    // The control: the same spec spelled plainly draws the same number of marks, so this is
+    // about the spelling and not about the fixture.
+    expect(home.all('.chart svg .mk').length).toBe(boot(shiftCoverage).all('.chart svg .mk').length);
+  });
+
   it('names each path by the work it is about, not by its id', () => {
     /*
      * The picture answers one question: which piece of work went wrong, and where did the time
