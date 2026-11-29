@@ -12,3 +12,14 @@ Source of truth: [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (authorized te
 | 2026-11-25 | VS4.2 | 8377775e1 | jest voice/security and voice integration tier; verifier attempt 2 | 0 | verifier report | PASS 11/12 |
 | 2026-11-25 | VS4.3 | 218c34a47 | jest voice/ops and drills on Postgres; verifier attempt 2 | 0 | RUNBOOK.md | PASS 11/12 |
 | 2026-11-25 | VS4.5 | 008d56296 | rollout integration 27/27; npm run voice:rollback:drill; verifier attempt 3 | 0 | ROLLBACK_DRILL.md | PASS 11/12 |
+| 2026-11-29 | VS2.7 | d9dd41a0a / 4c330fbda (deployed) | voice:preflight --mode test; voice:test:live --run live-20261129 --engine relay --script live-01 | 0 | restricted: prod host /root/voice-evidence/live-20261129.json | LIVE-01 Engine A (OpenAI gpt-4o): answered, completed, 43 s, Twilio 0.014 USD; 4 replies, first text p50 558 ms / p95 769 ms; owner: "voice was fine". Call bbe0c32d |
+| 2026-11-29 | VS2.7 | 4c330fbda (deployed) | voice:test:live --run live-20261129 --engine realtime --script live-02 | 0 | same restricted file | LIVE-02 Engine B (OpenAI Realtime): answered, completed, 42 s, Twilio 0.014 USD; one benign cancel race logged (fixed in 66a6c21d7); owner: no audible difference from Engine A. Call f56f2abf |
+| 2026-11-29 | VS2.7 | 66a6c21d7 (deployed) | voice:test:live --run live-20261129 --engine relay --script live-01 (attempt 3 of 3) | 0 | same restricted file | LIVE-03 Engine A with the call meter: answered, completed, 29 s, Twilio 0.014 USD; 3 caller + 3 agent turns, time to first word 527 / 854 / 673 ms; OpenAI 1,313 input + 75 output tokens (unpriced). Call f87e77f9 |
+| 2026-11-29 | VS2.7 | 66a6c21d7 (deployed) | one-off, no call: real Engine A model + real tool list and policy + real read-only calendar, caller line "When can I book a strategy call with your team?" | 0 | session log | The model chose next_open_strategy_slots unprompted (1.35 s), the lookup succeeded, and it answered with three real Central Time slots (0.89 s). Not exercised on a live call: the owner did not ask about booking |
+
+## LIVE-01 to LIVE-03 (M2, 2026-11-29): what is and is not proven
+
+- Proven on real calls: both engines answer, disclose the AI in the greeting, hold a conversation and end cleanly; the 3-attempt cap, 180 s cap and single allowed destination held; total carrier cost 0.042 USD for 114 s.
+- Proven without a call: Engine A picks the calendar tool and answers from the real calendar.
+- Not yet proven on a live call: a barge-in (none was recorded), a tool use, and Engine B under the call meter. Twilio answered_by is empty on all three (answering-machine detection is off), so human answer rests on the owner's own feedback.
+- Model cost: measured as tokens on LIVE-03 only; unpriced until a dated official rate card (COST_MODEL.md).
