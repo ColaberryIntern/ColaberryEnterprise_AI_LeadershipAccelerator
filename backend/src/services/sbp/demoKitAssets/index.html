@@ -27,9 +27,13 @@
    * correction was already made to the public site in `frontend/src/styles/enterprise-brand.css`,
    * which existed because enterprise.colaberry.ai was painted in the career-school cherry.
    *
-   * This is the DEFAULT, not a lock: `app.accent` still overrides it, because a demo of a
-   * client's product may need to look like the client. A spec that says nothing now looks like
-   * Colaberry Enterprise instead of a teal nobody chose.
+   * TWO AUDIENCES, TWO DEFAULTS. A student's capstone is Colaberry TRAINING and the scaffold
+   * writes that cherry into `app.accent` itself. Everything else that reaches this engine
+   * without naming a colour is a platform build, read by a client, so the fallback here is
+   * Enterprise. A spec that says nothing used to be a teal nobody chose.
+   *
+   * It is a DEFAULT, not a lock: `app.accent` always wins, because a demo of a client's own
+   * product may need to look like the client.
    *
    * Everything else derives from this one token, so the rail, the links, the "ok" tones and
    * the chart series all move with it.

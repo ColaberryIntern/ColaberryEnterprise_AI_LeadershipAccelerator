@@ -36,6 +36,18 @@ describe('platform build prompts', () => {
     expect(d).not.toContain('`../index.html`');
   });
 
+  it('paints a platform build in the ENTERPRISE accent, not the student training brand', () => {
+    /*
+     * The scaffold defaults to the Colaberry Training cherry because it was written for a
+     * student's capstone in their own repository. A platform build has the other reader: a
+     * client on a first sales call. Without this line the training red reaches a prospect.
+     */
+    const d = platformDemoPrompt(plan);
+    expect(d).toContain('#2E6A86');
+    expect(d).toMatch(/Colaberry Enterprise accent/);
+    expect(d).toMatch(/not a student/);
+  });
+
   it('only ever ask for file types nginx routes to the backend', () => {
     const p = platformCommandCenterPrompt(plan, null);
     expect(p).toMatch(/Write only `\.html`, `\.css`, `\.js`, `\.json` or `\.md` files/);

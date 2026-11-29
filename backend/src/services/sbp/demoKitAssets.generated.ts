@@ -38,9 +38,13 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
    * correction was already made to the public site in \`frontend/src/styles/enterprise-brand.css\`,
    * which existed because enterprise.colaberry.ai was painted in the career-school cherry.
    *
-   * This is the DEFAULT, not a lock: \`app.accent\` still overrides it, because a demo of a
-   * client's product may need to look like the client. A spec that says nothing now looks like
-   * Colaberry Enterprise instead of a teal nobody chose.
+   * TWO AUDIENCES, TWO DEFAULTS. A student's capstone is Colaberry TRAINING and the scaffold
+   * writes that cherry into \`app.accent\` itself. Everything else that reaches this engine
+   * without naming a colour is a platform build, read by a client, so the fallback here is
+   * Enterprise. A spec that says nothing used to be a teal nobody chose.
+   *
+   * It is a DEFAULT, not a lock: \`app.accent\` always wins, because a demo of a client's own
+   * product may need to look like the client.
    *
    * Everything else derives from this one token, so the rail, the links, the "ok" tones and
    * the chart series all move with it.
@@ -2774,15 +2778,23 @@ const FIRST = ['Ana', 'Ben', 'Elena', 'Jo', 'Leah', 'Marcus', 'Priya', 'Sam', 'T
 const LAST = ['Flores', 'Carter', 'Ruiz', 'Tanaka', 'Brandt', 'Bell', 'Nair', 'Okafor', 'Vega', 'Haddad', 'Chen', 'Mbeki', 'Rossi', 'Quinn'];
 const AREAS = ['North side', 'Riverside', 'Old Town', 'East End', 'Hillcrest', 'Lakeview'];
 /*
- * The Colaberry Enterprise accent, and only it.
+ * A STUDENT build is Colaberry TRAINING, not Colaberry Enterprise. Ali, 2026-11-29.
  *
- * This used to pick one of six colours off the plan's hash, so a project's palette was decided
- * by a checksum: two builds of the same system in the same cohort came out purple and olive for
- * no reason anyone could name. The enterprise design system sets the UI accent at #2E6A86 and
- * reserves the cherry for logo artwork, so that is what a demo starts as. A student or an agent
- * who has a real brand to match still sets \`app.accent\` themselves.
+ * This scaffold runs inside a student's own repository for their capstone, so the demo it
+ * writes wears the training brand. The platform's own build runner overrides it: a client on a
+ * first sales call is an enterprise reader, and the platform brief tells the agent which accent
+ * to set. Two audiences, two defaults, one engine.
+ *
+ * The value is the training cherry's DEEP step rather than #FB2832, and not by preference:
+ * #FB2832 is 3.85:1 on white and fails AA for normal text, which is the whole reason the design
+ * system ships \`--cherry-deep\` at all. \`--accent\` here colours links and small text as well as
+ * buttons, so it has to be the one that reads. #C20E1E is 6.22:1.
+ *
+ * It used to pick one of six colours off the plan's hash, so a project's palette was decided by
+ * a checksum: two builds of the same system came out purple and olive for no reason anyone
+ * could name. A student with a real brand to match still sets \`app.accent\` themselves.
  */
-const ENTERPRISE_ACCENT = '#2E6A86';
+const TRAINING_ACCENT = '#C20E1E';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -3269,7 +3281,7 @@ const spec = {
     seed: String(seed),
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
-    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ENTERPRISE_ACCENT,
+    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: \`\${DAYS[base.getUTCDay()]}, \${LONG_MONTHS[base.getUTCMonth()]} \${base.getUTCDate()}\`,
     command_center_href: '../index.html',
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),

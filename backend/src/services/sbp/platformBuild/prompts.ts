@@ -110,6 +110,15 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
      */
     '- Do NOT set `app.command_center_href`. This demo is served on its own, to people who have '
       + 'no account, so there is no Command Center for them to open. Leave the field out.',
+    /*
+     * The scaffold defaults to the Colaberry TRAINING cherry, because it was written for a
+     * student's capstone in their own repository. A platform build is the other audience: the
+     * reader is a client on a first sales call, as the retired-setup rules above already say.
+     * So the brief names the enterprise accent rather than letting a training red reach a
+     * prospect. Ali's ruling, 2026-11-29.
+     */
+    '- Set `app.accent` to `#2E6A86`, the Colaberry Enterprise accent. The scaffold writes the '
+      + 'training brand by default, and this reader is an enterprise client, not a student.',
     `- When the spec is complete and valid JSON, end with this exact line on its own: ${PLATFORM_BUILD_DONE}`,
     '',
     '---',
