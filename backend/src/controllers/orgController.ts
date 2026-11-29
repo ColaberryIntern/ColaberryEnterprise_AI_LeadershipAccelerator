@@ -121,6 +121,18 @@ export async function handleOrgFeed(req: Request, res: Response, next: NextFunct
  * enrollment. There is deliberately no org id in the path: an institution cannot ask about
  * another institution because there is no parameter to substitute.
  */
+/**
+ * W40: the client's own Command Center and demo. The org is the session's (requireOrgManager),
+ * so a client can only ever see their own. Links are minted on this read, so never cached.
+ */
+export async function handleOrgClientDemo(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { clientDemoForOrg } = await import('../services/enterpriseIntake/enterpriseClientPortalDemo');
+    res.set('Cache-Control', 'no-store');
+    res.json(await clientDemoForOrg(req.org!.id));
+  } catch (err) { next(err); }
+}
+
 export async function handleOrgSponsoredCohorts(req: Request, res: Response, next: NextFunction) {
   try {
     const cohorts = await getSponsoredCohorts(req.org!.id);
