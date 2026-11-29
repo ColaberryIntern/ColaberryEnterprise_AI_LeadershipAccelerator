@@ -124,7 +124,7 @@ export function primaryWorkEntity(entities: EntityView[], events: ReadonlyArray<
   if (!entities.length) return null;
   const scores = entities.map((e) => {
     const ids = new Set(e.rows.map((r) => String(r.id)));
-    const fromEvents = events.filter((ev) => ids.has(ev.work_id)).length;
+    const fromEvents = events.filter((ev) => ids.has(rowIdFor(ev.work_id, e.key))).length;
     const fromRefs = entities
       .filter((other) => other.key !== e.key)
       .reduce((n, other) => n + refFields(other).filter((f) => f.ref === e.key).length, 0);
@@ -132,6 +132,23 @@ export function primaryWorkEntity(entities: EntityView[], events: ReadonlyArray<
   });
   const ranked = [...scores].sort((a, b) => (b.n - a.n) || a.key.localeCompare(b.key));
   return ranked[0] && ranked[0].n > 0 ? ranked[0].key : null;
+}
+
+/**
+ * The row id a work id names, for one entity.
+ *
+ * The contract says `work_id` is a row's own id, and generated specs have written
+ * `<table>-<row id>` ("gap-lark") instead. Scored as a raw string, such an event counted for
+ * nothing: the entity its work is about lost every point it should have earned, another entity
+ * won on inbound references alone, and the timeline was then planned from the wrong entity.
+ *
+ * Only a prefix equal to THIS entity's key is stripped, so an id that merely contains a hyphen
+ * is left alone and no row is invented. The engine performs the same reduction when it matches
+ * marks to lanes; the two must agree or the lanes and the marks come from different answers.
+ */
+function rowIdFor(workId: string, entityKey: string): string {
+  const prefix = `${entityKey}-`;
+  return workId.startsWith(prefix) ? workId.slice(prefix.length) : workId;
 }
 
 /* ------------------------------------------------------------------ the detections */

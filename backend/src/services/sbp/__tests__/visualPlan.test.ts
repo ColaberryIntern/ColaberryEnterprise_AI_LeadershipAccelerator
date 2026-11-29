@@ -78,6 +78,51 @@ describe('the primary work entity is found structurally', () => {
   });
 });
 
+describe('a work id written as <table>-<row id> still names its row', () => {
+  /*
+   * What the generated specs actually write, and what it cost.
+   *
+   * The contract says `work_id` is a row's own id. The agent that refines a spec wrote
+   * `"gap-lark"` while the row was `"lark"`, and scored as a raw string that event counted for
+   * NOTHING: the entity the work is about lost every point it should have earned, another
+   * entity won on inbound references alone, and the timeline was planned from the wrong one.
+   *
+   * On the live demo the effect was quieter and worse: the right entity still won on refs, the
+   * lanes came from its rows, and not one of the twenty-three event marks matched a lane. Three
+   * bars, no marks, no error. A chart of empty bars reads as a finished picture.
+   */
+  const prefixed: DemoSpec = {
+    ...shiftCoverage,
+    events: shiftCoverage.events.map((e) => ({ ...e, work_id: `gap-${e.work_id}` })),
+  };
+
+  it('scores the entity the work belongs to, under either spelling', () => {
+    expect(visualPlan(prefixed).primaryWorkEntity).toBe('gap');
+    // The control: the same spec spelled plainly gives the same answer, so this is about the
+    // spelling and not about the fixture.
+    expect(visualPlan(shiftCoverage).primaryWorkEntity).toBe('gap');
+  });
+
+  it('plans the same timeline from the rows either way', () => {
+    const of = (s: DemoSpec) => visualPlan(s).screens
+      .find((x) => x.screen === 'today')?.blocks.find((b) => b.kind === 'timeline');
+    expect(of(prefixed)).toEqual(of(shiftCoverage));
+    expect(of(prefixed)!.fields).toEqual(['opens_at', 'closes_at']);
+  });
+
+  it('strips ONLY a prefix that is the entity\'s own key, so no row is invented', () => {
+    // An id that merely contains a hyphen is left alone: `shift-2` is not `gap`'s row `2`.
+    const unrelated: DemoSpec = {
+      ...shiftCoverage,
+      events: shiftCoverage.events.map((e) => ({ ...e, work_id: `shift-${e.work_id}` })),
+    };
+    const plan = visualPlan(unrelated);
+    const timeline = plan.screens.find((x) => x.screen === 'today')?.blocks.find((b) => b.kind === 'timeline');
+    // Nothing matched, so the rows route was never earned and the events stand in.
+    expect(timeline?.fields).toEqual(['work_id', 'occurred_at']);
+  });
+});
+
 describe('timeline: two routes to the same picture', () => {
   it('draws lanes from the WORK ITEMS when they carry two times of their own', () => {
     const plan = visualPlan(shiftCoverage);
