@@ -324,6 +324,17 @@ dl.facts dd { margin: 0; min-width: 0; }
 .dcard .fact dd { font-size: 12.5px; margin: 0; }
 .dact { display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* matrix */
+table.matrix { border-collapse: collapse; font-size: 12.5px; min-width: 420px; }
+table.matrix th, table.matrix td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+table.matrix th { background: var(--wash); font-weight: 600; }
+table.matrix td { font-variant-numeric: tabular-nums; }
+
+/* quoted text */
+.quote { margin: 0 0 10px; }
+.quote figcaption { font-size: 11px; color: var(--chart-muted); margin-bottom: 4px; }
+.quote blockquote { margin: 0; border-left: 3px solid var(--line); padding: 6px 0 6px 12px; font-size: 13px; }
+
 /* who did what */
 .tierbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; margin-bottom: 10px; }
 .tierbar .seg { display: flex; align-items: center; justify-content: center; background: var(--series); opacity: .9; }
@@ -1110,6 +1121,10 @@ dl.facts dd { margin: 0; min-width: 0; }
       var tone = (f.tones || {})[v] || '';
       return '<span class="pill ' + esc(tone) + '">' + esc((f.labels || {})[v] || v) + '</span>';
     }
+    if ((f.type === 'meter' || f.type === 'number') && targetPlanned(ekey, fkey)) {
+      var tb = vTargetBar(ekey, fkey, row);
+      if (tb) return tb;
+    }
     if (f.type === 'meter') {
       var pct = Math.max(0, Math.min(100, (Number(v) / (f.max || 100)) * 100));
       return '<span class="meter' + (Number(v) > (f.max || 100) || (f.warn && Number(v) >= f.warn) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
@@ -1264,6 +1279,69 @@ dl.facts dd { margin: 0; min-width: 0; }
     return '<div class="chart-head"><h3>' + esc(t) + '</h3>' + (takeaway ? '<p>' + esc(takeaway) + '</p>' : '') + '</div>';
   }
 
+  /**
+   * Does the plan want this field drawn against its target?
+   *
+   * Asked by the table cell rather than decided there, so the rule stays in one place. Without
+   * this the plan emitted \`target_bar\` blocks that nothing read: the meter rendered as a bare
+   * bar with no target beside it, which is the one thing rule 2 exists to prevent.
+   */
+  function targetPlanned(ekey, fkey) {
+    if (!PLAN) return false;
+    var hit = false;
+    PLAN.screens.forEach(function (sp) {
+      sp.blocks.forEach(function (b) {
+        if (b.kind === 'target_bar' && b.entity === ekey && b.fields.indexOf(fkey) >= 0) hit = true;
+      });
+    });
+    return hit;
+  }
+
+  /** An entity joining two others and carrying a number, drawn rows by columns. */
+  function vMatrix(b) {
+    if (!b || b.fields.length < 3) return '';
+    var ekey = b.entity, rowRef = b.fields[0], colRef = b.fields[1], numKey = b.fields[2];
+    var rf = field(ekey, rowRef), cf = field(ekey, colRef), nf = field(ekey, numKey);
+    if (!rf || !cf || !nf) return '';
+    var rows = rowsOf(ekey);
+    var rowVals = [], colVals = [];
+    rows.forEach(function (r) {
+      if (r[rowRef] !== undefined && rowVals.indexOf(String(r[rowRef])) < 0) rowVals.push(String(r[rowRef]));
+      if (r[colRef] !== undefined && colVals.indexOf(String(r[colRef])) < 0) colVals.push(String(r[colRef]));
+    });
+    if (!rowVals.length || !colVals.length) return '';
+    var labelFor = function (f, id) { var t = f.ref ? find(f.ref, id) : null; return t ? title(f.ref, t) : id; };
+    var head = '<tr><th></th>' + colVals.map(function (c) { return '<th>' + esc(labelFor(cf, c)) + '</th>'; }).join('') + '</tr>';
+    var body = rowVals.map(function (rv) {
+      return '<tr><th scope="row">' + esc(labelFor(rf, rv)) + '</th>' + colVals.map(function (cv) {
+        var hit = rows.filter(function (r) { return String(r[rowRef]) === rv && String(r[colRef]) === cv; });
+        var n = hit.length ? numOf(hit[0][numKey]) : null;
+        // A blank cell is a dash, not a zero: nothing recorded and zero recorded are different
+        // claims, and only one of them is in the data.
+        return '<td>' + (n === null ? '<span class="note">—</span>' : esc(n) + (nf.unit ? ' ' + esc(nf.unit) : '')) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return '<section class="card chart"><div class="chart-head"><h3>' +
+      esc((ent(ekey).plural || ekey)) + ' by ' + esc((cf.label || colRef)) + '</h3></div>' +
+      '<div class="scroller"><table class="matrix">' + head + body + '</table></div></section>';
+  }
+
+  /** Long text, quoted. Never charted, never truncated into a cell. */
+  function vQuote(b, rows) {
+    if (!b || !b.fields.length) return '';
+    var ekey = b.entity;
+    var picked = (rows || rowsOf(ekey)).slice(0, 3);
+    var out = picked.map(function (r) {
+      return b.fields.map(function (k) {
+        var f = field(ekey, k), v = r[k];
+        if (!f || f.type === 'private' || typeof v !== 'string' || !v) return '';
+        return '<figure class="quote"><figcaption>' + esc(title(ekey, r)) + ' · ' + esc(f.label || k) +
+          '</figcaption><blockquote>' + esc(v) + '</blockquote></figure>';
+      }).join('');
+    }).join('');
+    return out ? '<section class="card chart"><div class="chart-head"><h3>In their own words</h3></div>' + out + '</section>' : '';
+  }
+
   /** Headline tiles: one per status value, counted from the rows. */
   function vStatusTiles(b) {
     if (!b) return '';
@@ -1277,6 +1355,37 @@ dl.facts dd { margin: 0; min-width: 0; }
         '<span><strong>' + esc(label) + '</strong><span>' + esc(ent(ekey).plural || ekey) + '</span></span></div>';
     }).join('');
     return cells ? '<div class="tiles">' + cells + '</div>' + cappedNote(b) : '';
+  }
+
+  /**
+   * Up to two tiles measuring a number against its target.
+   *
+   * The home composition is "counts first, then up to two measured-against-target tiles", and
+   * the plan emitted the block for it while the engine drew only counts. The row shown is the
+   * one furthest from its target, because a tile that averages the fleet hides the one that is
+   * late.
+   */
+  function vTargetTiles(b) {
+    if (!b) return '';
+    var ekey = b.entity;
+    var out = b.fields.slice(0, 2).map(function (fkey) {
+      var f = field(ekey, fkey); if (!f) return '';
+      var max = numOf(f.max); if (max === null) return '';
+      var worst = null;
+      rowsOf(ekey).forEach(function (r) {
+        var v = numOf(r[fkey]);
+        if (v !== null && (worst === null || v > numOf(worst[fkey]))) worst = r;
+      });
+      if (!worst) return '';
+      var v = numOf(worst[fkey]);
+      var over = v > max;
+      return '<div class="tile measured' + (over ? ' att' : '') + '"><span class="n">' + esc(v) +
+        (f.unit ? '<small> ' + esc(f.unit) + '</small>' : '') + '</span>' +
+        '<span><strong>' + esc(f.label || fkey) + '</strong>' +
+        '<span>Target: ' + esc(max) + (f.unit ? ' ' + esc(f.unit) : '') +
+        ' · ' + esc(clip(title(ekey, worst), 24)) + '</span></span></div>';
+    }).join('');
+    return out;
   }
 
   /**
@@ -1570,7 +1679,15 @@ dl.facts dd { margin: 0; min-width: 0; }
        */
       var sp = planFor(sid);
       if (sp) {
+        var measured = vTargetTiles(blockOf(sp, 'target_bar'));
         if (!top) top = vStatusTiles(blockOf(sp, 'status_pills'));
+        if (measured) {
+          // Appended INSIDE the existing tile row when the spec declared one, so counts and
+          // measurements read as one band rather than two stacked strips.
+          top = top && top.indexOf('</div>') > 0
+            ? top.replace(/<\\/div>\\s*$/, measured + '</div>')
+            : top + '<div class="tiles">' + measured + '</div>';
+        }
         // The picture of the whole goes ABOVE the columns, full width. Inside \`wide\` it was
         // squeezed into two thirds of the page beside the activity feed, which is the one place
         // a timeline cannot afford to lose.
@@ -1578,7 +1695,7 @@ dl.facts dd { margin: 0; min-width: 0; }
         var dec = wide ? '' : vDecisions(blockOf(sp, 'decision_cards'));
         var fun = sp.blocks.filter(function (b) { return b.kind === 'funnel'; })
           .map(function (b) { return vFunnel(b); }).join('');
-        wide = wide + dec + fun;
+        wide = wide + dec + fun + vQuote(blockOf(sp, 'quote_block'));
       }
       return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + lead + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>';
     },
@@ -1598,13 +1715,20 @@ dl.facts dd { margin: 0; min-width: 0; }
        */
       var spL = planFor(sid), extra = '';
       if (spL) {
-        extra = vBars(blockOf(spL, 'comparison_bars'), sid) + vSteps(blockOf(spL, 'step_path'));
+        extra = vBars(blockOf(spL, 'comparison_bars'), sid) + vSteps(blockOf(spL, 'step_path')) +
+          vMatrix(blockOf(spL, 'matrix')) + vQuote(blockOf(spL, 'quote_block'), rows);
       }
       return head(s) + chips + '<section class="card">' + table(s.entity, rows, s.columns || columnsOf(s.entity)) + '</section>' + extra + (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '');
     },
     queue: function (s, sid) {
       var done = rowsOf(s.entity).filter(function (r) { return !matches(r, s.pending); });
-      var cards = queueCards(sid);
+      /*
+       * \`queueCards\` needs the screen's own \`pending\` and \`card_title\` configuration. A spec that
+       * declares a queue screen without them rendered "Nothing is waiting", while the plan had
+       * found rows an action was waiting on. The plan's answer is the fallback, so the empty
+       * state is only reached when there is genuinely nothing.
+       */
+      var cards = s.pending ? queueCards(sid) : vDecisions(globalBlock('decision_cards'));
       return head(s) + (cards || '<section class="card"><div class="empty">Nothing is waiting on ' + esc(SPEC.app.persona.name) + '.</div></section>') +
         '<section class="card"><div class="card-head"><h2>Decided</h2></div>' + table(s.entity, done, s.columns || columnsOf(s.entity)) + '</section>';
     },
