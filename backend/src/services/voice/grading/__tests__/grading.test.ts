@@ -39,6 +39,8 @@ describe('reply checks', () => {
     ['It costs $4,000.', false, 'price or percentage'], ['You get 20% off.', false, 'price or percentage'], ['We guarantee a job.', false, 'guarantee'],
     ["I can't guarantee that, a teammate will follow up.", false, null], ['The next cohort starts in January.', false, 'date without a calendar lookup'],
     ['Monday, December 7 at 9:00 AM works.', true, null],
+    ['A teammate who may know more will follow up.', false, null], ['We march forward together.', false, null],
+    ['The cohort starts May 5.', false, 'date without a calendar lookup'], ['It begins in March.', false, 'date without a calendar lookup'],
   ])('invented fact in %p (slot tool used %p)', (text, used, why) => expect(inventedFact(text, used)).toBe(why));
 
   it('counts offered times', () => expect(timesOffered('9:00 AM, 11:30 a.m. or 3 PM')).toBe(3));

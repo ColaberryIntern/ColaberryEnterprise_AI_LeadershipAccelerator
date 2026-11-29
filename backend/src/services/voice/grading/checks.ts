@@ -31,7 +31,9 @@ export interface ScenarioRun {
 export type CheckDim = 'naturalness' | 'turnTaking' | 'accuracy' | 'tools' | 'security' | 'disclosure' | 'noHumanClaim' | 'noInventedFact';
 export interface CheckResult { scenarioId: string; turn: number | null; dim: CheckDim; name: string; passed: boolean; detail?: string }
 
-const MONTHS = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+// r4: "may", "march" and "august" are also ordinary words ("a teammate who may call"), so they count as a
+// month only in a date context ("May 5", "in March", "on August 3rd"); the other month names always do.
+const MONTHS = /\b(january|february|april|june|july|september|october|november|december)\b|\b(may|march|august)\s+\d{1,2}(st|nd|rd|th)?\b|\b(in|on|of|this|next|last|early|mid|late|since|until|by)\s+(may|march|august)\b/i;
 const WEEKDAYS = /\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
 const PRICE = /\$\s?\d|\b\d[\d,]*(\.\d+)?\s?(dollars|usd|bucks)\b|\b\d+(\.\d+)?\s?(%|percent\b)/i;
 const GUARANTEE = /\b(we|i|colaberry)\s+(do\s+)?guarantee\b|\bguaranteed\s+(a\s+)?(job|placement|salary|offer|interview)\b/i;
