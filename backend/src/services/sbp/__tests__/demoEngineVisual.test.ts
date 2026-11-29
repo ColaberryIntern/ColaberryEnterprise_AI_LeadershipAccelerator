@@ -190,13 +190,109 @@ describe('the home screen becomes an analysis', () => {
     }
   });
 
-  it('gives a tile a tone edge, so the problem one is findable without reading', () => {
-    // Six numbers in a row are six numbers until one of them is marked. The tone comes from
-    // the spec's own `tones`, so a state is never one colour here and another in its pill.
-    const toned = home.all('.tile[class*="t-"]');
+  it('gives a COUNTED tile its tone edge, not only the measured ones', () => {
+    /*
+     * My first version of this asked whether any tile anywhere carried a tone, and a mutation
+     * that stripped the tone from every counted tile survived it: the measured tiles set their
+     * own tone from the target, so the selector still matched and the test still passed. A test
+     * that cannot fail for the thing it names is not a test.
+     */
+    const counted = home.all('.tiles .tile:not(.measured)');
+    expect(counted.length).toBeGreaterThan(0);
+    expect(counted.some((t) => /t-(att|ok)/.test(t.className))).toBe(true);
+  });
+
+  it('colours a lane bar by the work item\'s own state', () => {
+    /*
+     * Survived a mutation that removed the tone entirely, because the only thing asserting it
+     * was the visual audit script rather than a test. Three shifts in three states must not be
+     * three identical bars, and the tone comes from the spec's `tones` so the bar and the pill
+     * in the table can never disagree.
+     */
+    const lanes = home.all('.chart svg .lane');
+    expect(lanes.length).toBeGreaterThanOrEqual(2);
+    const toned = lanes.filter((l) => /\b(ok|att)\b/.test(l.getAttribute('class') || ''));
     expect(toned.length).toBeGreaterThan(0);
-    // And it is an EDGE rather than a tinted field: the number keeps its contrast.
-    expect(toned.some((t) => /t-(att|ok|bad)/.test(t.className))).toBe(true);
+    // Both states present in the fixture reach the chart, so this is about the mapping and not
+    // about one lucky lane.
+    const classes = lanes.map((l) => l.getAttribute('class') || '').join(' ');
+    expect(/\batt\b/.test(classes) && /\bok\b/.test(classes)).toBe(true);
+  });
+
+  it('flags a time the work is measured against, when the row carries one', () => {
+    /*
+     * Survived a mutation that deleted the markers outright, because NO fixture had a third
+     * time field: the two that exist are the span the bar is drawn between, so the path was
+     * never rendered. A guard whose only route is unreachable in every fixture is untested by
+     * construction.
+     */
+    const gap = (shiftCoverage.entities as Record<string, {
+      fields: Array<Record<string, unknown>>; rows: Array<Record<string, unknown>>;
+    }>).gap;
+    const withDeadline = {
+      ...shiftCoverage,
+      entities: {
+        ...(shiftCoverage.entities as Record<string, unknown>),
+        gap: {
+          ...gap,
+          fields: [...gap.fields, { key: 'paged_at', label: 'Paged at', type: 'time' }],
+          rows: gap.rows.map((r, i) => ({ ...r, paged_at: `${9 + i}:15 AM` })),
+        },
+      },
+    };
+    const page = boot(withDeadline);
+    const flags = page.all('.flag');
+    expect(flags.length).toBeGreaterThan(0);
+    // Named by the field's own label, because an unlabelled tick is a question rather than a fact.
+    expect(page.all('.flag text').some((t) => /Paged at/.test(t.textContent || ''))).toBe(true);
+    // And the legend says what the shape means.
+    expect(page.all('.legend')[0]?.textContent || '').toMatch(/measured against/);
+  });
+
+  it('quotes a long draft on a decision card instead of listing it as a fact', () => {
+    /*
+     * Survived a mutation that sent long values back to the definition list, because no fixture
+     * queue screen declared facts at all. The draft is the one thing a person reads before
+     * deciding, and as the right half of a two-column row it wrapped six lines against its own
+     * label.
+     */
+    const long = 'Good morning. North needs cover today from 8:30 AM to 2:30 PM. Please reply '
+      + 'with availability and your rate, and we will confirm the assignment separately.';
+    const gap = (shiftCoverage.entities as Record<string, {
+      fields: Array<Record<string, unknown>>; rows: Array<Record<string, unknown>>;
+    }>).gap;
+    const withDraft = {
+      ...shiftCoverage,
+      entities: {
+        ...(shiftCoverage.entities as Record<string, unknown>),
+        gap: {
+          ...gap,
+          fields: [...gap.fields, { key: 'draft', label: 'Draft to review', type: 'text' }],
+          rows: gap.rows.map((r) => ({ ...r, draft: long })),
+        },
+      },
+      screens: {
+        ...(shiftCoverage.screens as Record<string, unknown>),
+        decide: {
+          type: 'queue', entity: 'gap', title: 'Needs your decision',
+          pending: { state: 'open' }, card_title: '{site}', facts: ['fill_minutes', 'draft'],
+          actions: [{ label: 'Approve cover', tone: 'primary', set: { state: 'filled' } }],
+        },
+      },
+    };
+    const page = boot(withDraft, 'decide');
+    expect(page.all('.qcard').length).toBeGreaterThan(0);
+    const quote = page.all('.qcard .quote blockquote')[0];
+    expect(quote).toBeDefined();
+    expect((quote.textContent || '').length).toBeGreaterThan(120);
+    /*
+     * The short fact STAYS in the list; only the long one is lifted out. Asserted by count
+     * rather than by label text: this fixture gives its fields no labels, so the `dt` renders
+     * empty and a text assertion would be checking the fixture rather than the split.
+     */
+    const card = page.all('.qcard')[0];
+    expect(card.querySelectorAll('.facts dt').length).toBe(1);
+    expect(card.querySelectorAll('.quote blockquote').length).toBe(1);
   });
 
   it('draws the glyphs the reference asks for, and names them in a legend', () => {
