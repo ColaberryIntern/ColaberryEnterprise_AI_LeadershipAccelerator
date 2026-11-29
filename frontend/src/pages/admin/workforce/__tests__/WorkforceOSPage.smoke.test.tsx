@@ -50,9 +50,20 @@ const REESE_TIMELINE_EVENT = {
   actor_display_name: 'Reese', occurred_at: '2026-08-10T00:00:00Z',
 };
 
-function mockApi({ timeline = [REESE_TIMELINE_EVENT] }: { timeline?: any[] }) {
+/**
+ * A standup already stored in the database. Its date is deliberately in the past, because the
+ * page's mount now READS the most recent stored standup instead of convening one, and the common
+ * case is that the newest stored standup is not today's.
+ */
+const STORED_MEETING = {
+  meeting_date: '2026-08-12', agenda: { cross_department: [] },
+  contributions: [], action_items: [], participants: ['chief_of_staff'],
+};
+
+function mockApi({ timeline = [REESE_TIMELINE_EVENT], meetings = [STORED_MEETING] }: { timeline?: any[]; meetings?: any[] }) {
   api.get.mockImplementation((url: string) => {
     if (url === '/api/admin/workforce/roster') return Promise.resolve({ data: { employees: [COS, DIRECTOR] } });
+    if (url === '/api/admin/workforce/meetings') return Promise.resolve({ data: { meetings } });
     if (url === '/api/admin/workforce/briefing') return Promise.resolve({ data: { briefing: { good_morning: 'Morning', yesterday: 'y', priorities: [], risks: [], wins: [] }, health: { overall: 80, band: 'Good', subs: [] } } });
     if (url === '/api/admin/workforce/messages') return Promise.resolve({ data: { messages: [] } });
     if (url === '/api/admin/workforce/analytics') return Promise.resolve({ data: { employees: 3, tasks_total: 0, by_status: {}, meetings: 0, messages: 0 } });
@@ -117,6 +128,7 @@ describe('Activity Timeline — real data, fetched from the new /live-agents/tim
       if (url === '/api/admin/workforce/briefing') return Promise.resolve({ data: { briefing: { good_morning: 'Morning', yesterday: 'y', priorities: [], risks: [], wins: [] }, health: { overall: 80, band: 'Good', subs: [] } } });
       if (url === '/api/admin/workforce/messages') return Promise.resolve({ data: { messages: [] } });
       if (url === '/api/admin/workforce/analytics') return Promise.resolve({ data: { employees: 3, tasks_total: 0, by_status: {}, meetings: 0, messages: 0 } });
+      if (url === '/api/admin/workforce/meetings') return Promise.resolve({ data: { meetings: [STORED_MEETING] } });
       if (url === '/api/admin/workforce/live-agents/timeline') return Promise.reject(new Error('network error'));
       if (url === '/api/admin/workforce/org-chart') return Promise.resolve({ data: { organization: { id: 'org-colaberry', name: 'Colaberry' }, humans: [], leadership: [], staff: [], unresolved: [], generated_at: '2026-08-19T00:00:00Z' } });
       return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -128,6 +140,102 @@ describe('Activity Timeline — real data, fetched from the new /live-agents/tim
     expect(container.textContent).toContain('Morning'); // briefing rendered, no page-level error banner
     expect(container.querySelector('.wf-err')).toBeFalsy();
     expect(container.textContent).toContain('No activity yet'); // degrades to the honest empty state
+  });
+});
+
+/**
+ * Opening a page must not convene a meeting.
+ *
+ * Until 29 Nov 2026 this page's load() held `api.post('/meeting/daily')` inside the same
+ * Promise.all as its reads, and a mount effect called load(), so whoever opened the AI Workforce
+ * page first on any given day silently convened that day's standup: a real write, performed by a
+ * read, attributed to nobody. Measured in production: 63 standups over 143 days, none in the
+ * previous eight, at convene times scattered from 01:12 to 20:46 UTC.
+ *
+ * These are the tests that fail if the POST is ever moved back into the load path.
+ */
+describe('The standup is convened by the button, never by opening the page', () => {
+  it('performs NO write of any kind on mount', async () => {
+    mockApi({});
+    await renderPage();
+
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('reads the stored standups on mount instead of convening one', async () => {
+    mockApi({});
+    await renderPage();
+
+    expect(api.get).toHaveBeenCalledWith('/api/admin/workforce/meetings');
+    expect(api.post).not.toHaveBeenCalledWith('/api/admin/workforce/meeting/daily');
+  });
+
+  it('says so plainly when the newest stored standup is not today\'s, rather than passing it off as current', async () => {
+    mockApi({});
+    await renderPage();
+
+    expect(container.textContent).toContain('2026-08-12');
+    expect(container.textContent).toContain('not convened today');
+  });
+
+  it('does not call a stored standup stale when it IS today\'s', async () => {
+    const todaysDate = new Date().toISOString().slice(0, 10);
+    mockApi({ meetings: [{ ...STORED_MEETING, meeting_date: todaysDate }] });
+    await renderPage();
+
+    expect(container.textContent).toContain(todaysDate);
+    expect(container.textContent).not.toContain('not convened today');
+  });
+
+  it('shows an honest empty state when no standup has ever been convened', async () => {
+    mockApi({ meetings: [] });
+    await renderPage();
+
+    expect(container.textContent).toContain('No standup has been convened yet');
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('convenes exactly one standup when the button is clicked, and shows the result', async () => {
+    mockApi({ meetings: [] });
+    await renderPage();
+    expect(container.textContent).toContain('No standup has been convened yet');
+
+    const todaysDate = new Date().toISOString().slice(0, 10);
+    api.post.mockResolvedValue({ data: { meeting: { ...STORED_MEETING, meeting_date: todaysDate } } });
+
+    const button = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Run standup')) as HTMLButtonElement;
+    expect(button).toBeTruthy();
+
+    await act(async () => {
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post).toHaveBeenCalledWith('/api/admin/workforce/meeting/daily');
+    expect(container.textContent).toContain(todaysDate);
+    expect(container.textContent).not.toContain('No standup has been convened yet');
+  });
+
+  it('a failed convene surfaces an error without wiping the standup already on screen', async () => {
+    mockApi({});
+    await renderPage();
+    api.post.mockRejectedValue({ response: { data: { error: 'Signals unavailable' } } });
+
+    const button = Array.from(container.querySelectorAll('button'))
+      .find((b) => (b.textContent || '').includes('Run standup')) as HTMLButtonElement;
+
+    await act(async () => {
+      button.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(container.textContent).toContain('Signals unavailable');
+    // The page is still the page: the standup already on screen and the briefing both survive,
+    // rather than the whole view collapsing into a full-page error banner.
+    expect(container.textContent).toContain('2026-08-12');
+    expect(container.textContent).toContain('Morning');
   });
 });
 

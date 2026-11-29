@@ -34,6 +34,16 @@ const av = (color: string, name: string, cls = '') => <span className={`wf-av ${
 // WebSocket/SSE push mechanism (none exists anywhere on this page today).
 const TIMELINE_POLL_MS = 45_000;
 
+/**
+ * Today, as the backend counts it.
+ *
+ * `workforceService.today()` is `new Date().toISOString().slice(0, 10)`, so the day boundary the
+ * standup is keyed on is UTC. Computing "today" in the browser's local zone would disagree with it
+ * for part of every day and label a freshly convened standup as stale, which is the one thing this
+ * label exists to get right.
+ */
+const utcToday = () => new Date().toISOString().slice(0, 10);
+
 const WorkforceOSPage: React.FC = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
   const [emps, setEmps] = useState<Employee[]>([]);
@@ -61,21 +71,60 @@ const WorkforceOSPage: React.FC = () => {
     }
   }, []);
 
+  /**
+   * Read the page. Reads ONLY.
+   *
+   * This used to POST /meeting/daily inside this same `Promise.all`, so opening the page convened
+   * that day's standup: a read performing a write, with the standup's existence and timestamp
+   * decided by whoever happened to open a tab. The comment on `loadTimeline` above already knew
+   * that was a non-idempotent side effect and isolated the poll from it, but the mount effect kept
+   * firing it.
+   *
+   * It was never a schedule. Measured in accelerator_prod on 29 Nov 2026: 63 standups across 143
+   * elapsed days, none in the previous eight, convened at times scattered from 01:12 to 20:46 UTC,
+   * and `runDailyMeeting` had exactly one caller in the whole repo, this page. A "daily" meeting
+   * that happens on 44% of days is a page-view counter wearing a schedule's name, so nothing is
+   * lost by making the convening explicit. Convening is now the button's job alone.
+   */
   const load = useCallback(async () => {
     setBusy('load'); setError('');
     try {
-      const [r, b, m, msg, an] = await Promise.all([
+      const [r, b, mt, msg, an] = await Promise.all([
         api.get('/api/admin/workforce/roster'),
         api.get('/api/admin/workforce/briefing'),
-        api.post('/api/admin/workforce/meeting/daily'),
+        api.get('/api/admin/workforce/meetings'),
         api.get('/api/admin/workforce/messages'),
         api.get('/api/admin/workforce/analytics'),
       ]);
-      setEmps(r.data.employees); setBrief(b.data); setMeeting(m.data.meeting); setMessages(msg.data.messages); setAnalytics(an.data);
+      setEmps(r.data.employees); setBrief(b.data); setMessages(msg.data.messages); setAnalytics(an.data);
+      // The most recent STORED standup, which may be older than today. The card prints its real
+      // date and says so when it is not today's: a stale standup displayed as the current one is
+      // worse than visibly not having one, and that is the failure this whole change is about.
+      setMeeting((mt.data.meetings || [])[0] || null);
       await loadTimeline();
     } catch (e: any) { setError(e?.response?.data?.error || 'Could not load the AI Workforce.'); } finally { setBusy(''); }
   }, [loadTimeline]);
   useEffect(() => { void load(); }, [load]);
+
+  /**
+   * Convene today's standup. The only write on this page, and only ever from the button.
+   *
+   * `runDailyMeeting` is idempotent per day, so a second click returns the stored meeting rather
+   * than convening a second one. The refetch afterwards is what surfaces the tasks and
+   * cross-department messages that the first run of a day creates.
+   */
+  const runStandup = useCallback(async () => {
+    setBusy('standup'); setError('');
+    try {
+      const m = await api.post('/api/admin/workforce/meeting/daily');
+      setMeeting(m.data.meeting);
+      const [msg, an] = await Promise.all([
+        api.get('/api/admin/workforce/messages'),
+        api.get('/api/admin/workforce/analytics'),
+      ]);
+      setMessages(msg.data.messages); setAnalytics(an.data);
+    } catch (e: any) { setError(e?.response?.data?.error || 'Could not convene the standup.'); } finally { setBusy(''); }
+  }, []);
 
   useEffect(() => {
     const interval = setInterval(() => { void loadTimeline(); }, TIMELINE_POLL_MS);
@@ -85,7 +134,11 @@ const WorkforceOSPage: React.FC = () => {
   const toggleTheme = () => { const t = theme === 'dark' ? 'light' : 'dark'; setTheme(t); writeTheme(t); };
   const byslug = (slug: string) => emps.find((e) => e.slug === slug);
 
-  if (error) return <div className="wf" data-theme={theme}><style>{workforceCss}</style><div className="wf-wrap"><div className="wf-err">{error} <button className="wf-btn" onClick={load}>Retry</button></div></div></div>;
+  // Only a FAILED INITIAL LOAD replaces the page. Once the page has data (`brief` is set), an
+  // error belongs inline: a failed standup used to arrive during load(), so blanking the screen
+  // was consistent, but now it arrives from a button press and blanking a working page over it
+  // would throw away everything the reader came for.
+  if (error && !brief) return <div className="wf" data-theme={theme}><style>{workforceCss}</style><div className="wf-wrap"><div className="wf-err">{error} <button className="wf-btn" onClick={load}>Retry</button></div></div></div>;
 
   const cos = byslug('chief_of_staff');
   const health = brief?.health;
@@ -97,7 +150,7 @@ const WorkforceOSPage: React.FC = () => {
         <header className="wf-top">
           <div><div className="wf-kick">The School Runs on AI</div><h1 className="wf-h1">AI Workforce</h1></div>
           <div className="wf-actions">
-            <button className="wf-btn pri" disabled={busy === 'load'} onClick={load}>{busy === 'load' ? 'Convening…' : '↻ Run standup'}</button>
+            <button className="wf-btn pri" disabled={busy !== ''} onClick={runStandup}>{busy === 'standup' ? 'Convening…' : '↻ Run standup'}</button>
             <button className="wf-toggle" title={theme === 'dark' ? 'Light mode' : 'Dark mode'} onClick={toggleTheme}>
               {theme === 'dark'
                 ? <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="2" /><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
@@ -105,6 +158,9 @@ const WorkforceOSPage: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {/* A convene that failed on a page that already loaded. See the early return above. */}
+        {error && brief && <div className="wf-err" style={{ marginBottom: 12 }}>{error}</div>}
 
         {!brief ? <div className="wf-muted" style={{ padding: 40 }}>Assembling the workforce…</div> : (
         <>
@@ -132,20 +188,29 @@ const WorkforceOSPage: React.FC = () => {
           </section>
         </div>
 
-        {/* Daily leadership meeting */}
+        {/* Daily leadership meeting. Read-only: convening it is the header button's job. */}
+        {!meeting && (
+          <section className="wf-card" style={{ marginTop: 16 }}>
+            <div className="wf-lab">Daily Leadership Meeting</div>
+            <div className="wf-muted">No standup has been convened yet. Use “Run standup” above.</div>
+          </section>
+        )}
         {meeting && (
           <section className="wf-card" style={{ marginTop: 16 }}>
-            <div className="wf-lab">Daily Leadership Meeting · {meeting.meeting_date} · {meeting.participants.length} attending</div>
+            {/* Every jsonb column is read defensively. The POST path only ever returned a row this
+                code had just created, but the mount now renders the newest STORED row, which can
+                be months old and predate a column, and a null here would blank the whole page. */}
+            <div className="wf-lab">Daily Leadership Meeting · {meeting.meeting_date} · {(meeting.participants || []).length} attending{meeting.meeting_date !== utcToday() && ' · not convened today'}</div>
             <div className="wf-grid" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
               <div>
                 <div className="wf-sub">Around the table</div>
-                {meeting.contributions.map((c) => { const e = byslug(c.slug); return (
+                {(meeting.contributions || []).map((c) => { const e = byslug(c.slug); return (
                   <div className="wf-mtg" key={c.slug}><span className="mav" style={{ background: e?.avatar || '#367895' }}>{initials(c.name)}</span><div><b>{c.name}</b> <span className="wf-muted">· {c.role}</span><div className="wf-muted" style={{ marginTop: 2 }}>{c.line}</div></div></div>
                 ); })}
               </div>
               <div>
                 <div className="wf-sub">Action items assigned</div>
-                {meeting.action_items.map((a, i) => { const e = byslug(a.owner); return (
+                {(meeting.action_items || []).map((a, i) => { const e = byslug(a.owner); return (
                   <div className="wf-ai" key={i}><span className="who">{e?.name || a.owner}</span><div><span className={`wf-sev ${a.severity}`}>{a.severity}</span>{a.title}</div></div>
                 ); })}
                 {(meeting.agenda?.cross_department || []).length > 0 && <><div className="wf-sub" style={{ marginTop: 12 }}>Cross-department</div><ul className="wf-list">{meeting.agenda.cross_department.map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></>}
