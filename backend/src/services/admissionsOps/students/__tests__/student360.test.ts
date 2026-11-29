@@ -21,7 +21,7 @@ const NOW = new Date('2026-11-29T15:00:00.000Z');
 const SYNC = '2026-11-29T14:55:00.000Z';
 const RENEE = 'app_colaberry-renee-okafor';
 const link = (system: string, system_id: string, status = 'linked', match_method = 'email', reason: string | null = null) =>
-  ({ enterprise_ref: RENEE, system, system_id, status, match_method, confidence: status === 'linked' ? 'high' : 'low', reason, decided_at: null });
+  ({ id: `l-${system}`, enterprise_ref: RENEE, system, system_id, status, match_method, confidence: status === 'linked' ? 'high' : 'low', reason, decided_at: null });
 const adapter = (id: string) => FIXTURE_ADAPTERS.find((a) => a.id === id)!;
 let warn: jest.SpyInstance;
 
@@ -98,6 +98,8 @@ describe('AO4.2 buildStudent360 against the adapters', () => {
     expect(new Set(r.history.map((e) => e.system))).toEqual(new Set(['tfc', 'app_colaberry', 'gmail', 'ghl']));
     expect(r.not_known.map((n) => n.system).sort()).toEqual(['paysimple', 'retool', 'sheets', 'zendesk']);
     expect(r.open_items).toEqual([expect.objectContaining({ kind: 'identity_review', system: 'zendesk' })]);
+    // AO4.4: each link carries its id, so a person can confirm or reject the queued one from Student 360
+    expect(r.identity.links.find((l) => l.system === 'zendesk')).toMatchObject({ id: 'l-zendesk', status: 'needs_review' });
     expect(mockLinks.mock.calls[0][0].where).toEqual({ enterprise_ref: RENEE });
   });
 

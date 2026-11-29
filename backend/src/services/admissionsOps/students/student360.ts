@@ -69,7 +69,7 @@ export async function buildStudent360(ref: string, now: Date = new Date()): Prom
     sample: false, generated_at: now.toISOString(),
     identity: {
       enterprise_ref: ref, name: anchor?.display_name || ref, email: anchor?.email ?? null, phone: anchor?.phone ?? null, program: null,
-      links: links.map((l) => ({ system: l.system as SystemId, system_id: l.system_id, match_method: l.match_method, confidence: l.confidence, status: l.status, reason: l.reason ?? null })),
+      links: links.map((l) => ({ id: l.id ?? null, system: l.system as SystemId, system_id: l.system_id, match_method: l.match_method, confidence: l.confidence, status: l.status, reason: l.reason ?? null })),
     },
     cards: buildCards(reads), systems: reads.map(publicRead), history: mergeHistory(reads), verified, not_known,
     open_items: [

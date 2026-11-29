@@ -10,23 +10,53 @@ import { SOURCE_NAME } from './StudentsTable';
 const METHOD: Record<string, string> = { email: 'email', phone: 'phone', system_id: 'the stored id', name: 'name only (never linked on a name)', manual: 'a person' };
 const LINK_STATE: Record<string, string> = { linked: 'Linked', needs_review: 'Waiting for review', rejected: 'Rejected' };
 
-export function IdentityPanel({ data }: { data: Student360 }): React.ReactElement {
+/**
+ * What a person can do here (AO4.4): look for this student in every connected system (links by stored id, email or
+ * phone; anything uncertain is queued, never linked on a name), and confirm or reject a queued match. Both are the
+ * existing identity endpoints; a sample person has neither.
+ */
+export interface IdentityActions {
+  busy: boolean;
+  message: string | null;
+  onResolve: () => void;
+  onDecide: (linkId: string, decision: 'confirm' | 'reject') => void;
+}
+
+export function IdentityPanel({ data, actions }: { data: Student360; actions?: IdentityActions }): React.ReactElement {
   const { identity } = data;
+  const act = data.sample ? undefined : actions;
   return (
     <SectionCard title="Identity and match" icon="fingerprint-line">
       <p className="small mb-2" data-testid="identity-anchor">
         {data.sample ? 'Sample person.' : <>app.colaberry enrollment <code>{identity.enterprise_ref}</code> is the student record.</>}
         {identity.email && <span className="d-block ops-muted">{identity.email}</span>}
       </p>
-      {identity.links.length === 0 ? <p className="ops-muted small mb-0">No records in other systems are linked yet.</p> : (
-        <ul className="list-unstyled small mb-0" data-testid="identity-links">
+      {identity.links.length === 0 ? <p className="ops-muted small mb-2">No records in other systems are linked yet.</p> : (
+        <ul className="list-unstyled small mb-2" data-testid="identity-links">
           {identity.links.map((l) => (
-            <li key={`${l.system}-${l.system_id}`} className="mb-1" data-testid={`identity-link-${l.system}`}>
+            <li key={`${l.system}-${l.system_id}`} className="mb-2" data-testid={`identity-link-${l.system}`}>
               <strong>{SOURCE_NAME[l.system] ?? l.system}</strong> {l.system_id}: {LINK_STATE[l.status]}, matched on {METHOD[l.match_method] ?? l.match_method} ({l.confidence} confidence)
               {l.reason && <span className="d-block ops-muted">{l.reason}</span>}
+              {act && l.status === 'needs_review' && l.id && (
+                <span className="d-flex gap-2 mt-1">
+                  <button type="button" className="btn btn-sm btn-outline-primary" disabled={act.busy}
+                    onClick={() => act.onDecide(l.id as string, 'confirm')} data-testid={`identity-confirm-${l.id}`}>Same person</button>
+                  <button type="button" className="btn btn-sm btn-outline-secondary" disabled={act.busy}
+                    onClick={() => act.onDecide(l.id as string, 'reject')} data-testid={`identity-reject-${l.id}`}>Not this student</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
+      )}
+      {act && (
+        <>
+          <button type="button" className="btn btn-sm btn-outline-primary" disabled={act.busy} onClick={act.onResolve} data-testid="identity-resolve">
+            {act.busy ? 'Looking' : 'Find in other systems'}
+          </button>
+          <span className="d-block ops-muted small mt-1">Matches on a stored id, email or phone only. Anything uncertain waits here for you.</span>
+          {act.message && <p className="small mt-2 mb-0" role="status" data-testid="identity-message">{act.message}</p>}
+        </>
       )}
     </SectionCard>
   );
