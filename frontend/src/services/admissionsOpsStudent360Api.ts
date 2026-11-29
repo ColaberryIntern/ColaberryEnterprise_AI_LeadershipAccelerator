@@ -11,7 +11,7 @@ export type CardState = 'known' | 'sample' | 'down' | 'not_connected' | 'not_lin
 export interface CardFact { system: SystemId; value: string; detail: string | null; as_of: string | null }
 export interface StatusCard { kind: StatusKind; state: CardState; facts: CardFact[]; source: SystemId | null; synced_at: string | null; note: string | null }
 export interface SystemRead { system: SystemId; name: string; state: ReadState; error_class: string | null; record_ids: string[]; synced_at: string | null }
-export interface IdentityLink { system: SystemId; system_id: string; match_method: string; confidence: string; status: 'linked' | 'needs_review' | 'rejected'; reason: string | null }
+export interface IdentityLink { id: string | null; system: SystemId; system_id: string; match_method: string; confidence: string; status: 'linked' | 'needs_review' | 'rejected'; reason: string | null }
 export interface HistoryEvent { system: SystemId; at: string; kind: string; summary: string }
 export interface Student360 {
   sample: boolean;
@@ -23,6 +23,16 @@ export interface Student360 {
   verified: Array<{ system: SystemId; text: string }>;
   not_known: Array<{ system: SystemId; state: ReadState; text: string }>;
   open_items: Array<{ kind: 'identity_review' | 'source_down' | 'attention'; system: SystemId | null; text: string }>;
+}
+
+/** AO4.4: match this student in every live system (POST .../identity/resolve/:ref). Idempotent; a person's action. */
+export interface ResolveResult { enterprise_ref: string; found: boolean; systems: Array<{ system: string; outcome: string; detail: string | null }> }
+export async function resolveStudent(ref: string): Promise<ResolveResult> {
+  return (await api.post<ResolveResult>(`/api/admin/admissions-ops/identity/resolve/${encodeURIComponent(ref)}`)).data;
+}
+/** AO4.4: a person confirms or rejects a queued match (POST .../identity/:id/decide). The first decision stands. */
+export async function decideLink(id: string, decision: 'confirm' | 'reject'): Promise<void> {
+  await api.post(`/api/admin/admissions-ops/identity/${encodeURIComponent(id)}/decide`, { decision });
 }
 
 export async function getStudent360(ref: string): Promise<Student360> {

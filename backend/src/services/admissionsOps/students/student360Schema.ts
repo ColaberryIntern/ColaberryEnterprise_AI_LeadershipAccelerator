@@ -37,6 +37,8 @@ export const SystemReadOut = z.object({
 });
 
 export const IdentityLinkOut = z.object({
+  /** The link row id (null for a sample person), used to confirm or reject a queued match. */
+  id: z.string().nullable(),
   system: SystemId, system_id: z.string(), match_method: z.string(), confidence: z.string(),
   status: z.enum(['linked', 'needs_review', 'rejected']), reason: z.string().nullable(),
 });

@@ -3,11 +3,12 @@ import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Student360Screen from '../Student360Screen';
-import { getStudent360, type StatusCard, type Student360 } from '../../../../../services/admissionsOpsStudent360Api';
+import { decideLink, getStudent360, resolveStudent, type StatusCard, type Student360 } from '../../../../../services/admissionsOpsStudent360Api';
 import api from '../../../../../utils/api';
 import { sourcesOf } from '../Student360History';
+import { resolveMessage } from '../Student360Screen';
 
-jest.mock('../../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn(), resolveStudent: jest.fn(), decideLink: jest.fn() }));
 jest.mock('../../../../../utils/api', () => ({ __esModule: true, default: { get: jest.fn() } }));
 const get360 = getStudent360 as unknown as jest.Mock;
 const apiGet = (api as unknown as { get: jest.Mock }).get;
@@ -19,7 +20,7 @@ const card = (over: Partial<StatusCard> & Pick<StatusCard, 'kind' | 'state'>): S
 const DATA: Student360 = {
   sample: false, generated_at: SYNC,
   identity: { enterprise_ref: REF, name: 'Renee Okafor', email: 'renee@example.test', phone: null, program: null,
-    links: [{ system: 'ghl', system_id: 'g1', match_method: 'email', confidence: 'high', status: 'linked', reason: null }] },
+    links: [{ id: 'l-1', system: 'ghl', system_id: 'g1', match_method: 'email', confidence: 'high', status: 'linked', reason: null }] },
   cards: {
     academic: card({ kind: 'academic', state: 'known', source: 'app_colaberry', synced_at: SYNC, facts: [{ system: 'app_colaberry', value: 'Active', detail: null, as_of: SYNC }] }),
     contract: card({ kind: 'contract', state: 'down', source: 'tfc', synced_at: '2026-11-28T10:00:00.000Z', note: 'TFC portal did not answer (TimeoutError), so the contract status is not known right now.' }),
@@ -119,5 +120,59 @@ describe('AO4.2 Student 360: history, not known, notes', () => {
     get360.mockRejectedValue({ response: { status: 404 } });
     await mount();
     expect(q('student360-error')?.textContent).toContain('No such student.');
+  });
+});
+
+describe('AO4.4 identity actions on Student 360', () => {
+  const resolve = resolveStudent as unknown as jest.Mock;
+  const decide = decideLink as unknown as jest.Mock;
+  const QUEUED: Student360 = { ...DATA, identity: { ...DATA.identity, links: [
+    ...DATA.identity.links,
+    { id: 'l-2', system: 'paysimple', system_id: 'p9', match_method: 'phone', confidence: 'low', status: 'needs_review', reason: 'phone matches, email differs' },
+  ] } };
+
+  it('"Find in other systems" matches as a person, reads the page again, and says what happened per system', async () => {
+    resolve.mockResolvedValue({ enterprise_ref: REF, found: true, systems: [
+      { system: 'ghl', outcome: 'link', detail: null }, { system: 'paysimple', outcome: 'none', detail: null }, { system: 'tfc', outcome: 'skipped', detail: 'not connected' },
+    ] });
+    await mount();
+    await click('identity-resolve');
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    expect(resolve).toHaveBeenCalledWith(REF);
+    expect(get360).toHaveBeenCalledTimes(2); // read again afterwards
+    expect(q('identity-message')?.textContent).toBe('GHL: linked. PaySimple: no match.');
+  });
+
+  it('a queued match can be confirmed or rejected; a linked one cannot', async () => {
+    get360.mockResolvedValue(QUEUED);
+    decide.mockResolvedValue(undefined);
+    await mount();
+    expect(q('identity-confirm-l-1')).toBeNull();
+    await click('identity-confirm-l-2');
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    expect(decide).toHaveBeenCalledWith('l-2', 'confirm');
+    expect(q('identity-message')?.textContent).toBe('Linked.');
+    await click('identity-reject-l-2');
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    expect(decide).toHaveBeenLastCalledWith('l-2', 'reject');
+  });
+
+  it('a failure says nothing was changed; a sample person has no identity actions', async () => {
+    resolve.mockRejectedValue(new Error('500'));
+    await mount();
+    await click('identity-resolve');
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    expect(q('identity-message')?.textContent).toBe('That did not finish. Nothing was changed.');
+    act(() => root.unmount()); root = createRoot(host);
+    get360.mockResolvedValue({ ...QUEUED, sample: true });
+    await mount('sample-renee-okafor');
+    expect(q('identity-resolve')).toBeNull();
+    expect(q('identity-confirm-l-2')).toBeNull();
+  });
+
+  it('the message names a system that did not answer, and never lists not-connected ones', () => {
+    expect(resolveMessage({ enterprise_ref: REF, found: true, systems: [{ system: 'ghl', outcome: 'skipped', detail: 'TimeoutError' }, { system: 'zendesk', outcome: 'skipped', detail: 'not connected' }] }))
+      .toBe('GHL: did not answer (TimeoutError).');
+    expect(resolveMessage({ enterprise_ref: REF, found: true, systems: [] })).toBe('No connected system to look in.');
   });
 });

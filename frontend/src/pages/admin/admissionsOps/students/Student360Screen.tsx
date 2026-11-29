@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getStudent360, type Student360 } from '../../../../services/admissionsOpsStudent360Api';
+import { decideLink, getStudent360, resolveStudent, type ResolveResult, type Student360 } from '../../../../services/admissionsOpsStudent360Api';
 import { usePersonProfile } from '../../../../components/admin/person/usePersonProfile';
 import PersonKpiRow from '../../../../components/admin/person/PersonKpiRow';
 import type { Profile } from '../../../../adminOs/personTypes';
@@ -9,7 +9,7 @@ import { OPS_BASE } from '../screens';
 import Student360Cards from './Student360Cards';
 import Student360History from './Student360History';
 import { SOURCE_NAME } from './StudentsTable';
-import { ExceptionsPanel, IdentityPanel, KnownPanel, NotesPanel, OpenItemsPanel } from './Student360Side';
+import { ExceptionsPanel, IdentityPanel, KnownPanel, NotesPanel, OpenItemsPanel, type IdentityActions } from './Student360Side';
 
 /**
  * Student 360 (AO4.2, kit SPEC 4.4, demo 11_Student360): one student read from every system. Built on the person
@@ -20,17 +20,41 @@ import { ExceptionsPanel, IdentityPanel, KnownPanel, NotesPanel, OpenItemsPanel 
  */
 type Load = { data: Student360 | null; error: string | null };
 
-function useStudent360(ref: string): Load & { reload: () => void } {
+function useStudent360(ref: string): Load & { reload: () => void; refresh: () => Promise<void> } {
   const [state, setState] = useState<Load>({ data: null, error: null });
-  const reload = useCallback(() => {
-    setState({ data: null, error: null });
-    getStudent360(ref).then((data) => setState({ data, error: null })).catch((err) => {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      setState({ data: null, error: status === 404 ? 'No such student.' : status === 400 ? 'That is not a student reference.' : 'This student did not load.' });
-    });
-  }, [ref]);
+  const fetchIt = useCallback(() => getStudent360(ref).then((data) => setState({ data, error: null })).catch((err) => {
+    const status = (err as { response?: { status?: number } })?.response?.status;
+    setState({ data: null, error: status === 404 ? 'No such student.' : status === 400 ? 'That is not a student reference.' : 'This student did not load.' });
+  }), [ref]);
+  const reload = useCallback(() => { setState({ data: null, error: null }); void fetchIt(); }, [fetchIt]);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  // After a match or a decision: read again without blanking the page.
+  return { ...state, reload, refresh: fetchIt };
+}
+
+const OUTCOME_WORDS: Record<string, string> = { link: 'linked', needs_review: 'possible match, waiting for you', none: 'no match' };
+/** What "Find in other systems" did, one clause per connected system, in plain words. */
+export function resolveMessage(r: ResolveResult): string {
+  const parts = r.systems.filter((x) => x.detail !== 'not connected')
+    .map((x) => `${SOURCE_NAME[x.system] ?? x.system}: ${x.outcome === 'skipped' ? `did not answer (${x.detail ?? 'unknown'})` : OUTCOME_WORDS[x.outcome] ?? x.outcome}`);
+  return parts.length ? `${parts.join('. ')}.` : 'No connected system to look in.';
+}
+
+/** The two identity actions, as a person. Each reads the page again afterwards; a failure says so and changes nothing. */
+function useIdentityActions(data: Student360 | null, refresh: () => Promise<void>): IdentityActions | undefined {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (!data || data.sample) return undefined;
+  const run = (work: () => Promise<string>) => {
+    setBusy(true); setMessage(null);
+    work().then(async (m) => { await refresh(); setMessage(m); })
+      .catch(() => setMessage('That did not finish. Nothing was changed.')).finally(() => setBusy(false));
+  };
+  return {
+    busy, message,
+    onResolve: () => run(async () => resolveMessage(await resolveStudent(data.identity.enterprise_ref))),
+    onDecide: (id, decision) => run(async () => { await decideLink(id, decision); return decision === 'confirm' ? 'Linked.' : 'Rejected. It will not be linked.'; }),
+  };
 }
 
 /** The one line under the name: the student record, then each linked system and how it was matched. Never "on name". */
@@ -43,7 +67,8 @@ export function matchedLine(data: Student360): string {
 
 export default function Student360Screen(): React.ReactElement {
   const { ref = '' } = useParams<{ ref: string }>();
-  const { data, error, reload } = useStudent360(ref);
+  const { data, error, reload, refresh } = useStudent360(ref);
+  const identityActions = useIdentityActions(data, refresh);
   // The person profile for a real student only; a sample person has none (an empty ref makes no request).
   const person = usePersonProfile(data && !data.sample ? `enrollment:${data.identity.enterprise_ref}` : '', { leadPanels: false });
   useAgentSurface('student360', () => ({ sources: [] }));
@@ -60,11 +85,11 @@ export default function Student360Screen(): React.ReactElement {
     );
   }
   if (!data) return <p className="ops-muted" role="status">Loading this student from each system.</p>;
-  return <Student360View data={data} profile={person.profile} profileError={person.error} />;
+  return <Student360View data={data} profile={person.profile} profileError={person.error} identityActions={identityActions} />;
 }
 
 /** The page body for one loaded student. Pure: what it shows comes only from its props. */
-export function Student360View({ data, profile, profileError }: { data: Student360; profile: Profile | null; profileError: string | null }): React.ReactElement {
+export function Student360View({ data, profile, profileError, identityActions }: { data: Student360; profile: Profile | null; profileError: string | null; identityActions?: IdentityActions }): React.ReactElement {
   return (
     <div className="ops-360" data-testid="student360">
       <div className="d-flex align-items-baseline justify-content-between gap-2 mb-2">
@@ -82,7 +107,7 @@ export function Student360View({ data, profile, profileError }: { data: Student3
           <KnownPanel data={data} />
         </div>
         <div className="d-grid gap-3">
-          <IdentityPanel data={data} />
+          <IdentityPanel data={data} actions={identityActions} />
           <OpenItemsPanel data={data} />
           <NotesPanel data={data} profile={profile} profileError={profileError} />
           <ExceptionsPanel />
