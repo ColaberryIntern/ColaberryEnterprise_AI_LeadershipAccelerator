@@ -57,7 +57,7 @@ const BadgeLinkField: React.FC<Props> = ({ cardId, preview }) => {
       setValue(''); setOpen(false);
     } catch (err: any) {
       // The server's message is the useful one: it names the button to press.
-      setError(err?.response?.data?.error || 'Could not save that link — please try again.');
+      setError(err?.response?.data?.error || 'Could not save that link. Please try again.');
     } finally { setBusy(false); }
   };
 
