@@ -1,6 +1,8 @@
 import {
   contactActivityBodySchema,
   contactActivityRowSchema,
+  CALL_OUTCOMES,
+  CALLERS,
   CONTACT_ACTIVITY_MAX_ROWS,
   GHL_CONTACT_ID_MAX_LENGTH,
 } from '../explorerContactActivitySchema';
@@ -75,8 +77,18 @@ describe('unknown keys are a 400, not a shrug', () => {
   // The failure this prevents: a field rename upstream would otherwise parse as "every row is
   // missing its timestamp", match nothing, and answer 200 with written: 0 - indistinguishable
   // from a day on which Rose connected with nobody.
+  // This example used to be `call_outcome: 'connected'`. Once `call_outcome` became a known
+  // key (T207) that test would still have PASSED, because 'connected' is not in the enum - but
+  // it would have been testing enum rejection while claiming to test unknown-key rejection, and
+  // nothing would have told us. The example has to be a key the schema genuinely does not know.
   it('rejects an extra key on a row', () => {
-    expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: 'connected' })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, call_duration_seconds: 42 })).toThrow();
+  });
+
+  it('still rejects an unknown key even when the known optional fields are present', () => {
+    expect(() =>
+      contactActivityRowSchema.parse({ ...ok, caller: 'rose', call_summary: 'went well' }),
+    ).toThrow();
   });
 
   it('rejects an extra key on the body', () => {
@@ -85,6 +97,97 @@ describe('unknown keys are a 400, not a shrug', () => {
 
   it('rejects the plausible WRONG field names rather than reading them as absent', () => {
     expect(() => contactActivityRowSchema.parse({ contact_id: 'C1', last_call_at: '2026-11-17T21:04:00Z' })).toThrow();
+  });
+});
+
+/**
+ * T207. The three call fields Kes asked for on 2026-11-24.
+ *
+ * The rule that matters most here is that they are OPTIONAL: she rolls them out one at a
+ * time, so a row carrying none of them, or one of them, or all three, must all parse. The
+ * canonical row above carries none, and every other test in this file still passes, which is
+ * that guarantee stated once by the whole suite rather than asserted here.
+ */
+describe('the call fields are accepted, optional, and closed', () => {
+  it('CONTROL: the canonical row carries none of them and still parses', () => {
+    const parsed = contactActivityRowSchema.parse(ok);
+    expect(parsed.reached).toBeUndefined();
+    expect(parsed.call_outcome).toBeUndefined();
+    expect(parsed.caller).toBeUndefined();
+  });
+
+  it('accepts all three together', () => {
+    const r = { ...ok, reached: true, call_outcome: 'reached' as const, caller: 'rose' as const };
+    expect(contactActivityRowSchema.parse(r)).toEqual(r);
+  });
+
+  it.each([
+    ['reached alone', { reached: false }],
+    ['call_outcome alone', { call_outcome: 'voicemail' as const }],
+    ['caller alone', { caller: 'cora_ai' as const }],
+  ])('accepts %s, because she rolls them out one at a time', (_label, extra) => {
+    expect(() => contactActivityRowSchema.parse({ ...ok, ...extra })).not.toThrow();
+  });
+
+  it('accepts every agreed call_outcome, so none of the agreed list 400s her push', () => {
+    for (const outcome of CALL_OUTCOMES) {
+      expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: outcome })).not.toThrow();
+    }
+  });
+
+  it('includes enrolled, which Kes added on 2026-11-25 after the first list was agreed', () => {
+    // Named on its own because it arrived a day later and is the one most likely to be lost
+    // in a re-type of the list.
+    expect(CALL_OUTCOMES).toContain('enrolled');
+    expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: 'enrolled' })).not.toThrow();
+  });
+
+  it('accepts every agreed caller', () => {
+    for (const caller of CALLERS) {
+      expect(() => contactActivityRowSchema.parse({ ...ok, caller })).not.toThrow();
+    }
+  });
+
+  it('keeps the lists closed, so the values stay countable', () => {
+    expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: 'connected' })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: 'REACHED' })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, caller: 'Rose' })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, caller: 'someone_else' })).toThrow();
+  });
+
+  it('does not coerce, matching the rest of this schema', () => {
+    // A string "true" is a wrong value, not a boolean needing repair. Coercion here would be
+    // the same repair-wearing-a-parser's-name the module header refuses.
+    expect(() => contactActivityRowSchema.parse({ ...ok, reached: 'true' })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, reached: 1 })).toThrow();
+  });
+
+  it('rejects null rather than reading it as absent', () => {
+    // Optional means "may be omitted", not "may be null". An explicit null is a caller bug
+    // worth a 400 while it is still cheap to fix.
+    expect(() => contactActivityRowSchema.parse({ ...ok, call_outcome: null })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, caller: null })).toThrow();
+    expect(() => contactActivityRowSchema.parse({ ...ok, reached: null })).toThrow();
+  });
+
+  it('names the allowed values in the error, so Kes can fix a bad push without asking', () => {
+    const result = contactActivityRowSchema.safeParse({ ...ok, call_outcome: 'connected' });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0].message).toContain('callback_requested');
+      expect(result.error.issues[0].message).toContain('enrolled');
+    }
+  });
+
+  it('carries the fields through a whole body, not just a bare row', () => {
+    const body = {
+      source: 'ghl-rose-calls',
+      rows: [{ ...ok, reached: true, call_outcome: 'enrolled' as const, caller: 'taiwo' as const }],
+    };
+    const parsed = contactActivityBodySchema.parse(body);
+    expect(parsed.rows[0].call_outcome).toBe('enrolled');
+    expect(parsed.rows[0].caller).toBe('taiwo');
+    expect(parsed.rows[0].reached).toBe(true);
   });
 });
 

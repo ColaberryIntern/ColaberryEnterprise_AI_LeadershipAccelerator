@@ -34,12 +34,62 @@ export const CONTACT_ACTIVITY_MAX_ROWS = 2000;
 export const GHL_CONTACT_ID_MAX_LENGTH = 128;
 
 /**
+ * What a call ended in.
+ *
+ * A fixed list rather than open text so the answer stays countable. Kes asked for this
+ * shape on 2026-11-24 and added `enrolled` on 2026-11-25, because Rose tags people
+ * `ent-out-enrolled` when they sign up and it is a case the team actually sees.
+ *
+ * It is deliberately NOT a database CHECK constraint. `enrolled` arrived a day after the
+ * list was agreed, so more values are likely, and a CHECK would turn each new one into a
+ * migration at the moment somebody is trying to record real work. The Zod enum is the
+ * contract; the column stores the text.
+ */
+export const CALL_OUTCOMES = [
+  'reached',
+  'voicemail',
+  'no_answer',
+  'callback_requested',
+  'not_interested',
+  'wrong_number',
+  'enrolled',
+] as const;
+
+/**
+ * Who placed the call.
+ *
+ * The whole point of this field: today we cannot tell a human call from an automated one.
+ * Kes's first list showed how many automated calls land on a learner before any person
+ * speaks to them, and that is unanswerable without this label.
+ */
+export const CALLERS = ['rose', 'taiwo', 'cora_ai'] as const;
+
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+export type Caller = (typeof CALLERS)[number];
+
+/**
  * One connected call.
  *
  * `last_connected_call_at` must carry an explicit offset (`Z` or `+hh:mm`). A bare
  * `2026-11-17T21:04:00` is rejected rather than assumed to be UTC, because the assumption is
  * invisible and wrong by up to six hours in Central: a timestamp read six hours early can fall
  * outside the seven-day suppression window and hand Rose back somebody she just spoke to.
+ *
+ * ── THE THREE CALL FIELDS ARE OPTIONAL, AND THAT IS THE POINT ───────────────
+ *
+ * `reached`, `call_outcome` and `caller` were agreed with Kes on 2026-11-24. All three are
+ * optional so a row without them still parses and she can roll them out ONE AT A TIME
+ * rather than having to ship all three in the same change as us.
+ *
+ * They had to land here BEFORE she starts sending them, because this schema is `.strict()`
+ * at both the row and the body level: an unknown key is a 400 that rejects the WHOLE push,
+ * not the one row. If she had simply started sending `call_outcome`, the nightly push would
+ * have failed whole and written nothing, including the rows that were fine. That is also
+ * why the deploy has to precede telling her.
+ *
+ * Declined, and not merely forgotten: `duration` and a free-written summary. Nothing on our
+ * side would act on either today. Latest value only, no history. A history is a new table
+ * rather than three more columns, and it should wait until we know we need the sequence.
  */
 export const contactActivityRowSchema = z
   .object({
@@ -51,6 +101,21 @@ export const contactActivityRowSchema = z
     last_connected_call_at: z
       .string()
       .datetime({ offset: true, message: 'last_connected_call_at must be an ISO 8601 timestamp with an explicit offset, for example 2026-11-17T21:04:00Z' }),
+    /** Did a person actually speak to them. Optional: a row without it still parses. */
+    reached: z.boolean().optional(),
+    // `error` rather than Zod 3's `errorMap`: this repo is on Zod 4, where the second
+    // argument takes `{ error }`. The message names every allowed value so Kes can fix a
+    // rejected push from the response alone, without asking what the list is.
+    call_outcome: z
+      .enum(CALL_OUTCOMES, {
+        error: () => `call_outcome must be one of: ${CALL_OUTCOMES.join(', ')}`,
+      })
+      .optional(),
+    caller: z
+      .enum(CALLERS, {
+        error: () => `caller must be one of: ${CALLERS.join(', ')}`,
+      })
+      .optional(),
   })
   .strict();
 

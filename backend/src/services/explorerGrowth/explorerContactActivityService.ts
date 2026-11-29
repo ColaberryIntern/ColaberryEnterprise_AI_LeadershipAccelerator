@@ -47,6 +47,34 @@ import type { ContactActivityRowInput } from '../../schemas/explorerContactActiv
  * It also means a caller cannot UNDO a suppression through this route, deliberately or by
  * accident. Clearing a timestamp is not something an external system should be able to do, and
  * here it is not expressible rather than merely disallowed.
+ *
+ * ── THE THREE CALL FIELDS TRAVEL WITH THE TIMESTAMP (T207) ──────────────────
+ *
+ * `reached`, `call_outcome` and `caller` are written in the same statement as
+ * `last_contacted_at`, from the same winning row, and never separately. Two consequences
+ * follow, and both are deliberate rather than overlooked.
+ *
+ * 1. A NEWER CALL THAT STATES NOTHING CLEARS THE OLD VALUES. If the stored call was
+ *    `reached` and a later call arrives with no outcome, the outcome becomes NULL. Keeping
+ *    the old one would assert that the LATER call was reached, which nobody told us. NULL
+ *    says "a call happened and we were not told how it went", which is true. The four
+ *    columns describe one call, so they move together or the set is a lie.
+ *
+ * 2. A RE-PUSH OF AN ALREADY-STORED CALL DOES NOT GAIN THE NEW FIELDS. Forward-only means
+ *    equal timestamps write nothing, so a call pushed before Kes added `caller` will not
+ *    pick it up when she re-sends the same call with it. This is bounded rather than
+ *    permanent: her feed sends recent activity continuously, so new calls carry the fields
+ *    from the day she switches each one on, and the seven-day suppression window only ever
+ *    reads recent rows anyway. Enriching at an equal timestamp was considered and left out,
+ *    because it would make `written` mean two different things in one response.
+ *
+ * ── WHAT THIS DOES NOT CHANGE ───────────────────────────────────────────────
+ *
+ * Suppression. Every row that reaches a profile still moves `last_contacted_at` exactly as
+ * before, including a row carrying `reached: false`. Whether a no-answer should suppress
+ * somebody for seven days is a real product question and a genuine change in who gets
+ * called; it is not this ticket, and it is not something to decide quietly inside a schema
+ * change. Today the endpoint only receives connected calls, so the behaviour is unchanged.
  */
 
 /**
@@ -127,9 +155,9 @@ interface WrittenRow {
  */
 const INCOMING_CTE = `
   WITH incoming AS (
-    SELECT x.ghl_contact_id, x.ts
+    SELECT x.ghl_contact_id, x.ts, x.reached, x.call_outcome, x.caller
       FROM jsonb_to_recordset(CAST(:payload AS jsonb))
-        AS x(ghl_contact_id text, ts timestamptz)
+        AS x(ghl_contact_id text, ts timestamptz, reached boolean, call_outcome text, caller text)
   )
 `;
 
@@ -163,7 +191,19 @@ export async function recordContactActivity(
     };
   }
 
-  const payload = JSON.stringify(usable.map((r) => ({ ghl_contact_id: r.ghl_contact_id, ts: r.last_connected_call_at })));
+  // `?? null` rather than letting the key fall out: JSON.stringify drops an undefined value
+  // entirely, and while `jsonb_to_recordset` reads a missing key as NULL anyway, an explicit
+  // null keeps the payload's shape the same for every row. A fixed shape is far easier to read
+  // in a log when a push is being argued about.
+  const payload = JSON.stringify(
+    usable.map((r) => ({
+      ghl_contact_id: r.ghl_contact_id,
+      ts: r.last_connected_call_at,
+      reached: r.reached ?? null,
+      call_outcome: r.call_outcome ?? null,
+      caller: r.caller ?? null,
+    })),
+  );
 
   // Which ids reach a profile at all. Distinct, because a caller may legitimately send the same
   // contact twice in one file and that is one id either way.
@@ -206,7 +246,7 @@ export async function recordContactActivity(
   );
 
   /**
-   * `MAX(i.ts) GROUP BY p.enrollment_id` collapses three real collisions into one write each:
+   * One target row per profile, collapsing three real collisions into one write each:
    *
    *  - the same contact appearing twice in one file, which takes the later call;
    *  - one `ghl_contact_id` attached to two different leads, which exists on production today
@@ -215,20 +255,53 @@ export async function recordContactActivity(
    *  - two leads pointing at one profile, which the data does not currently contain but which
    *    nothing in the schema forbids.
    *
-   * Taking the maximum is the only choice consistent with forward-only: whichever row wins, the
+   * Taking the newest is the only choice consistent with forward-only: whichever row wins, the
    * stored value ends up at the newest contact time in the batch.
+   *
+   * ── WHY `DISTINCT ON` RATHER THAN `MAX(i.ts) GROUP BY` (T207) ──────────────
+   *
+   * This used to be `MAX(i.ts) GROUP BY p.enrollment_id`, which is correct for a timestamp on
+   * its own and useless the moment the timestamp has companions. An aggregate answers "what is
+   * the newest time" but cannot say WHICH ROW held it, so the call fields would have had to be
+   * aggregated separately, and `MAX(ts)` with `MAX(call_outcome)` would cheerfully pair the
+   * newest call's time with a different call's outcome, alphabetically chosen. That is a wrong
+   * answer that looks entirely plausible in the column.
+   *
+   * `DISTINCT ON (p.enrollment_id) ... ORDER BY p.enrollment_id, i.ts DESC` keeps the whole
+   * winning row together, so the four stored values always describe ONE call.
+   *
+   * The tie-break after `i.ts DESC` is not decoration. Two rows can legitimately carry the
+   * identical timestamp, and without a total order Postgres may pick either, which would make
+   * the same input produce different stored values on different runs. Idempotency is this
+   * service's core property, so the order is made total: a stated outcome beats an unstated one
+   * (more information wins), then caller, then the contact id as the final deterministic key.
    */
   const written = await sequelize.query<WrittenRow>(
     `${INCOMING_CTE},
      targets AS (
-       SELECT p.enrollment_id, MAX(i.ts) AS ts
+       SELECT DISTINCT ON (p.enrollment_id)
+              p.enrollment_id,
+              i.ts,
+              i.reached,
+              i.call_outcome,
+              i.caller
          FROM incoming i
          JOIN leads l ON l.ghl_contact_id = i.ghl_contact_id
          JOIN explorer_journey_profiles p ON p.lead_id = l.id
-        GROUP BY p.enrollment_id
+        ORDER BY p.enrollment_id,
+                 i.ts DESC,
+                 (i.call_outcome IS NULL),
+                 i.call_outcome,
+                 (i.caller IS NULL),
+                 i.caller,
+                 i.ghl_contact_id
      )
      UPDATE explorer_journey_profiles p
-        SET last_contacted_at = t.ts, updated_at = NOW()
+        SET last_contacted_at = t.ts,
+            last_call_reached = t.reached,
+            last_call_outcome = t.call_outcome,
+            last_call_caller  = t.caller,
+            updated_at = NOW()
        FROM targets t
       WHERE p.enrollment_id = t.enrollment_id
         AND (p.last_contacted_at IS NULL OR p.last_contacted_at < t.ts)

@@ -42,6 +42,16 @@ interface ExplorerJourneyProfileAttributes {
   state_entered_at?: Date | null;
   last_decision_at?: Date | null;
   last_contacted_at?: Date | null;
+  /**
+   * T207. The call described by `last_contacted_at`, as Kes pushes it back from
+   * GoHighLevel. Latest value only: these three are written in the same forward-only
+   * statement as the timestamp, so all four always describe ONE call rather than drifting
+   * apart. NULL means the caller did not state it, which is the real state for every row
+   * until she finishes rolling the fields out.
+   */
+  last_call_reached?: boolean | null;
+  last_call_outcome?: string | null;
+  last_call_caller?: string | null;
   scores_computed_at: Date;
   created_at?: Date;
   updated_at?: Date;
@@ -66,6 +76,9 @@ class ExplorerJourneyProfile
   declare state_entered_at: Date | null;
   declare last_decision_at: Date | null;
   declare last_contacted_at: Date | null;
+  declare last_call_reached: boolean | null;
+  declare last_call_outcome: string | null;
+  declare last_call_caller: string | null;
   declare scores_computed_at: Date;
   declare created_at: Date;
   declare updated_at: Date;
@@ -109,6 +122,21 @@ ExplorerJourneyProfile.init(
       type: DataTypes.DATE,
       allowNull: true,
       comment: 'Learner-side. Distinct from leads.last_contacted_at, which is CRM-side.',
+    },
+    last_call_reached: {
+      type: DataTypes.BOOLEAN,
+      allowNull: true,
+      comment: 'T207. Did a person actually speak to them on the call at last_contacted_at. NULL = not stated.',
+    },
+    last_call_outcome: {
+      type: DataTypes.STRING(32),
+      allowNull: true,
+      comment: 'T207. How that call ended. Values are the CALL_OUTCOMES enum in explorerContactActivitySchema.',
+    },
+    last_call_caller: {
+      type: DataTypes.STRING(16),
+      allowNull: true,
+      comment: 'T207. Who placed it: rose, taiwo or cora_ai. This is what tells a human call from an automated one.',
     },
     scores_computed_at: {
       type: DataTypes.DATE,
