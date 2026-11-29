@@ -52,6 +52,12 @@ export interface VisualBlock {
   items: string[];
   /** Set when a cap trimmed the block, so the engine can offer the table for the rest. */
   capped: { shown: number; total: number } | null;
+  /**
+   * A waiting period to draw INSIDE each lane, when the entity declares one and it can be
+   * placed. Present only on a timeline drawn from rows: a window belongs to a work item, and
+   * lanes built from event ids have no row to take it from.
+   */
+  window?: { from: string; to: string; label: string | null };
 }
 
 export interface SkippedBlock {
@@ -194,9 +200,19 @@ function planTimeline(
           .find((group) => group.length >= 2);
         const pair = (sameType || usable).slice(0, 2);
         const { items, capped } = cap(lanes.map((r) => String(r.id)), MAX_TIMELINE_LANES);
+        /*
+         * The window is carried only when it can actually be PLACED on at least one lane that
+         * is being drawn. A declaration whose ends never resolve to instants would have the
+         * engine reserve room under every bar for a line it then cannot draw.
+         */
+        const w = entity.window;
+        const placeable = w !== null && lanes.some(
+          (r) => instantOf(r[w.from], anchor) !== null && instantOf(r[w.to], anchor) !== null,
+        );
         return {
           kind: 'timeline', entity: entity.key,
           fields: pair.map((f) => f.key), items, capped,
+          ...(placeable && w ? { window: { from: w.from, to: w.to, label: w.label } } : {}),
         };
       }
     }

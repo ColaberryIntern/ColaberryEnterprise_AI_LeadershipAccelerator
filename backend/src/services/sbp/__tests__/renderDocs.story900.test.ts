@@ -152,6 +152,9 @@ describe('WITH the flag, the demo is rendered whole', () => {
     expect(block).toContain('tones');
     expect(block).toContain('parent_event_id');
     expect(block).toContain('actor.type: "human"');
+    // 7. The one link out of the demo, which a visual audit found missing on all ten screens of
+    //    the first real one.
+    expect(block).toContain('app.command_center_href');
   });
 
   it('step 4 still carries the LOCAL demo link, which is the per-project Command Center half', () => {

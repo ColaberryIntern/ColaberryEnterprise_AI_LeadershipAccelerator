@@ -169,6 +169,26 @@ for (const t of tables) {
   };
 }
 
+/*
+ * A WAITING PERIOD, declared only where the table's own field names state one.
+ *
+ * The timeline can draw the stretch inside a piece of work when something was awaited: solid
+ * while it ran, dashed once it is past. It needs two of the row's own time fields, so the
+ * scaffold declares one only when a table carries a deadline-shaped field AND something to
+ * measure it from. Both names come from the student's data model, which is the same standard
+ * the meter ceilings are held to: nothing invented to earn a picture.
+ */
+const DUE_FIELD = /(^|_)(due|deadline|expires|expiry|closes|cutoff|cut_off)(_at|_by)?$/i;
+const FROM_FIELD = /(^|_)(sent|started|opened|created|received|requested)(_at)?$/i;
+function windowFor(e) {
+  const timed = e.fields.filter((f) => ['time', 'datetime'].includes(f.type));
+  const to = timed.find((f) => DUE_FIELD.test(f.key));
+  if (!to) return undefined;
+  const from = timed.find((f) => f !== to && FROM_FIELD.test(f.key)) || timed.find((f) => f !== to);
+  if (!from) return undefined;
+  return { from: from.key, to: to.key, label: human(to.key).toLowerCase() };
+}
+
 // ---- sample rows: ids first, so every ref can point at a real row -------------
 const agents = plan.agents || [];
 const personaName = (() => {
@@ -523,7 +543,11 @@ const spec = {
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
   },
   nav, screens,
-  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => { const { isPeople, isLog, purpose, derived_from, ...keep } = e; return [k, { ...keep, derived_from }]; })),
+  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => {
+    const { isPeople, isLog, purpose, derived_from, ...keep } = e;
+    const win = windowFor(e);
+    return [k, { ...keep, derived_from, ...(win ? { window: win } : {}) }];
+  })),
   agents: agents.map((a) => ({ id: a.id, name: a.name, purpose: a.purpose, trigger: a.trigger, autonomy: a.autonomy_level, stops_when: (a.escalation_rules || []).join('; ') || undefined, screen: a.autonomy_level !== 'acts_autonomously' && queueKey ? 'approvals' : undefined })),
   people,
   guardrails: (derived.guardrails || []).map((g) => ({

@@ -552,6 +552,30 @@ describe('what the shipped scaffold produces is something the engine can draw', 
     expect(gap.rows.some((r) => Number(r.minutes_to_fill) > 30)).toBe(true);
   });
 
+  it('declares a waiting period when the data model names a deadline, and not otherwise', () => {
+    /*
+     * Held to the same standard as the meter ceilings: the window comes from the student's own
+     * field names or it does not exist. A deadline nobody agreed to is worse than no line.
+     */
+    const table = (extra: Array<Record<string, string>>) => ({
+      tables: [{
+        name: 'offer',
+        fields: [
+          { name: 'id', type: 'id' },
+          { name: 'sent_at', type: 'timestamp' },
+          ...extra,
+        ],
+      }],
+    });
+    const withDue = DemoSpecSchema.parse(runScaffold(PLAN, table([{ name: 'reply_due', type: 'timestamp' }])).spec);
+    const offer = (withDue.entities as Record<string, { window?: { from: string; to: string } }>).offer;
+    expect(offer.window).toEqual({ from: 'sent_at', to: 'reply_due', label: 'reply due' });
+
+    // The other direction: two timestamps and no deadline among them declares nothing.
+    const plain = DemoSpecSchema.parse(runScaffold(PLAN, table([{ name: 'closed_at2', type: 'timestamp' }])).spec);
+    expect((plain.entities as Record<string, { window?: unknown }>).offer.window).toBeUndefined();
+  });
+
   it('invents no target for a number whose data model states none', () => {
     // The other direction, and the one that keeps the rule honest: `urgent` and the plain text
     // fields get nothing, and a number with no stated ceiling stays a number.

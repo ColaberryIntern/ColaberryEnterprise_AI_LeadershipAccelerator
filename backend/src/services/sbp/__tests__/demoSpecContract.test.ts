@@ -257,6 +257,35 @@ describe('visual field keys: wrong types are found, right ones are left alone', 
     ]);
   });
 
+  describe('the declared waiting period', () => {
+    const fields = [
+      { key: 'opens_at', type: 'datetime' },
+      { key: 'replies_due', type: 'datetime' },
+      { key: 'state', type: 'enum' },
+    ];
+    const spec = (window: unknown) => validSpec({ entities: { gap: { fields, rows: [], window } } });
+
+    it('accepts a window naming two fields the entity declares', () => {
+      expect(visualFieldProblems(spec({ from: 'opens_at', to: 'replies_due', label: 'replies due' }))).toEqual([]);
+      // And a spec with no window at all is silent, which is every demo published so far.
+      expect(visualFieldProblems(validSpec({ entities: { gap: { fields, rows: [] } } }))).toEqual([]);
+    });
+
+    it('names an end that points at a field the entity does not have', () => {
+      // Not a typo to forgive: a promise about data that is not there.
+      const found = visualFieldProblems(spec({ from: 'opens_at', to: 'nope' }));
+      expect(found).toHaveLength(1);
+      expect(found[0].path).toBe('entities.gap.window');
+      expect(found[0].message).toContain('does not declare');
+    });
+
+    it('names a window that is not an object, and one with no length', () => {
+      expect(visualFieldProblems(spec('opens_at..replies_due'))[0].message).toContain('must be an object');
+      const same = visualFieldProblems(spec({ from: 'opens_at', to: 'opens_at' }));
+      expect(same.some((p) => /no length/.test(p.message))).toBe(true);
+    });
+  });
+
   it('reports every field, not just the first, so one round trip names them all', () => {
     const found = visualFieldProblems(withFields([
       { key: 'a', type: 'number', max: '1' },

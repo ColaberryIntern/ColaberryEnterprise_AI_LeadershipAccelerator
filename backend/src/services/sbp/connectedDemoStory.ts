@@ -148,6 +148,14 @@ function analyticalDataBlock(): string[] {
     + '"Nov 25"): the demo has one day, and the engine reads them against it.',
   ));
   lines.push(bullet(
+    '**Declare the waiting period, if your work has one.** An entity may carry '
+    + '`window: {from, to, label}` naming two of its own time fields: the stretch inside the '
+    + 'work when something was awaited, like a reply window or a cut-off. The timeline draws it '
+    + 'under the bar, solid while it ran and dashed once it is past, which is how a reader sees '
+    + 'a promise that is still open against one already missed. Declare it only where your plan '
+    + 'states one; a deadline nobody agreed to is worse than no line at all.',
+  ));
+  lines.push(bullet(
     '**Say what a number is measured against.** A number field with a `max` (or `target`) and a '
     + '`unit` is drawn as a meter with its limit marked, so "85 min against 30 min" reads as '
     + 'over at a glance. Put the limit in only when the plan or the data model states one. '
@@ -165,6 +173,13 @@ function analyticalDataBlock(): string[] {
     + 'the action that caused it, inside the same `work_id`. Three or four linked actions on one '
     + 'item is what draws the path of steps and what puts more than one mark on a lane. One '
     + 'event per story, all with different `work_id`s, draws neither.',
+  ));
+  lines.push(bullet(
+    '**Set `app.command_center_href`.** It is the one link out of the demo, and without it a '
+    + 'reader who wants to know what is actually true about this project has nowhere to go from '
+    + 'here. The demo is the fiction and the Command Center is the record; they are only worth '
+    + 'anything side by side. A visual audit of the first real demo found this missing on all '
+    + 'ten of its screens.',
   ));
   lines.push(bullet(
     '**Let a person act in the timeline, not only agents.** Where your plan keeps a decision for '

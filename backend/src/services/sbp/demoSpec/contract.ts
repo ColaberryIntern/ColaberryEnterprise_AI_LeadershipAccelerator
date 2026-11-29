@@ -197,6 +197,36 @@ export function visualFieldProblems(candidate: unknown): SpecProblem[] {
 
   for (const [key, raw] of Object.entries(candidate.entities)) {
     if (!isRec(raw) || !Array.isArray(raw.fields)) continue;
+
+    /*
+     * The declared waiting period, checked where it is PRESENT.
+     *
+     * Same failure as a mistyped `max`: the rules read it, find nothing usable, and correctly
+     * draw no window, with no error anywhere. Reported here, at the door, rather than left to
+     * be noticed as a picture that never appeared.
+     */
+    if (raw.window !== undefined) {
+      const at = `entities.${key}.window`;
+      const w = raw.window;
+      if (!isRec(w)) {
+        problems.push({ path: at, message: 'window must be an object naming two time fields' });
+      } else {
+        const keys = raw.fields.filter(isRec).map((f) => f.key);
+        for (const end of ['from', 'to'] as const) {
+          if (typeof w[end] !== 'string' || !w[end]) {
+            problems.push({ path: at, message: `window.${end} must name a field on this entity` });
+          } else if (!keys.includes(w[end])) {
+            problems.push({
+              path: at,
+              message: `window.${end} is "${String(w[end])}", which this entity does not declare, so no window can be drawn`,
+            });
+          }
+        }
+        if (w.from && w.from === w.to) {
+          problems.push({ path: at, message: 'window.from and window.to are the same field, so the window has no length' });
+        }
+      }
+    }
     raw.fields.forEach((f, i) => {
       if (!isRec(f)) return;
       const at = `entities.${key}.fields[${i}]${typeof f.key === 'string' ? ` (${f.key})` : ''}`;
