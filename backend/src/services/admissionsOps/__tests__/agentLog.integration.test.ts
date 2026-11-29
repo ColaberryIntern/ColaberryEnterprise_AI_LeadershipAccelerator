@@ -67,4 +67,15 @@ describeIfDb('AO2.3 agent log and approvals on a scratch Postgres', () => {
     expect(['approved', 'held']).toContain(row.status);
     expect(await svc.countOpenApprovals()).toBe(1); // int-refund-0001 is still open
   });
+
+  it('AO4.3: a read action stores the records it read in sources_read, and the log reads them back', async () => {
+    const r = await svc.handleIntent({ request_id: 'int-read-0001', type: 'invoke', screen: 'students', action: 'students.filter', params: { status: 'Cancelled' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'done', result: { sample: true, sources: [{ system: 'sample', ref: 'sample-renee-okafor' }] } });
+    const row = (await q<{ sources_read: unknown; outcome: string }>('SELECT sources_read, outcome FROM admissions_ops_agent_log WHERE request_id = $1', ['int-read-0001']))[0];
+    expect(row).toEqual({ sources_read: [{ system: 'sample', ref: 'sample-renee-okafor' }], outcome: 'done' });
+    const { readLog } = await import('../agentLogService');
+    const rows = await readLog({ action: 'students.filter', actor: 'agent', limit: 5 });
+    expect(rows.map((x) => x.request_id)).toEqual(['int-read-0001']);
+    expect(rows[0].sources_read).toEqual([{ system: 'sample', ref: 'sample-renee-okafor' }]);
+  });
 });

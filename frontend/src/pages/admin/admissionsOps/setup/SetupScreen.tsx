@@ -4,12 +4,14 @@ import { checkSystems, getSystems, type SourceStatus, type SystemFreshness, type
 import { AGENT_NAME } from '../agentConfig';
 import { useAgentSurface } from '../agent/agentSurface';
 import { STATUS_LABEL, centralTime } from '../today/todayFormat';
+import AuditLogPanel from './AuditLogPanel';
 
 /**
  * Setup, Connected systems (AO3.4, kit SPEC 4.x Setup). Every system: what it is the record for, how it connects, what
  * the agent can read, last sync, status, and for a system that is not connected, what is needed. Reads
  * GET /api/admin/admissions-ops/systems (the same stored state Today's card reads). "Check now" runs the read-only
  * health check. Down means down: a failed last check says so, with the last good pull, never as current.
+ * Below it, the audit log (AO4.3), which loads on its own so a systems failure never hides it.
  */
 const TRUST: Record<SourceStatus, TrustLevel> = { ok: 'live', stale: 'stale', down: 'error', not_connected: 'unverified' };
 
@@ -81,14 +83,12 @@ export default function SetupScreen(): React.ReactElement {
     setChecking(true);
     checkSystems().then(setData).catch(() => setFailed(true)).finally(() => setChecking(false));
   };
-  if (failed) {
-    return (
-      <div className="alert alert-warning d-flex align-items-center justify-content-between" role="alert" data-testid="setup-error">
-        <span>Connected systems did not load. Nothing here is current until it does.</span>
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={load}>Try again</button>
-      </div>
-    );
-  }
-  if (!data) return <p className="ops-muted" role="status" data-testid="setup-loading">Loading connected systems.</p>;
-  return <SetupView data={data} now={new Date()} onCheck={onCheck} checking={checking} />;
+  const systems = failed ? (
+    <div className="alert alert-warning d-flex align-items-center justify-content-between" role="alert" data-testid="setup-error">
+      <span>Connected systems did not load. Nothing here is current until it does.</span>
+      <button type="button" className="btn btn-sm btn-outline-secondary" onClick={load}>Try again</button>
+    </div>
+  ) : !data ? <p className="ops-muted" role="status" data-testid="setup-loading">Loading connected systems.</p>
+    : <SetupView data={data} now={new Date()} onCheck={onCheck} checking={checking} />;
+  return <>{systems}<div className="mt-3"><AuditLogPanel /></div></>;
 }

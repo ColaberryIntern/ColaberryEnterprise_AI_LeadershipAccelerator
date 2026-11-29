@@ -12,12 +12,15 @@ import { TODAY_SAMPLE } from '../today/todaySample.fixture';
 import { checkSystems, getApprovalCount, getSystems, getToday, postIntent } from '../../../../services/admissionsOpsApi';
 import { getReviewQueue, getStudents, listViews } from '../../../../services/admissionsOpsStudentsApi';
 import { getStudent360 } from '../../../../services/admissionsOpsStudent360Api';
+import { getAgentLog } from '../../../../services/admissionsOpsAgentLogApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
 jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: () => 'req-test-0001' }));
 // AO4.1: Students reads its own module; answered here so every screen renders.
 // AO4.2: Student 360 reads its own module; answered 404 here so it renders its "no such student" state.
+// AO4.3: Setup's audit log reads its own module.
+jest.mock('../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -26,6 +29,7 @@ beforeEach(() => {
   (listViews as jest.Mock).mockResolvedValue([]);
   (getReviewQueue as jest.Mock).mockResolvedValue([]);
   (getStudent360 as jest.Mock).mockRejectedValue({ response: { status: 404 } });
+  (getAgentLog as jest.Mock).mockResolvedValue([]);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
   (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });

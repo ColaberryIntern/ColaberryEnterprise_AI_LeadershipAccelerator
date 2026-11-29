@@ -6,7 +6,7 @@
       { "id": "today.readQueue", "label": "Read the needs-attention queue", "level": 1, "kind": "view", "available": true, "params": [] },
       { "id": "today.filter", "label": "Filter the queue by section", "level": 1, "kind": "navigate", "available": true, "params": [{ "name": "section", "type": "string", "required": true }] },
       { "id": "today.openItem", "label": "Open a queue item", "level": 1, "kind": "navigate", "available": true, "params": [{ "name": "itemId", "type": "string", "required": true }] },
-      { "id": "today.explainItem", "label": "Explain a queue item", "level": 2, "kind": "view", "available": false, "params": [{ "name": "itemId", "type": "string", "required": true }] }
+      { "id": "today.explainItem", "label": "Explain a queue item", "level": 2, "kind": "view", "available": true, "params": [{ "name": "itemId", "type": "string", "required": true }] }
     ],
     "suggestions": [
       { "label": "Take me to the TFC exceptions", "action": "tfcAudit.open" },
@@ -33,8 +33,8 @@
     "description": "Universal search and one row per person, with the four statuses in separate columns.",
     "actions": [
       { "id": "students.open", "label": "Open Students", "level": 1, "kind": "navigate", "available": true, "params": [] },
-      { "id": "students.search", "label": "Search for a student", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": true }] },
-      { "id": "students.filter", "label": "Filter the student list", "level": 1, "kind": "navigate", "available": false, "params": [{ "name": "status", "type": "string", "required": false }] },
+      { "id": "students.search", "label": "Search for a student", "level": 1, "kind": "view", "available": true, "params": [{ "name": "query", "type": "string", "required": true }] },
+      { "id": "students.filter", "label": "Filter the student list", "level": 1, "kind": "view", "available": true, "params": [{ "name": "status", "type": "string", "required": false }, { "name": "program", "type": "string", "required": false }, { "name": "cohort", "type": "string", "required": false }, { "name": "priority", "type": "string", "required": false }] },
       { "id": "students.openProfile", "label": "Open a Student 360", "level": 1, "kind": "navigate", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] }
     ],
     "suggestions": [
@@ -47,8 +47,8 @@
     "description": "One student across every system: the match, four status cards, one history and what is not known yet.",
     "actions": [
       { "id": "student360.open", "label": "Open Student 360", "level": 1, "kind": "navigate", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "student360.summarize", "label": "Summarize this student", "level": 2, "kind": "view", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "student360.showHistory", "label": "Show the history", "level": 1, "kind": "view", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "source", "type": "string", "required": false }] },
+      { "id": "student360.summarize", "label": "Summarize this student", "level": 2, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "student360.showHistory", "label": "Show the history", "level": 1, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "source", "type": "string", "required": false }] },
       { "id": "student360.addNote", "label": "Add an internal note", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }] },
       { "id": "student360.draftMessage", "label": "Draft a message", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }] }
     ],

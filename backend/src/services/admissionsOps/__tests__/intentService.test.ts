@@ -33,17 +33,24 @@ jest.mock('../../../models/AdmissionsOpsApproval', () => ({
   },
 }));
 
+const mockRead = jest.fn();
+jest.mock('../agentReadActions', () => ({
+  isReadAction: (id: string) => ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem'].includes(id),
+  runReadAction: (...a: unknown[]) => mockRead(...a),
+}));
+
 import { countOpenApprovals, decideApproval, handleIntent, type Caller } from '../intentService';
+import { SourceError } from '../sources/sourceTypes';
 
 const PERSON: Caller = { onBehalfOf: 'taiwo@example.test', mgmtRole: 'lead_intake', actor: 'person', agentId: null, agentVersion: null };
 const OWNER: Caller = { ...PERSON, onBehalfOf: 'owner@example.test', mgmtRole: 'owner' };
 const AGENT: Caller = { ...PERSON, actor: 'agent', agentId: 'aura', agentVersion: '0.1' };
-beforeEach(() => { logRows.length = 0; approvals.clear(); });
+beforeEach(() => { logRows.length = 0; approvals.clear(); mockRead.mockReset(); });
 
 describe('AO2.3 handleIntent', () => {
   it('a person\'s dock navigation writes exactly one audit row, done, with no approval', async () => {
     const r = await handleIntent({ request_id: 'nav-00000001', type: 'navigate', screen: 'today', action: 'tfcAudit.open', params: {} }, PERSON);
-    expect(r).toEqual({ request_id: 'nav-00000001', outcome: 'done', reason: null, approval_id: null, replayed: false });
+    expect(r).toEqual({ request_id: 'nav-00000001', outcome: 'done', reason: null, approval_id: null, replayed: false, result: null });
     expect(logRows).toHaveLength(1);
     expect(logRows[0]).toMatchObject({ actor_kind: 'person', on_behalf_of: 'taiwo@example.test', mode: 'answer', intent_type: 'navigate', action: 'tfcAudit.open', outcome: 'done' });
     expect(approvals.size).toBe(0);
@@ -119,5 +126,100 @@ describe('AO2.3 decideApproval', () => {
     expect(await countOpenApprovals()).toBe(2);
     await decideApproval(a, 'hold', OWNER, 'dec-00000007');
     expect(await countOpenApprovals()).toBe(1);
+  });
+});
+
+describe('AO4.3 read actions through intents', () => {
+  const SOURCES = [{ system: 'app_colaberry', ref: 'e-1' }, { system: 'tfc', ref: 't-1' }];
+  const SUMMARY = { ok: true, sample: false, data: { kind: 'summary', ref: 'e-1', name: 'Renee', statements: [{ text: 'Academic: Active.', source: SOURCES[0] }] }, sources: SOURCES };
+  const req = (id: string, action = 'student360.summarize', screen = 'student360') => ({ request_id: id, type: 'invoke' as const, screen, action, params: { ref: 'e-1' } });
+
+  it('the agent runs a level-2 read in Answer mode; the result carries its sources and the ONE audit row lists the same records', async () => {
+    mockRead.mockResolvedValue(SUMMARY);
+    const r = await handleIntent(req('read-00000001'), AGENT);
+    expect(r).toMatchObject({ outcome: 'done', result: { sample: false, sources: SOURCES } });
+    expect(mockRead).toHaveBeenCalledWith('student360.summarize', { ref: 'e-1' });
+    expect(logRows).toHaveLength(1);
+    expect(logRows[0]).toMatchObject({ actor_kind: 'agent', on_behalf_of: 'taiwo@example.test', action: 'student360.summarize', level: 2, outcome: 'done', sources_read: SOURCES });
+  });
+
+  it.each(['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem'])('%s: every call writes exactly one row whose sources_read equals the result\'s sources', async (action) => {
+    mockRead.mockResolvedValue({ ...SUMMARY, sources: [{ system: action, ref: 'x' }] });
+    const r = await handleIntent(req(`a-${action.replace('.', '-')}`, action, action.split('.')[0]), PERSON);
+    expect(logRows).toHaveLength(1);
+    expect(logRows[0].sources_read).toEqual(r.result!.sources);
+  });
+
+  it('a read that throws is recorded as failed with its error class, and returns no data', async () => {
+    mockRead.mockRejectedValue(new SourceError('TimeoutError', 'slow', 'ghl'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await handleIntent(req('read-00000002'), AGENT);
+    expect(r).toMatchObject({ outcome: 'failed', reason: 'TimeoutError', result: null });
+    expect(logRows[0]).toMatchObject({ outcome: 'failed', reason: 'TimeoutError', sources_read: [] });
+    expect(String(warn.mock.calls[0][0])).toContain('admissions_ops_read_action_failed');
+    warn.mockRestore();
+  });
+
+  it('an unknown student is refused (not_found) and logged', async () => {
+    mockRead.mockResolvedValue({ ok: false, reason: 'not_found' });
+    const r = await handleIntent(req('read-00000003'), PERSON);
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'not_found', result: null });
+    expect(logRows[0]).toMatchObject({ outcome: 'refused', reason: 'not_found' });
+  });
+
+  it('a replay returns the first outcome, never reads, and writes no second row', async () => {
+    mockRead.mockResolvedValue(SUMMARY);
+    await handleIntent(req('read-00000004'), PERSON);
+    const again = await handleIntent(req('read-00000004'), PERSON);
+    expect(again).toEqual({ request_id: 'read-00000004', outcome: 'done', reason: null, approval_id: null, replayed: true, result: null });
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(logRows).toHaveLength(1);
+  });
+
+  it('a level-3 action is never run as a read, whoever asks: it goes to Approvals', async () => {
+    const r = await handleIntent({ request_id: 'l3-00000001', type: 'invoke', screen: 'student360', action: 'student360.draftMessage', params: { ref: 'e-1', channel: 'email' } }, OWNER);
+    expect(r.outcome).not.toBe('done');
+    expect(mockRead).not.toHaveBeenCalled();
+  });
+});
+
+describe('AO4.3 a request id cannot be reused to read without an audit row', () => {
+  const SUMMARY = { ok: true, sample: false, data: { kind: 'summary', ref: 'e-1', name: 'R', statements: [] }, sources: [{ system: 'app_colaberry', ref: 'e-1' }] };
+  const base = { request_id: 'reuse-0000001', type: 'invoke' as const, screen: 'student360', action: 'student360.summarize', params: { ref: 'e-1' } };
+  it.each([
+    ['another student', { ...base, params: { ref: 'e-2' } }, PERSON],
+    ['another action', { ...base, action: 'student360.showHistory' }, PERSON],
+    ['another caller', base, OWNER],
+    ['the agent instead of the person', base, AGENT],
+    ['another type', { ...base, type: 'navigate' as const }, PERSON],
+  ])('reused for %s: nothing is read, and the refusal is logged', async (_l, second, caller) => {
+    mockRead.mockResolvedValue(SUMMARY);
+    await handleIntent(base, PERSON);
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    const r = await handleIntent(second, caller);
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'request_id_reused', result: null });
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(logRows).toHaveLength(2);
+    expect(logRows[1]).toMatchObject({ outcome: 'refused', reason: 'request_id_reused', on_behalf_of: caller.onBehalfOf, sources_read: [] });
+    expect(logRows[0]).toMatchObject({ request_id: 'reuse-0000001', outcome: 'done' }); // the original is untouched
+  });
+  it('the same request from the same caller is a true replay: no read, no second row', async () => {
+    mockRead.mockResolvedValue(SUMMARY);
+    await handleIntent(base, PERSON);
+    const again = await handleIntent(base, PERSON);
+    expect(again).toMatchObject({ replayed: true, outcome: 'done', result: null });
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(logRows).toHaveLength(1);
+  });
+  it('two different email searches look alike once redacted: reusing the id with a new email still reads nothing', async () => {
+    mockRead.mockResolvedValue({ ok: true, sample: false, data: { kind: 'search', query: 'a', hits: [], not_connected: [], skipped: [] }, sources: [{ system: 'ghl', ref: 'g-a' }] });
+    const search = (query: string) => ({ request_id: 'email-0000001', type: 'invoke' as const, screen: 'students', action: 'students.search', params: { query } });
+    await handleIntent(search('a@example.test'), PERSON);
+    expect(logRows[0].params).toEqual({ query: '[redacted]' });
+    const r = await handleIntent(search('b@example.test'), PERSON);
+    expect(r).toMatchObject({ replayed: true, result: null });
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(mockRead).toHaveBeenCalledWith('students.search', { query: 'a@example.test' });
+    expect(logRows).toHaveLength(1);
   });
 });

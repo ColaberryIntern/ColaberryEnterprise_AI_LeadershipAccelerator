@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { requireSection } from '../../middlewares/authMiddleware';
 import { paramsSchemaFor, SCREEN_PATHS } from '../../services/admissionsOps/agentManifest';
 import { countOpenApprovals, decideApproval, handleIntent, type Caller } from '../../services/admissionsOps/intentService';
+import { LogFilters, readLog, sessionFor } from '../../services/admissionsOps/agentLogService';
 import { logFailure, sendValidated } from '../campusRoutes';
 
 /**
@@ -16,6 +17,10 @@ import { logFailure, sendValidated } from '../campusRoutes';
  *   POST /approvals/:id/decide      approve | hold, by a person. The agent (X-Ops-Actor: agent) is refused (403) and
  *                                   the refusal is logged; a level-5 item needs the owner.
  *   GET  /approvals/count           the open count for the section bar.
+ *   GET  /agent/session             AO4.3: mode, who the caller acts for, which levels run, go to Approvals, may be decided.
+ *   GET  /agent/log                 AO4.3: the audit log, newest first, filterable (Zod; unknown filters are a 400).
+ * A level 1 or 2 read action answered by /agent/intents carries its data and every record it read (`result`); the
+ * same records are in that request's audit row.
  * No external call is made, so there is nothing to retry; a database failure is logged with its class and is a 500.
  */
 const SCREEN_IDS = Object.keys(SCREEN_PATHS) as [string, ...string[]];
@@ -27,7 +32,28 @@ const IntentBody = z.object({
   action: z.string().regex(/^[a-zA-Z0-9]+\.[a-zA-Z0-9]+$/).optional(),
   params: z.record(z.string(), z.string()).default({}),
 }).strict();
-const IntentResult = z.object({ request_id: z.string(), outcome: z.enum(['done', 'drafted', 'sent_to_approval', 'refused']), reason: z.string().nullable(), approval_id: z.string().uuid().nullable(), replayed: z.boolean() });
+const SourceRef = z.object({ system: z.string().min(1), ref: z.string().min(1) });
+const Statement = z.object({ text: z.string().min(1), source: SourceRef.nullable() });
+const ReadData = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('search'), query: z.string(), hits: z.array(z.object({ system: z.string(), system_id: z.string(), display_name: z.string(), enterprise_ref: z.string().nullable() })),
+    not_connected: z.array(z.string()), skipped: z.array(z.object({ system: z.string(), error_class: z.string() })) }),
+  z.object({ kind: z.literal('students'), rows: z.array(z.object({ ref: z.string(), name: z.string(), academic: z.string(), contract: z.string(), financial: z.string(), placement: z.string(), needs_attention: z.string().nullable() })) }),
+  z.object({ kind: z.literal('summary'), ref: z.string(), name: z.string(), statements: z.array(Statement) }),
+  z.object({ kind: z.literal('history'), ref: z.string(), source: z.string().nullable(), events: z.array(z.object({ system: z.string(), at: z.string(), summary: z.string() })) }),
+  z.object({ kind: z.literal('queue_item'), id: z.string(), statements: z.array(Statement) }),
+]);
+const IntentResult = z.object({
+  request_id: z.string(), outcome: z.enum(['done', 'drafted', 'sent_to_approval', 'refused', 'failed']), reason: z.string().nullable(),
+  approval_id: z.string().uuid().nullable(), replayed: z.boolean(),
+  result: z.object({ sample: z.boolean(), data: ReadData, sources: z.array(SourceRef) }).nullable(),
+});
+const SessionOut = z.object({ mode: z.string(), acting_for: z.string(), actor: z.enum(['agent', 'person']), agent_id: z.string().nullable(),
+  runs_levels: z.array(z.number().int()), approval_levels: z.array(z.number().int()), may_decide_levels: z.array(z.number().int()) });
+const LogOut = z.object({ rows: z.array(z.object({
+  id: z.string(), request_id: z.string(), created_at: z.string(), actor_kind: z.string(), agent_id: z.string().nullable(), on_behalf_of: z.string(),
+  mode: z.string(), intent_type: z.string(), screen: z.string().nullable(), action: z.string().nullable(), level: z.number().int().nullable(),
+  params: z.record(z.string(), z.unknown()), sources_read: z.array(SourceRef), outcome: z.string(), reason: z.string().nullable(), approval_id: z.string().nullable(),
+})) });
 const DecideBody = z.object({ decision: z.enum(['approve', 'hold']) }).strict();
 const DecideResult = z.object({ status: z.literal('decided'), approval_id: z.string().uuid(), decision: z.enum(['approved', 'held']), decided_by: z.string(), already: z.boolean() });
 const IdParams = z.object({ id: z.string().uuid() });
@@ -91,9 +117,23 @@ export async function getApprovalCount(_req: Request, res: Response): Promise<vo
   }
 }
 
+export function getSession(req: Request, res: Response): void {
+  try { sendValidated(res, SessionOut, sessionFor(callerOf(req)), 'admissions_ops_agent_session'); }
+  catch (err) { logFailure('admissions_ops_agent_session_failed', err); res.status(500).json({ error: 'The session did not load.' }); }
+}
+
+export async function getLog(req: Request, res: Response): Promise<void> {
+  const f = LogFilters.safeParse(req.query);
+  if (!f.success) { res.status(400).json({ error: 'Unknown or malformed log filter.' }); return; }
+  try { sendValidated(res, LogOut, { rows: await readLog(f.data) }, 'admissions_ops_agent_log'); }
+  catch (err) { logFailure('admissions_ops_agent_log_failed', err); res.status(500).json({ error: 'The audit log did not load.' }); }
+}
+
 const router = Router();
 router.post('/api/admin/admissions-ops/agent/intents', requireSection('admissions_ops'), postIntent);
 router.post('/api/admin/admissions-ops/approvals/:id/decide', requireSection('admissions_ops'), postDecide);
 router.get('/api/admin/admissions-ops/approvals/count', requireSection('admissions_ops'), getApprovalCount);
+router.get('/api/admin/admissions-ops/agent/session', requireSection('admissions_ops'), getSession);
+router.get('/api/admin/admissions-ops/agent/log', requireSection('admissions_ops'), getLog);
 
 export default router;

@@ -50,10 +50,18 @@ export function decideAllowed(actor: ActorKind, mgmtRole: string | undefined, le
 }
 
 const SENSITIVE = /(body|message|note|email|phone|card|account|ssn|password|token|secret|routing)/i;
+/** An email address anywhere in a value, or a value that is only a phone-shaped number (10+ digits), is redacted
+ *  whatever the key. A record id (a UUID, a sample ref) is kept: the log must still say which record was asked about. */
+const CONTACT = /[^\s@]+@[^\s@]+/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PHONE_LIKE = (t: string) => !UUID.test(t.trim()) && /^[\d\s+().-]+$/.test(t) && t.replace(/\D/g, '').length >= 10;
 
-/** Params as they go into the audit log: sensitive keys replaced, long values cut, nothing nested kept. */
+/** Params as they go into the audit log: sensitive keys and contact-looking values replaced, long values cut, nothing nested kept. */
 export function redactParams(params: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(params)) out[k] = SENSITIVE.test(k) ? '[redacted]' : String(v).slice(0, 200);
+  for (const [k, v] of Object.entries(params)) {
+    const text = String(v);
+    out[k] = SENSITIVE.test(k) || CONTACT.test(text) || PHONE_LIKE(text) ? '[redacted]' : text.slice(0, 200);
+  }
   return out;
 }
