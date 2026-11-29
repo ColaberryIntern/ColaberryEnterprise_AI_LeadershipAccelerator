@@ -73,10 +73,99 @@ describe('the home screen becomes an analysis', () => {
     expect(now.textContent).toContain('1:30 PM');
   });
 
-  it('labels lanes with what the row is, not its id', () => {
+  it('gives a lane its name, its span in words, and what it amounts to', () => {
+    /*
+     * Three facts on one line, which is what a reader needs beside a bar and what they would
+     * otherwise have to open the record to find. The label used to be the whole composed title
+     * ("North · open") squeezed into a gutter: the name and the state in the same breath, the
+     * span nowhere, and the gutter either ate the chart or ate the name.
+     */
     const labels = home.all('.lane-label').map((n) => n.textContent);
-    expect(labels).toContain('North · open');
+    expect(labels.some((l) => (l || '').startsWith('North'))).toBe(true);
+    // The span, in clock terms, from the two fields the bar is drawn between.
+    expect(labels.some((l) => /8:30 AM to 2:30 PM/.test(l || ''))).toBe(true);
     expect(labels).not.toContain('g1');
+
+    // And what the lane amounts to, at the right end of the same line: the row's own status,
+    // then its measured value against its target.
+    const notes = home.all('.lane-note').map((n) => n.textContent);
+    expect(notes.some((n) => /open/i.test(n || ''))).toBe(true);
+    expect(notes.some((n) => / of /.test(n || ''))).toBe(true);
+  });
+
+  it('splits the funnel BY work item once each one is still a funnel', () => {
+    /*
+     * One funnel over every offer says the system loses people between texted and accepted. A
+     * funnel per shift says WHICH shift is losing them, which is the thing a person can act on.
+     * That is the form the reference console uses, and it is what this draws as soon as the
+     * groups are big enough to mean anything.
+     */
+    const offers = (id: string, gap: string, response: string) => ({ id, gap, response });
+    const grouped = {
+      ...shiftCoverage,
+      entities: {
+        ...(shiftCoverage.entities as Record<string, unknown>),
+        offer: {
+          ...((shiftCoverage.entities as Record<string, Record<string, unknown>>).offer),
+          rows: [
+            offers('a1', 'g1', 'sent'), offers('a2', 'g1', 'sent'), offers('a3', 'g1', 'replied'),
+            offers('a4', 'g1', 'accepted'),
+            offers('b1', 'g2', 'sent'), offers('b2', 'g2', 'sent'), offers('b3', 'g2', 'replied'),
+          ],
+        },
+      },
+    };
+    const page = boot(grouped);
+    const groups = page.all('.fgroup');
+    expect(groups.length).toBe(2);
+    // Each group names its own work item and carries its own computed sentence.
+    expect(groups[0].textContent).toContain('North');
+    /*
+     * "1 of 2", not "1 of 4": the sentence counts from the WIDEST stage, which is what a funnel
+     * narrows from. Four offers on this shift sit two at sent, one at replied, one accepted, so
+     * two is the most that stood at any one stage and one of them got through.
+     */
+    expect(page.text).toContain('1 of 2 reached accepted.');
+    expect(page.text).toContain('0 of 2 reached accepted.');
+  });
+
+  it('keeps ONE funnel when splitting it would leave a row of empties', () => {
+    // The other direction, and the reason the floor is the rules' own MIN_BAR_ROWS: three offers
+    // across three shifts is one bar and two blanks per group, which says less than the single
+    // funnel it replaced.
+    const page = boot(shiftCoverage);
+    expect(page.all('.fgroup').length).toBe(0);
+    expect(page.text).toContain('1 of 3 reached accepted.');
+  });
+
+  it('draws the glyphs the reference asks for, and names them in a legend', () => {
+    /*
+     * Four shapes carry meaning and none is self-explanatory: a circle, a filled circle, a
+     * ringed circle, and a number inside one. A viewer who has to guess reads the chart as
+     * decoration, so the legend is built from what was DRAWN and can never describe a mark that
+     * is not on the page.
+     */
+    expect(home.all('.mk.human circle').length).toBeGreaterThan(0);
+    expect(home.all('.mk.bad circle').length).toBeGreaterThan(0);
+    const legend = (home.all('.legend')[0]?.textContent || '');
+    expect(legend).toContain('agent actions');
+    expect(legend).toContain('a person');
+    expect(legend).toContain('failed');
+  });
+
+  it('says nothing in the legend about a glyph it did not draw', () => {
+    // The other direction. A fixture with no human step and no failure must not be told about
+    // either, or the legend is a list of what the engine can do rather than what it did.
+    const plain = {
+      ...shiftCoverage,
+      events: shiftCoverage.events
+        .filter((e) => e.actor.type !== 'human')
+        .map((e) => ({ ...e, status: 'succeeded' as const })),
+    };
+    const legend = (boot(plain).all('.legend')[0]?.textContent || '');
+    expect(legend).toContain('agent actions');
+    expect(legend).not.toContain('a person');
+    expect(legend).not.toContain('failed');
   });
 
   it('counts the statuses into tiles', () => {

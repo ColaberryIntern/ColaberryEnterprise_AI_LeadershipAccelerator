@@ -125,6 +125,18 @@ main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
 .tile span span { color: var(--muted); display: block; }
 .tile.att { background: var(--att-bg); border-color: var(--att-line); color: var(--att-ink); }
 .tile.att span span { color: var(--att-ink); }
+/*
+ * A COLOURED EDGE, not a coloured tile.
+ *
+ * Six tiles in a row are six numbers, and a reader scanning them needs to know which one is the
+ * problem before reading any of it. A tinted background says so but costs the number its
+ * contrast; a 4px edge says the same thing and leaves the tile alone. The tone comes from the
+ * spec's own \`tones\`, so a state is never one colour here and another in its pill.
+ */
+.tile { border-left-width: 4px; }
+.tile.t-att { border-left-color: var(--att); }
+.tile.t-ok { border-left-color: var(--ok-ink); }
+.tile.t-bad { border-left-color: var(--bad-ink); }
 
 .pill { display: inline-block; padding: 3px 10px; border-radius: 12px; background: var(--wash); color: #3D4A47; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok-ink); }
@@ -172,6 +184,20 @@ dl.facts dd { margin: 0; min-width: 0; }
 .feed li { display: flex; gap: 12px; }
 .feed time { flex: 0 0 62px; font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
 .feed .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--muted); }
+/* The trace reads as one thread: a rail down the times, a dot per action, and under each line
+ * the one sentence saying why it happened. */
+.feed.trace li { position: relative; padding-left: 2px; }
+.feed.trace li::before { content: ""; position: absolute; left: 68px; top: 16px; bottom: -16px; width: 1px; background: var(--line); }
+.feed.trace li:last-child::before { display: none; }
+.feed.trace li::after { content: ""; position: absolute; left: 64px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); }
+.feed.trace li.held::after { border-color: var(--att); background: var(--att); }
+.feed.trace li.bad::after { border-color: var(--bad-ink); }
+.feed.trace > li { padding-left: 24px; }
+.feed.trace time { flex: 0 0 48px; }
+.feed.trace .why { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); background: var(--surface); }
+.chip.hold { border-color: var(--att); color: var(--att); }
+.chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
 
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 22px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
@@ -269,14 +295,45 @@ dl.facts dd { margin: 0; min-width: 0; }
 .cap-note { margin: 8px 0 0; font-size: 12px; color: var(--chart-muted); }
 
 /* timeline */
-.lane-label { font: 500 11.5px Inter, system-ui, sans-serif; fill: var(--chart-ink); }
-.lane .bar { stroke: var(--series); stroke-width: 7; stroke-linecap: round; opacity: .42; }
-.lane.bad .bar { stroke: var(--bad-ink); opacity: .34; }
-.mk circle { fill: var(--surface); stroke: var(--series); stroke-width: 2; }
-.mk.bad circle { stroke: var(--bad-ink); }
-.mk text { font: 600 9px Inter, system-ui, sans-serif; fill: var(--chart-ink); text-anchor: middle; }
+/* The lane's own line: its name, the span in words, and what it amounts to at the right end. */
+.lane-label { font: 12.5px Inter, system-ui, sans-serif; fill: var(--chart-ink); }
+.lane-name { font-weight: 600; }
+.lane-sub { fill: var(--chart-muted); font-weight: 400; }
+.lane-note { font: 11.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+/* A filled bar with its own outline, not a rod: an outline gives the ends a position even where
+ * the fill is pale, which is what lets two bars of different lengths be compared at a glance. */
+.lane .bar { fill: var(--series); fill-opacity: .3; stroke: var(--series); stroke-width: 1.5; }
+.lane.ok .bar { fill: var(--ok-ink); stroke: var(--ok-ink); }
+.lane.att .bar { fill: var(--att); stroke: var(--att); }
+/*
+ * A failure does NOT recolour the bar.
+ *
+ * The bar carries the work's own state and the mark carries what happened to one action, and
+ * when both used red a filled shift that had one failed text message was drawn as a failure.
+ * One fact, one channel: the ringed mark says an action failed, the bar says where the work got
+ * to.
+ */
+.mk circle { fill: var(--surface); stroke: var(--chart-ink); stroke-width: 2; }
+/* A step taken by a PERSON is solid. It is the one thing on this chart a client is looking for. */
+.mk.human circle { fill: var(--series); stroke: var(--series); }
+.mk.bad circle { stroke: var(--bad-ink); stroke-width: 2.5; }
+.mk.human text { fill: var(--surface); }
+.mk text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--chart-ink); text-anchor: middle; }
+.flag line { stroke: var(--chart-ink); stroke-width: 1.5; }
+.flag path { fill: var(--chart-ink); }
+.flag text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
 .tick line { stroke: var(--grid); stroke-width: 1; }
+.tick.minor line { stroke-dasharray: 2 5; }
 .tick text { font: 10px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+/* The legend names every glyph the chart drew, and only those. */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 2px 0; font-size: 11.5px; color: var(--chart-muted); }
+.lg { display: inline-flex; align-items: center; gap: 7px; }
+.lg i { display: inline-block; }
+.lg-bar { width: 22px; height: 9px; border-radius: 5px; background: var(--series); opacity: .45; border: 1px solid var(--series); }
+.lg-mk { width: 11px; height: 11px; border-radius: 50%; background: var(--surface); border: 2px solid var(--chart-ink); }
+.lg-mk.human { background: var(--series); border-color: var(--series); }
+.lg-mk.bad { border-color: var(--bad-ink); }
+.lg-flag { width: 0; height: 0; border-left: 7px solid var(--chart-ink); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 .nowline line { stroke: var(--now); stroke-width: 1.5; }
 .nowline text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--now); }
 
@@ -307,6 +364,11 @@ dl.facts dd { margin: 0; min-width: 0; }
 
 /* funnel */
 .funnel { display: grid; gap: 6px; }
+/* One group per work item: which shift is losing people, not that some shift is. */
+.fgroup { padding: 14px 16px; border-top: 1px solid var(--line); }
+.fgroup:first-of-type { border-top: 0; padding-top: 4px; }
+.fhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-weight: 600; font-size: 13.5px; }
+.fgroup .note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .stage { display: grid; grid-template-columns: minmax(80px, 28%) 1fr auto; align-items: center; gap: 10px; }
 .stage .lbl { font-size: 12.5px; }
 .stage .track { height: 16px; border-radius: 4px; background: var(--wash); }
@@ -1130,7 +1192,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             globalSkipped,
         };
     }
-    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf };
+    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf, MIN_BAR_ROWS: MIN_BAR_ROWS };
   })();
 
   var esc = function (v) {
@@ -1355,6 +1417,43 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return h;
     }).join('');
   }
+  /**
+   * The activity list, built from the EVENTS rather than from a log table.
+   *
+   * Every spec carries events by contract, and each one already holds what a reader asks of an
+   * activity line and a log row rarely has: who acted and whether they were a person, the tier
+   * the action was taken at, whether it was held for someone, why it happened, and which piece
+   * of work it belongs to. A log table carries a sentence and a name.
+   *
+   * So this is the richer of the two whenever events exist, and \`feedList\` stays for the specs
+   * that have a log table and no events. The detail line is \`reason_summary\`, which the contract
+   * already calls narrative rather than audit truth, and that is exactly its job here.
+   */
+  function vActivity(limit) {
+    var evs = (SPEC.events || []).slice().sort(function (p, q) {
+      return (msOf(q.occurred_at) || 0) - (msOf(p.occurred_at) || 0);
+    });
+    if (!evs.length) return '';
+    if (limit) evs = evs.slice(0, limit);
+    return '<ol class="feed trace">' + evs.map(function (e) {
+      var t = msOf(e.occurred_at);
+      var human = e.actor && e.actor.type === 'human';
+      var held = e.approval && e.approval.required && e.approval.status === 'pending';
+      var hit = workRow(e.work_id, PLAN ? PLAN.primaryWorkEntity : null);
+      var chips = '<span class="who' + (human ? ' human' : '') + '">' + (human ? 'Person' : 'Agent') + '</span>' +
+        (e.autonomy_tier ? '<span class="chip">' + esc(e.autonomy_tier) + '</span>' : '') +
+        (e.risk_level === 'high' ? '<span class="chip">high risk</span>' : '') +
+        (held ? '<span class="chip hold">Waiting on ' + esc(e.approval.assigned_to || 'a person') + '</span>' : '') +
+        (e.status === 'failed' ? '<span class="chip bad">failed</span>' : '') +
+        (hit.row ? '<a href="#' + esc(routeOf(hit.key, hit.row)) + '">' + clip(subjectOf(title(hit.key, hit.row)), 28) + '</a>' : '');
+      return '<li class="' + (e.status === 'failed' ? 'bad' : held ? 'held' : '') + '">' +
+        '<time>' + esc(t === null ? '' : clockLabel(t)) + '</time>' +
+        '<div><b>' + esc(e.action) + '</b>' +
+        (e.reason_summary ? '<p class="why">' + clip(e.reason_summary, 160) + '</p>' : '') +
+        '<div class="meta"><strong>' + esc(e.actor ? e.actor.label : 'the system') + '</strong>' + chips + '</div></div></li>';
+    }).join('') + '</ol>';
+  }
+
   function feedList(sid, limit) {
     var f = SPEC.screens[sid], rows = rowsOf(f.entity);
     if (limit) rows = rows.slice(0, limit);
@@ -1515,7 +1614,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       var n = rows.filter(function (r) { return String(r[fkey]) === String(v); }).length;
       var label = (f.labels || {})[v] || v;
       var tone = (f.tones || {})[v] || '';
-      return '<div class="tile ' + (tone === 'attention' ? 'att' : '') + '"><span class="n">' + n + '</span>' +
+      return '<div class="tile ' + (tone === 'attention' ? 't-att' : tone === 'ok' ? 't-ok' : '') + '"><span class="n">' + n + '</span>' +
         '<span><strong>' + esc(label) + '</strong><span>' + esc(ent(ekey).plural || ekey) + '</span></span></div>';
     }).join('');
     return cells ? '<div class="tiles">' + cells + '</div>' + cappedNote(b) : '';
@@ -1543,7 +1642,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       if (!worst) return '';
       var v = numOf(worst[fkey]);
       var over = v > max;
-      return '<div class="tile measured' + (over ? ' att' : '') + '"><span class="n">' + esc(v) +
+      return '<div class="tile measured' + (over ? ' t-bad' : ' t-ok') + '"><span class="n">' + esc(v) +
         (f.unit ? '<small> ' + esc(f.unit) + '</small>' : '') + '</span>' +
         '<span><strong>' + esc(f.label || fkey) + '</strong>' +
         /*
@@ -1631,6 +1730,66 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     return WORK_KEYS[cacheKey];
   }
 
+  /**
+   * One lane, described from the row itself: what it is, when it ran, what it amounts to.
+   *
+   * Everything here comes from fields the spec already declares, which is what keeps it working
+   * in a domain nobody has seen:
+   *
+   *   name   the subject of the row's title ("Mosswick Dental"), not the whole composed title
+   *   span   the two time fields the bar is drawn from, in words ("8:30 AM to 2:30 PM")
+   *   note   the row's STATUS, then its measured value against its target ("85 min of 30 min").
+   *          This is the sentence a reader wants beside a bar and would otherwise have to find
+   *          by opening the record.
+   *   points any OTHER time on the row: a deadline, a start, a cut-off. Drawn as a flag at its
+   *          moment and named by the field's own label, because a time a row carries and the
+   *          chart ignores is a time the reader has to go looking for.
+   */
+  function laneOf(ekey, id, row, a, z, used) {
+    var e = ent(ekey) || {};
+    var fields = e.fields || [];
+    var note = [];
+    var st = e.status ? field(ekey, e.status) : null;
+    if (st && row[e.status] !== undefined && row[e.status] !== null) {
+      note.push((st.labels || {})[row[e.status]] || String(row[e.status]));
+    }
+    var measured = null;
+    fields.forEach(function (f) {
+      if (measured || f.type === 'private') return;
+      var max = numOf(f.max !== undefined ? f.max : f.target);
+      if (max !== null && numOf(row[f.key]) !== null) measured = { f: f, v: numOf(row[f.key]), max: max };
+    });
+    if (measured) {
+      note.push(measured.v + (measured.f.unit ? ' ' + measured.f.unit : '') +
+        ' of ' + measured.max + (measured.f.unit ? ' ' + measured.f.unit : ''));
+    }
+    /*
+     * Point markers come only from fields that carry a TIME OF DAY.
+     *
+     * A \`date\` is a day, and reading it as an instant puts it at midnight: the first render of
+     * this against a real spec drew a "Shift date 12:00 AM" flag on every lane and stretched the
+     * axis from midnight to six in the evening, so the half hour where all the work happened was
+     * an inch wide. A day is not a moment the work is measured against.
+     */
+    var points = [];
+    fields.forEach(function (f) {
+      if (used.indexOf(f.key) >= 0 || f.type === 'private') return;
+      if (['time', 'datetime'].indexOf(f.type) < 0) return;
+      var t = msOf(row[f.key]);
+      if (t === null) return;
+      points.push({ t: t, label: (f.label || f.key) + ' ' + clockLabel(t) });
+    });
+    return {
+      id: id,
+      name: subjectOf(title(ekey, row)),
+      span: clockLabel(a) + ' to ' + clockLabel(z),
+      note: note.join(' · '),
+      points: points.slice(0, 2),
+      tone: st ? ((st.tones || {})[row[e.status]] || '') : '',
+      a: a, z: z, href: routeOf(ekey, row)
+    };
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -1640,7 +1799,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       b.items.forEach(function (id) {
         var row = find(ek, id); if (!row) return;
         var a = msOf(row[f0]), z = msOf(row[f1]); if (a === null || z === null) return;
-        lanes.push({ id: id, label: title(ek, row), a: Math.min(a, z), z: Math.max(a, z), href: routeOf(ek, row) });
+        lanes.push(laneOf(ek, id, row, Math.min(a, z), Math.max(a, z), [f0, f1]));
       });
     } else {
       b.items.forEach(function (work) {
@@ -1649,35 +1808,39 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         if (!times.length) return;
         var hit = workRow(work, b.entity);
         var row = hit.row, rowKey = hit.key;
-        lanes.push({
-          id: work, label: row ? title(rowKey, row) : work,
-          a: Math.min.apply(null, times), z: Math.max.apply(null, times),
-          href: row ? routeOf(rowKey, row) : ''
-        });
+        var lo0 = Math.min.apply(null, times), hi0 = Math.max.apply(null, times);
+        lanes.push(row ? laneOf(rowKey, work, row, lo0, hi0, [])
+          : { id: work, name: work, span: '', note: '', points: [], a: lo0, z: hi0, href: '', tone: '' });
       });
     }
     if (!lanes.length) return '';
     var now = PLAN && PLAN.now ? msOf(PLAN.now) : null;
     var lo = Math.min.apply(null, lanes.map(function (l) { return l.a; }));
     var hi = Math.max.apply(null, lanes.map(function (l) { return l.z; }));
+    lanes.forEach(function (l) {
+      (l.points || []).forEach(function (p) { lo = Math.min(lo, p.t); hi = Math.max(hi, p.t); });
+    });
     if (now !== null) { lo = Math.min(lo, now); hi = Math.max(hi, now); }
     if (hi <= lo) hi = lo + 1;
     var pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+
     /*
-     * The label gutter is sized to the labels, not fixed at 150. A real spec's work items are
-     * named "Mosswick Dental · 8:30 AM CST-2:30 PM CST", which ran straight through the gutter
-     * and collided with its own event marks. Clipped to 28 characters, then the gutter takes
-     * whatever that needs within bounds, so a domain with short names still gets a wide plot.
+     * THE LABEL SITS ABOVE ITS BAR, not in a gutter beside it.
+     *
+     * A gutter has to be wide enough for the longest name and narrow enough to leave a plot, and
+     * at eight lanes it can be neither: real work items are called "Mosswick Dental · 8:30 AM
+     * CST-2:30 PM CST" and the gutter either ate the chart or ate the name. Above the bar the
+     * line is as wide as the card, so the name arrives whole, the span can be stated beside it
+     * in words, and the right end of the same line is free for what the lane AMOUNTS to.
      */
-    lanes.forEach(function (l) { l.label = clip(l.label, 28); });
-    var longest = lanes.reduce(function (m, l) { return Math.max(m, l.label.length); }, 0);
-    var W = 760, L = Math.min(230, Math.max(110, Math.round(longest * 5.9))), R = 16;
-    var H = lanes.length * 34 + 60;
+    var W = 920, L = 8, R = 8, LANE = 58, TOP = 42;
+    var H = lanes.length * LANE + TOP + 26;
     var x = function (t) { return L + ((t - lo) / (hi - lo)) * (W - L - R); };
 
+    var seen = { human: false, bad: false, many: false, point: false };
     var marks = '';
     lanes.forEach(function (l, i) {
-      var y = 36 + i * 34;
+      var y = TOP + i * LANE + 22;
       /*
        * Events on this lane, merged when they would overlap, so a cluster reads as a count
        * rather than as one mark hiding four.
@@ -1689,64 +1852,204 @@ table.matrix td { font-variant-numeric: tabular-nums; }
        */
       var mine = workKey(l.id, b.entity);
       var evs = (SPEC.events || []).filter(function (e) { return workKey(e.work_id, b.entity) === mine; })
-        .map(function (e) { return { t: msOf(e.occurred_at), status: e.status }; })
+        .map(function (e) {
+          return {
+            t: msOf(e.occurred_at), status: e.status,
+            human: e.actor && e.actor.type === 'human', action: e.action
+          };
+        })
         .filter(function (e) { return e.t !== null; })
         .sort(function (p, q) { return p.t - q.t; });
       var groups = [];
       evs.forEach(function (e) {
         var last = groups[groups.length - 1];
-        if (last && Math.abs(x(e.t) - x(last.t)) < 9) { last.n += 1; if (e.status === 'failed') last.bad = true; }
-        else groups.push({ t: e.t, n: 1, bad: e.status === 'failed' });
+        if (last && Math.abs(x(e.t) - x(last.t)) < 11) {
+          last.n += 1;
+          if (e.status === 'failed') last.bad = true;
+          if (e.human) last.human = true;
+        } else groups.push({ t: e.t, n: 1, bad: e.status === 'failed', human: !!e.human, action: e.action });
       });
       var bad = evs.some(function (e) { return e.status === 'failed'; });
-      marks += '<g class="lane' + (bad ? ' bad' : '') + '">' +
-        '<text class="lane-label" x="0" y="' + (y + 4) + '">' + l.label + '</text>' +
-        '<line class="bar" x1="' + x(l.a).toFixed(1) + '" y1="' + y + '" x2="' + x(l.z).toFixed(1) + '" y2="' + y + '"/>' +
+
+      /*
+       * The bar carries the row's own STATUS colour, so the three shifts are not three identical
+       * grey rods. The tone comes from the spec's \`tones\`, which is the same source the pill in
+       * the table reads, so a reader never sees one state called two things.
+       */
+      var tone = l.tone === 'ok' ? ' ok' : l.tone === 'attention' ? ' att' : '';
+      var x0 = x(l.a), x1 = Math.max(x(l.z), x(l.a) + 3);
+
+      // The name, then the span in words, then what the lane amounts to, all on one line above
+      // the bar. The third part is the row's own status and its measured value: see laneNote().
+      var head = '<text class="lane-label" x="' + L + '" y="' + (y - 14) + '">' +
+        '<tspan class="lane-name">' + clip(l.name, 42) + '</tspan>' +
+        (l.span ? '<tspan class="lane-sub">  ·  ' + clip(l.span, 34) + '</tspan>' : '') + '</text>' +
+        (l.note ? '<text class="lane-note" x="' + (W - R) + '" y="' + (y - 14) + '" text-anchor="end">' + clip(l.note, 44) + '</text>' : '');
+
+      var points = (l.points || []).map(function (p) {
+        seen.point = true;
+        var px = x(p.t);
+        // Anchored inward at BOTH edges. Centred, the first flag's label ran off the left of the
+        // viewBox and the browser simply clipped it: "all-out received 6:09 AM".
+        var at = (px - L) / (W - L - R);
+        var anchor = at > 0.86 ? 'end' : at < 0.12 ? 'start' : 'middle';
+        return '<g class="flag"><line x1="' + px.toFixed(1) + '" y1="' + (y - 9) + '" x2="' + px.toFixed(1) + '" y2="' + (y + 9) + '"/>' +
+          '<path d="M' + px.toFixed(1) + ' ' + (y - 9) + 'l9 3.5l-9 3.5z"/>' +
+          '<text x="' + (anchor === 'end' ? W - R : anchor === 'start' ? L : px).toFixed(1) + '" y="' + (y + 22) + '" text-anchor="' + anchor + '">' +
+          clip(p.label, 34) + '</text></g>';
+      }).join('');
+
+      marks += '<g class="lane' + (bad ? ' bad' : '') + tone + '">' + head +
+        '<rect class="bar" x="' + x0.toFixed(1) + '" y="' + (y - 5) + '" width="' + (x1 - x0).toFixed(1) + '" height="10" rx="5"/>' +
+        points +
         groups.map(function (g) {
-          return '<g class="mk' + (g.bad ? ' bad' : '') + '"><circle cx="' + x(g.t).toFixed(1) + '" cy="' + y + '" r="6"/>' +
+          if (g.n > 1) seen.many = true;
+          if (g.bad) seen.bad = true;
+          if (g.human) seen.human = true;
+          return '<g class="mk' + (g.bad ? ' bad' : '') + (g.human ? ' human' : '') + '">' +
+            '<circle cx="' + x(g.t).toFixed(1) + '" cy="' + y + '" r="' + (g.n > 1 ? 9 : 6.5) + '"/>' +
             (g.n > 1 ? '<text x="' + x(g.t).toFixed(1) + '" y="' + (y + 3.5) + '">' + g.n + '</text>' : '') +
-            '<title>' + esc(clockLabel(g.t)) + (g.n > 1 ? ' · ' + g.n + ' actions' : '') + '</title></g>';
+            '<title>' + esc(clockLabel(g.t)) + (g.n > 1 ? ' · ' + g.n + ' actions' : (g.action ? ' · ' + g.action : '')) + '</title></g>';
         }).join('') + '</g>';
     });
-    // The now label sits at the FOOT, not beside the tick row: a line drawn near a tick put two
-    // labels in the same place, and the one that mattered was the one underneath.
-    var nowAnchor = (x(now) - L) / (W - L - R) > 0.82 ? 'end' : 'start';
+
+    /*
+     * The now label sits BELOW the tick row, not in it.
+     *
+     * Drawn at the same height as the times, it landed on top of whichever tick it happened to
+     * be near: on the first real spec it printed over "12:00 PM" and both were unreadable. One
+     * row of times, then the line's own label under it, and it anchors inward at the right edge
+     * so it cannot hang off the viewBox.
+     */
     var nowLine = now === null ? '' :
-      '<g class="nowline"><line x1="' + x(now).toFixed(1) + '" y1="20" x2="' + x(now).toFixed(1) + '" y2="' + (H - 20) + '"/>' +
-      '<text x="' + (x(now) + (nowAnchor === 'end' ? -5 : 5)).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + nowAnchor + '">now ' + esc(clockLabel(now)) + '</text></g>';
+      '<g class="nowline"><line x1="' + x(now).toFixed(1) + '" y1="26" x2="' + x(now).toFixed(1) + '" y2="' + (H - 18) + '"/>' +
+      '<text x="' + (x(now) + ((x(now) - L) / (W - L - R) > 0.86 ? -6 : 6)).toFixed(1) + '" y="36" text-anchor="' +
+      ((x(now) - L) / (W - L - R) > 0.86 ? 'end' : 'start') + '">now ' + esc(clockLabel(now)) + '</text></g>';
+
+    /*
+     * Ticks on a round interval, minor ones dashed.
+     *
+     * Four evenly divided ticks gave times like "8:47 AM", which a reader has to decode before
+     * they can use the axis at all. A step chosen from the list below always lands on a time
+     * somebody would say out loud, and the dashed halves give the eye something to measure
+     * against without adding a second row of numbers.
+     */
+    var STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+    var spanMin = (hi - lo) / 60000;
+    var step = STEPS[STEPS.length - 1];
+    for (var s = 0; s < STEPS.length; s++) { if (spanMin / STEPS[s] <= 7) { step = STEPS[s]; break; } }
     var ticks = '';
-    for (var k = 0; k <= 4; k++) {
-      var t = lo + ((hi - lo) / 4) * k;
-      // Anchored inward at the edges. Centred labels at either end hang off the viewBox and the
-      // browser simply clips them, so the first and last times were unreadable.
-      var anchor = k === 0 ? 'start' : (k === 4 ? 'end' : 'middle');
-      ticks += '<g class="tick"><line x1="' + x(t).toFixed(1) + '" y1="20" x2="' + x(t).toFixed(1) + '" y2="' + (H - 20) + '"/>' +
-        '<text x="' + x(t).toFixed(1) + '" y="12" text-anchor="' + anchor + '">' + esc(clockLabel(t)) + '</text></g>';
+    var first = Math.ceil(lo / (step * 30000)) * step * 30000;
+    for (var t = first; t <= hi; t += step * 30000) {
+      var major = Math.round((t - first) / (step * 30000)) % 2 === 0;
+      ticks += '<g class="tick' + (major ? '' : ' minor') + '"><line x1="' + x(t).toFixed(1) + '" y1="26" x2="' + x(t).toFixed(1) + '" y2="' + (H - 18) + '"/>' +
+        (major ? '<text x="' + x(t).toFixed(1) + '" y="20" text-anchor="middle">' + esc(clockLabel(t)) + '</text>' : '') + '</g>';
     }
+
+    /*
+     * A LEGEND, naming only the glyphs this chart actually drew.
+     *
+     * Four shapes carry meaning here and none of them is self-explanatory: a circle, a filled
+     * circle, a ringed circle and a number inside one. A viewer who has to guess reads the chart
+     * as decoration. Built from what was drawn rather than from a fixed list, so it can never
+     * describe a mark that is not on the page.
+     */
+    var legend = [
+      '<span class="lg"><i class="lg-bar"></i>' + esc(b.entity ? (ent(b.entity).label || 'work') : 'work') + ' open</span>',
+      '<span class="lg"><i class="lg-mk"></i>agent actions' + (seen.many ? ' (number when several)' : '') + '</span>',
+      seen.human ? '<span class="lg"><i class="lg-mk human"></i>includes a step by a person</span>' : '',
+      seen.bad ? '<span class="lg"><i class="lg-mk bad"></i>includes an action that failed</span>' : '',
+      seen.point ? '<span class="lg"><i class="lg-flag"></i>a time the work is measured against</span>' : ''
+    ].join('');
+
     return '<section class="card chart">' + chartHead('Work in progress, item by item', lanes.length + ' items, ' + (SPEC.events || []).length + ' actions') +
       '<div class="scroller"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Timeline of work items">' +
-      ticks + marks + nowLine + '</svg></div>' + cappedNote(b, sid) + '</section>';
+      ticks + marks + nowLine + '</svg></div><p class="legend">' + legend + '</p>' + cappedNote(b, sid) + '</section>';
   }
 
   /** Child rows narrowing through stages. The sentence under it is computed, never written. */
+  /** The stage rows for one set of child rows, plus the sentence underneath. Shared by both forms. */
+  function funnelBody(f, fkey, stageValues, rows) {
+    var stages = stageValues.map(function (v) {
+      return {
+        v: v, label: (f.labels || {})[v] || v,
+        n: rows.filter(function (r) { return String(r[fkey]) === String(v); }).length
+      };
+    });
+    var top = stages.reduce(function (m, s) { return Math.max(m, s.n); }, 0);
+    var last = stages[stages.length - 1];
+    var bars = stages.map(function (s) {
+      var pct = top ? (s.n / top) * 100 : 0;
+      return '<div class="stage"><span class="lbl">' + esc(s.label) + '</span>' +
+        '<div class="track"><div class="fill" style="width:' + Math.max(s.n ? 3 : 0.8, pct).toFixed(1) + '%"></div></div>' +
+        '<span class="val">' + s.n + '</span></div>';
+    }).join('');
+    return {
+      html: bars,
+      takeaway: top ? last.n + ' of ' + top + ' reached ' + String(last.label).toLowerCase() + '.' : ''
+    };
+  }
+
+  /**
+   * Child rows narrowing through stages. The sentence under it is computed, never written.
+   *
+   * GROUPED BY THE WORK ITEM when the children point at one, which is the form the reference
+   * console uses and the form that answers the question a reader actually has. One funnel over
+   * every offer in the sample says the system loses people between texted and accepted; a funnel
+   * per shift says WHICH shift is losing them, which is the thing a person can act on. The
+   * ungrouped funnel stays for children that belong to nothing in particular.
+   */
   function vFunnel(b) {
     if (!b) return '';
     var ekey = b.entity, fkey = b.fields[0], f = field(ekey, fkey), rows = rowsOf(ekey);
     if (!f) return '';
-    var stages = b.items.map(function (v) {
-      return { v: v, label: (f.labels || {})[v] || v, n: rows.filter(function (r) { return String(r[fkey]) === String(v); }).length };
+    if (!b.items.length) return '';
+
+    var parentKey = PLAN ? PLAN.primaryWorkEntity : null;
+    var refField = null;
+    (ent(ekey).fields || []).forEach(function (g) {
+      if (!refField && g.type === 'ref' && g.ref === parentKey) refField = g.key;
     });
-    if (!stages.length) return '';
-    var top = stages[0].n, last = stages[stages.length - 1];
-    var bars = stages.map(function (s) {
-      var pct = top ? Math.max(3, (s.n / top) * 100) : 0;
-      return '<div class="stage"><span class="lbl">' + esc(s.label) + '</span>' +
-        '<div class="track"><div class="fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
-        '<span class="val">' + s.n + '</span></div>';
-    }).join('');
-    var takeaway = top ? last.n + ' of ' + top + ' reached ' + last.label.toLowerCase() + '.' : '';
-    return '<section class="card chart">' + chartHead(esc(ent(ekey).plural || ekey) + ' by stage', takeaway) +
-      '<div class="funnel">' + bars + '</div>' + cappedNote(b) + '</section>';
+    var parents = refField ? rowsOf(parentKey).slice(0, 4) : [];
+
+    /*
+     * Grouped only when each group is still a funnel.
+     *
+     * Split three offers across three shifts and every group is one bar and two empties, which
+     * says less than the single funnel it replaced. The floor is the rules' own MIN_BAR_ROWS,
+     * read from the inlined bundle rather than typed again here: a threshold the engine invents
+     * is a threshold the directive cannot state and the tests cannot check.
+     */
+    var floor = (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.MIN_BAR_ROWS) || 3;
+    var worth = parents.filter(function (p) {
+      return rows.filter(function (r) { return String(r[refField]) === String(p.id); }).length >= floor;
+    });
+
+    if (parents.length > 1 && worth.length > 1) {
+      var groups = worth.map(function (p) {
+        var mine = rows.filter(function (r) { return String(r[refField]) === String(p.id); });
+        if (!mine.length) return '';
+        var body = funnelBody(f, fkey, b.items, mine);
+        var pe = ent(parentKey) || {};
+        var st = pe.status ? field(parentKey, pe.status) : null;
+        var state = st ? (st.labels || {})[p[pe.status]] || p[pe.status] : '';
+        var tone = st ? ((st.tones || {})[p[pe.status]] || '') : '';
+        return '<div class="fgroup"><div class="fhead">' +
+          '<a href="#' + esc(routeOf(parentKey, p)) + '">' + clip(subjectOf(title(parentKey, p)), 30) + '</a>' +
+          (state ? '<span class="pill ' + (tone === 'ok' ? 'ok' : tone === 'attention' ? 'att' : '') + '">' + esc(state) + '</span>' : '') +
+          '</div><div class="funnel">' + body.html + '</div>' +
+          (body.takeaway ? '<p class="note">' + esc(body.takeaway) + '</p>' : '') + '</div>';
+      }).join('');
+      if (groups) {
+        return '<section class="card chart">' +
+          chartHead(esc(ent(ekey).plural || ekey) + ' by stage', 'Per ' + String(ent(parentKey).label || parentKey).toLowerCase()) +
+          groups + cappedNote(b) + '</section>';
+      }
+    }
+
+    var one = funnelBody(f, fkey, b.items, rows);
+    return '<section class="card chart">' + chartHead(esc(ent(ekey).plural || ekey) + ' by stage', one.takeaway) +
+      '<div class="funnel">' + one.html + '</div>' + cappedNote(b) + '</section>';
   }
 
   /** One number compared across rows, with the limit line when the spec states one. */
@@ -1874,7 +2177,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         } else if (b.type === 'list') {
           wide += '<section class="card"><div class="card-head"><h2>' + esc(b.title) + '</h2>' + (b.more ? '<a href="#' + esc(b.more) + '">See all</a>' : '') + '</div>' + table(b.entity, pick(b.entity, b.where).slice(0, b.limit || 5), b.columns || columnsOf(b.entity)) + '</section>';
         } else if (b.type === 'feed') {
-          narrow += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + feedList(b.feed, b.limit || 6) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
+          narrow += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + (vActivity(b.limit || 6) || feedList(b.feed, b.limit || 6)) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
         }
       });
       /*

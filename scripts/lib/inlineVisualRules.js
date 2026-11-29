@@ -43,7 +43,7 @@ const RULE_MODULES = ['visualRules.ts', 'specReaders.ts', 'visualPlan.ts'];
  * two answers to "what day is this", and the one that is wrong is invisible until a chart looks
  * odd. See the note on `msOf` in the engine.
  */
-const EXPORTS = ['visualPlan', 'primaryWorkEntity', 'instantOf'];
+const EXPORTS = ['visualPlan', 'primaryWorkEntity', 'instantOf', 'MIN_BAR_ROWS'];
 
 /** The one line in `index.html` this replaces. */
 const VISUAL_RULES_MARKER = '/* __VISUAL_RULES__ */';
@@ -126,8 +126,12 @@ function inlineRules() {
     throw new Error(`[visual-rules] the composed bundle does not evaluate: ${err.message}`);
   }
   for (const name of EXPORTS) {
-    if (typeof made[name] !== 'function') {
-      throw new Error(`[visual-rules] the composed bundle does not expose ${name}()`);
+    // Functions and thresholds both: a number the engine renders by is as much a part of the
+    // one source as the function that decides with it, and `undefined` reaches a browser as a
+    // silently wrong layout rather than as an error.
+    const kind = typeof made[name];
+    if (kind !== 'function' && kind !== 'number') {
+      throw new Error(`[visual-rules] the composed bundle does not expose ${name}`);
     }
   }
   return bundle;
