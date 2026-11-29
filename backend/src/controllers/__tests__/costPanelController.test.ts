@@ -1,0 +1,196 @@
+import type { Request, Response } from 'express';
+
+jest.mock('../../services/revenueRoom/costPanelService', () => ({
+  getCostInputs: jest.fn(),
+  setAssumption: jest.fn(),
+  setPerson: jest.fn(),
+}));
+
+import {
+  handleGetCostPanel,
+  handleSetCostAssumption,
+  handleSetCostPerson,
+} from '../costPanelController';
+import { getCostInputs, setAssumption, setPerson } from '../../services/revenueRoom/costPanelService';
+import { SEED_ASSUMPTIONS } from '../../services/revenueRoom/costInputsSeed';
+
+/**
+ * R28 — the gate, tested where it actually has to hold.
+ *
+ * Ali: "Cost panel can only be seen by Super Admins. Taiwo can see top level costs, but Ram and
+ * Ali and super admins can actually drill down and adjust the numbers."
+ *
+ * Hiding the panel in the frontend would pass a screenshot review and fail the requirement,
+ * because the endpoint would still answer a summary-tier browser with every salary. So these
+ * assert on the RESPONSE BODY: what Taiwo's request actually returns, not what the UI chooses
+ * to draw with it.
+ */
+const PEOPLE = [
+  { id: 'ali', name: 'Ali Muwwakkil', role: 'MD', region: 'US' as const, amount: 8000, unit: 'mo' as const, fullTime: true, active: true, confidence: 'measured' as const },
+  { id: 'kes', name: 'Kes Delele', role: 'Architect', region: 'India' as const, amount: 4000, unit: 'mo' as const, fullTime: true, active: true, confidence: 'estimate' as const },
+];
+
+const INPUTS = {
+  people: PEOPLE,
+  lines: [{ key: 'meta', label: 'Meta advertising', monthly: 2710, sharePct: 100, confidence: 'measured' as const, evidence: '' }],
+  revenue: [{ key: 'm', label: 'Membership', monthly: 3581, note: '' }],
+  assumptions: SEED_ASSUMPTIONS,
+};
+
+const res = () => {
+  const r: any = { statusCode: 200, body: undefined };
+  r.status = jest.fn((c: number) => { r.statusCode = c; return r; });
+  r.json = jest.fn((b: unknown) => { r.body = b; return r; });
+  return r as Response & { statusCode: number; body: any };
+};
+
+const req = (admin: any, body: unknown = {}) => ({ admin, body } as unknown as Request);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  (getCostInputs as jest.Mock).mockResolvedValue({ inputs: INPUTS, audit: [] });
+  (setAssumption as jest.Mock).mockResolvedValue(true);
+  (setPerson as jest.Mock).mockResolvedValue(true);
+});
+
+const ALI = { email: 'ali@colaberry.com', role: 'super_admin' };
+const RAM = { email: 'ram@colaberry.com', role: 'super_admin' };
+const TAIWO = { email: 'taiwo@colaberry.com', role: 'admin' };
+const OTHER = { email: 'sohail@colaberry.com', role: 'admin' };
+
+describe('reading the panel', () => {
+  it('gives Ali the full view with people in it', async () => {
+    const r = res();
+    await handleGetCostPanel(req(ALI), r);
+    expect(r.statusCode).toBe(200);
+    expect(r.body.data.access).toBe('full');
+    expect(r.body.data.people).toHaveLength(2);
+    expect(r.body.data.canEdit).toBe(true);
+  });
+
+  it('gives Ram the full view too, now that he holds super_admin', async () => {
+    const r = res();
+    await handleGetCostPanel(req(RAM), r);
+    expect(r.body.data.access).toBe('full');
+    expect(r.body.data.people).toHaveLength(2);
+  });
+
+  /** The assertion this whole ticket exists for. */
+  it('gives Taiwo totals with NO people array and NO name anywhere in the payload', async () => {
+    const r = res();
+    await handleGetCostPanel(req(TAIWO), r);
+    expect(r.statusCode).toBe(200);
+    expect(r.body.data.access).toBe('summary');
+    expect(r.body.data.people).toBeUndefined();
+    expect(r.body.data.canEdit).toBe(false);
+
+    const serialized = JSON.stringify(r.body);
+    expect(serialized).not.toContain('Ali Muwwakkil');
+    expect(serialized).not.toContain('Kes Delele');
+    // She does get what she was promised.
+    expect(r.body.data.totals.total).toBeGreaterThan(0);
+    expect(r.body.data.breakEven).toHaveLength(3);
+  });
+
+  it('refuses an ordinary admin with a reason that names the real rule', async () => {
+    const r = res();
+    await handleGetCostPanel(req(OTHER), r);
+    expect(r.statusCode).toBe(403);
+    expect(r.body.error).toBe('CostPanelForbidden');
+    expect(r.body.message).toContain('Being an admin is not sufficient');
+  });
+
+  it('refuses a scoped staff login even at an allowlisted address', async () => {
+    const r = res();
+    await handleGetCostPanel(req({ ...RAM, mgmt_role: 'owner' }), r);
+    expect(r.statusCode).toBe(403);
+  });
+
+  it('refuses a request with no identity at all', async () => {
+    const r = res();
+    await handleGetCostPanel(req(undefined), r);
+    expect(r.statusCode).toBe(403);
+  });
+
+  it('does not read the database before deciding the caller may look', async () => {
+    // Refusing after the query would still have loaded every salary into process memory.
+    const r = res();
+    await handleGetCostPanel(req(OTHER), r);
+    expect(getCostInputs).not.toHaveBeenCalled();
+  });
+
+  it('answers 500, not a half-built panel, when the read fails', async () => {
+    (getCostInputs as jest.Mock).mockRejectedValue(new Error('db down'));
+    const r = res();
+    await handleGetCostPanel(req(ALI), r);
+    expect(r.statusCode).toBe(500);
+    expect(r.body.error).toBe('CostPanelUnavailable');
+  });
+});
+
+describe('writing an assumption', () => {
+  it('lets Ram adjust a dial and returns the recomputed full view', async () => {
+    const r = res();
+    await handleSetCostAssumption(req(RAM, { key: 'burdenUsPct', value: 30 }), r);
+    expect(setAssumption).toHaveBeenCalledWith('burdenUsPct', 30, 'ram@colaberry.com');
+    expect(r.body.data.access).toBe('full');
+  });
+
+  it('refuses Taiwo, who may read totals but never change them', async () => {
+    const r = res();
+    await handleSetCostAssumption(req(TAIWO, { key: 'burdenUsPct', value: 30 }), r);
+    expect(r.statusCode).toBe(403);
+    expect(setAssumption).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown key rather than storing it', async () => {
+    const r = res();
+    await handleSetCostAssumption(req(ALI, { key: 'secretBackdoor', value: 1 }), r);
+    expect(r.statusCode).toBe(400);
+    expect(setAssumption).not.toHaveBeenCalled();
+  });
+
+  it('rejects a non-numeric value', async () => {
+    const r = res();
+    await handleSetCostAssumption(req(ALI, { key: 'burdenUsPct', value: 'lots' }), r);
+    expect(r.statusCode).toBe(400);
+  });
+});
+
+describe('writing a person', () => {
+  it('lets Ali correct a salary and records him as the actor', async () => {
+    const r = res();
+    await handleSetCostPerson(req(ALI, { personId: 'kes', amount: 5200, unit: 'mo' }), r);
+    expect(setPerson).toHaveBeenCalledWith('kes', { amount: 5200, unit: 'mo' }, 'ali@colaberry.com');
+    expect(r.statusCode).toBe(200);
+  });
+
+  it('refuses Taiwo', async () => {
+    const r = res();
+    await handleSetCostPerson(req(TAIWO, { personId: 'kes', amount: 1 }), r);
+    expect(r.statusCode).toBe(403);
+    expect(setPerson).not.toHaveBeenCalled();
+  });
+
+  it('404s an unknown person instead of creating a row for them', async () => {
+    (setPerson as jest.Mock).mockResolvedValue(false);
+    const r = res();
+    await handleSetCostPerson(req(ALI, { personId: 'nobody', amount: 1 }), r);
+    expect(r.statusCode).toBe(404);
+  });
+
+  it('rejects a negative salary', async () => {
+    const r = res();
+    await handleSetCostPerson(req(ALI, { personId: 'kes', amount: -5 }), r);
+    expect(r.statusCode).toBe(400);
+  });
+
+  it('rejects a region or unit outside the known set', async () => {
+    const a = res();
+    await handleSetCostPerson(req(ALI, { personId: 'kes', region: 'Mars' }), a);
+    expect(a.statusCode).toBe(400);
+    const b = res();
+    await handleSetCostPerson(req(ALI, { personId: 'kes', unit: 'decade' }), b);
+    expect(b.statusCode).toBe(400);
+  });
+});

@@ -1,0 +1,203 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import api from '../../../utils/api';
+import { fmtCount } from '../revenueFlow/fmtCount';
+import {
+  BreakEvenTable,
+  ConfidenceTag,
+  CostComposition,
+  CostHeadline,
+  CostPanelData,
+  CostPerson,
+} from './CostPanelView';
+
+/**
+ * R28: the cost panel on the Revenue Room board.
+ *
+ * THE PANEL IS NOT THE PERMISSION
+ *
+ * This component renders nothing at all on a 403, which looks like the access rule but is not
+ * it. The rule lives at the API: the server resolves the tier and sends a different payload
+ * for each, so a summary viewer's browser never receives a salary to hide. If this file were
+ * deleted tomorrow the rule would still hold, which is the test of whether a gate is real.
+ *
+ * WHY THE EDIT POSTS RATHER THAN KEEPING STATE
+ *
+ * Ali asked to "adjust the numbers to get a live update". Live has to mean live for the next
+ * person who opens the board, not live in one tab, so every edit is written server side and
+ * the server returns the recomputed view. The round trip is the point: what comes back is what
+ * everyone else will see.
+ */
+
+const money = (n: number): string => `$${Math.round(Number.isFinite(n) ? n : 0).toLocaleString('en-US')}`;
+
+const UNITS: Array<{ v: CostPerson['unit']; label: string }> = [
+  { v: 'yr', label: '/yr' }, { v: 'mo', label: '/mo' }, { v: 'hr', label: '/hr' },
+];
+const REGIONS: Array<CostPerson['region']> = ['US', 'India', 'Other'];
+
+/** One editable row. Separated so the roster stays readable at a glance. */
+function PersonRow({ p, onPatch, busy }: {
+  p: CostPerson;
+  onPatch: (id: string, patch: Record<string, unknown>) => void;
+  busy: boolean;
+}) {
+  return (
+    <tr style={{ opacity: p.active ? 1 : 0.4 }} data-testid={`cost-person-${p.id}`}>
+      <td>
+        {p.name} <ConfidenceTag value={p.confidence} />
+        {p.note && <div className="small" style={{ color: 'var(--text-muted)' }}>{p.note}</div>}
+      </td>
+      <td style={{ color: 'var(--text-muted)' }}>{p.role}</td>
+      <td>
+        <select
+          className="form-select form-select-sm"
+          value={p.region}
+          disabled={busy}
+          aria-label={`Region for ${p.name}`}
+          onChange={(e) => onPatch(p.id, { region: e.target.value })}
+        >
+          {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </td>
+      <td className="text-end">
+        <input
+          type="number"
+          className="form-control form-control-sm text-end"
+          style={{ width: 96, display: 'inline-block' }}
+          defaultValue={p.amount}
+          disabled={busy}
+          aria-label={`Pay for ${p.name}`}
+          onBlur={(e) => {
+            const v = Number(e.target.value);
+            if (Number.isFinite(v) && v !== p.amount) onPatch(p.id, { amount: v });
+          }}
+        />
+      </td>
+      <td>
+        <select
+          className="form-select form-select-sm"
+          value={p.unit}
+          disabled={busy}
+          aria-label={`Pay unit for ${p.name}`}
+          onChange={(e) => onPatch(p.id, { unit: e.target.value })}
+        >
+          {UNITS.map((u) => <option key={u.v} value={u.v}>{u.label}</option>)}
+        </select>
+      </td>
+      <td className="text-end" style={{ whiteSpace: 'nowrap' }}>{money(p.monthlyCost)}</td>
+      <td>
+        <input
+          type="checkbox"
+          checked={p.active}
+          disabled={busy}
+          aria-label={`${p.name} in scope`}
+          onChange={(e) => onPatch(p.id, { active: e.target.checked })}
+        />
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * Exported pure so the two tiers can be rendered against fixtures.
+ * `renderToStaticMarkup` never runs effects, so the page's own fetch cannot populate this.
+ */
+export function CostPanelBody({ data, onPatchPerson, busy = false }: {
+  data: CostPanelData;
+  onPatchPerson?: (id: string, patch: Record<string, unknown>) => void;
+  busy?: boolean;
+}) {
+  const categories = data.categories ?? [
+    { label: 'Salaries and contractors', monthly: data.totals.payroll },
+    { label: 'Part-time mentors and instructors', monthly: data.totals.commission },
+    { label: 'Tools, advertising and overhead', monthly: data.totals.other },
+    { label: 'Payment processing', monthly: data.totals.processingFees },
+  ];
+
+  return (
+    <div data-testid={`cost-panel-${data.access}`}>
+      <CostHeadline totals={data.totals} />
+      <CostComposition categories={categories} />
+
+      {data.access === 'summary' && (
+        <p className="small mt-3 mb-0" style={{ color: 'var(--text-muted)' }} data-testid="cost-summary-note">
+          {data.note ?? 'Totals only.'}
+        </p>
+      )}
+
+      {data.access === 'full' && data.people && (
+        <>
+          <h6 className="mt-4 mb-1">Who is in the number</h6>
+          <p className="small" style={{ color: 'var(--text-muted)' }}>
+            {fmtCount(data.totals.headcount)} people in scope. Pay converts from whatever unit you
+            enter it in. Region picks which cost-to-maintain rate applies, and the two differ a
+            great deal, so it is worth getting right.
+          </p>
+          <div className="table-responsive">
+            <table className="table table-sm" style={{ fontSize: 12 }}>
+              <thead className="table-light">
+                <tr>
+                  <th scope="col">Person</th><th scope="col">Role</th><th scope="col">Region</th>
+                  <th scope="col" className="text-end">Pay</th><th scope="col">Unit</th>
+                  <th scope="col" className="text-end">Monthly cost</th><th scope="col">In</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.people.map((p) => (
+                  <PersonRow key={p.id} p={p} busy={busy} onPatch={onPatchPerson ?? (() => {})} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <h6 className="mt-4 mb-1">Break-even</h6>
+      <BreakEvenTable rows={data.breakEven} />
+
+      {data.lastEdited?.at && (
+        <p className="small mt-2 mb-0" style={{ color: 'var(--text-muted)' }} data-testid="cost-last-edited">
+          Last adjusted by {data.lastEdited.by ?? 'someone'} on {data.lastEdited.at}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The fetching wrapper. Renders nothing when the viewer may not see the panel. */
+export default function CostPanel() {
+  const [data, setData] = useState<CostPanelData | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api.get('/api/admin/commercialization/cost-panel')
+      .then((r) => { if (alive) setData(r.data?.data ?? null); })
+      .catch((e) => {
+        if (!alive) return;
+        if (e?.response?.status === 403) setForbidden(true);
+        else setError(e?.response?.data?.error || 'Could not load the cost panel.');
+      });
+    return () => { alive = false; };
+  }, []);
+
+  const patchPerson = useCallback((id: string, patch: Record<string, unknown>) => {
+    setBusy(true);
+    api.put('/api/admin/commercialization/cost-panel/person', { personId: id, ...patch })
+      .then((r) => setData(r.data?.data ?? null))
+      .catch((e) => setError(e?.response?.data?.error || 'That change did not save.'))
+      .finally(() => setBusy(false));
+  }, []);
+
+  // Not an error and not an empty state: this viewer is not entitled to the panel, so the
+  // board simply does not carry it for them.
+  if (forbidden) return null;
+  if (error) {
+    return <div className="alert alert-warning mb-0" role="alert" data-testid="cost-panel-error">{error}</div>;
+  }
+  if (!data) return <p className="small" style={{ color: 'var(--text-muted)' }}>Loading costs...</p>;
+
+  return <CostPanelBody data={data} busy={busy} onPatchPerson={data.canEdit ? patchPerson : undefined} />;
+}

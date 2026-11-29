@@ -6,6 +6,9 @@ import { PageHeader, SectionCard } from '../../components/admin/shell';
 // C8.6 — hypothesis health. It came across with the Commercialization tiles in R13.
 import HypothesisHealthPanel from '../../components/admin/commercialization/HypothesisHealthPanel';
 import ChannelTruthPanel from '../../components/admin/revenueRoom/ChannelTruthPanel';
+// R28. Renders nothing for a viewer the API refuses, so the board simply does not carry it
+// for them. The access rule itself is server side; see costPanelAccess.ts.
+import CostPanel from '../../components/admin/revenueRoom/CostPanel';
 import { InitiativeCardView, tileAsCard } from '../../components/admin/revenueRoom/InitiativeCardView';
 import type {
   CommercialTile, InitiativeCard,
@@ -323,6 +326,17 @@ export default function AdminRevenueRoomPage() {
               channel breakdown sitting under a Refactored.ai heading — the same error as
               leaving the top tiles unfiltered, further down the page where it is harder to
               catch. A hidden panel is named rather than silently dropped. */}
+          {/*
+            R28 cost panel. Deliberately NOT brand-scoped like the panels above it: it reports
+            Colaberry Training's whole cost base, which is the same money whichever brand is
+            selected, and filtering it would invite the reading that a brand carries only its
+            own share of payroll. It is the one panel on this board whose audience is narrower
+            than the board's.
+          */}
+          <SectionCard title="What it costs to run this">
+            <CostPanel />
+          </SectionCard>
+
           {panelsInScope.channelTruth && <ChannelTruthPanel />}
           {panelsInScope.hypothesisHealth && <HypothesisHealthPanel />}
 

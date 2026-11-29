@@ -26,6 +26,14 @@ import {
   handleGetRevenueRoomBoard,
   handleGetRevenueRoomDrilldown,
 } from '../../controllers/revenueRoomController';
+// R28. The cost panel carries individual compensation, so requireAdmin is only the OUTER
+// gate here: the controller resolves a three-tier rule on top of it and shapes the response
+// to the caller. See costPanelAccess.ts for why that cannot be a role check.
+import {
+  handleGetCostPanel,
+  handleSetCostAssumption,
+  handleSetCostPerson,
+} from '../../controllers/costPanelController';
 import {
   handleConfirmBidValue,
   handleConfirmDealValue,
@@ -38,6 +46,12 @@ import {
 const router = Router();
 
 router.get('/api/admin/commercialization/board', requireAdmin, handleGetCommercializationBoard);
+
+// R28 cost panel. Ali: "can only be seen by Super Admins. Taiwo can see top level costs, but
+// Ram and Ali and super admins can actually drill down and adjust the numbers."
+router.get('/api/admin/commercialization/cost-panel', requireAdmin, handleGetCostPanel);
+router.put('/api/admin/commercialization/cost-panel/assumption', requireAdmin, handleSetCostAssumption);
+router.put('/api/admin/commercialization/cost-panel/person', requireAdmin, handleSetCostPerson);
 // R1 - the Revenue Room board (frontend route /admin/revenue-room). Mounted under this
 // prefix rather than a new one because mgmtSectionGate.ts is deny-by-default and
 // adminNav.ts carries a matching list; see revenueRoomController.ts for the full reason.
