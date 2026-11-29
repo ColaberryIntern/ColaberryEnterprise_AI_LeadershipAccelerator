@@ -148,6 +148,14 @@ function analyticalDataBlock(): string[] {
     + '"Nov 25"): the demo has one day, and the engine reads them against it.',
   ));
   lines.push(bullet(
+    '**Declare the waiting period, if your work has one.** An entity may carry '
+    + '`window: {from, to, label}` naming two of its own time fields: the stretch inside the '
+    + 'work when something was awaited, like a reply window or a cut-off. The timeline draws it '
+    + 'under the bar, solid while it ran and dashed once it is past, which is how a reader sees '
+    + 'a promise that is still open against one already missed. Declare it only where your plan '
+    + 'states one; a deadline nobody agreed to is worse than no line at all.',
+  ));
+  lines.push(bullet(
     '**Say what a number is measured against.** A number field with a `max` (or `target`) and a '
     + '`unit` is drawn as a meter with its limit marked, so "85 min against 30 min" reads as '
     + 'over at a glance. Put the limit in only when the plan or the data model states one. '

@@ -123,6 +123,65 @@ describe('a work id written as <table>-<row id> still names its row', () => {
   });
 });
 
+describe('a declared waiting period rides on the timeline block', () => {
+  /*
+   * The reference console draws a second interval under each lane: the window a reply was
+   * expected in, solid while it ran and dashed once it is past. It is a promise the system
+   * made, and it is the one thing on that chart that can be BROKEN rather than merely late.
+   *
+   * It is declared, never inferred. A window guessed from the shape of the data would be a
+   * deadline nobody agreed to.
+   */
+  const gap = (shiftCoverage.entities as Record<string, {
+    fields: Array<Record<string, unknown>>; rows: Array<Record<string, unknown>>;
+  }>).gap;
+  const withWindow = (over: Record<string, unknown> = {}): DemoSpec => ({
+    ...shiftCoverage,
+    entities: {
+      ...(shiftCoverage.entities as Record<string, unknown>),
+      gap: {
+        ...gap,
+        window: { from: 'opens_at', to: 'replies_due', label: 'replies due', ...over },
+        fields: [...gap.fields, { key: 'replies_due', label: 'Replies due', type: 'datetime' }],
+        rows: gap.rows.map((r) => ({ ...r, replies_due: '2026-11-25T09:30:00Z' })),
+      },
+    },
+  } as DemoSpec);
+
+  const timelineOf = (s: DemoSpec) => visualPlan(s).screens
+    .find((x) => x.screen === 'today')?.blocks.find((b) => b.kind === 'timeline');
+
+  it('carries the window when the entity declares one that can be placed', () => {
+    expect(timelineOf(withWindow())?.window).toEqual({
+      from: 'opens_at', to: 'replies_due', label: 'replies due',
+    });
+  });
+
+  it('carries nothing when no window is declared, so every existing spec is unchanged', () => {
+    expect(timelineOf(shiftCoverage)?.window).toBeUndefined();
+  });
+
+  it('refuses a window whose ends name fields the entity does not have', () => {
+    // Not a typo to be forgiven: a promise about data that is not there.
+    expect(timelineOf(withWindow({ to: 'no_such_field' }))?.window).toBeUndefined();
+  });
+
+  it('refuses a window whose ends are not times', () => {
+    expect(timelineOf(withWindow({ to: 'state' }))?.window).toBeUndefined();
+  });
+
+  it('refuses a window that no row can actually place', () => {
+    /*
+     * Declared, well typed, and empty on every row. Carrying it would have the engine reserve
+     * room under every bar for a line it then cannot draw.
+     */
+    const blank = withWindow();
+    const e = (blank.entities as Record<string, { rows: Array<Record<string, unknown>> }>).gap;
+    e.rows = e.rows.map((r) => ({ ...r, replies_due: null }));
+    expect(timelineOf(blank)?.window).toBeUndefined();
+  });
+});
+
 describe('timeline: two routes to the same picture', () => {
   it('draws lanes from the WORK ITEMS when they carry two times of their own', () => {
     const plan = visualPlan(shiftCoverage);

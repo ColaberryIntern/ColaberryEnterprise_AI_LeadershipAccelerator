@@ -295,6 +295,65 @@ describe('the home screen becomes an analysis', () => {
     expect(card.querySelectorAll('.quote blockquote').length).toBe(1);
   });
 
+  describe('the waiting period inside a piece of work', () => {
+    /*
+     * Solid while it ran, dashed once it is past. The dash is the whole point: a promise with
+     * its deadline still ahead is not the same fact as one already missed, and one solid line
+     * says they are.
+     */
+    const gap = (shiftCoverage.entities as Record<string, {
+      fields: Array<Record<string, unknown>>; rows: Array<Record<string, unknown>>;
+    }>).gap;
+    const withWindow = (due: string) => ({
+      ...shiftCoverage,
+      entities: {
+        ...(shiftCoverage.entities as Record<string, unknown>),
+        gap: {
+          ...gap,
+          window: { from: 'opens_at', to: 'replies_due', label: 'replies due' },
+          fields: [...gap.fields, { key: 'replies_due', label: 'Replies due', type: 'datetime' }],
+          rows: gap.rows.map((r) => ({ ...r, replies_due: due })),
+        },
+      },
+    });
+
+    it('draws it, and names it in the legend', () => {
+      const page = boot(withWindow('2026-11-25T09:30:00Z'));
+      expect(page.all('.win line').length).toBeGreaterThan(0);
+      expect(page.all('.legend')[0]?.textContent || '').toMatch(/window a reply was expected in/);
+    });
+
+    it('labels a window that is still open, with its time, and leaves a closed one bare', () => {
+      /*
+       * The reference's rule, and the reason for it: a closed window needs no deadline printed
+       * beside it, because the bar and the marks already say whether the work met it. Labelling
+       * all three lanes puts a time on two rows to tell the reader something about one.
+       */
+      const open = boot(withWindow('2026-11-25T18:00:00Z'));
+      const label = open.all('.win text').map((t) => t.textContent || '').join(' ');
+      expect(label).toMatch(/replies due/i);
+      expect(label).toMatch(/6:00 PM/);
+
+      const closed = boot(withWindow('2026-11-25T09:30:00Z'));
+      expect(closed.all('.win text').length).toBe(0);
+    });
+
+    it('dashes the part that is still ahead of now, and not the part that is past', () => {
+      // `now` in this fixture is 1:30 PM. A window closing at 9:30 AM is entirely behind it and
+      // must be solid; one closing at 6:00 PM has a tail the system is still waiting on.
+      const past = boot(withWindow('2026-11-25T09:30:00Z'));
+      expect(past.all('.win .rest').length).toBe(0);
+      const ahead = boot(withWindow('2026-11-25T18:00:00Z'));
+      expect(ahead.all('.win .rest').length).toBeGreaterThan(0);
+    });
+
+    it('draws nothing at all for a spec that declares no window', () => {
+      // Every demo published before this existed must render exactly as it did.
+      expect(home.all('.win').length).toBe(0);
+      expect(home.all('.legend')[0]?.textContent || '').not.toMatch(/window a reply/);
+    });
+  });
+
   it('draws the glyphs the reference asks for, and names them in a legend', () => {
     /*
      * Four shapes carry meaning and none is self-explanatory: a circle, a filled circle, a

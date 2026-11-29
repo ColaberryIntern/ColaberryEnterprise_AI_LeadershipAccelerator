@@ -67,6 +67,12 @@ action, and every field exists because a viewer would otherwise have to take som
 }
 ```
 
+- `window` is OPTIONAL: `{"from": "<field key>", "to": "<field key>", "label": "replies due"}`. A
+  waiting period INSIDE the work, drawn under the bar on the timeline: solid while it ran,
+  dashed once it is past. Both ends must name time fields this entity declares, and the window
+  is drawn only on rows where both resolve. It is declared and never inferred, because a window
+  guessed from the shape of the data is a deadline nobody agreed to. A spec without one renders
+  exactly as it always did.
 - `title` is a field key, or a template with `{field}` slots. Ref fields resolve to the title of the row they point at.
 - `rows[].id` is lower-case letters and digits. The record's address is `#<entity>-<id>`.
 - Every entity gets a detail page automatically: its facts, plus every row elsewhere that points at it.
@@ -138,6 +144,7 @@ the table, which is correct and reads like a database. Each picture and its one 
 | Picture | Appears when |
 |---|---|
 | Timeline of the work | The work's rows carry two time fields OF THE SAME TYPE (`starts_at`/`ends_at`), on at least two rows. Failing that, four or more events across two or more `work_id`s. |
+| A waiting period inside it | The work's entity declares `window` and both of its ends resolve on at least one row. |
 | Meter against a target | A `number` or `meter` field states a `max` or `target`. Add a `unit` so the value and the limit read as the same thing. |
 | Path of steps | Two or more events share one `work_id` and are linked by `parent_event_id`. |
 | Funnel | A table with a `ref` to the work table and a status enum whose stage counts are not all equal. |

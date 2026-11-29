@@ -56,6 +56,23 @@ export interface ActionView {
   when: Record<string, unknown> | null;
 }
 
+/**
+ * A WAITING PERIOD inside a piece of work, declared by the entity rather than inferred.
+ *
+ * The reference console draws one under each lane: the span the work occupies, and inside it
+ * the window a reply was expected in, solid up to now and dashed past it. Two intervals, one
+ * of them a promise the system made.
+ *
+ * It names two fields the row already carries, because a window invented from the shape of the
+ * data would be a deadline nobody agreed to. `from` and `to` are field keys; `label` is what to
+ * call it in words.
+ */
+export interface WindowView {
+  from: string;
+  to: string;
+  label: string | null;
+}
+
 export interface EntityView {
   key: string;
   label: string | null;
@@ -66,6 +83,8 @@ export interface EntityView {
   fields: FieldView[];
   rows: Array<Record<string, unknown>>;
   actions: ActionView[];
+  /** The waiting period this entity declares, or null. Optional everywhere. */
+  window: WindowView | null;
 }
 
 function readField(key: string, raw: unknown): FieldView {
@@ -109,7 +128,28 @@ function readEntity(key: string, raw: unknown): EntityView | null {
     fields,
     rows: rows as Array<Record<string, unknown>>,
     actions,
+    window: windowOf(raw.window, fields),
   };
+}
+
+/**
+ * The declared window, or null.
+ *
+ * Both ends must name a field the entity actually declares, and both must be fields that carry
+ * a time. A window pointing at a field that does not exist is not a window with a typo in it;
+ * it is a promise about data that is not there, and drawing it would invent the deadline the
+ * whole design refuses to invent.
+ */
+function windowOf(raw: unknown, fields: FieldView[]): WindowView | null {
+  if (!isRecord(raw)) return null;
+  const from = str(raw.from);
+  const to = str(raw.to);
+  if (!from || !to || from === to) return null;
+  const timed = (k: string): boolean => fields.some(
+    (f) => f.key === k && f.type !== null && TIME_FIELD_TYPES.includes(f.type),
+  );
+  if (!timed(from) || !timed(to)) return null;
+  return { from, to, label: str(raw.label) };
 }
 
 export function entitiesOf(spec: DemoSpec): EntityView[] {

@@ -329,6 +329,11 @@ dl.facts dd { margin: 0; min-width: 0; }
 .mk.bad circle { stroke: var(--bad-ink); stroke-width: 2.5; }
 .mk.human text { fill: var(--surface); }
 .mk text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--chart-ink); text-anchor: middle; }
+/* The waiting period: solid while it still ran, dashed for the part that is past. */
+.win line { stroke: var(--chart-muted); stroke-width: 4; stroke-linecap: round; }
+.win .rest { stroke-dasharray: 2 6; }
+.win text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.lg-win { width: 22px; height: 4px; border-radius: 2px; background: var(--chart-muted); }
 .flag line { stroke: var(--chart-ink); stroke-width: 1.5; }
 .flag path { fill: var(--chart-ink); }
 .flag text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
@@ -650,7 +655,28 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             fields,
             rows: rows,
             actions,
+            window: windowOf(raw.window, fields),
         };
+    }
+    /**
+     * The declared window, or null.
+     *
+     * Both ends must name a field the entity actually declares, and both must be fields that carry
+     * a time. A window pointing at a field that does not exist is not a window with a typo in it;
+     * it is a promise about data that is not there, and drawing it would invent the deadline the
+     * whole design refuses to invent.
+     */
+    function windowOf(raw, fields) {
+        if (!isRecord(raw))
+            return null;
+        const from = str(raw.from);
+        const to = str(raw.to);
+        if (!from || !to || from === to)
+            return null;
+        const timed = (k) => fields.some((f) => f.key === k && f.type !== null && TIME_FIELD_TYPES.includes(f.type));
+        if (!timed(from) || !timed(to))
+            return null;
+        return { from, to, label: str(raw.label) };
     }
     function entitiesOf(spec) {
         const raw = spec.entities;
@@ -918,10 +944,14 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                         .find((group) => group.length >= 2);
                     const pair = (sameType || usable).slice(0, 2);
                     const { items, capped } = cap(lanes.map((r) => String(r.id)), MAX_TIMELINE_LANES);
-                    return {
-                        kind: 'timeline', entity: entity.key,
-                        fields: pair.map((f) => f.key), items, capped,
-                    };
+                    /*
+                     * The window is carried only when it can actually be PLACED on at least one lane that
+                     * is being drawn. A declaration whose ends never resolve to instants would have the
+                     * engine reserve room under every bar for a line it then cannot draw.
+                     */
+                    const w = entity.window;
+                    const placeable = w !== null && lanes.some((r) => instantOf(r[w.from], anchor) !== null && instantOf(r[w.to], anchor) !== null);
+                    return Object.assign({ kind: 'timeline', entity: entity.key, fields: pair.map((f) => f.key), items, capped }, (placeable && w ? { window: { from: w.from, to: w.to, label: w.label } } : {}));
                 }
             }
         }
@@ -1805,7 +1835,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       if (['time', 'datetime'].indexOf(f.type) < 0) return;
       var t = msOf(row[f.key]);
       if (t === null) return;
-      points.push({ t: t, label: (f.label || f.key) + ' ' + clockLabel(t) });
+      points.push({ t: t, of: f.key, label: (f.label || f.key) + ' ' + clockLabel(t) });
     });
     return {
       id: id,
@@ -1827,7 +1857,16 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       b.items.forEach(function (id) {
         var row = find(ek, id); if (!row) return;
         var a = msOf(row[f0]), z = msOf(row[f1]); if (a === null || z === null) return;
-        lanes.push(laneOf(ek, id, row, Math.min(a, z), Math.max(a, z), [f0, f1]));
+        var lane = laneOf(ek, id, row, Math.min(a, z), Math.max(a, z), [f0, f1]);
+        if (b.window) {
+          var wa = msOf(row[b.window.from]), wz = msOf(row[b.window.to]);
+          if (wa !== null && wz !== null && wz > wa) {
+            lane.win = { a: wa, z: wz, label: b.window.label };
+          }
+          // The window's own fields are not ALSO flags: the interval already says where they are.
+          lane.points = (lane.points || []).filter(function (p) { return !p.of || [b.window.from, b.window.to].indexOf(p.of) < 0; });
+        }
+        lanes.push(lane);
       });
     } else {
       b.items.forEach(function (work) {
@@ -1847,6 +1886,13 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var hi = Math.max.apply(null, lanes.map(function (l) { return l.z; }));
     lanes.forEach(function (l) {
       (l.points || []).forEach(function (p) { lo = Math.min(lo, p.t); hi = Math.max(hi, p.t); });
+      /*
+       * The window's ends stretch the axis too. Without this a deadline later than every bar
+       * was drawn past the right edge: the browser clipped the dashed tail and printed its
+       * label on top of the lane's own note. A deadline off the chart is the one a reader most
+       * needs to see.
+       */
+      if (l.win) { lo = Math.min(lo, l.win.a); hi = Math.max(hi, l.win.z); }
     });
     if (now !== null) { lo = Math.min(lo, now); hi = Math.max(hi, now); }
     if (hi <= lo) hi = lo + 1;
@@ -1861,11 +1907,11 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * line is as wide as the card, so the name arrives whole, the span can be stated beside it
      * in words, and the right end of the same line is left for what the lane AMOUNTS to.
      */
-    var W = 920, L = 8, R = 8, LANE = 58, TOP = 42;
+    var W = 920, L = 8, R = 8, LANE = lanes.some(function (l) { return !!l.win; }) ? 66 : 58, TOP = 42;
     var H = lanes.length * LANE + TOP + 26;
     var x = function (t) { return L + ((t - lo) / (hi - lo)) * (W - L - R); };
 
-    var seen = { human: false, bad: false, many: false, point: false };
+    var seen = { human: false, bad: false, many: false, point: false, window: false };
     var marks = '';
     lanes.forEach(function (l, i) {
       var y = TOP + i * LANE + 22;
@@ -1927,9 +1973,51 @@ table.matrix td { font-variant-numeric: tabular-nums; }
           clip(p.label, 34) + '</text></g>';
       }).join('');
 
+      /*
+       * THE WAITING PERIOD, drawn under the bar: solid up to now, dashed past it.
+       *
+       * The dash is the whole point. A promise with a deadline still ahead of it is not the
+       * same fact as one already missed, and a single solid line says they are. The label sits
+       * at the end of the dashed part, where the eye already is.
+       */
+      var win = '';
+      if (l.win) {
+        seen.window = true;
+        var wx0 = x(l.win.a), wx1 = x(l.win.z);
+        var cut = now === null ? wx1 : Math.min(wx1, Math.max(wx0, x(now)));
+        var wy = y + 13;
+        win = '<g class="win">' +
+          '<line class="solid" x1="' + wx0.toFixed(1) + '" y1="' + wy + '" x2="' + cut.toFixed(1) + '" y2="' + wy + '"/>' +
+          (cut < wx1 - 0.5
+            ? '<line class="rest" x1="' + cut.toFixed(1) + '" y1="' + wy + '" x2="' + wx1.toFixed(1) + '" y2="' + wy + '"/>'
+            : '') +
+          /*
+           * The label belongs to a window that is STILL OPEN.
+           *
+           * A closed window needs no deadline printed beside it: the work either met it or did
+           * not, and the bar and the marks already say which. Labelling every lane puts a time
+           * on three rows to tell the reader something about one. So the words appear only
+           * where there is a dashed tail, which is the reference's own rule, and they carry the
+           * formatted time because "replies due" without a time is half a fact.
+           */
+          (l.win.label && cut < wx1 - 0.5
+            ? (function () {
+              /*
+               * Beside the end of the line where there is room, ABOVE it where there is not.
+               * Right-anchored at the edge it was drawn straight across its own dashes and the
+               * two were unreadable together, which is the kind of thing only a render shows.
+               */
+              var room = wx1 + 96 < W - R;
+              return '<text x="' + (room ? wx1 + 7 : wx1 - 2).toFixed(1) + '" y="' +
+                (room ? wy + 4 : wy - 6) + '" text-anchor="' + (room ? 'start' : 'end') + '">' +
+                clip(l.win.label + ' ' + clockLabel(l.win.z), 34) + '</text>';
+            }())
+            : '') + '</g>';
+      }
+
       marks += '<g class="lane' + (bad ? ' bad' : '') + tone + '">' + head +
         '<rect class="bar" x="' + x0.toFixed(1) + '" y="' + (y - 5) + '" width="' + (x1 - x0).toFixed(1) + '" height="10" rx="5"/>' +
-        points +
+        win + points +
         groups.map(function (g) {
           if (g.n > 1) seen.many = true;
           if (g.bad) seen.bad = true;
@@ -1987,7 +2075,8 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       '<span class="lg"><i class="lg-mk"></i>agent actions' + (seen.many ? ' (number when several)' : '') + '</span>',
       seen.human ? '<span class="lg"><i class="lg-mk human"></i>includes a step by a person</span>' : '',
       seen.bad ? '<span class="lg"><i class="lg-mk bad"></i>includes an action that failed</span>' : '',
-      seen.point ? '<span class="lg"><i class="lg-flag"></i>a time the work is measured against</span>' : ''
+      seen.point ? '<span class="lg"><i class="lg-flag"></i>a time the work is measured against</span>' : '',
+      seen.window ? '<span class="lg"><i class="lg-win"></i>the window a reply was expected in, dashed once it is past</span>' : ''
     ].join('');
 
     return '<section class="card chart">' + chartHead('Work in progress, item by item', lanes.length + ' items, ' + (SPEC.events || []).length + ' actions') +
@@ -2784,6 +2873,26 @@ for (const t of tables) {
   };
 }
 
+/*
+ * A WAITING PERIOD, declared only where the table's own field names state one.
+ *
+ * The timeline can draw the stretch inside a piece of work when something was awaited: solid
+ * while it ran, dashed once it is past. It needs two of the row's own time fields, so the
+ * scaffold declares one only when a table carries a deadline-shaped field AND something to
+ * measure it from. Both names come from the student's data model, which is the same standard
+ * the meter ceilings are held to: nothing invented to earn a picture.
+ */
+const DUE_FIELD = /(^|_)(due|deadline|expires|expiry|closes|cutoff|cut_off)(_at|_by)?$/i;
+const FROM_FIELD = /(^|_)(sent|started|opened|created|received|requested)(_at)?$/i;
+function windowFor(e) {
+  const timed = e.fields.filter((f) => ['time', 'datetime'].includes(f.type));
+  const to = timed.find((f) => DUE_FIELD.test(f.key));
+  if (!to) return undefined;
+  const from = timed.find((f) => f !== to && FROM_FIELD.test(f.key)) || timed.find((f) => f !== to);
+  if (!from) return undefined;
+  return { from: from.key, to: to.key, label: human(to.key).toLowerCase() };
+}
+
 // ---- sample rows: ids first, so every ref can point at a real row -------------
 const agents = plan.agents || [];
 const personaName = (() => {
@@ -3138,7 +3247,11 @@ const spec = {
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
   },
   nav, screens,
-  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => { const { isPeople, isLog, purpose, derived_from, ...keep } = e; return [k, { ...keep, derived_from }]; })),
+  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => {
+    const { isPeople, isLog, purpose, derived_from, ...keep } = e;
+    const win = windowFor(e);
+    return [k, { ...keep, derived_from, ...(win ? { window: win } : {}) }];
+  })),
   agents: agents.map((a) => ({ id: a.id, name: a.name, purpose: a.purpose, trigger: a.trigger, autonomy: a.autonomy_level, stops_when: (a.escalation_rules || []).join('; ') || undefined, screen: a.autonomy_level !== 'acts_autonomously' && queueKey ? 'approvals' : undefined })),
   people,
   guardrails: (derived.guardrails || []).map((g) => ({
@@ -3473,6 +3586,12 @@ action, and every field exists because a viewer would otherwise have to take som
 }
 \`\`\`
 
+- \`window\` is OPTIONAL: \`{"from": "<field key>", "to": "<field key>", "label": "replies due"}\`. A
+  waiting period INSIDE the work, drawn under the bar on the timeline: solid while it ran,
+  dashed once it is past. Both ends must name time fields this entity declares, and the window
+  is drawn only on rows where both resolve. It is declared and never inferred, because a window
+  guessed from the shape of the data is a deadline nobody agreed to. A spec without one renders
+  exactly as it always did.
 - \`title\` is a field key, or a template with \`{field}\` slots. Ref fields resolve to the title of the row they point at.
 - \`rows[].id\` is lower-case letters and digits. The record's address is \`#<entity>-<id>\`.
 - Every entity gets a detail page automatically: its facts, plus every row elsewhere that points at it.
@@ -3544,6 +3663,7 @@ the table, which is correct and reads like a database. Each picture and its one 
 | Picture | Appears when |
 |---|---|
 | Timeline of the work | The work's rows carry two time fields OF THE SAME TYPE (\`starts_at\`/\`ends_at\`), on at least two rows. Failing that, four or more events across two or more \`work_id\`s. |
+| A waiting period inside it | The work's entity declares \`window\` and both of its ends resolve on at least one row. |
 | Meter against a target | A \`number\` or \`meter\` field states a \`max\` or \`target\`. Add a \`unit\` so the value and the limit read as the same thing. |
 | Path of steps | Two or more events share one \`work_id\` and are linked by \`parent_event_id\`. |
 | Funnel | A table with a \`ref\` to the work table and a status enum whose stage counts are not all equal. |
