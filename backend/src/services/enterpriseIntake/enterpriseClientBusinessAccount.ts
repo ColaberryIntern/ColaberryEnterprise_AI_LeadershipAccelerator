@@ -6,8 +6,6 @@
  * Never throws: a lookup failure returns null and the card says there is no account to show,
  * logged with its class, so the client page itself never fails over it.
  */
-import { Organization, OrgMember } from '../../models';
-
 export interface BusinessAccountSummary {
   id: string;
   name: string;
@@ -19,6 +17,9 @@ export interface BusinessAccountSummary {
 export async function businessAccountFor(orgId: string | null | undefined): Promise<BusinessAccountSummary | null> {
   if (!orgId) return null;
   try {
+    // Loaded on use, not at import: the admin route that imports this is loaded in tests with the
+    // database stubbed, and the models index defines every model the moment it is imported.
+    const { Organization, OrgMember } = await import('../../models');
     const org = await Organization.findByPk(orgId);
     if (!org) return null;
     const members = await OrgMember.count({ where: { org_id: orgId } });
