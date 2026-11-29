@@ -8,11 +8,12 @@
  *   1. Basecamp lists (W29)        - open/finish lists, post interview write-ups
  *   2. Client files (v2)           - attach uploaded research to their list
  *   3. Research (W30)              - research + options for finished interviews, then post
- *   4. Client demos (L13.7)        - start the Command Center and demo the interview could not
- *   5. Comms (W31)                 - copy emails and calls onto the list, rename by stage
- *   6. Interview reminders (v2)    - "later" interviews whose time has come
- *   7. Meeting posts (v2)          - booked meetings onto the list
- *   8. Ali's briefs (v2)           - one email per client once research + meeting are in
+ *   4. Client accounts (W39)       - business accounts the form could not make
+ *   5. Client demos (L13.7)        - start the Command Center and demo the interview could not
+ *   6. Comms (W31)                 - copy emails and calls onto the list, rename by stage
+ *   7. Interview reminders (v2)    - "later" interviews whose time has come
+ *   8. Meeting posts (v2)          - booked meetings onto the list
+ *   9. Ali's briefs (v2)           - one email per client once research + meeting are in
  *
  * Every step has its own catch: one failing (Basecamp down, SMTP down) never skips the others.
  * A step that did something, or failed, logs one structured line.
@@ -26,6 +27,7 @@ export const STEPS: Step[] = [
   { name: 'basecamp', run: async () => (await import('./enterpriseIntakeBasecamp')).syncEnterpriseIntakesToBasecamp() },
   { name: 'files', run: async () => (await import('./enterpriseIntakeFiles')).syncClientFiles() },
   { name: 'research', run: async () => (await import('./enterpriseIntakeResearch')).syncEnterpriseResearch() },
+  { name: 'client_accounts', run: async () => (await import('./enterpriseClientAccount')).syncClientAccounts() },
   { name: 'client_demos', run: async () => (await import('./enterpriseIntakeDemo')).syncClientDemos() },
   { name: 'comms', run: async () => (await import('./enterpriseIntakeSync')).syncEnterpriseComms() },
   { name: 'reminders', run: async () => (await import('./enterpriseIntakeReminders')).syncInterviewReminders() },

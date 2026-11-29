@@ -39,6 +39,8 @@ jest.mock('../../delivery/projectIntake', () => ({
 }));
 jest.mock('../../callbackRequestService', () => ({ requestInstantCallback: (...a: any[]) => mockCallback(...a) }));
 const mockOpenList = jest.fn();
+const mockAccountSoon = jest.fn();
+jest.mock('../enterpriseClientAccount', () => ({ accountSoon: (...a: any[]) => mockAccountSoon(...a) }));
 const mockPostInterview = jest.fn();
 jest.mock('../enterpriseIntakeResearch', () => ({ researchSoon: jest.fn() }));
 // The real demo module, over the one door: what is pinned here is the whole path to that door.
@@ -157,6 +159,8 @@ describe('the form arrives', () => {
     expect(out).toEqual({ token: 'tok-1', callAvailable: true });
     // W29: the client's Basecamp list is opened for the new intake, off the request path.
     expect(mockOpenList).toHaveBeenCalledWith('tok-1');
+    // W38: the business account is made from the same form, off the response.
+    expect(mockAccountSoon).toHaveBeenCalledWith('tok-1');
   });
 
   it('never grants a call without the tick', async () => {

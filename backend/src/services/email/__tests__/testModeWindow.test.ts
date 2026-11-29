@@ -92,6 +92,8 @@ describe('every credential-carrying email is exempt from test mode', () => {
     { fn: 'sendDeliveryClientMagicLink', what: 'project review sign-in link' },
     // W32: the Enterprise client's /my-pilot/status?token= sign-in link.
     { fn: 'sendEnterpriseClientLink', what: 'enterprise client pilot status sign-in link' },
+    // W38: the business-account welcome when the account was made for them at /demo-pilot.
+    { fn: 'sendOrgWelcomeEmail', what: 'business account welcome with /portal/verify sign-in link' },
   ];
 
   it.each(CREDENTIAL_SENDS)('$fn ($what) passes neverRedirect', ({ fn }) => {
