@@ -292,11 +292,28 @@ describe('the call fields ride with the timestamp', () => {
     // Idempotency is this service's core property. Without a total order Postgres may pick
     // either of two rows sharing a timestamp, and the same push would store different values
     // on different runs.
+    //
+    // This assertion is scoped to the ORDER BY clause ON PURPOSE. The first version simply
+    // checked that `i.ghl_contact_id` appeared somewhere in the statement, and it survived a
+    // mutation that deleted the tie-break entirely - because that same string also appears in
+    // the JOIN two lines above. A substring assertion over a whole SQL statement proves almost
+    // nothing; it has to be aimed at the clause that carries the property.
     respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
     await recordContactActivity([callRow('C1', '2026-11-17T20:00:00Z')], NOW);
     const update = sqlOf(3);
-    expect(update).toMatch(/ORDER BY[\s\S]*i\.ts DESC/i);
-    expect(update).toMatch(/i\.ghl_contact_id/i);
+
+    // Slice to the UPDATE keyword, not to the first ')': the ordering contains
+    // `(i.call_outcome IS NULL)`, so cutting at the first paren drops the tie-break and the
+    // assertion fails against correct code. The clause runs until the CTE closes.
+    const orderBy = update.slice(update.search(/ORDER BY/i));
+    const clause = orderBy.slice(0, orderBy.search(/\bUPDATE\b/i));
+
+    expect(clause).toMatch(/i\.ts DESC/i);
+    // The final key must be the contact id: it is the one value guaranteed to differ between
+    // two otherwise identical rows, so it is what makes the order total rather than merely
+    // longer.
+    expect(clause).toMatch(/i\.ghl_contact_id/i);
+    expect(clause.indexOf('ghl_contact_id')).toBeGreaterThan(clause.search(/i\.ts DESC/i));
   });
 
   it('keeps the forward-only predicate, so the fields cannot move backwards either', async () => {
