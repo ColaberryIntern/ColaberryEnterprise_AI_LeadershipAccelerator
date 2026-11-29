@@ -2,6 +2,8 @@ jest.mock('jsonwebtoken', () => ({ verify: jest.fn() }));
 jest.mock('../../../config/env', () => require('../../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockSearch = jest.fn();
 jest.mock('../../../services/admissionsOps/students/studentSearch', () => ({ searchStudents: (...a: unknown[]) => mockSearch(...a) }));
+const mock360 = jest.fn();
+jest.mock('../../../services/admissionsOps/students/student360', () => ({ buildStudent360: (...a: unknown[]) => mock360(...a) }));
 const mockList = jest.fn();
 const mockSave = jest.fn();
 const mockDelete = jest.fn();
@@ -74,5 +76,29 @@ describe('AO4.1 routes', () => {
     mockDelete.mockResolvedValue('deleted');
     expect((await request(app).delete(`/api/admin/admissions-ops/saved-views/${ID}`).set(as(OWNER))).status).toBe(204);
     expect((await request(app).delete('/api/admin/admissions-ops/saved-views/not-a-uuid').set(as(OWNER))).status).toBe(400);
+  });
+});
+
+describe('AO4.2 GET /students/:ref/360', () => {
+  const url = (ref: string) => `/api/admin/admissions-ops/students/${encodeURIComponent(ref)}/360`;
+  it('400 for a malformed ref (the service is not called); 403 without the section', async () => {
+    for (const ref of ['a b', "x' OR 1=1", 'x'.repeat(65)]) expect((await request(app).get(url(ref)).set(as(OWNER))).status).toBe(400);
+    expect(mock360).not.toHaveBeenCalled();
+    expect((await request(app).get(url(ID)).set(as(NO_SECTION))).status).toBe(403);
+  });
+  it('404 for an unknown student; 500 on failure, leaking nothing', async () => {
+    mock360.mockResolvedValue(null);
+    expect((await request(app).get(url(ID)).set(as(OWNER))).status).toBe(404);
+    mock360.mockRejectedValue(new Error('db down at host 10.0.0.1'));
+    const r = await request(app).get(url(ID)).set(as(OWNER));
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain('10.0.0.1');
+  });
+  it('200 with the real assembler output for a sample student', async () => {
+    mock360.mockImplementation(jest.requireActual('../../../services/admissionsOps/students/student360').buildSample360.bind(null, 'sample-renee-okafor', new Date()));
+    const r = await request(app).get(url('sample-renee-okafor')).set(as(OWNER));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ sample: true, cards: { contract: { source: 'tfc' } } });
+    expect(mock360).toHaveBeenCalledWith('sample-renee-okafor');
   });
 });

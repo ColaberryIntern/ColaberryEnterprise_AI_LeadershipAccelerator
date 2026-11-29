@@ -123,3 +123,15 @@
 .ops-status-value { font-weight: 600; }
 .ops-search { min-width: 18rem; }
 .ops-search-by { width: auto; }
+
+/* Student 360 (AO4.2): four status cards side by side, each its own box; a down card is marked, never blank. */
+.ops-360-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+@media (max-width: 991.98px) { .ops-360-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ops-360-card { border: 1px solid var(--neutral-200); border-radius: var(--radius-md); padding: 0.75rem; background: var(--neutral-0); }
+.ops-360-card--down { border-color: var(--red-600); border-left-width: 4px; }
+.ops-360-card--not_connected, .ops-360-card--not_linked { border-style: dashed; }
+.ops-360-event { padding: 0.375rem 0; border-bottom: 1px solid var(--neutral-200); }
+.ops-360-event:last-child { border-bottom: 0; }
+.ops-360-cards .ops-360-caption { grid-column: 1 / -1; }
+.ops-360-kind { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--neutral-600); }
+.ops-360-value { display: block; font-size: 1.125rem; font-weight: 600; color: var(--neutral-950); }

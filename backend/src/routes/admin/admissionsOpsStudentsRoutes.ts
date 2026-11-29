@@ -5,6 +5,8 @@ import { buildStudentsSample } from '../../services/admissionsOps/students/roste
 import { SearchParams } from '../../services/admissionsOps/students/searchQuery';
 import { searchStudents } from '../../services/admissionsOps/students/studentSearch';
 import { StudentsPayload, ViewFilters } from '../../services/admissionsOps/students/studentsSchema';
+import { buildStudent360 } from '../../services/admissionsOps/students/student360';
+import { Student360Params, Student360Payload } from '../../services/admissionsOps/students/student360Schema';
 import { deleteView, listViews, saveView } from '../../services/admissionsOps/students/savedViews';
 import { SystemId } from '../../services/admissionsOps/todaySchema';
 import { logFailure, sendValidated } from '../campusRoutes';
@@ -15,6 +17,7 @@ import { callerOf } from './admissionsOpsAgentRoutes';
  * each route).
  *   GET    /students                the Students list (the invented sample until Release 3; `sample: true`)
  *   GET    /students/search?q=&by=  universal search, read live against every connected system (studentSearch.ts)
+ *   GET    /students/:ref/360       Student 360 (AO4.2): one student read from every system (student360.ts)
  *   GET    /saved-views             the caller's own saved views
  *   POST   /saved-views             save (or update by name) one of the caller's views; a person only
  *   DELETE /saved-views/:id         delete one of the caller's own views; a person only
@@ -45,6 +48,16 @@ export async function getSearch(req: Request, res: Response): Promise<void> {
   catch (err) { logFailure('admissions_ops_search_failed', err); res.status(500).json({ error: 'Search did not finish. No results are shown rather than a partial list.' }); }
 }
 
+export async function get360(req: Request, res: Response): Promise<void> {
+  const p = Student360Params.safeParse(req.params);
+  if (!p.success) { res.status(400).json({ error: 'Malformed student reference.' }); return; }
+  try {
+    const out = await buildStudent360(p.data.ref);
+    if (!out) { res.status(404).json({ error: 'No such student.' }); return; }
+    sendValidated(res, Student360Payload, out, 'admissions_ops_student_360');
+  } catch (err) { logFailure('admissions_ops_student_360_failed', err); res.status(500).json({ error: 'This student did not load. Nothing is shown rather than a partial record.' }); }
+}
+
 export async function getViews(req: Request, res: Response): Promise<void> {
   try { sendValidated(res, z.object({ views: z.array(View) }), { views: await listViews(ownerOf(req)) }, 'admissions_ops_saved_views'); }
   catch (err) { logFailure('admissions_ops_saved_views_failed', err); res.status(500).json({ error: 'Saved views did not load.' }); }
@@ -73,6 +86,7 @@ const router = Router();
 const guard = requireSection('admissions_ops');
 router.get('/api/admin/admissions-ops/students', guard, getStudents);
 router.get('/api/admin/admissions-ops/students/search', guard, getSearch);
+router.get('/api/admin/admissions-ops/students/:ref/360', guard, get360);
 router.get('/api/admin/admissions-ops/saved-views', guard, getViews);
 router.post('/api/admin/admissions-ops/saved-views', guard, postView);
 router.delete('/api/admin/admissions-ops/saved-views/:id', guard, removeView);
