@@ -89,6 +89,7 @@ import {
 import { handleGetPhoneGate, handleSavePortalPhone } from '../controllers/portalPhoneGateController';
 import {
   handleOpenCard, handleMentor, handleNudge, handleReflection, handleEnsureContent, handleUploadCertificate, handleGetCertificate, handlePromptLab,
+  handleSubmitBadgeLink, handleGetBadgeLink,
   handleComplete, handleReadiness, handleListNotes, handleCreateNote, handleDeleteNote,
   handleWatchBeat, handleWatchVerdict, handleBlogReadBeat, handleBlogCollect, handleBlogReader, handleDwellBeat, handleGetSurvey, handleSaveSurvey,
   handleMediaBeat, handleMediaVerdict, handleMediaCollect,
@@ -253,6 +254,10 @@ router.post('/api/portal/runtime/cards/:cardId/content', requireParticipant, han
 // Anthropic Skills Course — upload + AI-verify the completion certificate.
 router.post('/api/portal/runtime/cards/:cardId/certificate', requireParticipant, certificateUpload.single('file'), handleUploadCertificate);
 router.get('/api/portal/runtime/cards/:cardId/certificate', requireParticipant, handleGetCertificate);
+// Claude Academy badge LINK — the public /verify/<code> page, recorded as
+// reviewer-openable evidence beside the upload. Does not complete the card.
+router.post('/api/portal/runtime/cards/:cardId/badge-link', requireParticipant, handleSubmitBadgeLink);
+router.get('/api/portal/runtime/cards/:cardId/badge-link', requireParticipant, handleGetBadgeLink);
 // Deep Dive Field Guide — upload the .html built in Claude Code (+100 pts, once); GET = status.
 router.post('/api/portal/runtime/cards/:cardId/field-guide', requireParticipant, fieldGuideUpload.single('file'), handleUploadFieldGuide);
 router.get('/api/portal/runtime/cards/:cardId/field-guide', requireParticipant, handleGetFieldGuide);

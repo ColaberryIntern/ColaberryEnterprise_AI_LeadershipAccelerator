@@ -56,6 +56,9 @@
  * "invalid link" would send them back to the same email to do the same thing.
  */
 
+import TimelineCard from '../../models/TimelineCard';
+import TimelineCardProgress from '../../models/TimelineCardProgress';
+
 /** The only host a badge link can live on. Exact match, not a suffix match. */
 export const ACADEMY_BADGE_HOST = 'academy.claude.com';
 
@@ -172,4 +175,106 @@ function looksLikeMailTracking(code: string, url: URL): boolean {
   // `/verify/?source=gmail` parses as an empty code with a query string.
   if (!code && MAIL_TRACKING_KEYS.some((k) => url.searchParams.has(k))) return true;
   return false;
+}
+
+export interface BadgeLinkStatus {
+  url: string | null;
+  /** Always `unverified_link` when a url is present. Never implies inspection. */
+  verification: typeof UNVERIFIED_LINK | null;
+  first_submitted_at: string | null;
+  last_submitted_at: string | null;
+}
+
+const EMPTY_STATUS: BadgeLinkStatus = {
+  url: null,
+  verification: null,
+  first_submitted_at: null,
+  last_submitted_at: null,
+};
+
+/** The evidence key the link lives under, beside `certificate` and `progress`. */
+const EVIDENCE_KEY = 'badge_link';
+
+function readStatus(evidence: unknown): BadgeLinkStatus {
+  const bag = evidence && typeof evidence === 'object' ? (evidence as Record<string, any>) : {};
+  const row = bag[EVIDENCE_KEY];
+  if (!row || typeof row !== 'object' || !row.url) return { ...EMPTY_STATUS };
+  return {
+    url: String(row.url),
+    verification: UNVERIFIED_LINK,
+    first_submitted_at: row.first_submitted_at || row.at || null,
+    last_submitted_at: row.last_submitted_at || row.at || null,
+  };
+}
+
+/** Read-only: the badge link this student has recorded for this card, if any. */
+export async function getBadgeLinkStatus(enrollmentId: string, cardId: string): Promise<BadgeLinkStatus> {
+  const prog: any = await TimelineCardProgress.findOne({
+    where: { card_id: cardId, enrollment_id: enrollmentId },
+  });
+  return readStatus(prog && prog.evidence);
+}
+
+/**
+ * Record a student's public Claude Academy badge link against a course card.
+ *
+ * DELIBERATELY DOES NOT COMPLETE THE CARD. We do not fetch the link, so a link
+ * on its own is WEAKER evidence than the uploaded badge, which is checked by a
+ * model. Completing on an unfetched link would be a downgrade dressed up as a
+ * feature. What this adds is a reviewer-openable, un-editable record on
+ * Anthropic's own domain next to the image - which is the thing an image could
+ * never be - and the certificate upload remains the way the card completes.
+ *
+ * IDEMPOTENT: one link per (enrollment, card). Re-submitting the same link
+ * leaves the same end state; `first_submitted_at` survives every revision, so
+ * replays cannot rewrite the history of when the student first proved it.
+ *
+ * Unlike the certificate path, a failed write is NOT swallowed here. There, a
+ * verdict already stood and the evidence row was a convenience; here the stored
+ * link IS the whole result, so a student must never be told it was saved when
+ * it was not.
+ */
+export async function submitBadgeLink(
+  enrollmentId: string,
+  cardId: string,
+  raw: string,
+): Promise<BadgeLinkStatus> {
+  const card: any = await TimelineCard.findByPk(cardId);
+  if (!card) throw err('Card not found', 404);
+
+  const meta = card.metadata && typeof card.metadata === 'object' ? card.metadata : {};
+  if (!meta.course || typeof meta.course !== 'object') {
+    throw err('This activity does not take a Claude Academy badge link.');
+  }
+
+  // Validate BEFORE touching the database, so a bad paste creates no row.
+  const url = validateAcademyBadgeUrl(raw);
+  const now = new Date().toISOString();
+
+  const [prog]: any = await TimelineCardProgress.findOrCreate({
+    where: { card_id: cardId, enrollment_id: enrollmentId },
+    defaults: { card_id: cardId, enrollment_id: enrollmentId, status: 'in_progress' } as any,
+  });
+
+  const evidence = prog.evidence && typeof prog.evidence === 'object' ? prog.evidence : {};
+  const prior = readStatus(evidence);
+
+  await prog.update({
+    evidence: {
+      ...evidence,
+      [EVIDENCE_KEY]: {
+        url,
+        verification: UNVERIFIED_LINK,
+        first_submitted_at: prior.first_submitted_at || now,
+        last_submitted_at: now,
+      },
+    },
+  });
+
+  return {
+    url,
+    verification: UNVERIFIED_LINK,
+    first_submitted_at: prior.first_submitted_at || now,
+    last_submitted_at: now,
+  };
 }

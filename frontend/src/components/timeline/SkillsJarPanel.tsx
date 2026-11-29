@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import portalApi from '../../utils/portalApi';
+import BadgeLinkField from './BadgeLinkField';
 import type { TimelineFeedCard } from './TimelineCard';
 
 /**
@@ -112,6 +113,9 @@ const SkillsJarPanel: React.FC<Props> = ({ card, preview, onComplete }) => {
               <p className="tld-desc muted" style={{ margin: '8px 0 0', fontSize: 12.5 }}>Download it, then attach it to your post.</p>
             </div>
           )}
+          {/* The image above can be edited; the Academy link cannot. Offered
+              after completion too, so a finished student can still add it. */}
+          <BadgeLinkField cardId={card.id} preview={preview} />
         </>
       ) : preview ? (
         <div className="tld-note">For students, this has <b>Open in Claude Academy</b> and {isProgress
@@ -140,6 +144,9 @@ const SkillsJarPanel: React.FC<Props> = ({ card, preview, onComplete }) => {
             <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" onChange={onPick} disabled={busy} style={{ display: 'none' }} />
           </label>
           {result && <div className={`tld-certmsg ${result.valid ? 'ok' : 'err'}`}>{result.valid ? '✓ ' : '✗ '}{result.reason}</div>}
+          {/* Optional and additive: the upload is what completes the card, and
+              a private-course badge has no public link at all. */}
+          <BadgeLinkField cardId={card.id} preview={preview} />
         </div>
       )}
     </div>
