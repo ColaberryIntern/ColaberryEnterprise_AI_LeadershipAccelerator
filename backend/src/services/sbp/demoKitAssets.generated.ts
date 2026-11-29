@@ -775,7 +775,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             return null;
         const scores = entities.map((e) => {
             const ids = new Set(e.rows.map((r) => String(r.id)));
-            const fromEvents = events.filter((ev) => ids.has(ev.work_id)).length;
+            const fromEvents = events.filter((ev) => ids.has(rowIdFor(ev.work_id, e.key))).length;
             const fromRefs = entities
                 .filter((other) => other.key !== e.key)
                 .reduce((n, other) => n + refFields(other).filter((f) => f.ref === e.key).length, 0);
@@ -783,6 +783,22 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         });
         const ranked = [...scores].sort((a, b) => (b.n - a.n) || a.key.localeCompare(b.key));
         return ranked[0] && ranked[0].n > 0 ? ranked[0].key : null;
+    }
+    /**
+     * The row id a work id names, for one entity.
+     *
+     * The contract says \`work_id\` is a row's own id, and generated specs have written
+     * \`<table>-<row id>\` ("gap-lark") instead. Scored as a raw string, such an event counted for
+     * nothing: the entity its work is about lost every point it should have earned, another entity
+     * won on inbound references alone, and the timeline was then planned from the wrong entity.
+     *
+     * Only a prefix equal to THIS entity's key is stripped, so an id that merely contains a hyphen
+     * is left alone and no row is invented. The engine performs the same reduction when it matches
+     * marks to lanes; the two must agree or the lanes and the marks come from different answers.
+     */
+    function rowIdFor(workId, entityKey) {
+        const prefix = \`\${entityKey}-\`;
+        return workId.startsWith(prefix) ? workId.slice(prefix.length) : workId;
     }
     /* ------------------------------------------------------------------ the detections */
     function planTimeline(entities, events, primary, anchor) {
@@ -1571,6 +1587,21 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     return { row: row, key: key };
   }
 
+  /**
+   * A work id reduced to the ROW it names, so two spellings of one piece of work compare equal.
+   *
+   * \`gap-lark\` and \`lark\` are the same shift. Memoized because this is called once per event per
+   * lane and the answer cannot change inside a render.
+   */
+  var WORK_KEYS = {};
+  function workKey(work, hint) {
+    var cacheKey = String(work) + '|' + (hint || '');
+    if (Object.prototype.hasOwnProperty.call(WORK_KEYS, cacheKey)) return WORK_KEYS[cacheKey];
+    var f = workRow(work, hint);
+    WORK_KEYS[cacheKey] = f.row ? f.key + '/' + f.row.id : String(work);
+    return WORK_KEYS[cacheKey];
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -1618,9 +1649,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var marks = '';
     lanes.forEach(function (l, i) {
       var y = 36 + i * 34;
-      // Events on this lane, merged when they would overlap, so a cluster reads as a count
-      // rather than as one mark hiding four.
-      var evs = (SPEC.events || []).filter(function (e) { return e.work_id === l.id; })
+      /*
+       * Events on this lane, merged when they would overlap, so a cluster reads as a count
+       * rather than as one mark hiding four.
+       *
+       * Matched on the ROW each id names, not on the strings. When the lanes come from the rows
+       * their ids are row ids (\`lark\`) while a generated spec may have written the work as
+       * \`gap-lark\`, and a plain equality found nothing: three lanes drawn, every mark missing,
+       * no error. On the live demo that read as a finished chart of empty bars.
+       */
+      var mine = workKey(l.id, b.entity);
+      var evs = (SPEC.events || []).filter(function (e) { return workKey(e.work_id, b.entity) === mine; })
         .map(function (e) { return { t: msOf(e.occurred_at), status: e.status }; })
         .filter(function (e) { return e.t !== null; })
         .sort(function (p, q) { return p.t - q.t; });
