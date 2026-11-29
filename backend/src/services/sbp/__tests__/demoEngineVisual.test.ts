@@ -138,6 +138,67 @@ describe('the home screen becomes an analysis', () => {
     expect(page.text).toContain('1 of 3 reached accepted.');
   });
 
+  /*
+   * THREE GUARDS THAT HAD NO TEST AT ALL.
+   *
+   * Found by preparing a mutation pass and checking, before running it, which of the twelve
+   * new guards any suite would catch. These three would have survived any mutation: nothing
+   * in the repo asserted the reason line, the axis step, or the tile's tone edge. A guard no
+   * test watches is a guard that will be refactored away without a sound.
+   */
+  it('gives every action in the trace its reason', () => {
+    /*
+     * The fixture needs a feed BLOCK, and that absence is why this guard had no test: every
+     * fixture home screen declares tiles and a list, none declares activity, so the trace the
+     * engine builds from the events was never rendered by any suite. The block is what puts it
+     * on the page; the entity behind it is only the fallback for a spec with no events.
+     */
+    const withFeed = {
+      ...shiftCoverage,
+      screens: {
+        ...(shiftCoverage.screens as Record<string, unknown>),
+        today: {
+          type: 'home', title: 'Good morning', entity: 'gap',
+          blocks: [{ type: 'feed', title: 'Latest activity', feed: 'activity', limit: 5 }],
+        },
+        activity: { type: 'feed', entity: 'gap', time: 'opens_at', text: 'site' },
+      },
+    };
+    const page = boot(withFeed);
+    const trace = page.all('.feed.trace li');
+    // The line that turns a log into an explanation: what happened, then why it happened.
+    expect(trace.length).toBeGreaterThan(1);
+    for (const li of trace) {
+      const why = li.querySelector('.why');
+      expect({ action: (li.querySelector('b')?.textContent || '').slice(0, 30), hasWhy: !!why })
+        .toEqual({ action: (li.querySelector('b')?.textContent || '').slice(0, 30), hasWhy: true });
+    }
+  });
+
+  it('puts the axis on times a person would say out loud', () => {
+    /*
+     * Four even divisions of the span gave labels like "8:47 AM", which a reader has to decode
+     * before the axis is usable at all. The step is chosen from a list of round intervals, so
+     * every label lands on a sayable minute.
+     */
+    const labels = home.all('.tick text').map((t) => (t.textContent || '').trim());
+    expect(labels.length).toBeGreaterThan(1);
+    for (const l of labels) {
+      const m = /(\d{1,2}):(\d{2})/.exec(l);
+      expect({ label: l, round: !m || [0, 5, 10, 15, 20, 30, 45].includes(Number(m[2])) })
+        .toEqual({ label: l, round: true });
+    }
+  });
+
+  it('gives a tile a tone edge, so the problem one is findable without reading', () => {
+    // Six numbers in a row are six numbers until one of them is marked. The tone comes from
+    // the spec's own `tones`, so a state is never one colour here and another in its pill.
+    const toned = home.all('.tile[class*="t-"]');
+    expect(toned.length).toBeGreaterThan(0);
+    // And it is an EDGE rather than a tinted field: the number keeps its contrast.
+    expect(toned.some((t) => /t-(att|ok|bad)/.test(t.className))).toBe(true);
+  });
+
   it('draws the glyphs the reference asks for, and names them in a legend', () => {
     /*
      * Four shapes carry meaning and none is self-explanatory: a circle, a filled circle, a
