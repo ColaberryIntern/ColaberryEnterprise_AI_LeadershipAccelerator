@@ -151,22 +151,105 @@ export function screensOf(spec: DemoSpec): ScreenView[] {
 }
 
 /**
+ * The day a display string with no date of its own is read against. UTC, and taken from the
+ * spec itself (its latest event, or the moment it was generated), never from a clock read.
+ */
+export interface TimeAnchor {
+  year: number;
+  /** 0 to 11, as `Date.UTC` takes it. */
+  month: number;
+  day: number;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** `2026-11-22`, with an optional time and an optional zone. The one unambiguous form. */
+const ISO_FORM = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+/** `Nov 22`, `Nov 22, 2026`, `November 22, 2026, 1:20 PM`, `Nov 22 1:20 PM`. */
+const WORD_FORM = /^([a-z]{3,9})\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:,?\s+(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?)?/i;
+/** `8:30 AM`, `14:05`, `2:30 PM CST`. A clock with no day, so it needs the anchor. */
+const CLOCK_FORM = /^(\d{1,2}):(\d{2})\s*([ap]\.?m\.?)?/i;
+
+/** A 12- or 24-hour clock as hours since midnight, or null when the pair cannot be one. */
+function hour24(raw: string, meridiem: string | undefined): number | null {
+  const h = Number(raw);
+  if (!Number.isFinite(h)) return null;
+  if (!meridiem) return h >= 0 && h <= 23 ? h : null;
+  if (h < 1 || h > 12) return null;
+  return (h % 12) + (/p/i.test(meridiem) ? 12 : 0);
+}
+
+/**
  * A value as a moment in time, or null when it cannot be one.
  *
- * The contract says date and time fields hold DISPLAY strings, and real generated specs do
- * exactly that: `"8:30 AM CST"`, `"Nov 25, 2026"`. A field's TYPE therefore says what it means,
- * never that anything can be computed from it, and a timeline needs instants to place a mark.
+ * ## Why this does not use `Date.parse`
  *
- * Found in production: the first real spec this ran against had three `datetime` fields, all of
- * them display strings, so the rules chose a timeline from the rows and the engine then drew no
- * lanes at all. Nothing was wrong with the engine; the plan had committed to a route the data
- * could not support and so never fell through to the events, whose `occurred_at` IS an instant by
- * contract.
+ * The contract says date and time fields hold DISPLAY strings, and real generated specs do
+ * exactly that: `"8:30 AM CST"`, `"Nov 25"`, `"Nov 22, 1:20 PM"`. Handing those to `Date.parse`
+ * looks like it works and is wrong twice over:
+ *
+ *   - **A missing year becomes 2001.** `Date.parse('Nov 22, 1:20 PM')` returns a real number in
+ *     the year 2001, so the rules accept the route, the engine draws lanes 25 years before the
+ *     demo's own `now`, and the axis spans a quarter of a century with every lane crushed into
+ *     one pixel at the left edge. A silently wrong picture, from a parse that "succeeded".
+ *   - **A zoneless time is read in the VIEWER's timezone.** The engine runs in the browser, so
+ *     the same demo would place the same bar differently for a client in Denver and in Berlin,
+ *     and the tests would pass or fail with the machine's `TZ`.
+ *
+ * So the forms the contract actually produces are parsed explicitly, as UTC, and anything with
+ * no date of its own is read against the spec's own anchor day. A demo has ONE moment by
+ * contract, which is what makes that sound rather than a guess.
+ *
+ * Without an anchor, a yearless or time-only string stays unusable, because placing it would
+ * mean inventing the day.
  */
-export function instantOf(value: unknown): number | null {
+export function instantOf(value: unknown, anchor?: TimeAnchor | null): number | null {
   if (typeof value !== 'string' || value.trim() === '') return null;
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? null : ms;
+  const s = value.trim();
+
+  const iso = ISO_FORM.exec(s);
+  if (iso) {
+    // An explicit zone means the string is already unambiguous, so the platform's own parser
+    // owns it. A zoneless one is read as UTC: see the header on why not as local time.
+    if (iso[7]) {
+      const ms = Date.parse(s);
+      return Number.isNaN(ms) ? null : ms;
+    }
+    return Date.UTC(
+      Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]),
+      Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0),
+    );
+  }
+
+  const word = WORD_FORM.exec(s);
+  if (word) {
+    const month = MONTHS.indexOf(word[1].slice(0, 3).toLowerCase());
+    const day = Number(word[2]);
+    if (month < 0 || day < 1 || day > 31) return null;
+    const year = word[3] ? Number(word[3]) : (anchor ? anchor.year : null);
+    if (year === null) return null;
+    const h = word[4] ? hour24(word[4], word[6]) : 0;
+    if (h === null) return null;
+    return Date.UTC(year, month, day, h, Number(word[5] || 0));
+  }
+
+  const clock = CLOCK_FORM.exec(s);
+  if (clock && anchor) {
+    const h = hour24(clock[1], clock[3]);
+    if (h === null) return null;
+    return Date.UTC(anchor.year, anchor.month, anchor.day, h, Number(clock[2]));
+  }
+
+  return null;
+}
+
+/** The anchor a spec carries in an ISO instant, or null when the string is not one. */
+export function anchorOf(isoish: string | null): TimeAnchor | null {
+  if (!isoish) return null;
+  const ms = instantOf(isoish);
+  if (ms === null) return null;
+  const d = new Date(ms);
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
 }
 
 /** A field a number can be measured against: a meter, or a number with a stated ceiling. */

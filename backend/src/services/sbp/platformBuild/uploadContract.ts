@@ -15,7 +15,7 @@
  * the demo's problems, because throwing away paid-for work to make a point helps nobody.
  */
 import { z } from 'zod';
-import { validateDemoSpecShape } from '../demoSpec/contract';
+import { validateDemoSpecShape, visualFieldProblems } from '../demoSpec/contract';
 
 /** Under nginx's 1 MB default body size once JSON-escaped; the runner checks the same number. */
 export const PLATFORM_BUILD_MAX_CC_BYTES = 700_000;
@@ -126,6 +126,19 @@ export function checkUpload(body: unknown): UploadVerdict {
         for (const p of shape.slice(0, 20)) demoProblems.push({ path: DEMO_SPEC_UPLOAD_PATH, problem: `${p.path}: ${p.message}` });
       } else {
         demoSpec = candidate;
+        /*
+         * Quality findings, NOT a refusal, and the difference is deliberate.
+         *
+         * A field that writes `max: "30"` instead of `30` loses its meter and nothing says so:
+         * the rules read the field, find no usable ceiling, and correctly keep the table. So the
+         * findings are recorded against the run where a reviewer sees them, and the demo is
+         * still stored. Withholding a whole demo over a chart would be the worse trade, and
+         * `artifactStore` says which of the two happened rather than reporting both as "not
+         * stored".
+         */
+        for (const p of visualFieldProblems(candidate).slice(0, 20)) {
+          demoProblems.push({ path: DEMO_SPEC_UPLOAD_PATH, problem: `${p.path}: ${p.message}` });
+        }
       }
     } catch {
       demoProblems.push({ path: DEMO_SPEC_UPLOAD_PATH, problem: 'demo spec is not valid JSON' });

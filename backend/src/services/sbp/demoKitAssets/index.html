@@ -647,7 +647,23 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     for (var i = 0; i < PLAN.global.length; i++) if (PLAN.global[i].kind === kind) return PLAN.global[i];
     return null;
   }
-  function msOf(v) { var t = Date.parse(v); return isNaN(t) ? null : t; }
+  /*
+   * ONE time parser for the whole demo: the rules' own, inlined above.
+   *
+   * A second copy here is exactly how a lane and the marks drawn on it end up disagreeing about
+   * what day it is. And `Date.parse` is the wrong parser for the strings a spec actually holds:
+   * it reads a yearless "Nov 22, 1:20 PM" as the year 2001, so lanes land 25 years before the
+   * demo's own `now`, and it reads a zoneless time in the VIEWER's timezone, so one demo would
+   * draw differently for a client in Denver and one in Berlin. It survives only as the fallback
+   * for a demo whose rules bundle failed to load, which is already back to tables.
+   */
+  function msOf(v) {
+    if (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.instantOf) {
+      return VISUAL.instantOf(v, PLAN ? PLAN.anchor : null);
+    }
+    var t = Date.parse(v);
+    return isNaN(t) ? null : t;
+  }
   function numOf(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
   /** A short clock label. The spec's own display strings are used where it has them. */
   function clockLabel(ms) {

@@ -39,6 +39,27 @@ describe('uploadContract: happy path', () => {
     expect(wrongShape.ok && wrongShape.accepted.demoSpec).toBeNull();
     expect(wrongShape.ok && wrongShape.accepted.demoProblems.length).toBeGreaterThan(0);
   });
+
+  it('STORES a demo whose chart keys are the wrong type, and reports them', () => {
+    /*
+     * Two kinds of problem, and the difference is the decision.
+     *
+     * `max: "30"` is a string, so no ceiling is read and the meter is never drawn: the demo is
+     * valid, renders, and is quietly missing one picture. Withholding the whole demo over a
+     * chart would be the worse trade, so this is a finding recorded against the run, not a
+     * refusal. `artifactStore` is what says which of the two happened.
+     */
+    const spec = {
+      ...VALID_SPEC,
+      entities: { gap: { fields: [{ key: 'minutes', type: 'number', max: '30' }], rows: [] } },
+    };
+    const v = checkUpload({ files: cc({ 'demo/demo-spec.json': JSON.stringify(spec) }) });
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(v.accepted.demoSpec).toEqual(spec);
+    expect(v.accepted.demoProblems).toHaveLength(1);
+    expect(v.accepted.demoProblems[0].problem).toContain('max must be a number');
+  });
 });
 
 describe('uploadContract: refusals', () => {

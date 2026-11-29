@@ -2,13 +2,13 @@ import type { DemoSpec, DemoEvent } from '../demoSpec/contract';
 import {
   MAX_BAR_ROWS, MAX_FUNNEL_STAGES, MAX_HEADLINE_TILES, MAX_TIMELINE_LANES,
   MIN_BAR_ROWS, MIN_FUNNEL_STAGES, MIN_PATH_STEPS, MIN_TIER_SEGMENTS,
-  MIN_TIMELINE_EVENTS, MIN_TIMELINE_LANES, QUOTE_BLOCK_MIN_CHARS,
+  MIN_TIMELINE_EVENTS, MIN_TIMELINE_LANES, QUOTE_BLOCK_MIN_CHARS, TIME_FIELD_TYPES,
   type Fallback, type SkipReason, type VisualKind,
 } from './visualRules';
 import {
-  distinctValues, enumFields, entitiesOf, instantOf, measuredFields, plainNumberFields,
+  anchorOf, distinctValues, enumFields, entitiesOf, instantOf, measuredFields, plainNumberFields,
   refFields, rowsWithNumber, screensOf, timeFields,
-  type EntityView,
+  type EntityView, type TimeAnchor,
 } from './specReaders';
 
 /**
@@ -74,6 +74,12 @@ export interface VisualPlanResult {
   version: 1;
   /** The latest event time in the spec. The engine's "now" line. Null when there are no events. */
   now: string | null;
+  /**
+   * The day the spec's own display strings are read against, so `"8:30 AM"` can be placed on a
+   * timeline at all. The ENGINE reads this too, which is the point: one anchor for the rules and
+   * the renderer means a lane and the mark on it cannot disagree about what day it is.
+   */
+  anchor: TimeAnchor | null;
   /** The entity most work refers to, if any. The timeline's lanes come from it. */
   primaryWorkEntity: string | null;
   screens: ScreenPlan[];
@@ -90,7 +96,7 @@ function latestEventTime(events: ReadonlyArray<DemoEvent>): string | null {
   let best: string | null = null;
   let bestMs = -Infinity;
   for (const e of events) {
-    const ms = Date.parse(e.occurred_at);
+    const ms = instantOf(e.occurred_at) ?? NaN;
     // An unparseable timestamp is compared as a string rather than dropped: a spec using a
     // display time is still ordered, just not arithmetically.
     const value = Number.isNaN(ms) ? -Infinity : ms;
@@ -132,6 +138,7 @@ export function primaryWorkEntity(entities: EntityView[], events: ReadonlyArray<
 
 function planTimeline(
   entities: EntityView[], events: ReadonlyArray<DemoEvent>, primary: string | null,
+  anchor: TimeAnchor | null,
 ): VisualBlock | SkippedBlock {
   const entity = entities.find((e) => e.key === primary) || null;
 
@@ -143,35 +150,59 @@ function planTimeline(
        * Counted on values that are USABLE as instants, not on values that are merely present.
        * `date`, `time` and `datetime` hold display strings by contract ("8:30 AM CST"), so a row
        * can declare four time fields and still give a timeline nothing to place. Requiring the
-       * value to parse is what lets this fall through to the events route, which is the one that
-       * works on real specs.
+       * value to parse is what lets this fall through to the events route when the row cannot
+       * support a lane.
+       *
+       * The anchor is what makes a bare clock usable: "8:30 AM" to "2:30 PM" is a real span once
+       * the spec's own day is known, and that pair is the commonest shape a work item has.
        */
       const lanes = entity.rows.filter(
-        (r) => times.filter((f) => instantOf(r[f.key]) !== null).length >= 2,
+        (r) => times.filter((f) => instantOf(r[f.key], anchor) !== null).length >= 2,
       );
       if (lanes.length >= MIN_TIMELINE_LANES) {
-        // Only the fields that actually parse, and only the first two: the engine reads
-        // fields[0] and fields[1] as the start and the end of a lane.
-        const usable = times.filter((f) => lanes.some((r) => instantOf(r[f.key]) !== null));
+        const usable = times.filter((f) => lanes.some((r) => instantOf(r[f.key], anchor) !== null));
+        /*
+         * The engine reads fields[0] and fields[1] as the start and the end of a lane, so WHICH
+         * two matters. Taking the first two in declaration order gave `shift_date` and
+         * `starts_at` on a real spec: a bar from midnight to half past eight, which is a true
+         * picture of nothing anybody asked about.
+         *
+         * A span is written as a PAIR OF THE SAME TYPE in every schema: `starts_at`/`ends_at`,
+         * `opened_on`/`closed_on`. That is structural, so it holds in a domain this has never
+         * seen, and it needs no field name to be recognised. Only when no type has two usable
+         * fields does the first-two rule stand in, which is better than refusing to draw.
+         */
+        const sameType = TIME_FIELD_TYPES
+          .map((t) => usable.filter((f) => f.type === t))
+          .find((group) => group.length >= 2);
+        const pair = (sameType || usable).slice(0, 2);
         const { items, capped } = cap(lanes.map((r) => String(r.id)), MAX_TIMELINE_LANES);
         return {
           kind: 'timeline', entity: entity.key,
-          fields: usable.slice(0, 2).map((f) => f.key), items, capped,
+          fields: pair.map((f) => f.key), items, capped,
         };
       }
     }
   }
 
-  // Route 2: lanes from the events themselves, grouped by the work they belong to.
-  const workIds = Array.from(new Set(events.map((e) => e.work_id))).sort();
-  if (events.length >= MIN_TIMELINE_EVENTS && workIds.length >= MIN_TIMELINE_LANES) {
+  /*
+   * Route 2: lanes from the events themselves, grouped by the work they belong to.
+   *
+   * Counted on events that can be PLACED, for the same reason route 1 is: `occurred_at` is an
+   * instant by contract, but a spec that writes a display time there would otherwise commit this
+   * route to lanes the engine then draws with no marks and no bar, which is an empty chart where
+   * a table used to be.
+   */
+  const timed = events.filter((e) => instantOf(e.occurred_at, anchor) !== null);
+  const workIds = Array.from(new Set(timed.map((e) => e.work_id))).sort();
+  if (timed.length >= MIN_TIMELINE_EVENTS && workIds.length >= MIN_TIMELINE_LANES) {
     const { items, capped } = cap(workIds, MAX_TIMELINE_LANES);
     return { kind: 'timeline', entity: primary, fields: ['work_id', 'occurred_at'], items, capped };
   }
 
   return {
     kind: 'timeline', entity: primary, reason: 'below_minimum', fallback: 'table',
-    detail: `${workIds.length} work ids and ${events.length} events; needs ${MIN_TIMELINE_LANES} lanes or ${MIN_TIMELINE_EVENTS} events`,
+    detail: `${workIds.length} work ids and ${timed.length} placeable events of ${events.length}; needs ${MIN_TIMELINE_LANES} lanes or ${MIN_TIMELINE_EVENTS} events`,
   };
 }
 
@@ -360,8 +391,15 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
   const entities = entitiesOf(spec);
   const events = spec.events || [];
   const primary = primaryWorkEntity(entities, events);
+  const now = latestEventTime(events);
+  /*
+   * The anchor comes from the spec, in this order: the latest event, then the moment the spec was
+   * generated. Both are instants by contract. A spec with neither gets no anchor, and its bare
+   * clocks stay unplaceable, which is the honest outcome: placing them would mean inventing a day.
+   */
+  const anchor = anchorOf(now) || anchorOf((spec.source && spec.source.generated_at) || null);
 
-  const timeline = planTimeline(entities, events, primary);
+  const timeline = planTimeline(entities, events, primary, anchor);
   const decisions = planDecisionCards(entities);
   const actors = planActorSummary(events);
   const steps = planStepPath(events);
@@ -419,7 +457,8 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
 
   return {
     version: 1,
-    now: latestEventTime(events),
+    now,
+    anchor,
     primaryWorkEntity: primary,
     screens,
     global,

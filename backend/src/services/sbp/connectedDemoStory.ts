@@ -50,6 +50,8 @@ export const CONNECTED_DEMO_STANDALONE_PATH = `${CONNECTED_DEMO_DIR}standalone.h
 export const DEMO_KIT_DIR = 'docs/demo-kit/';
 export const DEMO_KIT_ENGINE_PATH = `${DEMO_KIT_DIR}index.html`;
 export const DEMO_KIT_SCAFFOLD_PATH = `${DEMO_KIT_DIR}scaffold-demo-spec.mjs`;
+/** Imported by the scaffold by relative path, so it must ship beside it. */
+export const DEMO_KIT_EVENTS_PATH = `${DEMO_KIT_DIR}scaffold-demo-events.mjs`;
 export const DEMO_KIT_STANDALONE_PATH = `${DEMO_KIT_DIR}build-standalone.mjs`;
 export const DEMO_KIT_CONTRACT_PATH = `${DEMO_KIT_DIR}DEMO_SPEC_CONTRACT.md`;
 
@@ -95,6 +97,83 @@ const headlessStories = (plan: BuildPlan): PlanStory[] =>
  * The prompt the builder copies into their agent. Plan-driven and PURE: the same plan gives the
  * same text, so it is a shared, regenerable artifact and must never carry a secret or a clock.
  */
+/**
+ * What the engine needs in the DATA before it can draw anything.
+ *
+ * ## Why this block exists
+ *
+ * The engine decides what each screen draws from the shape of the spec alone: it knows no
+ * domains, so it cannot be told "chart this". It finds a timeline when work items carry two
+ * times, a meter when a number states what it is measured against, a path of steps when events
+ * are linked by cause. When the spec does not carry those, it keeps the table, which is correct
+ * and reads like a database.
+ *
+ * Every rule below was written from a demo that went to a real reviewer:
+ *
+ *   - `work_id` was written `"gap-lark"` while the row was `"lark"`, so no lane on the timeline
+ *     could be labelled with the work it was about. The engine now splits on the hyphen to
+ *     recover the row, which is a repair, not a design.
+ *   - Rows carried four time fields and the lanes came out as midnight to half past eight,
+ *     because the first two fields in the file were a date and a start time.
+ *   - Every number was a bare number, so a tile read "85 min" and nobody could tell whether that
+ *     was good.
+ *   - One event per story meant no two actions shared a work item, so the path of steps and the
+ *     causal chain had nothing to draw.
+ *
+ * It is a separate block rather than six more bullets in Step 3 because it is the one part of
+ * the brief about the SHAPE of the data rather than the story it tells.
+ */
+function analyticalDataBlock(): string[] {
+  const lines: string[] = [];
+  lines.push('## Step 3b: give the engine something to draw');
+  lines.push(
+    'The engine chooses what each screen draws from the shape of your spec, with no idea what '
+    + 'your project is about. It draws a timeline of the work, meters against their targets, a '
+    + 'funnel, the path a piece of work took, a breakdown by status, and who did what. It never '
+    + 'invents a value to make a picture, so each one appears only if the spec carries what it '
+    + 'needs, and otherwise the table stays. These six rules are the difference between a demo '
+    + 'that looks like an application and one that looks like a database.',
+  );
+  lines.push(bullet(
+    '**`work_id` names a ROW, not a story.** Every event belongs to one piece of work in the '
+    + 'sample: a gap, an order, a document. Write the row\'s own id, exactly as it appears in '
+    + '`entities.<table>.rows[].id`. Never `"<table>-<id>"`, never a story id. This is what lets '
+    + 'the timeline label a lane with the work it is about instead of a code.',
+  ));
+  lines.push(bullet(
+    '**Give a piece of work its own start and end**, as two fields of the SAME type: '
+    + '`starts_at` and `ends_at` both `time`, or `opened_on` and `closed_on` both `date`. Those '
+    + 'two become the bar on the timeline. A date paired with a start time draws a bar from '
+    + 'midnight, which is a true picture of nothing. Display strings are fine ("8:30 AM", '
+    + '"Nov 25"): the demo has one day, and the engine reads them against it.',
+  ));
+  lines.push(bullet(
+    '**Say what a number is measured against.** A number field with a `max` (or `target`) and a '
+    + '`unit` is drawn as a meter with its limit marked, so "85 min against 30 min" reads as '
+    + 'over at a glance. Put the limit in only when the plan or the data model states one. '
+    + 'Inventing a target to get a nicer picture is inventing data.',
+  ));
+  lines.push(bullet(
+    '**Give every enum value a tone** in `tones`: `ok`, `attention`, or `strong` for the state '
+    + 'that matters most. Status is the one thing a reader scans for, and a tone is what makes '
+    + 'it visible in a column of grey. Order `values` the way the work actually moves, earliest '
+    + 'state first, because that order is what the funnel and the pills read.',
+  ));
+  lines.push(bullet(
+    '**Several actions per piece of work, linked by cause.** Each event\'s `parent_event_id` is '
+    + 'the action that caused it, inside the same `work_id`. Three or four linked actions on one '
+    + 'item is what draws the path of steps and what puts more than one mark on a lane. One '
+    + 'event per story, all with different `work_id`s, draws neither.',
+  ));
+  lines.push(bullet(
+    '**Let a person act in the timeline, not only agents.** Where your plan keeps a decision for '
+    + 'a human, the release is its own event with `actor.type: "human"`, `autonomy_tier: "A0"`, '
+    + 'and the agent\'s action as its child. The demo\'s whole claim is that a person is in the '
+    + 'loop; a timeline in which only agents appear says the opposite.',
+  ));
+  return lines;
+}
+
 export function connectedDemoPrompt(plan: BuildPlan): string {
   const byId = <T extends { id: string }>(xs: T[]): T[] => [...xs].sort((a, b) => a.id.localeCompare(b.id));
   const screens = byId(workspaceStories(plan));
@@ -153,6 +232,9 @@ export function connectedDemoPrompt(plan: BuildPlan): string {
   lines.push(bullet('**Make one decision ripple.** The approval a person gives must change something somewhere else (the `also` field): the held row is released, the badge clears, the log gains a line signed by a person.'));
   lines.push(bullet('**Sample people are fictional.** Invented names, `555-01xx` phone numbers, `@example.com` addresses. No real customer, employee or company of yours or anyone else\'s.'));
   lines.push(bullet(`**Fill in \`coverage\`:** one row per story in the plan, pointing at the screen that shows it, or saying in a sentence why nothing does. An honest "not shown" passes; a missing row does not.`));
+  lines.push('');
+
+  lines.push(...analyticalDataBlock());
   lines.push('');
 
   lines.push('## Your project');

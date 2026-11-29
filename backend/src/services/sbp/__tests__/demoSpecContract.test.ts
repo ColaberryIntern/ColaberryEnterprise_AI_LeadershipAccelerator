@@ -9,6 +9,7 @@ import {
   DEMO_ENVIRONMENTS,
   validateDemoSpecShape,
   isDemoSpecShapeValid,
+  visualFieldProblems,
 } from '../demoSpec/contract';
 import {
   ALLOWED_SPEC_KEYS,
@@ -175,5 +176,93 @@ describe('content policy: restricted project text cannot be published', () => {
   it('is NOT fooled by a null or absent restricted value', () => {
     expect(checkDemoSpecContent(validSpec(), { organization_name: null })).toEqual([]);
     expect(checkDemoSpecContent(validSpec(), {})).toEqual([]);
+  });
+});
+
+/**
+ * The keys the pictures are drawn from.
+ *
+ * These are OPTIONAL and they are not in the schema, for the reason written on the function: the
+ * schema strips what it does not know and runs again at request time, so tightening it would
+ * silently delete keys and could take a published demo away over a chart. The cost of leaving
+ * them out is that a wrong type loses a picture in silence, and that is what this reports.
+ */
+describe('visual field keys: wrong types are found, right ones are left alone', () => {
+  const withFields = (fields: unknown[]) => validSpec({ entities: { gap: { fields, rows: [] } } });
+
+  it('accepts the shapes the contract documents, so this is not a refuse-everything check', () => {
+    expect(visualFieldProblems(withFields([
+      { key: 'minutes', type: 'number', max: 30, warn: 24, unit: 'min' },
+      { key: 'load', type: 'meter', target: 8.5, unit: 'hours' },
+      { key: 'status', type: 'enum', tones: { open: 'attention', filled: 'ok', urgent: 'strong' }, labels: { open: 'Open' } },
+      { key: 'who', type: 'text' },
+    ]))).toEqual([]);
+  });
+
+  it('accepts a spec with no entities at all, which the platform generator emits', () => {
+    expect(visualFieldProblems(validSpec())).toEqual([]);
+    expect(visualFieldProblems(validSpec({ entities: {} }))).toEqual([]);
+    // And is not fooled by junk in the opaque half: it reports on what it can read, not on shape.
+    expect(visualFieldProblems({ entities: { gap: 'not an object' } })).toEqual([]);
+  });
+
+  it('names the number that is not a number, and says what it costs', () => {
+    // The real failure: `max: "30"` is a string, so no ceiling is read, so the meter is never
+    // planned and the value appears bare. Nothing errors. Nothing is logged.
+    const found = visualFieldProblems(withFields([{ key: 'minutes', type: 'number', max: '30' }]));
+    expect(found).toHaveLength(1);
+    expect(found[0].path).toBe('entities.gap.fields[0] (minutes)');
+    expect(found[0].message).toContain('max must be a number');
+    expect(found[0].message).toContain('never drawn');
+  });
+
+  it.each(['target', 'warn'])('finds a non-numeric %s too', (key) => {
+    const found = visualFieldProblems(withFields([{ key: 'm', type: 'number', max: 10, [key]: 'x' }]));
+    expect(found.map((p) => p.message.split(' ')[0])).toEqual([key]);
+  });
+
+  it('finds a warn with nothing to warn against', () => {
+    const found = visualFieldProblems(withFields([{ key: 'm', type: 'number', warn: 8 }]));
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('no max or target');
+    // And is satisfied by either of the two keys that can supply one.
+    expect(visualFieldProblems(withFields([{ key: 'm', type: 'number', warn: 8, max: 10 }]))).toEqual([]);
+    expect(visualFieldProblems(withFields([{ key: 'm', type: 'number', warn: 8, target: 10 }]))).toEqual([]);
+  });
+
+  it('finds a meter with no scale, which can only draw an empty bar', () => {
+    const found = visualFieldProblems(withFields([{ key: 'load', type: 'meter', unit: 'hours' }]));
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('needs a numeric max or target');
+  });
+
+  it('finds a tone that is not one of the three, which renders as no tone', () => {
+    const found = visualFieldProblems(withFields([
+      { key: 'status', type: 'enum', tones: { open: 'red', filled: 'ok' } },
+    ]));
+    expect(found).toHaveLength(1);
+    expect(found[0].message).toContain('"red" renders as no tone');
+    // The valid value in the same object is not reported, so the finding points at one thing.
+    expect(found[0].message).toContain('for "open"');
+  });
+
+  it('finds tones and labels that are not objects, and a unit that is not a string', () => {
+    const found = visualFieldProblems(withFields([
+      { key: 'a', type: 'enum', tones: ['ok'] },
+      { key: 'b', type: 'enum', labels: 'Open' },
+      { key: 'c', type: 'number', unit: 5 },
+    ]));
+    expect(found.map((p) => p.path)).toEqual([
+      'entities.gap.fields[0] (a)', 'entities.gap.fields[1] (b)', 'entities.gap.fields[2] (c)',
+    ]);
+  });
+
+  it('reports every field, not just the first, so one round trip names them all', () => {
+    const found = visualFieldProblems(withFields([
+      { key: 'a', type: 'number', max: '1' },
+      { key: 'b', type: 'meter' },
+      { key: 'c', type: 'enum', tones: { x: 'bright' } },
+    ]));
+    expect(found).toHaveLength(3);
   });
 });

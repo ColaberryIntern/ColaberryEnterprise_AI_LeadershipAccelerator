@@ -601,24 +601,94 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         }
         return out.sort((a, b) => a.id.localeCompare(b.id));
     }
+    const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    /** \`2026-11-22\`, with an optional time and an optional zone. The one unambiguous form. */
+    const ISO_FORM = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?\\s*(Z|[+-]\\d{2}:?\\d{2})?$/i;
+    /** \`Nov 22\`, \`Nov 22, 2026\`, \`November 22, 2026, 1:20 PM\`, \`Nov 22 1:20 PM\`. */
+    const WORD_FORM = /^([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?(?:,?\\s+(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?)?/i;
+    /** \`8:30 AM\`, \`14:05\`, \`2:30 PM CST\`. A clock with no day, so it needs the anchor. */
+    const CLOCK_FORM = /^(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?/i;
+    /** A 12- or 24-hour clock as hours since midnight, or null when the pair cannot be one. */
+    function hour24(raw, meridiem) {
+        const h = Number(raw);
+        if (!Number.isFinite(h))
+            return null;
+        if (!meridiem)
+            return h >= 0 && h <= 23 ? h : null;
+        if (h < 1 || h > 12)
+            return null;
+        return (h % 12) + (/p/i.test(meridiem) ? 12 : 0);
+    }
     /**
      * A value as a moment in time, or null when it cannot be one.
      *
-     * The contract says date and time fields hold DISPLAY strings, and real generated specs do
-     * exactly that: \`"8:30 AM CST"\`, \`"Nov 25, 2026"\`. A field's TYPE therefore says what it means,
-     * never that anything can be computed from it, and a timeline needs instants to place a mark.
+     * ## Why this does not use \`Date.parse\`
      *
-     * Found in production: the first real spec this ran against had three \`datetime\` fields, all of
-     * them display strings, so the rules chose a timeline from the rows and the engine then drew no
-     * lanes at all. Nothing was wrong with the engine; the plan had committed to a route the data
-     * could not support and so never fell through to the events, whose \`occurred_at\` IS an instant by
-     * contract.
+     * The contract says date and time fields hold DISPLAY strings, and real generated specs do
+     * exactly that: \`"8:30 AM CST"\`, \`"Nov 25"\`, \`"Nov 22, 1:20 PM"\`. Handing those to \`Date.parse\`
+     * looks like it works and is wrong twice over:
+     *
+     *   - **A missing year becomes 2001.** \`Date.parse('Nov 22, 1:20 PM')\` returns a real number in
+     *     the year 2001, so the rules accept the route, the engine draws lanes 25 years before the
+     *     demo's own \`now\`, and the axis spans a quarter of a century with every lane crushed into
+     *     one pixel at the left edge. A silently wrong picture, from a parse that "succeeded".
+     *   - **A zoneless time is read in the VIEWER's timezone.** The engine runs in the browser, so
+     *     the same demo would place the same bar differently for a client in Denver and in Berlin,
+     *     and the tests would pass or fail with the machine's \`TZ\`.
+     *
+     * So the forms the contract actually produces are parsed explicitly, as UTC, and anything with
+     * no date of its own is read against the spec's own anchor day. A demo has ONE moment by
+     * contract, which is what makes that sound rather than a guess.
+     *
+     * Without an anchor, a yearless or time-only string stays unusable, because placing it would
+     * mean inventing the day.
      */
-    function instantOf(value) {
+    function instantOf(value, anchor) {
         if (typeof value !== 'string' || value.trim() === '')
             return null;
-        const ms = Date.parse(value);
-        return Number.isNaN(ms) ? null : ms;
+        const s = value.trim();
+        const iso = ISO_FORM.exec(s);
+        if (iso) {
+            // An explicit zone means the string is already unambiguous, so the platform's own parser
+            // owns it. A zoneless one is read as UTC: see the header on why not as local time.
+            if (iso[7]) {
+                const ms = Date.parse(s);
+                return Number.isNaN(ms) ? null : ms;
+            }
+            return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0));
+        }
+        const word = WORD_FORM.exec(s);
+        if (word) {
+            const month = MONTHS.indexOf(word[1].slice(0, 3).toLowerCase());
+            const day = Number(word[2]);
+            if (month < 0 || day < 1 || day > 31)
+                return null;
+            const year = word[3] ? Number(word[3]) : (anchor ? anchor.year : null);
+            if (year === null)
+                return null;
+            const h = word[4] ? hour24(word[4], word[6]) : 0;
+            if (h === null)
+                return null;
+            return Date.UTC(year, month, day, h, Number(word[5] || 0));
+        }
+        const clock = CLOCK_FORM.exec(s);
+        if (clock && anchor) {
+            const h = hour24(clock[1], clock[3]);
+            if (h === null)
+                return null;
+            return Date.UTC(anchor.year, anchor.month, anchor.day, h, Number(clock[2]));
+        }
+        return null;
+    }
+    /** The anchor a spec carries in an ISO instant, or null when the string is not one. */
+    function anchorOf(isoish) {
+        if (!isoish)
+            return null;
+        const ms = instantOf(isoish);
+        if (ms === null)
+            return null;
+        const d = new Date(ms);
+        return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
     }
     /** A field a number can be measured against: a meter, or a number with a stated ceiling. */
     function measuredFields(entity) {
@@ -662,10 +732,11 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     /* ------------------------------------------------------------------ small helpers */
     const byCountDesc = (a, b) => b.n - a.n;
     function latestEventTime(events) {
+        var _a;
         let best = null;
         let bestMs = -Infinity;
         for (const e of events) {
-            const ms = Date.parse(e.occurred_at);
+            const ms = (_a = instantOf(e.occurred_at)) !== null && _a !== void 0 ? _a : NaN;
             // An unparseable timestamp is compared as a string rather than dropped: a spec using a
             // display time is still ordered, just not arithmetically.
             const value = Number.isNaN(ms) ? -Infinity : ms;
@@ -706,7 +777,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         return ranked[0] && ranked[0].n > 0 ? ranked[0].key : null;
     }
     /* ------------------------------------------------------------------ the detections */
-    function planTimeline(entities, events, primary) {
+    function planTimeline(entities, events, primary, anchor) {
         const entity = entities.find((e) => e.key === primary) || null;
         // Route 1: work items that carry two or more times of their own.
         if (entity) {
@@ -716,31 +787,55 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                  * Counted on values that are USABLE as instants, not on values that are merely present.
                  * \`date\`, \`time\` and \`datetime\` hold display strings by contract ("8:30 AM CST"), so a row
                  * can declare four time fields and still give a timeline nothing to place. Requiring the
-                 * value to parse is what lets this fall through to the events route, which is the one that
-                 * works on real specs.
+                 * value to parse is what lets this fall through to the events route when the row cannot
+                 * support a lane.
+                 *
+                 * The anchor is what makes a bare clock usable: "8:30 AM" to "2:30 PM" is a real span once
+                 * the spec's own day is known, and that pair is the commonest shape a work item has.
                  */
-                const lanes = entity.rows.filter((r) => times.filter((f) => instantOf(r[f.key]) !== null).length >= 2);
+                const lanes = entity.rows.filter((r) => times.filter((f) => instantOf(r[f.key], anchor) !== null).length >= 2);
                 if (lanes.length >= MIN_TIMELINE_LANES) {
-                    // Only the fields that actually parse, and only the first two: the engine reads
-                    // fields[0] and fields[1] as the start and the end of a lane.
-                    const usable = times.filter((f) => lanes.some((r) => instantOf(r[f.key]) !== null));
+                    const usable = times.filter((f) => lanes.some((r) => instantOf(r[f.key], anchor) !== null));
+                    /*
+                     * The engine reads fields[0] and fields[1] as the start and the end of a lane, so WHICH
+                     * two matters. Taking the first two in declaration order gave \`shift_date\` and
+                     * \`starts_at\` on a real spec: a bar from midnight to half past eight, which is a true
+                     * picture of nothing anybody asked about.
+                     *
+                     * A span is written as a PAIR OF THE SAME TYPE in every schema: \`starts_at\`/\`ends_at\`,
+                     * \`opened_on\`/\`closed_on\`. That is structural, so it holds in a domain this has never
+                     * seen, and it needs no field name to be recognised. Only when no type has two usable
+                     * fields does the first-two rule stand in, which is better than refusing to draw.
+                     */
+                    const sameType = TIME_FIELD_TYPES
+                        .map((t) => usable.filter((f) => f.type === t))
+                        .find((group) => group.length >= 2);
+                    const pair = (sameType || usable).slice(0, 2);
                     const { items, capped } = cap(lanes.map((r) => String(r.id)), MAX_TIMELINE_LANES);
                     return {
                         kind: 'timeline', entity: entity.key,
-                        fields: usable.slice(0, 2).map((f) => f.key), items, capped,
+                        fields: pair.map((f) => f.key), items, capped,
                     };
                 }
             }
         }
-        // Route 2: lanes from the events themselves, grouped by the work they belong to.
-        const workIds = Array.from(new Set(events.map((e) => e.work_id))).sort();
-        if (events.length >= MIN_TIMELINE_EVENTS && workIds.length >= MIN_TIMELINE_LANES) {
+        /*
+         * Route 2: lanes from the events themselves, grouped by the work they belong to.
+         *
+         * Counted on events that can be PLACED, for the same reason route 1 is: \`occurred_at\` is an
+         * instant by contract, but a spec that writes a display time there would otherwise commit this
+         * route to lanes the engine then draws with no marks and no bar, which is an empty chart where
+         * a table used to be.
+         */
+        const timed = events.filter((e) => instantOf(e.occurred_at, anchor) !== null);
+        const workIds = Array.from(new Set(timed.map((e) => e.work_id))).sort();
+        if (timed.length >= MIN_TIMELINE_EVENTS && workIds.length >= MIN_TIMELINE_LANES) {
             const { items, capped } = cap(workIds, MAX_TIMELINE_LANES);
             return { kind: 'timeline', entity: primary, fields: ['work_id', 'occurred_at'], items, capped };
         }
         return {
             kind: 'timeline', entity: primary, reason: 'below_minimum', fallback: 'table',
-            detail: \`\${workIds.length} work ids and \${events.length} events; needs \${MIN_TIMELINE_LANES} lanes or \${MIN_TIMELINE_EVENTS} events\`,
+            detail: \`\${workIds.length} work ids and \${timed.length} placeable events of \${events.length}; needs \${MIN_TIMELINE_LANES} lanes or \${MIN_TIMELINE_EVENTS} events\`,
         };
     }
     function planTargetBars(entity) {
@@ -921,7 +1016,14 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         const entities = entitiesOf(spec);
         const events = spec.events || [];
         const primary = primaryWorkEntity(entities, events);
-        const timeline = planTimeline(entities, events, primary);
+        const now = latestEventTime(events);
+        /*
+         * The anchor comes from the spec, in this order: the latest event, then the moment the spec was
+         * generated. Both are instants by contract. A spec with neither gets no anchor, and its bare
+         * clocks stay unplaceable, which is the honest outcome: placing them would mean inventing a day.
+         */
+        const anchor = anchorOf(now) || anchorOf((spec.source && spec.source.generated_at) || null);
+        const timeline = planTimeline(entities, events, primary, anchor);
         const decisions = planDecisionCards(entities);
         const actors = planActorSummary(events);
         const steps = planStepPath(events);
@@ -986,14 +1088,15 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         });
         return {
             version: 1,
-            now: latestEventTime(events),
+            now,
+            anchor,
             primaryWorkEntity: primary,
             screens,
             global,
             globalSkipped,
         };
     }
-    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity };
+    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf };
   })();
 
   var esc = function (v) {
@@ -1251,7 +1354,23 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     for (var i = 0; i < PLAN.global.length; i++) if (PLAN.global[i].kind === kind) return PLAN.global[i];
     return null;
   }
-  function msOf(v) { var t = Date.parse(v); return isNaN(t) ? null : t; }
+  /*
+   * ONE time parser for the whole demo: the rules' own, inlined above.
+   *
+   * A second copy here is exactly how a lane and the marks drawn on it end up disagreeing about
+   * what day it is. And \`Date.parse\` is the wrong parser for the strings a spec actually holds:
+   * it reads a yearless "Nov 22, 1:20 PM" as the year 2001, so lanes land 25 years before the
+   * demo's own \`now\`, and it reads a zoneless time in the VIEWER's timezone, so one demo would
+   * draw differently for a client in Denver and one in Berlin. It survives only as the fallback
+   * for a demo whose rules bundle failed to load, which is already back to tables.
+   */
+  function msOf(v) {
+    if (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.instantOf) {
+      return VISUAL.instantOf(v, PLAN ? PLAN.anchor : null);
+    }
+    var t = Date.parse(v);
+    return isNaN(t) ? null : t;
+  }
   function numOf(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
   /** A short clock label. The spec's own display strings are used where it has them. */
   function clockLabel(ms) {
@@ -2073,6 +2192,9 @@ export const DEMO_KIT_SCAFFOLD_MJS = `#!/usr/bin/env node
  *
  *   node tools/scaffold-demo-spec.mjs --repo <repo root> [--out demo/demo-spec.json]
  *
+ * \`scaffold-demo-events.mjs\` must sit BESIDE this file: it builds the timeline and is imported
+ * by relative path, so moving one without the other stops the tool at its first line.
+ *
  * READS (all written by the spine or by STORY-000, never by this tool):
  *   .colaberry/plan.json            requirements, stories, agents, derived roles/systems/guardrails
  *   .colaberry/manifest.json        plan version + hash (stamped on the demo so staleness shows)
@@ -2087,6 +2209,8 @@ export const DEMO_KIT_SCAFFOLD_MJS = `#!/usr/bin/env node
  */
 import fs from 'node:fs';
 import path from 'node:path';
+// Ships beside this file, in the same kit. The timeline is its own job; see its header.
+import { buildEvents } from './scaffold-demo-events.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -2127,8 +2251,46 @@ const plural = (s) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|
 const tableNames = tables.map((t) => t.name);
 
 // ---- tables -> entities ------------------------------------------------------
-const OK = /^(filled|approved|yes|connected|closed|done|complete|active|resolved|paid|sent)$/i;
-const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft)$/i;
+/*
+ * The tone vocabulary.
+ *
+ * Status is the one thing a reader scans a table for, and a value with no tone is grey. These
+ * lists are deliberately wide: the first version knew eleven good words and eight bad ones, so a
+ * project whose states were \`succeeded\` / \`failed\` got a status column with no colour in it at
+ * all, and the engine's pills, tiles and funnels had nothing to emphasise.
+ *
+ * A value in neither list keeps NO tone, which is the right answer for a neutral middle state
+ * ("offered", "in review"): the contract has no neutral token, so neutral is the absence of one.
+ */
+const OK = /^(filled|approved|yes|connected|closed|done|complete|completed|active|resolved|paid|sent|succeeded|success|verified|accepted|delivered|passed|ready|signed|won|fixed|published|live)$/i;
+const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft|failed|failure|rejected|declined|denied|blocked|expired|canceled|cancelled|stalled|late|unassigned|held|queued|at_risk|breached|lost|missing)$/i;
+
+/**
+ * The values an enum declares, from its note.
+ *
+ * \`|\` is the documented separator, and a comma-separated list of single words is the form data
+ * models are actually written in ("open, offered, filled"). Splitting on a comma only when EVERY
+ * part is one word is what keeps prose out of it: "the office this belongs to, nullable" is a
+ * sentence with a comma, not two states.
+ */
+function enumValues(note) {
+  const bars = note.split('|').map((v) => v.trim()).filter(Boolean);
+  if (bars.length > 1) return bars;
+  const commas = note.split(',').map((v) => v.trim()).filter(Boolean);
+  if (commas.length > 1 && commas.every((v) => /^[a-z0-9_]+$/i.test(v))) return commas;
+  return bars;
+}
+
+/*
+ * A number is only drawn as a meter when something STATES what it is measured against.
+ *
+ * "85 min" and "29 min" look alike until the target is beside them, and that was the first real
+ * demo's home screen: four tiles of bare numbers. The ceiling is read out of the field's own
+ * note, so it comes from the data model the student wrote and reviewed. There is no fallback
+ * that guesses one: inventing a target to get a nicer picture is inventing data.
+ */
+const CEILING = /\\b(?:max|maximum|target|limit|cap|budget|no more than|at most|under|<=?)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*([a-z%]{1,9})?/i;
+const UNITS = /^(%|pct|percent|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months|sec|secs|second|seconds|mi|km|kg|lb|lbs)$/i;
 
 function fieldOf(table, f) {
   const note = f.note || '';
@@ -2140,13 +2302,19 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'ref', ref: named, nullable: /null/i.test(note) };
   }
   if (f.type === 'enum') {
-    const values = note.split('|').map((v) => v.trim()).filter(Boolean);
+    const values = enumValues(note);
     const tones = Object.fromEntries(values.map((v) => [v, OK.test(v) ? 'ok' : ATT.test(v) ? 'attention' : '']).filter(([, t]) => t));
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
-  if (['date', 'time', 'number', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
+  if (f.type === 'number') {
+    const m = CEILING.exec(note);
+    if (!m) return { ...baseDef, type: 'number' };
+    const unit = m[2] && UNITS.test(m[2]) ? m[2] : undefined;
+    return { ...baseDef, type: 'meter', max: Number(m[1]), ...(unit ? { unit } : {}) };
+  }
+  if (['date', 'time', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
   return null; // json and anything unknown is not shown
 }
 
@@ -2211,6 +2379,19 @@ function value(key, e, f, i) {
   if (f.type === 'date') return dayStr(int(-2, 2));
   if (f.type === 'time') return timeStr(one([420, 480, 540, 720, 780, 900]));
   if (f.type === 'datetime') return e.isLog ? \`\${dayStr(0)}, \${timeStr(420 - i * 6)}\` : \`\${dayStr(int(-1, 0))}, \${timeStr(int(36, 90) * 10)}\`;
+  if (f.type === 'meter') {
+    /*
+     * Spread around the stated ceiling, from about a third of it to just over.
+     *
+     * A meter whose rows all sit at a tenth of their limit is a row of empty bars: true, and it
+     * teaches a reviewer nothing. The sample is a simulation of a system doing its job, and part
+     * of that job is catching the one item that went past its limit, so the spread puts at least
+     * one row over. The limit itself is the plan's; only the sample readings are fiction.
+     */
+    const lo = Math.max(1, Math.round(f.max * 0.35));
+    const hi = Math.max(lo + 1, Math.round(f.max * 1.15));
+    return i === 0 ? hi : int(lo, hi);
+  }
   if (f.type === 'number') {
     if (/weekly|projected/.test(f.key)) return int(6, 11) * 4;
     if (/hour/.test(f.key)) return one([4, 6, 8]);
@@ -2224,13 +2405,20 @@ function value(key, e, f, i) {
   if (f.key === 'name') return \`\${e.label} \${String.fromCharCode(65 + i)}\`;
   if (/email/.test(f.key)) return null; // filled from the name below
   if (/mobile|phone/.test(f.key)) return \`555-01\${String(10 + i).padStart(2, '0')}\`;
-  if (/location|address/.test(f.key)) return AREAS[i % AREAS.length];
+  if (/location|address|office|site|branch|region|area|zone|room/.test(f.key)) return AREAS[i % AREAS.length];
   if (/_ref$/.test(f.key)) return \`ref-\${(seed + i * 7919).toString(16).slice(-5)}\`;
   if (/actor/.test(f.key) && agents.length) return agents[i % agents.length].name;
   if (/action|text|what|message|statement/.test(f.key) && agents.length) return \`Produced: \${(agents[i % agents.length].outputs || [])[0] || 'a result'}\`; // v13: an agent with outputs: [] printed "Produced: undefined"
   if (/(_to|_by)$/.test(f.key)) return personaName;
   if (/channel/.test(f.key)) return one((derived.systems || ['Email']));
-  return \`Sample \${f.label.toLowerCase()}\`;
+  /*
+   * Distinct per row, and that matters more than it looks.
+   *
+   * This used to return \`Sample \${label}\` for every row, so an entity titled by one of these
+   * fields had six records all called "Sample office" and a timeline whose every lane carried
+   * the same label. A letter is enough to tell them apart and is still plainly sample data.
+   */
+  return \`\${f.label} \${String.fromCharCode(65 + (i % 26))}\`;
 }
 /*
  * A row must never claim something happened that its own state says has not.
@@ -2270,6 +2458,35 @@ function stamp(v) {
   if (!m || MON.indexOf(m[1]) < 0) return null;
   return (((MON.indexOf(m[1]) / 3) * 31 + Number(m[2])) * 24 + (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0)) * 60 + Number(m[4]);
 }
+/** "9:00 AM" as minutes past midnight, for ordering only. Null for anything else. */
+function clock(v) {
+  const m = /^(\\d{1,2}):(\\d{2}) (AM|PM)$/.exec(String(v ?? ''));
+  if (!m) return null;
+  return ((Number(m[1]) % 12) + (m[3] === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
+}
+/** Either kind of time the sample writes, as a comparable number. */
+const when = (v) => (stamp(v) !== null ? stamp(v) : clock(v));
+
+/**
+ * Two times of the SAME type, in declaration order, are a span.
+ *
+ * The first scaffolded demo to be looked at closely had a shift running from 9:00 AM to 8:00 AM,
+ * because each time field drew its own value independently. The engine then drew exactly that:
+ * a bar whose end is to the left of its start. Swapping them is the smallest fix that keeps the
+ * lane honest, and it leaves a pair that is already in order alone.
+ */
+function orderTimeSpans(e, row) {
+  for (const type of ['datetime', 'date', 'time']) {
+    const pair = e.fields.filter((f) => f.type === type).slice(0, 2);
+    if (pair.length < 2) continue;
+    const a = when(row[pair[0].key]);
+    const b = when(row[pair[1].key]);
+    if (a !== null && b !== null && b < a) {
+      [row[pair[0].key], row[pair[1].key]] = [row[pair[1].key], row[pair[0].key]];
+    }
+  }
+}
+
 function keepRowCoherent(e, row) {
   // A reply never comes before what it answers (v13: an offer answered a day before it was sent).
   const sentKey = e.fields.find((g) => SENT.test(g.key) && stamp(row[g.key]) !== null)?.key;
@@ -2291,6 +2508,7 @@ for (const [key, e] of Object.entries(entities)) {
     if (e.status && ATT.test(String(row[e.status]))) {
       for (const f of e.fields) if (/filled|decided|responded|closed|resolved|completed/.test(f.key)) row[f.key] = null;
     }
+    orderTimeSpans(e, row);
     keepRowCoherent(e, row);
   });
 }
@@ -2418,60 +2636,42 @@ const coverage = (plan.stories || []).map((s) => {
  * owners from a fixed list because it has only a plan, while this tool is run inside the
  * student's repo and can name the agents and the persona THEIR plan declares.
  *
- * THE LIFECYCLE IS SPREAD ON PURPOSE. A timeline where every action succeeded is the demo the
- * trust standard exists to prevent: it teaches a viewer that the system always works, which is
- * the one thing no system does. Every third action fails and every fifth is reverted, so a
- * scaffolded demo always shows at least one action that did not complete, and what was done
- * about it.
+ * The timeline itself lives in \`scaffold-demo-events.mjs\`, which says why each field is shaped
+ * the way it is and what the first shape of it cost a reviewer.
  */
 const specStories = (plan.stories || []).filter((s) => s && s.id && s.title);
 
-/* The actors this plan actually declares. A plan with no agents gets the system as the actor,
- * which is true rather than convenient: something performed the action. */
-const eventActors = agents.length
-  ? agents.map((a) => ({ type: 'agent', id: a.id, label: a.name || a.id }))
-  : [{ type: 'system', id: 'system', label: \`\${project.name || plan.project_name || 'The build'} runtime\` }];
+/*
+ * WHICH ROWS THE WORK IS ABOUT.
+ *
+ * \`work_id\` has to name a row, not a story: the timeline groups events by it and looks the id up
+ * among the rows to label the lane. \`work[0]\` is the table the plan's workspace stories point at
+ * most often, and it is the best answer when the data model records which requirements each table
+ * came from.
+ *
+ * It often does not. A data model written without \`derived_from\` scores every table at zero, so
+ * \`work\` came out empty and every event fell back to a story id, which is the defect this was
+ * meant to fix. The fallback is the structural one: the table the MOST other tables point at
+ * through a ref. That is the same rule the engine's own \`primaryWorkEntity\` reaches from the
+ * other side, so the generator and the renderer agree on what the work is rather than each
+ * guessing. Ties break on the key, so the answer is stable.
+ */
+const inboundRefs = (key) => Object.values(entities)
+  .filter((e) => e.table !== key)
+  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
+const byInbound = listable
+  .filter((k) => inboundRefs(k) > 0)
+  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
+const workEntityKey = work[0] || byInbound[0] || null;
+const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
 
-const events = specStories.map((s, i) => {
-  const failed = i > 0 && i % 3 === 0;
-  const reverted = i > 0 && i % 5 === 0;
-  const status = reverted ? 'reverted' : failed ? 'failed' : i === 1 ? 'executing' : 'succeeded';
-  const highRisk = failed || reverted;
-  const actor = eventActors[i % eventActors.length];
-  const occurred = new Date(base.getTime() + i * 37 * 60 * 1000);
-
-  return {
-    event_id: \`\${s.id}-E1\`,
-    occurred_at: occurred.toISOString(),
-    work_id: s.id,
-    trace_id: \`trace-\${String(s.id).toLowerCase()}\`,
-    parent_event_id: i === 0 ? null : \`\${specStories[i - 1].id}-E1\`,
-
-    // \`verified: false\` is not a placeholder. A demo can verify no identity, and the contract
-    // requires it be able to say so rather than implying a guarantee it does not have.
-    actor: { ...actor, verified: false },
-    human_owner_id: personaName === 'You' ? personaRole : personaName,
-
-    action: s.title,
-    status,
-    risk_level: highRisk ? 'high' : i % 2 === 0 ? 'low' : 'medium',
-    autonomy_tier: highRisk ? 'A2' : i % 2 === 0 ? 'A1' : 'A3',
-
-    reason_summary: s.narrative || \`\${s.title} (no narrative on this story)\`,
-    evidence_refs: [\`\${s.id}/acceptance\`],
-    // The requirements this story fulfills ARE its policy references: they are the stated rules
-    // the action is answerable to, and they come from the plan rather than from this tool.
-    policy_refs: (s.fulfills || []).slice(0, 2),
-
-    approval: highRisk
-      ? { required: true, status: 'granted', assigned_to: personaName === 'You' ? personaRole : personaName }
-      : { required: false, status: 'not_required', assigned_to: null },
-
-    side_effects: failed ? [] : ['demo-fixtures'],
-    reversible: !reverted,
-    recovery_ref: reverted ? \`\${s.id}/recovery\` : null,
-    environment: 'demo',
-  };
+const events = buildEvents({
+  stories: specStories,
+  agents,
+  workIds,
+  projectLabel: project.name || plan.project_name || 'The build',
+  persona: { name: personaName, role: personaRole },
+  base,
 });
 
 const privateTables = Object.values(entities).filter((e) => e.fields.some((f) => f.type === 'private'));
@@ -2515,6 +2715,207 @@ fs.writeFileSync(out, \`\${JSON.stringify(spec, null, 2)}\\n\`);
 console.log(\`wrote \${out}: \${Object.keys(screens).length} screens, \${Object.keys(entities).length} entities, \${Object.values(entities).reduce((n, e) => n + e.rows.length, 0)} sample rows, \${events.length} timeline events, seed \${seed}\`);
 `;
 
+/** Byte-for-byte `demoKitAssets/scaffold-demo-events.mjs`. */
+export const DEMO_KIT_EVENTS_MJS = `/*
+ * scaffold-demo-events: the trust-and-work timeline a scaffolded demo starts with.
+ *
+ *   import { buildEvents } from './scaffold-demo-events.mjs';
+ *
+ * PURE. No file reads, no clock, no randomness: the same plan gives the same timeline, which is
+ * what lets a reviewer tell "the plan changed" from "the dice changed".
+ *
+ * ## Why this is its own file
+ *
+ * \`scaffold-demo-spec.mjs\` turns a data model into screens and sample rows. This turns a plan's
+ * stories into the ACTIONS taken on those rows. They are two jobs, and the second one is where
+ * every trust rule lives, so it gets its own file rather than another eighty lines at the bottom
+ * of a file already at its size limit.
+ *
+ * ## What it fixes, and what the old shape cost
+ *
+ * The first version wrote one event per story, with \`work_id\` set to the STORY id and each event
+ * parented to the one before it. Three things followed, all of them visible to a reviewer:
+ *
+ *   - **No lane could be labelled.** The timeline groups events by \`work_id\` and looks that id up
+ *     among the rows. A story id matches no row, so every lane on the first real demo was headed
+ *     by a code instead of by the work it was about.
+ *   - **No path of steps.** A causal chain needs two linked actions INSIDE one \`work_id\`. With
+ *     one event per work id there was never a chain, so the picture was always refused.
+ *   - **Only agents ever acted.** The demo's whole claim is that a person is in the loop, and the
+ *     timeline said otherwise, because the persona appeared nowhere in it.
+ *
+ * So work is the ROW, actions on one row are chained, and where the plan says an agent may not
+ * act alone a person releases the work first, as an event of their own.
+ */
+
+/**
+ * Autonomy as the plan states it, mapped to the tier the ACTION is taken at.
+ *
+ * The tier belongs to the action, never to the agent as a personality trait, which is why it is
+ * read per event from the agent that acted rather than alternated by index. The old code set
+ * \`i % 2 === 0 ? 'A1' : 'A3'\`, so the same agent was shown acting at two different tiers for no
+ * reason anyone could trace back to the plan.
+ */
+const TIER_BY_AUTONOMY = {
+  suggests: 'A1',
+  acts_with_approval: 'A2',
+  acts_autonomously: 'A3',
+};
+
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/**
+ * The actors the plan declares. A plan with no agents gets the system as the actor, which is
+ * true rather than convenient: something performed the action.
+ */
+function actorsFrom(agents, projectLabel) {
+  if (!agents.length) {
+    return [{
+      type: 'system', id: 'system', label: \`\${projectLabel} runtime\`, autonomy: 'acts_autonomously',
+    }];
+  }
+  return agents.map((a) => ({
+    type: 'agent', id: a.id, label: a.name || a.id, autonomy: a.autonomy_level,
+  }));
+}
+
+/**
+ * Build the timeline.
+ *
+ * @param {object} input
+ * @param {Array} input.stories   plan stories, each with id and title
+ * @param {Array} input.agents    plan agents, each with id, name, autonomy_level
+ * @param {Array} input.workIds   row ids of the entity the work is about. Empty is allowed: with
+ *                                no work table the story id stands in, and the timeline falls
+ *                                back to lanes it cannot label, which is the honest outcome.
+ * @param {string} input.projectLabel
+ * @param {{name: string, role: string}} input.persona
+ * @param {Date} input.base       the demo's one moment, from the manifest. Never a clock read.
+ */
+export function buildEvents({ stories, agents, workIds, projectLabel, persona, base }) {
+  const actors = actorsFrom(agents || [], projectLabel || 'The build');
+  const owner = persona.name === 'You' ? persona.role : persona.name;
+  const human = { type: 'human', id: \`person.\${slug(owner) || 'owner'}\`, label: owner, verified: false };
+
+  /*
+   * WHO ACTED: the agent the plan says OWNS the story.
+   *
+   * \`plan.agents[].owns\` holds story ids, so the plan already answers this. The first version
+   * took \`actors[i % actors.length]\`, which put the compliance agent on the story about sending
+   * offers for no reason a reader could trace, and made the timeline disagree with the roster
+   * screen beside it. Round-robin survives only as the fallback for a story no agent claims.
+   */
+  const ownerOf = (story, i) => actors.find(
+    (a) => (agents || []).some((p) => p.id === a.id && (p.owns || []).includes(story.id)),
+  ) || actors[i % actors.length];
+
+  const gated = stories.map((s, i) => ownerOf(s, i).autonomy !== 'acts_autonomously');
+
+  /*
+   * ONE action may be left waiting on a person: the last one a gated agent prepared.
+   *
+   * The brief asks every demo to show a decision waiting on a person, and a timeline where every
+   * approval was already granted does not. But when the plan gates exactly ONE story, making it
+   * the pending one costs the demo its only human ACTOR, and that is the worse trade: a decision
+   * waiting on a person is already visible in the queue screen's own rows, while a timeline in
+   * which no person ever acts contradicts the demo's whole claim. So a single gated story shows
+   * the release and the action instead.
+   */
+  const gatedCount = gated.filter(Boolean).length;
+  let awaiting = -1;
+  if (gatedCount >= 2) for (let i = 0; i < stories.length; i += 1) if (gated[i]) awaiting = i;
+
+  const events = [];
+  const lastOnWork = {};
+  let minutes = 0;
+  const at = (offset) => new Date(base.getTime() + offset * 60 * 1000).toISOString();
+
+  stories.forEach((s, i) => {
+    const work = (workIds && workIds.length) ? String(workIds[i % workIds.length]) : s.id;
+    const actor = ownerOf(s, i);
+    const needsRelease = gated[i];
+    const pending = i === awaiting;
+
+    // The lifecycle is spread ON PURPOSE. A timeline where everything succeeded teaches a viewer
+    // that the system always works, which is the one thing no system does.
+    const failed = !pending && i > 0 && i % 3 === 0;
+    const reverted = !pending && i > 0 && i % 5 === 0;
+    const status = pending ? 'proposed'
+      : reverted ? 'reverted' : failed ? 'failed' : i === 1 ? 'executing' : 'succeeded';
+    const highRisk = failed || reverted;
+    const policy = (s.fulfills || []).slice(0, 2);
+    const parent = lastOnWork[work] || null;
+
+    /*
+     * A person releases the work BEFORE the agent acts on it, which is the order the plan
+     * describes ("prepares, then waits for a person to release it") and the order a reviewer
+     * needs to see: the human mark sits to the left of the agent's on the same lane.
+     */
+    if (needsRelease && !pending) {
+      const releaseId = \`\${s.id}-A1\`;
+      events.push({
+        event_id: releaseId,
+        occurred_at: at(minutes),
+        work_id: work,
+        trace_id: \`trace-\${slug(work)}\`,
+        parent_event_id: parent,
+        actor: human,
+        human_owner_id: owner,
+        action: \`Released: \${s.title}\`,
+        status: 'succeeded',
+        risk_level: highRisk ? 'high' : 'medium',
+        autonomy_tier: 'A0',
+        reason_summary: \`A person released this because \${actor.label} may not act alone.\`,
+        evidence_refs: [\`\${s.id}/acceptance\`],
+        policy_refs: policy,
+        approval: { required: true, status: 'granted', assigned_to: owner },
+        // A release changes nothing outside the system. The action it releases does, and saying
+        // which is which is the claim.
+        side_effects: [],
+        reversible: true,
+        recovery_ref: null,
+        environment: 'demo',
+      });
+      lastOnWork[work] = releaseId;
+      minutes += 7;
+    }
+
+    const eventId = \`\${s.id}-E1\`;
+    events.push({
+      event_id: eventId,
+      occurred_at: at(minutes),
+      work_id: work,
+      trace_id: \`trace-\${slug(work)}\`,
+      parent_event_id: lastOnWork[work] || null,
+      // \`verified: false\` is not a placeholder. A demo can verify no identity, and the contract
+      // requires it say so rather than implying a guarantee it does not have.
+      actor: { type: actor.type, id: actor.id, label: actor.label, verified: false },
+      human_owner_id: owner,
+      action: s.title,
+      status,
+      risk_level: highRisk ? 'high' : i % 2 === 0 ? 'low' : 'medium',
+      autonomy_tier: TIER_BY_AUTONOMY[actor.autonomy] || 'A2',
+      reason_summary: s.narrative || \`\${s.title} (no narrative on this story)\`,
+      evidence_refs: [\`\${s.id}/acceptance\`],
+      // The requirements a story fulfills ARE its policy references: the stated rules the action
+      // is answerable to, and they come from the plan rather than from this tool.
+      policy_refs: policy,
+      approval: pending ? { required: true, status: 'pending', assigned_to: owner }
+        : needsRelease ? { required: true, status: 'granted', assigned_to: owner }
+          : { required: false, status: 'not_required', assigned_to: null },
+      side_effects: failed || pending ? [] : ['demo-fixtures'],
+      reversible: !reverted,
+      recovery_ref: reverted ? \`\${s.id}/recovery\` : null,
+      environment: 'demo',
+    });
+    lastOnWork[work] = eventId;
+    minutes += 23;
+  });
+
+  return events;
+}
+`;
+
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
 export const DEMO_KIT_STANDALONE_MJS = `#!/usr/bin/env node
 /*
@@ -2550,8 +2951,10 @@ export const DEMO_KIT_CONTRACT_MD = `# demo-spec.json: the contract
 \`demo/index.html\` is an engine. It contains nothing about any project and draws whatever
 \`demo/demo-spec.json\` describes. To change the demo, change the spec. Never edit the engine.
 
-The scaffold (\`scaffold-demo-spec.mjs\`) writes a first spec from the plan and the data model.
-The builder's agent refines it. This file says what each part means.
+The scaffold (\`scaffold-demo-spec.mjs\`, with \`scaffold-demo-events.mjs\` beside it) writes a first
+spec from the plan and the data model. The builder's agent refines it. This file says what each
+part means, and *What the pictures need* at the end says what the engine requires before it will
+draw one.
 
 ## Top level
 
@@ -2580,7 +2983,7 @@ action, and every field exists because a viewer would otherwise have to take som
 |---|---|
 | \`event_id\` | Unique within the spec. |
 | \`occurred_at\` | ISO-8601. Derived from the plan's sync time, never from a clock read, so the same plan gives the same timeline. |
-| \`work_id\` | The piece of work this action belongs to, so several actions on one item group together. The scaffold uses the story id. |
+| \`work_id\` | The piece of work this action belongs to, so several actions on one item group together. **It names a ROW: the \`id\` of a row in \`entities\`, written exactly as the row writes it.** Never \`"<table>-<id>"\`, never a story id. The timeline groups by this and looks the id up among the rows to label a lane, so an id that matches nothing leaves every lane headed by a code. Trace an action back to the plan through \`event_id\` and \`evidence_refs\` instead. |
 | \`trace_id\` | The thread through a whole chain of actions. |
 | \`parent_event_id\` | The action that caused this one, or \`null\` for the first. This is the CAUSAL field: a timeline that cannot say what caused what is a list, not a trace. |
 | \`actor\` | \`{type, id, label, verified}\`. \`type\` is \`agent\`, \`human\` or \`system\`: a structured identity, not a flat "who". \`id\` is stable, so two actions by the same agent are provably the same agent. **\`verified\` is \`false\` in every demo**, because a demo can verify no identity and must say so rather than implying a guarantee it does not have. |
@@ -2621,7 +3024,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`type\` | Draws as | Extra keys |
 |---|---|---|
 | \`text\`, \`date\`, \`time\`, \`datetime\` | The value as written. Dates and times are display strings. | \`empty\` |
-| \`number\` | Number with \`unit\`. | \`unit\` |
+| \`number\` | Number with \`unit\`. Carrying a \`max\` or \`target\` makes it a measured number: the engine draws it as a meter and prints the limit beside the value. | \`unit\`, \`max\`, \`target\`, \`warn\` |
 | \`enum\` | A pill. | \`labels\` (value → words), \`tones\` (value → \`ok\`, \`attention\`, \`strong\`) |
 | \`ref\` | A link to that row's detail page. | \`ref\` (entity key), \`empty\` |
 | \`meter\` | A bar against \`max\`. Turns to the attention colour above \`max\`, or at \`warn\`. | \`max\`, \`warn\`, \`unit\` |
@@ -2670,4 +3073,30 @@ The only thing that changes state. On a queue screen or on an entity (shown on i
 4. \`private\` fields have no value anywhere in the file.
 5. People are fictional: invented names, \`555-01xx\` numbers, \`@example.com\` addresses.
 6. \`coverage\` has a row for every story in the plan.
+7. Two time fields of the same type, in declaration order, are a span: the second is never
+   earlier than the first. A shift from 9:00 AM to 8:00 AM draws a bar that ends to the left of
+   where it starts.
+
+## What the pictures need
+
+The engine knows nothing about your domain, so it cannot be told to chart something. It reads the
+SHAPE of this file and draws what the shape supports; where the shape supports nothing, it keeps
+the table, which is correct and reads like a database. Each picture and its one precondition:
+
+| Picture | Appears when |
+|---|---|
+| Timeline of the work | The work's rows carry two time fields OF THE SAME TYPE (\`starts_at\`/\`ends_at\`), on at least two rows. Failing that, four or more events across two or more \`work_id\`s. |
+| Meter against a target | A \`number\` or \`meter\` field states a \`max\` or \`target\`. Add a \`unit\` so the value and the limit read as the same thing. |
+| Path of steps | Two or more events share one \`work_id\` and are linked by \`parent_event_id\`. |
+| Funnel | A table with a \`ref\` to the work table and a status enum whose stage counts are not all equal. |
+| Status tiles | An enum field, with \`tones\` so the states that matter are visible in a grey column. |
+| Who did what | Events whose \`actor\` varies. A timeline of agents alone cannot show a person in the loop. |
+| Comparison bars | A plain \`number\` (no stated ceiling) filled on three or more rows. |
+| Quoted text | A text value longer than about 120 characters, which is quoted rather than squeezed into a cell. |
+
+**Dates and times are read against the demo's own day.** The display strings this contract asks
+for ("8:30 AM", "Nov 25") carry no year, so the engine anchors them to the day of the spec's
+latest event, falling back to \`source.generated_at\`. That is sound because the sample is one
+moment by rule 1. A spec with neither cannot place a bare clock at all, and refuses the timeline
+rather than inventing a day for it.
 `;

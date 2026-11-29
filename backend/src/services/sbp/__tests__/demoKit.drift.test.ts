@@ -14,6 +14,7 @@ import { demoKitFiles } from '../demoKit';
 import {
   DEMO_KIT_ENGINE_PATH,
   DEMO_KIT_SCAFFOLD_PATH,
+  DEMO_KIT_EVENTS_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
   CONNECTED_DEMO_ENTRY_PATH,
@@ -33,13 +34,24 @@ const { composeEngineHtml } = require(
 const PAIRS: ReadonlyArray<[string, string]> = [
   ['index.html', DEMO_KIT_ENGINE_PATH],
   ['scaffold-demo-spec.mjs', DEMO_KIT_SCAFFOLD_PATH],
+  ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
   ['build-standalone.mjs', DEMO_KIT_STANDALONE_PATH],
   ['DEMO_SPEC_CONTRACT.md', DEMO_KIT_CONTRACT_PATH],
 ];
 
 describe('demoKit: one copy, enforced', () => {
-  it('ships exactly four files', () => {
-    expect(demoKitFiles()).toHaveLength(4);
+  it('ships exactly five files', () => {
+    expect(demoKitFiles()).toHaveLength(5);
+  });
+
+  it('ships the events module the scaffold imports, or the scaffold stops at its first line', () => {
+    // The scaffold reaches for it by relative path, so "shipped" and "shipped beside" are the
+    // same requirement. Both are asserted: the file is in the bundle, and its path is a sibling.
+    const paths = demoKitFiles().map((f) => f.path);
+    expect(paths).toContain(DEMO_KIT_EVENTS_PATH);
+    expect(DEMO_KIT_EVENTS_PATH.replace(/[^/]+$/, '')).toBe(DEMO_KIT_SCAFFOLD_PATH.replace(/[^/]+$/, ''));
+    const scaffold = demoKitFiles().find((f) => f.path === DEMO_KIT_SCAFFOLD_PATH)!.content;
+    expect(scaffold).toContain("from './scaffold-demo-events.mjs'");
   });
 
   /*
