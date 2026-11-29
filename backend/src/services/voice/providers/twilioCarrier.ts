@@ -32,6 +32,11 @@ export interface TwilioCarrierDeps {
   timeoutMs?: number;
   /** Seconds Twilio lets the phone ring before no-answer. */
   ringTimeoutSeconds?: number;
+  /**
+   * Ask Twilio for async answering-machine detection; its verdict arrives on the status callback URL.
+   * Async, so the call connects to the engine without waiting for the verdict.
+   */
+  machineDetection?: boolean;
 }
 
 export class TwilioRequestError extends Error {
@@ -92,6 +97,12 @@ export function createTwilioCarrier(deps: TwilioCarrierDeps): CarrierAdapter {
         Timeout: String(deps.ringTimeoutSeconds ?? 25), TimeLimit: String(input.maxDurationSeconds),
       });
       for (const e of ['initiated', 'ringing', 'answered', 'completed']) form.append('StatusCallbackEvent', e);
+      if (deps.machineDetection) {
+        form.append('MachineDetection', 'Enable');
+        form.append('AsyncAmd', 'true');
+        form.append('AsyncAmdStatusCallback', deps.statusCallbackUrl(callId));
+        form.append('AsyncAmdStatusCallbackMethod', 'POST');
+      }
       let res: Response;
       try {
         res = await request('POST', `${callsUrl}.json`, form);

@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 284,
+ "total": 287,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,7 +8,7 @@
   "CALLER": 11,
   "CONFIG": 20,
   "UI": 33,
-  "CONSUMER": 76,
+  "CONSUMER": 79,
   "MENTION": 132
  },
  "rows": [
@@ -1226,6 +1226,14 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/voice/amd/machineAnswer.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_MACHINE_DETECTION"
+   ]
+  },
+  {
    "path": "backend/src/services/voice/contracts/providers.ts",
    "role": "MENTION",
    "callTypes": [],
@@ -1309,6 +1317,7 @@
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": [
+    "VOICE_MACHINE_DETECTION",
     "VOICE_PUBLIC_BASE_URL",
     "VOICE_TEST_MAX_DURATION_SECONDS"
    ]
@@ -1341,6 +1350,18 @@
   },
   {
    "path": "backend/src/services/voice/gateway/voiceReservation.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/grading/liveWindow.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/grading/realtimeTextRunner.ts",
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
@@ -1660,6 +1681,7 @@
     "VOICE_ENGINE_B_MODEL",
     "VOICE_ENGINE_DEFAULT",
     "VOICE_GATEWAY_LEGACY_ENABLED",
+    "VOICE_MACHINE_DETECTION",
     "VOICE_PUBLIC_BASE_URL",
     "VOICE_REALTIME_VOICE",
     "VOICE_RELAY_VOICE",

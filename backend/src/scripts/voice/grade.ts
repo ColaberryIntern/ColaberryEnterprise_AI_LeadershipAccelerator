@@ -22,7 +22,22 @@ export function runGradeCli(path: string | undefined, read: (p: string) => strin
   return { code: report.passed ? 0 : 1, report, md: gradeMarkdown(report) };
 }
 
-if (require.main === module) {
+/** VS4.4 modes (gradeModes.ts); none of them touch the manifest path below. */
+async function runMode(argv: string[]): Promise<{ code: number; out: string } | null> {
+  const M = await import('./gradeModes');
+  if (argv.includes('--scenarios')) return M.runScenariosMode(argv);
+  if (argv.includes('--score')) return M.runScoreMode(argv);
+  if (argv.includes('--verify-raw')) return M.runVerifyRawMode(argv);
+  if (argv.includes('--live-window')) return M.runLiveWindowMode(argv);
+  return null;
+}
+
+if (require.main === module && process.argv.slice(2).some((a) => a.startsWith('--'))) {
+  runMode(process.argv).then((r) => { console.log(r ? r.out : 'unknown mode'); process.exit(r ? r.code : 2); }, (e: Error) => {
+    console.error(JSON.stringify({ level: 'error', event: 'voice_grade_mode_failed', error_class: e.name || 'Error' }));
+    process.exit(1);
+  });
+} else if (require.main === module) {
   const path = process.argv[2];
   const r = runGradeCli(path);
   if (path) {

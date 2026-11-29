@@ -46,6 +46,13 @@ const RawVoiceEnvSchema = z.object({
   VOICE_ENGINE_B_MODEL: z.string().regex(/^gpt-[a-z0-9.-]+$/).default('gpt-realtime-2.1'),
   /** Engine B's built-in voice name (alloy, marin, cedar, ...). Unset = the API default. */
   VOICE_REALTIME_VOICE: z.string().regex(/^[a-z]{2,20}$/).optional(),
+  /**
+   * Outbound answering-machine detection (Twilio async AMD; the call connects without waiting for it).
+   * off = not requested; record = requested and stored on the call, nothing else happens (default: a
+   * misread human must never be hung up on before the owner has seen real detection rates);
+   * hangup = a machine answer ends the call. Leaving a voicemail message is not built yet.
+   */
+  VOICE_MACHINE_DETECTION: z.enum(['off', 'record', 'hangup']).default('record'),
 }).superRefine((v, ctx) => {
   if (v.VOICE_ENGINE_A_MODEL && v.VOICE_ENGINE_A_MODEL.startsWith('claude') !== (v.VOICE_ENGINE_A_PROVIDER === 'anthropic')) {
     ctx.addIssue({ code: 'custom', path: ['VOICE_ENGINE_A_MODEL'], message: `not a ${v.VOICE_ENGINE_A_PROVIDER} model` });
@@ -86,6 +93,7 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     transferNumber: c.VOICE_TRANSFER_NUMBER ? 'set' : 'unset',
     engineAProvider: c.VOICE_ENGINE_A_PROVIDER, engineAModel: engineAModel(c), relayVoice: c.VOICE_RELAY_VOICE ? 'set' : 'default',
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
+    machineDetection: c.VOICE_MACHINE_DETECTION,
   };
 }
 

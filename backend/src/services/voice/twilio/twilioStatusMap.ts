@@ -38,12 +38,28 @@ function occurredAt(ts: unknown, receivedAt: string): string {
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length > 0 ? v : undefined);
 
+/** The event key of an async answering-machine verdict: one per call, so a redelivery is a duplicate. */
+export const amdEventKey = (sid: string): string => `twilio:${sid}:amd`;
+
+/**
+ * Twilio's async answering-machine callback carries AnsweredBy but no CallStatus (the call is answered
+ * by the time a verdict exists). It becomes one 'answered' carrier event with the verdict.
+ */
+function amdEvent(callId: string, sid: string | undefined, payload: Record<string, unknown>, receivedAt: string): CanonicalCallEvent | null {
+  if (payload.CallStatus !== undefined || !sid || !/^CA[0-9a-f]{32}$/i.test(sid)) return null;
+  const answeredBy = mapAnsweredBy(payload.AnsweredBy);
+  if (!answeredBy) return null;
+  return { contractVersion: CONTRACT_VERSION, eventKey: amdEventKey(sid), callId: callId.toLowerCase(), source: 'carrier', state: 'answered', occurredAt: occurredAt(payload.Timestamp, receivedAt), providerCallId: sid, answeredBy };
+}
+
 /**
  * Returns [] for a payload that is not a call status we understand (logged by the caller), never
  * throws: a malformed callback must not 500 and make Twilio retry forever.
  */
 export function twilioStatusToEvents(callId: string, payload: Record<string, unknown>, receivedAt: string): CanonicalCallEvent[] {
   const sid = str(payload.CallSid);
+  const amd = amdEvent(callId, sid, payload, receivedAt);
+  if (amd) return [amd];
   const state = mapTwilioCallStatus(payload.CallStatus);
   if (!sid || !state || !/^CA[0-9a-f]{32}$/i.test(sid)) return [];
   const seq = str(payload.SequenceNumber) ?? '';
