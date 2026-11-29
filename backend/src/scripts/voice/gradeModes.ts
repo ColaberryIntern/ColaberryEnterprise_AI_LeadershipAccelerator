@@ -5,7 +5,7 @@
  *       Run the frozen scenarios against the real model (no phone call). Costs model tokens, so it
  *       refuses in CI. Writes the raw runs as JSON.
  *   --score [--relay <file>] [--realtime <file>] --synthetic <jest.json> --out <prefix>
- *       Score each engine with rubric vs4.4-r1. Exit 0 only if every engine given passes.
+ *       Score each engine with the current rubric (RUBRIC_VERSION). Exit 0 only if every engine given passes.
  *   --verify-raw <EVIDENCE.md>
  *       Re-hash every `raw: <path> sha256:<hex>` line; exit 1 on any mismatch or missing file.
  *   --live-window <hours> [--include-test]

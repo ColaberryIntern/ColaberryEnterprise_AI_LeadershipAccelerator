@@ -23,6 +23,13 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 - **Remediation:** Fix the number or permission at the carrier, then place one test call.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
 
+## Voicemail answers (answering-machine detection)
+
+- **Setting:** `VOICE_MACHINE_DETECTION` = `record` (default: Twilio async detection is requested on every outbound call and its verdict is stored as the call's answeredBy; nothing else happens), `hangup` (a machine verdict ends the call through the carrier, one attempt) or `off` (not requested).
+- **Why record is the default:** detection can misread a person, and hanging up on a real lead is worse than talking to a voicemail. Switch to `hangup` only after the owner has seen the share of machine verdicts on real calls.
+- **Diagnostics:** `voice_machine_answered` (action recorded or hung_up) and `voice_machine_hangup_failed` log lines; the call's answeredBy in the call detail.
+- **Not built yet:** leaving the assistant's voicemail message (captured from Synthflow per assistant, MIGRATION_MATRIX.md).
+
 ## Busy or no answer (`busy_no_answer`)
 
 - **Detection:** 80% or more of at least five ended calls in an hour were busy or not answered.

@@ -71,6 +71,7 @@ export function productionDirectProvider(engine: 'conversation_relay' | 'openai_
       return rows[0]?.e164_restricted ?? null;
     },
     statusCallbackUrl: (callId) => statusUrl(base, callId, loadVoiceConfig().VOICE_TEST_MAX_DURATION_SECONDS),
+    machineDetection: loadVoiceConfig().VOICE_MACHINE_DETECTION !== 'off',
   }));
   return createDirectEngineProvider(engine, {
     carrier, publicBaseUrl: base,
