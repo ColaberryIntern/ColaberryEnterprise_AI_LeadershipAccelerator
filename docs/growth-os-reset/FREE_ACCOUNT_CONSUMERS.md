@@ -140,7 +140,7 @@ asserts them from the parsed cells so they cannot drift again:
 | Unchanged, with a stated reason | **15** | `grep -c "\| unchanged \| unchanged \|"` |
 | **Total** | **38** | matches the generator's `BRANCHING` count |
 
-## REPORTING — 19 files
+## REPORTING — 20 files
 
 **`paymentSyncService.ts` WAS listed here although it is a WRITER, and as of C10.17 Phase 2
 it is not listed at all.** The history is worth keeping, because it explains a gap rather
@@ -170,6 +170,7 @@ hand-transcribing this list and dropping a file** — see the note below.
 `scripts/enumerateFreeAccountConsumers.ts` ·
 `server.ts` · `services/adminOrgService.ts` · `services/adminOs/lifecycle.ts` ·
 `services/adminOs/metricRegistry.ts` · `services/adminOs/personProfileService.ts` ·
+`services/admissionsOps/sources/platformAdapter.ts` ·
 `services/enrollmentsWithoutProjects.ts` ·
 `services/explorerGrowth/explorerSignalDefinitions.ts` ·
 `services/explorerGrowth/explorerStateMachine.ts` ·
@@ -178,6 +179,8 @@ hand-transcribing this list and dropping a file** — see the note below.
 `services/internship/nudgeBrief/cadence.ts` ·
 `services/portalEnrollmentService.ts` · `services/portalSettingsService.ts`
 
+
+`services/admissionsOps/sources/platformAdapter.ts` (Admissions Ops AO3.2, session `CC-20261127-jgh1`) only DISPLAYS `enrollment_type`: an Explorer row reads "Explorer (not enrolled)" in a read-only academic status line. It never branches access, writes either column, or changes who counts as free.
 
 `services/internship/nudgeBrief/cadence.ts` is in this list on a WORD, not on a meaning, and the
 distinction is worth stating rather than leaving for the next reader to re-derive. Its `tier` is
