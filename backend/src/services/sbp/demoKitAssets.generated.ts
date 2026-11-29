@@ -1859,7 +1859,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * at eight lanes it can be neither: real work items are called "Mosswick Dental · 8:30 AM
      * CST-2:30 PM CST" and the gutter either ate the chart or ate the name. Above the bar the
      * line is as wide as the card, so the name arrives whole, the span can be stated beside it
-     * in words, and the right end of the same line is free for what the lane AMOUNTS to.
+     * in words, and the right end of the same line is left for what the lane AMOUNTS to.
      */
     var W = 920, L = 8, R = 8, LANE = 58, TOP = 42;
     var H = lanes.length * LANE + TOP + 26;
