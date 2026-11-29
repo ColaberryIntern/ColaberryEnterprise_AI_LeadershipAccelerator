@@ -161,6 +161,7 @@ import { ensureAiAgentReportsToSchema } from './db/ensureAiAgentReportsToSchema'
 import { ensureAiAgentHierarchySchema } from './db/ensureAiAgentHierarchySchema';
 import { ensureAiAgentAutonomyLevelSchema } from './db/ensureAiAgentAutonomyLevelSchema';
 import { ensureAgentCommsSchema } from './db/ensureAgentCommsSchema';
+import { ensureCostPanelSchema } from './db/ensureCostPanelSchema';
 import { ensureAiAgentAutonomySourceSchema } from './db/ensureAiAgentAutonomySourceSchema';
 import { ensureAiAgentAbacOverrideSchema } from './db/ensureAiAgentAbacOverrideSchema';
 import { ensureAiAgentReportsToAuditSchema } from './db/ensureAiAgentReportsToAuditSchema';
@@ -3313,6 +3314,10 @@ async function start(): Promise<void> {
   await ensureAiAgentAutonomyLevelSchema();
   // Agent comms tool (2026-11-22): agent email identities + agent attribution index.
   await ensureAgentCommsSchema();
+  // R28 cost panel (2026-11-29): adjustable assumptions and per-person pay overrides, each
+  // carrying who changed it. Additive, idempotent, no flag. The panel reads fine without it,
+  // showing the measured seed with nothing overridden.
+  await ensureCostPanelSchema();
   // Fleet-wide autonomy-level auto-classification, Phase 2 — autonomy_level_source
   // ('auto'|'manual'|null), distinguishing a classifier-set level from a real human
   // decision. Additive, idempotent, no flag.
