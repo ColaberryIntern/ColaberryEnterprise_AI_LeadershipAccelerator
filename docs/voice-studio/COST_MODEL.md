@@ -43,6 +43,7 @@ Source of truth: [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md). The directive
 - Twilio's own call records: 43 s (LIVE-01, Engine A) and 42 s (LIVE-02, Engine B), billed $0.014 each, matching the published outbound rate for one minute.
 - Model usage was **not** recorded on those two calls: no code wrote `voice_turns` or `voice_usage`. Fixed by the call meter (`services/voice/metering/`): every call now records its turns and the provider-reported token counts (`openai` input, output and cached input tokens for Engine A; `openai_realtime` text and audio tokens, split, for Engine B). Rows are quantities with `measured = TRUE` and **no price**; the two model rows above stay UNMEASURED until a call's tokens can be multiplied by a dated official rate card.
 - Until a call has priced usage, the spend guard keeps counting it at the worst-case per-minute rate.
+- When pricing is added: the cached-input units (`cached_input_tokens`, `input_cached_tokens`) are a SUBSET of the input tokens, not extra tokens. Price them as a discount on that share, never as a second charge.
 
 ## Monthly scenarios, Engine A (connected minutes)
 
