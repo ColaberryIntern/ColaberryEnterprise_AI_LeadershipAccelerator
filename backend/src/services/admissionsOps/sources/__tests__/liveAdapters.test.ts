@@ -199,6 +199,22 @@ describe('AO3.2 platform adapter', () => {
     for (const m of ['create', 'update', 'destroy', 'upsert', 'bulkCreate'] as const) expect(enrollment[m]).not.toHaveBeenCalled();
   });
 
+  it('AO4.1 searchName sends the text as a bound LIKE value with wildcards escaped, never as SQL, and reads only', async () => {
+    enrollment.findAll.mockResolvedValue([row({ id: '11111111-1111-4111-8111-111111111111', email: 'a@example.test', full_name: 'Renee Okafor' })]);
+    expect((await platformAdapter.searchName!('Renee')).map((r) => r.display_name)).toEqual(['Renee Okafor']);
+    enrollment.findAll.mockClear();
+    enrollment.findAll.mockResolvedValue([]);
+    await platformAdapter.searchName!("x%'; DROP TABLE enrollments; --_");
+    const arg = enrollment.findAll.mock.calls[0][0];
+    const like = Object.getOwnPropertySymbols(arg.where.logic).map((sym) => arg.where.logic[sym])[0];
+    expect(like).toBe("%x\\%'; drop table enrollments; --\\_%");
+    expect(arg.limit).toBe(25);
+    enrollment.findAll.mockClear();
+    expect(await platformAdapter.searchName!('a')).toEqual([]);
+    expect(enrollment.findAll).not.toHaveBeenCalled();
+    for (const m of ['create', 'update', 'destroy', 'upsert', 'bulkCreate'] as const) expect(enrollment[m]).not.toHaveBeenCalled();
+  });
+
   it('a database failure is UpstreamUnavailable', async () => {
     mockQuery.mockRejectedValue(new Error('connection terminated'));
     await expect(platformAdapter.health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });

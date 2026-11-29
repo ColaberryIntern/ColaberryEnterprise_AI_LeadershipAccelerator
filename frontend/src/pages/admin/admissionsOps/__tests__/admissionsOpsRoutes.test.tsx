@@ -10,19 +10,25 @@ import { SCREENS, screenHref, WORK_SECTIONS, TOOL_SECTIONS, OPS_BASE, type Scree
 import { currentScreen } from '../currentScreen';
 import { TODAY_SAMPLE } from '../today/todaySample.fixture';
 import { checkSystems, getApprovalCount, getSystems, getToday, postIntent } from '../../../../services/admissionsOpsApi';
+import { getReviewQueue, getStudents, listViews } from '../../../../services/admissionsOpsStudentsApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
 jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(), getApprovalCount: jest.fn(), postIntent: jest.fn(), getSystems: jest.fn(), checkSystems: jest.fn(), newRequestId: () => 'req-test-0001' }));
+// AO4.1: Students reads its own module; answered here so every screen renders.
+jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
   (getToday as jest.Mock).mockResolvedValue(TODAY_SAMPLE);
+  (getStudents as jest.Mock).mockResolvedValue({ sample: true, generated_at: '2026-12-01T15:00:00.000Z', rows: [] });
+  (listViews as jest.Mock).mockResolvedValue([]);
+  (getReviewQueue as jest.Mock).mockResolvedValue([]);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
   (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
   (checkSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,8 +98,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     expect([...reached].sort()).toEqual(SCREENS.map((s) => s.id).sort());
   });
 
+  // Students is real since AO4.1 (its rows link to Student 360); a placeholder that still cross-links is used here.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('students'));
+    await renderAt(screenHref('academics'));
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');

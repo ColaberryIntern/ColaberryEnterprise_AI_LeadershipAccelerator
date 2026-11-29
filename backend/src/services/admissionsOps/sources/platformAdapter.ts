@@ -3,13 +3,15 @@
  * findByPk are called, never create, update or destroy (a test asserts it).
  *
  * Matching: email exactly (case-insensitive, no wildcards: lower(email) = lower(input), never LIKE/ILIKE, so '%' or '_'
- * in an input cannot widen the match); phone by its last ten digits; or the enrollment id. Never by name.
+ * in an input cannot widen the match); phone by its last ten digits; or the enrollment id. Never MATCHED by name; the
+ * search box (AO4.1) may LIST people by name, with wildcards escaped, and a person picks.
  * This system answers ACADEMIC status only. Money is PaySimple's, contracts TFC's, placement is not recorded here yet:
  * nothing is derived from another status.
  */
-import { col, fn, where as sqlWhere } from 'sequelize';
+import { Op, col, fn, where as sqlWhere } from 'sequelize';
 import { sequelize } from '../../../config/database';
 import Enrollment from '../../../models/Enrollment';
+import { likeContains } from '../students/searchQuery';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourceEvent, type SourcePersonRef, type StatusFact } from './sourceTypes';
 
 const ATTRS = ['id', 'email', 'phone', 'full_name', 'status', 'cohort_id', 'enrollment_type', 'portal_enabled', 'paysimple_customer_id', 'enrolled_at', 'created_at'];
@@ -80,6 +82,13 @@ export const platformAdapter: SourceAdapter = {
     if (name.length < 3) return [];
     const rows = (await Enrollment.findAll({ where: sqlWhere(fn('lower', fn('btrim', col('full_name'))), name), attributes: ATTRS, limit: 10 })) as unknown as Row[];
     return rows.filter((x) => s(x, 'id') !== id).map(toRef);
+  },
+  /** Name contains the text (case-insensitive), as a bound parameter with %, _ and \ escaped. Search box only. */
+  async searchName(name) {
+    const pattern = likeContains(name);
+    if (!pattern) return [];
+    const rows = (await Enrollment.findAll({ where: sqlWhere(fn('lower', col('full_name')), { [Op.like]: pattern }), attributes: ATTRS, limit: 25 })) as unknown as Row[];
+    return rows.map(toRef);
   },
   async history(id): Promise<SourceEvent[]> {
     const r = await byId(id);

@@ -55,4 +55,7 @@ export interface SourceAdapter {
   /** AO3.3, the system of record only: OTHER records with the same name. Used ONLY to queue possible duplicates for a
    *  person; a name never links anything. */
   sameName?(systemId: string): Promise<SourcePersonRef[]>;
+  /** AO4.1: people whose name CONTAINS this text, for the search box only (a person picks the result; nothing is
+   *  linked or merged on it). Implementations must treat the text as data: parameterized, LIKE wildcards escaped. */
+  searchName?(name: string): Promise<SourcePersonRef[]>;
 }

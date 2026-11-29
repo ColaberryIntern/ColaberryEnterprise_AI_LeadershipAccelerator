@@ -24,6 +24,8 @@ export interface GuardedSource {
   linkedIds(id: string): Promise<Partial<Record<SystemId, string>>>;
   /** AO3.3: other records with the same name, for the possible-duplicates queue only; [] when unsupported. */
   sameName(id: string): Promise<SourcePersonRef[]>;
+  /** AO4.1: name search for the search box; [] when the adapter has none. */
+  searchName(name: string): Promise<SourcePersonRef[]>;
 }
 
 export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD): GuardedSource {
@@ -35,6 +37,7 @@ export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD
     history: (id) => guard.call('history', () => adapter.history(id)),
     linkedIds: (id) => (adapter.linkedIds ? guard.call('linkedIds', () => adapter.linkedIds!(id)) : Promise.resolve({})),
     sameName: (id) => (adapter.sameName ? guard.call('sameName', () => adapter.sameName!(id)) : Promise.resolve([])),
+    searchName: (name) => (adapter.searchName ? guard.call('searchName', () => adapter.searchName!(name)) : Promise.resolve([])),
   };
 }
 

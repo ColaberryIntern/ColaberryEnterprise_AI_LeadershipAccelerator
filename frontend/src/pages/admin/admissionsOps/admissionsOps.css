@@ -114,3 +114,12 @@
 
 /* AO3.4 Setup: a system's status as a small labelled pill (colour from trust.ts levelMeta, text always present). */
 .ops-status-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+
+/* AO4.1 Students: table beside the duplicates and saved-views panels; each status names its source underneath. */
+.ops-students-grid { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: 1rem; align-items: start; }
+@media (max-width: 991.98px) { .ops-students-grid { grid-template-columns: minmax(0, 1fr); } }
+.ops-filter { display: flex; flex-direction: column; gap: 0.125rem; min-width: 9rem; }
+.ops-source-line { color: var(--neutral-600); }
+.ops-status-value { font-weight: 600; }
+.ops-search { min-width: 18rem; }
+.ops-search-by { width: auto; }

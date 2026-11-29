@@ -7,6 +7,7 @@ import { logFailure, sendValidated } from '../campusRoutes';
 import agentRoutes from './admissionsOpsAgentRoutes';
 import identityRoutes from './admissionsOpsIdentityRoutes';
 import systemsRoutes from './admissionsOpsSystemsRoutes';
+import studentsRoutes from './admissionsOpsStudentsRoutes';
 import { readSystems } from '../../services/admissionsOps/sources/freshnessService';
 
 /**
@@ -49,5 +50,7 @@ router.use(agentRoutes);
 router.use(identityRoutes);
 // AO3.4: every system's freshness for Setup, and a person's Check now.
 router.use(systemsRoutes);
+// AO4.1: Students, universal search and saved views.
+router.use(studentsRoutes);
 
 export default router;

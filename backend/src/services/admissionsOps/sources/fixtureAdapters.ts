@@ -64,6 +64,8 @@ function makeFixture(spec: Spec): SourceAdapter {
     lastSyncedAt: async () => null,
     findPerson: async (q) => known.filter((p) => matches(p, idFor(p), q))
       .map((p): SourcePersonRef => ({ system: spec.id, system_id: idFor(p), email: p.email, phone: p.phone, display_name: p.name })),
+    searchName: async (name) => known.filter((p) => name.trim().length >= 2 && p.name.toLowerCase().includes(name.trim().toLowerCase()))
+      .map((p): SourcePersonRef => ({ system: spec.id, system_id: idFor(p), email: p.email, phone: p.phone, display_name: p.name })),
     statusFacts: async (systemId) => {
       const p = byId.get(systemId);
       return p ? spec.slices[p.key]!.facts.map((f) => ({ ...f, system: spec.id, as_of: AS_OF })) : [];
