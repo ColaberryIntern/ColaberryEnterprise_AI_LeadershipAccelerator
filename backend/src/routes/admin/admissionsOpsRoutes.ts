@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { requireSection } from '../../middlewares/authMiddleware';
-import { buildTodaySample } from '../../services/admissionsOps/todayFixture';
+import { getTodayPayload } from '../../services/admissionsOps/today/todaySource';
 import { TodayPayload } from '../../services/admissionsOps/todaySchema';
 import { buildManifest, ManifestResponse } from '../../services/admissionsOps/agentManifest';
 import { logFailure, sendValidated } from '../campusRoutes';
@@ -8,23 +8,21 @@ import agentRoutes from './admissionsOpsAgentRoutes';
 import identityRoutes from './admissionsOpsIdentityRoutes';
 import systemsRoutes from './admissionsOpsSystemsRoutes';
 import studentsRoutes from './admissionsOpsStudentsRoutes';
-import { readSystems } from '../../services/admissionsOps/sources/freshnessService';
+import targetsRoutes from './admissionsOpsTargetsRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
  * mgmtSectionGate maps to 'admissions_ops'; each route also carries requireSection('admissions_ops') so the file is
  * guarded on its own (route-auth lint) and a legacy token without the section is refused.
  *
- * GET /today: the Today payload. The systems card is live (AO3.4); the rest is still the invented sample (`sample: true`), validated against the Zod
- * contract at the boundary (fail loud in development, log and continue in production). No external call is made,
- * so there is nothing to time out or retry; a builder failure is logged with its error class and returns 500.
+ * GET /today: the Today payload (AO5.2): live in production (today's alerts, the current target, the four period
+ * counts, system freshness); the labelled sample elsewhere unless ADMISSIONS_OPS_TODAY_LIVE=true (today/todaySource.ts).
+ * Validated against the Zod contract at the boundary (fail loud in development, log and continue in production). It
+ * reads this platform's database only, so there is nothing to retry; a builder failure is logged with its class and is a 500.
  */
 export async function getToday(_req: Request, res: Response): Promise<void> {
   try {
-    const now = new Date();
-    // AO3.4: the connected-systems card reads the same stored state as Setup.
-    const systems = (await readSystems(now)).map(({ id, name, record_for, status, synced_at }) => ({ id, name, record_for, status, synced_at }));
-    sendValidated(res, TodayPayload, buildTodaySample(now, systems), 'admissions_ops_today');
+    sendValidated(res, TodayPayload, await getTodayPayload(new Date()), 'admissions_ops_today');
   } catch (err) {
     logFailure('admissions_ops_today_failed', err);
     res.status(500).json({ error: 'Could not load Today.' });
@@ -52,5 +50,7 @@ router.use(identityRoutes);
 router.use(systemsRoutes);
 // AO4.1: Students, universal search and saved views.
 router.use(studentsRoutes);
+// AO5.2: enrollment targets (leadership sets them; append-only).
+router.use(targetsRoutes);
 
 export default router;

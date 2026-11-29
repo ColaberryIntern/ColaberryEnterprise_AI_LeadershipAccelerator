@@ -13,8 +13,7 @@
  * Failure modes: a source that is down appears in the result as down (from the 360 or search payload); an unknown
  * student or item is a refusal with reason not_found; anything else throws and the intent service records 'failed'.
  */
-import { readSystems } from './sources/freshnessService';
-import { buildTodaySample } from './todayFixture';
+import { getTodayPayload } from './today/todaySource';
 import { searchStudents } from './students/studentSearch';
 import { buildStudentsSample } from './students/rosterSample';
 import { buildStudent360 } from './students/student360';
@@ -101,8 +100,8 @@ async function student(p: Record<string, string>, now: Date, history: boolean): 
 }
 
 async function explainItem(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
-  const systems = (await readSystems(now)).map(({ id, name, record_for, status, synced_at }) => ({ id, name, record_for, status, synced_at }));
-  const today = buildTodaySample(now, systems);
+  // AO5.2: the same Today a person sees: live in production, the labelled sample elsewhere.
+  const today = await getTodayPayload(now);
   const item = today.queue.find((q) => q.id === p.itemId);
   if (!item) return { ok: false, reason: 'not_found' };
   const src: SourceRef = { system: 'today', ref: item.id };

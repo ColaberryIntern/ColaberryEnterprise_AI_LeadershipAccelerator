@@ -23,7 +23,7 @@ const SYSTEMS: Array<{ id: SystemId; name: string; record_for: string; status: S
   { id: 'sheets', name: 'Google Sheets', record_for: 'Supplementary tracking', status: 'ok', age_min: 55 },
 ];
 
-const SECTION_DEFS: Array<{ id: SectionId; label: string; systems: SystemId[] }> = [
+export const SECTION_DEFS: Array<{ id: SectionId; label: string; systems: SystemId[] }> = [
   { id: 'admissions', label: 'Admissions', systems: ['ghl', 'app_colaberry'] },
   { id: 'communications', label: 'Communications', systems: ['gmail', 'ghl', 'zendesk'] },
   { id: 'students', label: 'Student ops', systems: ['app_colaberry', 'zendesk'] },
@@ -69,7 +69,7 @@ const ROWS: Row[] = [
     systems_checked: ['ghl', 'gmail'], next_step: 'Review drafts', approval: 'bulk_needs_approval' },
 ];
 
-const MAY_DO = [
+export const MAY_DO = [
   { level: 1, name: 'Retrieve', rule: 'Searches records within your access, on its own.' },
   { level: 2, name: 'Analyze', rule: 'Summaries, comparisons and discrepancy flags, on its own.' },
   { level: 3, name: 'Prepare for approval', rule: 'Drafts only. A person sends or applies.' },
@@ -101,7 +101,11 @@ export function buildTodaySample(now: Date, liveSystems?: SystemState[]): TodayP
       start_with: first ? `${first.trigger}: ${first.subject.label}` : null,
       detail: 'Every draft is waiting in Approvals. Nothing has been sent.',
     },
-    target: { target: 150, confirmed_paid: 2, days_left: 34, assumed_rate: 0.08, ...plan, source: 'paysimple', pulled_at: byId.get('paysimple')!.synced_at },
+    target: { target: 150, confirmed_paid: 2, days_left: 34, assumed_rate: 0.08, ...plan, source: 'paysimple', pulled_at: byId.get('paysimple')!.synced_at,
+      period_label: null, ends_on: null, set_by: null, set_at: null },
+    funnel: null,
+    checks: [],
+    alerts_checked_at: null,
     sections: SECTION_DEFS.map((d) => ({ ...d, count: queue.filter((q) => q.section === d.id).length })),
     queue,
     may_do: MAY_DO,

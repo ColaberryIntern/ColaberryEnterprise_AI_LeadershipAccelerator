@@ -29,13 +29,24 @@ export interface EnrollmentTarget {
   target: number; confirmed_paid: number; days_left: number; assumed_rate: number;
   remaining: number; daily_required: number; prospects_needed: number;
   source: SystemId; pulled_at: string | null;
+  /** AO5.2: the period and who set the target (null on the sample). */
+  period_label: string | null; ends_on: string | null; set_by: string | null; set_at: string | null;
 }
+
+/** AO5.2: four separate counts for the target period. */
+export interface Funnel { registrations: number; confirmed_paid: number; activated: number; engaged: number; source: SystemId; pulled_at: string }
+/** AO5.2: a trigger that checked nothing today, and why. */
+export interface TriggerCheck { trigger: string; label: string; outcome: 'suppressed' | 'needs_system' | 'not_run'; detail: string }
 
 export interface TodayPayload {
   sample: boolean;
   generated_at: string;
   briefing: { headline: string; start_with: string | null; detail: string };
-  target: EnrollmentTarget;
+  /** Null when no target covers today (live). */
+  target: EnrollmentTarget | null;
+  funnel: Funnel | null;
+  checks: TriggerCheck[];
+  alerts_checked_at: string | null;
   sections: Array<{ id: SectionId; label: string; count: number; systems: SystemId[] }>;
   queue: QueueItem[];
   may_do: Array<{ level: number; name: string; rule: string }>;

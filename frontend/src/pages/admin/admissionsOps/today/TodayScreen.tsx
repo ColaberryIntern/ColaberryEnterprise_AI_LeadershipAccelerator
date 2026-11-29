@@ -7,7 +7,7 @@ import { screenHref } from '../screens';
 import { useAgentSurface } from '../agent/agentSurface';
 import TodayQueue from './TodayQueue';
 import { SidePanels, TargetCard } from './TodaySide';
-import { filterQueue, systemNames, type Lens } from './todayFormat';
+import { centralTime, filterQueue, systemNames, type Lens } from './todayFormat';
 
 /**
  * Today (AO2.1, kit SPEC 4.1): the morning briefing, the enrollment target, seven filters over one queue, what the
@@ -62,7 +62,7 @@ export function TodayView({ data, now }: { data: TodayPayload; now: Date }): Rea
         <section className="ops-briefing" aria-label={`Morning briefing from ${AGENT_NAME}`} data-testid="today-briefing">
           <p className="ops-briefing-kicker">Morning briefing from {AGENT_NAME}</p>
           <p className="ops-briefing-headline">{data.briefing.headline}{data.briefing.start_with ? ` Start with: ${data.briefing.start_with}.` : ''}</p>
-          <p className="mb-0">{data.briefing.detail}</p>
+          <p className="mb-0">{data.briefing.detail}{!data.sample && data.alerts_checked_at ? ` Alerts checked ${centralTime(data.alerts_checked_at, now)}.` : ''}</p>
           <div className="ops-briefing-actions">
             <Link className="btn btn-light" to={screenHref('approvals')}>Review approvals</Link>
             <Link className="btn btn-outline-light" to={screenHref('agent')}>Ask {AGENT_NAME}</Link>

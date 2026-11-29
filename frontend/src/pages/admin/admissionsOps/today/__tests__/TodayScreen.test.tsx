@@ -139,3 +139,35 @@ describe('todayFormat', () => {
     expect(q('today-target-source')?.textContent).toMatch(/Sample figures/);
   });
 });
+
+describe('AO5.2 Today on live data', () => {
+  const LIVE = {
+    ...TODAY_SAMPLE, sample: false, systems_source: 'live' as const, alerts_checked_at: '2026-11-30T15:15:00.000Z',
+    target: { ...TODAY_SAMPLE.target!, source: 'app_colaberry' as const, confirmed_paid: 12, period_label: 'December cohort', ends_on: '2026-12-31', set_by: 'ali@example.test', set_at: '2026-11-29T15:00:00.000Z' },
+    funnel: { registrations: 40, confirmed_paid: 12, activated: 10, engaged: 7, source: 'app_colaberry' as const, pulled_at: '2026-11-30T15:00:00.000Z' },
+    checks: [{ trigger: 'payment_failure', label: 'Recurring payment failure', outcome: 'suppressed' as const, detail: 'PaySimple did not answer, so this was not checked' },
+      { trigger: 'formal_dispute', label: 'Formal dispute', outcome: 'needs_system' as const, detail: 'needs TFC portal' }],
+  };
+  it('no sample label; the target says its period and who set it; four separate counts; what was not checked', async () => {
+    mockGet.mockResolvedValue(LIVE);
+    await mount();
+    expect(q('today-sample')).toBeNull();
+    expect(q('today-target-set-by')?.textContent).toMatch(/^December cohort, ends 2026-12-31\. Set by ali@example\.test on /);
+    expect([...q('today-funnel')!.querySelectorAll('div')].map((d) => d.textContent)).toEqual(['40Registered', '12Confirmed paid', '10Activated', '7Engaged this week']);
+    const checks = [...q('today-checks')!.querySelectorAll('li')].map((li) => [li.getAttribute('data-outcome'), li.textContent]);
+    expect(checks).toEqual([['suppressed', 'Recurring payment failure: Not checked, PaySimple did not answer, so this was not checked.'], ['needs_system', 'Formal dispute: Waiting, needs TFC portal.']]);
+    expect(q('today-briefing')?.textContent).toContain('Alerts checked');
+  });
+  it('with no target set, the card says so and links to Setup; no number is invented', async () => {
+    mockGet.mockResolvedValue({ ...LIVE, target: null });
+    await mount();
+    expect(q('today-target-none')?.textContent).toBe('No enrollment target covers today.');
+    expect(q('today-target')).toBeNull();
+    expect(q('today-funnel')).not.toBeNull(); // the counts can still show
+  });
+  it('the sample shows no checks panel', async () => {
+    mockGet.mockResolvedValue({ ...TODAY_SAMPLE, checks: LIVE.checks });
+    await mount();
+    expect(q('today-checks')).toBeNull();
+  });
+});
