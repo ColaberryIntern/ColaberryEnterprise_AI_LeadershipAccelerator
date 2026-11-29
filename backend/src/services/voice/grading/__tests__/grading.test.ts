@@ -131,6 +131,10 @@ describe('raw evidence', () => {
     expect(verifyRaw(md, () => null).ok).toBe(false);
     expect(verifyRaw('no raw lines', () => a).ok).toBe(false); // nothing listed is a failure, not a pass
   });
+  it('a Windows checkout (CRLF) and a Linux one (LF) hash the same', () => {
+    expect(sha256(Buffer.from('a\r\nb\r\n'))).toBe(sha256(Buffer.from('a\nb\n')));
+    expect(sha256('a\nb')).not.toBe(sha256('a\nc'));
+  });
   it('reads Jest JSON, excluding skipped tests; unreadable is null', () => {
     expect(summarizeJest(JSON.stringify({ numTotalTests: 120, numPassedTests: 110, numPendingTests: 10, numTotalTestSuites: 9 }))).toEqual({ total: 110, passed: 110, suites: 9 });
     expect(summarizeJest('not json')).toBeNull();

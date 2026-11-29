@@ -12,6 +12,7 @@
  *       Grade the direct-engine calls in the window against the (proposed) live thresholds.
  */
 import fs from 'fs';
+import path from 'path';
 import { isCi } from '../../services/voice/testlab/testLabPolicy';
 import { SCENARIOS } from '../../services/voice/grading/scenarios';
 import type { ScenarioRun } from '../../services/voice/grading/checks';
@@ -65,9 +66,12 @@ export function runScoreMode(argv: string[]): ModeResult {
 }
 
 export function runVerifyRawMode(argv: string[]): ModeResult {
-  const md = readOrNull(arg(argv, '--verify-raw'));
-  if (md === null) return { code: 2, out: 'usage: --verify-raw <EVIDENCE.md>' };
-  const r = verifyRaw(md, (p) => { try { return fs.readFileSync(p); } catch { return null; } });
+  const evidence = arg(argv, '--verify-raw');
+  const md = readOrNull(evidence);
+  if (md === null || !evidence) return { code: 2, out: 'usage: --verify-raw <EVIDENCE.md>' };
+  // Listed paths are repo-relative; EVIDENCE.md lives at <repo>/docs/voice-studio/, so resolve from there, whatever the cwd.
+  const repo = path.resolve(path.dirname(evidence), '..', '..');
+  const r = verifyRaw(md, (p) => { try { return fs.readFileSync(path.join(repo, p)); } catch { return null; } });
   return { code: r.ok ? 0 : 1, out: [r.ok ? 'raw evidence: every listed file matches' : 'raw evidence: FAILED', ...r.rows.map((x) => `${x.status.padEnd(8)} ${x.path}`)].join('\n') };
 }
 

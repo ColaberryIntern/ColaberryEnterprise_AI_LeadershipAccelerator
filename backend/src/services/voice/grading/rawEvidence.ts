@@ -14,7 +14,12 @@ export const SYNTHETIC_SUITES = [
   'src/services/voice/testlab', 'src/services/voice/gateway', 'src/services/voice/metering',
 ] as const;
 
-export const sha256 = (data: string | Buffer): string => createHash('sha256').update(data).digest('hex');
+/**
+ * sha256 of a raw file with line endings normalized to LF, so the same committed file hashes the same on a
+ * Windows checkout (CRLF) and a Linux one (LF).
+ */
+export const sha256 = (data: string | Buffer): string =>
+  createHash('sha256').update(Buffer.from((typeof data === 'string' ? data : data.toString('utf-8')).replace(/\r\n/g, '\n'), 'utf-8')).digest('hex');
 
 /** Jest --json output to a pass count. Anything unreadable is null, never a guess. */
 export function summarizeJest(raw: string): SyntheticSummary | null {
