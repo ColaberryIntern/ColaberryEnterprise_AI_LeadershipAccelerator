@@ -30,14 +30,14 @@ jest.mock('../triggerQueries', () => ({
 
 import { centralDay, gate, runAllTriggers, runTrigger } from '../alertEngine';
 import { TRIGGERS, inactive, paidNotActivated, paymentFailures, registeredUnpaid, renewals } from '../triggers';
-import { SourceError } from '../../sources/sourceTypes';
+import { SourceError, type SystemId } from '../../sources/sourceTypes';
 import type { TriggerDef } from '../triggerTypes';
 
 const NOW = new Date('2026-12-02T16:00:00.000Z'); // 10:00 Central
 const DAY = 86_400_000;
 const ago = (d: number) => new Date(NOW.getTime() - d * DAY).toISOString();
 const ahead = (d: number) => new Date(NOW.getTime() + d * DAY).toISOString();
-const sys = (id: string, connection: 'live' | 'fixture', status = connection === 'live' ? 'ok' : 'not_connected') => ({ id, name: id.toUpperCase(), connection, status });
+const sys = (id: string, connection: 'live' | 'fixture', status = connection === 'live' ? 'ok' : 'not_connected') => ({ id: id as SystemId, name: id.toUpperCase(), connection, status });
 // The production shape today: three live systems, five not connected.
 const PROD = [sys('app_colaberry', 'live'), sys('ghl', 'live'), sys('paysimple', 'live'), sys('tfc', 'fixture'), sys('zendesk', 'fixture'), sys('gmail', 'fixture'), sys('sheets', 'fixture'), sys('retool', 'fixture')];
 
