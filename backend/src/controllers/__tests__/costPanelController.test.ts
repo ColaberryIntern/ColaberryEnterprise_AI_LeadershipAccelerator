@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 const ALI = { email: 'ali@colaberry.com', role: 'super_admin' };
-const RAM = { email: 'ram@colaberry.com', role: 'admin' };
+const RAM = { email: 'ram@colaberry.com', role: 'super_admin' };
 const TAIWO = { email: 'taiwo@colaberry.com', role: 'admin' };
 const OTHER = { email: 'sohail@colaberry.com', role: 'admin' };
 
@@ -68,7 +68,7 @@ describe('reading the panel', () => {
     expect(r.body.data.canEdit).toBe(true);
   });
 
-  it('gives Ram the full view too, on role admin', async () => {
+  it('gives Ram the full view too, now that he holds super_admin', async () => {
     const r = res();
     await handleGetCostPanel(req(RAM), r);
     expect(r.body.data.access).toBe('full');
