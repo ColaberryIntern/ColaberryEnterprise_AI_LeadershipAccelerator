@@ -106,6 +106,12 @@ const PAID_FILES: Record<string, string> = {
   // the tripwire caught that I had not classified my own work. ----
 
 
+  'services/admissionsOps/alerts/triggerQueries.ts':
+    'READ (AO5.1). The Admissions & Ops alert triggers SELECT enrollments by payment_status (paid, failed) and subscriptions by status to raise alerts. Read only; writes only the admissions_ops alert tables, never a payment field.',
+
+  'services/admissionsOps/today/funnel.ts':
+    'READ (AO5.2). The four period counts on Today: confirmed paid is payment_status = paid or a paying subscription. One read-only SELECT; no write of any kind.',
+
   'services/adminOs/conversionState.ts':
     'READ (T210). The one conversion definition: SQL aggregates plus a TS predicate over payment_status, amount_paid and subscription state. No write of any kind - it is a derivation consumed by the roster, the profile and subjectResolver.',
 
