@@ -115,6 +115,18 @@ export async function handleOrgFeed(req: Request, res: Response, next: NextFunct
 }
 
 /**
+ * W40: the client's own Command Center and demo. The org is the session's (requireOrgManager),
+ * so a client can only ever see their own. Links are minted on this read, so never cached.
+ */
+export async function handleOrgClientDemo(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { clientDemoForOrg } = await import('../services/enterpriseIntake/enterpriseClientPortalDemo');
+    res.set('Cache-Control', 'no-store');
+    res.json(await clientDemoForOrg(req.org!.id));
+  } catch (err) { next(err); }
+}
+
+/**
  * C8.9 — what this institution has been sold, and how much of it its own people occupy.
  *
  * The org comes from `req.org`, which `requireOrgManager` derives from the authenticated

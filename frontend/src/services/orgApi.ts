@@ -189,6 +189,20 @@ export async function registerOrg(body: OrgRegisterBody): Promise<OrgRegisterRes
   return data;
 }
 
+/** W40: an Enterprise Client's own Command Center and demo. Links are short-lived; never store them. */
+export interface OrgClientDemo {
+  state: 'none' | 'waiting' | 'building' | 'ready' | 'unavailable';
+  message: string;
+  commandCenterUrl: string | null;
+  demoUrl: string | null;
+  linkExpiresAt: string | null;
+}
+
+export async function getOrgClientDemo(): Promise<OrgClientDemo> {
+  const { data } = await portalApi.get<OrgClientDemo>('/api/portal/org/client-demo');
+  return data;
+}
+
 export async function getOrgOverview(): Promise<OrgOverview> {
   const { data } = await portalApi.get<OrgOverview>('/api/portal/org/overview');
   return data;

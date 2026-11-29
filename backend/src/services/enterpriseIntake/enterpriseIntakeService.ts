@@ -35,6 +35,7 @@ import { ENTERPRISE_INTAKE_SOURCE } from './enterpriseIntakeSource';
 import { resolveAgentId } from '../synthflowService';
 import { isVoicePathAllowed } from '../voice/voiceCallPaths';
 import { openClientListSoon, postInterviewSoon } from './enterpriseIntakeBasecamp';
+import { accountSoon } from './enterpriseClientAccount';
 import { clientResearchBlock } from './enterpriseIntakeFiles';
 
 export const FORM_TYPE = 'demo_pilot_request';
@@ -221,6 +222,8 @@ export async function createEnterpriseIntake(
 
   // W29: the client's Basecamp list. After the response is decided, never in its way.
   openClientListSoon(intake.id);
+  // W38: the client's business account (training login, invite coworkers), same rule.
+  accountSoon(intake.id);
 
   return { token: intake.id, callAvailable: voiceConfigured() && callable(intake) };
 }

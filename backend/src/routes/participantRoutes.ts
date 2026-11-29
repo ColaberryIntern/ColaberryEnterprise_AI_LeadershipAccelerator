@@ -41,7 +41,7 @@ import { requireContentEntitlement } from '../middlewares/requireContentEntitlem
 import { requireOrgManager } from '../middlewares/orgAuth';
 import {
   handleOrgRegister, handleOrgInvites, handleOrgOverview,
-  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts,
+  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts, handleOrgClientDemo,
 } from '../controllers/orgController';
 import { getInstrumentedOpenAI } from '../services/openaiInstrumented';
 import path from 'path';
@@ -548,6 +548,8 @@ router.get('/api/portal/org/feed', requireParticipant, requireOrgManager, handle
 // this block, so the org is resolved from the authenticated enrollment and never from a path
 // parameter. No `:orgId` route exists here on purpose.
 router.get('/api/portal/org/cohorts', requireParticipant, requireOrgManager, handleOrgSponsoredCohorts);
+// W40: the Enterprise Client's own Command Center and demo, for the org the session manages.
+router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);
 
 // Curriculum endpoints
 router.get('/api/portal/curriculum', requireParticipant, handleGetCurriculum);

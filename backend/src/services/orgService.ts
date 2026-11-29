@@ -82,6 +82,13 @@ export interface RegisterManagerInput {
   /** Explicit override, for an internal caller creating an account directly. */
   accountType?: string | null;
   /**
+   * The person is NOT signed in when this runs (W38: the demo-pilot form creates the account
+   * on the client's behalf). A NEW account's welcome then carries a 30-day sign-in link that
+   * lands on /portal/company, minted exactly as an invite's is. Without it the welcome links
+   * the plain page, which is right for /try, where registration has just signed them in.
+   */
+  signIn?: boolean;
+  /**
    * PH1: the manager's phone, REQUIRED on the public route (orgController) and optional here
    * so internal callers are unaffected. Stored on the lead and on a newly created enrollment.
    * Permission to call it is recorded separately by the controller, only from a tick.
@@ -346,7 +353,22 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // a silently broken mailer is visible in the logs instead of invisible.
   if (orgCreated) {
     try {
+      // Minted only on a NEW account, so a repeat submit never replaces a token already sent.
+      let signInToken: string | undefined;
+      if (input.signIn && ownerEnrollmentId) {
+        const enr = await Enrollment.findByPk(ownerEnrollmentId);
+        if (enr) {
+          signInToken = crypto.randomUUID();
+          // any: the Enrollment model's attribute type does not declare the portal_token columns;
+          // the same write as inviteMembers below, which has always gone through this cast.
+          await (enr as any).update({
+            portal_token: signInToken,
+            portal_token_expires_at: new Date(Date.now() + INVITE_TOKEN_TTL_MS),
+          });
+        }
+      }
       await sendOrgWelcomeEmail({
+        signInToken,
         to: email,
         fullName: name,
         orgName: organization.name,

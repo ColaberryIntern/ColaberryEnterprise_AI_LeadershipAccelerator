@@ -2248,6 +2248,11 @@ interface OrgWelcomeData {
   orgName: string;
   /** True when the person typed a company name; false when we fell back to their own name. */
   hasRealCompanyName: boolean;
+  /**
+   * W38: the person is not signed in (the account was made for them at the demo-pilot form), so
+   * the button is a sign-in link to their company page instead of the plain page.
+   */
+  signInToken?: string;
 }
 
 /**
@@ -2274,13 +2279,18 @@ export async function sendOrgWelcomeEmail(data: OrgWelcomeData): Promise<void> {
   }
 
   const portalBaseUrl = env.frontendUrl || 'https://enterprise.colaberry.ai';
-  const companyLink = `${portalBaseUrl}/portal/company`;
+  const companyLink = data.signInToken
+    ? `${portalBaseUrl}/portal/verify?token=${data.signInToken}&next=${encodeURIComponent('/portal/company')}`
+    : `${portalBaseUrl}/portal/company`;
 
+  // NEVER REDIRECTED when it carries a sign-in link: test mode must not hand one person's login
+  // to another mailbox (the magic-link rule above). Without a link it redirects as before.
   const r = await resolveEmailRecipient(
     data.to,
     data.hasRealCompanyName
       ? `${data.orgName} is set up on Colaberry`
       : 'Your Colaberry business account is ready',
+    data.signInToken ? { neverRedirect: true } : undefined,
   );
   const html = buildOrgWelcomeHtml(data, companyLink);
   const info = await guardedSendMail({

@@ -82,7 +82,8 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/admin/pipeline', label: 'Pipeline', icon: 'filter-3-line', section: 'leads' },
     // W32: Enterprise clients, from Book a demo pilot to signed (API: /api/admin/enterprise-clients).
     { path: '/admin/enterprise-clients', label: 'Enterprise Clients', icon: 'briefcase-line' },
-    { path: '/admin/business-accounts', label: 'Business Accounts', icon: 'building-line' },
+    // W41 (Ali, 2026-11-29): one Enterprise Client. Business Accounts left the menu; each client
+    // links to its account page, which keeps its route and its 'revenue' section (UNLISTED below).
     { path: '/admin/opportunities', label: 'Opportunities', icon: 'line-chart-line' },
     { path: '/admin/funnel', label: 'Funnel', icon: 'filter-2-line' },
   ]},
@@ -289,6 +290,8 @@ export const API_ENFORCED_PATHS: readonly string[] = ['/admin/people'];
  * documented itself as a prototype or demo-scope surface.
  */
 export const UNLISTED_PATH_SECTIONS: ReadonlyArray<readonly [string, string]> = [
+  // W41: off the menu, still reached from each Enterprise Client. Same section it had as a Revenue link.
+  ['/admin/business-accounts', 'revenue'],
   // Acquisition tooling — sits with the lead-ingestion surfaces it feeds.
   ['/admin/apollo', 'lead_ingestion'],
   ['/admin/import', 'lead_ingestion'],
