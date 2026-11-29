@@ -36,6 +36,10 @@ const PROFILE_ATTRS = [
   'state_entered_at',
   'last_decision_at',
   'last_contacted_at',
+  // T207. The call that `last_contacted_at` names, as pushed back from GoHighLevel.
+  'last_call_reached',
+  'last_call_outcome',
+  'last_call_caller',
   'scores_computed_at',
   'created_at',
   'updated_at',

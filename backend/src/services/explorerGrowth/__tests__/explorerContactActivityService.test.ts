@@ -42,7 +42,21 @@ function respond(opts: {
 }
 
 const sqlOf = (call: number): string => String(queryMock.mock.calls[call][0]);
-const payloadOf = (call: number): Array<{ ghl_contact_id: string; ts: string }> =>
+/**
+ * T207: every payload row now also carries `reached`, `call_outcome` and `caller`, explicitly
+ * null when the caller did not state them. The assertions below stay `toEqual` rather than
+ * relaxing to `toMatchObject`, because pinning the EXACT wire shape is what would catch a
+ * fourth field being added by accident.
+ */
+const payloadOf = (
+  call: number,
+): Array<{
+  ghl_contact_id: string;
+  ts: string;
+  reached: boolean | null;
+  call_outcome: string | null;
+  caller: string | null;
+}> =>
   JSON.parse((queryMock.mock.calls[call][1] as { replacements: { payload: string } }).replacements.payload);
 
 beforeEach(() => queryMock.mockReset());
@@ -85,7 +99,9 @@ describe('a timestamp in the future is never written', () => {
     );
     expect(result).toMatchObject({ received: 2, rejected_future: 1, written: 1 });
     // Only the usable row crosses to the database.
-    expect(payloadOf(0)).toEqual([{ ghl_contact_id: 'C1', ts: '2026-11-17T20:00:00Z' }]);
+    expect(payloadOf(0)).toEqual([
+      { ghl_contact_id: 'C1', ts: '2026-11-17T20:00:00Z', reached: null, call_outcome: null, caller: null },
+    ]);
   });
 
   it('short-circuits with an honest zero when EVERY row is future dated', async () => {
@@ -190,8 +206,126 @@ describe('what is actually sent to the database', () => {
       NOW,
     );
     expect(payloadOf(0)).toEqual([
-      { ghl_contact_id: 'C1', ts: '2026-11-10T08:30:00Z' },
-      { ghl_contact_id: 'C2', ts: '2026-11-11T15:04:00-06:00' },
+      { ghl_contact_id: 'C1', ts: '2026-11-10T08:30:00Z', reached: null, call_outcome: null, caller: null },
+      { ghl_contact_id: 'C2', ts: '2026-11-11T15:04:00-06:00', reached: null, call_outcome: null, caller: null },
     ]);
+  });
+});
+
+/**
+ * T207. The three call fields Kes pushes back from GoHighLevel.
+ *
+ * These assert the SQL text for the properties that are load-bearing and cheap to state
+ * exactly, in the same spirit as the forward-only predicate above: the companion fields must
+ * ride with the winning row rather than be aggregated separately, and the row ordering must be
+ * total so the same input cannot produce different stored values on different runs.
+ */
+describe('the call fields ride with the timestamp', () => {
+  const callRow = (
+    id: string,
+    ts: string,
+    extra: Partial<ContactActivityRowInput> = {},
+  ): ContactActivityRowInput => ({ ghl_contact_id: id, last_connected_call_at: ts, ...extra });
+
+  it('passes the stated fields through to the database verbatim', async () => {
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:00:00Z', { reached: true, call_outcome: 'enrolled', caller: 'taiwo' })],
+      NOW,
+    );
+    expect(payloadOf(0)).toEqual([
+      {
+        ghl_contact_id: 'C1',
+        ts: '2026-11-17T20:00:00Z',
+        reached: true,
+        call_outcome: 'enrolled',
+        caller: 'taiwo',
+      },
+    ]);
+  });
+
+  it('sends an explicit null for a field the caller omitted, so every row has one shape', async () => {
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity([callRow('C1', '2026-11-17T20:00:00Z', { caller: 'rose' })], NOW);
+    expect(payloadOf(0)).toEqual([
+      { ghl_contact_id: 'C1', ts: '2026-11-17T20:00:00Z', reached: null, call_outcome: null, caller: 'rose' },
+    ]);
+  });
+
+  it('distinguishes reached:false from an omitted reached, which are not the same answer', async () => {
+    // false means "a person tried and did not get through". null means "nobody told us".
+    // Collapsing them would make a voicemail indistinguishable from an unreported call.
+    respond({ matched: ['C1', 'C2'], reached: ['e1', 'e2'], written: ['e1'] });
+    await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:00:00Z', { reached: false }), callRow('C2', '2026-11-17T20:00:00Z')],
+      NOW,
+    );
+    const payload = payloadOf(0);
+    expect(payload[0].reached).toBe(false);
+    expect(payload[1].reached).toBeNull();
+  });
+
+  it('writes the three columns in the SAME statement as the timestamp', async () => {
+    // The guarantee: the four values always describe one call. Written separately they could
+    // drift, and a stored outcome would start describing a different call than the stored time.
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity([callRow('C1', '2026-11-17T20:00:00Z', { caller: 'cora_ai' })], NOW);
+    const update = sqlOf(3);
+    expect(update).toMatch(/SET\s+last_contacted_at\s*=/i);
+    expect(update).toMatch(/last_call_reached\s*=/i);
+    expect(update).toMatch(/last_call_outcome\s*=/i);
+    expect(update).toMatch(/last_call_caller\s*=/i);
+  });
+
+  it('takes the companion fields from the NEWEST row rather than aggregating them apart', async () => {
+    // The bug this forbids: MAX(ts) with MAX(call_outcome) would pair the newest call's time
+    // with an alphabetically chosen outcome from a different call, which reads as plausible.
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity([callRow('C1', '2026-11-17T20:00:00Z')], NOW);
+    const update = sqlOf(3);
+    expect(update).toMatch(/DISTINCT ON \(p\.enrollment_id\)/i);
+    expect(update).not.toMatch(/MAX\(\s*i\.call_outcome/i);
+    expect(update).not.toMatch(/MAX\(\s*i\.caller/i);
+  });
+
+  it('orders the tie-break totally, so identical timestamps cannot write different values', async () => {
+    // Idempotency is this service's core property. Without a total order Postgres may pick
+    // either of two rows sharing a timestamp, and the same push would store different values
+    // on different runs.
+    respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
+    await recordContactActivity([callRow('C1', '2026-11-17T20:00:00Z')], NOW);
+    const update = sqlOf(3);
+    expect(update).toMatch(/ORDER BY[\s\S]*i\.ts DESC/i);
+    expect(update).toMatch(/i\.ghl_contact_id/i);
+  });
+
+  it('keeps the forward-only predicate, so the fields cannot move backwards either', async () => {
+    // The fields travel with the timestamp, so the same guard that stops a stale timestamp
+    // also stops a stale outcome overwriting a newer one.
+    respond({ matched: ['C1'], reached: ['e1'], written: [] });
+    await recordContactActivity([callRow('C1', '2026-11-10T08:00:00Z', { call_outcome: 'no_answer' })], NOW);
+    expect(sqlOf(3)).toMatch(/last_contacted_at IS NULL OR p\.last_contacted_at < t\.ts/i);
+  });
+
+  it('still reports a replay as written:0, with the call fields present', async () => {
+    // A replay carrying the fields is still a replay: nothing moved forward, so nothing is
+    // written, and `unchanged` accounts for every profile the batch reached.
+    respond({ matched: ['C1'], reached: ['e1'], written: [] });
+    const result = await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:00:00Z', { reached: true, call_outcome: 'reached', caller: 'rose' })],
+      NOW,
+    );
+    expect(result).toMatchObject({ received: 1, matched: 1, written: 0, unchanged: 1 });
+  });
+
+  it('refuses a future-dated row even when it carries call fields', async () => {
+    // The future guard runs before the database sees anything, and the call fields must not
+    // give a bad clock a way past it.
+    const result = await recordContactActivity(
+      [callRow('C1', '2099-01-01T00:00:00Z', { reached: true, call_outcome: 'enrolled', caller: 'rose' })],
+      NOW,
+    );
+    expect(result).toMatchObject({ received: 1, rejected_future: 1, written: 0, matched: 0 });
+    expect(queryMock).not.toHaveBeenCalled();
   });
 });

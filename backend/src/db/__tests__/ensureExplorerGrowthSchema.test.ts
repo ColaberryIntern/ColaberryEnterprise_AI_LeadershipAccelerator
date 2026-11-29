@@ -207,6 +207,57 @@ describe('the T305 brand dimension reaches BOTH a new and an existing database',
   });
 });
 
+describe('the T207 call fields reach BOTH a new and an existing database', () => {
+  // Same trap as the T305 block above, and worth restating because it is the one that
+  // would ship silently: production already holds explorer_journey_profiles, so
+  // `CREATE TABLE IF NOT EXISTS` does nothing there. A column added only to the CREATE
+  // body would be present in every test and absent in prod, and the first thing anybody
+  // would notice is Kes's push succeeding while the fields stayed empty forever.
+  const CALL_FIELDS = ['last_call_reached', 'last_call_outcome', 'last_call_caller'];
+
+  it.each(CALL_FIELDS)('%s is in the CREATE body and in an ADD COLUMN IF NOT EXISTS', async (column) => {
+    const stmts = await runAndCapture();
+    const create = stmts.find((s) =>
+      /CREATE TABLE IF NOT EXISTS explorer_journey_profiles\b/i.test(s),
+    );
+    expect(columnsOf(create as string)).toContain(column);
+
+    const alter = stmts.find((s) =>
+      new RegExp(
+        `ALTER TABLE explorer_journey_profiles\\s+ADD COLUMN IF NOT EXISTS ${column}\\b`,
+        'i',
+      ).test(s),
+    );
+    expect(alter).toBeDefined();
+  });
+
+  it('every call field is NULLABLE with no default, so NULL means one thing', async () => {
+    // NULL = "the caller did not say". A default would invent an answer for the live
+    // profiles, and worse, would make "we were never told" indistinguishable from a real
+    // recorded outcome the moment anybody counts them.
+    const stmts = await runAndCapture();
+    for (const column of CALL_FIELDS) {
+      const alter = stmts.find((s) =>
+        new RegExp(`ADD COLUMN IF NOT EXISTS ${column}\\b`, 'i').test(s),
+      ) as string;
+      expect(alter).toBeDefined();
+      expect(alter).not.toMatch(/NOT NULL/i);
+      expect(alter).not.toMatch(/DEFAULT/i);
+    }
+  });
+
+  it('does not constrain the outcome values in the database', async () => {
+    // Deliberate. `enrolled` was added a day after the list was agreed, so the list will
+    // move again; a CHECK would make the next addition a migration at the moment somebody
+    // is trying to record real work. The Zod enum is the contract and is tested next door.
+    const stmts = await runAndCapture();
+    const alter = stmts.find((s) =>
+      /ADD COLUMN IF NOT EXISTS last_call_outcome\b/i.test(s),
+    ) as string;
+    expect(alter).not.toMatch(/CHECK/i);
+  });
+});
+
 describe('ensureExplorerGrowthSchema — partial-DB self-heal', () => {
   it('continues after a failing statement so a half-created DB repairs itself', async () => {
     queryMock.mockReset();

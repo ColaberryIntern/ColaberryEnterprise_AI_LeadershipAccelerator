@@ -76,7 +76,7 @@ GET  /api/v1/knowledge/sales            (public - the frontend falls back to a b
 | Client | Variable | Held by |
 |---|---|---|
 | `enterprise_crm` | `ENTERPRISE_CRM_TOKEN` | training.colaberry.com (Sai's Cloud Run), Repo2Reputation |
-| `cora` | `CORA_SERVICE_TOKEN` | the Cora recap engine. Reads the queue; since 2026-11-17 also writes `last_contacted_at` forward, and nothing else |
+| `cora` | `CORA_SERVICE_TOKEN` | the Cora recap engine. Reads the queue; since 2026-11-17 also writes `last_contacted_at` forward, and since T207 the three optional call fields that travel with it |
 
 ### `GET /api/v1/explorer-growth/outreach` — the paging contract
 
@@ -120,8 +120,36 @@ re-tagged every night for ever.
 
 ```json
 { "source": "ghl-rose-calls",
-  "rows": [ { "ghl_contact_id": "abc123", "last_connected_call_at": "2026-11-17T21:04:00Z" } ] }
+  "rows": [ { "ghl_contact_id": "abc123", "last_connected_call_at": "2026-11-17T21:04:00Z",
+              "reached": true, "call_outcome": "enrolled", "caller": "rose" } ] }
 ```
+
+#### The three call fields (T207, agreed with Kes 2026-11-24)
+
+`reached`, `call_outcome` and `caller` are **all optional**, so a row with none of them is
+still valid and they can be switched on one at a time.
+
+| Field | Type | Values |
+|---|---|---|
+| `reached` | boolean | `true` / `false`. Omit it rather than guessing; omitted is not the same as `false`. |
+| `call_outcome` | string | `reached`, `voicemail`, `no_answer`, `callback_requested`, `not_interested`, `wrong_number`, `enrolled` |
+| `caller` | string | `rose`, `taiwo`, `cora_ai` |
+
+The lists are closed and the body is `.strict()`, so a value outside them, or a field name not
+listed here, is a **400 that rejects the whole push** rather than one row. That is also why
+these had to ship before Kes started sending them: a single unknown key would have failed the
+nightly push whole, including the rows that were fine.
+
+Stored as **latest value only**, on the profile, alongside `last_contacted_at`. The four always
+describe one call, which has two consequences worth knowing:
+
+- a newer call that states no outcome **clears** the stored one, because keeping it would claim
+  the newer call had that outcome;
+- a re-push of a call already stored **does not** gain the fields, because forward-only means an
+  equal timestamp writes nothing. New calls carry them from the day each field is switched on.
+
+`duration` and a free-text summary were declined: nothing here would act on either today. There
+is no history; that would be its own table.
 
 ```json
 { "source": "ghl-rose-calls", "received": 2, "matched": 2, "unmatched": 0,
