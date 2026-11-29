@@ -98,12 +98,20 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
       });
       approvalId = approval.id;
     }
+    const rowId = randomUUID();
     await AdmissionsOpsAgentLog.bulkCreate([{
-      request_id: req.request_id, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
+      id: rowId, request_id: req.request_id, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
       on_behalf_of: caller.onBehalfOf, mode: CURRENT_MODE, intent_type: req.type, screen: req.screen, action: action?.id ?? req.action ?? null,
       level: action?.level ?? null, params: redactParams(req.params), sources_read: sourcesRead, outcome: decision.outcome as AgentLogOutcome, reason: decision.reason,
       approval_id: approvalId,
     }], { ignoreDuplicates: true, transaction: t });
+    // Did OUR row land? Two first-time calls with one new request id can both get here; the unique index keeps one row.
+    // The loser's insert was ignored, so it answers as a replay of the winner and returns no data: nothing it read is
+    // handed out without an audit row of its own (AO4.4 hardening).
+    const stored = await AdmissionsOpsAgentLog.findOne({ where: { request_id: req.request_id }, transaction: t });
+    if (stored && stored.id !== rowId) {
+      return { request_id: req.request_id, outcome: stored.outcome, reason: stored.reason, approval_id: stored.approval_id, replayed: true, result: null };
+    }
     return { request_id: req.request_id, outcome: decision.outcome, reason: decision.reason, approval_id: approvalId, replayed: false, result: read ? strip(read) : null };
   });
 }

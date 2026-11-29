@@ -223,3 +223,16 @@ describe('AO4.3 a request id cannot be reused to read without an audit row', () 
     expect(logRows).toHaveLength(1);
   });
 });
+
+describe('AO4.4 two first-time calls with one new request id at the same moment', () => {
+  it('only the call whose audit row landed returns data; the other answers as a replay with none', async () => {
+    mockRead.mockImplementation(async (_id: string, p: { ref: string }) => ({ ok: true, sample: false, data: { kind: 'summary', ref: p.ref, name: p.ref, statements: [] }, sources: [{ system: 'app_colaberry', ref: p.ref }] }));
+    const call = (ref: string) => handleIntent({ request_id: 'race-0000001', type: 'invoke', screen: 'student360', action: 'student360.summarize', params: { ref } }, PERSON);
+    const [a, b] = await Promise.all([call('e-1'), call('e-2')]);
+    expect(logRows).toHaveLength(1);
+    const winners = [a, b].filter((r) => r.result !== null);
+    expect(winners).toHaveLength(1);
+    expect(winners[0].result!.sources).toEqual(logRows[0].sources_read); // the data handed out is exactly what was logged
+    expect([a, b].filter((r) => r.replayed && r.result === null)).toHaveLength(1);
+  });
+});
