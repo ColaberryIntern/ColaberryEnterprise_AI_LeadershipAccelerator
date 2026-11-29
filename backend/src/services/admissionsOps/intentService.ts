@@ -90,7 +90,7 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
       const [approval] = await AdmissionsOpsApproval.findOrCreate({
         where: { request_id: req.request_id },
         defaults: {
-          request_id: req.request_id, action: action.id, level: action.level, screen: req.screen, summary: action.label,
+          request_id: req.request_id, action: action.id, level: action.level, screen: req.screen, summary: (req.params.title ?? '').trim().slice(0, 200) || action.label,
           params: req.params, prepared_by_kind: caller.actor, prepared_by: caller.actor === 'agent' ? (caller.agentId ?? 'agent') : caller.onBehalfOf,
           on_behalf_of: caller.onBehalfOf,
         },

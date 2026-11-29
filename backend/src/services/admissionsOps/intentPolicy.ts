@@ -30,6 +30,8 @@ export function decideIntent(i: IntentInput): Decision {
   if (i.type === 'navigate' || i.type === 'annotate') {
     if (i.actor === 'agent' && i.mode === 'answer') return refuse('answer_mode_changes_nothing_on_screen');
     if (i.action && i.action.kind !== 'navigate' && i.type === 'navigate') return refuse('not_a_navigate_action');
+    // A draft or an action is never "annotated" into done: it reaches a person only through invoke and Approvals.
+    if (i.action && (i.action.kind === 'prepare' || i.action.kind === 'execute')) return refuse('use_invoke_for_this_action');
     return { outcome: 'done', reason: null, createApproval: false };
   }
   // invoke

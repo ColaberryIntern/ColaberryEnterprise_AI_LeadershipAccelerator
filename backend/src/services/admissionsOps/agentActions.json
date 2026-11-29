@@ -49,8 +49,8 @@
       { "id": "student360.open", "label": "Open Student 360", "level": 1, "kind": "navigate", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
       { "id": "student360.summarize", "label": "Summarize this student", "level": 2, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
       { "id": "student360.showHistory", "label": "Show the history", "level": 1, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "source", "type": "string", "required": false }] },
-      { "id": "student360.addNote", "label": "Add an internal note", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }] },
-      { "id": "student360.draftMessage", "label": "Draft a message", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }] }
+      { "id": "student360.addNote", "label": "Add an internal note", "level": 4, "kind": "execute", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }] },
+      { "id": "student360.draftMessage", "label": "Draft a message", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Students", "action": "students.open" },

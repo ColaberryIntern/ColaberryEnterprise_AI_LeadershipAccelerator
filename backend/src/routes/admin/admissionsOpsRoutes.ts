@@ -9,6 +9,7 @@ import identityRoutes from './admissionsOpsIdentityRoutes';
 import systemsRoutes from './admissionsOpsSystemsRoutes';
 import studentsRoutes from './admissionsOpsStudentsRoutes';
 import targetsRoutes from './admissionsOpsTargetsRoutes';
+import approvalsRoutes from './admissionsOpsApprovalsRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -52,5 +53,7 @@ router.use(systemsRoutes);
 router.use(studentsRoutes);
 // AO5.2: enrollment targets (leadership sets them; append-only).
 router.use(targetsRoutes);
+// AO5.3: the Approvals queue (deciding stays in the agent routes).
+router.use(approvalsRoutes);
 
 export default router;

@@ -14,6 +14,7 @@ import { getReviewQueue, getStudents, listViews } from '../../../../services/adm
 import { getStudent360 } from '../../../../services/admissionsOpsStudent360Api';
 import { getAgentLog } from '../../../../services/admissionsOpsAgentLogApi';
 import { getTargets } from '../../../../services/admissionsOpsTargetsApi';
+import { listApprovals } from '../../../../services/admissionsOpsApprovalsApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
@@ -24,6 +25,8 @@ jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(),
 jest.mock('../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
 // AO5.2: Setup's target panel reads its own module.
 jest.mock('../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: jest.fn(), saveTarget: jest.fn() }));
+// AO5.3: Approvals reads its own module.
+jest.mock('../../../../services/admissionsOpsApprovalsApi', () => ({ listApprovals: jest.fn(), decideApproval: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -34,6 +37,7 @@ beforeEach(() => {
   (getStudent360 as jest.Mock).mockRejectedValue({ response: { status: 404 } });
   (getAgentLog as jest.Mock).mockResolvedValue([]);
   (getTargets as jest.Mock).mockResolvedValue({ current: null, history: [], may_edit: false });
+  (listApprovals as jest.Mock).mockResolvedValue([]);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
   (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
@@ -41,7 +45,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

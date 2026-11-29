@@ -72,3 +72,17 @@ describe('AO4.3 contact details are redacted by value, whatever the key', () => 
       .toEqual({ query: '[redacted]', q2: '[redacted]', ref: 'sample-renee-okafor', itemId: 'q-renee', id: '11111111-1111-4111-8111-111111111111' }); // a record id is kept
   });
 });
+
+describe('AO5.3 the two Student 360 drafts only ever reach Approvals, for every actor and mode', () => {
+  const actors = ['agent', 'person'] as const;
+  const modes = ['answer', 'guide', 'operate'] as const;
+  for (const id of ['student360.draftMessage', 'student360.addNote']) {
+    it(`${id}: invoke is always sent to Approvals; navigate and annotate never run it`, () => {
+      const action = ACTIONS.get(id)!;
+      for (const actor of actors) for (const mode of modes) {
+        expect(decideIntent({ type: 'invoke', actor, mode, action })).toMatchObject({ outcome: 'sent_to_approval', createApproval: true });
+        for (const type of ['navigate', 'annotate'] as const) expect(decideIntent({ type, actor, mode, action }).outcome).toBe('refused');
+      }
+    });
+  }
+});
