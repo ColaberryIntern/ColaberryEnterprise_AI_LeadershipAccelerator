@@ -129,6 +129,43 @@ describe('a list screen keeps its table and adds what the table cannot show', ()
     expect(gaps.text).toContain('18 min');
   });
 
+  it('names the subject on a measured tile, whole, instead of cutting the title mid-clock', () => {
+    /*
+     * A tile is a number and ONE line of context. A composed title is longer than that line, and
+     * clipping it produced "Target: 30 min · Mosswick Dental · 8:30…", which reads as a
+     * rendering fault rather than as a shortened name. The first segment of a composed title is
+     * the thing itself, so the tile names it whole.
+     */
+    const tiles = boot(shiftCoverage).all('.tile.measured');
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const t of tiles) {
+      const sub = (t.querySelectorAll('span span')[0]?.textContent || '').trim();
+      expect({ sub, truncated: sub.endsWith('…') }).toEqual({ sub, truncated: false });
+      expect(sub).toContain('Target:');
+      // The subject, not the whole composed title: no separator survives into the tile.
+      expect(sub.split(' · ').length).toBe(2);
+    }
+  });
+
+  it('escapes a name once, not twice', () => {
+    // `clip` escapes what it returns and two callers escaped it again, so a work item named
+    // "Smith & Co" would have read "Smith &amp; Co" on the page.
+    const amp = {
+      ...shiftCoverage,
+      entities: {
+        ...(shiftCoverage.entities as Record<string, Record<string, unknown>>),
+        gap: {
+          ...((shiftCoverage.entities as Record<string, Record<string, unknown>>).gap),
+          rows: ((shiftCoverage.entities as Record<string, { rows: Array<Record<string, unknown>> }>)
+            .gap.rows).map((r) => ({ ...r, site: 'Smith & Co' })),
+        },
+      },
+    };
+    const page = boot(amp, 'gaps');
+    expect(page.text).toContain('Smith & Co');
+    expect(page.text).not.toContain('&amp;');
+  });
+
   it('puts the marks on the lane even when the spec spells the work id differently', () => {
     /*
      * Found on the live demo, after a deploy, by counting marks on a page that looked finished.
