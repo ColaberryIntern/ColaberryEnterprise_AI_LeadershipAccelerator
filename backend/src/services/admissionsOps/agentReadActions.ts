@@ -14,6 +14,9 @@
  * student or item is a refusal with reason not_found; anything else throws and the intent service records 'failed'.
  */
 import { getTodayPayload } from './today/todaySource';
+import { allVersions } from './knowledge/knowledgeStore';
+import { retrieve, type Citation } from './knowledge/knowledgeRules';
+import { centralDay } from './alerts/alertEngine';
 import { searchStudents } from './students/studentSearch';
 import { buildStudentsSample } from './students/rosterSample';
 import { buildStudent360 } from './students/student360';
@@ -28,12 +31,13 @@ export type ReadData =
   | { kind: 'students'; rows: Array<{ ref: string; name: string; academic: string; contract: string; financial: string; placement: string; needs_attention: string | null }> }
   | { kind: 'summary'; ref: string; name: string; statements: Statement[] }
   | { kind: 'history'; ref: string; source: string | null; events: Array<{ system: string; at: string; summary: string }> }
-  | { kind: 'queue_item'; id: string; statements: Statement[] };
+  | { kind: 'queue_item'; id: string; statements: Statement[] }
+  | { kind: 'policies'; query: string; known: boolean; matches: Citation[] };
 
 export type ReadOutcome = { ok: true; sample: boolean; data: ReadData; sources: SourceRef[] } | { ok: false; reason: 'not_found' };
 
 /** The actions this module runs. Anything else is not a read action. */
-export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem'] as const;
+export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem', 'knowledge.searchPolicies'] as const;
 export type ReadActionId = (typeof READ_ACTIONS)[number];
 export const isReadAction = (id: string | undefined): id is ReadActionId => !!id && (READ_ACTIONS as readonly string[]).includes(id);
 
@@ -115,6 +119,13 @@ async function explainItem(p: Record<string, string>, now: Date): Promise<ReadOu
   return { ok: true, sample: today.sample, data: { kind: 'queue_item', id: item.id, statements }, sources: [src] };
 }
 
+/** Only current approved versions answer; nothing matching is "not known" (no answer is invented). */
+async function searchPolicies(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
+  const r = retrieve(await allVersions(), p.query, centralDay(now));
+  const matches = r.known ? r.matches : [];
+  return { ok: true, sample: false, data: { kind: 'policies', query: p.query, known: r.known, matches }, sources: matches.map((m) => ({ system: 'knowledge', ref: `${m.doc_key}@v${m.version}` })) };
+}
+
 export async function runReadAction(id: ReadActionId, params: Record<string, string>, now: Date = new Date()): Promise<ReadOutcome> {
   const out = await (async () => {
     switch (id) {
@@ -123,6 +134,7 @@ export async function runReadAction(id: ReadActionId, params: Record<string, str
       case 'student360.summarize': return student(params, now, false);
       case 'student360.showHistory': return student(params, now, true);
       case 'today.explainItem': return explainItem(params, now);
+      case 'knowledge.searchPolicies': return searchPolicies(params, now);
       default: { const never: never = id; throw new Error(`ContractViolation: unknown read action ${String(never)}`); }
     }
   })();

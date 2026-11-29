@@ -199,7 +199,7 @@
     "description": "Versioned policies with effective dates, approved templates and saved findings.",
     "actions": [
       { "id": "knowledge.open", "label": "Open Knowledge", "level": 1, "kind": "navigate", "available": true, "params": [] },
-      { "id": "knowledge.searchPolicies", "label": "Search approved policies", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": true }] },
+      { "id": "knowledge.searchPolicies", "label": "Search approved policies", "level": 1, "kind": "view", "available": true, "params": [{ "name": "query", "type": "string", "required": true }] },
       { "id": "knowledge.saveFinding", "label": "Save a finding to a student", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "conclusion", "type": "string", "required": true }] }
     ],
     "suggestions": [

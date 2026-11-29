@@ -10,6 +10,7 @@ import systemsRoutes from './admissionsOpsSystemsRoutes';
 import studentsRoutes from './admissionsOpsStudentsRoutes';
 import targetsRoutes from './admissionsOpsTargetsRoutes';
 import approvalsRoutes from './admissionsOpsApprovalsRoutes';
+import knowledgeRoutes from './admissionsOpsKnowledgeRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -55,5 +56,7 @@ router.use(studentsRoutes);
 router.use(targetsRoutes);
 // AO5.3: the Approvals queue (deciding stays in the agent routes).
 router.use(approvalsRoutes);
+// AO5.4: versioned knowledge and saved findings.
+router.use(knowledgeRoutes);
 
 export default router;

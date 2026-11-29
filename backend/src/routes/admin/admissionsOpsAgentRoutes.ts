@@ -41,6 +41,7 @@ const ReadData = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('summary'), ref: z.string(), name: z.string(), statements: z.array(Statement) }),
   z.object({ kind: z.literal('history'), ref: z.string(), source: z.string().nullable(), events: z.array(z.object({ system: z.string(), at: z.string(), summary: z.string() })) }),
   z.object({ kind: z.literal('queue_item'), id: z.string(), statements: z.array(Statement) }),
+  z.object({ kind: z.literal('policies'), query: z.string(), known: z.boolean(), matches: z.array(z.object({ doc_key: z.string(), title: z.string(), kind: z.string(), area: z.string(), version: z.number().int(), effective_on: z.string(), excerpt: z.string() })) }),
 ]);
 const IntentResult = z.object({
   request_id: z.string(), outcome: z.enum(['done', 'drafted', 'sent_to_approval', 'refused', 'failed']), reason: z.string().nullable(),

@@ -10,6 +10,8 @@ jest.mock('../sources/sourceRegistry', () => {
   return { allSources: () => FIXTURE_ADAPTERS.map((a: { id: string }) => guarded({ ...a, connection: mockLiveIds.has(a.id) ? 'live' : 'fixture' }, { timeoutMs: 1000, retries: 0, backoffMs: [], failureThreshold: 99, cooldownMs: 1 })) };
 });
 
+const mockVersions = jest.fn();
+jest.mock('../knowledge/knowledgeStore', () => ({ allVersions: (...a: unknown[]) => mockVersions(...a) }));
 import { READ_ACTIONS, isReadAction, runReadAction } from '../agentReadActions';
 import { ACTIONS } from '../agentManifest';
 
@@ -91,5 +93,15 @@ describe('AO4.3 per action: data plus every record read', () => {
     expect(await runReadAction('student360.summarize', { ref: 'app_colaberry-nobody' }, NOW)).toEqual({ ok: false, reason: 'not_found' });
     expect(await runReadAction('student360.showHistory', { ref: 'sample-nobody' }, NOW)).toEqual({ ok: false, reason: 'not_found' });
     expect(await runReadAction('today.explainItem', { itemId: 'q-nope' }, NOW)).toEqual({ ok: false, reason: 'not_found' });
+  });
+});
+
+describe('AO5.4 knowledge.searchPolicies: the current approved version, cited, or not known', () => {
+  const V = { doc_key: 'withdrawals', kind: 'policy', title: 'Withdrawals', area: 'Payment', effective_on: '2026-01-01', body: 'A withdrawal must be in writing.', channel: null, created_by: 'a' };
+  it('cites the current version as its source; a newer draft never answers', async () => {
+    mockVersions.mockResolvedValue([{ ...V, version: 2, status: 'approved' }, { ...V, version: 3, status: 'draft', body: 'Withdrawal by text is fine.' }]);
+    const r = await runReadAction('knowledge.searchPolicies', { query: 'withdrawal writing' }, NOW);
+    expect(r).toMatchObject({ ok: true, data: { kind: 'policies', known: true, matches: [{ version: 2 }] }, sources: [{ system: 'knowledge', ref: 'withdrawals@v2' }] });
+    expect(await runReadAction('knowledge.searchPolicies', { query: 'withdrawal text' }, NOW)).toMatchObject({ ok: true, data: { known: false, matches: [] }, sources: [] });
   });
 });
