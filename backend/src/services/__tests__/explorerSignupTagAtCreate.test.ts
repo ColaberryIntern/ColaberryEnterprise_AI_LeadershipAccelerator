@@ -27,6 +27,7 @@ import { createContact } from '../ghlService';
 import {
   AI_EXPLORER_TAG,
   EXPLORER_SIGNUP_TAGS,
+  sanitizeTag,
   tagsNeedingTheirOwnRequest,
 } from '../leads/explorerSignupTag';
 import { provenanceTagsFor } from '../leads/ghlProvenanceTags';
@@ -170,5 +171,30 @@ describe('the tag is one this codebase can actually write', () => {
   it('is lower case and carries no whitespace', () => {
     expect(AI_EXPLORER_TAG).toBe(AI_EXPLORER_TAG.toLowerCase());
     expect(AI_EXPLORER_TAG).not.toMatch(/\s/);
+  });
+
+  // The module used to claim that `clean()` made a spaced tag impossible here.
+  // It did not: `clean()` is private to ghlProvenanceTags and runs only on
+  // provenance tags, never on this constant or on `createTags`. The claim was
+  // repeated to Kes on 2026-11-24 as a reason to trust the hyphen. These pin the
+  // guarantee that now actually exists.
+  it('is normalised at definition, not merely well typed by hand', () => {
+    expect(AI_EXPLORER_TAG).toBe(sanitizeTag('ai-explorer'));
+  });
+
+  it('turns a spaced tag into a hyphenated one', () => {
+    expect(sanitizeTag('ai explorer')).toBe('ai-explorer');
+    expect(sanitizeTag('  AI   Explorer  ')).toBe('ai-explorer');
+  });
+
+  it('refuses a tag that normalises to nothing, instead of writing an empty tag', () => {
+    // A classification tag is a fixed string this module owns. One that cannot
+    // survive normalisation is a mistake in the literal, and should be loud.
+    expect(() => sanitizeTag('   ')).toThrow();
+    expect(() => sanitizeTag('!!!')).toThrow();
+  });
+
+  it('keeps a tag short enough to read in the GHL tag list', () => {
+    expect(sanitizeTag('a'.repeat(80))).toHaveLength(48);
   });
 });

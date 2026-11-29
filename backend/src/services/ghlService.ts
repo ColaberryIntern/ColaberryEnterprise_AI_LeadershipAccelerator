@@ -409,14 +409,30 @@ export async function syncLeadToGhl(
         });
       }
       /**
-       * Backfill provenance onto a contact linked BEFORE tagging existed.
+       * Backfill provenance AND classification onto a contact linked BEFORE
+       * tagging existed.
        *
        * This path returns early for anyone already synced, so without this a contact created in
        * the window between the sync fix and the tagging would stay unlabelled for ever - and
        * re-running the sync, the obvious remedy, would do nothing. Tags are idempotent in GHL,
        * so a contact that already carries them is unchanged.
+       *
+       * `tagsNeedingTheirOwnRequest` rather than `provenanceTagsFor` alone, with
+       * `contactWasJustCreated: false`, because a lead that already carries a
+       * `ghl_contact_id` is by definition a MATCHED contact and never saw a create
+       * payload. That helper was written for exactly this case - its own docblock
+       * says the matched case "is the one that matters" - but it was only reachable
+       * from the bottom of this function, which this branch returns before. So an
+       * Explorer sign-up whose lead was already linked got provenance tags and never
+       * got `ai-explorer`, silently, and the helper's tests all passed because they
+       * call it directly rather than through here.
+       *
+       * Measured 2026-11-27: 958 of 1,276 Explorer leads already carry a
+       * `ghl_contact_id`, so this branch is the common case rather than the edge.
+       * Kes saw the result from the GHL side: of 39 contacts created through our
+       * sign-up path since 2026-11-23, only 12 carried the tag.
        */
-      for (const tag of provenanceTagsFor(lead)) {
+      for (const tag of tagsNeedingTheirOwnRequest(provenanceTagsFor(lead), createTags, false)) {
         // eslint-disable-next-line no-await-in-loop -- GHL v1 has no bulk tag endpoint
         await addContactTag(lead.ghl_contact_id, tag, apiKey).catch((e: unknown) =>
           console.error('[GHL] tag not applied', {
