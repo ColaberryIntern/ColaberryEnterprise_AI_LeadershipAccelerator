@@ -82,6 +82,17 @@ describe('a streamed turn', () => {
     expect(await createOpenAiVoiceLlm('gpt-4o', c.make).streamTurn(t.args)).toEqual({ ok: false, errorClass: 'Aborted', aborted: true });
     expect(t.heard).toEqual(['one ']);
   });
+  it('asks for usage on the stream and returns it from the final chunk (the meter\'s input)', async () => {
+    const c = client(() => streamOf([chunk({ content: 'Hi.' }), chunk({}, 'stop'),
+      { choices: [], usage: { prompt_tokens: 812, completion_tokens: 14, prompt_tokens_details: { cached_tokens: 768 } } } as unknown as Chunk]));
+    const r = await createOpenAiVoiceLlm('gpt-4o', c.make).streamTurn(turn().args);
+    expect(c.create.mock.calls[0][0]).toMatchObject({ stream_options: { include_usage: true } });
+    expect(r).toMatchObject({ ok: true, stopReason: 'end_turn', text: 'Hi.', usage: { inputTokens: 812, outputTokens: 14, cachedInputTokens: 768 } });
+  });
+  it('no usage chunk means no usage, never a guess', async () => {
+    const r = await createOpenAiVoiceLlm('gpt-4o', client(() => streamOf([chunk({ content: 'Hi.' }), chunk({}, 'stop')])).make).streamTurn(turn().args);
+    expect(r).not.toHaveProperty('usage');
+  });
   it('no tools means no tool settings are sent', async () => {
     const c = client(() => streamOf([chunk({}, 'stop')]));
     await createOpenAiVoiceLlm('gpt-4o', c.make).streamTurn(turn({ tools: [] }).args);

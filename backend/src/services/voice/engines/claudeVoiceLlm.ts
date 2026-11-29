@@ -20,8 +20,11 @@ export type VoiceToolDef = Anthropic.Beta.Messages.BetaTool;
 export type VoiceMessage = Anthropic.Beta.Messages.BetaMessageParam;
 export interface ToolCall { id: string; name: string; input: unknown }
 
+/** Tokens the provider reported for one request, when it reported them (the meter's input). */
+export interface LlmUsage { inputTokens: number; outputTokens: number; cachedInputTokens?: number }
+
 export type LlmTurnResult =
-  | { ok: true; stopReason: string | null; text: string; toolCalls: ToolCall[]; assistantContent: VoiceMessage['content'] }
+  | { ok: true; stopReason: string | null; text: string; toolCalls: ToolCall[]; assistantContent: VoiceMessage['content']; usage?: LlmUsage }
   | { ok: false; errorClass: string; aborted: boolean };
 
 export interface VoiceLlm {

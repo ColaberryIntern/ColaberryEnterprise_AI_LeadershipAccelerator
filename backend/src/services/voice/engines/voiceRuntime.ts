@@ -42,6 +42,7 @@ import { completeDirectCall, reconcileDirectCompletions, rememberTranscript } fr
 import { attachVoiceWsServer, RELAY_PATH, STREAM_PATH } from './voiceWsServer';
 import type { ModelHandlers, RealtimeDeps, SocketLike } from './realtime/openaiRealtimeEngine';
 import { buildStreamTwiml } from './realtime/streamProtocol';
+import { meterSinkFor } from '../metering/meterStore';
 
 const HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
 const log = (line: Record<string, unknown>): void => {
@@ -142,6 +143,8 @@ export function relayDeps(): RelayDeps {
     log,
     // VS3.2: the session hands its transcript to post-call, which records the completion exactly once.
     onTranscript: (callId, transcript) => { rememberTranscript(callId, transcript); completeDirectCall(callId); },
+    meterSink: (callId) => meterSinkFor(callId, log),
+    llmProvider: c.VOICE_ENGINE_A_PROVIDER,
   };
 }
 
@@ -206,6 +209,7 @@ export function realtimeDeps(): RealtimeDeps {
     connectModel: guardRealtime((h) => connectOpenAiRealtime(c.VOICE_ENGINE_B_MODEL, h)),
     modelAvailable: () => realtimeAvailable(),
     onSessionStarted: (callId) => { void recordSessionStarted(callId); },
+    meterSink: (callId) => meterSinkFor(callId, log),
     now: () => Date.now(),
     log,
   };

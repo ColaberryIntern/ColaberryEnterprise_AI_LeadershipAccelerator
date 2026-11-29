@@ -51,7 +51,9 @@ export async function readFacts(s: Sequelize, ops: OpsMetrics = voiceOps, spendA
            (COALESCE((SELECT SUM(quantity * unit_price_usd) FROM voice_usage WHERE created_at > NOW() - INTERVAL '24 hours'), 0)
             + COALESCE((SELECT SUM(LEAST(EXTRACT(EPOCH FROM COALESCE(c.ended_at, NOW()) - c.created_at), 3600) / 60 * :rate) FROM voice_calls c
                 WHERE c.engine IN ('conversation_relay','openai_realtime') AND c.provider_call_id IS NOT NULL AND c.created_at > NOW() - INTERVAL '24 hours'
-                  AND NOT EXISTS (SELECT 1 FROM voice_usage u WHERE u.call_id = c.id)), 0))::text AS spend,
+                  -- Only PRICED usage takes a call off the worst-case estimate: the meter writes unpriced
+                  -- quantities, and treating those as covered would make the call cost nothing here.
+                  AND NOT EXISTS (SELECT 1 FROM voice_usage u WHERE u.call_id = c.id AND u.unit_price_usd IS NOT NULL)), 0))::text AS spend,
            (SELECT percentile_disc(0.95) WITHIN GROUP (ORDER BY ms)::int FROM turns) AS p95, (SELECT COUNT(*)::int FROM turns) AS turns,
            (SELECT COUNT(*)::int FROM voice_calls c WHERE c.state_reason = 'caller_opt_out' AND c.test_mode = FALSE AND c.lead_id IS NOT NULL
               AND COALESCE((SELECT e.ingested_at FROM voice_call_events e WHERE e.call_id = c.id AND e.event_key = 'opt_out_heard'), c.created_at) < NOW() - INTERVAL '15 minutes'
