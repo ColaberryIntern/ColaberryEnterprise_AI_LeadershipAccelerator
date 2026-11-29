@@ -21,12 +21,13 @@
 import type { SessionHandle, SessionWorker } from '../session/sessionWorker';
 import type { TokenClaims } from '../twilio/correlationToken';
 import { verifyToken } from '../twilio/correlationToken';
-import type { VoiceLlm, VoiceMessage } from './claudeVoiceLlm';
+import type { LlmUsage, VoiceLlm, VoiceMessage } from './claudeVoiceLlm';
 import { endSession, languageSwitch, parseRelayMessage, SUPPORTED_LANGUAGES, textToken, type RelayInbound } from './relayProtocol';
 import type { ToolBroker } from './toolBroker';
 import type { VoiceProfile } from './voiceProfiles';
 import { TRANSFER_REASON } from '../transfer/humanTransfer';
 import { detectsOptOut } from '../optout/optOut';
+import { CallMeter, NO_METER, type MeterSink } from '../metering/callMeter';
 
 export interface RelayTransport { send(text: string): void; close(code?: number): void }
 
@@ -56,6 +57,10 @@ export interface RelayDeps {
   onSessionStarted?: (callId: string) => void;
   /** VS4.2: the caller asked not to be called. Called at most once per call; never awaited. */
   onOptOut?: (callId: string) => void;
+  /** Where this call's turns and token usage are written. Absent = not recorded (tests, load harness). */
+  meterSink?: (callId: string) => MeterSink;
+  /** Whose tokens the LLM reports, for the usage rows ('openai' unless Engine A runs on Claude). */
+  llmProvider?: string;
 }
 
 export const MAX_TRANSCRIPT_LINES = 400;
@@ -89,6 +94,7 @@ export class RelayConnection {
   private handedOff = false;
   /** What the agent said in the current answer, for the transcript (spoken resets per tool round). */
   private turnSaid = '';
+  private meter: CallMeter | null = null;
 
   constructor(private readonly t: RelayTransport, private readonly d: RelayDeps) { this.profile = d.profile; }
 
@@ -143,6 +149,7 @@ export class RelayConnection {
   onClose(): void {
     this.closed = true;
     this.handle?.close('socket_closed');
+    this.meter?.close();
     this.emitTranscript();
   }
 
@@ -184,12 +191,14 @@ export class RelayConnection {
     if (!opened.ok) return this.shutdown(`session_refused_${opened.reason}`, 1013);
     this.callId = v.claims.callId;
     this.handle = opened.handle;
+    this.meter = new CallMeter(this.d.now, this.d.meterSink?.(this.callId) ?? NO_METER, (cls) => this.log('warn', 'voice_meter_sink_failed', { error_class: cls }));
     this.broker = session ? session.broker : this.d.broker();
     this.handle.dispatch({ type: 'connected' });
     this.handle.dispatch({ type: 'greeting_done' }); // Twilio speaks the TwiML welcomeGreeting itself
     this.history.push({ role: 'assistant', content: this.profile.greeting });
     this.line('Agent', this.profile.greeting);
     this.handle.onEnd((reason) => {
+      this.meter?.close();
       this.emitTranscript();
       if (!this.closed) setTimeout(() => { if (!this.closed) this.t.close(1000); }, END_GRACE_MS).unref();
       if (this.closed || this.handedOff) return; // a transfer already sent its own end
@@ -214,6 +223,7 @@ export class RelayConnection {
     const h = this.handle!;
     const r = h.dispatch({ type: 'caller_turn' });
     if (!r.ok) return;
+    this.meter?.callerTurn();
     this.push({ role: 'user', content: text });
     this.line('Caller', text);
     await this.answer(h);
@@ -235,6 +245,7 @@ export class RelayConnection {
    */
   private interrupt(heard: string): void {
     const h = this.handle!;
+    this.meter?.interrupted(); // Twilio only sends interrupt while the agent is being heard
     const state = h.snapshot().state;
     if (state === 'speaking' || state === 'thinking' || state === 'greeting' || state === 'interrupted') {
       h.dispatch({ type: 'interrupt' });
@@ -268,6 +279,7 @@ export class RelayConnection {
     };
     const say = (delta: string, last: boolean): boolean => {
       if (!start()) return false;
+      if (delta) this.meter?.agentOutput();
       this.t.send(textToken(delta, last));
       spoken += delta;
       this.turnSaid += delta;
@@ -280,6 +292,7 @@ export class RelayConnection {
         system: this.profile.system, messages: this.history, tools: round < MAX_TOOL_ROUNDS ? this.broker!.defs() : [],
         signal, onText: (delta) => { if (!signal.aborted) say(delta, false); },
       });
+      if (r.ok && r.usage) this.addLlmUsage(r.usage); // billed even when the answer then turns out stale
       if (local.signal.aborted && started) return this.finishAnswer(h, genId, spoken); // length cut: close politely
       if (signal.aborted || (started && !h.accepts(turnId, genId))) return; // interrupted or superseded: never resumes
       if (!r.ok) {
@@ -310,7 +323,15 @@ export class RelayConnection {
     this.finishAnswer(h, genId, spoken);
   }
 
+  private addLlmUsage(u: LlmUsage): void {
+    const p = this.d.llmProvider ?? 'openai';
+    this.meter?.addUsage(p, 'input_tokens', u.inputTokens);
+    this.meter?.addUsage(p, 'output_tokens', u.outputTokens);
+    this.meter?.addUsage(p, 'cached_input_tokens', u.cachedInputTokens);
+  }
+
   private finishAnswer(h: SessionHandle, genId: number, spoken: string): void {
+    this.meter?.agentDone();
     if (spoken.trim()) this.push({ role: 'assistant', content: spoken.trim() });
     this.line('Agent', this.turnSaid);
     this.turnSaid = '';
@@ -328,6 +349,7 @@ export class RelayConnection {
     this.log(code === 1000 ? 'info' : 'warn', 'voice_relay_closed_by_server', { reason, error_class: code === 1000 ? undefined : 'RelaySessionRejected' });
     this.closed = true;
     this.handle?.close(reason);
+    this.meter?.close();
     this.t.close(code);
   }
 

@@ -189,7 +189,9 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       c('measured', 'BOOLEAN NOT NULL DEFAULT FALSE', DataTypes.BOOLEAN), created()],
     constraints: [callFk('voice_usage')],
     indexes: ['CREATE INDEX IF NOT EXISTS voice_usage_call_idx ON voice_usage (call_id)',
-      'CREATE INDEX IF NOT EXISTS voice_usage_tenant_time_idx ON voice_usage (tenant_id, created_at)'],
+      'CREATE INDEX IF NOT EXISTS voice_usage_tenant_time_idx ON voice_usage (tenant_id, created_at)',
+      // One total per call, provider and unit: the meter writes each once, and a replay changes nothing.
+      'CREATE UNIQUE INDEX IF NOT EXISTS voice_usage_call_unit_uq ON voice_usage (call_id, provider, unit)'],
   },
   {
     // VS4.5: which ONE provider owns a logical call, claimed before anything is dialed. Covers the legacy

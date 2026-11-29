@@ -17,7 +17,7 @@
  */
 import OpenAI from 'openai';
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
-import { ENGINE_A_LIMITS, type LlmTurnResult, type ToolCall, type VoiceLlm, type VoiceMessage, type VoiceToolDef } from './claudeVoiceLlm';
+import { ENGINE_A_LIMITS, type LlmTurnResult, type LlmUsage, type ToolCall, type VoiceLlm, type VoiceMessage, type VoiceToolDef } from './claudeVoiceLlm';
 
 const STOP: Record<string, string> = { stop: 'end_turn', tool_calls: 'tool_use', length: 'max_tokens', content_filter: 'refusal' };
 const bad = (m: string) => Object.assign(new Error(m), { name: 'ContractViolation' });
@@ -75,14 +75,17 @@ export function createOpenAiVoiceLlm(model: string, makeClient: () => ChatClient
       try {
         client = client ?? makeClient();
         const stream = await client.chat.completions.create(
-          { model, stream: true, max_completion_tokens: ENGINE_A_LIMITS.maxTokens, messages: toOpenAiMessages(system, messages), ...(tools.length ? { tools: toOpenAiTools(tools), parallel_tool_calls: false } : {}) },
+          { model, stream: true, stream_options: { include_usage: true }, max_completion_tokens: ENGINE_A_LIMITS.maxTokens, messages: toOpenAiMessages(system, messages), ...(tools.length ? { tools: toOpenAiTools(tools), parallel_tool_calls: false } : {}) },
           { signal, timeout: ENGINE_A_LIMITS.timeoutMs, maxRetries: 0 },
         );
         const calls = new Map<number, { id: string; name: string; args: string }>();
         let finish: string | null = null;
         let refused = false;
+        let usage: LlmUsage | undefined;
         for await (const chunk of stream) {
           if (signal.aborted) break;
+          // With include_usage the last chunk carries the request's usage and an empty choices list.
+          if (chunk.usage) usage = { inputTokens: chunk.usage.prompt_tokens, outputTokens: chunk.usage.completion_tokens, cachedInputTokens: chunk.usage.prompt_tokens_details?.cached_tokens ?? 0 };
           const ch = chunk.choices[0];
           if (!ch) continue;
           const d = ch.delta ?? {};
@@ -103,7 +106,7 @@ export function createOpenAiVoiceLlm(model: string, makeClient: () => ChatClient
         });
         const content = [...(text ? [{ type: 'text', text }] : []), ...toolCalls.map((c) => ({ type: 'tool_use', id: c.id, name: c.name, input: c.input }))];
         const stopReason = refused ? 'refusal' : finish ? STOP[finish] ?? finish : null;
-        return { ok: true, stopReason, text, toolCalls, assistantContent: content as unknown as VoiceMessage['content'] };
+        return { ok: true, stopReason, text, toolCalls, assistantContent: content as unknown as VoiceMessage['content'], ...(usage ? { usage } : {}) };
       } catch (e) {
         return { ok: false, ...classifyOpenAiError(e, signal) };
       }
