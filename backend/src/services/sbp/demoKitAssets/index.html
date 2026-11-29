@@ -647,7 +647,23 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     for (var i = 0; i < PLAN.global.length; i++) if (PLAN.global[i].kind === kind) return PLAN.global[i];
     return null;
   }
-  function msOf(v) { var t = Date.parse(v); return isNaN(t) ? null : t; }
+  /*
+   * ONE time parser for the whole demo: the rules' own, inlined above.
+   *
+   * A second copy here is exactly how a lane and the marks drawn on it end up disagreeing about
+   * what day it is. And `Date.parse` is the wrong parser for the strings a spec actually holds:
+   * it reads a yearless "Nov 22, 1:20 PM" as the year 2001, so lanes land 25 years before the
+   * demo's own `now`, and it reads a zoneless time in the VIEWER's timezone, so one demo would
+   * draw differently for a client in Denver and one in Berlin. It survives only as the fallback
+   * for a demo whose rules bundle failed to load, which is already back to tables.
+   */
+  function msOf(v) {
+    if (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.instantOf) {
+      return VISUAL.instantOf(v, PLAN ? PLAN.anchor : null);
+    }
+    var t = Date.parse(v);
+    return isNaN(t) ? null : t;
+  }
   function numOf(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
   /** A short clock label. The spec's own display strings are used where it has them. */
   function clockLabel(ms) {
@@ -807,6 +823,39 @@ table.matrix td { font-variant-numeric: tabular-nums; }
   }
 
   /** The one picture of the whole: a lane per work item, event marks, and a now line. */
+  /**
+   * The row a `work_id` names, wherever it lives.
+   *
+   * A work id names a row somewhere, but not always in the entity the block came from: real
+   * specs mix ids from several entities. So the lookup tries the hint, then walks the entities,
+   * and only gives up when nothing claims it, which is honest rather than pretty.
+   *
+   * The last attempt is a repair. Generated specs have named work `<entity>-<row id>`
+   * ("gap-lark") while the row itself is `lark`, so nothing matched and every lane was labelled
+   * with a raw id. Split on the FIRST hyphen, only when the prefix is a real entity key, then
+   * look the remainder up there: it either finds the row or it does not, so nothing is invented.
+   * The contract now forbids writing ids that way; this stays for the specs already written.
+   */
+  function workRow(work, hint) {
+    var row = hint ? find(hint, work) : null, key = hint;
+    if (!row) {
+      Object.keys(SPEC.entities || {}).some(function (k) {
+        var h = find(k, work); if (h) { row = h; key = k; } return !!h;
+      });
+    }
+    if (!row) {
+      var cut = String(work).indexOf('-');
+      if (cut > 0) {
+        var pre = String(work).slice(0, cut), rest = String(work).slice(cut + 1);
+        if (SPEC.entities && SPEC.entities[pre]) {
+          var h2 = find(pre, rest);
+          if (h2) { row = h2; key = pre; }
+        }
+      }
+    }
+    return { row: row, key: key };
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -823,35 +872,8 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; });
         var times = evs.map(function (e) { return msOf(e.occurred_at); }).filter(function (t) { return t !== null; });
         if (!times.length) return;
-        /*
-         * A work id names a row somewhere, but not always in the primary entity: real specs mix
-         * ids from several entities and the scaffold uses the STORY id for work it generated. So
-         * the lookup walks the entities and only falls back to the raw id when nothing claims it,
-         * which is honest rather than pretty.
-         */
-        var row = b.entity ? find(b.entity, work) : null, rowKey = b.entity;
-        if (!row) {
-          Object.keys(SPEC.entities || {}).some(function (k) {
-            var hit = find(k, work); if (hit) { row = hit; rowKey = k; } return !!hit;
-          });
-        }
-        /*
-         * Generated specs name work as `<entity>-<row id>` ("gap-lark") while the row itself is
-         * `lark`, so nothing matched and every lane was labelled with a raw id. Split on the
-         * FIRST hyphen and only when the prefix is a real entity key, then look the remainder up
-         * in that entity: it either finds the row or it does not, so nothing is invented. The
-         * generator should stop doing this; until it does, the lanes say what they are.
-         */
-        if (!row) {
-          var cut = work.indexOf('-');
-          if (cut > 0) {
-            var pre = work.slice(0, cut), rest = work.slice(cut + 1);
-            if (SPEC.entities && SPEC.entities[pre]) {
-              var hit2 = find(pre, rest);
-              if (hit2) { row = hit2; rowKey = pre; }
-            }
-          }
-        }
+        var hit = workRow(work, b.entity);
+        var row = hit.row, rowKey = hit.key;
         lanes.push({
           id: work, label: row ? title(rowKey, row) : work,
           a: Math.min.apply(null, times), z: Math.max.apply(null, times),
@@ -974,6 +996,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
   function vSteps(b) {
     if (!b) return '';
     var out = b.items.slice(0, 3).map(function (work) {
+      var found = workRow(work, b.entity);
       var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; })
         .sort(function (p, q) { return (msOf(p.occurred_at) || 0) - (msOf(q.occurred_at) || 0); });
       if (evs.length < 2) return '';
@@ -986,7 +1009,10 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         return gap + '<span class="step ' + esc(e.status) + '"><b>' + esc(e.action) + '</b>' +
           '<small>' + esc(e.status) + ' · ' + esc(clockLabel(msOf(e.occurred_at))) + '</small></span>';
       }).join('');
-      return '<div class="steps-row"><span class="steps-key">' + esc(work) + '</span><div class="steps">' + steps + '</div></div>';
+      // The work's own name, not its id. A column of "g101, g102, g103" tells a reader nothing
+      // about which piece of work went wrong, which is the only question this picture answers.
+      var key = found.row ? title(found.key, found.row) : work;
+      return '<div class="steps-row"><span class="steps-key">' + esc(clip(key, 24)) + '</span><div class="steps">' + steps + '</div></div>';
     }).join('');
     return out ? '<section class="card chart">' + chartHead('How the work actually went', '') + '<div class="scroller">' + out + '</div></section>' : '';
   }

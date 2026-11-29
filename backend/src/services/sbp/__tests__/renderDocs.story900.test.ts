@@ -121,6 +121,39 @@ describe('WITH the flag, the demo is rendered whole', () => {
     expect(stepFour).toMatch(/anybody can open|anyone can open/);
   });
 
+  /**
+   * The brief is where the demo's look is actually decided.
+   *
+   * Both generators write a FLOOR; the agent that refines the spec is what a reviewer ends up
+   * looking at, and it follows this document. The first demo to reach a real reviewer wrote
+   * `work_id` as `"gap-lark"` while the row was `"lark"`, so not one lane on its timeline could
+   * be labelled with the work it was about. Nothing in the repo said not to, because nothing in
+   * the repo said anything about it.
+   *
+   * So the six data-shape rules are asserted by their CONTENT, not by the heading: a step that
+   * still exists with its rules deleted is the failure this guards.
+   */
+  it('step 3b tells the agent what the data must carry for a picture to be drawable', () => {
+    const doc = renderDocs(pilot, { ...CTX, connectedDemo: true })
+      .find((f) => f.path === `docs/stories/${CONNECTED_DEMO_STORY_ID}.md`)!.content;
+    const block = doc.slice(doc.indexOf('## Step 3b'), doc.indexOf('## Your project'));
+    expect(block.length).toBeGreaterThan(500);
+    // 1. The convention the live demo got wrong, stated as a prohibition so it cannot be read
+    //    as a suggestion.
+    expect(block).toContain('rows[].id');
+    expect(block).toMatch(/never\s+`?"?<table>-<id>"?`?/i);
+    // 2. The pair that makes a lane, and why a mixed pair is wrong.
+    expect(block).toContain('SAME type');
+    expect(block).toContain('midnight');
+    // 3. A number measured against something, with the honesty rule attached.
+    expect(block).toMatch(/`max`/);
+    expect(block).toContain('Inventing a target');
+    // 4. Tones, 5. linked events, 6. a human in the timeline.
+    expect(block).toContain('tones');
+    expect(block).toContain('parent_event_id');
+    expect(block).toContain('actor.type: "human"');
+  });
+
   it('step 4 still carries the LOCAL demo link, which is the per-project Command Center half', () => {
     // Ali's decision 6: the demo link reaches the project Command Center through this step, not
     // by editing commandCenterStory.ts. Both halves are asserted so neither can quietly vanish.

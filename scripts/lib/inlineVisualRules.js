@@ -35,8 +35,15 @@ const ENGINE_FILE = path.resolve(__dirname, '../../backend/src/services/sbp/demo
 /** Dependency order. `visualPlan` reads both of the others, so it comes last. */
 const RULE_MODULES = ['visualRules.ts', 'specReaders.ts', 'visualPlan.ts'];
 
-/** What the composed bundle exposes to the engine. */
-const EXPORTS = ['visualPlan', 'primaryWorkEntity'];
+/**
+ * What the composed bundle exposes to the engine.
+ *
+ * `instantOf` is here so the engine has no time parser of its own. The rules decide a lane from a
+ * display string and the engine draws the marks on it from the same strings; two parsers means
+ * two answers to "what day is this", and the one that is wrong is invisible until a chart looks
+ * odd. See the note on `msOf` in the engine.
+ */
+const EXPORTS = ['visualPlan', 'primaryWorkEntity', 'instantOf'];
 
 /** The one line in `index.html` this replaces. */
 const VISUAL_RULES_MARKER = '/* __VISUAL_RULES__ */';

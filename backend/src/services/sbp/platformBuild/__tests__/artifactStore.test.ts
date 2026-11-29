@@ -61,5 +61,23 @@ describe('saveRunArtifacts', () => {
     expect(out.demoVersion).toBeNull();
     expect(sequelize.query).toHaveBeenCalledTimes(2);
     expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({ errorClass: 'DemoSpecInvalid' }), { tx: 1 });
+    expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({ errorDetail: 'demo not stored: bad' }), { tx: 1 });
+  });
+
+  it('records a STORED demo\'s problems as problems, not as a demo that was not stored', async () => {
+    /*
+     * A chart key at the wrong type is a quality finding: the demo is stored and renders, minus
+     * one picture. This line used to say "demo not stored" for every problem, which would have
+     * been false here, and it set an error class that made a finished build read as a failed one.
+     */
+    runStore.getRun.mockResolvedValue({ id: 'r', project_id: 'p', status: 'building', plan_version: 3 });
+    const out = await saveRunArtifacts('r', {
+      ...upload, demoProblems: [{ path: 'demo/demo-spec.json', problem: 'max must be a number' }],
+    }, null);
+    expect(out.demoVersion).not.toBeNull();
+    expect(runStore.transitionRun).toHaveBeenCalledWith('r', expect.anything(), 'uploaded', expect.objectContaining({
+      errorClass: null,
+      errorDetail: 'demo stored with problems: max must be a number',
+    }), { tx: 1 });
   });
 });

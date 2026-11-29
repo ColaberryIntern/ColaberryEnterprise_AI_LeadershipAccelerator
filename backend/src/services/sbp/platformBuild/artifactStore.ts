@@ -89,11 +89,21 @@ export async function saveRunArtifacts(runId: string, upload: AcceptedUpload, co
       projectId: run.project_id, kind: 'demo', runId, planVersion: run.plan_version,
       files: { 'demo/demo-spec.json': JSON.stringify(upload.demoSpec) }, bytes: upload.demoBytes,
     });
+    /*
+     * Problems come in two kinds now, and saying which is which is the whole point of this line.
+     *
+     * A spec that fails the contract is not stored. A spec that passes but writes a chart key at
+     * the wrong type IS stored, with its findings recorded: it renders, minus one picture. This
+     * used to report both as "demo not stored", which would have been false for the second, and
+     * the error class is kept for the real refusal so a quality nit does not make a finished
+     * build read as a failed one.
+     */
+    const stored = upload.demoSpec !== null;
     const detail = upload.demoProblems.length
-      ? `demo not stored: ${upload.demoProblems.map((p) => p.problem).join('; ')}`
+      ? `${stored ? 'demo stored with problems' : 'demo not stored'}: ${upload.demoProblems.map((p) => p.problem).join('; ')}`
       : null;
     await transitionRun(runId, ['building', 'dispatched'], 'uploaded', {
-      costUsd, errorDetail: detail, errorClass: detail ? 'DemoSpecInvalid' : null,
+      costUsd, errorDetail: detail, errorClass: detail && !stored ? 'DemoSpecInvalid' : null,
     }, t);
     return { duplicate: false, commandCenterVersion, demoVersion };
   });

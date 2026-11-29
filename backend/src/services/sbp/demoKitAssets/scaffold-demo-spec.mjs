@@ -6,6 +6,9 @@
  *
  *   node tools/scaffold-demo-spec.mjs --repo <repo root> [--out demo/demo-spec.json]
  *
+ * `scaffold-demo-events.mjs` must sit BESIDE this file: it builds the timeline and is imported
+ * by relative path, so moving one without the other stops the tool at its first line.
+ *
  * READS (all written by the spine or by STORY-000, never by this tool):
  *   .colaberry/plan.json            requirements, stories, agents, derived roles/systems/guardrails
  *   .colaberry/manifest.json        plan version + hash (stamped on the demo so staleness shows)
@@ -20,6 +23,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+// Ships beside this file, in the same kit. The timeline is its own job; see its header.
+import { buildEvents } from './scaffold-demo-events.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -60,8 +65,46 @@ const plural = (s) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|
 const tableNames = tables.map((t) => t.name);
 
 // ---- tables -> entities ------------------------------------------------------
-const OK = /^(filled|approved|yes|connected|closed|done|complete|active|resolved|paid|sent)$/i;
-const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft)$/i;
+/*
+ * The tone vocabulary.
+ *
+ * Status is the one thing a reader scans a table for, and a value with no tone is grey. These
+ * lists are deliberately wide: the first version knew eleven good words and eight bad ones, so a
+ * project whose states were `succeeded` / `failed` got a status column with no colour in it at
+ * all, and the engine's pills, tiles and funnels had nothing to emphasise.
+ *
+ * A value in neither list keeps NO tone, which is the right answer for a neutral middle state
+ * ("offered", "in review"): the contract has no neutral token, so neutral is the absence of one.
+ */
+const OK = /^(filled|approved|yes|connected|closed|done|complete|completed|active|resolved|paid|sent|succeeded|success|verified|accepted|delivered|passed|ready|signed|won|fixed|published|live)$/i;
+const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft|failed|failure|rejected|declined|denied|blocked|expired|canceled|cancelled|stalled|late|unassigned|held|queued|at_risk|breached|lost|missing)$/i;
+
+/**
+ * The values an enum declares, from its note.
+ *
+ * `|` is the documented separator, and a comma-separated list of single words is the form data
+ * models are actually written in ("open, offered, filled"). Splitting on a comma only when EVERY
+ * part is one word is what keeps prose out of it: "the office this belongs to, nullable" is a
+ * sentence with a comma, not two states.
+ */
+function enumValues(note) {
+  const bars = note.split('|').map((v) => v.trim()).filter(Boolean);
+  if (bars.length > 1) return bars;
+  const commas = note.split(',').map((v) => v.trim()).filter(Boolean);
+  if (commas.length > 1 && commas.every((v) => /^[a-z0-9_]+$/i.test(v))) return commas;
+  return bars;
+}
+
+/*
+ * A number is only drawn as a meter when something STATES what it is measured against.
+ *
+ * "85 min" and "29 min" look alike until the target is beside them, and that was the first real
+ * demo's home screen: four tiles of bare numbers. The ceiling is read out of the field's own
+ * note, so it comes from the data model the student wrote and reviewed. There is no fallback
+ * that guesses one: inventing a target to get a nicer picture is inventing data.
+ */
+const CEILING = /\b(?:max|maximum|target|limit|cap|budget|no more than|at most|under|<=?)\s*([0-9]+(?:\.[0-9]+)?)\s*([a-z%]{1,9})?/i;
+const UNITS = /^(%|pct|percent|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months|sec|secs|second|seconds|mi|km|kg|lb|lbs)$/i;
 
 function fieldOf(table, f) {
   const note = f.note || '';
@@ -73,13 +116,19 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'ref', ref: named, nullable: /null/i.test(note) };
   }
   if (f.type === 'enum') {
-    const values = note.split('|').map((v) => v.trim()).filter(Boolean);
+    const values = enumValues(note);
     const tones = Object.fromEntries(values.map((v) => [v, OK.test(v) ? 'ok' : ATT.test(v) ? 'attention' : '']).filter(([, t]) => t));
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
-  if (['date', 'time', 'number', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
+  if (f.type === 'number') {
+    const m = CEILING.exec(note);
+    if (!m) return { ...baseDef, type: 'number' };
+    const unit = m[2] && UNITS.test(m[2]) ? m[2] : undefined;
+    return { ...baseDef, type: 'meter', max: Number(m[1]), ...(unit ? { unit } : {}) };
+  }
+  if (['date', 'time', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
   return null; // json and anything unknown is not shown
 }
 
@@ -96,7 +145,18 @@ for (const t of tables) {
   const bestRef = [...refs].sort((a, b) => (named(a) ? (person(a) ? 1 : 0) : 2) - (named(b) ? (person(b) ? 1 : 0) : 2))[0];
   let title = fields.some((f) => f.key === 'name') ? 'name' : null;
   if (!title) {
-    const parts = [bestRef, fields.find((f) => ['date', 'datetime'].includes(f.type))].filter(Boolean).map((f) => `{${f.key}}`);
+    /*
+     * A record titled `id` is a lane on the timeline labelled "g101".
+     *
+     * The first version looked for a ref and then a `date` or `datetime`, so a table whose only
+     * times were `time` fields, and which pointed at nothing, fell through to the id. That is
+     * exactly the shape of a shift: an office and two clock times. A text field is accepted as
+     * the subject when there is no ref, and `time` counts as a moment, so the lane reads
+     * "North side · 8:00 AM" instead of a code.
+     */
+    const subject = bestRef || fields.find((f) => f.type === 'text');
+    const moment = fields.find((f) => ['date', 'datetime', 'time'].includes(f.type));
+    const parts = [subject, moment].filter(Boolean).map((f) => `{${f.key}}`);
     title = parts.length ? parts.join(' · ') : 'id';
   }
   const inTitle = (title.match(/\{(\w+)\}/g) || [title]).map((k) => k.replace(/[{}]/g, ''));
@@ -144,6 +204,19 @@ function value(key, e, f, i) {
   if (f.type === 'date') return dayStr(int(-2, 2));
   if (f.type === 'time') return timeStr(one([420, 480, 540, 720, 780, 900]));
   if (f.type === 'datetime') return e.isLog ? `${dayStr(0)}, ${timeStr(420 - i * 6)}` : `${dayStr(int(-1, 0))}, ${timeStr(int(36, 90) * 10)}`;
+  if (f.type === 'meter') {
+    /*
+     * Spread around the stated ceiling, from about a third of it to just over.
+     *
+     * A meter whose rows all sit at a tenth of their limit is a row of empty bars: true, and it
+     * teaches a reviewer nothing. The sample is a simulation of a system doing its job, and part
+     * of that job is catching the one item that went past its limit, so the spread puts at least
+     * one row over. The limit itself is the plan's; only the sample readings are fiction.
+     */
+    const lo = Math.max(1, Math.round(f.max * 0.35));
+    const hi = Math.max(lo + 1, Math.round(f.max * 1.15));
+    return i === 0 ? hi : int(lo, hi);
+  }
   if (f.type === 'number') {
     if (/weekly|projected/.test(f.key)) return int(6, 11) * 4;
     if (/hour/.test(f.key)) return one([4, 6, 8]);
@@ -157,13 +230,20 @@ function value(key, e, f, i) {
   if (f.key === 'name') return `${e.label} ${String.fromCharCode(65 + i)}`;
   if (/email/.test(f.key)) return null; // filled from the name below
   if (/mobile|phone/.test(f.key)) return `555-01${String(10 + i).padStart(2, '0')}`;
-  if (/location|address/.test(f.key)) return AREAS[i % AREAS.length];
+  if (/location|address|office|site|branch|region|area|zone|room/.test(f.key)) return AREAS[i % AREAS.length];
   if (/_ref$/.test(f.key)) return `ref-${(seed + i * 7919).toString(16).slice(-5)}`;
   if (/actor/.test(f.key) && agents.length) return agents[i % agents.length].name;
   if (/action|text|what|message|statement/.test(f.key) && agents.length) return `Produced: ${(agents[i % agents.length].outputs || [])[0] || 'a result'}`; // v13: an agent with outputs: [] printed "Produced: undefined"
   if (/(_to|_by)$/.test(f.key)) return personaName;
   if (/channel/.test(f.key)) return one((derived.systems || ['Email']));
-  return `Sample ${f.label.toLowerCase()}`;
+  /*
+   * Distinct per row, and that matters more than it looks.
+   *
+   * This used to return `Sample ${label}` for every row, so an entity titled by one of these
+   * fields had six records all called "Sample office" and a timeline whose every lane carried
+   * the same label. A letter is enough to tell them apart and is still plainly sample data.
+   */
+  return `${f.label} ${String.fromCharCode(65 + (i % 26))}`;
 }
 /*
  * A row must never claim something happened that its own state says has not.
@@ -203,6 +283,35 @@ function stamp(v) {
   if (!m || MON.indexOf(m[1]) < 0) return null;
   return (((MON.indexOf(m[1]) / 3) * 31 + Number(m[2])) * 24 + (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0)) * 60 + Number(m[4]);
 }
+/** "9:00 AM" as minutes past midnight, for ordering only. Null for anything else. */
+function clock(v) {
+  const m = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(String(v ?? ''));
+  if (!m) return null;
+  return ((Number(m[1]) % 12) + (m[3] === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
+}
+/** Either kind of time the sample writes, as a comparable number. */
+const when = (v) => (stamp(v) !== null ? stamp(v) : clock(v));
+
+/**
+ * Two times of the SAME type, in declaration order, are a span.
+ *
+ * The first scaffolded demo to be looked at closely had a shift running from 9:00 AM to 8:00 AM,
+ * because each time field drew its own value independently. The engine then drew exactly that:
+ * a bar whose end is to the left of its start. Swapping them is the smallest fix that keeps the
+ * lane honest, and it leaves a pair that is already in order alone.
+ */
+function orderTimeSpans(e, row) {
+  for (const type of ['datetime', 'date', 'time']) {
+    const pair = e.fields.filter((f) => f.type === type).slice(0, 2);
+    if (pair.length < 2) continue;
+    const a = when(row[pair[0].key]);
+    const b = when(row[pair[1].key]);
+    if (a !== null && b !== null && b < a) {
+      [row[pair[0].key], row[pair[1].key]] = [row[pair[1].key], row[pair[0].key]];
+    }
+  }
+}
+
 function keepRowCoherent(e, row) {
   // A reply never comes before what it answers (v13: an offer answered a day before it was sent).
   const sentKey = e.fields.find((g) => SENT.test(g.key) && stamp(row[g.key]) !== null)?.key;
@@ -224,6 +333,7 @@ for (const [key, e] of Object.entries(entities)) {
     if (e.status && ATT.test(String(row[e.status]))) {
       for (const f of e.fields) if (/filled|decided|responded|closed|resolved|completed/.test(f.key)) row[f.key] = null;
     }
+    orderTimeSpans(e, row);
     keepRowCoherent(e, row);
   });
 }
@@ -351,60 +461,42 @@ const coverage = (plan.stories || []).map((s) => {
  * owners from a fixed list because it has only a plan, while this tool is run inside the
  * student's repo and can name the agents and the persona THEIR plan declares.
  *
- * THE LIFECYCLE IS SPREAD ON PURPOSE. A timeline where every action succeeded is the demo the
- * trust standard exists to prevent: it teaches a viewer that the system always works, which is
- * the one thing no system does. Every third action fails and every fifth is reverted, so a
- * scaffolded demo always shows at least one action that did not complete, and what was done
- * about it.
+ * The timeline itself lives in `scaffold-demo-events.mjs`, which says why each field is shaped
+ * the way it is and what the first shape of it cost a reviewer.
  */
 const specStories = (plan.stories || []).filter((s) => s && s.id && s.title);
 
-/* The actors this plan actually declares. A plan with no agents gets the system as the actor,
- * which is true rather than convenient: something performed the action. */
-const eventActors = agents.length
-  ? agents.map((a) => ({ type: 'agent', id: a.id, label: a.name || a.id }))
-  : [{ type: 'system', id: 'system', label: `${project.name || plan.project_name || 'The build'} runtime` }];
+/*
+ * WHICH ROWS THE WORK IS ABOUT.
+ *
+ * `work_id` has to name a row, not a story: the timeline groups events by it and looks the id up
+ * among the rows to label the lane. `work[0]` is the table the plan's workspace stories point at
+ * most often, and it is the best answer when the data model records which requirements each table
+ * came from.
+ *
+ * It often does not. A data model written without `derived_from` scores every table at zero, so
+ * `work` came out empty and every event fell back to a story id, which is the defect this was
+ * meant to fix. The fallback is the structural one: the table the MOST other tables point at
+ * through a ref. That is the same rule the engine's own `primaryWorkEntity` reaches from the
+ * other side, so the generator and the renderer agree on what the work is rather than each
+ * guessing. Ties break on the key, so the answer is stable.
+ */
+const inboundRefs = (key) => Object.values(entities)
+  .filter((e) => e.table !== key)
+  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
+const byInbound = listable
+  .filter((k) => inboundRefs(k) > 0)
+  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
+const workEntityKey = work[0] || byInbound[0] || null;
+const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
 
-const events = specStories.map((s, i) => {
-  const failed = i > 0 && i % 3 === 0;
-  const reverted = i > 0 && i % 5 === 0;
-  const status = reverted ? 'reverted' : failed ? 'failed' : i === 1 ? 'executing' : 'succeeded';
-  const highRisk = failed || reverted;
-  const actor = eventActors[i % eventActors.length];
-  const occurred = new Date(base.getTime() + i * 37 * 60 * 1000);
-
-  return {
-    event_id: `${s.id}-E1`,
-    occurred_at: occurred.toISOString(),
-    work_id: s.id,
-    trace_id: `trace-${String(s.id).toLowerCase()}`,
-    parent_event_id: i === 0 ? null : `${specStories[i - 1].id}-E1`,
-
-    // `verified: false` is not a placeholder. A demo can verify no identity, and the contract
-    // requires it be able to say so rather than implying a guarantee it does not have.
-    actor: { ...actor, verified: false },
-    human_owner_id: personaName === 'You' ? personaRole : personaName,
-
-    action: s.title,
-    status,
-    risk_level: highRisk ? 'high' : i % 2 === 0 ? 'low' : 'medium',
-    autonomy_tier: highRisk ? 'A2' : i % 2 === 0 ? 'A1' : 'A3',
-
-    reason_summary: s.narrative || `${s.title} (no narrative on this story)`,
-    evidence_refs: [`${s.id}/acceptance`],
-    // The requirements this story fulfills ARE its policy references: they are the stated rules
-    // the action is answerable to, and they come from the plan rather than from this tool.
-    policy_refs: (s.fulfills || []).slice(0, 2),
-
-    approval: highRisk
-      ? { required: true, status: 'granted', assigned_to: personaName === 'You' ? personaRole : personaName }
-      : { required: false, status: 'not_required', assigned_to: null },
-
-    side_effects: failed ? [] : ['demo-fixtures'],
-    reversible: !reverted,
-    recovery_ref: reverted ? `${s.id}/recovery` : null,
-    environment: 'demo',
-  };
+const events = buildEvents({
+  stories: specStories,
+  agents,
+  workIds,
+  projectLabel: project.name || plan.project_name || 'The build',
+  persona: { name: personaName, role: personaRole },
+  base,
 });
 
 const privateTables = Object.values(entities).filter((e) => e.fields.some((f) => f.type === 'private'));

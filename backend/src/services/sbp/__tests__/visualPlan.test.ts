@@ -15,7 +15,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { validateDemoSpecShape } from '../demoSpec/contract';
+import { validateDemoSpecShape, type DemoSpec } from '../demoSpec/contract';
 import { visualPlan, primaryWorkEntity, type VisualPlanResult } from '../demoVisual/visualPlan';
 import { entitiesOf } from '../demoVisual/specReaders';
 import {
@@ -99,18 +99,56 @@ describe('timeline: two routes to the same picture', () => {
     expect(block!.items).toEqual(['deal1', 'deal2', 'deal3']);
   });
 
-  it('falls back to the EVENTS when the rows\' times are display strings', () => {
+  it('draws the rows from DISPLAY strings, anchored to the spec\'s own day', () => {
     /*
-     * The production miss. `date`, `time` and `datetime` hold display strings by contract, so a
-     * work item can declare four time fields and give a timeline nothing to place. Choosing the
-     * rows route on the strength of the field TYPE drew an empty chart on the first real spec
-     * this ran against, and never fell through to the events, which carry real instants.
+     * This fixture is the shape of the first real generated spec: `"Nov 25, 2026"`,
+     * `"8:30 AM CST"`, `"2:30 PM CST"`. It used to fall through to the events, because
+     * `date`/`time`/`datetime` hold display strings by contract and nothing could place them.
+     *
+     * Phase 3 made them placeable: the spec carries ONE moment, so a bare clock is read against
+     * the day of the spec's own latest event. The work items are now the lanes, which is the
+     * picture the rows were always describing, and the events become the marks ON them.
      */
     const plan = visualPlan(displayTimes);
     const block = plan.screens.find((s) => s.screen === 'today')?.blocks.find((b) => b.kind === 'timeline');
     expect(block).toBeDefined();
-    expect(block!.fields).toEqual(['work_id', 'occurred_at']);
+    expect(block!.entity).toBe('job');
+    // The SAME-TYPE pair: the shift's own start and end, not `shift_date` to `starts_at`, which
+    // is a bar from midnight to half past eight and a true picture of nothing.
+    expect(block!.fields).toEqual(['starts_at', 'ends_at']);
     expect(block!.items).toEqual(['job1', 'job2', 'job3']);
+  });
+
+  it('refuses the rows when nothing in the spec says what DAY a bare clock belongs to', () => {
+    /*
+     * The other direction, and the reason the anchor is taken from the spec rather than assumed:
+     * with no event time and no `generated_at` there is no day, and placing "8:30 AM" would mean
+     * inventing one. A timeline drawn on an invented day is worse than the table it replaced.
+     */
+    const unplaceable = displayTimes.events.map((e) => ({ ...e, occurred_at: 'Nov 25, 9:10 AM' }));
+    const plan = visualPlan({ ...displayTimes, events: unplaceable, source: undefined });
+    expect(plan.anchor).toBeNull();
+    // Still the right entity, so this is a refusal about TIME and not about finding the work.
+    expect(plan.primaryWorkEntity).toBe('job');
+    const screen = plan.screens.find((s) => s.screen === 'today');
+    expect(screen?.blocks.some((b) => b.kind === 'timeline')).toBe(false);
+    const skipped = screen?.skipped.find((b) => b.kind === 'timeline');
+    expect(skipped?.reason).toBe('below_minimum');
+    // Both routes refused for the same cause, and the detail says so rather than implying the
+    // spec was short of events: there are four, and none of them can be placed.
+    expect(skipped?.detail).toContain('0 placeable events of 4');
+  });
+
+  it('takes the anchor from generated_at when no event time can supply one', () => {
+    const fromSource: DemoSpec = {
+      ...displayTimes,
+      events: displayTimes.events.map((e) => ({ ...e, occurred_at: 'Nov 25, 9:10 AM' })),
+      source: { generated_at: '2026-11-25T12:00:00Z' },
+    };
+    const plan = visualPlan(fromSource);
+    expect(plan.anchor).toEqual({ year: 2026, month: 10, day: 25 });
+    const block = plan.screens.find((s) => s.screen === 'today')?.blocks.find((b) => b.kind === 'timeline');
+    expect(block!.fields).toEqual(['starts_at', 'ends_at']);
   });
 
   it('still uses the rows when their times really are instants, so the fix did not disable route 1', () => {
