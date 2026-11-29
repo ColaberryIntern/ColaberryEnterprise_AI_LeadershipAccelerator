@@ -122,3 +122,13 @@ describe('AO6.1 a draft to a prospect lands in Approvals, linked to the lead, ne
     expect(logRows.find((x) => x.request_id === 'outreach-000001')!.params).toMatchObject({ body: '[redacted]' });
   });
 });
+
+describe('AO6.2 a check-in draft lands in Approvals, linked to the student, never sent', () => {
+  it('academics.draftCheckIn: one open item whose record is the student 360', async () => {
+    const r = await handleIntent({ request_id: 'checkin-0000001', type: 'invoke', screen: 'academics', action: 'academics.draftCheckIn',
+      params: { ref: 'e-9', channel: 'email', body: 'Hi Priya, want a help session this week?', title: 'Check in with Priya' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', result: null });
+    const view = (await listApprovals('open')).find((v) => v.action === 'academics.draftCheckIn')!;
+    expect(view).toMatchObject({ what: 'Check in with Priya', records: [{ system: 'app_colaberry', ref: 'e-9', href: '/admin/admissions-ops/students/e-9' }], copy_text: null });
+  });
+});

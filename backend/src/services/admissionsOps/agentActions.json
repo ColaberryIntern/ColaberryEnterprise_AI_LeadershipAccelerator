@@ -63,7 +63,7 @@
     "actions": [
       { "id": "academics.open", "label": "Open Academics", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "academics.listAtRisk", "label": "List at-risk students", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "academics.draftCheckIn", "label": "Draft a check-in", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "academics.draftCheckIn", "label": "Draft a check-in", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "academics.draftCohortAnnouncement", "label": "Draft a cohort announcement", "level": 5, "kind": "prepare", "available": false, "params": [{ "name": "cohortRef", "type": "string", "required": true }] }
     ],
     "suggestions": [

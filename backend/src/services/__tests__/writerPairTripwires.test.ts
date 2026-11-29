@@ -106,6 +106,9 @@ const PAID_FILES: Record<string, string> = {
   // the tripwire caught that I had not classified my own work. ----
 
 
+  'services/admissionsOps/academics/academicsQueries.ts':
+    'READ (AO6.2). The Academics screen counts paid students in cohorts (payment_status = paid, which includes comps), the paid status mix and paying members. Read only; no write.',
+
   'services/admissionsOps/admissions/admissionsQueries.ts':
     'READ (AO6.1). The Admissions screen sums amount_paid over enrollments with payment_status = paid in a period and counts Open House registrants who later paid. Read only; no write.',
 

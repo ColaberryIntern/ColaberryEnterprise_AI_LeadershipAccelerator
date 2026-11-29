@@ -32,6 +32,7 @@ jest.mock('../../../../services/admissionsOpsApprovalsApi', () => ({ listApprova
 jest.mock('../../../../services/admissionsOpsKnowledgeApi', () => ({ getKnowledge: jest.fn(), getVersions: jest.fn(), addDocument: jest.fn(), searchKnowledge: jest.fn() }));
 // AO6.1: Admissions reads its own module (left pending here: the route test only needs its root).
 jest.mock('../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissions: () => new Promise(() => undefined) }));
+jest.mock('../../../../services/admissionsOpsAcademicsApi', () => ({ getAcademics: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -51,7 +52,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -123,7 +124,7 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
 
   // Students is real since AO4.1 (its rows link to Student 360); a placeholder that still cross-links is used here.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('academics'));
+    await renderAt(screenHref('support'));
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');
