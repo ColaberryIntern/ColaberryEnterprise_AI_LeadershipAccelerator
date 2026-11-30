@@ -18,7 +18,7 @@ const CHANNEL_LABEL: Record<string, string> = { email: 'Email', sms: 'Text (GHL)
 export const NOT_READ = [
   { channel: 'GHL conversations', needs: 'A GHL v2 conversations read on the School of Data Analytics sub-account' },
   { channel: 'Gmail', needs: 'A connected company mailbox (M0 Q4); no personal mailbox is read' },
-  { channel: 'Zendesk', needs: 'A Zendesk API token with read scope' },
+  { channel: 'Zendesk', needs: 'A Zendesk OAuth client with read scope, approved once' },
   { channel: 'WhatsApp', needs: 'Announcements and invitations only; group conversations are not read' },
 ];
 export const BULK_RULE = 'Anything sent to more than one person is level 5 and waits for the owner. WhatsApp is announcements and invitations only.';
