@@ -33,8 +33,16 @@ async function write(person: string, mode: AgentModeValue, by: string, reason: s
   const p = key(person);
   const before = await modeRow(p);
   const run = before.run + 1;
+  const prior = await AdmissionsOpsAgentMode.findByPk(p);
   await AdmissionsOpsAgentMode.upsert({ person: p, mode, run, set_by: by, updated_at: new Date() });
-  await recordSettingChange(`agent_mode:${p}`, { mode: before.mode, run: before.run }, { mode, run }, by);
+  try { await recordSettingChange(`agent_mode:${p}`, { mode: before.mode, run: before.run }, { mode, run }, by); }
+  catch (err) {
+    // A mode never changes without its audit row: put the row back as it was (or remove it), then fail.
+    await (prior ? AdmissionsOpsAgentMode.upsert({ person: p, mode: prior.mode, run: prior.run, set_by: prior.set_by, updated_at: prior.updated_at }) : AdmissionsOpsAgentMode.destroy({ where: { person: p } }))
+      .catch((restoreErr: unknown) => console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'admissions_ops_agent_mode_restore_failed',
+        outcome: 'failure', error_class: (restoreErr as { name?: string })?.name ?? 'DatabaseError', context: { person: p } })));
+    throw err;
+  }
   publish(p, { type: 'mode', mode, reason });
   return { mode, run };
 }

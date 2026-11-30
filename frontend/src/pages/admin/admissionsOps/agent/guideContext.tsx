@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getMode, openGuideStream, stopAgent, type GuideEvent, type ModeState } from '../../../../services/admissionsOpsGuideApi';
 import { screenHref, type ScreenId } from '../screens';
@@ -26,24 +26,43 @@ export function highlight(target: string, note: string): boolean {
   return true;
 }
 
+/** A highlight that follows a move waits for the new screen to render: it tries for up to 2 seconds. */
+export function highlightWhenReady(target: string, note: string, tries = 20, everyMs = 100): Promise<boolean> {
+  return new Promise((resolve) => {
+    const attempt = (left: number) => { if (highlight(target, note)) resolve(true); else if (left <= 0) resolve(false); else setTimeout(() => attempt(left - 1), everyMs); };
+    attempt(tries);
+  });
+}
+
 export function GuideProvider({ children, open = openGuideStream, load = getMode }: { children: React.ReactNode; open?: typeof openGuideStream; load?: () => Promise<ModeState> }): React.ReactElement {
   const navigate = useNavigate();
+  // The router's navigate changes identity on every pathname change; the stream must not. Keep the latest in a ref and
+  // open the stream once per mount, so a Guide move (or any move) never drops and reopens it (AO9.1 attempt 2).
+  const navRef = useRef(navigate);
+  navRef.current = navigate;
   const [mode, setMode] = useState<'answer' | 'guide'>('answer');
+  const modeRef = useRef<'answer' | 'guide'>('answer');
+  const setBoth = useCallback((m: 'answer' | 'guide') => { modeRef.current = m; setMode(m); }, []);
   const [enabled, setEnabled] = useState(true);
   const [mayRaise, setMayRaise] = useState(false);
   const [stream, setStream] = useState<'open' | 'retrying' | 'off'>('off');
   const [note, setNote] = useState<string | null>(null);
-  useEffect(() => { load().then((m) => { setMode(m.mode); setEnabled(m.enabled); setMayRaise(m.may_raise); }).catch(() => undefined); }, [load]);
+  useEffect(() => {
+    load().then((m) => { setBoth(m.mode); setEnabled(m.enabled); setMayRaise(m.may_raise); })
+      .catch(() => setNote('Could not read the agent mode; showing Answer mode.'));
+  }, [load, setBoth]);
   useEffect(() => open((e: GuideEvent) => {
-    if (e.type === 'mode') { setMode(e.mode); setNote(e.reason); return; }
+    if (e.type === 'mode') { setBoth(e.mode); setNote(e.reason); return; }
     if (e.type === 'agent') { setEnabled(e.enabled); setNote(e.enabled ? 'The agent is on' : 'The agent was turned off for everyone'); return; }
+    // A move or a highlight only acts while this screen is in Guide mode: one that was in flight when Stop landed is dropped.
+    if (modeRef.current !== 'guide') return;
     if (e.type === 'navigate') {
       const q = new URLSearchParams(e.params).toString();
-      navigate(`${screenHref(e.screen as ScreenId)}${q ? `?${q}` : ''}`);
+      navRef.current(`${screenHref(e.screen as ScreenId)}${q ? `?${q}` : ''}`);
       setNote(`Moved to ${e.screen}`); return;
     }
-    setNote(highlight(e.target, e.note) ? e.note || 'Look here' : `Could not find ${e.target} on this screen`);
-  }, setStream), [open, navigate]);
-  const stop = useCallback(async () => { await stopAgent(); setMode('answer'); }, []);
+    highlightWhenReady(e.target, e.note).then((found) => setNote(found ? e.note || 'Look here' : `Could not find ${e.target} on this screen`));
+  }, setStream), [open, setBoth]);
+  const stop = useCallback(async () => { await stopAgent(); setBoth('answer'); }, [setBoth]);
   return <Ctx.Provider value={{ mode, enabled, mayRaise, stream, note, stop }}>{children}</Ctx.Provider>;
 }

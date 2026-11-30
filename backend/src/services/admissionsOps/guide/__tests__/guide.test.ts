@@ -14,6 +14,7 @@ jest.mock('../../../../models/AdmissionsOpsApproval', () => ({ __esModule: true,
 jest.mock('../../../../models/AdmissionsOpsAgentMode', () => ({ __esModule: true, default: {
   findByPk: jest.fn(async (p: string) => modes.get(p) ?? null),
   upsert: jest.fn(async (r: Record<string, unknown>) => { modes.set(r.person as string, { ...r }); }),
+  destroy: jest.fn(async ({ where }: { where: { person: string } }) => { modes.delete(where.person); }),
 } }));
 jest.mock('../../../../models/AdmissionsOpsSettingChange', () => ({ __esModule: true, default: { create: jest.fn(async (r: Record<string, unknown>) => { changes.push(r); }) } }));
 jest.mock('../../../settingsService', () => ({ getSetting: async (k: string) => (settings.has(k) ? settings.get(k) : null), setSetting: async (k: string, v: unknown) => { settings.set(k, v); } }));
@@ -140,5 +141,21 @@ describe('AO9.1 the channel: reconnect, buffer, close', () => {
     expect(events(res)[0].screen).toBe('s10');
     const other = fakeRes(); subscribe('other@example.test', other, 0);
     expect(events(other)).toEqual([]);
+  });
+});
+
+describe('AO9.1 a mode never changes without its audit row', () => {
+  it('when the audit write fails the mode is put back (or removed) and nothing is pushed', async () => {
+    const Change = jest.requireMock('../../../../models/AdmissionsOpsSettingChange').default;
+    const res = fakeRes(); subscribe(TAIWO, res, null);
+    Change.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(setMode(TAIWO, 'guide', 'ali@example.test', true)).rejects.toThrow('db down');
+    expect(await modeFor(TAIWO)).toBe('answer');
+    expect(modes.has(TAIWO)).toBe(false);
+    await setMode(TAIWO, 'guide', 'ali@example.test', true);
+    Change.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(stop(TAIWO)).rejects.toThrow('db down');
+    expect(await modeFor(TAIWO)).toBe('guide');
+    expect(events(res).map((e) => e.mode)).toEqual(['guide']);
   });
 });

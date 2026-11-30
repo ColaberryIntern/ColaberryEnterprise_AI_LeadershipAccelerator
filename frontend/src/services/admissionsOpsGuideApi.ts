@@ -4,7 +4,7 @@ import api from '../utils/api';
  * Guide mode (AO9.1). Mirrors backend routes/admin/admissionsOpsGuideRoutes.ts. The stream is opened with fetch so the
  * admin Bearer token travels in a header (EventSource cannot send one, and a token in a URL ends up in logs). It
  * reconnects on its own, sending Last-Event-ID so nothing is missed or repeated; the wait between tries grows to 30
- * seconds at most and resets on a good connection.
+ * seconds at most and resets on a good connection. A 401 or 403 ends it: retrying cannot sign anyone back in.
  */
 export type GuideEvent =
   | { type: 'navigate'; screen: string; params: Record<string, string> }
@@ -38,7 +38,7 @@ export function parseSse(buffer: string): { events: Array<{ id: number | null; d
 export const backoff = (attempt: number) => Math.min(30_000, 1_000 * 2 ** Math.max(0, attempt));
 
 /** Open the stream; call the returned function to close it for good. */
-export function openGuideStream(onEvent: (e: GuideEvent) => void, onState: (s: 'open' | 'retrying') => void, fetchImpl: typeof fetch = fetch): () => void {
+export function openGuideStream(onEvent: (e: GuideEvent) => void, onState: (s: 'open' | 'retrying' | 'off') => void, fetchImpl: typeof fetch = fetch): () => void {
   let closed = false; let lastId: number | null = null; let attempt = 0; let ctrl: AbortController | null = null; let timer: ReturnType<typeof setTimeout> | null = null;
   const run = async () => {
     if (closed) return;
@@ -47,6 +47,8 @@ export function openGuideStream(onEvent: (e: GuideEvent) => void, onState: (s: '
       const token = localStorage.getItem('admin_token');
       const res = await fetchImpl(`${api.defaults.baseURL ?? ''}${BASE}/stream`, { signal: ctrl.signal, headers: { Accept: 'text/event-stream',
         ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(lastId !== null ? { 'Last-Event-ID': String(lastId) } : {}) } });
+      // Signed out or no longer allowed: retrying cannot help, so the stream ends and says so.
+      if (res.status === 401 || res.status === 403) { closed = true; onState('off'); return; }
       if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
       attempt = 0; onState('open');
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';

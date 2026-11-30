@@ -21,6 +21,7 @@ import { callerOf } from './admissionsOpsAgentRoutes';
 const ModeOut = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int(), set_by: z.string().nullable(), updated_at: z.string().nullable(), enabled: z.boolean(), may_raise: z.boolean() }).strict();
 const SetMode = z.object({ person: z.string().trim().toLowerCase().email(), mode: z.enum(['answer', 'guide']) }).strict();
 const Enabled = z.object({ enabled: z.boolean() }).strict();
+const ModeSaved = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int() }).strict();
 const me = (req: Request) => (req.admin?.email ?? '').trim().toLowerCase();
 const personOnly = (req: Request, res: Response) => {
   const c = callerOf(req);
@@ -52,13 +53,13 @@ export async function putMode(req: Request, res: Response): Promise<void> {
   try {
     const r = await setMode(b.data.person, b.data.mode, c.onBehalfOf, may);
     if (!r.ok) { res.status(403).json({ error: 'Guide mode is a permission: an owner or admin turns it on.' }); return; }
-    res.json({ mode: r.mode, run: r.run });
+    sendValidated(res, ModeSaved, { mode: r.mode, run: r.run }, 'admissions_ops_agent_mode_save');
   } catch (err) { logFailure('admissions_ops_agent_mode_save_failed', err); res.status(500).json({ error: 'The mode was not saved.' }); }
 }
 
 export async function postStop(req: Request, res: Response): Promise<void> {
   if (!personOnly(req, res)) return;
-  try { res.json(await stop(me(req))); }
+  try { sendValidated(res, ModeSaved, await stop(me(req)), 'admissions_ops_agent_stop'); }
   catch (err) { logFailure('admissions_ops_agent_stop_failed', err); res.status(500).json({ error: 'Stop did not go through. Try again.' }); }
 }
 
@@ -67,7 +68,7 @@ export async function putEnabled(req: Request, res: Response): Promise<void> {
   if (!mayEditTargets(req.admin, c.actor)) { res.status(403).json({ error: 'Only an owner or admin turns the agent on or off.' }); return; }
   const b = Enabled.safeParse(req.body);
   if (!b.success) { res.status(400).json({ error: 'Send enabled: true or false.' }); return; }
-  try { res.json({ enabled: await setAgentEnabled(b.data.enabled, c.onBehalfOf) }); }
+  try { sendValidated(res, Enabled, { enabled: await setAgentEnabled(b.data.enabled, c.onBehalfOf) }, 'admissions_ops_agent_enabled'); }
   catch (err) { logFailure('admissions_ops_agent_enabled_failed', err); res.status(500).json({ error: 'The switch was not saved.' }); }
 }
 

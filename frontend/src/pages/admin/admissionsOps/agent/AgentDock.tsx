@@ -16,6 +16,7 @@ import { useGuide } from './guideContext';
 export default function AgentDock({ screenId }: { screenId: ScreenId }): React.ReactElement | null {
   const navigate = useNavigate();
   const g = useGuide();
+  const [stopFailed, setStopFailed] = React.useState(false);
   // The live manifest once the screen has registered; until then (first paint, static render) its static one.
   const manifest = useAgentRegistry().find((m) => m.id === screenId) ?? manifestFor(screenId);
   if (screenId === 'agent') return null;
@@ -36,8 +37,9 @@ export default function AgentDock({ screenId }: { screenId: ScreenId }): React.R
         <span className="ops-dock-mode" data-testid="ops-dock-mode">{!g.enabled ? 'Turned off' : g.mode === 'guide' ? 'Guide mode' : 'Answer mode'}</span>
         <span className="ops-dock-sees">{g.mode === 'guide' && g.enabled ? 'can move this screen and point things out; changes no data' : 'sees this screen'}</span>
         {g.mode === 'guide' && (
-          <button type="button" className="btn btn-sm btn-light ms-auto" onClick={() => { g.stop().catch(() => undefined); }} data-testid="ops-dock-stop">Stop</button>
+          <button type="button" className="btn btn-sm btn-light ms-auto" onClick={() => { setStopFailed(false); g.stop().catch(() => setStopFailed(true)); }} data-testid="ops-dock-stop">Stop</button>
         )}
+        {stopFailed && <span className="ops-dock-note" role="alert" data-testid="ops-dock-stop-failed">Stop did not go through. Press it again.</span>}
         {g.note && <span className="ops-dock-note" aria-live="polite" data-testid="ops-dock-note">{g.note}</span>}
       </div>
       <label className="ops-dock-ask">

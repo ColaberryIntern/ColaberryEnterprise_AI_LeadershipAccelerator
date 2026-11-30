@@ -1,7 +1,7 @@
 import React from 'react';
 import { act } from 'react-dom/test-utils';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from 'util';
 import { GuideProvider, useGuide } from '../guideContext';
 import AgentDock from '../AgentDock';
@@ -64,6 +64,7 @@ describe('AO9.1 Guide on the open screen', () => {
     expect(q('check-paid_vs_activated')?.classList.contains('ops-guide-highlight')).toBe(true);
     expect(q('check-paid_vs_activated')?.getAttribute('data-guide-note')).toBe('Start here');
     await act(async () => push({ type: 'annotate', screen: 'payments', target: 'nope', note: '' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 2300)); }); // a missing target is reported after the 2 s wait
     expect(q('ops-dock-note')?.textContent).toBe('Could not find nope on this screen');
   });
   it('Stop drops to Answer; a mode event from the server does the same in every tab; off shows on the dock', async () => {
@@ -94,5 +95,53 @@ describe('AO9.1 highlight is safe', () => {
     expect(highlight('x"] , [data-testid="ok', '')).toBe(false);
     expect(highlight('a\b', '')).toBe(false);
     el.remove();
+  });
+});
+
+describe('AO9.1 attempt 2: the stream survives a move, and a highlight lands on the new screen', () => {
+  let host: HTMLDivElement; let root: Root;
+  beforeEach(() => { jest.clearAllMocks(); jest.useFakeTimers(); host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
+  afterEach(() => { act(() => root.unmount()); host.remove(); jest.useRealTimers(); });
+  it('navigate then annotate: one stream, never closed, and the target on the new screen is highlighted', async () => {
+    let push: (e: GuideEvent) => void = () => undefined; let opens = 0; let closes = 0;
+    const open = ((onEvent: (e: GuideEvent) => void) => { opens += 1; push = onEvent; return () => { closes += 1; }; }) as typeof openGuideStream;
+    const load = async (): Promise<ModeState> => ({ mode: 'guide', run: 1, set_by: 'ali', updated_at: null, enabled: true, may_raise: false });
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/admin/admissions-ops']}><GuideProvider open={open} load={load}><Routes>
+      <Route path="/admin/admissions-ops" element={<p>today</p>} />
+      <Route path="/admin/admissions-ops/payments" element={<div data-testid="check-paid_vs_activated">payments</div>} />
+    </Routes></GuideProvider></MemoryRouter>); });
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    await act(async () => { push({ type: 'navigate', screen: 'payments', params: {} }); push({ type: 'annotate', screen: 'payments', target: 'check-paid_vs_activated', note: 'Start here' }); });
+    await act(async () => { jest.advanceTimersByTime(150); await Promise.resolve(); });
+    expect([opens, closes]).toEqual([1, 0]);
+    expect(host.querySelector('[data-testid="check-paid_vs_activated"]')?.classList.contains('ops-guide-highlight')).toBe(true);
+  });
+  it('a move or highlight that arrives while this screen is in Answer is dropped', async () => {
+    let push: (e: GuideEvent) => void = () => undefined;
+    const open = ((onEvent: (e: GuideEvent) => void) => { push = onEvent; return () => undefined; }) as typeof openGuideStream;
+    const load = async (): Promise<ModeState> => ({ mode: 'answer', run: 1, set_by: null, updated_at: null, enabled: true, may_raise: false });
+    const Where = () => <span data-testid="where">{useLocation().pathname}</span>;
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/admin/admissions-ops']}><GuideProvider open={open} load={load}><Where /></GuideProvider></MemoryRouter>); });
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    await act(async () => push({ type: 'navigate', screen: 'payments', params: {} }));
+    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/admin/admissions-ops');
+  });
+  it('a Stop that fails is said on the dock, not swallowed', async () => {
+    (stopAgent as jest.Mock).mockRejectedValueOnce(new Error('500'));
+    const load = async (): Promise<ModeState> => ({ mode: 'guide', run: 1, set_by: null, updated_at: null, enabled: true, may_raise: false });
+    await act(async () => { root.render(<MemoryRouter><GuideProvider open={(() => () => undefined) as typeof openGuideStream} load={load}><AgentDock screenId="today" /></GuideProvider></MemoryRouter>); });
+    for (let i = 0; i < 3; i++) await act(async () => { await Promise.resolve(); });
+    await act(async () => { (host.querySelector('[data-testid="ops-dock-stop"]') as HTMLButtonElement).click(); await Promise.resolve(); });
+    expect(host.querySelector('[data-testid="ops-dock-stop-failed"]')?.textContent).toBe('Stop did not go through. Press it again.');
+  });
+  it('a 401 or 403 ends the stream instead of retrying forever', async () => {
+    const fetchImpl = jest.fn(async () => ({ ok: false, status: 401, body: null }));
+    const states: string[] = [];
+    const close = openGuideStream(() => undefined, (s) => states.push(s), fetchImpl as unknown as typeof fetch);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { jest.advanceTimersByTime(60_000); await Promise.resolve(); });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(states).toEqual(['off']);
+    close();
   });
 });

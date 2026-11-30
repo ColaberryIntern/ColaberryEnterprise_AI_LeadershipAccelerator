@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { SectionCard } from '../../../../components/admin/shell';
 import { getMode, setAgentEnabled, setMode, type ModeState } from '../../../../services/admissionsOpsGuideApi';
 import { AGENT_NAME } from '../agentConfig';
@@ -12,8 +12,8 @@ export default function AgentControlPanel(): React.ReactElement {
   const [m, setM] = useState<ModeState | null>(null);
   const [person, setPerson] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
-  const load = () => { getMode().then(setM).catch(() => setMsg('The agent settings did not load.')); };
-  useEffect(load, []);
+  const load = useCallback(() => { getMode().then(setM).catch(() => setMsg('The agent settings did not load.')); }, []);
+  useEffect(() => { load(); }, [load]);
   if (!m) return <SectionCard title={`${AGENT_NAME} controls`} icon="robot-2-line"><p className="small ops-muted mb-0" role="status">{msg ?? 'Loading.'}</p></SectionCard>;
   const flip = async () => {
     try { const r = await setAgentEnabled(!m.enabled); setMsg(r.enabled ? `${AGENT_NAME} is on.` : `${AGENT_NAME} is off for everyone. Every request it sends is refused and logged.`); load(); }
