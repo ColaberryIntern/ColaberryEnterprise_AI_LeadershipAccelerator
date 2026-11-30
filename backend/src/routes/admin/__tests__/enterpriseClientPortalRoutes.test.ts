@@ -6,6 +6,17 @@
 const mockQuery = jest.fn();
 const mockIntakeFind = jest.fn();
 const mockPortalFind = jest.fn();
+const mockMs = { list: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn() };
+jest.mock('../../../services/clientPortal/staffMilestones', () => {
+  const real = jest.requireActual('../../../services/clientPortal/staffMilestones');
+  return {
+    ...real,
+    listMilestones: (...a: unknown[]) => mockMs.list(...a),
+    createMilestone: (...a: unknown[]) => mockMs.create(...a),
+    updateMilestone: (...a: unknown[]) => mockMs.update(...a),
+    deleteMilestone: (...a: unknown[]) => mockMs.remove(...a),
+  };
+});
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
 jest.mock('../../../models', () => ({
   EnterpriseIntake: { findByPk: (...a: unknown[]) => mockIntakeFind(...a) },
@@ -60,7 +71,7 @@ describe('EP1.1 staff portal switch', () => {
   it('GET answers the switch state for the client\'s company', async () => {
     const r = await request(app).get(URL).set('Authorization', REVENUE);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ orgId: 'org-1', enabled: true });
+    expect(r.body).toEqual({ orgId: 'org-1', enabled: true, stage: 'discover' });
     expect(mockIntakeFind).toHaveBeenCalledWith(ID);
   });
 
@@ -100,5 +111,62 @@ describe('EP1.1 staff portal switch', () => {
     a.use(routes);
     a.use((_e: unknown, _q: express.Request, r: express.Response, _n: express.NextFunction) => { r.status(500).json({ error: 'x' }); });
     expect((await request(a).put(URL).set('Authorization', REVENUE).send({ enabled: true })).status).toBe(500);
+  });
+});
+
+describe('EP1.3 staff stage and milestones', () => {
+  const MS = `${URL}/milestones`;
+  const MID = '22222222-3333-4444-8555-666666666666';
+  const { MilestoneNotFound } = jest.requireActual('../../../services/clientPortal/staffMilestones');
+  type Verb = 'get' | 'post' | 'patch' | 'delete' | 'put';
+  const call = (verb: Verb, url: string, auth?: string) => {
+    const r = request(app)[verb](url);
+    return auth ? r.set('Authorization', auth) : r;
+  };
+
+  it('every milestone and stage route: 401 without a token, 403 for a mentor, never reaching the service', async () => {
+    const routesUnderTest: Array<[Verb, string]> = [['get', MS], ['post', MS], ['patch', `${MS}/${MID}`], ['delete', `${MS}/${MID}`], ['put', `${URL}/stage`]];
+    for (const [verb, url] of routesUnderTest) {
+      expect((await call(verb, url).send({ title: 'x' })).status).toBe(401);
+      expect((await call(verb, url, MENTOR).send({ title: 'x' })).status).toBe(403);
+    }
+    expect(Object.values(mockMs).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('stage: a known stage is saved as an upsert; anything else is 400', async () => {
+    const r = await call('put', `${URL}/stage`, REVENUE).send({ stage: 'build' });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ orgId: 'org-1', stage: 'build' });
+    expect(mockQuery.mock.calls[0][0]).toMatch(/ON CONFLICT \(org_id\) DO UPDATE SET stage = EXCLUDED\.stage/);
+    for (const body of [{ stage: 'launch' }, {}, { stage: 'build', enabled: true }]) {
+      expect((await call('put', `${URL}/stage`, REVENUE).send(body)).status).toBe(400);
+    }
+  });
+
+  it('create, list, update, delete go to the service with the resolved company', async () => {
+    mockMs.list.mockResolvedValue([{ id: MID }]);
+    mockMs.create.mockResolvedValue({ created: true, milestone: { id: MID } });
+    mockMs.update.mockResolvedValue({ id: MID, status: 'done' });
+    mockMs.remove.mockResolvedValue(undefined);
+    expect((await call('get', MS, REVENUE)).body).toEqual({ milestones: [{ id: MID }] });
+    expect((await call('post', MS, REVENUE).send({ title: 'Build', clientKey: 'k1' })).body.created).toBe(true);
+    expect(mockMs.create).toHaveBeenCalledWith('org-1', { title: 'Build', clientKey: 'k1' });
+    expect((await call('patch', `${MS}/${MID}`, REVENUE).send({ status: 'done' })).body.milestone.status).toBe('done');
+    expect(mockMs.update).toHaveBeenCalledWith('org-1', MID, { status: 'done' });
+    expect((await call('delete', `${MS}/${MID}`, REVENUE)).body).toEqual({ deleted: true });
+    expect(mockMs.remove).toHaveBeenCalledWith('org-1', MID);
+  });
+
+  it('400 for a malformed milestone or milestone id; 404 for another company\'s milestone', async () => {
+    for (const body of [{}, { title: '' }, { title: 'x', dueOn: '2026-02-30' }, { title: 'x', orgId: 'org-evil' }]) {
+      expect((await call('post', MS, REVENUE).send(body)).status).toBe(400);
+    }
+    expect((await call('patch', `${MS}/not-a-uuid`, REVENUE).send({ status: 'done' })).status).toBe(400);
+    expect((await call('patch', `${MS}/${MID}`, REVENUE).send({})).status).toBe(400);
+    expect(mockMs.create).not.toHaveBeenCalled();
+    mockMs.update.mockRejectedValueOnce(new MilestoneNotFound());
+    expect((await call('patch', `${MS}/${MID}`, REVENUE).send({ status: 'done' })).status).toBe(404);
+    mockMs.remove.mockRejectedValueOnce(new MilestoneNotFound());
+    expect((await call('delete', `${MS}/${MID}`, REVENUE)).status).toBe(404);
   });
 });

@@ -7,6 +7,8 @@ const mockOrgFindOne = jest.fn();
 const mockMemberFindOne = jest.fn();
 const mockPortalFind = jest.fn();
 const mockHome = jest.fn();
+const mockProject = jest.fn();
+jest.mock('../../services/clientPortal/clientMilestones', () => ({ clientProject: (...a: unknown[]) => mockProject(...a) }));
 jest.mock('../../services/clientPortal/clientHome', () => ({ clientHome: (...a: unknown[]) => mockHome(...a) }));
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
@@ -101,5 +103,28 @@ describe('EP1.2 GET /api/portal/client/home', () => {
     mockMemberFindOne.mockResolvedValue({ org_id: 'org-1', role: 'member' });
     mockPortalFind.mockResolvedValue(row({ enabled: true }));
     expect((await request(app).get(HOME).set('Authorization', as('member'))).status).toBe(200);
+  });
+});
+
+describe('EP1.3 GET /api/portal/client/project', () => {
+  const P = '/api/portal/client/project';
+  beforeEach(() => mockProject.mockResolvedValue({ milestones: [], demo: { state: 'none' } }));
+
+  it('401 / 403 / 404 while off, never reaching the service', async () => {
+    expect((await request(app).get(P)).status).toBe(401);
+    expect((await request(app).get(P).set('Authorization', as('nobody'))).status).toBe(403);
+    mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
+    mockPortalFind.mockResolvedValue(row({ enabled: false }));
+    expect((await request(app).get(P).set('Authorization', as('owner'))).status).toBe(404);
+    expect(mockProject).not.toHaveBeenCalled();
+  });
+
+  it('switch on: the session company\'s project only, never cached', async () => {
+    mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
+    mockPortalFind.mockResolvedValue(row({ enabled: true }));
+    const r = await request(app).get(`${P}?org_id=org-evil`).set('Authorization', as('owner'));
+    expect(r.status).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(mockProject).toHaveBeenCalledWith('org-1');
   });
 });

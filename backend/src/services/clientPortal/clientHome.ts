@@ -57,7 +57,7 @@ async function recentActivity(orgId: string): Promise<ClientHome['activity']> {
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, ACTIVITY_LIMIT);
 }
 
-async function demoCard(orgId: string, now: Date): Promise<PortalClientDemo> {
+export async function demoCard(orgId: string, now: Date): Promise<PortalClientDemo> {
   try {
     return await clientDemoForOrg(orgId, now);
   } catch (err) {

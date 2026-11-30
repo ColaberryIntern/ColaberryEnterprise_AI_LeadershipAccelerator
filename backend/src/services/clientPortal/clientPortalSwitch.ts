@@ -33,6 +33,16 @@ export async function setPortalEnabled(orgId: string, enabled: boolean): Promise
   return { orgId, enabled: await portalEnabled(orgId) };
 }
 
+/** Where the pilot stands, shown on the client's Home. Upsert, so it can be set before the switch is ever opened. */
+export async function setPortalStage(orgId: string, stage: string): Promise<{ orgId: string; stage: string }> {
+  await sequelize.query(
+    `INSERT INTO client_portals (org_id, stage) VALUES (:orgId, :stage)
+     ON CONFLICT (org_id) DO UPDATE SET stage = EXCLUDED.stage, updated_at = NOW()`,
+    { replacements: { orgId, stage } },
+  );
+  return { orgId, stage };
+}
+
 export async function portalStatusFor(enrollmentId: string): Promise<{ enabled: boolean }> {
   const company = await companyOf(enrollmentId);
   if (!company) return { enabled: false };
