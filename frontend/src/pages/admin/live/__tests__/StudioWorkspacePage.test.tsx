@@ -107,6 +107,16 @@ describe('the workspace', () => {
     expect(container.textContent).toContain('Ada Learner');
   });
 
+  it('a failed sessions load says so and keeps Present and QR, without Edit or Attendance', async () => {
+    api.getCohortSessions.mockRejectedValue(Object.assign(new Error('x'), { response: { status: 500 } }));
+    await open();
+    expect(q('ws-sessions-failed')!.textContent).toContain('could not be loaded');
+    expect(q('ws-sessions')).toBeNull();
+    expect(Array.from(q('ws-sessions-failed')!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Present', 'Rehearse', 'Guide', 'QR']);
+    await press('QR');
+    expect(q('class-kit-modal')!.textContent).toBe(SID);
+  });
+
   it('the storyline shows a presenter preview of any slide', async () => {
     await open();
     expect(q('ws-preview')!.textContent).toContain('Say for Welcome');

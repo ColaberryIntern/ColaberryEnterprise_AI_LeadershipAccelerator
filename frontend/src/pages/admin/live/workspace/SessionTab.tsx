@@ -20,6 +20,7 @@ export default function SessionTab({ ws, onChanged }: Props): React.ReactElement
   const { showToast } = useToast();
   const toast = useCallback((m: string, t: 'success' | 'error') => showToast(m, t), [showToast]);
   const [rows, setRows] = useState<CohortSession[] | null>(null);
+  const [rowsFailed, setRowsFailed] = useState(false);
   const [enrollments, setEnrollments] = useState<CohortEnrollment[]>([]);
   const [kitFor, setKitFor] = useState<string | null>(null);
   const [attendanceFor, setAttendanceFor] = useState<CohortSession | null>(null);
@@ -29,7 +30,8 @@ export default function SessionTab({ ws, onChanged }: Props): React.ReactElement
   const [marking, setMarking] = useState(false);
 
   const loadRows = useCallback(async () => {
-    try { const d = await getCohortSessions(ws.session.cohortId); setRows(d.sessions); setEnrollments(d.enrollments); } catch { setRows([]); }
+    // A failed load says so and keeps this class's own actions, rather than showing an empty table.
+    try { const d = await getCohortSessions(ws.session.cohortId); setRows(d.sessions); setEnrollments(d.enrollments); setRowsFailed(false); } catch { setRowsFailed(true); setRows([]); }
   }, [ws.session.cohortId]);
   useEffect(() => { void loadRows(); }, [loadRows]);
 
@@ -58,7 +60,18 @@ export default function SessionTab({ ws, onChanged }: Props): React.ReactElement
       <div>
         <section className="cls-card" aria-labelledby="ws-sessions-h">
           <h2 className="cls-card-title" id="ws-sessions-h">{ws.session.cohortName || 'Cohort'} sessions</h2>
-          {rows === null ? <p className="cls-sub">Loading the sessions…</p> : (
+          {rowsFailed && (
+            <div data-testid="ws-sessions-failed">
+              <p className="cls-note cls-note-error" role="alert">The cohort's sessions could not be loaded. Present and the QR still work; reload to edit the class or take attendance.</p>
+              <div className="clw-actions">
+                <button type="button" className="cls-btn cls-btn-primary" onClick={() => openKitDeck(ws.session.id, 'live', toast)}>Present</button>
+                <button type="button" className="cls-btn" onClick={() => openKitDeck(ws.session.id, 'rehearse', toast)}>Rehearse</button>
+                <button type="button" className="cls-btn" onClick={() => downloadTeachingGuide(ws.session.id, ws.session.title, toast)}>Guide</button>
+                <button type="button" className="cls-btn" onClick={() => setKitFor(ws.session.id)}>QR</button>
+              </div>
+            </div>
+          )}
+          {rowsFailed ? null : rows === null ? <p className="cls-sub">Loading the sessions…</p> : (
             <table className="clw-table" data-testid="ws-sessions">
               <thead><tr><th>#</th><th>Title</th><th>Date</th><th>Time</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>

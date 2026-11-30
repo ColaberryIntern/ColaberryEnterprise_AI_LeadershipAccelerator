@@ -20,7 +20,7 @@ export interface Workspace {
 
 interface Row {
   id: string; title: string; cohort_id: string; cohort_name: string | null; session_number: number; date: string; start: string; end: string; status: string;
-  meeting_link: string | null; zoom_meeting_id: string | null; deck: string | null; proof_ready_at: string | null;
+  meeting_link: string | null; zoom_meeting_id: string | null; deck: string | null; proof_ready_at: Date | string | null; // pg returns a Date
 }
 interface PlanRow { id: string; status: string; origin: 'created' | 'adopted' | null; title: string | null; week: number | null; score: number | null; brief_status: string | null; todo_url: string | null; }
 
@@ -44,7 +44,7 @@ export async function getWorkspace(sessionId: string): Promise<Workspace> {
     plan: p ? { id: p.id, status: p.status, origin: p.origin, topic: p.title ? { title: p.title, week: Number(p.week), score: Number(p.score) } : null } : null,
     deck: { saved: deckSaved, studio: Boolean(s.deck?.includes('<meta name="generator" content="weekly-live-studio">')), slides },
     brief: p && p.brief_status ? { status: p.brief_status, todoUrl: p.todo_url } : null,
-    checklist: checklist({ meetingLink: s.meeting_link, zoomMeetingId: s.zoom_meeting_id, deckSaved, slides: slides.length, planOrigin: p?.origin ?? null, briefTodoUrl: p?.todo_url ?? null, briefStatus: p?.brief_status ?? null, proofReadyAt: s.proof_ready_at }),
+    checklist: checklist({ meetingLink: s.meeting_link, zoomMeetingId: s.zoom_meeting_id, deckSaved, slides: slides.length, planOrigin: p?.origin ?? null, briefTodoUrl: p?.todo_url ?? null, briefStatus: p?.brief_status ?? null, proofReadyAt: s.proof_ready_at ? new Date(s.proof_ready_at).toISOString() : null }),
   };
 }
 
