@@ -203,7 +203,7 @@ export function CitationList({ citations }: { citations: Citation[] }) {
             ? <a href={c.sourceUrl} target="_blank" rel="noreferrer">{c.title}</a>
             : <span>{c.title}</span>}
           <span style={{ color: 'var(--color-text-light, #718096)' }}>
-            {` — ${c.sourceSystem}, ${c.observedAt.slice(0, 10)}`}
+            {`, ${c.sourceSystem}, ${c.observedAt.slice(0, 10)}`}
           </span>
         </li>
       ))}
