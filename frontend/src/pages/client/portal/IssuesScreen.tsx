@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { card, h2, muted, pillBtn, inputStyle } from '../../portal/company/companyUi';
 import { getIssues, reportIssue, type ClientIssuesScreen, type IssueSeverity, type IssueStatus } from '../../../services/clientIssueApi';
 import { fmtAgo } from './clientPortalFormat';
@@ -53,8 +53,9 @@ export default function IssuesScreen(): React.ReactElement {
   const [failed, setFailed] = useState(false);
   // Only a failed FIRST load replaces the screen with the error. A failed reload (for example right after a report)
   // keeps the list and the "We logged it as #N" confirmation on screen (EP2.5 verifier).
+  const loaded = useRef(false);
   const load = useCallback(() => {
-    getIssues().then((d) => { setData(d); setFailed(false); }).catch(() => setData((prev) => { if (!prev) setFailed(true); return prev; }));
+    getIssues().then((d) => { loaded.current = true; setData(d); setFailed(false); }).catch(() => { if (!loaded.current) setFailed(true); });
   }, []);
   useEffect(() => { load(); }, [load]);
   if (failed) return <p role="alert" style={muted} data-testid="issues-error">We could not load your reports just now. Please refresh in a minute.</p>;

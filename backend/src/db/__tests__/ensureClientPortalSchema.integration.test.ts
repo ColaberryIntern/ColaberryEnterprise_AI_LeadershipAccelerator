@@ -146,7 +146,9 @@ describeIfDb('client portal schema against Postgres', () => {
       `INSERT INTO client_issues (org_id, client_visible, number, title, updated_at) VALUES (:org, true, 41, 'Totals off', NOW() - INTERVAL '1 day') RETURNING id`, { replacements: { org: ORG } },
     ) as [Array<{ id: string }>, unknown];
     const before = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
+    const rowTime = async () => ((await sequelize.query(`SELECT updated_at FROM client_issues WHERE id = '${i.id}'`))[0] as Array<{ updated_at: Date }>)[0].updated_at.toISOString();
     await staff.setIssueStatus(ORG, i.id, 'fixed');
+    const afterStatus = await rowTime(); // recorded BEFORE the internal note, so the check below can catch it moving
     await staff.addIssueNote(ORG, i.id, null, { body: 'INTERNAL root cause', clientVisible: false, clientKey: 'ep25-int-1' });
     const after = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
     expect(after.status).toBe('fixed');
@@ -154,8 +156,8 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(JSON.stringify(after)).not.toContain('INTERNAL');
     // The status change moved the time; the internal note added afterwards did not move it again.
     expect(after.updatedAt! > before.updatedAt!).toBe(true);
-    const rowTime = ((await sequelize.query(`SELECT updated_at FROM client_issues WHERE id = '${i.id}'`))[0] as Array<{ updated_at: Date }>)[0].updated_at.toISOString();
-    expect(after.updatedAt).toBe(rowTime);
+    expect(await rowTime()).toBe(afterStatus);
+    expect(after.updatedAt).toBe(afterStatus);
   });
 
   it('rejects a status outside the closed list', async () => {
