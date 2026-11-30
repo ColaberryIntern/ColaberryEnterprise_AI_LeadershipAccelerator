@@ -24,7 +24,7 @@ function make(o: { enabled?: boolean; hosts?: string; coded?: boolean; agent?: b
   const store = {
     list: jest.fn(async () => [{ id: TID, name: 'check_order', mode: 'read_only', status: 'active' }]),
     create: jest.fn(async () => ({ created: true, id: TID, signingSecret: 'f'.repeat(64) })),
-    setStatus: jest.fn(async () => true), forAgent: jest.fn(),
+    setStatus: jest.fn(async () => true), forVersion: jest.fn(),
   };
   const a = express();
   a.use(express.json());

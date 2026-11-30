@@ -129,7 +129,7 @@ describe('AB3.2 through the real entry points: knowledge reaches the call', () =
     const pinned = new Map<string, { tools: RegisteredTool[] }>();
     const d = (kb: string[]) => ({
       loadAssigned: async () => ({ ...consoleVersion(kb), status: 'published' }), registeredTools: () => [], knowledgeTools,
-      pin: (id: string, s: never) => { pinned.set(id, s); }, recordVersion: async () => undefined,
+      pin: (id: string, s: import('../../rollout/callSessions').CallSessionSpec) => { pinned.set(id, s as unknown as { tools: RegisteredTool[] }); }, recordVersion: async () => undefined,
     });
     const line = { id: 'n1', tenantId: 't', numberRef: 'test-line', brandSlug: null, routingPolicy: {} };
     expect((await pinAssignedAgent('c1', line, d(['policies']))).kind).toBe('pinned');

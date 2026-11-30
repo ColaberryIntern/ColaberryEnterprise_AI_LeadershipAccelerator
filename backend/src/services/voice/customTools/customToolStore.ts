@@ -1,7 +1,7 @@
 /**
  * AB3.1: storage for custom tools (voice_custom_tools). Each tool belongs to ONE agent (profile). The signing
  * secret is generated here, returned ONCE by create() so the endpoint owner can verify signatures, and never
- * selected by list(); only forAgent() (the call path) reads it. Every change is audited (entity voice_tool)
+ * selected by list(); only forVersion() (the call path) reads it. Every change is audited (entity voice_tool)
  * in the same transaction; audit rows never hold the secret.
  */
 import { randomBytes } from 'crypto';
