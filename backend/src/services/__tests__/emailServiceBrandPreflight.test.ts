@@ -101,7 +101,7 @@ const digestFixture = {
   generatedAt: new Date('2026-10-06T12:00:00Z'),
   period: 'daily' as const,
   revenue: {
-    totalRevenue: 125000, totalEnrollments: 20, paidEnrollments: 14,
+    totalRevenue: 125000, totalEnrollments: 20, paidEnrollments: 14, payingEnrollments: 12,
     pendingInvoice: 6, seatsRemaining: 5, upcomingCohorts: 2,
   },
   leads: {

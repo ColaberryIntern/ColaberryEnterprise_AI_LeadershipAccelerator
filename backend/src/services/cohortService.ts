@@ -5,6 +5,13 @@ import { Op, fn, col, QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import { readBatchMonth } from './cohortBatchMonth';
+import {
+  PAID_MEMBERSHIP_WHERE,
+  PAYING_ENROLLMENT_WHERE,
+  REVENUE_DEPOSIT_WHERE,
+  isSeatCountedCohort,
+  sumSeatsRemaining,
+} from './dashboardStatsRules';
 
 const SESSION_DEFAULT_DURATION_MIN = 90; // matches the existing "Add Session" form's own 10:00->11:30 default
 const DEFAULT_PROGRAM_WEEKS = 12; // matches sessionGenerationService.ts's own constant of the same name
@@ -514,40 +521,34 @@ export async function getDashboardStats() {
   const pendingInvoice = await Enrollment.count({
     where: { payment_status: ['pending', 'pending_invoice'] as any, ...notExplorer } as any,
   });
+  // Paid AND money changed hands: excludes $0 comp grants, which payment_status alone counts.
+  const payingEnrollments = await Enrollment.count({ where: PAYING_ENROLLMENT_WHERE as any });
 
-  const openCohorts = cohorts.filter((c) => c.status === 'open');
-  const totalSeatsRemaining = openCohorts.reduce(
-    (sum, c) => sum + (c.max_seats - c.seats_taken),
-    0
-  );
+  // Seats and upcoming classes count real classes only, never the Explorer / internship /
+  // business / sponsor containers whose max_seats is a placeholder (see dashboardStatsRules).
+  const totalSeatsRemaining = sumSeatsRemaining(cohorts);
   const upcomingCohorts = cohorts.filter(
-    (c) => c.status === 'open' && new Date(c.start_date) > new Date()
+    (c) => c.status === 'open' && isSeatCountedCohort(c.cohort_type) && new Date(c.start_date) > new Date()
   ).length;
 
-  // Revenue = real cash collected through PaySimple, from TWO sources so a payer
-  // who made more than one payment is fully (and separately) counted:
-  //  1. Membership/direct payments — SUM(enrollments.amount_paid) over paid rows
-  //     (set by markEnrollmentPaid / subscription activateByRef).
-  //  2. Open House "$50 hold-your-spot" DEPOSITS — recorded as account_credits by
-  //     openHouseCreditService (the payer stays an Explorer; the deposit is NOT a
-  //     membership payment). Count deposits still 'available'; an 'applied' one is
-  //     already folded into the membership charge, so this can't double-count.
-  // Replaces the old count * $4,500 estimate.
-  // status: 'active' excludes withdrawn duplicate rows (see
-  // duplicateAccountSweepService) — a merged-away loser row keeps its
-  // amount_paid/payment_status='paid' for history, so without this filter the
-  // same real dollar gets counted twice (confirmed live: Martin Mungai and
-  // Ikenna Nzeribe's $1,788 each, 2026-07-31).
+  // Revenue = cash collected through PaySimple, from TWO sources:
+  //  1. Memberships: SUM(enrollments.amount_paid) over PAID_MEMBERSHIP_WHERE. status 'active'
+  //     excludes withdrawn duplicate rows, which keep amount_paid for history (two
+  //     annual payments were double-counted until 2026-07-31).
+  //  2. Unspent Open House $50 DEPOSITS (REVENUE_DEPOSIT_WHERE). An 'applied' deposit is
+  //     already inside a membership charge. Every other credit reason is a DISCOUNT we give
+  //     (alumni, scholarship, flash, postponement) and must never count as revenue.
   const membershipRevenue =
-    (await Enrollment.sum('amount_paid', { where: { payment_status: 'paid', status: 'active' } as any })) || 0;
+    (await Enrollment.sum('amount_paid', { where: PAID_MEMBERSHIP_WHERE as any })) || 0;
   const depositCents =
-    (await AccountCredit.sum('amount_cents', { where: { status: 'available' } as any })) || 0;
+    (await AccountCredit.sum('amount_cents', { where: REVENUE_DEPOSIT_WHERE as any })) || 0;
   const collectedRevenue = membershipRevenue + depositCents / 100;
 
   return {
     totalRevenue: collectedRevenue,
     totalEnrollments,
     paidEnrollments,
+    payingEnrollments,
     pendingInvoice,
     seatsRemaining: totalSeatsRemaining,
     upcomingCohorts,

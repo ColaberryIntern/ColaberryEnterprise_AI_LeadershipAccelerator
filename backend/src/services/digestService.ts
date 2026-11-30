@@ -21,6 +21,8 @@ export interface DigestData {
     totalRevenue: number;
     totalEnrollments: number;
     paidEnrollments: number;
+    /** Paid with amount_paid > 0 (excludes $0 comp grants). The digest's headline count. */
+    payingEnrollments: number;
     pendingInvoice: number;
     seatsRemaining: number;
     upcomingCohorts: number;

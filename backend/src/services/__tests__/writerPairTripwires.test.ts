@@ -135,6 +135,8 @@ const PAID_FILES: Record<string, string> = {
     + 'planned by freeAccountCoherenceBackfill.decideRow and gated on --confirm-production.',
   // ---- READS: filters, counts and reports. No write. ----
   'services/cohortService.ts': 'READ. Dashboard filter on paid enrolments.',
+  'services/dashboardStatsRules.ts':
+    'READ. Pure where-clause constants for getDashboardStats: PAID_MEMBERSHIP_WHERE (revenue sum) and PAYING_ENROLLMENT_WHERE (paid AND amount_paid > 0). Writes nothing.',
   'services/marketing/payingMembersSql.ts':
     'READ. The paid_enrollment fallback inside COLLECTED_CTE, so an enrolment that paid but has no activated term is not counted as zero cash.',
   'services/ops/schoolSignals.ts': 'READ. Count of paid actives.',
