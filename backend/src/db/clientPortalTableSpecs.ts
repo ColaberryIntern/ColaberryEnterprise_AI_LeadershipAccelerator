@@ -76,7 +76,8 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
       enrollmentFk('uploaded_by_enrollment_id'), adminFk('uploaded_by_admin_id'), ...stamps()],
     constraints: [oneOf('client_files', 'direction', ['to_client', 'from_client'])],
     indexes: [orgIndex('client_files'),
-      "CREATE UNIQUE INDEX IF NOT EXISTS client_files_dedup_uq ON client_files (org_id, COALESCE(request_id, '00000000-0000-0000-0000-000000000000'::uuid), sha256)"],
+      // direction is part of the key (EP1.5 verifier): a client upload must never match a staff share, which may be internal.
+      "CREATE UNIQUE INDEX IF NOT EXISTS client_files_dedupe_dir_uq ON client_files (org_id, direction, COALESCE(request_id, '00000000-0000-0000-0000-000000000000'::uuid), sha256)"],
   },
   {
     table: 'client_meetings', model: 'ClientMeeting',

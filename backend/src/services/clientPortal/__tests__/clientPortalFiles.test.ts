@@ -60,7 +60,8 @@ describe('EP1.5 storePortalFile', () => {
     expect(files[0]).toMatch(/^[0-9a-f-]{36}\.pdf$/);
     expect(fs.existsSync(up.tmpPath)).toBe(false);
     const [sql, opts] = mockQuery.mock.calls[1];
-    expect(sql).toMatch(/ON CONFLICT \(org_id, COALESCE\(request_id, '0{8}-0{4}-0{4}-0{4}-0{12}'::uuid\), sha256\) DO NOTHING/);
+    // direction is part of the key: a client upload can never collide with (and be answered by) a staff share.
+    expect(sql).toMatch(/ON CONFLICT \(org_id, direction, COALESCE\(request_id, '0{8}-0{4}-0{4}-0{4}-0{12}'::uuid\), sha256\) DO NOTHING/);
     expect(opts.replacements).toMatchObject({ orgId: ORG, name: '.._.._etc_pay-apps.pdf'.replace(/^.*?pay/, 'pay'), visible: true, direction: 'from_client' });
     expect(opts.replacements.hash).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -88,6 +89,10 @@ describe('EP1.5 storePortalFile', () => {
     const r = await storePortalFile(ORG, tmpUpload(PDF, 'pay-apps.pdf'), OPTS);
     expect(r).toMatchObject({ created: false, file: { id: 'first' } });
     expect(stored()).toHaveLength(0);
+    // The duplicate lookup is on the same side only: a client upload never finds a staff share.
+    const [sql, opts] = mockQuery.mock.calls[2];
+    expect(sql).toMatch(/WHERE org_id = :orgId AND direction = :direction AND /);
+    expect(opts.replacements).toMatchObject({ orgId: ORG, direction: 'from_client' });
   });
 
   it('a failed insert leaves no stored file behind', async () => {

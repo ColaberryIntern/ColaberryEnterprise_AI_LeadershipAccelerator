@@ -50,7 +50,8 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     for (const t of ['client_milestones', 'client_requests', 'client_access_requests']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
-    expect(SQL).toMatch(/client_files_dedup_uq ON client_files \(org_id, COALESCE\(request_id/);
+    expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);
+    expect(SQL).not.toMatch(/client_files_dedup_uq/); // the pre-deploy key without direction is gone (EP1.5 verifier)
     expect(SQL).toMatch(/client_members_enrollment_uq ON client_members \(org_id, enrollment_id\)/);
     expect(SQL).toMatch(/client_team_admin_uq ON client_team \(org_id, admin_user_id\)/);
     expect(SQL).toMatch(/client_meetings_event_uq ON client_meetings \(calendar_event_id\)/);

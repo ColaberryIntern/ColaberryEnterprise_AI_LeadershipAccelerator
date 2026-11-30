@@ -68,9 +68,14 @@ describe('EP1.5 client file routes', () => {
   it('401 / 403 / 404-off on list, upload and download; nothing reaches the services', async () => {
     const DL = `${FILES}/${RID}/download`;
     for (const r of [() => request(app).get(FILES), () => request(app).post(FILES).attach('file', PDF, 'a.pdf'), () => request(app).get(DL)]) expect((await r()).status).toBe(401);
+    // Outside any company: 403 on all three.
     expect((await request(app).get(FILES).set('Authorization', as('nobody'))).status).toBe(403);
+    expect((await request(app).post(FILES).set('Authorization', as('nobody')).attach('file', PDF, 'a.pdf')).status).toBe(403);
+    expect((await request(app).get(DL).set('Authorization', as('nobody'))).status).toBe(403);
+    // Switch off: 404 on all three.
     mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
     mockPortalFind.mockResolvedValue(row({ enabled: false }));
+    expect((await request(app).get(FILES).set('Authorization', as('owner'))).status).toBe(404);
     expect((await request(app).post(FILES).set('Authorization', as('owner')).attach('file', PDF, 'a.pdf')).status).toBe(404);
     expect((await request(app).get(DL).set('Authorization', as('owner'))).status).toBe(404);
     expect(mockScreen).not.toHaveBeenCalled();
@@ -107,6 +112,16 @@ describe('EP1.5 client file routes', () => {
     expect((await request(app).post(FILES).set('Authorization', as('o')).field('requestId', RID).attach('file', PDF, 'a.pdf')).status).toBe(404);
     expect((await request(app).post(FILES).set('Authorization', as('o')).field('requestId', RID)).status).toBe(400);
     expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it('over 25 MB: 413 too_large from multer, the service never runs, no temp file left', async () => {
+    open('owner');
+    const before = tmpFiles().length;
+    const big = Buffer.concat([PDF, Buffer.alloc(25 * 1024 * 1024 + 10 - PDF.length, 0x20)]);
+    const r = await request(app).post(FILES).set('Authorization', as('o')).attach('file', big, 'huge.pdf');
+    expect([r.status, r.body.code]).toEqual([413, 'too_large']);
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(tmpFiles().length).toBe(before);
   });
 
   it('download: only what the wall returns, as an attachment, nosniff, no-store; else 404; bad id 400', async () => {

@@ -46,10 +46,19 @@ export async function clientFilesScreen(orgId: string): Promise<ClientFilesScree
   };
 }
 
-/** A client upload, optionally answering one of their visible requests. 404 for any other request id. */
+/** What a client is told about their own upload: never visibility, direction or any internal field. */
+export interface ClientUploadView { id: string; name: string; size: number; mime: string }
+const uploadView = (f: StoredFile): ClientUploadView => ({ id: f.id, name: f.originalName, size: f.size, mime: f.mime });
+
+/**
+ * A client upload, optionally answering one of their visible requests. 404 for any other request id.
+ * If the same bytes match an earlier upload that staff have since hidden, the upload is refused (409) and the
+ * request is NOT marked sent: the wall holds even for a duplicate (EP1.5 verifier finding). Only a
+ * client-safe view ever leaves.
+ */
 export async function clientUpload(
   orgId: string, enrollmentId: string, requestId: string | null, upload: { tmpPath: string; originalName: string; size: number },
-): Promise<{ created: boolean; file: StoredFile }> {
+): Promise<{ created: boolean; file: ClientUploadView }> {
   if (requestId && !(await clientFindOne(ClientRequest, orgId, { id: requestId }))) {
     await fsp.unlink(upload.tmpPath).catch(() => undefined); // the refused upload's temp copy
     throw new PortalFileRefused('not_found', 'That request was not found.', 404);
@@ -57,8 +66,11 @@ export async function clientUpload(
   const result = await storePortalFile(orgId, upload, {
     direction: 'from_client', requestId, clientVisible: true, uploadedByEnrollmentId: enrollmentId, uploadedByAdminId: null,
   });
+  if (!result.file.clientVisible) {
+    throw new PortalFileRefused('already_received', 'We already have this file. Your Colaberry team will follow up if anything else is needed.', 409);
+  }
   if (requestId) await markRequestSubmitted(orgId, requestId);
-  return result;
+  return { created: result.created, file: uploadView(result.file) };
 }
 
 /** The file a client may download: their company's, client-visible. null otherwise (the route answers 404). */

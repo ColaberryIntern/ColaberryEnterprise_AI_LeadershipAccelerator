@@ -50,16 +50,28 @@ describe('EP1.5 clientUpload', () => {
     expect(mockSubmitted).not.toHaveBeenCalled();
   });
 
-  it('answering a visible request: stored as theirs (visible), request marked submitted', async () => {
+  const STORED = { id: 'f1', originalName: 'pay.pdf', size: 10, mime: 'application/pdf', requestId: 'r1', direction: 'from_client', clientVisible: true };
+
+  it('answering a visible request: stored as theirs (visible), request marked submitted, only a client-safe view returned', async () => {
     mockClientFindOne.mockResolvedValue(row({ id: 'r1' }));
-    mockStore.mockResolvedValue({ created: true, file: { id: 'f1' } });
-    await clientUpload('org-a', 'e1', 'r1', UP);
+    mockStore.mockResolvedValue({ created: true, file: STORED });
+    const r = await clientUpload('org-a', 'e1', 'r1', UP);
     expect(mockStore).toHaveBeenCalledWith('org-a', UP, { direction: 'from_client', requestId: 'r1', clientVisible: true, uploadedByEnrollmentId: 'e1', uploadedByAdminId: null });
     expect(mockSubmitted).toHaveBeenCalledWith('org-a', 'r1');
+    expect(r).toEqual({ created: true, file: { id: 'f1', name: 'pay.pdf', size: 10, mime: 'application/pdf' } });
+  });
+
+  it('THE WALL on a duplicate: same bytes as an upload staff hid -> 409, nothing about that row leaks, request not marked sent', async () => {
+    mockClientFindOne.mockResolvedValue(row({ id: 'r1' }));
+    mockStore.mockResolvedValue({ created: false, file: { ...STORED, id: 'hidden-1', originalName: 'INTERNAL review.pdf', clientVisible: false } });
+    const err = await clientUpload('org-a', 'e1', 'r1', UP).then(() => null, (e: Error & { status?: number }) => e);
+    expect(err?.status).toBe(409);
+    expect(String(err?.message)).not.toMatch(/hidden-1|INTERNAL/);
+    expect(mockSubmitted).not.toHaveBeenCalled();
   });
 
   it('a loose upload (no request) touches no request', async () => {
-    mockStore.mockResolvedValue({ created: true, file: { id: 'f1' } });
+    mockStore.mockResolvedValue({ created: true, file: { ...STORED, requestId: null } });
     await clientUpload('org-a', 'e1', null, UP);
     expect(mockClientFindOne).not.toHaveBeenCalled();
     expect(mockSubmitted).not.toHaveBeenCalled();

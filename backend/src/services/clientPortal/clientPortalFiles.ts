@@ -75,18 +75,21 @@ const toStored = (r: Record<string, unknown>): StoredFile => ({
   requestId: (r.request_id as string | null) ?? null, direction: r.direction as string, clientVisible: r.client_visible as boolean,
 });
 
-/** Record the file; on a duplicate (same bytes, same request) return the existing row instead. */
+/**
+ * Record the file; on a duplicate (same bytes, same side, same request) return the existing row instead.
+ * direction is in the key (index client_files_dedupe_dir_uq) so a client upload never matches a staff share.
+ */
 async function insertRow(orgId: string, f: { storedName: string; name: string; size: number; mime: string; hash: string }, o: StoreOptions): Promise<{ created: boolean; row: Record<string, unknown> }> {
   const inserted = await one<Record<string, unknown>>(
     `INSERT INTO client_files (org_id, client_visible, request_id, direction, original_name, stored_name, mime, size_bytes, sha256, uploaded_by_enrollment_id, uploaded_by_admin_id)
      VALUES (:orgId, :visible, :requestId, :direction, :name, :storedName, :mime, :size, :hash, :enr, :adm)
-     ON CONFLICT (org_id, COALESCE(request_id, '${NIL_UUID}'::uuid), sha256) DO NOTHING RETURNING *`,
+     ON CONFLICT (org_id, direction, COALESCE(request_id, '${NIL_UUID}'::uuid), sha256) DO NOTHING RETURNING *`,
     { orgId, visible: o.clientVisible, requestId: o.requestId, direction: o.direction, name: f.name, storedName: f.storedName, mime: f.mime, size: f.size, hash: f.hash, enr: o.uploadedByEnrollmentId, adm: o.uploadedByAdminId },
   );
   if (inserted) return { created: true, row: inserted };
   const existing = await one<Record<string, unknown>>(
-    `SELECT * FROM client_files WHERE org_id = :orgId AND COALESCE(request_id, '${NIL_UUID}'::uuid) = COALESCE(CAST(:requestId AS uuid), '${NIL_UUID}'::uuid) AND sha256 = :hash`,
-    { orgId, requestId: o.requestId, hash: f.hash },
+    `SELECT * FROM client_files WHERE org_id = :orgId AND direction = :direction AND COALESCE(request_id, '${NIL_UUID}'::uuid) = COALESCE(CAST(:requestId AS uuid), '${NIL_UUID}'::uuid) AND sha256 = :hash`,
+    { orgId, direction: o.direction, requestId: o.requestId, hash: f.hash },
   );
   if (!existing) throw new PortalFileRefused('conflict', 'That file could not be saved. Please try again.', 409);
   return { created: false, row: existing };
