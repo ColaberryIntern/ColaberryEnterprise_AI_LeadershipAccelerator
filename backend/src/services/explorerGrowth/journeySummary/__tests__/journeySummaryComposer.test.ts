@@ -35,7 +35,6 @@ describe('composeJourneySummary', () => {
         ],
         nextStep: {
           action: 'Send the lesson recap',
-          reason: 'Opened twice but has not booked',
           decidedOn: new Date('2026-11-26T00:00:00Z'),
         },
       }));
@@ -49,6 +48,24 @@ describe('composeJourneySummary', () => {
       expect(text).toContain('High intent. Last active 4 days ago.');
       expect(text).toContain('NEXT STEP (decided 2026-11-26)');
       expect(text).toContain('As of 2026-11-27');
+    });
+
+    it('prints the next step as the action and the date, and nothing more', () => {
+      /**
+       * The Governor's own `reason` used to be printed here verbatim, and in production every
+       * one of the 612 stored reasons is an audit string, for example
+       * `state=ACTIVATING | never engaged | dormant (>14d) |
+       * campaign=explorer_activation_never_started | consent: can_spam_opt_out`.
+       * The input no longer carries it, so the only thing to pin is that the section is the
+       * two facts and ends there.
+       */
+      const { text } = composeJourneySummary(input({
+        nextStep: { action: 'Send the next email', decidedOn: new Date('2026-11-26T00:00:00Z') },
+      }));
+      expect(text).toContain('NEXT STEP (decided 2026-11-26)\nSend the next email.');
+      expect(text).not.toMatch(/state=|campaign=|consent:/);
+      // No stray separator, no "No reason recorded", nothing between the action and the footer.
+      expect(text).toMatch(/Send the next email\.\n\nAs of /);
     });
 
     it('tells the reader the card is overwritten, so nobody edits it', () => {

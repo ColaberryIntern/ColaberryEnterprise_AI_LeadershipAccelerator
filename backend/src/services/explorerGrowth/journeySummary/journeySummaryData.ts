@@ -34,6 +34,7 @@
  *              on a misreading.
  */
 import { QueryTypes } from 'sequelize';
+import type { ExplorerActionType } from '../../../types/explorerGrowth';
 import { sequelize } from '../../../config/database';
 import { SUPPRESSED_LEAD_STATUSES } from '../explorerContactabilityService';
 import { getOutreach } from '../explorerCampusService';
@@ -77,8 +78,11 @@ interface EventRow {
 interface DecisionRow {
   enrollment_id: string;
   selected_action: string | null;
-  reason: string | null;
   decision_date: Date;
+  // NO `reason`. The Governor's audit string is not selected at all (see the
+  // note on `JourneySummaryInput.nextStep`), so it cannot reach a card even by
+  // accident. Not reading it is a stronger guarantee than reading it and
+  // choosing not to print it.
 }
 
 /**
@@ -151,7 +155,7 @@ const EVENTS_SQL = `
 
 const DECISIONS_SQL = `
   SELECT DISTINCT ON (d.enrollment_id)
-         d.enrollment_id, d.selected_action, d.reason, d.decision_date
+         d.enrollment_id, d.selected_action, d.decision_date
     FROM explorer_journey_decisions d
    WHERE d.decision_date > (now() - (:freshDays * interval '1 day'))::date
    ORDER BY d.enrollment_id, d.decision_date DESC
@@ -168,15 +172,71 @@ function groupBy<T, K>(rows: T[], key: (r: T) => K): Map<K, T[]> {
   return out;
 }
 
-/** Plain words for an action code, falling back to the code rather than hiding it. */
-export function actionLabel(action: string | null): string {
-  if (!action) return 'Follow up';
-  const map: Record<string, string> = {
-    SEND_EMAIL: 'Send the next email',
-    RECOMMEND_LESSON: 'Recommend a lesson',
-    HOLD: 'Hold, no action',
-  };
-  return map[action] ?? action;
+/**
+ * Plain words for every action the Governor can choose, or `null` where the
+ * decision was NOT to act and so is not a next step at all.
+ *
+ * ── WHY THIS IS EXHAUSTIVE BY TYPE ──────────────────────────────────────────
+ *
+ * `Record<ExplorerActionType, ...>` means a new action added to the union is a
+ * COMPILE error here rather than an uppercase code on a caller's screen. The
+ * previous map covered 3 codes of the 13 that exist, and one of the 3 (`HOLD`)
+ * is not in the union at all, so it was written against a guessed vocabulary:
+ * 11 of 13 real codes fell through to `?? action` and would have been rendered
+ * raw. Production holds `SEND_EMAIL`, `RECOMMEND_LESSON` and `WAIT`, and `WAIT`
+ * was one of the 11.
+ *
+ * `WAIT` and `SUPPRESS_CONTACT` map to `null` because they are decisions to do
+ * nothing. Printing "WAIT" under a heading that says NEXT STEP tells a caller
+ * to act on a lead the system decided to leave alone, and 11 of the 153 newest
+ * decisions in production are a `WAIT` whose reason is "hard stop: converted".
+ */
+const ACTION_LABELS: Record<ExplorerActionType, string | null> = {
+  SEND_EMAIL: 'Send the next email',
+  SEND_SMS: 'Send a text',
+  SCHEDULE_VOICE: 'Schedule a call',
+  SHOW_IN_APP_NUDGE: 'Nudge them in the portal',
+  RECOMMEND_LESSON: 'Recommend a lesson',
+  INVITE_TO_EVENT: 'Invite them to an event',
+  SEND_ALI_OUTREACH: 'Personal outreach from Ali',
+  ENTER_SUBCAMPAIGN: 'Start a follow-up sequence',
+  EXIT_SUBCAMPAIGN: 'Stop the current sequence',
+  CREATE_HUMAN_TASK: 'A person needs to follow up',
+  RECOVER_FRICTION: 'Help them past something they got stuck on',
+  WAIT: null,
+  SUPPRESS_CONTACT: null,
+};
+
+/**
+ * Plain words for an action code, or `null` when nothing should be printed.
+ *
+ * A null `selected_action` returns null because the model's own contract says
+ * "Null means WAIT, still a recorded decision, not an absence of one". This
+ * used to return "Follow up" for exactly that case, which inverted the
+ * decision: the system had chosen to leave the lead alone and the card told a
+ * caller to chase them.
+ *
+ * An unrecognised code also returns null rather than being printed raw. A code
+ * outside the union means the stored vocabulary has drifted from the type, so
+ * it is logged once per occurrence and omitted: an uppercase identifier in
+ * front of someone on the phone is worse than a missing section.
+ */
+export function actionLabel(action: string | null): string | null {
+  if (!action) return null;
+  if (Object.prototype.hasOwnProperty.call(ACTION_LABELS, action)) {
+    return ACTION_LABELS[action as ExplorerActionType];
+  }
+  console.warn(JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level: 'warn',
+    service: 'explorer-journey-summary',
+    event: 'unknown_action_code',
+    outcome: 'partial',
+    error_class: 'ContractViolation',
+    // The code only. It is a vocabulary token, never lead data.
+    context: { selected_action: action },
+  }));
+  return null;
 }
 
 /**
@@ -222,6 +282,12 @@ export async function loadJourneyTargets(
     const suppressed = row.lead_status
       && SUPPRESSED_LEAD_STATUSES.includes(row.lead_status);
 
+    // A decision whose action is a decision NOT to act carries no next step, so
+    // the composer omits the section rather than printing a heading over a
+    // verdict. Resolved here, and not in the composer, because the composer is
+    // pure and must not know the Governor's vocabulary.
+    const stepAction = decision ? actionLabel(decision.selected_action) : null;
+
     const input: JourneySummaryInput = {
       generatedAt: now,
       interest: row.interest_area?.trim() || null,
@@ -233,12 +299,8 @@ export async function loadJourneyTargets(
         kind: e.kind,
         subject: e.subject,
       })),
-      nextStep: decision
-        ? {
-          action: actionLabel(decision.selected_action),
-          reason: (decision.reason || '').trim() || 'No reason recorded',
-          decidedOn: new Date(decision.decision_date),
-        }
+      nextStep: decision && stepAction
+        ? { action: stepAction, decidedOn: new Date(decision.decision_date) }
         : null,
       caution: suppressed ? { leadStatus: row.lead_status as string } : null,
     };
