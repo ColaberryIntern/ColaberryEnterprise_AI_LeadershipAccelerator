@@ -202,8 +202,8 @@ async function main() {
         await shot(page, 'approvals-decided');
         consoleErrors.push(...errors.map((e) => `approvals: ${e}`));
       } finally { await ctx.close(); }
-      const rows = (await db.query(`SELECT outcome, actor_kind, level FROM admissions_ops_agent_log WHERE params->>'reason' = $1 OR (action = 'payments.requestRefund' AND created_at > now() - interval '10 minutes')`, [`[e2e ${RUN}] refund request`])).rows;
-      check('the audit log holds the agent request and no executed refund', rows.some((x) => x.actor_kind === 'agent' && x.outcome === 'sent_to_approval') && !rows.some((x) => x.outcome === 'done' && x.actor_kind === 'agent'), `${rows.length} rows`);
+      const rows = (await db.query(`SELECT outcome, actor_kind, level FROM admissions_ops_agent_log WHERE action = 'payments.requestRefund' AND params->>'reason' = $1`, [`[e2e ${RUN}] refund request`])).rows;
+      check('the audit log holds the agent request and no executed refund', rows.length > 0 && rows.some((x) => x.actor_kind === 'agent' && x.outcome === 'sent_to_approval') && !rows.some((x) => x.outcome === 'done'), `${rows.length} rows`);
     }
 
     // 5. Guide moves the open screen; Stop; then refused.
