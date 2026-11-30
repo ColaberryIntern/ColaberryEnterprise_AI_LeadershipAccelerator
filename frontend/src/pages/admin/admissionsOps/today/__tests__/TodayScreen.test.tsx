@@ -8,6 +8,7 @@ import { centralTime, filterQueue } from '../todayFormat';
 import { getToday } from '../../../../../services/admissionsOpsApi';
 
 jest.mock('../../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsBriefingApi', () => ({ getBriefing: () => new Promise(() => undefined) }));
 const mockGet = getToday as jest.Mock;
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

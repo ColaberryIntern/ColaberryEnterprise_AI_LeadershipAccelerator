@@ -18,6 +18,7 @@ import AdmissionsOpsAlertRun, { type RunOutcome } from '../../../models/Admissio
 import { checkNow, readSystems } from '../sources/freshnessService';
 import { SourceError, type SystemId } from '../sources/sourceTypes';
 import type { TriggerDef } from './triggerTypes';
+import { DEFAULT_THRESHOLDS, readThresholds, type Thresholds } from './thresholds';
 
 /** The Central (America/Chicago) calendar day, YYYY-MM-DD: the day an alert belongs to. */
 export function centralDay(now: Date): string {
@@ -43,7 +44,7 @@ async function recordRun(trigger: string, day: string, outcome: RunOutcome, deta
   await AdmissionsOpsAlertRun.upsert({ trigger, run_day: day, outcome, detail, systems_checked: checked, alerts_found: found, ran_at: now });
 }
 
-export async function runTrigger(def: TriggerDef, systems: SystemView[], now: Date): Promise<TriggerRunResult> {
+export async function runTrigger(def: TriggerDef, systems: SystemView[], now: Date, t: Thresholds = DEFAULT_THRESHOLDS): Promise<TriggerRunResult> {
   const day = centralDay(now);
   const gated = gate(def.needs, systems);
   const g = gated.outcome === 'ok' && def.unavailable ? { outcome: 'needs_system' as const, detail: def.unavailable, checked: gated.checked } : gated;
@@ -53,7 +54,7 @@ export async function runTrigger(def: TriggerDef, systems: SystemView[], now: Da
   }
   let found;
   try {
-    found = await def.evaluate(now);
+    found = await def.evaluate(now, t);
   } catch (err) {
     const cls = err instanceof SourceError ? err.error_class : 'UpstreamUnavailable';
     const sys = err instanceof SourceError ? systems.find((s) => s.id === err.system)?.name ?? err.system : 'a source';
@@ -83,6 +84,7 @@ export async function runAllTriggers(defs: TriggerDef[], now: Date = new Date())
   });
   const systems = fresh.map(({ id, name, connection, status }) => ({ id, name, connection, status }));
   const out: TriggerRunResult[] = [];
-  for (const def of defs) out.push(await runTrigger(def, systems, now));
+  const t = await readThresholds();
+  for (const def of defs) out.push(await runTrigger(def, systems, now, t));
   return out;
 }

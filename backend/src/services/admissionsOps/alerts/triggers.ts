@@ -14,6 +14,7 @@
  *   upcoming renewal         annual: within 14 days; monthly: within 7 days and only without autopay
  */
 import type { AlertCandidate, TriggerDef } from './triggerTypes';
+import { DEFAULT_THRESHOLDS, type Thresholds } from './thresholds';
 import {
   readActivity, readPaidNotActivated, readPaymentFailures, readRegisteredUnpaid, readRenewals,
   type ActivityRow, type PaidNotActivatedRow, type PaymentFailureRow, type RenewalRow, type UnpaidCountRow,
@@ -49,8 +50,8 @@ export function paymentFailures(rows: PaymentFailureRow[]): AlertCandidate[] {
     reason: r.source === 'subscription' ? `Recurring ${r.plan ?? ''} payment is past due in PaySimple.`.replace('  ', ' ') : 'The enrollment payment failed.' }));
 }
 
-export function inactive(rows: ActivityRow[], now: Date): AlertCandidate[] {
-  const limit = now.getTime() - INACTIVE_DAYS * DAY;
+export function inactive(rows: ActivityRow[], now: Date, t: Thresholds = DEFAULT_THRESHOLDS): AlertCandidate[] {
+  const limit = now.getTime() - t.inactive_days * DAY;
   const out: AlertCandidate[] = [];
   let longIdle = 0;
   for (const r of rows) {
@@ -58,19 +59,19 @@ export function inactive(rows: ActivityRow[], now: Date): AlertCandidate[] {
     const seen = Number.isFinite(last) ? last : ms(r.since);
     if (Number.isNaN(seen) || seen >= limit) continue;
     const days = Math.floor((now.getTime() - seen) / DAY);
-    if (days >= LONG_IDLE_DAYS) { longIdle += 1; continue; }
+    if (days >= t.long_idle_days) { longIdle += 1; continue; }
     out.push({ subject_kind: 'student', subject_ref: r.id, subject_label: name(r.full_name),
       reason: Number.isFinite(last) ? `No card or page activity in ${days} days (last on ${dateText(new Date(last))}).` : `No card or page activity since enrolling ${days} days ago.` });
   }
   if (longIdle) {
-    out.push({ subject_kind: 'group', subject_ref: 'group:idle_30_days', subject_label: `${longIdle} paid student${longIdle === 1 ? '' : 's'} idle ${LONG_IDLE_DAYS}+ days`,
-      reason: `${longIdle} paid, active students have had no card or page activity for ${LONG_IDLE_DAYS} days or more.` });
+    out.push({ subject_kind: 'group', subject_ref: 'group:idle_30_days', subject_label: `${longIdle} paid student${longIdle === 1 ? '' : 's'} idle ${t.long_idle_days}+ days`,
+      reason: `${longIdle} paid, active students have had no card or page activity for ${t.long_idle_days} days or more.` });
   }
   return out;
 }
 
-export function renewals(rows: RenewalRow[], now: Date): AlertCandidate[] {
-  return rows.filter((r) => r.plan === 'annual' ? ms(r.current_period_end) <= now.getTime() + 14 * DAY : !r.autopay && ms(r.current_period_end) <= now.getTime() + 7 * DAY)
+export function renewals(rows: RenewalRow[], now: Date, t: Thresholds = DEFAULT_THRESHOLDS): AlertCandidate[] {
+  return rows.filter((r) => r.plan === 'annual' ? ms(r.current_period_end) <= now.getTime() + t.renewal_annual_days * DAY : !r.autopay && ms(r.current_period_end) <= now.getTime() + t.renewal_monthly_days * DAY)
     .map((r) => ({ subject_kind: 'student', subject_ref: r.id, subject_label: name(r.full_name),
       reason: `${r.plan === 'annual' ? 'Annual' : 'Monthly'} membership renews on ${dateText(r.current_period_end)}${r.autopay ? ' (autopay on)' : ' with no autopay: someone has to collect it'}.` }));
 }
@@ -79,15 +80,15 @@ const never = async (): Promise<AlertCandidate[]> => { throw new Error('Contract
 
 export const TRIGGERS: TriggerDef[] = [
   { id: 'paid_not_activated', label: 'Paid but not activated', section: 'admissions', needs: ['app_colaberry'],
-    evaluate: async (now) => paidNotActivated(await readPaidNotActivated(centralDay(now), new Date(now.getTime() - 90 * DAY), new Date(now.getTime() - DAY))) },
+    evaluate: async (now, t) => paidNotActivated(await readPaidNotActivated(centralDay(now), new Date(now.getTime() - t.paid_window_days * DAY), new Date(now.getTime() - DAY))) },
   { id: 'registered_unpaid', label: 'Registered but unpaid', section: 'admissions', needs: ['app_colaberry'],
-    evaluate: async (now) => registeredUnpaid(await readRegisteredUnpaid(new Date(now.getTime() - 30 * DAY)), 30) },
+    evaluate: async (now, t) => registeredUnpaid(await readRegisteredUnpaid(new Date(now.getTime() - t.registered_window_days * DAY)), t.registered_window_days) },
   { id: 'payment_failure', label: 'Recurring payment failure', section: 'payments', needs: ['app_colaberry', 'paysimple'],
     evaluate: async () => paymentFailures(await readPaymentFailures()) },
   { id: 'inactivity', label: 'Student inactivity', section: 'students', needs: ['app_colaberry'],
-    evaluate: async (now) => inactive(await readActivity(new Date(now.getTime() - INACTIVE_DAYS * DAY)), now) },
+    evaluate: async (now, t) => inactive(await readActivity(new Date(now.getTime() - t.inactive_days * DAY)), now, t) },
   { id: 'upcoming_renewal', label: 'Upcoming renewal', section: 'payments', needs: ['app_colaberry'],
-    evaluate: async (now) => renewals(await readRenewals(now, new Date(now.getTime() + 14 * DAY)), now) },
+    evaluate: async (now, t) => renewals(await readRenewals(now, new Date(now.getTime() + Math.max(t.renewal_annual_days, t.renewal_monthly_days) * DAY)), now, t) },
   { id: 'crm_revenue_mismatch', label: 'CRM revenue mismatch', section: 'payments', needs: ['ghl', 'paysimple'],
     unavailable: 'needs GHL opportunity data (pipelines), which nothing reads yet', evaluate: never },
   { id: 'target_behind', label: 'Target behind schedule', section: 'admissions', needs: ['app_colaberry'],

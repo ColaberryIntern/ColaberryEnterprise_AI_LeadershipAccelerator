@@ -5,6 +5,7 @@ import { getApprovalCount } from '../../../services/admissionsOpsApi';
 import { TOOL_SECTIONS, WORK_SECTIONS, screenHref, type OpsScreen } from './screens';
 import { currentScreen } from './currentScreen';
 import { AgentSurfaceProvider } from './agent/agentSurface';
+import { GuideProvider } from './agent/guideContext';
 import AgentDock from './agent/AgentDock';
 import OpsSearchBox from './OpsSearchBox';
 import ReportAProblem from '../marketing/bugReport/ReportAProblem';
@@ -51,6 +52,7 @@ export default function AdmissionsOpsLayout(): React.ReactElement {
 
   return (
     <AgentSurfaceProvider>
+    <GuideProvider>
       <div className="admissions-ops">
         <PageHeader
           title="Admissions & Academic Ops"
@@ -73,6 +75,7 @@ export default function AdmissionsOpsLayout(): React.ReactElement {
         {/* Report a problem, bottom right on every screen, like Marketing and the Communications Hub (Ali 2026-11-29). */}
         <ReportAProblem brandLabel="Admissions & Ops" endpoint={OPS_BUG_REPORT_ENDPOINT} extra={{ area: 'admissions-ops' }} />
       </div>
+    </GuideProvider>
     </AgentSurfaceProvider>
   );
 }

@@ -12,6 +12,7 @@ import { ACTIONS } from './agentManifest';
 import { decideAllowed, decideIntent, effectiveAction, redactParams, type ActorKind, type IntentType, type Mode } from './intentPolicy';
 import { isReadAction, runReadAction, type ReadData, type ReadOutcome, type SourceRef } from './agentReadActions';
 import { SourceError } from './sources/sourceTypes';
+import { guide, type GuideEvent } from './guide/guideHooks';
 
 export interface Caller { onBehalfOf: string; mgmtRole?: string; actor: ActorKind; agentId: string | null; agentVersion: string | null }
 export interface IntentRequest { request_id: string; type: IntentType; screen: string; action?: string; params: Record<string, string> }
@@ -19,8 +20,16 @@ export interface IntentRequest { request_id: string; type: IntentType; screen: s
 export interface ReadResult { sample: boolean; data: ReadData; sources: SourceRef[] }
 export interface IntentResult { request_id: string; outcome: string; reason: string | null; approval_id: string | null; replayed: boolean; result: ReadResult | null }
 
-/** The mode the workspace runs in. Answer only until Guide mode ships (AO9.1, M0 Q10). */
+/** The default mode (AO2.3). Since AO9.1 each person's mode comes from guide().modeFor; this is what a person with no
+ *  mode set is in, and what the agent log's session view reports when it has no person. Operate is not built (M0 Q10). */
 export const CURRENT_MODE: Mode = 'answer';
+
+/** What a Guide intent shows on the person's open screen. */
+function guideEvent(req: IntentRequest, actionId: string): GuideEvent {
+  const screen = actionId.split('.')[0];
+  return req.type === 'navigate' ? { type: 'navigate', screen, params: Object.fromEntries(Object.entries(req.params).filter(([k]) => k !== 'title')) }
+    : { type: 'annotate', screen, target: (req.params.target ?? '').slice(0, 120), note: (req.params.note ?? '').slice(0, 500) };
+}
 
 type StoredRow = { intent_type: string; action: string | null; on_behalf_of: string; actor_kind: string; params: Record<string, unknown> };
 async function existing(requestId: string): Promise<{ result: IntentResult; row: StoredRow } | null> {
@@ -75,7 +84,11 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
   }
   // Rule 4 (intentPolicy): more than one recipient makes any draft level 5; the approval row carries that level.
   const action = effectiveAction(req.action ? ACTIONS.get(req.action) ?? null : null, req.params);
-  const policy = decideIntent({ type: req.type, actor: caller.actor, mode: CURRENT_MODE, action });
+  // AO9.1: the person's own mode, and the global switch (off: every agent intent is refused, and the refusal is logged).
+  const hooks = guide();
+  const mode = await hooks.modeFor(caller.onBehalfOf);
+  const off = caller.actor === 'agent' && !(await hooks.agentEnabled());
+  const policy = off ? { outcome: 'refused' as const, reason: 'agent_turned_off', createApproval: false } : decideIntent({ type: req.type, actor: caller.actor, mode, action });
   let decision: { outcome: string; reason: string | null; createApproval: boolean } = policy;
   let read: ReadOutcome | null = null;
   if (policy.outcome === 'done' && req.type === 'invoke' && action && action.level <= 2) {
@@ -85,7 +98,7 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
     else if (read && !read.ok) decision = { outcome: 'refused', reason: read.reason, createApproval: false };
   }
   const sourcesRead: SourceRef[] = read?.ok ? read.sources : [];
-  return sequelize.transaction(async (t) => {
+  const out = await sequelize.transaction(async (t): Promise<IntentResult> => {
     let approvalId: string | null = null;
     if (decision.createApproval && action) {
       const [approval] = await AdmissionsOpsApproval.findOrCreate({
@@ -102,7 +115,7 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
     const rowId = randomUUID();
     await AdmissionsOpsAgentLog.bulkCreate([{
       id: rowId, request_id: req.request_id, actor_kind: caller.actor, agent_id: caller.agentId, agent_version: caller.agentVersion,
-      on_behalf_of: caller.onBehalfOf, mode: CURRENT_MODE, intent_type: req.type, screen: req.screen, action: action?.id ?? req.action ?? null,
+      on_behalf_of: caller.onBehalfOf, mode, intent_type: req.type, screen: req.screen, action: action?.id ?? req.action ?? null,
       level: action?.level ?? null, params: redactParams(req.params), sources_read: sourcesRead, outcome: decision.outcome as AgentLogOutcome, reason: decision.reason,
       approval_id: approvalId,
     }], { ignoreDuplicates: true, transaction: t });
@@ -115,6 +128,12 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
     }
     return { request_id: req.request_id, outcome: decision.outcome, reason: decision.reason, approval_id: approvalId, replayed: false, result: read ? strip(read) : null };
   });
+  // AO9.1 Guide: an agent's navigate or annotate that the policy allowed (Guide mode) reaches the person's open screen,
+  // after its audit row committed. A replay pushes nothing.
+  if (!out.replayed && out.outcome === 'done' && caller.actor === 'agent' && action && (req.type === 'navigate' || req.type === 'annotate')) {
+    hooks.publish(caller.onBehalfOf, guideEvent(req, action.id));
+  }
+  return out;
 }
 
 export type DecideResult =
