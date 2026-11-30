@@ -3262,6 +3262,7 @@ import path from 'node:path';
 // Ships beside this file, in the same kit. The timeline is its own job; see its header.
 import { buildEvents } from './scaffold-demo-events.mjs';
 import { shapeToScreens, SHAPE_KINDS } from './scaffold-shape-to-screens.mjs';
+import { KIT_VERSION } from './scaffold-kit-version.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -3915,6 +3916,9 @@ const spec = {
     plan_sha256: sha,
     generated_at: manifest.generated_at,
     seed: String(seed),
+    // WHICH ENGINE DREW THIS. Without it, "does this demo predate the shape work" is answered by
+    // comparing upload times against merge times by hand, which is archaeology, not a query.
+    kit_version: KIT_VERSION,
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
     name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
@@ -4549,6 +4553,17 @@ export function shapeToScreens(input) {
 }
 `;
 
+/** Byte-for-byte `demoKitAssets/scaffold-kit-version.mjs`. */
+export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
+ *
+ * The content hash of every other file in this kit, which is what \`source.kit_version\` in a
+ * generated demo spec records. It answers one question: which engine drew this demo.
+ *
+ * Regenerate: node scripts/generateDemoKitAssets.js
+ */
+export const KIT_VERSION = '39664c6fd9cb';
+`;
+
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
 export const DEMO_KIT_STANDALONE_MJS = `#!/usr/bin/env node
 /*
@@ -4597,7 +4612,7 @@ draw one.
 | \`schema_version\` | **\`2\`.** Not 1. The renderer validates against this contract and REFUSES any other value, so a spec at version 1 renders nothing and cannot be published. |
 | \`environment\` | One of \`demo\`, \`sandbox\`, \`simulation\`. **\`production\` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | \`events\` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
-| \`source\` | Where the demo came from: \`project\`, \`plan_version\`, \`plan_sha256\`, \`generated_at\` (all copied from \`.colaberry/manifest.json\`), \`seed\`, \`inputs\`, and \`refined\` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one. |
+| \`source\` | Where the demo came from: \`project\`, \`plan_version\`, \`plan_sha256\`, \`generated_at\` (all copied from \`.colaberry/manifest.json\`), \`seed\`, \`inputs\`, and \`refined\` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one.  \`kit_version\` is the content hash of the kit that drew the spec: it answers which engine a demo came from, which otherwise has to be reconstructed from timestamps. |
 | \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex colour, the only brand lever), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), and \`operating_model\` (below). |
 | \`nav\` | Groups of \`{screen, label, icon, badge?}\`. \`badge\` is \`{entity, where, tone?, suffix?}\` and is a live count, never a typed number. Icons: \`home calendar check grid people list doc shield flow\`. |
 | \`screens\` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after \`#\`. |

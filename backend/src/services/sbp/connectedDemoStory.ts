@@ -54,6 +54,8 @@ export const DEMO_KIT_SCAFFOLD_PATH = `${DEMO_KIT_DIR}scaffold-demo-spec.mjs`;
 export const DEMO_KIT_EVENTS_PATH = `${DEMO_KIT_DIR}scaffold-demo-events.mjs`;
 /** Also imported by relative path: it turns the declared operating model into the screen set. */
 export const DEMO_KIT_SHAPE_PATH = `${DEMO_KIT_DIR}scaffold-shape-to-screens.mjs`;
+/** Imported by relative path too: the content hash the spec records as `source.kit_version`. */
+export const DEMO_KIT_VERSION_PATH = `${DEMO_KIT_DIR}scaffold-kit-version.mjs`;
 export const DEMO_KIT_STANDALONE_PATH = `${DEMO_KIT_DIR}build-standalone.mjs`;
 export const DEMO_KIT_CONTRACT_PATH = `${DEMO_KIT_DIR}DEMO_SPEC_CONTRACT.md`;
 

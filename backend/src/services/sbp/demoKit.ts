@@ -32,6 +32,7 @@ import {
   DEMO_KIT_SCAFFOLD_MJS,
   DEMO_KIT_EVENTS_MJS,
   DEMO_KIT_SHAPE_MJS,
+  DEMO_KIT_VERSION_MJS,
   DEMO_KIT_STANDALONE_MJS,
   DEMO_KIT_CONTRACT_MD,
 } from './demoKitAssets.generated';
@@ -40,6 +41,7 @@ import {
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
   DEMO_KIT_SHAPE_PATH,
+  DEMO_KIT_VERSION_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
 } from './connectedDemoStory';
@@ -63,6 +65,7 @@ export function demoKitFiles(): DemoKitFile[] {
     { path: DEMO_KIT_SCAFFOLD_PATH, content: DEMO_KIT_SCAFFOLD_MJS },
     { path: DEMO_KIT_EVENTS_PATH, content: DEMO_KIT_EVENTS_MJS },
     { path: DEMO_KIT_SHAPE_PATH, content: DEMO_KIT_SHAPE_MJS },
+    { path: DEMO_KIT_VERSION_PATH, content: DEMO_KIT_VERSION_MJS },
     { path: DEMO_KIT_STANDALONE_PATH, content: DEMO_KIT_STANDALONE_MJS },
     { path: DEMO_KIT_CONTRACT_PATH, content: DEMO_KIT_CONTRACT_MD },
   ];

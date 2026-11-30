@@ -156,6 +156,15 @@ export const DemoSpecSchema = z.object({
       plan_sha256: z.string().optional(),
       seed: z.string().optional(),
       generated_at: z.string().optional(),
+      /*
+       * The content hash of the kit that drew this demo.
+       *
+       * It has to be DECLARED here, not merely written by the scaffold: this object is closed,
+       * Zod strips what it does not know, and `persistConnectedDemoSpec` stores the PARSED spec.
+       * An undeclared key would survive in the student's file and vanish from the published one,
+       * which is the worst of both, because the local copy would look correct.
+       */
+      kit_version: z.string().optional(),
     })
     .optional(),
   /** Screens, entities, nav and the rest stay as v1 described them. */

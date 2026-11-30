@@ -25,6 +25,7 @@
  * Usage: node scripts/generateDemoKitAssets.js [--check]
  *   --check exits non-zero if the generated file is stale, without rewriting it.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { composeEngineHtml } = require('./lib/inlineVisualRules');
@@ -39,6 +40,7 @@ const ASSETS = [
   { file: 'scaffold-demo-spec.mjs', konst: 'DEMO_KIT_SCAFFOLD_MJS' },
   { file: 'scaffold-demo-events.mjs', konst: 'DEMO_KIT_EVENTS_MJS' },
   { file: 'scaffold-shape-to-screens.mjs', konst: 'DEMO_KIT_SHAPE_MJS' },
+  { file: 'scaffold-kit-version.mjs', konst: 'DEMO_KIT_VERSION_MJS' },
   { file: 'build-standalone.mjs', konst: 'DEMO_KIT_STANDALONE_MJS' },
   { file: 'DEMO_SPEC_CONTRACT.md', konst: 'DEMO_KIT_CONTRACT_MD' },
 ];
@@ -106,6 +108,63 @@ function syncScaffoldModules(checkOnly) {
   return stale;
 }
 
+/*
+ * WHICH ENGINE BUILT THIS DEMO.
+ *
+ * A spec records its plan, its hash and its seed, and nothing at all about the thing that drew
+ * it. So "which demos predate the new shape work" was answered by comparing artifact upload
+ * times against merge times, by hand, which is archaeology rather than a query. Every future
+ * engine improvement would ask the same question again.
+ *
+ * The value is a CONTENT HASH, not a hand-maintained number, because a hand-maintained number
+ * drifts from what it names the moment somebody forgets to bump it, and the question being
+ * answered is "which engine exactly", not "which release".
+ *
+ * The version file is excluded from its own hash. Including it would be a fixed point that has
+ * to be solved rather than computed, and the exclusion is what makes the value well defined.
+ */
+const VERSION_FILE = 'scaffold-kit-version.mjs';
+
+function kitVersion(emitted) {
+  const sum = crypto.createHash('sha256');
+  // Sorted, so the value depends on the bytes and not on the order this script happens to read
+  // them in. ASSETS order is fixed today; a hash that quietly depended on it would not stay so.
+  for (const { file } of [...ASSETS].sort((a, b) => a.file.localeCompare(b.file))) {
+    if (file === VERSION_FILE) continue;
+    const onDisk = path.join(ASSET_DIR, file);
+    const content = Object.prototype.hasOwnProperty.call(emitted, file)
+      ? emitted[file]
+      : fs.readFileSync(onDisk, 'utf8');
+    sum.update(file);
+    // Line endings normalized for the same reason --check ignores them: this checkout stores
+    // CRLF and the values are LF once inside a template literal, so raw bytes would give two
+    // different versions for one engine depending on who checked it out.
+    sum.update(normalizeEndings(content));
+  }
+  return sum.digest('hex').slice(0, 12);
+}
+
+function syncKitVersion(checkOnly, emitted) {
+  const value = kitVersion(emitted);
+  const body = [
+    '/* GENERATED FILE - DO NOT EDIT BY HAND.',
+    ' *',
+    ' * The content hash of every other file in this kit, which is what `source.kit_version` in a',
+    ' * generated demo spec records. It answers one question: which engine drew this demo.',
+    ' *',
+    ' * Regenerate: node scripts/generateDemoKitAssets.js',
+    ' */',
+    `export const KIT_VERSION = '${value}';`,
+    '',
+  ].join('\n');
+  const file = path.join(ASSET_DIR, VERSION_FILE);
+  const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+  if (sameIgnoringEndings(current, body)) return null;
+  if (checkOnly) return VERSION_FILE;
+  fs.writeFileSync(file, body);
+  return null;
+}
+
 const check = process.argv.includes('--check');
 
 /**
@@ -122,6 +181,13 @@ const sameIgnoringEndings = (a, b) => a !== null && normalizeEndings(a) === norm
 
 // Emitted BEFORE the bundle is built, because the bundle reads these files off disk.
 const staleScaffold = syncScaffoldModules(check);
+/*
+ * The version comes AFTER the TypeScript-emitted modules and BEFORE the bundle, because it
+ * hashes what those modules just wrote. Emitted in the other order it would name the previous
+ * engine, which is worse than naming none.
+ */
+const staleVersion = syncKitVersion(check, emitScaffoldModules());
+if (staleVersion) staleScaffold.push(staleVersion);
 const next = build();
 const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
 

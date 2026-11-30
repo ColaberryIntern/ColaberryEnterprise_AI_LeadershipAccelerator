@@ -26,6 +26,7 @@ import path from 'node:path';
 // Ships beside this file, in the same kit. The timeline is its own job; see its header.
 import { buildEvents } from './scaffold-demo-events.mjs';
 import { shapeToScreens, SHAPE_KINDS } from './scaffold-shape-to-screens.mjs';
+import { KIT_VERSION } from './scaffold-kit-version.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -679,6 +680,9 @@ const spec = {
     plan_sha256: sha,
     generated_at: manifest.generated_at,
     seed: String(seed),
+    // WHICH ENGINE DREW THIS. Without it, "does this demo predate the shape work" is answered by
+    // comparing upload times against merge times by hand, which is archaeology, not a query.
+    kit_version: KIT_VERSION,
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
     name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
