@@ -20,7 +20,7 @@ export const SCREENS: ScreenDef[] = [
 ];
 
 /** Screens that exist so far. EP1.3 adds 'project', EP1.5 'files', EP1.6 'meetings', EP1.7 'team', ... */
-export const BUILT_SCREENS: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'project', 'meetings', 'files']);
+export const BUILT_SCREENS: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'project', 'meetings', 'files', 'team']);
 
 export const builtScreens = (): ScreenDef[] => SCREENS.filter((s) => BUILT_SCREENS.has(s.key));
 

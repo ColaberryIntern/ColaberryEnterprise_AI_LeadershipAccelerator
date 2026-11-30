@@ -108,3 +108,23 @@ export async function bookMeeting(start: string, moveFromId?: string): Promise<C
   const { data } = await portalApi.post<{ meeting: ClientMeeting }>(url, { start });
   return data.meeting;
 }
+
+export interface TeamPerson { enrollmentId: string; name: string; email: string; role: PortalRole; joined: boolean }
+export interface AccessRequestView { id: string; system: string; detail: string | null; status: 'open' | 'in_progress' | 'granted' | 'declined'; createdAt: string }
+export interface ClientTeamScreen { ours: Array<{ name: string; role: string }>; theirs: TeamPerson[]; accessRequests: AccessRequestView[] }
+
+/** EP1.7 Team and access: our team, theirs with roles, and access requests. */
+export async function getClientTeam(): Promise<ClientTeamScreen> {
+  const { data } = await portalApi.get<ClientTeamScreen>('/api/portal/client/team');
+  return data;
+}
+
+/** Invite a colleague (portal admins only). They get a sign-in link by email, never a password. */
+export async function inviteColleague(email: string, role: 'contributor' | 'viewer'): Promise<void> {
+  await portalApi.post('/api/portal/client/team/invite', { email, role });
+}
+
+/** Ask Colaberry for access to a system; the key makes a double click one request. */
+export async function requestAccess(system: string, detail: string | null, clientKey: string): Promise<void> {
+  await portalApi.post('/api/portal/client/access-requests', { system, detail, clientKey });
+}
