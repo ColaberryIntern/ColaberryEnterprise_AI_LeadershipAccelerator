@@ -198,3 +198,68 @@ before I caught them:
 - Gov bids remain title-only, so R6 will honestly refuse most questions about them until R5
   Phase 3 lands the vault PDF reader.
 - The scheduled/periodic side of R6 (if wanted) and any re-ranker are deliberately out of scope.
+
+## Production verification found a real defect, and it was the retrieval
+
+R6 deployed cleanly: containers up, backend answering in 25s, the marker
+`revenue_room_questions` confirmed inside `backend:/app/dist/db/ensureRevenueAskSchema.js`,
+and the table materialized in production with all 14 columns, all three CHECK constraints
+and both indexes. That proved the boot-time ensure ran.
+
+Then I asked it a real question, and it refused one it could answer.
+
+| Ask | Outcome | Right? |
+|---|---|---|
+| "What work has been done on partner onboarding and delivery?" against 199 documents | `refused_no_match`, **0 passages** | **No** |
+| "What were the submarine hydroponics quarterly dividends?" | `refused_no_match` | Yes |
+| An initiative with nothing linked | `refused_no_evidence` | Yes |
+
+Diagnosed read-only against the live corpus:
+
+- **`websearch_to_tsquery` ANDs every term.** `'work' & 'done' & 'partner' & 'onboard' &
+  'deliveri'` matched **0 of 199**. My original production proof used a *two-word* query, which
+  is exactly why it passed and why this got through.
+- **ORing the terms matched 199 of 199** — the filter stops filtering, and ranking becomes the
+  only thing doing work.
+- **`ts_rank` is not up to that job.** Its top hit was "Book & sit the official CCA-F", a
+  certification exam. Postgres has no corpus-level IDF: `ts_rank` weights a term by frequency
+  and position *within* a document, never by rarity *across* them. An English question is
+  mostly common words, so the common words win.
+
+The fix computes IDF in SQL, scoped to the one initiative: `ln(1 + N/df)`. Term weights on the
+failing question, measured:
+
+| term | df (of 199) | weight |
+|---|---|---|
+| `deliveri` | 3 | **4.21** |
+| `done` | 137 | 0.90 |
+| `onboard` | 170 | 0.78 |
+| `work` | 173 | 0.77 |
+| `partner` | **199** | **0.69** |
+
+`partner` is in every document, so IDF correctly makes it worth almost nothing. The top hit
+becomes "Get Colaberry onto the Hands-on with Claude workshop delivery"; the exam todo falls to
+fourth; the nonsense control still returns 0 passages, so the refusal path is intact.
+
+**The lesson worth keeping.** Every unit test passed against the broken query, and would have
+kept passing, because `sequelize.query` was mocked — a mocked query returns whatever the mock
+says, so it can only test the decision logic *around* retrieval, never the retrieval. I wrote
+that limitation into the test file myself and still drew more confidence from "38 passed" than
+it could support. The only thing that found this was asking a real question of real data.
+
+## A process mistake of mine, recorded
+
+The first mutation run clobbered the fix. The script reverted each mutation with
+`git checkout -- <file>`, and the IDF work was still **uncommitted**, so the final revert
+discarded it — after which mutations 2 and 3 silently ran against the old code and their
+"caught" results were meaningless. `COMMIT before the mutation check` is a rule already written
+down in this project, and I broke it.
+
+Redone properly: committed first, then each mutation case re-checks that the baseline survived
+its revert before the next one runs.
+
+| Mutation | Result |
+|---|---|
+| Drop IDF ordering | CAUGHT |
+| IDF weight to a raw term count | CAUGHT |
+| Regress to the AND form | CAUGHT |

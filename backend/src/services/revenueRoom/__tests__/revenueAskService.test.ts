@@ -35,7 +35,7 @@ const PASSAGE_ROW = (over: Record<string, unknown> = {}) => ({
   title: 'Merchant Processing Revenue',
   observed_at: '2026-11-01T00:00:00Z',
   text: 'Processing fees fell to 2.4 percent in October after renegotiation.',
-  rank: 0.5,
+  score: 0.5,
   ...over,
 });
 
@@ -56,7 +56,7 @@ function wire(w: Wiring = {}): { inserts: Record<string, unknown>[] } {
       if (w.countFails) throw new Error('relation does not exist');
       return LINK_ROW(w.links ?? 1);
     }
-    if (sql.includes('websearch_to_tsquery')) {
+    if (sql.includes('tsvector_to_array')) {
       if (w.searchFails) throw new Error('connection reset');
       return w.passages ?? [PASSAGE_ROW()];
     }
@@ -294,7 +294,7 @@ describe('ungroundedNumbers', () => {
 describe('citationsFor', () => {
   const p = (id: string): Passage => ({
     linkId: id, sourceSystem: 'basecamp_todo', sourceId: id, sourceUrl: null,
-    title: `T${id}`, observedAt: '2026-11-01T00:00:00.000Z', text: 't', rank: 1,
+    title: `T${id}`, observedAt: '2026-11-01T00:00:00.000Z', text: 't', score: 1,
   });
 
   it('keeps the passage numbering the model was given', () => {

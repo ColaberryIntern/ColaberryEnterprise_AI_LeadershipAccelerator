@@ -29,6 +29,50 @@ import type { InitiativeType, SourceSystem } from './evidenceLinkService';
  * in SQL means the work stays next to the data as the corpus grows — R8 would link email
  * threads averaging 2.8 kB each out of a mirror holding 320 MB.
  *
+ * ── WHY THE RANKING IS IDF-WEIGHTED AND NOT `ts_rank` ────────────────────────────────
+ *
+ * This is the correction to the first version of this file, and it was found by asking a real
+ * question of real production data rather than by any test. The first version handed the whole
+ * question to `websearch_to_tsquery` and ordered by `ts_rank`. Both halves were wrong, and the
+ * unit tests could not see either, because a mocked query returns whatever the mock says.
+ *
+ * Measured on production, 199 documents, the question "What work has been done on partner
+ * onboarding and delivery?":
+ *
+ *   `websearch_to_tsquery` ANDs every term   ->   0 of 199 matched. The feature refused a
+ *                                                 question its evidence could answer, and that
+ *                                                 refusal was indistinguishable from an honest
+ *                                                 one. The earlier proof of this SQL used a
+ *                                                 TWO-word query, which is why it passed.
+ *   the same terms ORed                      -> 199 of 199 matched. The filter stopped
+ *                                                 filtering, so ranking became everything.
+ *   ordering those by `ts_rank`              ->   top hit "Book & sit the official CCA-F",
+ *                                                 which is about a certification exam.
+ *
+ * The cause is that Postgres has no corpus-level IDF. `ts_rank` weights a term by how often it
+ * occurs WITHIN a document and where, never by how rare it is ACROSS them — so "work" (in 173
+ * of 199 documents) counts for as much as "delivery" (in 3). A question in English is mostly
+ * common words, so the common words win.
+ *
+ * So the weight is computed here, scoped to the one initiative: `ln(1 + N/df)`, textbook
+ * inverse document frequency. On the same question that returned nothing, the weights come out
+ * `delivery` 4.21, `done` 0.90, `onboarding` 0.78, `work` 0.77, `partner` 0.69 — and `partner`
+ * is correctly worth almost nothing, because all 199 documents contain it. The top hit becomes
+ * "Get Colaberry onto the Hands-on with Claude workshop delivery", and the exam todo falls to
+ * fourth. A question whose terms appear nowhere still matches nothing, so the refusal path is
+ * unchanged.
+ *
+ * Terms come from `to_tsvector`, not from splitting by hand, so the question is stemmed and
+ * stopword-stripped by exactly the dictionary the documents were indexed with. Matching is
+ * `tsvector_to_array(...) @> ARRAY[term]`: exact lexeme containment, with no second round of
+ * parsing to get wrong and nothing a question could inject.
+ *
+ * KNOWN LIMIT, stated rather than hidden: a question made ENTIRELY of stopwords ("what about
+ * it") yields no lexemes and so matches nothing, reported as `refused_no_match`. The honest
+ * label would be "that is not a searchable question". `isSearchable` catches the realistic
+ * version (no letters or digits at all); this residue is left rather than paid for with an
+ * extra round-trip on every ask.
+ *
  * NO INDEX IS ADDED, DELIBERATELY. The scan is bounded by one initiative's live links, which
  * is hundreds of rows today. A GIN index on `revenue_evidence_links` would be an index added
  * to another feature's table for no measurable gain, and the right time to add it is when a
@@ -45,8 +89,12 @@ export interface Passage {
   observedAt: string;
   /** Title, notes and — where the source is a mirrored Basecamp todo — its body. */
   text: string;
-  /** Postgres `ts_rank`. Comparable within one result set only, never across questions. */
-  rank: number;
+  /**
+   * Summed IDF weight of the question terms this document contains. Comparable within one
+   * result set only, never across questions or across initiatives: `df` is measured inside
+   * this initiative's scope, so the same document scores differently under a different scope.
+   */
+  score: number;
 }
 
 /** A retrieval that could not be performed. Never confused with one that found nothing. */
@@ -125,7 +173,8 @@ interface Row {
   title: string | null;
   observed_at: Date | string;
   text: string | null;
-  rank: number | string;
+  score: number | string;
+  terms_matched: number | string;
 }
 
 /**
@@ -156,7 +205,8 @@ export async function retrievePassages(
                 l.source_url,
                 l.title,
                 l.observed_at,
-                concat_ws(' ', l.title, l.notes, t.description) AS text
+                concat_ws(' ', l.title, l.notes, t.description) AS text,
+                to_tsvector('english', concat_ws(' ', l.title, l.notes, t.description)) AS tsv
            FROM revenue_evidence_links l
            LEFT JOIN ops_bc_todos t
              ON l.source_system = 'basecamp_todo'
@@ -164,13 +214,26 @@ export async function retrievePassages(
           WHERE l.initiative_type = :initiativeType
             AND l.initiative_key = :initiativeKey
             AND l.unlinked_at IS NULL
+       ),
+       terms AS (
+         SELECT DISTINCT unnest(tsvector_to_array(to_tsvector('english', :searchText))) AS term
+       ),
+       corpus AS (
+         SELECT GREATEST(count(*), 1)::float8 AS n FROM scoped
+       ),
+       df AS (
+         SELECT t.term, GREATEST(count(s.id), 1)::float8 AS df
+           FROM terms t
+           LEFT JOIN scoped s ON tsvector_to_array(s.tsv) @> ARRAY[t.term]
+          GROUP BY t.term
        )
        SELECT s.id, s.source_system, s.source_id, s.source_url, s.title, s.observed_at, s.text,
-              ts_rank(to_tsvector('english', s.text), q.query) AS rank
-         FROM scoped s,
-              websearch_to_tsquery('english', :searchText) AS q(query)
-        WHERE to_tsvector('english', s.text) @@ q.query
-        ORDER BY rank DESC, s.observed_at DESC
+              sum(ln(1 + (SELECT n FROM corpus) / d.df)) AS score,
+              count(*) AS terms_matched
+         FROM scoped s
+         JOIN df d ON tsvector_to_array(s.tsv) @> ARRAY[d.term]
+        GROUP BY s.id, s.source_system, s.source_id, s.source_url, s.title, s.observed_at, s.text
+        ORDER BY score DESC, s.observed_at DESC
         LIMIT :limit`,
       { type: QueryTypes.SELECT, replacements: { initiativeType, initiativeKey, searchText, limit } },
     );
@@ -192,7 +255,7 @@ export async function retrievePassages(
     observedAt: new Date(r.observed_at).toISOString(),
     text: (r.text ?? '').replace(/\s+/g, ' ').trim(),
     // NUMERIC and double precision both arrive from pg as strings in some driver paths.
-    rank: Number(r.rank),
+    score: Number(r.score),
   }));
 }
 
