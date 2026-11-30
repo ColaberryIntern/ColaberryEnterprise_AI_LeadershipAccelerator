@@ -135,7 +135,7 @@ const cleanValue = (v: string): string => v.replace(/[{}]/g, '').slice(0, 4_000)
 export function renderCall(c: VersionContent, call: PerCallInput): RenderOutcome {
   const perCall = (call.prompt ?? '').trim();
   if (c.engine_config.promptShell && !perCall) return { ok: false, reason: 'no_prompt' };
-  // AB3.3: declared variables take the call's value, else their default; undeclared call values still fill the prompt.
+  // AB3.3: declared variables take the call's value, else their default; undeclared call values fill the system prompt only (never the greeting).
   const declared = c.engine_config.variables ?? [];
   const defaults = Object.fromEntries(declared.map((v) => [v.name, v.default]));
   const vars: Record<string, string> = { ...defaults, ...(call.variables ?? {}), prompt: perCall };
