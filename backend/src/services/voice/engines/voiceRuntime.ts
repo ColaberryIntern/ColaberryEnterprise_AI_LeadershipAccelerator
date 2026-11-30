@@ -19,6 +19,7 @@ import { sequelize } from '../../../config/database';
 import { loadVoiceConfig } from '../voiceConfig';
 import { installSigtermDrain, SessionWorker, type WorkerDeps } from '../session/sessionWorker';
 import { mintToken } from '../twilio/correlationToken';
+import { relayActionUrl } from './relayAction';
 import { appendCallEvents, consumeToken, recomputeCall } from '../twilio/voiceCallStore';
 import { CONTRACT_VERSION } from '../contracts/schemas';
 import { createClaudeVoiceLlm } from './claudeVoiceLlm';
@@ -210,7 +211,7 @@ export function realtimeDeps(): RealtimeDeps {
 /** The answer TwiML for a connected call, by its engine. Unknown or unsupported engine: hang up. */
 export async function connectTwimlFor(callId: string): Promise<string> {
   const c = loadVoiceConfig();
-  const rows = await sequelize.query<{ engine: string; test_mode: boolean }>('SELECT engine, test_mode FROM voice_calls WHERE id = :callId', { replacements: { callId }, type: QueryTypes.SELECT });
+  const rows = await sequelize.query<{ engine: string; test_mode: boolean; purpose: string | null }>('SELECT engine, test_mode, purpose FROM voice_calls WHERE id = :callId', { replacements: { callId }, type: QueryTypes.SELECT });
   const session = rows[0] ? resolveSession({ id: callId, testMode: rows[0].test_mode }, () => []) : null;
   if (rows[0] && !session) {
     log({ level: 'error', event: 'voice_session_profile_missing', outcome: 'failure', error_class: 'SessionProfileMissing', call_id: callId });
@@ -223,9 +224,8 @@ export async function connectTwimlFor(callId: string): Promise<string> {
       welcomeGreeting: session.profile.greeting,
       language: session.profile.language,
       voice: session.profile.voice ?? c.VOICE_RELAY_VOICE, // AB1.2: the agent's own voice, else the server default
-      actionUrl: c.VOICE_PUBLIC_BASE_URL
-        ? `${new URL(CONNECT_ACTION_PATH, c.VOICE_PUBLIC_BASE_URL).toString()}?ref=${encodeURIComponent(mintToken(callId, 'status', ACTION_TOKEN_TTL_SECONDS))}`
-        : undefined,
+      // AB3.4: a browser test call gets no action (no hand-off; the action route needs a phone number we own).
+      actionUrl: relayActionUrl(rows[0].purpose, c.VOICE_PUBLIC_BASE_URL, CONNECT_ACTION_PATH, () => mintToken(callId, 'status', ACTION_TOKEN_TTL_SECONDS)),
     });
   }
   if (rows[0]?.engine === 'openai_realtime' && c.VOICE_WS_BASE_URL) {

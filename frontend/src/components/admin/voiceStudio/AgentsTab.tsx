@@ -9,6 +9,7 @@ import { ENGINE_LABEL } from './voiceStudioFormat';
 import VersionEditor from './VersionEditor';
 import NewAgentForm from './NewAgentForm';
 import TestCallButton from './TestCallButton';
+import BrowserCallButton from './BrowserCallButton';
 import CloneAgentForm from './CloneAgentForm';
 import CustomToolsPanel from './CustomToolsPanel';
 import PostCallHooksPanel from './PostCallHooksPanel';
@@ -148,6 +149,7 @@ export default function AgentsTab(): React.ReactElement {
                           <div className="d-inline-flex flex-wrap gap-1 justify-content-end">
                             <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEditFrom(v)}>Edit a copy</button>
                             <TestCallButton key={`t-${v.id}`} version={v} />
+                            <BrowserCallButton key={`b-${v.id}`} version={v} />
                             {v.status === 'published' && <Link className="btn btn-sm btn-outline-success" to={`/admin/voice-studio/numbers?version=${encodeURIComponent(v.id)}`}>Use on route</Link>}
                             {ACTIONS[v.status].map((a) => (
                               <button key={a.action} type="button" className={`btn btn-sm ${a.style}`} disabled={busy.has(v.id)} onClick={() => { void act(v, a.action); }}>{a.label}</button>

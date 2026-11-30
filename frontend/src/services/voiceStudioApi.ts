@@ -233,6 +233,19 @@ export async function stopTestCall(callId: string): Promise<void> {
   await api.post(`/api/admin/voice-studio/tests/${encodeURIComponent(callId)}/stop`);
 }
 
+/** AB3.4: a browser test call: same limits as a phone test; the token lives 5 minutes and the ref connects once. */
+export interface BrowserTestStart { callId: string; attempt: number; maxSeconds: number; token: string; tokenExpiresAt: string; ref: string }
+
+export async function startBrowserTest(runId: string, engine: 'conversation_relay' | 'openai_realtime', versionId: string): Promise<BrowserTestStart> {
+  const { data } = await api.post('/api/admin/voice-studio/browser-tests', { runId, engine, versionId, confirm: true });
+  return data as BrowserTestStart;
+}
+
+/** The browser never connected (microphone refused, page closed): free the test slot. */
+export async function cancelBrowserTest(callId: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/browser-tests/${encodeURIComponent(callId)}/cancel`);
+}
+
 /* -- Knowledge base (AB3.2) ---------------------------------------------------- */
 
 export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
