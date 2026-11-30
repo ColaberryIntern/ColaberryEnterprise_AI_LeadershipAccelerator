@@ -58,7 +58,9 @@ const SPEC = {
     office: {
       label: 'Office', plural: 'Offices', table: 'office', title: 'name', columns: ['name'],
       fields: [{ key: 'name', label: 'Office', type: 'text' }],
-      rows: [{ id: 'o1', name: 'Riverside' }, { id: 'o2', name: 'Oakfield' }],
+      // Ids deliberately sort the OPPOSITE way round to the order the gaps present them,
+      // so a test of "first seen" cannot pass by accident on a sorted list.
+      rows: [{ id: 'z1', name: 'Riverside' }, { id: 'a9', name: 'Oakfield' }],
     },
     hygienist: {
       label: 'Hygienist', plural: 'Hygienists', table: 'hygienist', title: 'name',
@@ -82,9 +84,9 @@ const SPEC = {
         },
       ],
       rows: [
-        { id: 'g1', shift_window: 'Mon AM', office: 'o1', starts_at: '8:30 AM', ends_at: '2:30 PM', status: 'uncovered' },
-        { id: 'g2', shift_window: 'Mon PM', office: 'o1', starts_at: '1:00 PM', ends_at: '5:00 PM', status: 'offered' },
-        { id: 'g3', shift_window: 'Tue AM', office: 'o2', starts_at: '8:00 AM', ends_at: '12:00 PM', status: 'covered' },
+        { id: 'g1', shift_window: 'Mon AM', office: 'z1', starts_at: '8:30 AM', ends_at: '2:30 PM', status: 'uncovered' },
+        { id: 'g2', shift_window: 'Mon PM', office: 'z1', starts_at: '1:00 PM', ends_at: '5:00 PM', status: 'offered' },
+        { id: 'g3', shift_window: 'Tue AM', office: 'a9', starts_at: '8:00 AM', ends_at: '12:00 PM', status: 'covered' },
       ],
     },
   },
@@ -118,7 +120,8 @@ describe('the schedule', () => {
   it('groups the rows by what the spec named, in the order the data presents them', () => {
     const doc = boot(SPEC);
     const headings = Array.from(doc.querySelectorAll('.card-head h2')).map((n) => n.textContent);
-    // Riverside first because its rows come first, not because R sorts before O.
+    // Riverside first because its rows come first. Its id sorts LAST, so a sorted
+    // implementation would put Oakfield first and this assertion would catch it.
     expect(headings).toEqual(['Riverside', 'Oakfield']);
   });
 
