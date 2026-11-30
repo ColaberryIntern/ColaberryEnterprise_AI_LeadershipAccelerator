@@ -1,0 +1,239 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admissions &amp; Ops workspace: review (Releases 1 to 4)</title>
+<style>
+:root{--ink:#1a2233;--muted:#5b6578;--line:#d9dee7;--bg:#f5f7fa;--card:#fff;--accent:#1f4e8c;--warn:#8a5a00}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:1180px;margin:0 auto;padding:32px 20px 80px}h1{font-size:28px;margin:0 0 6px}h2{font-size:21px;margin:0 0 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h2 code{font-size:13px;color:var(--muted);font-weight:400}h3{font-size:15px;margin:18px 0 8px;color:var(--accent)}
+.n{background:var(--accent);color:#fff;border-radius:50%;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+.lead{font-size:18px;color:var(--ink);background:var(--card);border-left:4px solid var(--accent);padding:14px 18px;border-radius:6px}
+.note{background:#fff8e6;border:1px solid #f0d9a0;color:#5a4300;padding:12px 16px;border-radius:6px}
+.stop,.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:22px;margin:22px 0}
+.frames{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}.frame{margin:0;background:#1b2130;padding:8px;border-radius:8px}
+.frame figcaption{color:#c9d1e0;font-size:12px;padding-top:6px}.frame img{display:block;max-width:100%;border-radius:4px}
+.wide{flex:1 1 620px;min-width:0}.phone{flex:0 0 220px}.phone img{width:204px}.wide img.d{max-height:560px;object-fit:cover;object-position:top;width:100%}
+.btn{display:inline-block;background:var(--card);border:1px solid var(--accent);color:var(--accent);padding:6px 12px;border-radius:6px;text-decoration:none;font-size:14px}
+.btn.primary{background:var(--accent);color:#fff}.muted{color:var(--muted)}ul.checks{list-style:none;padding:0}
+.verdict{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px}textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px}nav.toc a{font-size:13px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:var(--accent);background:#fff}
+pre#out{white-space:pre-wrap;background:#1b2130;color:#e6ebf5;padding:14px;border-radius:8px;min-height:60px}
+</style></head><body><main>
+<h1>Admissions &amp; Ops workspace: review</h1>
+<p class="muted">Releases 1 to 4, live at <a href="https://enterprise.colaberry.ai/admin/admissions-ops">enterprise.colaberry.ai/admin/admissions-ops</a>. Release 4: PR #4524, merged 2026-11-30 as 7564d6845, production verifier PASS. Session CC-20261127-jgh1.</p>
+<p class="lead">All 16 screens are built and live. Each stop below shows the screen, says what shipped, flags what might change, and asks for your verdict. Press <b>Compile</b> at the bottom to turn your answers into one message for the next build.</p>
+<p class="note"><b>About these screenshots.</b> They were taken on 2026-11-30 by the browser test (41 of 41 checks passing) on a local copy running the release code, signed in as a made-up test owner, so every name is sample data. They were not taken on production because the saved admin session had expired and Claude may not create a production session. "Open live" opens the real screen.</p>
+<nav class="toc"><a href="#s-today">1. Today</a><a href="#s-admissions">2. Admissions</a><a href="#s-students">3. Students</a><a href="#s-student360">4. Student 360</a><a href="#s-academics">5. Academics</a><a href="#s-payments">6. Payments</a><a href="#s-tfcAudit">7. TFC audit</a><a href="#s-support">8. Support</a><a href="#s-communications">9. Communications</a><a href="#s-compliance">10. Compliance</a><a href="#s-reports">11. Reports</a><a href="#s-weeklyReport">12. Weekly Opportunity Report</a><a href="#s-agent">13. Ask AURA</a><a href="#s-approvals">14. Approvals</a><a href="#s-knowledge">15. Knowledge</a><a href="#s-setup">16. Setup</a><a href="#decisions">Decisions</a></nav>
+
+<section class="stop" data-stop="today" id="s-today">
+  <h2><span class="n">1</span>Today <code>/admin/admissions-ops</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-today.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-today.png" alt="Today at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-today.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-today.png" alt="Today at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Morning briefing from AURA, with Review approvals and Ask AURA</li><li>Enrollment target card (confirmed paid against target)</li><li>Needs-attention queue: every row names what it checked and when</li><li>Section filters with counts; Not checked today; Connected systems</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="today-c0" data-text="The briefing is empty until recipients are set in Setup (decision D5)"> The briefing is empty until recipients are set in Setup (decision D5)</label></li><li><label><input type="checkbox" data-k="today-c1" data-text="With no live data, production shows &quot;Nothing needs attention&quot;, never the sample"> With no live data, production shows &quot;Nothing needs attention&quot;, never the sample</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-today" value="good"> 👍 Good</label><label><input type="radio" name="v-today" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-today" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="today" rows="3" placeholder="Notes on Today"></textarea>
+</section>
+<section class="stop" data-stop="admissions" id="s-admissions">
+  <h2><span class="n">2</span>Admissions <code>/admin/admissions-ops/admissions</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-admissions.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-admissions.png" alt="Admissions at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-admissions.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-admissions.png" alt="Admissions at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/admissions" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Lifecycle counts from GHL and the platform, each with its source</li><li>Follow-ups due, Open House, Exceptions today</li><li>Links to the existing Leads and Pipeline pages (unchanged)</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="admissions-c0" data-text="GHL pipeline stage is not read yet (decision D6)"> GHL pipeline stage is not read yet (decision D6)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-admissions" value="good"> 👍 Good</label><label><input type="radio" name="v-admissions" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-admissions" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="admissions" rows="3" placeholder="Notes on Admissions"></textarea>
+</section>
+<section class="stop" data-stop="students" id="s-students">
+  <h2><span class="n">3</span>Students <code>/admin/admissions-ops/students</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-students.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-students.png" alt="Students at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-students.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-students.png" alt="Students at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/students" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Filterable list: Academic, Contract, Financial, Placement as four separate statuses</li><li>Saved views</li><li>Possible duplicates waiting for a decision</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="students-c0" data-text="The list is still the labelled sample; search above it is live"> The list is still the labelled sample; search above it is live</label></li><li><label><input type="checkbox" data-k="students-c1" data-text="Should the list read real students next?"> Should the list read real students next?</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-students" value="good"> 👍 Good</label><label><input type="radio" name="v-students" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-students" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="students" rows="3" placeholder="Notes on Students"></textarea>
+</section>
+<section class="stop" data-stop="student360" id="s-student360">
+  <h2><span class="n">4</span>Student 360 <code>/admin/admissions-ops/students/sample-renee-okafor</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-student360.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-student360.png" alt="Student 360 at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-student360.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-student360.png" alt="Student 360 at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/students/sample-renee-okafor" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Four status cards, each with its source and last sync</li><li>Full history with per-source filters</li><li>What is verified vs not known; identity and match</li><li>Find in other systems, then Same person / Not this student (real students)</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="student360-c0" data-text="Grew out of the existing person profile; /admin/people is unchanged"> Grew out of the existing person profile; /admin/people is unchanged</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-student360" value="good"> 👍 Good</label><label><input type="radio" name="v-student360" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-student360" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="student360" rows="3" placeholder="Notes on Student 360"></textarea>
+</section>
+<section class="stop" data-stop="academics" id="s-academics">
+  <h2><span class="n">5</span>Academics <code>/admin/admissions-ops/academics</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-academics.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-academics.png" alt="Academics at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-academics.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-academics.png" alt="Academics at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/academics" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Cohorts in class or starting in 30 days</li><li>Students who need a nudge</li><li>Completion, student status, AI membership</li></ul>
+  <h3>③ Possible changes</h3><p class="muted">Nothing pre-flagged.</p>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-academics" value="good"> 👍 Good</label><label><input type="radio" name="v-academics" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-academics" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="academics" rows="3" placeholder="Notes on Academics"></textarea>
+</section>
+<section class="stop" data-stop="payments" id="s-payments">
+  <h2><span class="n">6</span>Payments <code>/admin/admissions-ops/payments</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-payments.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-payments.png" alt="Payments at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-payments.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-payments.png" alt="Payments at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/payments" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Reconciliation of PaySimple against the platform, run on open</li><li>Failed recurring payments</li><li>Decisions waiting in Approvals; who is on which plan</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="payments-c0" data-text="There is no &quot;run&quot; button; it reconciles every time the page opens"> There is no &quot;run&quot; button; it reconciles every time the page opens</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-payments" value="good"> 👍 Good</label><label><input type="radio" name="v-payments" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-payments" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="payments" rows="3" placeholder="Notes on Payments"></textarea>
+</section>
+<section class="stop" data-stop="tfcAudit" id="s-tfcAudit">
+  <h2><span class="n">7</span>TFC audit <code>/admin/admissions-ops/payments/tfc-audit</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-tfcAudit.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-tfcAudit.png" alt="TFC audit at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-tfcAudit.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-tfcAudit.png" alt="TFC audit at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/payments/tfc-audit" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Upload the TFC CSV export; stored once per file</li><li>Exceptions to resolve, accounts, snapshots</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="tfcAudit-c0" data-text="TFC by API instead of CSV (decision D2)"> TFC by API instead of CSV (decision D2)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-tfcAudit" value="good"> 👍 Good</label><label><input type="radio" name="v-tfcAudit" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-tfcAudit" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="tfcAudit" rows="3" placeholder="Notes on TFC audit"></textarea>
+</section>
+<section class="stop" data-stop="support" id="s-support">
+  <h2><span class="n">8</span>Support <code>/admin/admissions-ops/support</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-support.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-support.png" alt="Support at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-support.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-support.png" alt="Support at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/support" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Open tickets about students; paid but no access</li><li>How a paid student without access gets resolved</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="support-c0" data-text="Zendesk is Not connected (decision D2)"> Zendesk is Not connected (decision D2)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-support" value="good"> 👍 Good</label><label><input type="radio" name="v-support" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-support" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="support" rows="3" placeholder="Notes on Support"></textarea>
+</section>
+<section class="stop" data-stop="communications" id="s-communications">
+  <h2><span class="n">9</span>Communications <code>/admin/admissions-ops/communications</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-communications.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-communications.png" alt="Communications at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-communications.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-communications.png" alt="Communications at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/communications" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>GHL conversations with Unanswered and channel filters</li><li>Draft, Check before sending, Send to Approvals; nothing is sent</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="communications-c0" data-text="Taiwo's Gmail is not read (decision D2)"> Taiwo's Gmail is not read (decision D2)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-communications" value="good"> 👍 Good</label><label><input type="radio" name="v-communications" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-communications" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="communications" rows="3" placeholder="Notes on Communications"></textarea>
+</section>
+<section class="stop" data-stop="compliance" id="s-compliance">
+  <h2><span class="n">10</span>Compliance <code>/admin/admissions-ops/compliance</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-compliance.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-compliance.png" alt="Compliance at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-compliance.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-compliance.png" alt="Compliance at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/compliance" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Agency requests log (no duplicates)</li><li>Invoiced enrollments; missing documents (named staff)</li><li>Verification letter built only from records</li></ul>
+  <h3>③ Possible changes</h3><p class="muted">Nothing pre-flagged.</p>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-compliance" value="good"> 👍 Good</label><label><input type="radio" name="v-compliance" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-compliance" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="compliance" rows="3" placeholder="Notes on Compliance"></textarea>
+</section>
+<section class="stop" data-stop="reports" id="s-reports">
+  <h2><span class="n">11</span>Reports <code>/admin/admissions-ops/reports</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-reports.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-reports.png" alt="Reports at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-reports.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-reports.png" alt="Reports at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/reports" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Daily, weekly and monthly runs, rebuilt safely; approved periods frozen</li><li>Each figure with its change and source</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="reports-c0" data-text="The existing Reports page is linked, not replaced (decision D1)"> The existing Reports page is linked, not replaced (decision D1)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-reports" value="good"> 👍 Good</label><label><input type="radio" name="v-reports" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-reports" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="reports" rows="3" placeholder="Notes on Reports"></textarea>
+</section>
+<section class="stop" data-stop="weeklyReport" id="s-weeklyReport">
+  <h2><span class="n">12</span>Weekly Opportunity Report <code>/admin/admissions-ops/reports/weekly-opportunity</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-weeklyReport.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-weeklyReport.png" alt="Weekly Opportunity Report at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-weeklyReport.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-weeklyReport.png" alt="Weekly Opportunity Report at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/reports/weekly-opportunity" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>What happened, decisions for leadership, against target, sources</li><li>Send to leadership for approval (once per week)</li></ul>
+  <h3>③ Possible changes</h3><p class="muted">Nothing pre-flagged.</p>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-weeklyReport" value="good"> 👍 Good</label><label><input type="radio" name="v-weeklyReport" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-weeklyReport" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="weeklyReport" rows="3" placeholder="Notes on Weekly Opportunity Report"></textarea>
+</section>
+<section class="stop" data-stop="agent" id="s-agent">
+  <h2><span class="n">13</span>Ask AURA <code>/admin/admissions-ops/agent</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-agent.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-agent.png" alt="Ask AURA at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-agent.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-agent.png" alt="Ask AURA at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/agent" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Current mode with Stop in Guide mode</li><li>What you can ask, by area and level</li><li>Your last run as a trail; the ten investigation steps; done today</li><li>The five levels of what AURA may do</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="agent-c0" data-text="No Answer/Guide/Operate picker: Operate is not built (decision D4)"> No Answer/Guide/Operate picker: Operate is not built (decision D4)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-agent" value="good"> 👍 Good</label><label><input type="radio" name="v-agent" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-agent" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="agent" rows="3" placeholder="Notes on Ask AURA"></textarea>
+</section>
+<section class="stop" data-stop="approvals" id="s-approvals">
+  <h2><span class="n">14</span>Approvals <code>/admin/admissions-ops/approvals</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-approvals.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-approvals.png" alt="Approvals at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-approvals.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-approvals.png" alt="Approvals at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/approvals" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Waiting / Approved / Held</li><li>Each item: level, why, draft, records read</li><li>Level 5 (money) needs leadership; approving sends nothing</li></ul>
+  <h3>③ Possible changes</h3><p class="muted">Nothing pre-flagged.</p>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-approvals" value="good"> 👍 Good</label><label><input type="radio" name="v-approvals" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-approvals" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="approvals" rows="3" placeholder="Notes on Approvals"></textarea>
+</section>
+<section class="stop" data-stop="knowledge" id="s-knowledge">
+  <h2><span class="n">15</span>Knowledge <code>/admin/admissions-ops/knowledge</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-knowledge.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-knowledge.png" alt="Knowledge at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-knowledge.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-knowledge.png" alt="Knowledge at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/knowledge" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Policy lookup that says &quot;Not known&quot; rather than guess</li><li>Versioned documents; leadership approves or retires</li><li>Saved findings</li></ul>
+  <h3>③ Possible changes</h3><p class="muted">Nothing pre-flagged.</p>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-knowledge" value="good"> 👍 Good</label><label><input type="radio" name="v-knowledge" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-knowledge" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="knowledge" rows="3" placeholder="Notes on Knowledge"></textarea>
+</section>
+<section class="stop" data-stop="setup" id="s-setup">
+  <h2><span class="n">16</span>Setup <code>/admin/admissions-ops/setup</code></h2>
+  <h3>① See it</h3>
+  <div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/1280-setup.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/1280-setup.png" alt="Setup at 1280 px" loading="lazy"></a><figcaption>Desktop, 1280 px</figcaption></figure>
+  <figure class="frame phone"><a href="screenshots/2026-11-30-admissions-ops-local/390-setup.png" target="_blank" rel="noopener"><img class="m" src="screenshots/2026-11-30-admissions-ops-local/390-setup.png" alt="Setup at 390 px" loading="lazy"></a><figcaption>Phone, 390 px</figcaption></figure></div>
+  <p><a class="btn" href="https://enterprise.colaberry.ai/admin/admissions-ops/setup" target="_blank" rel="noopener">Open live in a new tab</a></p>
+  <h3>② What shipped here</h3><ul><li>Connected systems with Check now</li><li>Enrollment target; alert thresholds; briefing schedule</li><li>AURA controls: Guide per person, off for everyone</li><li>Audit log of every agent request</li></ul>
+  <h3>③ Possible changes</h3><ul class="checks"><li><label><input type="checkbox" data-k="setup-c0" data-text="Add briefing recipients here (decision D5)"> Add briefing recipients here (decision D5)</label></li></ul>
+  <h3>④ Your verdict + notes</h3>
+  <div class="verdict"><label><input type="radio" name="v-setup" value="good"> 👍 Good</label><label><input type="radio" name="v-setup" value="tweak"> ⚠ Needs changes</label><label><input type="radio" name="v-setup" value="wrong"> ✕ Wrong</label></div>
+  <textarea data-notes="setup" rows="3" placeholder="Notes on Setup"></textarea>
+</section>
+<section class="box"><h2>Two moments that matter</h2><div class="frames"><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/approvals-decided.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/approvals-decided.png" alt="Approvals, after Approve" loading="lazy"></a><figcaption>Approvals, after Approve: The decided item: &quot;Approved by …. Nothing was sent.&quot;</figcaption></figure><figure class="frame wide"><a href="screenshots/2026-11-30-admissions-ops-local/guide-after-stop.png" target="_blank" rel="noopener"><img class="d" src="screenshots/2026-11-30-admissions-ops-local/guide-after-stop.png" alt="Guide, after Stop" loading="lazy"></a><figcaption>Guide, after Stop: The screen after Stop: back in Answer mode, the next move refused.</figcaption></figure></div></section>
+<section class="box" id="decisions"><h2>Decisions for milestone M4</h2>
+<table><thead><tr><th>#</th><th>Decision</th><th>Recommendation</th><th>Your call</th></tr></thead><tbody>
+<tr><td>D1</td><td>Fold the ten old pages into the workspace</td><td>Page by page after 30 days of use; start with Refunds and Reports</td><td><select data-dec="D1"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr><tr><td>D2</td><td>Connect the remaining systems</td><td>Zendesk, then Taiwo's Gmail, then TFC by API if offered; Retool and Sheets only when a task needs them</td><td><select data-dec="D2"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr><tr><td>D3</td><td>The agent's identity</td><td>Keep acting as the signed-in person until Operate is approved</td><td><select data-dec="D3"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr><tr><td>D4</td><td>Operate mode</td><td>Not yet; review after 30 days of Guide logs</td><td><select data-dec="D4"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr><tr><td>D5</td><td>Morning briefing recipients</td><td>Ali and Taiwo (in-app only)</td><td><select data-dec="D5"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr><tr><td>D6</td><td>Read the GHL pipeline stage</td><td>Yes, a small ticket</td><td><select data-dec="D6"><option value="">Choose</option><option>Agree</option><option>Disagree</option><option>Discuss</option></select></td></tr>
+</tbody></table></section>
+<section class="box"><h2>Compile</h2><p><button class="btn primary" id="compile">Compile my review</button> <button class="btn" id="copy">Copy</button> <button class="btn" id="reset">Reset</button></p><pre id="out"></pre></section>
+</main>
+<script>
+const KEY='admissionsOpsReview.v1';const all=()=>[...document.querySelectorAll('input,textarea,select')];
+const save=()=>{const s={};all().forEach(e=>{const k=e.dataset.k||e.dataset.notes||e.dataset.dec||(e.type==='radio'&&e.checked?e.name:null);if(!k)return;s[k]=e.type==='checkbox'?e.checked:e.value;});localStorage.setItem(KEY,JSON.stringify(s));};
+const load=()=>{const s=JSON.parse(localStorage.getItem(KEY)||'{}');all().forEach(e=>{if(e.dataset.k)e.checked=!!s[e.dataset.k];else if(e.dataset.notes)e.value=s[e.dataset.notes]||'';else if(e.dataset.dec)e.value=s[e.dataset.dec]||'';else if(e.type==='radio')e.checked=s[e.name]===e.value;});};
+document.addEventListener('change',save);document.addEventListener('input',save);load();
+document.getElementById('compile').onclick=()=>{const L=['# Admissions & Ops review (Releases 1 to 4)',''];
+document.querySelectorAll('.stop').forEach(st=>{const id=st.dataset.stop,t=st.querySelector('h2').childNodes[1].textContent.trim();const v=st.querySelector('input[type=radio]:checked');const c=[...st.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.dataset.text);const n=st.querySelector('textarea').value.trim();
+if(!v&&!c.length&&!n)return;L.push('## '+t+(v?' ('+v.parentNode.textContent.trim()+')':''));c.forEach(x=>L.push('- Change: '+x));if(n)L.push('- Notes: '+n);L.push('');});
+const d=[...document.querySelectorAll('select[data-dec]')].filter(s=>s.value).map(s=>'- '+s.dataset.dec+': '+s.value);if(d.length){L.push('## Decisions');L.push(...d);}
+document.getElementById('out').textContent=L.length>2?L.join('\n'):'Nothing marked yet.';};
+document.getElementById('copy').onclick=()=>navigator.clipboard.writeText(document.getElementById('out').textContent);
+document.getElementById('reset').onclick=()=>{if(!confirm('Clear every answer?'))return;localStorage.removeItem(KEY);all().forEach(e=>{if(e.type==='checkbox'||e.type==='radio')e.checked=false;else e.value='';});document.getElementById('out').textContent='';};
+</script></body></html>

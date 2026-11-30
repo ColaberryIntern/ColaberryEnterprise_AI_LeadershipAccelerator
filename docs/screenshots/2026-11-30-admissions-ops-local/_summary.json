@@ -1,0 +1,281 @@
+{
+ "max_safe_width": 1800,
+ "captured_by": "tests/systemV2/admissions-ops/admissionsOps.e2e.js via scripts/captureHelpers.js",
+ "identity": "DEV_ONLY seeded owner (owner-<run>@example.invalid) on the local stack",
+ "code": "0c949916b (PR #4524 head; merged as 7564d6845)",
+ "captured_at": "2026-11-30T12:04:42.361Z",
+ "entries": [
+  {
+   "file": "1280-academics.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 139482
+  },
+  {
+   "file": "1280-admissions.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 136997
+  },
+  {
+   "file": "1280-agent.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 152977
+  },
+  {
+   "file": "1280-approvals.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 127804
+  },
+  {
+   "file": "1280-communications.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 156429
+  },
+  {
+   "file": "1280-compliance.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 145862
+  },
+  {
+   "file": "1280-knowledge.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 126622
+  },
+  {
+   "file": "1280-payments.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 151583
+  },
+  {
+   "file": "1280-reports.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 160372
+  },
+  {
+   "file": "1280-setup.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 161638
+  },
+  {
+   "file": "1280-student360.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 152694
+  },
+  {
+   "file": "1280-students.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 153471
+  },
+  {
+   "file": "1280-support.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 147452
+  },
+  {
+   "file": "1280-tfcAudit.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 146427
+  },
+  {
+   "file": "1280-today.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 159674
+  },
+  {
+   "file": "1280-weeklyReport.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 149055
+  },
+  {
+   "file": "390-academics.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52082
+  },
+  {
+   "file": "390-admissions.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52499
+  },
+  {
+   "file": "390-agent.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52451
+  },
+  {
+   "file": "390-approvals.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 51968
+  },
+  {
+   "file": "390-communications.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 51922
+  },
+  {
+   "file": "390-compliance.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52245
+  },
+  {
+   "file": "390-knowledge.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 51733
+  },
+  {
+   "file": "390-payments.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52704
+  },
+  {
+   "file": "390-reports.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52707
+  },
+  {
+   "file": "390-setup.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 51726
+  },
+  {
+   "file": "390-student360.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52417
+  },
+  {
+   "file": "390-students.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52053
+  },
+  {
+   "file": "390-support.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 51882
+  },
+  {
+   "file": "390-tfcAudit.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52408
+  },
+  {
+   "file": "390-today.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52232
+  },
+  {
+   "file": "390-weeklyReport.png",
+   "originalWidth": 390,
+   "finalWidth": 390,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 52333
+  },
+  {
+   "file": "approvals-decided.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 121888
+  },
+  {
+   "file": "guide-after-stop.png",
+   "originalWidth": 1280,
+   "finalWidth": 1280,
+   "height": 900,
+   "downscaled": false,
+   "bytes": 152651
+  }
+ ]
+}
