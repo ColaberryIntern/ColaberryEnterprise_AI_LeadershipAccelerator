@@ -45,6 +45,10 @@ export const ACCESS_STATUSES = ['open', 'in_progress', 'granted', 'declined'] as
 export const QUESTIONNAIRE_STATUSES = ['open', 'closed'] as const;
 export const ISSUE_SEVERITIES = ['low', 'medium', 'high'] as const;
 export const ISSUE_STATUSES = ['new', 'planned', 'in_progress', 'fixed', 'wont_fix'] as const;
+export const CONTRACT_STATUSES = ['draft', 'sent', 'signed'] as const;
+/** 'planned' (EP3.1, from the mockup's billing schedule) is a milestone the client can see but that is not invoiced yet. */
+export const INVOICE_STATUSES = ['draft', 'planned', 'sent', 'paid'] as const;
+export const TRAINING_INVITE_STATUSES = ['pending', 'sent', 'declined'] as const;
 
 export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   {
@@ -203,6 +207,45 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
       c('body', 'TEXT NOT NULL', DataTypes.TEXT), adminFk('author_admin_id'), ...stamps()],
     constraints: [],
     indexes: [orgIndex('client_issue_notes'), keyIndex('client_issue_notes'), 'CREATE INDEX IF NOT EXISTS client_issue_notes_issue_idx ON client_issue_notes (issue_id)'],
+  },
+  // EP3.1 Contract and billing (staff enter, M0 Q5). Money is integer cents. client_visible is DERIVED from status by the
+  // service (draft = internal, anything else = visible), and the CHECK below makes the database refuse a visible draft.
+  {
+    table: 'client_contracts', model: 'ClientContract',
+    columns: [id(), org(), visible(), key(), text('title', 200, true), text('term', 200), c('status', "VARCHAR(10) NOT NULL DEFAULT 'draft'", DataTypes.STRING(10)),
+      c('signed_on', 'DATE', DataTypes.DATEONLY), ...stamps()],
+    constraints: [oneOf('client_contracts', 'status', [...CONTRACT_STATUSES]), "CONSTRAINT client_contracts_draft_hidden_chk CHECK (status <> 'draft' OR client_visible = false)",
+      "CONSTRAINT client_contracts_signed_chk CHECK ((status = 'signed') = (signed_on IS NOT NULL))"],
+    indexes: [orgIndex('client_contracts'), keyIndex('client_contracts')],
+  },
+  {
+    table: 'client_invoices', model: 'ClientInvoice',
+    columns: [id(), org(), visible(), key(), text('number', 40, true), text('description', 200, true),
+      c('amount_cents', 'BIGINT NOT NULL', DataTypes.BIGINT), c('status', "VARCHAR(10) NOT NULL DEFAULT 'draft'", DataTypes.STRING(10)),
+      c('due_on', 'DATE', DataTypes.DATEONLY), c('sent_on', 'DATE', DataTypes.DATEONLY), c('paid_on', 'DATE', DataTypes.DATEONLY), ...stamps()],
+    constraints: [oneOf('client_invoices', 'status', [...INVOICE_STATUSES]), 'CONSTRAINT client_invoices_amount_chk CHECK (amount_cents >= 0)',
+      "CONSTRAINT client_invoices_draft_hidden_chk CHECK (status <> 'draft' OR client_visible = false)",
+      "CONSTRAINT client_invoices_paid_chk CHECK ((status = 'paid') = (paid_on IS NOT NULL))"],
+    indexes: [orgIndex('client_invoices'), keyIndex('client_invoices'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_invoices_number_uq ON client_invoices (org_id, number)'],
+  },
+  // EP3.2 AI training seats (M0 Q6: staff set the seat count; invites past it wait for approval). The plan named a
+  // client_portals.training_seats column; that would need ALTER TABLE, which this additive-only schema never does, so
+  // the count lives in its own one-row-per-company table (deviation logged). Visible once staff set it.
+  {
+    table: 'client_training', model: 'ClientTraining',
+    columns: [c('org_id', 'UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE', DataTypes.UUID), visible(),
+      c('seats', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER), ...stamps()],
+    constraints: ['CONSTRAINT client_training_seats_chk CHECK (seats >= 0)'],
+    indexes: [],
+  },
+  {
+    table: 'client_training_invites', model: 'ClientTrainingInvite',
+    columns: [id(), org(), visible(), key(), text('email', 254, true), c('portal_role', "VARCHAR(12) NOT NULL DEFAULT 'viewer'", DataTypes.STRING(12)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)),
+      enrollmentFk('requested_by_enrollment_id'), adminFk('decided_by_admin_id'), c('sent_at', 'TIMESTAMPTZ', DataTypes.DATE), ...stamps()],
+    constraints: [oneOf('client_training_invites', 'status', [...TRAINING_INVITE_STATUSES]), oneOf('client_training_invites', 'portal_role', ['contributor', 'viewer']), "CONSTRAINT client_training_invites_sent_chk CHECK ((status = 'sent') = (sent_at IS NOT NULL))"],
+    indexes: [orgIndex('client_training_invites'), keyIndex('client_training_invites'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_training_invites_email_uq ON client_training_invites (org_id, lower(email))'],
   },
 ];
 

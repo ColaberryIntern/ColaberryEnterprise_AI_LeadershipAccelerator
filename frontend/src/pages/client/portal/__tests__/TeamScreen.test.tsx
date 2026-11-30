@@ -74,7 +74,7 @@ describe('EP1.7 TeamScreen', () => {
   });
 
   it('an admin invites a colleague with a role; a bad email never reaches the server', async () => {
-    mockInvite.mockResolvedValue(undefined);
+    mockInvite.mockResolvedValue({ status: 'sent' });
     await render('admin');
     const email = q('input[aria-label="Colleague\'s work email"]') as HTMLInputElement;
     await act(async () => { type(email, 'not-an-email'); });
@@ -85,6 +85,19 @@ describe('EP1.7 TeamScreen', () => {
     await submit('[data-testid="invite-form"]');
     expect(mockInvite).toHaveBeenCalledWith('sam@client.test', 'viewer');
     expect(container.textContent).toContain('Invite sent to sam@client.test.');
+  });
+
+  it('EP3.2: seats full, the Team invite says it is waiting for Colaberry; a failed send says so too', async () => {
+    mockInvite.mockResolvedValueOnce({ status: 'pending', reason: 'no_seat' }).mockResolvedValueOnce({ status: 'pending', reason: 'send_failed' });
+    await render('admin');
+    const email = q('input[aria-label="Colleague\'s work email"]') as HTMLInputElement;
+    await act(async () => { type(email, 'kim@client.test'); });
+    await submit('[data-testid="invite-form"]');
+    expect(container.textContent).toContain('All seats are in use, so kim@client.test is waiting for Colaberry to approve a seat.');
+    expect(container.textContent).not.toContain('Invite sent to kim');
+    await act(async () => { type(email, 'lee@client.test'); });
+    await submit('[data-testid="invite-form"]');
+    expect(container.textContent).toContain('We could not send the invite to lee@client.test just now.');
   });
 
   it('a failed load says so', async () => {

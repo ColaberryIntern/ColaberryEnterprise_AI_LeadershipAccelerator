@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { card, h2, muted, pillBtn, inputStyle } from '../../portal/company/companyUi';
 import { getClientTeam, inviteColleague, requestAccess, type ClientTeamScreen, type PortalRole } from '../../../services/clientPortalApi';
-import { TEAM_ROLE_LABEL } from './clientPortalFormat';
+import { TEAM_ROLE_LABEL, inviteNote } from './clientPortalFormat';
 
 /**
  * EP1.7 Team and access: who is on each side and what each of their people can do, invite a colleague (portal
@@ -23,7 +23,7 @@ function InviteForm({ onDone }: { onDone: () => void }): React.ReactElement {
     e.preventDefault();
     if (!/\S+@\S+\.\S+/.test(email.trim())) { setNote({ ok: false, text: 'Enter a valid work email.' }); return; }
     setBusy(true); setNote(null);
-    try { await inviteColleague(email.trim(), role); setNote({ ok: true, text: `Invite sent to ${email.trim()}.` }); setEmail(''); onDone(); } catch (err) { setNote({ ok: false, text: errorText(err) }); } finally { setBusy(false); }
+    try { const r = await inviteColleague(email.trim(), role); setNote({ ok: true, text: inviteNote(email.trim(), r) }); setEmail(''); onDone(); } catch (err) { setNote({ ok: false, text: errorText(err) }); } finally { setBusy(false); }
   };
   return (
     <form onSubmit={send} data-testid="invite-form" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', marginTop: 'var(--space-4)' }}>

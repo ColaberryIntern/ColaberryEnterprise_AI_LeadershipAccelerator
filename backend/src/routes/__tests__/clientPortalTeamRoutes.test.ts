@@ -24,6 +24,8 @@ jest.mock('../../services/clientPortal/clientMeetingsView', () => ({ clientMeeti
 jest.mock('../../services/clientPortal/clientPortalMeetings', () => ({ meetingSlots: jest.fn(), bookClientMeeting: jest.fn(), rescheduleClientMeeting: jest.fn() }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeSchedule', () => ({ ScheduleRefused: class extends Error {}, CalendarUnavailable: class extends Error {} }));
 jest.mock('../../services/clientPortal/clientTeam', () => ({ clientTeamScreen: (...a: unknown[]) => mockScreen(...a) }));
+// EP3.2: the Team invite goes through the seat decision (clientTrainingWrites.inviteThroughSeats).
+jest.mock('../../services/clientPortal/clientTrainingWrites', () => ({ inviteThroughSeats: (...a: unknown[]) => mockInvite(...a) }));
 jest.mock('../../services/clientPortal/clientTeamWrites', () => {
   const real = jest.requireActual('../../services/clientPortal/clientTeamWrites');
   return { ...real, inviteColleague: (...a: unknown[]) => mockInvite(...a), createAccessRequest: (...a: unknown[]) => mockAccess(...a) };
@@ -56,7 +58,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   for (const m of [mockOrgFindOne, mockMemberFindOne, mockClientMemberFind, mockPortalFind]) m.mockReset().mockResolvedValue(null);
   mockScreen.mockResolvedValue({ ours: [], theirs: [], accessRequests: [] });
-  mockInvite.mockResolvedValue({ email: 'new@c.test', role: 'viewer' });
+  mockInvite.mockResolvedValue({ status: 'sent', created: true });
   mockAccess.mockResolvedValue({ created: true, id: 'ar1' });
 });
 
@@ -86,7 +88,12 @@ describe('EP1.7 client team routes', () => {
   it('the owner invites with the session company and inviter; bad input 400', async () => {
     open('owner');
     await request(app).post(`${INV}?org_id=org-evil`).set('Authorization', as('o1')).send({ email: 'New@C.test', role: 'contributor' });
-    expect(mockInvite).toHaveBeenCalledWith('org-1', 'o1', { email: 'new@c.test', role: 'contributor' });
+    expect(mockInvite).toHaveBeenCalledWith('org-1', 'o1', { email: 'new@c.test', role: 'contributor', clientKey: expect.stringMatching(/^team:[0-9a-f]{40}$/) });
+    // Seats full: the response says it is waiting (no email); the same email always gets the same key.
+    mockInvite.mockResolvedValueOnce({ status: 'pending', created: true, reason: 'no_seat' });
+    const waiting = await request(app).post(INV).set('Authorization', as('o1')).send({ email: 'new@c.test', role: 'contributor' });
+    expect(waiting.body).toEqual({ email: 'new@c.test', role: 'contributor', status: 'pending', created: true, reason: 'no_seat' });
+    expect(mockInvite.mock.calls[1][2].clientKey).toBe(mockInvite.mock.calls[0][2].clientKey);
     for (const body of [{ email: 'nope', role: 'viewer' }, { email: 'a@b.test', role: 'admin' }, { email: 'a@b.test', role: 'viewer', orgId: 'evil' }]) {
       expect((await request(app).post(INV).set('Authorization', as('o1')).send(body)).status).toBe(400);
     }
