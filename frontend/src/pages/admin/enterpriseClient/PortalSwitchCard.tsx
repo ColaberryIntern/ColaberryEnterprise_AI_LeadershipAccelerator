@@ -15,6 +15,29 @@ export const PORTAL_STAGES = [
 
 interface PortalState { enabled: boolean; stage: string }
 
+/** The switch and the stage picker; each change saves at once. */
+function SwitchControls({ clientId, state, busy, save }: { clientId: string; state: PortalState; busy: boolean; save: (path: string, body: Record<string, unknown>) => Promise<void> }): React.ReactElement {
+  return (
+    <div className="d-flex flex-wrap gap-3 align-items-center" data-testid="portal-switch">
+      <div className="form-check form-switch mb-0">
+        <input id={`portal-on-${clientId}`} className="form-check-input" type="checkbox" checked={state.enabled} disabled={busy}
+          onChange={(e) => save('', { enabled: e.target.checked })} />
+        <label className="form-check-label small" htmlFor={`portal-on-${clientId}`}>
+          <span className="fw-medium">Client can use the portal</span>
+        </label>
+      </div>
+      <StatusBadge label={state.enabled ? 'Open' : 'Closed'} tone={state.enabled ? 'success' : 'neutral'} />
+      <label className="small d-flex align-items-center gap-2 mb-0">
+        Pilot stage
+        <select className="form-select form-select-sm" style={{ width: 'auto' }} value={state.stage} disabled={busy}
+          onChange={(e) => save('/stage', { stage: e.target.value })} aria-label="Pilot stage">
+          {PORTAL_STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 export default function PortalSwitchCard({ clientId }: { clientId: string }): React.ReactElement {
   const base = `/api/admin/enterprise-clients/${clientId}/portal`;
   const [state, setState] = useState<PortalState | null>(null);
@@ -52,23 +75,7 @@ export default function PortalSwitchCard({ clientId }: { clientId: string }): Re
       {note ? <p className="small text-muted mb-0" data-testid="portal-note">{note}</p> : null}
       {error ? <div className="alert alert-danger py-1 px-2 small" role="alert">{error}</div> : null}
       {state ? (
-        <div className="d-flex flex-wrap gap-3 align-items-center" data-testid="portal-switch">
-          <div className="form-check form-switch mb-0">
-            <input id={`portal-on-${clientId}`} className="form-check-input" type="checkbox" checked={state.enabled} disabled={busy}
-              onChange={(e) => save('', { enabled: e.target.checked })} />
-            <label className="form-check-label small" htmlFor={`portal-on-${clientId}`}>
-              <span className="fw-medium">Client can use the portal</span>
-            </label>
-          </div>
-          <StatusBadge label={state.enabled ? 'Open' : 'Closed'} tone={state.enabled ? 'success' : 'neutral'} />
-          <label className="small d-flex align-items-center gap-2 mb-0">
-            Pilot stage
-            <select className="form-select form-select-sm" style={{ width: 'auto' }} value={state.stage} disabled={busy}
-              onChange={(e) => save('/stage', { stage: e.target.value })} aria-label="Pilot stage">
-              {PORTAL_STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </select>
-          </label>
-        </div>
+        <SwitchControls clientId={clientId} state={state} busy={busy} save={save} />
       ) : null}
     </SectionCard>
   );

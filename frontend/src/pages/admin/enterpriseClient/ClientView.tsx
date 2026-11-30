@@ -10,6 +10,33 @@ import PortalSwitchCard from './PortalSwitchCard';
 import MilestonesPanel from './MilestonesPanel';
 import { STAGE_TONE, errorOf, type ClientDetail } from './clientTypes';
 
+/** The client header: company, person, stage, and links to their Basecamp list and project. Moved verbatim. */
+function ClientHeader({ c }: { c: ClientDetail }): React.ReactElement {
+  return (
+    <PageHeader
+      title={c.company}
+      subtitle={`${c.fullName}${c.role ? `, ${c.role}` : ''} · ${c.email}`}
+      icon="briefcase-line"
+      breadcrumb={[{ label: 'Enterprise Clients', to: '/admin/enterprise-clients' }, { label: c.company }]}
+      actions={
+        <>
+          <StatusBadge label={c.stage} tone={STAGE_TONE[c.stage]} />{' '}
+          {c.basecampUrl ? (
+            <a className="btn btn-outline-primary btn-sm ms-2" href={c.basecampUrl} target="_blank" rel="noreferrer">
+              Basecamp list
+            </a>
+          ) : null}
+          {c.projectUrl ? (
+            <a className="btn btn-outline-success btn-sm ms-2" href={c.projectUrl} target="_blank" rel="noreferrer">
+              Client project
+            </a>
+          ) : null}
+        </>
+      }
+    />
+  );
+}
+
 /** One Enterprise Client: header, what we know (left), research and the person-only steps (right). */
 export default function ClientView({ id }: { id: string }): React.ReactElement {
   const [c, setC] = useState<ClientDetail | null>(null);
@@ -32,27 +59,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
 
   return (
     <div data-testid="client-view">
-      <PageHeader
-        title={c.company}
-        subtitle={`${c.fullName}${c.role ? `, ${c.role}` : ''} · ${c.email}`}
-        icon="briefcase-line"
-        breadcrumb={[{ label: 'Enterprise Clients', to: '/admin/enterprise-clients' }, { label: c.company }]}
-        actions={
-          <>
-            <StatusBadge label={c.stage} tone={STAGE_TONE[c.stage]} />{' '}
-            {c.basecampUrl ? (
-              <a className="btn btn-outline-primary btn-sm ms-2" href={c.basecampUrl} target="_blank" rel="noreferrer">
-                Basecamp list
-              </a>
-            ) : null}
-            {c.projectUrl ? (
-              <a className="btn btn-outline-success btn-sm ms-2" href={c.projectUrl} target="_blank" rel="noreferrer">
-                Client project
-              </a>
-            ) : null}
-          </>
-        }
-      />
+      <ClientHeader c={c} />
       {error ? (
         <div className="alert alert-danger py-2" role="alert">
           {error}

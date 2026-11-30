@@ -133,6 +133,26 @@ describe('EP1.3 staff stage and milestones', () => {
     expect(Object.values(mockMs).every((fn) => fn.mock.calls.length === 0)).toBe(true);
   });
 
+  it('every milestone and stage route: unknown client 404, malformed client id 400, never reaching the service', async () => {
+    const valid = { title: 'Build', stage: 'build', status: 'done' };
+    const routesUnderTest: Array<[Verb, (base: string) => string]> = [
+      ['get', (b) => `${b}/milestones`], ['post', (b) => `${b}/milestones`], ['patch', (b) => `${b}/milestones/${MID}`],
+      ['delete', (b) => `${b}/milestones/${MID}`], ['put', (b) => `${b}/stage`],
+    ];
+    for (const [verb, url] of routesUnderTest) {
+      mockIntakeFind.mockResolvedValueOnce(null);
+      expect((await call(verb, url(URL), REVENUE).send(valid)).status).toBe(404);
+      expect((await call(verb, url('/api/admin/enterprise-clients/not-a-uuid/portal'), REVENUE).send(valid)).status).toBe(400);
+    }
+    expect(Object.values(mockMs).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    expect(mockQuery).not.toHaveBeenCalled();
+  });
+
+  it('a malformed milestone id is 400 on delete too', async () => {
+    expect((await call('delete', `${MS}/not-a-uuid`, REVENUE)).status).toBe(400);
+    expect(mockMs.remove).not.toHaveBeenCalled();
+  });
+
   it('stage: a known stage is saved as an upsert; anything else is 400', async () => {
     const r = await call('put', `${URL}/stage`, REVENUE).send({ stage: 'build' });
     expect(r.status).toBe(200);
