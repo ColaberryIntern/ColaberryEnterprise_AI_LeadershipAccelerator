@@ -26,16 +26,18 @@ export interface ClientProposalScreen {
 const v = (m: Model, k: string) => m.get(k) as never;
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d));
 
-async function commentThreads(orgId: string, proposalId: string): Promise<CommentThread[]> {
-  const rows = await clientRead(ClientProposalComment, orgId, { proposal_id: proposalId });
+/** Questions on EVERY published version, newest version first, each labelled with its version: a question asked on v2
+ *  and answered "updated in v3" must not vanish when v3 is published (EP2.2 verifier). */
+async function commentThreads(orgId: string, versionOf: Map<string, number>): Promise<CommentThread[]> {
+  const rows = await clientRead(ClientProposalComment, orgId, { proposal_id: Array.from(versionOf.keys()) });
   const adminIds = Array.from(new Set(rows.map((r) => v(r, 'author_admin_id') as string | null).filter((x): x is string => Boolean(x))));
   const [roster, staff] = await Promise.all([companyRoster(orgId), staffDisplayNames(adminIds)]);
   const people = new Map(roster.map((p) => [p.enrollmentId, p.name]));
   return threads(rows.map((r) => ({
     id: v(r, 'id'), parentId: v(r, 'parent_id'), section: v(r, 'section'), body: v(r, 'body'), byClient: !v(r, 'author_admin_id'),
     author: v(r, 'author_admin_id') ? staff.get(v(r, 'author_admin_id')) || 'Colaberry team' : people.get(v(r, 'author_enrollment_id')) || 'Your team',
-    at: iso(r.get('created_at')),
-  })));
+    at: iso(r.get('created_at')), version: versionOf.get(v(r, 'proposal_id')),
+  }))).sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
 }
 
 export async function clientProposalScreen(orgId: string, role: PortalRole): Promise<ClientProposalScreen> {
@@ -46,7 +48,7 @@ export async function clientProposalScreen(orgId: string, role: PortalRole): Pro
   const refs = documentsOf(p.get('documents'));
   const [files, comments, accepted] = await Promise.all([
     refs.length ? clientRead(ClientFile, orgId, { id: refs.map((d) => d.fileId) }) : Promise.resolve([] as Model[]),
-    commentThreads(orgId, v(p, 'id')),
+    commentThreads(orgId, new Map(versions.map((x) => [v(x, 'id') as string, v(x, 'version') as number]))),
     clientFindOne(ClientProposalAcceptance, orgId, { proposal_id: v(p, 'id') }),
   ]);
   const fileName = new Map(files.map((f) => [v(f, 'id') as string, v(f, 'original_name') as string]));

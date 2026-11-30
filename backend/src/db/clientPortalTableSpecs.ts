@@ -170,10 +170,10 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   // tables altogether, and clientPortalWall.test.ts fails if any client-facing service names it.
   {
     table: 'client_proposal_notes', model: 'ClientProposalNote',
-    columns: [id(), org(), c('proposal_id', 'UUID NOT NULL REFERENCES client_proposals(id) ON DELETE CASCADE', DataTypes.UUID),
+    columns: [id(), org(), key(), c('proposal_id', 'UUID NOT NULL REFERENCES client_proposals(id) ON DELETE CASCADE', DataTypes.UUID),
       c('body', 'TEXT NOT NULL', DataTypes.TEXT), adminFk('author_admin_id'), ...stamps()],
     constraints: [],
-    indexes: ['CREATE INDEX IF NOT EXISTS client_proposal_notes_proposal_idx ON client_proposal_notes (proposal_id)'],
+    indexes: ['CREATE INDEX IF NOT EXISTS client_proposal_notes_proposal_idx ON client_proposal_notes (proposal_id)', keyIndex('client_proposal_notes')],
   },
 ];
 

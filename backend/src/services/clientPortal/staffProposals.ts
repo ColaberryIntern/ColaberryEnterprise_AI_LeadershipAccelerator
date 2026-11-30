@@ -24,8 +24,10 @@ export const createProposalSchema = z.object({
   clientKey: text(64).optional(),
 }).strict();
 export const visibilityBody = z.object({ clientVisible: z.boolean() }).strict();
-export const replyBody = z.object({ parentId: z.string().uuid(), body: text(4000) }).strict();
-export const noteBody = z.object({ body: text(4000) }).strict();
+// Every staff write carries a key (AUTH-SET: a double POST with the same key leaves one row; a client-visible reply
+// must never appear twice).
+export const replyBody = z.object({ parentId: z.string().uuid(), body: text(4000), clientKey: text(64) }).strict();
+export const noteBody = z.object({ body: text(4000), clientKey: text(64) }).strict();
 
 export interface StaffProposal {
   id: string; version: number; title: string; summary: string | null; sections: string[]; documents: ProposalDocumentRef[];
@@ -114,24 +116,34 @@ export async function setProposalVisibility(orgId: string, id: string, visible: 
 }
 
 /** Staff answer a client's question on a section; the reply is visible to the client (it is an answer to them). */
-export async function replyToComment(orgId: string, proposalId: string, adminId: string | null, input: z.infer<typeof replyBody>): Promise<{ id: string }> {
+export async function replyToComment(orgId: string, proposalId: string, adminId: string | null, input: z.infer<typeof replyBody>): Promise<{ id: string; created: boolean }> {
   const parent = await ClientProposalComment.findOne({ where: { id: input.parentId, proposal_id: proposalId, org_id: orgId, parent_id: null } });
   if (!parent) throw new ProposalRefused('Comment not found', 404);
-  const [row] = await sequelize.query<{ id: string }>(
-    `INSERT INTO client_proposal_comments (org_id, client_visible, proposal_id, parent_id, section, body, author_admin_id)
-     VALUES (:orgId, true, :proposalId, :parentId, :section, :body, :adminId) RETURNING id`,
-    { type: QueryTypes.SELECT, replacements: { orgId, proposalId, parentId: input.parentId, section: v(parent, 'section'), body: input.body, adminId } },
+  const rows = await sequelize.query<{ id: string }>(
+    `INSERT INTO client_proposal_comments (org_id, client_visible, client_key, proposal_id, parent_id, section, body, author_admin_id)
+     VALUES (:orgId, true, :clientKey, :proposalId, :parentId, :section, :body, :adminId)
+     ON CONFLICT (org_id, client_key) WHERE client_key IS NOT NULL DO NOTHING RETURNING id`,
+    { type: QueryTypes.SELECT, replacements: { orgId, clientKey: input.clientKey, proposalId, parentId: input.parentId, section: v(parent, 'section'), body: input.body, adminId } },
   );
-  return { id: row.id };
+  return firstWritten(rows, () => ClientProposalComment.findOne({ where: { org_id: orgId, client_key: input.clientKey } }));
+}
+
+/** The row this call inserted, or (a double click or retry with the same key) the one the first call inserted. */
+async function firstWritten(rows: Array<{ id: string }>, existing: () => Promise<Model | null>): Promise<{ id: string; created: boolean }> {
+  if (rows.length) return { id: rows[0].id, created: true };
+  const first = await existing();
+  if (!first) throw new ProposalRefused('Not found', 404);
+  return { id: v(first, 'id'), created: false };
 }
 
 /** An internal note: written to the staff-only table, which no client service reads. */
-export async function addInternalNote(orgId: string, proposalId: string, adminId: string | null, input: z.infer<typeof noteBody>): Promise<{ id: string }> {
+export async function addInternalNote(orgId: string, proposalId: string, adminId: string | null, input: z.infer<typeof noteBody>): Promise<{ id: string; created: boolean }> {
   const p = await ClientProposal.findOne({ where: { id: proposalId, org_id: orgId } });
   if (!p) throw new ProposalRefused('Proposal not found', 404);
-  const [row] = await sequelize.query<{ id: string }>(
-    'INSERT INTO client_proposal_notes (org_id, proposal_id, body, author_admin_id) VALUES (:orgId, :proposalId, :body, :adminId) RETURNING id',
-    { type: QueryTypes.SELECT, replacements: { orgId, proposalId, body: input.body, adminId } },
+  const rows = await sequelize.query<{ id: string }>(
+    `INSERT INTO client_proposal_notes (org_id, client_key, proposal_id, body, author_admin_id) VALUES (:orgId, :clientKey, :proposalId, :body, :adminId)
+     ON CONFLICT (org_id, client_key) WHERE client_key IS NOT NULL DO NOTHING RETURNING id`,
+    { type: QueryTypes.SELECT, replacements: { orgId, clientKey: input.clientKey, proposalId, body: input.body, adminId } },
   );
-  return { id: row.id };
+  return firstWritten(rows, () => ClientProposalNote.findOne({ where: { org_id: orgId, client_key: input.clientKey } }));
 }

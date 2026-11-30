@@ -22,15 +22,16 @@ export function documentsOf(raw: unknown): ProposalDocumentRef[] {
     .map((d) => ({ fileId: d.fileId, label: d.label }));
 }
 
-export interface CommentRow { id: string; parentId: string | null; section: string; body: string; byClient: boolean; author: string; at: string }
-export interface CommentThread { id: string; section: string; body: string; author: string; at: string; replies: Array<{ id: string; body: string; author: string; byClient: boolean; at: string }> }
+/** `version`: which proposal version the question was asked on (the client sees questions from every published version). */
+export interface CommentRow { id: string; parentId: string | null; section: string; body: string; byClient: boolean; author: string; at: string; version?: number }
+export interface CommentThread { id: string; section: string; body: string; author: string; at: string; version?: number; replies: Array<{ id: string; body: string; author: string; byClient: boolean; at: string }> }
 
 /** Top-level comments in time order, each with its replies in time order. A reply whose parent is gone is dropped. */
 export function threads(rows: CommentRow[]): CommentThread[] {
   const byTime = [...rows].sort((a, b) => a.at.localeCompare(b.at));
   const tops = byTime.filter((r) => !r.parentId);
   return tops.map((t) => ({
-    id: t.id, section: t.section, body: t.body, author: t.author, at: t.at,
+    id: t.id, section: t.section, body: t.body, author: t.author, at: t.at, ...(t.version !== undefined ? { version: t.version } : {}),
     replies: byTime.filter((r) => r.parentId === t.id).map((r) => ({ id: r.id, body: r.body, author: r.author, byClient: r.byClient, at: r.at })),
   }));
 }

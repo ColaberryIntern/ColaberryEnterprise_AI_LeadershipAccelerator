@@ -61,12 +61,30 @@ describe('EP2.2 StaffProposalsPanel', () => {
     await act(async () => { type(q('[aria-label="Reply to Jordan Lee"]') as HTMLInputElement, 'Yes, read only'); });
     await act(async () => { button('Reply').click(); });
     await settle();
-    expect(m.post).toHaveBeenCalledWith(`${BASE}/p1/replies`, { parentId: 'c1', body: 'Yes, read only' });
+    expect(m.post).toHaveBeenCalledWith(`${BASE}/p1/replies`, { parentId: 'c1', body: 'Yes, read only', clientKey: expect.stringMatching(/^pv-/) });
     expect(q('[data-testid="staff-proposal-notes"]')!.textContent).toContain('never shown to the client');
     await act(async () => { type(q('[aria-label="Internal note"]') as HTMLInputElement, 'Can go to 85k'); });
     await act(async () => { button('Add note').click(); });
     await settle();
-    expect(m.post).toHaveBeenCalledWith(`${BASE}/p1/notes`, { body: 'Can go to 85k' });
+    expect(m.post).toHaveBeenCalledWith(`${BASE}/p1/notes`, { body: 'Can go to 85k', clientKey: expect.stringMatching(/^pv-/) });
+  });
+
+  it('a failed reply keeps the typed text and retries with the SAME key; success clears it and the next reply gets a new key', async () => {
+    m.post.mockRejectedValueOnce({ response: { data: { error: 'Network' } } });
+    await render();
+    const box = () => q('[aria-label="Reply to Jordan Lee"]') as HTMLInputElement;
+    await act(async () => { type(box(), 'Yes'); });
+    await act(async () => { button('Reply').click(); });
+    await settle();
+    expect(box().value).toBe('Yes');
+    await act(async () => { button('Reply').click(); });
+    await settle();
+    expect(m.post.mock.calls[1][1].clientKey).toBe(m.post.mock.calls[0][1].clientKey);
+    expect(box().value).toBe('');
+    await act(async () => { type(box(), 'Another'); });
+    await act(async () => { button('Reply').click(); });
+    await settle();
+    expect(m.post.mock.calls[2][1].clientKey).not.toBe(m.post.mock.calls[0][1].clientKey);
   });
 
   it('an accepted version cannot be unpublished from here; an unexpected reply is this panel\'s error', async () => {

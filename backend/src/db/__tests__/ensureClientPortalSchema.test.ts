@@ -54,7 +54,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
   });
 
   it('double submits are absorbed by unique keys', () => {
-    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments']) {
+    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments', 'client_proposal_notes']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
     expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);

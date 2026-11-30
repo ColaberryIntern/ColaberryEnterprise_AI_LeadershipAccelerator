@@ -89,6 +89,30 @@ describe('EP2.2 ProposalScreen', () => {
     expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
+  it('accept refused 409 (a newer version was published): says why, loads the new version, and the tick must be given again', async () => {
+    const V4 = { ...PROPOSAL, id: 'p4', version: 4, sections: ['Scope v4'] };
+    mockAccept.mockRejectedValueOnce({ response: { status: 409, data: { error: 'A newer version has been published. Please review it first.' } } });
+    mockGet.mockResolvedValueOnce(screen()).mockResolvedValueOnce(screen({ proposal: V4 }));
+    await render();
+    await act(async () => { type(q('[aria-label="Your full name"]') as HTMLInputElement, 'Jordan Lee'); });
+    await act(async () => { type(q('[aria-label="Your title"]') as HTMLInputElement, 'COO'); });
+    await act(async () => { (q('[data-testid="accept-form"] input[type="checkbox"]') as HTMLInputElement).click(); });
+    await act(async () => { button('Accept proposal')!.click(); });
+    await settle();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(q('[data-testid="accept-form"]')!.textContent).toContain('A newer version has been published');
+    expect(q('[data-testid="accept-form"] h2')!.textContent).toBe('Accept version 4');
+    expect((q('[data-testid="accept-form"] input[type="checkbox"]') as HTMLInputElement).checked).toBe(false);
+    // The ask form now offers v4's sections, never a section from v3.
+    expect((q('[data-testid="ask-form"] select') as HTMLSelectElement).value).toBe('Scope v4');
+  });
+
+  it('a question from an earlier version stays, labelled with its version', async () => {
+    mockGet.mockResolvedValueOnce(screen({ proposal: { ...PROPOSAL, comments: [{ ...PROPOSAL.comments[0], id: 'c0', version: 2 }] } }));
+    await render();
+    expect(q('[data-testid="proposal-thread"]')!.textContent).toContain('(v2)');
+  });
+
   it('accepted: who and when, no form; a viewer reads only; nothing shared: empty state', async () => {
     mockGet.mockResolvedValueOnce(screen({ proposal: { ...PROPOSAL, acceptance: { signerName: 'Jordan Lee', signerTitle: 'COO', acceptedAt: '2026-11-21T15:00:00Z' } }, canAccept: false }));
     await render();

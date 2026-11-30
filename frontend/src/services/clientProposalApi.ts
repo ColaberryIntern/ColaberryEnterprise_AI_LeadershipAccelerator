@@ -6,7 +6,7 @@ import portalApi from '../utils/portalApi';
  * version the page showed, so a version published meanwhile is never accepted by mistake.
  */
 export interface ProposalThread {
-  id: string; section: string; body: string; author: string; at: string;
+  id: string; section: string; body: string; author: string; at: string; version?: number;
   replies: Array<{ id: string; body: string; author: string; byClient: boolean; at: string }>;
 }
 export interface ClientProposalView {

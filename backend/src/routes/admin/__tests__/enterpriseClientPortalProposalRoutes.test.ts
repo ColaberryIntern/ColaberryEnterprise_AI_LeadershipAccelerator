@@ -37,7 +37,7 @@ app.use(routes);
 type Verb = 'get' | 'post' | 'patch';
 const NEW = { title: 'Pilot', sections: ['Scope'] };
 const ROUTES: Array<[Verb, string, unknown]> = [
-  ['get', '', {}], ['post', '', NEW], ['patch', `/${XID}`, { clientVisible: true }], ['post', `/${XID}/replies`, { parentId: XID, body: 'Yes' }], ['post', `/${XID}/notes`, { body: 'internal' }],
+  ['get', '', {}], ['post', '', NEW], ['patch', `/${XID}`, { clientVisible: true }], ['post', `/${XID}/replies`, { parentId: XID, body: 'Yes', clientKey: 'r-1' }], ['post', `/${XID}/notes`, { body: 'internal', clientKey: 'n-1' }],
 ];
 const call = (verb: Verb, url: string, auth?: string) => { const r = request(app)[verb](url); return auth ? r.set('Authorization', auth) : r; };
 const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k] });
@@ -65,15 +65,24 @@ describe('EP2.2 staff Proposal routes', () => {
     expect(mockSvc.createProposal).toHaveBeenCalledWith('org-1', 'a1', { ...NEW, documents: [] });
     expect((await call('patch', `${BASE}/${XID}`, REVENUE).send({ clientVisible: true })).status).toBe(200);
     expect(mockSvc.setProposalVisibility).toHaveBeenCalledWith('org-1', XID, true);
-    await call('post', `${BASE}/${XID}/notes`, REVENUE).send({ body: 'Floor is 90k' });
-    expect(mockSvc.addInternalNote).toHaveBeenCalledWith('org-1', XID, 'a1', { body: 'Floor is 90k' });
+    await call('post', `${BASE}/${XID}/notes`, REVENUE).send({ body: 'Floor is 90k', clientKey: 'n-1' });
+    expect(mockSvc.addInternalNote).toHaveBeenCalledWith('org-1', XID, 'a1', { body: 'Floor is 90k', clientKey: 'n-1' });
+  });
+
+  it('AUTH-SET double POST: a reply or note sent twice reaches the service with the same key both times (the service inserts once)', async () => {
+    const reply = { parentId: XID, body: 'Yes', clientKey: 'r-1' };
+    for (let i = 0; i < 2; i += 1) expect((await call('post', `${BASE}/${XID}/replies`, REVENUE).send(reply)).status).toBe(200);
+    expect(mockSvc.replyToComment.mock.calls.map((c) => c[3].clientKey)).toEqual(['r-1', 'r-1']);
+    // No key, no write: a keyless reply or note could never be deduplicated.
+    expect((await call('post', `${BASE}/${XID}/replies`, REVENUE).send({ parentId: XID, body: 'Yes' })).status).toBe(400);
+    expect((await call('post', `${BASE}/${XID}/notes`, REVENUE).send({ body: 'x' })).status).toBe(400);
   });
 
   it('bad bodies and ids 400; refusals keep their status; anything else 500', async () => {
     expect((await call('post', BASE, REVENUE).send({ title: 'x', sections: [] })).status).toBe(400);
     expect((await call('post', BASE, REVENUE).send({ ...NEW, documents: [{ fileId: 'nope', label: 'x' }] })).status).toBe(400);
     expect((await call('patch', `${BASE}/not-a-uuid`, REVENUE).send({ clientVisible: true })).status).toBe(400);
-    expect((await call('post', `${BASE}/${XID}/replies`, REVENUE).send({ parentId: XID, body: '' })).status).toBe(400);
+    expect((await call('post', `${BASE}/${XID}/replies`, REVENUE).send({ parentId: XID, body: '', clientKey: 'r-2' })).status).toBe(400);
     mockSvc.setProposalVisibility.mockRejectedValueOnce(new ProposalRefused('accepted', 409));
     expect((await call('patch', `${BASE}/${XID}`, REVENUE).send({ clientVisible: false })).status).toBe(409);
     mockSvc.listProposals.mockRejectedValueOnce(new Error('db down'));

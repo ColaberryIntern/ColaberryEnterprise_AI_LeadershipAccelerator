@@ -7,14 +7,16 @@ import { fmtInstant } from './clientPortalFormat';
 const list: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 'var(--space-4)' };
 const reply: React.CSSProperties = { margin: 'var(--space-2) 0 0 var(--space-4)', paddingLeft: 'var(--space-3)', borderLeft: 'var(--border-2, 2px) solid var(--border-subtle)' };
 const errorText = (e: unknown) => (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'That did not go through. Please try again.';
+const statusOf = (e: unknown) => (e as { response?: { status?: number } })?.response?.status;
 const newKey = () => `pq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+/** Questions from every published version; one asked on an earlier version says which. */
 export function Threads({ p }: { p: ClientProposalView }): React.ReactElement {
   if (p.comments.length === 0) return <p style={muted}>No questions yet.</p>;
   return (
     <ul style={list} data-testid="proposal-threads">{p.comments.map((t) => (
       <li key={t.id} data-testid="proposal-thread">
-        <div><b>{t.author}</b> <span style={muted}>on</span> <i>{t.section}</i>: {t.body}</div>
+        <div><b>{t.author}</b> <span style={muted}>on</span> <i>{t.section}</i>{t.version !== undefined && t.version !== p.version ? <span style={muted}> (v{t.version})</span> : null}: {t.body}</div>
         {t.replies.map((r) => <div key={r.id} style={{ ...reply, ...muted }}><b>{r.author}</b>{r.byClient ? '' : ' replied'}: {r.body}</div>)}
       </li>
     ))}</ul>
@@ -31,7 +33,12 @@ export function AskForm({ p, onDone }: { p: ClientProposalView; onDone: () => vo
     e.preventDefault();
     if (!body.trim() || !section) return;
     setBusy(true); setNote('');
-    try { await askAboutSection(p.id, section, body.trim(), key); setBody(''); setKey(newKey()); onDone(); } catch (err) { setNote(errorText(err)); } finally { setBusy(false); }
+    try { await askAboutSection(p.id, section, body.trim(), key); setBody(''); setKey(newKey()); onDone(); } catch (err) {
+      setNote(errorText(err));
+      // 400 / 404: the section or version is gone (a new version was published). Reload so the form shows the new
+      // version's sections (the error stays on screen; the form starts fresh for the new version).
+      if (statusOf(err) === 400 || statusOf(err) === 404) onDone();
+    } finally { setBusy(false); }
   };
   // minmax(0, 1fr): a long section name in the select never pushes a phone screen sideways (390 px check).
   return (
@@ -65,7 +72,12 @@ export function Acceptance({ p, canAccept, company, onDone }: { p: ClientProposa
     e.preventDefault();
     if (!name.trim() || !title.trim() || !agree) return;
     setBusy(true); setNote('');
-    try { await acceptProposal(p.id, name.trim(), title.trim(), p.version); onDone(); } catch (err) { setNote(errorText(err)); } finally { setBusy(false); }
+    try { await acceptProposal(p.id, name.trim(), title.trim(), p.version); onDone(); } catch (err) {
+      setNote(errorText(err));
+      // 409: a newer version was published (or this one changed). Load it, and make them tick again for the new version,
+      // instead of leaving the old version on screen so every retry fails the same way (EP2.2 verifier).
+      if (statusOf(err) === 409) { setAgree(false); onDone(); }
+    } finally { setBusy(false); }
   };
   return (
     <form onSubmit={send} style={card} data-testid="accept-form">

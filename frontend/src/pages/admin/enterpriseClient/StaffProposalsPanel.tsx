@@ -14,7 +14,8 @@ interface Proposal {
   comments: Thread[]; acceptance: { signerName: string; signerTitle: string; version: number; acceptedAt: string } | null; notes: Array<{ id: string; body: string; author: string }>;
 }
 interface Overview { proposals: Proposal[]; files: Array<{ id: string; name: string }> }
-type Run = (fn: () => Promise<unknown>) => void;
+/** Run a write, then reload; `onOk` runs only after the write succeeded (so typed text is never lost on a failure). */
+type Run = (fn: () => Promise<unknown>, onOk?: () => void) => void;
 const newKey = () => `pv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function NewVersion({ o, base, run }: { o: Overview; base: string; run: Run }): React.ReactElement {
@@ -43,13 +44,15 @@ function NewVersion({ o, base, run }: { o: Overview; base: string; run: Run }): 
 
 function Reply({ t, base, pid, run }: { t: Thread; base: string; pid: string; run: Run }): React.ReactElement {
   const [body, setBody] = useState('');
+  // One key per reply: a double click or a retry is one reply on the client's screen; a fresh key only after success.
+  const [key, setKey] = useState(newKey);
   return (
     <li className="mb-2" data-testid="staff-proposal-thread">
       <div className="small"><b>{t.author}</b> on <i>{t.section}</i>: {t.body}</div>
       {t.replies.map((r) => <div key={r.id} className="small text-muted ms-3">{r.author}: {r.body}</div>)}
       <div className="d-flex gap-2 ms-3 mt-1">
         <input className="form-control form-control-sm" aria-label={`Reply to ${t.author}`} placeholder="Reply (the client sees it)" value={body} maxLength={4000} onChange={(e) => setBody(e.target.value)} />
-        <button type="button" className="btn btn-outline-primary btn-sm" disabled={!body.trim()} onClick={() => { run(() => api.post(`${base}/${pid}/replies`, { parentId: t.id, body: body.trim() })); setBody(''); }}>Reply</button>
+        <button type="button" className="btn btn-outline-primary btn-sm" disabled={!body.trim()} onClick={() => run(() => api.post(`${base}/${pid}/replies`, { parentId: t.id, body: body.trim(), clientKey: key }), () => { setBody(''); setKey(newKey()); })}>Reply</button>
       </div>
     </li>
   );
@@ -57,6 +60,7 @@ function Reply({ t, base, pid, run }: { t: Thread; base: string; pid: string; ru
 
 function Version({ p, base, run }: { p: Proposal; base: string; run: Run }): React.ReactElement {
   const [note, setNote] = useState('');
+  const [noteKey, setNoteKey] = useState(newKey);
   return (
     <div className="mb-3" data-testid="staff-proposal">
       <div className="d-flex flex-wrap gap-2 align-items-center mb-1">
@@ -75,7 +79,7 @@ function Version({ p, base, run }: { p: Proposal; base: string; run: Run }): Rea
         {p.notes.map((n) => <div key={n.id} className="small">{n.author}: {n.body}</div>)}
         <div className="d-flex gap-2 mt-1">
           <input className="form-control form-control-sm" aria-label="Internal note" placeholder="Pricing, negotiation, anything internal" value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} />
-          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!note.trim()} onClick={() => { run(() => api.post(`${base}/${p.id}/notes`, { body: note.trim() })); setNote(''); }}>Add note</button>
+          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!note.trim()} onClick={() => run(() => api.post(`${base}/${p.id}/notes`, { body: note.trim(), clientKey: noteKey }), () => { setNote(''); setNoteKey(newKey()); })}>Add note</button>
         </div>
       </div>
     </div>
@@ -95,7 +99,7 @@ export default function StaffProposalsPanel({ clientId }: { clientId: string }):
     } catch (e) { setError(errorOf(e)); }
   }, [base]);
   useEffect(() => { load(); }, [load]);
-  const run: Run = (fn) => { setError(''); fn().then(load).catch((e) => setError(errorOf(e))); };
+  const run: Run = (fn, onOk) => { setError(''); fn().then(() => { onOk?.(); return load(); }).catch((e) => setError(errorOf(e))); };
   return (
     <SectionCard title="Proposal room" icon="file-paper-2-line">
       {error ? <div className="alert alert-danger py-1 px-2 small" role="alert">{error}</div> : null}

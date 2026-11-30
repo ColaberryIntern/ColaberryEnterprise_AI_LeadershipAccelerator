@@ -46,7 +46,8 @@ export default function ProposalScreen({ company = null }: { company?: string | 
       <section style={card} data-testid="proposal-questions">
         <h2 style={{ ...h2, marginBottom: 'var(--space-4)' }}>Questions on the proposal</h2>
         <Threads p={p} />
-        {data.canComment ? <AskForm p={p} onDone={load} /> : null}
+        {/* Keyed on the version: a new version brings its own sections, never a stale one. */}
+        {data.canComment ? <AskForm key={p.id} p={p} onDone={load} /> : null}
       </section>
       <Acceptance p={p} canAccept={data.canAccept} company={company} onDone={load} />
     </div>

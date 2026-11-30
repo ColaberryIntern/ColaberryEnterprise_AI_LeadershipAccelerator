@@ -21,6 +21,7 @@ const mockProposalFindOne = jest.fn();
 const mockAcceptFindOne = jest.fn();
 const mockCommentFindOne = jest.fn();
 const mockFileUpdate = jest.fn();
+const mockNoteFindOne = jest.fn();
 jest.mock('../../../config/database', () => ({
   sequelize: { query: (...a: unknown[]) => mockQuery(...a), transaction: (fn: (t: unknown) => unknown) => { mockTx(); return fn('tx'); } },
 }));
@@ -28,7 +29,7 @@ jest.mock('../../../models', () => ({
   ClientProposal: { name: 'ClientProposal', findOne: (...a: unknown[]) => mockProposalFindOne(...a) },
   ClientProposalComment: { name: 'ClientProposalComment', findOne: (...a: unknown[]) => mockCommentFindOne(...a) },
   ClientProposalAcceptance: { name: 'ClientProposalAcceptance', findOne: (...a: unknown[]) => mockAcceptFindOne(...a) },
-  ClientProposalNote: { name: 'ClientProposalNote' },
+  ClientProposalNote: { name: 'ClientProposalNote', findOne: (...a: unknown[]) => mockNoteFindOne(...a) },
   ClientFile: { name: 'ClientFile', update: (...a: unknown[]) => mockFileUpdate(...a) },
 }));
 jest.mock('../clientPortalReads', () => ({
@@ -89,11 +90,30 @@ describe('EP2.2 the client screen', () => {
     const out = await clientProposalScreen(ORG, 'admin');
     expect(mockClientRead.mock.calls.map((c) => [c[0].name, c[1]])).toEqual([['ClientProposal', ORG], ['ClientFile', ORG], ['ClientProposalComment', ORG]]);
     expect(mockClientRead.mock.calls[1][2]).toEqual({ id: [F1, F2] });
+    // Questions from EVERY published version (a v2 question must not vanish once v3 is out).
+    expect(mockClientRead.mock.calls[2][2]).toEqual({ proposal_id: ['p3', 'p2'] });
     expect(out.proposal!.version).toBe(3);
     expect(out.proposal!.documents).toEqual([{ fileId: F1, label: 'Technical proposal', name: 'technical-v3.pdf' }]);
     expect(out.proposal!.comments[0]).toMatchObject({ author: 'Jordan Lee', replies: [{ author: 'William', body: 'A' }] });
     expect(out.history.map((h) => h.version)).toEqual([3, 2]);
     expect([out.canAccept, out.canComment]).toEqual([true, true]);
+  });
+
+  it('an ADMIN cannot accept a version that is already accepted (canAccept false)', async () => {
+    mockClientRead.mockResolvedValueOnce([proposal({ documents: [] })]).mockResolvedValueOnce([]);
+    mockClientFindOne.mockResolvedValueOnce(row({ signer_name: 'Jordan Lee', signer_title: 'COO', accepted_at: new Date('2026-11-21T00:00:00Z') }));
+    const out = await clientProposalScreen(ORG, 'admin');
+    expect([out.canAccept, out.canComment]).toEqual([false, true]);
+  });
+
+  it('questions asked on an earlier version stay visible, labelled with it, newest version first', async () => {
+    const q = (id: string, pid: string, body: string, at: string) => row({ id, proposal_id: pid, parent_id: null, section: 'Scope', body, author_enrollment_id: 'jordan', author_admin_id: null, created_at: new Date(at) });
+    mockClientRead
+      .mockResolvedValueOnce([proposal({ documents: [] }), proposal({ id: 'p2', version: 2, documents: [] })])
+      .mockResolvedValueOnce([q('c2', 'p2', 'old', '2026-11-17T01:00:00Z'), q('c3', 'p3', 'new', '2026-11-20T01:00:00Z')]);
+    mockClientFindOne.mockResolvedValueOnce(null);
+    const out = await clientProposalScreen(ORG, 'admin');
+    expect(out.proposal!.comments.map((c) => [c.body, c.version])).toEqual([['new', 3], ['old', 2]]);
   });
 
   it('already accepted: nobody can accept again; a viewer cannot comment; nothing published: empty', async () => {
@@ -161,6 +181,9 @@ describe('EP2.2 staff side', () => {
     expect(await createProposal(ORG, 'william', input)).toEqual({ created: true, id: 'p1', version: 1 });
     expect(mockStaffRead.mock.calls[0].slice(1, 3)).toEqual([ORG, { id: [F1], direction: 'to_client' }]);
     expect(mockQuery.mock.calls[0][0]).toMatch(/COALESCE\(MAX\(version\), 0\) \+ 1[\s\S]*WHERE org_id = :orgId/);
+    // The replay guard itself (verifier: a mocked fallback alone let its removal survive).
+    expect(mockQuery.mock.calls[0][0]).toMatch(/ON CONFLICT \(org_id, client_key\) WHERE client_key IS NOT NULL DO NOTHING/);
+    expect(mockQuery.mock.calls[0][1].replacements.clientKey).toBe('v-1');
     mockStaffRead.mockResolvedValueOnce([]);
     expect((await refusal(createProposal(ORG, 'william', input))).status).toBe(400);
   });
@@ -189,16 +212,30 @@ describe('EP2.2 staff side', () => {
 
   it('a reply answers a top-level question on this proposal; internal notes go to the staff-only table', async () => {
     mockCommentFindOne.mockResolvedValueOnce(null);
-    expect((await refusal(replyToComment(ORG, 'p3', 'william', { parentId: F1, body: 'Yes' }))).status).toBe(404);
+    expect((await refusal(replyToComment(ORG, 'p3', 'william', { parentId: F1, body: 'Yes', clientKey: 'r-1' }))).status).toBe(404);
     expect(mockCommentFindOne.mock.calls[0][0]).toEqual({ where: { id: F1, proposal_id: 'p3', org_id: ORG, parent_id: null } });
     mockCommentFindOne.mockResolvedValueOnce(row({ section: 'Payment milestones' }));
     mockQuery.mockResolvedValueOnce([{ id: 'r1' }]);
-    await replyToComment(ORG, 'p3', 'william', { parentId: F1, body: 'Yes, updated in v3.' });
-    expect(mockQuery.mock.calls[0][1].replacements).toMatchObject({ section: 'Payment milestones', adminId: 'william' });
+    expect(await replyToComment(ORG, 'p3', 'william', { parentId: F1, body: 'Yes, updated in v3.', clientKey: 'r-1' })).toEqual({ id: 'r1', created: true });
+    expect(mockQuery.mock.calls[0][1].replacements).toMatchObject({ section: 'Payment milestones', adminId: 'william', clientKey: 'r-1' });
     mockProposalFindOne.mockResolvedValueOnce(proposal());
     mockQuery.mockResolvedValueOnce([{ id: 'n1' }]);
-    await addInternalNote(ORG, 'p3', 'william', { body: 'Floor is 90k' });
+    await addInternalNote(ORG, 'p3', 'william', { body: 'Floor is 90k', clientKey: 'n-1' });
     expect(mockQuery.mock.calls[1][0]).toMatch(/^INSERT INTO client_proposal_notes /);
     expect(mockQuery.mock.calls[1][0]).not.toMatch(/client_visible/);
+  });
+
+  it('a reply or a note sent twice with the same key inserts once and returns the first id (no duplicate the client sees)', async () => {
+    mockCommentFindOne.mockResolvedValueOnce(row({ section: 'Scope' })).mockResolvedValueOnce(row({ id: 'r1' }));
+    mockQuery.mockResolvedValueOnce([]); // the second POST: ON CONFLICT DO NOTHING inserted nothing
+    expect(await replyToComment(ORG, 'p3', 'william', { parentId: F1, body: 'Yes', clientKey: 'r-1' })).toEqual({ id: 'r1', created: false });
+    expect(mockQuery.mock.calls[0][0]).toMatch(/ON CONFLICT \(org_id, client_key\) WHERE client_key IS NOT NULL DO NOTHING/);
+    expect(mockCommentFindOne.mock.calls[1][0]).toEqual({ where: { org_id: ORG, client_key: 'r-1' } });
+    mockProposalFindOne.mockResolvedValueOnce(proposal());
+    mockQuery.mockResolvedValueOnce([]);
+    mockNoteFindOne.mockResolvedValueOnce(row({ id: 'n1' }));
+    expect(await addInternalNote(ORG, 'p3', 'william', { body: 'Floor is 90k', clientKey: 'n-1' })).toEqual({ id: 'n1', created: false });
+    expect(mockQuery.mock.calls[1][0]).toMatch(/ON CONFLICT \(org_id, client_key\) WHERE client_key IS NOT NULL DO NOTHING/);
+    expect(mockNoteFindOne.mock.calls[0][0]).toEqual({ where: { org_id: ORG, client_key: 'n-1' } });
   });
 });
