@@ -119,8 +119,13 @@ export const DemoSpecSchema = z.object({
      * against this spec's own entities and fields.
      *
      * Zod only checks the shape here. The evidence check needs the entities, which is why it
-     * lives in `demoShape/operatingModel.ts` and runs at the same boundary as the content
-     * policy rather than inside this schema.
+     * lives in `demoShape/operatingModel.ts` and runs in `connectedDemoStore`'s
+     * `persistConnectedDemoSpec`, beside the content policy, rather than inside this schema.
+     *
+     * That sentence used to say it "runs at the same boundary as the content policy" while the
+     * function had no caller anywhere. A comment that states an intention in the present tense is
+     * indistinguishable from one that states a fact, and this one cost a reader nothing only
+     * because nobody had relied on it yet.
      */
     operating_model: z
       .object({
