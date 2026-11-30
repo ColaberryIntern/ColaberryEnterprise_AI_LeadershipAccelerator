@@ -7,6 +7,9 @@
  *   2. The agent cannot approve or decline anything (decideAllowed). No action in the manifest decides.
  *   3. In Answer mode (the only mode in Releases 1 to 3) the agent changes nothing on the screen: its navigate and
  *      annotate requests are refused and logged. A person's own navigation is recorded as done.
+ *   4. Anything to more than one person is level 5 (kit: bulk means more than one recipient). A prepare or execute
+ *      action whose recipients param names two or more distinct people is raised to level 5 before rule 1 runs
+ *      (effectiveAction), so it can only ever become an Approvals item that the owner decides.
  *
  * How the agent is recognised: the agent acts through the signed-in staff session (M0 Q7 default), so the server
  * cannot tell it apart by token. Every agent client must send `X-Ops-Actor: agent` (docs/admissions-ops/
@@ -23,6 +26,17 @@ export type Outcome = 'done' | 'drafted' | 'sent_to_approval' | 'refused';
 
 export interface IntentInput { type: IntentType; actor: ActorKind; mode: Mode; action: ManifestAction | null }
 export interface Decision { outcome: Outcome; reason: string | null; createApproval: boolean }
+
+/** Distinct recipients in a recipients param: comma, semicolon or newline separated, case-insensitive, blanks dropped. */
+export function recipientCount(recipients: string | undefined): number {
+  return new Set((recipients ?? '').split(/[,;\n]/).map((r) => r.trim().toLowerCase()).filter(Boolean)).size;
+}
+
+/** Rule 4: a draft or send to more than one person is level 5, whatever level the action declares. */
+export function effectiveAction(action: ManifestAction | null, params: Record<string, string>): ManifestAction | null {
+  if (!action || (action.kind !== 'prepare' && action.kind !== 'execute')) return action;
+  return recipientCount(params.recipients) > 1 ? { ...action, level: 5 } : action;
+}
 
 const refuse = (reason: string): Decision => ({ outcome: 'refused', reason, createApproval: false });
 

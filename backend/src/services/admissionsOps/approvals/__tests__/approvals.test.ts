@@ -170,3 +170,16 @@ describe('AO7.1 a support reply is drafted on the existing ticket and lands in A
       records: [{ system: 'app_colaberry', ref: 'e-7' }, { system: 'ticket', ref: 'T-101', href: null }] });
   });
 });
+
+describe('AO7.2 a draft to two people waits in Approvals as level 5', () => {
+  it('communications.draftMessage with two recipients is a level-5 item; with one it is level 3', async () => {
+    const two = await handleIntent({ request_id: 'comms-bulk-ao72-001', type: 'invoke', screen: 'communications', action: 'communications.draftMessage',
+      params: { threadRef: 'lead-42', recipients: 'a@example.test, b@example.test', channel: 'email', body: 'Hi both.' } }, AGENT);
+    const one = await handleIntent({ request_id: 'comms-one-ao72-001', type: 'invoke', screen: 'communications', action: 'communications.draftMessage',
+      params: { threadRef: 'lead-42', recipients: 'a@example.test', channel: 'email', body: 'Hi.' } }, AGENT);
+    expect([two.outcome, one.outcome]).toEqual(['sent_to_approval', 'sent_to_approval']);
+    const open = (await listApprovals('open')).filter((v) => v.action === 'communications.draftMessage');
+    expect(open.map((v) => v.level).sort()).toEqual([3, 5]);
+    expect(open.find((v) => v.level === 5)).toMatchObject({ records: [{ system: 'thread', ref: 'lead-42' }], copy_text: null });
+  });
+});

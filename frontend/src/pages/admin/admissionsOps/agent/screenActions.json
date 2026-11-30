@@ -122,7 +122,7 @@
       { "id": "communications.open", "label": "Open Communications", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "communications.searchThreads", "label": "Search threads", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": true }] },
       { "id": "communications.summarize", "label": "Summarize a thread", "level": 2, "kind": "view", "available": false, "params": [{ "name": "threadRef", "type": "string", "required": true }] },
-      { "id": "communications.draftMessage", "label": "Draft an email, text or call script", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "threadRef", "type": "string", "required": true }] },
+      { "id": "communications.draftMessage", "label": "Draft an email, text or call script", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "threadRef", "type": "string", "required": true }, { "name": "recipients", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "communications.sendBulk", "label": "Send to more than one person", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "draftRef", "type": "string", "required": true }] }
     ],
     "suggestions": [
