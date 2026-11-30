@@ -13,8 +13,15 @@
  * Failure modes: a source that is down appears in the result as down (from the 360 or search payload); an unknown
  * student or item is a refusal with reason not_found; anything else throws and the intent service records 'failed'.
  */
-import { readSystems } from './sources/freshnessService';
-import { buildTodaySample } from './todayFixture';
+import { getTodayPayload } from './today/todaySource';
+import { allVersions } from './knowledge/knowledgeStore';
+import { retrieve, type Citation } from './knowledge/knowledgeRules';
+import { centralDay } from './alerts/alertEngine';
+import { buildAdmissions } from './admissions/admissionsOverview';
+import { readFailures } from './payments/paymentsQueries';
+import { stepFor } from './payments/paymentsOverview';
+import { checkOne } from './support/supportOverview';
+import { z } from 'zod';
 import { searchStudents } from './students/studentSearch';
 import { buildStudentsSample } from './students/rosterSample';
 import { buildStudent360 } from './students/student360';
@@ -29,12 +36,16 @@ export type ReadData =
   | { kind: 'students'; rows: Array<{ ref: string; name: string; academic: string; contract: string; financial: string; placement: string; needs_attention: string | null }> }
   | { kind: 'summary'; ref: string; name: string; statements: Statement[] }
   | { kind: 'history'; ref: string; source: string | null; events: Array<{ system: string; at: string; summary: string }> }
-  | { kind: 'queue_item'; id: string; statements: Statement[] };
+  | { kind: 'queue_item'; id: string; statements: Statement[] }
+  | { kind: 'policies'; query: string; known: boolean; matches: Citation[] }
+  | { kind: 'access_check'; ref: string; first_failed: string | null; result: string; resolution: string; steps: Array<{ step: string; source: string; state: string; detail: string }> }
+  | { kind: 'failures'; items: Array<{ enrollment_id: string; name: string; plan: string; what_happened: string; step: string }> }
+  | { kind: 'follow_ups'; items: Array<{ lead_id: number; name: string; due_at: string; last_contact_at: string | null; channel: string | null }> };
 
 export type ReadOutcome = { ok: true; sample: boolean; data: ReadData; sources: SourceRef[] } | { ok: false; reason: 'not_found' };
 
 /** The actions this module runs. Anything else is not a read action. */
-export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem'] as const;
+export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem', 'knowledge.searchPolicies', 'admissions.listFollowUps', 'payments.listFailures', 'support.checkRecords'] as const;
 export type ReadActionId = (typeof READ_ACTIONS)[number];
 export const isReadAction = (id: string | undefined): id is ReadActionId => !!id && (READ_ACTIONS as readonly string[]).includes(id);
 
@@ -101,8 +112,8 @@ async function student(p: Record<string, string>, now: Date, history: boolean): 
 }
 
 async function explainItem(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
-  const systems = (await readSystems(now)).map(({ id, name, record_for, status, synced_at }) => ({ id, name, record_for, status, synced_at }));
-  const today = buildTodaySample(now, systems);
+  // AO5.2: the same Today a person sees: live in production, the labelled sample elsewhere.
+  const today = await getTodayPayload(now);
   const item = today.queue.find((q) => q.id === p.itemId);
   if (!item) return { ok: false, reason: 'not_found' };
   const src: SourceRef = { system: 'today', ref: item.id };
@@ -116,6 +127,35 @@ async function explainItem(p: Record<string, string>, now: Date): Promise<ReadOu
   return { ok: true, sample: today.sample, data: { kind: 'queue_item', id: item.id, statements }, sources: [src] };
 }
 
+/** Only current approved versions answer; nothing matching is "not known" (no answer is invented). */
+async function searchPolicies(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
+  const r = retrieve(await allVersions(), p.query, centralDay(now));
+  const matches = r.known ? r.matches : [];
+  return { ok: true, sample: false, data: { kind: 'policies', query: p.query, known: r.known, matches }, sources: matches.map((m) => ({ system: 'knowledge', ref: `${m.doc_key}@v${m.version}` })) };
+}
+
+/** Follow-ups due within 7 days, the longest-waiting first; each lead is a record read. */
+async function listFollowUps(now: Date): Promise<ReadOutcome> {
+  const a = await buildAdmissions(now);
+  const items = a.follow_ups.map((f) => ({ lead_id: f.lead_id, name: f.name, due_at: f.due_at, last_contact_at: f.last_contact?.at ?? null, channel: f.last_contact?.channel ?? null }));
+  return { ok: true, sample: false, data: { kind: 'follow_ups', items }, sources: items.map((i) => ({ system: 'lead', ref: String(i.lead_id) })) };
+}
+
+/** Failed recurring payments with one suggested step; each student is a record read. No card or bank detail. */
+async function listFailures(): Promise<ReadOutcome> {
+  const items = (await readFailures()).map((f) => ({ enrollment_id: f.enrollment_id, name: f.full_name?.trim() || 'Unnamed', plan: f.plan, what_happened: f.reason?.trim() || 'Past due (no reason recorded)', step: stepFor(f.reason) }));
+  return { ok: true, sample: false, data: { kind: 'failures', items }, sources: items.map((i) => ({ system: 'app_colaberry', ref: i.enrollment_id })) };
+}
+
+/** The paid-without-access check for one student: which of the three steps failed, and its source. */
+async function checkRecords(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
+  if (!z.string().uuid().safeParse(p.ref).success) return { ok: false, reason: 'not_found' }; // the same rule as GET /support/check/:ref
+  const c = await checkOne(p.ref, now);
+  if (!c) return { ok: false, reason: 'not_found' };
+  return { ok: true, sample: false, data: { kind: 'access_check', ref: p.ref, first_failed: c.first_failed, result: c.result, resolution: c.resolution, steps: c.steps.map((s) => ({ step: s.step, source: s.source, state: s.state, detail: s.detail })) },
+    sources: [...new Set(c.steps.filter((s) => s.state !== 'not_reached').map((s) => s.source))].map((system) => ({ system, ref: p.ref })) };
+}
+
 export async function runReadAction(id: ReadActionId, params: Record<string, string>, now: Date = new Date()): Promise<ReadOutcome> {
   const out = await (async () => {
     switch (id) {
@@ -124,6 +164,10 @@ export async function runReadAction(id: ReadActionId, params: Record<string, str
       case 'student360.summarize': return student(params, now, false);
       case 'student360.showHistory': return student(params, now, true);
       case 'today.explainItem': return explainItem(params, now);
+      case 'knowledge.searchPolicies': return searchPolicies(params, now);
+      case 'admissions.listFollowUps': return listFollowUps(now);
+      case 'payments.listFailures': return listFailures();
+      case 'support.checkRecords': return checkRecords(params, now);
       default: { const never: never = id; throw new Error(`ContractViolation: unknown read action ${String(never)}`); }
     }
   })();

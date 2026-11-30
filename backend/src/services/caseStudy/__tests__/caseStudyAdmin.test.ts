@@ -67,6 +67,10 @@ jest.mock('../caseStudyEvidenceSource', () => ({
   linkProjectEvidence: (...a: unknown[]) => linkProjectEvidence(...a),
   linkPortfolioArtifacts: (...a: unknown[]) => linkPortfolioArtifacts(...a),
 }));
+// M1 gov bridge: a clean no-op here (no gov build artifacts for a generic Project), matching production.
+jest.mock('../caseStudyGovArtifactSource', () => ({
+  linkGovBuildArtifacts: async () => ({ created: 0, alreadyLinked: 0, scanned: 0 }),
+}));
 jest.mock('../caseStudyReadinessService', () => ({
   scoreCaseStudyReadiness: (...a: unknown[]) => scoreCaseStudyReadiness(...a),
 }));

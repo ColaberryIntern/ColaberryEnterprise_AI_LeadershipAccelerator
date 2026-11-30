@@ -48,6 +48,7 @@ import { ensureTraceId } from '../../utils/requestContext';
 import { attachRepository, listRepositories } from './caseStudyRepoCollection';
 import { loadCaseStudyProjectFacts } from './caseStudyProjectSource';
 import { linkPortfolioArtifacts, linkProjectEvidence } from './caseStudyEvidenceSource';
+import { linkGovBuildArtifacts } from './caseStudyGovArtifactSource';
 import { scoreCaseStudyReadiness } from './caseStudyReadinessService';
 import type { CaseStudyReadinessReport } from './caseStudyReadinessService';
 import { repoLogIdentity } from './caseStudyRepoReader';
@@ -306,6 +307,15 @@ export async function createCaseStudyFromProject(input: unknown): Promise<CaseSt
     } catch (err) {
       warnings.push(`portfolio artifacts could not be linked (${errorClassOf(err)})`);
     }
+  }
+
+  // M1 (gov → case study): bridge any captured gov build screenshots (demo + Command Center) for THIS project into
+  // artifact candidates. Keyed on delivery_project_id = the Project this Case Study was created from, so it is a
+  // no-op for a non-gov project (none exist) and additive for a gov one. Best-effort — it never fails a create.
+  try {
+    await linkGovBuildArtifacts({ caseStudyId: row.id, deliveryProjectId: data.projectId, correlationId });
+  } catch (err) {
+    warnings.push(`gov build screenshots could not be linked (${errorClassOf(err)})`);
   }
 
   const repositories = await listRepositories({ caseStudyId: row.id, correlationId });

@@ -41,6 +41,9 @@ const ReadData = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('summary'), ref: z.string(), name: z.string(), statements: z.array(Statement) }),
   z.object({ kind: z.literal('history'), ref: z.string(), source: z.string().nullable(), events: z.array(z.object({ system: z.string(), at: z.string(), summary: z.string() })) }),
   z.object({ kind: z.literal('queue_item'), id: z.string(), statements: z.array(Statement) }),
+  z.object({ kind: z.literal('failures'), items: z.array(z.object({ enrollment_id: z.string(), name: z.string(), plan: z.string(), what_happened: z.string(), step: z.string() })) }),
+  z.object({ kind: z.literal('follow_ups'), items: z.array(z.object({ lead_id: z.number().int(), name: z.string(), due_at: z.string(), last_contact_at: z.string().nullable(), channel: z.string().nullable() })) }),
+  z.object({ kind: z.literal('policies'), query: z.string(), known: z.boolean(), matches: z.array(z.object({ doc_key: z.string(), title: z.string(), kind: z.string(), area: z.string(), version: z.number().int(), effective_on: z.string(), excerpt: z.string() })) }),
 ]);
 const IntentResult = z.object({
   request_id: z.string(), outcome: z.enum(['done', 'drafted', 'sent_to_approval', 'refused', 'failed']), reason: z.string().nullable(),

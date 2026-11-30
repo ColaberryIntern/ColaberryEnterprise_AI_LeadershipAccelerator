@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 296,
+ "total": 297,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 33,
   "CONSUMER": 83,
-  "MENTION": 137
+  "MENTION": 138
  },
  "rows": [
   {
@@ -539,6 +539,12 @@
    "envVars": [
     "VOICE_STUDIO_ENABLED"
    ]
+  },
+  {
+   "path": "backend/src/services/admissionsOps/communications/commsQueries.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "backend/src/services/agentAutonomy.ts",

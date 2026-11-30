@@ -90,6 +90,7 @@ import { PARSEABLE_MANIFEST_FILENAME, pickManifestFilename, readCaseStudyManifes
 import type { CaseStudyManifest } from './caseStudyManifestReader';
 import { isCaseStudyProjectSourceError, loadCaseStudyProjectFacts, toPlatformFactsSeed } from './caseStudyProjectSource';
 import { linkPortfolioArtifacts, linkProjectEvidence } from './caseStudyEvidenceSource';
+import { linkGovBuildArtifacts } from './caseStudyGovArtifactSource';
 import { collectRegisteredMetrics } from './collectors/collectRegisteredMetrics';
 import { buildCaseStudySnapshot } from './caseStudySnapshotBuilder';
 import { persistCaseStudySnapshot } from './caseStudySnapshotStore';
@@ -345,6 +346,17 @@ export async function syncCaseStudy(input: SyncCaseStudyInput): Promise<CaseStud
         } catch (err) {
           // Linking is additive. Losing it costs coverage, never the candidate.
           repoIssues.push({ repoRef: 'evidence', errorClass: errorClassOf(err) });
+        }
+      }
+      // M1 (gov → case study): bridge captured gov build screenshots (demo + Command Center) into artifact
+      // candidates, keyed on the Project this Case Study is for. The FULL artifact reload below picks these up into
+      // the snapshot. Idempotent (check-then-create), so running on every sync adds none after the first. Additive:
+      // losing it costs figures, never the candidate.
+      if (record.projectId) {
+        try {
+          await linkGovBuildArtifacts({ caseStudyId, deliveryProjectId: record.projectId, correlationId });
+        } catch (err) {
+          repoIssues.push({ repoRef: 'gov_build', errorClass: errorClassOf(err) });
         }
       }
       // FULL sets, not the newly-created subsets — see the header on §30.
