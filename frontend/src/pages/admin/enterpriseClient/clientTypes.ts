@@ -1,0 +1,74 @@
+import type { Tone } from '../../../components/admin/shell/StatusBadge';
+import type { ClientPlan } from '../EnterpriseClientMeetingCard';
+import type { ClientDemo, ClientBusinessAccount } from '../EnterpriseClientDemoCard';
+
+/** Admin Enterprise Client shapes and small helpers (moved out of AdminEnterpriseClientsPage.tsx in EP1.3). */
+
+export interface ClientRow {
+  id: string;
+  company: string;
+  fullName: string;
+  role: string;
+  email: string;
+  stage: string;
+  service: string;
+  startTiming: string;
+  peopleCount: number | null;
+  hoursPerWeek: number | null;
+  hoursPerYear: number | null;
+  createdAt: string;
+  interviewedAt: string | null;
+  basecampUrl: string | null;
+}
+
+export interface Message {
+  subject: string | null;
+  body: string | null;
+  sentAt?: string | null;
+  draftedAt?: string | null;
+}
+
+export interface ClientDetail extends ClientRow {
+  phone: string;
+  website: string;
+  department: string;
+  process: string;
+  requiredReturn: string;
+  otherDeciders: string;
+  leadId: number | null;
+  interviewedVia: string | null;
+  writeup: Array<{ dimension: string; value: string }>;
+  transcript: string | null;
+  research: { summary?: string; industry?: string; size_signals?: string; systems?: string[]; open_questions?: string[]; site?: string | null } | null;
+  pilotOptions: Array<{ title: string; service: string; what_it_does: string; success_measure: string; first_step: string; why_this_fits: string; roi?: { hours_low: number | null; hours_high: number | null; share_low: number; share_high: number } }> | null;
+  plan?: ClientPlan | null;
+  demo?: ClientDemo | null;
+  businessAccount?: ClientBusinessAccount | null;
+  optionsEmail: Message;
+  proposal: Message;
+  signedAt: string | null;
+  lostAt: string | null;
+  lostReason: string | null;
+  projectUrl: string | null;
+  pricePlaceholder: string;
+}
+
+export const STAGE_TONE: Record<string, Tone> = {
+  Form: 'neutral',
+  Interviewed: 'info',
+  'Options drafted': 'info',
+  'Options sent': 'violet',
+  'Proposal sent': 'warning',
+  Signed: 'success',
+  Lost: 'danger',
+};
+
+export const STAGES = ['Form', 'Interviewed', 'Options drafted', 'Options sent', 'Proposal sent', 'Signed', 'Lost'];
+
+export const day = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' }) : '';
+
+export const errorOf = (e: unknown): string => {
+  const err = e as { response?: { data?: { error?: string } }; message?: string } | null;
+  return err?.response?.data?.error || err?.message || 'Something went wrong';
+};
