@@ -185,6 +185,19 @@ describe('registerManager - signIn (made on the client\'s behalf)', () => {
     expect(sendOrgWelcomeEmail).toHaveBeenCalledWith(expect.objectContaining({ signInToken: patch.portal_token }));
   });
 
+  it('W46: signIn (a demo-pilot client) makes the training login quietly: no training emails', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    (Enrollment.findByPk as jest.Mock).mockResolvedValue({ update: jest.fn() });
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true });
+    expect(createFreeAccount).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }));
+  });
+
+  it('W46: the /try path is not quiet', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co' });
+    expect((createFreeAccount as jest.Mock).mock.calls[0][0].quiet).toBeUndefined();
+  });
+
   it('without signIn (the /try path) no token is minted and the welcome has none', async () => {
     (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
 

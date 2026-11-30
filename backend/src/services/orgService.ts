@@ -20,6 +20,7 @@ import {
   type OrgAccountType,
 } from './orgAccountType';
 import { createFreeAccount } from './freeSignupService';
+import { isEnterpriseClientOrg } from './portalSettingsService';
 import { sendOrgInviteEmail, sendOrgWelcomeEmail } from './emailService';
 import { assertMemberInOrg } from '../middlewares/orgAuth';
 import { computeBand } from './progression/bandLadder';
@@ -236,7 +237,7 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // argument to 'learner', which is why it now has no default at all.
   const phone = typeof input.phone === 'string' && input.phone.trim() !== '' ? input.phone.trim() : undefined;
   const free = grantsTrainingEnrollment(accountType)
-    ? await createFreeAccount({ full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}) })
+    ? await createFreeAccount({ full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}), ...(input.signIn ? { quiet: true } : {}) })
     : null;
   const ownerEnrollmentId = free?.enrollment.id ?? null;
   const orgName = (input.company || '').trim() || name;
@@ -436,6 +437,8 @@ export async function inviteMembers(
   input: InviteMembersInput,
 ): Promise<OrgMember[]> {
   const emails = normalizeEmails(input.emails);
+  // W46: teammates of an Enterprise Client get the invite and nothing else (no training emails).
+  const quiet = await isEnterpriseClientOrg(orgId);
   const team = typeof input.team === 'string' && input.team.trim() ? input.team.trim().slice(0, 120) : null;
   const organization = await Organization.findByPk(orgId);
   const results: OrgMember[] = [];
@@ -448,7 +451,7 @@ export async function inviteMembers(
     // they stay off learner rosters and out of the Explorer nurture. This is the
     // single highest-volume caller of this service, which is why defaulting the
     // programme to 'learner' would have been an incident rather than a bug.
-    const free = await createFreeAccount({ full_name: displayNameFromEmail(email), email, programme: 'standard' });
+    const free = await createFreeAccount({ full_name: displayNameFromEmail(email), email, programme: 'standard', ...(quiet ? { quiet: true } : {}) });
     const enrollmentId = free.enrollment.id;
 
     // 2) Roster row (idempotent on (org_id, email)).

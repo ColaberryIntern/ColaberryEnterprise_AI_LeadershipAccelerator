@@ -56,6 +56,14 @@ export interface FreeSignupInput {
    * lost the lead row rather than reporting anything. See the schema for the full
    * account.
    */
+  /**
+   * W46 (Ali, 2026-11-29: "skip the training emails for enterprise clients"). True for an
+   * Enterprise Client's login and for teammates invited into an Enterprise Client's company: no
+   * portal welcome email and no signup greetings (Reese's intro and its "sent you a message" email).
+   * Their own business-account welcome or invite is the one email they get.
+   */
+  quiet?: boolean;
+
   acquisition?: {
     source?: string;
     form_type?: string;
@@ -345,7 +353,7 @@ export async function createFreeAccount(input: FreeSignupInput): Promise<FreeSig
   // the other way a student reaches the portal for the first time, so it gets the same
   // greeting as the magic-link path. Fire-and-forget: signup must not wait on a DM. Both
   // are idempotent, so a returning guest whose account is reused is not greeted twice.
-  void (async () => {
+  if (!input.quiet) void (async () => {
     try {
       const { runSignupWelcomes } = await import('./signupWelcomes');
       await runSignupWelcomes(enrollment.id);
@@ -553,7 +561,7 @@ export async function createFreeAccount(input: FreeSignupInput): Promise<FreeSig
   // on `captureGuestAsLead` above: free guests are deliberately excluded from
   // nurture segments. A login link is transactional, carries no campaign_id, and
   // therefore passes neither the brand gate nor the marketing-consent gate.
-  if (disposition === 'created') {
+  if (disposition === 'created' && !input.quiet) {
     const { sendPortalWelcome } = await import('./welcome/sendPortalWelcome');
     await sendPortalWelcome({ enrollment, leadId });
   }
