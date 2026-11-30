@@ -3,8 +3,10 @@
 `demo/index.html` is an engine. It contains nothing about any project and draws whatever
 `demo/demo-spec.json` describes. To change the demo, change the spec. Never edit the engine.
 
-The scaffold (`scaffold-demo-spec.mjs`) writes a first spec from the plan and the data model.
-The builder's agent refines it. This file says what each part means.
+The scaffold (`scaffold-demo-spec.mjs`, with `scaffold-demo-events.mjs` beside it) writes a first
+spec from the plan and the data model. The builder's agent refines it. This file says what each
+part means, and *What the pictures need* at the end says what the engine requires before it will
+draw one.
 
 ## Top level
 
@@ -33,7 +35,7 @@ action, and every field exists because a viewer would otherwise have to take som
 |---|---|
 | `event_id` | Unique within the spec. |
 | `occurred_at` | ISO-8601. Derived from the plan's sync time, never from a clock read, so the same plan gives the same timeline. |
-| `work_id` | The piece of work this action belongs to, so several actions on one item group together. The scaffold uses the story id. |
+| `work_id` | The piece of work this action belongs to, so several actions on one item group together. **It names a ROW: the `id` of a row in `entities`, written exactly as the row writes it.** Never `"<table>-<id>"`, never a story id. The timeline groups by this and looks the id up among the rows to label a lane, so an id that matches nothing leaves every lane headed by a code. Trace an action back to the plan through `event_id` and `evidence_refs` instead. |
 | `trace_id` | The thread through a whole chain of actions. |
 | `parent_event_id` | The action that caused this one, or `null` for the first. This is the CAUSAL field: a timeline that cannot say what caused what is a list, not a trace. |
 | `actor` | `{type, id, label, verified}`. `type` is `agent`, `human` or `system`: a structured identity, not a flat "who". `id` is stable, so two actions by the same agent are provably the same agent. **`verified` is `false` in every demo**, because a demo can verify no identity and must say so rather than implying a guarantee it does not have. |
@@ -65,6 +67,12 @@ action, and every field exists because a viewer would otherwise have to take som
 }
 ```
 
+- `window` is OPTIONAL: `{"from": "<field key>", "to": "<field key>", "label": "replies due"}`. A
+  waiting period INSIDE the work, drawn under the bar on the timeline: solid while it ran,
+  dashed once it is past. Both ends must name time fields this entity declares, and the window
+  is drawn only on rows where both resolve. It is declared and never inferred, because a window
+  guessed from the shape of the data is a deadline nobody agreed to. A spec without one renders
+  exactly as it always did.
 - `title` is a field key, or a template with `{field}` slots. Ref fields resolve to the title of the row they point at.
 - `rows[].id` is lower-case letters and digits. The record's address is `#<entity>-<id>`.
 - Every entity gets a detail page automatically: its facts, plus every row elsewhere that points at it.
@@ -74,7 +82,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | `type` | Draws as | Extra keys |
 |---|---|---|
 | `text`, `date`, `time`, `datetime` | The value as written. Dates and times are display strings. | `empty` |
-| `number` | Number with `unit`. | `unit` |
+| `number` | Number with `unit`. Carrying a `max` or `target` makes it a measured number: the engine draws it as a meter and prints the limit beside the value. | `unit`, `max`, `target`, `warn` |
 | `enum` | A pill. | `labels` (value → words), `tones` (value → `ok`, `attention`, `strong`) |
 | `ref` | A link to that row's detail page. | `ref` (entity key), `empty` |
 | `meter` | A bar against `max`. Turns to the attention colour above `max`, or at `warn`. | `max`, `warn`, `unit` |
@@ -123,3 +131,30 @@ The only thing that changes state. On a queue screen or on an entity (shown on i
 4. `private` fields have no value anywhere in the file.
 5. People are fictional: invented names, `555-01xx` numbers, `@example.com` addresses.
 6. `coverage` has a row for every story in the plan.
+7. Two time fields of the same type, in declaration order, are a span: the second is never
+   earlier than the first. A shift from 9:00 AM to 8:00 AM draws a bar that ends to the left of
+   where it starts.
+
+## What the pictures need
+
+The engine knows nothing about your domain, so it cannot be told to chart something. It reads the
+SHAPE of this file and draws what the shape supports; where the shape supports nothing, it keeps
+the table, which is correct and reads like a database. Each picture and its one precondition:
+
+| Picture | Appears when |
+|---|---|
+| Timeline of the work | The work's rows carry two time fields OF THE SAME TYPE (`starts_at`/`ends_at`), on at least two rows. Failing that, four or more events across two or more `work_id`s. |
+| A waiting period inside it | The work's entity declares `window` and both of its ends resolve on at least one row. |
+| Meter against a target | A `number` or `meter` field states a `max` or `target`. Add a `unit` so the value and the limit read as the same thing. |
+| Path of steps | Two or more events share one `work_id` and are linked by `parent_event_id`. |
+| Funnel | A table with a `ref` to the work table and a status enum whose stage counts are not all equal. |
+| Status tiles | An enum field, with `tones` so the states that matter are visible in a grey column. |
+| Who did what | Events whose `actor` varies. A timeline of agents alone cannot show a person in the loop. |
+| Comparison bars | A plain `number` (no stated ceiling) filled on three or more rows. |
+| Quoted text | A text value longer than about 120 characters, which is quoted rather than squeezed into a cell. |
+
+**Dates and times are read against the demo's own day.** The display strings this contract asks
+for ("8:30 AM", "Nov 25") carry no year, so the engine anchors them to the day of the spec's
+latest event, falling back to `source.generated_at`. That is sound because the sample is one
+moment by rule 1. A spec with neither cannot place a bare clock at all, and refuses the timeline
+rather than inventing a day for it.

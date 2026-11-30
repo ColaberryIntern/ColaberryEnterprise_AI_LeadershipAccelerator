@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import PortalShell from '../today/PortalShell';
 import CompanyMomentumDashboard from '../../../components/capability/CompanyMomentumDashboard';
 import CompanyMemberDrilldown from './CompanyMemberDrilldown';
+import ClientProjectCard from './ClientProjectCard';
 import { card, h2, muted, sub, inputStyle, pillBtn, initials, lvlTone, prettyLevel, ptsTone } from './companyUi';
 import {
   getOrgOverview, getOrgRoster, getOrgFeed, getOrgMember, inviteMembers,
@@ -155,6 +156,9 @@ const CompanyPage: React.FC = () => {
             <a href="/portal/today" style={{ color: 'var(--text-link)', fontWeight: 600 }}>Your account also includes student learning &rarr;</a>
           </p>
         </div>
+
+        {/* W40: an Enterprise Client's Command Center and demo. Renders nothing for other accounts. */}
+        <ClientProjectCard />
 
         {overview
           ? <CompanyMomentumDashboard overview={overview} />

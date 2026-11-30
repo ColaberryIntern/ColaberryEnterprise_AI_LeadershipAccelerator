@@ -101,10 +101,26 @@ export const SWEEP_LIMIT = 20;
 
 /** Process ended, non-test calls whose completion was never recorded. Returns how many it processed. */
 export async function reconcileDirectCompletions(limit = SWEEP_LIMIT): Promise<number> {
+  const rows = await uncompletedCalls(limit);
+  const deps = productionDirectDeps();
+  let n = 0;
+  for (const r of rows) {
+    try { await processDirectCompletion(r.id, deps); n += 1; } catch (e) {
+      log({ level: 'error', service: 'voice-postcall', event: 'voice_postcall_sweep_failed', outcome: 'failure', error_class: (e as Error).name || 'Error', call_id: r.id });
+    }
+  }
+  return n;
+}
+
+/** The sweep's batch: ended non-test direct calls whose completion was never recorded, oldest first. Exported for tests. */
+export async function uncompletedCalls(limit = SWEEP_LIMIT): Promise<Array<{ id: string }>> {
   const s = await db();
-  const rows = await s.query<{ id: string }>(
+  return s.query<{ id: string }>(
     `SELECT c.id FROM voice_calls c LEFT JOIN communication_logs l ON l.id = c.communication_log_id
       WHERE c.test_mode = FALSE AND c.engine IN ('conversation_relay', 'openai_realtime')
+        -- Career Prep phone mocks never get a communication log (processDirectCompletion skips them), so
+        -- left in they would refill this bounded batch every tick and starve real calls of their safety net.
+        AND c.purpose <> 'career_prep_phone_mock'
         AND c.state IN ('completed','busy','no_answer','failed','canceled')
         AND c.ended_at < NOW() - INTERVAL '2 minutes' AND c.ended_at > NOW() - INTERVAL '24 hours'
         AND (l.id IS NULL OR COALESCE(l.provider_response->>'completed_at', '') = ''
@@ -114,12 +130,4 @@ export async function reconcileDirectCompletions(limit = SWEEP_LIMIT): Promise<n
                  AND COALESCE((l.metadata->'postcall'->'extraction'->>'attempts')::int, 0) < :maxAttempts))
       ORDER BY c.ended_at LIMIT :limit`,
     { replacements: { limit, maxAttempts: MAX_EFFECT_ATTEMPTS }, type: QueryTypes.SELECT });
-  const deps = productionDirectDeps();
-  let n = 0;
-  for (const r of rows) {
-    try { await processDirectCompletion(r.id, deps); n += 1; } catch (e) {
-      log({ level: 'error', service: 'voice-postcall', event: 'voice_postcall_sweep_failed', outcome: 'failure', error_class: (e as Error).name || 'Error', call_id: r.id });
-    }
-  }
-  return n;
 }

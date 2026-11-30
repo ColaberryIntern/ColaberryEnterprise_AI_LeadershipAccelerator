@@ -1,0 +1,21 @@
+import api from '../utils/api';
+import type { SystemId } from './admissionsOpsApi';
+
+/** The Admissions screen (AO6.1). Mirrors backend routes/admin/admissionsOpsAdmissionsRoutes.ts. Its own module so
+ *  screens and tests that mock admissionsOpsApi are not affected. */
+export interface AdmissionsPayload {
+  generated_at: string;
+  period: { label: string; starts_on: string; ends_on: string; from_target: boolean };
+  counts: Array<{ key: string; label: string; value: number; source: SystemId; pulled_at: string; link: string | null }>;
+  lifecycle: Array<{ stage: string; system: SystemId; value: number | null; pulled_at: string | null; note: string | null }>;
+  pipeline: { source: SystemId; pulled_at: string; link: string; note: string; stages: Array<{ stage: string; label: string; n: number }> };
+  exceptions: Array<{ id: string; trigger: string; subject: string; reason: string }>;
+  follow_ups: Array<{ appointment_id: string; lead_id: number; name: string; due_at: string; title: string | null; last_contact: { at: string; channel: string; gist: string | null } | null; link: string }>;
+  open_house: { source: SystemId; pulled_at: string; events: Array<{ event_id: string; first_registered: string; registered: number; linked: number; paid_after: number }> };
+  not_read: Array<{ what: string; why: string; needs: string }>;
+  sources: { app_colaberry: string | null };
+}
+
+export async function getAdmissions(): Promise<AdmissionsPayload> {
+  return (await api.get<AdmissionsPayload>('/api/admin/admissions-ops/admissions')).data;
+}

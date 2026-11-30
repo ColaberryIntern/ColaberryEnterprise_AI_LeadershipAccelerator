@@ -162,3 +162,103 @@ export function validateDemoSpecShape(candidate: unknown): SpecProblem[] {
 export function isDemoSpecShapeValid(candidate: unknown): candidate is DemoSpec {
   return validateDemoSpecShape(candidate).length === 0;
 }
+
+/* ------------------------------------------------------- the keys the pictures are drawn from */
+
+const TONES = ['ok', 'attention', 'strong'];
+const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * The optional field keys the visual engine reads, checked WHERE THEY ARE PRESENT.
+ *
+ * ## Why these are not in `DemoSpecSchema`
+ *
+ * `screens`, `entities` and `nav` are typed as opaque records on purpose, and tightening them
+ * would be unsafe in two ways at once. Zod STRIPS unknown keys, so giving entities a structure
+ * would silently delete every key the structure forgot, from a value that is about to be stored
+ * and served. And `demoRender.ts` validates at REQUEST time, so a stricter schema would stop an
+ * already-published demo from rendering: a link a client holds would go dark because of a field
+ * that only affects a chart. Taking a working demo away is worse than drawing one fewer picture.
+ *
+ * ## What this is for
+ *
+ * A wrong type in one of these keys loses a PICTURE, silently. `max: "30"` is not a ceiling, so
+ * the meter is never planned and the number appears bare, with no error anywhere: the rules read
+ * the field, find no usable number, and correctly keep the table. That is the failure this
+ * reports, at the door where the spec is written rather than in a viewer's browser.
+ *
+ * It returns findings and refuses nothing. The caller decides, and the callers that exist record
+ * them against the build without withholding the demo.
+ */
+export function visualFieldProblems(candidate: unknown): SpecProblem[] {
+  const problems: SpecProblem[] = [];
+  if (!isRec(candidate) || !isRec(candidate.entities)) return problems;
+
+  for (const [key, raw] of Object.entries(candidate.entities)) {
+    if (!isRec(raw) || !Array.isArray(raw.fields)) continue;
+
+    /*
+     * The declared waiting period, checked where it is PRESENT.
+     *
+     * Same failure as a mistyped `max`: the rules read it, find nothing usable, and correctly
+     * draw no window, with no error anywhere. Reported here, at the door, rather than left to
+     * be noticed as a picture that never appeared.
+     */
+    if (raw.window !== undefined) {
+      const at = `entities.${key}.window`;
+      const w = raw.window;
+      if (!isRec(w)) {
+        problems.push({ path: at, message: 'window must be an object naming two time fields' });
+      } else {
+        const keys = raw.fields.filter(isRec).map((f) => f.key);
+        for (const end of ['from', 'to'] as const) {
+          if (typeof w[end] !== 'string' || !w[end]) {
+            problems.push({ path: at, message: `window.${end} must name a field on this entity` });
+          } else if (!keys.includes(w[end])) {
+            problems.push({
+              path: at,
+              message: `window.${end} is "${String(w[end])}", which this entity does not declare, so no window can be drawn`,
+            });
+          }
+        }
+        if (w.from && w.from === w.to) {
+          problems.push({ path: at, message: 'window.from and window.to are the same field, so the window has no length' });
+        }
+      }
+    }
+    raw.fields.forEach((f, i) => {
+      if (!isRec(f)) return;
+      const at = `entities.${key}.fields[${i}]${typeof f.key === 'string' ? ` (${f.key})` : ''}`;
+      const say = (message: string): void => { problems.push({ path: at, message }); };
+
+      for (const n of ['max', 'target', 'warn'] as const) {
+        if (f[n] !== undefined && !isNum(f[n])) {
+          say(`${n} must be a number; "${String(f[n])}" is read as no ceiling at all, so the meter is never drawn`);
+        }
+      }
+      if (f.unit !== undefined && typeof f.unit !== 'string') {
+        say('unit must be a string');
+      }
+      // A ceiling is what `warn` is a fraction of. On its own it measures nothing.
+      if (f.warn !== undefined && f.max === undefined && f.target === undefined) {
+        say('warn has no max or target to warn against');
+      }
+      // A meter IS a bar against a limit. Without one there is nothing to draw.
+      if (f.type === 'meter' && !isNum(f.max) && !isNum(f.target)) {
+        say('a meter needs a numeric max or target');
+      }
+      for (const m of ['tones', 'labels'] as const) {
+        if (f[m] !== undefined && !isRec(f[m])) say(`${m} must be an object of value to ${m === 'tones' ? 'tone' : 'words'}`);
+      }
+      if (isRec(f.tones)) {
+        for (const [value, tone] of Object.entries(f.tones)) {
+          if (typeof tone !== 'string' || !TONES.includes(tone)) {
+            say(`tone for "${value}" must be one of ${TONES.join(', ')}; "${String(tone)}" renders as no tone`);
+          }
+        }
+      }
+    });
+  }
+  return problems;
+}

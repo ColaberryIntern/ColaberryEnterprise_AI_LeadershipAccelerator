@@ -30,13 +30,20 @@ Source of truth: [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md). The directive
 
 | Engine | Component | USD per min | Basis |
 |---|---|---|---|
-| A (Relay + ElevenLabs + Claude) | Twilio outbound voice | 0.0140 | published |
+| A (Relay + ElevenLabs + OpenAI chat) | Twilio outbound voice | 0.0140 | published |
 | A | ConversationRelay | 0.0700 | published ("starting at") |
-| A | Claude Haiku 5.5 streaming replies | 0.0013 | **estimate**: 10,000 input + 600 output tokens per connected minute |
+| A | OpenAI chat (gpt-4o) streaming replies | **UNMEASURED** | Engine A moved from Claude on 2026-11-28; measured from LIVE-01 usage, and priced here only with a dated official source |
 | A | ElevenLabs TTS, only if billed separately | 0.0300 | **estimate**: 750 spoken characters per minute at the Flash rate; neither vendor states whether Relay includes it |
-| **A total** | | **0.085 to 0.115** | lower bound if Relay includes the voice, upper if billed separately |
+| **A total** | | **0.084 to 0.114 plus the model** | Twilio and the voice only; the model's share comes from LIVE-01 |
 | B (Media Streams + OpenAI Realtime) | Twilio outbound voice + Media Streams | 0.0184 | published |
 | B | OpenAI Realtime audio tokens | **UNMEASURED** | measured from LIVE-02 session usage; no per-minute price is published |
+
+### What LIVE-01 and LIVE-02 measured (2026-11-29)
+
+- Twilio's own call records: 43 s (LIVE-01, Engine A) and 42 s (LIVE-02, Engine B), billed $0.014 each, matching the published outbound rate for one minute.
+- Model usage was **not** recorded on those two calls: no code wrote `voice_turns` or `voice_usage`. Fixed by the call meter (`services/voice/metering/`): every call now records its turns and the provider-reported token counts (`openai` input, output and cached input tokens for Engine A; `openai_realtime` text and audio tokens, split, for Engine B). Rows are quantities with `measured = TRUE` and **no price**; the two model rows above stay UNMEASURED until a call's tokens can be multiplied by a dated official rate card.
+- Until a call has priced usage, the spend guard keeps counting it at the worst-case per-minute rate.
+- When pricing is added: the cached-input units (`cached_input_tokens`, `input_cached_tokens`) are a SUBSET of the input tokens, not extra tokens. Price them as a discount on that share, never as a second charge.
 
 ## Monthly scenarios, Engine A (connected minutes)
 

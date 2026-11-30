@@ -49,15 +49,41 @@ export const userText = (text: string): string =>
 export const RealtimeServerSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('session.updated') }).passthrough(),
   z.object({ type: z.literal('input_audio_buffer.speech_started'), item_id: z.string().optional(), audio_start_ms: z.number().optional() }).passthrough(),
+  z.object({ type: z.literal('input_audio_buffer.speech_stopped') }).passthrough(),
   z.object({ type: z.literal('response.created'), response: z.object({ id: z.string() }).passthrough() }).passthrough(),
   z.object({ type: z.literal('response.output_audio.delta'), response_id: z.string(), item_id: z.string(), delta: z.string() }).passthrough(),
   z.object({ type: z.literal('response.function_call_arguments.done'), response_id: z.string().optional(), call_id: z.string(), name: z.string(), arguments: z.string() }).passthrough(),
-  z.object({ type: z.literal('response.done'), response: z.object({ id: z.string(), status: z.string().optional() }).passthrough() }).passthrough(),
+  // usage is read by realtimeUsage(), leniently: a usage shape we do not expect must never reject the event that ends an answer.
+  z.object({ type: z.literal('response.done'), response: z.object({ id: z.string(), status: z.string().optional(), usage: z.unknown().optional() }).passthrough() }).passthrough(),
   z.object({ type: z.literal('error'), error: z.object({ type: z.string().optional(), code: z.string().nullable().optional() }).passthrough() }).passthrough(),
 ]);
 export type RealtimeServerEvent = z.infer<typeof RealtimeServerSchema>;
 
-const HANDLED = new Set(['session.updated', 'input_audio_buffer.speech_started', 'response.created', 'response.output_audio.delta', 'response.function_call_arguments.done', 'response.done', 'error']);
+const n = z.number().nonnegative().optional().nullable();
+const UsageSchema = z.object({
+  input_tokens: n, output_tokens: n,
+  input_token_details: z.object({ text_tokens: n, audio_tokens: n, cached_tokens: n }).passthrough().optional().nullable(),
+  output_token_details: z.object({ text_tokens: n, audio_tokens: n }).passthrough().optional().nullable(),
+}).passthrough();
+
+/**
+ * Token counts from a response.done's usage, as (unit, quantity) pairs. Split by text and audio when the
+ * model reports the split (they are billed differently), otherwise the totals. Anything unreadable = [].
+ */
+export function realtimeUsage(usage: unknown): Array<[string, number]> {
+  const u = UsageSchema.safeParse(usage);
+  if (!u.success) return [];
+  const i = u.data.input_token_details;
+  const o = u.data.output_token_details;
+  const pairs: Array<[string, number | null | undefined]> = [];
+  if (i && (i.text_tokens != null || i.audio_tokens != null)) pairs.push(['input_text_tokens', i.text_tokens], ['input_audio_tokens', i.audio_tokens], ['input_cached_tokens', i.cached_tokens]);
+  else pairs.push(['input_tokens', u.data.input_tokens]);
+  if (o && (o.text_tokens != null || o.audio_tokens != null)) pairs.push(['output_text_tokens', o.text_tokens], ['output_audio_tokens', o.audio_tokens]);
+  else pairs.push(['output_tokens', u.data.output_tokens]);
+  return pairs.filter((p): p is [string, number] => typeof p[1] === 'number' && p[1] > 0);
+}
+
+const HANDLED = new Set(['session.updated', 'input_audio_buffer.speech_started', 'input_audio_buffer.speech_stopped', 'response.created', 'response.output_audio.delta', 'response.function_call_arguments.done', 'response.done', 'error']);
 
 export function parseRealtimeEvent(raw: string | Buffer): { ok: true; ev: RealtimeServerEvent } | { ok: true; ev: null } | { ok: false; errorClass: string } {
   let json: { type?: unknown };

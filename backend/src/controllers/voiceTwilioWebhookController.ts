@@ -25,7 +25,9 @@ import { loadVoiceConfig, type VoiceConfig } from '../services/voice/voiceConfig
 import { canonicalWebhookUrl, isValidTwilioSignature, type TwilioParams } from '../services/voice/twilio/twilioSignature';
 import { twilioAuthToken } from '../services/voice/twilio/twilioCredentials';
 import { verifyToken, type TokenClaims } from '../services/voice/twilio/correlationToken';
-import { twilioStatusToEvents } from '../services/voice/twilio/twilioStatusMap';
+import { amdEventKey, twilioStatusToEvents } from '../services/voice/twilio/twilioStatusMap';
+import { onMachineAnswered, productionMachineAnswerDeps } from '../services/voice/amd/machineAnswer';
+import { onMockCallEnded } from '../services/voice/phoneMock/phoneMockCoach';
 import { connectTwimlFor } from '../services/voice/engines/voiceRuntime';
 import { INBOUND_MESSAGE_TWIML } from '../services/voice/inbound/inboundPlan';
 import { answerInbound, productionInboundDeps } from '../services/voice/inbound/inboundRuntime';
@@ -51,6 +53,10 @@ export function ownedNumberOf(route: 'status' | 'twiml' | 'inbound', body: Twili
   return inbound ? body.To : body.From;
 }
 
+/** An async answering-machine verdict: AnsweredBy and a CallSid, and no CallStatus. */
+export const isAmdVerdict = (b: TwilioWebhookBody): boolean =>
+  typeof (b as Record<string, unknown>).AnsweredBy === 'string' && (b as Record<string, unknown>).CallStatus === undefined && typeof b.CallSid === 'string';
+
 export interface VoiceWebhookDeps {
   config: () => VoiceConfig;
   authToken: () => string | undefined;
@@ -66,6 +72,8 @@ export interface VoiceWebhookDeps {
   inboundTwiml: (input: { calledNumber: string | undefined; callSid: string | undefined }) => Promise<string>;
   /** VS3.2: a call reached a terminal state; post-call records it exactly once (fire-and-forget). */
   onCallEnded?: (callId: string) => void;
+  /** Async answering-machine detection said MACHINE; called once per call (fire-and-forget, never throws). */
+  onMachineAnswered?: (callId: string, providerCallId: string) => void;
   now: () => number;
   log: (line: Record<string, unknown>) => void;
 }
@@ -74,6 +82,7 @@ export const HANGUP_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response><Ha
 export const INBOUND_FALLBACK_TWIML = INBOUND_MESSAGE_TWIML;
 
 export function defaultVoiceWebhookDeps(): VoiceWebhookDeps {
+  const log = (line: Record<string, unknown>): void => (line.level === 'error' || line.level === 'warn' ? console.warn : console.log)(JSON.stringify(tapVoiceLog(line)));
   return {
     config: () => loadVoiceConfig(),
     authToken: () => twilioAuthToken(),
@@ -81,9 +90,10 @@ export function defaultVoiceWebhookDeps(): VoiceWebhookDeps {
     appendCallEvents, consumeToken, recomputeCall, ownsNumber: isOwnedActiveNumber,
     connectTwiml: connectTwimlFor,
     inboundTwiml: (input) => answerInbound(input, productionInboundDeps()),
-    onCallEnded: completeDirectCall,
+    onCallEnded: (callId) => { completeDirectCall(callId); void onMockCallEnded(callId, log); },
+    onMachineAnswered: (callId, sid) => { void onMachineAnswered(callId, sid, productionMachineAnswerDeps(log)); },
     now: () => Date.now(),
-    log: (line) => (line.level === 'error' || line.level === 'warn' ? console.warn : console.log)(JSON.stringify(tapVoiceLog(line))),
+    log,
   };
 }
 
@@ -118,6 +128,9 @@ export function makeVoiceWebhookHandlers(deps: VoiceWebhookDeps) {
       if (!parsed.success) return deny(res, deps, req, 'ValidationError', 400);
       if (parsed.data.AccountSid !== account) return deny(res, deps, req, 'TwilioAccountMismatch');
       const ours = ownedNumberOf(route, parsed.data);
+      // Twilio's async answering-machine verdict carries no To/From. On the status route it is still bound to
+      // a call WE placed: Twilio's signature, our account, and (in the handler) our per-call signed reference.
+      if (!ours && route === 'status' && isAmdVerdict(parsed.data)) return next();
       if (!ours) return deny(res, deps, req, 'ValidationError', 400);
       try {
         if (!(await deps.ownsNumber(ours))) {
@@ -156,6 +169,8 @@ export function makeVoiceWebhookHandlers(deps: VoiceWebhookDeps) {
       if (r.inserted) {
         const rec = (await deps.recomputeCall(callId)) as { terminalAt?: string } | null;
         if (rec?.terminalAt) deps.onCallEnded?.(callId);
+        const ev = events[0];
+        if (ev.answeredBy === 'machine' && ev.providerCallId && ev.eventKey === amdEventKey(ev.providerCallId)) deps.onMachineAnswered?.(callId, ev.providerCallId);
       }
       deps.log({ level: 'info', event: 'voice_status_ingested', outcome: 'success', call_id: callId, state: events[0].state, inserted: r.inserted, duplicates: r.duplicates });
       res.status(204).end();

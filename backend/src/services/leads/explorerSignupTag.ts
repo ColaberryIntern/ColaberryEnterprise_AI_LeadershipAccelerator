@@ -27,11 +27,27 @@
  *
  * ─── WHY A HYPHEN ───────────────────────────────────────────────────────────
  *
- * `ghlProvenanceTags.clean()` maps every character outside [a-z0-9._-] to a
- * hyphen, so a two-word tag with a space is not constructible by this codebase.
- * Kes chose the hyphenated spelling for exactly that reason. The separate,
- * space-separated tag seen on some older contacts is applied inside GHL by
- * something neither system owns; this one is ours and is written deliberately.
+ * Kes chose the hyphenated spelling, and Cora refuses on both spellings.
+ *
+ * THIS BLOCK USED TO CLAIM that `ghlProvenanceTags.clean()` maps every character
+ * outside [a-z0-9._-] to a hyphen, "so a two-word tag with a space is not
+ * constructible by this codebase". That was false, and it was repeated to Kes on
+ * 2026-11-24 as the reason she could trust the hyphen. `clean()` is private to
+ * `ghlProvenanceTags` and runs ONLY on provenance tags, at
+ * `provenanceTagsFor`. It never touches this constant, the `createTags` argument,
+ * the create payload, or `addContactTag`, all of which transmit whatever they are
+ * handed — `unsubscribeEnforcementService` relies on exactly that to send an
+ * uppercase `'DND'`.
+ *
+ * So the hyphen held because the literal below has no space in it, which is a
+ * property of one value rather than an invariant anything enforced. It is now
+ * enforced: the literal goes through `sanitizeTag` at definition, and a test
+ * pins the result. That makes the guarantee true for the tag this module owns,
+ * and it is deliberately not a claim about every string any caller might pass.
+ *
+ * The separate, space-separated tag seen on some older contacts is applied
+ * inside GHL by something neither system owns; this one is ours and is written
+ * deliberately.
  *
  * ─── WHY IT CARRIES NO PREFIX ───────────────────────────────────────────────
  *
@@ -41,7 +57,36 @@
  * consumed by a system outside this codebase that asked for this exact string.
  * A prefix here would be our taxonomy leaking into their contract.
  */
-export const AI_EXPLORER_TAG = 'ai-explorer';
+/**
+ * The same normalisation `ghlProvenanceTags.clean()` applies, duplicated here on
+ * purpose rather than exported from there.
+ *
+ * Exporting `clean()` would invite callers to treat provenance normalisation and
+ * classification normalisation as one rule, and they are not: provenance tags are
+ * derived from arbitrary lead data and may legitimately be dropped to null, while
+ * a classification tag is a fixed string this module owns and must never silently
+ * become nothing. So this one THROWS instead of returning null. A tag that cannot
+ * survive normalisation is a mistake in the literal, caught at module load, not a
+ * value to quietly discard at runtime.
+ */
+export function sanitizeTag(value: string): string {
+  const safe = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  if (safe === '') {
+    throw new Error('explorerSignupTag: a classification tag normalised to nothing');
+  }
+  return safe;
+}
+
+/**
+ * Normalised at definition, so the "no space is constructible" guarantee above is
+ * enforced by code rather than by the literal happening to be well formed.
+ */
+export const AI_EXPLORER_TAG = sanitizeTag('ai-explorer');
 
 /**
  * The tag list an Explorer sign-up door passes to the GHL sync.

@@ -34,8 +34,8 @@ describe('runEnterpriseIntakeSweep', () => {
     expect(await runEnterpriseIntakeSweep([{ name: 'x', run: async () => ({}) }])).toEqual({ x: {} });
   });
 
-  it('wires the eight intake steps in order', () => {
-    expect(STEPS.map((s) => s.name)).toEqual(['basecamp', 'files', 'research', 'client_demos', 'comms', 'reminders', 'meeting_posts', 'ali_briefs']);
+  it('wires the nine intake steps in order', () => {
+    expect(STEPS.map((s) => s.name)).toEqual(['basecamp', 'files', 'research', 'client_accounts', 'client_demos', 'comms', 'reminders', 'meeting_posts', 'ali_briefs']);
   });
 });
 

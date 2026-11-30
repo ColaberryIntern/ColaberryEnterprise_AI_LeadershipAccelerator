@@ -27,14 +27,17 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { composeEngineHtml } = require('./lib/inlineVisualRules');
+const { emitScaffoldModules } = require('./lib/inlineScaffold');
 
 const ASSET_DIR = path.resolve(__dirname, '../backend/src/services/sbp/demoKitAssets');
 const OUT = path.resolve(__dirname, '../backend/src/services/sbp/demoKitAssets.generated.ts');
 
-/** The four files, and the constant each becomes. Order is fixed so output is deterministic. */
+/** The five files, and the constant each becomes. Order is fixed so output is deterministic. */
 const ASSETS = [
   { file: 'index.html', konst: 'DEMO_KIT_ENGINE_HTML' },
   { file: 'scaffold-demo-spec.mjs', konst: 'DEMO_KIT_SCAFFOLD_MJS' },
+  { file: 'scaffold-demo-events.mjs', konst: 'DEMO_KIT_EVENTS_MJS' },
   { file: 'build-standalone.mjs', konst: 'DEMO_KIT_STANDALONE_MJS' },
   { file: 'DEMO_SPEC_CONTRACT.md', konst: 'DEMO_KIT_CONTRACT_MD' },
 ];
@@ -64,17 +67,45 @@ function build() {
     '',
   ];
   for (const { file, konst } of ASSETS) {
-    const raw = fs.readFileSync(path.join(ASSET_DIR, file), 'utf8');
-    parts.push(`/** Byte-for-byte \`demoKitAssets/${file}\`. */`);
+    /*
+     * The engine is COMPOSED, not copied. `index.html` on disk carries a marker where the visual
+     * rules go, and they are inlined from the TypeScript that is their one source (see
+     * scripts/lib/inlineVisualRules.js). So the readable file is the readable half and this
+     * constant is the whole engine. Every other asset is still byte-for-byte.
+     */
+    const raw = file === 'index.html'
+      ? composeEngineHtml()
+      : fs.readFileSync(path.join(ASSET_DIR, file), 'utf8');
+    parts.push(file === 'index.html'
+      ? `/** \`demoKitAssets/index.html\` with demoVisual/*.ts inlined at its marker. */`
+      : `/** Byte-for-byte \`demoKitAssets/${file}\`. */`);
     parts.push(`export const ${konst} = \`${escapeForTemplate(raw)}\`;`);
     parts.push('');
   }
   return parts.join('\n');
 }
 
-const next = build();
+/*
+ * Some kit files are EMITTED from TypeScript before anything is bundled.
+ *
+ * `scaffold-demo-events.mjs` is one of them: the platform runs the same derivation server-side,
+ * so the source is `demoScaffold/*.ts` and the student-facing module is generated from it. The
+ * file still lands on disk in `demoKitAssets/`, which is what keeps the drift test's pairing and
+ * its orphan sweep working unchanged.
+ */
+function syncScaffoldModules(checkOnly) {
+  const emitted = emitScaffoldModules();
+  const stale = [];
+  for (const [name, content] of Object.entries(emitted)) {
+    const file = path.join(ASSET_DIR, name);
+    const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+    if (current !== null && normalizeEndings(current) === normalizeEndings(content)) continue;
+    if (checkOnly) stale.push(name); else fs.writeFileSync(file, content);
+  }
+  return stale;
+}
+
 const check = process.argv.includes('--check');
-const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
 
 /**
  * Compare ignoring line endings.
@@ -88,7 +119,16 @@ const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
 const normalizeEndings = (s) => s.split('\r\n').join('\n');
 const sameIgnoringEndings = (a, b) => a !== null && normalizeEndings(a) === normalizeEndings(b);
 
+// Emitted BEFORE the bundle is built, because the bundle reads these files off disk.
+const staleScaffold = syncScaffoldModules(check);
+const next = build();
+const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null;
+
 if (check) {
+  if (staleScaffold.length) {
+    console.error(`[demo-kit-assets] STALE (emitted from TypeScript): ${staleScaffold.join(', ')}`);
+    process.exit(1);
+  }
   if (!sameIgnoringEndings(current, next)) {
     console.error('[demo-kit-assets] STALE: run `node scripts/generateDemoKitAssets.js`');
     process.exit(1);

@@ -3,6 +3,8 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useParticipantAuth } from '../../contexts/ParticipantAuthContext';
 import portalApi from '../../utils/portalApi';
 import { safeNextPath } from '../../utils/safeNextPath';
+import { fetchSettings } from '../../services/portalSettingsApi';
+import { defaultLanding } from './portalLanding';
 
 function PortalVerifyPage() {
   const [searchParams] = useSearchParams();
@@ -41,8 +43,12 @@ function PortalVerifyPage() {
         // post-signup home for every account (PortalFreeSignupPage lands here
         // too). The build/requirements wizard is never forced; it opens only when
         // the user explicitly starts a project from Projects.
-        const dest = safeNextPath(searchParams.get('next')) ?? '/portal/today';
-        navigate(dest, { replace: true });
+        // W45: an Enterprise Client (booked a demo pilot) lands on their build dashboard instead.
+        const next = safeNextPath(searchParams.get('next'));
+        if (next) { navigate(next, { replace: true }); return undefined; }
+        return fetchSettings()
+          .then((s) => navigate(defaultLanding(s), { replace: true }))
+          .catch(() => navigate(defaultLanding(null), { replace: true }));
       })
       .catch((err) => {
         setError(err.response?.data?.error || 'Invalid or expired link. Please request a new one.');

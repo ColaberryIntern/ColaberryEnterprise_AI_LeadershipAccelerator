@@ -189,7 +189,9 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       c('measured', 'BOOLEAN NOT NULL DEFAULT FALSE', DataTypes.BOOLEAN), created()],
     constraints: [callFk('voice_usage')],
     indexes: ['CREATE INDEX IF NOT EXISTS voice_usage_call_idx ON voice_usage (call_id)',
-      'CREATE INDEX IF NOT EXISTS voice_usage_tenant_time_idx ON voice_usage (tenant_id, created_at)'],
+      'CREATE INDEX IF NOT EXISTS voice_usage_tenant_time_idx ON voice_usage (tenant_id, created_at)',
+      // One total per call, provider and unit: the meter writes each once, and a replay changes nothing.
+      'CREATE UNIQUE INDEX IF NOT EXISTS voice_usage_call_unit_uq ON voice_usage (call_id, provider, unit)'],
   },
   {
     // VS4.5: which ONE provider owns a logical call, claimed before anything is dialed. Covers the legacy
@@ -216,6 +218,24 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       'CREATE INDEX IF NOT EXISTS voice_call_history_batch_idx ON voice_call_history (tenant_id, batch_id)',
       'CREATE INDEX IF NOT EXISTS voice_call_history_time_idx ON voice_call_history (tenant_id, assistant_key, started_at)',
       'CREATE INDEX IF NOT EXISTS voice_call_history_retention_idx ON voice_call_history (retention_until)'],
+  },
+  {
+    // Career Prep phone mock interview (beta): one row per "call me" request by a pilot student.
+    // ref_no is the opaque recipient reference (career-prep-mock:<ref_no>). phone_restricted is the
+    // number the student confirmed (their consent); read only at dial time and set to NULL once the call
+    // ends. The transcript is the student's own practice, shown back to them, and purged after 30 days.
+    table: 'voice_phone_mocks', model: 'VoicePhoneMock',
+    columns: [id(), tenant(), c('ref_no', 'BIGINT GENERATED ALWAYS AS IDENTITY', DataTypes.BIGINT), c('enrollment_id', 'UUID NOT NULL', DataTypes.UUID),
+      c('interview_id', 'UUID', DataTypes.UUID), c('questions', 'JSONB NOT NULL', DataTypes.JSONB),
+      // Restricted column: read only by the dial path; never logged, returned by an API, or kept after the call.
+      c('phone_restricted', 'VARCHAR(20)', DataTypes.STRING(20)),
+      c('consent_at', 'TIMESTAMPTZ NOT NULL', DataTypes.DATE), c('status', "VARCHAR(20) NOT NULL DEFAULT 'requested'", DataTypes.STRING(20)),
+      c('call_id', 'UUID', DataTypes.UUID), c('transcript', 'TEXT', DataTypes.TEXT), c('coaching', 'JSONB', DataTypes.JSONB),
+      c('error_class', 'VARCHAR(80)', DataTypes.STRING(80)), created(), updated()],
+    constraints: ["CONSTRAINT voice_phone_mocks_status_chk CHECK (status IN ('requested','dialing','in_call','completed','failed','refused'))"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_phone_mocks_ref_uq ON voice_phone_mocks (ref_no)',
+      'CREATE UNIQUE INDEX IF NOT EXISTS voice_phone_mocks_call_uq ON voice_phone_mocks (call_id) WHERE call_id IS NOT NULL',
+      'CREATE INDEX IF NOT EXISTS voice_phone_mocks_student_idx ON voice_phone_mocks (enrollment_id, created_at)'],
   },
   {
     // VS2.1: single-use enforcement for signed correlation tokens (TwiML fetch, WebSocket session).

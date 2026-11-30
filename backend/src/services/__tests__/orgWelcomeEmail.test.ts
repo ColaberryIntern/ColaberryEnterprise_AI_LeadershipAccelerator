@@ -160,3 +160,59 @@ describe('registerManager — "did they supply a company" is about the INPUT', (
     );
   });
 });
+
+/**
+ * W38: the demo-pilot form makes the account for someone who is NOT signed in, so its welcome
+ * must carry a sign-in link. /try registration signs them in, so its welcome must not.
+ */
+describe('registerManager - signIn (made on the client\'s behalf)', () => {
+  const { Enrollment } = jest.requireMock('../../models');
+
+  it('a new account mints a 30-day portal token and hands it to the welcome', async () => {
+    const enr = { update: jest.fn().mockResolvedValue(undefined) };
+    (Enrollment.findByPk as jest.Mock).mockResolvedValue(enr);
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    const before = Date.now();
+
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true });
+
+    expect(Enrollment.findByPk).toHaveBeenCalledWith('enr-1');
+    const patch = enr.update.mock.calls[0][0];
+    expect(typeof patch.portal_token).toBe('string');
+    const days = (patch.portal_token_expires_at.getTime() - before) / 864e5;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+    expect(sendOrgWelcomeEmail).toHaveBeenCalledWith(expect.objectContaining({ signInToken: patch.portal_token }));
+  });
+
+  it('W46: signIn (a demo-pilot client) makes the training login quietly: no training emails', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    (Enrollment.findByPk as jest.Mock).mockResolvedValue({ update: jest.fn() });
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true });
+    expect(createFreeAccount).toHaveBeenCalledWith(expect.objectContaining({ quiet: true }));
+  });
+
+  it('W46: the /try path is not quiet', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co' });
+    expect((createFreeAccount as jest.Mock).mock.calls[0][0].quiet).toBeUndefined();
+  });
+
+  it('without signIn (the /try path) no token is minted and the welcome has none', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), true]);
+
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co' });
+
+    expect(Enrollment.findByPk).not.toHaveBeenCalled();
+    expect(sendOrgWelcomeEmail).toHaveBeenCalledWith(expect.objectContaining({ signInToken: undefined }));
+  });
+
+  it('an existing account mints nothing and sends nothing, so a token already sent stays valid', async () => {
+    (Organization.findOrCreate as jest.Mock).mockResolvedValue([mockOrg(), false]);
+
+    await registerManager({ name: 'Dana Reyes', email: 'dana@acme.test', company: 'Acme Co', signIn: true });
+
+    expect(Enrollment.findByPk).not.toHaveBeenCalled();
+    expect(sendOrgWelcomeEmail).not.toHaveBeenCalled();
+  });
+});

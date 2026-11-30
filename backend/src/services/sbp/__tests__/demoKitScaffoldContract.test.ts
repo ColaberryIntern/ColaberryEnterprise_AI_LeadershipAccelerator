@@ -36,8 +36,9 @@ import { demoKitFiles } from '../demoKit';
 // The path constants live with the STORY, not with the bundle: `connectedDemoStory.ts` owns the
 // repo layout the student receives, and `demoKit.ts` imports them from there rather than
 // declaring a second copy.
-import { DEMO_KIT_SCAFFOLD_PATH, DEMO_KIT_CONTRACT_PATH } from '../connectedDemoStory';
-import { validateDemoSpecShape, DemoSpecSchema } from '../demoSpec/contract';
+import { DEMO_KIT_SCAFFOLD_PATH, DEMO_KIT_EVENTS_PATH, DEMO_KIT_CONTRACT_PATH } from '../connectedDemoStory';
+import { validateDemoSpecShape, DemoSpecSchema, type DemoSpec } from '../demoSpec/contract';
+import { visualPlan } from '../demoVisual/visualPlan';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const PLAN = require('./fixtures/shiftfill-e2e-plan.json');
@@ -53,6 +54,10 @@ const DATA_MODEL = {
         { name: 'office', type: 'text' },
         { name: 'shift', type: 'text' },
         { name: 'starts_at', type: 'timestamp' },
+        { name: 'ends_at', type: 'timestamp' },
+        // A number with a stated ceiling, which is the only thing that earns a meter. The note
+        // is the data model's own words, as a student writes them.
+        { name: 'minutes_to_fill', type: 'number', note: 'target 30 minutes from detection' },
         { name: 'status', type: 'enum', note: 'open, offered, filled' },
         { name: 'urgent', type: 'boolean' },
       ],
@@ -114,6 +119,15 @@ function runScaffold(plan: unknown, dataModel: unknown = DATA_MODEL, sha = FIXED
     expect(scaffold).toBeDefined();
     const scriptPath = path.join(root, 'tools/scaffold-demo-spec.mjs');
     fs.writeFileSync(scriptPath, scaffold!.content, 'utf8');
+    /*
+     * And the module it imports, beside it, because that is the only arrangement in which the
+     * tool runs. Writing one without the other is how a student's repo gets a scaffold that
+     * fails at its first line, so the harness reproduces the shipped layout rather than a
+     * convenient one.
+     */
+    const eventsModule = demoKitFiles().find((f) => f.path === DEMO_KIT_EVENTS_PATH);
+    expect(eventsModule).toBeDefined();
+    fs.writeFileSync(path.join(root, 'tools/scaffold-demo-events.mjs'), eventsModule!.content, 'utf8');
 
     const stdout = execFileSync(process.execPath, [scriptPath, '--repo', root], {
       encoding: 'utf8',
@@ -149,12 +163,30 @@ describe('the shipped scaffold writes a spec the shipped renderer accepts', () =
     expect(() => DemoSpecSchema.parse(spec)).not.toThrow();
   });
 
-  it('carries one timeline event per story, not an empty array that passes vacuously', () => {
+  it('carries an action per story, and keeps each one traceable back to it', () => {
+    /*
+     * This asserted `work_id` equalled the story id, which was the defect rather than the
+     * contract: `work_id` names the piece of WORK an action was taken on, and the timeline looks
+     * it up among the rows to label a lane. A story id matches no row, so every lane on the
+     * first real demo was headed by a code.
+     *
+     * Traceability back to the plan did not go anywhere; it moved to the two fields that are
+     * about the plan. Both are asserted here so a later change cannot drop them quietly.
+     */
     const parsed = DemoSpecSchema.parse(spec);
     const stories = (PLAN.stories as Array<{ id: string }>).filter((s) => s && s.id);
     expect(stories.length).toBeGreaterThan(3);
-    expect(parsed.events).toHaveLength(stories.length);
-    expect(parsed.events.map((e) => e.work_id)).toEqual(stories.map((s) => s.id));
+    // One action per story, plus the releases a person granted, so never fewer than the stories.
+    expect(parsed.events.length).toBeGreaterThanOrEqual(stories.length);
+    for (const s of stories) {
+      const mine = parsed.events.filter((e) => e.event_id.startsWith(`${s.id}-`));
+      expect({ story: s.id, actions: mine.filter((e) => e.event_id === `${s.id}-E1`).length })
+        .toEqual({ story: s.id, actions: 1 });
+      expect(mine.every((e) => e.evidence_refs.includes(`${s.id}/acceptance`))).toBe(true);
+    }
+    // And no event is still labelled with a story id as its work.
+    const storyIds = new Set(stories.map((s) => s.id));
+    expect(parsed.events.filter((e) => storyIds.has(e.work_id))).toEqual([]);
   });
 
   it('shows at least one action that did NOT succeed, which is the point of a trust demo', () => {
@@ -383,5 +415,186 @@ describe('sample rows never claim what their own state denies (v13)', () => {
 
   it('prints no "undefined" anywhere', () => {
     expect(JSON.stringify(rows)).not.toContain('undefined');
+  });
+});
+
+/**
+ * THE GENERATOR AND THE RULES, MEASURED AGAINST EACH OTHER.
+ *
+ * Everything above asks whether the spec is VALID. Valid is not the same as drawable: the first
+ * demo to reach a real reviewer was valid, and its timeline could not label a single lane, its
+ * path of steps was refused for want of a causal chain, and every number on its home screen was
+ * a bare number with nothing to measure it against.
+ *
+ * Each of those is a disagreement between the two halves of this feature, and each was invisible
+ * to both halves' own tests: `visualPlan.test.ts` proves the rules decide correctly from hand
+ * written fixtures, and the tests above prove the generator emits a valid file. Neither asks
+ * whether what the generator emits is what the rules can use. This does, by running the shipped
+ * scaffold and planning its output.
+ */
+describe('what the shipped scaffold produces is something the engine can draw', () => {
+  let spec: DemoSpec;
+  let plan: ReturnType<typeof visualPlan>;
+
+  beforeAll(() => {
+    spec = DemoSpecSchema.parse(runScaffold(PLAN).spec);
+    plan = visualPlan(spec);
+  });
+
+  const blocksOf = (screen: string): ReturnType<typeof visualPlan>['screens'][number] =>
+    plan.screens.find((s) => s.screen === screen)!;
+
+  it('every work_id names a row that exists, with no invented prefix', () => {
+    /*
+     * The `gap-lark` defect, asserted from the generator's side. The engine now splits such an
+     * id on its first hyphen to recover the row, and that repair must never be the thing keeping
+     * a lane labelled: it exists for specs an agent already wrote.
+     */
+    const ids = new Set(
+      Object.values(spec.entities as Record<string, { rows: Array<{ id: string }> }>)
+        .flatMap((e) => e.rows.map((r) => String(r.id))),
+    );
+    expect(ids.size).toBeGreaterThan(5);
+    for (const e of spec.events) {
+      expect({ work_id: e.work_id, isARow: ids.has(e.work_id) })
+        .toEqual({ work_id: e.work_id, isARow: true });
+    }
+  });
+
+  it('finds the work the demo is about, and draws its lanes from the rows', () => {
+    expect(plan.primaryWorkEntity).toBe('gap');
+    const timeline = blocksOf('today').blocks.find((b) => b.kind === 'timeline');
+    expect(timeline).toBeDefined();
+    expect(timeline!.entity).toBe('gap');
+    // The same-type pair, which is the shift's own span. `work_id`/`occurred_at` here would mean
+    // the rows could not be placed and the events had to stand in.
+    expect(timeline!.fields).toEqual(['starts_at', 'ends_at']);
+    expect(timeline!.items.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('gives every lane a span that runs forwards and a label of its own', () => {
+    /*
+     * Two defects a reviewer saw in the same picture. The first generated shift ran from 9:00 AM
+     * to 8:00 AM, because each time field drew its value independently and the engine drew
+     * exactly that: a bar whose end is to the left of its start. And every row's text field read
+     * "Sample office", so six lanes carried one label.
+     */
+    const gap = (spec.entities as Record<string, {
+      rows: Array<Record<string, unknown>>;
+    }>).gap;
+    /*
+     * The DAY counts, not only the clock. The first version of this compared clock times alone
+     * and called "Jan 4, 11:00 PM" to "Jan 5, 2:00 AM" backwards, which is a correctly ordered
+     * overnight span. A test that fails on right answers gets loosened until it checks nothing.
+     */
+    const minutes = (v: unknown): number | null => {
+      const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2}):(\d{2}) (AM|PM)$/.exec(String(v ?? ''));
+      if (!m) return null;
+      const day = ('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m[1]) / 3) * 31 + Number(m[2]);
+      return (day * 24 + (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0)) * 60 + Number(m[4]);
+    };
+    let spans = 0;
+    for (const r of gap.rows) {
+      const a = minutes(r.starts_at);
+      const z = minutes(r.ends_at);
+      if (a === null || z === null) continue;
+      spans += 1;
+      expect({ id: r.id, forwards: z >= a }).toEqual({ id: r.id, forwards: true });
+    }
+    expect(spans).toBeGreaterThan(1);
+    const labels = new Set(gap.rows.map((r) => String(r.office)));
+    expect(labels.size).toBeGreaterThan(1);
+  });
+
+  it('draws the path a piece of work took, which needs a real causal chain', () => {
+    const steps = plan.screens.flatMap((s) => s.blocks).find((b) => b.kind === 'step_path');
+    expect(steps).toBeDefined();
+    // And the chain is in the DATA, not only in the plan: at least one event names a parent that
+    // belongs to the same work item.
+    const byId = new Map(spec.events.map((e) => [e.event_id, e]));
+    const linked = spec.events.filter((e) => {
+      const parent = e.parent_event_id ? byId.get(e.parent_event_id) : null;
+      return parent && parent.work_id === e.work_id;
+    });
+    expect(linked.length).toBeGreaterThan(0);
+  });
+
+  it('shows a person acting, not only agents', () => {
+    // The demo's whole claim is that a person is in the loop. A timeline of agents alone says
+    // the opposite, and the roster screen's actor summary is where a reviewer looks for it.
+    const actors = plan.screens.flatMap((s) => s.blocks).concat(plan.global)
+      .find((b) => b.kind === 'actor_summary');
+    expect(actors).toBeDefined();
+    const types = new Set(spec.events.map((e) => e.actor.type));
+    expect(types.has('human')).toBe(true);
+    expect(types.has('agent')).toBe(true);
+    // Autonomy comes from the plan: the human release is A0, and no agent is shown at it.
+    for (const e of spec.events) {
+      expect(e.autonomy_tier === 'A0').toBe(e.actor.type === 'human');
+    }
+  });
+
+  it('measures a number against the limit its data model stated, and shows one over it', () => {
+    const bar = blocksOf('today').blocks.find((b) => b.kind === 'target_bar');
+    expect(bar).toBeDefined();
+    expect(bar!.fields).toContain('minutes_to_fill');
+    const gap = (spec.entities as Record<string, {
+      fields: Array<{ key: string; type: string; max?: number; unit?: string }>;
+      rows: Array<Record<string, unknown>>;
+    }>).gap;
+    const field = gap.fields.find((f) => f.key === 'minutes_to_fill')!;
+    // The ceiling is the note's, not this tool's. 30 is what the data model above says.
+    expect(field.type).toBe('meter');
+    expect(field.max).toBe(30);
+    expect(field.unit).toBe('minutes');
+    // And the sample has something to say: a meter where every row sits at a tenth of its limit
+    // is a row of empty bars.
+    expect(gap.rows.some((r) => Number(r.minutes_to_fill) > 30)).toBe(true);
+  });
+
+  it('declares a waiting period when the data model names a deadline, and not otherwise', () => {
+    /*
+     * Held to the same standard as the meter ceilings: the window comes from the student's own
+     * field names or it does not exist. A deadline nobody agreed to is worse than no line.
+     */
+    const table = (extra: Array<Record<string, string>>) => ({
+      tables: [{
+        name: 'offer',
+        fields: [
+          { name: 'id', type: 'id' },
+          { name: 'sent_at', type: 'timestamp' },
+          ...extra,
+        ],
+      }],
+    });
+    const withDue = DemoSpecSchema.parse(runScaffold(PLAN, table([{ name: 'reply_due', type: 'timestamp' }])).spec);
+    const offer = (withDue.entities as Record<string, { window?: { from: string; to: string } }>).offer;
+    expect(offer.window).toEqual({ from: 'sent_at', to: 'reply_due', label: 'reply due' });
+
+    // The other direction: two timestamps and no deadline among them declares nothing.
+    const plain = DemoSpecSchema.parse(runScaffold(PLAN, table([{ name: 'closed_at2', type: 'timestamp' }])).spec);
+    expect((plain.entities as Record<string, { window?: unknown }>).offer.window).toBeUndefined();
+  });
+
+  it('invents no target for a number whose data model states none', () => {
+    // The other direction, and the one that keeps the rule honest: `urgent` and the plain text
+    // fields get nothing, and a number with no stated ceiling stays a number.
+    const model = {
+      tables: [{
+        name: 'task',
+        fields: [
+          { name: 'id', type: 'id' },
+          { name: 'name', type: 'text' },
+          { name: 'minutes_spent', type: 'number', note: 'how long it took' },
+        ],
+      }],
+    };
+    const bare = DemoSpecSchema.parse(runScaffold(PLAN, model).spec);
+    const fields = (bare.entities as Record<string, {
+      fields: Array<{ key: string; type: string; max?: number }>;
+    }>).task.fields;
+    const minutes = fields.find((f) => f.key === 'minutes_spent')!;
+    expect(minutes.type).toBe('number');
+    expect(minutes.max).toBeUndefined();
   });
 });

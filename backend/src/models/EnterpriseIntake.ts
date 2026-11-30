@@ -125,6 +125,8 @@ export interface EnterpriseIntakeAttributes {
   demo_failures?: number;
   demo_reason?: string | null;
   demo_error?: string | null;
+  /** W38: the client's business account (organizations.id), linked once at the form. Null until linked. */
+  org_id?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -216,6 +218,7 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare demo_failures: number;
   declare demo_reason: string | null;
   declare demo_error: string | null;
+  declare org_id: string | null;
   declare createdAt: Date;
   declare updatedAt: Date;
 }
@@ -296,6 +299,7 @@ EnterpriseIntake.init(
     demo_failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     demo_reason: { type: DataTypes.STRING(30), allowNull: true },
     demo_error: { type: DataTypes.STRING(500), allowNull: true },
+    org_id: { type: DataTypes.UUID, allowNull: true },
   },
   {
     sequelize,

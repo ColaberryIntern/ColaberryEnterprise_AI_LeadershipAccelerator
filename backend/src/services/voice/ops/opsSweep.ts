@@ -46,18 +46,22 @@ export async function readFacts(s: Sequelize, ops: OpsMetrics = voiceOps, spendA
               AND (CASE WHEN c.direction = 'inbound' THEN c.created_at ELSE (SELECT MIN(e.occurred_at) FROM voice_call_events e WHERE e.call_id = c.id AND e.source = 'carrier' AND e.state = 'answered') END)
                   <= (SELECT MIN(e.occurred_at) FROM voice_call_events e WHERE e.call_id = c.id AND e.source = 'carrier' AND e.state = 'completed') - INTERVAL '10 seconds') AS silent,
            (SELECT COUNT(*)::int FROM voice_calls c LEFT JOIN voice_agent_versions v ON v.id = c.profile_version_id
-             WHERE c.test_mode = FALSE AND c.engine IN ('conversation_relay','openai_realtime') AND c.direction = 'outbound' AND c.created_at > NOW() - INTERVAL '24 hours' AND (v.id IS NULL OR v.status NOT IN ('published','retired'))) AS wrong_version,
+             WHERE c.test_mode = FALSE AND c.engine IN ('conversation_relay','openai_realtime') AND c.direction = 'outbound' AND c.created_at > NOW() - INTERVAL '24 hours' AND (v.id IS NULL OR v.status NOT IN ('published','retired'))
+               -- Career Prep phone mocks speak a profile fixed in code (phoneMock/interviewerProfile.ts), not a published version
+               AND c.purpose <> 'career_prep_phone_mock') AS wrong_version,
            (SELECT COUNT(*)::int FROM (SELECT destination_hash FROM voice_dial_reservations WHERE status IN ('accepted','ambiguous') AND created_at > NOW() - INTERVAL '10 minutes' GROUP BY destination_hash HAVING COUNT(*) > 2) d) AS duplicates,
            (COALESCE((SELECT SUM(quantity * unit_price_usd) FROM voice_usage WHERE created_at > NOW() - INTERVAL '24 hours'), 0)
             + COALESCE((SELECT SUM(LEAST(EXTRACT(EPOCH FROM COALESCE(c.ended_at, NOW()) - c.created_at), 3600) / 60 * :rate) FROM voice_calls c
                 WHERE c.engine IN ('conversation_relay','openai_realtime') AND c.provider_call_id IS NOT NULL AND c.created_at > NOW() - INTERVAL '24 hours'
-                  AND NOT EXISTS (SELECT 1 FROM voice_usage u WHERE u.call_id = c.id)), 0))::text AS spend,
+                  -- Only PRICED usage takes a call off the worst-case estimate: the meter writes unpriced
+                  -- quantities, and treating those as covered would make the call cost nothing here.
+                  AND NOT EXISTS (SELECT 1 FROM voice_usage u WHERE u.call_id = c.id AND u.unit_price_usd IS NOT NULL)), 0))::text AS spend,
            (SELECT percentile_disc(0.95) WITHIN GROUP (ORDER BY ms)::int FROM turns) AS p95, (SELECT COUNT(*)::int FROM turns) AS turns,
            (SELECT COUNT(*)::int FROM voice_calls c WHERE c.state_reason = 'caller_opt_out' AND c.test_mode = FALSE AND c.lead_id IS NOT NULL
               AND COALESCE((SELECT e.ingested_at FROM voice_call_events e WHERE e.call_id = c.id AND e.event_key = 'opt_out_heard'), c.created_at) < NOW() - INTERVAL '15 minutes'
               AND NOT EXISTS (SELECT 1 FROM voice_call_events e WHERE e.call_id = c.id AND e.event_key = 'opt_out_recorded')) AS opt_pending`,
   { replacements: { rate: WORST_CASE_USD_PER_MIN }, type: QueryTypes.SELECT });
-  const firstText = ops.snapshot().find((o) => o.operation === 'anthropic.first_text');
+  const firstText = ops.snapshot().find((o) => o.operation === 'engine_a.first_text');
   return {
     ended: r.ended, failed: r.failed, busyOrNoAnswer: r.no_answer, acceptedNeverRang: r.never_rang, dispatchUnknown24h: r.unknown24, orphaned: r.orphaned, stalled: r.stalled, queueStuck: r.stuck,
     policyDenied: r.denied, silentAnswered: r.silent, wrongVersion: r.wrong_version, duplicateDials: r.duplicates, spend24hUsd: Number(r.spend ?? 0), spendAlertUsd, 
@@ -65,7 +69,7 @@ export async function readFacts(s: Sequelize, ops: OpsMetrics = voiceOps, spendA
     turnLatencyP95Ms: r.turns ? r.p95 : firstText?.latency_ms.p95 ?? null, turnLatencySamples: r.turns || (firstText?.volume ?? 0), optOutsPending: r.opt_pending,
     webhookSignatureFailures: ops.count('voice_webhook_refused:TwilioSignatureInvalid') + ops.count('voice_ws_upgrade_refused:TwilioSignatureInvalid'),
     transitionsRejected: ops.count('voice_session_transition_rejected'), handlerFailures: ops.count('voice_ws_handler_failed') + ops.count('voice_realtime_handler_failed'),
-    breakers: { twilio: ops.breakers.twilio.current, anthropic: ops.breakers.anthropic.current, openai_realtime: ops.breakers.openai_realtime.current },
+    breakers: { twilio: ops.breakers.twilio.current, anthropic: ops.breakers.anthropic.current, openai: ops.breakers.openai.current, openai_realtime: ops.breakers.openai_realtime.current },
   };
 }
 

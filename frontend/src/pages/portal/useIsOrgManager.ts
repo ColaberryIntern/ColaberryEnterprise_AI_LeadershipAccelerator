@@ -23,6 +23,11 @@ export interface ManagedOrg {
    * when this is false — see resolveManagedOrg in portalSettingsService.
    */
   has_real_name: boolean;
+  /**
+   * W45: this account booked a demo pilot (an Enterprise Client), so it lands on /portal/client
+   * and its menu leads with "Your AI project". Optional: older payloads do not carry it.
+   */
+  is_enterprise_client?: boolean;
 }
 
 interface OrgManagerState {

@@ -249,10 +249,20 @@ describe('T212 — the roster and the profile share ONE stage map', () => {
     expect(stages).toContain('export const STAGE_LABEL');
     expect(stages).toContain("explorer: 'Explorer ($0 to start)'");
 
-    for (const page of ['pages/admin/PeoplePage.tsx', 'pages/admin/PersonProfilePage.tsx']) {
-      const code = stripComments(read(page));
-      expect(code).toContain("from '../../adminOs/personStages'");
-      expect(code).not.toMatch(/const\s+STAGE_LABEL\s*:/);
+    // AO4.2 moved the profile's stage badge into PersonHeaderActions, so that is where the profile reads the map now;
+    // the page itself must still define no map of its own, and must render that component.
+    const users: Array<[string, string]> = [
+      ['pages/admin/PeoplePage.tsx', "from '../../adminOs/personStages'"],
+      ['components/admin/person/PersonHeaderActions.tsx', "from '../../../adminOs/personStages'"],
+    ];
+    for (const [file, from] of users) {
+      const code = stripComments(read(file));
+      expect(code).toContain(from);
+      expect(code).toContain('STAGE_LABEL');
     }
+    for (const page of ['pages/admin/PeoplePage.tsx', 'pages/admin/PersonProfilePage.tsx', 'components/admin/person/PersonHeaderActions.tsx']) {
+      expect(stripComments(read(page))).not.toMatch(/const\s+STAGE_LABEL\s*:/);
+    }
+    expect(stripComments(read('pages/admin/PersonProfilePage.tsx'))).toContain('<PersonHeaderActions');
   });
 });

@@ -8,7 +8,7 @@
  * and adding a Dockerfile COPY is ESCALATE-tier in this run's execution contract.
  */
 
-/** Byte-for-byte `demoKitAssets/index.html`. */
+/** `demoKitAssets/index.html` with demoVisual/*.ts inlined at its marker. */
 export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,17 +23,40 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
  * It renders whatever demo-spec.json describes. Nothing about any one project
  * lives in this file: to change what the demo shows, change the spec.
  * The only brand lever is --accent, which the spec sets (app.accent).
- * Layout idea: dark rail of navigation on the left, one working surface on the right,
- * a permanent strip on top that says this is sample data.
+ * Layout idea: a permanent strip on top that says this is sample data, a header under it
+ * carrying the app and its sections as tabs, and one working surface filling the width.
  */
 :root {
   color-scheme: light;
-  --accent: #0F766E;
+  /*
+   * COLABERRY ENTERPRISE is the default, and the accent is BLUE, not cherry.
+   *
+   * The enterprise design system says it in its own words, and the rule is easy to get
+   * backwards: "Brand constants - logo artwork only; UI surfaces never use these directly"
+   * (--brand-cherry, --brand-leaf, --brand-berry), and "Accent marks only the primary action
+   * and active state." So the red belongs to the logo and #2E6A86 is the UI accent. The same
+   * correction was already made to the public site in \`frontend/src/styles/enterprise-brand.css\`,
+   * which existed because enterprise.colaberry.ai was painted in the career-school cherry.
+   *
+   * TWO AUDIENCES, TWO DEFAULTS. A student's capstone is Colaberry TRAINING and the scaffold
+   * writes that cherry into \`app.accent\` itself. Everything else that reaches this engine
+   * without naming a colour is a platform build, read by a client, so the fallback here is
+   * Enterprise. A spec that says nothing used to be a teal nobody chose.
+   *
+   * It is a DEFAULT, not a lock: \`app.accent\` always wins, because a demo of a client's own
+   * product may need to look like the client.
+   *
+   * Everything else derives from this one token, so the tabs, the links, the "ok" tones and
+   * the chart series all move with it.
+   */
+  --accent: #2E6A86;
   --accent-ink: #FFFFFF;
+  /*
+   * The darkest accent-derived tone. It was the navigation rail's background until the rail
+   * became tabs on 2026-11-29; a pressed filter chip is what still needs a surface this dark,
+   * and the name is kept because the VALUE is the thing other code depends on.
+   */
   --rail: color-mix(in srgb, var(--accent) 34%, #0A1513);
-  --rail-hi: color-mix(in srgb, var(--accent) 52%, #0A1513);
-  --rail-text: #D7E4E1;
-  --rail-muted: #A9C2BD;
   --ground: #F4F6F5;
   --surface: #FFFFFF;
   --ink: #12211F;
@@ -42,10 +65,12 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
   --wash: #EEF1F0;
   --ok-bg: color-mix(in srgb, var(--accent) 14%, #FFFFFF);
   --ok-ink: color-mix(in srgb, var(--accent) 78%, #000000);
-  --att: #B45309;
-  --att-bg: #FDF1E3;
-  --att-ink: #7C3A06;
-  --att-line: #F3D3AC;
+  /* The enterprise ramp's own amber, so "needs a person" is the same colour here as it is in
+     the portal: --amber-text #B5710A on --amber-bg #FDF4E6. */
+  --att: #B5710A;
+  --att-bg: #FDF4E6;
+  --att-ink: #8A5608;
+  --att-line: #F2D9AE;
   /* A failed or reverted action needs a tone of its own. Reusing the amber
      "attention" tone for it would make "a person must look at this" and "this
      did not happen" look identical, which is the confusion the trust standard
@@ -75,34 +100,51 @@ p { margin: 0; }
 .demo-strip a { color: #FFFFFF; }
 .demo-strip button { font: inherit; color: #FFFFFF; background: transparent; border: 1px solid #B7A9E6; border-radius: 6px; min-height: 32px; padding: 0 10px; cursor: pointer; }
 .demo-strip code { font-size: 12px; color: #E2DBFA; }
+/* The sample's own moment, carried on every screen rather than only the home one. */
+.demo-strip .as-of { font-size: 12px; color: #E2DBFA; white-space: nowrap; }
 
-.shell { display: flex; flex-wrap: wrap; min-height: calc(100% - 48px); }
-.rail { flex: 1 1 232px; background: var(--rail); color: var(--rail-text); padding: 20px 14px; display: flex; flex-direction: column; gap: 22px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: #FFFFFF; text-decoration: none; font: 600 19px var(--display); }
-.brand:hover { color: #FFFFFF; }
-.brand .mark { width: 28px; height: 28px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 55%, #FFFFFF); color: var(--rail); display: grid; place-items: center; font-size: 16px; font-weight: 700; }
-.nav-group { display: flex; flex-direction: column; gap: 2px; }
-.navbox { display: flex; flex-direction: column; gap: 22px; }
-.navbox > summary { display: none; }
-.navbox > .navlist { display: flex; flex-direction: column; gap: 22px; }
-.nav-label { padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rail-muted); }
-.nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 8px; color: var(--rail-text); text-decoration: none; font-weight: 500; }
-.nav a:hover { background: var(--rail-hi); color: #FFFFFF; }
-.nav a[aria-current="page"] { background: var(--rail-hi); color: #FFFFFF; font-weight: 600; }
-.nav a .lbl { flex: 1; }
+/* ------------------------------------------------------------------ the top bar
+ *
+ * TABS ACROSS THE TOP, not a rail down the left. Decided 2026-11-29.
+ *
+ * The rail spent 232px of every screen on ten links, and the widest thing on the busiest
+ * screen is a table: the demo was scrolling sideways at 1100px while a quarter of the
+ * window held navigation. Tabs give that width back to the work and put the sections where
+ * the reference console puts them.
+ *
+ * THE ACCENT DID NOT CHANGE. It moved from the filled background of the active rail link to
+ * the underline of the active tab, which is the one place the enterprise design system puts
+ * it: "Accent marks only the primary action and active state."
+ */
+header.top { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1224px; margin: 0 auto; padding: 10px 32px 0; display: flex; flex-direction: column; gap: 6px; }
+.brand-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 600 19px var(--display); }
+.brand:hover { color: var(--ink); }
+.brand .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; font-size: 16px; font-weight: 700; }
+.desc { font-size: 13px; color: var(--muted); }
+/* The row reads app on the left, reader on the right, which is the order a person asks it in. */
+.persona { margin-left: auto; display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+.persona .av { width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, #FFFFFF); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.persona b { color: var(--ink); font-weight: 600; }
+/* The rail carried the simulated connections in a panel of their own. On one row they are a
+   list, and the hollow dot is the same "not really connected" mark it always was. */
+.conn-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.conn-line i { width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--muted); }
+
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+/* A group was a heading in the rail. On one row a heading would read as another tab, so the
+   grouping the spec states survives as a hairline between clusters instead of as words. */
+.nav-group { display: flex; gap: 2px; }
+.nav-group + .nav-group { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
+.nav a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; border-bottom: 3px solid transparent; }
+.nav a:hover { color: var(--ink); }
+.nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .nav .badge { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: #FFD9A8; color: #5A2A03; font-size: 12px; font-weight: 700; text-align: center; }
-.nav .count { font-size: 12px; color: var(--rail-muted); }
-.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
-.conn { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--rail) 80%, #FFFFFF 6%); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.conn b { color: #FFFFFF; }
-.conn div { display: flex; align-items: center; gap: 8px; }
-.conn i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--rail-muted); }
-.persona { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.persona .av { width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, #FFFFFF); color: var(--rail); display: grid; place-items: center; font-weight: 700; }
-.persona b { display: block; color: #FFFFFF; }
-.persona span { font-size: 12px; color: var(--rail-muted); }
+.nav .count { font-size: 12px; color: var(--muted); }
 
-main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
+main { padding: 28px 32px 48px; }
 .page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
 .head p, .lede { color: var(--muted); max-width: 68ch; }
@@ -117,14 +159,40 @@ main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
 .card-head a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 .cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
 .cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-.cols > .narrow { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; }
+/*
+ * 340, not 300. The activity column carries a title, a reason and a row of chips per entry, and
+ * at 300px every entry wrapped to six or seven lines: seven actions filled a screen and a half,
+ * which is a list nobody scans. Forty pixels takes most entries back to three or four lines.
+ */
+.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+/*
+ * 180, raised back from 165 when the rail became tabs on 2026-11-29.
+ *
+ * 165 was the number that fit five tiles BESIDE a 232px rail. Taking the rail away gave the row
+ * 1,160px, and \`auto-fit\` spends new width on MORE columns before it spends it on wider ones:
+ * seven fitted at 165, every tile came out narrower than before, and the visual audit caught a
+ * clipped tile label on the home screen. 180 caps the row at six across in 1,160px, which is
+ * what the reference fits, and leaves five tiles 222px each.
+ */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .tile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); color: var(--ink); }
 .tile .n { font: 600 34px/1 var(--display); font-variant-numeric: tabular-nums; }
 .tile span span { color: var(--muted); display: block; }
 .tile.att { background: var(--att-bg); border-color: var(--att-line); color: var(--att-ink); }
 .tile.att span span { color: var(--att-ink); }
+/*
+ * A COLOURED EDGE, not a coloured tile.
+ *
+ * Six tiles in a row are six numbers, and a reader scanning them needs to know which one is the
+ * problem before reading any of it. A tinted background says so but costs the number its
+ * contrast; a 4px edge says the same thing and leaves the tile alone. The tone comes from the
+ * spec's own \`tones\`, so a state is never one colour here and another in its pill.
+ */
+.tile { border-left-width: 4px; }
+.tile.t-att { border-left-color: var(--att); }
+.tile.t-ok { border-left-color: var(--ok-ink); }
+.tile.t-bad { border-left-color: var(--bad-ink); }
 
 .pill { display: inline-block; padding: 3px 10px; border-radius: 12px; background: var(--wash); color: #3D4A47; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok-ink); }
@@ -139,7 +207,15 @@ th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; back
 td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
 th:first-child, td:first-child { padding-left: 20px; }
 th:last-child, td:last-child { padding-right: 20px; }
-td.title { font-weight: 600; white-space: nowrap; }
+/*
+ * NOT nowrap, and that one word was costing the last column on a laptop.
+ *
+ * A composed title ("Mosswick Dental · 8:30 AM CST-2:30 PM CST") held the first column open at
+ * 392px, which put the table 18px past its wrapper at 1280 and 198px past it at 1100. The
+ * wrapper scrolls, so nothing was lost, but a column cut down the middle reads as broken, and
+ * this is the screen a client is shown first. Wrapping it costs a second line on three rows.
+ */
+td.title { font-weight: 600; }
 td.title a { display: inline-flex; align-items: center; min-height: 32px; }
 .num { font-variant-numeric: tabular-nums; }
 .meter { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -164,6 +240,22 @@ dl.facts dd { margin: 0; min-width: 0; }
 .feed li { display: flex; gap: 12px; }
 .feed time { flex: 0 0 62px; font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
 .feed .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--muted); }
+/* The trace reads as one thread: a rail down the times, a dot per action, and under each line
+ * the one sentence saying why it happened. */
+.feed.trace li { position: relative; padding-left: 2px; }
+.feed.trace li::before { content: ""; position: absolute; left: 68px; top: 16px; bottom: -16px; width: 1px; background: var(--line); }
+.feed.trace li:last-child::before { display: none; }
+.feed.trace li::after { content: ""; position: absolute; left: 64px; top: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); }
+.feed.trace li.held::after { border-color: var(--att); background: var(--att); }
+.feed.trace li.bad::after { border-color: var(--bad-ink); }
+.feed.trace > li { padding-left: 24px; }
+.feed.trace time { flex: 0 0 48px; }
+/* A reason is prose, so it gets a measure. Without one it ran the full width of the page the
+   moment the rail stopped taking 232px of it, and a 1,100px line is not read, it is skipped. */
+.feed.trace .why { margin: 3px 0 0; max-width: 76ch; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.chip { display: inline-block; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); background: var(--surface); }
+.chip.hold { border-color: var(--att); color: var(--att); }
+.chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
 
 .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 22px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
@@ -192,7 +284,7 @@ dl.facts dd { margin: 0; min-width: 0; }
    screen's timeline column; let it wrap between words instead of spilling out (v12). */
 .tl .what .pill { white-space: normal; max-width: 100%; }
 .tl .what b { font-size: 14px; font-weight: 600; }
-.tl .why { margin-top: 6px; color: var(--muted); }
+.tl .why { margin-top: 6px; max-width: 76ch; color: var(--muted); }
 /* \`.actor\`, NOT \`.who\`: \`.who\` is already the engine's uppercase bordered agent/person badge
    (see above). Reusing the name inherited its text-transform and weight, so every actor line
    rendered as a shouting all-caps bar that outcompeted the status pill it sits under. A
@@ -211,15 +303,15 @@ dl.facts dd { margin: 0; min-width: 0; }
 .err { margin: 40px auto; max-width: 640px; padding: 20px; background: var(--att-bg); color: var(--att-ink); border: 1px solid var(--att-line); border-radius: 12px; }
 @media (max-width: 640px) {
   main { padding: 20px 16px 40px; }
-  .rail { gap: 8px; padding: 12px; }
-  .nav-label, .rail-foot { display: none; }
-  /* Phone: the menu folds behind one button that names the page you are on. */
-  .navbox > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: var(--rail-hi); color: #FFFFFF; font-weight: 600; cursor: pointer; list-style: none; }
-  .navbox > summary::-webkit-details-marker { display: none; }
-  .navbox > summary::after { content: '\\25BE'; font-size: 14px; }
-  .navbox[open] > summary::after { content: '\\25B4'; }
-  .navbox > summary .here { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .navbox > .navlist { gap: 6px; padding-top: 6px; }
+  .top-in { padding: 10px 16px 0; }
+  /* Phone: the tab strip scrolls sideways on its own rather than folding away. That is the
+     one piece of this page ALLOWED to scroll sideways, because the alternative is hiding the
+     sections behind a button, and the reader cannot see what they are not shown. */
+  .nav-group + .nav-group { margin-left: 6px; padding-left: 6px; }
+  .nav a { padding: 0 10px; }
+  /* The descriptor repeats what the banner above already says the app is. */
+  .desc { display: none; }
+  .persona { margin-left: 0; }
   /* Phone: each row is a card of label and value, so nothing scrolls sideways. */
   .scroll { overflow-x: visible; }
   /* Blocks, not table layout: a table sizes itself to its widest cell and pushes past the screen. */
@@ -236,6 +328,189 @@ dl.facts dd { margin: 0; min-width: 0; }
   dl.facts dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color .12s, border-color .12s; } }
+
+/* ---------------------------------------------------------------- the visual layer
+ *
+ * Series colours are SEPARATE from status colours on purpose: a bar coloured like a warning
+ * teaches the reader that length means danger. Status keeps the amber and red tones and always
+ * carries a word as well, so the meaning survives a colour-blind reader and a greyscale print.
+ */
+:root {
+  --series: color-mix(in srgb, var(--accent) 72%, #2F6FB5);
+  --series-soft: color-mix(in srgb, var(--accent) 18%, #FFFFFF);
+  --grid: color-mix(in srgb, var(--line) 70%, #FFFFFF);
+  --now: #B45309;
+  --chart-ink: var(--ink);
+  --chart-muted: var(--muted);
+}
+.chart { padding: 16px 18px 14px; }
+.chart-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 10px; }
+.chart-head h3 { font: 600 15px/1.3 var(--display); margin: 0; letter-spacing: -.01em; }
+.chart-head p { margin: 0; color: var(--chart-muted); font-size: 12.5px; }
+/* Charts scroll inside their own box so the PAGE never scrolls sideways at 380px. */
+.scroller { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.scroller > svg { display: block; width: 100%; min-width: 520px; height: auto; }
+.cap-note { margin: 8px 0 0; font-size: 12px; color: var(--chart-muted); }
+
+/* timeline */
+/* The lane's own line: its name, the span in words, and what it amounts to at the right end. */
+.lane-label { font: 12.5px Inter, system-ui, sans-serif; fill: var(--chart-ink); }
+.lane-name { font-weight: 600; }
+.lane-sub { fill: var(--chart-muted); font-weight: 400; }
+.lane-note { font: 11.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+/* A filled bar with its own outline, not a rod: an outline gives the ends a position even where
+ * the fill is pale, which is what lets two bars of different lengths be compared at a glance. */
+.lane .bar { fill: var(--series); fill-opacity: .3; stroke: var(--series); stroke-width: 1.5; }
+.lane.ok .bar { fill: var(--ok-ink); stroke: var(--ok-ink); }
+.lane.att .bar { fill: var(--att); stroke: var(--att); }
+/*
+ * A failure does NOT recolour the bar.
+ *
+ * The bar carries the work's own state and the mark carries what happened to one action, and
+ * when both used red a filled shift that had one failed text message was drawn as a failure.
+ * One fact, one channel: the ringed mark says an action failed, the bar says where the work got
+ * to.
+ */
+.mk circle { fill: var(--surface); stroke: var(--chart-ink); stroke-width: 2; }
+/* A step taken by a PERSON is solid. It is the one thing on this chart a client is looking for. */
+.mk.human circle { fill: var(--series); stroke: var(--series); }
+.mk.bad circle { stroke: var(--bad-ink); stroke-width: 2.5; }
+.mk.human text { fill: var(--surface); }
+.mk text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--chart-ink); text-anchor: middle; }
+/* The waiting period: solid while it still ran, dashed for the part that is past. */
+.win line { stroke: var(--chart-muted); stroke-width: 4; stroke-linecap: round; }
+.win .rest { stroke-dasharray: 2 6; }
+.win text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.lg-win { width: 22px; height: 4px; border-radius: 2px; background: var(--chart-muted); }
+.flag line { stroke: var(--chart-ink); stroke-width: 1.5; }
+.flag path { fill: var(--chart-ink); }
+.flag text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.tick line { stroke: var(--grid); stroke-width: 1; }
+.tick.minor line { stroke-dasharray: 2 5; }
+.tick text { font: 10px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+/* The legend names every glyph the chart drew, and only those. */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 2px 0; font-size: 11.5px; color: var(--chart-muted); }
+.lg { display: inline-flex; align-items: center; gap: 7px; }
+.lg i { display: inline-block; }
+.lg-bar { width: 22px; height: 9px; border-radius: 5px; background: var(--series); opacity: .45; border: 1px solid var(--series); }
+.lg-mk { width: 11px; height: 11px; border-radius: 50%; background: var(--surface); border: 2px solid var(--chart-ink); }
+.lg-mk.human { background: var(--series); border-color: var(--series); }
+.lg-mk.bad { border-color: var(--bad-ink); }
+.lg-flag { width: 0; height: 0; border-left: 7px solid var(--chart-ink); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.nowline line { stroke: var(--now); stroke-width: 1.5; }
+.nowline text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--now); }
+
+/* a value against its target */
+/* 120, not 150: two meters in one table were 60px of the overflow, and the bar is still
+ * readable at 48. The floor stays, because a bar thinner than that is a dash, not a measure. */
+.vbar { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.vbar .track { position: relative; flex: 1; min-width: 48px; height: 7px; border-radius: 4px; background: var(--wash); overflow: visible; }
+.vbar .fill { height: 100%; border-radius: 4px; background: var(--series); }
+.vbar.warn .fill { background: var(--att); }
+.vbar.over .fill { background: var(--bad-ink); }
+.vbar .limit { position: absolute; top: -3px; width: 2px; height: 13px; background: var(--chart-ink); opacity: .55; }
+.vbar .val { font-size: 12px; white-space: nowrap; color: var(--chart-ink); }
+.vbar .of { color: var(--chart-muted); }
+.vbar .flag { margin-left: 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--bad-ink); }
+
+/* comparison bars */
+.limit-key { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--chart-muted); margin-bottom: 8px; }
+.limit-key i { width: 2px; height: 12px; background: var(--chart-ink); opacity: .55; }
+.bars { display: grid; gap: 6px; }
+.brow { display: grid; grid-template-columns: minmax(90px, 30%) 1fr auto; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+.brow .lbl { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brow .track { height: 14px; border-radius: 4px; background: var(--wash); }
+.brow .fill { display: block; height: 100%; border-radius: 4px; background: var(--series); }
+.brow.over .fill { background: var(--att); }
+.brow .val { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--chart-ink); }
+.brow:hover .track { outline: 2px solid var(--series-soft); }
+
+/* funnel */
+.funnel { display: grid; gap: 6px; }
+/* One group per work item: which shift is losing people, not that some shift is. */
+.fgroup { padding: 14px 16px; border-top: 1px solid var(--line); }
+.fgroup:first-of-type { border-top: 0; padding-top: 4px; }
+.fhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-weight: 600; font-size: 13.5px; }
+.fgroup .note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.stage { display: grid; grid-template-columns: minmax(80px, 28%) 1fr auto; align-items: center; gap: 10px; }
+.stage .lbl { font-size: 12.5px; }
+.stage .track { height: 16px; border-radius: 4px; background: var(--wash); }
+.stage .fill { height: 100%; border-radius: 4px; background: var(--series); opacity: .85; }
+.stage .val { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* path of steps */
+.steps-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.steps-key { font: 600 11px Inter, system-ui, sans-serif; color: var(--chart-muted); min-width: 56px; }
+.steps { display: flex; align-items: center; gap: 6px; }
+.step { display: inline-flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; background: var(--surface); white-space: nowrap; }
+.step b { font-size: 12px; font-weight: 600; }
+.step small { font-size: 10.5px; color: var(--chart-muted); }
+.step.failed { border-color: var(--bad-ink); background: var(--bad-bg); }
+.step.executing { border-color: var(--att-line); background: var(--att-bg); }
+.gap { font-size: 10.5px; color: var(--chart-muted); white-space: nowrap; }
+
+/* decisions */
+.dcards { display: grid; gap: 10px; }
+.dcard { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dhead h3 { font: 600 14px/1.3 var(--display); margin: 0 0 6px; }
+.dcard .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; margin: 6px 0 10px; }
+.dcard .fact dt { font-size: 11px; color: var(--chart-muted); margin: 0; }
+.dcard .fact dd { font-size: 12.5px; margin: 0; }
+.dact { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* matrix */
+table.matrix { border-collapse: collapse; font-size: 12.5px; min-width: 420px; }
+table.matrix th, table.matrix td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+table.matrix th { background: var(--wash); font-weight: 600; }
+table.matrix td { font-variant-numeric: tabular-nums; }
+
+/* quoted text */
+.quote { margin: 0 0 10px; }
+.quote figcaption { font-size: 11px; color: var(--chart-muted); margin-bottom: 4px; }
+.quote blockquote { margin: 0; border-left: 3px solid var(--line); padding: 6px 0 6px 12px; font-size: 13px; }
+
+/* who did what */
+.tierbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; margin-bottom: 10px; }
+.tierbar .seg { display: flex; align-items: center; justify-content: center; background: var(--series); opacity: .9; }
+.tierbar .seg + .seg { margin-left: 2px; }
+.tierbar .seg b { font: 600 10px Inter, system-ui, sans-serif; color: #fff; }
+.tierbar .tA0 { opacity: .35; } .tierbar .tA1 { opacity: .5; } .tierbar .tA2 { opacity: .68; }
+.tierbar .tA3 { opacity: .84; } .tierbar .tA4 { opacity: 1; }
+.actors { display: grid; gap: 6px; }
+.actor { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.actor .n { color: var(--chart-muted); }
+.chip-s { font-size: 11px; border-radius: 999px; padding: 1px 8px; background: var(--wash); }
+.chip-s.att { background: var(--att-bg); color: var(--att-ink); }
+.chip-s.bad { background: var(--bad-bg); color: var(--bad-ink); }
+
+@media (max-width: 420px) {
+  .brow, .stage { grid-template-columns: 1fr auto; }
+  .brow .lbl, .stage .lbl { grid-column: 1 / -1; }
+  .chart { padding: 14px; }
+}
+
+/*
+ * Dark, defined once over the same variables the light theme uses, so every surface and every
+ * chart moves together. The rail is already accent-derived and dark in both.
+ */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #0D1413; --surface: #141D1B; --ink: #E8EFED; --muted: #9FB2AE;
+    --line: #26332F; --wash: #1B2522;
+    --ok-bg: color-mix(in srgb, var(--accent) 26%, #0D1413);
+    --ok-ink: color-mix(in srgb, var(--accent) 40%, #FFFFFF);
+    --att: #E59A3C; --att-bg: #2B1F0E; --att-ink: #F3C98B; --att-line: #4A361A;
+    --bad-bg: #2A1414; --bad-ink: #F2A6A0;
+    --live-bg: #121C33; --live-ink: #AFC4F5;
+    --grid: #223029; --now: #E59A3C;
+    --series: color-mix(in srgb, var(--accent) 52%, #7FB2E8);
+    --series-soft: color-mix(in srgb, var(--accent) 30%, #0D1413);
+  }
+  .step { background: var(--surface); }
+  .tierbar .seg b { color: #0D1413; }
+}
 </style>
 </head>
 <body>
@@ -254,7 +529,759 @@ dl.facts dd { margin: 0; min-width: 0; }
 <script>
 (function () {
   'use strict';
-  var SPEC = null, ROWS = {}, ROUTES = {}, FILTERS = {}, CURRENT = '';
+  var SPEC = null, ROWS = {}, ROUTES = {}, FILTERS = {}, CURRENT = '', PLAN = null;
+
+  /* The visual rules are inlined here at generate time from
+   * backend/src/services/sbp/demoVisual/*.ts, which is where they are written, typed and unit
+   * tested against six fixtures. They decide WHAT this engine draws; everything below only
+   * draws it. The marker is replaced by scripts/lib/inlineVisualRules.js, so this file on disk
+   * is the readable half and the shipped constant is the whole. */
+  /* GENERATED from backend/src/services/sbp/demoVisual/*.ts by
+   * scripts/lib/inlineVisualRules.js. Do not edit here: edit the TypeScript, which is unit
+   * tested, and regenerate with \`node scripts/generateDemoKitAssets.js\`. */
+  var VISUAL = (function () {
+    /**
+     * demoVisual/visualRules - the thresholds, caps and vocabulary the visual engine obeys. PURE.
+     *
+     * ## Why the numbers live here and not in the engine
+     *
+     * \`directives/demo-visual-rules.md\` is the standing reference a person reads. If the numbers in
+     * that document and the numbers in the code are typed twice, they drift, and the document becomes
+     * a description of what the engine used to do. These constants are the ones the engine uses and
+     * the ones the directive quotes, and \`visualPlan.rules.test.ts\` reads the directive off disk and
+     * fails when a number in it no longer matches the constant beside it.
+     *
+     * ## Why thresholds exist at all
+     *
+     * The platform generates demos for thousands of projects in domains nobody has seen. A chart
+     * drawn from two data points is not an analysis, it is decoration that implies one. Each minimum
+     * below is the point beneath which the picture says less than the table it would replace, so
+     * beneath it the engine keeps the table. Each cap is the point beyond which the picture stops
+     * being readable, so beyond it the engine shows the most attention-worthy items and a way to
+     * reach the rest.
+     *
+     * These are starting values, as the pack that specified them says. They are named so that tuning
+     * them is one edit with a test and a directive line attached, rather than a hunt through a 50 KB
+     * HTML file.
+     */
+    /** Minimum work items before a timeline beats a table. One lane is a date, not a timeline. */
+    const MIN_TIMELINE_LANES = 2;
+    /** Minimum timed events before a timeline is worth drawing, when lanes come from events. */
+    const MIN_TIMELINE_EVENTS = 4;
+    /** Minimum rows before a bar chart beats reading the numbers. */
+    const MIN_BAR_ROWS = 3;
+    /** Minimum stages before a funnel is a funnel rather than two numbers. */
+    const MIN_FUNNEL_STAGES = 2;
+    /** Minimum distinct tiers before a stacked tier bar carries information. */
+    const MIN_TIER_SEGMENTS = 2;
+    /** Minimum steps before a path of steps beats a sentence. */
+    const MIN_PATH_STEPS = 2;
+    /** At most this many headline tiles. Beyond six nobody reads the seventh. */
+    const MAX_HEADLINE_TILES = 6;
+    /** At most this many timeline lanes; the rest are reachable through the table. */
+    const MAX_TIMELINE_LANES = 8;
+    /** At most this many bars in one comparison. */
+    const MAX_BAR_ROWS = 12;
+    /** At most this many funnel stages. */
+    const MAX_FUNNEL_STAGES = 8;
+    /**
+     * A text field longer than this is quoted, never charted or truncated into a cell.
+     *
+     * Applies to the VALUE, not the field name: the same field can be short in one row and a
+     * paragraph in another, and the decision is about what is actually there.
+     */
+    const QUOTE_BLOCK_MIN_CHARS = 120;
+    /**
+     * Field types the contract defines. Mirrored here because \`screens\` and \`entities\` arrive as
+     * \`unknown\` from the Zod schema, so the reader has to decide what it is looking at from strings.
+     */
+    const FIELD_TYPES = [
+        'text', 'date', 'time', 'datetime', 'number', 'enum', 'ref', 'meter', 'bool', 'who', 'private',
+    ];
+    /** Field types that carry a moment in time, used to find a work item's start and end. */
+    const TIME_FIELD_TYPES = ['date', 'time', 'datetime'];
+    /**
+     * Every visual the plan can ask for. The engine implements exactly these and nothing else, so a
+     * new picture is a change here first, which is what keeps the directive able to list them all.
+     */
+    const VISUAL_KINDS = [
+        'timeline',
+        'target_bar',
+        'status_pills',
+        'funnel',
+        'step_path',
+        'comparison_bars',
+        'matrix',
+        'decision_cards',
+        'actor_summary',
+        'quote_block',
+    ];
+    /**
+     * Why a visual was NOT drawn. Carried in the plan rather than dropped, for two reasons: the tests
+     * assert the reason (so "no timeline" cannot pass for the wrong cause), and the engine needs to
+     * know which fallback to render in that block's place.
+     */
+    const SKIP_REASONS = [
+        'no_candidate_data',
+        'below_minimum',
+        'no_variation',
+        'private_field',
+    ];
+    /** What the engine draws instead when a visual is skipped. Never "nothing". */
+    const FALLBACKS = ['table', 'list', 'facts', 'none'];
+
+    /**
+     * demoVisual/specReaders - read the loosely-typed half of a demo spec without trusting it. PURE.
+     *
+     * ## Why this exists
+     *
+     * \`DemoSpecSchema\` types \`events\` precisely and then types \`screens\`, \`entities\` and \`nav\` as
+     * \`z.record(z.string(), z.unknown())\`. That is deliberate (the shapes are the engine's contract,
+     * not the persistence contract) but it means everything the visual rules need to inspect arrives
+     * as \`unknown\`, from a document an agent wrote and a student may have edited.
+     *
+     * So every reader here answers with a narrowed value or omits the thing entirely. None throws.
+     * A spec with a malformed entity must still produce a plan for the rest of the spec: refusing the
+     * whole demo because one field object is a string would turn a cosmetic flaw into a blank page,
+     * and the renderer already has a fallback for every block.
+     *
+     * ## What it does NOT do
+     *
+     * It makes no decisions. Nothing here knows what a timeline is or when one is worth drawing;
+     * \`visualPlan.ts\` owns that. Keeping the two apart is what lets the rules be tested against hand
+     * written shapes without a spec, and the readers against broken specs without a rule in sight.
+     */
+    function isRecord(value) {
+        return typeof value === 'object' && value !== null && !Array.isArray(value);
+    }
+    function str(value) {
+        return typeof value === 'string' && value.trim() !== '' ? value : null;
+    }
+    function num(value) {
+        return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    }
+    function readField(key, raw) {
+        var _a;
+        const r = isRecord(raw) ? raw : {};
+        const type = str(r.type);
+        return {
+            key,
+            type: type || null,
+            unit: str(r.unit),
+            // \`target\` is not in the v1 contract. It is read here because phase 3 adds it as an optional
+            // field and a spec that already carries one should get its reference line today.
+            max: (_a = num(r.max)) !== null && _a !== void 0 ? _a : num(r.target),
+            warn: num(r.warn),
+            ref: str(r.ref),
+            labels: isRecord(r.labels) ? r.labels : null,
+            tones: isRecord(r.tones) ? r.tones : null,
+            shownAs: str(r.shown_as),
+        };
+    }
+    function readEntity(key, raw) {
+        if (!isRecord(raw))
+            return null;
+        const fieldsRaw = Array.isArray(raw.fields) ? raw.fields : [];
+        const fields = [];
+        for (const f of fieldsRaw) {
+            const fk = isRecord(f) ? str(f.key) : null;
+            if (fk)
+                fields.push(readField(fk, f));
+        }
+        const rows = Array.isArray(raw.rows) ? raw.rows.filter(isRecord) : [];
+        const actionsRaw = Array.isArray(raw.actions) ? raw.actions : [];
+        const actions = actionsRaw.filter(isRecord).map((a) => ({
+            label: str(a.label),
+            when: isRecord(a.when) ? a.when : null,
+        }));
+        return {
+            key,
+            label: str(raw.label),
+            plural: str(raw.plural),
+            statusField: str(raw.status),
+            columns: Array.isArray(raw.columns) ? raw.columns.filter((c) => typeof c === 'string') : [],
+            fields,
+            rows: rows,
+            actions,
+            window: windowOf(raw.window, fields),
+        };
+    }
+    /**
+     * The declared window, or null.
+     *
+     * Both ends must name a field the entity actually declares, and both must be fields that carry
+     * a time. A window pointing at a field that does not exist is not a window with a typo in it;
+     * it is a promise about data that is not there, and drawing it would invent the deadline the
+     * whole design refuses to invent.
+     */
+    function windowOf(raw, fields) {
+        if (!isRecord(raw))
+            return null;
+        const from = str(raw.from);
+        const to = str(raw.to);
+        if (!from || !to || from === to)
+            return null;
+        const timed = (k) => fields.some((f) => f.key === k && f.type !== null && TIME_FIELD_TYPES.includes(f.type));
+        if (!timed(from) || !timed(to))
+            return null;
+        return { from, to, label: str(raw.label) };
+    }
+    function entitiesOf(spec) {
+        const raw = spec.entities;
+        if (!isRecord(raw))
+            return [];
+        const out = [];
+        for (const [key, value] of Object.entries(raw)) {
+            const entity = readEntity(key, value);
+            if (entity)
+                out.push(entity);
+        }
+        // Sorted by key so the plan is deterministic whatever order the JSONB column came back in.
+        return out.sort((a, b) => a.key.localeCompare(b.key));
+    }
+    function screensOf(spec) {
+        const raw = spec.screens;
+        if (!isRecord(raw))
+            return [];
+        const out = [];
+        for (const [id, value] of Object.entries(raw)) {
+            if (!isRecord(value))
+                continue;
+            out.push({
+                id,
+                type: str(value.type),
+                title: str(value.title),
+                entity: str(value.entity),
+                blocks: Array.isArray(value.blocks) ? value.blocks.filter(isRecord) : [],
+            });
+        }
+        return out.sort((a, b) => a.id.localeCompare(b.id));
+    }
+    const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    /**
+     * \`2026-11-22\`, with an optional time, optional fractional seconds and an optional zone. The one
+     * unambiguous form.
+     *
+     * The fraction is not optional in practice: \`new Date().toISOString()\` always writes it, and
+     * every \`occurred_at\` a generator produces comes from there. Leaving it out of this pattern made
+     * every event time unplaceable, so a timeline drew its lanes and not one of the marks on them.
+     * The tests all passed, because every fixture had been typed by hand without milliseconds.
+     */
+    const ISO_FORM = /^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{1,2}):(\\d{2})(?::(\\d{2})(\\.\\d{1,9})?)?)?\\s*(Z|[+-]\\d{2}:?\\d{2})?$/i;
+    /** \`Nov 22\`, \`Nov 22, 2026\`, \`November 22, 2026, 1:20 PM\`, \`Nov 22 1:20 PM\`. */
+    const WORD_FORM = /^([a-z]{3,9})\\.?\\s+(\\d{1,2})(?:,?\\s+(\\d{4}))?(?:,?\\s+(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?)?/i;
+    /** \`8:30 AM\`, \`14:05\`, \`2:30 PM CST\`. A clock with no day, so it needs the anchor. */
+    const CLOCK_FORM = /^(\\d{1,2}):(\\d{2})\\s*([ap]\\.?m\\.?)?/i;
+    /** A 12- or 24-hour clock as hours since midnight, or null when the pair cannot be one. */
+    function hour24(raw, meridiem) {
+        const h = Number(raw);
+        if (!Number.isFinite(h))
+            return null;
+        if (!meridiem)
+            return h >= 0 && h <= 23 ? h : null;
+        if (h < 1 || h > 12)
+            return null;
+        return (h % 12) + (/p/i.test(meridiem) ? 12 : 0);
+    }
+    /**
+     * A value as a moment in time, or null when it cannot be one.
+     *
+     * ## Why this does not use \`Date.parse\`
+     *
+     * The contract says date and time fields hold DISPLAY strings, and real generated specs do
+     * exactly that: \`"8:30 AM CST"\`, \`"Nov 25"\`, \`"Nov 22, 1:20 PM"\`. Handing those to \`Date.parse\`
+     * looks like it works and is wrong twice over:
+     *
+     *   - **A missing year becomes 2001.** \`Date.parse('Nov 22, 1:20 PM')\` returns a real number in
+     *     the year 2001, so the rules accept the route, the engine draws lanes 25 years before the
+     *     demo's own \`now\`, and the axis spans a quarter of a century with every lane crushed into
+     *     one pixel at the left edge. A silently wrong picture, from a parse that "succeeded".
+     *   - **A zoneless time is read in the VIEWER's timezone.** The engine runs in the browser, so
+     *     the same demo would place the same bar differently for a client in Denver and in Berlin,
+     *     and the tests would pass or fail with the machine's \`TZ\`.
+     *
+     * So the forms the contract actually produces are parsed explicitly, as UTC, and anything with
+     * no date of its own is read against the spec's own anchor day. A demo has ONE moment by
+     * contract, which is what makes that sound rather than a guess.
+     *
+     * Without an anchor, a yearless or time-only string stays unusable, because placing it would
+     * mean inventing the day.
+     */
+    function instantOf(value, anchor) {
+        if (typeof value !== 'string' || value.trim() === '')
+            return null;
+        const s = value.trim();
+        const iso = ISO_FORM.exec(s);
+        if (iso) {
+            // An explicit zone means the string is already unambiguous, so the platform's own parser
+            // owns it. A zoneless one is read as UTC: see the header on why not as local time.
+            if (iso[8]) {
+                const ms = Date.parse(s);
+                return Number.isNaN(ms) ? null : ms;
+            }
+            return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), Number(iso[4] || 0), Number(iso[5] || 0), Number(iso[6] || 0), Math.round(Number(iso[7] || 0) * 1000));
+        }
+        const word = WORD_FORM.exec(s);
+        if (word) {
+            const month = MONTHS.indexOf(word[1].slice(0, 3).toLowerCase());
+            const day = Number(word[2]);
+            if (month < 0 || day < 1 || day > 31)
+                return null;
+            const year = word[3] ? Number(word[3]) : (anchor ? anchor.year : null);
+            if (year === null)
+                return null;
+            const h = word[4] ? hour24(word[4], word[6]) : 0;
+            if (h === null)
+                return null;
+            return Date.UTC(year, month, day, h, Number(word[5] || 0));
+        }
+        const clock = CLOCK_FORM.exec(s);
+        if (clock && anchor) {
+            const h = hour24(clock[1], clock[3]);
+            if (h === null)
+                return null;
+            return Date.UTC(anchor.year, anchor.month, anchor.day, h, Number(clock[2]));
+        }
+        return null;
+    }
+    /** The anchor a spec carries in an ISO instant, or null when the string is not one. */
+    function anchorOf(isoish) {
+        if (!isoish)
+            return null;
+        const ms = instantOf(isoish);
+        if (ms === null)
+            return null;
+        const d = new Date(ms);
+        return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
+    }
+    /** A field a number can be measured against: a meter, or a number with a stated ceiling. */
+    function measuredFields(entity) {
+        return entity.fields.filter((f) => f.type !== 'private' && f.max !== null && (f.type === 'meter' || f.type === 'number'));
+    }
+    /** Numeric fields with no stated ceiling. Compared against each other rather than a target. */
+    function plainNumberFields(entity) {
+        return entity.fields.filter((f) => f.type === 'number' && f.max === null);
+    }
+    function enumFields(entity) {
+        return entity.fields.filter((f) => f.type === 'enum');
+    }
+    function refFields(entity) {
+        return entity.fields.filter((f) => f.type === 'ref' && f.ref !== null);
+    }
+    function timeFields(entity) {
+        return entity.fields.filter((f) => f.type !== null && TIME_FIELD_TYPES.includes(f.type));
+    }
+    /**
+     * How many rows actually carry a usable number for this field.
+     *
+     * Counted rather than assumed from \`rows.length\`, because a field declared on an entity is not a
+     * field every row fills, and a bar chart of nine rows where four are blank is a chart that lies
+     * about its own completeness.
+     */
+    function rowsWithNumber(entity, fieldKey) {
+        return entity.rows.filter((r) => num(r[fieldKey]) !== null).length;
+    }
+    /** Distinct non-empty values of a field across an entity's rows, in first-seen order. */
+    function distinctValues(entity, fieldKey) {
+        const seen = [];
+        for (const row of entity.rows) {
+            const v = row[fieldKey];
+            const key = typeof v === 'string' || typeof v === 'number' ? String(v) : null;
+            if (key !== null && key !== '' && !seen.includes(key))
+                seen.push(key);
+        }
+        return seen;
+    }
+
+    /* ------------------------------------------------------------------ small helpers */
+    const byCountDesc = (a, b) => b.n - a.n;
+    function latestEventTime(events) {
+        var _a;
+        let best = null;
+        let bestMs = -Infinity;
+        for (const e of events) {
+            const ms = (_a = instantOf(e.occurred_at)) !== null && _a !== void 0 ? _a : NaN;
+            // An unparseable timestamp is compared as a string rather than dropped: a spec using a
+            // display time is still ordered, just not arithmetically.
+            const value = Number.isNaN(ms) ? -Infinity : ms;
+            if (value > bestMs || (best === null && Number.isNaN(ms))) {
+                if (!Number.isNaN(ms) || best === null) {
+                    best = e.occurred_at;
+                    bestMs = value;
+                }
+            }
+        }
+        return best;
+    }
+    function cap(items, max) {
+        if (items.length <= max)
+            return { items, capped: null };
+        return { items: items.slice(0, max), capped: { shown: max, total: items.length } };
+    }
+    /**
+     * Which entity is the work the demo is about?
+     *
+     * Scored, not guessed: an entity earns points for every event whose \`work_id\` matches one of its
+     * row ids, and for every OTHER entity that points at it through a \`ref\` field. That is the
+     * structural definition of "the thing the work is about" and it holds in any domain. Ties break
+     * on the entity key so the answer is stable.
+     */
+    function primaryWorkEntity(entities, events) {
+        if (!entities.length)
+            return null;
+        const scores = entities.map((e) => {
+            const ids = new Set(e.rows.map((r) => String(r.id)));
+            const fromEvents = events.filter((ev) => ids.has(rowIdFor(ev.work_id, e.key))).length;
+            const fromRefs = entities
+                .filter((other) => other.key !== e.key)
+                .reduce((n, other) => n + refFields(other).filter((f) => f.ref === e.key).length, 0);
+            return { key: e.key, n: fromEvents + fromRefs };
+        });
+        const ranked = [...scores].sort((a, b) => (b.n - a.n) || a.key.localeCompare(b.key));
+        return ranked[0] && ranked[0].n > 0 ? ranked[0].key : null;
+    }
+    /**
+     * The row id a work id names, for one entity.
+     *
+     * The contract says \`work_id\` is a row's own id, and generated specs have written
+     * \`<table>-<row id>\` ("gap-lark") instead. Scored as a raw string, such an event counted for
+     * nothing: the entity its work is about lost every point it should have earned, another entity
+     * won on inbound references alone, and the timeline was then planned from the wrong entity.
+     *
+     * Only a prefix equal to THIS entity's key is stripped, so an id that merely contains a hyphen
+     * is left alone and no row is invented. The engine performs the same reduction when it matches
+     * marks to lanes; the two must agree or the lanes and the marks come from different answers.
+     */
+    function rowIdFor(workId, entityKey) {
+        const prefix = \`\${entityKey}-\`;
+        return workId.startsWith(prefix) ? workId.slice(prefix.length) : workId;
+    }
+    /* ------------------------------------------------------------------ the detections */
+    function planTimeline(entities, events, primary, anchor) {
+        const entity = entities.find((e) => e.key === primary) || null;
+        // Route 1: work items that carry two or more times of their own.
+        if (entity) {
+            const times = timeFields(entity);
+            if (times.length >= 2) {
+                /*
+                 * Counted on values that are USABLE as instants, not on values that are merely present.
+                 * \`date\`, \`time\` and \`datetime\` hold display strings by contract ("8:30 AM CST"), so a row
+                 * can declare four time fields and still give a timeline nothing to place. Requiring the
+                 * value to parse is what lets this fall through to the events route when the row cannot
+                 * support a lane.
+                 *
+                 * The anchor is what makes a bare clock usable: "8:30 AM" to "2:30 PM" is a real span once
+                 * the spec's own day is known, and that pair is the commonest shape a work item has.
+                 */
+                const lanes = entity.rows.filter((r) => times.filter((f) => instantOf(r[f.key], anchor) !== null).length >= 2);
+                if (lanes.length >= MIN_TIMELINE_LANES) {
+                    const usable = times.filter((f) => lanes.some((r) => instantOf(r[f.key], anchor) !== null));
+                    /*
+                     * The engine reads fields[0] and fields[1] as the start and the end of a lane, so WHICH
+                     * two matters. Taking the first two in declaration order gave \`shift_date\` and
+                     * \`starts_at\` on a real spec: a bar from midnight to half past eight, which is a true
+                     * picture of nothing anybody asked about.
+                     *
+                     * A span is written as a PAIR OF THE SAME TYPE in every schema: \`starts_at\`/\`ends_at\`,
+                     * \`opened_on\`/\`closed_on\`. That is structural, so it holds in a domain this has never
+                     * seen, and it needs no field name to be recognised. Only when no type has two usable
+                     * fields does the first-two rule stand in, which is better than refusing to draw.
+                     */
+                    const sameType = TIME_FIELD_TYPES
+                        .map((t) => usable.filter((f) => f.type === t))
+                        .find((group) => group.length >= 2);
+                    const pair = (sameType || usable).slice(0, 2);
+                    const { items, capped } = cap(lanes.map((r) => String(r.id)), MAX_TIMELINE_LANES);
+                    /*
+                     * The window is carried only when it can actually be PLACED on at least one lane that
+                     * is being drawn. A declaration whose ends never resolve to instants would have the
+                     * engine reserve room under every bar for a line it then cannot draw.
+                     */
+                    const w = entity.window;
+                    const placeable = w !== null && lanes.some((r) => instantOf(r[w.from], anchor) !== null && instantOf(r[w.to], anchor) !== null);
+                    return Object.assign({ kind: 'timeline', entity: entity.key, fields: pair.map((f) => f.key), items, capped }, (placeable && w ? { window: { from: w.from, to: w.to, label: w.label } } : {}));
+                }
+            }
+        }
+        /*
+         * Route 2: lanes from the events themselves, grouped by the work they belong to.
+         *
+         * Counted on events that can be PLACED, for the same reason route 1 is: \`occurred_at\` is an
+         * instant by contract, but a spec that writes a display time there would otherwise commit this
+         * route to lanes the engine then draws with no marks and no bar, which is an empty chart where
+         * a table used to be.
+         */
+        const timed = events.filter((e) => instantOf(e.occurred_at, anchor) !== null);
+        const workIds = Array.from(new Set(timed.map((e) => e.work_id))).sort();
+        if (timed.length >= MIN_TIMELINE_EVENTS && workIds.length >= MIN_TIMELINE_LANES) {
+            const { items, capped } = cap(workIds, MAX_TIMELINE_LANES);
+            return { kind: 'timeline', entity: primary, fields: ['work_id', 'occurred_at'], items, capped };
+        }
+        return {
+            kind: 'timeline', entity: primary, reason: 'below_minimum', fallback: 'table',
+            detail: \`\${workIds.length} work ids and \${timed.length} placeable events of \${events.length}; needs \${MIN_TIMELINE_LANES} lanes or \${MIN_TIMELINE_EVENTS} events\`,
+        };
+    }
+    function planTargetBars(entity) {
+        const measured = measuredFields(entity);
+        if (!measured.length) {
+            return {
+                kind: 'target_bar', entity: entity.key, reason: 'no_candidate_data', fallback: 'table',
+                detail: 'no meter field and no number carrying a max or target',
+            };
+        }
+        return {
+            kind: 'target_bar', entity: entity.key,
+            fields: measured.map((f) => f.key),
+            items: entity.rows.map((r) => String(r.id)),
+            capped: null,
+        };
+    }
+    function planComparisonBars(entity) {
+        const candidates = plainNumberFields(entity)
+            .map((f) => ({ f, n: rowsWithNumber(entity, f.key) }))
+            .filter((c) => c.n >= MIN_BAR_ROWS)
+            .sort(byCountDesc);
+        if (!candidates.length) {
+            const best = plainNumberFields(entity)
+                .map((f) => rowsWithNumber(entity, f.key))
+                .reduce((m, n) => Math.max(m, n), 0);
+            return {
+                kind: 'comparison_bars', entity: entity.key, reason: 'below_minimum', fallback: 'table',
+                detail: \`best numeric field is filled on \${best} rows; needs \${MIN_BAR_ROWS}\`,
+            };
+        }
+        const field = candidates[0].f;
+        const rows = entity.rows.filter((r) => typeof r[field.key] === 'number').map((r) => String(r.id));
+        const { items, capped } = cap(rows, MAX_BAR_ROWS);
+        return { kind: 'comparison_bars', entity: entity.key, fields: [field.key], items, capped };
+    }
+    function planStatusPills(entity) {
+        const enums = enumFields(entity);
+        if (!enums.length) {
+            return {
+                kind: 'status_pills', entity: entity.key, reason: 'no_candidate_data', fallback: 'table',
+                detail: 'no enum field',
+            };
+        }
+        const field = enums.find((f) => f.key === entity.statusField) || enums[0];
+        const values = distinctValues(entity, field.key);
+        const { items, capped } = cap(values, MAX_HEADLINE_TILES);
+        return { kind: 'status_pills', entity: entity.key, fields: [field.key], items, capped };
+    }
+    /**
+     * A funnel is child rows narrowing through stages. Stages come from the DATA in order of
+     * narrowing count, never from a list somebody typed, and a stage set whose counts are all equal
+     * is not a funnel: it is a category breakdown wearing a funnel's shape.
+     */
+    function planFunnel(entity, workEntity) {
+        const pointsAtWork = refFields(entity).some((f) => f.ref === workEntity);
+        const enums = enumFields(entity);
+        if (!workEntity || !pointsAtWork || !enums.length) {
+            return {
+                kind: 'funnel', entity: entity.key, reason: 'no_candidate_data', fallback: 'table',
+                detail: 'not a child of the work entity, or carries no status enum',
+            };
+        }
+        const field = enums.find((f) => f.key === entity.statusField) || enums[0];
+        const counts = distinctValues(entity, field.key)
+            .map((v) => ({ v, n: entity.rows.filter((r) => String(r[field.key]) === v).length }))
+            .sort(byCountDesc);
+        if (counts.length < MIN_FUNNEL_STAGES) {
+            return {
+                kind: 'funnel', entity: entity.key, reason: 'below_minimum', fallback: 'table',
+                detail: \`\${counts.length} stages; needs \${MIN_FUNNEL_STAGES}\`,
+            };
+        }
+        if (counts[0].n === counts[counts.length - 1].n) {
+            return {
+                kind: 'funnel', entity: entity.key, reason: 'no_variation', fallback: 'table',
+                detail: \`every stage holds \${counts[0].n} rows, so nothing narrows\`,
+            };
+        }
+        const { items, capped } = cap(counts.map((c) => c.v), MAX_FUNNEL_STAGES);
+        return { kind: 'funnel', entity: entity.key, fields: [field.key], items, capped };
+    }
+    /** A path of steps is a causal chain: events linked by \`parent_event_id\` inside one \`work_id\`. */
+    function planStepPath(events) {
+        const byWork = new Map();
+        for (const e of events) {
+            const list = byWork.get(e.work_id) || [];
+            list.push(e);
+            byWork.set(e.work_id, list);
+        }
+        const chained = Array.from(byWork.entries())
+            .map(([work, list]) => ({ work, n: list.filter((e) => e.parent_event_id !== null).length + 1 }))
+            .filter((c) => c.n >= MIN_PATH_STEPS)
+            .sort((a, b) => (b.n - a.n) || a.work.localeCompare(b.work));
+        if (!chained.length) {
+            return {
+                kind: 'step_path', entity: null, reason: 'below_minimum', fallback: 'list',
+                detail: \`no work item has \${MIN_PATH_STEPS} causally linked events\`,
+            };
+        }
+        return {
+            kind: 'step_path', entity: null,
+            fields: ['parent_event_id', 'status', 'occurred_at'],
+            items: chained.map((c) => c.work), capped: null,
+        };
+    }
+    /** Rows a person must act on: an entity action with a \`when\`, and rows that match it. */
+    function planDecisionCards(entities) {
+        const pending = [];
+        const fields = new Set();
+        for (const entity of entities) {
+            for (const action of entity.actions) {
+                if (!action.when)
+                    continue;
+                for (const [k, v] of Object.entries(action.when)) {
+                    fields.add(k);
+                    for (const row of entity.rows) {
+                        const match = Array.isArray(v) ? v.map(String).includes(String(row[k])) : String(row[k]) === String(v);
+                        const id = \`\${entity.key}:\${String(row.id)}\`;
+                        if (match && !pending.includes(id))
+                            pending.push(id);
+                    }
+                }
+            }
+        }
+        if (!pending.length) {
+            return {
+                kind: 'decision_cards', entity: null, reason: 'no_candidate_data', fallback: 'none',
+                detail: 'no entity action declares a \`when\`, or no row matches one',
+            };
+        }
+        return { kind: 'decision_cards', entity: null, fields: [...fields].sort(), items: pending, capped: null };
+    }
+    /**
+     * Who did what, built from \`events\` rather than from the plan's roster.
+     *
+     * Guard 4 of the rules: never show an empty state the data contradicts. The old engine printed
+     * "the plan names no agents" on a screen whose own activity log named twelve, because it read
+     * \`agents\` and the scaffold had left it empty.
+     */
+    function planActorSummary(events) {
+        const actors = Array.from(new Set(events.map((e) => e.actor.id))).sort();
+        if (!actors.length) {
+            return {
+                kind: 'actor_summary', entity: null, reason: 'no_candidate_data', fallback: 'none',
+                detail: 'the spec records no events, so nobody has acted',
+            };
+        }
+        const tiers = Array.from(new Set(events.map((e) => e.autonomy_tier)));
+        return {
+            kind: 'actor_summary', entity: null,
+            // The tier bar is part of this block only when it would carry information.
+            fields: tiers.length >= MIN_TIER_SEGMENTS ? ['actor', 'autonomy_tier'] : ['actor'],
+            items: actors, capped: null,
+        };
+    }
+    /** Long text is quoted, never charted. Decided on the VALUES present, not on the field name. */
+    function planQuoteBlocks(entity) {
+        const keys = entity.fields
+            .filter((f) => f.type === 'text')
+            .filter((f) => entity.rows.some((r) => typeof r[f.key] === 'string' && r[f.key].length >= QUOTE_BLOCK_MIN_CHARS))
+            .map((f) => f.key);
+        if (!keys.length)
+            return null;
+        return { kind: 'quote_block', entity: entity.key, fields: keys, items: [], capped: null };
+    }
+    /* ------------------------------------------------------------------ assembly */
+    function isSkipped(b) {
+        return b.reason !== undefined;
+    }
+    /**
+     * Build the plan.
+     *
+     * Screens keep the order and types the spec declares; this decides what each one DRAWS, in the
+     * analysis order the rules set out (summary before detail on every screen).
+     */
+    function visualPlan(spec) {
+        const entities = entitiesOf(spec);
+        const events = spec.events || [];
+        const primary = primaryWorkEntity(entities, events);
+        const now = latestEventTime(events);
+        /*
+         * The anchor comes from the spec, in this order: the latest event, then the moment the spec was
+         * generated. Both are instants by contract. A spec with neither gets no anchor, and its bare
+         * clocks stay unplaceable, which is the honest outcome: placing them would mean inventing a day.
+         */
+        const anchor = anchorOf(now) || anchorOf((spec.source && spec.source.generated_at) || null);
+        const timeline = planTimeline(entities, events, primary, anchor);
+        const decisions = planDecisionCards(entities);
+        const actors = planActorSummary(events);
+        const steps = planStepPath(events);
+        const global = [];
+        const globalSkipped = [];
+        for (const b of [decisions, actors])
+            (isSkipped(b) ? globalSkipped : global).push(b);
+        const screens = screensOf(spec).map((screen) => {
+            const blocks = [];
+            const skipped = [];
+            const push = (b) => {
+                if (isSkipped(b))
+                    skipped.push(b);
+                else
+                    blocks.push(b);
+            };
+            const entity = entities.find((e) => e.key === screen.entity) || null;
+            if (screen.type === 'home') {
+                // Counts first, then measured-against-target, then the one picture of the whole, then what
+                // needs a person, and the feed last. That order is the analysis the reader wants.
+                const workEntity = entities.find((e) => e.key === primary);
+                if (workEntity)
+                    push(planStatusPills(workEntity));
+                if (workEntity)
+                    push(planTargetBars(workEntity));
+                push(timeline);
+                push(decisions);
+                for (const child of entities)
+                    push(planFunnel(child, primary));
+            }
+            else if (screen.type === 'list' && entity) {
+                push(planTargetBars(entity));
+                push(planComparisonBars(entity));
+                /*
+                 * Only on the screen showing the work the events are ABOUT. Events carry a \`work_id\`, so a
+                 * path of steps drawn on an unrelated entity's screen is a true picture of the wrong
+                 * thing: the people list showed how the shifts went, under a heading about the work.
+                 */
+                if (entity.key === primary)
+                    push(steps);
+                const matrixRefs = refFields(entity);
+                if (matrixRefs.length >= 2 && plainNumberFields(entity).length >= 1) {
+                    blocks.push({
+                        kind: 'matrix', entity: entity.key,
+                        fields: [...matrixRefs.slice(0, 2).map((f) => f.key), plainNumberFields(entity)[0].key],
+                        items: entity.rows.map((r) => String(r.id)), capped: null,
+                    });
+                }
+            }
+            else if (screen.type === 'queue') {
+                push(decisions);
+            }
+            else if (screen.type === 'roster') {
+                push(actors);
+            }
+            if (entity) {
+                const quote = planQuoteBlocks(entity);
+                if (quote)
+                    blocks.push(quote);
+            }
+            return { screen: screen.id, type: screen.type, blocks, skipped };
+        });
+        return {
+            version: 1,
+            now,
+            anchor,
+            primaryWorkEntity: primary,
+            screens,
+            global,
+            globalSkipped,
+        };
+    }
+    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf, MIN_BAR_ROWS: MIN_BAR_ROWS };
+  })();
 
   var esc = function (v) {
     return v === null || v === undefined ? '' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -381,6 +1408,10 @@ dl.facts dd { margin: 0; min-width: 0; }
       var tone = (f.tones || {})[v] || '';
       return '<span class="pill ' + esc(tone) + '">' + esc((f.labels || {})[v] || v) + '</span>';
     }
+    if ((f.type === 'meter' || f.type === 'number') && targetPlanned(ekey, fkey)) {
+      var tb = vTargetBar(ekey, fkey, row);
+      if (tb) return tb;
+    }
     if (f.type === 'meter') {
       var pct = Math.max(0, Math.min(100, (Number(v) / (f.max || 100)) * 100));
       return '<span class="meter' + (Number(v) > (f.max || 100) || (f.warn && Number(v) >= f.warn) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
@@ -467,13 +1498,68 @@ dl.facts dd { margin: 0; min-width: 0; }
     var q = SPEC.screens[sid], rows = pick(q.entity, q.pending);
     if (limit) rows = rows.slice(0, limit);
     return rows.map(function (r) {
-      var h = '<section class="card pad att"><div class="card-head" style="padding:0;border:0"><h2>' + esc(fill(q.card_title || '{id}', q.entity, r)) + '</h2><span class="pill attention">Waiting on ' + esc(SPEC.app.persona.name) + '</span></div>';
+      // \`qcard\` is the hook the visual audit scores a decision by. Without a name of its own, a
+      // decision card is just another \`.card.att\` and a rubric cannot tell it from a tip box.
+      var h = '<section class="card pad att qcard"><div class="card-head" style="padding:0;border:0"><h2>' + esc(fill(q.card_title || '{id}', q.entity, r)) + '</h2><span class="pill attention">Waiting on ' + esc(SPEC.app.persona.name) + '</span></div>';
       if (q.summary) h += '<p style="font-size:15px">' + esc(fill(q.summary, q.entity, r)) + '</p>';
-      if ((q.facts || []).length) h += '<dl class="facts">' + q.facts.map(function (k) { return '<dt>' + esc(label(q.entity, k)) + '</dt><dd>' + show(q.entity, k, r) + '</dd>'; }).join('') + '</dl>';
+      /*
+       * A DRAFT IS QUOTED, not squeezed into a definition list.
+       *
+       * The one fact on these cards that a person actually reads before deciding is the message
+       * the agent prepared, and it arrived as the right-hand half of a two-column row, wrapping
+       * six lines deep against its own label. The reference sets it in a sunken block of its
+       * own, which is what tells a reader "this is the thing you are approving".
+       */
+      var facts = (q.facts || []).filter(function (k) { return String(r[k] == null ? '' : r[k]).length <= 120; });
+      var quoted = (q.facts || []).filter(function (k) { return String(r[k] == null ? '' : r[k]).length > 120; });
+      if (facts.length) h += '<dl class="facts">' + facts.map(function (k) { return '<dt>' + esc(label(q.entity, k)) + '</dt><dd>' + show(q.entity, k, r) + '</dd>'; }).join('') + '</dl>';
+      h += quoted.map(function (k) {
+        return '<figure class="quote"><figcaption>' + esc(label(q.entity, k)) + '</figcaption><blockquote>' +
+          esc(String(r[k])) + '</blockquote></figure>';
+      }).join('');
       h += '<div class="actions">' + actionButtons(q.entity, r, q.actions) + (q.rule ? '<span class="note">' + esc(q.rule) + '</span>' : '') + '</div></section>';
       return h;
     }).join('');
   }
+  /**
+   * The activity list, built from the EVENTS rather than from a log table.
+   *
+   * Every spec carries events by contract, and each one already holds what a reader asks of an
+   * activity line and a log row rarely has: who acted and whether they were a person, the tier
+   * the action was taken at, whether it was held for someone, why it happened, and which piece
+   * of work it belongs to. A log table carries a sentence and a name.
+   *
+   * So this is the richer of the two whenever events exist, and \`feedList\` stays for the specs
+   * that have a log table and no events. The detail line is \`reason_summary\`, which the contract
+   * already calls narrative rather than audit truth, and that is exactly its job here.
+   */
+  function vActivity(limit) {
+    var evs = (SPEC.events || []).slice().sort(function (p, q) {
+      return (msOf(q.occurred_at) || 0) - (msOf(p.occurred_at) || 0);
+    });
+    if (!evs.length) return '';
+    if (limit) evs = evs.slice(0, limit);
+    return '<ol class="feed trace">' + evs.map(function (e) {
+      var t = msOf(e.occurred_at);
+      var human = e.actor && e.actor.type === 'human';
+      var held = e.approval && e.approval.required && e.approval.status === 'pending';
+      var hit = workRow(e.work_id, PLAN ? PLAN.primaryWorkEntity : null);
+      var chips = '<span class="who' + (human ? ' human' : '') + '">' + (human ? 'Person' : 'Agent') + '</span>' +
+        (e.autonomy_tier ? '<span class="chip">' + esc(e.autonomy_tier) + '</span>' : '') +
+        (e.risk_level === 'high' ? '<span class="chip">high risk</span>' : '') +
+        (held ? '<span class="chip hold">Waiting on ' + esc(e.approval.assigned_to || 'a person') + '</span>' : '') +
+        (e.status === 'failed' ? '<span class="chip bad">failed</span>' : '') +
+        (hit.row ? '<a href="#' + esc(routeOf(hit.key, hit.row)) + '">' + clip(subjectOf(title(hit.key, hit.row)), 28) + '</a>' : '');
+      return '<li class="' + (e.status === 'failed' ? 'bad' : held ? 'held' : '') + '">' +
+        '<time>' + esc(t === null ? '' : clockLabel(t)) + '</time>' +
+        '<div><b>' + esc(e.action) + '</b>' +
+        // 110, because the line is a reason and not the record: the full sentence is on the
+        // event itself, and at 160 a seven-entry list ran a screen and a half deep.
+        (e.reason_summary ? '<p class="why">' + clip(e.reason_summary, 110) + '</p>' : '') +
+        '<div class="meta"><strong>' + esc(e.actor ? e.actor.label : 'the system') + '</strong>' + chips + '</div></div></li>';
+    }).join('') + '</ol>';
+  }
+
   function feedList(sid, limit) {
     var f = SPEC.screens[sid], rows = rowsOf(f.entity);
     if (limit) rows = rows.slice(0, limit);
@@ -484,9 +1570,767 @@ dl.facts dd { margin: 0; min-width: 0; }
     }).join('') + '</ol>';
   }
 
+  /* ------------------------------------------------------------------ the visuals
+   *
+   * Everything below DRAWS. What to draw was already decided by VISUAL.visualPlan (inlined
+   * above from the TypeScript that is unit tested against six fixtures), so nothing here
+   * inspects the domain or re-decides anything. If a block is absent from the plan, the block
+   * is not drawn and whatever this screen did before stands: that is the fallback the rules
+   * promise, and it is why every call site below is guarded rather than assumed.
+   */
+  function planFor(sid) {
+    if (!PLAN || !PLAN.screens) return null;
+    for (var i = 0; i < PLAN.screens.length; i++) if (PLAN.screens[i].screen === sid) return PLAN.screens[i];
+    return null;
+  }
+  function blockOf(sp, kind) {
+    if (!sp) return null;
+    for (var i = 0; i < sp.blocks.length; i++) if (sp.blocks[i].kind === kind) return sp.blocks[i];
+    return null;
+  }
+  function globalBlock(kind) {
+    if (!PLAN) return null;
+    for (var i = 0; i < PLAN.global.length; i++) if (PLAN.global[i].kind === kind) return PLAN.global[i];
+    return null;
+  }
+  /*
+   * ONE time parser for the whole demo: the rules' own, inlined above.
+   *
+   * A second copy here is exactly how a lane and the marks drawn on it end up disagreeing about
+   * what day it is. And \`Date.parse\` is the wrong parser for the strings a spec actually holds:
+   * it reads a yearless "Nov 22, 1:20 PM" as the year 2001, so lanes land 25 years before the
+   * demo's own \`now\`, and it reads a zoneless time in the VIEWER's timezone, so one demo would
+   * draw differently for a client in Denver and one in Berlin. It survives only as the fallback
+   * for a demo whose rules bundle failed to load, which is already back to tables.
+   */
+  function msOf(v) {
+    if (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.instantOf) {
+      return VISUAL.instantOf(v, PLAN ? PLAN.anchor : null);
+    }
+    var t = Date.parse(v);
+    return isNaN(t) ? null : t;
+  }
+  function numOf(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  /** A short clock label. The spec's own display strings are used where it has them. */
+  function clockLabel(ms) {
+    var d = new Date(ms);
+    var h = d.getUTCHours(), m = d.getUTCMinutes();
+    var ap = h < 12 ? 'AM' : 'PM', hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+  /** \`{shown} of {total}\` plus a way to the rest, whenever a cap trimmed a block. */
+  function cappedNote(b, href) {
+    if (!b.capped) return '';
+    return '<p class="cap-note">Showing ' + b.capped.shown + ' of ' + b.capped.total +
+      (href ? '. <a href="#' + esc(href) + '">See all</a>' : '.') + '</p>';
+  }
+  /** Shorten to fit the label gutter, then escape: cutting escaped text can split an entity. */
+  /**
+   * The subject of a composed title: "Mosswick Dental · 8:30 AM CST-2:30 PM CST" is about
+   * Mosswick Dental. Used where there is room for a name and not for the whole title.
+   *
+   * Unescaped, because the one caller passes the result to \`clip\`, which escapes.
+   */
+  function subjectOf(t) {
+    var s = String(t === null || t === undefined ? '' : t);
+    var cut = s.indexOf(' · ');
+    return cut > 0 ? s.slice(0, cut) : s;
+  }
+  function clip(v, n) {
+    var t = String(v === null || v === undefined ? '' : v);
+    return esc(t.length > n ? t.slice(0, n - 1).replace(/[\\s·-]+$/, '') + '…' : t);
+  }
+  function chartHead(t, takeaway) {
+    // Composed titles start from a field key or an entity label, which are lower case in most
+    // specs, so the heading read "hours by person". Sentence case is applied here rather than in
+    // CSS because text-transform would also shout an acronym the spec capitalised on purpose.
+    t = String(t || ''); t = t.charAt(0).toUpperCase() + t.slice(1);
+    return '<div class="chart-head"><h3>' + esc(t) + '</h3>' + (takeaway ? '<p>' + esc(takeaway) + '</p>' : '') + '</div>';
+  }
+
+  /**
+   * Does the plan want this field drawn against its target?
+   *
+   * Asked by the table cell rather than decided there, so the rule stays in one place. Without
+   * this the plan emitted \`target_bar\` blocks that nothing read: the meter rendered as a bare
+   * bar with no target beside it, which is the one thing rule 2 exists to prevent.
+   */
+  function targetPlanned(ekey, fkey) {
+    if (!PLAN) return false;
+    var hit = false;
+    PLAN.screens.forEach(function (sp) {
+      sp.blocks.forEach(function (b) {
+        if (b.kind === 'target_bar' && b.entity === ekey && b.fields.indexOf(fkey) >= 0) hit = true;
+      });
+    });
+    return hit;
+  }
+
+  /** An entity joining two others and carrying a number, drawn rows by columns. */
+  function vMatrix(b) {
+    if (!b || b.fields.length < 3) return '';
+    var ekey = b.entity, rowRef = b.fields[0], colRef = b.fields[1], numKey = b.fields[2];
+    var rf = field(ekey, rowRef), cf = field(ekey, colRef), nf = field(ekey, numKey);
+    if (!rf || !cf || !nf) return '';
+    var rows = rowsOf(ekey);
+    var rowVals = [], colVals = [];
+    rows.forEach(function (r) {
+      if (r[rowRef] !== undefined && rowVals.indexOf(String(r[rowRef])) < 0) rowVals.push(String(r[rowRef]));
+      if (r[colRef] !== undefined && colVals.indexOf(String(r[colRef])) < 0) colVals.push(String(r[colRef]));
+    });
+    if (!rowVals.length || !colVals.length) return '';
+    var labelFor = function (f, id) { var t = f.ref ? find(f.ref, id) : null; return t ? title(f.ref, t) : id; };
+    var head = '<tr><th></th>' + colVals.map(function (c) { return '<th>' + esc(labelFor(cf, c)) + '</th>'; }).join('') + '</tr>';
+    var body = rowVals.map(function (rv) {
+      return '<tr><th scope="row">' + esc(labelFor(rf, rv)) + '</th>' + colVals.map(function (cv) {
+        var hit = rows.filter(function (r) { return String(r[rowRef]) === rv && String(r[colRef]) === cv; });
+        var n = hit.length ? numOf(hit[0][numKey]) : null;
+        // A blank cell is a dash, not a zero: nothing recorded and zero recorded are different
+        // claims, and only one of them is in the data.
+        return '<td>' + (n === null ? '<span class="note">—</span>' : esc(n) + (nf.unit ? ' ' + esc(nf.unit) : '')) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return '<section class="card chart"><div class="chart-head"><h3>' +
+      esc((ent(ekey).plural || ekey)) + ' by ' + esc((cf.label || colRef)) + '</h3></div>' +
+      '<div class="scroller"><table class="matrix">' + head + body + '</table></div></section>';
+  }
+
+  /** Long text, quoted. Never charted, never truncated into a cell. */
+  function vQuote(b, rows) {
+    if (!b || !b.fields.length) return '';
+    var ekey = b.entity;
+    var picked = (rows || rowsOf(ekey)).slice(0, 3);
+    var out = picked.map(function (r) {
+      return b.fields.map(function (k) {
+        var f = field(ekey, k), v = r[k];
+        if (!f || f.type === 'private' || typeof v !== 'string' || !v) return '';
+        return '<figure class="quote"><figcaption>' + esc(title(ekey, r)) + ' · ' + esc(f.label || k) +
+          '</figcaption><blockquote>' + esc(v) + '</blockquote></figure>';
+      }).join('');
+    }).join('');
+    return out ? '<section class="card chart"><div class="chart-head"><h3>In their own words</h3></div>' + out + '</section>' : '';
+  }
+
+  /** Headline tiles: one per status value, counted from the rows. */
+  function vStatusTiles(b) {
+    if (!b) return '';
+    var ekey = b.entity, fkey = b.fields[0], f = field(ekey, fkey), rows = rowsOf(ekey);
+    if (!f) return '';
+    var cells = b.items.map(function (v) {
+      var n = rows.filter(function (r) { return String(r[fkey]) === String(v); }).length;
+      var label = (f.labels || {})[v] || v;
+      var tone = (f.tones || {})[v] || '';
+      return '<div class="tile ' + (tone === 'attention' ? 't-att' : tone === 'ok' ? 't-ok' : '') + '"><span class="n">' + n + '</span>' +
+        '<span><strong>' + esc(label) + '</strong><span>' + esc(ent(ekey).plural || ekey) + '</span></span></div>';
+    }).join('');
+    return cells ? '<div class="tiles">' + cells + '</div>' + cappedNote(b) : '';
+  }
+
+  /**
+   * Up to two tiles measuring a number against its target.
+   *
+   * The home composition is "counts first, then up to two measured-against-target tiles", and
+   * the plan emitted the block for it while the engine drew only counts. The row shown is the
+   * one furthest from its target, because a tile that averages the fleet hides the one that is
+   * late.
+   */
+  function vTargetTiles(b) {
+    if (!b) return '';
+    var ekey = b.entity;
+    var out = b.fields.slice(0, 2).map(function (fkey) {
+      var f = field(ekey, fkey); if (!f) return '';
+      var max = numOf(f.max); if (max === null) return '';
+      var worst = null;
+      rowsOf(ekey).forEach(function (r) {
+        var v = numOf(r[fkey]);
+        if (v !== null && (worst === null || v > numOf(worst[fkey]))) worst = r;
+      });
+      if (!worst) return '';
+      var v = numOf(worst[fkey]);
+      var over = v > max;
+      return '<div class="tile measured' + (over ? ' t-bad' : ' t-ok') + '"><span class="n">' + esc(v) +
+        (f.unit ? '<small> ' + esc(f.unit) + '</small>' : '') + '</span>' +
+        '<span><strong>' + esc(f.label || fkey) + '</strong>' +
+        /*
+         * The SUBJECT of the title, not the whole of it.
+         *
+         * A tile is a number and a line of context, and a composed title is longer than the line
+         * it has: "Target: 30 min · Mosswick Dental · 8:30…" ended mid-clock, which reads as a
+         * rendering fault rather than as a shortened name. The first segment of a composed title
+         * is the thing itself, so the tile names it whole.
+         */
+        '<span>Target: ' + esc(max) + (f.unit ? ' ' + esc(f.unit) : '') +
+        ' · ' + clip(subjectOf(title(ekey, worst)), 24) + '</span></span></div>';
+    }).join('');
+    return out;
+  }
+
+  /**
+   * A number against the thing the spec says to measure it against.
+   *
+   * Never the number alone: "85" and "29" look alike until the target is beside them, which is
+   * the whole reason this block exists rather than a cell in a table.
+   */
+  function vTargetBar(ekey, fkey, row) {
+    var f = field(ekey, fkey);
+    if (!f) return '';
+    var v = numOf(row[fkey]), max = numOf(f.max);
+    if (v === null || max === null) return '';
+    var over = v > max, warn = f.warn !== undefined && f.warn !== null && v >= f.warn && !over;
+    var pct = Math.max(2, Math.min(100, (v / Math.max(max, v)) * 100));
+    var limitPct = (max / Math.max(max, v)) * 100;
+    return '<div class="vbar' + (over ? ' over' : warn ? ' warn' : '') + '">' +
+      '<div class="track"><div class="fill" style="width:' + pct.toFixed(1) + '%"></div>' +
+      '<i class="limit" style="left:' + limitPct.toFixed(1) + '%" aria-hidden="true"></i></div>' +
+      '<span class="val">' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') +
+      ' <span class="of">/ ' + esc(max) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>' +
+      (over ? '<b class="flag">over</b>' : '') + '</span></div>';
+  }
+
+  /** The one picture of the whole: a lane per work item, event marks, and a now line. */
+  /**
+   * The row a \`work_id\` names, wherever it lives.
+   *
+   * A work id names a row somewhere, but not always in the entity the block came from: real
+   * specs mix ids from several entities. So the lookup tries the hint, then walks the entities,
+   * and only gives up when nothing claims it, which is honest rather than pretty.
+   *
+   * The last attempt is a repair. Generated specs have named work \`<entity>-<row id>\`
+   * ("gap-lark") while the row itself is \`lark\`, so nothing matched and every lane was labelled
+   * with a raw id. Split on the FIRST hyphen, only when the prefix is a real entity key, then
+   * look the remainder up there: it either finds the row or it does not, so nothing is invented.
+   * The contract now forbids writing ids that way; this stays for the specs already written.
+   */
+  function workRow(work, hint) {
+    var row = hint ? find(hint, work) : null, key = hint;
+    if (!row) {
+      Object.keys(SPEC.entities || {}).some(function (k) {
+        var h = find(k, work); if (h) { row = h; key = k; } return !!h;
+      });
+    }
+    if (!row) {
+      var cut = String(work).indexOf('-');
+      if (cut > 0) {
+        var pre = String(work).slice(0, cut), rest = String(work).slice(cut + 1);
+        if (SPEC.entities && SPEC.entities[pre]) {
+          var h2 = find(pre, rest);
+          if (h2) { row = h2; key = pre; }
+        }
+      }
+    }
+    return { row: row, key: key };
+  }
+
+  /**
+   * A work id reduced to the ROW it names, so two spellings of one piece of work compare equal.
+   *
+   * \`gap-lark\` and \`lark\` are the same shift. Memoized because this is called once per event per
+   * lane and the answer cannot change inside a render.
+   */
+  var WORK_KEYS = {};
+  function workKey(work, hint) {
+    var cacheKey = String(work) + '|' + (hint || '');
+    if (Object.prototype.hasOwnProperty.call(WORK_KEYS, cacheKey)) return WORK_KEYS[cacheKey];
+    var f = workRow(work, hint);
+    WORK_KEYS[cacheKey] = f.row ? f.key + '/' + f.row.id : String(work);
+    return WORK_KEYS[cacheKey];
+  }
+
+  /**
+   * One lane, described from the row itself: what it is, when it ran, what it amounts to.
+   *
+   * Everything here comes from fields the spec already declares, which is what keeps it working
+   * in a domain nobody has seen:
+   *
+   *   name   the subject of the row's title ("Mosswick Dental"), not the whole composed title
+   *   span   the two time fields the bar is drawn from, in words ("8:30 AM to 2:30 PM")
+   *   note   the row's STATUS, then its measured value against its target ("85 min of 30 min").
+   *          This is the sentence a reader wants beside a bar and would otherwise have to find
+   *          by opening the record.
+   *   points any OTHER time on the row: a deadline, a start, a cut-off. Drawn as a flag at its
+   *          moment and named by the field's own label, because a time a row carries and the
+   *          chart ignores is a time the reader has to go looking for.
+   */
+  function laneOf(ekey, id, row, a, z, used) {
+    var e = ent(ekey) || {};
+    var fields = e.fields || [];
+    var note = [];
+    var st = e.status ? field(ekey, e.status) : null;
+    if (st && row[e.status] !== undefined && row[e.status] !== null) {
+      note.push((st.labels || {})[row[e.status]] || String(row[e.status]));
+    }
+    var measured = null;
+    fields.forEach(function (f) {
+      if (measured || f.type === 'private') return;
+      var max = numOf(f.max !== undefined ? f.max : f.target);
+      if (max !== null && numOf(row[f.key]) !== null) measured = { f: f, v: numOf(row[f.key]), max: max };
+    });
+    if (measured) {
+      note.push(measured.v + (measured.f.unit ? ' ' + measured.f.unit : '') +
+        ' of ' + measured.max + (measured.f.unit ? ' ' + measured.f.unit : ''));
+    }
+    /*
+     * Point markers come only from fields that carry a TIME OF DAY.
+     *
+     * A \`date\` is a day, and reading it as an instant puts it at midnight: the first render of
+     * this against a real spec drew a "Shift date 12:00 AM" flag on every lane and stretched the
+     * axis from midnight to six in the evening, so the half hour where all the work happened was
+     * an inch wide. A day is not a moment the work is measured against.
+     */
+    var points = [];
+    fields.forEach(function (f) {
+      if (used.indexOf(f.key) >= 0 || f.type === 'private') return;
+      if (['time', 'datetime'].indexOf(f.type) < 0) return;
+      var t = msOf(row[f.key]);
+      if (t === null) return;
+      points.push({ t: t, of: f.key, label: (f.label || f.key) + ' ' + clockLabel(t) });
+    });
+    return {
+      id: id,
+      name: subjectOf(title(ekey, row)),
+      span: clockLabel(a) + ' to ' + clockLabel(z),
+      note: note.join(' · '),
+      points: points.slice(0, 2),
+      tone: st ? ((st.tones || {})[row[e.status]] || '') : '',
+      a: a, z: z, href: routeOf(ekey, row)
+    };
+  }
+
+  function vTimeline(b, sid) {
+    if (!b) return '';
+    var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
+    var lanes = [];
+    if (fromRows) {
+      var ek = b.entity, f0 = b.fields[0], f1 = b.fields[1];
+      b.items.forEach(function (id) {
+        var row = find(ek, id); if (!row) return;
+        var a = msOf(row[f0]), z = msOf(row[f1]); if (a === null || z === null) return;
+        var lane = laneOf(ek, id, row, Math.min(a, z), Math.max(a, z), [f0, f1]);
+        if (b.window) {
+          var wa = msOf(row[b.window.from]), wz = msOf(row[b.window.to]);
+          if (wa !== null && wz !== null && wz > wa) {
+            lane.win = { a: wa, z: wz, label: b.window.label };
+          }
+          // The window's own fields are not ALSO flags: the interval already says where they are.
+          lane.points = (lane.points || []).filter(function (p) { return !p.of || [b.window.from, b.window.to].indexOf(p.of) < 0; });
+        }
+        lanes.push(lane);
+      });
+    } else {
+      b.items.forEach(function (work) {
+        var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; });
+        var times = evs.map(function (e) { return msOf(e.occurred_at); }).filter(function (t) { return t !== null; });
+        if (!times.length) return;
+        var hit = workRow(work, b.entity);
+        var row = hit.row, rowKey = hit.key;
+        var lo0 = Math.min.apply(null, times), hi0 = Math.max.apply(null, times);
+        lanes.push(row ? laneOf(rowKey, work, row, lo0, hi0, [])
+          : { id: work, name: work, span: '', note: '', points: [], a: lo0, z: hi0, href: '', tone: '' });
+      });
+    }
+    if (!lanes.length) return '';
+    var now = PLAN && PLAN.now ? msOf(PLAN.now) : null;
+    var lo = Math.min.apply(null, lanes.map(function (l) { return l.a; }));
+    var hi = Math.max.apply(null, lanes.map(function (l) { return l.z; }));
+    lanes.forEach(function (l) {
+      (l.points || []).forEach(function (p) { lo = Math.min(lo, p.t); hi = Math.max(hi, p.t); });
+      /*
+       * The window's ends stretch the axis too. Without this a deadline later than every bar
+       * was drawn past the right edge: the browser clipped the dashed tail and printed its
+       * label on top of the lane's own note. A deadline off the chart is the one a reader most
+       * needs to see.
+       */
+      if (l.win) { lo = Math.min(lo, l.win.a); hi = Math.max(hi, l.win.z); }
+    });
+    if (now !== null) { lo = Math.min(lo, now); hi = Math.max(hi, now); }
+    if (hi <= lo) hi = lo + 1;
+    var pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+
+    /*
+     * THE LABEL SITS ABOVE ITS BAR, not in a gutter beside it.
+     *
+     * A gutter has to be wide enough for the longest name and narrow enough to leave a plot, and
+     * at eight lanes it can be neither: real work items are called "Mosswick Dental · 8:30 AM
+     * CST-2:30 PM CST" and the gutter either ate the chart or ate the name. Above the bar the
+     * line is as wide as the card, so the name arrives whole, the span can be stated beside it
+     * in words, and the right end of the same line is left for what the lane AMOUNTS to.
+     */
+    var W = 920, L = 8, R = 8, LANE = lanes.some(function (l) { return !!l.win; }) ? 66 : 58, TOP = 42;
+    var H = lanes.length * LANE + TOP + 26;
+    var x = function (t) { return L + ((t - lo) / (hi - lo)) * (W - L - R); };
+
+    var seen = { human: false, bad: false, many: false, point: false, window: false };
+    var marks = '';
+    lanes.forEach(function (l, i) {
+      var y = TOP + i * LANE + 22;
+      /*
+       * Events on this lane, merged when they would overlap, so a cluster reads as a count
+       * rather than as one mark hiding four.
+       *
+       * Matched on the ROW each id names, not on the strings. When the lanes come from the rows
+       * their ids are row ids (\`lark\`) while a generated spec may have written the work as
+       * \`gap-lark\`, and a plain equality found nothing: three lanes drawn, every mark missing,
+       * no error. On the live demo that read as a finished chart of empty bars.
+       */
+      var mine = workKey(l.id, b.entity);
+      var evs = (SPEC.events || []).filter(function (e) { return workKey(e.work_id, b.entity) === mine; })
+        .map(function (e) {
+          return {
+            t: msOf(e.occurred_at), status: e.status,
+            human: e.actor && e.actor.type === 'human', action: e.action
+          };
+        })
+        .filter(function (e) { return e.t !== null; })
+        .sort(function (p, q) { return p.t - q.t; });
+      var groups = [];
+      evs.forEach(function (e) {
+        var last = groups[groups.length - 1];
+        if (last && Math.abs(x(e.t) - x(last.t)) < 11) {
+          last.n += 1;
+          if (e.status === 'failed') last.bad = true;
+          if (e.human) last.human = true;
+        } else groups.push({ t: e.t, n: 1, bad: e.status === 'failed', human: !!e.human, action: e.action });
+      });
+      var bad = evs.some(function (e) { return e.status === 'failed'; });
+
+      /*
+       * The bar carries the row's own STATUS colour, so the three shifts are not three identical
+       * grey rods. The tone comes from the spec's \`tones\`, which is the same source the pill in
+       * the table reads, so a reader never sees one state called two things.
+       */
+      var tone = l.tone === 'ok' ? ' ok' : l.tone === 'attention' ? ' att' : '';
+      var x0 = x(l.a), x1 = Math.max(x(l.z), x(l.a) + 3);
+
+      // The name, then the span in words, then what the lane amounts to, all on one line above
+      // the bar. The third part is the row's own status and its measured value: see laneNote().
+      var head = '<text class="lane-label" x="' + L + '" y="' + (y - 14) + '">' +
+        '<tspan class="lane-name">' + clip(l.name, 42) + '</tspan>' +
+        (l.span ? '<tspan class="lane-sub">  ·  ' + clip(l.span, 34) + '</tspan>' : '') + '</text>' +
+        (l.note ? '<text class="lane-note" x="' + (W - R) + '" y="' + (y - 14) + '" text-anchor="end">' + clip(l.note, 44) + '</text>' : '');
+
+      var points = (l.points || []).map(function (p) {
+        seen.point = true;
+        var px = x(p.t);
+        // Anchored inward at BOTH edges. Centred, the first flag's label ran off the left of the
+        // viewBox and the browser simply clipped it: "all-out received 6:09 AM".
+        var at = (px - L) / (W - L - R);
+        var anchor = at > 0.86 ? 'end' : at < 0.12 ? 'start' : 'middle';
+        return '<g class="flag"><line x1="' + px.toFixed(1) + '" y1="' + (y - 9) + '" x2="' + px.toFixed(1) + '" y2="' + (y + 9) + '"/>' +
+          '<path d="M' + px.toFixed(1) + ' ' + (y - 9) + 'l9 3.5l-9 3.5z"/>' +
+          '<text x="' + (anchor === 'end' ? W - R : anchor === 'start' ? L : px).toFixed(1) + '" y="' + (y + 22) + '" text-anchor="' + anchor + '">' +
+          clip(p.label, 34) + '</text></g>';
+      }).join('');
+
+      /*
+       * THE WAITING PERIOD, drawn under the bar: solid up to now, dashed past it.
+       *
+       * The dash is the whole point. A promise with a deadline still ahead of it is not the
+       * same fact as one already missed, and a single solid line says they are. The label sits
+       * at the end of the dashed part, where the eye already is.
+       */
+      var win = '';
+      if (l.win) {
+        seen.window = true;
+        var wx0 = x(l.win.a), wx1 = x(l.win.z);
+        var cut = now === null ? wx1 : Math.min(wx1, Math.max(wx0, x(now)));
+        var wy = y + 13;
+        win = '<g class="win">' +
+          '<line class="solid" x1="' + wx0.toFixed(1) + '" y1="' + wy + '" x2="' + cut.toFixed(1) + '" y2="' + wy + '"/>' +
+          (cut < wx1 - 0.5
+            ? '<line class="rest" x1="' + cut.toFixed(1) + '" y1="' + wy + '" x2="' + wx1.toFixed(1) + '" y2="' + wy + '"/>'
+            : '') +
+          /*
+           * The label belongs to a window that is STILL OPEN.
+           *
+           * A closed window needs no deadline printed beside it: the work either met it or did
+           * not, and the bar and the marks already say which. Labelling every lane puts a time
+           * on three rows to tell the reader something about one. So the words appear only
+           * where there is a dashed tail, which is the reference's own rule, and they carry the
+           * formatted time because "replies due" without a time is half a fact.
+           */
+          (l.win.label && cut < wx1 - 0.5
+            ? (function () {
+              /*
+               * Beside the end of the line where there is room, ABOVE it where there is not.
+               * Right-anchored at the edge it was drawn straight across its own dashes and the
+               * two were unreadable together, which is the kind of thing only a render shows.
+               */
+              var room = wx1 + 96 < W - R;
+              return '<text x="' + (room ? wx1 + 7 : wx1 - 2).toFixed(1) + '" y="' +
+                (room ? wy + 4 : wy - 6) + '" text-anchor="' + (room ? 'start' : 'end') + '">' +
+                clip(l.win.label + ' ' + clockLabel(l.win.z), 34) + '</text>';
+            }())
+            : '') + '</g>';
+      }
+
+      marks += '<g class="lane' + (bad ? ' bad' : '') + tone + '">' + head +
+        '<rect class="bar" x="' + x0.toFixed(1) + '" y="' + (y - 5) + '" width="' + (x1 - x0).toFixed(1) + '" height="10" rx="5"/>' +
+        win + points +
+        groups.map(function (g) {
+          if (g.n > 1) seen.many = true;
+          if (g.bad) seen.bad = true;
+          if (g.human) seen.human = true;
+          return '<g class="mk' + (g.bad ? ' bad' : '') + (g.human ? ' human' : '') + '">' +
+            '<circle cx="' + x(g.t).toFixed(1) + '" cy="' + y + '" r="' + (g.n > 1 ? 9 : 6.5) + '"/>' +
+            (g.n > 1 ? '<text x="' + x(g.t).toFixed(1) + '" y="' + (y + 3.5) + '">' + g.n + '</text>' : '') +
+            '<title>' + esc(clockLabel(g.t)) + (g.n > 1 ? ' · ' + g.n + ' actions' : (g.action ? ' · ' + g.action : '')) + '</title></g>';
+        }).join('') + '</g>';
+    });
+
+    /*
+     * The now label sits BELOW the tick row, not in it.
+     *
+     * Drawn at the same height as the times, it landed on top of whichever tick it happened to
+     * be near: on the first real spec it printed over "12:00 PM" and both were unreadable. One
+     * row of times, then the line's own label under it, and it anchors inward at the right edge
+     * so it cannot hang off the viewBox.
+     */
+    var nowLine = now === null ? '' :
+      '<g class="nowline"><line x1="' + x(now).toFixed(1) + '" y1="26" x2="' + x(now).toFixed(1) + '" y2="' + (H - 18) + '"/>' +
+      '<text x="' + (x(now) + ((x(now) - L) / (W - L - R) > 0.86 ? -6 : 6)).toFixed(1) + '" y="36" text-anchor="' +
+      ((x(now) - L) / (W - L - R) > 0.86 ? 'end' : 'start') + '">now ' + esc(clockLabel(now)) + '</text></g>';
+
+    /*
+     * Ticks on a round interval, minor ones dashed.
+     *
+     * Four evenly divided ticks gave times like "8:47 AM", which a reader has to decode before
+     * they can use the axis at all. A step chosen from the list below always lands on a time
+     * somebody would say out loud, and the dashed halves give the eye something to measure
+     * against without adding a second row of numbers.
+     */
+    var STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+    var spanMin = (hi - lo) / 60000;
+    var step = STEPS[STEPS.length - 1];
+    for (var s = 0; s < STEPS.length; s++) { if (spanMin / STEPS[s] <= 7) { step = STEPS[s]; break; } }
+    var ticks = '';
+    var first = Math.ceil(lo / (step * 30000)) * step * 30000;
+    for (var t = first; t <= hi; t += step * 30000) {
+      var major = Math.round((t - first) / (step * 30000)) % 2 === 0;
+      ticks += '<g class="tick' + (major ? '' : ' minor') + '"><line x1="' + x(t).toFixed(1) + '" y1="26" x2="' + x(t).toFixed(1) + '" y2="' + (H - 18) + '"/>' +
+        (major ? '<text x="' + x(t).toFixed(1) + '" y="20" text-anchor="middle">' + esc(clockLabel(t)) + '</text>' : '') + '</g>';
+    }
+
+    /*
+     * A LEGEND, naming only the glyphs this chart actually drew.
+     *
+     * Four shapes carry meaning here and none of them is self-explanatory: a circle, a filled
+     * circle, a ringed circle and a number inside one. A viewer who has to guess reads the chart
+     * as decoration. Built from what was drawn rather than from a fixed list, so it can never
+     * describe a mark that is not on the page.
+     */
+    var legend = [
+      '<span class="lg"><i class="lg-bar"></i>' + esc(b.entity ? (ent(b.entity).label || 'work') : 'work') + ' open</span>',
+      '<span class="lg"><i class="lg-mk"></i>agent actions' + (seen.many ? ' (number when several)' : '') + '</span>',
+      seen.human ? '<span class="lg"><i class="lg-mk human"></i>includes a step by a person</span>' : '',
+      seen.bad ? '<span class="lg"><i class="lg-mk bad"></i>includes an action that failed</span>' : '',
+      seen.point ? '<span class="lg"><i class="lg-flag"></i>a time the work is measured against</span>' : '',
+      seen.window ? '<span class="lg"><i class="lg-win"></i>the window a reply was expected in, dashed once it is past</span>' : ''
+    ].join('');
+
+    return '<section class="card chart">' + chartHead('Work in progress, item by item', lanes.length + ' items, ' + (SPEC.events || []).length + ' actions') +
+      '<div class="scroller"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Timeline of work items">' +
+      ticks + marks + nowLine + '</svg></div><p class="legend">' + legend + '</p>' + cappedNote(b, sid) + '</section>';
+  }
+
+  /** Child rows narrowing through stages. The sentence under it is computed, never written. */
+  /** The stage rows for one set of child rows, plus the sentence underneath. Shared by both forms. */
+  function funnelBody(f, fkey, stageValues, rows) {
+    var stages = stageValues.map(function (v) {
+      return {
+        v: v, label: (f.labels || {})[v] || v,
+        n: rows.filter(function (r) { return String(r[fkey]) === String(v); }).length
+      };
+    });
+    var top = stages.reduce(function (m, s) { return Math.max(m, s.n); }, 0);
+    var last = stages[stages.length - 1];
+    var bars = stages.map(function (s) {
+      var pct = top ? (s.n / top) * 100 : 0;
+      return '<div class="stage"><span class="lbl">' + esc(s.label) + '</span>' +
+        '<div class="track"><div class="fill" style="width:' + Math.max(s.n ? 3 : 0.8, pct).toFixed(1) + '%"></div></div>' +
+        '<span class="val">' + s.n + '</span></div>';
+    }).join('');
+    return {
+      html: bars,
+      takeaway: top ? last.n + ' of ' + top + ' reached ' + String(last.label).toLowerCase() + '.' : ''
+    };
+  }
+
+  /**
+   * Child rows narrowing through stages. The sentence under it is computed, never written.
+   *
+   * GROUPED BY THE WORK ITEM when the children point at one, which is the form the reference
+   * console uses and the form that answers the question a reader actually has. One funnel over
+   * every offer in the sample says the system loses people between texted and accepted; a funnel
+   * per shift says WHICH shift is losing them, which is the thing a person can act on. The
+   * ungrouped funnel stays for children that belong to nothing in particular.
+   */
+  function vFunnel(b) {
+    if (!b) return '';
+    var ekey = b.entity, fkey = b.fields[0], f = field(ekey, fkey), rows = rowsOf(ekey);
+    if (!f) return '';
+    if (!b.items.length) return '';
+
+    var parentKey = PLAN ? PLAN.primaryWorkEntity : null;
+    var refField = null;
+    (ent(ekey).fields || []).forEach(function (g) {
+      if (!refField && g.type === 'ref' && g.ref === parentKey) refField = g.key;
+    });
+    var parents = refField ? rowsOf(parentKey).slice(0, 4) : [];
+
+    /*
+     * Grouped only when each group is still a funnel.
+     *
+     * Split three offers across three shifts and every group is one bar and two empties, which
+     * says less than the single funnel it replaced. The floor is the rules' own MIN_BAR_ROWS,
+     * read from the inlined bundle rather than typed again here: a threshold the engine invents
+     * is a threshold the directive cannot state and the tests cannot check.
+     */
+    var floor = (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.MIN_BAR_ROWS) || 3;
+    var worth = parents.filter(function (p) {
+      return rows.filter(function (r) { return String(r[refField]) === String(p.id); }).length >= floor;
+    });
+
+    if (parents.length > 1 && worth.length > 1) {
+      var groups = worth.map(function (p) {
+        var mine = rows.filter(function (r) { return String(r[refField]) === String(p.id); });
+        if (!mine.length) return '';
+        var body = funnelBody(f, fkey, b.items, mine);
+        var pe = ent(parentKey) || {};
+        var st = pe.status ? field(parentKey, pe.status) : null;
+        var state = st ? (st.labels || {})[p[pe.status]] || p[pe.status] : '';
+        var tone = st ? ((st.tones || {})[p[pe.status]] || '') : '';
+        return '<div class="fgroup"><div class="fhead">' +
+          '<a href="#' + esc(routeOf(parentKey, p)) + '">' + clip(subjectOf(title(parentKey, p)), 30) + '</a>' +
+          (state ? '<span class="pill ' + (tone === 'ok' ? 'ok' : tone === 'attention' ? 'att' : '') + '">' + esc(state) + '</span>' : '') +
+          '</div><div class="funnel">' + body.html + '</div>' +
+          (body.takeaway ? '<p class="note">' + esc(body.takeaway) + '</p>' : '') + '</div>';
+      }).join('');
+      if (groups) {
+        return '<section class="card chart">' +
+          chartHead(esc(ent(ekey).plural || ekey) + ' by stage', 'Per ' + String(ent(parentKey).label || parentKey).toLowerCase()) +
+          groups + cappedNote(b) + '</section>';
+      }
+    }
+
+    var one = funnelBody(f, fkey, b.items, rows);
+    return '<section class="card chart">' + chartHead(esc(ent(ekey).plural || ekey) + ' by stage', one.takeaway) +
+      '<div class="funnel">' + one.html + '</div>' + cappedNote(b) + '</section>';
+  }
+
+  /** One number compared across rows, with the limit line when the spec states one. */
+  function vBars(b, sid) {
+    if (!b) return '';
+    var ekey = b.entity, fkey = b.fields[0], f = field(ekey, fkey);
+    if (!f) return '';
+    var items = b.items.map(function (id) { return find(ekey, id); }).filter(Boolean)
+      .map(function (r) { return { r: r, v: numOf(r[fkey]) }; })
+      .filter(function (it) { return it.v !== null; })
+      .sort(function (p, q) { return q.v - p.v; });
+    if (!items.length) return '';
+    var max = Math.max.apply(null, items.map(function (it) { return it.v; }));
+    var limit = numOf(f.max);
+    var rows = items.map(function (it) {
+      var pct = max ? Math.max(2, (it.v / max) * 100) : 0;
+      var over = limit !== null && it.v > limit;
+      return '<a class="brow' + (over ? ' over' : '') + '" href="#' + esc(routeOf(ekey, it.r)) + '">' +
+        '<span class="lbl">' + esc(title(ekey, it.r)) + '</span>' +
+        '<span class="track"><span class="fill" style="width:' + pct.toFixed(1) + '%"></span></span>' +
+        '<span class="val">' + esc(it.v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span></a>';
+    }).join('');
+    var limitMark = limit === null ? '' :
+      '<div class="limit-key"><i></i>limit ' + esc(limit) + (f.unit ? ' ' + esc(f.unit) : '') + '</div>';
+    return '<section class="card chart">' + chartHead(esc(f.label || fkey) + ' by ' + esc((ent(ekey).label || ekey)).toLowerCase(), '') +
+      limitMark + '<div class="bars">' + rows + '</div>' + cappedNote(b, sid) + '</section>';
+  }
+
+  /** A causal chain: what followed what, and how long it waited. */
+  function vSteps(b) {
+    if (!b) return '';
+    var out = b.items.slice(0, 3).map(function (work) {
+      var found = workRow(work, b.entity);
+      var evs = (SPEC.events || []).filter(function (e) { return e.work_id === work; })
+        .sort(function (p, q) { return (msOf(p.occurred_at) || 0) - (msOf(q.occurred_at) || 0); });
+      if (evs.length < 2) return '';
+      var steps = evs.map(function (e, i) {
+        var gap = '';
+        if (i > 0) {
+          var a = msOf(evs[i - 1].occurred_at), z = msOf(e.occurred_at);
+          if (a !== null && z !== null) gap = '<span class="gap">' + Math.round((z - a) / 60000) + ' min</span>';
+        }
+        return gap + '<span class="step ' + esc(e.status) + '"><b>' + esc(e.action) + '</b>' +
+          '<small>' + esc(e.status) + ' · ' + esc(clockLabel(msOf(e.occurred_at))) + '</small></span>';
+      }).join('');
+      // The work's own name, not its id. A column of "g101, g102, g103" tells a reader nothing
+      // about which piece of work went wrong, which is the only question this picture answers.
+      var key = found.row ? title(found.key, found.row) : work;
+      // \`clip\` escapes what it returns, so the outer \`esc\` here was escaping it twice: a work
+      // item named "Smith & Co" would have read "Smith &amp; Co" on the page.
+      return '<div class="steps-row"><span class="steps-key">' + clip(key, 24) + '</span><div class="steps">' + steps + '</div></div>';
+    }).join('');
+    return out ? '<section class="card chart">' + chartHead('How the work actually went', '') + '<div class="scroller">' + out + '</div></section>' : '';
+  }
+
+  /**
+   * What is waiting on a person, merged into one place.
+   *
+   * The plan names the rows an action's \`when\` matches, across every entity, so approvals and
+   * exceptions that used to be three separate menu items arrive as one queue. The buttons are
+   * the entity's own actions and go through the same \`act()\` as everywhere else, so approving
+   * here moves the row, the counts, the charts and the log together.
+   */
+  function vDecisions(b) {
+    if (!b || !b.items.length) return '';
+    var cards = b.items.slice(0, 6).map(function (ref) {
+      var at = ref.indexOf(':'); if (at < 0) return '';
+      var ekey = ref.slice(0, at), id = ref.slice(at + 1);
+      var row = find(ekey, id); if (!row) return '';
+      var e = ent(ekey); if (!e) return '';
+      var acts = (e.actions || []).filter(function (a) { return a.when && matches(row, a.when); });
+      if (!acts.length) return '';
+      var facts = (b.fields || []).map(function (k) {
+        var f = field(ekey, k); if (!f || f.type === 'private') return '';
+        return '<div class="fact"><dt>' + esc(f.label || k) + '</dt><dd>' + show(ekey, k, row) + '</dd></div>';
+      }).join('');
+      return '<div class="dcard"><div class="dhead"><h3>' + title(ekey, row) + '</h3>' +
+        '<span class="chip-s att">Waiting on ' + esc(SPEC.app.persona.name) + '</span></div>' +
+        (facts ? '<dl class="facts">' + facts + '</dl>' : '') +
+        '<div class="dact">' + actionButtons(ekey, row, acts) + '</div></div>';
+    }).join('');
+    if (!cards) return '';
+    return '<section class="card chart">' + chartHead('Needs your decision', b.items.length + ' waiting') +
+      '<div class="dcards">' + cards + '</div>' + '</section>';
+  }
+
+  /** Actions by autonomy tier, plus who did them. Built from the events, never from a roster. */
+  function vActors(b) {
+    if (!b) return '';
+    var evs = SPEC.events || [];
+    if (!evs.length) return '';
+    var tiers = {};
+    evs.forEach(function (e) { tiers[e.autonomy_tier] = (tiers[e.autonomy_tier] || 0) + 1; });
+    var keys = Object.keys(tiers).sort();
+    var seg = keys.map(function (t) {
+      var pct = (tiers[t] / evs.length) * 100;
+      return '<span class="seg t' + esc(t) + '" style="width:' + pct.toFixed(1) + '%" title="' + esc(t) + ': ' + tiers[t] + '"><b>' + esc(t) + '</b></span>';
+    }).join('');
+    var rows = b.items.map(function (id) {
+      var mine = evs.filter(function (e) { return e.actor.id === id; });
+      if (!mine.length) return '';
+      var a = mine[0].actor;
+      var failed = mine.filter(function (e) { return e.status === 'failed'; }).length;
+      var held = mine.filter(function (e) { return e.approval && e.approval.status === 'pending'; }).length;
+      return '<div class="actor"><span class="who ' + (a.type === 'human' ? 'human' : '') + '">' + esc(a.type) + '</span>' +
+        '<b>' + esc(a.label) + '</b><span class="n">' + mine.length + ' actions</span>' +
+        (held ? '<span class="chip-s att">' + held + ' waiting on a person</span>' : '') +
+        (failed ? '<span class="chip-s bad">' + failed + ' failed</span>' : '') + '</div>';
+    }).join('');
+    return '<section class="card chart">' + chartHead('Who did what', evs.length + ' actions by ' + b.items.length + (b.items.length === 1 ? ' actor' : ' actors')) +
+      (keys.length > 1 ? '<div class="tierbar">' + seg + '</div>' : '') + '<div class="actors">' + rows + '</div></section>';
+  }
+
   var RENDER = {
-    home: function (s) {
-      var wide = '', narrow = '', top = '';
+    home: function (s, sid) {
+      var wide = '', narrow = '', top = '', lead = '', foot = '';
       (s.blocks || []).forEach(function (b) {
         if (b.type === 'counts') {
           top += '<div class="tiles">' + b.items.map(function (it) {
@@ -498,10 +2342,47 @@ dl.facts dd { margin: 0; min-width: 0; }
         } else if (b.type === 'list') {
           wide += '<section class="card"><div class="card-head"><h2>' + esc(b.title) + '</h2>' + (b.more ? '<a href="#' + esc(b.more) + '">See all</a>' : '') + '</div>' + table(b.entity, pick(b.entity, b.where).slice(0, b.limit || 5), b.columns || columnsOf(b.entity)) + '</section>';
         } else if (b.type === 'feed') {
-          narrow += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + feedList(b.feed, b.limit || 6) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
+          /*
+           * THE TRACE RUNS FULL WIDTH, UNDER the two columns.
+           *
+           * It was the right-hand column, 340px wide, carrying a title, a reason and a row of
+           * chips per entry: every entry wrapped to six or seven lines and seven actions filled
+           * a screen and a half. The same seven entries across the full width are three lines
+           * each, which is the shape the reference uses and the only one that can be scanned.
+           * The event trace is the demo's whole claim; it should not be the narrowest thing on
+           * the page.
+           */
+          foot += '<section class="card pad"><div class="card-head" style="padding:0;border:0"><h2>' + esc(b.title) + '</h2>' + '<a href="#' + esc(b.feed) + '">Full log</a></div>' + (vActivity(b.limit || 6) || feedList(b.feed, b.limit || 6)) + (b.note ? '<p class="note" style="border-top:1px solid var(--line);padding-top:12px">' + esc(b.note) + '</p>' : '') + '</section>';
         }
       });
-      return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>';
+      /*
+       * The plan's pictures, in the analysis order the rules set out: counts, then the one
+       * picture of the whole, then what needs a person beside how the work narrowed. They are
+       * ADDED to what the spec declared rather than replacing it, so a spec that already asks
+       * for a queue and a feed keeps both, and a spec that declares no blocks at all (which the
+       * fixtures do) still gets a readable screen.
+       */
+      var sp = planFor(sid);
+      if (sp) {
+        var measured = vTargetTiles(blockOf(sp, 'target_bar'));
+        if (!top) top = vStatusTiles(blockOf(sp, 'status_pills'));
+        if (measured) {
+          // Appended INSIDE the existing tile row when the spec declared one, so counts and
+          // measurements read as one band rather than two stacked strips.
+          top = top && top.indexOf('</div>') > 0
+            ? top.replace(/<\\/div>\\s*$/, measured + '</div>')
+            : top + '<div class="tiles">' + measured + '</div>';
+        }
+        // The picture of the whole goes ABOVE the columns, full width. Inside \`wide\` it was
+        // squeezed into two thirds of the page beside the activity feed, which is the one place
+        // a timeline cannot afford to lose.
+        lead = vTimeline(blockOf(sp, 'timeline'), sid);
+        var dec = wide ? '' : vDecisions(blockOf(sp, 'decision_cards'));
+        var fun = sp.blocks.filter(function (b) { return b.kind === 'funnel'; })
+          .map(function (b) { return vFunnel(b); }).join('');
+        wide = wide + dec + fun + vQuote(blockOf(sp, 'quote_block'));
+      }
+      return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + lead + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>' + foot;
     },
     list: function (s, sid) {
       var rows = pick(s.entity, s.where), chips = '';
@@ -511,11 +2392,28 @@ dl.facts dd { margin: 0; min-width: 0; }
         chips = '<div class="chips" role="group" aria-label="Filter by ' + esc(f.label) + '"><button type="button" class="chip" data-filter="" aria-pressed="' + (cur === '' ? 'true' : 'false') + '">All</button>' + vals.map(function (v) { return '<button type="button" class="chip" data-filter="' + esc(v[0]) + '" aria-pressed="' + (cur === String(v[0]) ? 'true' : 'false') + '">' + esc(v[1]) + '</button>'; }).join('') + '</div>';
         if (cur) rows = rows.filter(function (r) { return String(r[s.filter]) === cur; });
       }
-      return head(s) + chips + '<section class="card">' + table(s.entity, rows, s.columns || columnsOf(s.entity)) + '</section>' + (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '');
+      /*
+       * The table stays, and the pictures sit under it. The rules' composition for a list screen
+       * is "keep the table, then show what it cannot": how the rows compare, and how the work
+       * actually went. Replacing the table would take away the one view where every value is
+       * readable and traceable.
+       */
+      var spL = planFor(sid), extra = '';
+      if (spL) {
+        extra = vBars(blockOf(spL, 'comparison_bars'), sid) + vSteps(blockOf(spL, 'step_path')) +
+          vMatrix(blockOf(spL, 'matrix')) + vQuote(blockOf(spL, 'quote_block'), rows);
+      }
+      return head(s) + chips + '<section class="card">' + table(s.entity, rows, s.columns || columnsOf(s.entity)) + '</section>' + extra + (s.note ? '<p class="note">' + esc(s.note) + '</p>' : '');
     },
     queue: function (s, sid) {
       var done = rowsOf(s.entity).filter(function (r) { return !matches(r, s.pending); });
-      var cards = queueCards(sid);
+      /*
+       * \`queueCards\` needs the screen's own \`pending\` and \`card_title\` configuration. A spec that
+       * declares a queue screen without them rendered "Nothing is waiting", while the plan had
+       * found rows an action was waiting on. The plan's answer is the fallback, so the empty
+       * state is only reached when there is genuinely nothing.
+       */
+      var cards = s.pending ? queueCards(sid) : vDecisions(globalBlock('decision_cards'));
       return head(s) + (cards || '<section class="card"><div class="empty">Nothing is waiting on ' + esc(SPEC.app.persona.name) + '.</div></section>') +
         '<section class="card"><div class="card-head"><h2>Decided</h2></div>' + table(s.entity, done, s.columns || columnsOf(s.entity)) + '</section>';
     },
@@ -531,7 +2429,19 @@ dl.facts dd { margin: 0; min-width: 0; }
       var people = (SPEC.people || []).map(function (p) {
         return '<div class="card agent"><div class="row"><h3>' + esc(p.role) + '</h3><span class="who human">Person</span></div><ul style="margin:0;padding-left:18px">' + (p.decides || []).map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>' + (p.screen ? '<a href="#' + esc(p.screen) + '">Where they do it</a>' : '') + '</div>';
       }).join('');
-      return head(s) + '<div class="split"><div class="stack"><h2>Done by agents</h2>' + (agents || '<div class="card"><div class="empty">The plan names no agents.</div></div>') + '</div><div class="stack"><h2>Decided by people</h2>' + (people || '<div class="card"><div class="empty">The plan names no human decisions.</div></div>') + '</div></div>';
+      /*
+       * Guard 4: never show an empty state the data contradicts.
+       *
+       * This screen used to print "The plan names no agents" whenever \`plan.agents\` was empty,
+       * on a page whose own activity log named twelve. The roster the events describe is drawn
+       * first, and the plan's lists only fill in behind it. The empty states now say what is
+       * actually missing, which is the plan's description of the agents and not the agents.
+       */
+      var actors = vActors(globalBlock('actor_summary'));
+      var noAgents = actors
+        ? '<div class="card"><div class="empty">The plan does not describe these agents yet. What they did is above.</div></div>'
+        : '<div class="card"><div class="empty">The plan names no agents.</div></div>';
+      return head(s) + actors + '<div class="split"><div class="stack"><h2>Done by agents</h2>' + (agents || noAgents) + '</div><div class="stack"><h2>Decided by people</h2>' + (people || '<div class="card"><div class="empty">The plan names no human decisions.</div></div>') + '</div></div>';
     },
     rules: function (s) {
       var g = (SPEC.guardrails || []).map(function (x) {
@@ -694,7 +2604,23 @@ dl.facts dd { margin: 0; min-width: 0; }
     var src = (SPEC && SPEC.source) || {};
     var right = '';
     if (withControls) {
-      right = '<code>plan v' + esc(src.plan_version) + ' · ' + esc(String(src.plan_sha256 || '').slice(0, 7)) + '</code>'
+      /*
+       * The moment the sample is set in, on EVERY screen.
+       *
+       * It was a pill on the home screen only, so a reader who opened the roster or the rules
+       * had no way to tell when "now" was. A visual audit caught it on exactly those three
+       * screens. The reference console carries it in the header for the same reason: a sample
+       * that cannot say when it is asks the reader to assume, and the whole banner beside it is
+       * there to stop them assuming.
+       */
+      /*
+       * \`app.clock\` is the spec's own words for its moment and wins. A spec that never set one
+       * is not excused: the engine knows when the demo is from the latest action on its own
+       * timeline, so it says that instead of saying nothing.
+       */
+      var asOf = a.clock || (PLAN && PLAN.now && msOf(PLAN.now) !== null ? clockLabel(msOf(PLAN.now)) : '');
+      right = (asOf ? '<span class="as-of">as of ' + esc(asOf) + '</span>' : '')
+        + '<code>plan v' + esc(src.plan_version) + ' · ' + esc(String(src.plan_sha256 || '').slice(0, 7)) + '</code>'
         + '<button type="button" id="reset">Reset demo</button>'
         + (a.command_center_href ? '<a href="' + esc(a.command_center_href) + '">Command Center</a>' : '');
     }
@@ -707,23 +2633,20 @@ dl.facts dd { margin: 0; min-width: 0; }
       + '<span class="right">' + right + '</span></div>';
   }
 
-  function navLabel(active) {
-    var hit = null;
-    (SPEC.nav || []).forEach(function (g) { g.items.forEach(function (it) { if (it.screen === active) hit = it.label; }); });
-    return hit || 'Menu';
-  }
-  function phone() {
-    return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches;
-  }
-  function navBox(active) {
-    return '<details class="navbox"' + (phone() ? '' : ' open') + '><summary><span class="here">Menu · ' + esc(navLabel(active)) + '</span></summary><div class="navlist">' + nav(active) + '</div></details>';
-  }
+  /*
+   * One tab per screen the spec names, in one row, grouped as the spec groups them.
+   *
+   * \`title\` carries the group, because the hairline between clusters says THAT there is a
+   * grouping without saying what it is called, and the name is in the spec either way.
+   */
   function nav(active) {
     return (SPEC.nav || []).map(function (g) {
-      return '<div class="nav-group nav"><div class="nav-label">' + esc(g.group) + '</div>' + g.items.map(function (it) {
+      return '<div class="nav-group nav">' + g.items.map(function (it) {
         var extra = '';
         if (it.badge) { var n = pick(it.badge.entity, it.badge.where).length; if (n) extra = '<span class="' + (it.badge.tone === 'attention' ? 'badge' : 'count') + '">' + n + (it.badge.suffix ? ' ' + esc(it.badge.suffix) : '') + '</span>'; }
-        return '<a href="#' + esc(it.screen) + '"' + (it.screen === active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span class="lbl">' + esc(it.label) + '</span>' + extra + '</a>';
+        return '<a href="#' + esc(it.screen) + '"' + (it.screen === active ? ' aria-current="page"' : '')
+          + (g.group ? ' title="' + esc(g.group) + '"' : '') + '>'
+          + icon(it.icon) + '<span class="lbl">' + esc(it.label) + '</span>' + extra + '</a>';
       }).join('') + '</div>';
     }).join('');
   }
@@ -747,14 +2670,32 @@ dl.facts dd { margin: 0; min-width: 0; }
     document.title = a.name + ' demo (simulated)';
     document.getElementById('app').innerHTML =
       strip(true) +
-      '<div class="shell"><nav class="rail" aria-label="Main"><a class="brand" href="#' + esc(first) + '"><span class="mark">' + esc(a.name.charAt(0)) + '</span>' + esc(a.name) + '</a>' + navBox(active) +
-      '<div class="rail-foot">' + ((SPEC.systems || []).length ? '<div class="conn"><b>Connections · simulated</b>' + SPEC.systems.map(function (n) { return '<div><i></i>' + esc(n) + '</div>'; }).join('') + '</div>' : '') +
-      '<div class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><div><b>' + esc(a.persona.name) + '</b><span>' + esc(a.persona.role) + '</span></div></div></div></nav>' +
-      '<main><div class="page">' + body + '</div></main></div>';
+      '<header class="top"><div class="top-in"><div class="brand-row">' +
+      '<a class="brand" href="#' + esc(first) + '"><span class="mark">' + esc(a.name.charAt(0)) + '</span>' + esc(a.name) + '</a>' +
+      (a.descriptor ? '<span class="desc">' + esc(a.descriptor) + '</span>' : '') +
+      ((SPEC.systems || []).length ? '<span class="conn-line">Connections · simulated: ' + SPEC.systems.map(function (n) { return '<i></i>' + esc(n); }).join(' ') + '</span>' : '') +
+      '<span class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><span><b>' + esc(a.persona.name) + '</b> · ' + esc(a.persona.role) + '</span></span>' +
+      '</div><nav class="tabs" aria-label="Main">' + nav(active) + '</nav></div></header>' +
+      '<main><div class="page">' + body + '</div></main>';
   }
   function boot(spec) {
     SPEC = spec;
     if (!SPEC || !SPEC.screens || !SPEC.nav) throw new Error('demo-spec.json has no screens or nav.');
+
+    /*
+     * What this demo draws, decided once, here.
+     *
+     * Wrapped, and the wrapping is the point: the rules are the new part of this engine and the
+     * tables are the old part that works. If planning throws on some spec shape nobody has seen,
+     * the demo must come up as it did before, not go blank. PLAN stays null, every visual call
+     * site is already guarded on it, and the console says why for whoever is looking.
+     */
+    try {
+      PLAN = (typeof VISUAL !== 'undefined' && VISUAL && VISUAL.visualPlan) ? VISUAL.visualPlan(SPEC) : null;
+    } catch (err) {
+      PLAN = null;
+      if (window.console && console.warn) console.warn('demo: the visual rules did not run; falling back to tables.', err);
+    }
     if (SPEC.app.accent) document.documentElement.style.setProperty('--accent', SPEC.app.accent);
 
     /*
@@ -833,6 +2774,9 @@ export const DEMO_KIT_SCAFFOLD_MJS = `#!/usr/bin/env node
  *
  *   node tools/scaffold-demo-spec.mjs --repo <repo root> [--out demo/demo-spec.json]
  *
+ * \`scaffold-demo-events.mjs\` must sit BESIDE this file: it builds the timeline and is imported
+ * by relative path, so moving one without the other stops the tool at its first line.
+ *
  * READS (all written by the spine or by STORY-000, never by this tool):
  *   .colaberry/plan.json            requirements, stories, agents, derived roles/systems/guardrails
  *   .colaberry/manifest.json        plan version + hash (stamped on the demo so staleness shows)
@@ -847,6 +2791,8 @@ export const DEMO_KIT_SCAFFOLD_MJS = `#!/usr/bin/env node
  */
 import fs from 'node:fs';
 import path from 'node:path';
+// Ships beside this file, in the same kit. The timeline is its own job; see its header.
+import { buildEvents } from './scaffold-demo-events.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -872,7 +2818,24 @@ const one = (xs) => xs[Math.floor(rnd() * xs.length)];
 const FIRST = ['Ana', 'Ben', 'Elena', 'Jo', 'Leah', 'Marcus', 'Priya', 'Sam', 'Tomas', 'Noor', 'Wei', 'Imani', 'Luca', 'Dara'];
 const LAST = ['Flores', 'Carter', 'Ruiz', 'Tanaka', 'Brandt', 'Bell', 'Nair', 'Okafor', 'Vega', 'Haddad', 'Chen', 'Mbeki', 'Rossi', 'Quinn'];
 const AREAS = ['North side', 'Riverside', 'Old Town', 'East End', 'Hillcrest', 'Lakeview'];
-const ACCENTS = ['#0F766E', '#1D4ED8', '#7C3AED', '#9D174D', '#0E7490', '#3F6212'];
+/*
+ * A STUDENT build is Colaberry TRAINING, not Colaberry Enterprise. Ali, 2026-11-29.
+ *
+ * This scaffold runs inside a student's own repository for their capstone, so the demo it
+ * writes wears the training brand. The platform's own build runner overrides it: a client on a
+ * first sales call is an enterprise reader, and the platform brief tells the agent which accent
+ * to set. Two audiences, two defaults, one engine.
+ *
+ * The value is the training cherry's DEEP step rather than #FB2832, and not by preference:
+ * #FB2832 is 3.85:1 on white and fails AA for normal text, which is the whole reason the design
+ * system ships \`--cherry-deep\` at all. \`--accent\` here colours links and small text as well as
+ * buttons, so it has to be the one that reads. #C20E1E is 6.22:1.
+ *
+ * It used to pick one of six colours off the plan's hash, so a project's palette was decided by
+ * a checksum: two builds of the same system came out purple and olive for no reason anyone
+ * could name. A student with a real brand to match still sets \`app.accent\` themselves.
+ */
+const TRAINING_ACCENT = '#C20E1E';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -887,8 +2850,46 @@ const plural = (s) => (/[^aeiou]y$/.test(s) ? s.slice(0, -1) + 'ies' : /(s|x|ch|
 const tableNames = tables.map((t) => t.name);
 
 // ---- tables -> entities ------------------------------------------------------
-const OK = /^(filled|approved|yes|connected|closed|done|complete|active|resolved|paid|sent)$/i;
-const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft)$/i;
+/*
+ * The tone vocabulary.
+ *
+ * Status is the one thing a reader scans a table for, and a value with no tone is grey. These
+ * lists are deliberately wide: the first version knew eleven good words and eight bad ones, so a
+ * project whose states were \`succeeded\` / \`failed\` got a status column with no colour in it at
+ * all, and the engine's pills, tiles and funnels had nothing to emphasise.
+ *
+ * A value in neither list keeps NO tone, which is the right answer for a neutral middle state
+ * ("offered", "in review"): the contract has no neutral token, so neutral is the absence of one.
+ */
+const OK = /^(filled|approved|yes|connected|closed|done|complete|completed|active|resolved|paid|sent|succeeded|success|verified|accepted|delivered|passed|ready|signed|won|fixed|published|live)$/i;
+const ATT = /^(open|pending|waiting|escalated|error|overdue|new|draft|failed|failure|rejected|declined|denied|blocked|expired|canceled|cancelled|stalled|late|unassigned|held|queued|at_risk|breached|lost|missing)$/i;
+
+/**
+ * The values an enum declares, from its note.
+ *
+ * \`|\` is the documented separator, and a comma-separated list of single words is the form data
+ * models are actually written in ("open, offered, filled"). Splitting on a comma only when EVERY
+ * part is one word is what keeps prose out of it: "the office this belongs to, nullable" is a
+ * sentence with a comma, not two states.
+ */
+function enumValues(note) {
+  const bars = note.split('|').map((v) => v.trim()).filter(Boolean);
+  if (bars.length > 1) return bars;
+  const commas = note.split(',').map((v) => v.trim()).filter(Boolean);
+  if (commas.length > 1 && commas.every((v) => /^[a-z0-9_]+$/i.test(v))) return commas;
+  return bars;
+}
+
+/*
+ * A number is only drawn as a meter when something STATES what it is measured against.
+ *
+ * "85 min" and "29 min" look alike until the target is beside them, and that was the first real
+ * demo's home screen: four tiles of bare numbers. The ceiling is read out of the field's own
+ * note, so it comes from the data model the student wrote and reviewed. There is no fallback
+ * that guesses one: inventing a target to get a nicer picture is inventing data.
+ */
+const CEILING = /\\b(?:max|maximum|target|limit|cap|budget|no more than|at most|under|<=?)\\s*([0-9]+(?:\\.[0-9]+)?)\\s*([a-z%]{1,9})?/i;
+const UNITS = /^(%|pct|percent|min|mins|minute|minutes|hr|hrs|hour|hours|day|days|week|weeks|month|months|sec|secs|second|seconds|mi|km|kg|lb|lbs)$/i;
 
 function fieldOf(table, f) {
   const note = f.note || '';
@@ -900,13 +2901,19 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'ref', ref: named, nullable: /null/i.test(note) };
   }
   if (f.type === 'enum') {
-    const values = note.split('|').map((v) => v.trim()).filter(Boolean);
+    const values = enumValues(note);
     const tones = Object.fromEntries(values.map((v) => [v, OK.test(v) ? 'ok' : ATT.test(v) ? 'attention' : '']).filter(([, t]) => t));
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
-  if (['date', 'time', 'number', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
+  if (f.type === 'number') {
+    const m = CEILING.exec(note);
+    if (!m) return { ...baseDef, type: 'number' };
+    const unit = m[2] && UNITS.test(m[2]) ? m[2] : undefined;
+    return { ...baseDef, type: 'meter', max: Number(m[1]), ...(unit ? { unit } : {}) };
+  }
+  if (['date', 'time', 'text'].includes(f.type)) return { ...baseDef, type: f.type };
   return null; // json and anything unknown is not shown
 }
 
@@ -923,7 +2930,18 @@ for (const t of tables) {
   const bestRef = [...refs].sort((a, b) => (named(a) ? (person(a) ? 1 : 0) : 2) - (named(b) ? (person(b) ? 1 : 0) : 2))[0];
   let title = fields.some((f) => f.key === 'name') ? 'name' : null;
   if (!title) {
-    const parts = [bestRef, fields.find((f) => ['date', 'datetime'].includes(f.type))].filter(Boolean).map((f) => \`{\${f.key}}\`);
+    /*
+     * A record titled \`id\` is a lane on the timeline labelled "g101".
+     *
+     * The first version looked for a ref and then a \`date\` or \`datetime\`, so a table whose only
+     * times were \`time\` fields, and which pointed at nothing, fell through to the id. That is
+     * exactly the shape of a shift: an office and two clock times. A text field is accepted as
+     * the subject when there is no ref, and \`time\` counts as a moment, so the lane reads
+     * "North side · 8:00 AM" instead of a code.
+     */
+    const subject = bestRef || fields.find((f) => f.type === 'text');
+    const moment = fields.find((f) => ['date', 'datetime', 'time'].includes(f.type));
+    const parts = [subject, moment].filter(Boolean).map((f) => \`{\${f.key}}\`);
     title = parts.length ? parts.join(' · ') : 'id';
   }
   const inTitle = (title.match(/\\{(\\w+)\\}/g) || [title]).map((k) => k.replace(/[{}]/g, ''));
@@ -934,6 +2952,26 @@ for (const t of tables) {
     columns: fields.filter((f) => f.type !== 'private' && !inTitle.includes(f.key)).slice(0, 5).map((f) => f.key),
     fields, rows: [],
   };
+}
+
+/*
+ * A WAITING PERIOD, declared only where the table's own field names state one.
+ *
+ * The timeline can draw the stretch inside a piece of work when something was awaited: solid
+ * while it ran, dashed once it is past. It needs two of the row's own time fields, so the
+ * scaffold declares one only when a table carries a deadline-shaped field AND something to
+ * measure it from. Both names come from the student's data model, which is the same standard
+ * the meter ceilings are held to: nothing invented to earn a picture.
+ */
+const DUE_FIELD = /(^|_)(due|deadline|expires|expiry|closes|cutoff|cut_off)(_at|_by)?$/i;
+const FROM_FIELD = /(^|_)(sent|started|opened|created|received|requested)(_at)?$/i;
+function windowFor(e) {
+  const timed = e.fields.filter((f) => ['time', 'datetime'].includes(f.type));
+  const to = timed.find((f) => DUE_FIELD.test(f.key));
+  if (!to) return undefined;
+  const from = timed.find((f) => f !== to && FROM_FIELD.test(f.key)) || timed.find((f) => f !== to);
+  if (!from) return undefined;
+  return { from: from.key, to: to.key, label: human(to.key).toLowerCase() };
 }
 
 // ---- sample rows: ids first, so every ref can point at a real row -------------
@@ -971,6 +3009,19 @@ function value(key, e, f, i) {
   if (f.type === 'date') return dayStr(int(-2, 2));
   if (f.type === 'time') return timeStr(one([420, 480, 540, 720, 780, 900]));
   if (f.type === 'datetime') return e.isLog ? \`\${dayStr(0)}, \${timeStr(420 - i * 6)}\` : \`\${dayStr(int(-1, 0))}, \${timeStr(int(36, 90) * 10)}\`;
+  if (f.type === 'meter') {
+    /*
+     * Spread around the stated ceiling, from about a third of it to just over.
+     *
+     * A meter whose rows all sit at a tenth of their limit is a row of empty bars: true, and it
+     * teaches a reviewer nothing. The sample is a simulation of a system doing its job, and part
+     * of that job is catching the one item that went past its limit, so the spread puts at least
+     * one row over. The limit itself is the plan's; only the sample readings are fiction.
+     */
+    const lo = Math.max(1, Math.round(f.max * 0.35));
+    const hi = Math.max(lo + 1, Math.round(f.max * 1.15));
+    return i === 0 ? hi : int(lo, hi);
+  }
   if (f.type === 'number') {
     if (/weekly|projected/.test(f.key)) return int(6, 11) * 4;
     if (/hour/.test(f.key)) return one([4, 6, 8]);
@@ -984,13 +3035,20 @@ function value(key, e, f, i) {
   if (f.key === 'name') return \`\${e.label} \${String.fromCharCode(65 + i)}\`;
   if (/email/.test(f.key)) return null; // filled from the name below
   if (/mobile|phone/.test(f.key)) return \`555-01\${String(10 + i).padStart(2, '0')}\`;
-  if (/location|address/.test(f.key)) return AREAS[i % AREAS.length];
+  if (/location|address|office|site|branch|region|area|zone|room/.test(f.key)) return AREAS[i % AREAS.length];
   if (/_ref$/.test(f.key)) return \`ref-\${(seed + i * 7919).toString(16).slice(-5)}\`;
   if (/actor/.test(f.key) && agents.length) return agents[i % agents.length].name;
   if (/action|text|what|message|statement/.test(f.key) && agents.length) return \`Produced: \${(agents[i % agents.length].outputs || [])[0] || 'a result'}\`; // v13: an agent with outputs: [] printed "Produced: undefined"
   if (/(_to|_by)$/.test(f.key)) return personaName;
   if (/channel/.test(f.key)) return one((derived.systems || ['Email']));
-  return \`Sample \${f.label.toLowerCase()}\`;
+  /*
+   * Distinct per row, and that matters more than it looks.
+   *
+   * This used to return \`Sample \${label}\` for every row, so an entity titled by one of these
+   * fields had six records all called "Sample office" and a timeline whose every lane carried
+   * the same label. A letter is enough to tell them apart and is still plainly sample data.
+   */
+  return \`\${f.label} \${String.fromCharCode(65 + (i % 26))}\`;
 }
 /*
  * A row must never claim something happened that its own state says has not.
@@ -1030,6 +3088,35 @@ function stamp(v) {
   if (!m || MON.indexOf(m[1]) < 0) return null;
   return (((MON.indexOf(m[1]) / 3) * 31 + Number(m[2])) * 24 + (Number(m[3]) % 12) + (m[5] === 'PM' ? 12 : 0)) * 60 + Number(m[4]);
 }
+/** "9:00 AM" as minutes past midnight, for ordering only. Null for anything else. */
+function clock(v) {
+  const m = /^(\\d{1,2}):(\\d{2}) (AM|PM)$/.exec(String(v ?? ''));
+  if (!m) return null;
+  return ((Number(m[1]) % 12) + (m[3] === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
+}
+/** Either kind of time the sample writes, as a comparable number. */
+const when = (v) => (stamp(v) !== null ? stamp(v) : clock(v));
+
+/**
+ * Two times of the SAME type, in declaration order, are a span.
+ *
+ * The first scaffolded demo to be looked at closely had a shift running from 9:00 AM to 8:00 AM,
+ * because each time field drew its own value independently. The engine then drew exactly that:
+ * a bar whose end is to the left of its start. Swapping them is the smallest fix that keeps the
+ * lane honest, and it leaves a pair that is already in order alone.
+ */
+function orderTimeSpans(e, row) {
+  for (const type of ['datetime', 'date', 'time']) {
+    const pair = e.fields.filter((f) => f.type === type).slice(0, 2);
+    if (pair.length < 2) continue;
+    const a = when(row[pair[0].key]);
+    const b = when(row[pair[1].key]);
+    if (a !== null && b !== null && b < a) {
+      [row[pair[0].key], row[pair[1].key]] = [row[pair[1].key], row[pair[0].key]];
+    }
+  }
+}
+
 function keepRowCoherent(e, row) {
   // A reply never comes before what it answers (v13: an offer answered a day before it was sent).
   const sentKey = e.fields.find((g) => SENT.test(g.key) && stamp(row[g.key]) !== null)?.key;
@@ -1051,6 +3138,7 @@ for (const [key, e] of Object.entries(entities)) {
     if (e.status && ATT.test(String(row[e.status]))) {
       for (const f of e.fields) if (/filled|decided|responded|closed|resolved|completed/.test(f.key)) row[f.key] = null;
     }
+    orderTimeSpans(e, row);
     keepRowCoherent(e, row);
   });
 }
@@ -1178,60 +3266,42 @@ const coverage = (plan.stories || []).map((s) => {
  * owners from a fixed list because it has only a plan, while this tool is run inside the
  * student's repo and can name the agents and the persona THEIR plan declares.
  *
- * THE LIFECYCLE IS SPREAD ON PURPOSE. A timeline where every action succeeded is the demo the
- * trust standard exists to prevent: it teaches a viewer that the system always works, which is
- * the one thing no system does. Every third action fails and every fifth is reverted, so a
- * scaffolded demo always shows at least one action that did not complete, and what was done
- * about it.
+ * The timeline itself lives in \`scaffold-demo-events.mjs\`, which says why each field is shaped
+ * the way it is and what the first shape of it cost a reviewer.
  */
 const specStories = (plan.stories || []).filter((s) => s && s.id && s.title);
 
-/* The actors this plan actually declares. A plan with no agents gets the system as the actor,
- * which is true rather than convenient: something performed the action. */
-const eventActors = agents.length
-  ? agents.map((a) => ({ type: 'agent', id: a.id, label: a.name || a.id }))
-  : [{ type: 'system', id: 'system', label: \`\${project.name || plan.project_name || 'The build'} runtime\` }];
+/*
+ * WHICH ROWS THE WORK IS ABOUT.
+ *
+ * \`work_id\` has to name a row, not a story: the timeline groups events by it and looks the id up
+ * among the rows to label the lane. \`work[0]\` is the table the plan's workspace stories point at
+ * most often, and it is the best answer when the data model records which requirements each table
+ * came from.
+ *
+ * It often does not. A data model written without \`derived_from\` scores every table at zero, so
+ * \`work\` came out empty and every event fell back to a story id, which is the defect this was
+ * meant to fix. The fallback is the structural one: the table the MOST other tables point at
+ * through a ref. That is the same rule the engine's own \`primaryWorkEntity\` reaches from the
+ * other side, so the generator and the renderer agree on what the work is rather than each
+ * guessing. Ties break on the key, so the answer is stable.
+ */
+const inboundRefs = (key) => Object.values(entities)
+  .filter((e) => e.table !== key)
+  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
+const byInbound = listable
+  .filter((k) => inboundRefs(k) > 0)
+  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
+const workEntityKey = work[0] || byInbound[0] || null;
+const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
 
-const events = specStories.map((s, i) => {
-  const failed = i > 0 && i % 3 === 0;
-  const reverted = i > 0 && i % 5 === 0;
-  const status = reverted ? 'reverted' : failed ? 'failed' : i === 1 ? 'executing' : 'succeeded';
-  const highRisk = failed || reverted;
-  const actor = eventActors[i % eventActors.length];
-  const occurred = new Date(base.getTime() + i * 37 * 60 * 1000);
-
-  return {
-    event_id: \`\${s.id}-E1\`,
-    occurred_at: occurred.toISOString(),
-    work_id: s.id,
-    trace_id: \`trace-\${String(s.id).toLowerCase()}\`,
-    parent_event_id: i === 0 ? null : \`\${specStories[i - 1].id}-E1\`,
-
-    // \`verified: false\` is not a placeholder. A demo can verify no identity, and the contract
-    // requires it be able to say so rather than implying a guarantee it does not have.
-    actor: { ...actor, verified: false },
-    human_owner_id: personaName === 'You' ? personaRole : personaName,
-
-    action: s.title,
-    status,
-    risk_level: highRisk ? 'high' : i % 2 === 0 ? 'low' : 'medium',
-    autonomy_tier: highRisk ? 'A2' : i % 2 === 0 ? 'A1' : 'A3',
-
-    reason_summary: s.narrative || \`\${s.title} (no narrative on this story)\`,
-    evidence_refs: [\`\${s.id}/acceptance\`],
-    // The requirements this story fulfills ARE its policy references: they are the stated rules
-    // the action is answerable to, and they come from the plan rather than from this tool.
-    policy_refs: (s.fulfills || []).slice(0, 2),
-
-    approval: highRisk
-      ? { required: true, status: 'granted', assigned_to: personaName === 'You' ? personaRole : personaName }
-      : { required: false, status: 'not_required', assigned_to: null },
-
-    side_effects: failed ? [] : ['demo-fixtures'],
-    reversible: !reverted,
-    recovery_ref: reverted ? \`\${s.id}/recovery\` : null,
-    environment: 'demo',
-  };
+const events = buildEvents({
+  stories: specStories,
+  agents,
+  workIds,
+  projectLabel: project.name || plan.project_name || 'The build',
+  persona: { name: personaName, role: personaRole },
+  base,
 });
 
 const privateTables = Object.values(entities).filter((e) => e.fields.some((f) => f.type === 'private'));
@@ -1252,13 +3322,17 @@ const spec = {
     seed: String(seed),
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
-    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ACCENTS[seed % ACCENTS.length],
+    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: \`\${DAYS[base.getUTCDay()]}, \${LONG_MONTHS[base.getUTCMonth()]} \${base.getUTCDate()}\`,
     command_center_href: '../index.html',
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
   },
   nav, screens,
-  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => { const { isPeople, isLog, purpose, derived_from, ...keep } = e; return [k, { ...keep, derived_from }]; })),
+  entities: Object.fromEntries(Object.entries(entities).map(([k, e]) => {
+    const { isPeople, isLog, purpose, derived_from, ...keep } = e;
+    const win = windowFor(e);
+    return [k, { ...keep, derived_from, ...(win ? { window: win } : {}) }];
+  })),
   agents: agents.map((a) => ({ id: a.id, name: a.name, purpose: a.purpose, trigger: a.trigger, autonomy: a.autonomy_level, stops_when: (a.escalation_rules || []).join('; ') || undefined, screen: a.autonomy_level !== 'acts_autonomously' && queueKey ? 'approvals' : undefined })),
   people,
   guardrails: (derived.guardrails || []).map((g) => ({
@@ -1273,6 +3347,212 @@ const spec = {
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, \`\${JSON.stringify(spec, null, 2)}\\n\`);
 console.log(\`wrote \${out}: \${Object.keys(screens).length} screens, \${Object.keys(entities).length} entities, \${Object.values(entities).reduce((n, e) => n + e.rows.length, 0)} sample rows, \${events.length} timeline events, seed \${seed}\`);
+`;
+
+/** Byte-for-byte `demoKitAssets/scaffold-demo-events.mjs`. */
+export const DEMO_KIT_EVENTS_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
+ *
+ * Source of truth: backend/src/services/sbp/demoScaffold/events.ts
+ * Regenerate:      node scripts/generateDemoKitAssets.js
+ * Verified by:     demoKit.drift.test.ts (fails CI if this file is stale)
+ *
+ * It is TypeScript upstream because the platform runs the same derivation server-side,
+ * and two copies of one derivation is a drift waiting to happen. What you are reading is
+ * that source with its types removed.
+ */
+/**
+ * demoScaffold/events - the trust-and-work timeline a scaffolded demo starts with. PURE.
+ *
+ * ## Why this is TypeScript now
+ *
+ * It was \`demoKitAssets/scaffold-demo-events.mjs\`: a file a student runs with \`node\`. The
+ * platform needs the same derivation, because \`connectedDemoSpec.ts\` builds a demo from an
+ * uploaded data model and had no way to reach it. Two copies of one derivation is the failure
+ * this repo keeps naming and has already paid for once with the demo kit.
+ *
+ * So the source lives here, the server imports it directly, and \`scripts/lib/inlineScaffold.js\`
+ * emits the student-facing \`.mjs\` from these same bytes. One truth, two consumers, with
+ * \`scaffoldInline.test.ts\` asserting the two produce identical output for identical input.
+ *
+ * ## The shape, and what the first version of it cost
+ *
+ * The first version wrote one event per story, with \`work_id\` set to the STORY id and each
+ * event parented to the one before it. Three things followed, all visible to a reviewer:
+ *
+ *   - **No lane could be labelled.** The timeline groups events by \`work_id\` and looks that id
+ *     up among the rows. A story id matches no row, so every lane on the first real demo was
+ *     headed by a code instead of by the work it was about.
+ *   - **No path of steps.** A causal chain needs two linked actions INSIDE one \`work_id\`. With
+ *     one event per work id there was never a chain, so the picture was always refused.
+ *   - **Only agents ever acted.** The demo's whole claim is that a person is in the loop, and
+ *     the timeline said otherwise, because the persona appeared nowhere in it.
+ *
+ * So work is the ROW, actions on one row are chained, and where the plan says an agent may not
+ * act alone a person releases the work first, as an event of their own.
+ *
+ * PURE. No file reads, no clock, no randomness: the same plan gives the same timeline, which is
+ * what lets a reviewer tell "the plan changed" from "the dice changed".
+ */
+/**
+ * Autonomy as the plan states it, mapped to the tier the ACTION is taken at.
+ *
+ * The tier belongs to the action, never to the agent as a personality trait, which is why it is
+ * read per event from the agent that acted rather than alternated by index. The old code set
+ * \`i % 2 === 0 ? 'A1' : 'A3'\`, so the same agent was shown acting at two different tiers for no
+ * reason anyone could trace back to the plan.
+ */
+const TIER_BY_AUTONOMY = {
+    suggests: 'A1',
+    acts_with_approval: 'A2',
+    acts_autonomously: 'A3',
+};
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/**
+ * The actors the plan declares. A plan with no agents gets the system as the actor, which is
+ * true rather than convenient: something performed the action.
+ */
+function actorsFrom(agents, projectLabel) {
+    if (!agents.length) {
+        return [{
+                type: 'system', id: 'system', label: \`\${projectLabel} runtime\`, autonomy: 'acts_autonomously',
+            }];
+    }
+    return agents.map((a) => ({
+        type: 'agent', id: a.id, label: a.name || a.id, autonomy: a.autonomy_level,
+    }));
+}
+export function buildEvents(input) {
+    const { stories, agents, workIds, projectLabel, persona, base } = input;
+    const actors = actorsFrom(agents || [], projectLabel || 'The build');
+    const owner = persona.name === 'You' ? persona.role : persona.name;
+    const human = { type: 'human', id: \`person.\${slug(owner) || 'owner'}\`, label: owner, verified: false };
+    /*
+     * WHO ACTED: the agent the plan says OWNS the story.
+     *
+     * \`plan.agents[].owns\` holds story ids, so the plan already answers this. The first version
+     * took \`actors[i % actors.length]\`, which put the compliance agent on the story about sending
+     * offers for no reason a reader could trace, and made the timeline disagree with the roster
+     * screen beside it. Round-robin survives only as the fallback for a story no agent claims.
+     */
+    const ownerOf = (story, i) => actors.find((a) => (agents || []).some((p) => p.id === a.id && (p.owns || []).includes(story.id))) || actors[i % actors.length];
+    const gated = stories.map((s, i) => ownerOf(s, i).autonomy !== 'acts_autonomously');
+    /*
+     * ONE action may be left waiting on a person: the last one a gated agent prepared.
+     *
+     * The brief asks every demo to show a decision waiting on a person, and a timeline where every
+     * approval was already granted does not. But when the plan gates exactly ONE story, making it
+     * the pending one costs the demo its only human ACTOR, and that is the worse trade: a decision
+     * waiting on a person is already visible in the queue screen's own rows, while a timeline in
+     * which no person ever acts contradicts the demo's whole claim. So a single gated story shows
+     * the release and the action instead.
+     */
+    const gatedCount = gated.filter(Boolean).length;
+    let awaiting = -1;
+    if (gatedCount >= 2)
+        for (let i = 0; i < stories.length; i += 1)
+            if (gated[i])
+                awaiting = i;
+    const events = [];
+    const offsets = [];
+    const lastOnWork = {};
+    let minutes = 0;
+    // Offsets are collected as the timeline is built and turned into instants at the end, so the
+    // LAST action lands on the demo's own moment. See the note by the rewrite below.
+    const at = (offset) => { offsets.push(offset); return ''; };
+    stories.forEach((s, i) => {
+        const work = (workIds && workIds.length) ? String(workIds[i % workIds.length]) : s.id;
+        const actor = ownerOf(s, i);
+        const needsRelease = gated[i];
+        const pending = i === awaiting;
+        // The lifecycle is spread ON PURPOSE. A timeline where everything succeeded teaches a viewer
+        // that the system always works, which is the one thing no system does.
+        const failed = !pending && i > 0 && i % 3 === 0;
+        const reverted = !pending && i > 0 && i % 5 === 0;
+        const status = pending ? 'proposed'
+            : reverted ? 'reverted' : failed ? 'failed' : i === 1 ? 'executing' : 'succeeded';
+        const highRisk = failed || reverted;
+        const policy = (s.fulfills || []).slice(0, 2);
+        const parent = lastOnWork[work] || null;
+        /*
+         * A person releases the work BEFORE the agent acts on it, which is the order the plan
+         * describes ("prepares, then waits for a person to release it") and the order a reviewer
+         * needs to see: the human mark sits to the left of the agent's on the same lane.
+         */
+        if (needsRelease && !pending) {
+            const releaseId = \`\${s.id}-A1\`;
+            events.push({
+                event_id: releaseId,
+                occurred_at: at(minutes),
+                work_id: work,
+                trace_id: \`trace-\${slug(work)}\`,
+                parent_event_id: parent,
+                actor: human,
+                human_owner_id: owner,
+                action: \`Released: \${s.title}\`,
+                status: 'succeeded',
+                risk_level: highRisk ? 'high' : 'medium',
+                autonomy_tier: 'A0',
+                reason_summary: \`A person released this because \${actor.label} may not act alone.\`,
+                evidence_refs: [\`\${s.id}/acceptance\`],
+                policy_refs: policy,
+                approval: { required: true, status: 'granted', assigned_to: owner },
+                // A release changes nothing outside the system. The action it releases does, and saying
+                // which is which is the claim.
+                side_effects: [],
+                reversible: true,
+                recovery_ref: null,
+                environment: 'demo',
+            });
+            lastOnWork[work] = releaseId;
+            minutes += 7;
+        }
+        const eventId = \`\${s.id}-E1\`;
+        events.push({
+            event_id: eventId,
+            occurred_at: at(minutes),
+            work_id: work,
+            trace_id: \`trace-\${slug(work)}\`,
+            parent_event_id: lastOnWork[work] || null,
+            // \`verified: false\` is not a placeholder. A demo can verify no identity, and the contract
+            // requires it say so rather than implying a guarantee it does not have.
+            actor: { type: actor.type, id: actor.id, label: actor.label, verified: false },
+            human_owner_id: owner,
+            action: s.title,
+            status,
+            risk_level: highRisk ? 'high' : i % 2 === 0 ? 'low' : 'medium',
+            autonomy_tier: TIER_BY_AUTONOMY[actor.autonomy || ''] || 'A2',
+            reason_summary: s.narrative || \`\${s.title} (no narrative on this story)\`,
+            // The requirements a story fulfills ARE its policy references: the stated rules the action
+            // is answerable to, and they come from the plan rather than from this tool.
+            evidence_refs: [\`\${s.id}/acceptance\`],
+            policy_refs: policy,
+            approval: pending ? { required: true, status: 'pending', assigned_to: owner }
+                : needsRelease ? { required: true, status: 'granted', assigned_to: owner }
+                    : { required: false, status: 'not_required', assigned_to: null },
+            side_effects: failed || pending ? [] : ['demo-fixtures'],
+            reversible: !reverted,
+            recovery_ref: reverted ? \`\${s.id}/recovery\` : null,
+            environment: 'demo',
+        });
+        lastOnWork[work] = eventId;
+        minutes += 23;
+    });
+    /*
+     * The timeline ENDS at the demo's moment rather than starting there.
+     *
+     * Both are one line of arithmetic, and the difference is whether the picture hangs together.
+     * The sample rows are a day's work: shifts at seven and eight and nine in the morning.
+     * Starting the actions at the demo's clock put every mark hours after every bar, so the
+     * timeline showed agents acting on shifts that had already passed, with the "now" line off to
+     * the right of everything. Ending here means the last action just happened, which is what
+     * "one moment with something in flight" means.
+     */
+    const span = offsets.length ? offsets[offsets.length - 1] : 0;
+    events.forEach((e, i) => {
+        e.occurred_at = new Date(base.getTime() + (offsets[i] - span) * 60 * 1000).toISOString();
+    });
+    return events;
+}
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
@@ -1310,8 +3590,10 @@ export const DEMO_KIT_CONTRACT_MD = `# demo-spec.json: the contract
 \`demo/index.html\` is an engine. It contains nothing about any project and draws whatever
 \`demo/demo-spec.json\` describes. To change the demo, change the spec. Never edit the engine.
 
-The scaffold (\`scaffold-demo-spec.mjs\`) writes a first spec from the plan and the data model.
-The builder's agent refines it. This file says what each part means.
+The scaffold (\`scaffold-demo-spec.mjs\`, with \`scaffold-demo-events.mjs\` beside it) writes a first
+spec from the plan and the data model. The builder's agent refines it. This file says what each
+part means, and *What the pictures need* at the end says what the engine requires before it will
+draw one.
 
 ## Top level
 
@@ -1340,7 +3622,7 @@ action, and every field exists because a viewer would otherwise have to take som
 |---|---|
 | \`event_id\` | Unique within the spec. |
 | \`occurred_at\` | ISO-8601. Derived from the plan's sync time, never from a clock read, so the same plan gives the same timeline. |
-| \`work_id\` | The piece of work this action belongs to, so several actions on one item group together. The scaffold uses the story id. |
+| \`work_id\` | The piece of work this action belongs to, so several actions on one item group together. **It names a ROW: the \`id\` of a row in \`entities\`, written exactly as the row writes it.** Never \`"<table>-<id>"\`, never a story id. The timeline groups by this and looks the id up among the rows to label a lane, so an id that matches nothing leaves every lane headed by a code. Trace an action back to the plan through \`event_id\` and \`evidence_refs\` instead. |
 | \`trace_id\` | The thread through a whole chain of actions. |
 | \`parent_event_id\` | The action that caused this one, or \`null\` for the first. This is the CAUSAL field: a timeline that cannot say what caused what is a list, not a trace. |
 | \`actor\` | \`{type, id, label, verified}\`. \`type\` is \`agent\`, \`human\` or \`system\`: a structured identity, not a flat "who". \`id\` is stable, so two actions by the same agent are provably the same agent. **\`verified\` is \`false\` in every demo**, because a demo can verify no identity and must say so rather than implying a guarantee it does not have. |
@@ -1372,6 +3654,12 @@ action, and every field exists because a viewer would otherwise have to take som
 }
 \`\`\`
 
+- \`window\` is OPTIONAL: \`{"from": "<field key>", "to": "<field key>", "label": "replies due"}\`. A
+  waiting period INSIDE the work, drawn under the bar on the timeline: solid while it ran,
+  dashed once it is past. Both ends must name time fields this entity declares, and the window
+  is drawn only on rows where both resolve. It is declared and never inferred, because a window
+  guessed from the shape of the data is a deadline nobody agreed to. A spec without one renders
+  exactly as it always did.
 - \`title\` is a field key, or a template with \`{field}\` slots. Ref fields resolve to the title of the row they point at.
 - \`rows[].id\` is lower-case letters and digits. The record's address is \`#<entity>-<id>\`.
 - Every entity gets a detail page automatically: its facts, plus every row elsewhere that points at it.
@@ -1381,7 +3669,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`type\` | Draws as | Extra keys |
 |---|---|---|
 | \`text\`, \`date\`, \`time\`, \`datetime\` | The value as written. Dates and times are display strings. | \`empty\` |
-| \`number\` | Number with \`unit\`. | \`unit\` |
+| \`number\` | Number with \`unit\`. Carrying a \`max\` or \`target\` makes it a measured number: the engine draws it as a meter and prints the limit beside the value. | \`unit\`, \`max\`, \`target\`, \`warn\` |
 | \`enum\` | A pill. | \`labels\` (value → words), \`tones\` (value → \`ok\`, \`attention\`, \`strong\`) |
 | \`ref\` | A link to that row's detail page. | \`ref\` (entity key), \`empty\` |
 | \`meter\` | A bar against \`max\`. Turns to the attention colour above \`max\`, or at \`warn\`. | \`max\`, \`warn\`, \`unit\` |
@@ -1430,4 +3718,31 @@ The only thing that changes state. On a queue screen or on an entity (shown on i
 4. \`private\` fields have no value anywhere in the file.
 5. People are fictional: invented names, \`555-01xx\` numbers, \`@example.com\` addresses.
 6. \`coverage\` has a row for every story in the plan.
+7. Two time fields of the same type, in declaration order, are a span: the second is never
+   earlier than the first. A shift from 9:00 AM to 8:00 AM draws a bar that ends to the left of
+   where it starts.
+
+## What the pictures need
+
+The engine knows nothing about your domain, so it cannot be told to chart something. It reads the
+SHAPE of this file and draws what the shape supports; where the shape supports nothing, it keeps
+the table, which is correct and reads like a database. Each picture and its one precondition:
+
+| Picture | Appears when |
+|---|---|
+| Timeline of the work | The work's rows carry two time fields OF THE SAME TYPE (\`starts_at\`/\`ends_at\`), on at least two rows. Failing that, four or more events across two or more \`work_id\`s. |
+| A waiting period inside it | The work's entity declares \`window\` and both of its ends resolve on at least one row. |
+| Meter against a target | A \`number\` or \`meter\` field states a \`max\` or \`target\`. Add a \`unit\` so the value and the limit read as the same thing. |
+| Path of steps | Two or more events share one \`work_id\` and are linked by \`parent_event_id\`. |
+| Funnel | A table with a \`ref\` to the work table and a status enum whose stage counts are not all equal. |
+| Status tiles | An enum field, with \`tones\` so the states that matter are visible in a grey column. |
+| Who did what | Events whose \`actor\` varies. A timeline of agents alone cannot show a person in the loop. |
+| Comparison bars | A plain \`number\` (no stated ceiling) filled on three or more rows. |
+| Quoted text | A text value longer than about 120 characters, which is quoted rather than squeezed into a cell. |
+
+**Dates and times are read against the demo's own day.** The display strings this contract asks
+for ("8:30 AM", "Nov 25") carry no year, so the engine anchors them to the day of the spec's
+latest event, falling back to \`source.generated_at\`. That is sound because the sample is one
+moment by rule 1. A spec with neither cannot place a bare clock at all, and refuses the timeline
+rather than inventing a day for it.
 `;

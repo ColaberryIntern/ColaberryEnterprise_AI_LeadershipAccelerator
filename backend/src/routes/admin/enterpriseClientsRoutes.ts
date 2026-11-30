@@ -16,6 +16,7 @@ import EnterpriseIntake from '../../models/EnterpriseIntake';
 import ProjectUnderstandingRecord from '../../models/ProjectUnderstandingRecord';
 import { env } from '../../config/env';
 import { clientDemoView } from '../../services/enterpriseIntake/enterpriseIntakeDemo';
+import { businessAccountFor } from '../../services/enterpriseIntake/enterpriseClientBusinessAccount';
 import { stageOf } from '../../services/enterpriseIntake/enterpriseIntakeSync';
 import {
   ActionRefused,
@@ -85,6 +86,8 @@ router.get(`${BASE}/:id`, requireAdmin, async (req: Request, res: Response, next
     const record = i.understanding_id ? await ProjectUnderstandingRecord.findByPk(i.understanding_id) : null;
     // Signed 12-hour demo links: minted on this read, never stored, never cached.
     const demo = await clientDemoView(i);
+    // W41: one Enterprise Client. Their business account (training login, coworkers) lives here too.
+    const businessAccount = await businessAccountFor(i.org_id);
     res.set('Cache-Control', 'no-store');
     res.json({
       client: {
@@ -118,6 +121,7 @@ router.get(`${BASE}/:id`, requireAdmin, async (req: Request, res: Response, next
           aliBriefSentAt: i.ali_brief_sent_at,
         },
         demo,
+        businessAccount,
       },
     });
   } catch (err) {

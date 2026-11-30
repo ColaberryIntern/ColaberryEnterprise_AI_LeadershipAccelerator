@@ -26,8 +26,9 @@ import { verifyToken } from '../../twilio/correlationToken';
 import type { ToolBroker } from '../toolBroker';
 import type { VoiceProfile } from '../voiceProfiles';
 import { mulawBase64DurationMs } from './mulaw';
-import { appendAudio, functionOutput, parseRealtimeEvent, responseCancel, responseCreate, sessionUpdate, truncateItem, userText, type RealtimeServerEvent } from './realtimeProtocol';
+import { appendAudio, functionOutput, parseRealtimeEvent, realtimeUsage, responseCancel, responseCreate, sessionUpdate, truncateItem, userText, type RealtimeServerEvent } from './realtimeProtocol';
 import { clearOut, markOut, mediaOut, parseStreamMessage, type StreamInbound } from './streamProtocol';
+import { CallMeter, NO_METER, type MeterSink } from '../../metering/callMeter';
 
 export interface SocketLike { send(text: string): void; close(code?: number): void }
 export interface ModelHandlers { onMessage(raw: string | Buffer): void; onClose(reason: string): void }
@@ -50,9 +51,14 @@ export interface RealtimeDeps {
   onSessionStarted?: (callId: string) => void;
   /** VS4.3: false while the provider's circuit is open. The call is refused before a session exists. */
   modelAvailable?: () => boolean;
+  /** Where this call's turns and token usage are written. Absent = not recorded (tests, load harness). */
+  meterSink?: (callId: string) => MeterSink;
   now: () => number;
   log: (line: Record<string, unknown>) => void;
 }
+
+/** The meter's provider name for Engine B usage. */
+export const REALTIME_USAGE_PROVIDER = 'openai_realtime';
 
 export const MAX_PREBUFFER_FRAMES = 150; // ~3 s of 20 ms frames
 export const MAX_MALFORMED_FRAMES = 10;
@@ -90,6 +96,7 @@ export class RealtimeBridge {
   private readonly handledCalls = new Set<string>();
   /** Tool calls still running, per response id: that response's response.done does not end the answer. */
   private readonly toolsInFlight = new Map<string, number>();
+  private meter: CallMeter | null = null;
 
   constructor(private readonly twilio: SocketLike, private readonly d: RealtimeDeps) { this.profile = d.profile; }
 
@@ -154,6 +161,7 @@ export class RealtimeBridge {
     this.callId = v.claims.callId;
     this.streamSid = m.streamSid;
     this.handle = opened.handle;
+    this.meter = new CallMeter(this.d.now, this.d.meterSink?.(this.callId) ?? NO_METER, (cls) => this.log('warn', 'voice_meter_sink_failed', { error_class: cls }));
     this.broker = session ? session.broker : this.d.broker();
     this.handle.onEnd((reason) => this.teardown(`session_${reason}`));
     try {
@@ -188,6 +196,7 @@ export class RealtimeBridge {
   private keypad(digit: string): void {
     if (!this.ready || !this.model) return;
     this.newCallerTurn();
+    this.meter?.callerTurn();
     this.model.send(userText(`(The caller pressed ${digit} on the keypad.)`));
     this.model.send(responseCreate());
   }
@@ -215,11 +224,20 @@ export class RealtimeBridge {
         return;
       }
       case 'input_audio_buffer.speech_started': this.bargeIn(); return;
+      case 'input_audio_buffer.speech_stopped': this.meter?.callerTurn(); return;
       case 'response.created': this.responseStarted(ev.response.id); return;
       case 'response.output_audio.delta': this.audioOut(ev.response_id, ev.item_id, ev.delta); return;
       case 'response.function_call_arguments.done': await this.toolCall(ev.call_id, ev.name, ev.arguments, ev.response_id); return;
-      case 'response.done': this.responseDone(ev.response.id, ev.response.status); return;
-      case 'error': this.log('warn', 'voice_realtime_error', { error_class: `Realtime_${ev.error.type ?? 'error'}`, code: ev.error.code ?? null }); return;
+      case 'response.done':
+        for (const [unit, qty] of realtimeUsage(ev.response.usage)) this.meter?.addUsage(REALTIME_USAGE_PROVIDER, unit, qty); // every response is billed, canceled ones too
+        this.responseDone(ev.response.id, ev.response.status);
+        return;
+      case 'error':
+        // Server VAD (interrupt_response) already cancels the answer when the caller starts talking, so
+        // our own cancel can arrive second. That is expected, not a fault (seen on LIVE-02, 2026-11-29).
+        if (ev.error.code === 'response_cancel_not_active') { this.log('info', 'voice_realtime_cancel_already_done', {}); return; }
+        this.log('warn', 'voice_realtime_error', { error_class: `Realtime_${ev.error.type ?? 'error'}`, code: ev.error.code ?? null });
+        return;
       default: return;
     }
   }
@@ -244,6 +262,7 @@ export class RealtimeBridge {
 
   private audioOut(responseId: string, itemId: string, delta: string): void {
     if (!this.isCurrent(responseId)) return; // stale: a canceled or superseded answer is never played
+    this.meter?.agentOutput();
     this.currentItem = itemId;
     const total = (this.sentMs.get(itemId) ?? 0) + mulawBase64DurationMs(delta);
     this.sentMs.set(itemId, total);
@@ -257,6 +276,7 @@ export class RealtimeBridge {
     const item = this.currentItem;
     const audible = item !== null && (this.sentMs.get(item) ?? 0) > (this.playedMs.get(item) ?? 0);
     if (audible && item) {
+      this.meter?.interrupted();
       this.twilio.send(clearOut(this.streamSid));
       this.model!.send(truncateItem(item, this.playedMs.get(item) ?? 0));
     }
@@ -316,12 +336,14 @@ export class RealtimeBridge {
     const h = this.handle!;
     if (this.current?.id === id) this.current.active = false;
     if (id === this.greetingResponse) {
+      this.meter?.agentDone();
       if (h.snapshot().state === 'connecting') h.dispatch({ type: 'connected' });
       if (h.snapshot().state === 'greeting') h.dispatch({ type: 'greeting_done' });
       return;
     }
     // A response that made a tool call is not the end of the answer: its follow-up continues it.
     if (this.followUpOf || this.toolsInFlight.has(id) || !ENDED.has(status ?? '') || this.current?.id !== id) return;
+    this.meter?.agentDone();
     h.dispatch({ type: 'generation_done', generationId: this.current.genId });
   }
 
@@ -335,6 +357,7 @@ export class RealtimeBridge {
   private teardown(reason: string): void {
     if (this.closed) return;
     this.closed = true;
+    this.meter?.close();
     try { this.model?.close(1000); } finally {
       this.twilio.close(1000); // ends <Connect><Stream>; with no further TwiML the call ends
       this.handle?.close(reason);
@@ -346,6 +369,7 @@ export class RealtimeBridge {
   private shutdown(reason: string, code: number): void {
     this.log('warn', 'voice_stream_closed_by_server', { reason, error_class: 'StreamSessionRejected' });
     this.closed = true;
+    this.meter?.close();
     this.handle?.close(reason);
     this.model?.close(1000);
     this.twilio.close(code);

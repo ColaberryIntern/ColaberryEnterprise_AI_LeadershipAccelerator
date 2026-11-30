@@ -189,6 +189,48 @@ export async function registerOrg(body: OrgRegisterBody): Promise<OrgRegisterRes
   return data;
 }
 
+/** W40: an Enterprise Client's own Command Center and demo. Links are short-lived; never store them. */
+export interface OrgClientDemo {
+  state: 'none' | 'waiting' | 'building' | 'ready' | 'unavailable';
+  message: string;
+  commandCenterUrl: string | null;
+  demoUrl: string | null;
+  linkExpiresAt: string | null;
+}
+
+/** W45: an Enterprise Client's dashboard. `null` for any account that did not book a demo pilot. */
+export interface ClientStep {
+  key: 'booked' | 'interview' | 'build' | 'meeting' | 'options' | 'proposal';
+  label: string;
+  state: 'done' | 'current' | 'next';
+  at: string | null;
+}
+export interface OrgClientOverview {
+  client: {
+    company: string;
+    name: string;
+    role: string | null;
+    process: string | null;
+    people: number | null;
+    hoursPerWeek: number | null;
+    hoursPerYear: number | null;
+    startTiming: string | null;
+  };
+  steps: ClientStep[];
+  meeting: { start: string; link: string | null } | null;
+  demo: OrgClientDemo;
+}
+
+export async function getOrgClientOverview(): Promise<OrgClientOverview | null> {
+  const { data } = await portalApi.get<{ overview: OrgClientOverview | null }>('/api/portal/org/client-overview');
+  return data.overview;
+}
+
+export async function getOrgClientDemo(): Promise<OrgClientDemo> {
+  const { data } = await portalApi.get<OrgClientDemo>('/api/portal/org/client-demo');
+  return data;
+}
+
 export async function getOrgOverview(): Promise<OrgOverview> {
   const { data } = await portalApi.get<OrgOverview>('/api/portal/org/overview');
   return data;

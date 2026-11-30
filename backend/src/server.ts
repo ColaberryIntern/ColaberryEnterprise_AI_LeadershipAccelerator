@@ -161,6 +161,7 @@ import { ensureAiAgentReportsToSchema } from './db/ensureAiAgentReportsToSchema'
 import { ensureAiAgentHierarchySchema } from './db/ensureAiAgentHierarchySchema';
 import { ensureAiAgentAutonomyLevelSchema } from './db/ensureAiAgentAutonomyLevelSchema';
 import { ensureAgentCommsSchema } from './db/ensureAgentCommsSchema';
+import { ensureCostPanelSchema } from './db/ensureCostPanelSchema';
 import { ensureAiAgentAutonomySourceSchema } from './db/ensureAiAgentAutonomySourceSchema';
 import { ensureAiAgentAbacOverrideSchema } from './db/ensureAiAgentAbacOverrideSchema';
 import { ensureAiAgentReportsToAuditSchema } from './db/ensureAiAgentReportsToAuditSchema';
@@ -222,6 +223,7 @@ import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributio
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
+import { startAdmissionsOps } from './boot/admissionsOpsBoot';
 import { ensureLandingPageSchema } from './db/ensureLandingPageSchema';
 import { ensureOpenHouseRegistrationSchema } from './db/ensureOpenHouseRegistrationSchema';
 import { ensureOpenHouseReminderSchema } from './db/ensureOpenHouseReminderSchema';
@@ -2892,6 +2894,7 @@ async function start(): Promise<void> {
   await ensureChannelAccountSchema();
   // Communications Hub (CH2.1): after community_events exists, because it adds hub_event_id to it.
   await ensureCommsHubSchema();
+  await startAdmissionsOps(); // Admissions & Ops: its tables (additive, idempotent), all in boot/admissionsOpsBoot.ts
   await ensureLandingPageSchema();
   // AFTER landing_pages exists: this adds content_items.landing_page_id and its foreign key, so
   // the composer can persist the page an operator picked. The column is also in the content_items
@@ -3311,6 +3314,10 @@ async function start(): Promise<void> {
   await ensureAiAgentAutonomyLevelSchema();
   // Agent comms tool (2026-11-22): agent email identities + agent attribution index.
   await ensureAgentCommsSchema();
+  // R28 cost panel (2026-11-29): adjustable assumptions and per-person pay overrides, each
+  // carrying who changed it. Additive, idempotent, no flag. The panel reads fine without it,
+  // showing the measured seed with nothing overridden.
+  await ensureCostPanelSchema();
   // Fleet-wide autonomy-level auto-classification, Phase 2 — autonomy_level_source
   // ('auto'|'manual'|null), distinguishing a classifier-set level from a real human
   // decision. Additive, idempotent, no flag.

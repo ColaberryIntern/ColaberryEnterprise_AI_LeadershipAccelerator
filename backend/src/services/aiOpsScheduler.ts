@@ -611,6 +611,17 @@ const DYNAMIC_SCHEDULE_REGISTRY: DynamicScheduleEntry[] = [
     label: 'Library YouTube view counts (daily, 06:20 Central)',
   },
   {
+    agentName: 'AdmissionsOpsAlerts',
+    // AO5.1: hourly at :15, 07:00 to 19:00 Central. Reads this platform's database, writes only the two
+    // admissions_ops alert tables, sends nothing; idempotent per (trigger, subject, day).
+    hardcodedSchedule: '15 7-19 * * *',
+    dynamicImport: async () => {
+      const { runAdmissionsOpsAlerts } = await import('./admissionsOps/alerts/runAdmissionsOpsAlerts');
+      await runAdmissionsOpsAlerts();
+    },
+    label: 'Admissions & Ops alerts (hourly at :15, 07:00 to 19:00 Central)',
+  },
+  {
     agentName: 'MarketingPublishingWorker',
     hardcodedSchedule: '* * * * *',
     dynamicImport: async () => {
@@ -618,6 +629,40 @@ const DYNAMIC_SCHEDULE_REGISTRY: DynamicScheduleEntry[] = [
       await runDueJobs();
     },
     label: 'Marketing publishing queue tick (every minute)',
+  },
+  {
+    // T208. Refreshes the `ent_lead_journey_summary` field on each Explorer's
+    // GHL contact, which Rose and Taiwo read before they call.
+    //
+    // 06:25 Central, deliberately: Kes needs it current before about 06:37,
+    // when the Explorer call queue is built. This path passes
+    // `timezone: 'America/Chicago'`, so the expression is Central and does not
+    // drift across DST. It sits between the 06:20 YouTube refresh and the 06:30
+    // director job. The overnight Explorer sequence that produces the scores and
+    // decisions this reads starts around 21:20 Central the night before, so this
+    // runs well after it, and the card states the date it was built rather than
+    // implying freshness it cannot vouch for.
+    //
+    // SHIPS DARK, like CommercializationWeeklyReport above: the body no-ops
+    // unless EXPLORER_JOURNEY_SUMMARY_ENABLED=true, so merging this writes
+    // nothing to anyone's CRM. Kes has told Rose and Taiwo the field is empty
+    // until she says otherwise, and a job that started filling it on merge would
+    // have taken that timing decision away from her.
+    //
+    // Whoever enables it: this estate runs THREE scheduler instances. Set the
+    // flag on ONE. Three passes would be idempotent in end state, since each
+    // writes the whole card rather than appending, but they would triple the
+    // GHL calls and race each other for the same contacts.
+    agentName: 'ExplorerJourneySummarySync',
+    hardcodedSchedule: '25 6 * * *',
+    dynamicImport: async () => {
+      if (process.env.EXPLORER_JOURNEY_SUMMARY_ENABLED !== 'true') return;
+      const { runJourneySummarySync } = await import(
+        './explorerGrowth/journeySummary/runJourneySummarySync'
+      );
+      await runJourneySummarySync();
+    },
+    label: 'Explorer journey summary into GHL (daily, 06:25 Central)',
   },
 ];
 

@@ -11,6 +11,9 @@ jest.mock('../../config/env', () => ({ env: { jwtSecret: 'test-secret', frontend
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../emailService', () => ({ sendOrgInviteEmail: jest.fn() }));
 jest.mock('../freeSignupService', () => ({ createFreeAccount: jest.fn() }));
+// W46: whether the inviting company is an Enterprise Client (then teammates get no training emails).
+const mockIsClient = jest.fn().mockResolvedValue(false);
+jest.mock('../portalSettingsService', () => ({ isEnterpriseClientOrg: (...a: unknown[]) => mockIsClient(...a) }));
 jest.mock('../../models', () => ({
   Organization: { findOrCreate: jest.fn(), findByPk: jest.fn(), findOne: jest.fn() },
   OrgMember: { findOrCreate: jest.fn(), findAll: jest.fn(), findOne: jest.fn() },
@@ -119,6 +122,16 @@ describe('orgService', () => {
       expect(out[0].team).toBe('Data');
       // Invite email fires only on first creation — no re-send storm on re-invite.
       expect(sendOrgInviteEmail as jest.Mock).toHaveBeenCalledTimes(1);
+    });
+
+    it('W46: a teammate of an Enterprise Client is made quietly (no training emails); others are not', async () => {
+      mockIsClient.mockResolvedValueOnce(true);
+      await inviteMembers('org-client', 'enr-mgr', { emails: ['q@a.com'], team: null });
+      expect(mockIsClient).toHaveBeenCalledWith('org-client');
+      expect((createFreeAccount as jest.Mock).mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ quiet: true }));
+      mockIsClient.mockResolvedValueOnce(false);
+      await inviteMembers('org-try', 'enr-mgr', { emails: ['r@a.com'], team: null });
+      expect((createFreeAccount as jest.Mock).mock.calls.at(-1)[0].quiet).toBeUndefined();
     });
 
     it('de-dupes a batch and never sends real email inline', async () => {

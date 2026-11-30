@@ -110,6 +110,9 @@ describeIfDb('recordContactActivity against real Postgres', () => {
          enrollment_id UUID PRIMARY KEY,
          lead_id INTEGER,
          last_contacted_at TIMESTAMPTZ,
+         last_call_reached BOOLEAN,
+         last_call_outcome VARCHAR(32),
+         last_call_caller VARCHAR(16),
          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
        )`,
     ));
@@ -137,8 +140,15 @@ describeIfDb('recordContactActivity against real Postgres', () => {
     return profile.enrollment_id;
   }
 
-  const readProfile = async (enrollmentId: string) => (await sequelize.query<{ last_contacted_at: Date | null; updated_at: Date }>(
-    'SELECT last_contacted_at, updated_at FROM explorer_journey_profiles WHERE enrollment_id = :id',
+  const readProfile = async (enrollmentId: string) => (await sequelize.query<{
+    last_contacted_at: Date | null;
+    last_call_reached: boolean | null;
+    last_call_outcome: string | null;
+    last_call_caller: string | null;
+    updated_at: Date;
+  }>(
+    `SELECT last_contacted_at, last_call_reached, last_call_outcome, last_call_caller, updated_at
+       FROM explorer_journey_profiles WHERE enrollment_id = :id`,
     { type: QueryTypes.SELECT, replacements: { id: enrollmentId } },
   ))[0];
 
@@ -334,6 +344,171 @@ describeIfDb('recordContactActivity against real Postgres', () => {
       );
 
       expect(r).toMatchObject({ received: 250, matched: 250, unmatched: 0, written: 125, unchanged: 125 });
+    });
+  });
+
+  /**
+   * T207. The three call fields, proved BEHAVIOURALLY.
+   *
+   * The unit suite can only assert that the UPDATE mentions `DISTINCT ON` and the column
+   * names. Whether Postgres actually pairs the newest call's TIME with that same call's
+   * OUTCOME is a question about real SQL, and only this suite can answer it. The specific
+   * bug these guard against is an aggregate pairing: `MAX(ts)` beside `MAX(call_outcome)`
+   * would store the newest time with an alphabetically chosen outcome from a different call,
+   * which is wrong and looks entirely plausible in the column.
+   */
+  describe('the call fields describe the SAME call as the timestamp', () => {
+    it('stores all three when they are sent', async () => {
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', reached: true, call_outcome: 'enrolled', caller: 'taiwo' }],
+        NOW,
+      );
+      const p = await readProfile(e);
+      expect(p.last_contacted_at?.toISOString()).toBe(iso('2026-11-17T21:04:00Z'));
+      expect(p.last_call_reached).toBe(true);
+      expect(p.last_call_outcome).toBe('enrolled');
+      expect(p.last_call_caller).toBe('taiwo');
+    });
+
+    it('CONTROL: a row stating none of them stores NULLs, not empty strings', async () => {
+      // So "not stated" is one value, and is tellable apart from a recorded outcome.
+      const e = await seed('C1', null);
+      await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
+      const p = await readProfile(e);
+      expect(p.last_call_reached).toBeNull();
+      expect(p.last_call_outcome).toBeNull();
+      expect(p.last_call_caller).toBeNull();
+    });
+
+    it('takes the fields from the NEWEST call when one batch holds two for the same contact', async () => {
+      // THE aggregate-pairing test. 'enrolled' sorts before 'no_answer' alphabetically, so a
+      // MAX(call_outcome) implementation would store 'no_answer' against the newer timestamp
+      // and still pass every test that only checked the timestamp.
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [
+          { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled', caller: 'rose' },
+          { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-10T08:00:00Z', call_outcome: 'no_answer', caller: 'cora_ai' },
+        ],
+        NOW,
+      );
+      const p = await readProfile(e);
+      expect(p.last_contacted_at?.toISOString()).toBe(iso('2026-11-17T21:04:00Z'));
+      expect(p.last_call_outcome).toBe('enrolled');
+      expect(p.last_call_caller).toBe('rose');
+    });
+
+    it('does the same when the rows arrive in the other order', async () => {
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [
+          { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-10T08:00:00Z', call_outcome: 'no_answer', caller: 'cora_ai' },
+          { ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled', caller: 'rose' },
+        ],
+        NOW,
+      );
+      const p = await readProfile(e);
+      expect(p.last_call_outcome).toBe('enrolled');
+      expect(p.last_call_caller).toBe('rose');
+    });
+
+    it('a NEWER call that states nothing CLEARS the previous outcome', async () => {
+      // Deliberate, and the choice here most likely to surprise. Keeping the old outcome would
+      // assert that the LATER call was 'reached', which nobody told us. NULL says a call
+      // happened and we were not told how it went, which is true.
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-10T08:00:00Z', reached: true, call_outcome: 'reached', caller: 'rose' }],
+        NOW,
+      );
+      expect((await readProfile(e)).last_call_outcome).toBe('reached');
+
+      await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
+      const p = await readProfile(e);
+      expect(p.last_contacted_at?.toISOString()).toBe(iso('2026-11-17T21:04:00Z'));
+      expect(p.last_call_outcome).toBeNull();
+      expect(p.last_call_reached).toBeNull();
+      expect(p.last_call_caller).toBeNull();
+    });
+
+    it('an OLDER call cannot overwrite a newer outcome, because the fields ride with the timestamp', async () => {
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled' }],
+        NOW,
+      );
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-10T08:00:00Z', call_outcome: 'wrong_number' }],
+        NOW,
+      );
+      expect((await readProfile(e)).last_call_outcome).toBe('enrolled');
+    });
+
+    it('a re-push of the SAME call does not gain the fields, which is the documented limit', async () => {
+      // Forward-only: an equal timestamp writes nothing. Stated as a test rather than left as
+      // a surprise, because it is what Kes sees on the day she switches a field on and
+      // re-sends calls we already hold. New calls carry the fields from that day forward.
+      const e = await seed('C1', null);
+      await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
+      const result = await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled', caller: 'rose' }],
+        NOW,
+      );
+      expect(result).toMatchObject({ written: 0, unchanged: 1 });
+      expect((await readProfile(e)).last_call_outcome).toBeNull();
+    });
+
+    it('stores reached:false as false, not as NULL', async () => {
+      // A voicemail is information. If false collapsed to NULL it would be indistinguishable
+      // from a call nobody reported on.
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', reached: false, call_outcome: 'voicemail' }],
+        NOW,
+      );
+      const p = await readProfile(e);
+      expect(p.last_call_reached).toBe(false);
+      expect(p.last_call_outcome).toBe('voicemail');
+    });
+
+    it('still moves BOTH profiles when one contact id is attached to two leads', async () => {
+      // The production collision, now carrying companion fields through the same DISTINCT ON.
+      const a = await seed('SHARED', null);
+      const b = await seed('SHARED', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'SHARED', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'callback_requested', caller: 'taiwo' }],
+        NOW,
+      );
+      for (const e of [a, b]) {
+        const p = await readProfile(e);
+        expect(p.last_contacted_at?.toISOString()).toBe(iso('2026-11-17T21:04:00Z'));
+        expect(p.last_call_outcome).toBe('callback_requested');
+        expect(p.last_call_caller).toBe('taiwo');
+      }
+    });
+
+    it('is idempotent: the same batch twice leaves the same stored values', async () => {
+      const e = await seed('C1', null);
+      const batch = [
+        {
+          ghl_contact_id: 'C1',
+          last_connected_call_at: '2026-11-17T21:04:00Z',
+          reached: true,
+          call_outcome: 'reached' as const,
+          caller: 'rose' as const,
+        },
+      ];
+      await recordContactActivity(batch, NOW);
+      const first = await readProfile(e);
+      const second = await recordContactActivity(batch, NOW);
+      const after = await readProfile(e);
+
+      expect(second).toMatchObject({ written: 0, unchanged: 1 });
+      expect(after.last_contacted_at?.toISOString()).toBe(first.last_contacted_at?.toISOString());
+      expect(after.last_call_outcome).toBe(first.last_call_outcome);
+      expect(after.last_call_caller).toBe(first.last_call_caller);
+      expect(after.last_call_reached).toBe(first.last_call_reached);
     });
   });
 });

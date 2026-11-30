@@ -41,7 +41,7 @@ import { requireContentEntitlement } from '../middlewares/requireContentEntitlem
 import { requireOrgManager } from '../middlewares/orgAuth';
 import {
   handleOrgRegister, handleOrgInvites, handleOrgOverview,
-  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts,
+  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts, handleOrgClientDemo, handleOrgClientOverview,
 } from '../controllers/orgController';
 import { getInstrumentedOpenAI } from '../services/openaiInstrumented';
 import path from 'path';
@@ -89,6 +89,7 @@ import {
 import { handleGetPhoneGate, handleSavePortalPhone } from '../controllers/portalPhoneGateController';
 import {
   handleOpenCard, handleMentor, handleNudge, handleReflection, handleEnsureContent, handleUploadCertificate, handleGetCertificate, handlePromptLab,
+  handleSubmitBadgeLink, handleGetBadgeLink,
   handleComplete, handleReadiness, handleListNotes, handleCreateNote, handleDeleteNote,
   handleWatchBeat, handleWatchVerdict, handleBlogReadBeat, handleBlogCollect, handleBlogReader, handleDwellBeat, handleGetSurvey, handleSaveSurvey,
   handleMediaBeat, handleMediaVerdict, handleMediaCollect,
@@ -253,6 +254,10 @@ router.post('/api/portal/runtime/cards/:cardId/content', requireParticipant, han
 // Anthropic Skills Course — upload + AI-verify the completion certificate.
 router.post('/api/portal/runtime/cards/:cardId/certificate', requireParticipant, certificateUpload.single('file'), handleUploadCertificate);
 router.get('/api/portal/runtime/cards/:cardId/certificate', requireParticipant, handleGetCertificate);
+// Claude Academy badge LINK — the public /verify/<code> page, recorded as
+// reviewer-openable evidence beside the upload. Does not complete the card.
+router.post('/api/portal/runtime/cards/:cardId/badge-link', requireParticipant, handleSubmitBadgeLink);
+router.get('/api/portal/runtime/cards/:cardId/badge-link', requireParticipant, handleGetBadgeLink);
 // Deep Dive Field Guide — upload the .html built in Claude Code (+100 pts, once); GET = status.
 router.post('/api/portal/runtime/cards/:cardId/field-guide', requireParticipant, fieldGuideUpload.single('file'), handleUploadFieldGuide);
 router.get('/api/portal/runtime/cards/:cardId/field-guide', requireParticipant, handleGetFieldGuide);
@@ -543,6 +548,10 @@ router.get('/api/portal/org/feed', requireParticipant, requireOrgManager, handle
 // this block, so the org is resolved from the authenticated enrollment and never from a path
 // parameter. No `:orgId` route exists here on purpose.
 router.get('/api/portal/org/cohorts', requireParticipant, requireOrgManager, handleOrgSponsoredCohorts);
+// W40: the Enterprise Client's own Command Center and demo, for the org the session manages.
+router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);
+// W45: the Enterprise Client's dashboard, for the org the session manages.
+router.get('/api/portal/org/client-overview', requireParticipant, requireOrgManager, handleOrgClientOverview);
 
 // Curriculum endpoints
 router.get('/api/portal/curriculum', requireParticipant, handleGetCurriculum);

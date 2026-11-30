@@ -115,6 +115,31 @@ export async function handleOrgFeed(req: Request, res: Response, next: NextFunct
 }
 
 /**
+ * W40: the client's own Command Center and demo. The org is the session's (requireOrgManager),
+ * so a client can only ever see their own. Links are minted on this read, so never cached.
+ */
+export async function handleOrgClientDemo(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { clientDemoForOrg } = await import('../services/enterpriseIntake/enterpriseClientPortalDemo');
+    res.set('Cache-Control', 'no-store');
+    res.json(await clientDemoForOrg(req.org!.id));
+  } catch (err) { next(err); }
+}
+
+/**
+ * W45: an Enterprise Client's dashboard (their details, steps, meeting, Command Center and demo).
+ * Same guard and same rule as above: the org is the session's. `{ overview: null }` for any other
+ * account, which the portal reads as "not an Enterprise Client".
+ */
+export async function handleOrgClientOverview(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { clientOverviewForOrg } = await import('../services/enterpriseIntake/enterpriseClientOverview');
+    res.set('Cache-Control', 'no-store');
+    res.json({ overview: await clientOverviewForOrg(req.org!.id) });
+  } catch (err) { next(err); }
+}
+
+/**
  * C8.9 — what this institution has been sold, and how much of it its own people occupy.
  *
  * The org comes from `req.org`, which `requireOrgManager` derives from the authenticated

@@ -80,9 +80,16 @@ describeIfDb('operations facts against Postgres', () => {
     expect((await facts()).spend24hUsd).toBeCloseTo(0.2 + 6.9, 2);
   });
 
+  it('UNPRICED usage (what the call meter writes) never takes a call off the worst-case estimate', async () => {
+    const id = await call({ state: "'completed'", provider_call_id: "'CA-u1'", created_at: ago('30 minutes'), ended_at: ago('20 minutes') });
+    expect((await facts()).spend24hUsd).toBeCloseTo(1.15, 2);
+    await sequelize.query(`INSERT INTO voice_usage (tenant_id, call_id, provider, unit, quantity, measured) VALUES ('${T}', '${id}', 'openai', 'output_tokens', 900, TRUE)`);
+    expect((await facts()).spend24hUsd).toBeCloseTo(1.15, 2); // before the fix: 0, the call looked paid for
+  });
+
   it('with no recorded turns, the measured time to first word is used', async () => {
     const m = new M.OpsMetrics(() => 1);
-    for (let i = 0; i < 12; i++) m.operation('anthropic.first_text', 'success', 3000);
+    for (let i = 0; i < 12; i++) m.operation('engine_a.first_text', 'success', 3000);
     expect(await S.readFacts(sequelize, m)).toMatchObject({ turnLatencyP95Ms: 3000, turnLatencySamples: 12 });
   });
 

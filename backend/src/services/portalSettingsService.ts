@@ -8,6 +8,7 @@
 // Failure-first: validation is pure + total (no throw) and returns a typed
 // error the caller maps to a 400; only genuine DB faults bubble to a 500.
 
+import * as models from '../models';
 import { Enrollment, OnboardingProfile, Cohort, Organization, OrgMember } from '../models';
 import { parseUploadedResume, ResumeParseOutcome } from './resumeUploadParse';
 
@@ -70,7 +71,7 @@ export interface SettingsView {
      * there is not -- see resolveManagedOrg for why the stored name cannot
      * answer this by itself.
      */
-    org: { id: string; name: string; has_real_name: boolean } | null;
+    org: ManagedOrgView | null;
   };
   profile: {
     title: string | null;
@@ -217,10 +218,31 @@ function readIntakeViews(intakeRaw: unknown): Pick<SettingsView, 'personalizatio
  *  the generic label, which is a harmless miss. The alternative, a schema column
  *  recording whether the field was filled in, is not worth a migration for a
  *  label. */
+/**
+ * `is_enterprise_client` (W45): this business account belongs to someone who booked a demo pilot, so the
+ * portal lands them on their build dashboard (/portal/client) instead of the training pages. It is the
+ * W38 link (an enterprise_intakes row with this org_id), NOT organization_type: every business account
+ * is 'enterprise_customer' by default, so the type alone cannot tell a client from a /try signup.
+ */
+export interface ManagedOrgView { id: string; name: string; has_real_name: boolean; is_enterprise_client: boolean }
+
+/** Never throws: a failed lookup reads as "not a client", which only means the plain training landing. */
+export async function isEnterpriseClientOrg(orgId: string): Promise<boolean> {
+  try {
+    const intakes = (models as unknown as { EnterpriseIntake?: { count: (o: unknown) => Promise<number> } }).EnterpriseIntake;
+    if (!intakes) return false;
+    return (await intakes.count({ where: { org_id: orgId } })) > 0;
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'enterprise_client_flag_failed', outcome: 'partial',
+      error_class: (err as Error)?.name || 'UnknownError', context: { org_id: orgId } }));
+    return false;
+  }
+}
+
 async function resolveManagedOrg(
   enrollmentId: string,
   ownerFullName?: string | null,
-): Promise<{ id: string; name: string; has_real_name: boolean } | null> {
+): Promise<ManagedOrgView | null> {
   let org: any = await Organization.findOne({
     where: { owner_enrollment_id: enrollmentId },
     order: [['created_at', 'ASC']],
@@ -235,7 +257,7 @@ async function resolveManagedOrg(
   const owner = String(ownerFullName ?? '').trim();
   const isFallbackToPersonName = owner.length > 0 && name.toLowerCase() === owner.toLowerCase();
 
-  return { id: org.id, name: org.name, has_real_name: name.length > 0 && !isFallbackToPersonName };
+  return { id: org.id, name: org.name, has_real_name: name.length > 0 && !isFallbackToPersonName, is_enterprise_client: await isEnterpriseClientOrg(org.id) };
 }
 
 /** True when this enrollment owns or manages an organization: the same answer the frontend receives as

@@ -389,6 +389,13 @@
 .tl-de .tld-upload{margin-top:12px;border:1.5px dashed var(--border-default);border-radius:var(--r-16);
   padding:18px 16px;text-align:center;background:var(--surface-subtle)}
 .tl-de .tld-uplab{font-size:14px;font-weight:800;color:var(--text-strong);margin-bottom:6px}
+/* Badge-link paste field. Uses the same tokens as the dashed upload box it
+   sits beside, so the optional link never looks like a separate feature. */
+.tl-de .tld-linkinput{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;
+  color:var(--text-strong);background:var(--surface-page);border:1px solid var(--border-default);
+  border-radius:var(--r-12);padding:10px 12px}
+.tl-de .tld-linkinput:focus-visible{outline:2px solid var(--leaf-deep);outline-offset:1px;border-color:var(--leaf-deep)}
+.tl-de .tld-linkinput:disabled{opacity:.6}
 .tl-de .tld-choosecert{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .tl-de .tld-choosecert.busy{opacity:.7;cursor:default}
 .tl-de .tld-certmsg{margin-top:12px;font-size:13.5px;font-weight:600;border-radius:var(--r-12);padding:10px 12px}

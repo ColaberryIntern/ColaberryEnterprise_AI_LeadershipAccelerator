@@ -20,6 +20,7 @@ import {
   type OrgAccountType,
 } from './orgAccountType';
 import { createFreeAccount } from './freeSignupService';
+import { isEnterpriseClientOrg } from './portalSettingsService';
 import { sendOrgInviteEmail, sendOrgWelcomeEmail } from './emailService';
 import { assertMemberInOrg } from '../middlewares/orgAuth';
 import { computeBand } from './progression/bandLadder';
@@ -81,6 +82,13 @@ export interface RegisterManagerInput {
   entrySite?: string | null;
   /** Explicit override, for an internal caller creating an account directly. */
   accountType?: string | null;
+  /**
+   * The person is NOT signed in when this runs (W38: the demo-pilot form creates the account
+   * on the client's behalf). A NEW account's welcome then carries a 30-day sign-in link that
+   * lands on /portal/client (W45), minted exactly as an invite's is. Without it the welcome links
+   * the plain page, which is right for /try, where registration has just signed them in.
+   */
+  signIn?: boolean;
   /**
    * PH1: the manager's phone, REQUIRED on the public route (orgController) and optional here
    * so internal callers are unaffected. Stored on the lead and on a newly created enrollment.
@@ -229,7 +237,7 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // argument to 'learner', which is why it now has no default at all.
   const phone = typeof input.phone === 'string' && input.phone.trim() !== '' ? input.phone.trim() : undefined;
   const free = grantsTrainingEnrollment(accountType)
-    ? await createFreeAccount({ full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}) })
+    ? await createFreeAccount({ full_name: name, email, programme: 'standard', ...(phone ? { phone } : {}), ...(input.signIn ? { quiet: true } : {}) })
     : null;
   const ownerEnrollmentId = free?.enrollment.id ?? null;
   const orgName = (input.company || '').trim() || name;
@@ -346,7 +354,22 @@ export async function registerManager(input: RegisterManagerInput): Promise<Regi
   // a silently broken mailer is visible in the logs instead of invisible.
   if (orgCreated) {
     try {
+      // Minted only on a NEW account, so a repeat submit never replaces a token already sent.
+      let signInToken: string | undefined;
+      if (input.signIn && ownerEnrollmentId) {
+        const enr = await Enrollment.findByPk(ownerEnrollmentId);
+        if (enr) {
+          signInToken = crypto.randomUUID();
+          // any: the Enrollment model's attribute type does not declare the portal_token columns;
+          // the same write as inviteMembers below, which has always gone through this cast.
+          await (enr as any).update({
+            portal_token: signInToken,
+            portal_token_expires_at: new Date(Date.now() + INVITE_TOKEN_TTL_MS),
+          });
+        }
+      }
       await sendOrgWelcomeEmail({
+        signInToken,
         to: email,
         fullName: name,
         orgName: organization.name,
@@ -414,6 +437,8 @@ export async function inviteMembers(
   input: InviteMembersInput,
 ): Promise<OrgMember[]> {
   const emails = normalizeEmails(input.emails);
+  // W46: teammates of an Enterprise Client get the invite and nothing else (no training emails).
+  const quiet = await isEnterpriseClientOrg(orgId);
   const team = typeof input.team === 'string' && input.team.trim() ? input.team.trim().slice(0, 120) : null;
   const organization = await Organization.findByPk(orgId);
   const results: OrgMember[] = [];
@@ -426,7 +451,7 @@ export async function inviteMembers(
     // they stay off learner rosters and out of the Explorer nurture. This is the
     // single highest-volume caller of this service, which is why defaulting the
     // programme to 'learner' would have been an incident rather than a bug.
-    const free = await createFreeAccount({ full_name: displayNameFromEmail(email), email, programme: 'standard' });
+    const free = await createFreeAccount({ full_name: displayNameFromEmail(email), email, programme: 'standard', ...(quiet ? { quiet: true } : {}) });
     const enrollmentId = free.enrollment.id;
 
     // 2) Roster row (idempotent on (org_id, email)).

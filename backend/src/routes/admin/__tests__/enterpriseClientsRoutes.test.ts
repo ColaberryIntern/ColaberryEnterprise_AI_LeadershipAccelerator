@@ -24,6 +24,8 @@ jest.mock('../../../models/ProjectUnderstandingRecord', () => ({ __esModule: tru
 const mockDemoView = jest.fn();
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeDemo', () => ({ clientDemoView: (...a: any[]) => mockDemoView(...a) }));
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeSync', () => ({ stageOf: () => 'Interviewed' }));
+const mockBusinessAccount = jest.fn();
+jest.mock('../../../services/enterpriseIntake/enterpriseClientBusinessAccount', () => ({ businessAccountFor: (...a: any[]) => mockBusinessAccount(...a) }));
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeActions', () => {
   class ActionRefused extends Error {
     constructor(message: string, readonly status = 409) {
@@ -63,7 +65,7 @@ function app(): Express {
 const ROW = {
   id: ID, company: 'Acme Logistics', full_name: 'Dana Reyes', role: 'COO', email: 'dana@acme.test', service: 'Build',
   start_timing: 'This quarter', people_count: 4, hours_per_week: '20.0', createdAt: new Date(), interviewed_at: new Date(),
-  bc_todolist_id: '101', understanding_id: 'u-1', pilot_options: [{ title: 'Order intake agent' }], bc_project_id: null,
+  bc_todolist_id: '101', understanding_id: 'u-1', pilot_options: [{ title: 'Order intake agent' }], bc_project_id: null, org_id: 'org-1',
 };
 
 beforeEach(() => {
@@ -111,6 +113,19 @@ describe('reads', () => {
     expect(a.headers['cache-control']).toBe('no-store');
     expect(a.body.client.demo.commandCenterUrl).toBe('one');
     expect((await get()).body.client.demo.commandCenterUrl).toBe('two');
+  });
+
+  it('W41: one client carries its business account, looked up by the linked org', async () => {
+    mockBusinessAccount.mockResolvedValueOnce({ id: 'org-1', name: 'Acme Logistics', status: 'active', members: 2, adminUrl: '/admin/business-accounts/org-1' });
+    const res = await request(app()).get(`${BASE}/${ID}`).set('Authorization', admin());
+    expect(mockBusinessAccount).toHaveBeenCalledWith('org-1');
+    expect(res.body.client.businessAccount).toEqual({ id: 'org-1', name: 'Acme Logistics', status: 'active', members: 2, adminUrl: '/admin/business-accounts/org-1' });
+  });
+
+  it('W41: a client with no account yet says so with null', async () => {
+    mockBusinessAccount.mockResolvedValueOnce(null);
+    const res = await request(app()).get(`${BASE}/${ID}`).set('Authorization', admin());
+    expect(res.body.client.businessAccount).toBeNull();
   });
 
   it('one client carries the write-up and the actions\' inputs', async () => {

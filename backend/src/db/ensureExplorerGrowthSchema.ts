@@ -46,6 +46,9 @@ export async function ensureExplorerGrowthSchema(): Promise<void> {
        state_entered_at TIMESTAMPTZ,
        last_decision_at TIMESTAMPTZ,
        last_contacted_at TIMESTAMPTZ,
+       last_call_reached BOOLEAN,
+       last_call_outcome VARCHAR(32),
+       last_call_caller VARCHAR(16),
        scores_computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -189,6 +192,30 @@ export async function ensureExplorerGrowthSchema(): Promise<void> {
     `ALTER TABLE explorer_content_assets ADD COLUMN IF NOT EXISTS approval_status VARCHAR(16)`,
     `ALTER TABLE explorer_content_assets ADD COLUMN IF NOT EXISTS approved_by VARCHAR(128)`,
     `ALTER TABLE explorer_content_assets ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ`,
+
+    // --- T207: what the most recent connected call ended in, pushed back by Kes from
+    // GoHighLevel. The CREATE body above carries these too, and BOTH halves are required:
+    // `CREATE TABLE IF NOT EXISTS` is a no-op against production, which already holds this
+    // table, so a column added only to the CREATE body would never appear in prod while
+    // every test passed; and a column added only here would be missing from the anti-drift
+    // check, which reads the CREATE body.
+    //
+    // Nullable with no default, deliberately. NULL means "the caller did not say", which is
+    // the real state for every row today and for every row she sends before she finishes
+    // rolling the three fields out one at a time. A default would invent an answer for
+    // 1,300 live profiles that nobody has looked at.
+    //
+    // LATEST VALUE ONLY. These describe the call named by `last_contacted_at` and are
+    // written in the same forward-only statement, so the four always describe one call. A
+    // history belongs in its own table and waits until we know we need the sequence.
+    //
+    // VARCHAR rather than a CHECK constraint or a Postgres enum: `enrolled` was added a day
+    // after the list was agreed, so more values are likely, and a CHECK would turn the next
+    // one into a migration at the worst moment. The Zod enum in
+    // `explorerContactActivitySchema` is the contract, and it is tested.
+    `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_reached BOOLEAN`,
+    `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_outcome VARCHAR(32)`,
+    `ALTER TABLE explorer_journey_profiles ADD COLUMN IF NOT EXISTS last_call_caller VARCHAR(16)`,
     `CREATE INDEX IF NOT EXISTS idx_explorer_assets_type_active ON explorer_content_assets (asset_type, active)`,
     // Partial: the overwhelming majority of rows are unscoped Explorer-era ones,
     // and those are found by the IS NULL branch of the predicate rather than here.

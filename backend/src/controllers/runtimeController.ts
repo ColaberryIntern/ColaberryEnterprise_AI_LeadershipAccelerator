@@ -27,6 +27,7 @@ import {
 } from '../services/runtime/architectMindsetService';
 import { ensureFreshContent } from '../services/timeline/cardContentService';
 import { uploadCertificate, getCertificateFile } from '../services/runtime/certificateService';
+import { submitBadgeLink, getBadgeLinkStatus } from '../services/runtime/badgeLinkService';
 import { uploadFieldGuide, getFieldGuideStatus } from '../services/runtime/fieldGuideService';
 import { uploadBuildArtifact } from '../services/runtime/buildArtifactService';
 import { submitClaudeStudio, getClaudeStudioStatus } from '../services/runtime/claudeStudioService';
@@ -98,6 +99,23 @@ export async function handleGetCertificate(req: Request, res: Response, next: Ne
     res.setHeader('Content-Disposition', `inline; filename="${cert.download}"`);
     res.send(buf);
   } catch (e) { fail(res, e, next); }
+}
+
+// Claude Academy badge LINK: the public /verify/<code> page from the badge's
+// "Copy link" button. Recorded beside the uploaded badge as evidence a reviewer
+// can open on Anthropic's own domain. It does NOT complete the card - we never
+// fetch it, so on its own it is weaker proof than the AI-checked upload.
+const badgeLinkSchema = z.object({ url: z.string().min(1, 'Paste your badge link to continue.') });
+
+export async function handleSubmitBadgeLink(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { url } = badgeLinkSchema.parse(req.body || {});
+    res.json(await submitBadgeLink(eid(req), String(req.params.cardId), url));
+  } catch (e) { fail(res, e, next); }
+}
+
+export async function handleGetBadgeLink(req: Request, res: Response, next: NextFunction) {
+  try { res.json(await getBadgeLinkStatus(eid(req), String(req.params.cardId))); } catch (e) { fail(res, e, next); }
 }
 
 // Deep Dive Field Guide: the student uploads the .html they built in Claude Code.

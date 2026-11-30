@@ -15,6 +15,7 @@ import { getAttemptStatus, getReadAloudLine, guardUpload, postAttempt } from '..
 import { getReminders, postReminder } from '../controllers/careerPrepReminderController';
 import { deleteSavedAnswer, getSavedAnswers, getSkillSources, postSaveAnswer, putShowPublic, serveAnswerVideo } from '../controllers/careerPrepAnswerController';
 import { getFeedback, postFeedback, postFeedbackSeen } from '../controllers/careerPrepFeedbackController';
+import { getPhoneMocks, postPhoneMock } from '../controllers/careerPrepPhoneMockController';
 import rateLimit from 'express-rate-limit';
 import { sessionRecap, type Recap } from '../services/careerPrep/recap';
 import { DashboardResponse, SummaryResponse } from './careerPrepSchemas';
@@ -249,5 +250,12 @@ const feedbackLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 20, standardH
 router.post('/api/portal/career-prep/feedback', requireParticipant, requireCareerPrep, feedbackLimiter, postFeedback);
 router.get('/api/portal/career-prep/feedback', requireParticipant, requireCareerPrep, getFeedback);
 router.post('/api/portal/career-prep/feedback/seen', requireParticipant, requireCareerPrep, postFeedbackSeen);
+
+// Phone mock interview (beta): our AI interviewer calls the student. Off unless VOICE_CAREER_PREP_MOCK_ENABLED;
+// the service also caps 2 a day per student and a daily total, so this limiter only stops a stuck button.
+const phoneMockLimiter = rateLimit({ windowMs: 10 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.participant?.sub ?? 'none',
+  message: { error: 'Please wait a few minutes before asking for another call.' } });
+router.post('/api/portal/career-prep/phone-mocks', requireParticipant, requireCareerPrep, phoneMockLimiter, postPhoneMock);
+router.get('/api/portal/career-prep/phone-mocks', requireParticipant, requireCareerPrep, getPhoneMocks);
 
 export default router;
