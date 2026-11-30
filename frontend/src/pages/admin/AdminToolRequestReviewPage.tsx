@@ -4,6 +4,7 @@ import DecisionHistory from '../../components/admin/toolReview/DecisionHistory';
 import DecisionPanel from '../../components/admin/toolReview/DecisionPanel';
 import GrantOutcomePanel from '../../components/admin/toolReview/GrantOutcomePanel';
 import DuplicateCandidatesPanel from '../../components/admin/toolReview/DuplicateCandidatesPanel';
+import CapabilityConfirmPanel from '../../components/admin/toolReview/CapabilityConfirmPanel';
 import ToolRequestFacts from '../../components/admin/toolReview/ToolRequestFacts';
 import DecideOverview from '../../components/admin/toolReview/DecideOverview';
 import QueueCard from '../../components/admin/toolReview/QueueCard';
@@ -60,6 +61,20 @@ import {
  * that granted a tool and lifted an autonomy level in one action would mean nobody separately
  * decided the agent may act more freely — so a grant here routinely ends with the agent holding
  * the tool and still unable to use it, which the outcome panel reports rather than hides.
+ *
+ * ## AF12.24 — why a grant was refused every single time until now
+ *
+ * A grant needs a confirmed capability. `POST /api/admin/agent-domain-capability-confirmations`
+ * has existed since AF11.0 and no screen had ever called it, so measured in production on
+ * 29 November 2026 `agent_domain_capability_confirmations` held **0 rows**,
+ * `agent_domain_tool_grants` held **0 rows** against 5 submitted requests, and L3-TOOL-REQUEST had
+ * been graded **0 times out of 10** across the domain boards. The governance spine was complete
+ * and declined everything.
+ *
+ * The confirm control is on this page because this is where the refusal is read, and it is a
+ * SEPARATE card with a SEPARATE button for the reason stated above: confirming that a capability
+ * is real and deciding that an agent may hold a tool for it are two decisions, and one click
+ * cannot be both. It still grants nothing on its own.
  *
  * ## AF12.3 — the overview, and why the detail did not change
  *
@@ -402,6 +417,21 @@ export default function AdminToolRequestReviewPage() {
                   subtitle="The duplicate check as it was computed when the request was filed"
                 >
                   <DuplicateCandidatesPanel check={selected.duplicate_check ?? null} />
+                </SectionCard>
+
+                {/* AF12.24 — THE CONFIRM STEP, above the decision and separate from it.
+                    Measured in production on 29 Nov 2026: zero confirmations existed, so every
+                    grant this page could record was refused with `capability_not_confirmed`.
+                    Its own card and its own button, because confirming that a capability is real
+                    and deciding that an agent may hold a tool for it are two decisions. */}
+                <SectionCard
+                  title="Is this capability confirmed?"
+                  subtitle="A tool cannot be granted for a capability nobody has confirmed, and confirming grants nothing by itself"
+                >
+                  <CapabilityConfirmPanel
+                    key={selected.id}
+                    capabilityId={selected.tool_request?.capability_id ?? null}
+                  />
                 </SectionCard>
 
                 <SectionCard title="Your decision">
