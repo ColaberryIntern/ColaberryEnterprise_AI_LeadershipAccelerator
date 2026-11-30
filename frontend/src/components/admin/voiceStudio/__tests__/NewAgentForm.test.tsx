@@ -33,7 +33,7 @@ describe('NewAgentForm (AB1.1)', () => {
     type($('#na-prompt'), 'You follow up with people who asked about the program.');
     mockCreate.mockResolvedValueOnce({ profile: { id: 'p1' }, version: { id: 'v1' }, created: true });
     await submit();
-    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Admissions Follow-up!', agentKey: 'admissions-follow-up', direction: 'outbound', engine: 'conversation_relay', firstMessage: undefined }));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Admissions Follow-up!', agentKey: 'admissions-follow-up', brandSlug: 'colaberry', direction: 'outbound', engine: 'conversation_relay', firstMessage: undefined }));
     expect(onCreated).toHaveBeenCalledWith('p1');
   });
 
@@ -43,7 +43,7 @@ describe('NewAgentForm (AB1.1)', () => {
     type($('#na-prompt'), 'You follow up with people who asked about the program.');
     mockCreate.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { error: 'AgentKeyTaken' } } });
     await submit();
-    expect($('[role="alert"]').textContent).toMatch(/already used by another agent/);
+    expect($('[role="alert"]').textContent).toMatch(/already belongs to another agent/);
     mockCreate.mockRejectedValueOnce({ isAxiosError: true, response: { status: 403, data: { error: 'Forbidden' } } });
     await submit();
     expect($('[role="alert"]').textContent).toMatch(/full administrator/);

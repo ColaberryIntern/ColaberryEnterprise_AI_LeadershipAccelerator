@@ -94,8 +94,9 @@ export async function saveDraft(profileId: string, content: VersionContent): Pro
 
 /** AB1.1: a new agent and its first draft. A full admin only; the same key for a different agent is a 409. */
 export interface NewAgent { name: string; agentKey: string; brandSlug?: string; direction: 'outbound' | 'inbound' | 'both'; prompt: string; firstMessage?: string; engine?: 'conversation_relay' | 'openai_realtime' }
-export async function createAgent(body: NewAgent): Promise<{ profile: AgentCard['profile']; version: AgentVersion; created: boolean }> {
-  const { data } = await api.post<{ profile: AgentCard['profile']; version: AgentVersion; created: boolean }>('/api/admin/voice-studio/agents', body);
+/** 201 = created with its first draft; 200 = this exact agent already exists and nothing was written (no version). */
+export async function createAgent(body: NewAgent): Promise<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }> {
+  const { data } = await api.post<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }>('/api/admin/voice-studio/agents', body);
   return data;
 }
 

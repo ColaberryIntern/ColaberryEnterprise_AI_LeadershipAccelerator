@@ -3,16 +3,19 @@
  * first DRAFT version (what it says), in the production tenant where real agents live. Nothing calls
  * anyone: a draft needs a second person's approval, a publish, and a route before any call uses it.
  *
- * Idempotent: the profile is keyed on (tenant, agent key, direction) and the draft on its content hash,
- * so repeating the same request changes nothing. The same agent key with a DIFFERENT name, brand or
- * direction is refused (409) instead of silently reusing someone else's agent.
+ * An agent key is ONE agent's identity in the tenant (it is also the key of the agent's tool grants,
+ * voiceToolPolicy.ts), so the key is checked in ANY direction before anything is written:
+ *   - the key is free -> the profile and its first draft are created (201);
+ *   - the key belongs to an agent with the same name, brand and direction -> nothing is written, the
+ *     existing agent is returned (200): repeating the request is harmless;
+ *   - the key belongs to any other agent (different name, brand OR direction) -> 409, nothing written.
+ * New drafts on an existing agent go through the Agents tab editor, never through "create".
  *
  * The first draft gets safe defaults the schema enforces anyway: Engine A, US English, the standard AI
  * disclosure, no tools, no knowledge sources, 10 minutes, booking always needs a person.
  */
 import { z } from 'zod';
 import { LEGACY_TENANT_ID } from '../gateway/legacyFacade';
-import type { ProfileStoreError } from '../profiles/profileStore';
 import type { VoiceAgentProfileAttrs, VoiceAgentVersionAttrs } from '../profiles/profileTypes';
 import type { VersionContent } from '../profiles/versionContent';
 
@@ -39,19 +42,24 @@ export function firstDraftContent(a: NewAgent): VersionContent {
 }
 
 export interface CreateAgentDeps {
+  findProfileByKey: (tenantId: string, agentKey: string) => Promise<VoiceAgentProfileAttrs | null>;
   ensureProfile: (p: { tenantId: string; brandSlug: string; agentKey: string; name: string; direction: NewAgent['direction'] }) => Promise<{ profile: VoiceAgentProfileAttrs; created: boolean }>;
   createDraftVersion: (profileId: string, raw: unknown, author: string) => Promise<{ version: VoiceAgentVersionAttrs; created: boolean }>;
 }
 
 export type CreateAgentResult =
-  | { status: 201 | 200; body: { profile: VoiceAgentProfileAttrs; version: VoiceAgentVersionAttrs; created: boolean } }
+  | { status: 201; body: { profile: VoiceAgentProfileAttrs; version: VoiceAgentVersionAttrs; created: true } }
+  | { status: 200; body: { profile: VoiceAgentProfileAttrs; created: false } }
   | { status: 409; body: { error: 'AgentKeyTaken'; profileId: string } };
 
-export async function createAgent(a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
-  const { profile, created } = await d.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: a.brandSlug, agentKey: a.agentKey, name: a.name, direction: a.direction });
-  if (!created && (profile.name !== a.name || profile.brand_slug !== a.brandSlug)) return { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
-  const { version, created: newDraft } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
-  return { status: created || newDraft ? 201 : 200, body: { profile, version, created } };
-}
+const sameAgent = (p: VoiceAgentProfileAttrs, a: NewAgent): boolean => p.name === a.name && p.brand_slug === a.brandSlug && p.direction === a.direction;
 
-export type { ProfileStoreError };
+export async function createAgent(a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
+  const existing = await d.findProfileByKey(LEGACY_TENANT_ID, a.agentKey);
+  if (existing) return sameAgent(existing, a) ? { status: 200, body: { profile: existing, created: false } } : { status: 409, body: { error: 'AgentKeyTaken', profileId: existing.id } };
+  const { profile, created } = await d.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: a.brandSlug, agentKey: a.agentKey, name: a.name, direction: a.direction });
+  // Lost a race with a simultaneous create of the same key: treat exactly like the checks above.
+  if (!created) return sameAgent(profile, a) ? { status: 200, body: { profile, created: false } } : { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
+  const { version } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
+  return { status: 201, body: { profile, version, created: true } };
+}

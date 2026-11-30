@@ -32,7 +32,7 @@ import { createAgent, NewAgentSchema } from '../../services/voice/studio/agentCr
 
 export interface ConsoleDeps {
   queries: Pick<typeof Q, 'loadOverviewRows' | 'listAgentCards' | 'listVersions' | 'getProfile'>;
-  store: Pick<typeof Store, 'createDraftVersion' | 'changeVersionStatus' | 'ensureProfile'>;
+  store: Pick<typeof Store, 'createDraftVersion' | 'changeVersionStatus' | 'ensureProfile' | 'findProfileByKey'>;
   enabled: () => boolean;
   config: () => ReturnType<typeof loadVoiceConfig>;
 }

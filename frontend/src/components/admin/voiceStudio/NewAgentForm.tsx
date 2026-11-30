@@ -10,7 +10,7 @@ interface Props { onCreated: (profileId: string) => void; onCancel: () => void }
 const keyFrom = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 60);
 
 export default function NewAgentForm({ onCreated, onCancel }: Props): React.ReactElement {
-  const [form, setForm] = useState<NewAgent>({ name: '', agentKey: '', direction: 'outbound', prompt: '', firstMessage: '', engine: 'conversation_relay' });
+  const [form, setForm] = useState<NewAgent>({ name: '', agentKey: '', brandSlug: 'colaberry', direction: 'outbound', prompt: '', firstMessage: '', engine: 'conversation_relay' });
   const [keyTouched, setKeyTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export default function NewAgentForm({ onCreated, onCancel }: Props): React.Reac
       onCreated(r.profile.id);
     } catch (err) {
       const s = statusOf(err);
-      setProblem(s === 409 ? 'That agent key is already used by another agent. Choose a different key.'
+      setProblem(s === 409 ? 'That agent key already belongs to another agent (keys are one agent each, in any direction). Choose a different key.'
         : s === 403 ? 'Creating an agent needs a full administrator.'
         : studioErrorMessage(err, 'The agent could not be created. Check the fields and try again.'));
     } finally { setBusy(false); }
@@ -39,8 +39,10 @@ export default function NewAgentForm({ onCreated, onCancel }: Props): React.Reac
           <div className="col-md-6"><label className="form-label small" htmlFor="na-name">Name</label>
             <input id="na-name" className="form-control form-control-sm" required minLength={3} maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Admissions follow-up" /></div>
           <div className="col-md-6"><label className="form-label small" htmlFor="na-key">Agent key</label>
-            <input id="na-key" className="form-control form-control-sm" required pattern="[a-z][a-z0-9-]{2,59}" value={form.agentKey} onChange={(e) => { setKeyTouched(true); set('agentKey', e.target.value); }} />
-            <div className="form-text">Lowercase letters, digits and dashes. Permanent.</div></div>
+            <input id="na-key" className="form-control form-control-sm" required pattern="[a-z][a-z0-9-]{2,59}" aria-describedby="na-key-help" value={form.agentKey} onChange={(e) => { setKeyTouched(true); set('agentKey', e.target.value); }} />
+            <div id="na-key-help" className="form-text">Lowercase letters, digits and dashes. Permanent, and one agent per key.</div></div>
+          <div className="col-md-6"><label className="form-label small" htmlFor="na-brand">Brand</label>
+            <input id="na-brand" className="form-control form-control-sm" required pattern="[a-z0-9][a-z0-9-]{1,59}" value={form.brandSlug ?? 'colaberry'} onChange={(e) => set('brandSlug', e.target.value)} /></div>
           <div className="col-md-6"><label className="form-label small" htmlFor="na-dir">Direction</label>
             <select id="na-dir" className="form-select form-select-sm" value={form.direction} onChange={(e) => set('direction', e.target.value)}>
               <option value="outbound">Outbound (we call)</option><option value="inbound">Inbound (they call)</option><option value="both">Both</option>

@@ -42,6 +42,27 @@ describeIfDb('voice profile store against Postgres', () => {
     await sequelize.close();
   });
 
+  it('AB1.1 create: an agent key is one agent in ANY direction; a repeat writes nothing (real Postgres)', async () => {
+    const { createAgent } = await import('../../studio/agentCreate');
+    const { LEGACY_TENANT_ID } = await import('../../gateway/legacyFacade');
+    const key = `ab11-int-${Date.now().toString(36)}`;
+    const body = { name: 'Admissions follow-up', agentKey: key, brandSlug: 'colaberry', direction: 'outbound' as const, prompt: 'You follow up with people who asked about the program.', engine: 'conversation_relay' as const };
+    try {
+      const first = await createAgent(body, 'admin-1', S);
+      expect(first.status).toBe(201);
+      const repeat = await createAgent({ ...body, prompt: 'A different prompt, still long enough to pass.' }, 'admin-1', S);
+      expect(repeat.status).toBe(200);
+      const otherDirection = await createAgent({ ...body, name: 'Something else', direction: 'inbound' }, 'admin-2', S);
+      expect(otherDirection).toMatchObject({ status: 409, body: { error: 'AgentKeyTaken' } });
+      const [[n]] = await sequelize.query(`SELECT (SELECT COUNT(*)::int FROM voice_agent_profiles WHERE tenant_id = '${LEGACY_TENANT_ID}' AND agent_key = '${key}') AS profiles,
+        (SELECT COUNT(*)::int FROM voice_agent_versions v JOIN voice_agent_profiles p ON p.id = v.profile_id WHERE p.agent_key = '${key}') AS versions`) as [Array<{ profiles: number; versions: number }>, unknown];
+      expect(n).toEqual({ profiles: 1, versions: 1 });
+    } finally {
+      await sequelize.query(`DELETE FROM voice_agent_versions WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key = '${key}')`);
+      await sequelize.query(`DELETE FROM voice_agent_profiles WHERE agent_key = '${key}'`);
+    }
+  });
+
   it('ensureProfile is idempotent', async () => {
     const p = { tenantId: T, brandSlug: 'colaberry', agentKey: 'edu-cory-outbound', name: 'Edu: Cory - Outbound', direction: 'outbound' as const };
     const a = await S.ensureProfile(p);
@@ -108,6 +129,7 @@ describeIfDb('voice profile store against Postgres', () => {
   });
 
   it('the store exposes no content-update function (immutability by construction)', () => {
-    expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile']);
+    // findProfileByKey (AB1.1) only reads.
+    expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile', 'findProfileByKey']);
   });
 });

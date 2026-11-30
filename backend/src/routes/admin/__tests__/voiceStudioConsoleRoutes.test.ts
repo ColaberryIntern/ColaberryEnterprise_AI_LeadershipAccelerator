@@ -39,6 +39,7 @@ function make(over: Partial<ConsoleDeps> = {}, enabled = true) {
       createDraftVersion: jest.fn().mockResolvedValue({ version: { id: VID, version: 1 }, created: true }),
       changeVersionStatus: jest.fn().mockResolvedValue({ id: VID, status: 'published' }),
       ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', agent_key: 'admissions-follow-up', direction: 'outbound' }, created: true }),
+      findProfileByKey: jest.fn().mockResolvedValue(null),
     },
     ...over,
   };
@@ -175,21 +176,38 @@ describe('AB1.1 create an agent from the console', () => {
     expect(deps.store.ensureProfile).not.toHaveBeenCalled();
   });
 
-  it('repeating the same request is a 200 with no new draft; the same key for a different agent is 409', async () => {
-    const same = make({ store: {
-      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry' }, created: false }),
-      createDraftVersion: jest.fn().mockResolvedValue({ version: { id: VID, version: 1 }, created: false }),
-      changeVersionStatus: jest.fn(),
-    } });
-    expect((await post(same.a, body)).status).toBe(200);
-    const other = make({ store: {
-      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Someone else', brand_slug: 'colaberry' }, created: false }),
+  const existing = (over: object) => make({ store: {
+    findProfileByKey: jest.fn().mockResolvedValue({ id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', direction: 'outbound', agent_key: 'admissions-follow-up', ...over }),
+    ensureProfile: jest.fn(), createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(),
+  } });
+
+  it('repeating the same request (even with a different prompt) is a 200 that writes nothing', async () => {
+    const x = existing({});
+    const res = await post(x.a, { ...body, prompt: 'A different prompt that is long enough to be valid here.' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ created: false, profile: { id: PID } });
+    expect(x.deps.store.ensureProfile).not.toHaveBeenCalled();
+    expect(x.deps.store.createDraftVersion).not.toHaveBeenCalled();
+  });
+
+  it.each([['name', { name: 'Someone else' }], ['brand', { brand_slug: 'other' }], ['direction (the key is one agent in ANY direction)', { direction: 'inbound' }]])(
+    'the key held by an agent with a different %s is 409 and nothing is written', async (_n, over) => {
+      const x = existing(over);
+      const res = await post(x.a, body);
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual({ error: 'AgentKeyTaken', profileId: PID });
+      expect(x.deps.store.ensureProfile).not.toHaveBeenCalled();
+      expect(x.deps.store.createDraftVersion).not.toHaveBeenCalled();
+    });
+
+  it('a simultaneous create that wins the race first is handled the same way (409 or 200), never a second draft', async () => {
+    const raced = make({ store: {
+      findProfileByKey: jest.fn().mockResolvedValue(null),
+      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Other agent', brand_slug: 'colaberry', direction: 'outbound' }, created: false }),
       createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(),
     } });
-    const res = await post(other.a, body);
-    expect(res.status).toBe(409);
-    expect(res.body).toEqual({ error: 'AgentKeyTaken', profileId: PID });
-    expect(other.deps.store.createDraftVersion).not.toHaveBeenCalled();
+    expect((await post(raced.a, body)).status).toBe(409);
+    expect(raced.deps.store.createDraftVersion).not.toHaveBeenCalled();
   });
 
   it('does not exist while the console is off', async () => {
