@@ -8,6 +8,7 @@ import FilesScreen from './FilesScreen';
 import MeetingsScreen from './MeetingsScreen';
 import TeamScreen from './TeamScreen';
 import DiscoveryScreen from './DiscoveryScreen';
+import ProposalScreen from './ProposalScreen';
 import type { PortalRole } from '../../../services/clientPortalApi';
 
 /**
@@ -46,8 +47,8 @@ const ENTERPRISE_ACCENT = {
   '--surface-subtle': 'var(--blue-50, #EAF2F6)',
 } as React.CSSProperties;
 
-type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole };
-const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen, meetings: MeetingsScreen, team: TeamScreen, questions: DiscoveryScreen };
+type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole; company?: string | null };
+const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen, meetings: MeetingsScreen, team: TeamScreen, questions: DiscoveryScreen, proposal: ProposalScreen };
 
 export default function ClientPortalShell({ role, company: initialCompany = null }: { role?: PortalRole; company?: string | null }): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();
@@ -77,7 +78,7 @@ export default function ClientPortalShell({ role, company: initialCompany = null
       </nav>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)', color: 'var(--text-strong)', margin: '0 0 var(--space-5)' }}>{title}</h1>
-        <Body onCompany={onCompany} role={role} />
+        <Body onCompany={onCompany} role={role} company={company} />
       </div>
       </div>
     </ClientLayout>
