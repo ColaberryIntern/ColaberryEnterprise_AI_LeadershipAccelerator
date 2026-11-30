@@ -7,6 +7,9 @@ import { PageHeader, StatCard, StatusBadge, SectionCard } from '../../components
 import { TrustSignal } from '../../components/admin/shell/trust';
 import PersonHistoryDrawer from '../../components/admin/PersonHistoryDrawer';
 import ClassKitModal from '../../components/admin/ClassKitModal';
+import AttendanceModal from '../../components/admin/session/AttendanceModal';
+import { downloadTeachingGuide, openKitDeck } from '../../components/admin/session/classKitActions';
+import SessionFormModal, { emptySessionForm, sessionFormFrom, type SessionForm } from '../../components/admin/session/SessionFormModal';
 import KitConfigModal from '../../components/admin/KitConfigModal';
 import { CategoryKey } from '../../components/admin/kitConfig/types';
 import CohortManagementTab from './components/CohortManagementTab';
@@ -223,20 +226,10 @@ function AdminAcceleratorPage() {
   const [skipTarget, setSkipTarget] = useState<LiveSession | null>(null);
   // Date pending an "un-skip" (restore day off) confirm, else null.
   const [unskipTarget, setUnskipTarget] = useState<string | null>(null);
-  const [sessionForm, setSessionForm] = useState({
-    session_number: 1, title: '', description: '', session_date: '',
-    start_time: '10:00', end_time: '11:30', session_type: 'core' as 'core' | 'lab',
-    // Colaberry Live. Not a column on the session: ticking it creates the broadcast occurrence,
-    // and the occurrence's existence IS the flag. Starts false on both Add and Edit because it
-    // is an action, not a state — and because turning live back OFF is a producer command, not
-    // a checkbox. Re-timing an already-live class happens automatically on save.
-    live_enabled: false,
-  });
+  const [sessionForm, setSessionForm] = useState<SessionForm>(emptySessionForm());
 
   // Attendance state
   const [selectedSessionId, setSelectedSessionId] = useState('');
-  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
-  const [attendanceLoading, setAttendanceLoading] = useState(false);
 
   // Submissions state — person-scoped panel, opened from a Participants row.
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -476,22 +469,7 @@ function AdminAcceleratorPage() {
   // Open the full interactive Class Kit teaching deck in a new tab. The window is
   // opened synchronously (in the click gesture) to dodge popup blockers, then the
   // deck HTML — fetched with the admin JWT — is written into it.
-  const handleOpenKitDeck = async (sessionId: string, mode: 'live' | 'rehearse' = 'live') => {
-    const w = window.open('', '_blank');
-    if (!w) { showToast('Allow pop-ups to open the Class Kit deck', 'error'); return; }
-    const label = mode === 'rehearse' ? 'Rehearsal (live sync off)' : 'Class Kit';
-    w.document.write(`<!doctype html><title>Loading…</title><body style="font-family:system-ui,sans-serif;padding:2rem;color:#334">Loading the ${label}…</body>`);
-    try {
-      const q = mode === 'rehearse' ? '?mode=rehearse' : '';
-      const res = await api.get(`/api/admin/accelerator/sessions/${sessionId}/kit-doc${q}`, { responseType: 'text' });
-      w.document.open();
-      w.document.write(res.data as string);
-      w.document.close();
-    } catch {
-      try { w.document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;padding:2rem;color:#c00">Could not load the Class Kit. Close this tab and try again.</div>'; } catch { /* window may be gone */ }
-      showToast('Failed to open the Class Kit deck', 'error');
-    }
-  };
+  const handleOpenKitDeck = (sessionId: string, mode: 'live' | 'rehearse' = 'live') => openKitDeck(sessionId, mode, showToast);
 
   // Download the standalone (offline) class HTML.
   const handleDownloadKit = async (sessionId: string, title: string) => {
@@ -510,18 +488,7 @@ function AdminAcceleratorPage() {
   // the terms it uses and where the pacing gets tight. A download rather than a
   // new tab on purpose: it is read before class, often on another device, and
   // annotated or printed, so it should land in Downloads and stay there.
-  const handleDownloadTeachingGuide = async (sessionId: string, title: string) => {
-    try {
-      const res = await api.get(`/api/admin/accelerator/sessions/${sessionId}/teaching-guide`, { responseType: 'text' });
-      const blob = new Blob([res.data as string], { type: 'text/html' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `teaching-guide-${(title || 'session').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}.html`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      showToast('Downloaded the teaching guide', 'success');
-    } catch { showToast('Failed to download the teaching guide', 'error'); }
-  };
+  const handleDownloadTeachingGuide = (sessionId: string, title: string) => downloadTeachingGuide(sessionId, title, showToast);
 
   // Open the instructor readiness report (prep + source ledger).
   const handleOpenReadiness = async (sessionId: string) => {
@@ -568,54 +535,13 @@ function AdminAcceleratorPage() {
 
   const openEditSession = (s: LiveSession) => {
     setEditingSession(s);
-    setSessionForm({
-      session_number: s.session_number, title: s.title, description: s.description || '',
-      session_date: s.session_date, start_time: s.start_time, end_time: s.end_time,
-      session_type: s.session_type, live_enabled: false,
-    });
+    setSessionForm(sessionFormFrom(s));
     setShowSessionModal(true);
   };
 
   // -- Attendance handlers --
 
-  const loadAttendance = async (sessionId: string) => {
-    setAttendanceLoading(true);
-    try {
-      const res = await api.get(`/api/admin/accelerator/sessions/${sessionId}/attendance`);
-      setAttendanceRecords(res.data.records || []);
-    } catch { showToast('Failed to load attendance', 'error'); }
-    setAttendanceLoading(false);
-  };
-
-  // Loads whenever the Attendance modal opens (selectedSessionId is set from a
-  // session row's "Attendance" button) — no longer tied to a top-level tab.
-  useEffect(() => {
-    if (selectedSessionId) {
-      loadAttendance(selectedSessionId);
-    }
-  }, [selectedSessionId]); // eslint-disable-line
-
-  const handleAttendanceChange = async (enrollmentId: string, status: string) => {
-    try {
-      await api.post(`/api/admin/accelerator/sessions/${selectedSessionId}/attendance`, {
-        enrollment_id: enrollmentId,
-        status,
-        marked_by: 'admin',
-      });
-      loadAttendance(selectedSessionId);
-    } catch { showToast('Failed to update attendance', 'error'); }
-  };
-
-  const handleBulkAttendance = async (status: string) => {
-    if (!enrollments.length) return;
-    try {
-      await api.post(`/api/admin/accelerator/sessions/${selectedSessionId}/attendance`, {
-        records: enrollments.map((e) => ({ enrollment_id: e.id, status })),
-      });
-      showToast(`All marked as ${status}`, 'success');
-      loadAttendance(selectedSessionId);
-    } catch { showToast('Failed to bulk update', 'error'); }
-  };
+  // Attendance loads and saves inside AttendanceModal (shared with the Studio class workspace).
 
   // -- Submissions handlers — person-scoped (Submissions folds into
   // Participants: "you can see it for each person," not a standalone
@@ -1250,74 +1176,12 @@ function AdminAcceleratorPage() {
           roster). Replaces the old standalone Attendance tab; same handlers/
           endpoints, relocated. */}
       {selectedSessionId && (
-        <>
-          <div className="modal-backdrop show" />
-          <div className="modal show d-block" role="dialog" aria-modal="true">
-            <div className="modal-dialog modal-lg">
-              <div className="modal-content">
-                <div className="modal-header">
-                  <h5 className="modal-title">
-                    Attendance — {sessions.find((s) => s.id === selectedSessionId)?.title || 'Session'}
-                  </h5>
-                  <button type="button" className="btn-close" onClick={() => setSelectedSessionId('')} />
-                </div>
-                <div className="modal-body">
-                  <div className="d-flex justify-content-end gap-2 mb-3">
-                    <button className="btn btn-success btn-sm" onClick={() => handleBulkAttendance('present')}>All Present</button>
-                    <button className="btn btn-outline-danger btn-sm" onClick={() => handleBulkAttendance('absent')}>All Absent</button>
-                  </div>
-                  {attendanceLoading ? (
-                    <div className="text-center py-4"><div className="spinner-border spinner-border-sm" role="status"><span className="visually-hidden">Loading...</span></div></div>
-                  ) : (
-                    <div className="table-responsive">
-                      <table className="table table-hover mb-0">
-                        <thead className="table-light">
-                          <tr>
-                            <th>Participant</th>
-                            <th>Company</th>
-                            <th>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {enrollments.map((e) => {
-                            const record = attendanceRecords.find((r) => r.enrollment_id === e.id);
-                            return (
-                              <tr key={e.id}>
-                                <td className="fw-medium">
-                                  <PersonLink tab="class" name={e.full_name} email={e.email} enrollmentId={e.id} />
-                                </td>
-                                <td>{e.company}</td>
-                                <td>
-                                  <select
-                                    className="form-select form-select-sm"
-                                    style={{ width: 'auto' }}
-                                    value={record?.status || 'absent'}
-                                    onChange={(ev) => handleAttendanceChange(e.id, ev.target.value)}
-                                  >
-                                    <option value="present">Present</option>
-                                    <option value="absent">Absent</option>
-                                    <option value="late">Late</option>
-                                    <option value="excused">Excused</option>
-                                  </select>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {enrollments.length === 0 && (
-                            <tr><td colSpan={3} className="text-center text-muted py-4">No enrollments in this cohort</td></tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-                <div className="modal-footer">
-                  <button className="btn btn-outline-secondary btn-sm" onClick={() => setSelectedSessionId('')}>Close</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
+        <AttendanceModal
+          sessionId={selectedSessionId}
+          sessionTitle={sessions.find((s) => s.id === selectedSessionId)?.title || 'Session'}
+          enrollments={enrollments}
+          onClose={() => setSelectedSessionId('')}
+        />
       )}
 
       {/* Submissions panel — opened from a Participants row (person-level view:
@@ -1433,84 +1297,13 @@ function AdminAcceleratorPage() {
 
       {/* Session Create/Edit Modal */}
       {showSessionModal && (
-        <>
-          <div className="modal-backdrop show" />
-          <div className="modal show d-block" role="dialog" aria-modal="true">
-            <div className="modal-dialog">
-              <div className="modal-content">
-                <div className="modal-header">
-                  <h5 className="modal-title">{editingSession ? 'Edit Session' : 'Add Session'}</h5>
-                  <button type="button" className="btn-close" onClick={() => { setShowSessionModal(false); setEditingSession(null); }} />
-                </div>
-                <div className="modal-body">
-                  <div className="mb-3">
-                    <label className="form-label small fw-medium">Session Number</label>
-                    <input type="number" className="form-control form-control-sm" value={sessionForm.session_number}
-                      onChange={(e) => setSessionForm({ ...sessionForm, session_number: parseInt(e.target.value) || 1 })} />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-medium">Title</label>
-                    <input type="text" className="form-control form-control-sm" value={sessionForm.title}
-                      onChange={(e) => setSessionForm({ ...sessionForm, title: e.target.value })} placeholder="e.g. AI Governance Foundations" />
-                  </div>
-                  <div className="mb-3">
-                    <label className="form-label small fw-medium">Description</label>
-                    <textarea className="form-control form-control-sm" rows={2} value={sessionForm.description}
-                      onChange={(e) => setSessionForm({ ...sessionForm, description: e.target.value })} />
-                  </div>
-                  <div className="row g-2 mb-3">
-                    <div className="col">
-                      <label className="form-label small fw-medium">Date</label>
-                      <input type="date" className="form-control form-control-sm" value={sessionForm.session_date}
-                        onChange={(e) => setSessionForm({ ...sessionForm, session_date: e.target.value })} />
-                    </div>
-                    <div className="col">
-                      <label className="form-label small fw-medium">Type</label>
-                      <select className="form-select form-select-sm" value={sessionForm.session_type}
-                        onChange={(e) => setSessionForm({ ...sessionForm, session_type: e.target.value as 'core' | 'lab' })}>
-                        <option value="core">Core</option>
-                        <option value="lab">Lab</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="row g-2 mb-3">
-                    <div className="col">
-                      <label className="form-label small fw-medium">Start Time (CT)</label>
-                      <input type="time" className="form-control form-control-sm" value={sessionForm.start_time.slice(0, 5)}
-                        onChange={(e) => setSessionForm({ ...sessionForm, start_time: e.target.value })} />
-                    </div>
-                    <div className="col">
-                      <label className="form-label small fw-medium">End Time (CT)</label>
-                      <input type="time" className="form-control form-control-sm" value={sessionForm.end_time.slice(0, 5)}
-                        onChange={(e) => setSessionForm({ ...sessionForm, end_time: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="border-top pt-3">
-                    <div className="form-check">
-                      <input className="form-check-input" type="checkbox" id="sessionLiveEnabled"
-                        checked={sessionForm.live_enabled}
-                        onChange={(e) => setSessionForm({ ...sessionForm, live_enabled: e.target.checked })} />
-                      <label className="form-check-label small fw-medium" htmlFor="sessionLiveEnabled">
-                        Broadcast this class on Colaberry Live
-                      </label>
-                    </div>
-                    <div className="form-text small">
-                      Creates the broadcast for this class, visible only to this cohort. Going on
-                      air stays a separate step on the day. Already broadcasting? Saving a new date
-                      or time moves it for you.
-                    </div>
-                  </div>
-                </div>
-                <div className="modal-footer">
-                  <button className="btn btn-outline-secondary btn-sm" onClick={() => { setShowSessionModal(false); setEditingSession(null); }}>Cancel</button>
-                  <button className="btn btn-primary btn-sm" onClick={editingSession ? handleUpdateSessionSubmit : handleCreateSession}>
-                    {editingSession ? 'Update' : 'Create'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </>
+        <SessionFormModal
+          editing={Boolean(editingSession)}
+          form={sessionForm}
+          onChange={setSessionForm}
+          onSubmit={editingSession ? handleUpdateSessionSubmit : handleCreateSession}
+          onClose={() => { setShowSessionModal(false); setEditingSession(null); }}
+        />
       )}
 
       {/* Person 360 drill-down drawer */}
