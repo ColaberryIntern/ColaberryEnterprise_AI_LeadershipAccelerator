@@ -20,7 +20,7 @@ import { postContactActivity } from '../v1ContactActivityController';
  */
 
 const okResult = {
-  received: 2, matched: 2, unmatched: 0, written: 2, unchanged: 0,
+  received: 2, matched: 2, unmatched: 0, written: 2, enriched: 0, unchanged: 0,
   rejected_future: 0, unmatched_ghl_contact_ids: [] as string[],
 };
 
@@ -93,8 +93,11 @@ describe('the happy path', () => {
 describe('no learner data crosses the boundary', () => {
   it('emits EXACTLY these keys, so a new field cannot leak by default', async () => {
     const { res } = await run(body());
+    // `enriched` was added deliberately, which is what this assertion is for: it failed when
+    // the backfill landed, someone looked at the new field, confirmed it is a count and not
+    // learner data, and added it here. That is the gate working rather than being edited away.
     expect(Object.keys(res.body as object).sort()).toEqual([
-      'matched', 'received', 'rejected_future', 'source', 'unchanged',
+      'enriched', 'matched', 'received', 'rejected_future', 'source', 'unchanged',
       'unmatched', 'unmatched_ghl_contact_ids', 'written',
     ]);
   });
@@ -213,10 +216,14 @@ describe('the blast radius of this route, asserted on the source', () => {
     }
   });
 
-  it('the service issues exactly ONE mutating statement, and it is an UPDATE', () => {
+  it('the service issues exactly TWO mutating statements, and both are UPDATEs', () => {
+    // Was `['UPDATE']` until the backfill landed on 2026-11-30. The count is pinned rather than
+    // loosened to "no INSERT or DELETE", because the point of this test is that adding a
+    // mutating statement to this service has to be a deliberate act somebody edits a test for.
+    // The two are: the forward-only write, and the backfill that fills an empty call field.
     const SRC = code(read('..', '..', 'services', 'explorerGrowth', 'explorerContactActivityService.ts'));
     const statements = SRC.match(/\b(INSERT INTO|UPDATE|DELETE FROM|TRUNCATE|DROP|ALTER)\b/g) ?? [];
-    expect(statements).toEqual(['UPDATE']);
+    expect(statements).toEqual(['UPDATE', 'UPDATE']);
   });
 
   it('CONTROL: that matcher finds the keywords it is looking for', () => {

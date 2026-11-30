@@ -445,18 +445,64 @@ describeIfDb('recordContactActivity against real Postgres', () => {
       expect((await readProfile(e)).last_call_outcome).toBe('enrolled');
     });
 
-    it('a re-push of the SAME call does not gain the fields, which is the documented limit', async () => {
-      // Forward-only: an equal timestamp writes nothing. Stated as a test rather than left as
-      // a surprise, because it is what Kes sees on the day she switches a field on and
-      // re-sends calls we already hold. New calls carry the fields from that day forward.
+    it('a re-push of the SAME call DOES gain the fields, reported as enriched', async () => {
+      // This test asserted the opposite until 2026-11-30, and the old answer is what Kes saw on
+      // the day she switched the fields on: `11 unchanged, 0 written` and three empty columns.
+      // The timestamp still does not move, so `written` stays 0; the gain is reported as
+      // `enriched` so the two outcomes cannot be confused.
       const e = await seed('C1', null);
       await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
       const result = await recordContactActivity(
         [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled', caller: 'rose' }],
         NOW,
       );
-      expect(result).toMatchObject({ written: 0, unchanged: 1 });
-      expect((await readProfile(e)).last_call_outcome).toBeNull();
+      expect(result).toMatchObject({ written: 0, enriched: 1, unchanged: 0 });
+      const p = await readProfile(e);
+      expect(p.last_call_outcome).toBe('enrolled');
+      expect(p.last_call_caller).toBe('rose');
+      // The timestamp is untouched, so nobody's suppression moved.
+      expect(p.last_contacted_at?.toISOString()).toBe(iso('2026-11-17T21:04:00Z'));
+    });
+
+    it('the backfill fills ONLY an empty column and leaves a stored value alone', async () => {
+      // Two statements about one call that disagree are a conflict, not an update. The stored
+      // outcome wins and the empty caller is filled, in the same statement.
+      const e = await seed('C1', null);
+      await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'enrolled' }],
+        NOW,
+      );
+      const result = await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', call_outcome: 'wrong_number', caller: 'rose' }],
+        NOW,
+      );
+      expect(result).toMatchObject({ written: 0, enriched: 1 });
+      const p = await readProfile(e);
+      expect(p.last_call_outcome).toBe('enrolled');
+      expect(p.last_call_caller).toBe('rose');
+    });
+
+    it('an OLDER call never backfills, because it describes a different call', async () => {
+      // The stored call is the newer one. An earlier call's caller says nothing about who made
+      // the call we hold, so filling it would be inventing an answer.
+      const e = await seed('C1', null);
+      await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
+      const result = await recordContactActivity(
+        [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-10T08:00:00Z', caller: 'rose' }],
+        NOW,
+      );
+      expect(result).toMatchObject({ written: 0, enriched: 0, unchanged: 1 });
+      expect((await readProfile(e)).last_call_caller).toBeNull();
+    });
+
+    it('a second backfill of the same push reports enriched 0, which is idempotency', async () => {
+      const e = await seed('C1', null);
+      await recordContactActivity([{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z' }], NOW);
+      const enrich = [{ ghl_contact_id: 'C1', last_connected_call_at: '2026-11-17T21:04:00Z', caller: 'rose' as const }];
+      expect((await recordContactActivity(enrich, NOW)).enriched).toBe(1);
+      const second = await recordContactActivity(enrich, NOW);
+      expect(second).toMatchObject({ written: 0, enriched: 0, unchanged: 1 });
+      expect((await readProfile(e)).last_call_caller).toBe('rose');
     });
 
     it('stores reached:false as false, not as NULL', async () => {
