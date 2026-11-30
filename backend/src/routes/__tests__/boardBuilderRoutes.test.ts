@@ -1,8 +1,13 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockDomains = jest.fn(), mockOwnerIds = jest.fn(), mockCandidates = jest.fn();
 const mockStories = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), mockMine = jest.fn(), mockTrack = jest.fn(), seen: Array<{ name: string; admin: unknown }> = [];
-let nextErr: Error | null = null;
-const fakeHandler = (name: string) => (req: any, res: any, next: any) => { seen.push({ name, admin: req.admin }); if (nextErr) { next(nextErr); return; } res.json({ handled: name }); };
+let nextErr: Error | null = null, rejectErr: Error | null = null;
+const fakeHandler = (name: string) => (req: any, res: any, next: any) => {
+  seen.push({ name, admin: req.admin });
+  if (rejectErr) return Promise.reject(rejectErr);
+  if (nextErr) { next(nextErr); return undefined; }
+  res.json({ handled: name }); return undefined;
+};
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
@@ -43,7 +48,7 @@ const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as
 const RID = '22222222-2222-4222-8222-222222222222';
 
 let errSpy: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); seen.length = 0; nextErr = null; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { jest.clearAllMocks(); seen.length = 0; nextErr = null; rejectErr = null; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 
 describe('GET /api/board/builder: my domains, stories with one turn and a prompt, my candidates', () => {
@@ -133,6 +138,13 @@ describe('messages and decisions: the requester of THAT row, or an approver (the
     const r = await request(app).get(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER));
     expect(r.status).toBe(500); expect(r.body).toEqual({ error: 'The board could not do that just now. Try again in a minute.' });
     expect(JSON.stringify(r.body)).not.toContain('10.2.2.2'); expect(seen).toHaveLength(1);
+  });
+  it('a controller whose promise REJECTS is caught by asBoardPerson and ends in the same safe 500', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-builder' });
+    mockRecorded.mockResolvedValue(['om-builder']);
+    rejectErr = new Error('secret 10.3.3.3');
+    const r = await request(app).post(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER)).send({ body: 'x' });
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.3.3.3');
   });
   it('the owner check failing (database down) is a 500 that leaks nothing', async () => {
     mockFindRequest.mockRejectedValue(new Error('pg 10.1.1.1 down'));
