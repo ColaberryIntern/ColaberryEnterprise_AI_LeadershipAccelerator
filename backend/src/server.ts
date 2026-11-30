@@ -228,6 +228,8 @@ import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
 import { startAdmissionsOps } from './boot/admissionsOpsBoot';
+import { startBoard } from './boot/boardBoot';
+import boardRoutes from './routes/boardRoutes';
 import { ensureLandingPageSchema } from './db/ensureLandingPageSchema';
 import { ensureOpenHouseRegistrationSchema } from './db/ensureOpenHouseRegistrationSchema';
 import { ensureOpenHouseReminderSchema } from './db/ensureOpenHouseReminderSchema';
@@ -416,6 +418,9 @@ app.use(publicRoomJoinRoutes);
 // Weekly Live recap (Basecamp WL1): admin recap panel + the public recap page data and opt-out.
 app.use(weeklyLiveRecapRoutes);
 app.use(weeklyLivePlanRoutes);
+// Tab Board API (/api/board/*): its own board-token guard, so it MUST stay above adminRoutes (below, it would inherit
+// adminRoutes' stray requireAdmin guards and 401 every board call).
+app.use(boardRoutes);
 
 app.use(adminRoutes);
 
@@ -2901,6 +2906,7 @@ async function start(): Promise<void> {
   // Communications Hub (CH2.1): after community_events exists, because it adds hub_event_id to it.
   await ensureCommsHubSchema();
   await startAdmissionsOps(); // Admissions & Ops: its tables (additive, idempotent), all in boot/admissionsOpsBoot.ts
+  await startBoard(); // Tab Board: its tables (additive, idempotent); never throws, the board API answers 503 until ready
   await ensureLandingPageSchema();
   // AFTER landing_pages exists: this adds content_items.landing_page_id and its foreign key, so
   // the composer can persist the page an operator picked. The column is also in the content_items
