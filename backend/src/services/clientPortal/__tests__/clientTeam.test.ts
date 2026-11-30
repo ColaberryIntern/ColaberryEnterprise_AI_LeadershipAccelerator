@@ -58,7 +58,8 @@ describe('EP1.7 roster and the client screen', () => {
   });
 
   it('roles: owner admin, stored role, else viewer; joined from the invite status; walled reads', async () => {
-    jest.spyOn(reads, 'clientRead').mockImplementation(async (m: { name?: string }) => (m.name === 'ClientMember' ? [row({ enrollment_id: 'sam', portal_role: 'contributor' })] : []) as never);
+    // Typed loosely on purpose: the fake only needs the model's name to pick its rows.
+    jest.spyOn(reads, 'clientRead').mockImplementation((async (m: { name?: string }) => (m.name === 'ClientMember' ? [row({ enrollment_id: 'sam', portal_role: 'contributor' })] : [])) as never);
     jest.spyOn(reads, 'staffDisplayNames').mockResolvedValue(new Map());
     const s = await clientTeamScreen(ORG);
     expect(s.theirs.map((p) => [p.name, p.role, p.joined])).toEqual([['Jordan Lee', 'admin', true], ['Sam Okafor', 'contributor', true], ['Dana Reyes', 'viewer', false]]);
