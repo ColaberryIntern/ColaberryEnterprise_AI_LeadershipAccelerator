@@ -9,7 +9,7 @@
  * import the models directly; clientPortalWall.test.ts enforces that by reading the source.
  */
 import type { FindOptions, Model, ModelStatic, WhereOptions } from 'sequelize';
-import { Organization, AdminUser, ClientRequest } from '../../models';
+import { Organization, AdminUser, ClientRequest, OrgMember, Enrollment } from '../../models';
 
 type Where = Record<string, unknown>;
 
@@ -47,6 +47,32 @@ export async function staffDisplayNames(adminIds: string[]): Promise<Map<string,
  */
 export async function markRequestSubmitted(orgId: string, requestId: string): Promise<void> {
   await ClientRequest.update({ status: 'submitted', updated_at: new Date() }, { where: { id: requestId, org_id: orgId, client_visible: true, status: 'open' } });
+}
+
+/**
+ * EP1.7 the company's own people: the owner and everyone on its roster (org_members), with name, email,
+ * whether they manage the company, and whether they have signed in yet. Their own colleagues only: the
+ * company id comes from the session (client) or the intake (staff).
+ */
+export interface RosterPerson { enrollmentId: string; name: string; email: string; manages: boolean; isOwner: boolean; inviteStatus: string }
+export async function companyRoster(orgId: string): Promise<RosterPerson[]> {
+  const org = await Organization.findByPk(orgId, { attributes: ['id', 'owner_enrollment_id'] });
+  const members = await OrgMember.findAll({ where: { org_id: orgId }, attributes: ['enrollment_id', 'email', 'role', 'invite_status'], order: [['created_at', 'ASC']] });
+  const ownerId = (org?.get('owner_enrollment_id') as string | null) || null;
+  const ids = Array.from(new Set([ownerId, ...members.map((m) => m.enrollment_id)].filter((x): x is string => Boolean(x))));
+  const people = ids.length ? await Enrollment.findAll({ where: { id: ids }, attributes: ['id', 'full_name', 'email'] }) : [];
+  const byId = new Map(people.map((p) => [p.id as string, p]));
+  const out: RosterPerson[] = [];
+  const seen = new Set<string>();
+  const add = (id: string | null, fallbackEmail: string, manages: boolean, inviteStatus: string) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    const p = byId.get(id);
+    out.push({ enrollmentId: id, name: (p?.full_name as string) || fallbackEmail, email: (p?.email as string) || fallbackEmail, manages, isOwner: id === ownerId, inviteStatus });
+  };
+  add(ownerId, '', true, 'active');
+  for (const m of members) add(m.enrollment_id ?? null, m.email, m.role === 'manager', m.invite_status);
+  return out;
 }
 
 export async function staffRead(model: ModelStatic<Model>, orgId: string, where: Where = {}, opts: Omit<FindOptions, 'where'> = {}): Promise<Model[]> {

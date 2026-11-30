@@ -72,6 +72,13 @@ export interface SettingsView {
      * answer this by itself.
      */
     org: ManagedOrgView | null;
+    /**
+     * EP1.7: the Enterprise Client Portal for ANY member of the company (owner, manager, or invited
+     * colleague), so sign-in can land them on /ai-project once Ali opens the portal for their company.
+     * Deliberately separate from `org` (the managed-org view), which useOrgManager and the portal's
+     * manager navigation read to decide who is a manager: widening `org` would make members managers.
+     */
+    client_portal: { enabled: boolean };
   };
   profile: {
     title: string | null;
@@ -289,6 +296,22 @@ export async function managedOrgFor(enrollmentId: string): Promise<{ id: string;
   return resolveManagedOrg(enrollmentId, e?.full_name ?? null);
 }
 
+/**
+ * EP1.7: is the client portal open for this person's company (any membership, not only managers)?
+ * Never throws: a failed lookup reads as closed, which only means the usual landing (Today).
+ * Loaded on demand to keep this module's import graph unchanged.
+ */
+async function clientPortalFlag(enrollmentId: string): Promise<{ enabled: boolean }> {
+  try {
+    const { portalStatusFor } = await import('./clientPortal/clientPortalSwitch');
+    return { enabled: (await portalStatusFor(enrollmentId)).enabled };
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'client_portal_flag_failed', outcome: 'partial',
+      error_class: (err as Error)?.name || 'UnknownError', context: { enrollment_id: enrollmentId } }));
+    return { enabled: false };
+  }
+}
+
 export async function getSettings(enrollmentId: string): Promise<SettingsView | null> {
   const e: any = await Enrollment.findByPk(enrollmentId, {
     include: [
@@ -311,6 +334,7 @@ export async function getSettings(enrollmentId: string): Promise<SettingsView | 
       member_since: e.created_at ?? null,
       is_org_manager: managedOrg !== null,
       org: managedOrg,
+      client_portal: await clientPortalFlag(enrollmentId),
     },
     profile: {
       title: e.title || null,

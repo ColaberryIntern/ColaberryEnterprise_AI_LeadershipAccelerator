@@ -16,6 +16,8 @@ import { withPortalUpload, uploadFields, sendStoredFile } from './clientPortalUp
 import { clientMeetingsScreen } from '../services/clientPortal/clientMeetingsView';
 import { meetingSlots, bookClientMeeting, rescheduleClientMeeting } from '../services/clientPortal/clientPortalMeetings';
 import { ScheduleRefused, CalendarUnavailable } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
+import { clientTeamScreen } from '../services/clientPortal/clientTeam';
+import { inviteColleague, createAccessRequest, inviteSchema, accessRequestSchema } from '../services/clientPortal/clientTeamWrites';
 import { clientHome } from '../services/clientPortal/clientHome';
 import { clientProject } from '../services/clientPortal/clientMilestones';
 
@@ -103,5 +105,21 @@ router.post('/api/portal/client/meetings/:mid/reschedule', requireParticipant, r
   meetingRoute(async (req) => ({
     meeting: await rescheduleClientMeeting(req.clientPortal!.orgId, req.participant!.sub, z.string().uuid().parse(req.params.mid), startBody.parse(req.body).start),
   })));
+
+// EP1.7: Team and access. Anyone in the portal sees the team; only a portal admin invites; contributors ask for access.
+const jsonRoute = (fn: (req: Request) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await fn(req));
+  } catch (err) {
+    if (err instanceof z.ZodError) { res.status(400).json({ error: 'Invalid request', issues: err.issues }); return; }
+    next(err);
+  }
+};
+router.get('/api/portal/client/team', requireParticipant, requireClientPortal, jsonRoute((req) => clientTeamScreen(req.clientPortal!.orgId)));
+router.post('/api/portal/client/team/invite', requireParticipant, requireClientPortal, requirePortalRole('admin'),
+  jsonRoute((req) => inviteColleague(req.clientPortal!.orgId, req.participant!.sub, inviteSchema.parse(req.body))));
+router.post('/api/portal/client/access-requests', requireParticipant, requireClientPortal, requirePortalRole('contributor'),
+  jsonRoute((req) => createAccessRequest(req.clientPortal!.orgId, req.participant!.sub, accessRequestSchema.parse(req.body))));
 
 export default router;

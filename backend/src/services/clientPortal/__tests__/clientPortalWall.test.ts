@@ -50,7 +50,9 @@ describe('the wall', () => {
     // the duplicate check, both keyed on the session company; client listing and download go through the wall.
     // clientPortalMeetings.ts (EP1.6) is the meeting WRITER: it reads only the company's own meeting by id (with org_id and
     // client_visible in the where) to reschedule it; the client's meeting list goes through the wall (clientMeetingsView.ts).
-    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts']);
+    // clientTeamWrites.ts (EP1.7) only WRITES (invite role row, access request) for the session company; its one read is the
+    // company's own access request by its idempotency key.
+    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts', 'clientTeamWrites.ts']);
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
     for (const f of files) {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');
