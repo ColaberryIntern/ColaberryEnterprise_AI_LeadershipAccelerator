@@ -50,6 +50,20 @@ const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k] });
 const PDF = Buffer.from('%PDF-1.7\n');
 const RID = '22222222-3333-4444-8555-666666666666';
 const tmpFiles = () => (fs.existsSync(PORTAL_FILE_TMP_DIR) ? fs.readdirSync(PORTAL_FILE_TMP_DIR) : []);
+/**
+ * Temp files this test left behind. Other suites upload into the same OS temp folder in parallel, so a file that
+ * appears and vanishes is theirs, mid-upload. A real leak stays: wait up to 2 s for new files to go before failing.
+ */
+async function leftSince(before: string[]): Promise<string[]> {
+  const known = new Set(before);
+  let extra: string[] = [];
+  for (let i = 0; i < 40; i += 1) {
+    extra = tmpFiles().filter((f) => !known.has(f));
+    if (extra.length === 0) return [];
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return extra;
+}
 const app = express();
 app.use(express.json());
 app.use(routes);
@@ -97,14 +111,14 @@ describe('EP1.5 client file routes', () => {
 
   it('a contributor uploads for a request: 201 new, 200 duplicate; company and person from the session; temp removed', async () => {
     open('contributor');
-    const before = tmpFiles().length;
+    const before = tmpFiles();
     const r1 = await request(app).post(FILES).set('Authorization', as('c1')).field('requestId', RID).attach('file', PDF, 'pay.pdf');
     expect(r1.status).toBe(201);
     const [orgId, who, rid, upload] = mockUpload.mock.calls[0];
     expect([orgId, who, rid, upload.originalName]).toEqual(['org-1', 'c1', RID, 'pay.pdf']);
     mockUpload.mockResolvedValueOnce({ created: false, file: { id: 'f1' } });
     expect((await request(app).post(FILES).set('Authorization', as('c1')).attach('file', PDF, 'pay.pdf')).status).toBe(200);
-    expect(tmpFiles().length).toBe(before);
+    expect(await leftSince(before)).toEqual([]);
   });
 
   it('refusals: wrong type 400 before the service; bad request id 400; unknown request 404; no file 400', async () => {
@@ -120,12 +134,12 @@ describe('EP1.5 client file routes', () => {
 
   it('over 25 MB: 413 too_large from multer, the service never runs, no temp file left', async () => {
     open('owner');
-    const before = tmpFiles().length;
+    const before = tmpFiles();
     const big = Buffer.concat([PDF, Buffer.alloc(25 * 1024 * 1024 + 10 - PDF.length, 0x20)]);
     const r = await request(app).post(FILES).set('Authorization', as('o')).attach('file', big, 'huge.pdf');
     expect([r.status, r.body.code]).toEqual([413, 'too_large']);
     expect(mockUpload).not.toHaveBeenCalled();
-    expect(tmpFiles().length).toBe(before);
+    expect(await leftSince(before)).toEqual([]);
   });
 
   it('download: only what the wall returns, as an attachment, nosniff, no-store; else 404; bad id 400', async () => {
