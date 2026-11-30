@@ -56,7 +56,21 @@ const CHECKS = String(function checks() {
   const $ = (s) => Array.from(document.querySelectorAll(s));
   const one = (s) => document.querySelector(s);
   const txt = (n) => ((n && n.textContent) || '').replace(/\s+/g, ' ').trim();
-  const body = txt(document.body);
+  /*
+   * The page's VISIBLE text, with its own source code removed.
+   *
+   * The engine is one HTML file with its JavaScript inline, and `document.body.textContent`
+   * happily returns that script as if it were copy. Every text check here was therefore
+   * reading the engine's source: the Command Center check found the phrase inside
+   * `a.command_center_href ? '<a ...>Command Center</a>' : ''` and reported a claim the page
+   * never made, and the honesty checks were scanning comments. Some passed for that reason too.
+   */
+  const visible = (() => {
+    const clone = document.body.cloneNode(true);
+    clone.querySelectorAll('script, style, template, noscript').forEach((n) => n.remove());
+    return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+  })();
+  const body = visible;
   const app = one('#app') || document.body;
   const has = (s) => $(s).length > 0;
   /*
