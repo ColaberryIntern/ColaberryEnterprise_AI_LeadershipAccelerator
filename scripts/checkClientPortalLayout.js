@@ -86,18 +86,29 @@ const MEETINGS_FIXTURE = {
       actions: [{ text: 'Send November pay applications', owner: 'Dana (Billing)', dueOn: '2026-12-04' }], recordingUrl: 'https://example.com/rec' } }],
 };
 
-/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings. */
+const TEAM_FIXTURE = {
+  ours: [{ name: 'William', role: 'account_lead' }, { name: 'Karun', role: 'delivery_lead' }],
+  theirs: [
+    { enrollmentId: 'o', name: 'Jordan Lee', email: 'jordan.lee@northline-glass-example.com', role: 'admin', joined: true },
+    { enrollmentId: 'd', name: 'Dana Reyes, Billing and Accounts Payable', email: 'dana@northline-glass-example.com', role: 'viewer', joined: false },
+  ],
+  accessRequests: [{ id: 'a1', system: 'Procore', detail: 'Read-only API key for the estimating project, with a deliberately long description', status: 'in_progress', createdAt: '2026-12-01T00:00:00Z' }],
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team. */
 const SCREENS_TO_CHECK = [
   { name: 'home', path: '/ai-project', testid: 'client-home' },
   { name: 'project', path: '/ai-project/project', testid: 'client-project' },
   { name: 'files', path: '/ai-project/files', testid: 'client-files' },
   { name: 'meetings', path: '/ai-project/meetings', testid: 'client-meetings' },
+  { name: 'team', path: '/ai-project/team', testid: 'client-team' },
 ];
 
 async function stubApi(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('**/api/portal/client/portal-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, role: 'admin' }) }));
   await page.route('**/api/portal/client/home', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HOME_FIXTURE) }));
+  await page.route('**/api/portal/client/team', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TEAM_FIXTURE) }));
   await page.route('**/api/portal/client/meetings', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEETINGS_FIXTURE) }));
   await page.route('**/api/portal/client/files', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FILES_FIXTURE) }));
   await page.route('**/api/portal/client/project', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_FIXTURE) }));
