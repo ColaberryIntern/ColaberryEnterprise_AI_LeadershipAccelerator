@@ -3,7 +3,8 @@
 // and every failure classified instead of an empty list. A fake Zendesk routes by URL.
 import { zendeskConfig } from '../zendeskClient';
 import { makeZendeskAdapter } from '../zendeskAdapter';
-import { readZendeskOpen } from '../../support/zendeskTickets';
+import AdmissionsOpsIdentityLink from '../../../../models/AdmissionsOpsIdentityLink';
+import { linkedRequesters, readZendeskOpen } from '../../support/zendeskTickets';
 
 const CFG = { subdomain: 'acme', email: 'agent@example.test', token: 'placeholder' };
 const json = (body: unknown, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => body }) as unknown as Response;
@@ -89,6 +90,11 @@ describe('AO10.3 the adapter reads, never writes', () => {
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
   });
 
+  it('a 404 on a list or search endpoint is an outage, never "nobody"', async () => {
+    await expect(makeZendeskAdapter(CFG, fake(() => json({}, 404))).openTickets()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+    await expect(makeZendeskAdapter(CFG, fake(() => json({}, 404))).findPerson({ email: 'a@example.test' })).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
+  });
+
   it('openTickets: no count is a ContractViolation; no tickets means no user lookup', async () => {
     await expect(makeZendeskAdapter(CFG, fake(() => json({ results: [] }))).openTickets()).rejects.toMatchObject({ error_class: 'ContractViolation' });
     expect(await makeZendeskAdapter(CFG, fake((u) => (u.includes('/search.json') ? json({ results: [], count: 0 }) : undefined))).openTickets()).toEqual({ total: 0, tickets: [] });
@@ -110,6 +116,15 @@ describe('AO10.3 the Support read never throws', () => {
     expect(links).toHaveBeenCalledWith(['77', '78']);
     expect(r).toMatchObject({ state: 'connected', pulled_at: NOW.toISOString(), total: 2 });
     expect(r.state === 'connected' && r.tickets.map((t) => t.enterprise_ref)).toEqual(['e-1', null]);
+  });
+  it('linkedRequesters reads only CONFIRMED Zendesk links; no ids means no query', async () => {
+    const spy = jest.spyOn(AdmissionsOpsIdentityLink, 'findAll').mockResolvedValue([{ system_id: '77', enterprise_ref: 'e-1' }] as never);
+    expect(await linkedRequesters(['77', '78'])).toEqual(new Map([['77', 'e-1']]));
+    expect((spy.mock.calls[0][0] as { where: unknown }).where).toEqual({ system: 'zendesk', status: 'linked', system_id: ['77', '78'] });
+    spy.mockClear();
+    expect(await linkedRequesters([])).toEqual(new Map());
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
   it('down: the failure is named by its class and logged, never a count', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
