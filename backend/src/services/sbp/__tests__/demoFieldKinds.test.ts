@@ -163,10 +163,18 @@ describe('every layer downstream of a field type knows about them', () => {
       {
         kind: 'dispatch',
         why: 'Jobs have a place and a time, and engineers move between them.',
+        /*
+         * The second entity is cited by a NUMBER, not by a name.
+         *
+         * A mutation that removed `geo` from the place rule survived the first version of this,
+         * because `engineer.name` is text and text is also a place. So geo was never the thing
+         * being tested. Now the only field that can satisfy "somewhere or someone" is the geo
+         * one, which is the whole point of the kind.
+         */
         evidence: [
           { entity: 'job', field: 'starts_at' },
           { entity: 'job', field: 'site' },
-          { entity: 'engineer', field: 'name' },
+          { entity: 'engineer', field: 'jobs_today' },
         ],
       },
       {
@@ -176,7 +184,7 @@ describe('every layer downstream of a field type knows about them', () => {
             { key: 'site', type: 'geo' },
           ],
         },
-        engineer: { fields: [{ key: 'name', type: 'text' }] },
+        engineer: { fields: [{ key: 'jobs_today', type: 'number' }] },
       },
     );
     expect(problems).toEqual([]);
