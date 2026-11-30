@@ -62,6 +62,18 @@ describe('KnowledgeTab (AB3.2)', () => {
     expect(text('[data-testid="kb-msg"]')).toBe('Changing knowledge needs a full administrator.');
   });
 
+  it('edits an existing answer in place; the next call uses the new wording', async () => {
+    mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Program policies', brand_slug: 'colaberry', entries: 1 }]);
+    mockApi.listKnowledgeEntries.mockResolvedValue([ENTRY]);
+    mockApi.changeKnowledgeEntry.mockResolvedValue(undefined);
+    await act(async () => { root.render(<KnowledgeTab />); }); await settle();
+    await act(async () => { (Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Edit') as HTMLButtonElement).click(); }); await settle();
+    type($('#kb-edit-content-e1'), 'Full refund within 30 days of enrolling.');
+    await act(async () => { (Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Save') as HTMLButtonElement).click(); }); await settle();
+    expect(mockApi.changeKnowledgeEntry).toHaveBeenCalledWith('policies', 'e1', { title: 'Refund window', content: 'Full refund within 30 days of enrolling.' });
+    expect(text('[data-testid="kb-msg"]')).toContain('The next call uses the new wording.');
+  });
+
   it('passes axe', async () => {
     mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Program policies', brand_slug: 'colaberry', entries: 1 }]);
     mockApi.listKnowledgeEntries.mockResolvedValue([ENTRY]);

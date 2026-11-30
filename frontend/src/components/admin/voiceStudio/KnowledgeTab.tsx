@@ -23,6 +23,7 @@ export default function KnowledgeTab(): React.ReactElement {
   const [newName, setNewName] = useState('');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [editing, setEditing] = useState<{ id: string; title: string; content: string } | null>(null);
 
   const load = useCallback(() => {
     listKnowledgeSources().then((s) => { setSources(s); setOff(false); setSelected((cur) => cur ?? s[0]?.source_key ?? null); })
@@ -48,6 +49,11 @@ export default function KnowledgeTab(): React.ReactElement {
     setTitle(''); setContent(''); setEntries(await listKnowledgeEntries(selected!)); load();
     return 'Answer added. The next call of an agent using this source can find it.';
   }, 'The answer was not added.'); };
+  const saveEdit = (en: KnowledgeEntry) => run(async () => {
+    await changeKnowledgeEntry(en.source_key, en.id, { title: editing!.title.trim(), content: editing!.content.trim() });
+    setEditing(null); setEntries(await listKnowledgeEntries(en.source_key));
+    return `"${editing!.title.trim()}" updated. The next call uses the new wording.`;
+  }, 'The answer was not changed.');
   const setStatus = (en: KnowledgeEntry, status: 'active' | 'retired') => run(async () => {
     await changeKnowledgeEntry(en.source_key, en.id, { status });
     setEntries(await listKnowledgeEntries(en.source_key)); load();
@@ -90,7 +96,17 @@ export default function KnowledgeTab(): React.ReactElement {
                 {entries.map((en) => (
                   <li key={en.id} className="border-bottom pb-2">
                     <div className="d-flex justify-content-between gap-2"><strong className="small">{en.title}</strong><StatusBadge label={en.status} tone={en.status === 'active' ? 'success' : 'neutral'} /></div>
-                    <p className="small mb-1">{en.content}</p>
+                    {editing?.id === en.id ? (
+                      <div className="mt-1">
+                        <label className="form-label small" htmlFor={`kb-edit-title-${en.id}`}>Question or topic</label>
+                        <input id={`kb-edit-title-${en.id}`} className="form-control form-control-sm mb-1" minLength={3} maxLength={200} value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} />
+                        <label className="form-label small" htmlFor={`kb-edit-content-${en.id}`}>Approved answer</label>
+                        <textarea id={`kb-edit-content-${en.id}`} className="form-control form-control-sm mb-1" rows={3} minLength={10} maxLength={4000} value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} />
+                        <button type="button" className="btn btn-sm btn-primary me-2" disabled={busy || editing.title.trim().length < 3 || editing.content.trim().length < 10} onClick={() => { void saveEdit(en); }}>Save</button>
+                        <button type="button" className="btn btn-sm btn-link" onClick={() => setEditing(null)}>Cancel</button>
+                      </div>
+                    ) : <p className="small mb-1">{en.content}</p>}
+                    {editing?.id !== en.id && <button type="button" className="btn btn-sm btn-link p-0 me-3" disabled={busy} onClick={() => setEditing({ id: en.id, title: en.title, content: en.content })}>Edit</button>}
                     <button type="button" className="btn btn-sm btn-link p-0" disabled={busy} onClick={() => { void setStatus(en, en.status === 'active' ? 'retired' : 'active'); }}>{en.status === 'active' ? 'Retire' : 'Make active'}</button>
                   </li>
                 ))}
