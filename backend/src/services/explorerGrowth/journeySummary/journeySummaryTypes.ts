@@ -46,8 +46,22 @@ export interface JourneySummaryInput {
   signals: string[];
   /** Newest first. May be empty. */
   events: JourneyEvent[];
-  /** The agreed next step, when one exists and is fresh. */
-  nextStep: { action: string; reason: string; decidedOn: Date } | null;
+  /**
+   * The agreed next step, when one exists, is fresh, and is something somebody
+   * would actually do.
+   *
+   * NO `reason` FIELD, DELIBERATELY (removed 2026-11-30). The Governor's
+   * `reason` column is an audit string written for a replay, not for a person:
+   * every one of the 612 rows in production reads like
+   * `state=ACTIVATING | never engaged | dormant (>14d) |
+   * campaign=explorer_activation_never_started | consent: can_spam_opt_out`.
+   * It was being printed verbatim onto the card, so the moment the Governor is
+   * switched back on a caller would read internal campaign keys and a consent
+   * classification off their own screen. The caller-facing "why" already exists
+   * as SIGNALS, which comes from the tested `reasonsFor` sentences, and writing
+   * a second voice for the same facts is what that reuse exists to avoid.
+   */
+  nextStep: { action: string; decidedOn: Date } | null;
   /** Present only when there is a real suppression on the lead. */
   caution: JourneyCaution | null;
 }

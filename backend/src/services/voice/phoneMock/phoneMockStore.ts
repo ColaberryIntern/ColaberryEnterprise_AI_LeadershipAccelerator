@@ -40,12 +40,6 @@ export async function admitRequest(r: { enrollmentId: string; interviewId: strin
   });
 }
 
-/** The phone on the student's own enrollment record: the only number a mock may call. */
-export async function phoneOnFile(enrollmentId: string): Promise<string | null> {
-  const [r] = await sel<{ phone: string | null }>('SELECT phone FROM enrollments WHERE id = :e', { e: enrollmentId });
-  return r?.phone ?? null;
-}
-
 /** After the dial attempt the number is never needed again (the carrier has it): clear it whatever the outcome. */
 export const clearPhone = (id: string) => run('UPDATE voice_phone_mocks SET phone_restricted = NULL, updated_at = NOW() WHERE id = :id', { id });
 

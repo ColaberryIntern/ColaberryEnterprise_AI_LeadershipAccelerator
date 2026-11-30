@@ -1796,6 +1796,49 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * A stage with nothing in it still draws. An empty column is a fact about the business, and
      * the version of this that hid empty columns made a stuck pipeline look like a short one.
      */
+    /*
+     * A SCHEDULE: the calendar IS the app, for a business whose work lands on a clock.
+     *
+     * A coverage business asks "what is still uncovered, and how long is left". Before this,
+     * that business got a table of shifts with a status column, and the one picture that could
+     * answer it was a block on a different screen.
+     *
+     * The lanes are the SAME planned timeline the home screen draws, not a second lane builder,
+     * so the two can never disagree about the same shifts. Underneath, the rows in full, grouped
+     * when the spec names something to group by, because "which office" is the first question
+     * after "how many".
+     */
+    schedule: function (s, sid) {
+      var sp = planFor(sid), rows = pick(s.entity, s.where);
+      var pills = sp ? vStatusTiles(blockOf(sp, 'status_pills')) : '';
+      var bars = sp ? vTargetTiles(blockOf(sp, 'target_bar')) : '';
+      var tiles = pills || bars ? '<div class="tiles">' + pills + bars + '</div>' : '';
+      var lanes = sp ? vTimeline(blockOf(sp, 'timeline'), sid) : '';
+      var cols = s.columns || columnsOf(s.entity);
+      var body;
+      if (s.group && field(s.entity, s.group)) {
+        /*
+         * Group values are taken from the ROWS, in the order they first appear, not from a
+         * sorted set. A sorted list of offices is a list nobody chose; first-seen order at
+         * least follows the data the spec shipped.
+         */
+        var seen = [];
+        rows.forEach(function (r) { if (seen.indexOf(r[s.group]) < 0) seen.push(r[s.group]); });
+        body = seen.map(function (v) {
+          var inGroup = rows.filter(function (r) { return r[s.group] === v; });
+          var name = show(s.entity, s.group, inGroup[0]);
+          return '<section class="card grp"><div class="card-head"><h2>' + name + '</h2>'
+            + '<span class="pill">' + inGroup.length + '</span></div>'
+            + table(s.entity, inGroup, cols.filter(function (c) { return c !== s.group; })) + '</section>';
+        }).join('');
+      } else {
+        // `grp` either way: it is the hook that says "these are the records", and a rubric or a
+        // test that counts groups must not also count whatever the visual plan added above.
+        body = '<section class="card grp">' + table(s.entity, rows, cols) + '</section>';
+      }
+      return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>')
+        + tiles + lanes + body;
+    },
     board: function (s, sid) {
       var f = field(s.entity, s.stages), rows = pick(s.entity, s.where);
       if (!f || !(f.values || []).length) {

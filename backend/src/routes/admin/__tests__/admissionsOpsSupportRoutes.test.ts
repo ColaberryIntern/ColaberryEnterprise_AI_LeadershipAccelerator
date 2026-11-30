@@ -21,7 +21,7 @@ const CHECK = { enrollment_id: REF, first_failed: 'activation', result: 'failed'
   { step: 'payment', label: 'Payment', source: 'paysimple', state: 'passed', detail: 'PaySimple charge on file.' },
   { step: 'enrollment', label: 'Enrollment', source: 'app_colaberry', state: 'passed', detail: 'Registration on file (active).' },
   { step: 'activation', label: 'Activation', source: 'app_colaberry', state: 'failed', detail: 'Portal access was never granted.' }] };
-const PAYLOAD = { generated_at: '2026-11-29T18:00:00.000Z', zendesk: { state: 'not_connected', needs: 'A Zendesk API token with read scope' }, tickets: [], by_type: [],
+const PAYLOAD = { generated_at: '2026-11-29T18:00:00.000Z', zendesk: { state: 'not_connected', needs: 'A Zendesk API token with read scope', pulled_at: null, unread: null, total: null, tickets: [] }, tickets: [], by_type: [],
   paid_without_access: { count: 0, window_days: 90, students: [] }, procedure: [{ step: 'Payment', does: 'a' }, { step: 'Enrollment', does: 'b' }, { step: 'Activation', does: 'c' }, { step: 'Reply', does: 'd' }], rule: 'r' };
 let errSpy: jest.SpyInstance;
 beforeEach(() => { jest.clearAllMocks(); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -36,6 +36,14 @@ describe('AO7.1 GET /support', () => {
     const r = await request(app).get('/api/admin/admissions-ops/support').set(as(OWNER));
     expect(r.status).toBe(500);
     expect(JSON.stringify(r.body)).not.toContain('10.0.0.1');
+  });
+  it('AO10.3 a connected Zendesk block passes the contract; a ticket without a link url breaks it', async () => {
+    const zd = { state: 'connected', needs: 'n', pulled_at: '2026-11-29T18:00:00.000Z', unread: null, total: 1, tickets: [
+      { id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001', student: { enrollment_id: REF, link: '/x' } }] };
+    mockBuild.mockResolvedValue({ ...PAYLOAD, zendesk: zd });
+    expect((await request(app).get('/api/admin/admissions-ops/support').set(as(OWNER))).status).toBe(200);
+    mockBuild.mockResolvedValue({ ...PAYLOAD, zendesk: { ...zd, tickets: [{ ...zd.tickets[0], url: 'not a url' }] } });
+    expect((await request(app).get('/api/admin/admissions-ops/support').set(as(OWNER))).status).toBe(500);
   });
   it('a check missing a step breaks the contract in development', async () => {
     mockBuild.mockResolvedValue({ ...PAYLOAD, paid_without_access: { count: 1, window_days: 90, students: [{ enrollment_id: REF, name: 'M', link: 'l', open_tickets: 0, check: { ...CHECK, steps: CHECK.steps.slice(0, 2) } }] } });

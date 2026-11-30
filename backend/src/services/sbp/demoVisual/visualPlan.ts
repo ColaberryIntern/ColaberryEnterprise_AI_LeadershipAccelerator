@@ -458,6 +458,29 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
       push(timeline);
       push(decisions);
       for (const child of entities) push(planFunnel(child, primary));
+    } else if (screen.type === 'schedule') {
+      /*
+       * A COVERAGE BUSINESS IS A CALENDAR, so the timeline is the screen rather than a block on
+       * a home page. This deliberately reuses the SAME planned timeline the home screen gets,
+       * instead of growing a second lane builder: two ways of deciding what a lane is would
+       * drift, and the day they drift the schedule and the home page would disagree about the
+       * same shifts.
+       *
+       * The pills and the bars come first because they are the summary a reader checks before
+       * reading the lanes, which is the order the home screen already uses.
+       */
+      if (entity) push(planStatusPills(entity));
+      if (entity) push(planTargetBars(entity));
+      /*
+       * Planned from the SCREEN'S OWN ENTITY, not from the global primary work entity.
+       *
+       * `primaryWorkEntity` ranks on events plus INBOUND references, which is the right answer
+       * for a home page and the wrong one here: on a real coverage spec the shifts point at an
+       * office, so the office outranked the shifts and the schedule drew lanes for the one
+       * record that has no times at all. A schedule screen already says what it schedules, so
+       * there is nothing to infer.
+       */
+      push(planTimeline(entities, events, screen.entity || primary, anchor));
     } else if (screen.type === 'list' && entity) {
       push(planTargetBars(entity));
       push(planComparisonBars(entity));
