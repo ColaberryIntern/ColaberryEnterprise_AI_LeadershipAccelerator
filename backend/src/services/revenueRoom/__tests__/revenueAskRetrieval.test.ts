@@ -41,6 +41,24 @@ const passage = (over: Partial<Passage> = {}): Passage => ({
 
 beforeEach(() => m.query.mockReset());
 
+/**
+ * Assert a query is scoped to exactly one initiative's live evidence.
+ *
+ * A plain `toContain('unlinked_at IS NULL')` is NOT enough, and a mutation check proved it:
+ * widening the predicate to `(l.unlinked_at IS NULL OR TRUE)` keeps the substring intact and
+ * left the suite green while every unlinked document flowed back into answers. So the clause is
+ * also asserted to carry no disjunction — this query legitimately has none, and any `OR` or
+ * `TRUE` added to it is a widening of scope that must break a test.
+ */
+function expectScopedToOneInitiative(sql: string, prefix: '' | 'l.'): void {
+  expect(sql).toContain(`${prefix}initiative_type = :initiativeType`);
+  expect(sql).toContain(`${prefix}initiative_key = :initiativeKey`);
+  expect(sql).toContain(`${prefix}unlinked_at IS NULL`);
+  const where = sql.slice(sql.indexOf('WHERE'));
+  expect(where).not.toMatch(/\bOR\b/i);
+  expect(where).not.toMatch(/\bTRUE\b/i);
+}
+
 describe('toSearchText / isSearchable', () => {
   it('collapses whitespace, strips control characters and caps length', () => {
     expect(toSearchText('  what   happened\tin\nOctober ')).toBe('what happened in October');
@@ -65,9 +83,7 @@ describe('countLinksInScope', () => {
     await expect(countLinksInScope('hypothesis', 'hypothesis_partner_delivered')).resolves.toBe(199);
 
     const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
-    expect(sql).toContain('unlinked_at IS NULL');
-    expect(sql).toContain('initiative_type = :initiativeType');
-    expect(sql).toContain('initiative_key = :initiativeKey');
+    expectScopedToOneInitiative(sql, '');
     expect(opts.replacements).toEqual({
       initiativeType: 'hypothesis',
       initiativeKey: 'hypothesis_partner_delivered',
@@ -95,8 +111,7 @@ describe('retrievePassages', () => {
     const out = await retrievePassages('hypothesis', 'hypothesis_partner_delivered', 'fees');
     const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
 
-    expect(sql).toContain('initiative_type = :initiativeType');
-    expect(sql).toContain('unlinked_at IS NULL');
+    expectScopedToOneInitiative(sql, 'l.');
     // websearch_to_tsquery, not to_tsquery: it never throws on arbitrary user text.
     expect(sql).toContain('websearch_to_tsquery');
     // A BARE to_tsquery would throw on arbitrary user text, and the parse error would reach the
