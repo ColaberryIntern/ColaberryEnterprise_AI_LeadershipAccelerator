@@ -128,6 +128,19 @@ describeIfDb('voice profile store against Postgres', () => {
     await expect(S.createDraftVersion('96666666-6666-4666-8666-666666666666', content('x'), 'a')).rejects.toMatchObject({ errorClass: 'NotFound' });
   });
 
+  it('AB1.2: the call settings survive draft -> approve (second admin) -> publish unchanged; a wrong-engine voice writes nothing', async () => {
+    const settings = { voice_id: 'Rel4yVoiceOne01', language: 'es-US', max_call_seconds: 420, kb_refs: [] as string[] };
+    const draft = (await S.createDraftVersion(profileId, { ...content('{prompt} ab12'), ...settings }, 'author@x')).version;
+    await S.changeVersionStatus(draft.id, 'approve', 'approver@x');
+    await S.changeVersionStatus(draft.id, 'publish', 'approver@x');
+    const live = await S.activeVersion(profileId);
+    expect(live).toMatchObject({ id: draft.id, voice_id: 'Rel4yVoiceOne01', language: 'es-US', max_call_seconds: 420, kb_refs: [] });
+    const [[before]] = await sequelize.query(`SELECT COUNT(*)::int AS n FROM voice_agent_versions WHERE tenant_id = '${T}'`) as [Array<{ n: number }>, unknown];
+    await expect(S.createDraftVersion(profileId, { ...content('{prompt} ab12 bad'), voice_id: 'cedar' }, 'author@x')).rejects.toMatchObject({ errorClass: 'ValidationError' });
+    const [[after]] = await sequelize.query(`SELECT COUNT(*)::int AS n FROM voice_agent_versions WHERE tenant_id = '${T}'`) as [Array<{ n: number }>, unknown];
+    expect(after.n).toBe(before.n);
+  });
+
   it('the store exposes no content-update function (immutability by construction)', () => {
     // findProfileByKey and versionCount (AB1.1) only read.
     expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile', 'findProfileByKey', 'versionCount']);

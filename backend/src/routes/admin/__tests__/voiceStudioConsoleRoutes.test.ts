@@ -131,6 +131,15 @@ describe('Voice Studio console API (VS3.3)', () => {
     expect(bad.body.valid).toBe(false);
   });
 
+  it('AB1.2: validate refuses a voice that does not belong to the engine, and accepts the settings fields', async () => {
+    const { a } = make();
+    const send = (c: object) => request(a).post(`/api/admin/voice-studio/agents/${PID}/validate`).set('x-test-admin', 'a1').send({ content: c });
+    const wrong = await send({ ...content, voice_id: 'cedar' }); // an Engine B voice on an Engine A version
+    expect(wrong.body).toMatchObject({ valid: false, issues: [expect.stringMatching(/^voice_id: /)] });
+    const ok = await send({ ...content, voice_id: 'Rel4yVoiceOne01', language: 'es-US', max_call_seconds: 300, kb_refs: [] });
+    expect(ok.body.valid).toBe(true);
+  });
+
   it('an unexpected failure is a 500 with a stable error class and no message leak', async () => {
     const { a } = make({ queries: { ...make().deps.queries, listAgentCards: jest.fn().mockRejectedValue(Object.assign(new Error('pg password=x'), { name: 'ConnectionError' })) } });
     const res = await request(a).get('/api/admin/voice-studio/agents').set('x-test-admin', 'a1');

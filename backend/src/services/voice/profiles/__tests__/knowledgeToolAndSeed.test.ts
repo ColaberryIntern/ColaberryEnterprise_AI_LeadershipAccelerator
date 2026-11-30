@@ -45,7 +45,8 @@ describe('seed from the live Synthflow assistant', () => {
   it('maps the prompt-only shell to valid content that refuses a call with no prompt', () => {
     const c = assistantToContent(shell);
     expect(VersionContentSchema.safeParse(c).success).toBe(true);
-    expect(c).toMatchObject({ prompt: '{prompt}', first_message: null, disclosure: CORY_DISCLOSURE, engine_config: { promptShell: true }, language: 'en-US' });
+    // voice_id null = the server default; Synthflow's voice id is never copied (AB1.2: it would now change the call's voice).
+    expect(c).toMatchObject({ prompt: '{prompt}', first_message: null, disclosure: CORY_DISCLOSURE, engine_config: { promptShell: true }, language: 'en-US', voice_id: null });
     expect(c.safety_policy.bookingRequiresHumanApproval).toBe(true);
     expect(renderCall(c, {})).toEqual({ ok: false, reason: 'no_prompt' });
     expect(renderCall(c, { prompt: 'Follow up with Dana about the class.' }).ok).toBe(true);
