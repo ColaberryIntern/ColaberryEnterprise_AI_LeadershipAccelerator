@@ -87,13 +87,25 @@ describe('EP2.4 staff side', () => {
     expect(createDecisionSchema.safeParse({ question: 'x', clientVisible: true }).success).toBe(false); // no key, no write
   });
 
+  it('an answer that lands between the check and the hide wins: 0 rows hidden is a 409; showing again is unconditional', async () => {
+    mockFindOne.mockResolvedValueOnce(row({ id: 'd3', answer: null })); // unanswered when read...
+    mockUpdate.mockResolvedValueOnce([0]); // ...answered before the write
+    expect((await refusal(setDecisionVisibility(ORG, 'd3', false))).status).toBe(409);
+    mockFindOne.mockResolvedValueOnce(row({ id: 'd3', answer: 'yes' }));
+    mockUpdate.mockResolvedValueOnce([1]);
+    await setDecisionVisibility(ORG, 'd3', true);
+    expect(mockUpdate.mock.calls[1][1]).toEqual({ where: { id: 'd3', org_id: ORG } });
+  });
+
   it('an answered decision cannot be hidden; another company\'s id is 404; the list is company-scoped with names', async () => {
     mockFindOne.mockResolvedValueOnce(row({ id: 'd1', answer: 'yes' }));
     expect((await refusal(setDecisionVisibility(ORG, 'd1', false))).status).toBe(409);
-    const open = row({ id: 'd2', answer: null });
-    mockFindOne.mockResolvedValueOnce(open);
+    mockFindOne.mockResolvedValueOnce(row({ id: 'd2', answer: null }));
+    mockUpdate.mockResolvedValueOnce([1]);
     await setDecisionVisibility(ORG, 'd2', false);
-    expect(open.update).toHaveBeenCalledWith(expect.objectContaining({ client_visible: false }));
+    // Hiding only matches a still-unanswered row of this company.
+    expect(mockUpdate.mock.calls[0][0]).toMatchObject({ client_visible: false });
+    expect(mockUpdate.mock.calls[0][1]).toEqual({ where: { id: 'd2', org_id: ORG, answer: null } });
     mockFindOne.mockResolvedValueOnce(null);
     expect((await refusal(setDecisionVisibility(ORG, 'x', true))).status).toBe(404);
     expect(mockFindOne.mock.calls[2][0]).toEqual({ where: { id: 'x', org_id: ORG } });

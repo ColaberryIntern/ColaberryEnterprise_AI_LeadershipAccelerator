@@ -52,7 +52,12 @@ export async function createDecision(orgId: string, adminId: string | null, inpu
 export async function setDecisionVisibility(orgId: string, id: string, visible: boolean): Promise<{ id: string; clientVisible: boolean }> {
   const row = await ClientDecision.findOne({ where: { id, org_id: orgId } });
   if (!row) throw new DecisionRefused('Decision not found', 404);
-  if (!visible && v(row, 'answer')) throw new DecisionRefused('The client has answered this; it stays on their record', 409);
-  await row.update({ client_visible: visible, updated_at: new Date() });
+  const answered = () => new DecisionRefused('The client has answered this; it stays on their record', 409);
+  if (!visible && v(row, 'answer')) throw answered();
+  // Hiding is conditional in the write itself (EP2.4 verifier): an answer that lands between the read above and this
+  // update must not be hidden, so the update only matches a still-unanswered row and 0 rows means "answered meanwhile".
+  const where = visible ? { id, org_id: orgId } : { id, org_id: orgId, answer: null };
+  const [n] = await ClientDecision.update({ client_visible: visible, updated_at: new Date() }, { where });
+  if (n === 0) throw visible ? new DecisionRefused('Decision not found', 404) : answered();
   return { id, clientVisible: visible };
 }

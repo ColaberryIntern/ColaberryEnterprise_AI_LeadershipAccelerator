@@ -61,6 +61,18 @@ describe('EP2.4 DecisionsCard', () => {
     await settle();
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(q('[data-testid="decision-logged"]')!.textContent).toMatch(/Round retainage.*Yes.*Jordan Lee/);
+    // Nothing is waiting any more, and the message still explains why their "No" is not the answer on record.
+    expect(q('[data-testid="decision-waiting"]')).toBeNull();
+    expect(q('[data-testid="decision-note"]')!.textContent).toContain('already answered');
+  });
+
+  it('a refused answer is explained even when the reload leaves nothing at all to show (staff hid it meanwhile)', async () => {
+    mockAnswer.mockRejectedValueOnce({ response: { status: 404, data: { error: 'Decision not found' } } });
+    mockGet.mockResolvedValueOnce(data({ log: [] })).mockResolvedValueOnce({ waiting: [], log: [], canAnswer: true });
+    await render();
+    await act(async () => { button(`Yes: ${WAITING.question}`)!.click(); });
+    await settle();
+    expect(q('[data-testid="decision-note"]')!.textContent).toContain('Decision not found');
   });
 
   it('a viewer sees the question but no buttons; nothing at all renders nothing', async () => {

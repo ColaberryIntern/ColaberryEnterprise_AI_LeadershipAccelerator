@@ -5,8 +5,8 @@ import { fmtAgo } from './clientPortalFormat';
 
 /**
  * EP2.4 Decisions waiting on you, and the decision log: rule changes used to be agreed by "yes or no" email. One click
- * records the answer, who gave it and when. The first answer stands: if a colleague answered a moment earlier, this
- * says so and shows their answer instead.
+ * records the answer, who gave it and when. The first answer stands: if a colleague answered a moment earlier, the card
+ * says so (the message stays even when nothing is left waiting) and the log shows their answer.
  */
 const list: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 'var(--space-4)' };
 const outline: React.CSSProperties = { ...pillBtn, background: 'transparent', color: 'var(--brand-accent)', border: 'var(--border-1) solid var(--brand-accent)' };
@@ -20,7 +20,8 @@ export default function DecisionsCard(): React.ReactElement | null {
   const load = useCallback(() => { getDecisions().then(setData).catch(() => setFailed(true)); }, []);
   useEffect(() => { load(); }, [load]);
   if (failed) return <p role="alert" style={muted} data-testid="decisions-error">We could not load your decisions just now. Please refresh in a minute.</p>;
-  if (!data || (data.waiting.length === 0 && data.log.length === 0)) return null;
+  // Nothing to show renders nothing, unless there is a message: a refused answer must always be explained.
+  if (!data || (data.waiting.length === 0 && data.log.length === 0 && !note)) return null;
   const answer = async (id: string, a: 'yes' | 'no') => {
     setBusy(id); setNote('');
     // Success or a 409 (someone answered first): either way, reload so the record on screen is the one that stands.
@@ -43,9 +44,11 @@ export default function DecisionsCard(): React.ReactElement | null {
             </li>
           ))}</ul>
           {!data.canAnswer ? <p style={{ ...muted, marginTop: 'var(--space-3)' }}>A contributor or admin on your team answers these.</p> : null}
-          {note ? <p role="alert" style={{ ...muted, marginTop: 'var(--space-3)' }}>{note}</p> : null}
         </>
       ) : null}
+      {/* At card level (EP2.4 verifier): after a 409 the reload often empties "waiting", and the message must survive it,
+          so the person who clicked learns a colleague answered first and sees that answer in the log below. */}
+      {note ? <p role="alert" data-testid="decision-note" style={{ ...muted, fontWeight: 600, margin: data.waiting.length ? 'var(--space-3) 0 0' : '0 0 var(--space-3)' }}>{note}</p> : null}
       {data.log.length ? (
         <>
           <h2 style={{ ...h2, margin: data.waiting.length ? 'var(--space-5) 0 var(--space-3)' : '0 0 var(--space-3)' }}>Decision log</h2>
