@@ -62,6 +62,16 @@ describeIfDb('mark a moment against Postgres', () => {
     expect(list[0]).toMatchObject({ slideIndex: 1, slideTitle: 'The 2 AM test', note: 'it ran first time', by: 'a' });
   });
 
+  it('two different typed notes inside the window are two moments; the same note twice is one', async () => {
+    const id = await session();
+    const a = await m.markMoment(id, { kind: 'note', note: 'Ali laughs at the bill', by: 'a' });
+    const b = await m.markMoment(id, { kind: 'note', note: 'The demo ran first time', by: 'a' });
+    const c = await m.markMoment(id, { kind: 'note', note: ' The demo ran first time ', by: 'a' });
+    expect([a.deduped, b.deduped, c.deduped]).toEqual([false, false, true]);
+    expect(c.moment.id).toBe(b.moment.id);
+    expect(await m.listMoments(id)).toHaveLength(2);
+  });
+
   it('a tap after the window is a new moment', async () => {
     const id = await session();
     const a = await m.markMoment(id, { kind: 'clip', by: 'a' });

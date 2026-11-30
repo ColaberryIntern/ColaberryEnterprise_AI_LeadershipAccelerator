@@ -56,8 +56,10 @@ export async function markMoment(sessionId: string, input: { kind: MomentKind; n
     await sequelize.query('SELECT pg_advisory_xact_lock(:ns, hashtext(:sid))', { replacements: { ns: LOCK_NS, sid: sessionId }, transaction: t });
     const titles = await slideTitles(sessionId, t);
     const [recent] = await sequelize.query<Row>(
-      `SELECT ${COLS} FROM weekly_live_moments WHERE session_id = :sid AND kind = :kind AND at > NOW() - (:ms || ' milliseconds')::interval ORDER BY at DESC LIMIT 1`,
-      { replacements: { sid: sessionId, kind: input.kind, ms: String(DEDUPE_MS) }, type: QueryTypes.SELECT, transaction: t });
+      // Same kind AND same note: two different typed notes inside the window are two moments, not a double tap.
+      `SELECT ${COLS} FROM weekly_live_moments WHERE session_id = :sid AND kind = :kind AND note IS NOT DISTINCT FROM :note
+         AND at > NOW() - (:ms || ' milliseconds')::interval ORDER BY at DESC LIMIT 1`,
+      { replacements: { sid: sessionId, kind: input.kind, note: input.note?.trim() || null, ms: String(DEDUPE_MS) }, type: QueryTypes.SELECT, transaction: t });
     if (recent) return { moment: toMoment(recent, titles), deduped: true };
     const slide = input.slideIndex ?? await currentSlide(sessionId, t);
     const [row] = await sequelize.query<Row>(

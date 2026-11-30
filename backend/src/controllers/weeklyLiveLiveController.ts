@@ -31,7 +31,8 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const inStep: [Same<z.infer<typeof StatusSchema>, LiveStatus>, Same<z.infer<typeof MomentSchema>, Moment>] = [true, true];
 void inStep;
 
-const MomentBody = z.object({ kind: z.enum(MOMENT_KINDS), note: z.string().max(500).optional(), slideIndex: z.number().int().min(0).max(500).optional() }).strict();
+const AnswerSchema = z.object({ posted: z.boolean() }).strict();
+const MomentBody =z.object({ kind: z.enum(MOMENT_KINDS), note: z.string().max(500).optional(), slideIndex: z.number().int().min(0).max(500).optional() }).strict();
 const QuestionBody = z.object({ text: z.string().max(500).optional(), outLoud: z.boolean().optional() }).strict()
   .refine((b) => Boolean(b.text?.trim()) || b.outLoud === true, { message: 'Type an answer, or mark it answered out loud' });
 const EscalationBody = z.object({ choice: z.union([z.number().int().min(0).max(2), z.literal('skip')]).optional(), text: z.string().max(500).optional() }).strict()
@@ -83,7 +84,7 @@ export async function handleAnswerQuestion(req: Request, res: Response) {
   if (!id.success || !qid.success) return res.status(404).json({ error: 'Not found' });
   const body = QuestionBody.safeParse(req.body ?? {});
   if (!body.success) return bad(res, body.error.issues);
-  try { return res.json(await answerPrivateQuestion(id.data, qid.data, { ...body.data, by: req.admin?.email ?? 'an administrator' })); } catch (e) { return fail(res, e, 'question_answer'); }
+  try { return res.json(checked(AnswerSchema, await answerPrivateQuestion(id.data, qid.data, { ...body.data, by: req.admin?.email ?? 'an administrator' }), 'question_answer')); } catch (e) { return fail(res, e, 'question_answer'); }
 }
 
 export async function handleAnswerEscalation(req: Request, res: Response) {
@@ -91,5 +92,5 @@ export async function handleAnswerEscalation(req: Request, res: Response) {
   if (!id.success || !eid.success) return res.status(404).json({ error: 'Not found' });
   const body = EscalationBody.safeParse(req.body ?? {});
   if (!body.success) return bad(res, body.error.issues);
-  try { return res.json(await answerChatEscalation(id.data, eid.data, body.data)); } catch (e) { return fail(res, e, 'escalation_answer'); }
+  try { return res.json(checked(AnswerSchema, await answerChatEscalation(id.data, eid.data, body.data), 'escalation_answer')); } catch (e) { return fail(res, e, 'escalation_answer'); }
 }

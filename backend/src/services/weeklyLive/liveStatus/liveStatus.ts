@@ -42,6 +42,18 @@ interface Broadcast { state: Record<string, unknown> | string; updated_at: Date 
 const q = <T extends object>(sql: string, sid: string) => sequelize.query<T>(sql, { replacements: { sid }, type: QueryTypes.SELECT });
 const iso = (d: Date | string) => new Date(d).toISOString();
 
+/**
+ * JSONB normally arrives parsed; a string that will not parse (a corrupt row) must not fail every 3-second
+ * poll, so it reads as `fallback` and is logged once per poll with its class.
+ */
+function jsonOf<T>(v: unknown, fallback: T, what: string): T {
+  if (typeof v !== 'string') return (v ?? fallback) as T;
+  try { return JSON.parse(v) as T; } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'weekly_live.live_status_bad_json', outcome: 'partial', error_class: e instanceof Error ? e.name : 'SyntaxError', context: { what } }));
+    return fallback;
+  }
+}
+
 function followText(f: unknown): string | null {
   if (!f || typeof f !== 'object') return null;
   const o = f as Record<string, unknown>;
@@ -70,7 +82,7 @@ export async function getLiveStatus(sessionId: string, now: Date = new Date()): 
   if (!s) throw new LiveStatusError(404, 'Not found', 'not_found');
 
   const b = broadcasts[0];
-  const st = b ? (typeof b.state === 'string' ? JSON.parse(b.state) : b.state) as Record<string, unknown> : null;
+  const st = b ? jsonOf<Record<string, unknown> | null>(b.state, null, 'broadcast') : null;
   const idx = st && Number.isInteger(Number(st.slide_index)) ? Number(st.slide_index) : null;
   const slide = st && idx !== null ? {
     index: idx, number: idx + 1, title: String(st.title || titles.get(idx) || `Slide ${idx + 1}`), phase: typeof st.phase === 'string' ? st.phase : null,
@@ -84,7 +96,7 @@ export async function getLiveStatus(sessionId: string, now: Date = new Date()): 
   return {
     session: { id: s.id, title: s.title, date: s.date, start: s.start, end: s.end, status: s.status, meetingLink: s.meeting_link, zoomMeetingId: s.zoom_meeting_id },
     state, checkedIn: Number(guests[0]?.in_room) || 0, waiting: Number(guests[0]?.waiting) || 0, slide, slides: titles.size, pulse,
-    escalations: escalations.map((e) => ({ id: e.id, question: e.question, options: (typeof e.options === 'string' ? JSON.parse(e.options) : e.options || []).map(String), askedBy: e.asked_by, askedAt: iso(e.created_at) })),
+    escalations: escalations.map((e) => ({ id: e.id, question: e.question, options: ((o: unknown) => (Array.isArray(o) ? o.map(String) : []))(jsonOf<unknown>(e.options, [], 'escalation_options')), askedBy: e.asked_by, askedAt: iso(e.created_at) })),
     questions: questions.map((g) => ({ id: g.id, content: g.content, askedBy: g.sender_name, askedAt: iso(g.created_at) })),
     moments,
     recording: { state: 'unknown', reason: 'Zoom reports a recording only after the class ends. Check the Zoom window.' },

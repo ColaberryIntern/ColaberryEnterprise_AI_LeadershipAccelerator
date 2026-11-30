@@ -98,7 +98,12 @@ it('answers pass the service status through: 409 when already answered', async (
   expect(answerPrivateQuestion).toHaveBeenCalledWith(SID, QID, { text: 'Yes', by: 'a@example.com' });
 });
 
-it('a malformed status answer fails loud outside production', async () => {
+it('a malformed answer fails loud outside production, for the status and for both answers', async () => {
   (getLiveStatus as jest.Mock).mockResolvedValueOnce({ ...STATUS, state: 'vibes' });
   expect((await go('get', ADMIN[0][1])).status).toBe(500);
+  (answerPrivateQuestion as jest.Mock).mockResolvedValueOnce({ posted: 'yes' });
+  expect((await go('post', ADMIN[3][1], { text: 'Yes' })).status).toBe(500);
+  (answerChatEscalation as jest.Mock).mockResolvedValueOnce({ posted: true, who: 'Maria' });
+  expect((await go('post', ADMIN[4][1], { choice: 0 })).status).toBe(500);
+  expect((await go('post', ADMIN[4][1], { choice: 0 })).body).toEqual({ posted: true });
 });
