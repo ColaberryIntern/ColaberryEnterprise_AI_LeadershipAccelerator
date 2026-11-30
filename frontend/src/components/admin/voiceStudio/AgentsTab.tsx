@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, SectionCard, StatusBadge } from '../shell';
+import { Link } from 'react-router-dom';
 import {
-  changeStatus, listAgents, listVersions, statusOf, studioErrorMessage, type AgentCard, type AgentVersion, type LifecycleAction,
+  changeStatus, listAgents, listRoutes, listVersions, statusOf, studioErrorMessage, type AgentCard, type AgentVersion, type LifecycleAction,
 } from '../../../services/voiceStudioApi';
+import { publishMessage, retireMessage, routesForAgent } from './routeUsage';
 import { ENGINE_LABEL } from './voiceStudioFormat';
 import VersionEditor from './VersionEditor';
 import NewAgentForm from './NewAgentForm';
@@ -60,9 +62,17 @@ export default function AgentsTab(): React.ReactElement {
     const here = () => current.current === agent;
     setBusy((b) => new Set(b).add(v.id));
     setActionMsg(null);
+    // Read before the change: publishing retires this version, and its routes are the ones that lose calls.
+    const previous = versions.find((x) => x.status === 'published' && x.id !== v.id)?.id ?? null;
     try {
       await changeStatus(v.id, action);
-      if (here()) setActionMsg({ tone: 'success', text: `Version ${v.version}: ${action === 'approve' ? 'approved' : action === 'publish' ? 'published. New calls use it.' : 'retired'}.` });
+      // AB2.1: publish and retire say what happened to calls (backend allocation.ts): a route names one version,
+      // so publishing moves nothing onto the new one, and a route left on a retired version goes to its fallback.
+      const agentRoutes = action === 'approve' ? [] : await listRoutes().then((r) => routesForAgent(r, versions)).catch(() => null);
+      const text = action === 'approve' ? `Version ${v.version} approved.`
+        : action === 'publish' ? publishMessage(v.version, v.id, previous, agentRoutes)
+        : retireMessage(v.version, v.id, agentRoutes);
+      if (here()) setActionMsg({ tone: 'success', text });
       if (agent) loadVersions(agent);
       loadAgents();
     } catch (e) {
@@ -136,6 +146,7 @@ export default function AgentsTab(): React.ReactElement {
                           <div className="d-inline-flex flex-wrap gap-1 justify-content-end">
                             <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEditFrom(v)}>Edit a copy</button>
                             <TestCallButton key={`t-${v.id}`} version={v} />
+                            {v.status === 'published' && <Link className="btn btn-sm btn-outline-success" to={`/admin/voice-studio/numbers?version=${encodeURIComponent(v.id)}`}>Use on route</Link>}
                             {ACTIONS[v.status].map((a) => (
                               <button key={a.action} type="button" className={`btn btn-sm ${a.style}`} disabled={busy.has(v.id)} onClick={() => { void act(v, a.action); }}>{a.label}</button>
                             ))}

@@ -11,7 +11,7 @@ import type { AgentCard, AgentVersion, Overview } from '../../../../services/voi
 
 // No Testing Library in this repo: render with createRoot + act, query the DOM, run axe-core directly.
 // Only the network calls are faked; statusOf / studioErrorMessage are the real ones.
-const mockApi = { getOverview: jest.fn(), listAgents: jest.fn(), listVersions: jest.fn(), changeStatus: jest.fn(), validateContent: jest.fn(), saveDraft: jest.fn() };
+const mockApi = { getOverview: jest.fn(), listAgents: jest.fn(), listVersions: jest.fn(), changeStatus: jest.fn(), validateContent: jest.fn(), saveDraft: jest.fn(), listRoutes: jest.fn() };
 jest.mock('../../../../services/voiceStudioApi', () => ({
   ...jest.requireActual('../../../../services/voiceStudioApi'),
   getOverview: (...a: unknown[]) => mockApi.getOverview(...a),
@@ -20,6 +20,7 @@ jest.mock('../../../../services/voiceStudioApi', () => ({
   changeStatus: (...a: unknown[]) => mockApi.changeStatus(...a),
   validateContent: (...a: unknown[]) => mockApi.validateContent(...a),
   saveDraft: (...a: unknown[]) => mockApi.saveDraft(...a),
+  listRoutes: (...a: unknown[]) => mockApi.listRoutes(...a),
 }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -261,15 +262,16 @@ describe('Agents tab', () => {
     });
   });
 
-  it('a successful publish says new calls use it and reloads', async () => {
+  it('AB2.1: a publish says nothing moves onto it, and that calls on the route of the retired previous version go to its fallback', async () => {
+    mockApi.listRoutes.mockResolvedValue([{ id: 'r1', path_key: 'interest', call_type: 'interest', brand_slug: 'colaberry', engine: 'conversation_relay', mode: 'canary', canary_percent: 5, version_id: 'v0', fallback: { kind: 'legacy' }, approved_by: null, approved_at: null, calls_7d: 0 }]);
     mockApi.listAgents.mockResolvedValue([CARD]);
-    mockApi.listVersions.mockResolvedValue([VERSION]);
+    mockApi.listVersions.mockResolvedValue([VERSION, { ...VERSION, id: 'v0', version: 0, status: 'published' }]); // v0 is live before the publish
     mockApi.changeStatus.mockResolvedValue({ ...VERSION, status: 'published' });
     await renderAt('/admin/voice-studio/agents');
     const publish = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Publish') as HTMLButtonElement;
     await act(async () => { publish.click(); });
     await settle();
-    expect(text('[data-testid="action-msg"]')).toContain('New calls use it');
+    expect(text('[data-testid="action-msg"]')).toBe('Version 1 published. No calls move onto it until a route names it. The previous version was retired, so calls on interest (canary) now go to its fallback until you point it at version 1.');
     expect(mockApi.listVersions).toHaveBeenCalledTimes(2);
   });
 
