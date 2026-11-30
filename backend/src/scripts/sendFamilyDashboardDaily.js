@@ -25,7 +25,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 
 const { sendWithBcAttach } = require(path.resolve(__dirname, './lib/sendWithBcAttach'));
 const { getBasecampToken } = require(path.resolve(__dirname, './lib/basecampToken'));
-const { compileFamilyDashboardData } = require(path.resolve(__dirname, './lib/familyDashboardData'));
+const { compileFamilyDashboardData, countSources } = require(path.resolve(__dirname, './lib/familyDashboardData'));
 const { renderFamilyDashboardHtml } = require(path.resolve(__dirname, './lib/renderFamilyDashboardHtml'));
 const { renderFamilyDashboardEmail, renderFamilyDashboardEmailText } = require(path.resolve(__dirname, './lib/renderFamilyDashboardEmail'));
 const { leanData } = require(path.resolve(__dirname, './lib/renderFamilyDashboardSections'));
@@ -214,8 +214,7 @@ async function compileNewsletterFeeds(data) {
   } catch (e) {
     console.error(`[Family Dashboard] Spark card failed (${e.name}): ${e.message}`); // the email goes without it
   }
-  data.kpis.sourcesConnected = data.sources.filter((s) => s.status === 'live').length;
-  data.kpis.sourcesTotal = data.sources.length;
+  Object.assign(data.kpis, countSources(data.sources));
   return feeds;
 }
 
