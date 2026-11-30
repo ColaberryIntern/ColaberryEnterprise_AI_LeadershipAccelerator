@@ -1,0 +1,134 @@
+/**
+ * The screen set follows the business, or says why it could not.
+ *
+ * The defect these tests are written against: every generated demo led with a Today page of
+ * tiles and a table per entity, in groups named Work, Records and System, whatever the business
+ * was. The assertions below are mostly about what a person OPENS FIRST, because that is the one
+ * decision that makes two demos feel like two products rather than one template.
+ */
+import { shapeToScreens, type ShapeInput } from '../demoScaffold/shapeToScreens';
+
+/** Shift cover: times, an office, a coverage status. Shapes taken from the live spec. */
+const COVERAGE_ENTITIES: ShapeInput['entities'] = {
+  gap: {
+    label: 'Gap', plural: 'Gaps', status: 'status', columns: ['office', 'shift_window', 'status'],
+    fields: [
+      { key: 'shift_window', type: 'text' },
+      { key: 'office', type: 'ref' },
+      { key: 'starts_at', type: 'datetime' },
+      { key: 'ends_at', type: 'datetime' },
+      { key: 'status', type: 'enum', values: ['uncovered', 'offered', 'covered'] },
+    ],
+  },
+  hygienist: {
+    label: 'Hygienist', plural: 'Hygienists', isPeople: true, title: 'name',
+    fields: [{ key: 'name', type: 'text' }],
+  },
+};
+
+/** A loan book: stages, no clock. A different business, and it must not come out the same. */
+const PIPELINE_ENTITIES: ShapeInput['entities'] = {
+  application: {
+    label: 'Application', plural: 'Applications', status: 'stage', columns: ['applicant', 'amount', 'stage'],
+    fields: [
+      { key: 'applicant', type: 'text' },
+      { key: 'amount', type: 'number' },
+      { key: 'stage', type: 'enum', values: ['received', 'underwriting', 'approved', 'funded'] },
+    ],
+  },
+};
+
+describe('the screen set follows how the business runs', () => {
+  it('opens a coverage business on the calendar, grouped by where the work is', () => {
+    const r = shapeToScreens({ kind: 'coverage', primary: 'gap', entities: COVERAGE_ENTITIES });
+    expect(r.screens[r.lead].type).toBe('schedule');
+    expect(r.screens[r.lead].entity).toBe('gap');
+    expect(r.screens[r.lead].group).toBe('office');
+    expect(r.notes).toEqual([]);
+  });
+
+  it('opens a staged business on the board, staged by the field the business moves through', () => {
+    const r = shapeToScreens({ kind: 'pipeline', primary: 'application', entities: PIPELINE_ENTITIES });
+    expect(r.screens[r.lead].type).toBe('board');
+    expect(r.screens[r.lead].stages).toBe('stage');
+    expect(r.notes).toEqual([]);
+  });
+
+  /*
+   * The whole point, in one assertion. Two businesses, two different first screens. Before this
+   * module they were the same Today page with different nouns.
+   */
+  it('gives two different businesses two different first screens', () => {
+    const coverage = shapeToScreens({ kind: 'coverage', primary: 'gap', entities: COVERAGE_ENTITIES });
+    const pipeline = shapeToScreens({ kind: 'pipeline', primary: 'application', entities: PIPELINE_ENTITIES });
+    expect(coverage.screens[coverage.lead].type).not.toBe(pipeline.screens[pipeline.lead].type);
+    expect(coverage.nav[0].group).toBe('Coverage');
+    expect(pipeline.nav[0].group).toBe('Pipeline');
+  });
+
+  it('never names a group Work, Records and System all at once again', () => {
+    const r = shapeToScreens({ kind: 'coverage', primary: 'gap', entities: COVERAGE_ENTITIES });
+    const groups = r.nav.map((g) => g.group);
+    expect(groups).not.toEqual(['Work', 'Records', 'System']);
+    expect(groups[0]).toBe('Coverage');
+    expect(groups[groups.length - 1]).toBe('How this works');
+  });
+
+  /*
+   * A fallback has to be loud. A silent one is how every business ended up looking the same.
+   */
+  it('says out loud when it claimed a shape the data cannot support', () => {
+    const noStages = { ticket: { label: 'Ticket', plural: 'Tickets', fields: [{ key: 'title', type: 'text' }] } };
+    const r = shapeToScreens({ kind: 'pipeline', primary: 'ticket', entities: noStages });
+    expect(r.notes.join(' ')).toContain('no enum with two or more values');
+    expect(r.screens[r.lead].type).toBe('list');
+  });
+
+  it('says out loud when the engine has no archetype for the shape yet', () => {
+    const r = shapeToScreens({ kind: 'reconciliation', primary: 'gap', entities: COVERAGE_ENTITIES });
+    expect(r.notes.join(' ')).toContain('no a two-sided ledger in the engine yet');
+    expect(r.notes.join(' ')).toContain('stand-in, not the right shape');
+  });
+
+  it('refuses a schedule for a business with nothing on a clock', () => {
+    const r = shapeToScreens({ kind: 'coverage', primary: 'application', entities: PIPELINE_ENTITIES });
+    expect(r.notes.join(' ')).toContain('fewer than two date fields');
+    expect(r.screens[r.lead].type).not.toBe('schedule');
+  });
+
+  it('still gives every record a list, so nothing becomes unopenable', () => {
+    const r = shapeToScreens({ kind: 'coverage', primary: 'gap', entities: COVERAGE_ENTITIES });
+    for (const key of Object.keys(COVERAGE_ENTITIES)) {
+      expect(r.screens[`${key}-list`]).toBeDefined();
+      expect(r.screens[`${key}-list`].entity).toBe(key);
+    }
+  });
+
+  it('keeps the trust screens on every demo, because they are the product not the workflow', () => {
+    for (const kind of ['coverage', 'pipeline', 'catalog'] as const) {
+      const entities = kind === 'pipeline' ? PIPELINE_ENTITIES : COVERAGE_ENTITIES;
+      const primary = kind === 'pipeline' ? 'application' : 'gap';
+      const r = shapeToScreens({ kind, primary, entities });
+      expect(r.screens['who-does-what'].type).toBe('roster');
+      expect(r.screens.rules.type).toBe('rules');
+    }
+  });
+
+  it('leads a decision business with the queue the caller built, not a new screen', () => {
+    const r = shapeToScreens({
+      kind: 'queue', primary: 'gap', entities: COVERAGE_ENTITIES, queueScreen: 'approvals',
+    });
+    expect(r.lead).toBe('approvals');
+    expect(r.nav[0].group).toBe('Decisions');
+    // It must not invent a second approvals screen beside the caller's own.
+    expect(r.screens.approvals).toBeUndefined();
+  });
+
+  it('puts the activity log with the records when the caller derived one', () => {
+    const r = shapeToScreens({
+      kind: 'coverage', primary: 'gap', entities: COVERAGE_ENTITIES, feedScreen: 'activity',
+    });
+    const records = r.nav.find((g) => g.group === 'Records')!;
+    expect(records.items.map((i) => i.screen)).toContain('activity');
+  });
+});
