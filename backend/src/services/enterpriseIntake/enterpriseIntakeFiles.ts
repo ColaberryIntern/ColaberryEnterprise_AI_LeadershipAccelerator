@@ -30,13 +30,15 @@ import { bcPost, bcUploadAttachment } from '../ops/basecampClient';
 import { env } from '../../config/env';
 import { clientFileExt, ClientFileExt } from '../../config/enterpriseIntakeUpload';
 import { ascii, esc, intakeBasecampEnabled } from './enterpriseIntakeBasecamp';
+import { bytesMatch, clientFilesDir } from './clientFileBytes';
 
 export const MAX_CLIENT_FILES = 5;
 export const MAX_CLIENT_RESEARCH_CHARS = 60_000;
 export const BC_FILE_MAX_ATTEMPTS = 5;
 const EXTRACT_TIMEOUT_MS = 60_000;
 
-export const clientFilesDir = (): string => process.env.ENTERPRISE_INTAKE_UPLOAD_DIR || '/app/uploads/enterprise-intake';
+// Moved to clientFileBytes.ts (pure, shared with the client portal, EP1.5); re-exported so callers are unchanged.
+export { clientFilesDir, bytesMatch } from './clientFileBytes';
 
 export const MIME: Record<ClientFileExt, string> = {
   '.pdf': 'application/pdf',
@@ -58,19 +60,6 @@ const log = (event: string, outcome: 'success' | 'failure', context: Record<stri
     level: outcome === 'failure' ? 'error' : 'info', service: 'enterprise-intake-files', event, outcome, ...(error_class ? { error_class } : {}), context,
   }));
 
-/** True when the bytes are what the extension claims. */
-export function bytesMatch(ext: ClientFileExt, head: Buffer): boolean {
-  if (ext === '.pdf') return head.slice(0, 5).toString('latin1') === '%PDF-';
-  if (ext === '.docx' || ext === '.pptx') return head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
-  if (head.includes(0)) return false;
-  // Valid UTF-8. stream:true lets a multi-byte character cut at the end of the 4 KB sample pass.
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let t: NodeJS.Timeout;

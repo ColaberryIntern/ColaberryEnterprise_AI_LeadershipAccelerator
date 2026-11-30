@@ -97,7 +97,8 @@ describe('one client', () => {
     expect(post).not.toHaveBeenCalled();
     await press(/^Send from Ali$/);
     expect(post).toHaveBeenCalledWith(`/api/admin/enterprise-clients/${ID}/options-email`, { subject: 'Your pilot options', body: 'Hi Dana' });
-    expect(get).toHaveBeenCalledTimes(2);
+    // The client detail reloads after the send (EP1.3 added the portal card and milestones, which load their own data).
+    expect(get.mock.calls.filter((c) => c[0] === `/api/admin/enterprise-clients/${ID}`)).toHaveLength(2);
   });
 
   it('shows a refusal from the server instead of losing it', async () => {

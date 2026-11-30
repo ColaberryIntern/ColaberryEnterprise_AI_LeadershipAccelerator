@@ -1,0 +1,127 @@
+/**
+ * Enterprise Client Portal table specs (EP1.1): the SINGLE source for both the boot DDL
+ * (ensureClientPortalSchema.ts) and the Sequelize models (models/clientPortalModels.ts), so a model
+ * column and a database column cannot drift apart. Same pattern as voiceStudioTableSpecs.ts.
+ *
+ * The wall: every table a client can read has `client_visible BOOLEAN NOT NULL DEFAULT false`.
+ * Staff decide what a client sees; a row nobody decided about stays internal. Client reads go only
+ * through services/clientPortal/clientPortalReads.ts, which always filters on it and on org_id.
+ *
+ * Rules: additive only (CREATE ... IF NOT EXISTS), every table scoped by org_id with ON DELETE
+ * CASCADE from organizations, enums as CHECK constraints, idempotency keys as unique indexes.
+ * `client_portals.enabled` (default false) is the per-client switch: off means the client sees
+ * today's /ai-project page and every new client route answers 404.
+ */
+import { DataTypes } from 'sequelize';
+
+export interface ColumnSpec { name: string; sql: string; type: unknown; allowNull: boolean }
+export interface TableSpec {
+  table: string;
+  model: string;
+  columns: ColumnSpec[];
+  constraints: string[];
+  indexes: string[];
+}
+
+const c = (name: string, sql: string, type: unknown): ColumnSpec => ({ name, sql, type, allowNull: !/NOT NULL|PRIMARY KEY/.test(sql) });
+const id = () => c('id', 'UUID PRIMARY KEY DEFAULT gen_random_uuid()', DataTypes.UUID);
+const org = () => c('org_id', 'UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE', DataTypes.UUID);
+const visible = () => c('client_visible', 'BOOLEAN NOT NULL DEFAULT false', DataTypes.BOOLEAN);
+const key = () => c('client_key', 'VARCHAR(64)', DataTypes.STRING(64));
+const stamps = () => [c('created_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()', DataTypes.DATE), c('updated_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()', DataTypes.DATE)];
+const text = (name: string, n: number, notNull = false) => c(name, `VARCHAR(${n})${notNull ? ' NOT NULL' : ''}`, DataTypes.STRING(n));
+const enrollmentFk = (name: string) => c(name, 'UUID REFERENCES enrollments(id) ON DELETE SET NULL', DataTypes.UUID);
+const adminFk = (name: string) => c(name, 'UUID REFERENCES admin_users(id) ON DELETE SET NULL', DataTypes.UUID);
+const oneOf = (table: string, col: string, values: string[]) => `CONSTRAINT ${table}_${col}_chk CHECK (${col} IN (${values.map((v) => `'${v}'`).join(',')}))`;
+const orgIndex = (table: string) => `CREATE INDEX IF NOT EXISTS ${table}_org_idx ON ${table} (org_id)`;
+const keyIndex = (table: string) => `CREATE UNIQUE INDEX IF NOT EXISTS ${table}_key_uq ON ${table} (org_id, client_key) WHERE client_key IS NOT NULL`;
+
+export const PORTAL_STAGES = ['discover', 'proposal', 'build', 'test', 'live'] as const;
+export const MILESTONE_STATUSES = ['planned', 'in_progress', 'done', 'at_risk'] as const;
+export const REQUEST_STATUSES = ['open', 'submitted', 'accepted'] as const;
+export const PORTAL_ROLES = ['admin', 'contributor', 'viewer'] as const;
+export const TEAM_ROLES = ['account_lead', 'delivery_lead', 'sponsor'] as const;
+export const ACCESS_STATUSES = ['open', 'in_progress', 'granted', 'declined'] as const;
+
+export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
+  {
+    table: 'client_portals', model: 'ClientPortal',
+    columns: [c('org_id', 'UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('enabled', 'BOOLEAN NOT NULL DEFAULT false', DataTypes.BOOLEAN), c('stage', "VARCHAR(20) NOT NULL DEFAULT 'discover'", DataTypes.STRING(20)),
+      adminFk('account_lead_admin_id'), ...stamps()],
+    constraints: [oneOf('client_portals', 'stage', [...PORTAL_STAGES])],
+    indexes: [],
+  },
+  {
+    table: 'client_milestones', model: 'ClientMilestone',
+    columns: [id(), org(), visible(), key(), text('title', 200, true), c('due_on', 'DATE', DataTypes.DATEONLY),
+      c('status', "VARCHAR(20) NOT NULL DEFAULT 'planned'", DataTypes.STRING(20)), c('what_you_see', 'TEXT', DataTypes.TEXT),
+      c('position', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER), ...stamps()],
+    constraints: [oneOf('client_milestones', 'status', [...MILESTONE_STATUSES])],
+    indexes: [orgIndex('client_milestones'), keyIndex('client_milestones')],
+  },
+  {
+    table: 'client_requests', model: 'ClientRequest',
+    columns: [id(), org(), visible(), key(), text('title', 200, true), c('detail', 'TEXT', DataTypes.TEXT), text('owner_name', 120),
+      enrollmentFk('owner_enrollment_id'), c('due_on', 'DATE', DataTypes.DATEONLY),
+      c('status', "VARCHAR(20) NOT NULL DEFAULT 'open'", DataTypes.STRING(20)), ...stamps()],
+    constraints: [oneOf('client_requests', 'status', [...REQUEST_STATUSES])],
+    indexes: [orgIndex('client_requests'), keyIndex('client_requests')],
+  },
+  {
+    table: 'client_files', model: 'ClientFile',
+    columns: [id(), org(), visible(), c('request_id', 'UUID REFERENCES client_requests(id) ON DELETE SET NULL', DataTypes.UUID),
+      c('direction', 'VARCHAR(12) NOT NULL', DataTypes.STRING(12)), text('original_name', 255, true), text('stored_name', 80, true),
+      text('mime', 100, true), c('size_bytes', 'BIGINT NOT NULL', DataTypes.BIGINT), c('sha256', 'CHAR(64) NOT NULL', DataTypes.STRING(64)),
+      enrollmentFk('uploaded_by_enrollment_id'), adminFk('uploaded_by_admin_id'), ...stamps()],
+    constraints: [oneOf('client_files', 'direction', ['to_client', 'from_client'])],
+    indexes: [orgIndex('client_files'),
+      // direction is part of the key (EP1.5 verifier): a client upload must never match a staff share, which may be internal.
+      "CREATE UNIQUE INDEX IF NOT EXISTS client_files_dedupe_dir_uq ON client_files (org_id, direction, COALESCE(request_id, '00000000-0000-0000-0000-000000000000'::uuid), sha256)"],
+  },
+  {
+    table: 'client_meetings', model: 'ClientMeeting',
+    columns: [id(), org(), visible(), c('starts_at', 'TIMESTAMPTZ NOT NULL', DataTypes.DATE), c('ends_at', 'TIMESTAMPTZ NOT NULL', DataTypes.DATE),
+      c('link', 'TEXT', DataTypes.TEXT), text('calendar_event_id', 255), c('status', "VARCHAR(12) NOT NULL DEFAULT 'booked'", DataTypes.STRING(12)),
+      c('recap', 'JSONB', DataTypes.JSONB), c('recap_status', "VARCHAR(12) NOT NULL DEFAULT 'none'", DataTypes.STRING(12)),
+      enrollmentFk('booked_by_enrollment_id'), ...stamps()],
+    constraints: [oneOf('client_meetings', 'status', ['booked', 'cancelled']), oneOf('client_meetings', 'recap_status', ['none', 'draft', 'published'])],
+    indexes: [orgIndex('client_meetings'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_meetings_event_uq ON client_meetings (calendar_event_id) WHERE calendar_event_id IS NOT NULL'],
+  },
+  {
+    table: 'client_team', model: 'ClientTeamMember',
+    columns: [id(), org(), visible(), c('admin_user_id', 'UUID NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('role', 'VARCHAR(20) NOT NULL', DataTypes.STRING(20)), ...stamps()],
+    constraints: [oneOf('client_team', 'role', [...TEAM_ROLES])],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS client_team_admin_uq ON client_team (org_id, admin_user_id)'],
+  },
+  {
+    table: 'client_members', model: 'ClientMember',
+    columns: [id(), org(), visible(), c('enrollment_id', 'UUID NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('portal_role', "VARCHAR(12) NOT NULL DEFAULT 'viewer'", DataTypes.STRING(12)), ...stamps()],
+    constraints: [oneOf('client_members', 'portal_role', [...PORTAL_ROLES])],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS client_members_enrollment_uq ON client_members (org_id, enrollment_id)'],
+  },
+  {
+    table: 'client_access_requests', model: 'ClientAccessRequest',
+    columns: [id(), org(), visible(), key(), enrollmentFk('requested_by_enrollment_id'), text('system', 120, true), c('detail', 'TEXT', DataTypes.TEXT),
+      c('status', "VARCHAR(12) NOT NULL DEFAULT 'open'", DataTypes.STRING(12)), ...stamps()],
+    constraints: [oneOf('client_access_requests', 'status', [...ACCESS_STATUSES])],
+    indexes: [orgIndex('client_access_requests'), keyIndex('client_access_requests')],
+  },
+];
+
+export function createTableSql(t: TableSpec): string {
+  const body = [...t.columns.map((col) => `${col.name} ${col.sql}`), ...t.constraints].join(',\n  ');
+  return `CREATE TABLE IF NOT EXISTS ${t.table} (\n  ${body}\n)`;
+}
+
+/** Every statement in dependency order (requests before files, which reference them). */
+export function clientPortalStatements(): string[] {
+  return CLIENT_PORTAL_TABLE_SPECS.flatMap((t) => [createTableSql(t), ...t.indexes]);
+}
+
+/** Tables a client can read: every table except the switch itself carries client_visible. */
+export const CLIENT_VISIBLE_TABLES: readonly string[] = CLIENT_PORTAL_TABLE_SPECS
+  .filter((t) => t.columns.some((col) => col.name === 'client_visible')).map((t) => t.table);

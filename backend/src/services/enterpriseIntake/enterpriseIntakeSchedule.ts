@@ -37,12 +37,12 @@ import { TZ, meetingWhen } from './enterpriseIntakeTime';
 
 export { TZ, meetingWhen };
 export const MEETING_MINUTES = 30;
-const CALENDAR_TIMEOUT_MS = 15_000;
+export const CALENDAR_TIMEOUT_MS = 15_000;
 const CLAIM_STALE_MS = 2 * 60 * 1000;
 const LATER_MIN_MS = 30 * 60 * 1000;
 const LATER_MAX_MS = 14 * 24 * 60 * 60 * 1000;
 /** Mirrors calendarService's buffer between bookable slots. */
-const BUFFER_MS = 15 * 60 * 1000;
+export const BUFFER_MS = 15 * 60 * 1000;
 export const ALI_EMAIL = 'ali@colaberry.com';
 export const INTAKE_EVENT_KEY = 'enterprise_intake_id';
 
@@ -62,7 +62,7 @@ export class CalendarUnavailable extends Error {
   }
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   let t: NodeJS.Timeout;
   return Promise.race([
     p.finally(() => clearTimeout(t)),
@@ -242,7 +242,7 @@ export const meetingOf = (i: Pick<EnterpriseIntake, 'meeting_start' | 'meeting_e
     ? { start: new Date(i.meeting_start).toISOString(), end: new Date(i.meeting_end || i.meeting_start).toISOString(), link: i.meeting_link || null }
     : null;
 
-async function attendeeEmail(intended: string): Promise<string> {
+export async function attendeeEmail(intended: string): Promise<string> {
   try {
     const test = await getTestOverrides();
     if (test.enabled && test.email) return test.email;

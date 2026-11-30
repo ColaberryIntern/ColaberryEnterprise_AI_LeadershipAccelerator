@@ -78,6 +78,12 @@ const MULTER_FILES_WITHOUT_ROUTES: Record<string, string> = {
   'backend/src/config/enterpriseIntakeUpload.ts': 'middleware definition only (added 2026-11-21 by the Enterprise intake v2 work)',
   'backend/src/controllers/enterpriseIntakeScheduleController.ts': 'exports handleUploadClientFile, mounted by leadRoutes; its route /api/enterprise/intake/:token/files is raised to 26m',
   'backend/src/controllers/hireVideoController.ts': 'exports handleUploadHireVideo, mounted by careerPortfolioRoutes',
+  // Enterprise Client Portal (EP1.5). Both upload routes go through the shared withPortalUpload wrapper, which this
+  // detector cannot follow; both are raised to 26m (multer cap 25 MB) by one anchored nginx location, pinned by
+  // routes/__tests__/clientPortalFileRoutes.test.ts ("raises exactly the two portal upload paths to 26m").
+  'backend/src/config/clientPortalUpload.ts': 'middleware definition only (client portal, EP1.5)',
+  'backend/src/routes/clientPortalUploadHandler.ts': 'exports withPortalUpload, used by POST /api/portal/client/files and POST /api/admin/enterprise-clients/:id/portal/files, both raised to 26m',
+  'backend/src/routes/admin/enterpriseClientPortalFileRoutes.ts': 'POST ${PORTAL_BASE}/files via withPortalUpload (path built from a shared constant); raised to 26m with the client path',
 };
 
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

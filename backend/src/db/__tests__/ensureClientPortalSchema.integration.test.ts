@@ -1,0 +1,86 @@
+/**
+ * Enterprise Client Portal EP1.1 against a REAL Postgres (the CI integration tier). The unit test checks
+ * the text; this proves the DDL is valid, re-runnable, and that the switch upsert and unique keys hold.
+ *
+ *   DATABASE_URL=postgres://... npx jest -c jest.config.ts ensureClientPortalSchema.integration
+ * Without DATABASE_URL it SKIPS, loudly. Never point it at production: it creates and drops client_*
+ * tables and a scratch organizations row.
+ */
+export {};
+
+const HAS_DB = Boolean(process.env.DATABASE_URL);
+const describeIfDb = HAS_DB ? describe : describe.skip;
+if (!HAS_DB) {
+  // eslint-disable-next-line no-console
+  console.warn('[ensureClientPortalSchema.integration] SKIPPED: no DATABASE_URL. See the header.');
+}
+
+jest.setTimeout(120_000);
+
+describeIfDb('client portal schema against Postgres', () => {
+  let sequelize: import('sequelize').Sequelize;
+  let schema: typeof import('../ensureClientPortalSchema');
+  let sw: typeof import('../../services/clientPortal/clientPortalSwitch');
+  const ORG = '91111111-1111-4111-8111-111111111111';
+  const count = async (sql: string) => Number(((await sequelize.query(sql))[0] as Array<{ n: string }>)[0].n);
+  const drop = async () => {
+    for (const t of [...schema.CLIENT_PORTAL_TABLES].reverse()) await sequelize.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
+    await sequelize.query(`DELETE FROM organizations WHERE id = '${ORG}'`);
+  };
+
+  beforeAll(async () => {
+    ({ sequelize } = await import('../../config/database'));
+    schema = await import('../ensureClientPortalSchema');
+    sw = await import('../../services/clientPortal/clientPortalSwitch');
+    // CI gives each suite an empty database: stub the three parents the DDL references (as
+    // ensureCareerPrepSchema.integration does for enrollments). On a full schema these are no-ops.
+    await sequelize.query('CREATE TABLE IF NOT EXISTS organizations (id UUID PRIMARY KEY, name TEXT)');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS enrollments (id UUID PRIMARY KEY)');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS admin_users (id UUID PRIMARY KEY)');
+    await drop();
+    await sequelize.query(`INSERT INTO organizations (id, name) VALUES ('${ORG}', 'EP1.1 scratch')`);
+  });
+  afterAll(async () => { await drop(); await sequelize.close(); });
+
+  it('creates every table and runs twice without a failure', async () => {
+    expect((await schema.ensureClientPortalSchema()).failed).toBe(0);
+    expect((await schema.ensureClientPortalSchema()).failed).toBe(0);
+    for (const t of schema.CLIENT_PORTAL_TABLES) expect(await count(`SELECT COUNT(*) n FROM information_schema.tables WHERE table_name = '${t}'`)).toBe(1);
+  });
+
+  it('a new row is internal unless staff say otherwise', async () => {
+    await sequelize.query(`INSERT INTO client_milestones (org_id, title) VALUES ('${ORG}', 'Kickoff')`);
+    expect(await count(`SELECT COUNT(*) n FROM client_milestones WHERE org_id = '${ORG}' AND client_visible = false`)).toBe(1);
+  });
+
+  it('the same client_key twice leaves one row', async () => {
+    const ins = `INSERT INTO client_requests (org_id, title, client_key) VALUES ('${ORG}', 'Pay apps', 'k1') ON CONFLICT DO NOTHING`;
+    await sequelize.query(ins);
+    await sequelize.query(ins);
+    expect(await count(`SELECT COUNT(*) n FROM client_requests WHERE org_id = '${ORG}' AND client_key = 'k1'`)).toBe(1);
+  });
+
+  it('switch: pressing it twice leaves one row in the requested state; off by default', async () => {
+    expect(await count(`SELECT COUNT(*) n FROM client_portals WHERE org_id = '${ORG}'`)).toBe(0);
+    await sw.setPortalEnabled(ORG, true);
+    await sw.setPortalEnabled(ORG, true);
+    expect(await count(`SELECT COUNT(*) n FROM client_portals WHERE org_id = '${ORG}' AND enabled = true`)).toBe(1);
+    expect((await sw.setPortalEnabled(ORG, false)).enabled).toBe(false);
+  });
+
+  it('client_files: the store\'s ON CONFLICT target matches the dedupe index, and direction keeps sides apart (EP1.5)', async () => {
+    const ins = (direction: string, visible: boolean) => sequelize.query(
+      `INSERT INTO client_files (org_id, client_visible, request_id, direction, original_name, stored_name, mime, size_bytes, sha256)
+       VALUES ('${ORG}', ${visible}, NULL, '${direction}', 'a.pdf', 'x-${direction}.pdf', 'application/pdf', 5, '${'a'.repeat(64)}')
+       ON CONFLICT (org_id, direction, COALESCE(request_id, '00000000-0000-0000-0000-000000000000'::uuid), sha256) DO NOTHING RETURNING id`,
+    ).then(([rows]) => (rows as unknown[]).length);
+    expect(await ins('to_client', false)).toBe(1); // a hidden staff share
+    expect(await ins('from_client', true)).toBe(1); // the same bytes from the client: its own row, not the hidden one
+    expect(await ins('from_client', true)).toBe(0); // the client again: absorbed
+    expect(await count(`SELECT COUNT(*) n FROM client_files WHERE org_id = '${ORG}'`)).toBe(2);
+  });
+
+  it('rejects a status outside the closed list', async () => {
+    await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
+  });
+});

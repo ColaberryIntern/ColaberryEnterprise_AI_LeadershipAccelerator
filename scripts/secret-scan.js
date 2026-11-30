@@ -29,7 +29,9 @@ const ALLOW = /EXAMPLE|deliberately fake|secret-scan:allow|gitleaks:allow/i;
 
 let files;
 try {
-  files = execSync('git ls-files', { encoding: 'utf8' }).split('\n').filter(Boolean);
+  // maxBuffer: the file list crossed execSync's 1 MB default on 2026-11-30 (main was ~1,044,000 bytes), which made
+  // this scan crash with ENOBUFS before scanning anything. 64 MB leaves room for years of growth.
+  files = execSync('git ls-files', { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
 } catch (e) {
   console.error('[secret-scan] git ls-files failed:', e.message);
   process.exit(1);

@@ -13,7 +13,8 @@ import { ParticipantAuthProvider, useParticipantAuth } from '../contexts/Partici
  * Not signed in: the portal's own login page, which brings them back here (/portal/client redirects
  * to /ai-project, and /portal paths are the only post-login destinations the sign-in accepts).
  */
-const ClientPage = lazy(() => import('../pages/client/ClientPage'));
+// EP1.2: ClientSite draws today's ClientPage until the company's portal switch is on, then the portal shell.
+const ClientSite = lazy(() => import('../pages/client/ClientSite'));
 
 function ClientGate(): React.ReactElement {
   const { isAuthenticated } = useParticipantAuth();
@@ -24,7 +25,8 @@ function ClientGate(): React.ReactElement {
 const clientRoutes = (
   <Route element={<ParticipantAuthProvider><Suspense fallback={null}><Outlet /></Suspense></ParticipantAuthProvider>}>
     <Route element={<ClientGate />}>
-      <Route path="/ai-project" element={<ClientPage />} />
+      <Route path="/ai-project" element={<ClientSite />} />
+      <Route path="/ai-project/:screen" element={<ClientSite />} />
     </Route>
   </Route>
 );

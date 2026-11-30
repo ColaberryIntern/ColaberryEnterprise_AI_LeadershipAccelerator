@@ -18,6 +18,9 @@ export interface SettingsAccount {
   // person's own name (no company typed at signup), so the portal shows a
   // generic label instead of addressing their workspace by their own name.
   org: { id: string; name: string; has_real_name: boolean; is_enterprise_client?: boolean } | null;
+  // EP1.7: the Enterprise Client Portal for ANY member of the company (not only managers). Separate from
+  // `org` on purpose: `org` decides who is a manager. Optional so older settings responses still parse.
+  client_portal?: { enabled: boolean };
 }
 export interface SettingsProfile {
   title: string | null;
