@@ -171,4 +171,20 @@ describe('a claim about how the business runs', () => {
       expect(rule.summary.length).toBeGreaterThan(0);
     }
   });
+
+  /*
+   * A RESTRICTED field proves nothing, for any kind.
+   *
+   * Found by a chooser test rather than by reading: `catalog` asks only for a citation that
+   * resolves, so a claim backed by nothing but a private phone number passed. A private field is
+   * withheld on every screen, so a shape resting on one rests on something nobody will see.
+   */
+  it('refuses a private field as evidence, even for the kind that asks least', () => {
+    const problems = validateOperatingModel(
+      { kind: 'catalog', why: 'Records are browsed.', evidence: [{ entity: 'person', field: 'mobile' }] },
+      { person: { fields: [{ key: 'name', type: 'text' }, { key: 'mobile', type: 'private' }] } },
+    );
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems.map((p) => p.message).join(' ')).toContain('private');
+  });
 });

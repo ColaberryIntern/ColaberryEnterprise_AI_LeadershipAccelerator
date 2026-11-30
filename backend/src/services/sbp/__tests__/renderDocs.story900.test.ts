@@ -17,6 +17,7 @@ import {
 } from '../connectedDemoStory';
 import { COMMAND_CENTER_STORY_ID } from '../commandCenterStory';
 import { demoKitFiles } from '../demoKit';
+import { connectedDemoPrompt } from '../connectedDemoStory';
 import { BuildPlan } from '../planContract';
 import raw from './fixtures/pilot-dryrun-plan.json';
 
@@ -301,5 +302,55 @@ describe('planStorySpecs: without this, the task is built and never paid', () =>
     const demos = specs.filter((s) => s.id === CONNECTED_DEMO_STORY_ID);
     expect(demos).toHaveLength(1);
     expect(demos[0].acceptance).toEqual(['Given the plan\'s own criterion']);
+  });
+});
+
+/*
+ * THE ONE JUDGEMENT THE FLOOR CANNOT MAKE.
+ *
+ * The brief's Step 2 runs the scaffold as "two commands, no judgement", which is right: the floor
+ * must be deterministic. But the SHAPE of the app is a reading of the business, and before this
+ * step existed nobody was asked for it, so every demo led with Today and the whole fix sat unused.
+ *
+ * These assertions are about the brief being specific enough to act on. A step that said "think
+ * about the shape" would pass a weaker test and change nothing.
+ */
+describe('the brief asks the agent to name how the business runs', () => {
+  const brief = connectedDemoPrompt(pilot);
+
+  it('asks for the shape BEFORE the scaffold runs, not after', () => {
+    const naming = brief.indexOf('name how this business runs');
+    const scaffold = brief.indexOf('lay the floor');
+    expect(naming).toBeGreaterThan(-1);
+    expect(naming).toBeLessThan(scaffold);
+  });
+
+  it('names the file to write, which is NOT the platform-owned plan', () => {
+    /*
+     * The constraint that decided this: the plan sync treats an edited `.colaberry/plan.json` as
+     * the student's and never updates it again, so an agent stating the shape there would buy one
+     * shaped demo at the cost of every later plan change.
+     */
+    expect(brief).toContain('command-center/operating-model.json');
+    const step = brief.slice(brief.indexOf('name how this business runs'), brief.indexOf('lay the floor'));
+    expect(step).not.toContain('.colaberry/plan.json');
+  });
+
+  it('tells the agent it may choose the shape but not invent it, and what happens if it does', () => {
+    expect(brief).toContain('may not invent it');
+    // The refusal has to be described, or a refused claim reads as a tool malfunction.
+    expect(brief).toMatch(/refuses a claim/);
+    expect(brief).toContain('leads with Today');
+  });
+
+  it('points at the contract for the vocabulary instead of listing eight kinds twice', () => {
+    // A second copy of the vocabulary in prose is a second thing to update when a kind is added.
+    expect(brief).toContain('app.operating_model');
+    expect(brief).toContain('DEMO_SPEC_CONTRACT.md');
+  });
+
+  it('forbids citing a restricted field, and allows an honest "no shape fits"', () => {
+    expect(brief).toContain('RESTRICTED');
+    expect(brief).toContain('write no file and say so');
   });
 });
