@@ -20,6 +20,8 @@ import { z } from 'zod';
 import type { VersionStatus } from './profileTypes';
 
 export const KB_SOURCES = ['admissions_knowledge'] as const;
+/** AB3.2: the shape of a knowledge source key (admissions_knowledge, or one an admin created in the console). */
+export const KB_REF = /^[a-z][a-z0-9_]{1,40}$/;
 export const VOICE_ENGINES = ['conversation_relay', 'openai_realtime'] as const;
 
 /**
@@ -45,10 +47,20 @@ export const VersionContentSchema = z.object({
   prompt: z.string().min(1).max(50_000),
   first_message: z.string().max(1_000).nullable(),
   disclosure: z.string().min(10).max(500).refine(disclosesAi, 'disclosure must tell the caller they are speaking with an AI'),
-  kb_refs: z.array(z.enum(KB_SOURCES)).max(5),
+  // AB3.2: 'admissions_knowledge' (Maya's base) or a console knowledge source key; that a source exists is checked at save.
+  kb_refs: z.array(z.string().regex(KB_REF)).max(5),
   tool_permissions: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,63}$/)).max(10),
   engine: z.enum(VOICE_ENGINES),
-  engine_config: z.object({ promptShell: z.boolean().optional(), voice: z.string().max(200).optional() }).strict(),
+  engine_config: z.object({
+    promptShell: z.boolean().optional(), voice: z.string().max(200).optional(),
+    /**
+     * AB3.3: the per-call variables this version expects, each with a default. {name} in the prompt or the first
+     * message is filled from the call's values, else the default. Kept inside engine_config (an existing JSONB
+     * column) so no table changes; a version without it hashes exactly as before. 'prompt' is reserved.
+     */
+    variables: z.array(z.object({ name: z.string().regex(/^[a-z_]{1,40}$/).refine((n) => n !== 'prompt', "'prompt' is reserved"), default: z.string().max(200) }).strict())
+      .max(10).refine((v) => new Set(v.map((x) => x.name)).size === v.length, 'variable names must be unique').optional(),
+  }).strict(),
   voice_id: z.string().max(200).nullable(),
   language: z.string().regex(/^[a-z]{2}-[A-Z]{2}$/),
   safety_policy: z.object({ bookingRequiresHumanApproval: z.literal(true), maxToolCallsPerCall: z.number().int().min(0).max(20) }).strict(),
@@ -123,9 +135,17 @@ const cleanValue = (v: string): string => v.replace(/[{}]/g, '').slice(0, 4_000)
 export function renderCall(c: VersionContent, call: PerCallInput): RenderOutcome {
   const perCall = (call.prompt ?? '').trim();
   if (c.engine_config.promptShell && !perCall) return { ok: false, reason: 'no_prompt' };
-  const vars: Record<string, string> = { ...(call.variables ?? {}), prompt: perCall };
-  const body = c.prompt.replace(/\{([a-z_]{1,40})\}/g, (m, key: string) => (key in vars ? cleanValue(vars[key]) : m));
-  const first = (c.first_message ?? '').trim();
+  // AB3.3: declared variables take the call's value, else their default; undeclared call values fill the system prompt only (never the greeting).
+  const declared = c.engine_config.variables ?? [];
+  const defaults = Object.fromEntries(declared.map((v) => [v.name, v.default]));
+  const vars: Record<string, string> = { ...defaults, ...(call.variables ?? {}), prompt: perCall };
+  const fill = (text: string, allowed: (key: string) => boolean) =>
+    text.replace(/\{([a-z_]{1,40})\}/g, (m, key: string) => (allowed(key) && Object.prototype.hasOwnProperty.call(vars, key) ? cleanValue(vars[key]) : m));
+  const body = fill(c.prompt, () => true);
+  // The greeting is SPOKEN to the caller: only DECLARED variables fill it, never {prompt} (the per-call instructions)
+  // and never an undeclared call value. A version without declared variables greets exactly as it did before AB3.3.
+  const declaredNames = new Set(declared.map((v) => v.name));
+  const first = fill((c.first_message ?? '').trim(), (key) => declaredNames.has(key));
   // The approved disclosure is always spoken. A first message is never trusted to replace it unless it contains it word for word.
   const greeting = first.includes(c.disclosure) ? first : [c.disclosure, first].filter(Boolean).join(' ');
   return { ok: true, system: `${body.trim()}\n\n${SAFETY_SUFFIX}`, greeting };

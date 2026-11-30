@@ -10,14 +10,6 @@ const CommsHubLayout = lazy(() => import('../components/admin/commsHub/CommsHubL
 const AdmissionsOpsLayout = lazy(() => import('../pages/admin/admissionsOps/AdmissionsOpsLayout'));
 // Voice AI Studio console (VS3.3). Route only, no nav entry yet: the API answers 404 until VOICE_STUDIO_UI_ENABLED.
 const VoiceStudioLayout = lazy(() => import('../components/admin/voiceStudio/VoiceStudioLayout'));
-const VoiceStudioOverviewTab = lazy(() => import('../components/admin/voiceStudio/OverviewTab'));
-const VoiceStudioAgentsTab = lazy(() => import('../components/admin/voiceStudio/AgentsTab'));
-const VoiceStudioLabTab = lazy(() => import('../components/admin/voiceStudio/VoiceLabTab'));
-const VoiceStudioNumbersTab = lazy(() => import('../components/admin/voiceStudio/NumbersRoutingTab'));
-const VoiceStudioCallsTab = lazy(() => import('../components/admin/voiceStudio/CallExplorerTab'));
-const VoiceStudioTrustTab = lazy(() => import('../components/admin/voiceStudio/TrustCenterTab'));
-const VoiceStudioQualityTab = lazy(() => import('../components/admin/voiceStudio/QualityTab'));
-const VoiceStudioCostsTab = lazy(() => import('../components/admin/voiceStudio/CostsTab'));
 const PlatformOperationsLayout = lazy(() => import('../pages/admin/system/operations/PlatformOperationsLayout'));
 const OperationsFleetTab = lazy(() => import('../pages/admin/system/operations/FleetTab'));
 const CommsHubTodayTab = lazy(() => import('../components/admin/commsHub/TodayTab'));
@@ -154,6 +146,7 @@ const CbSystemCommand = lazy(() => import('../pages/admin/CbSystemCommand'));
 const AdminTrustCenterPage = lazy(() => import('../pages/admin/AdminTrustCenterPage'));
 import lifecycleRoutes from './lifecycleRoutes';
 import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admissionsOpsRoutes';
+import { voiceStudioChildRoutes } from '../components/admin/voiceStudio/voiceStudioRoutes';
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
 const StudioIndexPage = lazy(() => import('../pages/admin/live/StudioIndexPage'));
@@ -256,16 +249,7 @@ const adminRoutes = (
           <Route path="compose" element={<CommsHubComposeTab />} />
           <Route path="schedule" element={<CommsHubScheduleTab />} />
         </Route>
-        <Route path="/admin/voice-studio" element={<VoiceStudioLayout />}>
-          <Route index element={<VoiceStudioOverviewTab />} />
-          <Route path="agents" element={<VoiceStudioAgentsTab />} />
-          <Route path="lab" element={<VoiceStudioLabTab />} />
-          <Route path="numbers" element={<VoiceStudioNumbersTab />} />
-          <Route path="calls" element={<VoiceStudioCallsTab />} />
-          <Route path="trust" element={<VoiceStudioTrustTab />} />
-          <Route path="quality" element={<VoiceStudioQualityTab />} />
-          <Route path="costs" element={<VoiceStudioCostsTab />} />
-        </Route>
+        <Route path="/admin/voice-studio" element={<VoiceStudioLayout />}>{voiceStudioChildRoutes()}</Route>
         {/* Account self-service: reachable by every admin identity regardless
             of section scope (see UNIVERSAL_ADMIN_PATHS in adminNav.ts). */}
         <Route path="/admin/change-password" element={<AdminChangePasswordPage />} />

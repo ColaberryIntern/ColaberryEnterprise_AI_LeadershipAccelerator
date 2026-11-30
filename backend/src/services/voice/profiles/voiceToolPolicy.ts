@@ -19,13 +19,21 @@
  * Every call is then recorded through agents/tools/toolInvocationRecorder.ts by the broker.
  */
 import { ToolBroker, type RegisteredTool } from '../engines/toolBroker';
-import { agentHasTool, listAgentTools } from '../../agents/tools/agentToolRegistry';
+import { agentHasTool, isCodedAgent, isToolSwitchedOff, listAgentTools } from '../../agents/tools/agentToolRegistry';
 import type { AgentKey } from '../../agents/tools/types';
 
 /** Brands each brand-sensitive tool may serve. Tools not listed here are brand-neutral. */
 export const TOOL_BRANDS: Readonly<Record<string, readonly string[]>> = {
   admissions_knowledge: ['colaberry'],
 };
+
+/**
+ * Agent Builder R3 (Ali, 2026-11-29): an agent created in the console is not in the shared registry, so it is
+ * granted this fixed READ-ONLY set (plus its own custom tools) instead of nothing. Each version still lists
+ * which it uses, every other rule below still applies, and AGENT_TOOLS_DISABLED still switches any of them off.
+ * Coded agents (Cory and the rest) keep their registry grants exactly as before.
+ */
+export const CONSOLE_AGENT_SAFE_TOOLS: readonly string[] = ['admissions_knowledge', 'agent_knowledge', 'next_open_strategy_slots'];
 
 export type ToolDenial = 'not_granted_or_switched_off' | 'not_in_version' | 'not_registered' | 'requires_human_approval' | 'caller_not_verified' | 'brand_not_allowed';
 
@@ -39,6 +47,8 @@ export interface ToolPolicyInput {
    * spoofed. No verification method exists yet, so sensitive tools are refused on every call.
    */
   callerVerified?: boolean;
+  /** R3: names of the custom tools this agent owns (console agents only). */
+  customTools?: readonly string[];
 }
 
 export interface ToolPolicyResult {
@@ -49,8 +59,10 @@ export interface ToolPolicyResult {
 }
 
 export function effectiveVoiceTools(p: ToolPolicyInput): ToolPolicyResult {
-  // An agent key the registry does not know holds nothing (listAgentTools returns []).
-  const held = listAgentTools(p.agentKey as AgentKey) as string[];
+  // A coded agent holds its registry grants; a console agent the safe set plus its own custom tools (R3).
+  const held = isCodedAgent(p.agentKey)
+    ? listAgentTools(p.agentKey as AgentKey) as string[]
+    : [...new Set([...CONSOLE_AGENT_SAFE_TOOLS, ...(p.customTools ?? [])])].filter((t) => !isToolSwitchedOff(t));
   const grants = new Set(held);
   const inVersion = new Set(p.versionPermissions);
   const byName = new Map(p.registered.map((t) => [t.def.name, t]));

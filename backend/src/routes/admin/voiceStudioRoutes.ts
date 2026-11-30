@@ -24,6 +24,9 @@ import { buildVoiceStudioLabRouter } from './voiceStudioLabRoutes';
 import { buildVoiceStudioEvidenceRouter } from './voiceStudioEvidenceRoutes';
 import { buildVoiceStudioNumbersRouter } from './voiceStudioNumbersRoutes';
 import { buildVoiceStudioCallOpsRouter } from './voiceStudioCallOpsRoutes';
+import { buildVoiceStudioKnowledgeRouter } from './voiceStudioKnowledgeRoutes';
+import { buildVoiceStudioToolsRouter } from './voiceStudioToolsRoutes';
+import { buildVoiceStudioHooksRouter } from './voiceStudioHooksRoutes';
 
 const CallIdSchema = z.string().uuid();
 
@@ -95,4 +98,7 @@ voiceStudioAdmin.use(buildVoiceStudioLabRouter());
 voiceStudioAdmin.use(buildVoiceStudioEvidenceRouter()); // VS3.5: calls, trust, quality, costs (read-only)
 voiceStudioAdmin.use(buildVoiceStudioNumbersRouter()); // AB2.2: register, assign, inbound on/off (full admin, audited)
 voiceStudioAdmin.use(buildVoiceStudioCallOpsRouter()); // AB2.3: live calls, transcript (audited), hang-up
+voiceStudioAdmin.use(buildVoiceStudioKnowledgeRouter()); // AB3.2: knowledge sources and entries (writes full admin, audited)
+voiceStudioAdmin.use(buildVoiceStudioToolsRouter()); // AB3.1: custom webhook tools (writes full admin, audited; owner allowlist)
+voiceStudioAdmin.use(buildVoiceStudioHooksRouter()); // AB3.3: post-call webhooks, deliveries, dead-letter requeue
 export default voiceStudioAdmin;

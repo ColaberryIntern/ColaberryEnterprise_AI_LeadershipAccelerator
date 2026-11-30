@@ -238,6 +238,70 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       'CREATE INDEX IF NOT EXISTS voice_phone_mocks_student_idx ON voice_phone_mocks (enrollment_id, created_at)'],
   },
   {
+    // AB3.2: knowledge sources an admin manages in the console. A version lists the sources its agent may
+    // search (kb_refs); the agent_knowledge tool searches only those, so an agent without a source cannot
+    // read it. 'admissions_knowledge' is Maya's own table, not a row here.
+    table: 'voice_knowledge_sources', model: 'VoiceKnowledgeSource',
+    columns: [id(), tenant(), c('source_key', 'VARCHAR(41) NOT NULL', DataTypes.STRING(41)), c('name', 'VARCHAR(120) NOT NULL', DataTypes.STRING(120)),
+      c('brand_slug', 'VARCHAR(60) NOT NULL', DataTypes.STRING(60)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_knowledge_sources_key_chk CHECK (source_key ~ '^[a-z][a-z0-9_]{1,40}$' AND source_key <> 'admissions_knowledge')"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_knowledge_sources_key_uq ON voice_knowledge_sources (tenant_id, source_key)'],
+  },
+  {
+    // AB3.2: one approved answer in a knowledge source. Retired entries are never returned on a call.
+    // Holds what an admin wrote, never anything a caller said.
+    table: 'voice_knowledge_entries', model: 'VoiceKnowledgeEntry',
+    columns: [id(), tenant(), c('source_key', 'VARCHAR(41) NOT NULL', DataTypes.STRING(41)), c('title', 'VARCHAR(200) NOT NULL', DataTypes.STRING(200)),
+      c('content', 'TEXT NOT NULL', DataTypes.TEXT), c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)),
+      c('updated_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_knowledge_entries_status_chk CHECK (status IN ('active','retired'))"],
+    indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_entries_source_idx ON voice_knowledge_entries (tenant_id, source_key, status)',
+      // One ACTIVE answer per title (any case) per source: makes adding an entry idempotent (ON CONFLICT DO NOTHING).
+      "CREATE UNIQUE INDEX IF NOT EXISTS voice_knowledge_entries_title_uq ON voice_knowledge_entries (tenant_id, source_key, lower(title)) WHERE status = 'active'"],
+  },
+  {
+    // AB3.1: a tool an admin defines for ONE agent: the agent calls an outside HTTPS endpoint (owner allowlist
+    // only, safeEgress.ts) with schema-checked input and a signed request. signing_secret is a restricted
+    // column: generated server-side, shown once at creation, never selected by a list, never logged.
+    table: 'voice_custom_tools', model: 'VoiceCustomTool',
+    columns: [id(), tenant(), c('profile_id', 'UUID NOT NULL', DataTypes.UUID), c('name', 'VARCHAR(64) NOT NULL', DataTypes.STRING(64)),
+      c('description', 'VARCHAR(300) NOT NULL', DataTypes.STRING(300)), c('input_schema', 'JSONB NOT NULL', DataTypes.JSONB),
+      c('endpoint_url', 'VARCHAR(500) NOT NULL', DataTypes.STRING(500)), c('timeout_ms', 'INTEGER NOT NULL DEFAULT 5000', DataTypes.INTEGER),
+      c('mode', "VARCHAR(20) NOT NULL DEFAULT 'read_only'", DataTypes.STRING(20)), c('signing_secret', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: [
+      "CONSTRAINT voice_custom_tools_mode_chk CHECK (mode IN ('read_only','approval_required'))",
+      "CONSTRAINT voice_custom_tools_status_chk CHECK (status IN ('active','disabled'))",
+      "CONSTRAINT voice_custom_tools_timeout_chk CHECK (timeout_ms BETWEEN 1000 AND 8000)",
+      "CONSTRAINT voice_custom_tools_name_chk CHECK (name ~ '^[a-z][a-z0-9_]{1,63}$')",
+      "CONSTRAINT voice_custom_tools_url_chk CHECK (endpoint_url LIKE 'https://%')",
+    ],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_custom_tools_name_uq ON voice_custom_tools (profile_id, name)'],
+  },
+  {
+    // AB3.3: where an agent's post-call summary goes (owner allowlist only, safeEgress.ts). signing_secret is
+    // restricted like the custom tool one: generated here, shown once, never listed or audited. The transcript is
+    // sent only when include_transcript is on, and then redacted (transcriptRedact.ts).
+    table: 'voice_post_call_hooks', model: 'VoicePostCallHook',
+    columns: [id(), tenant(), c('profile_id', 'UUID NOT NULL', DataTypes.UUID), c('endpoint_url', 'VARCHAR(500) NOT NULL', DataTypes.STRING(500)),
+      c('include_transcript', 'BOOLEAN NOT NULL DEFAULT FALSE', DataTypes.BOOLEAN), c('signing_secret', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_post_call_hooks_status_chk CHECK (status IN ('active','disabled'))", "CONSTRAINT voice_post_call_hooks_url_chk CHECK (endpoint_url LIKE 'https://%')"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_post_call_hooks_url_uq ON voice_post_call_hooks (profile_id, endpoint_url)'],
+  },
+  {
+    // AB3.3: one row per (hook, call): the unique index is what makes the event enqueued exactly once. A delivery
+    // is retried with backoff and lands in 'dead' (the dead letter) after the last attempt; an admin can requeue it.
+    table: 'voice_webhook_deliveries', model: 'VoiceWebhookDelivery',
+    columns: [id(), tenant(), c('hook_id', 'UUID NOT NULL', DataTypes.UUID), c('call_id', 'UUID NOT NULL', DataTypes.UUID),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)), c('attempts', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('next_attempt_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()', DataTypes.DATE), c('last_error_class', 'VARCHAR(80)', DataTypes.STRING(80)),
+      c('delivered_at', 'TIMESTAMPTZ', DataTypes.DATE), created(), updated()],
+    constraints: ["CONSTRAINT voice_webhook_deliveries_status_chk CHECK (status IN ('pending','delivered','dead'))"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_webhook_deliveries_once_uq ON voice_webhook_deliveries (hook_id, call_id)',
+      'CREATE INDEX IF NOT EXISTS voice_webhook_deliveries_due_idx ON voice_webhook_deliveries (status, next_attempt_at)'],
+  },
+  {
     // VS2.1: single-use enforcement for signed correlation tokens (TwiML fetch, WebSocket session).
     // A replayed token hits the unique nonce and is refused. Holds no phone number and no secret.
     table: 'voice_token_uses', model: 'VoiceTokenUse',

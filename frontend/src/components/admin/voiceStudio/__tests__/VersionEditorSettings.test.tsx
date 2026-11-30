@@ -6,10 +6,11 @@ import VersionEditor from '../VersionEditor';
 import type { AgentVersion } from '../../../../services/voiceStudioApi';
 
 // AB1.2: the editor's call settings (engine, voice, language, longest call, knowledge) reach the saved draft.
-const mockApi = { getCatalog: jest.fn(), saveDraft: jest.fn(), validateContent: jest.fn() };
+const mockApi = { getCatalog: jest.fn(), saveDraft: jest.fn(), validateContent: jest.fn(), listKnowledgeSources: jest.fn() };
 jest.mock('../../../../services/voiceStudioApi', () => ({
   ...jest.requireActual('../../../../services/voiceStudioApi'),
   getCatalog: (...a: unknown[]) => mockApi.getCatalog(...a),
+  listKnowledgeSources: (...a: unknown[]) => mockApi.listKnowledgeSources(...a),
   saveDraft: (...a: unknown[]) => mockApi.saveDraft(...a),
   validateContent: (...a: unknown[]) => mockApi.validateContent(...a),
 }));
@@ -26,7 +27,7 @@ const CATALOG = [
 ];
 
 let root: Root; let host: HTMLDivElement;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); Object.values(mockApi).forEach((m) => m.mockReset()); mockApi.getCatalog.mockResolvedValue(CATALOG); });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); Object.values(mockApi).forEach((m) => m.mockReset()); mockApi.getCatalog.mockResolvedValue(CATALOG); mockApi.listKnowledgeSources.mockResolvedValue([{ source_key: 'policies', name: 'Policies', brand_slug: 'colaberry', entries: 1 }]); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const $ = <T extends Element>(sel: string) => host.querySelector(sel) as T;
 const choose = (sel: string, value: string) => act(() => { const el = $<HTMLSelectElement>(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -49,11 +50,12 @@ describe('VersionEditor call settings (AB1.2)', () => {
     choose('#vs-lang', 'es-US');
     act(() => { const el = $<HTMLInputElement>('#vs-max'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, '5'); el.dispatchEvent(new Event('input', { bubbles: true })); });
     act(() => { $<HTMLInputElement>('#vs-kb-admissions_knowledge').click(); });
+    act(() => { $<HTMLInputElement>('#vs-kb-policies').click(); }); // AB3.2: a console source loaded from the server
     // AB2: the per-call lookup limit (clamped to 0-20); the other safety rules are kept as they were
     act(() => { const el = $<HTMLInputElement>('#vs-tools-max'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, '99'); el.dispatchEvent(new Event('input', { bubbles: true })); });
     mockApi.saveDraft.mockResolvedValueOnce({ version: { version: 2 }, created: true });
     await act(async () => { Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Save as draft')!.click(); });
-    expect(mockApi.saveDraft).toHaveBeenCalledWith('p1', expect.objectContaining({ voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US', max_call_seconds: 300, kb_refs: ['admissions_knowledge'], engine: 'conversation_relay',
+    expect(mockApi.saveDraft).toHaveBeenCalledWith('p1', expect.objectContaining({ voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US', max_call_seconds: 300, kb_refs: ['admissions_knowledge', 'policies'], engine: 'conversation_relay',
       safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 20 } }));
   });
 
