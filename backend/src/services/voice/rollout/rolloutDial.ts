@@ -24,6 +24,7 @@ import type { Allocation } from './allocation';
 import type { DirectCallRequest, DirectResult } from './directDispatch';
 import type { RouteRequest } from './rolloutStore';
 import { ALL_PATHS, type VoiceConfig } from '../voiceConfig';
+import { subjectRefFrom } from '../../identity/identifierPrecedence';
 
 export const ROLLOUT_TENANT_BRAND = 'colaberry';
 
@@ -75,7 +76,8 @@ export async function rolloutDial(p: RolloutParams, d: RolloutDialDeps): Promise
     const onRecord = await d.leadPhone(leadId);
     if (!onRecord || onRecord !== p.dialPhone) return skip('rollout_phone_mismatch', p, d);
 
-    const recipientRef = `lead:${leadId}`;
+    const recipientRef = subjectRefFrom({ leadId }); // the one place subject keys are built (identifierPrecedence T208)
+    if (!recipientRef) return skip('rollout_required', p, d);
     const a = await d.allocate({ tenantId: d.tenantId, pathKey: p.pathKey, brandSlug: ROLLOUT_TENANT_BRAND, recipientRef, idempotencyKey, testMode: false }, d.directReady(c));
     if (a.provider === 'none') return skip(a.reason, p, d);
     if (a.provider === 'synthflow_legacy') {

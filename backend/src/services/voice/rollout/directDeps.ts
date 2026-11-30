@@ -22,6 +22,7 @@ import type { DirectDispatchDeps, LoadedVersion } from './directDispatch';
 import type { VoiceProvider } from '../contracts/providers';
 import type { RegisteredTool } from '../engines/toolBroker';
 import type { VoiceConfig } from '../voiceConfig';
+import { anchorFromRef } from '../../identity/identifierPrecedence';
 
 export const LEAD_TIMEZONE = 'America/Chicago';
 export const LEAD_CAPS = { perDestination24h: 2, perRoutePerDay: 10, perTenantPerDay: 20 } as const;
@@ -53,7 +54,7 @@ export interface DirectDepsIo {
   log: (line: Record<string, unknown>) => void;
 }
 
-const leadRef = (ref: string): number | null => { const m = /^lead:(\d+)$/.exec(ref); return m ? Number(m[1]) : null; };
+const leadRef = (ref: string): number | null => anchorFromRef(ref)?.leadId ?? null; // identifierPrecedence owns the key format
 
 /** Allocation's directReady: the direct engines are switched on and reachable (both public bases set). */
 export function rolloutDirectReady(c: VoiceConfig): boolean {
