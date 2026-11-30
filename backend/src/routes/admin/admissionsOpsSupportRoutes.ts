@@ -6,8 +6,8 @@ import { logFailure, sendValidated } from '../campusRoutes';
 
 /**
  * The Support screen (AO7.1), under /api/admin/admissions-ops (mgmtSectionGate maps it; requireSection on each route).
- *   GET /support                  open tickets about a student with the paid-without-access check on each, Zendesk as
- *                                 not connected with what it needs, every student paid without access (90 days), the
+ *   GET /support                  open tickets about a student with the paid-without-access check on each, Zendesk's
+ *                                 open tickets when connected (else not connected / down, with why), every student paid without access (90 days), the
  *                                 procedure and the existing-ticket rule. Read only.
  *   GET /support/check/:ref       the three-step check for one enrollment (404 when no such enrollment)
  */
@@ -19,7 +19,10 @@ const Check = z.object({ enrollment_id: z.string(), steps: z.array(Step).length(
 const Student = z.object({ enrollment_id: z.string(), name: z.string(), link: z.string() }).strict();
 const Payload = z.object({
   generated_at: Iso,
-  zendesk: z.object({ state: z.enum(['connected', 'not_connected']), needs: z.string() }).strict(),
+  zendesk: z.object({ state: z.enum(['connected', 'not_connected', 'down']), needs: z.string(), pulled_at: Iso.nullable(), unread: z.string().nullable(),
+    total: z.number().int().nonnegative().nullable(),
+    tickets: z.array(z.object({ id: z.number().int().positive(), subject: z.string(), status: z.string(), updated_at: Iso, requester: z.string(), url: z.string().url(),
+      student: z.object({ enrollment_id: z.string(), link: z.string() }).strict().nullable() }).strict()) }).strict(),
   tickets: z.array(z.object({ id: z.string(), number: z.number().int(), title: z.string(), type: z.string(), status: z.string(), priority: z.string(),
     open_days: z.number().int().nonnegative(), assigned: z.string(), student: Student.nullable(), check: Check.nullable() }).strict()),
   by_type: z.array(z.object({ type: z.string(), n: z.number().int(), share: z.number() }).strict()),

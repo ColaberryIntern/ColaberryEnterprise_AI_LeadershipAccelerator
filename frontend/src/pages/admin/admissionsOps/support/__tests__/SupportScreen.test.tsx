@@ -19,7 +19,7 @@ const DOWN: AccessCheck = { enrollment_id: 'e2', first_failed: null, result: 'co
   { step: 'enrollment', label: 'Enrollment', source: 'app_colaberry', state: 'not_reached', detail: 'x' }, { step: 'activation', label: 'Activation', source: 'app_colaberry', state: 'not_reached', detail: 'x' }] };
 const ALL: AccessCheck = { ...ACTIVATION, enrollment_id: 'e3', first_failed: null, result: 'all_passed', resolution: 'The records are fine: reply on the existing ticket with login steps', steps: ACTIVATION.steps.map((s) => ({ ...s, state: 'passed' })) };
 const DATA: SupportPayload = {
-  generated_at: AT, zendesk: { state: 'not_connected', needs: 'A Zendesk API token with read scope' },
+  generated_at: AT, zendesk: { state: 'not_connected', needs: 'A Zendesk API token with read scope', pulled_at: null, unread: null, total: null, tickets: [] },
   tickets: [
     { id: 't1', number: 101, title: 'Student support: DM conversation (Marcus Bell)', type: 'Mentor conversation (Reese)', status: 'todo', priority: 'medium', open_days: 5, assigned: 'AI staff', student: { enrollment_id: 'e1', name: 'Marcus Bell', link: '/admin/admissions-ops/students/e1' }, check: ACTIVATION },
     { id: 't2', number: 102, title: 'Curriculum question', type: 'Curriculum conversation (Dara)', status: 'todo', priority: 'low', open_days: 1, assigned: 'Unassigned', student: null, check: null },
@@ -70,10 +70,32 @@ describe('AO7.1 Support screen', () => {
 });
 
 describe('AO7.1 Zendesk banner follows the connection state', () => {
-  it('a connected Zendesk shows no not-connected banner', async () => {
-    get.mockResolvedValue({ ...DATA, zendesk: { state: 'connected', needs: '' } });
+  const ZD = { state: 'connected' as const, needs: '', pulled_at: AT, unread: null, total: 31, tickets: [
+    { id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001', student: { enrollment_id: 'e1', link: '/admin/admissions-ops/students/e1' } },
+    { id: 5002, subject: 'Refund?', status: 'pending', updated_at: '2026-11-28T15:00:00.000Z', requester: 'Someone Else', url: 'https://acme.zendesk.com/agent/tickets/5002', student: null }] };
+  it('AO10.3 connected: Zendesk tickets with source and pulled time; a linked requester opens Student 360, an unlinked one says so', async () => {
+    get.mockResolvedValue({ ...DATA, zendesk: ZD });
     await mount();
     expect(q('support-zendesk')).toBeNull();
-    expect(q('ops-support')).not.toBeNull();
+    expect(q('support-zendesk-down')).toBeNull();
+    expect(q('support-zendesk-source')?.textContent).toMatch(/^Source: Zendesk\. Pulled /);
+    expect(host.textContent).toContain('31 not solved, the 2 most recently updated listed');
+    const a = q('zd-ticket-5001')?.querySelectorAll('a') ?? [];
+    expect(a[0]?.getAttribute('href')).toBe('https://acme.zendesk.com/agent/tickets/5001');
+    expect(a[0]?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(a[1]?.getAttribute('href')).toBe('/admin/admissions-ops/students/e1');
+    expect(q('zd-ticket-5002')?.textContent).toContain('Not linked to a student');
+    expect(q('zd-ticket-5002')?.querySelectorAll('a')).toHaveLength(1);
+  });
+  it('AO10.3 connected with nothing unsolved says so; down names the reason and shows no ticket', async () => {
+    get.mockResolvedValue({ ...DATA, zendesk: { ...ZD, total: 0, tickets: [] } });
+    await mount();
+    expect(q('support-zendesk-none')).not.toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+    get.mockResolvedValue({ ...DATA, zendesk: { ...ZD, state: 'down', pulled_at: null, total: null, tickets: [], unread: 'Zendesk did not answer (AuthError)' } });
+    await mount();
+    expect(q('support-zendesk-down')?.textContent).toContain('Zendesk did not answer (AuthError)');
+    expect(q('support-zendesk-tickets')).toBeNull();
+    expect(q('support-zendesk')).toBeNull();
   });
 });

@@ -4,7 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import { checkAccess } from '../accessCheck';
-import { assembleSupport, healthOf, SUPPORT_RULE } from '../supportOverview';
+import { assembleSupport, healthOf, SUPPORT_RULE, zendeskBlock } from '../supportOverview';
 import type { AccessRow, TicketRow } from '../supportQueries';
 import type { SystemFreshness } from '../../sources/freshness';
 
@@ -71,10 +71,22 @@ describe('AO7.1 the Support overview', () => {
   });
   it('Zendesk shows as not connected with what it needs; the rule and the four-step procedure are always there', () => {
     const s = assembleSupport({ ...base, tickets: [], access: [], paidNoAccess: { count: 0, rows: [] } });
-    expect(s.zendesk).toEqual({ state: 'not_connected', needs: 'A Zendesk API token with read scope' });
+    expect(s.zendesk).toEqual({ state: 'not_connected', needs: 'A Zendesk API token with read scope', pulled_at: null, unread: null, total: null, tickets: [] });
     expect(s.rule).toBe(SUPPORT_RULE);
     expect(s.procedure.map((p) => p.step)).toEqual(['Payment', 'Enrollment', 'Activation', 'Reply']);
     expect(assembleSupport({ ...base, systems: [], tickets: [], access: [], paidNoAccess: { count: 0, rows: [] } }).zendesk.state).toBe('not_connected');
+  });
+  it('AO10.3 Zendesk connected: its open tickets with source time; a requester is a student only through a confirmed link', () => {
+    const z = assembleSupport({ ...base, tickets: [], access: [], paidNoAccess: { count: 0, rows: [] }, zendesk: { state: 'connected', pulled_at: '2026-11-29T18:00:00.000Z', total: 31, tickets: [
+      { id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester_id: '77', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001', enterprise_ref: 'e-1' },
+      { id: 5002, subject: 'Refund?', status: 'pending', updated_at: '2026-11-28T15:00:00.000Z', requester_id: '78', requester: 'Someone', url: 'https://acme.zendesk.com/agent/tickets/5002', enterprise_ref: null }] } }).zendesk;
+    expect(z).toMatchObject({ state: 'connected', pulled_at: '2026-11-29T18:00:00.000Z', total: 31, unread: null });
+    expect(z.tickets[0]).toEqual({ id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001',
+      student: { enrollment_id: 'e-1', link: '/admin/admissions-ops/students/e-1' } });
+    expect(z.tickets[1].student).toBeNull();
+  });
+  it('AO10.3 Zendesk down: the reason is shown and no count or ticket is invented', () => {
+    expect(zendeskBlock({ state: 'down', reason: 'Zendesk did not answer (UpstreamUnavailable)' }, 'n')).toEqual({ state: 'down', needs: 'n', pulled_at: null, unread: 'Zendesk did not answer (UpstreamUnavailable)', total: null, tickets: [] });
   });
   it('paid without access lists each student with the check and how many open tickets they already have', () => {
     const s = assembleSupport({ ...base, tickets: [ticket({})], access: [row()], paidNoAccess: { count: 14, rows: [row(), row({ enrollment_id: 'e-2', full_name: ' ', paysimple_charge: false, comp: true })] } });
