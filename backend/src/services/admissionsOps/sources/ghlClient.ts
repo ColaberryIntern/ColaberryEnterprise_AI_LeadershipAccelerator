@@ -27,7 +27,8 @@ export function ghlGetOne<T>(path: string, fetchImpl: typeof fetch = fetch): Pro
 }
 
 async function request<T>(path: string, fetchImpl: typeof fetch, notFoundIsNull: boolean): Promise<T | null> {
-  const key = await getSetting(GHL_KEY_SETTING);
+  const raw = await getSetting(GHL_KEY_SETTING);
+  const key = typeof raw === 'string' ? raw.trim() : '';
   if (!key) throw new SourceError('NotConnected', `GHL key ${GHL_KEY_SETTING} is not set`, 'ghl');
   let res: Response;
   try {

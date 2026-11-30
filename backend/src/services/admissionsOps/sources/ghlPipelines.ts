@@ -19,6 +19,7 @@ export interface GhlOpportunity { pipeline: string; stage: string; status: strin
 
 interface RawOpp { id?: string; contact?: { id?: string }; pipelineStageId?: string; status?: string; lastStatusChangeAt?: string; updatedAt?: string }
 
+const PAGE = 20;
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 
 export async function readPipelines(fetchImpl: typeof fetch = fetch): Promise<GhlPipeline[]> {
@@ -42,7 +43,9 @@ export async function readOpportunityStage(email: string, contactId: string, fet
   if (!email.includes('@')) return [];
   const pipelines = await readPipelines(fetchImpl);
   const per = await Promise.all(pipelines.map(async (p) => {
-    const list = opportunities(await ghlGet(`/pipelines/${encodeURIComponent(p.id)}/opportunities?query=${encodeURIComponent(email)}&limit=20`, fetchImpl));
+    const list = opportunities(await ghlGet(`/pipelines/${encodeURIComponent(p.id)}/opportunities?query=${encodeURIComponent(email)}&limit=${PAGE}`, fetchImpl));
+    // A full page that does not hold the contact may have cut it off: say the stage is unknown rather than "none".
+    if (list.length >= PAGE && !list.some((o) => o.contact?.id === contactId)) throw new SourceError('ContractViolation', 'GHL returned a full page of other matches for this email', 'ghl');
     return list.filter((o) => o.contact?.id === contactId).map((o) => ({
       pipeline: p.name,
       stage: p.stages.find((s) => s.id === o.pipelineStageId)?.name ?? 'a stage GHL did not name',

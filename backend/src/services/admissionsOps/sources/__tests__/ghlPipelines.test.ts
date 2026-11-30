@@ -52,6 +52,14 @@ describe('AO10.1 the lead fact from GHL opportunities', () => {
     expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL, no opportunity', detail: 'Tags: open-house' });
   });
 
+  it('a full page of other people's matches is "not read", never "no opportunity"', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const others = Array.from({ length: 20 }, (_, k) => ({ id: `o${k}`, contact: { id: `other${k}` }, pipelineStageId: 's-new', status: 'open' }));
+    const ghl = makeGhlAdapter(fakeGhl(contactRoute, pipelinesRoute, opps({ 'p-adm': others })));
+    expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL', detail: 'Stage not read: GHL did not answer (ContractViolation). Tags: open-house' });
+    warn.mockRestore();
+  });
+
   it('GHL failing on the stage read: the contact is still stated and the failure is named, never a stage', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const ghl = makeGhlAdapter(fakeGhl(contactRoute, (u) => (u.endsWith('/pipelines/') ? json({}, 503) : undefined)));

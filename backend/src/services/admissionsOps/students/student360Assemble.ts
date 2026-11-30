@@ -12,7 +12,7 @@
  *     the programme has no such status       -> not_applicable (sample only, where the roster says so)
  */
 import type { SourceEvent, StatusFact, SystemId } from '../sources/sourceTypes';
-import { STATUS_KINDS, type CardState, type ReadState, type StatusCard, type StatusKind } from './student360Schema';
+import { STATUS_KINDS, type CardState, type LeadLine, type ReadState, type StatusCard, type StatusKind } from './student360Schema';
 
 export interface SystemRead {
   system: SystemId;
@@ -67,6 +67,21 @@ export function buildCard(kind: StatusKind, reads: SystemRead[], notApplicable =
 
 export function buildCards(reads: SystemRead[], notApplicable: StatusKind[] = []): Record<StatusKind, StatusCard> {
   return Object.fromEntries(STATUS_KINDS.map((k) => [k, buildCard(k, reads, notApplicable.includes(k))])) as Record<StatusKind, StatusCard>;
+}
+
+/** AO10.1: the lead line from GHL's lead fact, pulled at `pulledAt` (the caller's clock; this module has none). With
+ *  no lead fact it says why, from GHL's read, exactly as an empty card does. */
+export function buildLead(reads: SystemRead[], pulledAt: string): LeadLine {
+  const fact = reads.flatMap((r) => r.facts.filter((f) => f.kind === 'lead').map((f) => ({ f, r })))[0];
+  if (fact) return { state: fact.r.state === 'sample' ? 'sample' : 'known', system: fact.f.system, value: fact.f.value, detail: fact.f.detail, changed_at: isoOrNull(fact.f.as_of), pulled_at: pulledAt, note: null };
+  const ghl = reads.find((r) => r.system === 'ghl');
+  const none = (state: CardState, note: string): LeadLine => ({ state, system: 'ghl', value: null, detail: null, changed_at: null, pulled_at: null, note });
+  switch (ghl?.state) {
+    case 'down': return none('down', `GHL did not answer (${ghl.error_class ?? 'UpstreamUnavailable'}), so the lead stage is not known right now.`);
+    case 'not_linked': return none('not_linked', 'No GHL record is linked to this student yet, so the lead stage is not known.');
+    case 'ok': case 'sample': return none('not_recorded', 'GHL was read and records no lead for this student.');
+    default: return none('not_connected', 'GHL is not connected, so the lead stage is not known.');
+  }
 }
 
 /** Every system's events as one list, newest first; ties broken by system so the order never wobbles. */
