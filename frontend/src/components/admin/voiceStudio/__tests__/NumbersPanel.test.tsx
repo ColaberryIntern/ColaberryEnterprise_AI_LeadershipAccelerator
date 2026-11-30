@@ -77,12 +77,13 @@ describe('NumbersPanel (AB2.2)', () => {
     type($('#ni-n1'), 'ANSWER CALLS TO test-line');
     mockApi.setNumberInbound.mockResolvedValueOnce(undefined);
     await click('Turn on');
-    expect(mockApi.setNumberInbound).toHaveBeenCalledWith('n1', true, 'ANSWER CALLS TO test-line');
+    expect(mockApi.setNumberInbound).toHaveBeenCalledWith('n1', true, 'ANSWER CALLS TO test-line', { hours: undefined, fallback: undefined });
     expect(msg()).toContain('only once the line points at us at Twilio');
-    render([{ ...LINE, routing_policy: { inbound: { enabled: true } } }]);
+    render([{ ...LINE, routing_policy: { inbound: { enabled: true, hours: 'business', fallback: 'human_line' } } }]);
     mockApi.setNumberInbound.mockResolvedValueOnce(undefined);
     await click('Turn inbound off');
-    expect(mockApi.setNumberInbound).toHaveBeenLastCalledWith('n1', false, undefined);
+    // the hours and fallback already set are kept, not reset to the defaults
+    expect(mockApi.setNumberInbound).toHaveBeenLastCalledWith('n1', false, undefined, { hours: 'business', fallback: 'human_line' });
   });
 
   it('a line that is not a Test Lab line shows no controls; a failed agent list disables the choice', async () => {

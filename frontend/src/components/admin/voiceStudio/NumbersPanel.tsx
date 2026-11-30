@@ -15,7 +15,11 @@ const capabilityText = (c: Record<string, unknown>): string => {
   const on = Object.keys(c ?? {}).filter((k) => c[k] === true);
   return on.length ? `Can do ${on.join(', ')}` : 'Capabilities not recorded';
 };
-const inboundOn = (n: NumberRow): boolean => ((n.routing_policy as { inbound?: { enabled?: boolean } })?.inbound?.enabled) === true;
+type Inbound = { enabled?: boolean; hours?: string; fallback?: string };
+const inboundOf = (n: NumberRow): Inbound => (n.routing_policy as { inbound?: Inbound })?.inbound ?? {};
+const inboundOn = (n: NumberRow): boolean => inboundOf(n).enabled === true;
+/** On/off keeps the hours and fallback already set (for example by the voice:numbers:inbound script). */
+const keep = (n: NumberRow) => ({ hours: inboundOf(n).hours, fallback: inboundOf(n).fallback });
 const phrase = (ref: string) => `ANSWER CALLS TO ${ref}`;
 
 const REASON: Record<string, string> = {
@@ -62,7 +66,7 @@ export default function NumbersPanel({ numbers, agents, onChanged }: Props): Rea
     return id ? `${n.number_ref} now answers with ${name ?? 'the chosen agent'} (its published version) when inbound is on.` : `${n.number_ref} has no agent; inbound calls use the test profile.`;
   }, 'the agent was not changed');
   const toggle = (n: NumberRow, on: boolean) => run(async () => {
-    await setNumberInbound(n.id, on, on ? typed : undefined);
+    await setNumberInbound(n.id, on, on ? typed : undefined, keep(n));
     setConfirming(null); setTyped('');
     return on ? `Inbound answering is on for ${n.number_ref}. Callers reach it only once the line points at us at Twilio.` : `Inbound answering is off for ${n.number_ref}.`;
   }, 'inbound was not changed');

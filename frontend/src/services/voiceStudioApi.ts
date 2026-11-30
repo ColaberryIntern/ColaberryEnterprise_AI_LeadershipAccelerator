@@ -160,8 +160,8 @@ export async function assignNumber(numberId: string, profileId: string | null): 
 }
 
 /** AB2.2: inbound answering on or off. On needs the typed phrase the server names ("ANSWER CALLS TO <reference>"). */
-export async function setNumberInbound(numberId: string, on: boolean, confirm?: string): Promise<void> {
-  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}) });
+export async function setNumberInbound(numberId: string, on: boolean, confirm?: string, keep?: { hours?: string; fallback?: string }): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}), ...(keep?.hours ? { hours: keep.hours } : {}), ...(keep?.fallback ? { fallback: keep.fallback } : {}) });
 }
 export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[] }; approved_by: string | null; approved_at: string | null; calls_7d: number }
 
