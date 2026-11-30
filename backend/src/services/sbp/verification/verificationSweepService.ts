@@ -25,6 +25,15 @@
  * queue: never verified, not merely verified long ago. `NULLS FIRST` puts them there.
  *
  * ----------------------------------------------------------------------------
+ * ONLY PROJECTS WITH A CONNECTED REPO ARE CANDIDATES
+ * ----------------------------------------------------------------------------
+ * The verifier cannot judge a project it has no repository for; it returns `NoWorkspaceRepo`
+ * before reading anything. Measured on production 2026-11-30, every one of the first five
+ * projects this sweep selected was in exactly that state, so the floor would have spent hours
+ * on projects it could never verify. `sweepCandidates` requires the connection row that the
+ * verifier itself requires — see the full note on that function.
+ *
+ * ----------------------------------------------------------------------------
  * OFF BY DEFAULT, AND report_only DOES NOT CALL THE VERIFIER
  * ----------------------------------------------------------------------------
  * `verifyBuildFromRepo` is not a read. It latches stories verified, awards XP and records
@@ -107,10 +116,41 @@ interface CandidateRow {
 }
 
 /**
- * The projects most overdue a look: open stories, outside the cooldown, oldest pass first, with
- * never-verified ahead of everything.
+ * The projects most overdue a look: open stories, A CONNECTED REPO, outside the cooldown,
+ * oldest pass first, with never-verified ahead of everything.
  *
  * Exported so the sweep's CHOICE can be inspected and tested without running a sweep.
+ *
+ * ----------------------------------------------------------------------------
+ * WHY A CONNECTED REPO IS REQUIRED
+ * ----------------------------------------------------------------------------
+ * `verifyBuildFromRepo` reads the repository, and its second precondition is exactly this:
+ *
+ *   const connection = await GitHubConnection.findOne({ where: { project_id: projectId } });
+ *   if (!connection?.repo_owner || !connection?.repo_name) return failure('NoWorkspaceRepo', ...)
+ *
+ * A project with no connection row therefore cannot be verified by any amount of sweeping —
+ * the verifier returns before it reads anything. Selecting one spends a batch slot to be told
+ * that again.
+ *
+ * This is measured, not hypothetical. On production 2026-11-30 the first `report_only` tick
+ * picked 5 projects: all 5 never-verified, all 5 active and paid, and ALL FIVE with no
+ * connection row at all. Of 90 projects with open stories, 49 have never been verified, and
+ * because the order is `NULLS FIRST` the sweep works through every one of those before
+ * reaching the 41 that have a pass which can go stale. Unfiltered, the floor would spend
+ * roughly its first two and a half hours on projects where verification is impossible, while
+ * the case it was built for — a repo whose webhook stopped firing, oldest pass 2026-08-20 —
+ * waited behind them.
+ *
+ * EXISTS, NOT A JOIN. Some projects carry more than one connection row; `githubService.
+ * syncFileTree` documents the same hazard. A join would emit one candidate row per connection
+ * and let a single project consume several slots of one batch.
+ *
+ * ONE KNOWN IMPRECISION, STATED RATHER THAN HIDDEN: the `findOne` above picks between multiple
+ * connection rows in whatever order Postgres returns, so a project can satisfy this EXISTS on
+ * one row and still fail the verifier on the row `findOne` happens to choose. That errs in the
+ * safe direction — a wasted slot, which is the pre-existing behavior for every candidate — and
+ * it cannot be made exact while the verifier's own choice is unordered.
  */
 export async function sweepCandidates(limit: number): Promise<SweepCandidate[]> {
   const rows = await sequelize.query<CandidateRow>(
@@ -123,9 +163,21 @@ export async function sweepCandidates(limit: number): Promise<SweepCandidate[]> 
        HAVING COUNT(*) - COUNT(verified_at) > 0
      )
      SELECT project_id, open_stories, last_checked
-       FROM per_project
-      WHERE last_checked IS NULL
-         OR last_checked::timestamptz < NOW() - (INTERVAL '1 hour' * ${COOLDOWN_HOURS})
+       FROM per_project p
+      -- The cooldown test is PARENTHESIZED deliberately. AND binds tighter than OR, so
+      -- "last_checked IS NULL OR last_checked < cutoff AND EXISTS (...)" would read as
+      -- "IS NULL OR (last_checked < cutoff AND EXISTS (...))", letting every never-verified
+      -- project through with no repo at all. Those are the head of this queue, so the filter
+      -- would look correct while doing nothing exactly where it matters most.
+      WHERE (last_checked IS NULL
+             OR last_checked::timestamptz < NOW() - (INTERVAL '1 hour' * ${COOLDOWN_HOURS}))
+        AND EXISTS (
+              SELECT 1
+                FROM github_connections c
+               WHERE c.project_id = p.project_id
+                 AND c.repo_owner IS NOT NULL
+                 AND c.repo_name  IS NOT NULL
+            )
       ORDER BY last_checked ASC NULLS FIRST
       LIMIT :limit`,
     { replacements: { limit }, type: QueryTypes.SELECT },
