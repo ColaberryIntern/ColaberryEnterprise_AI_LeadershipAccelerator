@@ -57,13 +57,13 @@ describe('EP1.1 portal-status', () => {
     expect(r.body).toEqual({ enabled: false });
   });
 
-  it('enabled true for the owner and for an invited member once the switch is on', async () => {
+  it('enabled true (with the role: owner admin, member viewer by default) once the switch is on; no role while off', async () => {
     mockPortalFind.mockResolvedValue(row({ enabled: true }));
     mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
-    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true });
+    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true, role: 'admin' });
     mockOrgFindOne.mockResolvedValue(null);
     mockMemberFindOne.mockResolvedValue({ org_id: 'org-1', role: 'member' });
-    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true });
+    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true, role: 'viewer' });
     expect(mockPortalFind).toHaveBeenLastCalledWith('org-1');
   });
 

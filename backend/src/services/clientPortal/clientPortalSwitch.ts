@@ -8,7 +8,7 @@
  */
 import { sequelize } from '../../config/database';
 import { EnterpriseIntake } from '../../models';
-import { companyOf, portalEnabled } from './clientPortalAccess';
+import { companyOf, portalEnabled, portalRoleOf, type PortalRole } from './clientPortalAccess';
 
 export class PortalSwitchRefused extends Error {
   readonly name = 'PortalSwitchRefused';
@@ -43,8 +43,10 @@ export async function setPortalStage(orgId: string, stage: string): Promise<{ or
   return { orgId, stage };
 }
 
-export async function portalStatusFor(enrollmentId: string): Promise<{ enabled: boolean }> {
+/** Which page /ai-project draws, and (only when open) what the caller may do there (EP1.5: upload needs contributor). */
+export async function portalStatusFor(enrollmentId: string): Promise<{ enabled: boolean; role?: PortalRole }> {
   const company = await companyOf(enrollmentId);
   if (!company) return { enabled: false };
-  return { enabled: await portalEnabled(company.orgId) };
+  if (!(await portalEnabled(company.orgId))) return { enabled: false };
+  return { enabled: true, role: await portalRoleOf(company.orgId, enrollmentId, company.manages) };
 }
