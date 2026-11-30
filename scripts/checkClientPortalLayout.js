@@ -125,7 +125,16 @@ const DECISIONS_FIXTURE = {
   canAnswer: true,
 };
 
-/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team, EP2.1 Discovery, EP2.2 Proposal (with the EP2.4 decisions). */
+const ISSUES_FIXTURE = {
+  canReport: true,
+  issues: [
+    { id: 'i2', number: 15, title: 'Drop-off detail missing on the quote, with a deliberately long title to test wrapping', detail: null, severity: 'medium', status: 'in_progress', reportedBy: 'Dana Reyes, Billing and Accounts Payable', reportedAt: '2026-11-28T00:00:00Z', updatedAt: '2026-11-30T09:00:00Z',
+      notes: [{ id: 'n1', body: 'The fix is in testing and ships with the next build.', at: '2026-11-30T09:00:00Z' }] },
+    { id: 'i1', number: 14, title: 'Round-trip jobs priced one way', detail: null, severity: 'high', status: 'fixed', reportedBy: 'Jordan Lee', reportedAt: '2026-11-25T00:00:00Z', updatedAt: '2026-11-26T00:00:00Z', notes: [] },
+  ],
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team, EP2.1 Discovery, EP2.2 Proposal (with the EP2.4 decisions), EP2.5 Issues. */
 const SCREENS_TO_CHECK = [
   { name: 'home', path: '/ai-project', testid: 'client-home' },
   { name: 'project', path: '/ai-project/project', testid: 'client-project' },
@@ -134,6 +143,7 @@ const SCREENS_TO_CHECK = [
   { name: 'team', path: '/ai-project/team', testid: 'client-team' },
   { name: 'questions', path: '/ai-project/questions', testid: 'client-discovery' },
   { name: 'proposal', path: '/ai-project/proposal', testid: 'client-proposal' },
+  { name: 'issues', path: '/ai-project/issues', testid: 'client-issues' },
 ];
 
 async function stubApi(page) {
@@ -143,6 +153,7 @@ async function stubApi(page) {
   await page.route('**/api/portal/client/team', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TEAM_FIXTURE) }));
   await page.route('**/api/portal/client/meetings', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEETINGS_FIXTURE) }));
   await page.route('**/api/portal/client/files', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FILES_FIXTURE) }));
+  await page.route('**/api/portal/client/issues', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ISSUES_FIXTURE) }));
   await page.route('**/api/portal/client/decisions', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DECISIONS_FIXTURE) }));
   await page.route('**/api/portal/client/proposal', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROPOSAL_FIXTURE) }));
   await page.route('**/api/portal/client/questions', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DISCOVERY_FIXTURE) }));

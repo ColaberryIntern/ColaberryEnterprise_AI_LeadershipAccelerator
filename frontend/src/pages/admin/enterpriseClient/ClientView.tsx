@@ -15,6 +15,7 @@ import StaffTeamPanel from './StaffTeamPanel';
 import StaffDiscoveryPanel from './StaffDiscoveryPanel';
 import StaffProposalsPanel from './StaffProposalsPanel';
 import StaffDecisionsPanel from './StaffDecisionsPanel';
+import StaffIssuesPanel from './StaffIssuesPanel';
 import { STAGE_TONE, errorOf, type ClientDetail } from './clientTypes';
 
 /** The client header: company, person, stage, and links to their Basecamp list and project. Moved verbatim. */
@@ -92,6 +93,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
           <StaffDiscoveryPanel clientId={c.id} />
           <StaffProposalsPanel clientId={c.id} />
           <StaffDecisionsPanel clientId={c.id} />
+          <StaffIssuesPanel clientId={c.id} />
           <StaffTeamPanel clientId={c.id} />
         </div>
       </div>
