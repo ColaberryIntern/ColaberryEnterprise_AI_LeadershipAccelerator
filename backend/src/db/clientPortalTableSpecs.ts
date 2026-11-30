@@ -42,6 +42,7 @@ export const REQUEST_STATUSES = ['open', 'submitted', 'accepted'] as const;
 export const PORTAL_ROLES = ['admin', 'contributor', 'viewer'] as const;
 export const TEAM_ROLES = ['account_lead', 'delivery_lead', 'sponsor'] as const;
 export const ACCESS_STATUSES = ['open', 'in_progress', 'granted', 'declined'] as const;
+export const QUESTIONNAIRE_STATUSES = ['open', 'closed'] as const;
 
 export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   {
@@ -109,6 +110,32 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
       c('status', "VARCHAR(12) NOT NULL DEFAULT 'open'", DataTypes.STRING(12)), ...stamps()],
     constraints: [oneOf('client_access_requests', 'status', [...ACCESS_STATUSES])],
     indexes: [orgIndex('client_access_requests'), keyIndex('client_access_requests')],
+  },
+  // EP2.1 Discovery questions: a questionnaire (from a template) in sections, each section handed to one of the
+  // client's people; one answer per (section, question). Visibility is set on the questionnaire and copied to its
+  // sections, so a section of an unpublished questionnaire never reaches the client either.
+  {
+    table: 'client_questionnaires', model: 'ClientQuestionnaire',
+    columns: [id(), org(), visible(), key(), text('title', 200, true), text('template', 40, true),
+      c('status', "VARCHAR(12) NOT NULL DEFAULT 'open'", DataTypes.STRING(12)), ...stamps()],
+    constraints: [oneOf('client_questionnaires', 'status', [...QUESTIONNAIRE_STATUSES])],
+    indexes: [orgIndex('client_questionnaires'), keyIndex('client_questionnaires')],
+  },
+  {
+    table: 'client_question_sections', model: 'ClientQuestionSection',
+    columns: [id(), org(), visible(), c('questionnaire_id', 'UUID NOT NULL REFERENCES client_questionnaires(id) ON DELETE CASCADE', DataTypes.UUID),
+      text('title', 200, true), c('position', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('questions', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB), enrollmentFk('assignee_enrollment_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_question_sections'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_question_sections_pos_uq ON client_question_sections (questionnaire_id, position)'],
+  },
+  {
+    table: 'client_answers', model: 'ClientAnswer',
+    columns: [id(), org(), visible(), c('section_id', 'UUID NOT NULL REFERENCES client_question_sections(id) ON DELETE CASCADE', DataTypes.UUID),
+      text('question_id', 40, true), c('answer', "TEXT NOT NULL DEFAULT ''", DataTypes.TEXT), enrollmentFk('answered_by_enrollment_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_answers'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_answers_question_uq ON client_answers (section_id, question_id)'],
   },
 ];
 

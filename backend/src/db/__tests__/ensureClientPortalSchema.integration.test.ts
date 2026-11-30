@@ -80,6 +80,22 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(await count(`SELECT COUNT(*) n FROM client_files WHERE org_id = '${ORG}'`)).toBe(2);
   });
 
+  it('client_answers: the autosave upsert target holds one answer per question and keeps the latest (EP2.1)', async () => {
+    const [[q]] = await sequelize.query(`INSERT INTO client_questionnaires (org_id, title, template) VALUES ('${ORG}', 'Discovery', 'standard') RETURNING id`) as [Array<{ id: string }>, unknown];
+    const [[sec]] = await sequelize.query(`INSERT INTO client_question_sections (org_id, questionnaire_id, title, position) VALUES ('${ORG}', '${q.id}', 'Process', 0) RETURNING id`) as [Array<{ id: string }>, unknown];
+    const save = (answer: string) => sequelize.query(
+      `INSERT INTO client_answers (org_id, client_visible, section_id, question_id, answer) VALUES (:org, true, :sec, 'q1', :answer)
+       ON CONFLICT (section_id, question_id) DO UPDATE SET answer = EXCLUDED.answer, updated_at = NOW()`,
+      { replacements: { org: ORG, sec: sec.id, answer } },
+    );
+    await save('first');
+    await save('second');
+    expect(await count(`SELECT COUNT(*) n FROM client_answers WHERE section_id = '${sec.id}'`)).toBe(1);
+    const [[row]] = await sequelize.query(`SELECT answer FROM client_answers WHERE section_id = '${sec.id}'`) as [Array<{ answer: string }>, unknown];
+    expect(row.answer).toBe('second');
+    await expect(sequelize.query(`INSERT INTO client_question_sections (org_id, questionnaire_id, title, position) VALUES ('${ORG}', '${q.id}', 'Dup', 0)`)).rejects.toThrow();
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });

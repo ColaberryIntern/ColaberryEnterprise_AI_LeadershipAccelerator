@@ -11,10 +11,13 @@ const SQL = clientPortalStatements().join('\n');
 const spec = (t: string) => CLIENT_PORTAL_TABLE_SPECS.find((s) => s.table === t)!;
 
 describe('Client portal schema: additive, company-scoped, internal by default', () => {
-  it('creates exactly the 8 client_* tables, in dependency order', () => {
+  it('creates exactly the 11 client_* tables, in dependency order', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...CLIENT_PORTAL_TABLES]);
-    expect(created).toHaveLength(8);
+    expect(created).toHaveLength(11);
+    // EP2.1: questionnaire before its sections before their answers (each references the one before).
+    expect(created.indexOf('client_questionnaires')).toBeLessThan(created.indexOf('client_question_sections'));
+    expect(created.indexOf('client_question_sections')).toBeLessThan(created.indexOf('client_answers'));
     expect(created.indexOf('client_requests')).toBeLessThan(created.indexOf('client_files'));
   });
 
@@ -47,7 +50,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
   });
 
   it('double submits are absorbed by unique keys', () => {
-    for (const t of ['client_milestones', 'client_requests', 'client_access_requests']) {
+    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
     expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);
@@ -61,6 +64,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     expect(SQL).toContain("CHECK (portal_role IN ('admin','contributor','viewer'))");
     expect(SQL).toContain("CHECK (stage IN ('discover','proposal','build','test','live'))");
     expect(SQL).toContain("CHECK (recap_status IN ('none','draft','published'))");
+    expect(SQL).toContain("CHECK (status IN ('open','closed'))");
   });
 
   it('a model exists for every table with exactly its columns', () => {

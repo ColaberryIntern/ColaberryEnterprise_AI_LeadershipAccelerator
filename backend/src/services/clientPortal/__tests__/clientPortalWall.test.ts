@@ -52,7 +52,9 @@ describe('the wall', () => {
     // client_visible in the where) to reschedule it; the client's meeting list goes through the wall (clientMeetingsView.ts).
     // clientTeamWrites.ts (EP1.7) only WRITES (invite role row, access request) for the session company; its one read is the
     // company's own access request by its idempotency key.
-    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts', 'clientTeamWrites.ts']);
+    // clientDiscoveryWrites.ts (EP2.1) only WRITES (answer upsert, section hand-off) for the session company, after reading the
+    // section and its questionnaire through the wall (clientFindOne); the client's questionnaire screen reads through the wall.
+    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts', 'clientTeamWrites.ts', 'clientDiscoveryWrites.ts']);
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
     for (const f of files) {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');

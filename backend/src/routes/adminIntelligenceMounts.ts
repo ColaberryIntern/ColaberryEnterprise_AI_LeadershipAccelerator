@@ -9,6 +9,7 @@ import enterpriseClientPortalRoutes from './admin/enterpriseClientPortalRoutes';
 import enterpriseClientPortalFileRoutes from './admin/enterpriseClientPortalFileRoutes';
 import enterpriseClientPortalMeetingRoutes from './admin/enterpriseClientPortalMeetingRoutes';
 import enterpriseClientPortalTeamRoutes from './admin/enterpriseClientPortalTeamRoutes';
+import enterpriseClientPortalDiscoveryRoutes from './admin/enterpriseClientPortalDiscoveryRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -59,6 +60,8 @@ router.use(enterpriseClientPortalFileRoutes);
 router.use(enterpriseClientPortalMeetingRoutes);
 // EP1.7: the staff side of client Team and access (same guards).
 router.use(enterpriseClientPortalTeamRoutes);
+// EP2.1: the staff side of client Discovery questions (same guards).
+router.use(enterpriseClientPortalDiscoveryRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

@@ -34,6 +34,9 @@ export const ClientMeeting = built.ClientMeeting;
 export const ClientTeamMember = built.ClientTeamMember;
 export const ClientMember = built.ClientMember;
 export const ClientAccessRequest = built.ClientAccessRequest;
+export const ClientQuestionnaire = built.ClientQuestionnaire;
+export const ClientQuestionSection = built.ClientQuestionSection;
+export const ClientAnswer = built.ClientAnswer;
 
 /** Every client portal model by name (used by tests and cleanup scripts). */
 export const CLIENT_PORTAL_MODELS: Readonly<Record<string, ModelStatic<Model>>> = built;

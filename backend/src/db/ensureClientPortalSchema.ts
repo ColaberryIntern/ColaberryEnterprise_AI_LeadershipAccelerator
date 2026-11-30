@@ -2,7 +2,7 @@ import { sequelize } from '../config/database';
 import { clientPortalStatements, CLIENT_PORTAL_TABLE_SPECS } from './clientPortalTableSpecs';
 
 /**
- * Enterprise Client Portal schema (EP1.1): 8 client_* tables, idempotent raw DDL generated from
+ * Enterprise Client Portal schema (EP1.1, EP2.1): 11 client_* tables, idempotent raw DDL generated from
  * clientPortalTableSpecs.ts (which also defines the models), same pattern as ensureVoiceStudioSchema.ts.
  *
  * ADDITIVE ONLY: CREATE TABLE / CREATE INDEX IF NOT EXISTS. While every client_portals.enabled is false
