@@ -268,7 +268,7 @@
     "frontend/src/pages/UtilityCoopLandingPage.tsx": 4,
     "frontend/src/pages/UtilityIOULandingPage.tsx": 10,
     "frontend/src/pages/admin/AdminAISettingsPage.tsx": 6,
-    "frontend/src/pages/admin/AdminAcceleratorPage.tsx": 16,
+    "frontend/src/pages/admin/AdminAcceleratorPage.tsx": 15,
     "frontend/src/pages/admin/AdminAcceleratorSessionTimelinePage.tsx": 1,
     "frontend/src/pages/admin/AdminAgentDomainPage.tsx": 2,
     "frontend/src/pages/admin/AdminAutomationPage.tsx": 1,
