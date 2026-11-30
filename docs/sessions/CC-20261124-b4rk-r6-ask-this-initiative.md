@@ -142,3 +142,59 @@ package is served through a OneDrive junction whose files hydrate on demand — 
 outright with `Cannot find module '../lib/tsc.js'` before the file materialized. Planting a
 control error is the only way to know the gate is live. Jest is hoisted to the repo root, not
 `backend/node_modules`, so it runs as `node ../node_modules/jest/bin/jest.js` from `backend/`.
+
+## The panel, and why the drill-down grew one field
+
+Every rule about what the reader is *told* lives in the pure `AskInitiativeView`, not in the
+stateful panel. That is forced by the suite: it renders to static markup, where effects never
+run and a textarea cannot be typed into, so a rule placed in the panel could only be reached by
+driving a browser and would go untested exactly where it matters.
+
+The panel takes `(initiativeType, initiativeKey)` as a prop, and `revenueRoomDrilldown.ts` now
+returns the pair it already computed. The alternative was mapping a `cardKey` to an initiative a
+second time in the frontend — and `spineTypeFor` exists precisely because a card's `kind` and the
+spine's `initiative_type` are separate vocabularies. A second copy would eventually disagree with
+the first, and when it did this panel would answer questions about a *different* initiative than
+the page around it describes, fluently and with no sign anything was wrong. One field is the
+cheaper risk. It is null on a roster shape, where the panel is not drawn: a question answered
+from twelve unrelated bids at once would read as a single finding.
+
+Two drawing rules worth keeping:
+
+- **A citation that leads nowhere is the same as no citation.** A `[n]` marker with no source
+  behind it renders as plain text, never as a dead link. The service already refuses such an
+  answer; this is the second line of defence, and it is tested.
+- **Only `unavailable` is red.** Four of five outcomes are findings. A timeout drawn like a
+  refusal would teach people that a timeout means "no evidence".
+
+## Verification, second pass
+
+| Gate | Result |
+|---|---|
+| Backend `tsc` | 0 errors in R6 + drilldown; 9 total, all missing-package |
+| Frontend `tsc` | 0 errors in R6 + drilldown; 10 total, all `@dnd-kit/*` missing |
+| Frontend view tests | **20 passed** |
+| Whole frontend suite | **5,121 passed**; 1 pre-existing `@dnd-kit` suite-load failure |
+| Backend revenue suites | **40 suites, 810 tests passed** |
+| Banned-copy ratchets | Green on both stacks |
+| Mutation check | **13 of 13 guards caught** |
+
+Two more toolchain traps worth writing down, both of which produced a confident false "clean"
+before I caught them:
+
+- **The root `node_modules` holds TypeScript 4.9.5**, which cannot parse the `const` type
+  parameters in `@types/d3-dispatch` and aborts before checking any of `src`. It reports 9
+  errors and checks nothing. The frontend's own `node_modules/typescript` is 5.9.3 and is the
+  one to run. A planted control error is what separated the two cases.
+- **`ls … | head -1` leaks the `*` suffix** into a path on this shell, so a `node <path>` run
+  silently became `MODULE_NOT_FOUND` while my grep for errors reported zero.
+
+## Not done in this phase
+
+- The frontend production build cannot complete in this worktree: `bootstrap-icons` and
+  `@dnd-kit/*` are declared in `package.json` but absent from the junctioned `node_modules`, and
+  `npm install` here would prune the main checkout. The failing import is the pre-existing one in
+  `src/index.tsx`. Environmental, CI-authoritative.
+- Gov bids remain title-only, so R6 will honestly refuse most questions about them until R5
+  Phase 3 lands the vault PDF reader.
+- The scheduled/periodic side of R6 (if wanted) and any re-ranker are deliberately out of scope.
