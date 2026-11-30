@@ -113,7 +113,7 @@ export function assembleAcademics(i: AcademicsInput) {
 export type AcademicsPayload = ReturnType<typeof assembleAcademics>;
 
 /** Percent of graded cards completed, from the curriculum's own definition; null when the student has no graded cards. */
-async function completionPct(id: string): Promise<number | null> {
+export async function completionPct(id: string): Promise<number | null> {
   const c = await getCurriculumCompletion(id);
   const graded = c.weeks.reduce((a, w) => a + w.graded, 0);
   return graded ? Math.round((c.weeks.reduce((a, w) => a + w.completed, 0) / graded) * 100) : null;

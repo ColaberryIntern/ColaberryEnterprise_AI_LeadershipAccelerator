@@ -137,7 +137,7 @@
       { "id": "compliance.open", "label": "Open Compliance", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "compliance.findRequests", "label": "Find agency requests", "level": 1, "kind": "view", "available": false, "params": [] },
       { "id": "compliance.buildLetter", "label": "Build a verification letter from records", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "compliance.draftInvoiceReminder", "label": "Draft an invoice reminder", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "invoiceRef", "type": "string", "required": true }] }
+      { "id": "compliance.draftInvoiceReminder", "label": "Draft an invoice reminder", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "invoiceRef", "type": "string", "required": true }, { "name": "recipients", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Today", "action": "today.open" },

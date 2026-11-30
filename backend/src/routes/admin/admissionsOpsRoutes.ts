@@ -17,6 +17,7 @@ import paymentsRoutes from './admissionsOpsPaymentsRoutes';
 import tfcRoutes from './admissionsOpsTfcRoutes';
 import supportRoutes from './admissionsOpsSupportRoutes';
 import communicationsRoutes from './admissionsOpsCommunicationsRoutes';
+import complianceRoutes from './admissionsOpsComplianceRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -76,5 +77,7 @@ router.use(tfcRoutes);
 router.use(supportRoutes);
 // AO7.2: Communications.
 router.use(communicationsRoutes);
+// AO7.3: Compliance (documents and letters for named staff only).
+router.use(complianceRoutes);
 
 export default router;

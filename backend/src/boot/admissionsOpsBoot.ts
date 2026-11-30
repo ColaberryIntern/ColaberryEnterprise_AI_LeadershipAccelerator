@@ -6,6 +6,7 @@ import { ensureAdmissionsOpsAlertsSchema } from '../db/ensureAdmissionsOpsAlerts
 import { ensureAdmissionsOpsTargetsSchema } from '../db/ensureAdmissionsOpsTargetsSchema';
 import { ensureAdmissionsOpsKnowledgeSchema } from '../db/ensureAdmissionsOpsKnowledgeSchema';
 import { ensureAdmissionsOpsTfcSchema } from '../db/ensureAdmissionsOpsTfcSchema';
+import { ensureAdmissionsOpsComplianceSchema } from '../db/ensureAdmissionsOpsComplianceSchema';
 
 /**
  * Admissions & Ops Command Center: everything the workspace needs at boot, in ONE place, so server.ts (4,000+ lines,
@@ -21,4 +22,5 @@ export async function startAdmissionsOps(): Promise<void> {
   await ensureAdmissionsOpsTargetsSchema(); // AO5.2: enrollment targets, append-only
   await ensureAdmissionsOpsKnowledgeSchema(); // AO5.4: versioned knowledge and saved findings
   await ensureAdmissionsOpsTfcSchema(); // AO6.4: TFC export snapshots
+  await ensureAdmissionsOpsComplianceSchema(); // AO7.3: agency requests and compliance documents
 }
