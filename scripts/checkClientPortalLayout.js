@@ -95,13 +95,27 @@ const TEAM_FIXTURE = {
   accessRequests: [{ id: 'a1', system: 'Procore', detail: 'Read-only API key for the estimating project, with a deliberately long description', status: 'in_progress', createdAt: '2026-12-01T00:00:00Z' }],
 };
 
-/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team. */
+const DISCOVERY_FIXTURE = {
+  people: [{ enrollmentId: 'o', name: 'Jordan Lee' }, { enrollmentId: 'd', name: 'Dana Reyes, Billing and Accounts Payable' }],
+  questionnaires: [{ id: 'q1', title: 'Discovery questions', status: 'open', sections: [
+    { id: 's1', title: 'Business process', assignee: { enrollmentId: 'o', name: 'Jordan Lee' }, answered: 2, total: 2, canEdit: true,
+      questions: [{ id: 'bp1', text: 'Which process do you want the pilot to improve, from the first step to the last?', answer: 'Estimating glass that needs a structural calculation.', updatedAt: null },
+        { id: 'bp2', text: 'Who does this work today?', answer: 'Two estimators', updatedAt: null }] },
+    { id: 's2', title: 'Data and systems, with a deliberately long section title to test wrapping', assignee: null, answered: 0, total: 1, canEdit: true,
+      questions: [{ id: 'ds1', text: 'Which systems hold the information this process uses (for example ERP, CRM, spreadsheets, email)?', answer: '', updatedAt: null }] },
+    { id: 's3', title: 'People and rollout', assignee: { enrollmentId: 'd', name: 'Dana Reyes, Billing and Accounts Payable' }, answered: 0, total: 1, canEdit: false,
+      questions: [{ id: 'pr1', text: 'Who will use the pilot day to day?', answer: '', updatedAt: null }] },
+  ] }],
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team, EP2.1 Discovery. */
 const SCREENS_TO_CHECK = [
   { name: 'home', path: '/ai-project', testid: 'client-home' },
   { name: 'project', path: '/ai-project/project', testid: 'client-project' },
   { name: 'files', path: '/ai-project/files', testid: 'client-files' },
   { name: 'meetings', path: '/ai-project/meetings', testid: 'client-meetings' },
   { name: 'team', path: '/ai-project/team', testid: 'client-team' },
+  { name: 'questions', path: '/ai-project/questions', testid: 'client-discovery' },
 ];
 
 async function stubApi(page) {
@@ -111,6 +125,7 @@ async function stubApi(page) {
   await page.route('**/api/portal/client/team', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TEAM_FIXTURE) }));
   await page.route('**/api/portal/client/meetings', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEETINGS_FIXTURE) }));
   await page.route('**/api/portal/client/files', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FILES_FIXTURE) }));
+  await page.route('**/api/portal/client/questions', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DISCOVERY_FIXTURE) }));
   await page.route('**/api/portal/client/project', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_FIXTURE) }));
 }
 

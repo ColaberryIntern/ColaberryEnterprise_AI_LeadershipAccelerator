@@ -34,7 +34,7 @@ import { canEditSection, questionsOf, sectionView, DiscoveryRefused } from '../d
 import { DISCOVERY_TEMPLATES, templateSections } from '../discoveryTemplates';
 import { clientDiscoveryScreen } from '../clientDiscovery';
 import { saveAnswers, handSection, saveAnswersSchema } from '../clientDiscoveryWrites';
-import { createQuestionnaire, updateQuestionnaire, assignSectionByStaff, listQuestionnaires, createQuestionnaireSchema } from '../staffDiscovery';
+import { createQuestionnaire, updateQuestionnaire, assignSectionByStaff, listQuestionnaires, discoveryOverview, createQuestionnaireSchema } from '../staffDiscovery';
 /* eslint-enable import/first */
 
 const ORG = 'org-a';
@@ -211,5 +211,7 @@ describe('EP2.1 staff side', () => {
     listed();
     await listQuestionnaires(ORG);
     expect(mockStaffRead.mock.calls.every((c) => c[1] === ORG)).toBe(true);
+    listed();
+    expect((await discoveryOverview(ORG)).people).toEqual([{ enrollmentId: 'owner', name: 'Jordan Lee' }, { enrollmentId: 'sam', name: 'Sam Okafor' }]);
   });
 });

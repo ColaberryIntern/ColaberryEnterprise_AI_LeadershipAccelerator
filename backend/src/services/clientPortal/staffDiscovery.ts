@@ -50,6 +50,12 @@ export async function listQuestionnaires(orgId: string): Promise<StaffQuestionna
   }));
 }
 
+/** The staff panel: every questionnaire with its answers, and the client's own people to hand sections to. */
+export async function discoveryOverview(orgId: string): Promise<{ questionnaires: StaffQuestionnaire[]; people: Array<{ enrollmentId: string; name: string }> }> {
+  const [questionnaires, roster] = await Promise.all([listQuestionnaires(orgId), companyRoster(orgId)]);
+  return { questionnaires, people: roster.map((p) => ({ enrollmentId: p.enrollmentId, name: p.name })) };
+}
+
 async function insertSections(orgId: string, questionnaireId: string, template: string, visible: boolean, t: Transaction): Promise<void> {
   const sections = templateSections(template);
   for (const [position, s] of sections.entries()) {

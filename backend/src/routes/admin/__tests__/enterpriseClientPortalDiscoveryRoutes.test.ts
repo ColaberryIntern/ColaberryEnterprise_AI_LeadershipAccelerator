@@ -3,12 +3,12 @@
  * client 404 on every route; bad bodies and ids 400; refusals keep their status; the resolved company is passed on.
  */
 const mockIntakeFind = jest.fn();
-const mockSvc = { listQuestionnaires: jest.fn(), createQuestionnaire: jest.fn(), updateQuestionnaire: jest.fn(), assignSectionByStaff: jest.fn() };
+const mockSvc = { discoveryOverview: jest.fn(), createQuestionnaire: jest.fn(), updateQuestionnaire: jest.fn(), assignSectionByStaff: jest.fn() };
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../../models', () => ({ EnterpriseIntake: { findByPk: (...a: unknown[]) => mockIntakeFind(...a) } }));
 jest.mock('../../../services/clientPortal/staffDiscovery', () => {
   const real = jest.requireActual('../../../services/clientPortal/staffDiscovery');
-  return { ...real, listQuestionnaires: (...a: unknown[]) => mockSvc.listQuestionnaires(...a), createQuestionnaire: (...a: unknown[]) => mockSvc.createQuestionnaire(...a),
+  return { ...real, discoveryOverview: (...a: unknown[]) => mockSvc.discoveryOverview(...a), createQuestionnaire: (...a: unknown[]) => mockSvc.createQuestionnaire(...a),
     updateQuestionnaire: (...a: unknown[]) => mockSvc.updateQuestionnaire(...a), assignSectionByStaff: (...a: unknown[]) => mockSvc.assignSectionByStaff(...a) };
 });
 
@@ -75,7 +75,7 @@ describe('EP2.1 staff Discovery routes', () => {
     expect((await call('put', `${BASE}/sections/${XID}/assignee`, REVENUE).send({ enrollmentId: ID })).status).toBe(400);
     mockSvc.updateQuestionnaire.mockRejectedValueOnce(new DiscoveryRefused('not found', 404));
     expect((await call('patch', `${BASE}/${XID}`, REVENUE).send({ status: 'closed' })).status).toBe(404);
-    mockSvc.listQuestionnaires.mockRejectedValueOnce(new Error('db down'));
+    mockSvc.discoveryOverview.mockRejectedValueOnce(new Error('db down'));
     expect((await call('get', BASE, REVENUE)).status).toBe(500);
   });
 });

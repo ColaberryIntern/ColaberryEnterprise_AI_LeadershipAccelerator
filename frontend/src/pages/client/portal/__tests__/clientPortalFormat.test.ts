@@ -34,6 +34,6 @@ describe('EP1.2 client portal formatting', () => {
     expect(screenFor(undefined)).toBe('home');
     expect(screenFor('billing')).toBe('home');
     expect(screenFor('../admin')).toBe('home');
-    expect(builtScreens().map((s) => s.key)).toEqual(['home', 'project', 'meetings', 'files', 'team']);
+    expect(builtScreens().map((s) => s.key)).toEqual(['home', 'project', 'meetings', 'files', 'questions', 'team']);
   });
 });
