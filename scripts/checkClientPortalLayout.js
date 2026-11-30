@@ -6,7 +6,7 @@
  * Two modes:
  *   node scripts/checkClientPortalLayout.js --serve <CRA build dir> --stub      # local build, API stubbed
  *   node scripts/checkClientPortalLayout.js --base https://enterprise.colaberry.ai --token-file <f>   # live
- * Options: --out <dir> (screenshots; default tmp/client-portal-layout), --path /ai-project
+ * Options: --out <dir> (screenshots; default tmp/client-portal-layout). Checks every screen in SCREENS_TO_CHECK.
  *
  * The live mode uses a real participant token for a TEST client (ali+ address) whose switch is on; the
  * token is read from a file and never printed. Single responsibility: measure and screenshot, nothing else.
@@ -60,23 +60,40 @@ async function launch() {
   }
 }
 
+const PROJECT_FIXTURE = {
+  company: HOME_FIXTURE.company,
+  milestones: [
+    { id: 'a', title: 'Discovery and data review', dueOn: '2026-11-07', status: 'done', whatYouSee: 'Process map, data inventory' },
+    { id: 'b', title: 'Build, with a deliberately long milestone name to test wrapping on a phone', dueOn: '2026-12-05', status: 'in_progress', whatYouSee: 'Estimating assistant in the Command Center' },
+    { id: 'c', title: 'Go live', dueOn: null, status: 'planned', whatYouSee: null },
+  ],
+  demo: HOME_FIXTURE.demo,
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 added Project. */
+const SCREENS_TO_CHECK = [
+  { name: 'home', path: '/ai-project', testid: 'client-home' },
+  { name: 'project', path: '/ai-project/project', testid: 'client-project' },
+];
+
 async function stubApi(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('**/api/portal/client/portal-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true }) }));
   await page.route('**/api/portal/client/home', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HOME_FIXTURE) }));
+  await page.route('**/api/portal/client/project', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_FIXTURE) }));
 }
 
-async function checkWidth(browser, base, width, token, stub, out, route) {
+async function checkWidth(browser, base, width, token, stub, out, screen) {
   const context = await createSafeContext(browser, { token, viewport: { width, height: 900 } });
   const page = await context.newPage();
   if (stub) await stubApi(page);
-  await page.goto(`${base}${route}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-  const home = await page.waitForSelector('[data-testid="client-home"]', { timeout: 30_000 }).then(() => true, () => false);
+  await page.goto(`${base}${screen.path}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  const rendered = await page.waitForSelector(`[data-testid="${screen.testid}"]`, { timeout: 30_000 }).then(() => true, () => false);
   const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
-  const shot = path.join(out, `client-home-${width}.png`);
+  const shot = path.join(out, `client-${screen.name}-${width}.png`);
   await safeScreenshot(page, shot, { fullPage: true });
   await context.close();
-  return { width, home, scrollWidth, innerWidth, overflow: scrollWidth > innerWidth, shot };
+  return { screen: screen.name, width, rendered, scrollWidth, innerWidth, overflow: scrollWidth > innerWidth, shot };
 }
 
 async function main() {
@@ -93,11 +110,11 @@ async function main() {
   try {
     browser = await launch();
     const results = [];
-    for (const w of WIDTHS) results.push(await checkWidth(browser, base, w, token, stub, out, arg('--path', '/ai-project')));
+    for (const screen of SCREENS_TO_CHECK) for (const w of WIDTHS) results.push(await checkWidth(browser, base, w, token, stub, out, screen));
     console.log(JSON.stringify(results, null, 1));
-    const bad = results.filter((r) => !r.home || r.overflow);
-    if (bad.length) { console.error(`FAIL: ${bad.map((r) => `${r.width}px ${!r.home ? 'Home missing' : `scrollWidth ${r.scrollWidth} > ${r.innerWidth}`}`).join('; ')}`); process.exitCode = 1; }
-    else console.log('PASS: Home rendered at 1440 and 390 with no sideways scroll');
+    const bad = results.filter((r) => !r.rendered || r.overflow);
+    if (bad.length) { console.error(`FAIL: ${bad.map((r) => `${r.screen} ${r.width}px ${!r.rendered ? 'did not render' : `scrollWidth ${r.scrollWidth} > ${r.innerWidth}`}`).join('; ')}`); process.exitCode = 1; }
+    else console.log(`PASS: ${SCREENS_TO_CHECK.map((x) => x.name).join(', ')} rendered at 1440 and 390 with no sideways scroll`);
   } finally {
     if (browser) await browser.close();
     if (served) { served.server.closeAllConnections?.(); served.server.close(); }

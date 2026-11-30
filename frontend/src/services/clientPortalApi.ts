@@ -36,6 +36,7 @@ export async function getClientHome(): Promise<ClientHome> {
 
 export type MilestoneStatus = 'planned' | 'in_progress' | 'done' | 'at_risk';
 export interface ClientProject {
+  company: string | null;
   milestones: Array<{ id: string; title: string; dueOn: string | null; status: MilestoneStatus; whatYouSee: string | null }>;
   demo: ClientHome['demo'];
 }

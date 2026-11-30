@@ -5,7 +5,7 @@
 const mockClientRead = jest.fn();
 const mockDemo = jest.fn();
 jest.mock('../../../models', () => ({ ClientMilestone: { name: 'ClientMilestone' } }));
-jest.mock('../clientPortalReads', () => ({ clientRead: (...a: unknown[]) => mockClientRead(...a) }));
+jest.mock('../clientPortalReads', () => ({ clientRead: (...a: unknown[]) => mockClientRead(...a), companyName: async () => 'Northline Glass' }));
 jest.mock('../clientHome', () => ({ demoCard: (...a: unknown[]) => mockDemo(...a) }));
 
 /* eslint-disable import/first */
@@ -22,7 +22,7 @@ describe('EP1.3 clientProject', () => {
     const p = await clientProject('org-a');
     expect(mockClientRead.mock.calls[0][1]).toBe('org-a');
     expect(mockClientRead.mock.calls[0][3].order[0]).toEqual(['position', 'ASC']);
-    expect(p).toEqual({ milestones: [{ id: 'm1', title: 'Build', dueOn: '2026-12-05', status: 'in_progress', whatYouSee: 'Assistant' }], demo: DEMO });
+    expect(p).toEqual({ company: 'Northline Glass', milestones: [{ id: 'm1', title: 'Build', dueOn: '2026-12-05', status: 'in_progress', whatYouSee: 'Assistant' }], demo: DEMO });
   });
 
   it('no milestones yet: an empty plan, not an error', async () => {

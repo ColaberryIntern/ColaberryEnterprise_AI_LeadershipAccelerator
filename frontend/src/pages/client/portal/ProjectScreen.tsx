@@ -37,14 +37,14 @@ function Milestones({ items }: { items: ClientProject['milestones'] }): React.Re
   );
 }
 
-export default function ProjectScreen(): React.ReactElement {
+export default function ProjectScreen({ onCompany }: { onCompany?: (name: string | null) => void }): React.ReactElement {
   const [project, setProject] = useState<ClientProject | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    getClientProject().then((p) => { if (live) setProject(p); }).catch(() => { if (live) setFailed(true); });
+    getClientProject().then((p) => { if (live) { setProject(p); onCompany?.(p.company); } }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, []);
+  }, [onCompany]);
 
   if (failed) return <p role="alert" style={muted} data-testid="project-error">We could not load your plan just now. Please refresh in a minute.</p>;
   if (!project) return <p style={muted} aria-busy="true">Loading...</p>;

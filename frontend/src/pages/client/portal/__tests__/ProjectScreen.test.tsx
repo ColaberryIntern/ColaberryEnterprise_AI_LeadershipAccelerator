@@ -26,6 +26,7 @@ afterEach(() => { act(() => root?.unmount()); container?.remove(); mockProject.m
 describe('EP1.3 ProjectScreen', () => {
   it('the plan in the order given, with status words, due days and what they will see', async () => {
     mockProject.mockResolvedValue({
+      company: 'Northline Glass',
       milestones: [
         { id: 'a', title: 'Discovery and data review', dueOn: '2026-11-07', status: 'done', whatYouSee: 'Process map' },
         { id: 'b', title: 'Build', dueOn: '2026-12-05', status: 'in_progress', whatYouSee: 'Estimating assistant' },
@@ -48,6 +49,16 @@ describe('EP1.3 ProjectScreen', () => {
     await render();
     expect(q('milestones')).toBeNull();
     expect(q('client-project')!.textContent).toContain('Your plan will appear here');
+  });
+
+  it('hands the company name to the header (so a direct link to Project still shows it)', async () => {
+    mockProject.mockResolvedValue({ company: 'Northline Glass', milestones: [], demo: { ...DEMO, state: 'none', commandCenterUrl: null, demoUrl: null } });
+    const onCompany = jest.fn();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    await act(async () => { root = createRoot(container); root.render(<ProjectScreen onCompany={onCompany} />); });
+    for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+    expect(onCompany).toHaveBeenCalledWith('Northline Glass');
   });
 
   it('a failed load says so', async () => {
