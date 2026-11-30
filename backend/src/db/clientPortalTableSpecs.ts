@@ -175,6 +175,16 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
     constraints: [],
     indexes: ['CREATE INDEX IF NOT EXISTS client_proposal_notes_proposal_idx ON client_proposal_notes (proposal_id)', keyIndex('client_proposal_notes')],
   },
+  // EP2.4 Decision log: a yes / no question staff put to the client, answered once (the first answer stands) with who
+  // and when on record. Rule changes used to be agreed by "yes or no" email.
+  {
+    table: 'client_decisions', model: 'ClientDecision',
+    columns: [id(), org(), visible(), key(), text('question', 300, true), c('context', 'TEXT', DataTypes.TEXT), adminFk('asked_by_admin_id'),
+      text('answer', 3), enrollmentFk('answered_by_enrollment_id'), c('answered_at', 'TIMESTAMPTZ', DataTypes.DATE), ...stamps()],
+    constraints: ["CONSTRAINT client_decisions_answer_chk CHECK (answer IS NULL OR answer IN ('yes','no'))",
+      'CONSTRAINT client_decisions_answered_chk CHECK ((answer IS NULL) = (answered_at IS NULL))'],
+    indexes: [orgIndex('client_decisions'), keyIndex('client_decisions')],
+  },
 ];
 
 /** Tables no client read may ever touch: the switch, and staff-only negotiation notes (EP2.2). */

@@ -11,10 +11,10 @@ const SQL = clientPortalStatements().join('\n');
 const spec = (t: string) => CLIENT_PORTAL_TABLE_SPECS.find((s) => s.table === t)!;
 
 describe('Client portal schema: additive, company-scoped, internal by default', () => {
-  it('creates exactly the 15 client_* tables, in dependency order', () => {
+  it('creates exactly the 16 client_* tables, in dependency order', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...CLIENT_PORTAL_TABLES]);
-    expect(created).toHaveLength(15);
+    expect(created).toHaveLength(16);
     // EP2.2: a proposal before its comments, acceptance and staff notes (each references it).
     for (const t of ['client_proposal_comments', 'client_proposal_acceptances', 'client_proposal_notes']) expect(created.indexOf('client_proposals')).toBeLessThan(created.indexOf(t));
     // EP2.1: questionnaire before its sections before their answers (each references the one before).
@@ -54,7 +54,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
   });
 
   it('double submits are absorbed by unique keys', () => {
-    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments', 'client_proposal_notes']) {
+    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments', 'client_proposal_notes', 'client_decisions']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
     expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);
@@ -73,6 +73,9 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     expect(SQL).toContain("CHECK (stage IN ('discover','proposal','build','test','live'))");
     expect(SQL).toContain("CHECK (recap_status IN ('none','draft','published'))");
     expect(SQL).toContain("CHECK (status IN ('open','closed'))");
+    // EP2.4: an answer is yes or no, and it has a time exactly when it has an answer.
+    expect(SQL).toContain("CHECK (answer IS NULL OR answer IN ('yes','no'))");
+    expect(SQL).toContain('CHECK ((answer IS NULL) = (answered_at IS NULL))');
   });
 
   it('a model exists for every table with exactly its columns', () => {

@@ -113,6 +113,20 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(await count(`SELECT COUNT(*) n FROM information_schema.columns WHERE table_name = 'client_proposal_notes' AND column_name = 'client_visible'`)).toBe(0);
   });
 
+  it('decisions: the first answer stands; only yes or no; a time exactly when answered (EP2.4)', async () => {
+    const [[d]] = await sequelize.query(`INSERT INTO client_decisions (org_id, client_visible, question) VALUES (:org, true, 'Round retainage?') RETURNING id`,
+      { replacements: { org: ORG } }) as [Array<{ id: string }>, unknown];
+    const answer = (a: string) => sequelize.query(
+      `UPDATE client_decisions SET answer = :a, answered_at = NOW() WHERE id = :id AND answer IS NULL`, { replacements: { a, id: d.id } },
+    ) as Promise<[unknown, { rowCount?: number }]>;
+    await answer('yes');
+    await answer('no');
+    const [[row]] = await sequelize.query(`SELECT answer FROM client_decisions WHERE id = '${d.id}'`) as [Array<{ answer: string }>, unknown];
+    expect(row.answer).toBe('yes');
+    await expect(sequelize.query(`INSERT INTO client_decisions (org_id, question, answer, answered_at) VALUES ('${ORG}', 'x', 'maybe', NOW())`)).rejects.toThrow();
+    await expect(sequelize.query(`INSERT INTO client_decisions (org_id, question, answer) VALUES ('${ORG}', 'x', 'yes')`)).rejects.toThrow();
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
