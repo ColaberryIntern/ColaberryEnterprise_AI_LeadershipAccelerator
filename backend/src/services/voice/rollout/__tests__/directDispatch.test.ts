@@ -51,6 +51,14 @@ describe('dispatchDirect', () => {
     expect(s.profile.system).toContain('Ask Pat about the class.');
     expect(s.profile.system.endsWith(SAFETY_SUFFIX)).toBe(true);
     expect(s.tools.map((t) => t.def.name)).toEqual(['next_open_strategy_slots']); // never the one that writes
+    expect(s.profile).not.toHaveProperty('voice'); // no voice on the version = the server default
+  });
+
+  it('AB1.2: the version\'s voice and language travel with the pinned call', async () => {
+    const { d } = deps(['accepted'], version({}, { voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US' }));
+    const r = await dispatchDirect(req(), d);
+    if (r.outcome !== 'accepted') throw new Error(JSON.stringify(r));
+    expect(pinnedSession(r.callId)!.profile).toMatchObject({ voice: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US' });
   });
 
   it.each<[string, Partial<DirectCallRequest>, Partial<DirectDispatchDeps>, object, string]>([

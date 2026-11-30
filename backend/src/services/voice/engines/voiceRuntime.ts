@@ -232,7 +232,7 @@ export async function connectTwimlFor(callId: string): Promise<string> {
       sessionRef: mintToken(callId, 'session', 120),
       welcomeGreeting: session.profile.greeting,
       language: session.profile.language,
-      voice: c.VOICE_RELAY_VOICE,
+      voice: session.profile.voice ?? c.VOICE_RELAY_VOICE, // AB1.2: the agent's own voice, else the server default
       actionUrl: c.VOICE_PUBLIC_BASE_URL
         ? `${new URL(CONNECT_ACTION_PATH, c.VOICE_PUBLIC_BASE_URL).toString()}?ref=${encodeURIComponent(mintToken(callId, 'status', ACTION_TOKEN_TTL_SECONDS))}`
         : undefined,

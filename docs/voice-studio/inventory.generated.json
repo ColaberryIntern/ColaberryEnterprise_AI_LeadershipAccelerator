@@ -1289,7 +1289,10 @@
    "path": "backend/src/services/voice/engines/voiceProfiles.ts",
    "role": "MENTION",
    "callTypes": [],
-   "envVars": []
+   "envVars": [
+    "VOICE_REALTIME_VOICE",
+    "VOICE_RELAY_VOICE"
+   ]
   },
   {
    "path": "backend/src/services/voice/engines/voiceRuntime.ts",
