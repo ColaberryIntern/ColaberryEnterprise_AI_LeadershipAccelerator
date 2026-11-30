@@ -68,6 +68,18 @@ describeIfDb('client portal schema against Postgres', () => {
     expect((await sw.setPortalEnabled(ORG, false)).enabled).toBe(false);
   });
 
+  it('client_files: the store\'s ON CONFLICT target matches the dedupe index, and direction keeps sides apart (EP1.5)', async () => {
+    const ins = (direction: string, visible: boolean) => sequelize.query(
+      `INSERT INTO client_files (org_id, client_visible, request_id, direction, original_name, stored_name, mime, size_bytes, sha256)
+       VALUES ('${ORG}', ${visible}, NULL, '${direction}', 'a.pdf', 'x-${direction}.pdf', 'application/pdf', 5, '${'a'.repeat(64)}')
+       ON CONFLICT (org_id, direction, COALESCE(request_id, '00000000-0000-0000-0000-000000000000'::uuid), sha256) DO NOTHING RETURNING id`,
+    ).then(([rows]) => (rows as unknown[]).length);
+    expect(await ins('to_client', false)).toBe(1); // a hidden staff share
+    expect(await ins('from_client', true)).toBe(1); // the same bytes from the client: its own row, not the hidden one
+    expect(await ins('from_client', true)).toBe(0); // the client again: absorbed
+    expect(await count(`SELECT COUNT(*) n FROM client_files WHERE org_id = '${ORG}'`)).toBe(2);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
