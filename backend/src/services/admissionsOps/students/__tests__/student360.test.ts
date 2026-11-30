@@ -98,7 +98,7 @@ describe('AO10.1 the lead line from GHL', () => {
     expect(buildLead([], PULLED).state).toBe('not_connected');
   });
   it('a lead fact never lands in one of the four cards (they stay separate)', () => {
-    const reads = [ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'Admissions Pipeline: Customer (won)', detail: null, as_of: null }] })];
+    const reads = [ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'Admissions Pipeline: Customer (won)', detail: null, as_of: PULLED }] })];
     expect((['academic', 'contract', 'financial', 'placement'] as const).every((k) => buildCard(k, reads).facts.length === 0)).toBe(true);
   });
 });
