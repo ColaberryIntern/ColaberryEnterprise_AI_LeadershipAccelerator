@@ -2,12 +2,14 @@ jest.mock('../../../../config/database', () => ({ sequelize: { query: jest.fn() 
 jest.mock('../../../launchSafety', () => ({ isKillSwitchActiveStrict: jest.fn(async () => false) }));
 jest.mock('../../gateway/directEngineProvider', () => ({ productionDirectProvider: jest.fn(() => ({ error: 'not in unit tests' })) }));
 jest.mock('../../gateway/voiceReservation', () => ({ reserveDial: jest.fn(), transitionReservation: jest.fn() }));
+jest.mock('../../gateway/destinationHash', () => ({ hashDestination: (e: string) => `h:${e}` }));
 jest.mock('../../../careerPrep/careerPrepLlm', () => ({ careerPrepChat: jest.fn(async () => null) }));
 jest.mock('../phoneMockStore', () => ({
   MOCK_TENANT_ID: '00000000-0000-4000-8000-00000000c9a1', MOCK_PATH: 'career_prep_phone_mock', MOCK_PURPOSE: 'career_prep_phone_mock',
   phoneForRef: jest.fn(async (n: string) => (n === '12' ? '+12145550100' : null)),
   consentGiven: jest.fn(async (n: string) => n === '12'),
   optedOutRecently: jest.fn(async () => false),
+  destinationOptedOut: jest.fn(async (h: string) => h === 'h:+13125550100'),
   saveTranscript: jest.fn(), saveCoaching: jest.fn(), callEnded: jest.fn(), callState: jest.fn(),
   countRecent: jest.fn(), insertRequest: jest.fn(), markEnded: jest.fn(), markDialing: jest.fn(),
 }));
@@ -61,6 +63,12 @@ describe('gateway settings for a phone mock', () => {
     expect(await d.consentFor({ recipientRef: 'career-prep-mock:13' } as never)).toBe('missing');
     const route = await d.resolveRoute({} as never);
     expect(route).toMatchObject({ engine: 'conversation_relay', fromNumberRef: 'test-line', maxDurationSeconds: 600, caps: { perDestination24h: 2, perTenantPerDay: 20 } });
+  });
+  it('suppressed when this student said stop on a mock, or anyone said stop at this number on any of our calls', async () => {
+    expect(await d.suppressedFor({} as never, '+12145550100')).toBe(false);
+    expect(await d.suppressedFor({} as never, '+13125550100')).toBe(true);
+    (store.optedOutRecently as jest.Mock).mockResolvedValueOnce(true);
+    expect(await d.suppressedFor({} as never, '+12145550100')).toBe(true);
   });
   it('off unless both switches are on and the config is valid', () => {
     expect(mockAvailable(ON)).toBe(true);

@@ -99,6 +99,18 @@ describeIfDb('phone mock rows against Postgres', () => {
     expect(await S.listForStudent('7f444444-4444-4444-8444-444444444444')).toEqual([]);
   });
 
+  it('a stop said at a number on any of our direct calls blocks that number, by its fingerprint', async () => {
+    const h = 'f'.repeat(64);
+    expect(await S.destinationOptedOut(h)).toBe(false);
+    const c = await call('completed');
+    await sequelize.query(`UPDATE voice_calls SET state_reason = 'caller_opt_out' WHERE id = '${c}'`);
+    await sequelize.query(`INSERT INTO voice_dial_reservations (tenant_id, idempotency_key, destination_hash, purpose, status, lease_expires_at, call_id)
+      VALUES ('${S.MOCK_TENANT_ID}', 'k-optout-${Math.random()}', '${h}', 'x', 'accepted', NOW(), '${c}')`);
+    expect(await S.destinationOptedOut(h)).toBe(true);
+    expect(await S.destinationOptedOut('e'.repeat(64))).toBe(false);
+    await sequelize.query(`DELETE FROM voice_dial_reservations WHERE destination_hash = '${h}'`);
+  });
+
   it('a stop said on a mock call blocks the next 30 days', async () => {
     const a = await request(); const ca = await call('completed');
     await S.markDialing(a.id, ca);

@@ -79,6 +79,17 @@ export async function consentGiven(refNo: string): Promise<boolean> {
   return Boolean(r?.ok);
 }
 
+/**
+ * A NUMBER where anyone said stop on any of our direct calls in the last 30 days, found by the destination
+ * fingerprint the reservations keep (never the number itself).
+ */
+export async function destinationOptedOut(destinationHash: string): Promise<boolean> {
+  const [r] = await sel<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM voice_dial_reservations d JOIN voice_calls c ON c.id = d.call_id
+      WHERE d.destination_hash = :h AND c.state_reason = 'caller_opt_out' AND d.created_at > NOW() - INTERVAL '30 days'`, { h: destinationHash });
+  return (r?.n ?? 0) > 0;
+}
+
 /** A student who said stop on a mock call is not called again for 30 days. */
 export async function optedOutRecently(enrollmentId: string): Promise<boolean> {
   const [r] = await sel<{ n: number }>(

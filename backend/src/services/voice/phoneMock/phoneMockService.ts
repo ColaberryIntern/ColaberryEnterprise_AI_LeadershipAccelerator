@@ -23,6 +23,7 @@ import { tapVoiceLog } from '../ops/opsMetrics';
 import { authorizeVoiceCall, dispatchAuthorized, type GatewayDeps } from '../gateway/voiceGateway';
 import { productionDirectProvider } from '../gateway/directEngineProvider';
 import { reserveDial, transitionReservation } from '../gateway/voiceReservation';
+import { hashDestination } from '../gateway/destinationHash';
 import { pinSession, unpinSession } from '../rollout/callSessions';
 import type { VoiceProvider } from '../contracts/providers';
 import { loadVoiceConfig, type VoiceConfig } from '../voiceConfig';
@@ -58,7 +59,8 @@ export function mockGatewayDeps(c: VoiceConfig, enrollmentId: string): GatewayDe
     resolveDestination: async (ref) => ({ e164: await store.phoneForRef(refNo(ref)), timezone: 'America/Chicago' }),
     exemptionFor: async () => null,
     consentFor: async (req) => ((await store.consentGiven(refNo(req.recipientRef))) ? 'granted' : 'missing'),
-    suppressedFor: async () => store.optedOutRecently(enrollmentId),
+    // This student said stop on a mock, or anyone said stop at this number on any of our direct calls (30 days).
+    suppressedFor: async (_req, e164) => (await store.optedOutRecently(enrollmentId)) || store.destinationOptedOut(hashDestination(e164)),
     resolveRoute: async () => ({ routeId: null, profileVersionId: INTERVIEWER_VERSION, engine: 'conversation_relay', fromNumberRef: FROM_NUMBER_REF, maxDurationSeconds: MAX_SECONDS,
       caps: { perDestination24h: PER_STUDENT_PER_DAY, perRoutePerDay: null, perTenantPerDay: c.VOICE_CAREER_PREP_MOCK_DAILY_CAP } }),
     reserve: reserveDial,
