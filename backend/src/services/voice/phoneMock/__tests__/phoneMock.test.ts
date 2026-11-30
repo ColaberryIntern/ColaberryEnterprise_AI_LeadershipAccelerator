@@ -86,7 +86,6 @@ describe('requesting a call: every outcome leaves no number behind', () => {
   function deps(over: Partial<MockDeps> = {}, cfg = ON) {
     const calls: string[] = [];
     const s = {
-      phoneOnFile: jest.fn(async () => '(214) 555-0100'),
       admitRequest: jest.fn(async () => ({ ok: true as const, id: 'm1', refNo: '12' })),
       markDialing: jest.fn(async () => { calls.push('dialing'); return [] as never; }),
       markEnded: jest.fn(async (_id: string, st: string, ec: string | null) => { calls.push(`ended:${st}:${ec}`); return [] as never; }),
@@ -105,14 +104,21 @@ describe('requesting a call: every outcome leaves no number behind', () => {
     return { d, s, calls };
   }
 
-  it('off, a bad number, no number on file, or someone else\'s number: refused before anything is stored', async () => {
-    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, deps({}, loadVoiceConfig({})).d)).body).toEqual({ error: 'NotAvailable' });
-    expect((await requestPhoneMock('e1', { phone: '555' }, deps().d)).status).toBe(400);
-    const none = deps(); none.s.phoneOnFile.mockResolvedValueOnce(null as never);
-    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, none.d)).body).toEqual({ error: 'NoPhoneOnFile' });
-    const other = deps();
-    expect((await requestPhoneMock('e1', { phone: '469 555 0199' }, other.d)).body).toEqual({ error: 'NotYourNumber' });
-    expect(other.s.admitRequest).not.toHaveBeenCalled();
+  it('off, or not a US number: refused before anything is stored', async () => {
+    const off = deps({}, loadVoiceConfig({}));
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, off.d)).body).toEqual({ error: 'NotAvailable' });
+    expect(off.s.admitRequest).not.toHaveBeenCalled();
+    for (const phone of ['555', '', undefined, '+44 20 7946 0958', 12]) {
+      const bad = deps();
+      expect((await requestPhoneMock('e1', { phone }, bad.d)).status).toBe(400);
+      expect(bad.s.admitRequest).not.toHaveBeenCalled();
+    }
+  });
+
+  it('calls the number the student typed, whether or not it is the one on their profile (Ali, 2026-11-30)', async () => {
+    const x = deps();
+    expect((await requestPhoneMock('e1', { phone: '(469) 555-0199' }, x.d)).status).toBe(202);
+    expect(x.s.admitRequest).toHaveBeenCalledWith(expect.objectContaining({ enrollmentId: 'e1', phone: '+14695550199' }));
   });
 
   it('the per-student limits come from the locked admission', async () => {

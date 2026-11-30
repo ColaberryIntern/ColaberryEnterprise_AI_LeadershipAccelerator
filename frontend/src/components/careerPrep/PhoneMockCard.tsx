@@ -20,8 +20,6 @@ const REASON: Record<string, string> = {
   MockInProgress: 'A call is already on its way. Please pick up when your phone rings.',
   DailyLimit: 'You have used today\'s two practice calls. Try again tomorrow.',
   NotNow: 'We cannot place the call right now. Please try again in a few minutes.',
-  NoPhoneOnFile: 'There is no phone number on your Colaberry profile yet. Add it in your profile settings, then try again.',
-  NotYourNumber: 'That is not the number on your Colaberry profile. We can only call the number on your profile.',
   ValidationError: 'Please enter a US phone number, like 214 555 0100.',
 };
 /**
@@ -89,10 +87,10 @@ export function PhoneMockCard({ interviewId }: Props) {
     <div className="card border-0 shadow-sm mt-4">
       <div className="card-header bg-white fw-semibold">Phone mock interview <span className="badge bg-secondary ms-2">Beta</span></div>
       <div className="card-body">
-        <p className="small text-muted mb-3">Our AI interviewer calls the phone number on your Colaberry profile and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. No audio is recorded; the transcript is kept for 30 days. You can ask for a call any time of day, two a day.</p>
+        <p className="small text-muted mb-3">Our AI interviewer calls the US phone number you enter below and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. No audio is recorded; the transcript is kept for 30 days. You can ask for a call any time of day, two a day.</p>
         <div className="d-flex flex-wrap gap-2 align-items-end mb-2">
           <div>
-            <label htmlFor="cp-mock-phone" className="form-label small mb-1">The phone number on your profile</label>
+            <label htmlFor="cp-mock-phone" className="form-label small mb-1">The number to call you on</label>
             <input id="cp-mock-phone" type="tel" inputMode="tel" autoComplete="tel" className="form-control form-control-sm" style={{ maxWidth: 220 }}
               value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="214 555 0100" />
           </div>

@@ -4,8 +4,9 @@
  *
  * Order (each step can only refuse; nothing dials before the last one):
  *   1. switches: VOICE_STUDIO_ENABLED and VOICE_CAREER_PREP_MOCK_ENABLED, valid config -> 404 when off
- *   2. the number: ONLY the phone on the student's own enrollment record; what they type must match it
- *      (the click, with the box ticked, is their consent, stamped consent_at) -> 400/409
+ *   2. the number: the US number the student types, their profile phone or any other (Ali, 2026-11-30: "We can use
+ *      their phone on record or the one they give us. These are customers that are paying us"); not verified by
+ *      a code (same decision). The click, with the box ticked, is their consent, stamped consent_at -> 400
  *   3. per student, under one lock: one mock in flight, at most 2 a day -> 409/429
  *   4. questions from the student's own interview (digits and links stripped), first name for the greeting
  *   5. the gateway: kill switch, path, consent (NO call-hours window: the student asked for this call, exemption
@@ -72,7 +73,7 @@ export function mockGatewayDeps(c: VoiceConfig, enrollmentId: string): GatewayDe
 
 export interface MockDeps {
   config: () => VoiceConfig;
-  store: Pick<typeof store, 'admitRequest' | 'phoneOnFile' | 'markDialing' | 'markEnded' | 'clearPhone'>;
+  store: Pick<typeof store, 'admitRequest' | 'markDialing' | 'markEnded' | 'clearPhone'>;
   facts: (enrollmentId: string, interviewId: string | null) => Promise<{ firstName: string | null; interviewId: string | null; questions: unknown[] | null }>;
   provider: () => VoiceProvider | { error: string };
   gatewayDeps: (c: VoiceConfig, enrollmentId: string) => GatewayDeps;
@@ -90,13 +91,10 @@ export async function requestPhoneMock(enrollmentId: string, body: { phone?: unk
   if (!mockAvailable(c)) return { status: 404, body: { error: 'NotAvailable' } };
   const typed = usE164(body.phone);
   if (!typed) return { status: 400, body: { error: 'ValidationError', reason: 'a US phone number is needed' } };
-  const onFile = usE164(await d.store.phoneOnFile(enrollmentId));
-  if (!onFile) return { status: 409, body: { error: 'NoPhoneOnFile' } };
-  if (onFile !== typed) return { status: 409, body: { error: 'NotYourNumber' } };
   const interviewId = typeof body.interviewId === 'string' && /^[0-9a-f-]{36}$/i.test(body.interviewId) ? body.interviewId : null;
   const facts = await d.facts(enrollmentId, interviewId);
   const questions = pickQuestions(facts.questions);
-  const admitted = await d.store.admitRequest({ enrollmentId, interviewId: facts.interviewId, questions, phone: onFile, perDay: PER_STUDENT_PER_DAY });
+  const admitted = await d.store.admitRequest({ enrollmentId, interviewId: facts.interviewId, questions, phone: typed, perDay: PER_STUDENT_PER_DAY });
   if (!admitted.ok) return { status: admitted.reason === 'DailyLimit' ? 429 : 409, body: { error: admitted.reason, ...(admitted.reason === 'DailyLimit' ? { limit: PER_STUDENT_PER_DAY } : {}) } };
 
   const row = admitted;
