@@ -188,6 +188,32 @@ main { padding: 28px 32px 48px; }
 .tile.att { background: var(--att-bg); border-color: var(--att-line); color: var(--att-ink); }
 .tile.att span span { color: var(--att-ink); }
 /*
+ * THE BOARD: work in the stages it moves through.
+ *
+ * The first archetype that is not a table. A staged business reads as "where is everything
+ * stuck", and a table of a status column cannot answer that: a reader has to sort it, count it
+ * and hold the stages in their head. Columns answer it at a glance.
+ *
+ * It WRAPS rather than scrolls, like everything else here. Six stages on a phone become two
+ * rows of three, not a sideways scrollbar, because a stage off the right edge is a stage
+ * nobody looks at. \`minmax(min(200px, 100%), 1fr)\` is the same floor the tiles use, dropped to
+ * 200 because a card needs less width than a number and a label do.
+ */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
+.bcol { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+.bcol > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.bcol > h3 .n { font: 600 15px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--ink); }
+.bcol.att { border-color: var(--att-line); background: var(--att-bg); }
+.bcol.att > h3, .bcol.att > h3 .n { color: var(--att-ink); }
+.bcard { display: block; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.bcard:last-child { margin-bottom: 0; }
+.bcard:hover { border-color: var(--accent); border-left-color: var(--accent); }
+.bcard strong { display: block; font-weight: 600; font-size: 14px; }
+.bcard .f { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.bcard.ok { border-left-color: var(--ok-line, var(--accent)); }
+.bcard.att { border-left-color: var(--att-line); }
+.bcol .empty { padding: 10px 2px; font-size: 13px; }
+/*
  * A COLOURED EDGE, not a coloured tile.
  *
  * Six tiles in a row are six numbers, and a reader scanning them needs to know which one is the
@@ -2510,6 +2536,50 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }
       return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>') + top + lead + '<div class="cols"><div class="wide">' + wide + '</div>' + (narrow ? '<div class="narrow">' + narrow + '</div>' : '') + '</div>' + foot;
     },
+    /*
+     * A STAGED BOARD, for a business whose work MOVES.
+     *
+     * The first screen type here that is not a list, a feed or a page of text, and the reason
+     * the operating model exists at all: before it, a pipeline business got a table with a
+     * status column, which answers "what are the records" when the question that business
+     * actually asks every morning is "where is everything stuck".
+     *
+     * The stages are the enum's own \`values\`, IN THEIR DECLARED ORDER, because that order is
+     * the business's order and nothing here is entitled to re-sort it. Labels and tones come
+     * from the same field, so a board and a table of the same records never disagree about what
+     * a state is called or whether it is the one that needs attention.
+     *
+     * A stage with nothing in it still draws. An empty column is a fact about the business, and
+     * the version of this that hid empty columns made a stuck pipeline look like a short one.
+     */
+    board: function (s, sid) {
+      var f = field(s.entity, s.stages), rows = pick(s.entity, s.where);
+      if (!f || !(f.values || []).length) {
+        /*
+         * A spec that claims a board without a staged field is a spec that was hand-edited
+         * past the contract, since \`validateOperatingModel\` refuses that claim at the write.
+         * Render the records rather than an error, because a client is looking at this, and
+         * say so on the console so it is not silent for whoever is debugging it.
+         */
+        if (window.console) console.warn('board: "' + s.entity + '" has no enum field "' + s.stages + '"; rendering as a list');
+        return RENDER.list(s, sid);
+      }
+      var cols = (f.values || []).map(function (v) {
+        var inStage = rows.filter(function (r) { return r[f.key] === v; });
+        var tone = (f.tones || {})[v] || '';
+        var cards = inStage.map(function (r) {
+          var facts = (s.facts || []).filter(function (k) { return k !== f.key; }).slice(0, 3)
+            .map(function (k) { return '<span class="f">' + show(s.entity, k, r) + '</span>'; }).join('');
+          return '<a class="bcard ' + esc(tone) + '" href="#' + routeOf(s.entity, r) + '">'
+            + '<strong>' + esc(s.card_title ? fill(s.card_title, s.entity, r) : title(s.entity, r)) + '</strong>'
+            + facts + '</a>';
+        }).join('');
+        return '<div class="bcol ' + (tone === 'att' ? 'att' : '') + '">'
+          + '<h3><span>' + esc((f.labels || {})[v] || v) + '</span><span class="n">' + inStage.length + '</span></h3>'
+          + (cards || '<div class="empty">None</div>') + '</div>';
+      }).join('');
+      return head(s) + '<div class="board">' + cols + '</div>';
+    },
     list: function (s, sid) {
       var rows = pick(s.entity, s.where), chips = '';
       if (s.filter) {
@@ -3745,7 +3815,7 @@ draw one.
 | \`environment\` | One of \`demo\`, \`sandbox\`, \`simulation\`. **\`production\` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | \`events\` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
 | \`source\` | Where the demo came from: \`project\`, \`plan_version\`, \`plan_sha256\`, \`generated_at\` (all copied from \`.colaberry/manifest.json\`), \`seed\`, \`inputs\`, and \`refined\` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one. |
-| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex colour, the only brand lever), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, and \`log\` (which entity records activity, see Actions). |
+| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex colour, the only brand lever), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), and \`operating_model\` (below). |
 | \`nav\` | Groups of \`{screen, label, icon, badge?}\`. \`badge\` is \`{entity, where, tone?, suffix?}\` and is a live count, never a typed number. Icons: \`home calendar check grid people list doc shield flow\`. |
 | \`screens\` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after \`#\`. |
 | \`entities\` | The sample data, by key. One per data-model table the demo shows. |
@@ -3829,11 +3899,55 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`feed\` | The activity log. | \`entity\`, \`time\`, \`actor\`, \`kind\` (a \`who\` field), \`text\`, \`link\` (a ref field) |
 | \`roster\` | Who does what: agents on one side, people on the other. Reads \`agents\` and \`people\`. | |
 | \`rules\` | Coverage, guardrails, connections and the provenance of the demo. | |
+| \`board\` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | \`entity\`, \`stages\` (an **enum** field key; its \`values\` are the columns, in their declared order, with that field's own \`labels\` and \`tones\`), \`facts[]\` (up to three shown under each card title), \`card_title\` (a template), \`where\` |
 
 Every screen may carry \`from\` (story ids) and \`release\`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
 
 \`where\` is an object of \`field: value\` or \`field: [values]\`. All must match.
+
+## \`app.operating_model\`: how this business runs, and the proof
+
+Optional and additive. A spec without it renders exactly as it always did.
+
+Its purpose is to stop every demo coming out as the same app with different nouns. Before it,
+the generator emitted a fixed skeleton, Today plus a table per entity plus Approvals plus
+Activity plus Who does what plus Rules, whatever the business was, so a dispatch operation, a
+clinic and a loan book all looked alike.
+
+\`\`\`json
+"operating_model": {
+  "kind": "coverage",
+  "why": "Every open shift has a start time and must be filled by a hygienist before it.",
+  "evidence": [
+    { "entity": "gap", "field": "starts_at" },
+    { "entity": "gap", "field": "office" },
+    { "entity": "hygienist" }
+  ]
+}
+\`\`\`
+
+| \`kind\` | How the business runs | Evidence it has to show |
+|---|---|---|
+| \`queue\` | Work arrives prepared and waits for a person to release or refuse it. | an enum field |
+| \`pipeline\` | Each item moves through named stages; the question is where things are stuck. | an enum field |
+| \`coverage\` | Demand lands on a calendar and has to be met by people before it is too late. | a date or datetime, a ref or text pointing at who or where, across 2 entities |
+| \`dispatch\` | Jobs have a place and a time, and resources move between them. | a date or datetime, a ref or text, across 2 entities |
+| \`casefile\` | One subject gathers documents, events and decisions over its life. | a ref, a date or datetime, across 2 entities |
+| \`reconciliation\` | Two records of the same truth must agree; the exceptions are the work. | a ref, across 2 entities |
+| \`monitor\` | Signals run continuously against thresholds, and breaches raise the alarm. | a number or meter, and a date or datetime |
+| \`catalog\` | Records are browsed and maintained; there is no flow through them. | any resolving citation |
+
+**The rule that makes this honest: a claim is paid for with evidence the spec already carries.**
+\`validateOperatingModel\` in \`demoShape/operatingModel.ts\` resolves every citation against the
+spec's own entities and fields and refuses the claim if any of them does not exist, if the
+evidence spans too few records, or if the field kinds the model requires are missing. So a
+proposer may choose the shape but may not invent it: claiming \`dispatch\` for records that carry
+no time is rejected with the reason, rather than rendering a map of nothing.
+
+The vocabulary is closed. An unknown \`kind\` is a contract violation, not a shrug, because the
+engine has no archetype for it and would otherwise fall back to tables, which is the defect this
+field exists to end. Adding a kind means adding its evidence rule and its archetype together.
 
 ## Actions
 

@@ -16,7 +16,7 @@ draw one.
 | `environment` | One of `demo`, `sandbox`, `simulation`. **`production` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | `events` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
 | `source` | Where the demo came from: `project`, `plan_version`, `plan_sha256`, `generated_at` (all copied from `.colaberry/manifest.json`), `seed`, `inputs`, and `refined` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one. |
-| `app` | `name`, `descriptor`, `accent` (one hex colour, the only brand lever), `persona` `{name, role}` (who the home screen is for), `clock` (the one moment the sample is set in), `command_center_href`, and `log` (which entity records activity, see Actions). |
+| `app` | `name`, `descriptor`, `accent` (one hex colour, the only brand lever), `persona` `{name, role}` (who the home screen is for), `clock` (the one moment the sample is set in), `command_center_href`, `log` (which entity records activity, see Actions), and `operating_model` (below). |
 | `nav` | Groups of `{screen, label, icon, badge?}`. `badge` is `{entity, where, tone?, suffix?}` and is a live count, never a typed number. Icons: `home calendar check grid people list doc shield flow`. |
 | `screens` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after `#`. |
 | `entities` | The sample data, by key. One per data-model table the demo shows. |
@@ -100,11 +100,55 @@ action, and every field exists because a viewer would otherwise have to take som
 | `feed` | The activity log. | `entity`, `time`, `actor`, `kind` (a `who` field), `text`, `link` (a ref field) |
 | `roster` | Who does what: agents on one side, people on the other. Reads `agents` and `people`. | |
 | `rules` | Coverage, guardrails, connections and the provenance of the demo. | |
+| `board` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | `entity`, `stages` (an **enum** field key; its `values` are the columns, in their declared order, with that field's own `labels` and `tones`), `facts[]` (up to three shown under each card title), `card_title` (a template), `where` |
 
 Every screen may carry `from` (story ids) and `release`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
 
 `where` is an object of `field: value` or `field: [values]`. All must match.
+
+## `app.operating_model`: how this business runs, and the proof
+
+Optional and additive. A spec without it renders exactly as it always did.
+
+Its purpose is to stop every demo coming out as the same app with different nouns. Before it,
+the generator emitted a fixed skeleton, Today plus a table per entity plus Approvals plus
+Activity plus Who does what plus Rules, whatever the business was, so a dispatch operation, a
+clinic and a loan book all looked alike.
+
+```json
+"operating_model": {
+  "kind": "coverage",
+  "why": "Every open shift has a start time and must be filled by a hygienist before it.",
+  "evidence": [
+    { "entity": "gap", "field": "starts_at" },
+    { "entity": "gap", "field": "office" },
+    { "entity": "hygienist" }
+  ]
+}
+```
+
+| `kind` | How the business runs | Evidence it has to show |
+|---|---|---|
+| `queue` | Work arrives prepared and waits for a person to release or refuse it. | an enum field |
+| `pipeline` | Each item moves through named stages; the question is where things are stuck. | an enum field |
+| `coverage` | Demand lands on a calendar and has to be met by people before it is too late. | a date or datetime, a ref or text pointing at who or where, across 2 entities |
+| `dispatch` | Jobs have a place and a time, and resources move between them. | a date or datetime, a ref or text, across 2 entities |
+| `casefile` | One subject gathers documents, events and decisions over its life. | a ref, a date or datetime, across 2 entities |
+| `reconciliation` | Two records of the same truth must agree; the exceptions are the work. | a ref, across 2 entities |
+| `monitor` | Signals run continuously against thresholds, and breaches raise the alarm. | a number or meter, and a date or datetime |
+| `catalog` | Records are browsed and maintained; there is no flow through them. | any resolving citation |
+
+**The rule that makes this honest: a claim is paid for with evidence the spec already carries.**
+`validateOperatingModel` in `demoShape/operatingModel.ts` resolves every citation against the
+spec's own entities and fields and refuses the claim if any of them does not exist, if the
+evidence spans too few records, or if the field kinds the model requires are missing. So a
+proposer may choose the shape but may not invent it: claiming `dispatch` for records that carry
+no time is rejected with the reason, rather than rendering a map of nothing.
+
+The vocabulary is closed. An unknown `kind` is a contract violation, not a shrug, because the
+engine has no archetype for it and would otherwise fall back to tables, which is the defect this
+field exists to end. Adding a kind means adding its evidence rule and its archetype together.
 
 ## Actions
 
