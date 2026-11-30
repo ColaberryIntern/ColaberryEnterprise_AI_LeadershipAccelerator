@@ -160,13 +160,14 @@ describe('the ledger', () => {
      * dropping the blank guard only files that payment under the key "null", and no invoice has
      * the id "null", so nothing observable changed and the guard looked pointless.
      *
-     * The case where it actually bites is a record whose OWN key is blank: the blank pointer and
-     * the blank id meet in the same bucket, and an invoice nobody paid is reported reconciled.
-     * That is the bug the guard prevents, so that is what this now sets up.
+     * The case where it actually bites is a blank pointer and a blank ID OF THE SAME SHAPE: both
+     * land in the bucket `''` and an invoice nobody paid is reported reconciled. The first
+     * attempt at this test paired a null pointer with an empty-string id, which are the keys
+     * "null" and "", so they never met and the mutation survived a second time.
      */
     const blanked = JSON.parse(JSON.stringify(SPEC));
     blanked.entities.invoice.rows.push({ id: '', customer: 'Fenwick', amount: 90 });
-    blanked.entities.payment.rows = [{ id: 'p1', reference: 'BACS-9001', invoice_id: null }];
+    blanked.entities.payment.rows = [{ id: 'p1', reference: 'BACS-9001', invoice_id: '' }];
     const { doc } = boot(blanked);
     const sections = Array.from(doc.querySelectorAll('section.card.grp'));
     // Every invoice is unmatched, including the one with no id of its own.
