@@ -43,7 +43,7 @@
       "kind": "screenshot",
       "seconds": 10,
       "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-online-learning-connected-demo.png",
-      "caption": "A clickable operations view under simulated data: service agreements, municipal sign-offs, permits, and decisions tracked by stage."
+      "caption": "The demo opens as a case file: a City official opens the LMS contract to see what is still owed, which permits and reviews support it, and which decisions need a City sign-off."
     },
     {
       "kind": "screenshot",
