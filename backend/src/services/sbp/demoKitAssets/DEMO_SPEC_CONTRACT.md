@@ -3,7 +3,8 @@
 `demo/index.html` is an engine. It contains nothing about any project and draws whatever
 `demo/demo-spec.json` describes. To change the demo, change the spec. Never edit the engine.
 
-The scaffold (`scaffold-demo-spec.mjs`, with `scaffold-demo-events.mjs` beside it) writes a first
+The scaffold (`scaffold-demo-spec.mjs`, with `scaffold-demo-events.mjs` and
+`scaffold-shape-to-screens.mjs` beside it) writes a first
 spec from the plan and the data model. The builder's agent refines it. This file says what each
 part means, and *What the pictures need* at the end says what the engine requires before it will
 draw one.
@@ -149,6 +150,34 @@ no time is rejected with the reason, rather than rendering a map of nothing.
 The vocabulary is closed. An unknown `kind` is a contract violation, not a shrug, because the
 engine has no archetype for it and would otherwise fall back to tables, which is the defect this
 field exists to end. Adding a kind means adding its evidence rule and its archetype together.
+
+### Where the scaffold gets it, and what it does with it
+
+Put the claim in your plan, as `operating_model` at the top level of `.colaberry/plan.json` (or
+under `derived`). `scaffold-demo-spec.mjs` reads it, checks it, and then builds the screens
+around it: the lead screen becomes the one a person in that business would actually open, and
+the navigation groups get named after the work rather than Work, Records and System.
+
+| Stated `kind` | What the demo opens on |
+|---|---|
+| `coverage`, `dispatch` | the schedule, grouped by where the work is |
+| `pipeline` | the board, one column per stage |
+| `queue` | Approvals, the work waiting on a person |
+| `casefile`, `reconciliation`, `monitor`, `catalog` | the records, because the engine has no archetype for these yet |
+
+Three things worth knowing before you rely on it:
+
+- **State nothing and nothing changes.** The old skeleton still runs, Today still leads, and the
+  tool prints `shape: NOT applied` with the reason. That line is deliberate: a demo that fell
+  back to tables must be tellable from one that was meant to be tables.
+- **The scaffold checks the claim against your own data model** and refuses it if the kind is
+  unknown, the reason is missing, or the evidence names a table or field you do not have. It
+  does not re-check which field kinds each model needs; `validateOperatingModel` owns that and
+  runs when the demo is published.
+- **A refused claim is not emitted.** `app.operating_model` appears in the spec only when the
+  screens were actually built from it, so a demo can never claim a shape it is not in.
+- **The four models with no archetype say so**, on stdout, as `shape note: ... this is a
+  stand-in, not the right shape`. They lead with the records in the meantime.
 
 ## Actions
 

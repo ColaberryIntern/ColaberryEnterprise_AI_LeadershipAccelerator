@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 // Ships beside this file, in the same kit. The timeline is its own job; see its header.
 import { buildEvents } from './scaffold-demo-events.mjs';
+import { shapeToScreens, SHAPE_KINDS } from './scaffold-shape-to-screens.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -400,6 +401,33 @@ const listable = Object.keys(entities).filter((k) => k !== logKey && k !== queue
 const work = listable.filter((k) => entities[k].status && score(k) > 0).sort((a, b) => score(b) - score(a)).slice(0, 4);
 const records = listable.filter((k) => !work.includes(k));
 
+/*
+ * WHICH ROWS THE WORK IS ABOUT.
+ *
+ * TWO READERS, ONE ANSWER. The timeline groups its lanes by this AND the lead screen is built
+ * from it, so a demo whose calendar is about gaps cannot carry a timeline about offices.
+ *
+ * `work_id` has to name a row, not a story: the timeline groups events by it and looks the id up
+ * among the rows to label the lane. `work[0]` is the table the plan's workspace stories point at
+ * most often, and it is the best answer when the data model records which requirements each table
+ * came from.
+ *
+ * It often does not. A data model written without `derived_from` scores every table at zero, so
+ * `work` came out empty and every event fell back to a story id, which is the defect this was
+ * meant to fix. The fallback is the structural one: the table the MOST other tables point at
+ * through a ref. That is the same rule the engine's own `primaryWorkEntity` reaches from the
+ * other side, so the generator and the renderer agree on what the work is rather than each
+ * guessing. Ties break on the key, so the answer is stable.
+ */
+const inboundRefs = (key) => Object.values(entities)
+  .filter((e) => e.table !== key)
+  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
+const byInbound = listable
+  .filter((k) => inboundRefs(k) > 0)
+  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
+const workEntityKey = work[0] || byInbound[0] || null;
+const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
+
 const screens = {};
 const ICON = (e) => (e.isPeople ? 'people' : e.fields.some((f) => f.type === 'date') ? 'calendar' : 'grid');
 const listScreen = (key) => {
@@ -415,6 +443,15 @@ const workItems = work.map(listScreen);
 // Every table gets a screen, so every record can be opened. Only the ones a person would
 // go looking for get a place in the navigation; the rest are reached from the records they belong to.
 const recordItems = records.map((k) => [k, listScreen(k)]).filter(([k]) => entities[k].isPeople || entities[k].title === 'name' || entities[k].status).map(([, item]) => item);
+
+/*
+ * The same list screens, keyed by entity, for `shapeToScreens`.
+ *
+ * It is handed the ones already built rather than building its own, because these carry `from`
+ * and `release`, which is how `coverage` traces each story to the screen that shows it. A second
+ * set of lists beside them would mean two screens per table and a story trail that points at
+ * the wrong one.
+ */
 
 if (queueKey) {
   const e = entities[queueKey], f = e.fields.find((x) => x.type === 'enum' && x.values.includes('pending'));
@@ -455,11 +492,106 @@ screens.today = {
   ],
 };
 
-const nav = [
+/*
+ * ---- THE SHAPE OF THE APP COMES FROM HOW THE BUSINESS RUNS --------------------
+ *
+ * THE DEFECT THIS CLOSES. Everything below used to be the only answer: Today first, a table per
+ * work table, then Records, then System. A dispatch operation, a dental practice and a loan book
+ * all came out as the same app with different nouns, and the shape was never a decision anyone
+ * made, it was the order this file happened to be written in.
+ *
+ * So the plan states how the business runs, as `operating_model`: a KIND from a closed list, a
+ * sentence of WHY, and EVIDENCE that points at the fields it is claimed from. When it is there,
+ * `shapeToScreens` decides what leads and what the groups are called. When it is not, the old
+ * skeleton still runs, and the tool SAYS SO on stdout, because a silent fallback to tables is
+ * exactly the thing being fixed.
+ *
+ * WHAT IS CHECKED HERE, AND WHAT IS NOT. This resolves the claim against the data model it was
+ * made about: a known kind, a stated reason, and evidence naming fields that exist. It does NOT
+ * re-implement which field kinds each model requires. That lives once, in
+ * `demoShape/operatingModel.ts`, and runs when the demo is published. Two copies of a rule is
+ * the drift this kit is vendored in one place to avoid; a local resolution check is worth having
+ * anyway, because a problem found where the file is written beats one found on publish.
+ */
+/*
+ * EVERY entity, not just the listable ones. The activity log and the approval queue have screens
+ * of their own, a feed and a queue, and they are named here so the shape map does not build a
+ * SECOND screen for a table that already has one.
+ *
+ * Caught by a test: the log got an `offer-event-list` beside its own activity feed, which is two
+ * screens for one table and one of them linked from nowhere.
+ */
+const shapeScreenFor = (k) => (k === logKey ? 'activity' : k === queueKey ? 'approvals' : plural(k).replace(/_/g, '-'));
+const listsForShape = Object.fromEntries(Object.keys(entities)
+  .filter((k) => screens[shapeScreenFor(k)])
+  .map((k) => [k, {
+    screen: shapeScreenFor(k),
+    label: entities[k].plural,
+    icon: ICON(entities[k]),
+    // The log and the queue are passed in by their own role, so they are not listed again here.
+    nav: listable.includes(k) && (work.includes(k) || entities[k].isPeople || entities[k].title === 'name' || !!entities[k].status),
+    work: work.includes(k),
+  }]));
+
+const claim = plan.operating_model || derived.operating_model || null;
+
+function shapeProblem(c) {
+  if (!c || typeof c !== 'object') return 'operating_model is not an object';
+  if (!SHAPE_KINDS.includes(c.kind)) return `"${c.kind}" is not one of ${SHAPE_KINDS.join(', ')}`;
+  if (typeof c.why !== 'string' || !c.why.trim()) return 'it does not say why the business runs this way';
+  if (!Array.isArray(c.evidence) || !c.evidence.length) return 'it cites no evidence in the data model';
+  for (const ev of c.evidence) {
+    const e = ev && entities[ev.entity];
+    if (!e) return `its evidence names "${ev && ev.entity}", which is not a table in this data model`;
+    if (ev.field && !e.fields.some((f) => f.key === ev.field)) return `its evidence names ${ev.entity}.${ev.field}, which that table does not have`;
+  }
+  return null;
+}
+
+const skeletonNav = [
   { group: 'Work', items: [{ screen: 'today', label: 'Today', icon: 'home' }, ...workItems, ...(queueKey ? [{ screen: 'approvals', label: 'Approvals', icon: 'check', badge: { entity: queueKey, where: screens.approvals.pending, tone: 'attention' } }] : [])] },
   ...(recordItems.length || logKey ? [{ group: 'Records', items: [...recordItems, ...(logKey ? [{ screen: 'activity', label: 'Activity log', icon: 'list' }] : [])] }] : []),
   { group: 'System', items: [{ screen: 'who-does-what', label: 'Who does what', icon: 'flow' }, { screen: 'rules', label: 'Rules', icon: 'shield' }] },
 ];
+
+const shapeFault = claim ? shapeProblem(claim) : 'the plan does not state one';
+let nav = skeletonNav;
+let shaped = null;
+if (claim && !shapeFault && workEntityKey) {
+  shaped = shapeToScreens({
+    kind: claim.kind,
+    primary: workEntityKey,
+    entities,
+    lists: listsForShape,
+    queueScreen: queueKey ? 'approvals' : undefined,
+    feedScreen: logKey ? 'activity' : undefined,
+    homeScreen: 'today',
+    homeLabel: 'Today',
+  });
+  Object.assign(screens, shaped.screens);
+  nav = shaped.nav;
+  /*
+   * The badge is re-attached rather than passed in: it counts rows against the queue's own
+   * pending filter, which is this file's knowledge, not the shape's. Without this the approvals
+   * item kept its place and lost its count, which is the kind of quiet downgrade a reviewer
+   * notices before a test does.
+   */
+  if (queueKey) {
+    for (const g of nav) {
+      for (const item of g.items) {
+        if (item.screen === 'approvals') item.badge = { entity: queueKey, where: screens.approvals.pending, tone: 'attention' };
+      }
+    }
+  }
+}
+
+/* Said out loud either way, because which shape a demo got is the first thing to check. */
+if (shaped) {
+  console.log(`shape: ${claim.kind} as stated by the plan, leading with "${shaped.lead}"`);
+  for (const note of shaped.notes) console.log(`shape note: ${note}`);
+} else {
+  console.log(`shape: NOT applied (${!workEntityKey && claim && !shapeFault ? 'no work table could be identified' : shapeFault}). The demo leads with Today, which is a default and not a decision.`);
+}
 
 // ---- the Human / Agent split, straight from the plan --------------------------
 const people = roles.map((role) => {
@@ -504,28 +636,10 @@ const coverage = (plan.stories || []).map((s) => {
 const specStories = (plan.stories || []).filter((s) => s && s.id && s.title);
 
 /*
- * WHICH ROWS THE WORK IS ABOUT.
- *
- * `work_id` has to name a row, not a story: the timeline groups events by it and looks the id up
- * among the rows to label the lane. `work[0]` is the table the plan's workspace stories point at
- * most often, and it is the best answer when the data model records which requirements each table
- * came from.
- *
- * It often does not. A data model written without `derived_from` scores every table at zero, so
- * `work` came out empty and every event fell back to a story id, which is the defect this was
- * meant to fix. The fallback is the structural one: the table the MOST other tables point at
- * through a ref. That is the same rule the engine's own `primaryWorkEntity` reaches from the
- * other side, so the generator and the renderer agree on what the work is rather than each
- * guessing. Ties break on the key, so the answer is stable.
+ * The work entity and its row ids are derived ABOVE, beside the screens, because the shape of
+ * the app and the lanes of the timeline have to be about the same thing. They used to be derived
+ * right here, when the timeline was the only reader.
  */
-const inboundRefs = (key) => Object.values(entities)
-  .filter((e) => e.table !== key)
-  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
-const byInbound = listable
-  .filter((k) => inboundRefs(k) > 0)
-  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
-const workEntityKey = work[0] || byInbound[0] || null;
-const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
 
 const events = buildEvents({
   stories: specStories,
@@ -557,6 +671,12 @@ const spec = {
     name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: `${DAYS[base.getUTCDay()]}, ${LONG_MONTHS[base.getUTCMonth()]} ${base.getUTCDate()}`,
     command_center_href: '../index.html',
+    /*
+     * The claim the screens were built from, carried into the spec so a reviewer can see WHY the
+     * app is shaped the way it is, and so `validateOperatingModel` can check it on publish.
+     * Omitted entirely when no shape was applied: an unshaped demo must not claim one.
+     */
+    ...(shaped ? { operating_model: { kind: claim.kind, why: String(claim.why).trim(), evidence: claim.evidence.map((ev) => (ev.field ? { entity: ev.entity, field: ev.field } : { entity: ev.entity })) } } : {}),
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
   },
   nav, screens,

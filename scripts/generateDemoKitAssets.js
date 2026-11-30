@@ -33,11 +33,12 @@ const { emitScaffoldModules } = require('./lib/inlineScaffold');
 const ASSET_DIR = path.resolve(__dirname, '../backend/src/services/sbp/demoKitAssets');
 const OUT = path.resolve(__dirname, '../backend/src/services/sbp/demoKitAssets.generated.ts');
 
-/** The five files, and the constant each becomes. Order is fixed so output is deterministic. */
+/** Every kit file, and the constant each becomes. Order is fixed so output is deterministic. */
 const ASSETS = [
   { file: 'index.html', konst: 'DEMO_KIT_ENGINE_HTML' },
   { file: 'scaffold-demo-spec.mjs', konst: 'DEMO_KIT_SCAFFOLD_MJS' },
   { file: 'scaffold-demo-events.mjs', konst: 'DEMO_KIT_EVENTS_MJS' },
+  { file: 'scaffold-shape-to-screens.mjs', konst: 'DEMO_KIT_SHAPE_MJS' },
   { file: 'build-standalone.mjs', konst: 'DEMO_KIT_STANDALONE_MJS' },
   { file: 'DEMO_SPEC_CONTRACT.md', konst: 'DEMO_KIT_CONTRACT_MD' },
 ];
