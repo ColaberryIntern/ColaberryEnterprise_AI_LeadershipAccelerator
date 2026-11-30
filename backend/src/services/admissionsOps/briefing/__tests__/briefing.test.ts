@@ -101,3 +101,34 @@ describe('AO8.3 threshold and schedule edits are audited', () => {
     expect(await readThresholds()).toEqual(DEFAULT_THRESHOLDS);
   });
 });
+
+describe('AO8.3 the briefing time stays inside the job window', () => {
+  it('the window edges are accepted and a briefing set to 11:45 is stored by the 11:45 run; outside the window is refused', async () => {
+    const { ScheduleInput } = jest.requireActual('../briefingService');
+    expect(['05:00', '11:45'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([true, true]);
+    expect(['04:45', '12:00', '13:00'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([false, false, false]);
+    settings.set(SCHEDULE_SETTING, { time: '11:45', recipients: ['taiwo@example.test'] });
+    expect(await generateBriefings(new Date('2026-11-30T17:30:00Z'))).toMatchObject({ due: false, created: 0 }); // 11:30 Central
+    expect(await generateBriefings(new Date('2026-11-30T17:45:00Z'))).toMatchObject({ due: true, created: 1 }); // 11:45 Central, the last run
+  });
+  it('a stored schedule that no longer validates is logged, not silently dropped', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    settings.set(SCHEDULE_SETTING, { time: '13:00', recipients: ['taiwo@example.test'] });
+    expect(await readSchedule()).toEqual({ time: '07:30', recipients: [] });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('admissions_ops_briefing_schedule_invalid'));
+    warn.mockRestore();
+  });
+});
+
+describe('AO8.3 a setting never changes without its audit row', () => {
+  it('when the audit write fails, the setting is put back and the save fails', async () => {
+    const Change = jest.requireMock('../../../../models/AdmissionsOpsSettingChange').default;
+    Change.create.mockRejectedValueOnce(Object.assign(new Error('db down'), { name: 'ConnectionError' }));
+    await expect(saveThresholds({ ...DEFAULT_THRESHOLDS, inactive_days: 12 }, 'ali@example.test', undefined)).rejects.toThrow('db down');
+    expect(await readThresholds()).toEqual(DEFAULT_THRESHOLDS);
+    Change.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(saveSchedule({ time: '08:00', recipients: ['a@example.test'] }, 'ali@example.test', undefined)).rejects.toThrow('db down');
+    expect(await readSchedule()).toEqual({ time: '07:30', recipients: [] });
+    expect(changes).toHaveLength(0);
+  });
+});

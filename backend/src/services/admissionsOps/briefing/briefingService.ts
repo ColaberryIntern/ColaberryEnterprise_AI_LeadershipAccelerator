@@ -9,28 +9,38 @@ import { z } from 'zod';
 import AdmissionsOpsAlert from '../../../models/AdmissionsOpsAlert';
 import AdmissionsOpsBriefing from '../../../models/AdmissionsOpsBriefing';
 import { getSetting, setSetting } from '../../settingsService';
-import { recordSettingChange } from '../alerts/settingAudit';
+import { auditedSave } from '../alerts/settingAudit';
 import { centralClock, composeBriefing, isDue, type BriefingBody, type OpenAlert } from './briefingRules';
 
 export const SCHEDULE_SETTING = 'admissions_ops_briefing_schedule';
+/** The job runs every 15 minutes from 05:00 to 11:45 Central (aiOpsScheduler '*\/15 5-11 * * *'); a briefing time
+ *  outside that window would never be reached, so it is refused. */
+export const EARLIEST = '05:00';
+export const LATEST = '11:45';
 export const DEFAULT_SCHEDULE = { time: '07:30', recipients: [] as string[] };
 export type Schedule = typeof DEFAULT_SCHEDULE;
 export const ScheduleInput = z.object({
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time like 07:30 (Central).'),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'A time like 07:30 (Central).')
+    .refine((t) => t >= EARLIEST && t <= LATEST, `The briefing time must be between ${EARLIEST} and ${LATEST} Central (the job runs every 15 minutes in that window).`),
   recipients: z.array(z.string().trim().toLowerCase().email()).max(20),
 }).strict();
 
 export async function readSchedule(): Promise<Schedule> {
   const v: unknown = await getSetting(SCHEDULE_SETTING);
   const ok = ScheduleInput.safeParse(v);
+  if (!ok.success && v !== null && v !== undefined) {
+    // A stored value that no longer validates must not stop the briefing without a trace.
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'admissions_ops_briefing_schedule_invalid',
+      outcome: 'partial', error_class: 'ValidationError', context: { fallback: DEFAULT_SCHEDULE.time } }));
+  }
   return ok.success ? { time: ok.data.time, recipients: [...new Set(ok.data.recipients)] } : DEFAULT_SCHEDULE;
 }
 
 export async function saveSchedule(next: Schedule, by: string, adminId: string | undefined): Promise<Schedule> {
   const before = await readSchedule();
   const clean = { time: next.time, recipients: [...new Set(next.recipients.map((r) => r.trim().toLowerCase()))].sort() };
-  await setSetting(SCHEDULE_SETTING, clean, adminId && z.string().uuid().safeParse(adminId).success ? adminId : undefined);
-  await recordSettingChange(SCHEDULE_SETTING, before, clean, by);
+  const editor = adminId && z.string().uuid().safeParse(adminId).success ? adminId : undefined;
+  await auditedSave(SCHEDULE_SETTING, before, clean, by, (v) => setSetting(SCHEDULE_SETTING, v, editor));
   return clean;
 }
 

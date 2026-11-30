@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { getSetting, setSetting } from '../../settingsService';
-import { recordSettingChange } from './settingAudit';
+import { auditedSave } from './settingAudit';
 
 export const THRESHOLDS_SETTING = 'admissions_ops_alert_thresholds';
 export const DEFAULT_THRESHOLDS = {
@@ -29,7 +29,7 @@ export async function readThresholds(): Promise<Thresholds> {
 
 export async function saveThresholds(next: Thresholds, by: string, adminId: string | undefined): Promise<Thresholds> {
   const before = await readThresholds();
-  await setSetting(THRESHOLDS_SETTING, next, adminId && z.string().uuid().safeParse(adminId).success ? adminId : undefined);
-  await recordSettingChange(THRESHOLDS_SETTING, before, next, by);
+  const editor = adminId && z.string().uuid().safeParse(adminId).success ? adminId : undefined;
+  await auditedSave(THRESHOLDS_SETTING, before, next, by, (v) => setSetting(THRESHOLDS_SETTING, v, editor));
   return next;
 }

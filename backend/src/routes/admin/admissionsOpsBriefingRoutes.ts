@@ -56,7 +56,7 @@ export async function putSchedule(req: Request, res: Response): Promise<void> {
   const c = editor(req, res); if (!c) return;
   const b = ScheduleInput.safeParse(req.body);
   if (!b.success) { res.status(400).json({ error: b.error.issues[0]?.message ?? 'Invalid schedule.' }); return; }
-  try { res.json({ schedule: await saveSchedule(b.data, c.onBehalfOf, req.admin?.sub) }); }
+  try { sendValidated(res, z.object({ schedule: z.object({ time: z.string(), recipients: z.array(z.string()) }).strict() }).strict(), { schedule: await saveSchedule(b.data, c.onBehalfOf, req.admin?.sub) }, 'admissions_ops_schedule_save'); }
   catch (err) { logFailure('admissions_ops_schedule_save_failed', err); res.status(500).json({ error: 'The schedule was not saved.' }); }
 }
 
