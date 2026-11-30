@@ -60,6 +60,15 @@ export const DEMO_KIT_CONTRACT_PATH = `${DEMO_KIT_DIR}DEMO_SPEC_CONTRACT.md`;
 const PLAN_FILE_PATH = '.colaberry/plan.json';
 const MANIFEST_FILE_PATH = '.colaberry/manifest.json';
 const DATA_MODEL_PATH = 'command-center/data-model.json';
+/*
+ * The agent's own file, beside the data model it is made of.
+ *
+ * NOT `.colaberry/plan.json`, which belongs to the platform: the moment a repo's copy stops
+ * matching what was last written there, the plan sync treats it as edited and never updates it
+ * again. Stating the shape in the plan would buy one shaped demo at the cost of every later plan
+ * change, so the claim lives in the Command Center's territory instead.
+ */
+const OPERATING_MODEL_PATH = 'command-center/operating-model.json';
 
 /**
  * Gherkin-style, exactly one line starting with "Trust", every path in a "then" clause so
@@ -223,6 +232,45 @@ export function connectedDemoPrompt(plan: BuildPlan): string {
   lines.push(bullet(`If \`${CONNECTED_DEMO_SPEC_PATH}\` already exists, read it and compare its \`source.plan_sha256\` with the manifest. Tell me whether the demo was built from the current plan or an older one, which screens exist, and what you propose to do. Then wait for me.`));
   lines.push('');
 
+  lines.push('## Step 1b — name how this business runs');
+  lines.push(
+    'This is the one judgement the floor cannot make for you, and it decides what the demo looks '
+    + 'like. Every demo used to open on a Today page of tiles with a table per table, whatever the '
+    + 'business was, so a dispatch operation, a dental practice and a loan book all came out as the '
+    + 'same app with different nouns. What stops that is you saying what SHAPE the work has.',
+  );
+  lines.push(bullet(
+    `Read the \`app.operating_model\` section of \`${DEMO_KIT_CONTRACT_PATH}\`. It lists the eight `
+    + 'kinds you may choose from and what each one has to be able to show.',
+  ));
+  lines.push(bullet(
+    'Choose the ONE kind this business runs on. Not the one that sounds closest to the words in the '
+    + 'plan: the one that answers the question a person here opens the app to ask. A coverage '
+    + 'business asks what is still uncovered and how long is left. A pipeline business asks where '
+    + 'everything is stuck. A queue business asks what is waiting on me.',
+  ));
+  lines.push(bullet(
+    `Write it to \`${OPERATING_MODEL_PATH}\`: the \`kind\`, one sentence of \`why\` in the language of `
+    + 'the business, and `evidence` citing the fields that make it true, spelled exactly as the data '
+    + 'model spells them.',
+  ));
+  lines.push(bullet(
+    '**You may choose the shape. You may not invent it.** The scaffold resolves every citation '
+    + 'against the data model and refuses a claim that names a field you do not have, or a kind '
+    + 'those fields cannot support. If it refuses, it tells you why and leads with Today instead. '
+    + 'A refused claim is a wrong answer, not bad luck: read the reason and either cite the right '
+    + 'fields or choose the kind the data actually supports.',
+  ));
+  lines.push(bullet(
+    `Never cite a field the data model marks RESTRICTED. It shows no value in a demo, so it cannot `
+    + 'be the proof of anything.',
+  ));
+  lines.push(bullet(
+    'If no kind honestly fits, write no file and say so. A demo that leads with the records and says '
+    + 'why is better than one shaped like a calendar with nothing on a clock.',
+  ));
+  lines.push('');
+
   lines.push('## Step 2 — lay the floor (two commands, no judgement)');
   lines.push('The platform ships the parts that must be right. Use them; do not rewrite them.');
   lines.push('```');
@@ -233,7 +281,8 @@ export function connectedDemoPrompt(plan: BuildPlan): string {
   lines.push(
     `\`${CONNECTED_DEMO_ENTRY_PATH}\` is the engine. It draws whatever \`${CONNECTED_DEMO_SPEC_PATH}\` describes and `
     + 'contains nothing about this project, so **you never edit it**. The scaffold reads the plan and the '
-    + 'data model and writes a first spec: a screen per table, navigation, an approval queue for every '
+    + 'data model and writes a first spec, SHAPED BY THE KIND YOU NAMED: the lead screen a person in '
+    + 'this business would actually open, then a screen per table, navigation, an approval queue for every '
     + 'agent that may not act alone, the agent and person roster, the guardrails, and seeded sample rows. '
     + 'It is correct and connected, and it reads like a database. Step 3 is where it becomes a product.',
   );

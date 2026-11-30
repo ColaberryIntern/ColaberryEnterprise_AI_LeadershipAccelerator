@@ -95,7 +95,13 @@ const DATA_MODEL = {
 /** Lay out a repo the scaffold can read, write the shipped scaffold into it, and run it. */
 const FIXED_SHA = '4f3c21aa9b0e7d5612348899aabbccddeeff00112233445566778899aabbccdd';
 
-function runScaffold(plan: unknown, dataModel: unknown = DATA_MODEL, sha = FIXED_SHA): { spec: unknown; stdout: string } {
+function runScaffold(
+  plan: unknown,
+  dataModel: unknown = DATA_MODEL,
+  sha = FIXED_SHA,
+  /** What the agent wrote to `command-center/operating-model.json`, if anything. */
+  statedShape?: unknown,
+): { spec: unknown; stdout: string } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-kit-scaffold-'));
   try {
     fs.mkdirSync(path.join(root, '.colaberry'), { recursive: true });
@@ -119,6 +125,13 @@ function runScaffold(plan: unknown, dataModel: unknown = DATA_MODEL, sha = FIXED
       JSON.stringify(dataModel),
       'utf8',
     );
+    if (statedShape !== undefined) {
+      fs.writeFileSync(
+        path.join(root, 'command-center/operating-model.json'),
+        JSON.stringify(statedShape),
+        'utf8',
+      );
+    }
 
     // THE SHIPPED BYTES, not the readable file. This is what a student receives.
     const scaffold = demoKitFiles().find((f) => f.path === DEMO_KIT_SCAFFOLD_PATH);
@@ -887,6 +900,58 @@ describe('the shaped demo is about the right record, and keeps the screens the s
         expect({ screen: item.screen, exists: !!screens[item.screen] })
           .toEqual({ screen: item.screen, exists: true });
       }
+    }
+  });
+});
+
+/*
+ * THE CLAIM CAN COME FROM THE AGENT, NOT ONLY FROM THE PLAN.
+ *
+ * Why this second source exists at all: `.colaberry/plan.json` is the PLATFORM's file. The moment
+ * a repo's copy stops matching what was last written there, the plan sync treats it as edited and
+ * never updates it again. So an agent that stated the shape by editing the plan would buy one
+ * shaped demo at the cost of every later plan change. The claim gets its own file instead, beside
+ * the data model it is made of.
+ */
+describe('the shape may be stated by the agent that builds the demo', () => {
+  it('shapes the demo from command-center/operating-model.json when the plan says nothing', () => {
+    const { spec, stdout } = runScaffold(PLAN, DATA_MODEL, FIXED_SHA, COVERAGE_CLAIM);
+    const view = shapeOf(spec);
+    expect(view.leadType).toBe('schedule');
+    expect(view.claim).toEqual(COVERAGE_CLAIM);
+    expect(stdout).toContain('leading with');
+  });
+
+  it('holds that file to the SAME proof as the plan: a bad citation is refused', () => {
+    // The file is agent-written, so it is the least trusted of the two sources, not the most.
+    const { spec, stdout } = runScaffold(PLAN, DATA_MODEL, FIXED_SHA, {
+      ...COVERAGE_CLAIM,
+      evidence: [{ entity: 'gap', field: 'invented_at' }],
+    });
+    expect(shapeOf(spec).lead).toBe('today');
+    expect(shapeOf(spec).claim).toBeUndefined();
+    expect(stdout).toContain('gap.invented_at');
+  });
+
+  it('lets the plan win when both state a shape', () => {
+    /*
+     * Precedence matters and must not be an accident: the platform's claim is the one that went
+     * through the platform's own validation, so a stale file in a repo cannot quietly override it.
+     */
+    const { spec } = runScaffold(
+      withClaim(COVERAGE_CLAIM),
+      DATA_MODEL,
+      FIXED_SHA,
+      { kind: 'catalog', why: 'A stale file from an earlier run.', evidence: [{ entity: 'gap', field: 'status' }] },
+    );
+    expect(shapeOf(spec).claim).toEqual(COVERAGE_CLAIM);
+  });
+
+  it('ignores an empty or malformed file instead of failing the build', () => {
+    for (const junk of [null, 42, 'coverage', {}, { kind: 'coverage' }]) {
+      const { spec, stdout } = runScaffold(PLAN, DATA_MODEL, FIXED_SHA, junk);
+      expect(shapeOf(spec).lead).toBe('today');
+      expect(stdout).toContain('shape: NOT applied');
     }
   });
 });

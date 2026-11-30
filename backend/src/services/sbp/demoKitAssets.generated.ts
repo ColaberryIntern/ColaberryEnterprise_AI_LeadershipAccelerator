@@ -3582,7 +3582,20 @@ const listsForShape = Object.fromEntries(Object.keys(entities)
     work: work.includes(k),
   }]));
 
-const claim = plan.operating_model || derived.operating_model || null;
+/*
+ * WHERE THE CLAIM COMES FROM, in order.
+ *
+ * 1. The plan, when the platform has already named the shape.
+ * 2. \`command-center/operating-model.json\`, written by the agent that builds this demo.
+ *
+ * The second exists because \`.colaberry/plan.json\` is the PLATFORM's file: the moment a repo's
+ * copy stops matching what the platform last wrote, the plan sync treats it as edited and leaves
+ * it alone forever. An agent that stated the shape by editing the plan would buy one shaped demo
+ * at the cost of every future plan update. So the claim gets its own file, beside the data model
+ * it is made of, in the Command Center's own territory.
+ */
+const stated = tryRead('command-center/operating-model.json');
+const claim = plan.operating_model || derived.operating_model || stated || null;
 
 function shapeProblem(c) {
   if (!c || typeof c !== 'object') return 'operating_model is not an object';
@@ -4418,9 +4431,18 @@ field exists to end. Adding a kind means adding its evidence rule and its archet
 
 ### Where the scaffold gets it, and what it does with it
 
-Put the claim in your plan, as \`operating_model\` at the top level of \`.colaberry/plan.json\` (or
-under \`derived\`). \`scaffold-demo-spec.mjs\` reads it, checks it, and then builds the screens
-around it: the lead screen becomes the one a person in that business would actually open, and
+Two places, checked in this order:
+
+1. \`operating_model\` at the top level of \`.colaberry/plan.json\`, or under \`derived\`, when the
+   platform has already named the shape.
+2. \`command-center/operating-model.json\`, a file of its own holding the same three fields. **This
+   is the one to write if you are the agent building this demo.** Do not state the shape by
+   editing \`.colaberry/plan.json\`: that file belongs to the platform, and the moment your copy
+   stops matching what was last written there, the plan sync treats it as yours and never updates
+   it again. One shaped demo is not worth every future plan change.
+
+Both are held to the same proof. \`scaffold-demo-spec.mjs\` reads whichever it finds, checks it, and
+then builds the screens around it: the lead screen becomes the one a person in that business would actually open, and
 the navigation groups get named after the work rather than Work, Records and System.
 
 | Stated \`kind\` | What the demo opens on |

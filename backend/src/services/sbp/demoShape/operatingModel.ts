@@ -271,6 +271,19 @@ export function validateOperatingModel(
       push(at, `"${ref.entity}" has no field "${ref.field}"`);
       return;
     }
+    /*
+     * A RESTRICTED field proves nothing, for any kind.
+     *
+     * Caught by a chooser test: `catalog` asks only for a citation that resolves, so a claim
+     * backed by nothing but a private phone number was accepted. A private field is shown as
+     * withheld on every screen and carries no sample value, so a shape resting on one rests on
+     * something the viewer will never see. The prompt already forbids it; this is the part that
+     * does not depend on the model reading carefully.
+     */
+    if (field.type === 'private') {
+      push(at, `"${ref.entity}.${ref.field}" is private, so it shows no value a shape could rest on`);
+      return;
+    }
     resolved.push({ entity: ref.entity, field });
   });
 

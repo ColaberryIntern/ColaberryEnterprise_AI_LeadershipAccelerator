@@ -533,7 +533,20 @@ const listsForShape = Object.fromEntries(Object.keys(entities)
     work: work.includes(k),
   }]));
 
-const claim = plan.operating_model || derived.operating_model || null;
+/*
+ * WHERE THE CLAIM COMES FROM, in order.
+ *
+ * 1. The plan, when the platform has already named the shape.
+ * 2. `command-center/operating-model.json`, written by the agent that builds this demo.
+ *
+ * The second exists because `.colaberry/plan.json` is the PLATFORM's file: the moment a repo's
+ * copy stops matching what the platform last wrote, the plan sync treats it as edited and leaves
+ * it alone forever. An agent that stated the shape by editing the plan would buy one shaped demo
+ * at the cost of every future plan update. So the claim gets its own file, beside the data model
+ * it is made of, in the Command Center's own territory.
+ */
+const stated = tryRead('command-center/operating-model.json');
+const claim = plan.operating_model || derived.operating_model || stated || null;
 
 function shapeProblem(c) {
   if (!c || typeof c !== 'object') return 'operating_model is not an object';
