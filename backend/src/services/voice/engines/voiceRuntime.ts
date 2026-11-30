@@ -159,7 +159,9 @@ async function sessionFor(callId: string, testTools: () => ReturnType<typeof rel
     log({ level: 'error', event: 'voice_session_profile_missing', outcome: 'failure', error_class: 'SessionProfileMissing', call_id: callId });
     return null;
   }
-  return { profile: s.profile, broker: s.held.length ? new ToolBroker([...s.tools], undefined, { agentName: s.agentKey, surface: 'voice_call', held: s.held }) : new ToolBroker([...s.tools]) };
+  const broker = s.held.length ? new ToolBroker([...s.tools], undefined, { agentName: s.agentKey, surface: 'voice_call', held: s.held }) : new ToolBroker([...s.tools]);
+  if (s.profile.maxToolCalls !== undefined) broker.limitCalls(s.profile.maxToolCalls); // AB2: the agent's own per-call limit
+  return { profile: s.profile, broker };
 }
 
 async function callMode(callId: string): Promise<{ id: string; testMode: boolean } | null> {

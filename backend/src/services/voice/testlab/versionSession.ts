@@ -28,7 +28,7 @@ export function versionSession(v: StoredVersion | null, engine: string, register
   const policy = effectiveVoiceTools({ agentKey: v.agentKey, brandSlug: v.brandSlug, versionPermissions: c.tool_permissions, registered });
   return {
     ok: true, engine: c.engine,
-    spec: { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: c.language, ...(c.voice_id ? { voice: c.voice_id } : {}) },
+    spec: { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: c.language, ...(c.voice_id ? { voice: c.voice_id } : {}), maxToolCalls: c.safety_policy.maxToolCallsPerCall },
       tools: policy.allowed, agentKey: v.agentKey, held: policy.held },
   };
 }

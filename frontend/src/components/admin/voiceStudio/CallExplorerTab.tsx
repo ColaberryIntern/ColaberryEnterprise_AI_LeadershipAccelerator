@@ -4,8 +4,10 @@ import { SectionCard, StatusBadge } from '../shell';
 import { getCall, listCalls, studioErrorMessage, type CallDetail, type CallFilters } from '../../../services/voiceStudioApi';
 import { ENGINE_LABEL, NO_DATA } from './voiceStudioFormat';
 import { centralTime, useStudioLoad } from './studioLoad';
+import LiveCallsPanel from './LiveCallsPanel';
+import CallToolsAndTranscript from './CallToolsAndTranscript';
 
-/** Call Explorer (VS3.5): filter calls and open one. Phone numbers and transcripts are never shown. */
+/** Call Explorer (VS3.5): filter calls and open one. Phone numbers are never shown; a transcript only on a full admin's logged request (AB2.3). */
 const STATES = ['requested', 'blocked', 'dispatching', 'ringing', 'answered', 'session_active', 'completed', 'busy', 'no_answer', 'failed', 'canceled', 'dispatch_unknown'];
 const money = (v: string | null): string => (v === null ? NO_DATA : `$${Number(v).toFixed(4)}`);
 
@@ -26,6 +28,7 @@ export default function CallExplorerTab(): React.ReactElement {
 
   return (
     <>
+      <div className="mb-3"><LiveCallsPanel /></div>
       <div className="d-flex flex-wrap gap-2 mb-3">
         <label className="small">Window <select className="form-select form-select-sm" aria-label="Window" value={f.days} onChange={(e) => set({ days: Number(e.target.value) })}>{[7, 30, 90].map((d) => <option key={d} value={d}>Last {d} days</option>)}</select></label>
         <label className="small">Engine <select className="form-select form-select-sm" aria-label="Engine" value={f.engine ?? ''} onChange={(e) => set({ engine: e.target.value || undefined })}><option value="">All</option>{Object.entries(ENGINE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
@@ -72,6 +75,7 @@ export default function CallExplorerTab(): React.ReactElement {
                   <dt className="col-5">Post-call record</dt><dd className="col-7">{detail.reconciliation.logged ? `${detail.reconciliation.logStatus}, transcript ${(detail.reconciliation.transcriptState ?? 'unknown').replace(/_/g, ' ')}` : 'Not recorded'}</dd>
                 </dl>
                 <Link className="btn btn-sm btn-outline-secondary" to={`/admin/voice-studio/trust?call=${detail.call.id}`}>Open in Trust Center</Link>
+                <CallToolsAndTranscript key={detail.call.id} detail={detail} />
               </SectionCard>
             )}
           </div>

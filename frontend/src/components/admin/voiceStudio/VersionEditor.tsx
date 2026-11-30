@@ -101,6 +101,12 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
             <input id="vs-max" type="number" min={1} max={60} className="form-control form-control-sm" style={{ maxWidth: 120 }}
               value={Math.round(draft.max_call_seconds / 60)} onChange={(e) => set('max_call_seconds', Math.min(3600, Math.max(60, Math.round(Number(e.target.value) || 1) * 60)))} />
           </div>
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-tools-max">Most lookups per call</label>
+            <input id="vs-tools-max" type="number" min={0} max={20} className="form-control form-control-sm" style={{ maxWidth: 120 }} aria-describedby="vs-tools-max-help"
+              value={draft.safety_policy.maxToolCallsPerCall} onChange={(e) => set('safety_policy', { ...draft.safety_policy, maxToolCallsPerCall: Math.min(20, Math.max(0, Math.round(Number(e.target.value) || 0))) })} />
+            <div id="vs-tools-max-help" className="form-text">0 to 20. Past it, the agent offers a follow-up instead.</div>
+          </div>
           <div className="col-md-8">
             <span className="form-label small d-block">Knowledge sources</span>
             {KB_SOURCES.map((k) => (

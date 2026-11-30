@@ -95,6 +95,15 @@ export class ToolBroker {
     return rec.withToolRecording({ agentName: this.recording.agentName, toolName: name, surface: this.recording.surface, args }, run, this.recording.held);
   }
 
+  /**
+   * AB2: a per-call limit on tool runs (the agent version's safety_policy.maxToolCallsPerCall). Only NEW calls
+   * count; a replay of a tool-call id returns its first result. Past the limit the tool is not run and the
+   * model is told to offer a follow-up. Unset = no per-call limit beyond each engine's own guards.
+   */
+  limitCalls(max: number): this { this.maxCalls = Math.max(0, Math.floor(max)); return this; }
+  private maxCalls: number | null = null;
+  private calls = 0;
+
   defs(): VoiceToolDef[] { return [...this.tools.values()].map((t) => t.def); }
 
   isReadOnly(name: string): boolean { return this.tools.get(name)?.readOnly ?? true; }
@@ -104,6 +113,12 @@ export class ToolBroker {
     const prior = this.done.get(callId);
     if (prior) return prior;
     if (this.done.size >= ToolBroker.MAX_REMEMBERED) this.done.delete(this.done.keys().next().value as string);
+    if (this.maxCalls !== null && this.calls >= this.maxCalls) {
+      const limited = Promise.resolve<ToolOutcome>({ content: "I've already looked up as much as I can on this call. Offer to have a teammate follow up.", isError: true, committed: false, errorClass: 'ToolLimitReached' });
+      this.done.set(callId, limited);
+      return limited;
+    }
+    this.calls += 1;
     const p = this.record(name, input, () => this.execute(name, input));
     this.done.set(callId, p);
     return p;

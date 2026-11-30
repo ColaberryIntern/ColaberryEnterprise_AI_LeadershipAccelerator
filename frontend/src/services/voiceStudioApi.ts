@@ -141,7 +141,28 @@ export interface AbTrial {
   reveal?: { X: string; Y: string };
 }
 
-export interface NumberRow { id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>; brand_slug: string | null; verified_caller_id: boolean }
+export interface NumberRow {
+  id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>;
+  brand_slug: string | null; verified_caller_id: boolean;
+  /** AB2.2: a Test Lab line (the only kind the console may change), and the agent its inbound calls speak. */
+  test_line?: boolean; assigned_profile_id?: string | null; assigned_agent?: string | null;
+}
+
+/** AB2.2: register a number we already own (by its Twilio SID) as a Test Lab line. Returns its last 4 digits only. */
+export async function registerNumber(sid: string, ref: string): Promise<{ number: { id: string; numberRef: string; last4: string }; created: boolean }> {
+  const { data } = await api.post('/api/admin/voice-studio/numbers/register', { sid, ref });
+  return data;
+}
+
+/** AB2.2: the agent an inbound call to this line speaks (its published version); null clears it. */
+export async function assignNumber(numberId: string, profileId: string | null): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/assign`, { profileId });
+}
+
+/** AB2.2: inbound answering on or off. On needs the typed phrase the server names ("ANSWER CALLS TO <reference>"). */
+export async function setNumberInbound(numberId: string, on: boolean, confirm?: string, keep?: { hours?: string; fallback?: string }): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}), ...(keep?.hours ? { hours: keep.hours } : {}), ...(keep?.fallback ? { fallback: keep.fallback } : {}) });
+}
 export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[] }; approved_by: string | null; approved_at: string | null; calls_7d: number }
 
 export interface RouteChange {
@@ -218,6 +239,24 @@ export interface CallDetail {
   usage: Array<{ provider: string; unit: string; quantity: string; unit_price_usd: string | null; measured: boolean }>;
   reconciliation: { logged: boolean; logStatus: string | null; transcriptState: string | null };
   timeline: TimelineEntry[];
+  /** AB2.3: each tool run (no arguments or results). Absent from servers older than AB2.3. */
+  tools?: Array<{ tool_name: string; auth_decision: string; status: string; started_at: string; ended_at: string | null }>;
+}
+
+/** AB2.3: in-progress calls on our engines. */
+export interface LiveCall { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; created_at: string; answered_at: string | null }
+export async function listLiveCalls(): Promise<LiveCall[]> {
+  const { data } = await api.get<{ calls: LiveCall[] }>('/api/admin/voice-studio/live-calls');
+  return data.calls;
+}
+/** AB2.3: a call's transcript, redacted. Full admins only; the server logs every view before answering. */
+export async function getTranscript(callId: string): Promise<{ available: true; text: string } | { available: false; reason: string }> {
+  const { data } = await api.get(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/transcript`);
+  return data;
+}
+/** AB2.3: end a live call on our engines through the carrier (full admins; audited). */
+export async function hangUpCall(callId: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/hangup`);
 }
 export interface CallFilters { days: number; engine?: string; state?: string; test?: 'true' | 'false' }
 export interface Quality { passMark: number; rubric: Array<{ key: string; weight: number; critical: boolean }>; runs: Array<{ id: string; engine: string; scenario_set: string; environment: string; verdict: string; evidence_ref: string | null; created_at: string }> }

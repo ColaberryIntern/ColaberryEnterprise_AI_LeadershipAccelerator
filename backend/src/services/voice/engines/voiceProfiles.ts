@@ -16,6 +16,8 @@ export interface VoiceProfile {
   language: string;
   /** AB1.2: the version's voice (voice_id); absent = the server default for the engine (VOICE_RELAY_VOICE / VOICE_REALTIME_VOICE). */
   voice?: string;
+  /** AB2: the version's safety_policy.maxToolCallsPerCall; the call's ToolBroker refuses tool runs past it. Absent = no per-call limit. */
+  maxToolCalls?: number;
 }
 
 export const TEST_PROFILE: VoiceProfile = {
