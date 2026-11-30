@@ -23,6 +23,7 @@ import reportsRoutes from './admissionsOpsReportsRoutes';
 import weeklyReportRoutes from './admissionsOpsWeeklyReportRoutes';
 import briefingRoutes from './admissionsOpsBriefingRoutes';
 import guideRoutes from './admissionsOpsGuideRoutes';
+import workspaceRoutes from './admissionsOpsWorkspaceRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -94,5 +95,7 @@ router.use(reportsRoutes);
 router.use(briefingRoutes);
 // AO9.1: Guide mode, the stream, Stop and the global switch.
 router.use(guideRoutes);
+// AO9.2: the Ask AURA workspace.
+router.use(workspaceRoutes);
 
 export default router;

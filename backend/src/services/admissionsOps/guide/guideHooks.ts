@@ -4,13 +4,18 @@
  * registers the real, database-backed implementations (guideState.registerGuide). Keeping this file free of model
  * imports lets the intent service (and every test that loads it with a mocked database) stay as it was.
  */
+import { z } from 'zod';
 import type { Mode } from '../intentPolicy';
 
-export type GuideEvent =
-  | { type: 'navigate'; screen: string; params: Record<string, string> }
-  | { type: 'annotate'; screen: string; target: string; note: string }
-  | { type: 'mode'; mode: Mode; reason: string }
-  | { type: 'agent'; enabled: boolean };
+/** What the Guide stream carries (one JSON object per SSE data line). The type is derived from this schema, so the
+ *  integration guide (generated from it) cannot drift from what is sent. */
+export const GuideEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('navigate'), screen: z.string(), params: z.record(z.string(), z.string()) }).strict(),
+  z.object({ type: z.literal('annotate'), screen: z.string(), target: z.string(), note: z.string() }).strict(),
+  z.object({ type: z.literal('mode'), mode: z.enum(['answer', 'guide', 'operate']), reason: z.string() }).strict(),
+  z.object({ type: z.literal('agent'), enabled: z.boolean() }).strict(),
+]);
+export type GuideEvent = z.infer<typeof GuideEventSchema>;
 
 export interface GuideHooks {
   modeFor(person: string): Promise<Mode>;

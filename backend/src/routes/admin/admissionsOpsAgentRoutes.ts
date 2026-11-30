@@ -24,8 +24,8 @@ import { logFailure, sendValidated } from '../campusRoutes';
  * No external call is made, so there is nothing to retry; a database failure is logged with its class and is a 500.
  */
 const SCREEN_IDS = Object.keys(SCREEN_PATHS) as [string, ...string[]];
-const RequestId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
-const IntentBody = z.object({
+export const RequestId = z.string().regex(/^[A-Za-z0-9-]{8,64}$/);
+export const IntentBody = z.object({
   request_id: RequestId,
   type: z.enum(['navigate', 'invoke', 'annotate']),
   screen: z.enum(SCREEN_IDS),
@@ -45,20 +45,20 @@ const ReadData = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('follow_ups'), items: z.array(z.object({ lead_id: z.number().int(), name: z.string(), due_at: z.string(), last_contact_at: z.string().nullable(), channel: z.string().nullable() })) }),
   z.object({ kind: z.literal('policies'), query: z.string(), known: z.boolean(), matches: z.array(z.object({ doc_key: z.string(), title: z.string(), kind: z.string(), area: z.string(), version: z.number().int(), effective_on: z.string(), excerpt: z.string() })) }),
 ]);
-const IntentResult = z.object({
+export const IntentResult = z.object({
   request_id: z.string(), outcome: z.enum(['done', 'drafted', 'sent_to_approval', 'refused', 'failed']), reason: z.string().nullable(),
   approval_id: z.string().uuid().nullable(), replayed: z.boolean(),
   result: z.object({ sample: z.boolean(), data: ReadData, sources: z.array(SourceRef) }).nullable(),
 });
-const SessionOut = z.object({ mode: z.string(), acting_for: z.string(), actor: z.enum(['agent', 'person']), agent_id: z.string().nullable(),
+export const SessionOut = z.object({ mode: z.string(), acting_for: z.string(), actor: z.enum(['agent', 'person']), agent_id: z.string().nullable(),
   runs_levels: z.array(z.number().int()), approval_levels: z.array(z.number().int()), may_decide_levels: z.array(z.number().int()) });
-const LogOut = z.object({ rows: z.array(z.object({
+export const LogOut = z.object({ rows: z.array(z.object({
   id: z.string(), request_id: z.string(), created_at: z.string(), actor_kind: z.string(), agent_id: z.string().nullable(), on_behalf_of: z.string(),
   mode: z.string(), intent_type: z.string(), screen: z.string().nullable(), action: z.string().nullable(), level: z.number().int().nullable(),
   params: z.record(z.string(), z.unknown()), sources_read: z.array(SourceRef), outcome: z.string(), reason: z.string().nullable(), approval_id: z.string().nullable(),
 })) });
-const DecideBody = z.object({ decision: z.enum(['approve', 'hold']) }).strict();
-const DecideResult = z.object({ status: z.literal('decided'), approval_id: z.string().uuid(), decision: z.enum(['approved', 'held']), decided_by: z.string(), already: z.boolean() });
+export const DecideBody = z.object({ decision: z.enum(['approve', 'hold']) }).strict();
+export const DecideResult = z.object({ status: z.literal('decided'), approval_id: z.string().uuid(), decision: z.enum(['approved', 'held']), decided_by: z.string(), already: z.boolean() });
 const IdParams = z.object({ id: z.string().uuid() });
 
 /** Who is calling: the signed-in staff member, and whether the agent is acting through their session. */

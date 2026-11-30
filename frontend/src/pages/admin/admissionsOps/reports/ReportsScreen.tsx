@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SectionCard } from '../../../../components/admin/shell';
 import { buildReport, getReports, getRun, type Cadence, type ReportListItem, type RunDetail } from '../../../../services/admissionsOpsReportsApi';
 import { useAgentSurface } from '../agent/agentSurface';
+import { screenHref } from '../screens';
 import { SOURCE_NAME } from '../students/StudentsTable';
 import { centralTime } from '../today/todayFormat';
 
@@ -63,7 +65,7 @@ export default function ReportsScreen(): React.ReactElement {
   if (!list) return <p className="ops-muted" role="status" data-testid="reports-loading">Loading reports.</p>;
   return (
     <div className="ops-reports" data-testid="ops-reports">
-      <p className="small mb-2">Thirteen recurring reports, built from the connected systems. Every figure carries its source and the time it was pulled.</p>
+      <p className="small mb-2">Thirteen recurring reports, built from the connected systems. Every figure carries its source and the time it was pulled. <Link to={screenHref('weeklyReport')} data-testid="reports-weekly-link">Open the Weekly Opportunity Report</Link></p>
       <SectionCard title="Scheduled reports" icon="file-chart-line">
         <div className="table-responsive">
           <table className="table table-sm mb-0" data-testid="reports-table">

@@ -18,10 +18,10 @@ import { callerOf } from './admissionsOpsAgentRoutes';
  *   PUT  /agent/enabled   the global switch (owner or admin): off refuses every agent intent, and every refusal is logged
  * Mode changes and switch flips are audited. The agent itself can change none of these.
  */
-const ModeOut = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int(), set_by: z.string().nullable(), updated_at: z.string().nullable(), enabled: z.boolean(), may_raise: z.boolean() }).strict();
-const SetMode = z.object({ person: z.string().trim().toLowerCase().email(), mode: z.enum(['answer', 'guide']) }).strict();
-const Enabled = z.object({ enabled: z.boolean() }).strict();
-const ModeSaved = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int() }).strict();
+export const ModeOut = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int(), set_by: z.string().nullable(), updated_at: z.string().nullable(), enabled: z.boolean(), may_raise: z.boolean() }).strict();
+export const SetMode = z.object({ person: z.string().trim().toLowerCase().email(), mode: z.enum(['answer', 'guide']) }).strict();
+export const Enabled = z.object({ enabled: z.boolean() }).strict();
+export const ModeSaved = z.object({ mode: z.enum(['answer', 'guide']), run: z.number().int() }).strict();
 const me = (req: Request) => (req.admin?.email ?? '').trim().toLowerCase();
 const personOnly = (req: Request, res: Response) => {
   const c = callerOf(req);

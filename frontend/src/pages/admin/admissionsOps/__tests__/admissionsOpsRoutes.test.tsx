@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import AdmissionsOpsLayout, { OPS_BUG_REPORT_ENDPOINT } from '../AdmissionsOpsLayout';
 import { admissionsOpsChildRoutes } from '../admissionsOpsRoutes';
+import PlaceholderScreen from '../PlaceholderScreen';
 import { SCREENS, screenHref, WORK_SECTIONS, TOOL_SECTIONS, OPS_BASE, type ScreenId } from '../screens';
 import { currentScreen } from '../currentScreen';
 import { TODAY_SAMPLE } from '../today/todaySample.fixture';
@@ -16,6 +17,7 @@ import { getAgentLog } from '../../../../services/admissionsOpsAgentLogApi';
 import { getTargets } from '../../../../services/admissionsOpsTargetsApi';
 import { listApprovals } from '../../../../services/admissionsOpsApprovalsApi';
 import { getKnowledge } from '../../../../services/admissionsOpsKnowledgeApi';
+import { getReports } from '../../../../services/admissionsOpsReportsApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
@@ -40,8 +42,9 @@ jest.mock('../../../../services/admissionsOpsTfcApi', () => ({ getTfcAudit: () =
 jest.mock('../../../../services/admissionsOpsSupportApi', () => ({ getSupport: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsCommunicationsApi', () => ({ getInbox: () => new Promise(() => undefined), getThread: jest.fn(), checkDraft: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsComplianceApi', () => ({ getCompliance: () => new Promise(() => undefined), getDocuments: jest.fn(), getLetter: jest.fn(), logRequest: jest.fn() }));
-jest.mock('../../../../services/admissionsOpsReportsApi', () => ({ getReports: () => new Promise(() => undefined), buildReport: jest.fn(), getRun: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsReportsApi', () => ({ getReports: jest.fn(), buildReport: jest.fn(), getRun: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsWeeklyReportApi', () => ({ getWeekly: () => new Promise(() => undefined), sendWeeklyForApproval: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsWorkspaceApi', () => ({ getWorkspace: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -54,6 +57,7 @@ beforeEach(() => {
   (getTargets as jest.Mock).mockResolvedValue({ current: null, history: [], may_edit: false });
   (listApprovals as jest.Mock).mockResolvedValue([]);
   (getKnowledge as jest.Mock).mockResolvedValue({ today: '2026-12-02', documents: [], findings: [] });
+  (getReports as jest.Mock).mockResolvedValue([]);
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
   (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
@@ -61,7 +65,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading', payments: 'payments-loading', tfcAudit: 'tfc-loading', support: 'support-loading', communications: 'comms-loading', compliance: 'compliance-loading', reports: 'reports-loading', weeklyReport: 'weekly-loading' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading', payments: 'payments-loading', tfcAudit: 'tfc-loading', support: 'support-loading', communications: 'comms-loading', compliance: 'compliance-loading', reports: 'ops-reports', weeklyReport: 'weekly-loading', agent: 'workspace-loading' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -70,6 +74,10 @@ let root: Root;
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
+/** Render a placeholder on its own: every screen is real since AO9.2, but the placeholder stays the fallback. */
+async function renderPlaceholder(id: ScreenId): Promise<void> {
+  await act(async () => { root.render(<MemoryRouter key={id} initialEntries={['/x/sample-ref']}><Routes><Route path="/x/:ref" element={<PlaceholderScreen id={id} />} /></Routes></MemoryRouter>); });
+}
 /** Render the route tree at a path and wait for the lazy layout to resolve. */
 async function renderAt(path: string): Promise<void> {
   await act(async () => {
@@ -131,9 +139,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     expect([...reached].sort()).toEqual(SCREENS.map((s) => s.id).sort());
   });
 
-  // Students is real since AO4.1 and every Release 3 screen since AO7.3; a placeholder that still cross-links (Ask the agent, Release 4) is used here.
+  // Every screen is real since AO9.2; the placeholder (still the fallback) is rendered on its own for its cross-links.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('agent'));
+    await renderPlaceholder('agent');
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');
@@ -154,8 +162,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
   });
 
   it('no placeholder shows a figure of any kind', async () => {
-    for (const s of SCREENS.filter((x) => !REAL[x.id])) {
-      await renderAt(urlFor(s.id));
+    expect(SCREENS.filter((x) => !REAL[x.id])).toEqual([]);
+    for (const s of SCREENS) {
+      await renderPlaceholder(s.id);
       // Screen names are not figures ("Student 360" is a name), nor is the ref this test put in the URL.
       let text = (q(`ops-placeholder-${s.id}`)?.textContent ?? '').replace(/sample-ref/g, '');
       for (const t of SCREENS.map((x) => x.title)) text = text.split(t).join('');
@@ -164,7 +173,7 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
   });
 
   it('cross-links point where the demo links', async () => {
-    await renderAt(screenHref('agent'));
+    await renderPlaceholder('agent');
     expect(q('ops-crosslink-tfcAudit')?.getAttribute('href')).toBe(`${OPS_BASE}/payments/tfc-audit`);
     expect(q('ops-crosslink-weeklyReport')?.getAttribute('href')).toBe(`${OPS_BASE}/reports/weekly-opportunity`);
   });
