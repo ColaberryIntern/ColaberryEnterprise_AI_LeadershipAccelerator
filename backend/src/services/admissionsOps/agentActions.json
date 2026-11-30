@@ -18,8 +18,8 @@
     "description": "Opportunity counts, the lifecycle, exceptions, follow-ups due and Open House tracks.",
     "actions": [
       { "id": "admissions.open", "label": "Open Admissions", "level": 1, "kind": "navigate", "available": true, "params": [] },
-      { "id": "admissions.listFollowUps", "label": "List follow-ups due", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "admissions.draftOutreach", "label": "Draft outreach to a prospect", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "subjectRef", "type": "string", "required": true }] },
+      { "id": "admissions.listFollowUps", "label": "List follow-ups due", "level": 1, "kind": "view", "available": true, "params": [] },
+      { "id": "admissions.draftOutreach", "label": "Draft outreach to a prospect", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "subjectRef", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "admissions.createFollowUpTask", "label": "Create a follow-up task", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "subjectRef", "type": "string", "required": true }, { "name": "dueOn", "type": "date", "required": true }] },
       { "id": "admissions.buildOpportunityReport", "label": "Build the opportunity report", "level": 4, "kind": "execute", "available": false, "params": [] }
     ],
@@ -49,8 +49,8 @@
       { "id": "student360.open", "label": "Open Student 360", "level": 1, "kind": "navigate", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
       { "id": "student360.summarize", "label": "Summarize this student", "level": 2, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
       { "id": "student360.showHistory", "label": "Show the history", "level": 1, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "source", "type": "string", "required": false }] },
-      { "id": "student360.addNote", "label": "Add an internal note", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }] },
-      { "id": "student360.draftMessage", "label": "Draft a message", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }] }
+      { "id": "student360.addNote", "label": "Add an internal note", "level": 4, "kind": "execute", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }] },
+      { "id": "student360.draftMessage", "label": "Draft a message", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Students", "action": "students.open" },
@@ -63,7 +63,7 @@
     "actions": [
       { "id": "academics.open", "label": "Open Academics", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "academics.listAtRisk", "label": "List at-risk students", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "academics.draftCheckIn", "label": "Draft a check-in", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "academics.draftCheckIn", "label": "Draft a check-in", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "academics.draftCohortAnnouncement", "label": "Draft a cohort announcement", "level": 5, "kind": "prepare", "available": false, "params": [{ "name": "cohortRef", "type": "string", "required": true }] }
     ],
     "suggestions": [
@@ -77,8 +77,8 @@
     "actions": [
       { "id": "payments.open", "label": "Open Payments", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "payments.runReconciliation", "label": "Run a reconciliation check", "level": 2, "kind": "view", "available": false, "params": [{ "name": "check", "type": "string", "required": true }] },
-      { "id": "payments.listFailures", "label": "List failed recurring payments", "level": 1, "kind": "view", "available": false, "params": [] },
-      { "id": "payments.draftPaymentAssistance", "label": "Draft a payment-assistance message", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "payments.listFailures", "label": "List failed recurring payments", "level": 1, "kind": "view", "available": true, "params": [] },
+      { "id": "payments.draftPaymentAssistance", "label": "Draft a payment-assistance message", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "payments.requestRefund", "label": "Request a refund", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": true }] }
     ],
     "suggestions": [
@@ -93,7 +93,7 @@
       { "id": "tfcAudit.open", "label": "Open the TFC audit", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "tfcAudit.classifyAccounts", "label": "Classify the accounts", "level": 2, "kind": "view", "available": false, "params": [] },
       { "id": "tfcAudit.export", "label": "Export the audit", "level": 4, "kind": "execute", "available": false, "params": [] },
-      { "id": "tfcAudit.draftInquiry", "label": "Draft the inquiry to TFC", "level": 3, "kind": "prepare", "available": false, "params": [] },
+      { "id": "tfcAudit.draftInquiry", "label": "Draft the inquiry to TFC", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "tfcAudit.requestContractRecall", "label": "Request a contract recall", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] }
     ],
     "suggestions": [
@@ -107,8 +107,8 @@
     "actions": [
       { "id": "support.open", "label": "Open Support", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "support.findTickets", "label": "Find tickets", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": false }] },
-      { "id": "support.checkRecords", "label": "Check payment, enrollment and activation", "level": 2, "kind": "view", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "support.draftReply", "label": "Draft a reply", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ticketRef", "type": "string", "required": true }] }
+      { "id": "support.checkRecords", "label": "Check payment, enrollment and activation", "level": 2, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "support.draftReply", "label": "Draft a reply", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ticketRef", "type": "string", "required": true }, { "name": "ref", "type": "string", "required": false }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Today", "action": "today.open" },
@@ -122,7 +122,7 @@
       { "id": "communications.open", "label": "Open Communications", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "communications.searchThreads", "label": "Search threads", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": true }] },
       { "id": "communications.summarize", "label": "Summarize a thread", "level": 2, "kind": "view", "available": false, "params": [{ "name": "threadRef", "type": "string", "required": true }] },
-      { "id": "communications.draftMessage", "label": "Draft an email, text or call script", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "threadRef", "type": "string", "required": true }] },
+      { "id": "communications.draftMessage", "label": "Draft an email, text or call script", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "threadRef", "type": "string", "required": true }, { "name": "recipients", "type": "string", "required": true }, { "name": "channel", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] },
       { "id": "communications.sendBulk", "label": "Send to more than one person", "level": 5, "kind": "execute", "available": false, "params": [{ "name": "draftRef", "type": "string", "required": true }] }
     ],
     "suggestions": [
@@ -137,7 +137,7 @@
       { "id": "compliance.open", "label": "Open Compliance", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "compliance.findRequests", "label": "Find agency requests", "level": 1, "kind": "view", "available": false, "params": [] },
       { "id": "compliance.buildLetter", "label": "Build a verification letter from records", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "compliance.draftInvoiceReminder", "label": "Draft an invoice reminder", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "invoiceRef", "type": "string", "required": true }] }
+      { "id": "compliance.draftInvoiceReminder", "label": "Draft an invoice reminder", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "invoiceRef", "type": "string", "required": true }, { "name": "recipients", "type": "string", "required": true }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Today", "action": "today.open" },
@@ -199,7 +199,7 @@
     "description": "Versioned policies with effective dates, approved templates and saved findings.",
     "actions": [
       { "id": "knowledge.open", "label": "Open Knowledge", "level": 1, "kind": "navigate", "available": true, "params": [] },
-      { "id": "knowledge.searchPolicies", "label": "Search approved policies", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": true }] },
+      { "id": "knowledge.searchPolicies", "label": "Search approved policies", "level": 1, "kind": "view", "available": true, "params": [{ "name": "query", "type": "string", "required": true }] },
       { "id": "knowledge.saveFinding", "label": "Save a finding to a student", "level": 4, "kind": "execute", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }, { "name": "conclusion", "type": "string", "required": true }] }
     ],
     "suggestions": [

@@ -38,7 +38,7 @@ describe('AO3.4 Today with the stored systems', () => {
     expect(TodayPayload.safeParse(t).success).toBe(true);
     expect(t.queue).toEqual(sample.queue);
     expect(t.target).toEqual(sample.target);
-    expect(t.target.pulled_at).not.toBe(NOW.toISOString());
+    expect(t.target!.pulled_at).not.toBe(NOW.toISOString());
     expect(sample.systems_source).toBe('sample');
   });
 });
@@ -98,7 +98,7 @@ describe('AO2.1 the Today sample', () => {
   });
 
   it('the contract rejects a malformed payload (a figure without its source, a rate above 1)', () => {
-    const { source: _s, ...noSource } = today.target;
+    const { source: _s, ...noSource } = today.target!;
     expect(TodayPayload.safeParse({ ...today, target: noSource }).success).toBe(false);
     expect(TodayPayload.safeParse({ ...today, target: { ...today.target, assumed_rate: 1.2 } }).success).toBe(false);
     expect(TodayPayload.safeParse({ ...today, queue: [{ ...today.queue[0], systems_checked: [] }] }).success).toBe(false);

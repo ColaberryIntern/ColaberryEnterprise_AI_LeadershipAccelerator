@@ -54,15 +54,42 @@ export const EnrollmentTarget = z.object({
   prospects_needed: z.number().int().nonnegative(),
   source: SystemId,
   pulled_at: IsoTime.nullable(),
+  /** AO5.2: the period and who set the target (null on the sample). */
+  period_label: z.string().nullable(),
+  ends_on: z.string().nullable(),
+  set_by: z.string().nullable(),
+  set_at: IsoTime.nullable(),
 });
 export type EnrollmentTarget = z.infer<typeof EnrollmentTarget>;
+
+/** AO5.2: four separate counts for the target period, never derived from one another. */
+export const Funnel = z.object({
+  registrations: z.number().int().nonnegative(),
+  confirmed_paid: z.number().int().nonnegative(),
+  activated: z.number().int().nonnegative(),
+  engaged: z.number().int().nonnegative(),
+  source: SystemId,
+  pulled_at: IsoTime,
+});
+export type Funnel = z.infer<typeof Funnel>;
+
+/** AO5.2: a trigger that did not check anything today, and why (suppressed, needs a system, or not run yet). */
+export const TriggerCheck = z.object({ trigger: z.string(), label: z.string(), outcome: z.enum(['suppressed', 'needs_system', 'not_run']), detail: z.string() });
+export type TriggerCheck = z.infer<typeof TriggerCheck>;
 
 export const TodayPayload = z.object({
   /** True while Today runs on the invented sample (Release 1). The screen labels it on every view. */
   sample: z.boolean(),
   generated_at: IsoTime,
   briefing: z.object({ headline: z.string().min(1), start_with: z.string().nullable(), detail: z.string().min(1) }),
-  target: EnrollmentTarget,
+  /** Null when leadership has not set a target that covers today (live only). */
+  target: EnrollmentTarget.nullable(),
+  /** AO5.2: registrations, confirmed paid, activated and engaged in the target period (null on the sample or with no target). */
+  funnel: Funnel.nullable(),
+  /** AO5.2: triggers that did not check anything today. Empty on the sample. */
+  checks: z.array(TriggerCheck),
+  /** AO5.2: when the alert job last ran today (null when it has not run today, or on the sample). */
+  alerts_checked_at: IsoTime.nullable(),
   sections: z.array(z.object({ id: SectionId, label: z.string().min(1), count: z.number().int().nonnegative(), systems: z.array(SystemId) })),
   queue: z.array(QueueItem),
   may_do: z.array(z.object({ level: z.number().int().min(1).max(5), name: z.string().min(1), rule: z.string().min(1) })).length(5),
