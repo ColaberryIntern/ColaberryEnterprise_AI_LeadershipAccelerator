@@ -3501,15 +3501,6 @@ const recordItems = records.map((k) => [k, listScreen(k)]).filter(([k]) => entit
  * set of lists beside them would mean two screens per table and a story trail that points at
  * the wrong one.
  */
-const listsForShape = Object.fromEntries(listable
-  .filter((k) => screens[plural(k).replace(/_/g, '-')])
-  .map((k) => [k, {
-    screen: plural(k).replace(/_/g, '-'),
-    label: entities[k].plural,
-    icon: ICON(entities[k]),
-    nav: work.includes(k) || entities[k].isPeople || entities[k].title === 'name' || !!entities[k].status,
-    work: work.includes(k),
-  }]));
 
 if (queueKey) {
   const e = entities[queueKey], f = e.fields.find((x) => x.type === 'enum' && x.values.includes('pending'));
@@ -3571,6 +3562,26 @@ screens.today = {
  * the drift this kit is vendored in one place to avoid; a local resolution check is worth having
  * anyway, because a problem found where the file is written beats one found on publish.
  */
+/*
+ * EVERY entity, not just the listable ones. The activity log and the approval queue have screens
+ * of their own, a feed and a queue, and they are named here so the shape map does not build a
+ * SECOND screen for a table that already has one.
+ *
+ * Caught by a test: the log got an \`offer-event-list\` beside its own activity feed, which is two
+ * screens for one table and one of them linked from nowhere.
+ */
+const shapeScreenFor = (k) => (k === logKey ? 'activity' : k === queueKey ? 'approvals' : plural(k).replace(/_/g, '-'));
+const listsForShape = Object.fromEntries(Object.keys(entities)
+  .filter((k) => screens[shapeScreenFor(k)])
+  .map((k) => [k, {
+    screen: shapeScreenFor(k),
+    label: entities[k].plural,
+    icon: ICON(entities[k]),
+    // The log and the queue are passed in by their own role, so they are not listed again here.
+    nav: listable.includes(k) && (work.includes(k) || entities[k].isPeople || entities[k].title === 'name' || !!entities[k].status),
+    work: work.includes(k),
+  }]));
+
 const claim = plan.operating_model || derived.operating_model || null;
 
 function shapeProblem(c) {

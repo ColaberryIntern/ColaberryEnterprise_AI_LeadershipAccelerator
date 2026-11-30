@@ -771,3 +771,122 @@ describe('the shipped scaffold shapes the app around how the business runs', () 
     expect(coverage.group).not.toBe(pipeline.group);
   });
 });
+
+/*
+ * A DATA MODEL THAT CAN SEE THE DIFFERENCE.
+ *
+ * Three mutations survived against the plain fixture, and all three survived for the same reason:
+ * the fixture could not tell the answers apart.
+ *
+ *  - Nothing in it was a "work" table, because `work` needs a table whose `derived_from` matches
+ *    a story's `fulfills`, so a mutation that dropped the work flag changed nothing.
+ *  - Its work table was also its FIRST table, so planning the lead screen from the first entity
+ *    instead of from the work entity produced the same screen. That is the exact bug class that
+ *    already drew a timeline of offices instead of shifts.
+ *  - It had only one work table, so nothing could be observed about where the others go.
+ *
+ * So the people are declared FIRST and are deliberately not the work, the gap outscores the
+ * request so `work[0]` is not a coin toss, and there are two work tables instead of one.
+ */
+const WORK_MODEL = {
+  tables: [
+    {
+      name: 'hygienist',
+      purpose: 'a person who can take a shift',
+      derived_from: ['REQ-009'],
+      fields: [
+        { name: 'id', type: 'id' },
+        { name: 'name', type: 'text' },
+        { name: 'mobile', type: 'text' },
+      ],
+    },
+    {
+      name: 'gap',
+      purpose: 'one unfilled shift',
+      derived_from: ['REQ-001', 'REQ-002'],
+      fields: [
+        { name: 'id', type: 'id' },
+        { name: 'office', type: 'text' },
+        { name: 'starts_at', type: 'timestamp' },
+        { name: 'ends_at', type: 'timestamp' },
+        { name: 'status', type: 'enum', note: 'open, offered, filled' },
+      ],
+    },
+    {
+      name: 'shift_request',
+      purpose: 'a hygienist asking for a shift',
+      derived_from: ['REQ-003'],
+      fields: [
+        { name: 'id', type: 'id' },
+        { name: 'gap_id', type: 'ref', note: 'gap' },
+        { name: 'status', type: 'enum', note: 'requested, granted, refused' },
+      ],
+    },
+    {
+      name: 'offer_event',
+      purpose: 'the activity log',
+      fields: [
+        { name: 'id', type: 'id' },
+        { name: 'gap_id', type: 'ref', note: 'gap' },
+        { name: 'occurred_at', type: 'timestamp' },
+        { name: 'actor_kind', type: 'enum', note: 'agent, human' },
+        { name: 'text', type: 'text' },
+      ],
+    },
+  ],
+};
+
+describe('the shaped demo is about the right record, and keeps the screens the scaffold built', () => {
+  /** The shaped spec, with the maps this block reads narrowed the same way `shapeOf` does. */
+  function shapedParts() {
+    const parsed = DemoSpecSchema.parse(runScaffold(withClaim(COVERAGE_CLAIM), WORK_MODEL).spec);
+    const nav = (parsed.nav || []) as NavGroupView[];
+    const screens = (parsed.screens || {}) as Record<string, { type: string; entity?: string; from?: string[] }>;
+    return { nav, screens, lead: nav[0].items[0].screen };
+  }
+
+  it('builds the lead screen from the WORK record, not from whichever table came first', () => {
+    const { screens, lead } = shapedParts();
+    // `hygienist` is declared first on purpose. A lead screen about people would be a calendar
+    // with nothing on it, which is what planning from the wrong entity looks like.
+    expect(screens[lead].type).toBe('schedule');
+    expect(screens[lead].entity).toBe('gap');
+  });
+
+  it('keeps the other work beside the lead instead of filing it under records', () => {
+    const { nav } = shapedParts();
+    const leadGroup = nav[0].items.map((i) => i.screen);
+    const records = nav.find((g) => g.group === 'Records');
+    // The request IS the work; a reference table is not. Dropping it into Records buries the
+    // second thing a person in this business does.
+    expect(leadGroup).toContain('shift-requests');
+    expect(records ? records.items.map((i) => i.screen) : []).not.toContain('shift-requests');
+    // And the people, who are not the work, are under the records.
+    expect(records ? records.items.map((i) => i.screen) : []).toContain('hygienists');
+  });
+
+  it('reuses the list screens the scaffold already built, with their story trail intact', () => {
+    const { screens } = shapedParts();
+    /*
+     * The shape map can build its own `<entity>-list` screens, and must not here: the scaffold's
+     * lists carry `from` and `release`, which is how `coverage` traces each story to the screen
+     * that shows it. A second set beside them is two screens per table and a trail pointing at
+     * the wrong one.
+     */
+    expect(Object.keys(screens).filter((k) => k.endsWith('-list'))).toEqual([]);
+    expect(screens.gaps).toBeDefined();
+    expect(screens.gaps.entity).toBe('gap');
+    expect((screens.gaps.from || []).length).toBeGreaterThan(0);
+  });
+
+  it('points every navigation item at a screen that exists', () => {
+    // Cheap, and it would have caught any of the three shapes above pointing at a stale id.
+    const { nav, screens } = shapedParts();
+    for (const group of nav) {
+      for (const item of group.items) {
+        expect({ screen: item.screen, exists: !!screens[item.screen] })
+          .toEqual({ screen: item.screen, exists: true });
+      }
+    }
+  });
+});
