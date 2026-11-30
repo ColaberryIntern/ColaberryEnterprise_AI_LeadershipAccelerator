@@ -481,6 +481,17 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
        * there is nothing to infer.
        */
       push(planTimeline(entities, events, screen.entity || primary, anchor));
+    } else if (screen.type === 'monitor') {
+      /*
+       * A MONITOR IS ABOUT ONE MEASURE AGAINST ONE LIMIT, so the bars are the point rather than a
+       * summary above the real content. The pills come with them because "how many are open" and
+       * "how many are past the line" are the two counts a watcher reads together.
+       *
+       * No timeline: a monitor answers what is breaking NOW, and a lane chart of what already
+       * happened is a different question on the same screen.
+       */
+      if (entity) push(planStatusPills(entity));
+      if (entity) push(planTargetBars(entity));
     } else if (screen.type === 'list' && entity) {
       push(planTargetBars(entity));
       push(planComparisonBars(entity));

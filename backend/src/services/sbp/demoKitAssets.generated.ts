@@ -199,6 +199,10 @@ main { padding: 28px 32px 48px; }
  * nobody looks at. \`minmax(min(200px, 100%), 1fr)\` is the same floor the tiles use, dropped to
  * 200 because a card needs less width than a number and a label do.
  */
+.cases { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.cases a { display: inline-block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+.cases a:hover { border-color: var(--accent); }
+.cases a.on { background: var(--ok-bg); border-color: var(--accent); color: var(--ok-ink); }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
 .bcol { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .bcol > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -1354,6 +1358,20 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                  */
                 push(planTimeline(entities, events, screen.entity || primary, anchor));
             }
+            else if (screen.type === 'monitor') {
+                /*
+                 * A MONITOR IS ABOUT ONE MEASURE AGAINST ONE LIMIT, so the bars are the point rather than a
+                 * summary above the real content. The pills come with them because "how many are open" and
+                 * "how many are past the line" are the two counts a watcher reads together.
+                 *
+                 * No timeline: a monitor answers what is breaking NOW, and a lane chart of what already
+                 * happened is a different question on the same screen.
+                 */
+                if (entity)
+                    push(planStatusPills(entity));
+                if (entity)
+                    push(planTargetBars(entity));
+            }
             else if (screen.type === 'list' && entity) {
                 push(planTargetBars(entity));
                 push(planComparisonBars(entity));
@@ -1510,6 +1528,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var t = ent(ekey).title || 'id';
     return t.indexOf('{') >= 0 ? fill(t, ekey, row) : text(ekey, t, row) || String(row.id);
   }
+  /*
+   * IS THIS VALUE PAST WHAT THE BUSINESS SAID IT ALLOWS?
+   *
+   * One definition, two readers: the meter draws itself \`over\`, and the monitor screen sorts by
+   * it. Written twice they would drift, and the day they drifted a row would look fine on one
+   * screen and be flagged on another, which is worse than either answer alone.
+   *
+   * \`warn\` is a value the business asked to be told about BEFORE the limit, so reaching it counts.
+   * The limit itself only counts once it is passed, because landing exactly on a target is
+   * meeting it, not missing it.
+   */
+  function overLimit(f, v) {
+    if (!f || v === null || v === undefined || v === '') return false;
+    var n = Number(v);
+    if (!isFinite(n)) return false;
+    if (f.warn !== undefined && f.warn !== null && n >= Number(f.warn)) return true;
+    return n > Number(f.max === undefined || f.max === null ? 100 : f.max);
+  }
+
   // HTML for one field.
   function show(ekey, fkey, row) {
     var f = field(ekey, fkey), v = row[fkey];
@@ -1530,7 +1567,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     }
     if (f.type === 'meter') {
       var pct = Math.max(0, Math.min(100, (Number(v) / (f.max || 100)) * 100));
-      return '<span class="meter' + (Number(v) > (f.max || 100) || (f.warn && Number(v) >= f.warn) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
+      return '<span class="meter' + (overLimit(f, v) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     }
     if (f.type === 'number') return '<span class="num">' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     if (f.type === 'who') return '<span class="who ' + (v === 'human' ? 'human' : '') + '">' + (v === 'human' ? 'Person' : 'Agent') + '</span>';
@@ -2620,6 +2657,156 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }
       return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>')
         + tiles + lanes + body;
+    },
+    /*
+     * A MONITOR IS THE WORK SORTED BY WHAT IS CLOSEST TO BREAKING.
+     *
+     * The business this shape belongs to does not ask "what is in the list". It asks "what is
+     * about to go wrong, and how much room is left". So the screen is two groups, breaches first,
+     * each sorted by how far past the line it is, and every row carries the measure as a bar
+     * rather than a number, because a number against a limit is arithmetic the reader should not
+     * have to do.
+     *
+     * A monitor needs a field that states a LIMIT, which is the one thing a measure cannot be
+     * invented from: \`meter\` exists precisely because the data model said "target 30 minutes".
+     * Without one there is nothing to be over, so this falls back to a list and says why, rather
+     * than drawing an alarm with no threshold behind it.
+     */
+    /*
+     * A LEDGER IS TWO RECORDS OF THE SAME TRUTH, AND THE WORK IS WHERE THEY DISAGREE.
+     *
+     * The business this belongs to does not ask "what are the invoices". It asks "which ones has
+     * nobody paid", and the answer is a set difference the viewer should not have to compute by
+     * reading two tables side by side. So the exceptions come first, under their own count, and
+     * what reconciled sits below them.
+     *
+     * The match is the REF ITSELF, not a rule invented here. \`against\` names the other side and
+     * \`via\` names the field on it that points back, so "matched" means a row on the other side
+     * actually points at this one. Any cleverer pairing, on amounts or dates or names, would be
+     * this engine deciding what agreement means for a business it knows nothing about.
+     */
+    /*
+     * A CASE FILE BUSINESS OPENS INSIDE A CASE, NOT ON A TABLE OF THEM.
+     *
+     * One subject gathers documents, events and decisions over its life, so the question is
+     * never "what are the cases", it is "where has this one got to". A list answers the wrong
+     * question and makes the reader click before the demo shows anything.
+     *
+     * This deliberately REUSES \`detail\`, the record page the engine already draws: the facts
+     * panel, everything that points at this record, and the log rendered as what happened. That
+     * page was already a case file; nothing opened on it. A second layout saying the same thing
+     * in different markup is how two views of one record start to disagree.
+     *
+     * \`detail\` brings its own heading and breadcrumb, which is why there is no \`head(s)\` here:
+     * the case's own name is the better title, and two headings would be worse than one.
+     */
+    casefile: function (s, sid) {
+      var rows = pick(s.entity, s.where);
+      if (!rows.length) {
+        if (window.console) {
+          console.warn('casefile: "' + s.entity + '" has no rows to open; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var chosen = (s.subject ? find(s.entity, s.subject) : null) || rows[0];
+      var others = rows.length > 1
+        ? '<nav class="cases" aria-label="' + esc(ent(s.entity).plural || s.entity) + '">'
+          + rows.map(function (r) {
+            return '<a class="' + (r.id === chosen.id ? 'on' : '') + '" href="#'
+              + routeOf(s.entity, r) + '">' + esc(title(s.entity, r)) + '</a>';
+          }).join('')
+        + '</nav>'
+        : '';
+      return others + detail(s.entity, chosen);
+    },
+
+    ledger: function (s, sid) {
+      var other = s.against && SPEC.entities[s.against];
+      var ref = other ? field(s.against, s.via) : null;
+      if (!other || !ref || ref.type !== 'ref' || ref.ref !== s.entity) {
+        if (window.console) {
+          console.warn('ledger: "' + s.against + '" has no ref field "' + s.via
+            + '" pointing at "' + s.entity + '"; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var rows = pick(s.entity, s.where), cols = s.columns || columnsOf(s.entity);
+      var seen = {};
+      rowsOf(s.against).forEach(function (r) {
+        var k = r[s.via];
+        if (k !== null && k !== undefined && k !== '') seen[k] = (seen[k] || 0) + 1;
+      });
+      var open = rows.filter(function (r) { return !seen[r.id]; });
+      var done = rows.filter(function (r) { return !!seen[r.id]; });
+
+      var section = function (name, list, att, empty) {
+        return '<section class="card grp' + (att && list.length ? ' att' : '') + '">'
+          + '<div class="card-head"><h2>' + esc(name) + '</h2>'
+          + '<span class="pill' + (att && list.length ? ' attention' : '') + '">' + list.length + '</span></div>'
+          + (list.length ? table(s.entity, list, cols) : '<div class="empty">' + esc(empty) + '</div>')
+          + '</section>';
+      };
+
+      var mine = ent(s.entity), theirs = other;
+      var tiles = '<div class="tiles">'
+        + '<div class="tile' + (open.length ? ' t-att' : '') + '"><span class="n">' + open.length + '</span>'
+        + '<span><strong>' + esc('Not in ' + (theirs.plural || s.against)) + '</strong></span></div>'
+        + '<div class="tile"><span class="n">' + rows.length + '</span>'
+        + '<span><strong>' + esc(mine.plural || s.entity) + '</strong></span></div>'
+        + '<div class="tile"><span class="n">' + rowsOf(s.against).length + '</span>'
+        + '<span><strong>' + esc(theirs.plural || s.against) + '</strong></span></div>'
+        + '</div>';
+
+      return head(s) + tiles
+        + section('Not matched in ' + (theirs.plural || s.against), open, true,
+          'Both sides agree in this sample.')
+        + section('Matched', done, false, 'Nothing has been matched yet.');
+    },
+
+    monitor: function (s, sid) {
+      var f = field(s.entity, s.measure), rows = pick(s.entity, s.where);
+      if (!f || f.type !== 'meter') {
+        if (window.console) {
+          console.warn('monitor: "' + s.entity + '" has no measured field "' + s.measure
+            + '" with a stated limit; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var cols = s.columns || columnsOf(s.entity);
+      if (cols.indexOf(s.measure) < 0) cols = [s.measure].concat(cols);
+
+      var over = [], within = [];
+      rows.forEach(function (r) { (overLimit(f, r[s.measure]) ? over : within).push(r); });
+      var worstFirst = function (a, b) { return Number(b[s.measure]) - Number(a[s.measure]); };
+      over.sort(worstFirst);
+      within.sort(worstFirst);
+
+      var section = function (name, list, att) {
+        var body = list.length
+          ? table(s.entity, list, cols)
+          : '<div class="empty">' + esc(att ? 'Nothing is over the limit in this sample.' : 'Everything here is over the limit.') + '</div>';
+        return '<section class="card grp' + (att && list.length ? ' att' : '') + '">'
+          + '<div class="card-head"><h2>' + esc(name) + '</h2>'
+          + '<span class="pill' + (att && list.length ? ' attention' : '') + '">' + list.length + '</span></div>'
+          + body + '</section>';
+      };
+
+      var sp = planFor(sid);
+      var bars = sp ? vTargetTiles(blockOf(sp, 'target_bar')) : '';
+      var pills = sp ? vStatusTiles(blockOf(sp, 'status_pills')) : '';
+      var tiles = pills || bars ? '<div class="tiles">' + pills + bars + '</div>' : '';
+      /*
+       * The heading says which line was crossed, because they are not the same line. A business
+       * that asked to be told at 24 minutes against a limit of 30 gets a group holding rows that
+       * are over AND rows that are approaching, and calling that "past the limit" would be a
+       * false statement about a row at 26.
+       */
+      var heading = f.warn === undefined || f.warn === null
+        ? 'Over the limit'
+        : 'Over or approaching the limit';
+      return head(s) + tiles
+        + section(heading, over, true)
+        + section('Within the limit', within, false);
     },
     board: function (s, sid) {
       var f = field(s.entity, s.stages), rows = pick(s.entity, s.where);
@@ -4028,9 +4215,9 @@ const LEADS = {
     pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
     coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
     dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
-    casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
-    reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
-    monitor: { screen: 'list', group: 'Signals', icon: 'grid' },
+    casefile: { screen: 'casefile', group: 'Cases', icon: 'doc' },
+    reconciliation: { screen: 'ledger', group: 'Exceptions', icon: 'grid' },
+    monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
     catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
 /**
@@ -4044,16 +4231,21 @@ const LEADS = {
  */
 export const SHAPE_KINDS = Object.keys(LEADS);
 /**
- * The models whose lead screen is a stand-in rather than the real thing.
+ * The models whose lead screen is the best the DATA allows rather than the best there is, with
+ * the reason stated so a reader can tell a limitation from an oversight.
  *
- * Listed explicitly rather than inferred, so adding the archetype means deleting the entry and
- * the note stops appearing. An empty entry here would be a claim that every model is served.
+ * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
+ * stops appearing by itself. An empty map here would be a claim that every model is fully served.
+ *
+ * Only \`dispatch\` remains, and it is not waiting on work. A dispatch map needs coordinates, and
+ * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
+ * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
+ * one thing this engine must never do. The schedule grouped by where the work is says what the
+ * data actually knows.
  */
-const NO_ARCHETYPE_YET = {
-    dispatch: 'a dispatch map',
-    casefile: 'a case file',
-    reconciliation: 'a two-sided ledger',
-    monitor: 'a monitor with thresholds',
+const PARTLY_SERVED = {
+    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
+        + 'the schedule grouped by where the work is, which is what this data actually knows',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -4122,6 +4314,70 @@ function leadScreen(input, notes) {
             columns: entity && entity.columns ? entity.columns : undefined,
         };
     }
+    if (input.kind === 'casefile') {
+        /*
+         * A case file is only a case file if something GATHERS on it. With nothing pointing at the
+         * subject there are no documents, events or decisions to show, and the page would be a
+         * facts panel on its own, which is a worse list than a list.
+         */
+        const gathers = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .some((key) => fieldsOf(input.entities[key]).some((f) => f.type === 'ref' && f.ref === input.primary));
+        if (!gathers) {
+            notes.push(\`casefile was claimed but nothing points at "\${input.primary}", so no case would gather anything\`);
+            return null;
+        }
+        return {
+            type: 'casefile',
+            title: \`\${(entity && entity.label) || 'Case'} file\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+        };
+    }
+    if (input.kind === 'reconciliation') {
+        /*
+         * The other side is whichever record POINTS AT this one. That is the only honest answer
+         * available: a ref is a stated relationship, while matching on amounts or names would be
+         * this code deciding what agreement means for a business it knows nothing about.
+         */
+        const other = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .map((key) => ({
+            key,
+            // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
+            // a second record of this truth, and the engine would refuse it and fall back to a list.
+            ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
+        }))
+            .find((c) => !!c.ref);
+        if (!other || !other.ref) {
+            notes.push(\`reconciliation was claimed but nothing points at "\${input.primary}", so there are no two sides to compare\`);
+            return null;
+        }
+        return {
+            type: 'ledger',
+            title: \`\${plural} against \${labelOf(input.entities[other.key], other.key)}\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            against: other.key,
+            via: other.ref.key,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
+    if (input.kind === 'monitor') {
+        const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+        if (!measure) {
+            notes.push(\`monitor was claimed but no field of "\${input.primary}" states a limit, so there is nothing to be over\`);
+            return null;
+        }
+        return {
+            type: 'monitor',
+            title: \`\${plural} against their limits\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            measure: measure.key,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
     if (input.kind === 'queue') {
         // The queue screen is built by the caller, which owns the actions and the guardrail text.
         if (!input.queueScreen) {
@@ -4143,10 +4399,9 @@ export function shapeToScreens(input) {
     const notes = [];
     const screens = {};
     const lead = LEADS[input.kind] || LEADS.catalog;
-    const missing = NO_ARCHETYPE_YET[input.kind];
-    if (missing) {
-        notes.push(\`\${input.kind} has no \${missing} in the engine yet, so it leads with the records instead; this is a stand-in, not the right shape\`);
-    }
+    const limitation = PARTLY_SERVED[input.kind];
+    if (limitation)
+        notes.push(\`\${input.kind}: \${limitation}\`);
     let leadId = '';
     const built = leadScreen(input, notes);
     if (built) {
@@ -4380,6 +4635,9 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`roster\` | Who does what: agents on one side, people on the other. Reads \`agents\` and \`people\`. | |
 | \`rules\` | Coverage, guardrails, connections and the provenance of the demo. | |
 | \`board\` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | \`entity\`, \`stages\` (an **enum** field key; its \`values\` are the columns, in their declared order, with that field's own \`labels\` and \`tones\`), \`facts[]\` (up to three shown under each card title), \`card_title\` (a template), \`where\` |
+| \`monitor\` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | \`entity\`, \`measure\` (a **meter** field key, which means the data model stated a ceiling for it; a \`number\` has no line to cross and falls back to a list), \`columns[]\`, \`where\` |
+| \`ledger\` | Two records of the same truth, with the rows that do not line up first. For a business whose question is "which of these has nobody matched". The match is the ref itself: anything cleverer would be the engine deciding what agreement means for a business it knows nothing about. | \`entity\` (this side), \`against\` (the other entity), \`via\` (the **ref** field ON \`against\` that points back at \`entity\`), \`columns[]\`, \`where\` |
+| \`casefile\` | One subject, opened: its facts, everything that points at it, and the log as what happened, with a way across to the other cases. For a business whose question is "where has this one got to" rather than "what are the cases". It is the record page the engine already draws, routed to rather than redrawn. | \`entity\`, \`subject\` (an id; the first row otherwise), \`where\` |
 
 Every screen may carry \`from\` (story ids) and \`release\`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -4450,7 +4708,10 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | \`coverage\`, \`dispatch\` | the schedule, grouped by where the work is |
 | \`pipeline\` | the board, one column per stage |
 | \`queue\` | Approvals, the work waiting on a person |
-| \`casefile\`, \`reconciliation\`, \`monitor\`, \`catalog\` | the records, because the engine has no archetype for these yet |
+| \`monitor\` | the monitor: what is past the line, worst first, each measured against its limit |
+| \`casefile\` | the case file: one case opened, with a way across to the others |
+| \`reconciliation\` | the ledger: what has not been matched, then what has |
+| \`catalog\` | the records, because browsing them IS the shape, not a fallback |
 
 Three things worth knowing before you rely on it:
 
@@ -4463,8 +4724,10 @@ Three things worth knowing before you rely on it:
   runs when the demo is published.
 - **A refused claim is not emitted.** \`app.operating_model\` appears in the spec only when the
   screens were actually built from it, so a demo can never claim a shape it is not in.
-- **The four models with no archetype say so**, on stdout, as \`shape note: ... this is a
-  stand-in, not the right shape\`. They lead with the records in the meantime.
+- **Where the DATA is the limit, it says so** on stdout as a \`shape note\`. Only \`dispatch\` has
+  one left: a map needs coordinates, and no data model here can state them, so it leads with the
+  schedule grouped by where the work is. That is a statement about what this data knows, not a
+  promise of work to come.
 
 ## Actions
 

@@ -56,9 +56,9 @@ const LEADS = {
     pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
     coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
     dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
-    casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
-    reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
-    monitor: { screen: 'list', group: 'Signals', icon: 'grid' },
+    casefile: { screen: 'casefile', group: 'Cases', icon: 'doc' },
+    reconciliation: { screen: 'ledger', group: 'Exceptions', icon: 'grid' },
+    monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
     catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
 /**
@@ -72,16 +72,21 @@ const LEADS = {
  */
 export const SHAPE_KINDS = Object.keys(LEADS);
 /**
- * The models whose lead screen is a stand-in rather than the real thing.
+ * The models whose lead screen is the best the DATA allows rather than the best there is, with
+ * the reason stated so a reader can tell a limitation from an oversight.
  *
- * Listed explicitly rather than inferred, so adding the archetype means deleting the entry and
- * the note stops appearing. An empty entry here would be a claim that every model is served.
+ * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
+ * stops appearing by itself. An empty map here would be a claim that every model is fully served.
+ *
+ * Only `dispatch` remains, and it is not waiting on work. A dispatch map needs coordinates, and
+ * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
+ * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
+ * one thing this engine must never do. The schedule grouped by where the work is says what the
+ * data actually knows.
  */
-const NO_ARCHETYPE_YET = {
-    dispatch: 'a dispatch map',
-    casefile: 'a case file',
-    reconciliation: 'a two-sided ledger',
-    monitor: 'a monitor with thresholds',
+const PARTLY_SERVED = {
+    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
+        + 'the schedule grouped by where the work is, which is what this data actually knows',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -150,6 +155,70 @@ function leadScreen(input, notes) {
             columns: entity && entity.columns ? entity.columns : undefined,
         };
     }
+    if (input.kind === 'casefile') {
+        /*
+         * A case file is only a case file if something GATHERS on it. With nothing pointing at the
+         * subject there are no documents, events or decisions to show, and the page would be a
+         * facts panel on its own, which is a worse list than a list.
+         */
+        const gathers = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .some((key) => fieldsOf(input.entities[key]).some((f) => f.type === 'ref' && f.ref === input.primary));
+        if (!gathers) {
+            notes.push(`casefile was claimed but nothing points at "${input.primary}", so no case would gather anything`);
+            return null;
+        }
+        return {
+            type: 'casefile',
+            title: `${(entity && entity.label) || 'Case'} file`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+        };
+    }
+    if (input.kind === 'reconciliation') {
+        /*
+         * The other side is whichever record POINTS AT this one. That is the only honest answer
+         * available: a ref is a stated relationship, while matching on amounts or names would be
+         * this code deciding what agreement means for a business it knows nothing about.
+         */
+        const other = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .map((key) => ({
+            key,
+            // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
+            // a second record of this truth, and the engine would refuse it and fall back to a list.
+            ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
+        }))
+            .find((c) => !!c.ref);
+        if (!other || !other.ref) {
+            notes.push(`reconciliation was claimed but nothing points at "${input.primary}", so there are no two sides to compare`);
+            return null;
+        }
+        return {
+            type: 'ledger',
+            title: `${plural} against ${labelOf(input.entities[other.key], other.key)}`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            against: other.key,
+            via: other.ref.key,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
+    if (input.kind === 'monitor') {
+        const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+        if (!measure) {
+            notes.push(`monitor was claimed but no field of "${input.primary}" states a limit, so there is nothing to be over`);
+            return null;
+        }
+        return {
+            type: 'monitor',
+            title: `${plural} against their limits`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            measure: measure.key,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
     if (input.kind === 'queue') {
         // The queue screen is built by the caller, which owns the actions and the guardrail text.
         if (!input.queueScreen) {
@@ -171,10 +240,9 @@ export function shapeToScreens(input) {
     const notes = [];
     const screens = {};
     const lead = LEADS[input.kind] || LEADS.catalog;
-    const missing = NO_ARCHETYPE_YET[input.kind];
-    if (missing) {
-        notes.push(`${input.kind} has no ${missing} in the engine yet, so it leads with the records instead; this is a stand-in, not the right shape`);
-    }
+    const limitation = PARTLY_SERVED[input.kind];
+    if (limitation)
+        notes.push(`${input.kind}: ${limitation}`);
     let leadId = '';
     const built = leadScreen(input, notes);
     if (built) {
