@@ -5,6 +5,7 @@
  */
 import type { SystemId } from '../sources/sourceTypes';
 import type { SectionId } from '../todaySchema';
+import type { Thresholds } from './thresholds';
 
 export interface AlertCandidate {
   subject_kind: 'student' | 'group';
@@ -22,5 +23,6 @@ export interface TriggerDef {
   needs: SystemId[];
   /** Set when the trigger needs data nothing reads yet, even though its systems are connected (reported as needs_system). */
   unavailable?: string;
-  evaluate: (now: Date) => Promise<AlertCandidate[]>;
+  /** t: the thresholds in force (AO8.3, editable in Setup; defaults are the AO5.1 values). */
+  evaluate: (now: Date, t: Thresholds) => Promise<AlertCandidate[]>;
 }

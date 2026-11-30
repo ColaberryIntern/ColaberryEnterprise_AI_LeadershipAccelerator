@@ -45,7 +45,7 @@ export default function KnowledgeScreen(): React.ReactElement {
   return (
     <div className="ops-knowledge" data-testid="ops-knowledge">
       <p className="mb-2">The approved policies, procedures and templates {AGENT_NAME} answers from. If it is not here, {AGENT_NAME} says it does not know. Current policy wins: every answer cites the version and the date it took effect.</p>
-      <form className="d-flex gap-2 mb-2" onSubmit={ask} data-testid="knowledge-search">
+      <form className="d-flex flex-wrap gap-2 mb-2" onSubmit={ask} data-testid="knowledge-search">
         <input className="form-control form-control-sm" maxLength={200} placeholder="Ask what the current policy says" value={q} onChange={(e) => setQ(e.target.value)} data-testid="knowledge-q" />
         <button type="submit" className="btn btn-sm btn-outline-primary">Look it up</button>
         <button type="button" className="btn btn-sm btn-primary text-nowrap" onClick={() => setAdding({})} data-testid="knowledge-add">Add a document</button>

@@ -18,7 +18,14 @@ export const JACKIE_ID = Number(process.env.WEEKLY_LIVE_BRIEF_ASSIGNEE || 371840
 const PDF_TIMEOUT_MS = 60_000;
 const FETCH_TIMEOUT_MS = 15_000;
 
-export interface Todo { id: number; title: string; app_url: string; assignees?: { id: number }[]; completed?: boolean }
+export interface Todo { id: number; title: string; content?: string; app_url: string; assignees?: { id: number }[]; completed?: boolean }
+
+/**
+ * Is this to-do the one we would create? Basecamp cuts `title` to 100 characters and keeps the full text in
+ * `content` (found by the WL4.5 read-back on production, 2026-11-30: a 107-character title came back as 97
+ * characters plus "..."), so the match is on content, falling back to title for an answer without it.
+ */
+export const sameTodo = (t: Todo, title: string): boolean => (t.content ?? t.title).replace(/<[^>]+>/g, '').trim() === title.trim();
 export interface SendDeps {
   pdf: (html: string) => Promise<Buffer>;
   fetchPhoto: (url: string) => Promise<Buffer>;
@@ -59,7 +66,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export const todoTitle = (eventName: string, airLabel: string) => `Weekly Live ${airLabel}: Eventbrite event, thumbnail and promotion for "${eventName}"`;
 
 export async function sendToJackie(input: { title: string; html: string; slug: string; summary: string; dueOn: string; siteUrl: string; approvedBy: string }, deps: SendDeps = REAL): Promise<{ todoId: number; url: string; adopted: boolean }> {
-  const existing = (await deps.listTodos()).find((t) => t.title === input.title && (t.assignees || []).some((a) => a.id === JACKIE_ID));
+  const existing = (await deps.listTodos()).find((t) => sameTodo(t, input.title) && (t.assignees || []).some((a) => a.id === JACKIE_ID));
   if (existing) return { todoId: existing.id, url: existing.app_url, adopted: true };
   const pdf = await deps.pdf(input.html);
   const photos = await Promise.all(APPROVED_PHOTOS.map(async (p, k) => ({ name: `ali-photo-${k + 1}.jpg`, bytes: await deps.fetchPhoto(input.siteUrl + p.path) })));

@@ -34,7 +34,7 @@ export default function OpsSearchBox(): React.ReactElement {
     navigate(`${screenHref('students')}?${params.toString()}`);
   };
   return (
-    <form role="search" className="ops-search d-flex gap-2" aria-label="Find a student" onSubmit={submit}>
+    <form role="search" className="ops-search d-flex flex-wrap gap-2" aria-label="Find a student" onSubmit={submit}>
       <label className="visually-hidden" htmlFor="ops-search-by">Search by</label>
       <select id="ops-search-by" className="form-select form-select-sm ops-search-by" value={by} onChange={(e) => setBy(e.target.value as SearchBy)} data-testid="ops-search-by">
         {SEARCH_BY.map((o) => <option key={o.by} value={o.by}>{o.label}</option>)}
@@ -42,7 +42,7 @@ export default function OpsSearchBox(): React.ReactElement {
       <label className="visually-hidden" htmlFor="ops-search-input">Find a student</label>
       <input id="ops-search-input" type="search" className="form-control form-control-sm" maxLength={200} placeholder="Find a student"
         value={q} onChange={(e) => setQ(e.target.value)} data-testid="ops-search-input" />
-      <button type="submit" className="btn btn-sm btn-outline-secondary" data-testid="ops-search-submit">Search</button>
+      <button type="submit" className="btn btn-sm btn-outline-secondary text-nowrap" data-testid="ops-search-submit">Search</button>
     </form>
   );
 }

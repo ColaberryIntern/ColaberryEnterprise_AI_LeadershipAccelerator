@@ -91,7 +91,11 @@ describe('clientDemosLeft', () => {
 });
 
 describe('who may ask for a paid build', () => {
-  it('only clientDemo.ts names platform mode; no route or student service does', () => {
+  // The two SANCTIONED doors to a paid platform build, and only these two. clientDemo.ts is the client-interview
+  // door; govPlatformBuild.ts is the admin-triggered gov case-study rebuild (CLI-invoked, not a route, not a
+  // student-facing service). Both pass setupMode: 'platform' straight to queuePlatformBuild, so ALL of its gating
+  // (master switch, daily cap, one live run, three-failure ceiling) still applies. No route or student service may.
+  it('only the two sanctioned doors name platform mode; no route or student service does', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const src = path.resolve(__dirname, '../../..');
@@ -105,6 +109,6 @@ describe('who may ask for a paid build', () => {
       }
     };
     walk(src);
-    expect(hits).toEqual(['services/sbp/clientDemo.ts']);
+    expect(hits.sort()).toEqual(['services/factory/govPlatformBuild.ts', 'services/sbp/clientDemo.ts']);
   });
 });

@@ -6,6 +6,7 @@ import { AGENT_NAME } from '../agentConfig';
 import { screenHref } from '../screens';
 import { useAgentSurface } from '../agent/agentSurface';
 import TodayQueue from './TodayQueue';
+import ScheduledBriefing from './ScheduledBriefing';
 import { SidePanels, TargetCard } from './TodaySide';
 import { centralTime, filterQueue, systemNames, type Lens } from './todayFormat';
 
@@ -67,6 +68,7 @@ export function TodayView({ data, now }: { data: TodayPayload; now: Date }): Rea
             <Link className="btn btn-light" to={screenHref('approvals')}>Review approvals</Link>
             <Link className="btn btn-outline-light" to={screenHref('agent')}>Ask {AGENT_NAME}</Link>
           </div>
+          {!data.sample && <ScheduledBriefing />}
         </section>
         <TargetCard data={data} now={now} />
       </div>
