@@ -37,7 +37,8 @@ export interface VersionContent {
   kb_refs: string[];
   tool_permissions: string[];
   engine: 'conversation_relay' | 'openai_realtime';
-  engine_config: { promptShell?: boolean; voice?: string };
+  /** variables (AB3.3): per-call variables with defaults; {name} in the prompt or first message. */
+  engine_config: { promptShell?: boolean; voice?: string; variables?: Array<{ name: string; default: string }> };
   voice_id: string | null;
   language: string;
   safety_policy: { bookingRequiresHumanApproval: true; maxToolCallsPerCall: number };
@@ -254,6 +255,17 @@ export async function listCustomTools(profileId: string): Promise<{ tools: Custo
 /** Returns the signing secret ONCE; it cannot be shown again. */
 export async function createCustomTool(profileId: string, t: NewCustomTool): Promise<{ id: string; signingSecret: string }> { return (await api.post(TOOLS(profileId), t)).data; }
 export async function setCustomToolStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${TOOLS(profileId)}/${encodeURIComponent(id)}`, { status }); }
+
+/* -- Post-call webhooks (AB3.3) ----------------------------------------------- */
+
+export interface HookRow { id: string; endpoint_url: string; include_transcript: boolean; status: 'active' | 'disabled' }
+export interface DeliveryRow { id: string; call_id: string; endpoint_url: string; status: 'pending' | 'delivered' | 'dead'; attempts: number; last_error_class: string | null; next_attempt_at: string; delivered_at: string | null }
+const HOOKS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}`;
+export async function listHooks(profileId: string): Promise<{ hooks: HookRow[]; deliveries: DeliveryRow[]; allowlistSet: boolean }> { return (await api.get(`${HOOKS(profileId)}/hooks`)).data; }
+/** Returns the signing secret ONCE. */
+export async function createHook(profileId: string, endpointUrl: string, includeTranscript: boolean): Promise<{ id: string; signingSecret: string }> { return (await api.post(`${HOOKS(profileId)}/hooks`, { endpointUrl, includeTranscript })).data; }
+export async function setHookStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${HOOKS(profileId)}/hooks/${encodeURIComponent(id)}`, { status }); }
+export async function requeueDelivery(profileId: string, id: string): Promise<void> { await api.post(`${HOOKS(profileId)}/deliveries/${encodeURIComponent(id)}/requeue`); }
 
 /* -- Call Explorer, Trust Center, Quality, Costs (VS3.5) ------------------------ */
 

@@ -14,6 +14,17 @@ export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 
 export const KB_SOURCES = ['admissions_knowledge'] as const;
 export const LANGUAGES = ['en-US', 'es-US', 'en-GB'] as const;
 
+/** AB3.3: "name = default" lines to variables, or null if a line is malformed. Pure. */
+export function parseVars(text: string): Array<{ name: string; default: string }> | null {
+  const out: Array<{ name: string; default: string }> = [];
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const m = line.match(/^([a-z_]{1,40})\s*=\s*(.{0,200})$/);
+    if (!m || m[1] === 'prompt' || out.some((x) => x.name === m[1])) return null;
+    out.push({ name: m[1], default: m[2].trim() });
+  }
+  return out.length <= 10 ? out : null;
+}
+
 export function contentOf(v: AgentVersion): VersionContent {
   return {
     prompt: v.prompt, first_message: v.first_message, disclosure: v.disclosure, kb_refs: v.kb_refs, tool_permissions: v.tool_permissions,
@@ -39,6 +50,7 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
   useEffect(() => { listKnowledgeSources().then((s) => setSources(s.map((x) => x.source_key))).catch(() => setSources([])); }, []); // AB3.2: none loaded = Maya's base only
   const [customTools, setCustomTools] = useState<string[]>([]);
   useEffect(() => { listCustomTools(profileId).then((r) => setCustomTools(r.tools.filter((t) => t.status === 'active').map((t) => t.name))).catch(() => setCustomTools([])); }, [profileId]); // AB3.1
+  const [varsText, setVarsText] = useState(() => (draft.engine_config.variables ?? []).map((v) => `${v.name} = ${v.default}`).join('\n'));
   const toolChoices = [...new Set<string>([...KNOWN_TOOLS, ...customTools, ...draft.tool_permissions])];
   const kbChoices = [...new Set<string>([...KB_SOURCES, ...sources, ...draft.kb_refs])];
   const diff = useMemo(() => (active ? lineDiff(active.prompt, draft.prompt) : []), [active, draft.prompt]);
@@ -124,6 +136,13 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
             ))}
           </div>
         </div>
+      </fieldset>
+      <fieldset className="mb-3">
+        <legend className="form-label small fw-semibold">Call variables</legend>
+        <label className="form-label small" htmlFor="vs-vars">One per line as name = default. Use {'{name}'} in the prompt or the first message.</label>
+        <textarea id="vs-vars" className="form-control form-control-sm font-monospace" rows={3} value={varsText} aria-describedby="vs-vars-help"
+          onChange={(e) => { setVarsText(e.target.value); const v = parseVars(e.target.value); if (v) set('engine_config', { ...draft.engine_config, variables: v.length ? v : undefined }); }} />
+        <div id="vs-vars-help" className="form-text">{parseVars(varsText) ? 'Each call fills these from its own values, else the default.' : 'Use lowercase names (letters and _), one "name = default" per line.'}</div>
       </fieldset>
       <fieldset className="mb-3">
         <legend className="form-label small fw-semibold">Tools this version may use</legend>

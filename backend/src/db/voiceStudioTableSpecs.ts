@@ -277,6 +277,29 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
     indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_custom_tools_name_uq ON voice_custom_tools (profile_id, name)'],
   },
   {
+    // AB3.3: where an agent's post-call summary goes (owner allowlist only, safeEgress.ts). signing_secret is
+    // restricted like the custom tool one: generated here, shown once, never listed or audited. The transcript is
+    // sent only when include_transcript is on, and then redacted (transcriptRedact.ts).
+    table: 'voice_post_call_hooks', model: 'VoicePostCallHook',
+    columns: [id(), tenant(), c('profile_id', 'UUID NOT NULL', DataTypes.UUID), c('endpoint_url', 'VARCHAR(500) NOT NULL', DataTypes.STRING(500)),
+      c('include_transcript', 'BOOLEAN NOT NULL DEFAULT FALSE', DataTypes.BOOLEAN), c('signing_secret', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_post_call_hooks_status_chk CHECK (status IN ('active','disabled'))", "CONSTRAINT voice_post_call_hooks_url_chk CHECK (endpoint_url LIKE 'https://%')"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_post_call_hooks_url_uq ON voice_post_call_hooks (profile_id, endpoint_url)'],
+  },
+  {
+    // AB3.3: one row per (hook, call): the unique index is what makes the event enqueued exactly once. A delivery
+    // is retried with backoff and lands in 'dead' (the dead letter) after the last attempt; an admin can requeue it.
+    table: 'voice_webhook_deliveries', model: 'VoiceWebhookDelivery',
+    columns: [id(), tenant(), c('hook_id', 'UUID NOT NULL', DataTypes.UUID), c('call_id', 'UUID NOT NULL', DataTypes.UUID),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)), c('attempts', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('next_attempt_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()', DataTypes.DATE), c('last_error_class', 'VARCHAR(80)', DataTypes.STRING(80)),
+      c('delivered_at', 'TIMESTAMPTZ', DataTypes.DATE), created(), updated()],
+    constraints: ["CONSTRAINT voice_webhook_deliveries_status_chk CHECK (status IN ('pending','delivered','dead'))"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_webhook_deliveries_once_uq ON voice_webhook_deliveries (hook_id, call_id)',
+      'CREATE INDEX IF NOT EXISTS voice_webhook_deliveries_due_idx ON voice_webhook_deliveries (status, next_attempt_at)'],
+  },
+  {
     // VS2.1: single-use enforcement for signed correlation tokens (TwiML fetch, WebSocket session).
     // A replayed token hits the unique nonce and is refused. Holds no phone number and no secret.
     table: 'voice_token_uses', model: 'VoiceTokenUse',

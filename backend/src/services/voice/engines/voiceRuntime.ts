@@ -260,6 +260,9 @@ export async function sweepOnce(): Promise<boolean> {
     await runOpsSweep(); // before the reconcilers, so it sees what they have not fixed yet; never throws
     await reconcileOptOuts().catch((e: Error) => log({ level: 'error', event: 'voice_opt_out_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));
     await reconcileDirectCompletions().catch((e: Error) => log({ level: 'error', event: 'voice_postcall_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));
+    // AB3.3: post-call webhooks (enqueue once per hook and call, send due deliveries, dead-letter after 5 tries).
+    await import('../webhooks/postCallHookStore').then((m) => m.runProductionPostCallHooks(log))
+      .catch((e: Error) => log({ level: 'error', event: 'voice_post_call_hooks_failed', outcome: 'failure', error_class: e.name || 'Error' }));
     return true;
   } catch (e) {
     log({ level: 'error', event: 'voice_sweep_failed', outcome: 'failure', error_class: (e as Error).name || 'DatabaseError' });

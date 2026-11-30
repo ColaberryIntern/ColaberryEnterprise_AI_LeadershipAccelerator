@@ -11,6 +11,7 @@ import NewAgentForm from './NewAgentForm';
 import TestCallButton from './TestCallButton';
 import CloneAgentForm from './CloneAgentForm';
 import CustomToolsPanel from './CustomToolsPanel';
+import PostCallHooksPanel from './PostCallHooksPanel';
 
 /**
  * Agents (VS3.3). A card per phone agent; selecting one lists its versions (newest first) with the
@@ -167,6 +168,7 @@ export default function AgentsTab(): React.ReactElement {
           </div>
         )}
         {card && !cloning && <div className="mt-3"><CustomToolsPanel key={`tools-${card.profile.id}`} profileId={card.profile.id} /></div>}
+        {card && !cloning && <div className="mt-3"><PostCallHooksPanel key={`hooks-${card.profile.id}`} profileId={card.profile.id} /></div>}
       </div>
     </div>
   );
