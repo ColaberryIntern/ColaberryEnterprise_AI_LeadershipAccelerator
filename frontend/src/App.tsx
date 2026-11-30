@@ -29,6 +29,7 @@ import PublicPortfolioProfilePage from './pages/PublicPortfolioProfilePage';
 import PublicWorkPage from './pages/PublicWorkPage';
 import adminRoutes from './routes/adminRoutes';
 import portalRoutes from './routes/portalRoutes';
+import clientRoutes from './routes/clientRoutes';
 import referralRoutes from './routes/referralRoutes';
 import AlumniChampionPage from './pages/AlumniChampionPage';
 import UtilityCoopLandingPage from './pages/UtilityCoopLandingPage';
@@ -77,6 +78,8 @@ function App() {
               from the sign-up; a direct visit shows a note and fires no Lead. */}
           <Route path="/open-house/lead" element={<OpenHouseLeadPage />} />
           {adminRoutes}
+          {/* W48: the Enterprise Client site, outside the portal (training) tree. */}
+          {clientRoutes}
           {portalRoutes}
           {referralRoutes}
           {/*

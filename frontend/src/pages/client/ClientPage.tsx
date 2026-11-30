@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import PortalShell from '../today/PortalShell';
-import { card, h2, muted, pillBtn, sub } from '../company/companyUi';
-import { getOrgClientOverview, OrgClientOverview, ClientStep } from '../../../services/orgApi';
+import ClientLayout, { TRAINING_HOME } from './ClientLayout';
+import { card, h2, muted, pillBtn, sub, inputStyle } from '../portal/company/companyUi';
+import { getOrgClientOverview, OrgClientOverview, ClientStep, inviteMembers } from '../../services/orgApi';
 
 /**
- * ClientPage (/portal/client, W45) - an Enterprise Client's home.
+ * ClientPage (/ai-project, W45 + W48) - an Enterprise Client's home, on the client site (ClientLayout),
+ * outside the training portal. /portal/client redirects here.
  *
  * Ali, 2026-11-29: "by default we should have a dashboard that shows them their information, the
  * command center and demo." Where it stands, their Command Center and demo, their meeting with Ali,
@@ -46,6 +47,39 @@ function Steps({ steps }: { steps: ClientStep[] }): React.ReactElement {
   );
 }
 
+/** W48: invite a colleague from the client site, without going into the portal. */
+function InviteForm(): React.ReactElement {
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = useCallback(async () => {
+    const e = email.trim();
+    if (!/\S+@\S+\.\S+/.test(e)) { setMsg({ ok: false, text: 'Enter a valid work email.' }); return; }
+    setSending(true); setMsg(null);
+    try {
+      await inviteMembers({ emails: [e] });
+      setEmail('');
+      setMsg({ ok: true, text: `Invite sent to ${e}.` });
+    } catch {
+      setMsg({ ok: false, text: 'Could not send that invite. Please try again.' });
+    } finally { setSending(false); }
+  }, [email]);
+  return (
+    <div data-testid="client-invite">
+      <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+        <label htmlFor="cp-invite-email" style={{ position: 'absolute', left: -9999 }}>Colleague's work email</label>
+        <input id="cp-invite-email" type="email" placeholder="colleague@company.com" value={email} disabled={sending}
+          onChange={(ev) => setEmail(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Enter') void send(); }}
+          style={{ ...inputStyle, flex: 1, minWidth: 200, minHeight: 44 }} />
+        <button type="button" onClick={() => void send()} disabled={sending} style={{ ...linkBtn, opacity: sending ? 0.7 : 1 }}>
+          {sending ? 'Sending…' : 'Send invite'}
+        </button>
+      </div>
+      {msg ? <p role="status" style={{ ...muted, marginTop: 'var(--space-2)', color: msg.ok ? 'var(--text-body)' : 'var(--color-danger, #B3261E)' }}>{msg.text}</p> : null}
+    </div>
+  );
+}
+
 const ClientPage: React.FC = () => {
   const [state, setState] = useState<'loading' | 'ready' | 'none' | 'error'>('loading');
   const [o, setO] = useState<OrgClientOverview | null>(null);
@@ -59,26 +93,26 @@ const ClientPage: React.FC = () => {
   }, []);
 
   if (state === 'loading') {
-    return <PortalShell><div style={{ ...muted, padding: 'var(--space-8)', textAlign: 'center' }}>Loading your AI project…</div></PortalShell>;
+    return <ClientLayout><div style={{ ...muted, padding: 'var(--space-8)', textAlign: 'center' }}>Loading your AI project…</div></ClientLayout>;
   }
   if (state !== 'ready' || !o) {
     return (
-      <PortalShell>
+      <ClientLayout>
         <div data-testid="client-none" style={{ ...card, maxWidth: 560, margin: 'var(--space-8) auto', textAlign: 'center' }}>
           <h1 style={h2}>{state === 'error' ? 'We couldn’t load your AI project' : 'No AI project on this account'}</h1>
           <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>
             {state === 'error' ? 'Please try again in a minute.' : 'This page is for companies that booked a demo pilot with Colaberry.'}
           </p>
-          <Link to="/portal/today" style={linkBtn}>Go to your training</Link>
+          <Link to={TRAINING_HOME} style={linkBtn}>Go to your training</Link>
         </div>
-      </PortalShell>
+      </ClientLayout>
     );
   }
 
   const { client, demo, meeting, steps } = o;
   const ready = demo.state === 'ready' && (demo.commandCenterUrl || demo.demoUrl);
   return (
-    <PortalShell>
+    <ClientLayout company={client.company}>
       <div data-testid="client-page" style={{ display: 'grid', gap: 'var(--space-6)' }}>
         <header>
           <div style={{ ...sub, color: 'var(--brand-accent)' }}>Your AI project</div>
@@ -133,16 +167,16 @@ const ClientPage: React.FC = () => {
           <section style={card} aria-labelledby="cp-team">
             <h2 id="cp-team" style={h2}>Your team</h2>
             <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>Invite colleagues so they can follow the pilot and take the AI training too.</p>
-            <Link to="/portal/company#invite" style={lineBtn}>Invite your team</Link>
+            <InviteForm />
           </section>
           <section style={card} aria-labelledby="cp-train">
             <h2 id="cp-train" style={h2}>Your AI training</h2>
             <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>Your account includes Colaberry&rsquo;s AI training, for you and everyone you invite.</p>
-            <Link to="/portal/today" style={lineBtn}>Open the training</Link>
+            <Link to={TRAINING_HOME} style={lineBtn}>Open the training</Link>
           </section>
         </div>
       </div>
-    </PortalShell>
+    </ClientLayout>
   );
 };
 
