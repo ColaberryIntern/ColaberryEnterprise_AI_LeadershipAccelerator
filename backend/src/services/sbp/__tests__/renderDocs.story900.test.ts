@@ -325,6 +325,20 @@ describe('the brief asks the agent to name how the business runs', () => {
     expect(naming).toBeLessThan(scaffold);
   });
 
+  it('numbers its steps in the order they are written', () => {
+    /*
+     * A mutation survived that renamed Step 1b to Step 4 and left it sitting between Step 1 and
+     * Step 2. The position assertion above could not see it, because the text had not moved: only
+     * its label had. An agent reads the label, so a step numbered 4 in the second position is a
+     * brief that argues with itself about what to do first.
+     */
+    const numbers = brief.split('\n')
+      .map((line) => /^## Step ([0-9]+[a-z]?)/.exec(line))
+      .filter((m): m is RegExpExecArray => m !== null)
+      .map((m) => m[1]);
+    expect(numbers).toEqual(['1', '1b', '2', '3', '3b', '4', '5']);
+  });
+
   it('names the file to write, which is NOT the platform-owned plan', () => {
     /*
      * The constraint that decided this: the plan sync treats an edited `.colaberry/plan.json` as
