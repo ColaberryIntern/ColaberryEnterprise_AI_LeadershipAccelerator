@@ -30,6 +30,13 @@ import {
   handleAskInitiative,
   handleGetAskHistory,
 } from '../../controllers/revenueAskController';
+import {
+  handleAssignCounterparty,
+  handleGetEmailEvidence,
+  handleRemoveCounterparty,
+  handleRunEmailIngestion,
+  handleUnlinkEvidence,
+} from '../../controllers/emailEvidenceController';
 // R28. The cost panel carries individual compensation, so requireAdmin is only the OUTER
 // gate here: the controller resolves a three-tier rule on top of it and shapes the response
 // to the caller. See costPanelAccess.ts for why that cannot be a role check.
@@ -95,6 +102,19 @@ router.get('/api/admin/commercialization/channel-truth', requireAdmin, handleGet
 // finding about the business, not a failed request.
 router.post('/api/admin/commercialization/initiative-ask', requireAdmin, handleAskInitiative);
 router.get('/api/admin/commercialization/initiative-ask/history', requireAdmin, handleGetAskHistory);
+// R8 - email threads as evidence. Literal segments under /commercialization/, siblings of the
+// parameterized `:cardKey` route above.
+//
+// THE VISIBILITY RULE THESE SERVE, stated here because the route is where someone will look:
+// a linked thread carries a subject, a counterparty, a date span and a count. No body text,
+// which the spine cannot store in any case. Ali's decision, 2026-11-30.
+router.get('/api/admin/commercialization/email-evidence', requireAdmin, handleGetEmailEvidence);
+router.post('/api/admin/commercialization/email-evidence/run', requireAdmin, handleRunEmailIngestion);
+router.put('/api/admin/commercialization/email-evidence/counterparty', requireAdmin, handleAssignCounterparty);
+router.delete('/api/admin/commercialization/email-evidence/counterparty', requireAdmin, handleRemoveCounterparty);
+// Retract one link, any source system. R3 shipped `unlinkEvidence` with no caller, so until
+// now nothing in the product could undo a wrong link - R5's 256 Basecamp links included.
+router.delete('/api/admin/commercialization/evidence-link', requireAdmin, handleUnlinkEvidence);
 // R16 - the Revenue Flow board: the big-picture dashboard plus the dated, classified events
 // behind each number. `?window=<days>` narrows the timeline; it defaults to 180, which is
 // wider than the oldest real datum production holds.
