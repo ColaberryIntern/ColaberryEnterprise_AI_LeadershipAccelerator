@@ -65,7 +65,7 @@ export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
       catch (err) {
         if (!(err instanceof SourceError)) throw err;
         console.warn(JSON.stringify({ timestamp: readAt, level: 'warn', service: 'backend', event: 'admissions_ops_ghl_stage_unread', outcome: 'failure', error_class: err.error_class }));
-        opps = { unread: `GHL did not answer (${err.error_class})` };
+        opps = { unread: err.error_class === 'ContractViolation' ? `GHL answered with something that could not be used (${err.error_class})` : `GHL did not answer (${err.error_class})` };
       }
       return [leadFact(c, opps, readAt)];
     },

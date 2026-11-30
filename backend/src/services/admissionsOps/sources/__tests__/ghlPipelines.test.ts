@@ -52,11 +52,11 @@ describe('AO10.1 the lead fact from GHL opportunities', () => {
     expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL, no opportunity', detail: 'Tags: open-house' });
   });
 
-  it('a full page of other people's matches is "not read", never "no opportunity"', async () => {
+  it('a full page of matches for other contacts is "not read", never "no opportunity"', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const others = Array.from({ length: 20 }, (_, k) => ({ id: `o${k}`, contact: { id: `other${k}` }, pipelineStageId: 's-new', status: 'open' }));
     const ghl = makeGhlAdapter(fakeGhl(contactRoute, pipelinesRoute, opps({ 'p-adm': others })));
-    expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL', detail: 'Stage not read: GHL did not answer (ContractViolation). Tags: open-house' });
+    expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL', detail: 'Stage not read: GHL answered with something that could not be used (ContractViolation). Tags: open-house' });
     warn.mockRestore();
   });
 
@@ -65,7 +65,7 @@ describe('AO10.1 the lead fact from GHL opportunities', () => {
     const ghl = makeGhlAdapter(fakeGhl(contactRoute, (u) => (u.endsWith('/pipelines/') ? json({}, 503) : undefined)));
     expect((await ghl.statusFacts('c1abcdef'))[0]).toMatchObject({ value: 'In GHL', detail: 'Stage not read: GHL did not answer (UpstreamUnavailable). Tags: open-house' });
     const g2 = makeGhlAdapter(fakeGhl(contactRoute, pipelinesRoute, (u) => (u.includes('/opportunities') ? json({ nope: true }) : undefined)));
-    expect((await g2.statusFacts('c1abcdef'))[0].detail).toBe('Stage not read: GHL did not answer (ContractViolation). Tags: open-house');
+    expect((await g2.statusFacts('c1abcdef'))[0].detail).toBe('Stage not read: GHL answered with something that could not be used (ContractViolation). Tags: open-house');
     expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({ event: 'admissions_ops_ghl_stage_unread', error_class: 'UpstreamUnavailable' });
     warn.mockRestore();
   });
