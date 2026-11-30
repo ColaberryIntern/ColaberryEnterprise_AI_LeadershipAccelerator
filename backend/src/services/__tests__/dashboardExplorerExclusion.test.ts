@@ -72,10 +72,17 @@ describe('getDashboardStats — the Explorer exclusion (T202b row 29)', () => {
    * Each is asserted on its own below. Against today's data all three select exactly what
    * they selected before, since no paid row carries 'explorer'.
    */
-  it('still issues exactly three counts, and none of them counts free Explorers', async () => {
+  // UPDATED 2026-11-30: a fourth count, payingEnrollments (paid AND amount_paid > 0), was
+  // added for the digest's "Paying Members" tile. It carries no origin term: money paid is
+  // the whole test. Its clause is pinned in dashboardStatsRules.test.ts and below.
+  it('issues exactly four counts, and none of them counts free Explorers', async () => {
     await getDashboardStats();
 
-    expect(mockCount).toHaveBeenCalledTimes(3);
+    expect(mockCount).toHaveBeenCalledTimes(4);
+    const paying = mockCount.mock.calls[3][0].where as Record<string, unknown>;
+    expect(paying.enrollment_type).toBeUndefined();
+    expect(paying.payment_status).toBe('paid');
+    expect(paying.amount_paid).toBeDefined();
 
     const [total, paid, pending] = mockCount.mock.calls.map(
       (c) => c[0].where as Record<string | symbol, unknown>,
@@ -160,12 +167,14 @@ describe('getDashboardStats — the Explorer exclusion (T202b row 29)', () => {
     mockCount
       .mockResolvedValueOnce(100)   // totalEnrollments
       .mockResolvedValueOnce(40)    // paidEnrollments
-      .mockResolvedValueOnce(25);   // pendingInvoice
+      .mockResolvedValueOnce(25)    // pendingInvoice
+      .mockResolvedValueOnce(30);   // payingEnrollments
 
     const stats = await getDashboardStats();
 
     expect(stats.totalEnrollments).toBe(100);
     expect(stats.paidEnrollments).toBe(40);
     expect(stats.pendingInvoice).toBe(25);
+    expect(stats.payingEnrollments).toBe(30);
   });
 });

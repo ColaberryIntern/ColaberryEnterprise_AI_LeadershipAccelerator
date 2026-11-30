@@ -83,6 +83,35 @@ describe('getDashboardStats', () => {
     const result = await getDashboardStats();
     expect(result.totalRevenue).toBe(0);
   });
+
+  // 2026-11-29 digest: alumni discount credits were being reported as revenue.
+  it('sums ONLY open_house_deposit credits, never discount credits like alumni_annual_2026', async () => {
+    await getDashboardStats();
+    expect(mockAccountCreditSum).toHaveBeenCalledTimes(1);
+    expect(mockAccountCreditSum).toHaveBeenCalledWith(
+      'amount_cents',
+      { where: { status: 'available', reason: 'open_house_deposit' } },
+    );
+  });
+
+  it('seatsRemaining and upcomingCohorts ignore the Explorer and internship containers', async () => {
+    const future = new Date(Date.now() + 7 * 86400000).toISOString();
+    mockCohortFindAll.mockResolvedValue([
+      { status: 'open', cohort_type: 'explorer', max_seats: 100000, seats_taken: 0, start_date: future },
+      { status: 'open', cohort_type: 'ai_internship', max_seats: 9999, seats_taken: 0, start_date: future },
+      { status: 'open', cohort_type: 'accelerator', max_seats: 30, seats_taken: 4, start_date: future },
+    ]);
+    const result = await getDashboardStats();
+    expect(result.seatsRemaining).toBe(26);
+    expect(result.upcomingCohorts).toBe(1);
+  });
+
+  it('is idempotent: two runs over the same data report the same figures', async () => {
+    mockAccountCreditSum.mockResolvedValue(5000);
+    const a = await getDashboardStats();
+    const b = await getDashboardStats();
+    expect(b).toEqual(a);
+  });
 });
 
 function fakeCohort(overrides: Record<string, any>) {
