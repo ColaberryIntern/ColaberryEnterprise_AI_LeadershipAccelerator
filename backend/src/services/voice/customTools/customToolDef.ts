@@ -48,7 +48,7 @@ export function validatorFor(schema: InputSchemaSubset): z.ZodType<unknown> {
   return z.object(shape).strict() as z.ZodType<unknown>;
 }
 
-/** Untrusted reply text, as the model sees it. One labelled block, capped, newlines collapsed. Pure. */
+/** Untrusted reply text, as the model sees it. One labeled block, capped, newlines collapsed. Pure. */
 export const MAX_RESULT_CHARS = 1000;
 export function renderToolResult(tool: string, reply: string): string {
   let text = reply;

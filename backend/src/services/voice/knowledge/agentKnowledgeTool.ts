@@ -7,7 +7,7 @@
  * caller says can widen it, and an agent whose version does not list a source cannot read it. Each tool still
  * has to pass the voice tool policy (grant, version permission, read-only) before a call can use it.
  *
- * Retrieved text is untrusted: it comes back inside a labelled "reference notes" block, like the admissions tool.
+ * Retrieved text is untrusted: it comes back inside a labeled "reference notes" block, like the admissions tool.
  */
 import { z } from 'zod';
 import type { RegisteredTool } from '../engines/toolBroker';

@@ -75,7 +75,7 @@ module.exports = {
     ],
     evidence: [
       ['Independent review', 'attempt 1 FAIL 10/12; attempt 2 PASS 11/12; both remaining notes then fixed'],
-      ['Search', 'bound parameters only; active answers of the given sources only; capped, labelled results'],
+      ['Search', 'bound parameters only; active answers of the given sources only; capped, labeled results'],
       ['Idempotency', 'unique active title per source; repeat add returns the same answer; a clash is refused, not duplicated'],
       ['Suites', 'integration tier green; store, tool, route and call-path tests; UI with axe'],
     ],
