@@ -108,6 +108,18 @@ function syncScaffoldModules(checkOnly) {
   return stale;
 }
 
+/**
+ * Compare ignoring line endings.
+ *
+ * This checkout stores CRLF (core.autocrlf) while build() joins with a bare LF, so a raw
+ * comparison reported STALE on a clean tree. A check that cries wolf is worse than no check:
+ * the first few false alarms teach everyone to ignore the real one. The VALUES are unaffected
+ * either way, because ECMAScript normalizes CRLF to LF inside template literals, which is
+ * exactly why the drift test passed while --check failed.
+ */
+const normalizeEndings = (s) => s.split('\r\n').join('\n');
+const sameIgnoringEndings = (a, b) => a !== null && normalizeEndings(a) === normalizeEndings(b);
+
 /*
  * WHICH ENGINE BUILT THIS DEMO.
  *
@@ -125,23 +137,42 @@ function syncScaffoldModules(checkOnly) {
  */
 const VERSION_FILE = 'scaffold-kit-version.mjs';
 
-function kitVersion(emitted) {
+/**
+ * The hash, as a PURE function of a name-to-content map.
+ *
+ * Pure so it can be tested without a repo: a mutation that hashed a constant instead of the
+ * files survived a test suite that only checked the SHAPE of the value, because a constant is
+ * also twelve hex characters and also matches the file it was written into.
+ */
+function kitVersionOf(contents) {
   const sum = crypto.createHash('sha256');
-  // Sorted, so the value depends on the bytes and not on the order this script happens to read
-  // them in. ASSETS order is fixed today; a hash that quietly depended on it would not stay so.
-  for (const { file } of [...ASSETS].sort((a, b) => a.file.localeCompare(b.file))) {
+  /*
+   * Sorted, so the value depends on the bytes and not on the order a caller happens to pass them
+   * in. Deliberately the DEFAULT sort rather than `localeCompare`: locale-aware ordering puts
+   * `build-standalone.mjs` before `DEMO_SPEC_CONTRACT.md` in one locale and after it in another,
+   * which would give one engine two different versions depending on the machine that built it.
+   * That is the exact failure this value exists to rule out.
+   */
+  for (const file of Object.keys(contents).sort()) {
     if (file === VERSION_FILE) continue;
-    const onDisk = path.join(ASSET_DIR, file);
-    const content = Object.prototype.hasOwnProperty.call(emitted, file)
-      ? emitted[file]
-      : fs.readFileSync(onDisk, 'utf8');
     sum.update(file);
     // Line endings normalized for the same reason --check ignores them: this checkout stores
     // CRLF and the values are LF once inside a template literal, so raw bytes would give two
     // different versions for one engine depending on who checked it out.
-    sum.update(normalizeEndings(content));
+    sum.update(normalizeEndings(contents[file]));
   }
   return sum.digest('hex').slice(0, 12);
+}
+
+function kitVersion(emitted) {
+  const contents = {};
+  for (const { file } of ASSETS) {
+    if (file === VERSION_FILE) continue;
+    contents[file] = Object.prototype.hasOwnProperty.call(emitted, file)
+      ? emitted[file]
+      : fs.readFileSync(path.join(ASSET_DIR, file), 'utf8');
+  }
+  return kitVersionOf(contents);
 }
 
 function syncKitVersion(checkOnly, emitted) {
@@ -165,19 +196,17 @@ function syncKitVersion(checkOnly, emitted) {
   return null;
 }
 
+/*
+ * Exported so the hash can be tested as a function rather than as a shape. Everything below the
+ * export is the COMMAND, guarded, because requiring this file to reach `kitVersionOf` must not
+ * regenerate the bundle or call `process.exit`.
+ */
+module.exports = { kitVersionOf, KIT_VERSION_FILE: VERSION_FILE };
+
+if (require.main !== module) return;
+
 const check = process.argv.includes('--check');
 
-/**
- * Compare ignoring line endings.
- *
- * This checkout stores CRLF (core.autocrlf) while build() joins with a bare LF, so a raw
- * comparison reported STALE on a clean tree. A check that cries wolf is worse than no check:
- * the first few false alarms teach everyone to ignore the real one. The VALUES are unaffected
- * either way, because ECMAScript normalizes CRLF to LF inside template literals, which is
- * exactly why the drift test passed while --check failed.
- */
-const normalizeEndings = (s) => s.split('\r\n').join('\n');
-const sameIgnoringEndings = (a, b) => a !== null && normalizeEndings(a) === normalizeEndings(b);
 
 // Emitted BEFORE the bundle is built, because the bundle reads these files off disk.
 const staleScaffold = syncScaffoldModules(check);

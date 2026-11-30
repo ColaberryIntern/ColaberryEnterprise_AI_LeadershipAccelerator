@@ -4561,7 +4561,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '39664c6fd9cb';
+export const KIT_VERSION = '5319dd93c486';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
