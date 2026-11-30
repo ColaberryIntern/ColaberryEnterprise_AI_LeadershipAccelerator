@@ -30,6 +30,9 @@ jest.mock('../reeseWorkLedgerEvents', () => ({ emitReeseLedgerEvent: jest.fn() }
 // reeseAutonomousOutreachService.ts is no longer imported or mocked here.
 jest.mock('../../workLedger/agentActionAuthorizationBridge', () => ({ authorizeTicketDispatch: jest.fn() }));
 jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn(), recordSentAction: jest.fn() }));
+// W47: whether this login belongs to an Enterprise Client's company. Default false: today's behaviour.
+const mockIsClient = jest.fn();
+jest.mock('../../enterpriseIntake/enterpriseClientMembership', () => ({ belongsToEnterpriseClient: (...a: unknown[]) => mockIsClient(...a) }));
 
 import ReeseWelcome from '../../../models/ReeseWelcome';
 import Enrollment from '../../../models/Enrollment';
@@ -91,6 +94,7 @@ beforeEach(() => {
   mockAuthorizeTicketDispatch.mockResolvedValue({ decisionId: null, verdict: 'would_allow', reason: 'ok', allowed: true });
   mockRecordHeldAction.mockResolvedValue('written');
   mockRecordSentAction.mockResolvedValue('written');
+  mockIsClient.mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -249,6 +253,24 @@ describe('a fresh account, not yet a student', () => {
     expect(outcomes(r)).toEqual({ account: 'sent', student: 'not_applicable' });
     expect(mockInitiate).toHaveBeenCalledTimes(1);
     expect(mockInitiate).toHaveBeenCalledWith(PERSON, accountWelcomeMessage('Ali'));
+  });
+});
+
+describe('W47: an Enterprise Client or their teammate', () => {
+  it('gets no account intro on any call, and nothing is written', async () => {
+    mockIsClient.mockResolvedValue(true);
+    const r = await maybeSendWelcomes(PERSON);
+    expect(outcomes(r)).toEqual({ account: 'enterprise_client' });
+    expect(mockIsClient).toHaveBeenCalledWith(PERSON);
+    expect(mockInitiate).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('still gets the student intro if they later join a real class', async () => {
+    mockIsClient.mockResolvedValue(true);
+    mockEnrollment.mockResolvedValue({ full_name: 'Ali Muwwakkil', tier: 'member', cohort_id: 'c1', created_at: NEW });
+    mockCohort.mockResolvedValue({ name: 'July 2026', cohort_type: 'standard' });
+    expect(outcomes(await maybeSendWelcomes(PERSON))).toEqual({ account: 'superseded', student: 'sent' });
   });
 });
 
