@@ -67,6 +67,32 @@ import type { InitiativeType, SourceSystem } from './evidenceLinkService';
  * `tsvector_to_array(...) @> ARRAY[term]`: exact lexeme containment, with no second round of
  * parsing to get wrong and nothing a question could inject.
  *
+ * ── WHY `l.notes` IS NOT RETRIEVABLE ────────────────────────────────────────────
+ *
+ * The second correction found by asking a real question in production rather than by a test.
+ *
+ * `notes` on an evidence link holds why WE linked the document — R5's declaration rationale, or
+ * a human's annotation. It is bookkeeping about the link, not content from the document. While
+ * it was retrievable, R6 answered a question about partner onboarding with:
+ *
+ *   'The project "Anthropic Partner Network - 10-Person Onboarding" has 170 todos in progress
+ *    as of 2026-11-29 [4]'
+ *
+ * and the citation was CORRECT: passage 4 really did contain that sentence. It was R5's own
+ * declaration note. So the system cited its own filing decision back as a finding about the
+ * business, with a reference that checked out — which is precisely the failure this feature
+ * exists to prevent, arriving through the one door nobody was watching.
+ *
+ * Measured on production, 2026-11-30, `hypothesis_partner_delivered`: titles 8.8 kB, document
+ * bodies 91 kB, and OUR OWN NOTES 59 kB — 37% of the retrievable text. Worse, those 199 links
+ * carry only TWO distinct notes between them, so the same two sentences were fed to the model
+ * up to twelve times per question, crowding out real evidence inside the context budget.
+ *
+ * Dropping it costs nothing real. 123 links have notes and no document body, and those become
+ * title-only — but what they lose is our rationale, which was never evidence about the
+ * business. For the government bids among them we genuinely hold only titles until R5 Phase 3
+ * lands the vault PDF reader, and saying so is more honest than quoting ourselves.
+ *
  * KNOWN LIMIT, stated rather than hidden: a question made ENTIRELY of stopwords ("what about
  * it") yields no lexemes and so matches nothing, reported as `refused_no_match`. The honest
  * label would be "that is not a searchable question". `isSearchable` catches the realistic
@@ -205,8 +231,8 @@ export async function retrievePassages(
                 l.source_url,
                 l.title,
                 l.observed_at,
-                concat_ws(' ', l.title, l.notes, t.description) AS text,
-                to_tsvector('english', concat_ws(' ', l.title, l.notes, t.description)) AS tsv
+                concat_ws(' ', l.title, t.description) AS text,
+                to_tsvector('english', concat_ws(' ', l.title, t.description)) AS tsv
            FROM revenue_evidence_links l
            LEFT JOIN ops_bc_todos t
              ON l.source_system = 'basecamp_todo'
