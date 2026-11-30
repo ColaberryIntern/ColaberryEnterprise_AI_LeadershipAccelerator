@@ -62,10 +62,17 @@ export function journeyFieldSettingFor(accountKey: string): string {
   return `ghl_journey_field_${accountKey}`;
 }
 
-/** Resolve the key and field for a lead source, or say why we cannot. */
+/**
+ * Resolve the key and field for a lead source, or say why we cannot.
+ *
+ * `accountKey` is returned as well as used, because the caller has to know WHICH sub-account a
+ * write is aimed at. The canary's whole job is to prove a field exists in the destination, and
+ * a destination is an account plus a field; a caller that can see only the field cannot tell
+ * two sub-accounts apart and will happily verify one while writing blind to the other.
+ */
 export async function resolveWriteTarget(
   leadSource: string | null,
-): Promise<{ apiKey: string; field: string } | { skip: 'no_route' | 'no_field' }> {
+): Promise<{ apiKey: string; field: string; accountKey: string } | { skip: 'no_route' | 'no_field' }> {
   // resolveGhlAccountForSource rather than ghlApiKeyForSource: that wrapper
   // discards the account NAME, and the field setting is per sub-account. Taking
   // both from one resolution is what stops the credential and the field drifting
@@ -77,16 +84,21 @@ export async function resolveWriteTarget(
     await getSetting(journeyFieldSettingFor(route.account.accountKey)),
   );
   if (!field) return { skip: 'no_field' };
-  return { apiKey: route.account.apiKey, field };
+  return { apiKey: route.account.apiKey, field, accountKey: route.account.accountKey };
 }
 
 /**
  * Read one contact back and report whether the field holds exactly `expected`.
  *
- * Used as a per-run canary, not per write: an exact-match read on every lead
- * would double the API calls for a daily pass over ~950 contacts, and the
- * failure this guards against (a missing field, a wrong sub-account) is a
- * property of the run, not of one lead.
+ * Used as a canary ONCE PER SUB-ACCOUNT, not per write: an exact-match read on
+ * every lead would double the API calls for a daily pass over ~950 contacts.
+ *
+ * This comment used to say "a property of the run, not of one lead", and that
+ * was wrong in a way worth recording. A missing field is a property of the
+ * SUB-ACCOUNT. One run writes to as many sub-accounts as the route map names,
+ * so a single verification per run proves the field exists in whichever account
+ * the first lead happened to belong to and says nothing about the others. The
+ * caller keys the canary on the account and field together for that reason.
  */
 export async function verifyWriteLanded(
   contactId: string,
