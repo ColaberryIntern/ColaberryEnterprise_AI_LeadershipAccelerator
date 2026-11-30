@@ -1,0 +1,206 @@
+const m = { query: jest.fn() };
+
+jest.mock('../../../config/database', () => ({
+  sequelize: { query: (...a: unknown[]) => m.query(...a) },
+}));
+
+import {
+  buildContext,
+  citationsValid,
+  citedNumbers,
+  countLinksInScope,
+  isSearchable,
+  retrievePassages,
+  RetrievalFailed,
+  toSearchText,
+  type Passage,
+} from '../revenueAskRetrieval';
+
+/**
+ * R6 retrieval. `sequelize.query` is mocked, so these prove the decision logic and the SHAPE of
+ * the SQL issued — the scope predicates, the refusal boundaries, the context budget and the
+ * citation contract. They do not prove the SQL executes; that was proven separately against
+ * live production data on 2026-11-30 (ranking, zero-match, no scope leak, malformed input).
+ *
+ * The contract most worth protecting here is that `buildContext`'s numbering and
+ * `citationsValid`'s validation agree. They are two halves of one promise — "[2] means the
+ * second passage" — and a test of either alone would pass while the pair disagreed.
+ */
+
+const passage = (over: Partial<Passage> = {}): Passage => ({
+  linkId: 'a1',
+  sourceSystem: 'basecamp_todo',
+  sourceId: '1',
+  sourceUrl: 'https://example.invalid/1',
+  title: 'Merchant Processing Revenue',
+  observedAt: '2026-11-01T00:00:00.000Z',
+  text: 'Processing fees were renegotiated in October.',
+  rank: 0.5,
+  ...over,
+});
+
+beforeEach(() => m.query.mockReset());
+
+describe('toSearchText / isSearchable', () => {
+  it('collapses whitespace, strips control characters and caps length', () => {
+    expect(toSearchText('  what   happened\tin\nOctober ')).toBe('what happened in October');
+    expect(toSearchText(`bad\u0000input`)).toBe('bad input');
+    expect(toSearchText('x'.repeat(900))).toHaveLength(400);
+  });
+
+  it('rejects a question with no searchable term', () => {
+    // Checked before the database is touched, so "ask something with words in it" is never
+    // reported to the reader as "no evidence found".
+    expect(isSearchable('???')).toBe(false);
+    expect(isSearchable('   ')).toBe(false);
+    expect(isSearchable('a')).toBe(false);
+    expect(isSearchable('revenue')).toBe(true);
+    expect(isSearchable('Q3')).toBe(true);
+  });
+});
+
+describe('countLinksInScope', () => {
+  it('counts only live links for the one initiative', async () => {
+    m.query.mockResolvedValueOnce([{ n: 199 }]);
+    await expect(countLinksInScope('hypothesis', 'hypothesis_partner_delivered')).resolves.toBe(199);
+
+    const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
+    expect(sql).toContain('unlinked_at IS NULL');
+    expect(sql).toContain('initiative_type = :initiativeType');
+    expect(sql).toContain('initiative_key = :initiativeKey');
+    expect(opts.replacements).toEqual({
+      initiativeType: 'hypothesis',
+      initiativeKey: 'hypothesis_partner_delivered',
+    });
+  });
+
+  it('throws rather than reporting zero when the table cannot be read', async () => {
+    // R3's third rule: a missing table is not an empty one. Returning 0 here would render as
+    // "nothing is linked to this initiative" — a claim about the business made from a fault.
+    m.query.mockRejectedValueOnce(new Error('relation does not exist'));
+    await expect(countLinksInScope('hypothesis', 'k')).rejects.toBeInstanceOf(RetrievalFailed);
+  });
+});
+
+describe('retrievePassages', () => {
+  it('scopes to the initiative, excludes unlinked evidence and ranks in SQL', async () => {
+    m.query.mockResolvedValueOnce([
+      {
+        id: 'a1', source_system: 'basecamp_todo', source_id: '1',
+        source_url: 'u', title: 'T', observed_at: '2026-11-01T00:00:00Z',
+        text: ' a   b ', rank: '0.42',
+      },
+    ]);
+
+    const out = await retrievePassages('hypothesis', 'hypothesis_partner_delivered', 'fees');
+    const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
+
+    expect(sql).toContain('initiative_type = :initiativeType');
+    expect(sql).toContain('unlinked_at IS NULL');
+    // websearch_to_tsquery, not to_tsquery: it never throws on arbitrary user text.
+    expect(sql).toContain('websearch_to_tsquery');
+    // A BARE to_tsquery would throw on arbitrary user text, and the parse error would reach the
+    // reader as "the system is down". The lookbehind is what makes this assertion mean anything:
+    // `websearch_to_tsquery` contains `to_tsquery(` as a substring.
+    expect(/(?<!\w)to_tsquery\(/.test(sql)).toBe(false);
+    expect(sql).toContain('ORDER BY rank DESC');
+    expect(opts.replacements).toMatchObject({ searchText: 'fees', limit: 12 });
+
+    // rank arrives from pg as a string on some driver paths; whitespace is normalized.
+    expect(out[0].rank).toBe(0.42);
+    expect(out[0].text).toBe('a b');
+  });
+
+  it('returns nothing without querying when the question has no searchable term', async () => {
+    await expect(retrievePassages('hypothesis', 'k', '???')).resolves.toEqual([]);
+    expect(m.query).not.toHaveBeenCalled();
+  });
+
+  it('fails loudly instead of returning an empty result set', async () => {
+    // An outage must never be drawn as a quiet quarter.
+    m.query.mockRejectedValue(new Error('connection reset'));
+    await expect(retrievePassages('hypothesis', 'k', 'fees')).rejects.toBeInstanceOf(RetrievalFailed);
+    await expect(retrievePassages('hypothesis', 'k', 'fees')).rejects.toMatchObject({
+      error_class: 'UpstreamUnavailable',
+    });
+  });
+
+  it('falls back to a synthetic title when the link carries none', async () => {
+    m.query.mockResolvedValueOnce([
+      {
+        id: 'a1', source_system: 'basecamp_todo', source_id: '77',
+        source_url: null, title: '   ', observed_at: '2026-11-01T00:00:00Z',
+        text: 'body', rank: 0.1,
+      },
+    ]);
+    const out = await retrievePassages('hypothesis', 'k', 'fees');
+    expect(out[0].title).toBe('basecamp_todo 77');
+  });
+});
+
+describe('buildContext', () => {
+  it('numbers passages from 1 in the order they are used', () => {
+    const { context, used } = buildContext([
+      passage({ linkId: 'a', title: 'First' }),
+      passage({ linkId: 'b', title: 'Second' }),
+    ]);
+    expect(context).toContain('[1] First');
+    expect(context).toContain('[2] Second');
+    expect(used.map((p) => p.linkId)).toEqual(['a', 'b']);
+  });
+
+  it('truncates a long passage rather than dropping it', () => {
+    // Dropping it silently would make the citation numbers depend on document length.
+    const { context, used } = buildContext([passage({ text: 'x'.repeat(5000) })], 12_000, 100);
+    expect(used).toHaveLength(1);
+    expect(context).toContain('…');
+    expect(context.length).toBeLessThan(400);
+  });
+
+  it('always keeps the first passage even when it alone exceeds the budget', () => {
+    // An empty context from a non-empty result set would be reported as "nothing matched",
+    // which is false and unfixable by the person reading it.
+    const { context, used } = buildContext([passage({ text: 'y'.repeat(900) })], 50, 1_000);
+    expect(used).toHaveLength(1);
+    expect(context).not.toBe('');
+  });
+
+  it('stops at the budget and reports only the passages that fit', () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
+      passage({ linkId: `p${i}`, text: 'z'.repeat(300) }));
+    const { used } = buildContext(many, 700, 1_000);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.length).toBeLessThan(10);
+  });
+});
+
+describe('citedNumbers / citationsValid', () => {
+  it('reads grouped and repeated citations once each, in order', () => {
+    expect(citedNumbers('a [2] b [1][2] c [3]')).toEqual([2, 1, 3]);
+    expect(citedNumbers('none here')).toEqual([]);
+  });
+
+  it('rejects an answer that cites a passage which does not exist', () => {
+    // A reference on screen that leads nowhere is a model inventing a source.
+    expect(citationsValid('Fees fell [7].', [passage(), passage()])).toBe(false);
+    expect(citationsValid('Fees fell [0].', [passage()])).toBe(false);
+  });
+
+  it('rejects an answer that cites nothing at all', () => {
+    // Worse than a bad citation: indistinguishable from general knowledge, which is the exact
+    // thing this feature exists to make impossible.
+    expect(citationsValid('Fees fell in October.', [passage()])).toBe(false);
+  });
+
+  it('accepts an answer whose every citation exists', () => {
+    expect(citationsValid('Fees fell [1]. Volume rose [2].', [passage(), passage()])).toBe(true);
+  });
+
+  it('agrees with buildContext numbering on the same passages', () => {
+    // The two halves of one promise, tested against each other rather than separately.
+    const list = [passage({ linkId: 'a' }), passage({ linkId: 'b' }), passage({ linkId: 'c' })];
+    const { used } = buildContext(list);
+    expect(citationsValid(`x [${used.length}]`, used)).toBe(true);
+    expect(citationsValid(`x [${used.length + 1}]`, used)).toBe(false);
+  });
+});

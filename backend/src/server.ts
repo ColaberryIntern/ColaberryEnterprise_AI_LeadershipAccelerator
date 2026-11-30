@@ -163,6 +163,7 @@ import { ensureAiAgentAutonomyLevelSchema } from './db/ensureAiAgentAutonomyLeve
 import { ensureAgentCommsSchema } from './db/ensureAgentCommsSchema';
 import { ensureCostPanelSchema } from './db/ensureCostPanelSchema';
 import { ensureRevenueIngestionSchema } from './db/ensureRevenueIngestionSchema';
+import { ensureRevenueAskSchema } from './db/ensureRevenueAskSchema';
 import { ensureAiAgentAutonomySourceSchema } from './db/ensureAiAgentAutonomySourceSchema';
 import { ensureAiAgentAbacOverrideSchema } from './db/ensureAiAgentAbacOverrideSchema';
 import { ensureAiAgentReportsToAuditSchema } from './db/ensureAiAgentReportsToAuditSchema';
@@ -3320,6 +3321,10 @@ async function start(): Promise<void> {
   // showing the measured seed with nothing overridden.
   await ensureCostPanelSchema();
   await ensureRevenueIngestionSchema();
+  // R6 "Ask this initiative" (2026-11-30): the append-only question log. Additive, idempotent,
+  // no flag. Independent of the ask path itself — if this table is missing, questions are still
+  // answered and the response says plainly that it could not be logged.
+  await ensureRevenueAskSchema();
   // Fleet-wide autonomy-level auto-classification, Phase 2 — autonomy_level_source
   // ('auto'|'manual'|null), distinguishing a classifier-set level from a real human
   // decision. Additive, idempotent, no flag.
