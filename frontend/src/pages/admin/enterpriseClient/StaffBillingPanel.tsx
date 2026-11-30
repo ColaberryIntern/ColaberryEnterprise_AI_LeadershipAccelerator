@@ -21,6 +21,20 @@ const newKey = () => `bl-${Date.now().toString(36)}-${Math.random().toString(36)
  * Moving OFF paid (or signed) clears its date on the server and may hide the item from the client: one wrong pick
  * would erase a real payment date (EP3.1 verifier). Ask first; any other change goes straight through.
  */
+/**
+ * A date box with its word printed next to it. A paid invoice shows two dates (sent and paid); without visible words
+ * staff could not tell them apart (seen on production during the EP4.1 live check).
+ */
+function DateField({ word, label, value, onPick }: { word: string; label: string; value: string | null; onPick: (d: string) => void }): React.ReactElement {
+  return (
+    <label className="d-flex align-items-center gap-1 small text-muted mb-0">
+      {word}
+      <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={label} value={value ?? ''}
+        onChange={(e) => { if (e.target.value) onPick(e.target.value); }} />
+    </label>
+  );
+}
+
 function leaving(current: string, guarded: string, next: string, what: string): boolean {
   if (current !== guarded || next === guarded) return true;
   return window.confirm(`This clears the ${what.trim()} and may hide it from the client. Continue?`);
@@ -100,8 +114,7 @@ export default function StaffBillingPanel({ clientId }: { clientId: string }): R
             {CONTRACT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           {c.status === 'signed' ? (
-            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Signed on, ${c.title}`} value={c.signedOn ?? ''}
-              onChange={(e) => { if (e.target.value) patch(`${base}/contracts/${c.id}`, { signedOn: e.target.value }); }} />
+            <DateField word="Signed" label={`Signed on, ${c.title}`} value={c.signedOn} onPick={(d) => patch(`${base}/contracts/${c.id}`, { signedOn: d })} />
           ) : null}
         </div>
       ))}
@@ -115,12 +128,10 @@ export default function StaffBillingPanel({ clientId }: { clientId: string }): R
             {INVOICE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           {i.status === 'sent' || i.status === 'paid' ? (
-            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Sent on, ${i.number}`} value={i.sentOn ?? ''}
-              onChange={(e) => { if (e.target.value) patch(`${base}/invoices/${i.id}`, { sentOn: e.target.value }); }} />
+            <DateField word="Sent" label={`Sent on, ${i.number}`} value={i.sentOn} onPick={(d) => patch(`${base}/invoices/${i.id}`, { sentOn: d })} />
           ) : null}
           {i.status === 'paid' ? (
-            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Paid on, ${i.number}`} value={i.paidOn ?? ''}
-              onChange={(e) => { if (e.target.value) patch(`${base}/invoices/${i.id}`, { paidOn: e.target.value }); }} />
+            <DateField word="Paid" label={`Paid on, ${i.number}`} value={i.paidOn} onPick={(d) => patch(`${base}/invoices/${i.id}`, { paidOn: d })} />
           ) : null}
           <StatusBadge label={i.status === 'draft' ? 'Internal' : 'Client sees it'} tone={i.status === 'draft' ? 'neutral' : 'success'} />
         </div>
