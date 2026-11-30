@@ -84,11 +84,13 @@ describe('sign-in: one-time code bound to the board state, then a revocable boar
     const { token } = (await exchangeHandoffCode((await mintHandoffCode('a@x.com', STATE, store))!, STATE, store))!;
     const v = (await verifyBoardToken(token, store))!;
     expect(v.email).toBe('a@x.com');
+    // Against this LIVE session: a web token (participant/admin) is never a board token, even with the right secret and sub.
+    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'participant' }, 'test-secret'), store)).toBeNull();
+    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'super_admin' }, 'test-secret'), store)).toBeNull();
+    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'board' }, 'other-secret'), store)).toBeNull();
+    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'board' }, 'test-secret'), store)).not.toBeNull(); // the control
     await store.revokeSession(v.sessionId);
     expect(await verifyBoardToken(token, store)).toBeNull();
-    // A web token (participant/admin) is never a board token, even with the right secret.
-    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'participant' }, 'test-secret'), store)).toBeNull();
-    expect(await verifyBoardToken(jwt.sign({ sub: v.sessionId, email: 'a@x.com', role: 'board' }, 'other-secret'), store)).toBeNull();
     expect(await verifyBoardToken('garbage', store)).toBeNull();
   });
   it('an expired session or one belonging to another email is refused', async () => {
