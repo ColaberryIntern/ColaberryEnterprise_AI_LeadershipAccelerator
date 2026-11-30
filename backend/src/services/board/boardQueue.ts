@@ -9,7 +9,9 @@ import type { BoardIdentity } from './boardIdentity';
  *                   resolveProjectNeed with canApprove (the admin twin)
  * Items a board verb cannot decide yet (capability confirmation needs a super_admin actor; qualification, library,
  * document, evidence, Gold sign-off, mark-submitted and case-study approvals live inside admin route handlers) are not
- * listed as items: the queue carries a link to the Enterprise screen for each instead (assumption A6, logged).
+ * listed as items: the queue carries links to the Enterprise screens where they are decided (assumption A6, logged):
+ * capability board, gov qualification, the company dossier, each contract's internship page (documents, evidence,
+ * Gold, mark submitted) and case studies.
  *
  * Stale: anything waiting more than 48 hours is flagged and sorts to the top (Ali's Mollick check, 2026-11-30: the
  * approver is the bottleneck, so the oldest wait is the first thing shown).
@@ -44,6 +46,8 @@ export const ELSEWHERE: QueueOut['elsewhere'] = [
   { label: 'Capability confirmations', url: `${ENTERPRISE}/admin/capability-board` },
   { label: 'Gov qualification approvals', url: `${ENTERPRISE}/admin/gov-qualification` },
   { label: 'Company library facts pending approval', url: `${ENTERPRISE}/admin/gov-dossier` },
+  { label: 'Gov documents, evidence, Gold, mark submitted (per contract)', url: `${ENTERPRISE}/admin/internship` },
+  { label: 'Case studies to publish', url: `${ENTERPRISE}/admin/case-studies` },
 ];
 
 /** Pure: merge, flag stale, sort stale-first then oldest-first (unknown age last). */

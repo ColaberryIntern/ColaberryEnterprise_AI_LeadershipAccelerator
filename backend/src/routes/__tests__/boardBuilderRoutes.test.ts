@@ -86,9 +86,11 @@ describe('requests go through the SAME admin controllers, as the signed-in perso
   });
   it('my requests: listMyChangeRequests as me, each with where it stands and whose turn (no messages in the list)', async () => {
     mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool' }]);
-    mockTrack.mockResolvedValue({ id: 'r1', whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver' });
+    const TRACK = { kind: 'tool', id: 'r1', title: 'CRM tool', domainKey: 'admissions', status: 'submitted', requestedAt: null,
+      whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver', decisions: [], messages: [], buildEvents: [] };
+    mockTrack.mockResolvedValue(TRACK);
     const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
-    expect(r.body).toEqual({ requests: [{ id: 'r1', whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver' }] });
+    expect(r.body).toEqual({ requests: [TRACK] });
     expect(mockMine).toHaveBeenCalledWith(expect.anything(), 'builder@x.com');
     expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool' }, { withMessages: false });
   });

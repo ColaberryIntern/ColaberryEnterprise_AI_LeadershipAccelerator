@@ -13,6 +13,7 @@ import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
 import { sendValidated } from '../campusRoutes';
 import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
+import { AgentTrackOut } from './boardSchemas';
 
 /**
  * Agent Building on the Tab Board (TB1.2, CC-20261130-u0st). Every route here sits behind the board sign-in.
@@ -69,7 +70,7 @@ router.get('/api/board/builder/requests', requireBuilder, async (req, res) => {
   try {
     const rows = await listMyChangeRequests(sequelize, req.board!.email);
     const requests = await Promise.all(rows.map((r) => trackAgentRequest(r, { withMessages: false })));
-    res.json({ requests });
+    sendValidated(res, z.object({ requests: z.array(AgentTrackOut) }).strict(), { requests }, 'board_builder_requests');
   } catch (err) {
     if (err instanceof ActorNotResolvedError) { res.status(403).json({ error: err.message, error_class: 'ActorNotResolvedError' }); return; }
     fail(res, err, 'board_builder_requests_failed');

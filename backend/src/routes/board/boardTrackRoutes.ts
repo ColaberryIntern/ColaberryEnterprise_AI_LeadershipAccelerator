@@ -4,7 +4,9 @@ import { needsFor } from '../../services/board/boardGovWork';
 import { trackAgentRequest } from '../../services/board/boardTrack';
 import { requireOwnRequestOrApprover } from './boardBuilderRoutes';
 import { requireGovProject } from './boardGovRoutes';
+import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
+import { AgentTrackOut, GovTrackOut } from './boardSchemas';
 
 /**
  * View request (TB1.5, CC-20261130-u0st): where one request is, whose turn it is, and its full timeline, for the live
@@ -29,7 +31,7 @@ router.get('/api/board/track/agent/:id', requireOwnRequestOrApprover, async (req
     const r = row.get({ plain: true }) as unknown as { id: string; kind: string; title: string; domain_key: string; status: string;
       requested_at: Date | string | null; declined_reason: string | null };
     const requestedAt = r.requested_at ? new Date(r.requested_at).toISOString() : null;
-    res.json(await trackAgentRequest({ ...r, id: String(r.id), requested_at: requestedAt }, { withMessages: true }));
+    sendValidated(res, AgentTrackOut, await trackAgentRequest({ ...r, id: String(r.id), requested_at: requestedAt }, { withMessages: true }), 'board_track_agent');
   } catch (err) { fail(res, err, 'board_track_agent_failed'); }
 });
 
@@ -43,12 +45,12 @@ router.get('/api/board/track/gov/:projectId/:key', requireGovProject, async (req
     if (need) {
       const { isPricingNeed } = await import('../../services/factory/proposal/aggregateNeeds');
       const forApprover = need.kind === 'approval' || isPricingNeed(need);
-      res.json({ kind: 'gov_need', key: key.data, status: 'open', title: need.ask, why: need.why, blocking: need.blocking,
-        turn: forApprover ? 'approver' : 'requester', whereItStands: forApprover ? 'Waiting on Ali or Kes.' : 'Waiting on the project team to answer it.' });
+      sendValidated(res, GovTrackOut, { kind: 'gov_need', key: key.data, status: 'open', title: need.ask, why: need.why, blocking: need.blocking,
+        turn: forApprover ? 'approver' : 'requester', whereItStands: forApprover ? 'Waiting on Ali or Kes.' : 'Waiting on the project team to answer it.' }, 'board_track_gov');
       return;
     }
     // Not in this viewer's open list: answered, never existed, or hidden from them. All three read the same.
-    res.json({ kind: 'gov_need', key: key.data, status: 'answered', turn: 'nobody', whereItStands: 'No longer open: it has been answered.' });
+    sendValidated(res, GovTrackOut, { kind: 'gov_need', key: key.data, status: 'answered', turn: 'nobody', whereItStands: 'No longer open: it has been answered.' }, 'board_track_gov');
   } catch (err) { fail(res, err, 'board_track_gov_failed'); }
 });
 
