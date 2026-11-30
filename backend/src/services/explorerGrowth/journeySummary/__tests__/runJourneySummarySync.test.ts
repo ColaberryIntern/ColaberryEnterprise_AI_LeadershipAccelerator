@@ -43,7 +43,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockWrite.mockResolvedValue({ status: 'written' });
   mockVerify.mockResolvedValue(true);
-  mockResolve.mockResolvedValue({ apiKey: 'k', field: 'ent_lead_journey_summary' });
+  mockResolve.mockResolvedValue({
+    apiKey: 'k',
+    field: 'ent_lead_journey_summary',
+    accountKey: 'school_of_data_analytics',
+  });
   // Silence the structured log lines so test output stays readable.
   jest.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -60,10 +64,90 @@ describe('runJourneySummarySync', () => {
   });
 
   describe('the canary', () => {
-    it('verifies exactly once, not once per lead', async () => {
+    /**
+     * Two sub-accounts, resolved by lead source, both configured and both working. Used by the
+     * tests below that care about how many DESTINATIONS a run touches.
+     */
+    const twoAccounts = () => {
+      mockResolve.mockImplementation(async (leadSource) =>
+        leadSource === 'ccpp_alumni'
+          ? { apiKey: 'k2', field: 'ent_lead_journey_summary', accountKey: 'agent_cory_ai' }
+          : { apiKey: 'k1', field: 'ent_lead_journey_summary', accountKey: 'school_of_data_analytics' });
+    };
+
+    it('verifies once per sub-account, not once per lead', async () => {
       mockLoad.mockResolvedValue([target(1), target(2), target(3)]);
       await runJourneySummarySync({ now: NOW });
       expect(mockVerify).toHaveBeenCalledTimes(1);
+    });
+
+    it('verifies BOTH sub-accounts when one run writes to two of them', async () => {
+      // The gap this closes. One v1 key is one sub-account, and the journey field has to
+      // exist in each separately, so a single verification per run vouches only for
+      // whichever account the first written lead happened to belong to.
+      twoAccounts();
+      mockLoad.mockResolvedValue([
+        target(1, {}),
+        target(2, {}),
+        { ...target(3), leadSource: 'ccpp_alumni' },
+        { ...target(4), leadSource: 'ccpp_alumni' },
+      ]);
+
+      const r = await runJourneySummarySync({ now: NOW });
+
+      expect(mockVerify).toHaveBeenCalledTimes(2);
+      expect(r.written).toBe(4);
+      expect(r.abortedReason).toBeNull();
+      // Each verification used its OWN account's key, which is the pairing that stops a
+      // credential and a field drifting to different sub-accounts.
+      const keysUsed = mockVerify.mock.calls.map((c) => c[3]).sort();
+      expect(keysUsed).toEqual(['k1', 'k2']);
+    });
+
+    it('CATCHES a SECOND sub-account that does not store the card, which it used to miss', async () => {
+      // The bug, stated as a test. The first account stores the card and verifies; the second
+      // returns success and stores nothing. Under one-canary-per-run the first verification
+      // passed and every later write to the broken account was counted as written.
+      twoAccounts();
+      mockVerify.mockImplementation(async (_contactId, _field, _expected, apiKey) => apiKey === 'k1');
+      mockLoad.mockResolvedValue([
+        target(1, {}),
+        { ...target(2), leadSource: 'ccpp_alumni' },
+        { ...target(3), leadSource: 'ccpp_alumni' },
+      ]);
+
+      const r = await runJourneySummarySync({ now: NOW });
+
+      expect(r.abortedReason).toBe('canary_write_did_not_persist');
+      // It got through the healthy account's lead and stopped on the broken account's first
+      // one, rather than running the whole pool blind.
+      expect(r.considered).toBe(2);
+      expect(mockVerify).toHaveBeenCalledTimes(2);
+    });
+
+    it('resolves each lead source once, not once per written lead', async () => {
+      // `getSetting` has no in-process cache, so resolving per lead would be one database
+      // read per contact on a pool of roughly a thousand.
+      twoAccounts();
+      mockLoad.mockResolvedValue([
+        target(1), target(2), target(3),
+        { ...target(4), leadSource: 'ccpp_alumni' },
+        { ...target(5), leadSource: 'ccpp_alumni' },
+      ]);
+
+      await runJourneySummarySync({ now: NOW });
+
+      expect(mockResolve).toHaveBeenCalledTimes(2);
+      expect(mockResolve.mock.calls.map((c) => c[0]).sort()).toEqual(['ccpp_alumni', 'open_house']);
+    });
+
+    it('treats the same field in two accounts as two destinations', async () => {
+      // Keying the canary on the field alone would collapse these into one and verify only
+      // the first, which is the same blindness in a different disguise.
+      twoAccounts();
+      mockLoad.mockResolvedValue([target(1), { ...target(2), leadSource: 'ccpp_alumni' }]);
+      await runJourneySummarySync({ now: NOW });
+      expect(mockVerify).toHaveBeenCalledTimes(2);
     });
 
     it('ABORTS the run when the first write did not persist', async () => {

@@ -20,7 +20,7 @@ jest.mock('../../../../config/database', () => ({ sequelize: { query: jest.fn() 
 jest.mock('fs/promises', () => ({ __esModule: true, default: { mkdir: (...a: any[]) => Promise.resolve(), writeFile: (...a: any[]) => writeFileMock(...a) }, mkdir: () => Promise.resolve(), writeFile: (...a: any[]) => writeFileMock(...a) }));
 jest.mock('playwright', () => ({ chromium: { launch: (...a: any[]) => launchMock(...a) } }));
 
-import { isAllowedDemoUrl, requirementIdsFromStoryId, setGovBuildDemo, captureOneStoryArtifact, enqueueStoryArtifactCaptures, GovBuildDemoError } from '../captureStoryArtifact';
+import { isAllowedDemoUrl, requirementIdsFromStoryId, setGovBuildDemo, captureOneStoryArtifact, captureStoryFromUrl, enqueueStoryArtifactCaptures, GovBuildDemoError } from '../captureStoryArtifact';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -60,6 +60,7 @@ describe('setGovBuildDemo validation', () => {
 
 describe('captureOneStoryArtifact', () => {
   it('is idempotent — an already-captured (story, commit) is skipped without launching the browser', async () => {
+    demoFindByPk.mockResolvedValue({ demo_url: 'https://saratoga-demo.colaberry.dev', capture_root: '/', story_capture_paths: {} });
     artFindOne.mockResolvedValue({ id: 'a1', status: 'captured' });
     const r = await captureOneStoryArtifact('dp-1', 'STORY-REQ-1', 'abc123');
     expect(r.status).toBe('skipped');
@@ -79,6 +80,31 @@ describe('captureOneStoryArtifact', () => {
     artFindOne.mockResolvedValue(null);
     demoFindByPk.mockResolvedValue(null);
     const r = await captureOneStoryArtifact('dp-1', 'STORY-REQ-1', 'abc123');
+    expect(r.status).toBe('skipped');
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('captureStoryFromUrl (explicit, caller-resolved url — the platform-view path)', () => {
+  it('shoots the given url and inserts a captured row, never reading gov_build_demo', async () => {
+    artFindOne.mockResolvedValue(null);
+    artCreate.mockResolvedValue({ id: 'pv1' });
+    const url = 'https://enterprise.colaberry.ai/api/platform-view/tok/';
+    const r = await captureStoryFromUrl('dp-1', 'STORY-000', url, 'platform-view', { force: true });
+    expect(r.status).toBe('captured');
+    expect(demoFindByPk).not.toHaveBeenCalled();         // never touches the durable demo config
+    expect(gotoMock).toHaveBeenCalledWith(url, expect.objectContaining({ timeout: expect.any(Number) }));
+    expect(artCreate).toHaveBeenCalledWith(expect.objectContaining({ story_id: 'STORY-000', status: 'captured' }));
+  });
+  it('skips a non-allowlisted / non-https url without launching the browser', async () => {
+    artFindOne.mockResolvedValue(null);
+    const r = await captureStoryFromUrl('dp-1', 'STORY-900', 'https://evil.com/x', 'platform-view', { force: true });
+    expect(r.status).toBe('skipped');
+    expect(launchMock).not.toHaveBeenCalled();
+  });
+  it('is idempotent — an already-captured (story, commit) is skipped without launching', async () => {
+    artFindOne.mockResolvedValue({ id: 'pv2', status: 'captured' });
+    const r = await captureStoryFromUrl('dp-1', 'STORY-000', 'https://enterprise.colaberry.ai/api/platform-view/tok/', 'platform-view');
     expect(r.status).toBe('skipped');
     expect(launchMock).not.toHaveBeenCalled();
   });

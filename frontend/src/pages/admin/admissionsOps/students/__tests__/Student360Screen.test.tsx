@@ -21,6 +21,7 @@ const DATA: Student360 = {
   sample: false, generated_at: SYNC,
   identity: { enterprise_ref: REF, name: 'Renee Okafor', email: 'renee@example.test', phone: null, program: null,
     links: [{ id: 'l-1', system: 'ghl', system_id: 'g1', match_method: 'email', confidence: 'high', status: 'linked', reason: null }] },
+  lead: { state: 'known', system: 'ghl', value: 'Admissions Pipeline: Warm Leads', detail: 'Tags: open-house', changed_at: '2026-11-20T15:00:00.000Z', pulled_at: SYNC, note: null },
   cards: {
     academic: card({ kind: 'academic', state: 'known', source: 'app_colaberry', synced_at: SYNC, facts: [{ system: 'app_colaberry', value: 'Active', detail: null, as_of: SYNC }] }),
     contract: card({ kind: 'contract', state: 'down', source: 'tfc', synced_at: '2026-11-28T10:00:00.000Z', note: 'TFC portal did not answer (TimeoutError), so the contract status is not known right now.' }),
@@ -81,6 +82,25 @@ describe('AO4.2 Student 360: the four status cards', () => {
     expect(q('card-contract-source')?.textContent).toMatch(/^Source: TFC\. Last synced (?!never)/);
     expect(q('card-academic')?.textContent).toContain('Active');
     expect(q('card-financial-state')?.textContent).toBe('No linked record');
+  });
+});
+
+describe('AO10.1 Student 360: the lead stage from GHL', () => {
+  it('shows the stage with its source, when GHL set it, and when it was pulled', async () => {
+    await mount();
+    const el = q('student360-lead')!;
+    expect([el.getAttribute('data-state'), el.getAttribute('data-source'), el.getAttribute('data-pulled-at')]).toEqual(['known', 'ghl', SYNC]);
+    expect(q('student360-lead-value')?.textContent).toBe('Admissions Pipeline: Warm Leads');
+    expect(q('student360-lead-source')?.textContent).toMatch(/^Source: GHL. Stage set .+. Pulled .+.$/);
+    expect(q('student360-lead-state')).toBeNull();
+  });
+  it('GHL down or not linked: the state chip and why, no value', async () => {
+    get360.mockResolvedValue({ ...DATA, lead: { state: 'down', system: 'ghl', value: null, detail: null, changed_at: null, pulled_at: null, note: 'GHL did not answer (UpstreamUnavailable), so the lead stage is not known right now.' } });
+    await mount();
+    expect(q('student360-lead-state')?.textContent).toBe('Did not answer');
+    expect(q('student360-lead-note')?.textContent).toContain('UpstreamUnavailable');
+    expect(q('student360-lead-value')).toBeNull();
+    expect(q('student360-lead-source')?.textContent).toBe('Source: GHL.');
   });
 });
 

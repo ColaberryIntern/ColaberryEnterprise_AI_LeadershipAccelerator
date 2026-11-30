@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Spine</title>
+<style>
+  :root{
+    --ink:#12211F; --muted:#55635F; --page:#F4F6F5; --card:#FFFFFF;
+    --line:#DDE4E2; --accent:#0F5C57; --accent-soft:#E6F0EE;
+    --warn:#8A5A00; --warn-soft:#FDF3E0; --ok:#1F6B3A; --ok-soft:#E7F3EB;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--ink);
+    font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:40px 16px 72px}
+  header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:28px}
+  h1{font-size:2rem;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);margin:0}
+  .asof{display:inline-block;margin-top:10px;font-size:.8rem;color:var(--muted);
+    background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  h2{font-size:1.15rem;margin:36px 0 10px;letter-spacing:-.01em}
+  h3{font-size:.95rem;margin:22px 0 6px;color:var(--accent)}
+  p{margin:0 0 12px}
+  .lede{font-size:1.05rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  .grid{display:grid;gap:12px}
+  @media(min-width:760px){ .grid.two{grid-template-columns:1fr 1fr} .grid.four{grid-template-columns:repeat(4,1fr)} }
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .stat .n{font-size:1.6rem;font-weight:600;letter-spacing:-.02em}
+  .stat .l{font-size:.8rem;color:var(--muted);line-height:1.35}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;margin:10px 0 4px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  code{background:var(--accent-soft);color:var(--accent);padding:1px 5px;border-radius:4px;
+    font:.85em ui-monospace,SFMono-Regular,Consolas,monospace}
+  .tag{display:inline-block;font-size:.72rem;padding:2px 8px;border-radius:999px;font-weight:600}
+  .tag.on{background:var(--ok-soft);color:var(--ok)}
+  .tag.off{background:var(--warn-soft);color:var(--warn)}
+  .note{border-left:3px solid var(--accent);background:var(--card);padding:12px 16px;margin:14px 0;border-radius:0 8px 8px 0}
+  .note.warn{border-left-color:var(--warn);background:var(--warn-soft)}
+  svg{max-width:100%;height:auto;display:block;margin:6px 0}
+  ul{margin:0 0 12px;padding-left:20px} li{margin:4px 0}
+  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>The Spine</h1>
+  <p class="sub">How an idea becomes a plan, a board, a working Command Center, and a demo link you can send to anyone.</p>
+  <span class="asof">State measured in production on 2026-11-28</span>
+</header>
+
+<p class="lede">The spine is the one path every project in this system travels. It takes an idea, turns it into an authorized plan, turns that plan into tasks somebody can be paid for, and turns the finished work into two things an outsider can look at: a <strong>Command Center</strong> that shows what the project actually is, and a <strong>demo</strong> that shows it working.</p>
+
+<p>The point of having a single path is that nothing gets to skip it. A project that reached a student's board without passing through the plan gate would be work nobody approved, and a demo published without passing the content check would be student data on an unauthenticated URL.</p>
+
+<h2>The path, end to end</h2>
+
+<svg viewBox="0 0 980 300" role="img" aria-label="Flow from idea through intake, plan, publish, and then the two build routes that both end at a Command Center and a demo">
+  <defs>
+    <marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0 0 L9 4.5 L0 9 z" fill="#55635F"/>
+    </marker>
+    <style>
+      .b{fill:#FFFFFF;stroke:#DDE4E2;stroke-width:1.5;rx:10}
+      .t{font:600 13px Inter,system-ui,sans-serif;fill:#12211F}
+      .s{font:11px Inter,system-ui,sans-serif;fill:#55635F}
+      .l{stroke:#55635F;stroke-width:1.5;fill:none;marker-end:url(#a)}
+      .accent{fill:#E6F0EE;stroke:#0F5C57}
+      .lbl{font:600 10px Inter,system-ui,sans-serif;fill:#0F5C57;letter-spacing:.06em}
+    </style>
+  </defs>
+
+  <rect class="b" x="6" y="112" width="128" height="58"/>
+  <text class="t" x="24" y="136">Idea</text>
+  <text class="s" x="24" y="153">intake interview</text>
+
+  <rect class="b" x="166" y="112" width="150" height="58"/>
+  <text class="t" x="184" y="136">Plan</text>
+  <text class="s" x="184" y="153">decompose, gate, repair</text>
+
+  <rect class="b accent" x="348" y="112" width="132" height="58"/>
+  <text class="t" x="366" y="136">Publish</text>
+  <text class="s" x="366" y="153">the authorization</text>
+
+  <rect class="b" x="536" y="30" width="196" height="72"/>
+  <text class="t" x="554" y="54">Platform builds it</text>
+  <text class="s" x="554" y="71">agent writes the pages,</text>
+  <text class="s" x="554" y="86">we host the artifacts</text>
+
+  <rect class="b" x="536" y="186" width="196" height="72"/>
+  <text class="t" x="554" y="210">Student builds it</text>
+  <text class="s" x="554" y="227">STORY-000 + STORY-900</text>
+  <text class="s" x="554" y="242">land on their board</text>
+
+  <rect class="b" x="792" y="76" width="176" height="58"/>
+  <text class="t" x="810" y="100">Command Center</text>
+  <text class="s" x="810" y="117">what the project is</text>
+
+  <rect class="b" x="792" y="156" width="176" height="58"/>
+  <text class="t" x="810" y="180">Demo</text>
+  <text class="s" x="810" y="197">simulated, never live data</text>
+
+  <path class="l" d="M134 141 H160"/>
+  <path class="l" d="M316 141 H342"/>
+  <path class="l" d="M480 134 C508 134 508 66 530 66"/>
+  <path class="l" d="M480 148 C508 148 508 222 530 222"/>
+  <path class="l" d="M732 60 C762 60 762 100 786 100"/>
+  <path class="l" d="M732 80 C762 80 762 180 786 180"/>
+  <path class="l" d="M732 212 C762 212 762 112 786 112"/>
+  <path class="l" d="M732 232 C762 232 762 190 786 190"/>
+
+  <text class="lbl" x="536" y="22">ON FOR EVERYONE TODAY</text>
+  <text class="lbl" x="536" y="278">THE OLDER ROUTE</text>
+</svg>
+
+<div class="card">
+  <h3 style="margin-top:0">What each stage actually does</h3>
+  <table>
+    <tr><th>Stage</th><th>What happens</th><th>Where it lives</th></tr>
+    <tr><td><strong>Intake</strong></td><td>An interview turns a one-paragraph idea into a structured brief. Capped by construction, so a brief cannot overflow the model budget.</td><td><code>sbp/intake*</code></td></tr>
+    <tr><td><strong>Plan</strong></td><td>The brief is decomposed into releases and stories, checked against a contract, and repaired if it fails. A plan that still fails is refused rather than published half-valid.</td><td><code>sbp/decompose*</code>, <code>planContract</code></td></tr>
+    <tr><td><strong>Publish</strong></td><td>The single authorization point. It writes the tasks, renders the documents, prices the stories, and decides once whether this build carries a demo, so the doc and the task can never disagree.</td><td><code>sbpOrchestrator.ts</code></td></tr>
+    <tr><td><strong>Tasks</strong></td><td>Stories become rows on a board with dates and points. Points are what makes work verifiable and payable; a story with no points is built and never paid.</td><td><code>materializeTasks</code>, <code>verification/storyPoints</code></td></tr>
+    <tr><td><strong>Documents</strong></td><td>Requirements, stories, traceability and a progress file, rendered deterministically: the same plan in gives the same bytes out, whatever order the input arrives in.</td><td><code>renderDocs.ts</code></td></tr>
+    <tr><td><strong>Build</strong></td><td>Either the platform builds the Command Center and demo itself, or the student's own agent does from the story instructions.</td><td><code>platformBuild/*</code></td></tr>
+    <tr><td><strong>Show</strong></td><td>The Command Center and the demo, served to a viewer. The demo is always labeled simulated and never carries live data.</td><td><code>demoRoutes.ts</code>, <code>serveMap.ts</code></td></tr>
+  </table>
+</div>
+
+<h2>Where it stands in production today</h2>
+
+<div class="grid four">
+  <div class="stat"><div class="n">110</div><div class="l">projects</div></div>
+  <div class="stat"><div class="n">91</div><div class="l">have published a plan and have a board</div></div>
+  <div class="stat"><div class="n">75</div><div class="l">carry the Command Center story</div></div>
+  <div class="stat"><div class="n">2</div><div class="l">demos published to a public link</div></div>
+</div>
+
+<div class="card">
+  <table>
+    <tr><th>Switch</th><th>Value</th><th>What that means</th></tr>
+    <tr><td><code>SBP_PLATFORM_BUILD</code></td><td><span class="tag on">on</span></td><td>Every new publish gets its Command Center and demo built and hosted by the platform. Only the exact word <code>on</code> counts, so a leftover list of enrollment ids reads as off.</td></tr>
+    <tr><td><code>SBP_CONNECTED_DEMO</code></td><td><span class="tag on">all</span></td><td>Every new build is entitled to a demo. On a platform-built project the platform produces it; on a student-built one the story lands on their board.</td></tr>
+  </table>
+</div>
+
+<div class="note">
+  <strong>Why only 2 projects are platform-built while 75 carry the older story.</strong> The platform-build route is new. The 75 are historical builds whose students were given STORY-000 and built the Command Center themselves. Nothing was taken away from them: a project that already carries those rows keeps them, and verified work is never clawed back.
+</div>
+
+<h2>The two demo links, which are not the same thing</h2>
+
+<p>This is the distinction most worth holding on to, because both are real and only one can be sent to somebody.</p>
+
+<div class="grid two">
+  <div class="card">
+    <h3 style="margin-top:0">The portal link</h3>
+    <p style="margin-bottom:6px"><code>/api/platform-view/&lt;token&gt;/</code></p>
+    <ul>
+      <li>Minted by the portal each time the student opens the project.</li>
+      <li>Bound to one project and signed.</li>
+      <li><strong>Expires in 12 hours.</strong></li>
+    </ul>
+    <p style="margin:0;color:var(--muted);font-size:.9rem">A convenience for the person already signed in. Pasted into an email, it dies the same day.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">The public link</h3>
+    <p style="margin-bottom:6px"><code>/api/public/demo/&lt;token&gt;</code></p>
+    <ul>
+      <li>Created deliberately, from the student's own panel.</li>
+      <li>No login, no expiry, revocable at any time.</li>
+      <li>Unpublishing keeps the demo, so it can be republished as the same one.</li>
+    </ul>
+    <p style="margin:0;color:var(--muted);font-size:.9rem">This is the one you hand to an outsider.</p>
+  </div>
+</div>
+
+<p>Until 2026-11-27, a platform-built project could only ever have the first kind. The permanent route reads a column that only a data-model upload could write, and a platform-built project has no repository to upload one from, so the projects the platform builds were exactly the projects that could never have a permanent link. That is now closed: publishing adopts the demo the platform already built.</p>
+
+<div class="note">
+  <strong>Publishing stays a decision.</strong> Sharing is off by default and nothing publishes a demo automatically. A demo that exists is private until somebody chooses to put it in the world.
+</div>
+
+<h2>What protects the public page</h2>
+<ul>
+  <li><strong>One 404, four ways to earn it.</strong> An unknown token, a switched-off demo, an archived project and an enabled row with nothing to serve all return identical bytes, so the page cannot be used to learn which tokens are real.</li>
+  <li><strong>A column allow-list.</strong> The public route selects named columns only, so a new column on the projects table is invisible to it until somebody adds it on purpose.</li>
+  <li><strong>A content check at the write.</strong> Restricted project values are refused before a spec is stored, because everything in a spec is readable by anyone holding the link, whether or not a screen renders it.</li>
+  <li><strong>A per-response script nonce.</strong> The demo engine is inline; the page allows exactly that script and nothing else.</li>
+  <li><strong>Always labeled.</strong> Every demo carries a persistent "simulated, not live" banner. The demo and the Command Center are deliberately separate: one is fiction, the other is the project's actual state.</li>
+</ul>
+
+<h2>Honest limits</h2>
+<ul>
+  <li>Only <strong>2</strong> projects have been built by the platform so far, and both belong to the test enrollment. The route is live and proven, but it has not yet met a real cohort at volume.</li>
+  <li>Only <strong>2</strong> demos are published publicly today, for the same reason.</li>
+  <li><code>docs/project-lifecycle/architecture.md</code> is the original decision record for this subsystem. It is dated 2026-10-01 and its own status line says no code had been written against it yet, so it describes the intent rather than what shipped. This page is the current picture.</li>
+</ul>
+
+<footer>
+  Written from the code on <code>origin/main</code> and from the production database and container environment, read on 2026-11-28. Numbers are counts at that moment, not estimates.
+</footer>
+
+</div>
+</body>
+</html>

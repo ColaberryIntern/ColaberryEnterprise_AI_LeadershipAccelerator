@@ -175,7 +175,14 @@ describeIfDb('voice profile store against Postgres', () => {
     expect(after.n).toBe(before.n);
   });
 
-  it('the store exposes no content-update function (immutability by construction)', () => {
+  it('AB3.3: call variables are saved with the version (in engine_config) and come back exactly', async () => {
+    const vars = [{ name: 'first_name', default: 'there' }, { name: 'cohort', default: 'January' }];
+    const v = (await S.createDraftVersion(profileId, { ...content('{prompt} ab33 {first_name}'), engine_config: { promptShell: true, variables: vars } }, 'author@x')).version;
+    const [[row]] = await sequelize.query(`SELECT engine_config FROM voice_agent_versions WHERE id = '${v.id}'`) as [Array<{ engine_config: { variables?: unknown } }>, unknown];
+    expect(row.engine_config.variables).toEqual(vars);
+  });
+
+    it('the store exposes no content-update function (immutability by construction)', () => {
     // findProfileByKey and versionCount (AB1.1) only read.
     expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile', 'findProfileByKey', 'versionCount']);
   });

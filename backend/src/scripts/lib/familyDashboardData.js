@@ -165,8 +165,6 @@ async function compileFamilyDashboardData() {
     { name: 'Google Calendar', status: 'planned', detail: 'Not yet wired into this dashboard' },
     { name: 'Procare (school charges)', status: 'planned', detail: 'Not yet wired into this dashboard' },
   ];
-  const sourcesConnected = sources.filter((s) => s.status === 'live').length;
-
   const risks = [];
   if (!graph.live) {
     risks.push({
@@ -183,8 +181,7 @@ async function compileFamilyDashboardData() {
       overdue: overdue.length,
       newSinceYesterday: newSinceYesterday.length,
       moneyPendingTotal: moneyTotal,
-      sourcesConnected,
-      sourcesTotal: sources.length,
+      ...countSources(sources),
     },
     weekLoad,
     basecampHealth,
@@ -195,4 +192,13 @@ async function compileFamilyDashboardData() {
   };
 }
 
-module.exports = { compileFamilyDashboardData };
+/**
+ * "Data sources live: N / M". A source marked 'planned' is not wired yet, so it is left out of M:
+ * counting it made the best possible morning read "5 / 6", which looked like a failure every day.
+ */
+function countSources(sources) {
+  const wired = (sources || []).filter((s) => s.status !== 'planned');
+  return { sourcesConnected: wired.filter((s) => s.status === 'live').length, sourcesTotal: wired.length };
+}
+
+module.exports = { compileFamilyDashboardData, countSources };

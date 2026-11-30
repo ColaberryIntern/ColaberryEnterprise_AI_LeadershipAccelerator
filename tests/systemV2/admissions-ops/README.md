@@ -1,6 +1,6 @@
 # Admissions & Ops E2E: the local stack (AO9.3)
 
-`admissionsOps.e2e.js` drives the Admissions & Ops workspace (`/admin/admissions-ops`) in a real browser (Edge, via Playwright). It runs 40 checks:
+`admissionsOps.e2e.js` drives the Admissions & Ops workspace (`/admin/admissions-ops`) in a real browser (Edge, via Playwright). It runs 41 checks:
 
 | Scenario | What it proves |
 |---|---|

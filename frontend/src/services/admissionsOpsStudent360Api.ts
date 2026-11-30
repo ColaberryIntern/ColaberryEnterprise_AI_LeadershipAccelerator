@@ -10,6 +10,8 @@ export type ReadState = 'ok' | 'sample' | 'down' | 'not_connected' | 'not_linked
 export type CardState = 'known' | 'sample' | 'down' | 'not_connected' | 'not_linked' | 'not_recorded' | 'not_applicable';
 export interface CardFact { system: SystemId; value: string; detail: string | null; as_of: string | null }
 export interface StatusCard { kind: StatusKind; state: CardState; facts: CardFact[]; source: SystemId | null; synced_at: string | null; note: string | null }
+/** AO10.1: the lead stage as GHL states it; changed_at from GHL, pulled_at when this page read it. */
+export interface LeadLine { state: CardState; system: SystemId; value: string | null; detail: string | null; changed_at: string | null; pulled_at: string | null; note: string | null }
 export interface SystemRead { system: SystemId; name: string; state: ReadState; error_class: string | null; record_ids: string[]; synced_at: string | null }
 export interface IdentityLink { id: string | null; system: SystemId; system_id: string; match_method: string; confidence: string; status: 'linked' | 'needs_review' | 'rejected'; reason: string | null }
 export interface HistoryEvent { system: SystemId; at: string; kind: string; summary: string }
@@ -18,6 +20,7 @@ export interface Student360 {
   generated_at: string;
   identity: { enterprise_ref: string; name: string; email: string | null; phone: string | null; program: string | null; links: IdentityLink[] };
   cards: Record<StatusKind, StatusCard>;
+  lead: LeadLine;
   systems: SystemRead[];
   history: HistoryEvent[];
   verified: Array<{ system: SystemId; text: string }>;

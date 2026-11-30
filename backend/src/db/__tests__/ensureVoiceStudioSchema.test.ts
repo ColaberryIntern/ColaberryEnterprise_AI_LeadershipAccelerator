@@ -10,11 +10,26 @@ import { activeBootCall } from './helpers/bootCalls';
 const SQL = voiceStudioStatements().join('\n');
 
 describe('Voice Studio schema: additive and scoped', () => {
-  it('creates exactly the 17 voice_* tables and nothing else', () => {
+  it('creates exactly the 22 voice_* tables and nothing else (AB3.2 knowledge, AB3.1 custom tools, AB3.3 post-call hooks)', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...VOICE_STUDIO_TABLES]);
-    expect(created).toHaveLength(17);
+    expect(created).toHaveLength(22);
     for (const t of created) expect(t).toMatch(/^voice_/);
+  });
+
+  it('the reviewed rollback script drops exactly these tables, each before any table it references', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const path = require('path') as typeof import('path');
+    const drop = fs.readFileSync(path.join(__dirname, '..', 'rollback', 'dropVoiceStudioSchema.sql'), 'utf8');
+    const dropped = (drop.match(/DROP TABLE IF EXISTS (\w+)/g) || []).map((s) => s.replace('DROP TABLE IF EXISTS ', ''));
+    expect([...dropped].sort()).toEqual([...VOICE_STUDIO_TABLES].sort());
+    expect(dropped).not.toContain('voice_dial_log');
+    for (const spec of VOICE_TABLE_SPECS) {
+      const refs = (createTableSql(spec).match(/REFERENCES (\w+)/g) || []).map((s) => s.replace('REFERENCES ', '')).filter((r) => r !== spec.table);
+      for (const r of refs) expect({ table: spec.table, droppedBefore: r, ok: dropped.indexOf(spec.table) < dropped.indexOf(r) }).toMatchObject({ ok: true });
+    }
   });
 
   it('never alters, drops, renames or truncates anything (additive only)', () => {
@@ -65,6 +80,12 @@ describe('Voice Studio schema: privacy by structure', () => {
     // interview; read only at dial time and cleared when the call ends (phoneMockService).
     const phoneish = VOICE_TABLE_SPECS.flatMap((t) => t.columns.filter((c) => /phone|e164|destination(?!_hash)/i.test(c.name)).map((c) => `${t.table}.${c.name}`));
     expect(phoneish).toEqual(['voice_numbers.e164_restricted', 'voice_phone_mocks.phone_restricted']);
+  });
+
+  it('AB3.1: the only columns that may hold a secret are the custom tool and post-call hook signing secrets', () => {
+    // Generated server-side, returned once at creation, never selected by a list query (customToolStore.ts).
+    const secretish = VOICE_TABLE_SPECS.flatMap((t) => t.columns.filter((c) => /secret|token(?!_uses)|api_?key|password/i.test(c.name)).map((c) => `${t.table}.${c.name}`));
+    expect(secretish).toEqual(['voice_custom_tools.signing_secret', 'voice_post_call_hooks.signing_secret']);
   });
 
   it('reservations count caps by a destination HASH, not a number', () => {

@@ -1,15 +1,15 @@
 {
  "generatedFrom": "git ls-files",
- "total": 305,
+ "total": 324,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
   "GUARD": 6,
   "CALLER": 11,
   "CONFIG": 20,
-  "UI": 35,
-  "CONSUMER": 86,
-  "MENTION": 141
+  "UI": 38,
+  "CONSUMER": 93,
+  "MENTION": 150
  },
  "rows": [
   {
@@ -105,6 +105,18 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/controllers/voiceBrowserWebhookController.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_PUBLIC_BASE_URL",
+    "VOICE_STUDIO_ENABLED",
+    "VOICE_TEST_ENABLED",
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
   },
   {
    "path": "backend/src/controllers/voiceTransferController.ts",
@@ -329,6 +341,15 @@
    "envVars": []
   },
   {
+   "path": "backend/src/routes/admin/voiceStudioBrowserCallRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_TEST_ENABLED"
+   ]
+  },
+  {
    "path": "backend/src/routes/admin/voiceStudioCallOpsRoutes.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -360,6 +381,23 @@
    ]
   },
   {
+   "path": "backend/src/routes/admin/voiceStudioHooksRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED",
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
+   ]
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioKnowledgeRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
+   ]
+  },
+  {
    "path": "backend/src/routes/admin/voiceStudioLabRoutes.ts",
    "role": "MENTION",
    "callTypes": [],
@@ -382,6 +420,15 @@
    "callTypes": [],
    "envVars": [
     "VOICE_TEST_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioToolsRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED",
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
    ]
   },
   {
@@ -1282,6 +1329,26 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/voice/customTools/customToolRuntime.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/customTools/customToolSessions.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/customTools/customToolStore.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/engines/claudeVoiceLlm.ts",
    "role": "MENTION",
    "callTypes": [],
@@ -1430,6 +1497,12 @@
     "VOICE_TRANSFER_NUMBER",
     "VOICE_WS_BASE_URL"
    ]
+  },
+  {
+   "path": "backend/src/services/voice/knowledge/knowledgeStore.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "backend/src/services/voice/load/loadServer.ts",
@@ -1700,6 +1773,38 @@
    ]
   },
   {
+   "path": "backend/src/services/voice/testlab/browserAccessToken.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserCallService.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_TEST_ENABLED",
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserCallStore.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserHangup.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/testlab/stopTestCall.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -1788,6 +1893,7 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
     "VOICE_CAREER_PREP_MOCK_DAILY_CAP",
     "VOICE_CAREER_PREP_MOCK_ENABLED",
     "VOICE_DESTINATION_HASH_KEY",
@@ -1808,6 +1914,7 @@
     "VOICE_TEST_MAX_ATTEMPTS",
     "VOICE_TEST_MAX_DURATION_SECONDS",
     "VOICE_TRANSFER_NUMBER",
+    "VOICE_WEBHOOK_ALLOWED_HOSTS",
     "VOICE_WS_BASE_URL"
    ]
   },
@@ -1826,6 +1933,28 @@
    "envVars": [
     "ENABLE_VOICE_CALLS",
     "SYNTHFLOW_OPEN_HOUSE_AGENT_ID"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/webhooks/postCallDelivery.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/webhooks/postCallHookStore.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/webhooks/safeEgress.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
    ]
   },
   {
@@ -1927,6 +2056,22 @@
    ]
   },
   {
+   "path": "frontend/src/components/admin/voiceStudio/CustomToolsPanel.tsx",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
+   ]
+  },
+  {
+   "path": "frontend/src/components/admin/voiceStudio/KnowledgeTab.tsx",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
+   ]
+  },
+  {
    "path": "frontend/src/components/admin/voiceStudio/LiveCallsPanel.tsx",
    "role": "UI",
    "callTypes": [],
@@ -1945,6 +2090,14 @@
    "role": "UI",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "frontend/src/components/admin/voiceStudio/PostCallHooksPanel.tsx",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_WEBHOOK_ALLOWED_HOSTS"
+   ]
   },
   {
    "path": "frontend/src/components/admin/voiceStudio/QualityTab.tsx",

@@ -98,3 +98,43 @@ describe('Test Lab call for a version (AB1.3)', () => {
     expect((plain.d.insertCall as jest.Mock).mock.calls[0][0]).toMatchObject({ profileVersionId: null });
   });
 });
+
+describe('AB3.2 through the real entry points: knowledge reaches the call', () => {
+  // Built with the real knowledgeToolsFor; only the search is faked. Remove the knowledgeTools hand-off in
+  // startLiveTest or pinAssignedAgent and these fail.
+  const { knowledgeToolsFor } = jest.requireActual('../../knowledge/agentKnowledgeTool') as typeof import('../../knowledge/agentKnowledgeTool');
+  const search = jest.fn(async (sources: readonly string[]) => (sources.includes('policies') ? [{ title: 'Refund window', content: 'Full refund within 14 days.' }] : []));
+  const knowledgeTools = (refs: readonly string[]) => knowledgeToolsFor(refs, { admissions: async () => [], sources: search });
+  const consoleVersion = (kb: string[]) => version({ agentKey: 'admissions-follow-up' }, { kb_refs: kb, tool_permissions: ['agent_knowledge'] });
+
+  it('a Test Lab call for a version that lists the source pins agent_knowledge, and it returns the added entry', async () => {
+    const x = deps({ loadVersion: jest.fn(async () => consoleVersion(['policies'])), knowledgeTools, registeredTools: () => [] });
+    const r = await startLiveTest(body(), 'admin-1', x.d);
+    expect(r.status).toBe(202);
+    const spec = x.pinned.get((r.body as { callId: string }).callId) as { tools: RegisteredTool[] };
+    const kb = spec.tools.find((t) => t.def.name === 'agent_knowledge');
+    expect(kb).toBeDefined();
+    expect(await kb!.run({ question: 'refund window' })).toContain('Full refund within 14 days.');
+  });
+
+  it('a version that does not list the source gets no knowledge tool, so it cannot read it', async () => {
+    const x = deps({ loadVersion: jest.fn(async () => consoleVersion([])), knowledgeTools, registeredTools: () => [] });
+    const r = await startLiveTest(body(), 'admin-1', x.d);
+    const spec = x.pinned.get((r.body as { callId: string }).callId) as { tools: RegisteredTool[] };
+    expect(spec.tools.map((t) => t.def.name)).not.toContain('agent_knowledge');
+  });
+
+  it('inbound: the agent assigned to a line gets its knowledge tool the same way', async () => {
+    const { pinAssignedAgent } = await import('../../inbound/assignedAgent');
+    const pinned = new Map<string, { tools: RegisteredTool[] }>();
+    const d = (kb: string[]) => ({
+      loadAssigned: async () => ({ ...consoleVersion(kb), status: 'published' }), registeredTools: () => [], knowledgeTools,
+      pin: (id: string, s: import('../../rollout/callSessions').CallSessionSpec) => { pinned.set(id, s as unknown as { tools: RegisteredTool[] }); }, recordVersion: async () => undefined,
+    });
+    const line = { id: 'n1', tenantId: 't', numberRef: 'test-line', brandSlug: null, routingPolicy: {} };
+    expect((await pinAssignedAgent('c1', line, d(['policies']))).kind).toBe('pinned');
+    expect(pinned.get('c1')!.tools.map((t) => t.def.name)).toEqual(['agent_knowledge']);
+    await pinAssignedAgent('c2', line, d([]));
+    expect(pinned.get('c2')!.tools).toEqual([]);
+  });
+});

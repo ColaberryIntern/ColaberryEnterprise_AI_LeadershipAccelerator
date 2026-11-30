@@ -8,9 +8,26 @@
  * exist in the destination sub-account returns HTTP 200 and stores nothing. A
  * pass that reported "952 written" on the strength of 952 such responses would
  * be worse than a pass that failed, because it would look like the feature was
- * working. So the FIRST successful write of every run is read back, and the run
- * aborts if the value is not there. One extra API call per run buys the right to
- * believe the other 951.
+ * working. So the first successful write to EACH SUB-ACCOUNT is read back, and
+ * the run aborts if the value is not there.
+ *
+ * ── WHY PER SUB-ACCOUNT AND NOT PER RUN (changed 2026-11-30) ────────────────
+ *
+ * It was one canary per run, and that was a gap rather than a saving. A GHL v1
+ * key is per sub-account, so one pass writes to as many sub-accounts as
+ * `ghl_account_routes` names, and the journey field has to exist in each of
+ * them separately. Verifying once proved the field existed wherever the FIRST
+ * written lead happened to live and proved nothing about the rest, so a second
+ * sub-account missing the field was silently unverifiable: every write there
+ * would return 200, store nothing, and be counted as written.
+ *
+ * Measured on 2026-11-29, the default sub-account had 25 custom fields and not
+ * the journey one, while School of Data Analytics had 96 and did. That was
+ * caught by probing GHL by hand, which is exactly the check this canary is
+ * supposed to make unnecessary.
+ *
+ * The cost stays proportionate: one extra read per DESTINATION, not per lead.
+ * With today's routing that is a single extra call, the same as before.
  *
  * IDEMPOTENCY: the same input produces the same card, and a card is a whole
  * replacement rather than an append, so running this twice leaves the same end
@@ -83,7 +100,17 @@ export async function runJourneySummarySync(options: SyncOptions = {}): Promise<
     pool: all.length, considered: targets.length, dry_run: dryRun,
   });
 
-  let canaryDone = false;
+  /** Destinations already proved to store a card, as `accountKey:field`. */
+  const verifiedDestinations = new Set<string>();
+
+  /**
+   * One resolution per lead source, held for the pass. `null` means the source resolves to no
+   * writable destination, which the write itself has already counted as a skip.
+   */
+  const destinationBySource = new Map<
+    string,
+    { key: string; accountKey: string; field: string; apiKey: string } | null
+  >();
 
   for (const target of targets) {
     result.considered += 1;
@@ -114,24 +141,55 @@ export async function runJourneySummarySync(options: SyncOptions = {}): Promise<
 
     result.written += 1;
 
-    // The canary: prove the very first write of this run actually persisted.
-    if (!canaryDone) {
-      canaryDone = true;
-      const resolved = await resolveWriteTarget(target.leadSource);
-      const landed = 'skip' in resolved
-        ? false
-        : await verifyWriteLanded(target.ghlContactId, resolved.field, text, resolved.apiKey);
+    /**
+     * The canary: prove the first write to EACH DESTINATION actually persisted.
+     *
+     * The destination is the account and the field TOGETHER, because that pair is what
+     * decides whether a write can land. Keying on the field alone would treat two
+     * sub-accounts that happen to use the same field name as one destination, and
+     * verifying one of them would wrongly vouch for the other.
+     *
+     * The resolution is memoised per lead source. The first draft of this called
+     * `resolveWriteTarget` for every written lead, which is ~905 calls on today's pool, and
+     * `getSetting` has no in-process cache so each one reads the database. The pool holds
+     * six distinct sources, so memoising turns that back into six reads. Holding one view
+     * of the routing for the duration of a pass is also the more defensible behaviour: a
+     * setting edited halfway through a four-minute run would otherwise send the first half
+     * of the pool to one account and the second half to another, with one canary covering
+     * the half nobody was worried about.
+     */
+    const sourceKey = target.leadSource ?? '\u0000null';
+    let dest = destinationBySource.get(sourceKey);
+    if (dest === undefined) {
+      const r = await resolveWriteTarget(target.leadSource);
+      dest = 'skip' in r
+        ? null
+        : { key: `${r.accountKey}:${r.field}`, accountKey: r.accountKey, field: r.field, apiKey: r.apiKey };
+      destinationBySource.set(sourceKey, dest);
+    }
+
+    if (dest !== null && !verifiedDestinations.has(dest.key)) {
+      verifiedDestinations.add(dest.key);
+      const landed = await verifyWriteLanded(target.ghlContactId, dest.field, text, dest.apiKey);
 
       if (!landed) {
         result.abortedReason = 'canary_write_did_not_persist';
         log('sync_aborted', correlationId, 'failure', {
           lead_id: target.leadId,
-          reason: 'the first write returned success but the value was not stored; '
-            + 'the field is probably missing from this sub-account',
+          // The account NAME, never the key. Naming the sub-account is the point: "a write
+          // did not persist" sends somebody hunting, "it did not persist in THIS account"
+          // is the answer.
+          account: dest.accountKey,
+          reason: 'the first write to this sub-account returned success but the value was '
+            + 'not stored; the field is probably missing from it',
         });
         break;
       }
-      log('canary_verified', correlationId, 'success', { lead_id: target.leadId });
+      log('canary_verified', correlationId, 'success', {
+        lead_id: target.leadId,
+        account: dest.accountKey,
+        destinations_verified: verifiedDestinations.size,
+      });
     }
   }
 

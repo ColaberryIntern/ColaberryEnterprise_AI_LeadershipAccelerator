@@ -11,7 +11,7 @@ jest.mock('../../sources/sourceRegistry', () => {
   return { allSources: () => FIXTURE_ADAPTERS.map((a: { id: string }) => guarded({ ...a, connection: mockLiveIds.has(a.id) ? 'live' : 'fixture' }, { timeoutMs: 1000, retries: 0, backoffMs: [], failureThreshold: 99, cooldownMs: 1 })) };
 });
 
-import { buildCard, mergeHistory, verifiedAndUnknown, type SystemRead } from '../student360Assemble';
+import { buildCard, buildLead, mergeHistory, verifiedAndUnknown, type SystemRead } from '../student360Assemble';
 import { buildStudent360 } from '../student360';
 import { Student360Params, Student360Payload } from '../student360Schema';
 import { SourceError } from '../../sources/sourceTypes';
@@ -81,12 +81,35 @@ describe('AO4.2 history and the not-known panel', () => {
   });
 });
 
+describe('AO10.1 the lead line from GHL', () => {
+  const ghlRead = (over: Partial<SystemRead>): SystemRead => ({ system: 'ghl', name: 'GHL', state: 'ok', error_class: null, record_ids: ['g1'], match: 'matched on email', facts: [], events: [], synced_at: null, ...over });
+  const PULLED = '2026-11-30T12:00:00.000Z';
+  it('the GHL lead fact reaches the payload with when GHL set it and when it was pulled', () => {
+    const lead = buildLead([ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'Admissions Pipeline: Warm Leads', detail: 'Tags: open-house', as_of: '2026-11-20T15:00:00Z' }] })], PULLED);
+    expect(lead).toEqual({ state: 'known', system: 'ghl', value: 'Admissions Pipeline: Warm Leads', detail: 'Tags: open-house', changed_at: '2026-11-20T15:00:00.000Z', pulled_at: PULLED, note: null });
+    expect(buildLead([ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'In GHL, no opportunity', detail: null, as_of: PULLED }] })], PULLED)).toMatchObject({ state: 'known', value: 'In GHL, no opportunity' });
+    expect(buildLead([ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'In GHL', detail: 'Stage not read: GHL did not answer (UpstreamUnavailable)', as_of: PULLED }] })], PULLED))
+      .toMatchObject({ value: 'In GHL', detail: 'Stage not read: GHL did not answer (UpstreamUnavailable)' });
+  });
+  it('without a lead fact it says why, from the GHL read: down, not linked, read with nothing, not connected', () => {
+    expect(buildLead([ghlRead({ state: 'down', error_class: 'TimeoutError' })], PULLED)).toEqual({ state: 'down', system: 'ghl', value: null, detail: null, changed_at: null, pulled_at: null, note: 'GHL did not answer (TimeoutError), so the lead stage is not known right now.' });
+    expect(buildLead([ghlRead({ state: 'not_linked' })], PULLED).state).toBe('not_linked');
+    expect(buildLead([ghlRead({})], PULLED).state).toBe('not_recorded');
+    expect(buildLead([], PULLED).state).toBe('not_connected');
+  });
+  it('a lead fact never lands in one of the four cards (they stay separate)', () => {
+    const reads = [ghlRead({ facts: [{ system: 'ghl', kind: 'lead', value: 'Admissions Pipeline: Customer (won)', detail: null, as_of: PULLED }] })];
+    expect((['academic', 'contract', 'financial', 'placement'] as const).every((k) => buildCard(k, reads).facts.length === 0)).toBe(true);
+  });
+});
+
 describe('AO4.2 buildStudent360 against the adapters', () => {
   it('reads each system through its CONFIRMED link only; the payload passes its contract', async () => {
     const pay = jest.spyOn(adapter('paysimple'), 'statusFacts');
     const zen = jest.spyOn(adapter('zendesk'), 'statusFacts');
     const r = (await buildStudent360(RENEE, NOW))!;
     expect(Student360Payload.safeParse(r).success).toBe(true);
+    expect(r.lead.system).toBe('ghl');
     expect(r.sample).toBe(false);
     expect(r.identity).toMatchObject({ name: 'Renee Okafor', email: 'renee.okafor@example.test' });
     expect(r.cards.academic).toMatchObject({ state: 'known', source: 'app_colaberry', synced_at: SYNC, facts: [{ value: 'Active' }] });

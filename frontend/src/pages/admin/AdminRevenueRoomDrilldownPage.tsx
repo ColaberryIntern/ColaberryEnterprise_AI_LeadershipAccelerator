@@ -6,6 +6,9 @@ import { PageHeader, SectionCard } from '../../components/admin/shell';
 // against fixtures: renderToStaticMarkup never runs effects, so this page's fetch cannot.
 import ConversationsPanel, { ConversationsView }
   from '../../components/admin/revenueRoom/ConversationsPanel';
+// R6. Same reasoning: the panel holds state and fetches, so every rule about what the reader
+// is told lives in the pure AskInitiativeView beside it, where the suite can reach it.
+import AskInitiativePanel from '../../components/admin/revenueRoom/AskInitiativePanel';
 
 /**
  * R4 — the page behind a Revenue Room card (/admin/revenue-room/:cardKey).
@@ -69,6 +72,9 @@ interface Drilldown {
   provenance: string;
   owner: string;
   timeline: Timeline | null;
+  /** R6. The spine key this page is showing; null on a roster shape. */
+  initiativeType: string | null;
+  initiativeKey: string | null;
   roster: RosterEntry[] | null;
   /**
    * R7. Null when `interaction_outcomes` is absent, and the card is then omitted rather than
@@ -323,6 +329,19 @@ export default function AdminRevenueRoomDrilldownPage() {
               </p>
               <ConversationsPanel view={data.conversations} />
             </SectionCard>
+          )}
+
+          {/*
+            R6. Only on a single-initiative view, and only once the backend has told us WHICH
+            initiative. A roster aggregates many, and a question answered from twelve unrelated
+            bids at once would be worse than no answer: it would read as one finding.
+          */}
+          {data.initiativeType && data.initiativeKey && (
+            <AskInitiativePanel
+              initiativeType={data.initiativeType}
+              initiativeKey={data.initiativeKey}
+              initiativeLabel={data.label}
+            />
           )}
 
           {bid && (

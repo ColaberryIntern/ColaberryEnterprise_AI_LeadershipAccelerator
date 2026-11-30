@@ -37,7 +37,8 @@ export interface VersionContent {
   kb_refs: string[];
   tool_permissions: string[];
   engine: 'conversation_relay' | 'openai_realtime';
-  engine_config: { promptShell?: boolean; voice?: string };
+  /** variables (AB3.3): per-call variables with defaults; {name} in the prompt or first message. */
+  engine_config: { promptShell?: boolean; voice?: string; variables?: Array<{ name: string; default: string }> };
   voice_id: string | null;
   language: string;
   safety_policy: { bookingRequiresHumanApproval: true; maxToolCallsPerCall: number };
@@ -124,6 +125,9 @@ export function studioErrorMessage(err: unknown, fallback: string): string {
   const status = statusOf(err);
   if (status === 403) return 'This needs an approver role. Ask an owner or a full admin to approve or publish.';
   if (status === 404) return 'The Voice Studio console is switched off on this server.';
+  if ((err as { response?: { data?: { error?: unknown } } })?.response?.data?.error === 'EntryTitleTaken') {
+    return 'This source already has an active answer with that title. Edit that answer instead.';
+  }
   const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof msg === 'string' && msg ? msg : fallback;
 }
@@ -228,6 +232,56 @@ export async function startTestCall(runId: string, engine: 'conversation_relay' 
 export async function stopTestCall(callId: string): Promise<void> {
   await api.post(`/api/admin/voice-studio/tests/${encodeURIComponent(callId)}/stop`);
 }
+
+/** AB3.4: a browser test call: same limits as a phone test; the token lives 5 minutes and the ref connects once. */
+export interface BrowserTestStart { callId: string; attempt: number; maxSeconds: number; token: string; tokenExpiresAt: string; ref: string }
+
+export async function startBrowserTest(runId: string, engine: 'conversation_relay' | 'openai_realtime', versionId: string): Promise<BrowserTestStart> {
+  const { data } = await api.post('/api/admin/voice-studio/browser-tests', { runId, engine, versionId, confirm: true });
+  return data as BrowserTestStart;
+}
+
+/** The browser never connected (microphone refused, page closed): free the test slot. */
+export async function cancelBrowserTest(callId: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/browser-tests/${encodeURIComponent(callId)}/cancel`);
+}
+
+/* -- Knowledge base (AB3.2) ---------------------------------------------------- */
+
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
+const KB = '/api/admin/voice-studio/knowledge/sources';
+export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
+export async function createKnowledgeSource(key: string, name: string): Promise<{ created: boolean }> { return (await api.post(KB, { key, name })).data; }
+export async function listKnowledgeEntries(key: string): Promise<KnowledgeEntry[]> { return (await api.get<{ entries: KnowledgeEntry[] }>(`${KB}/${encodeURIComponent(key)}/entries`)).data.entries; }
+export async function addKnowledgeEntry(key: string, title: string, content: string): Promise<void> { await api.post(`${KB}/${encodeURIComponent(key)}/entries`, { title, content }); }
+export async function changeKnowledgeEntry(key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }): Promise<void> {
+  await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
+}
+
+/* -- Custom tools (AB3.1) ---------------------------------------------------- */
+
+export interface CustomToolRow { id: string; name: string; description: string; endpoint_url: string; timeout_ms: number; mode: 'read_only' | 'approval_required'; status: 'active' | 'disabled' }
+export interface NewCustomTool {
+  name: string; description: string; endpointUrl: string; timeoutMs: number; mode: 'read_only' | 'approval_required';
+  inputSchema: { type: 'object'; properties: Record<string, { type: 'string' | 'number' | 'integer' | 'boolean'; description?: string }>; required?: string[] };
+}
+const TOOLS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/tools`;
+export async function listCustomTools(profileId: string): Promise<{ tools: CustomToolRow[]; allowlistSet: boolean }> { return (await api.get(TOOLS(profileId))).data; }
+/** Returns the signing secret ONCE; it cannot be shown again. */
+export async function createCustomTool(profileId: string, t: NewCustomTool): Promise<{ id: string; signingSecret: string }> { return (await api.post(TOOLS(profileId), t)).data; }
+export async function setCustomToolStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${TOOLS(profileId)}/${encodeURIComponent(id)}`, { status }); }
+
+/* -- Post-call webhooks (AB3.3) ----------------------------------------------- */
+
+export interface HookRow { id: string; endpoint_url: string; include_transcript: boolean; status: 'active' | 'disabled' }
+export interface DeliveryRow { id: string; call_id: string; endpoint_url: string; status: 'pending' | 'delivered' | 'dead'; attempts: number; last_error_class: string | null; next_attempt_at: string; delivered_at: string | null }
+const HOOKS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}`;
+export async function listHooks(profileId: string): Promise<{ hooks: HookRow[]; deliveries: DeliveryRow[]; allowlistSet: boolean }> { return (await api.get(`${HOOKS(profileId)}/hooks`)).data; }
+/** Returns the signing secret ONCE. */
+export async function createHook(profileId: string, endpointUrl: string, includeTranscript: boolean): Promise<{ id: string; signingSecret: string }> { return (await api.post(`${HOOKS(profileId)}/hooks`, { endpointUrl, includeTranscript })).data; }
+export async function setHookStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${HOOKS(profileId)}/hooks/${encodeURIComponent(id)}`, { status }); }
+export async function requeueDelivery(profileId: string, id: string): Promise<void> { await api.post(`${HOOKS(profileId)}/deliveries/${encodeURIComponent(id)}/requeue`); }
 
 /* -- Call Explorer, Trust Center, Quality, Costs (VS3.5) ------------------------ */
 

@@ -3,7 +3,10 @@
 .clw-check li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); font-size: 14px; }
 .clw-check li:last-child { border-bottom: 0; }
 .clw-state { flex: none; min-width: 64px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding-top: 2px; }
-.clw-done { color: var(--status-success); }
+/* --status-success (#5BA63C) is about 2.9:1 on white, too light for 11px labels; green-800 is about 6.3:1.
+   Found by axe on production (WL5.3 browser run, 2026-11-30). Dark keeps the lighter green. */
+.clw-done { color: var(--green-800); }
+[data-theme="dark"] .clw-done { color: var(--status-success); }
 .clw-todo { color: var(--red-600); }
 .clw-manual { color: var(--text-muted); }
 .clw-detail { display: block; color: var(--text-muted); font-size: 13px; }
@@ -28,6 +31,24 @@
 .clw-preview ul { margin: 0; padding-left: 18px; }
 .clw-brief { width: 100%; height: 520px; border: 1px solid var(--border-default); border-radius: 12px; background: #fff; }
 .clw-problems { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--red-600); }
+/* WL5.3 Live tab */
+.clw-pill { display: inline-block; margin: 0 0 12px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--border-subtle); color: var(--text-strong); }
+.clw-pill-live { background: var(--red-600); color: #fff; }
+.clw-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.clw-kpi { border: 1px solid var(--border-default); border-radius: 12px; padding: 12px; background: var(--surface-card); }
+.clw-kpi b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.clw-kpi span { display: block; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.clw-kpi-ask { border-color: var(--red-600); }
+.clw-row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.clw-q { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); }
+.clw-q:last-child { border-bottom: 0; }
+.clw-q-text { margin: 0 0 8px; }
+.clw-answer { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.clw-answer .cls-input { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 1100px) {
+  .clw-row3 { grid-template-columns: minmax(0, 1fr); }
+  .clw-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
   .clw-strip { grid-template-columns: minmax(0, 1fr); }
   .clw-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

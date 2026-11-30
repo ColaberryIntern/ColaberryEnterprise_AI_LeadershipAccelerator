@@ -166,17 +166,24 @@ async function graphAccessToken(scope = 'Files.Read offline_access') {
   return t.access_token;
 }
 
-/** The whole camera roll, newest first (about 1,000 items, five pages). */
-async function listCameraRoll(token) {
+/**
+ * The whole camera roll, newest first (about 1,000 items, five pages).
+ * Sorted here, not by Graph: with `$orderby`, OneDrive personal sometimes hands back a nextLink
+ * whose skiptoken it then rejects ("Invalid paging token: failed to parse integer value", 400),
+ * which killed the photo feed on 2026-11-25 and 2026-11-27. Unordered paging has no such token.
+ * Not handled here: any other Graph error still throws, and the caller marks the photo source
+ * broken for the day (the email still sends, without photos). Capped at 20 pages.
+ */
+async function listCameraRoll(token, fetcher = helpers.fetchJson) {
   const H = { Authorization: `Bearer ${token}` };
-  let url = `${GRAPH}/me/drive/special/cameraroll/children?$top=200&$orderby=lastModifiedDateTime desc&$select=id,name,file,photo,createdDateTime,lastModifiedDateTime,size&$expand=thumbnails`;
+  let url = `${GRAPH}/me/drive/special/cameraroll/children?$top=200&$select=id,name,file,photo,createdDateTime,lastModifiedDateTime,size&$expand=thumbnails`;
   const out = [];
   for (let page = 0; url && page < 20; page++) {
-    const d = await fetchJson(url, { headers: H });
-    out.push(...d.value);
+    const d = await fetcher(url, { headers: H });
+    out.push(...(d.value || []));
     url = d['@odata.nextLink'];
   }
-  return out;
+  return out.sort((a, b) => String(b.lastModifiedDateTime || '').localeCompare(String(a.lastModifiedDateTime || '')));
 }
 
 const helpers = { takenAt, isBlocked, hashOf, groupMoments, hasTrueDate, fetchJson };
@@ -293,5 +300,5 @@ function commitPicks(feed) {
 module.exports = {
   compileFamilyPhotos, commitPicks, vaultRefreshToken,
   // exported for tests
-  takenAt, isBlocked, groupMoments, choosePicks, hasTrueDate, hashOf, helpers, markPosted, loadLedger, saveLedger, emptyLedger, MAX_PER_DAY, FEED_START,
+  takenAt, isBlocked, groupMoments, choosePicks, listCameraRoll, hasTrueDate, hashOf, helpers, markPosted, loadLedger, saveLedger, emptyLedger, MAX_PER_DAY, FEED_START,
 };
