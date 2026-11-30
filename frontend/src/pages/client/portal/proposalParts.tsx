@@ -35,8 +35,9 @@ export function AskForm({ p, onDone }: { p: ClientProposalView; onDone: () => vo
     setBusy(true); setNote('');
     try { await askAboutSection(p.id, section, body.trim(), key); setBody(''); setKey(newKey()); onDone(); } catch (err) {
       setNote(errorText(err));
-      // 400 / 404: the section or version is gone (a new version was published). Reload so the form shows the new
-      // version's sections (the error stays on screen; the form starts fresh for the new version).
+      // 400 / 404: the section or version is gone (staff published a new version or withdrew this one while the client
+      // typed). Reload. If the version changed, this form remounts fresh for it (the message and typed text go with it);
+      // if not, the message stays.
       if (statusOf(err) === 400 || statusOf(err) === 404) onDone();
     } finally { setBusy(false); }
   };

@@ -103,8 +103,12 @@ describe('EP2.2 ProposalScreen', () => {
     expect(q('[data-testid="accept-form"]')!.textContent).toContain('A newer version has been published');
     expect(q('[data-testid="accept-form"] h2')!.textContent).toBe('Accept version 4');
     expect((q('[data-testid="accept-form"] input[type="checkbox"]') as HTMLInputElement).checked).toBe(false);
-    // The ask form now offers v4's sections, never a section from v3.
-    expect((q('[data-testid="ask-form"] select') as HTMLSelectElement).value).toBe('Scope v4');
+    // The ask form now ASKS about v4's sections, never v3's (submitting proves the form's state, not just the DOM select,
+    // which would fall back to its first option anyway: verifier attempt 2).
+    await act(async () => { type(q('[data-testid="ask-form"] textarea') as HTMLTextAreaElement, 'Does v4 change testing?'); });
+    await act(async () => { button('Ask about this section')!.click(); });
+    await settle();
+    expect(mockAsk.mock.calls[0].slice(0, 3)).toEqual(['p4', 'Scope v4', 'Does v4 change testing?']);
   });
 
   it('a question from an earlier version stays, labelled with its version', async () => {
