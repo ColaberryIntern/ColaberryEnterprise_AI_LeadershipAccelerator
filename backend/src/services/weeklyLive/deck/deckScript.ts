@@ -76,6 +76,18 @@ export function deckScript(): string {
     fetch(K.broadcastUrl + '?t=' + encodeURIComponent(K.token), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(function(){});
   }
 
+  /* ---- mark a moment (M): the time and the slide, for the clips; shown in the presenter window only ---- */
+  var momentMsg = '', momentAt = 0;
+  function markMoment(){
+    momentAt = Date.now();
+    if (!LIVE || !K.momentsUrl) { momentMsg = 'Rehearsal: moments are saved only in a live class'; renderPresenter(); return; }
+    momentMsg = 'Saving the moment'; renderPresenter();
+    fetch(K.momentsUrl + '?t=' + encodeURIComponent(K.token), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'clip', slideIndex: i }) })
+      .then(function(r){ momentMsg = r.ok ? 'Moment saved on slide ' + (i + 1) : 'Moment not saved: press M again'; })
+      .catch(function(){ momentMsg = 'Moment not saved: press M again'; })
+      .then(function(){ momentAt = Date.now(); renderPresenter(); });
+  }
+
   /* ---- live state: the moving numbers ---- */
   function poll(){
     if (!LIVE) return;
@@ -187,6 +199,7 @@ export function deckScript(): string {
       '<div class="ttl">' + esc(d.title) + '</div>' +
       '<div class="clocks"><div class="clk ' + clockClass(slideUsed, budget) + '"><span>This slide</span><b>' + mmss(slideUsed) + ' / ' + d.min + ':00</b></div>' +
       '<div class="clk ' + (drift <= 0 ? 'ok' : drift <= 3 ? 'warn' : 'over') + '"><span>Class</span><b>' + (classStart ? mmss(elapsed) : '0:00') + '</b><span>' + (classStart ? (drift > 0 ? drift + ' min behind' : drift < 0 ? (-drift) + ' min ahead' : 'on time') : 'starts on next slide') + '</span></div></div>';
+    if (momentMsg && now - momentAt < 4000) h += '<div class="box clip"><div class="lab">🎬 ' + esc(momentMsg) + '</div></div>';
     if (d.do) h += '<div class="box do"><div class="lab">Do</div>' + esc(d.do) + '</div>';
     if (d.say && d.say.length) h += '<div class="box say"><div class="lab">Say these</div><ul>' + d.say.map(function(x, k){ var done = checked[i] && checked[i][k]; return '<li data-say="' + k + '" class="' + (done ? 'done' : '') + '"><i>' + (done ? '✓' : '') + '</i><span>' + esc(x) + '</span></li>'; }).join('') + '</ul></div>';
     if (d.read) h += '<div class="box read"><div class="lab">Read this out loud</div>' + esc(d.read) + '</div>';
@@ -200,6 +213,7 @@ export function deckScript(): string {
     }
     if (K.checkinUrl && (i <= 2 || d.prompt)) h += '<div class="box link"><div class="lab">Link for the Zoom chat</div>' + esc(K.checkinUrl) + '<div style="margin-top:8px"><button data-copylink>Copy link</button></div></div>';
     h += '<div class="next">Next: <b>' + esc(i + 1 < DATA.length ? DATA[i + 1].title : 'End of the show') + '</b></div>';
+    if (LIVE) h += '<div class="next">Press M to mark a moment for the clips.</div>';
     root.innerHTML = h;
   }
   setInterval(renderPresenter, 1000);
@@ -232,6 +246,7 @@ export function deckScript(): string {
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
     else if (e.key === 'p' || e.key === 'P') openPresenter();
+    else if (e.key === 'm' || e.key === 'M') markMoment();
     else if (e.key === 'n' || e.key === 'N') { notesOn = !notesOn; notes.style.display = notesOn ? 'block' : 'none'; }
     else if (e.key === 'q' || e.key === 'Q') { var lob = slides.findIndex(function(s){ return s.dataset.oh === 'lobby'; }); if (lob >= 0) show(lob); }
     else if (e.key === 'Home') show(0);

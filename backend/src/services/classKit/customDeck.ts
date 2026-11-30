@@ -17,6 +17,8 @@ export interface CustomDeckLive {
   /** Server-side giveaway draw + the recorded winners (sessionRaffleService). */
   raffleDrawUrl?: string;
   raffleWinnersUrl?: string;
+  /** Weekly Live Studio: the presenter window's M key saves a moment here (WL5.2). */
+  momentsUrl?: string;
   token?: string;
   checkinUrl: string;
   qrSvg: string;

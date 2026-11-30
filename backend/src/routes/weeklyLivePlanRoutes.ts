@@ -3,9 +3,11 @@ import { requireFullAdmin } from '../middlewares/authMiddleware';
 import { handleApproveBrief, handleGetBrief, handleStartBrief } from '../controllers/weeklyLiveBriefController';
 import { handleDeckStatus, handleStartDeck } from '../controllers/weeklyLiveDeckController';
 import { handleGetWorkspace, handleProofReady } from '../controllers/weeklyLiveWorkspaceController';
+import { handleAnswerEscalation, handleAnswerQuestion, handleListMoments, handleLiveStatus, handleMarkMoment } from '../controllers/weeklyLiveLiveController';
+import { kitTokenOrFullAdmin } from '../middlewares/kitTokenGuards';
 import { handleChoose, handleGetPlan, handlePlanSetup, handleRegenerate, handleStartPlan } from '../controllers/weeklyLivePlanController';
 
-/** Weekly Live plans (WL3.4) their decks (WL4.2) Jackie's briefs (WL4.4) and the class workspace (WL4.3). Mounted above adminRoutes, so the section gate never runs: requireFullAdmin is the guard. */
+/** Weekly Live plans (WL3.4) their decks (WL4.2) Jackie's briefs (WL4.4) the class workspace (WL4.3) and its Live tab (WL5). Mounted above adminRoutes, so the section gate never runs: requireFullAdmin is the guard. */
 const router = Router();
 
 router.get('/api/admin/live/plan-setup', requireFullAdmin, handlePlanSetup);
@@ -20,5 +22,12 @@ router.post('/api/admin/live/plans/:id/brief', requireFullAdmin, handleStartBrie
 router.post('/api/admin/live/plans/:id/brief/approve', requireFullAdmin, handleApproveBrief);
 router.get('/api/admin/live/sessions/:id/workspace', requireFullAdmin, handleGetWorkspace);
 router.post('/api/admin/live/sessions/:id/proof-ready', requireFullAdmin, handleProofReady);
+router.get('/api/admin/live/sessions/:id/status', requireFullAdmin, handleLiveStatus);
+router.get('/api/admin/live/sessions/:id/moments', requireFullAdmin, handleListMoments);
+router.post('/api/admin/live/sessions/:id/moments', requireFullAdmin, handleMarkMoment);
+router.post('/api/admin/live/sessions/:id/questions/:qid/answer', requireFullAdmin, handleAnswerQuestion);
+router.post('/api/admin/live/sessions/:id/escalations/:eid/answer', requireFullAdmin, handleAnswerEscalation);
+// The presenter window's M key: the deck's kit token travels as ?t= (kitTokenGuards.ts).
+router.post('/api/portal/sessions/:id/moments', kitTokenOrFullAdmin, handleMarkMoment);
 
 export default router;
