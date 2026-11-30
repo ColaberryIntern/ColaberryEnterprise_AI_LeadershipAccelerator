@@ -24,6 +24,23 @@ const REASON: Record<string, string> = {
   NotYourNumber: 'That is not the number on your Colaberry profile. We can only call the number on your profile.',
   ValidationError: 'Please enter a US phone number, like 214 555 0100.',
 };
+/**
+ * A NotNow refusal carries the voice gateway's reason. The per-number cap (2 calls to one number in any 24 hours,
+ * across every Colaberry calling path) is not "a few minutes": say so, and say when. "Tomorrow" is always safe: every
+ * counted call is at most 24 hours old. Unknown reasons keep the generic NotNow text.
+ */
+const REFUSAL: Record<string, string> = {
+  destination_cap: 'This phone number has already had two calls from us in the last 24 hours, so we cannot call it again yet. Please try again tomorrow.',
+  route_cap: 'Practice calls have reached today\'s limit. Please try again tomorrow.',
+  tenant_cap: 'Practice calls have reached today\'s limit. Please try again tomorrow.',
+};
+const FALLBACK = 'We could not start the call. Please try again in a few minutes.';
+
+/** Pure: the message for a failed request, from the server's error code and (for NotNow) the gateway's reason. */
+export function requestErrorMessage(error: string, reason?: string): string {
+  if (error === 'NotNow' && reason && REFUSAL[reason]) return REFUSAL[reason];
+  return REASON[error] ?? FALLBACK;
+}
 
 export function PhoneMockCard({ interviewId }: Props) {
   const [available, setAvailable] = useState(false);
@@ -63,8 +80,8 @@ export function PhoneMockCard({ interviewId }: Props) {
       setPhone(''); setConfirmed(false);
       await load();
     } catch (e) {
-      const err = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? '';
-      setMessage(REASON[err] ?? 'We could not start the call. Please try again in a few minutes.');
+      const data = (e as { response?: { data?: { error?: string; reason?: string } } }).response?.data;
+      setMessage(requestErrorMessage(data?.error ?? '', data?.reason));
     } finally { setBusy(false); }
   };
 
@@ -72,7 +89,7 @@ export function PhoneMockCard({ interviewId }: Props) {
     <div className="card border-0 shadow-sm mt-4">
       <div className="card-header bg-white fw-semibold">Phone mock interview <span className="badge bg-secondary ms-2">Beta</span></div>
       <div className="card-body">
-        <p className="small text-muted mb-3">Our AI interviewer calls the phone number on your Colaberry profile and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. No audio is recorded; the transcript is kept for 30 days. Calls run 10 AM to 8 PM Central, two a day.</p>
+        <p className="small text-muted mb-3">Our AI interviewer calls the phone number on your Colaberry profile and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. No audio is recorded; the transcript is kept for 30 days. You can ask for a call any time of day, two a day.</p>
         <div className="d-flex flex-wrap gap-2 align-items-end mb-2">
           <div>
             <label htmlFor="cp-mock-phone" className="form-label small mb-1">The phone number on your profile</label>
