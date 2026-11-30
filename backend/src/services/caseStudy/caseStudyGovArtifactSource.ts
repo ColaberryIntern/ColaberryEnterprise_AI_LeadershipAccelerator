@@ -25,15 +25,18 @@
  *
  * FAILURE-FIRST (root CLAUDE.md). (1) On failure mid-loop, earlier rows stay — safe, because a re-run skips what is
  * already linked. (2) No internal retry: single statements, not network calls. (3) Recovery is to run it again.
- * (4) Handled: a project with no gov artifacts (no-op), a repeat call (links nothing), missing ids. NOT handled: the
- * database being unavailable, which propagates to the best-effort caller that wraps this.
+ * (4) Handled: a project with no gov artifacts (no-op), a repeat call (links nothing), missing ids, AND the database
+ * being unavailable — the whole body is fail-soft, returning zeros and logging a warning, never throwing. The
+ * screenshots are optional additive evidence, so a link failure must not flip the caller's Case Study create/sync to
+ * partial; the caller's own try/catch stays as defense in depth.
  *
  * PRIVACY. These are public-page screenshots of the student's own build, not enrollment-keyed. The log carries counts,
  * the case study id and a correlation id — never a file path, a caption or an sha.
  */
-import GovBuildArtifactModel from '../../models/GovBuildArtifact';
-import CaseStudyArtifactModel from '../../models/CaseStudyArtifact';
-import { artifactImagePath, COMMAND_CENTER_STORY_ID } from '../factory/proposal/captureStoryArtifact';
+// Pure helpers from the lightweight path module (NOT captureStoryArtifact, which would drag Playwright/DB into this
+// module's load order). The models are lazy-imported inside the function so this module has no heavy top-level import
+// and cannot crash a consumer's module-load order; it also keeps the function the only thing that touches the DB.
+import { artifactImagePath, COMMAND_CENTER_STORY_ID } from '../factory/proposal/captureArtifactPaths';
 import { ensureTraceId } from '../../utils/requestContext';
 
 /** The `case_study_artifacts.source_type` that marks a row as bridged from a gov build artifact. */
@@ -85,63 +88,84 @@ export async function linkGovBuildArtifacts(input: LinkGovArtifactsInput): Promi
     return { created: 0, alreadyLinked: 0, scanned: 0 };
   }
 
-  // READ ONLY. Captured rows with a stored image, oldest first so the set is stable across runs.
-  const found = await GovBuildArtifactModel.findAll({
-    where: { delivery_project_id: input.deliveryProjectId, status: 'captured' },
-    limit: MAX_LINKED_GOV_ARTIFACTS,
-    order: [['captured_at', 'ASC']],
-  });
-  const rows = (found ?? [])
-    .map((r) => plain<GovArtifactRow>(r))
-    .filter((r) => !!r.id && !!r.file_path);
-
-  const existing = await CaseStudyArtifactModel.findAll({
-    where: { case_study_id: input.caseStudyId, source_type: GOV_ARTIFACT_SOURCE_TYPE },
-  });
-  const seen = new Set<string>();
-  for (const row of existing ?? []) {
-    const ref = plain<{ source_ref?: string | null }>(row).source_ref;
-    if (ref) seen.add(ref);
-  }
-
-  let created = 0;
-  let alreadyLinked = 0;
-  for (const row of rows) {
-    const ref = String(row.id);
-    if (seen.has(ref)) { alreadyLinked += 1; continue; }
-    seen.add(ref);
-    const storyId = String(row.story_id ?? '');
-    // eslint-disable-next-line no-await-in-loop -- one insert per artifact; sequential keeps the count honest.
-    await CaseStudyArtifactModel.create({
-      case_study_id: input.caseStudyId,
-      artifact_type: 'screenshot',
-      title: titleForStory(storyId),
-      description: row.caption ?? null,
-      source_type: GOV_ARTIFACT_SOURCE_TYPE,
-      source_ref: ref,
-      source_commit_sha: row.commit_sha ?? null,
-      portfolio_artifact_id: null,
-      // Admin-only preview of the captured PNG; no public URL — a human promotes it later.
-      public_url: null,
-      preview_url: artifactImagePath(input.deliveryProjectId, ref),
-      visibility: 'private',
-      status: 'candidate',
+  // FAIL-SOFT BY CONTRACT. The screenshots are OPTIONAL, additive evidence. If the gov-artifact or case-study
+  // artifact tables cannot be read or written, this returns zeros and logs — it never throws. That matters because
+  // the create and sync callers treat a thrown source as a failed/partial result, and failing to attach optional
+  // screenshots must not flip the whole Case Study create/sync to partial. A real linking failure is a logged
+  // warning, recoverable by re-running (idempotent), not a sync-level error.
+  try {
+    const { default: GovBuildArtifactModel } = await import('../../models/GovBuildArtifact');
+    const { default: CaseStudyArtifactModel } = await import('../../models/CaseStudyArtifact');
+    // READ ONLY. Captured rows with a stored image, oldest first so the set is stable across runs.
+    const found = await GovBuildArtifactModel.findAll({
+      where: { delivery_project_id: input.deliveryProjectId, status: 'captured' },
+      limit: MAX_LINKED_GOV_ARTIFACTS,
+      order: [['captured_at', 'ASC']],
     });
-    created += 1;
+    const rows = (found ?? [])
+      .map((r) => plain<GovArtifactRow>(r))
+      .filter((r) => !!r.id && !!r.file_path);
+
+    const existing = await CaseStudyArtifactModel.findAll({
+      where: { case_study_id: input.caseStudyId, source_type: GOV_ARTIFACT_SOURCE_TYPE },
+    });
+    const seen = new Set<string>();
+    for (const row of existing ?? []) {
+      const ref = plain<{ source_ref?: string | null }>(row).source_ref;
+      if (ref) seen.add(ref);
+    }
+
+    let created = 0;
+    let alreadyLinked = 0;
+    for (const row of rows) {
+      const ref = String(row.id);
+      if (seen.has(ref)) { alreadyLinked += 1; continue; }
+      seen.add(ref);
+      const storyId = String(row.story_id ?? '');
+      // eslint-disable-next-line no-await-in-loop -- one insert per artifact; sequential keeps the count honest.
+      await CaseStudyArtifactModel.create({
+        case_study_id: input.caseStudyId,
+        artifact_type: 'screenshot',
+        title: titleForStory(storyId),
+        description: row.caption ?? null,
+        source_type: GOV_ARTIFACT_SOURCE_TYPE,
+        source_ref: ref,
+        source_commit_sha: row.commit_sha ?? null,
+        portfolio_artifact_id: null,
+        // Admin-only preview of the captured PNG; no public URL — a human promotes it later.
+        public_url: null,
+        preview_url: artifactImagePath(input.deliveryProjectId, ref),
+        visibility: 'private',
+        status: 'candidate',
+      });
+      created += 1;
+    }
+
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      service: 'case-study-gov-artifact-source',
+      event: 'case_study_gov_artifact_source.link',
+      correlation_id: correlationId,
+      outcome: created > 0 ? 'success' : 'unchanged',
+      case_study_id: input.caseStudyId,
+      scanned: rows.length,
+      created,
+      already_linked: alreadyLinked,
+    }));
+
+    return { created, alreadyLinked, scanned: rows.length };
+  } catch (err) {
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'warn',
+      service: 'case-study-gov-artifact-source',
+      event: 'case_study_gov_artifact_source.link',
+      correlation_id: correlationId,
+      outcome: 'failure',
+      error_class: (err as Error)?.name || 'Error',
+      case_study_id: input.caseStudyId,
+    }));
+    return { created: 0, alreadyLinked: 0, scanned: 0 };
   }
-
-  console.log(JSON.stringify({
-    timestamp: new Date().toISOString(),
-    level: 'info',
-    service: 'case-study-gov-artifact-source',
-    event: 'case_study_gov_artifact_source.link',
-    correlation_id: correlationId,
-    outcome: created > 0 ? 'success' : 'unchanged',
-    case_study_id: input.caseStudyId,
-    scanned: rows.length,
-    created,
-    already_linked: alreadyLinked,
-  }));
-
-  return { created, alreadyLinked, scanned: rows.length };
 }

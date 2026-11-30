@@ -17,6 +17,11 @@ import { sequelize } from '../../../config/database';
 import GovBuildArtifact from '../../../models/GovBuildArtifact';
 import GovBuildDemo from '../../../models/GovBuildDemo';
 import { GOV_BUILD_ARTIFACT_DIR } from '../../../config/upload';
+// The pure path/id helpers live in a lightweight module so cheap consumers (the case-study bridge) can import them
+// without dragging this module's Playwright/DB/model chain into their load order. Imported for internal use AND
+// re-exported so existing importers of these names from captureStoryArtifact keep working unchanged.
+import { artifactImagePath, requirementIdsFromStoryId, COMMAND_CENTER_STORY_ID } from './captureArtifactPaths';
+export { artifactImagePath, requirementIdsFromStoryId, COMMAND_CENTER_STORY_ID } from './captureArtifactPaths';
 
 export class GovBuildDemoError extends Error {
   constructor(message: string, readonly reason: 'not_https' | 'host_not_allowed' | 'bad_url') { super(message); this.name = 'GovBuildDemoError'; }
@@ -40,15 +45,7 @@ export function isAllowedDemoUrl(url: string, allowlist: string[] = demoHostAllo
 
 /** The relative, same-origin artifact-image route (what an <img src> in a document points at — matches the
  *  sanitizer's ARTIFACT_SRC_RE). Access is checked by the route; the path itself reveals nothing. */
-export function artifactImagePath(deliveryProjectId: string, artifactId: string): string {
-  return `/api/admin/gov-contracts/${encodeURIComponent(deliveryProjectId)}/artifacts/${encodeURIComponent(artifactId)}/image`;
-}
-
-/** The canonical requirement id(s) a gov build story proves. Gov stories are keyed `STORY-<canonicalReqId>`. Pure. */
-export function requirementIdsFromStoryId(storyId: string): string[] {
-  const id = String(storyId ?? '').replace(/^STORY-/, '').trim();
-  return id ? [id] : [];
-}
+// artifactImagePath + requirementIdsFromStoryId moved to ./captureArtifactPaths (re-exported above).
 
 export interface SetDemoInput { demoUrl: string; captureRoot?: string | null; storyCapturePaths?: Record<string, string>; identityId?: string | null; }
 
@@ -159,7 +156,7 @@ export async function enqueueStoryArtifactCaptures(deliveryProjectId: string, it
 
 /** The synthetic story id that owns the Command Center capture. It never collides with a real gov build story,
  *  which is keyed `STORY-<canonicalReqId>` (a requirement id, never `000`). */
-export const COMMAND_CENTER_STORY_ID = 'STORY-000';
+// COMMAND_CENTER_STORY_ID moved to ./captureArtifactPaths (imported + re-exported above).
 
 /**
  * Resolve a gov delivery project's build STORY-* ids via the SAME path `getGovBuildProgressLite` uses:
