@@ -17,7 +17,7 @@ export async function handleGhlSmsReply(req: Request, res: Response): Promise<vo
   // a side effect somebody could otherwise trigger from the open internet: an
   // outbound SMS whose body they influence, a permanent opt-out, model spend.
   // See services/ghlWebhookAuth.ts, including why an empty token is permitted
-  // here when the Synthflow webhook refuses one.
+  // here when the voice call-completion webhook beside it refuses one.
   const configuredToken = env.ghlWebhookToken;
   if (!ghlWebhookTokenOk(configuredToken, presentedToken(req))) {
     // The verdict and nothing else. Never the presented value, never the

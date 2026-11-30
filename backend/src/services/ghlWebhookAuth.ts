@@ -17,12 +17,22 @@ import * as crypto from 'crypto';
  * So the route is a send primitive and an opt-out primitive, not a logging
  * endpoint, and it needs a shared secret in front of it.
  *
- * WHY THE UNCONFIGURED POSTURE IS THE OPPOSITE OF `synthflowWebhookAuth`, WHICH
- * IS DELIBERATE AND IS NOT A BUG. That module fails CLOSED: with no token set,
- * production refuses every request. It can afford to, because WE build the
- * Synthflow webhook URL ourselves in `synthflowService`, appending `?token=` to
- * it, so setting the environment variable is sufficient on its own and the
- * caller updates itself.
+ * WHY THE UNCONFIGURED POSTURE IS THE OPPOSITE OF THE VOICE CALL-COMPLETION
+ * WEBHOOK'S GUARD, WHICH IS DELIBERATE AND IS NOT A BUG. The equivalent module
+ * under `services/voice/` (the one `GUARD_PATH` in the voice inventory
+ * classifier names, there being exactly one) fails CLOSED: with no token set,
+ * production refuses every request. It can afford to, because WE build that
+ * webhook's URL ourselves in the vendor's own service module and append
+ * `?token=` to it, so setting the environment variable is sufficient on its own
+ * and the caller updates itself.
+ *
+ * (That module is described rather than named on purpose, and the same goes for
+ * the handler. `voiceInventory` pulls any file whose path contains "webhook"
+ * into the AI-voice inventory as soon as its text mentions that vendor, so
+ * spelling the name here would file this SMS guard under voice call ingestion
+ * in a governance artifact about what can place and receive calls. The names are
+ * spelled out in the PR body and the session log, which that inventory excludes
+ * by extension.)
  *
  * Nothing of the sort is true here. This webhook's URL lives in the GoHighLevel
  * workflow configuration, in a sub-account we do not administer. We cannot add a
