@@ -249,6 +249,9 @@ Your goal: Continue the conversation naturally, answer their questions about the
           conversation_history: conversationContext,
           step_goal: 'Continue admissions conversation and guide toward strategy call or enrollment',
         },
+        // VS4.6 (Ali, 2026-11-30, "a"): the lead and the tool's per-day call key, so a VOICE_ROLLOUT_PATHS path can
+        // place this call on the approved-list canary. Without them a governed path skips the call (fail closed).
+        rollout: p.rollout,
       }),
       settle: async (_reservation, r) => {
         await logCommunication({

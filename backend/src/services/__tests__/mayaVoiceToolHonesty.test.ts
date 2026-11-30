@@ -348,6 +348,17 @@ describe('the working path is untouched', () => {
     expect(loggedVoiceStatus()).toBe('completed');
   });
 
+  it('VS4.6: hands triggerVoiceCall the lead id and the per-day call key, so a governed path can place it on the canary', async () => {
+    mockTriggerVoiceCall.mockResolvedValue(PLACED);
+
+    await initiateVoiceCall(ARGS, VISITOR, CONVO);
+
+    const sent = mockTriggerVoiceCall.mock.calls[0][0] as { brandSlug: string; rollout?: { leadId: number; idempotencyKey: string } };
+    expect(sent.brandSlug).toBe('agent-tool');
+    expect(sent.rollout?.leadId).toBe(77);
+    expect(sent.rollout?.idempotencyKey).toMatch(/^agent_tool:Maya:77:[0-9a-f]{16}:\d{4}-\d{2}-\d{2}$/);
+  });
+
   it('still refuses with no phone number, before the provider is called at all', async () => {
     const res = await initiateVoiceCall({ ...ARGS, phone: '' }, VISITOR, CONVO);
 
