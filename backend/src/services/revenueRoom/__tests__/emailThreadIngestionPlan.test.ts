@@ -74,9 +74,21 @@ describe('the links a plan produces', () => {
 
   it('never puts message text in the link', () => {
     const plan = buildEmailIngestionPlan([thread()], MAP);
-    const serialised = JSON.stringify(plan.links[0]);
-    expect(serialised).not.toMatch(/body/i);
-    expect(plan.links[0].notes).toContain('no message text is stored or shown');
+    const link = plan.links[0];
+    expect(JSON.stringify(link)).not.toMatch(/body/i);
+    // Pinned whole, for the reason recorded in the map's own test: with `toContain` alone, a
+    // mutation that appended arbitrary text to `notes` passed every assertion. These two
+    // fields are the only ones that reach a screen, so they are asserted exactly.
+    expect(link.notes).toBe(
+      '3 messages with Anthropic, 2026-11-12 to 2026-11-23. '
+      + 'Metadata only: no message text is stored or shown.',
+    );
+    expect(link.title).toBe('Re: Partner onboarding');
+    // And the link carries no field beyond what the spine's own input type allows.
+    expect(Object.keys(link).sort()).toEqual([
+      'confidence', 'initiativeKey', 'initiativeType', 'linkMethod', 'linkedBy',
+      'notes', 'observedAt', 'relation', 'sourceId', 'sourceSystem', 'sourceUrl', 'title',
+    ]);
   });
 });
 

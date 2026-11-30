@@ -219,9 +219,15 @@ describe('describeThread is the privacy decision in code', () => {
   it('reports subject, counterparty, count and span, and nothing else', () => {
     const d = describeThread(thread(), 'Anthropic');
     expect(d.title).toBe('Re: Partner onboarding, next steps');
-    expect(d.notes).toContain('4 messages with Anthropic');
-    expect(d.notes).toContain('2026-11-12 to 2026-11-23');
-    expect(d.notes).toContain('no message text is stored or shown');
+    // EXACT equality, not `toContain`. A mutation check proved why: appending anything to
+    // `notes` passed every assertion when they were all `toContain`, which means nothing
+    // would have stopped a later change putting message text there. `notes` is one of the two
+    // fields that reach a screen, so its content is the privacy decision and it is pinned
+    // whole. Widening it has to break this test and be argued for.
+    expect(d.notes).toBe(
+      '4 messages with Anthropic, 2026-11-12 to 2026-11-23. '
+      + 'Metadata only: no message text is stored or shown.',
+    );
   });
 
   it('cannot leak body text, because it is never given any', () => {
