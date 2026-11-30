@@ -23,6 +23,14 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 - **Remediation:** Fix the number or permission at the carrier, then place one test call.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
 
+## Career Prep phone mock interviews (beta)
+
+- **What it is:** a Career Prep pilot student clicks "Call me now"; Engine A calls the number they confirmed and asks 3 to 5 questions from their interview (`services/voice/phoneMock/`). The first real (non-test) outbound path on the direct engine.
+- **Switches:** `VOICE_STUDIO_ENABLED=true` and `VOICE_CAREER_PREP_MOCK_ENABLED=true` (both off by default); `VOICE_CAREER_PREP_MOCK_DAILY_CAP` (default 20) caps the day across all students. Turning either switch off hides the card and refuses new requests; calls in progress finish.
+- **Limits:** Career Prep pilot students only (the existing allowlist); 2 a day per student and per number; one in flight; 10 minutes; 9 AM to 8 PM Central; a stop said on a mock blocks that student for 30 days; the kill switch stops it.
+- **Data:** the confirmed number sits in `voice_phone_mocks.phone_restricted` only until the call ends or is refused. The transcript and coaching notes are the student's own, shown only to them, purged after 30 days. No skill score or observation is written.
+- **Diagnostics:** `voice_phone_mock_dispatched`, `voice_phone_mock_refused` (with the gateway reason), `voice_phone_mock_coached`, `voice_phone_mock_coach_failed` log lines; `voice_phone_mocks.status` and `error_class`.
+
 ## Voicemail answers (answering-machine detection)
 
 - **Setting:** `VOICE_MACHINE_DETECTION` = `record` (default: Twilio async detection is requested on every outbound call and its verdict is stored as the call's answeredBy; nothing else happens), `hangup` (a machine verdict ends the call through the carrier, one attempt) or `off` (not requested).

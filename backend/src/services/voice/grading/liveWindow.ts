@@ -1,13 +1,13 @@
 /**
  * VS4.4: `voice:grade --live-window <hours>` grades only the direct-engine calls inside a production
- * observation window, per engine, against thresholds. The thresholds are PROPOSED here and become
- * binding when the owner approves them at M3; until then the report says so. Reads aggregates only
+ * observation window, per engine, against thresholds. The owner approved these thresholds as proposed
+ * on 2026-11-29 (M3, DECISIONS.md); changing one is a new owner decision. Reads aggregates only
  * (counts, latencies, token totals): no number, transcript or content.
  */
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { p95 } from './scoreRun';
 
-export const LIVE_THRESHOLDS = { status: 'PROPOSED, pending owner approval at M3', minCalls: 5, minAnsweredShare: 0.6, maxFailedShare: 0.05, maxP95FirstOutputMs: 1500, maxTokensPerAgentTurn: 3000 } as const;
+export const LIVE_THRESHOLDS = { status: 'APPROVED by the owner 2026-11-29 (M3)', minCalls: 5, minAnsweredShare: 0.6, maxFailedShare: 0.05, maxP95FirstOutputMs: 1500, maxTokensPerAgentTurn: 3000 } as const;
 
 export interface LiveRows {
   calls: Array<{ engine: string; state: string; carrier_answered: boolean | null; test_mode: boolean }>;

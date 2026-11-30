@@ -27,6 +27,7 @@ import { twilioAuthToken } from '../services/voice/twilio/twilioCredentials';
 import { verifyToken, type TokenClaims } from '../services/voice/twilio/correlationToken';
 import { amdEventKey, twilioStatusToEvents } from '../services/voice/twilio/twilioStatusMap';
 import { onMachineAnswered, productionMachineAnswerDeps } from '../services/voice/amd/machineAnswer';
+import { onMockCallEnded } from '../services/voice/phoneMock/phoneMockCoach';
 import { connectTwimlFor } from '../services/voice/engines/voiceRuntime';
 import { INBOUND_MESSAGE_TWIML } from '../services/voice/inbound/inboundPlan';
 import { answerInbound, productionInboundDeps } from '../services/voice/inbound/inboundRuntime';
@@ -89,7 +90,7 @@ export function defaultVoiceWebhookDeps(): VoiceWebhookDeps {
     appendCallEvents, consumeToken, recomputeCall, ownsNumber: isOwnedActiveNumber,
     connectTwiml: connectTwimlFor,
     inboundTwiml: (input) => answerInbound(input, productionInboundDeps()),
-    onCallEnded: completeDirectCall,
+    onCallEnded: (callId) => { completeDirectCall(callId); void onMockCallEnded(callId, log); },
     onMachineAnswered: (callId, sid) => { void onMachineAnswered(callId, sid, productionMachineAnswerDeps(log)); },
     now: () => Date.now(),
     log,

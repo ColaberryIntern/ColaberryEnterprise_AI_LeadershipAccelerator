@@ -8,6 +8,7 @@ import { CoraChat } from '../../../components/careerPrep/CoraChat';
 import { InterviewForm } from '../../../components/careerPrep/InterviewForm';
 import { useCareerPrep } from '../../../components/careerPrep/useCareerPrep';
 import { ProgressDashboard } from '../../../components/careerPrep/ProgressDashboard';
+import { PhoneMockCard } from '../../../components/careerPrep/PhoneMockCard';
 import { PlanView } from '../../../components/careerPrep/PlanView';
 import { SessionRunner } from '../../../components/careerPrep/SessionRunner';
 import { useRoomSession } from '../../../components/careerPrep/useRoomSession';
@@ -93,7 +94,7 @@ function Room({ tabs, onClose }: { tabs?: CareerPrepRoomPageProps['tabs']; onClo
       )}
       tabs={{
         progress: tabs?.progress ?? (room.dashboard
-          ? <ProgressDashboard d={room.dashboard} onAnchor={room.chooseAnchor} onSkill={(s) => room.focusSkill(s.key)} newKeys={newKeys} focusKey={focusKey} planBusy={room.planBusy} />
+          ? <><ProgressDashboard d={room.dashboard} onAnchor={room.chooseAnchor} onSkill={(s) => room.focusSkill(s.key)} newKeys={newKeys} focusKey={focusKey} planBusy={room.planBusy} /><PhoneMockCard interviewId={anchor?.id} /></>
           : <Pending text="Loading your progress..." />),
         plan: tabs?.plan ?? <PlanView plan={room.plan?.plan ?? null} focusSkill={room.plan?.focusSkill} company={anchor?.company} skillLabels={Object.fromEntries((room.dashboard?.skills ?? []).map((s) => [s.key, s.label]))} onStart={() => setTab('session')} />,
         session: tabs?.session ?? <SessionRunner s={session} type={anchor?.type ?? 'recruiter'} questions={anchor?.questions} hasPlan={!!room.plan} onTab={setTab} initials={initials} />,
