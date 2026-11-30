@@ -4,8 +4,8 @@ import { sequelize } from '../config/database';
  * Tab Board (the VS Code extension staff, interns and Ali install): its four tables. Additive and idempotent, created at
  * boot (no global sequelize.sync), the ensure*Schema pattern.
  *
- *   board_handoff_codes  one-time, 90-second codes: the browser hands one to the extension, which trades it for a session.
- *                        Single use is enforced by an atomic UPDATE ... WHERE used_at IS NULL (portal_handoff_tokens' pattern).
+ *   board_signin_codes   the 6-digit codes emailed at sign-in, stored only as an HMAC, bound to the email and the board's
+ *                        state, 10 minutes, 5 tries. Single use is an atomic UPDATE ... WHERE used_at IS NULL.
  *   board_sessions       one row per signed-in board. The token carries its id; every call checks the row, so a session can
  *                        be revoked and a person's access is re-read from the database on every call (never baked in).
  *   board_requests       what someone asks Ali for through the board. Only a configured approver decides; the decision and
@@ -16,15 +16,17 @@ import { sequelize } from '../config/database';
  * reports what is missing so the routes can answer 503 instead of failing per row.
  */
 const STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS board_handoff_codes (
-     code VARCHAR(64) PRIMARY KEY,
+  `CREATE TABLE IF NOT EXISTS board_signin_codes (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      email VARCHAR(320) NOT NULL,
      state VARCHAR(96) NOT NULL,
+     code_hash VARCHAR(64) NOT NULL,
+     attempts INTEGER NOT NULL DEFAULT 0,
      expires_at TIMESTAMPTZ NOT NULL,
      used_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
-  `CREATE INDEX IF NOT EXISTS idx_board_handoff_expires ON board_handoff_codes (expires_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_signin_codes_email ON board_signin_codes (email, created_at)`,
   `CREATE TABLE IF NOT EXISTS board_sessions (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      email VARCHAR(320) NOT NULL,
@@ -69,7 +71,7 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_board_request_events_request ON board_request_events (request_id, created_at)`,
 ];
 
-export const BOARD_TABLES = ['board_handoff_codes', 'board_sessions', 'board_requests', 'board_request_events'] as const;
+export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_requests', 'board_request_events'] as const;
 
 export async function ensureBoardSchema(run: (sql: string) => Promise<unknown> = (sql) => sequelize.query(sql)): Promise<void> {
   for (const sql of STATEMENTS) {

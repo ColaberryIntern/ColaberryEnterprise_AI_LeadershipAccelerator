@@ -1,10 +1,9 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { env } from '../config/env';
 import { resolveBoardIdentity, type BoardIdentity } from '../services/board/boardIdentity';
-import { exchangeHandoffCode, mintHandoffCode, sqlBoardSessionStore, verifyBoardToken } from '../services/board/boardSessionService';
+import { startSignIn, verifySignIn, sqlBoardSessionStore, verifyBoardToken } from '../services/board/boardSessionService';
+import { sendBoardSignInCode } from '../services/board/boardCodeEmail';
 import { BoardRequestError, KINDS, ACTIONS, createRequest, decideRequest, getRequest, listRequests, requestSections } from '../services/board/boardRequestService';
 import { govContractsFor } from '../services/board/boardGovService';
 import { logFailure, sendValidated } from './campusRoutes';
@@ -13,8 +12,9 @@ import { logFailure, sendValidated } from './campusRoutes';
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
  * adminRoutes with its own guard (a router below adminRoutes inherits stray requireAdmin guards and 401s board tokens).
  *
- *   POST /api/board/session/handoff   web token (portal participant or admin) + {state} -> one-time {code}
- *   POST /api/board/session/exchange  {code, state} -> {token, email, expiresAt}             (rate limited, no auth)
+ *   POST /api/board/session/start     {email, state} -> a 6-digit code is emailed if the email is on Enterprise. Always the
+ *                                     same answer, so nobody can probe which emails have accounts.     (rate limited, no auth)
+ *   POST /api/board/session/verify    {email, code, state} -> {token, email, expiresAt}                (rate limited, no auth)
  *   POST /api/board/session/signout   revokes this board's session
  *   GET  /api/board/me                who you are, matched by email: sections, approver, what you can ask about
  *   GET  /api/board/gov               your Gov Contracts, one line each (membership-scoped, no money)
@@ -23,8 +23,8 @@ import { logFailure, sendValidated } from './campusRoutes';
  *   GET  /api/board/requests/:id      yours, or any for the approver
  *   POST /api/board/requests/:id/decision   approver only: approve | send_back | reject | reply
  *
- * Board tokens carry role 'board', which requireAdmin and requireParticipant both refuse; web tokens are refused here
- * except on /session/handoff. A read-only "View as" token can never mint a board sign-in.
+ * Sign-in needs nothing but the person's work email and the code sent to it: no browser, no portal page. Board tokens
+ * carry role 'board', which requireAdmin and requireParticipant both refuse; web tokens are never accepted here.
  */
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -65,20 +65,10 @@ export async function requireBoard(req: Request, res: Response, next: NextFuncti
   } catch (err) { fail(res, err, 'board_auth_failed'); }
 }
 
-/** The web sign-in that may mint a board code: a portal participant (not read-only) or an admin login. */
-export function webEmail(token: string | null): string | null {
-  if (!token) return null;
-  try {
-    const p: any = jwt.verify(token, env.jwtSecret);
-    if (!p || typeof p.email !== 'string') return null;
-    if (p.role === 'participant' && !p.read_only && !p.impersonated_by) return p.email.toLowerCase();
-    if (p.role === 'admin' || p.role === 'super_admin') return p.email.toLowerCase();
-    return null;
-  } catch { return null; }
-}
-
-const State = z.object({ state: z.string().regex(/^[0-9a-f]{32,96}$/) }).strict();
-const Exchange = z.object({ code: z.string().regex(/^[0-9a-f]{64}$/), state: z.string().regex(/^[0-9a-f]{32,96}$/) }).strict();
+const Email = z.string().trim().toLowerCase().email().max(320);
+const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
+const Start = z.object({ email: Email, state: StateStr }).strict();
+const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const NewReq = z.object({
   clientKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
   section: z.string().regex(/^[a-z_]{2,64}$/),
@@ -107,25 +97,29 @@ const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z
 
 const router = Router();
 
-router.post('/api/board/session/handoff', whenReady, limiter(10, 'handoff'), async (req, res) => {
-  const email = webEmail(bearer(req));
-  if (!email) { res.status(401).json({ error: 'Sign in to the portal first, then connect your board.' }); return; }
-  const b = State.safeParse(req.body);
-  if (!b.success) { res.status(400).json({ error: 'This connect link is not from your board. Start again from the board.' }); return; }
-  try { res.json({ code: await mintHandoffCode(email, b.data.state) }); } catch (err) { fail(res, err, 'board_handoff_failed'); }
-});
-
-router.post('/api/board/session/exchange', whenReady, limiter(20, 'exchange'), async (req, res) => {
-  const b = Exchange.safeParse(req.body);
-  if (!b.success) { res.status(400).json({ error: 'That sign-in did not come from Enterprise.' }); return; }
+router.post('/api/board/session/start', whenReady, limiter(5, 'signin_start'), async (req, res) => {
+  const b = Start.safeParse(req.body);
+  if (!b.success) { res.status(400).json({ error: 'Type the email you use for work.' }); return; }
   try {
-    const out = await exchangeHandoffCode(b.data.code, b.data.state);
-    if (!out) { res.status(401).json({ error: 'That sign-in expired or was already used. Sign in again from the board.' }); return; }
-    res.json(out);
-  } catch (err) { fail(res, err, 'board_exchange_failed'); }
+    const out = await startSignIn(b.data.email, b.data.state, async (e) => (await resolveBoardIdentity(e)).known, sendBoardSignInCode);
+    if (out === 'throttled') { res.status(429).json({ error: 'A few codes were sent already. Use the newest one, or wait 10 minutes.' }); return; }
+    if (out === 'failed') { logFailure('board_signin_code_not_sent', { name: 'UpstreamUnavailable', message: 'email not sent' }); res.status(503).json({ error: 'The code email could not be sent just now. Try again in a minute.' }); return; }
+    // 'sent' and 'unknown' look the same from outside: nobody learns which emails have accounts.
+    res.json({ ok: true, message: 'If that email is on Enterprise, a 6-digit code is on its way. It expires in 10 minutes.' });
+  } catch (err) { fail(res, err, 'board_signin_start_failed'); }
 });
 
-// Everything below needs a board sign-in. (handoff and exchange above have already answered for their own paths.)
+router.post('/api/board/session/verify', whenReady, limiter(10, 'signin_verify'), async (req, res) => {
+  const b = Verify.safeParse(req.body);
+  if (!b.success) { res.status(400).json({ error: 'Type the 6-digit code from the email.' }); return; }
+  try {
+    const out = await verifySignIn(b.data.email, b.data.code, b.data.state);
+    if (!out) { res.status(401).json({ error: 'That code is wrong or expired. Check the newest email, or start again.' }); return; }
+    res.json(out);
+  } catch (err) { fail(res, err, 'board_signin_verify_failed'); }
+});
+
+// Everything below needs a board sign-in. (start and verify above have already answered for their own paths.)
 router.use('/api/board', whenReady, requireBoard);
 
 router.post('/api/board/session/signout', async (req, res) => {

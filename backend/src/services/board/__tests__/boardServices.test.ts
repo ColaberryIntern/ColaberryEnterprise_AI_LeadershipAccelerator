@@ -4,31 +4,40 @@ jest.mock('../../factory/govContractsList', () => ({ listGovContractsFor: jest.f
 
 import jwt from 'jsonwebtoken';
 import { configuredBoardApprovers, resolveBoardIdentity, type IdentityDeps, type BoardIdentity } from '../boardIdentity';
-import { exchangeHandoffCode, mintHandoffCode, verifyBoardToken, type BoardSessionStore } from '../boardSessionService';
+import { startSignIn, verifySignIn, verifyBoardToken, MAX_ATTEMPTS, type BoardSessionStore } from '../boardSessionService';
 import { createRequest, decideRequest, getRequest, listRequests, requestSections, DAILY_LIMIT, type BoardRequestRow, type BoardRequestStore } from '../boardRequestService';
 import { govContractsFor, lineFor } from '../boardGovService';
 import { ensureBoardSchema } from '../../../db/ensureBoardSchema';
 
-/** Tab Board services (Gov Contracts pilot, CC-20261130-u0st): identity by email, sign-in handoff, requests, gov lines. */
+/** Tab Board services (Gov Contracts pilot, CC-20261130-u0st): identity by email, sign-in by emailed code, requests, gov lines. */
 
 const STATE = 'a'.repeat(48);
 
-function memSessions(): BoardSessionStore & { codes: Map<string, any>; sessions: Map<string, any> } {
-  const codes = new Map<string, any>(), sessions = new Map<string, any>();
+function memSessions(): BoardSessionStore & { codes: any[]; sessions: Map<string, any> } {
+  const codes: any[] = [], sessions = new Map<string, any>();
   let n = 0;
   return {
     codes, sessions,
-    async insertCode(r) { codes.set(r.code, { ...r, used_at: null }); },
-    async claimCode(code) {
-      const c = codes.get(code);
-      if (!c || c.used_at || c.expires_at.getTime() <= Date.now()) return null;
-      c.used_at = new Date(); return { email: c.email, state: c.state };
+    async countCodesSince(email, since) { return codes.filter((c) => c.email === email && c.created_at > since).length; },
+    async insertCode(r) { codes.push({ ...r, id: 'c' + codes.length, attempts: 0, used_at: null, created_at: new Date() }); },
+    async latestCode(email, state) {
+      const c = codes.filter((x) => x.email === email && x.state === state && !x.used_at && x.expires_at.getTime() > Date.now()).at(-1);
+      return c ? { id: c.id, code_hash: c.code_hash, attempts: c.attempts } : null;
     },
-    async insertSession(r) { const id = `0000000${++n}-0000-4000-8000-000000000000`.slice(-36).replace(/^.{8}/, String(n).padStart(8, '0')); sessions.set(id, { ...r, revoked_at: null, last_seen_at: null }); return id; },
+    async failCode(id) { const c = codes.find((x) => x.id === id); c.attempts++; return c.attempts; },
+    async useCode(id) { const c = codes.find((x) => x.id === id); if (c.used_at) return false; c.used_at = new Date(); return true; },
+    async insertSession(r) { const id = String(++n).padStart(8, '0') + '-0000-4000-8000-000000000000'; sessions.set(id, { ...r, revoked_at: null, last_seen_at: null }); return id; },
     async loadSession(id) { return sessions.get(id) || null; },
     async touchSession(id) { sessions.get(id).last_seen_at = new Date(); },
     async revokeSession(id) { sessions.get(id).revoked_at = new Date(); },
   };
+}
+/** Starts a sign-in and returns the code that would have been emailed. */
+async function codeFor(store: BoardSessionStore, email: string, state = STATE): Promise<string> {
+  let sent = '';
+  const out = await startSignIn(email, state, async () => true, async (_e, c) => { sent = c; return true; }, store);
+  expect(out).toBe('sent');
+  return sent;
 }
 
 describe('identity: matched by email, sections from the platform, approvers from config', () => {
@@ -60,28 +69,46 @@ describe('identity: matched by email, sections from the platform, approvers from
   });
 });
 
-describe('sign-in: one-time code bound to the board state, then a revocable board-only session', () => {
-  it('a code trades once for a token whose role is board; reuse, wrong state and junk are refused', async () => {
-    const store = memSessions();
-    const code = (await mintHandoffCode('Sharath@X.com', STATE, store))!;
-    expect(code).toMatch(/^[0-9a-f]{64}$/);
-    expect(await exchangeHandoffCode(code, 'b'.repeat(48), store)).toBeNull(); // wrong state burns the code
-    const code2 = (await mintHandoffCode('sharath@x.com', STATE, store))!;
-    const out = (await exchangeHandoffCode(code2, STATE, store))!;
-    expect(out.email).toBe('sharath@x.com');
-    expect((jwt.decode(out.token) as any).role).toBe('board');
-    expect(await exchangeHandoffCode(code2, STATE, store)).toBeNull(); // single use
-    expect(await exchangeHandoffCode('zz', STATE, store)).toBeNull();
-    expect(await mintHandoffCode('x@x.com', 'not-hex', store)).toBeNull();
+describe('sign-in: a 6-digit code emailed to the person, typed back into the board', () => {
+  it('known email: a code is emailed and stored only as a hash; unknown email: nothing is sent, and the caller cannot tell', async () => {
+    const store = memSessions(), sent: Array<[string, string]> = [];
+    const send = async (e: string, c: string) => { sent.push([e, c]); return true; };
+    expect(await startSignIn(' Sharath@X.com ', STATE, async (e) => e === 'sharath@x.com', send, store)).toBe('sent');
+    expect(sent).toHaveLength(1); expect(sent[0][0]).toBe('sharath@x.com'); expect(sent[0][1]).toMatch(/^\d{6}$/);
+    expect(JSON.stringify(store.codes)).not.toContain(sent[0][1]); // never stored in the clear
+    expect(await startSignIn('nobody@x.com', STATE, async () => false, send, store)).toBe('unknown');
+    expect(sent).toHaveLength(1); expect(store.codes).toHaveLength(1);
+    expect(await startSignIn('not-an-email', STATE, async () => true, send, store)).toBe('invalid');
+    expect(await startSignIn('a@x.com', 'nothex', async () => true, send, store)).toBe('invalid');
   });
-  it('an expired code is refused', async () => {
+  it('the right code, email and state give a board-role token, once', async () => {
+    const store = memSessions(), code = await codeFor(store, 'sharath@x.com');
+    expect(await verifySignIn('sharath@x.com', code, 'b'.repeat(48), store)).toBeNull(); // another board's state
+    const out = (await verifySignIn('SHARATH@x.com', code, STATE, store))!;
+    expect(out.email).toBe('sharath@x.com'); expect((jwt.decode(out.token) as any).role).toBe('board');
+    expect(await verifySignIn('sharath@x.com', code, STATE, store)).toBeNull(); // single use
+  });
+  it('wrong tries burn the code; another email\'s code never works; expired codes are refused', async () => {
+    const store = memSessions(), code = await codeFor(store, 'a@x.com');
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < MAX_ATTEMPTS; i++) expect(await verifySignIn('a@x.com', wrong, STATE, store)).toBeNull();
+    expect(await verifySignIn('a@x.com', code, STATE, store)).toBeNull(); // burned, even with the right code
+    const other = await codeFor(store, 'b@x.com');
+    expect(await verifySignIn('a@x.com', other, STATE, store)).toBeNull();
+    const old = await codeFor(store, 'c@x.com');
+    store.codes[store.codes.length - 1].expires_at = new Date(Date.now() - 1);
+    expect(await verifySignIn('c@x.com', old, STATE, store)).toBeNull();
+    expect(await verifySignIn('c@x.com', 'abcdef', STATE, store)).toBeNull();
+  });
+  it('at most 3 codes per email per 10 minutes; a mail that did not go is reported, not hidden', async () => {
     const store = memSessions();
-    const code = (await mintHandoffCode('a@x.com', STATE, store, Date.now() - 91 * 1000))!;
-    expect(await exchangeHandoffCode(code, STATE, store)).toBeNull();
+    for (let i = 0; i < 3; i++) await codeFor(store, 'a@x.com');
+    expect(await startSignIn('a@x.com', STATE, async () => true, async () => true, store)).toBe('throttled');
+    expect(await startSignIn('z@x.com', STATE, async () => true, async () => false, store)).toBe('failed');
   });
   it('a token is valid only while its session row is live and matches', async () => {
     const store = memSessions();
-    const { token } = (await exchangeHandoffCode((await mintHandoffCode('a@x.com', STATE, store))!, STATE, store))!;
+    const { token } = (await verifySignIn('a@x.com', await codeFor(store, 'a@x.com'), STATE, store))!;
     const v = (await verifyBoardToken(token, store))!;
     expect(v.email).toBe('a@x.com');
     // Against this LIVE session: a web token (participant/admin) is never a board token, even with the right secret and sub.
@@ -95,7 +122,7 @@ describe('sign-in: one-time code bound to the board state, then a revocable boar
   });
   it('an expired session or one belonging to another email is refused', async () => {
     const store = memSessions();
-    const { token } = (await exchangeHandoffCode((await mintHandoffCode('a@x.com', STATE, store))!, STATE, store))!;
+    const { token } = (await verifySignIn('a@x.com', await codeFor(store, 'a@x.com'), STATE, store))!;
     const id = (jwt.decode(token) as any).sub;
     store.sessions.get(id).expires_at = new Date(Date.now() - 1);
     expect(await verifyBoardToken(token, store)).toBeNull();
@@ -210,7 +237,7 @@ describe('schema', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     await ensureBoardSchema(async (q) => { sql.push(q); if (q.includes('idx_board_sessions_email')) throw new Error('boom'); });
     const all = sql.join('\n');
-    for (const t of ['board_handoff_codes', 'board_sessions', 'board_requests', 'board_request_events']) expect(all).toContain(`CREATE TABLE IF NOT EXISTS ${t}`);
+    for (const t of ['board_signin_codes', 'board_sessions', 'board_requests', 'board_request_events']) expect(all).toContain(`CREATE TABLE IF NOT EXISTS ${t}`);
     expect(all).toContain('board_requests_decided_together'); expect(all).toContain('UNIQUE (requester_email, client_key)');
     expect(warn).toHaveBeenCalled(); warn.mockRestore();
   });
