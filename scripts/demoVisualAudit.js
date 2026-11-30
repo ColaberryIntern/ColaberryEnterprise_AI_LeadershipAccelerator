@@ -84,7 +84,30 @@ const CHECKS = String(function checks() {
   const naUnless = (cond, fn) => (cond ? fn() : null);
   const isKeyish = (s) => /^[a-z0-9]+(_[a-z0-9]+)+$/.test(String(s).trim());
   const px = (n, prop) => parseFloat(getComputedStyle(n)[prop]) || 0;
-  const clipped = (n) => n.scrollWidth > n.clientWidth + 1;
+  /*
+   * Does this element's content spill out of the box that holds it?
+   *
+   * HTML and SVG need different questions, and asking the HTML one of an SVG label is how this
+   * check reported three clipped lane labels on a page where nothing was clipped.
+   *
+   * An SVG with `viewBox` and `width: 100%` SCALES. On a `<text>` inside one, `scrollWidth`
+   * comes back in scaled CSS pixels while `clientWidth` comes back in unscaled user units, so
+   * the moment the chart is drawn wider than its viewBox every label in it looks 18% too big
+   * for itself. Nothing moved on the page: the rail came off, the chart got 1.18x the room,
+   * and the ratio of the two measurements became the scale factor.
+   *
+   * So SVG text is asked the question that means something there: does the glyph box run past
+   * the right edge of the viewBox it is drawn in.
+   */
+  const clipped = (n) => {
+    if (n.ownerSVGElement) {
+      const vb = n.ownerSVGElement.viewBox && n.ownerSVGElement.viewBox.baseVal;
+      if (!vb || !vb.width || typeof n.getBBox !== 'function') return false;
+      const b = n.getBBox();
+      return b.x < vb.x - 1 || b.x + b.width > vb.x + vb.width + 1;
+    }
+    return n.scrollWidth > n.clientWidth + 1;
+  };
 
   const tiles = $('.tile');
   const chart = one('.chart svg');
@@ -233,7 +256,19 @@ const CHECKS = String(function checks() {
   add('F14', 'Trace', 'No entry runs longer than a few lines', () => naUnless(trace.length > 0, () => trace.every((li) => li.getBoundingClientRect().height < 190)));
 
   /* G. Honesty */
-  add('G1', 'Honesty', 'The simulated banner is on this screen too', () => /simulated|sample data/i.test(txt(one('.strip, .banner, header')) || body));
+  /*
+   * The BANNER, not the first banner-ish element on the page.
+   *
+   * This read `.strip, .banner, header` and fell through to the whole body when none matched.
+   * No page had any of those three, so for ten screens it was really asking "does the word
+   * `simulated` appear anywhere", which a page can satisfy without a banner at all. A top bar
+   * arriving on 2026-11-29 matched `header`, the header does not say `simulated`, and the check
+   * failed on every screen while the banner sat untouched above it.
+   *
+   * `header` is gone from the list, because a header is not a disclosure, and `.demo-strip` is
+   * in it, because that is what this engine actually calls the thing.
+   */
+  add('G1', 'Honesty', 'The simulated banner is on this screen too', () => /simulated|sample data/i.test(txt(one('.demo-strip, .strip, .banner')) || body));
   add('G2', 'Honesty', 'Nothing claims to be live or production', () => {
     /*
      * Read in context, not by keyword. The banner says "Simulated, NOT live", and the first
