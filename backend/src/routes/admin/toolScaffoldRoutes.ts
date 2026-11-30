@@ -5,9 +5,12 @@ import AgentDomainChangeRequest from '../../models/AgentDomainChangeRequest';
 import AgentDomainToolRequestDetail from '../../models/AgentDomainToolRequestDetail';
 import { buildToolScaffold } from '../../services/agentDomain/toolScaffold';
 import {
-  defaultHandoffDeps,
   prepareToolBuildHandoff,
+  requestDeps,
 } from '../../services/agentDomain/toolBuildHandoff';
+// The Basecamp half, from the side of the fence where an outbound client is allowed. See the
+// comment on `requestDeps`: `services/agentDomain/` is swept for exactly this import.
+import { ticketDeps } from '../../services/ops/toolBuildHandoffTicket';
 
 /**
  * AF11.6 — the scaffold an approved request emits.
@@ -134,7 +137,7 @@ router.post(
     try {
       const outcome = await prepareToolBuildHandoff(
         { requestId: params.data.id, toolName: body.data.tool_name },
-        defaultHandoffDeps(),
+        { ...requestDeps(), ...ticketDeps() },
       );
       switch (outcome.kind) {
         case 'opened':

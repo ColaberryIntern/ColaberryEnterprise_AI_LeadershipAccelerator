@@ -111,7 +111,9 @@ merges.
 
 | Gate | Result |
 |---|---|
-| Backend `jest` (new suite) | **20 passed, 1 suite passed** |
+| Backend `jest` (new suites) | **30 passed, 2 suites passed** (`toolBuildHandoff` 20, `toolBuildHandoffTicket` 10) |
+| Backend `jest` the two guard suites CI failed | **240 passed, 2 suites passed** after the boundary fix |
+| CI, first push | **1 of 11 failed**: Backend unit tests, 2 suites of 3,521. See the boundary section below. Frontend build **passed**, which settles the local failure as environmental. |
 | Backend `tsc --noEmit` | **Zero errors in the files this change touches.** 9 total, all `Cannot find module` for `@anthropic-ai/sdk` and `maxmind` in untouched files. |
 | Frontend `jest` `ToolBuildHandoffPanel` | **10 passed, 1 suite passed** |
 | Frontend `jest` `AdminToolRequestReviewPage` | **Passed** after the split, all 40+ tests |
@@ -145,6 +147,40 @@ the shell's status, not the build's, which is the trap `docs/AGENT_TOOL_REQUEST_
 what caught it. Keep appending it.
 
 ---
+
+## CI caught an architectural boundary I broke
+
+The first push failed **Backend unit tests**: 2 suites of 3,521, with 57,143 tests passing around
+them. Both failures named the same thing.
+
+`backend/src/services/agentDomain/` is forbidden from reaching an outbound client, and the rule is
+enforced rather than documented. `agentDomainStoryIntegrity.test.ts` sweeps every `.ts` file in
+that directory for a module specifier matching
+`/emailService|nodemailer|mandrill|basecamp|googleapis|calendar|synthflow|twilio|axios|node-fetch/i`
+and asserts the offender list is empty. It carries a positive control, a multi-line `emailService`
+import, specifically so the sweep cannot go blind without a test saying so. A verifier once planted
+exactly that fixture and all 40 tests passed, which is why the check now matches specifiers rather
+than statements.
+
+`toolBuildHandoff.ts` imported `../ops/basecampClient` twice. The directory's promise is that
+nothing in it can send anything, and a handoff that opens a to-do is precisely that.
+
+**The fix follows the boundary rather than working around it.** The service already took its I/O as
+injected deps, so only the deps factory moved:
+
+- `agentDomain/toolBuildHandoff.ts` keeps the decision logic, the pure builders, and `requestDeps()`
+  reading its own two tables.
+- `ops/toolBuildHandoffTicket.ts` is new and holds `findHandoffTicket`, `openHandoffTicket` and
+  `ticketDeps()`, on the side of the fence where Basecamp is allowed.
+- The route composes them: `{ ...requestDeps(), ...ticketDeps() }`.
+
+`ops/__tests__/toolBuildHandoffTicket.test.ts` came with the move, 10 tests, because the search is
+the entire once-only guarantee: it asserts both completed states are searched, that the match is on
+the request id, that a match with no url is ignored, and that an empty request id asks Basecamp
+nothing rather than matching every description.
+
+After the fix: both guard suites pass, **240 tests**. No local mutation was needed to prove the
+guard bites, because CI already proved it.
 
 ## Assumptions logged
 

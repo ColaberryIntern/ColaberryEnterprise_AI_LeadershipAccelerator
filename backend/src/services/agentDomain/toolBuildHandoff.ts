@@ -55,9 +55,6 @@
  */
 import { buildToolScaffold, type ScaffoldSource, type ToolScaffold } from './toolScaffold';
 
-const BC_BUCKET = (): string => process.env.AGENT_TOOL_HANDOFF_BC_BUCKET || '7463955';
-const BC_TODOLIST = (): string => process.env.AGENT_TOOL_HANDOFF_BC_TODOLIST || '10406233777';
-const BC_ASSIGNEE = (): number => Number(process.env.AGENT_TOOL_HANDOFF_BC_ASSIGNEE || '17454835');
 const APP_URL = (): string =>
   (process.env.FRONTEND_URL || 'https://enterprise.colaberry.ai').replace(/\/+$/, '');
 
@@ -251,7 +248,19 @@ export async function prepareToolBuildHandoff(
 
 /* ------------------------------------------------------------------------------------ default I/O */
 
-export function defaultHandoffDeps(): HandoffDeps {
+/**
+ * The half of the I/O this directory is allowed to do: reading its own two tables.
+ *
+ * The Basecamp half lives in `services/ops/toolBuildHandoffTicket.ts`, and the split is not
+ * stylistic. `agentDomainStoryIntegrity.test.ts` sweeps every `.ts` file in this directory for a
+ * module specifier matching mail, calendar, Basecamp or HTTP clients and asserts there are none,
+ * with a positive control so the sweep cannot go blind. The first cut of this file imported
+ * `../ops/basecampClient` and CI failed 2 suites naming both specifiers. This directory promises
+ * that nothing in it can send, and a handoff that opens a to-do is exactly that.
+ *
+ * The route composes the two halves. Compose them the other way and the guard fails again.
+ */
+export function requestDeps(): Pick<HandoffDeps, 'loadRequest' | 'loadDetail'> {
   return {
     loadRequest: async (id) => {
       const { default: AgentDomainChangeRequest } = await import('../../models/AgentDomainChangeRequest');
@@ -280,28 +289,6 @@ export function defaultHandoffDeps(): HandoffDeps {
         capability_id: String(d.capability_id),
         domain_key: String(d.domain_key),
       };
-    },
-    findTicket: async (requestId) => {
-      const { bcGetAll } = await import('../ops/basecampClient');
-      // Completed as well as open: a ticked ticket still means the handoff already happened, and
-      // opening a second one would be the duplicate this check exists to prevent.
-      for (const completed of ['false', 'true']) {
-        const todos = await bcGetAll<{ description?: string; app_url?: string }>(
-          `/buckets/${BC_BUCKET()}/todolists/${BC_TODOLIST()}/todos.json?completed=${completed}`,
-        );
-        const hit = todos.find((t) => String(t.description ?? '').includes(requestId));
-        if (hit?.app_url) return hit.app_url;
-      }
-      return null;
-    },
-    openTicket: async ({ title, description }) => {
-      const { bcPost } = await import('../ops/basecampClient');
-      const made = await bcPost<{ app_url?: string }>(
-        `/buckets/${BC_BUCKET()}/todolists/${BC_TODOLIST()}/todos.json`,
-        { content: title, description, assignee_ids: [BC_ASSIGNEE()], due_on: dueOn(new Date()) },
-      );
-      if (!made?.app_url) throw new Error('Basecamp did not return the new to-do.');
-      return made.app_url;
     },
   };
 }
