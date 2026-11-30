@@ -42,7 +42,15 @@ export const PAID_MEMBERSHIP_WHERE = {
  * grants (grantMembership marks them paid at $0), so this adds amount_paid > 0. Same rows
  * whose amount makes up membership revenue, so the count and the dollars agree.
  */
-export const PAYING_ENROLLMENT_WHERE = {
+// Explicitly typed: the inferred type names sequelize's internal `OpTypes.gt`, which CI's
+// declaration emit cannot name (TS4023).
+export interface PayingEnrollmentWhere {
+  readonly payment_status: 'paid';
+  readonly status: 'active';
+  readonly amount_paid: Readonly<Record<symbol, number>>;
+}
+
+export const PAYING_ENROLLMENT_WHERE: PayingEnrollmentWhere = {
   ...PAID_MEMBERSHIP_WHERE,
   amount_paid: { [Op.gt]: 0 },
 };
