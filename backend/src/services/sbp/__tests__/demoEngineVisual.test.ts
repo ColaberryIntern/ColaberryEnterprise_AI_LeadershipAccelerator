@@ -146,6 +146,21 @@ describe('the home screen becomes an analysis', () => {
    * in the repo asserted the reason line, the axis step, or the tile's tone edge. A guard no
    * test watches is a guard that will be refactored away without a sound.
    */
+  it('says when the sample is set, on every screen and not just the home one', () => {
+    /*
+     * A visual audit found three screens - the roster, the rules and a plain list - with no
+     * time anywhere on them. The clock was a pill on the home screen only, so a reader who
+     * opened one of those had no way to tell when "now" was, while the banner beside it was
+     * busy telling them not to assume anything.
+     */
+    for (const screen of ['', 'gaps', 'who', 'rules']) {
+      const page = boot(shiftCoverage, screen);
+      const strip = page.all('.demo-strip')[0]?.textContent || '';
+      expect({ screen: screen || '(home)', saysWhen: /as of /.test(strip) })
+        .toEqual({ screen: screen || '(home)', saysWhen: true });
+    }
+  });
+
   it('gives every action in the trace its reason', () => {
     /*
      * The fixture needs a feed BLOCK, and that absence is why this guard had no test: every
