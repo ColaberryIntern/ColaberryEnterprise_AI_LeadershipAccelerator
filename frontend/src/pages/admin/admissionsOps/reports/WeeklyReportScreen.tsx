@@ -35,7 +35,7 @@ export function WeeklyView({ w, onSend, sendMsg }: { w: WeeklyPayload; onSend: (
         </SectionCard>
         <SectionCard title="Decisions needed from leadership" icon="question-answer-line">
           {!w.decisions.length ? <p className="small ops-muted mb-0">None this week.</p> : (
-            <ul className="small mb-0" data-testid="weekly-decisions">{w.decisions.map((d) => <li key={d.what}>{d.what} <Link to={screenHref((WHERE[d.where] ?? 'today') as Parameters<typeof screenHref>[0])}>{d.where}</Link></li>)}</ul>
+            <ul className="small mb-0" data-testid="weekly-decisions">{w.decisions.map((d, i) => <li key={`${i}-${d.what}`}>{d.what} <Link to={screenHref((WHERE[d.where] ?? 'today') as Parameters<typeof screenHref>[0])}>{d.where}</Link></li>)}</ul>
           )}
         </SectionCard>
       </div>

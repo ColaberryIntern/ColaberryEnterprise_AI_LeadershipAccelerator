@@ -111,5 +111,10 @@ export async function sendForApproval(caller: Caller, now: Date = new Date()): P
   if (prior) return { approval_id: prior.id, created: false, outcome: 'already_waiting' };
   const r = await handleIntent({ request_id: requestIdFor(w.week.key), type: 'invoke', screen: 'weeklyReport', action: SEND_ACTION,
     params: { title: `Weekly Opportunity Report, ${w.week.label}`, body: renderText(w), period_key: w.week.key, ...(w.notice ? { reason: w.notice.text } : {}) } }, caller);
+  if (r.outcome !== 'sent_to_approval') {
+    // Two people sending at the same instant: the loser's request id was just taken by the winner. Answer as waiting.
+    const won = await AdmissionsOpsApproval.findOne({ where: { request_id: requestIdFor(w.week.key) } });
+    if (won) return { approval_id: won.id, created: false, outcome: 'already_waiting' };
+  }
   return { approval_id: r.approval_id, created: r.outcome === 'sent_to_approval' && !r.replayed, outcome: r.outcome };
 }

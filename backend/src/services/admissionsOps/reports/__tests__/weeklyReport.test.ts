@@ -111,3 +111,21 @@ describe('AO8.2 sending is one approval per week', () => {
     expect([...approvals.values()].map((a) => a.request_id)).toEqual([requestIdFor('W2026-11-23'), requestIdFor('W2026-11-30')]);
   });
 });
+
+describe('AO8.2 failure paths', () => {
+  it('two people sending at the same instant: the loser answers already waiting, one item', async () => {
+    const Approval = jest.requireMock('../../../../models/AdmissionsOpsApproval').default;
+    await sendForApproval(TAIWO, NOW);
+    // ALI's two lookups (the report's and the send's) ran before TAIWO's item landed: both miss; only the re-read after
+    // the refused create sees it.
+    Approval.findOne.mockImplementationOnce(async () => null).mockImplementationOnce(async () => null);
+    expect(await sendForApproval(ALI, NOW)).toMatchObject({ created: false, outcome: 'already_waiting' });
+    expect(approvals.size).toBe(1);
+  });
+  it('a payments outage fails the whole report: it is never shown without its notice', async () => {
+    mockPayments.mockRejectedValue(Object.assign(new Error('paysimple down'), { name: 'UpstreamUnavailable' }));
+    await expect(buildWeekly(NOW)).rejects.toThrow('paysimple down');
+    await expect(sendForApproval(TAIWO, NOW)).rejects.toThrow('paysimple down');
+    expect(approvals.size).toBe(0);
+  });
+});
