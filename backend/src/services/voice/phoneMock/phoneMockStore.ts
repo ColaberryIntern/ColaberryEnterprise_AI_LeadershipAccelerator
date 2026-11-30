@@ -17,20 +17,53 @@ export interface MockRow { id: string; ref_no: string; status: string; call_id: 
 const sel = <T extends object>(sql: string, replacements: Record<string, unknown>) => sequelize.query<T>(sql, { replacements, type: QueryTypes.SELECT });
 const run = (sql: string, replacements: Record<string, unknown>) => sequelize.query(sql, { replacements });
 
-export async function countRecent(enrollmentId: string): Promise<{ active: number; today: number }> {
-  const [r] = await sel<{ active: number; today: number }>(
-    `SELECT COUNT(*) FILTER (WHERE status IN ('requested','dialing','in_call') AND created_at > NOW() - INTERVAL '15 minutes')::int AS active,
-            COUNT(*) FILTER (WHERE status NOT IN ('refused') AND created_at > NOW() - INTERVAL '24 hours')::int AS today
-       FROM voice_phone_mocks WHERE enrollment_id = :e`, { e: enrollmentId });
-  return r ?? { active: 0, today: 0 };
+export type Admission = { ok: true; id: string; refNo: string } | { ok: false; reason: 'MockInProgress' | 'DailyLimit' };
+
+/**
+ * Count and insert under one lock per student, so simultaneous requests cannot both see "none in flight"
+ * and "under the daily limit". Pure SQL in one transaction; no network I/O while the lock is held.
+ */
+export async function admitRequest(r: { enrollmentId: string; interviewId: string | null; questions: string[]; phone: string; perDay: number }): Promise<Admission> {
+  return sequelize.transaction(async (transaction) => {
+    await sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:k))', { replacements: { k: `voice-phone-mock:${r.enrollmentId}` }, transaction });
+    const [n] = await sequelize.query<{ active: number; today: number }>(
+      `SELECT COUNT(*) FILTER (WHERE status IN ('requested','dialing','in_call'))::int AS active,
+              COUNT(*) FILTER (WHERE status <> 'refused' AND created_at > NOW() - INTERVAL '24 hours')::int AS today
+         FROM voice_phone_mocks WHERE enrollment_id = :e`, { replacements: { e: r.enrollmentId }, type: QueryTypes.SELECT, transaction });
+    if ((n?.active ?? 0) > 0) return { ok: false, reason: 'MockInProgress' } as const;
+    if ((n?.today ?? 0) >= r.perDay) return { ok: false, reason: 'DailyLimit' } as const;
+    const [row] = await sequelize.query<{ id: string; ref_no: string }>(
+      `INSERT INTO voice_phone_mocks (tenant_id, enrollment_id, interview_id, questions, phone_restricted, consent_at, status)
+       VALUES (:t, :e, :i, CAST(:q AS jsonb), :p, NOW(), 'requested') RETURNING id, ref_no::text AS ref_no`,
+      { replacements: { t: MOCK_TENANT_ID, e: r.enrollmentId, i: r.interviewId, q: JSON.stringify(r.questions), p: r.phone }, type: QueryTypes.SELECT, transaction });
+    return { ok: true, id: row.id, refNo: row.ref_no } as const;
+  });
 }
 
-export async function insertRequest(r: { enrollmentId: string; interviewId: string | null; questions: string[]; phone: string }): Promise<{ id: string; refNo: string }> {
-  const [row] = await sel<{ id: string; ref_no: string }>(
-    `INSERT INTO voice_phone_mocks (tenant_id, enrollment_id, interview_id, questions, phone_restricted, consent_at, status)
-     VALUES (:t, :e, :i, CAST(:q AS jsonb), :p, NOW(), 'requested') RETURNING id, ref_no::text AS ref_no`,
-    { t: MOCK_TENANT_ID, e: r.enrollmentId, i: r.interviewId, q: JSON.stringify(r.questions), p: r.phone });
-  return { id: row.id, refNo: row.ref_no };
+/** The phone on the student's own enrollment record: the only number a mock may call. */
+export async function phoneOnFile(enrollmentId: string): Promise<string | null> {
+  const [r] = await sel<{ phone: string | null }>('SELECT phone FROM enrollments WHERE id = :e', { e: enrollmentId });
+  return r?.phone ?? null;
+}
+
+/** After the dial attempt the number is never needed again (the carrier has it): clear it whatever the outcome. */
+export const clearPhone = (id: string) => run('UPDATE voice_phone_mocks SET phone_restricted = NULL, updated_at = NOW() WHERE id = :id', { id });
+
+/**
+ * Bounded sweep (runs with the voice sweep): a request still waiting or dialing after STALE_MINUTES is failed
+ * and its number cleared (a restart or an unanswered unknown dispatch); transcripts and coaching older than
+ * KEEP_DAYS are removed for every student, not only ones who come back. Returns what it changed.
+ */
+export const STALE_MINUTES = 15;
+export async function sweepPhoneMocks(): Promise<{ stale: number; purged: number }> {
+  const [, a] = await sequelize.query(
+    `UPDATE voice_phone_mocks SET status = 'failed', error_class = COALESCE(error_class, 'stale'), phone_restricted = NULL, updated_at = NOW()
+      WHERE status IN ('requested','dialing') AND created_at < NOW() - INTERVAL '${STALE_MINUTES} minutes'`) as [unknown, { rowCount?: number } | number];
+  const [, b] = await sequelize.query(
+    `UPDATE voice_phone_mocks SET transcript = NULL, coaching = NULL, updated_at = NOW()
+      WHERE created_at < NOW() - INTERVAL '${KEEP_DAYS} days' AND (transcript IS NOT NULL OR coaching IS NOT NULL)`) as [unknown, { rowCount?: number } | number];
+  const n = (x: { rowCount?: number } | number) => (typeof x === 'number' ? x : x?.rowCount ?? 0);
+  return { stale: n(a), purged: n(b) };
 }
 
 /** The dial path's only read of the number: the request must still be waiting to dial. */

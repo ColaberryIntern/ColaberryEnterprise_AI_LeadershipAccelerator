@@ -112,6 +112,9 @@ describe('processDirectCompletion (VS3.2 exactly once)', () => {
     expect(await processDirectCompletion(CALL, fakeDeps({}, null).d)).toEqual({ done: false, reason: 'unknown_call' });
     expect(await processDirectCompletion(CALL, fakeDeps({}, row({ state: 'session_active' })).d)).toEqual({ done: false, reason: 'not_ended' });
     expect(await processDirectCompletion(CALL, fakeDeps({}, row({ test_mode: true })).d)).toEqual({ done: false, reason: 'test_mode' });
+    // A Career Prep phone mock's transcript is the student's own: never copied into communication_logs.
+    const mock = fakeDeps({}, row({ purpose: 'career_prep_phone_mock', lead_id: null }));
+    expect(await processDirectCompletion(CALL, mock.d)).toEqual({ done: false, reason: 'phone_mock' }); // returns before ensureLog
   });
 
   it('a call with no lead records the completion only; a no-answer reads as a missed call', async () => {

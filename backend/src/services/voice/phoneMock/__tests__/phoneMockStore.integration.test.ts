@@ -32,7 +32,8 @@ describeIfDb('phone mock rows against Postgres', () => {
   beforeEach(wipe);
   afterAll(async () => { await wipe(); await sequelize.close(); });
 
-  const request = () => S.insertRequest({ enrollmentId: E, interviewId: null, questions: ['Why this role?', 'A hard problem?', 'Questions for us?'], phone: '+12145550100' });
+  const admit = () => S.admitRequest({ enrollmentId: E, interviewId: null, questions: ['Why this role?', 'A hard problem?', 'Questions for us?'], phone: '+12145550100', perDay: 2 });
+  const request = async () => { const a = await admit(); if (!a.ok) throw new Error(a.reason); return a; };
   const call = async (state: string) => (await one<{ id: string }>(
     `INSERT INTO voice_calls (tenant_id, engine, idempotency_key, recipient_ref, purpose, state) VALUES ('${S.MOCK_TENANT_ID}', 'conversation_relay', 'k-${Math.random()}', 'career-prep-mock:x', 'career_prep_phone_mock', '${state}') RETURNING id`)).id;
 
@@ -61,12 +62,30 @@ describeIfDb('phone mock rows against Postgres', () => {
     expect(await one(`SELECT status, transcript, phone_restricted FROM voice_phone_mocks WHERE id = '${b.id}'`)).toEqual({ status: 'completed', transcript: 'Agent: Why?\nCaller: Because.', phone_restricted: null });
   });
 
-  it('counts one in flight and the day\'s requests; refused ones do not count toward the day', async () => {
-    const a = await request();
-    expect(await S.countRecent(E)).toEqual({ active: 1, today: 1 });
-    await S.markEnded(a.id, 'refused', 'outside_hours');
-    expect(await S.countRecent(E)).toEqual({ active: 0, today: 0 });
-    expect(await one(`SELECT phone_restricted FROM voice_phone_mocks WHERE id = '${a.id}'`)).toEqual({ phone_restricted: null });
+  it('one in flight and two a day per student, even when requests arrive at the same time; refused ones do not count', async () => {
+    const burst = await Promise.all([admit(), admit(), admit(), admit()]);
+    expect(burst.filter((a) => a.ok)).toHaveLength(1);
+    expect(burst.filter((a) => !a.ok).map((a) => (a as { reason: string }).reason)).toEqual(['MockInProgress', 'MockInProgress', 'MockInProgress']);
+    const first = burst.find((a) => a.ok) as { id: string };
+    await S.markEnded(first.id, 'refused', 'outside_hours');
+    expect(await one(`SELECT phone_restricted FROM voice_phone_mocks WHERE id = '${first.id}'`)).toEqual({ phone_restricted: null });
+    const b = await request(); await S.markEnded(b.id, 'failed', 'no_answer');
+    const c = await request(); await S.markEnded(c.id, 'failed', 'no_answer');
+    expect(await admit()).toEqual({ ok: false, reason: 'DailyLimit' });
+  });
+
+  it('the sweep fails a request left waiting or dialing and clears its number; a fresh one is untouched', async () => {
+    const stale = await request(); const dialing = await request().catch(() => null);
+    expect(dialing).toBeNull(); // one in flight
+    await sequelize.query(`UPDATE voice_phone_mocks SET created_at = NOW() - INTERVAL '20 minutes' WHERE id = '${stale.id}'`);
+    const fresh = await request().catch(() => null);
+    expect(fresh).toBeNull(); // still in flight until swept
+    const r = await S.sweepPhoneMocks();
+    expect(r.stale).toBeGreaterThanOrEqual(1);
+    expect(await one(`SELECT status, error_class, phone_restricted FROM voice_phone_mocks WHERE id = '${stale.id}'`)).toEqual({ status: 'failed', error_class: 'stale', phone_restricted: null });
+    const next = await request();
+    await S.sweepPhoneMocks();
+    expect(await one(`SELECT status FROM voice_phone_mocks WHERE id = '${next.id}'`)).toEqual({ status: 'requested' });
   });
 
   it('a student sees only their own rows, never the number, and transcripts older than 30 days are purged', async () => {

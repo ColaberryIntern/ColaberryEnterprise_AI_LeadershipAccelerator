@@ -19,7 +19,9 @@ const STATUS: Record<PhoneMock['status'], string> = {
 const REASON: Record<string, string> = {
   MockInProgress: 'A call is already on its way. Please pick up when your phone rings.',
   DailyLimit: 'You have used today\'s two practice calls. Try again tomorrow.',
-  NotNow: 'Calls run between 9 AM and 8 PM Central. Please try again then.',
+  NotNow: 'Calls run between 10 AM and 8 PM Central. Please try again then.',
+  NoPhoneOnFile: 'We do not have a phone number on your Colaberry profile yet. Please ask your coordinator to add it.',
+  NotYourNumber: 'That is not the number on your Colaberry profile. We can only call the number on your profile.',
   ValidationError: 'Please enter a US phone number, like 214 555 0100.',
 };
 
@@ -57,7 +59,7 @@ export function PhoneMockCard({ interviewId }: Props) {
     setBusy(true); setMessage(null);
     try {
       await portalApi.post('/api/portal/career-prep/phone-mocks', { phone, confirm: true, ...(interviewId ? { interviewId } : {}) });
-      setMessage('Calling you in about a minute. The interviewer is an AI, and the call is not recorded.');
+      setMessage('Calling you in about a minute. The interviewer is an AI; no audio is recorded.');
       setPhone(''); setConfirmed(false);
       await load();
     } catch (e) {
@@ -70,10 +72,10 @@ export function PhoneMockCard({ interviewId }: Props) {
     <div className="card border-0 shadow-sm mt-4">
       <div className="card-header bg-white fw-semibold">Phone mock interview <span className="badge bg-secondary ms-2">Beta</span></div>
       <div className="card-body">
-        <p className="small text-muted mb-3">Our AI interviewer calls you and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. The call is not recorded, and you can do two a day.</p>
+        <p className="small text-muted mb-3">Our AI interviewer calls the phone number on your Colaberry profile and asks 3 to 5 questions from your interview, one at a time. Afterwards you get the transcript and a short coaching note for each answer. No audio is recorded; the transcript is kept for 30 days. Calls run 10 AM to 8 PM Central, two a day.</p>
         <div className="d-flex flex-wrap gap-2 align-items-end mb-2">
           <div>
-            <label htmlFor="cp-mock-phone" className="form-label small mb-1">Your US phone number</label>
+            <label htmlFor="cp-mock-phone" className="form-label small mb-1">The phone number on your profile</label>
             <input id="cp-mock-phone" type="tel" inputMode="tel" autoComplete="tel" className="form-control form-control-sm" style={{ maxWidth: 220 }}
               value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="214 555 0100" />
           </div>

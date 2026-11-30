@@ -44,6 +44,7 @@ import type { ModelHandlers, RealtimeDeps, SocketLike } from './realtime/openaiR
 import { buildStreamTwiml } from './realtime/streamProtocol';
 import { meterSinkFor } from '../metering/meterStore';
 import { onMockTranscript } from '../phoneMock/phoneMockCoach';
+import { sweepPhoneMocks } from '../phoneMock/phoneMockStore';
 
 const HANGUP = '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
 const log = (line: Record<string, unknown>): void => {
@@ -262,6 +263,9 @@ export function installVoiceRuntime(server: Server): void {
 /** One pass of everything the sweep does. Never throws. Exported for tests. */
 export async function sweepOnce(): Promise<boolean> {
   try {
+    // Always, even with voice off: a stale phone mock's number is cleared and 30-day-old transcripts removed.
+    await sweepPhoneMocks().then((r) => { if (r.stale || r.purged) log({ level: 'info', event: 'voice_phone_mock_sweep', outcome: 'success', stale: r.stale, purged: r.purged }); },
+      (e: Error) => log({ level: 'error', event: 'voice_phone_mock_sweep_failed', outcome: 'failure', error_class: e.name || 'DatabaseError' }));
     if (!(await watching())) return false;
     await runOpsSweep(); // before the reconcilers, so it sees what they have not fixed yet; never throws
     await reconcileOptOuts().catch((e: Error) => log({ level: 'error', event: 'voice_opt_out_sweep_failed', outcome: 'failure', error_class: e.name || 'Error' }));

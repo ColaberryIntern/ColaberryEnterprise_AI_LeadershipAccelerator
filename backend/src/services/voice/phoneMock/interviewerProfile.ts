@@ -2,7 +2,7 @@
  * Career Prep phone mock interview (beta): what the AI interviewer says. Fixed in code and versioned by
  * id, like the test profile: no published agent version is involved, and a change here is a new id.
  *
- * Rules: the greeting says it is an AI and that nothing is recorded (M1, 2026-11-29: no recording, the
+ * Rules: the greeting says it is an AI, that no audio is recorded and a transcript is kept (M1, 2026-11-29: no recording, the
  * disclosure on every call). One question at a time, in order, from the student's own interview; no
  * judgment of the answer during the call (feedback comes afterwards, in writing); never comments on
  * voice, accent or any protected trait; never promises an outcome. The safety suffix every live call
@@ -29,7 +29,9 @@ export const FALLBACK_QUESTIONS: readonly string[] = [
 export function pickQuestions(own: readonly unknown[] | null | undefined): string[] {
   const clean = (q: unknown): string | null => {
     if (typeof q !== 'string') return null;
-    const t = q.replace(/\s+/g, ' ').replace(/[{}]/g, '').trim();
+    // Questions are student-supplied (from their job description): no placeholders, links or long digit runs
+    // (numbers, codes) reach the voice; the agent has no tools and the safety suffix treats them as data.
+    const t = q.replace(/https?:\/\/\S+|www\.\S+/gi, ' ').replace(/\d{4,}/g, ' ').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
     return t.length >= 8 ? t.slice(0, MAX_QUESTION_CHARS) : null;
   };
   const out: string[] = [];
@@ -43,7 +45,7 @@ export function pickQuestions(own: readonly unknown[] | null | undefined): strin
 
 export function interviewerProfile(questions: readonly string[], firstName: string | null): VoiceProfile {
   const name = firstName && /^[A-Za-z][A-Za-z' -]{0,30}$/.test(firstName) ? firstName : null;
-  const greeting = `Hi${name ? ` ${name}` : ''}, this is Colaberry's AI interview coach. I'm an AI, not a person, and this call is not recorded. This is a practice interview with ${questions.length} questions. Ready for the first one?`;
+  const greeting = `Hi${name ? ` ${name}` : ''}, this is Colaberry's AI interview coach. I'm an AI, not a person. No audio is recorded; a written transcript is kept for your feedback. This is a practice interview with ${questions.length} questions. Ready for the first one?`;
   const system = [
     "You are Colaberry's AI interview coach running a short PRACTICE job interview by phone. You are an AI and you say so if asked; never claim to be human.",
     'Speak in short, natural sentences. No lists, no markdown, no URLs read aloud.',

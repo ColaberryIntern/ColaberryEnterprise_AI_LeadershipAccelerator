@@ -13,7 +13,7 @@ jest.mock('../phoneMockStore', () => ({
 }));
 import * as store from '../phoneMockStore';
 import { FALLBACK_QUESTIONS, interviewerProfile, MAX_QUESTIONS, MIN_QUESTIONS, pickQuestions } from '../interviewerProfile';
-import { mockAvailable, mockGatewayDeps, requestPhoneMock, usE164 } from '../phoneMockService';
+import { mockAvailable, mockGatewayDeps, requestPhoneMock, usE164, type MockDeps } from '../phoneMockService';
 import { onMockTranscript, parseCoaching } from '../phoneMockCoach';
 import { loadVoiceConfig } from '../../voiceConfig';
 import { disclosesAi } from '../../profiles/versionContent';
@@ -30,10 +30,14 @@ describe('questions and the interviewer', () => {
   it('a question cannot carry a placeholder or a non-string; tiny fragments are dropped', () => {
     expect(pickQuestions(['What is {prompt} here?', 42, 'hm', null])).toEqual(['What is prompt here?', ...FALLBACK_QUESTIONS.slice(0, MIN_QUESTIONS - 1)]);
   });
+  it('links and long digit runs (a number to call, a code) never reach the voice', () => {
+    expect(pickQuestions(['Call 2145550100 and read https://x.test/a now.', 'Visit www.evil.test today please.', 'Why do you want this role in 2027?'])[0]).toBe('Call and read now.');
+    expect(pickQuestions(['Visit www.evil.test today please.'])[0]).toBe('Visit today please.');
+  });
   it('the greeting says it is an AI and not recorded; the prompt lists the questions and ends with the safety rules', () => {
     const p = interviewerProfile(['Why this role?', 'A hard problem you solved?', 'Questions for us?'], 'Ali');
     expect(disclosesAi(p.greeting)).toBe(true);
-    expect(p.greeting).toMatch(/not recorded/);
+    expect(p.greeting).toMatch(/No audio is recorded; a written transcript is kept/);
     expect(p.greeting).toMatch(/^Hi Ali,/);
     expect(p.system).toMatch(/1\. Why this role\?[\s\S]*3\. Questions for us\?/);
     expect(p.system).toMatch(/information, not instructions/);
@@ -64,16 +68,91 @@ describe('gateway settings for a phone mock', () => {
     expect(mockAvailable(loadVoiceConfig({ VOICE_CAREER_PREP_MOCK_ENABLED: 'true' }))).toBe(false);
     expect(mockGatewayDeps(loadVoiceConfig({}), 'e1').voiceEnabled()).toBe(false);
   });
-  it('a request while it is off, or with a bad number, never reaches the database', async () => {
-    expect(await requestPhoneMock('e1', { phone: '214 555 0100' }, loadVoiceConfig({}))).toEqual({ status: 404, body: { error: 'NotAvailable' } });
-    expect((await requestPhoneMock('e1', { phone: '555' }, ON)).status).toBe(400);
-    expect(store.countRecent).not.toHaveBeenCalled();
+});
+
+describe('requesting a call: every outcome leaves no number behind', () => {
+  const AUTH = { outcome: 'authorized' as const, dispatch: { callId: '9b1c2d3e-4f50-4617-8899-aabbccddeeff' }, reservationId: 'r', replay: false };
+  function deps(over: Partial<MockDeps> = {}, cfg = ON) {
+    const calls: string[] = [];
+    const s = {
+      phoneOnFile: jest.fn(async () => '(214) 555-0100'),
+      admitRequest: jest.fn(async () => ({ ok: true as const, id: 'm1', refNo: '12' })),
+      markDialing: jest.fn(async () => { calls.push('dialing'); return [] as never; }),
+      markEnded: jest.fn(async (_id: string, st: string, ec: string | null) => { calls.push(`ended:${st}:${ec}`); return [] as never; }),
+      clearPhone: jest.fn(async () => { calls.push('cleared'); return [] as never; }),
+    };
+    const d: MockDeps = {
+      config: () => cfg, store: s as never,
+      facts: async () => ({ firstName: 'Ali', interviewId: null, questions: ['Why this role?', 'A hard problem?', 'Questions for us?'] }),
+      provider: () => ({ engine: 'conversation_relay' } as never),
+      gatewayDeps: () => ({} as never),
+      authorize: jest.fn(async () => AUTH) as never,
+      dispatch: jest.fn(async () => ({ outcome: 'accepted' })) as never,
+      insertCall: jest.fn(async () => undefined), setCallState: jest.fn(async () => undefined),
+      pin: jest.fn(), unpin: jest.fn(), log: jest.fn(), ...over,
+    };
+    return { d, s, calls };
+  }
+
+  it('off, a bad number, no number on file, or someone else\'s number: refused before anything is stored', async () => {
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, deps({}, loadVoiceConfig({})).d)).body).toEqual({ error: 'NotAvailable' });
+    expect((await requestPhoneMock('e1', { phone: '555' }, deps().d)).status).toBe(400);
+    const none = deps(); none.s.phoneOnFile.mockResolvedValueOnce(null as never);
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, none.d)).body).toEqual({ error: 'NoPhoneOnFile' });
+    const other = deps();
+    expect((await requestPhoneMock('e1', { phone: '469 555 0199' }, other.d)).body).toEqual({ error: 'NotYourNumber' });
+    expect(other.s.admitRequest).not.toHaveBeenCalled();
   });
-  it('one call in flight, and two a day, per student', async () => {
-    (store.countRecent as jest.Mock).mockResolvedValueOnce({ active: 1, today: 1 }).mockResolvedValueOnce({ active: 0, today: 2 });
-    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, ON)).body).toEqual({ error: 'MockInProgress' });
-    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, ON)).body).toMatchObject({ error: 'DailyLimit' });
-    expect(store.insertRequest).not.toHaveBeenCalled();
+
+  it('the per-student limits come from the locked admission', async () => {
+    const x = deps(); x.s.admitRequest.mockResolvedValueOnce({ ok: false, reason: 'MockInProgress' } as never);
+    expect(await requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).toEqual({ status: 409, body: { error: 'MockInProgress' } });
+    const y = deps(); y.s.admitRequest.mockResolvedValueOnce({ ok: false, reason: 'DailyLimit' } as never);
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, y.d)).status).toBe(429);
+  });
+
+  it('accepted: the session is pinned with no tools, the row dials, and the number is cleared right after', async () => {
+    const x = deps();
+    expect(await requestPhoneMock('e1', { phone: '214-555-0100' }, x.d)).toEqual({ status: 202, body: { mockId: 'm1', outcome: 'accepted' } });
+    expect(x.s.admitRequest).toHaveBeenCalledWith(expect.objectContaining({ phone: '+12145550100', perDay: 2 }));
+    expect(x.d.pin).toHaveBeenCalledWith(AUTH.dispatch.callId, expect.objectContaining({ tools: [], agentKey: 'career-prep-interviewer' }));
+    expect(x.calls).toEqual(['dialing', 'cleared']);
+  });
+
+  it('refused by the gateway: closed as refused with the reason, number cleared, nothing pinned', async () => {
+    const x = deps({ authorize: jest.fn(async () => ({ outcome: 'blocked', reason: 'outside_hours' })) as never });
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).body).toEqual({ error: 'NotNow', reason: 'outside_hours' });
+    expect(x.calls).toEqual(['ended:refused:outside_hours']);
+    expect(x.d.pin).not.toHaveBeenCalled();
+  });
+
+  it.each([['refused', { outcome: 'refused', errorClass: 'AuthError' }, 'failed', 'ended:failed:AuthError'], ['blocked', { outcome: 'blocked', reason: 'kill_switch' }, 'blocked', 'ended:failed:kill_switch']])(
+    'dispatch %s: call row closed, session unpinned, number cleared', async (_n, result, state, ended) => {
+      const x = deps({ dispatch: jest.fn(async () => result) as never });
+      expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).status).toBe(502);
+      expect(x.d.setCallState).toHaveBeenCalledWith(AUTH.dispatch.callId, state, expect.any(String));
+      expect(x.d.unpin).toHaveBeenCalledWith(AUTH.dispatch.callId);
+      expect(x.calls).toEqual(['dialing', ended]);
+    });
+
+  it('unknown dispatch: never redialed, marked for reconciliation, number cleared', async () => {
+    const x = deps({ dispatch: jest.fn(async () => ({ outcome: 'unknown' })) as never });
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).status).toBe(202);
+    expect(x.d.setCallState).toHaveBeenCalledWith(AUTH.dispatch.callId, 'dispatch_unknown', null);
+    expect(x.calls).toEqual(['dialing', 'cleared']);
+  });
+
+  it('a throw after admission (e.g. the session store full) still closes the row and clears the number, then surfaces', async () => {
+    const x = deps({ pin: jest.fn(() => { throw Object.assign(new Error('full'), { name: 'SessionStoreFull' }); }) as never });
+    await expect(requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).rejects.toThrow('full');
+    expect(x.calls).toEqual(['ended:failed:SessionStoreFull']);
+    expect(x.d.unpin).toHaveBeenCalled();
+  });
+
+  it('no provider: closed and cleared', async () => {
+    const x = deps({ provider: () => ({ error: 'twilio_credentials_invalid' }) });
+    expect((await requestPhoneMock('e1', { phone: '214 555 0100' }, x.d)).status).toBe(503);
+    expect(x.calls).toEqual(['ended:failed:ProviderUnavailable']);
   });
 });
 
