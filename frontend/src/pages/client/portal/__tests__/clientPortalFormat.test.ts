@@ -32,8 +32,9 @@ describe('EP1.2 client portal formatting', () => {
 
   it('screens: unknown or unbuilt segments fall back to Home', () => {
     expect(screenFor(undefined)).toBe('home');
-    expect(screenFor('billing')).toBe('home');
+    expect(screenFor('training')).toBe('home'); // not built yet (EP3.2)
+    expect(screenFor('billing')).toBe('billing');
     expect(screenFor('../admin')).toBe('home');
-    expect(builtScreens().map((s) => s.key)).toEqual(['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'team']);
+    expect(builtScreens().map((s) => s.key)).toEqual(['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team']);
   });
 });

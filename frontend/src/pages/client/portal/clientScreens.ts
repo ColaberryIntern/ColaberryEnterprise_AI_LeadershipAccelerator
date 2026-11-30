@@ -19,8 +19,8 @@ export const SCREENS: ScreenDef[] = [
   { key: 'training', label: 'AI training', group: 'Account' },
 ];
 
-/** Screens that exist so far. EP1.3 adds 'project', EP1.5 'files', EP1.6 'meetings', EP1.7 'team', EP2.1 'questions', EP2.2 'proposal', EP2.5 'issues', ... */
-export const BUILT_SCREENS: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'team']);
+/** Screens that exist so far. EP1.3 adds 'project', EP1.5 'files', EP1.6 'meetings', EP1.7 'team', EP2.1 'questions', EP2.2 'proposal', EP2.5 'issues', EP3.1 'billing', ... */
+export const BUILT_SCREENS: ReadonlySet<ScreenKey> = new Set<ScreenKey>(['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team']);
 
 export const builtScreens = (): ScreenDef[] => SCREENS.filter((s) => BUILT_SCREENS.has(s.key));
 
