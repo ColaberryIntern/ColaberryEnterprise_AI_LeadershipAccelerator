@@ -32,8 +32,13 @@ describeIfDb('client portal schema against Postgres', () => {
     ({ sequelize } = await import('../../config/database'));
     schema = await import('../ensureClientPortalSchema');
     sw = await import('../../services/clientPortal/clientPortalSwitch');
+    // CI gives each suite an empty database: stub the three parents the DDL references (as
+    // ensureCareerPrepSchema.integration does for enrollments). On a full schema these are no-ops.
+    await sequelize.query('CREATE TABLE IF NOT EXISTS organizations (id UUID PRIMARY KEY, name TEXT)');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS enrollments (id UUID PRIMARY KEY)');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS admin_users (id UUID PRIMARY KEY)');
     await drop();
-    await sequelize.query(`INSERT INTO organizations (id, name, created_at, updated_at) VALUES ('${ORG}', 'EP1.1 scratch', NOW(), NOW())`);
+    await sequelize.query(`INSERT INTO organizations (id, name) VALUES ('${ORG}', 'EP1.1 scratch')`);
   });
   afterAll(async () => { await drop(); await sequelize.close(); });
 
