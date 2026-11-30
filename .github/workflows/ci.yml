@@ -49,8 +49,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      # 2026-11-30: this job died with "FATAL ERROR: Ineffective mark-compacts near heap limit
+      # Allocation failed - JavaScript heap out of memory", exit 134, on a PR that touched no
+      # frontend file at all. Frontend build and Frontend unit tests both passed on the same
+      # commit, and the re-run passed first time, so the program had simply outgrown Node's
+      # default old-space and any next component would have tipped it again.
+      #
+      # It was the only typecheck in this file still on the 4GB default while Backend typecheck
+      # and Frontend build both had 6144 and Test-file typecheck had 8192. An OOM prints no
+      # diagnostics, so on the PR page it is indistinguishable from a real type error, and the
+      # next person would have gone hunting one that does not exist.
+      #
+      # 6144 rather than 8192 because the frontend build, which also typechecks, has run at that
+      # ceiling for months. The headroom is the fix; it does not make this gate any weaker.
       - name: tsc --noEmit
         working-directory: frontend
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           npm install --no-audit --no-fund
           npx tsc --noEmit
