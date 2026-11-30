@@ -6,6 +6,8 @@ import EnterpriseClientDemoCard from '../EnterpriseClientDemoCard';
 import ClientFacts from './ClientFacts';
 import ClientResearch from './ClientResearch';
 import ClientActions from './ClientActions';
+import PortalSwitchCard from './PortalSwitchCard';
+import MilestonesPanel from './MilestonesPanel';
 import { STAGE_TONE, errorOf, type ClientDetail } from './clientTypes';
 
 /** One Enterprise Client: header, what we know (left), research and the person-only steps (right). */
@@ -67,6 +69,9 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
         <div className="col-lg-7">
           <ClientResearch c={c} />
           <ClientActions c={c} reload={load} />
+          {/* EP1.3: the client portal's switch, stage and milestone plan (staff side). */}
+          <PortalSwitchCard clientId={c.id} />
+          <MilestonesPanel clientId={c.id} />
         </div>
       </div>
     </div>

@@ -33,3 +33,15 @@ export async function getClientHome(): Promise<ClientHome> {
   const { data } = await portalApi.get<ClientHome>('/api/portal/client/home');
   return data;
 }
+
+export type MilestoneStatus = 'planned' | 'in_progress' | 'done' | 'at_risk';
+export interface ClientProject {
+  milestones: Array<{ id: string; title: string; dueOn: string | null; status: MilestoneStatus; whatYouSee: string | null }>;
+  demo: ClientHome['demo'];
+}
+
+/** EP1.3 the client's Project screen: their milestone plan and Command Center / demo. */
+export async function getClientProject(): Promise<ClientProject> {
+  const { data } = await portalApi.get<ClientProject>('/api/portal/client/project');
+  return data;
+}

@@ -3,6 +3,7 @@ import { NavLink, useParams } from 'react-router-dom';
 import ClientLayout from '../ClientLayout';
 import { builtScreens, screenFor, SCREENS, type ScreenKey } from './clientScreens';
 import HomeScreen from './HomeScreen';
+import ProjectScreen from './ProjectScreen';
 
 /**
  * EP1.2 the Enterprise Client Portal shell, shown on /ai-project only when the company's per-client
@@ -40,7 +41,7 @@ const ENTERPRISE_ACCENT = {
   '--surface-subtle': 'var(--blue-50, #EAF2F6)',
 } as React.CSSProperties;
 
-const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<{ onCompany?: (name: string | null) => void }>>> = { home: HomeScreen };
+const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<{ onCompany?: (name: string | null) => void }>>> = { home: HomeScreen, project: ProjectScreen };
 
 export default function ClientPortalShell(): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();
