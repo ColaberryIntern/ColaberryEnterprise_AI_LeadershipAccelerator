@@ -97,7 +97,7 @@ describe('the account of what was refused', () => {
     // A missing key reads as "this did not happen"; a zero reads as "this was checked".
     const plan = buildEmailIngestionPlan([thread()], MAP);
     expect(Object.keys(plan.skipped).sort()).toEqual([
-      'free_mail_domain', 'personal_mailbox', 'sensitive_sender',
+      'consumer_mail_domain', 'personal_mailbox', 'sensitive_sender',
       'undeclared_counterparty', 'unusable_row',
     ]);
     expect(Object.values(plan.skipped).every((v) => typeof v === 'number')).toBe(true);

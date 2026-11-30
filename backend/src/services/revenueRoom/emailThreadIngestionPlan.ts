@@ -33,7 +33,7 @@ const emptyTally = (): SkipTally => ({
   personal_mailbox: 0,
   sensitive_sender: 0,
   undeclared_counterparty: 0,
-  free_mail_domain: 0,
+  consumer_mail_domain: 0,
   unusable_row: 0,
 });
 

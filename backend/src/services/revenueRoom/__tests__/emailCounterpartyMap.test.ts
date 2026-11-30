@@ -2,7 +2,7 @@ import {
   declarationProblem,
   describeThread,
   effectiveCounterpartyMap,
-  FREE_MAIL_DOMAINS,
+  CONSUMER_MAIL_DOMAINS,
   hasSensitiveParticipant,
   resolveThreadInitiative,
   SEED_MAP,
@@ -168,17 +168,17 @@ describe('machine senders are NOT excluded', () => {
   });
 });
 
-describe('a wholesale free-mail declaration is reported, not honoured', () => {
+describe('a wholesale consumer-mail declaration is reported, not honoured', () => {
   it('refuses to link thousands of threads off one careless declaration', () => {
     const out = resolveThreadInitiative(
       thread({ participants: ['someone@gmail.com', 'ali@colaberry.com'] }),
       [entry({ kind: 'sender_domain', id: 'gmail.com' })],
     );
     expect(out.matched).toBe(false);
-    if (!out.matched) expect(out.reason).toBe('free_mail_domain');
+    if (!out.matched) expect(out.reason).toBe('consumer_mail_domain');
   });
 
-  it('still allows the individual at a free-mail domain to be declared', () => {
+  it('still allows the individual at a consumer mailbox provider to be declared', () => {
     // A named person at gmail is a real counterparty; the domain is not.
     const out = resolveThreadInitiative(
       thread({ participants: ['someone@gmail.com', 'ali@colaberry.com'] }),
@@ -187,7 +187,7 @@ describe('a wholesale free-mail declaration is reported, not honoured', () => {
     expect(out.matched).toBe(true);
   });
 
-  it('does not propose a free-mail domain as something to declare', () => {
+  it('does not propose a consumer mailbox provider as something to declare', () => {
     const out = resolveThreadInitiative(
       thread({ participants: ['someone@gmail.com', 'ali@colaberry.com'] }),
       [],
@@ -284,7 +284,7 @@ describe('declarations are merged and validated', () => {
   it('rejects a bad declaration at declaration time', () => {
     expect(declarationProblem('sender_address', 'notanaddress')).toMatch(/must contain @/);
     expect(declarationProblem('sender_domain', 'a@b.com')).toMatch(/must not contain @/);
-    expect(declarationProblem('sender_domain', 'gmail.com')).toMatch(/free-mail/);
+    expect(declarationProblem('sender_domain', 'gmail.com')).toMatch(/consumer mailbox provider/);
     expect(declarationProblem('sender_domain', 'ealerts.bankofamerica.com')).toMatch(/never linked/);
     expect(declarationProblem('sender_domain', 'colaberry.com')).toMatch(/is us, not a counterparty/);
     expect(declarationProblem('sender_domain', '')).toMatch(/required/);
@@ -306,9 +306,9 @@ describe('declarations are merged and validated', () => {
     }
   });
 
-  it('lists the free-mail domains the intake matcher also blocks', () => {
-    expect(FREE_MAIL_DOMAINS).toContain('gmail.com');
-    expect(FREE_MAIL_DOMAINS).toContain('hotmail.com');
-    expect(FREE_MAIL_DOMAINS).toContain('outlook.com');
+  it('lists the consumer mail domains the intake matcher also blocks', () => {
+    expect(CONSUMER_MAIL_DOMAINS).toContain('gmail.com');
+    expect(CONSUMER_MAIL_DOMAINS).toContain('hotmail.com');
+    expect(CONSUMER_MAIL_DOMAINS).toContain('outlook.com');
   });
 });

@@ -93,7 +93,7 @@ export interface CounterpartyEntry {
  * Borrowed from `enterpriseIntakeSync.ts`, which already matches mail to intakes by exact
  * address or exact domain and keeps the same blocklist for the same reason.
  */
-export const FREE_MAIL_DOMAINS: ReadonlyArray<string> = [
+export const CONSUMER_MAIL_DOMAINS: ReadonlyArray<string> = [
   'gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com',
   'live.com', 'aol.com', 'icloud.com', 'me.com', 'msn.com', 'proton.me', 'protonmail.com',
 ];
@@ -186,8 +186,8 @@ export type EmailSkipReason =
   | 'sensitive_sender'
   /** Nothing is wrong; no human has said which initiative this correspondent serves. */
   | 'undeclared_counterparty'
-  /** A declaration named a free-mail domain wholesale, which cannot be honoured. */
-  | 'free_mail_domain'
+  /** A declaration named a consumer mailbox provider wholesale, which cannot be honoured. */
+  | 'consumer_mail_domain'
   /** No stable thread identity or no usable date, so a link would lead nowhere. */
   | 'unusable_row';
 
@@ -244,17 +244,17 @@ export function resolveThreadInitiative(
   for (const d of domains) {
     const hit = map.find((e) => e.kind === 'sender_domain' && e.id.toLowerCase() === d);
     if (!hit) continue;
-    // A wholesale free-mail declaration is reported rather than honoured, so the person who
+    // A wholesale consumer-mail declaration is reported rather than honoured, so the person who
     // made it finds out instead of quietly linking several thousand threads.
-    if (FREE_MAIL_DOMAINS.includes(d)) {
-      return { matched: false, reason: 'free_mail_domain', counterparty: { kind: 'sender_domain', id: d } };
+    if (CONSUMER_MAIL_DOMAINS.includes(d)) {
+      return { matched: false, reason: 'consumer_mail_domain', counterparty: { kind: 'sender_domain', id: d } };
     }
     return { matched: true, entry: hit, via: { kind: 'sender_domain', id: d } };
   }
 
-  // Report the most specific undeclared counterparty worth declaring: a non-free external
-  // domain. Internal and free-mail addresses are not useful proposals.
-  const candidate = domains.find((d) => !FREE_MAIL_DOMAINS.includes(d) && !d.endsWith('colaberry.com'));
+  // Report the most specific undeclared counterparty worth declaring: a non-consumer external
+  // domain. Internal and consumer-mail addresses are not useful proposals.
+  const candidate = domains.find((d) => !CONSUMER_MAIL_DOMAINS.includes(d) && !d.endsWith('colaberry.com'));
   return {
     matched: false,
     reason: 'undeclared_counterparty',
@@ -317,8 +317,8 @@ export function declarationProblem(kind: CounterpartyKind, id: string): string |
   if (!v) return 'an address or domain is required';
   if (kind === 'sender_address' && !v.includes('@')) return 'an address must contain @';
   if (kind === 'sender_domain' && v.includes('@')) return 'a domain must not contain @';
-  if (kind === 'sender_domain' && FREE_MAIL_DOMAINS.includes(v)) {
-    return `${v} is a free-mail domain; declare the individual address instead`;
+  if (kind === 'sender_domain' && CONSUMER_MAIL_DOMAINS.includes(v)) {
+    return `${v} is a consumer mailbox provider; declare the individual address instead`;
   }
   if (SENSITIVE_SENDER_PATTERN.test(v)) {
     return `${v} is a financial, tax or payroll sender and is never linked`;
