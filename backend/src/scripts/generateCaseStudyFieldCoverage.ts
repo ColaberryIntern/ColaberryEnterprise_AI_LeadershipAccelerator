@@ -137,6 +137,16 @@ const AUTHORED: Record<string, Entry> = {
     disposition: 'human_approved', indexHome: 'card eyebrow', detailHome: 'masthead eyebrow',
     emptyBehaviour: 'eyebrow shows industry only',
   }),
+  'CaseStudyIdentitySection.publishedAsDemonstration': D({
+    disposition: 'internal_only', aiMayInfer: false, approvalRequired: true,
+    authoring: 'a reviewer sets it to declare the record publishes AS a capability demonstration',
+    indexHome: '—', detailHome: '—',
+    publicBehaviour: 'NEVER projected: a publish-gate input only — it lowers the maturity floor to '
+      + 'capability_demonstration — and is never rendered on any surface',
+    emptyBehaviour: 'absent or false keeps the operational_result maturity floor; the library is unchanged',
+    privacy: 'internal only',
+    test: 'caseStudyPublishMaturityRule.test.ts',
+  }),
   'CaseStudyIdentitySection.engagementWindow': D({
     disposition: 'human_approved', detailHome: 'ledger "Elapsed" + badge',
     emptyBehaviour: 'cell reads "not recorded"',
