@@ -101,6 +101,9 @@ describe('EP1.5 storePortalFile', () => {
     mockQuery.mockImplementationOnce(() => new Promise((r) => { release = r; }));
     const first = storePortalFile(ORG, tmpUpload(PDF, 'a.pdf'), OPTS);
     await expect(storePortalFile(ORG, tmpUpload(PDF, 'b.pdf'), OPTS)).rejects.toBeInstanceOf(PortalFileRefused);
+    // Release only once the first upload is really waiting on the database (it reads the file first).
+    for (let i = 0; i < 200 && mockQuery.mock.calls.length === 0; i += 1) await new Promise((r) => setTimeout(r, 5));
+    expect(mockQuery).toHaveBeenCalledTimes(1);
     mockQuery.mockResolvedValueOnce(row());
     release(usage(0));
     await expect(first).resolves.toMatchObject({ created: true });
