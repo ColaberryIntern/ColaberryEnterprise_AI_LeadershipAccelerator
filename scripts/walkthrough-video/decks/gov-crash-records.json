@@ -43,7 +43,7 @@
       "kind": "screenshot",
       "seconds": 10,
       "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-connected-demo.png",
-      "caption": "A clickable operations view under simulated data: a compliance officer's morning release review, incident timelines, and decisions tracked by stage."
+      "caption": "The demo opens as a case file: a compliance officer opens an incident to see when service recovered, which risk is still open, and whether the report has the evidence to release."
     },
     {
       "kind": "screenshot",
