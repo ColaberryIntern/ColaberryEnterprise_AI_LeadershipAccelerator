@@ -15,6 +15,7 @@ import admissionsRoutes from './admissionsOpsAdmissionsRoutes';
 import academicsRoutes from './admissionsOpsAcademicsRoutes';
 import paymentsRoutes from './admissionsOpsPaymentsRoutes';
 import tfcRoutes from './admissionsOpsTfcRoutes';
+import supportRoutes from './admissionsOpsSupportRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -70,5 +71,7 @@ router.use(academicsRoutes);
 router.use(paymentsRoutes);
 // AO6.4: the TFC audit (CSV upload snapshots).
 router.use(tfcRoutes);
+// AO7.1: the Support screen.
+router.use(supportRoutes);
 
 export default router;

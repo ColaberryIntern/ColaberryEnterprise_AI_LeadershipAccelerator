@@ -35,6 +35,7 @@ jest.mock('../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissi
 jest.mock('../../../../services/admissionsOpsAcademicsApi', () => ({ getAcademics: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsPaymentsApi', () => ({ getPayments: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsTfcApi', () => ({ getTfcAudit: () => new Promise(() => undefined), uploadTfcExport: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsSupportApi', () => ({ getSupport: () => new Promise(() => undefined) }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -54,7 +55,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading', payments: 'payments-loading', tfcAudit: 'tfc-loading' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading', payments: 'payments-loading', tfcAudit: 'tfc-loading', support: 'support-loading' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,9 +125,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     expect([...reached].sort()).toEqual(SCREENS.map((s) => s.id).sort());
   });
 
-  // Students is real since AO4.1 (its rows link to Student 360); a placeholder that still cross-links is used here.
+  // Students is real since AO4.1 and Support since AO7.1; a placeholder that still cross-links (Communications) is used here.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('support'));
+    await renderAt(screenHref('communications'));
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');

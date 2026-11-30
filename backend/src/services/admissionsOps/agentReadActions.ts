@@ -20,6 +20,7 @@ import { centralDay } from './alerts/alertEngine';
 import { buildAdmissions } from './admissions/admissionsOverview';
 import { readFailures } from './payments/paymentsQueries';
 import { stepFor } from './payments/paymentsOverview';
+import { checkOne } from './support/supportOverview';
 import { searchStudents } from './students/studentSearch';
 import { buildStudentsSample } from './students/rosterSample';
 import { buildStudent360 } from './students/student360';
@@ -36,13 +37,14 @@ export type ReadData =
   | { kind: 'history'; ref: string; source: string | null; events: Array<{ system: string; at: string; summary: string }> }
   | { kind: 'queue_item'; id: string; statements: Statement[] }
   | { kind: 'policies'; query: string; known: boolean; matches: Citation[] }
+  | { kind: 'access_check'; ref: string; first_failed: string | null; result: string; resolution: string; steps: Array<{ step: string; source: string; state: string; detail: string }> }
   | { kind: 'failures'; items: Array<{ enrollment_id: string; name: string; plan: string; what_happened: string; step: string }> }
   | { kind: 'follow_ups'; items: Array<{ lead_id: number; name: string; due_at: string; last_contact_at: string | null; channel: string | null }> };
 
 export type ReadOutcome = { ok: true; sample: boolean; data: ReadData; sources: SourceRef[] } | { ok: false; reason: 'not_found' };
 
 /** The actions this module runs. Anything else is not a read action. */
-export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem', 'knowledge.searchPolicies', 'admissions.listFollowUps', 'payments.listFailures'] as const;
+export const READ_ACTIONS = ['students.search', 'students.filter', 'student360.summarize', 'student360.showHistory', 'today.explainItem', 'knowledge.searchPolicies', 'admissions.listFollowUps', 'payments.listFailures', 'support.checkRecords'] as const;
 export type ReadActionId = (typeof READ_ACTIONS)[number];
 export const isReadAction = (id: string | undefined): id is ReadActionId => !!id && (READ_ACTIONS as readonly string[]).includes(id);
 
@@ -144,6 +146,15 @@ async function listFailures(): Promise<ReadOutcome> {
   return { ok: true, sample: false, data: { kind: 'failures', items }, sources: items.map((i) => ({ system: 'app_colaberry', ref: i.enrollment_id })) };
 }
 
+/** The paid-without-access check for one student: which of the three steps failed, and its source. */
+async function checkRecords(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
+  if (!/^[0-9a-f-]{36}$/i.test(p.ref ?? '')) return { ok: false, reason: 'not_found' };
+  const c = await checkOne(p.ref, now);
+  if (!c) return { ok: false, reason: 'not_found' };
+  return { ok: true, sample: false, data: { kind: 'access_check', ref: p.ref, first_failed: c.first_failed, result: c.result, resolution: c.resolution, steps: c.steps.map((s) => ({ step: s.step, source: s.source, state: s.state, detail: s.detail })) },
+    sources: [...new Set(c.steps.filter((s) => s.state !== 'not_reached').map((s) => s.source))].map((system) => ({ system, ref: p.ref })) };
+}
+
 export async function runReadAction(id: ReadActionId, params: Record<string, string>, now: Date = new Date()): Promise<ReadOutcome> {
   const out = await (async () => {
     switch (id) {
@@ -155,6 +166,7 @@ export async function runReadAction(id: ReadActionId, params: Record<string, str
       case 'knowledge.searchPolicies': return searchPolicies(params, now);
       case 'admissions.listFollowUps': return listFollowUps(now);
       case 'payments.listFailures': return listFailures();
+      case 'support.checkRecords': return checkRecords(params, now);
       default: { const never: never = id; throw new Error(`ContractViolation: unknown read action ${String(never)}`); }
     }
   })();

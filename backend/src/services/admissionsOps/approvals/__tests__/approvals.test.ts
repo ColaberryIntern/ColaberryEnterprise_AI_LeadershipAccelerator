@@ -160,3 +160,13 @@ describe('AO6.4 the TFC inquiry draft lands in Approvals, never sent to TFC', ()
     expect((await listApprovals('open')).find((v) => v.action === 'tfcAudit.draftInquiry')).toMatchObject({ level: 3, records: [], copy_text: null, draft: 'Please confirm in writing the charge-off status for the 3 accounts listed.' });
   });
 });
+
+describe('AO7.1 a support reply is drafted on the existing ticket and lands in Approvals, never sent', () => {
+  it('support.draftReply: one open level-3 item linked to the ticket and the student', async () => {
+    const r = await handleIntent({ request_id: 'support-reply-ao71-001', type: 'invoke', screen: 'support', action: 'support.draftReply',
+      params: { ticketRef: 'T-101', ref: 'e-7', body: 'Your access is on now. Sign in at the portal with your email.' } }, AGENT);
+    expect(r).toMatchObject({ outcome: 'sent_to_approval', result: null });
+    expect((await listApprovals('open')).find((v) => v.action === 'support.draftReply')).toMatchObject({ level: 3, copy_text: null,
+      records: [{ system: 'app_colaberry', ref: 'e-7' }, { system: 'ticket', ref: 'T-101', href: null }] });
+  });
+});

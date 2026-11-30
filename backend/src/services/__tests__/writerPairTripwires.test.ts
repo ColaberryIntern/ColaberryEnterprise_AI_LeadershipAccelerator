@@ -106,6 +106,8 @@ const PAID_FILES: Record<string, string> = {
   // the tripwire caught that I had not classified my own work. ----
 
 
+  'services/admissionsOps/support/supportQueries.ts':
+    'READ (AO7.1) the paid-without-access check: paid in the last 90 days without portal access, and for each student the payment status, PaySimple charge and portal access. SELECT only; never writes payment_status.',
   'services/admissionsOps/payments/paymentsQueries.ts':
     'READ (AO6.3). The Payments screen compares paid (payment_status = paid) with activated and counts paid enrollments with no membership. Read only; no write to any payment field or system.',
 

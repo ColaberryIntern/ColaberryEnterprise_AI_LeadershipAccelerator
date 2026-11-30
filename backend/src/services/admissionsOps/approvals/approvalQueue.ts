@@ -33,7 +33,7 @@ export function recordsOf(params: Record<string, unknown>): ApprovalRecord[] {
   if (ref) out.push({ system: 'app_colaberry', ref, href: `${OPS}/students/${encodeURIComponent(ref)}` });
   const subject = str(params.subjectRef);
   if (subject) out.push({ system: 'lead', ref: subject, href: /^\d+$/.test(subject) ? `/admin/leads/${subject}` : null });
-  for (const k of ['threadRef', 'cohortRef']) {
+  for (const k of ['threadRef', 'cohortRef', 'ticketRef']) {
     const v = str(params[k]);
     if (v) out.push({ system: k.replace('Ref', ''), ref: v, href: null });
   }

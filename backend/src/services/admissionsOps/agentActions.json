@@ -107,8 +107,8 @@
     "actions": [
       { "id": "support.open", "label": "Open Support", "level": 1, "kind": "navigate", "available": true, "params": [] },
       { "id": "support.findTickets", "label": "Find tickets", "level": 1, "kind": "view", "available": false, "params": [{ "name": "query", "type": "string", "required": false }] },
-      { "id": "support.checkRecords", "label": "Check payment, enrollment and activation", "level": 2, "kind": "view", "available": false, "params": [{ "name": "ref", "type": "string", "required": true }] },
-      { "id": "support.draftReply", "label": "Draft a reply", "level": 3, "kind": "prepare", "available": false, "params": [{ "name": "ticketRef", "type": "string", "required": true }] }
+      { "id": "support.checkRecords", "label": "Check payment, enrollment and activation", "level": 2, "kind": "view", "available": true, "params": [{ "name": "ref", "type": "string", "required": true }] },
+      { "id": "support.draftReply", "label": "Draft a reply", "level": 3, "kind": "prepare", "available": true, "params": [{ "name": "ticketRef", "type": "string", "required": true }, { "name": "ref", "type": "string", "required": false }, { "name": "body", "type": "string", "required": true }, { "name": "reason", "type": "string", "required": false }, { "name": "title", "type": "string", "required": false }] }
     ],
     "suggestions": [
       { "label": "Back to Today", "action": "today.open" },

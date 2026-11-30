@@ -12,6 +12,8 @@ jest.mock('../sources/sourceRegistry', () => {
 
 const mockFailures = jest.fn();
 jest.mock('../payments/paymentsQueries', () => ({ readFailures: (...a: unknown[]) => mockFailures(...a) }));
+const mockAccess = jest.fn();
+jest.mock('../support/supportQueries', () => ({ readAccess: (...a: unknown[]) => mockAccess(...a), readOpenTickets: jest.fn(), readPaidWithoutAccess: jest.fn() }));
 const mockAdmissions = jest.fn();
 jest.mock('../admissions/admissionsOverview', () => ({ buildAdmissions: (...a: unknown[]) => mockAdmissions(...a) }));
 const mockVersions = jest.fn();
@@ -127,5 +129,23 @@ describe('AO6.3 payments.listFailures: each student is a record read', () => {
     expect(await runReadAction('payments.listFailures', {}, NOW)).toEqual({ ok: true, sample: false,
       data: { kind: 'failures', items: [{ enrollment_id: 'e5', name: 'Dana', plan: 'monthly', what_happened: 'Card expired', step: 'Send an update-card link' }] },
       sources: [{ system: 'app_colaberry', ref: 'e5' }] });
+  });
+});
+
+describe('AO7.1 support.checkRecords: names the failed step and its source', () => {
+  const REF = '8b2f7a8e-1c2d-4e5f-9a0b-1c2d3e4f5a6b';
+  it('reads the three records; the sources are the systems actually checked', async () => {
+    mockSystems.mockResolvedValue([{ id: 'paysimple', status: 'ok' }, { id: 'app_colaberry', status: 'ok' }]);
+    mockAccess.mockResolvedValue([{ enrollment_id: REF, full_name: 'Marcus', payment_status: 'paid', status: 'active', portal_enabled: false, paysimple_charge: true, comp: false }]);
+    const r = await runReadAction('support.checkRecords', { ref: REF }, NOW);
+    expect(r).toMatchObject({ ok: true, data: { kind: 'access_check', first_failed: 'activation', result: 'failed' }, sources: [{ system: 'paysimple', ref: REF }, { system: 'app_colaberry', ref: REF }] });
+    expect(mockAccess).toHaveBeenCalledWith([REF]);
+  });
+  it('a malformed or unknown reference is not found, and nothing is read for a malformed one', async () => {
+    mockAccess.mockClear();
+    expect(await runReadAction('support.checkRecords', { ref: "x' OR 1=1" }, NOW)).toEqual({ ok: false, reason: 'not_found' });
+    expect(mockAccess).not.toHaveBeenCalled();
+    mockAccess.mockResolvedValue([]);
+    expect(await runReadAction('support.checkRecords', { ref: REF }, NOW)).toEqual({ ok: false, reason: 'not_found' });
   });
 });
