@@ -68,7 +68,8 @@ export interface CallDeps {
   release: (reservationId: string) => Promise<void>;
   persona: (agentName: string) => Promise<{ displayName: string; systemPrompt: string | null }>;
   /** `status` is the provider's HTTP status when it answered. No status on a failure = we do not know. */
-  dial: (p: { name: string; phone: string; prompt: string; context: { lead_name: string; lead_company?: string; lead_email?: string; step_goal?: string } }) => Promise<{ success: boolean; data?: Record<string, unknown>; error?: string; status?: number }>;
+  /** VS4.6: `rollout` carries the lead and this call's once-a-day key, so a VOICE_ROLLOUT_PATHS path can allocate it. */
+  dial: (p: { name: string; phone: string; prompt: string; context: { lead_name: string; lead_company?: string; lead_email?: string; step_goal?: string }; rollout?: { leadId: number; idempotencyKey: string } }) => Promise<{ success: boolean; data?: Record<string, unknown>; error?: string; status?: number }>;
   skipSummary: (reason: string) => string;
   now: () => Date;
 }
@@ -123,7 +124,7 @@ export async function placeAgentCall(raw: unknown, deps: CallDeps): Promise<Call
 
   let result: Awaited<ReturnType<CallDeps['dial']>>;
   try {
-    result = await dialFor(input, lead, dialPhone, deps);
+    result = await dialFor(input, lead, dialPhone, row.key, deps);
   } catch (err) {
     await deps.release(reservation);
     throw err;
@@ -145,13 +146,14 @@ export async function placeAgentCall(raw: unknown, deps: CallDeps): Promise<Call
   return { outcome: 'placed', callId, summary: `The call is being placed now to the number on their record.` };
 }
 
-async function dialFor(input: PlaceCallInput, lead: CallLead, dialPhone: string, deps: CallDeps): ReturnType<CallDeps['dial']> {
+async function dialFor(input: PlaceCallInput, lead: CallLead, dialPhone: string, key: string, deps: CallDeps): ReturnType<CallDeps['dial']> {
   const persona = await deps.persona(input.agentName);
   const prompt = input.prompt || buildAgentCallPrompt({ displayName: persona.displayName, systemPrompt: persona.systemPrompt, leadName: lead.name, purpose: input.purpose, context: input.context });
 
   return deps.dial({
     name: lead.name || 'there', phone: dialPhone, prompt,
     context: { lead_name: lead.name || 'there', lead_company: lead.company ?? undefined, lead_email: lead.email ?? undefined, step_goal: input.purpose.slice(0, 200) },
+    rollout: { leadId: lead.id, idempotencyKey: key },
   });
 }
 
@@ -209,7 +211,7 @@ export function defaultCallDeps(): CallDeps {
     },
     dial: async (p) => {
       const { triggerVoiceCall } = await import('../../synthflowService');
-      return triggerVoiceCall({ name: p.name, phone: p.phone, callType: 'callback', brandSlug: AGENT_CALL_PATH, prompt: p.prompt, context: p.context });
+      return triggerVoiceCall({ name: p.name, phone: p.phone, callType: 'callback', brandSlug: AGENT_CALL_PATH, prompt: p.prompt, context: p.context, rollout: p.rollout });
     },
     skipSummary: (reason) => {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
