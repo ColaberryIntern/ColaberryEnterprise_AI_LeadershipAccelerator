@@ -10,6 +10,7 @@ import enterpriseClientPortalFileRoutes from './admin/enterpriseClientPortalFile
 import enterpriseClientPortalMeetingRoutes from './admin/enterpriseClientPortalMeetingRoutes';
 import enterpriseClientPortalTeamRoutes from './admin/enterpriseClientPortalTeamRoutes';
 import enterpriseClientPortalDiscoveryRoutes from './admin/enterpriseClientPortalDiscoveryRoutes';
+import enterpriseClientPortalProposalRoutes from './admin/enterpriseClientPortalProposalRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -62,6 +63,8 @@ router.use(enterpriseClientPortalMeetingRoutes);
 router.use(enterpriseClientPortalTeamRoutes);
 // EP2.1: the staff side of client Discovery questions (same guards).
 router.use(enterpriseClientPortalDiscoveryRoutes);
+// EP2.2: the staff side of the client Proposal room (same guards; publishing does not need requireAli).
+router.use(enterpriseClientPortalProposalRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

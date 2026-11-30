@@ -16,6 +16,7 @@ import campusWeekdaySessionsRoutes from './campusWeekdaySessionsRoutes';
 import careerPrepRoutes from './careerPrepRoutes';
 import clientPortalRoutes from './clientPortalRoutes';
 import clientPortalDiscoveryRoutes from './clientPortalDiscoveryRoutes';
+import clientPortalProposalRoutes from './clientPortalProposalRoutes';
 
 /**
  * The learner-portal mounts, out of `server.ts` (Phase 5 T514).
@@ -68,4 +69,5 @@ export function mountLearnerPortalRoutes(app: Express): void {
   // Enterprise Client Portal (EP1.1): /api/portal/client/*, participant-authed; every route but portal-status 404s until the per-client switch is on.
   app.use(clientPortalRoutes);
   app.use(clientPortalDiscoveryRoutes); // EP2.1 Discovery questions (same guards)
+  app.use(clientPortalProposalRoutes); // EP2.2 Proposal room (same guards)
 }

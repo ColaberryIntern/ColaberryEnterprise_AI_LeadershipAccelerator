@@ -1,4 +1,4 @@
-import { clientPortalStatements, CLIENT_PORTAL_TABLE_SPECS, CLIENT_VISIBLE_TABLES, createTableSql } from '../clientPortalTableSpecs';
+import { clientPortalStatements, CLIENT_PORTAL_TABLE_SPECS, CLIENT_VISIBLE_TABLES, STAFF_ONLY_TABLES, createTableSql } from '../clientPortalTableSpecs';
 import { CLIENT_PORTAL_TABLES } from '../ensureClientPortalSchema';
 import { CLIENT_PORTAL_MODELS } from '../../models/clientPortalModels';
 import { activeBootCall } from './helpers/bootCalls';
@@ -11,10 +11,12 @@ const SQL = clientPortalStatements().join('\n');
 const spec = (t: string) => CLIENT_PORTAL_TABLE_SPECS.find((s) => s.table === t)!;
 
 describe('Client portal schema: additive, company-scoped, internal by default', () => {
-  it('creates exactly the 11 client_* tables, in dependency order', () => {
+  it('creates exactly the 15 client_* tables, in dependency order', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...CLIENT_PORTAL_TABLES]);
-    expect(created).toHaveLength(11);
+    expect(created).toHaveLength(15);
+    // EP2.2: a proposal before its comments, acceptance and staff notes (each references it).
+    for (const t of ['client_proposal_comments', 'client_proposal_acceptances', 'client_proposal_notes']) expect(created.indexOf('client_proposals')).toBeLessThan(created.indexOf(t));
     // EP2.1: questionnaire before its sections before their answers (each references the one before).
     expect(created.indexOf('client_questionnaires')).toBeLessThan(created.indexOf('client_question_sections'));
     expect(created.indexOf('client_question_sections')).toBeLessThan(created.indexOf('client_answers'));
@@ -36,8 +38,10 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     }
   });
 
-  it('THE WALL: every table but the switch has client_visible NOT NULL DEFAULT false', () => {
-    expect(CLIENT_VISIBLE_TABLES).toEqual(CLIENT_PORTAL_TABLES.filter((t) => t !== 'client_portals'));
+  it('THE WALL: every table but the staff-only ones has client_visible NOT NULL DEFAULT false', () => {
+    expect(CLIENT_VISIBLE_TABLES).toEqual(CLIENT_PORTAL_TABLES.filter((t) => !STAFF_ONLY_TABLES.includes(t)));
+    // EP2.2: internal negotiation notes have no visibility flag at all, so nothing can ever mark one client-visible.
+    expect(spec('client_proposal_notes').columns.map((c) => c.name)).not.toContain('client_visible');
     for (const t of CLIENT_VISIBLE_TABLES) {
       expect(spec(t).columns.find((c) => c.name === 'client_visible')?.sql).toBe('BOOLEAN NOT NULL DEFAULT false');
     }
@@ -50,7 +54,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
   });
 
   it('double submits are absorbed by unique keys', () => {
-    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires']) {
+    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
     expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);
@@ -58,6 +62,10 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     expect(SQL).toMatch(/client_members_enrollment_uq ON client_members \(org_id, enrollment_id\)/);
     expect(SQL).toMatch(/client_team_admin_uq ON client_team \(org_id, admin_user_id\)/);
     expect(SQL).toMatch(/client_meetings_event_uq ON client_meetings \(calendar_event_id\)/);
+    expect(SQL).toMatch(/client_answers_question_uq ON client_answers \(section_id, question_id\)/); // EP2.1 autosave upsert target
+    expect(SQL).toMatch(/client_question_sections_pos_uq ON client_question_sections \(questionnaire_id, position\)/);
+    expect(SQL).toMatch(/client_proposal_acceptances_proposal_uq ON client_proposal_acceptances \(proposal_id\)/); // EP2.2 accept twice = one record
+    expect(SQL).toMatch(/client_proposals_version_uq ON client_proposals \(org_id, version\)/);
   });
 
   it('statuses and roles are closed lists in the database', () => {

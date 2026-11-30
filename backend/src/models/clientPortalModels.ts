@@ -37,6 +37,11 @@ export const ClientAccessRequest = built.ClientAccessRequest;
 export const ClientQuestionnaire = built.ClientQuestionnaire;
 export const ClientQuestionSection = built.ClientQuestionSection;
 export const ClientAnswer = built.ClientAnswer;
+export const ClientProposal = built.ClientProposal;
+export const ClientProposalComment = built.ClientProposalComment;
+export const ClientProposalAcceptance = built.ClientProposalAcceptance;
+/** STAFF ONLY: never import this from a client-facing service (clientPortalWall.test.ts enforces it). */
+export const ClientProposalNote = built.ClientProposalNote;
 
 /** Every client portal model by name (used by tests and cleanup scripts). */
 export const CLIENT_PORTAL_MODELS: Readonly<Record<string, ModelStatic<Model>>> = built;

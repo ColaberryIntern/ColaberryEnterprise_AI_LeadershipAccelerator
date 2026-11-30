@@ -96,6 +96,23 @@ describeIfDb('client portal schema against Postgres', () => {
     await expect(sequelize.query(`INSERT INTO client_question_sections (org_id, questionnaire_id, title, position) VALUES ('${ORG}', '${q.id}', 'Dup', 0)`)).rejects.toThrow();
   });
 
+  it('proposals: versions are unique per company, and a second acceptance of a version is absorbed (EP2.2)', async () => {
+    const add = (version: number) => sequelize.query(
+      `INSERT INTO client_proposals (org_id, version, title) VALUES (:org, :version, 'Pilot') RETURNING id`, { replacements: { org: ORG, version } },
+    ) as Promise<[Array<{ id: string }>, unknown]>;
+    const [[p]] = await add(1);
+    await expect(add(1)).rejects.toThrow();
+    const accept = () => sequelize.query(
+      `INSERT INTO client_proposal_acceptances (org_id, client_visible, proposal_id, version, signer_name, signer_title)
+       VALUES (:org, true, :pid, 1, 'Jordan Lee', 'COO') ON CONFLICT (proposal_id) DO NOTHING`, { replacements: { org: ORG, pid: p.id } },
+    );
+    await accept();
+    await accept();
+    expect(await count(`SELECT COUNT(*) n FROM client_proposal_acceptances WHERE proposal_id = '${p.id}'`)).toBe(1);
+    // Staff-only notes have no visibility column at all.
+    expect(await count(`SELECT COUNT(*) n FROM information_schema.columns WHERE table_name = 'client_proposal_notes' AND column_name = 'client_visible'`)).toBe(0);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
