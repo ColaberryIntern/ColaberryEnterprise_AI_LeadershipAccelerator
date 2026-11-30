@@ -31,6 +31,14 @@ export const StatusCard = z.object({
 });
 export type StatusCard = z.infer<typeof StatusCard>;
 
+/** AO10.1 (M4 D6): the lead stage as GHL states it, beside (never inside) the four cards. changed_at is when GHL
+ *  recorded the stage; pulled_at is when this page read it. Same states as a card, so a failed read is never blank. */
+export const LeadLine = z.object({
+  state: CardState, system: SystemId, value: z.string().nullable(), detail: z.string().nullable(),
+  changed_at: IsoTime.nullable(), pulled_at: IsoTime.nullable(), note: z.string().nullable(),
+});
+export type LeadLine = z.infer<typeof LeadLine>;
+
 export const SystemReadOut = z.object({
   system: SystemId, name: z.string(), state: ReadState, error_class: z.string().nullable(),
   record_ids: z.array(z.string()), synced_at: IsoTime.nullable(),
@@ -51,6 +59,7 @@ export const Student360Payload = z.object({
     program: z.string().nullable(), links: z.array(IdentityLinkOut),
   }),
   cards: z.object({ academic: StatusCard, contract: StatusCard, financial: StatusCard, placement: StatusCard }),
+  lead: LeadLine,
   systems: z.array(SystemReadOut),
   history: z.array(z.object({ system: SystemId, at: IsoTime, kind: z.string(), summary: z.string() })),
   verified: z.array(z.object({ system: SystemId, text: z.string().min(1) })),

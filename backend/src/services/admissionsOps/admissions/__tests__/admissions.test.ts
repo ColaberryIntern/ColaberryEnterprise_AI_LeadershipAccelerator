@@ -12,6 +12,12 @@ jest.mock('../../today/targets', () => ({ currentTarget: (...a: unknown[]) => mo
 const mockAlerts = jest.fn();
 jest.mock('../../../../models/AdmissionsOpsAlert', () => ({ __esModule: true, default: { findAll: (...a: unknown[]) => mockAlerts(...a) } }));
 jest.mock('../../sources/freshnessService', () => ({ readSystems: async () => [{ id: 'app_colaberry', synced_at: '2026-12-02T15:55:00.000Z' }] }));
+const mockStageCounts = jest.fn();
+jest.mock('../../sources/ghlPipelines', () => ({ readStageCounts: (...a: unknown[]) => mockStageCounts(...a) }));
+const mockGuardCall = jest.fn(async (_op: string, fn: () => Promise<unknown>) => fn());
+jest.mock('../../sources/sourceRegistry', () => ({ source: () => ({ guard: { call: (op: string, fn: () => Promise<unknown>) => mockGuardCall(op, fn) } }) }));
+class FakeSourceError extends Error { constructor(readonly error_class: string) { super(error_class); } }
+const GHL_COUNTS = { pipeline: 'Admissions Pipeline', total: 12828, stages: [{ stage: 'New Leads (No Value)', n: 1539 }, { stage: 'Customer', n: 1618 }] };
 
 import { buildAdmissions, periodFor, sortFollowUps } from '../admissionsOverview';
 
@@ -30,6 +36,7 @@ beforeEach(() => {
   mockQ.oh.mockResolvedValue([{ event_id: '2004289439668', registered: 241, linked: 241, paid_after: 3, first_registered: '2026-11-01T00:00:00Z' }]);
   mockTarget.mockResolvedValue(null);
   mockAlerts.mockResolvedValue([{ id: 'al-1', trigger: 'paid_not_activated', subject_label: 'Marcus', reason: 'Paid, but portal access is off.' }]);
+  mockStageCounts.mockResolvedValue(GHL_COUNTS);
 });
 
 describe('AO6.1 the Admissions overview', () => {
@@ -43,12 +50,36 @@ describe('AO6.1 the Admissions overview', () => {
       ['revenue', 6659, 'app_colaberry', NOW.toISOString(), '/admin/admissions-ops/payments'],
     ]);
   });
-  it('the lifecycle names a system per stage, and the GHL stage nobody reads says so instead of a number', async () => {
+  it('the lifecycle names a system per stage; GHL is the Admissions Pipeline count with its pull time', async () => {
     const a = await buildAdmissions(NOW);
-    expect(a.lifecycle[0]).toEqual({ stage: 'Lead and opportunity', system: 'ghl', value: null, pulled_at: null, note: 'Not read: nothing reads GHL opportunity stages yet' });
+    expect(a.lifecycle[0]).toEqual({ stage: 'Lead and opportunity', system: 'ghl', value: 12828, pulled_at: NOW.toISOString(), note: 'Every opportunity in the GHL Admissions Pipeline, open or closed' });
+    expect(a.ghl_pipeline).toEqual({ source: 'ghl', pulled_at: NOW.toISOString(), pipeline: 'Admissions Pipeline', total: 12828, stages: GHL_COUNTS.stages, unread: null });
+    expect(mockStageCounts).toHaveBeenCalledWith('Admissions Pipeline');
+    expect(mockGuardCall).toHaveBeenCalledWith('stageCounts', expect.any(Function));
+    expect(a.not_read.map((n) => n.what)).toEqual(['Opportunity value in GHL', 'Lost reasons', 'Open House attendance and no-shows']);
+  });
+  it('GHL down, not connected, or without the pipeline: no number, the reason in words, and the rest of the screen still builds', async () => {
+    mockStageCounts.mockRejectedValueOnce(new FakeSourceError('UpstreamUnavailable'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let a = await buildAdmissions(NOW);
+    expect(a.lifecycle[0]).toEqual({ stage: 'Lead and opportunity', system: 'ghl', value: null, pulled_at: null, note: 'Not read: GHL did not answer (UpstreamUnavailable)' });
+    expect(a.ghl_pipeline).toMatchObject({ total: null, stages: [], pulled_at: null, unread: 'GHL did not answer (UpstreamUnavailable)' });
+    expect(a.counts.length).toBeGreaterThan(0);
+    expect(JSON.parse(String(warn.mock.calls[0][0]))).toMatchObject({ event: 'admissions_ops_ghl_pipeline_unread', error_class: 'UpstreamUnavailable' });
+    mockStageCounts.mockRejectedValueOnce(new FakeSourceError('NotConnected'));
+    a = await buildAdmissions(NOW);
+    expect(a.ghl_pipeline.unread).toBe('GHL is not connected');
+    mockStageCounts.mockResolvedValueOnce(null);
+    a = await buildAdmissions(NOW);
+    expect(a.ghl_pipeline.unread).toBe('GHL has no pipeline named "Admissions Pipeline"');
+    mockStageCounts.mockRejectedValueOnce(new Error('boom'));
+    a = await buildAdmissions(NOW);
+    expect(a.ghl_pipeline.unread).toBe('GHL did not answer (UnexpectedError)');
+    warn.mockRestore();
+  });
+  it('the platform lifecycle stages are unchanged by the GHL read', async () => {
+    const a = await buildAdmissions(NOW);
     expect(a.lifecycle.slice(1).every((s) => s.system === 'app_colaberry' && typeof s.value === 'number' && s.pulled_at === NOW.toISOString())).toBe(true);
-    expect(a.lifecycle[0].pulled_at).toBeNull();
-    expect(a.not_read.map((n) => n.what)).toEqual(['Opportunity stages, won value and lost reasons in GHL', 'Lost reasons', 'Open House attendance and no-shows']);
   });
   it('the platform pipeline keeps the Pipeline page order, zero-filled, and links there', async () => {
     const a = await buildAdmissions(NOW);

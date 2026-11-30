@@ -1,5 +1,5 @@
 import React from 'react';
-import type { StatusCard, StatusKind, Student360 } from '../../../../services/admissionsOpsStudent360Api';
+import type { LeadLine, StatusCard, StatusKind, Student360 } from '../../../../services/admissionsOpsStudent360Api';
 import { centralTime } from '../today/todayFormat';
 import { SOURCE_NAME } from './StudentsTable';
 
@@ -35,6 +35,24 @@ function Card({ card }: { card: StatusCard }): React.ReactElement {
       <p className="ops-source-line small mb-0" data-testid={`card-${card.kind}-source`}>
         {src ? `Source: ${src}. Last synced ${centralTime(card.synced_at)}.` : 'No system records this.'}
       </p>
+    </div>
+  );
+}
+
+/** AO10.1: the lead stage beside the four cards (it is not one of them). A read that failed says why, never blank. */
+export function Student360Lead({ lead }: { lead: LeadLine }): React.ReactElement {
+  const label = STATE_LABEL[lead.state];
+  const src = SOURCE_NAME[lead.system] ?? lead.system;
+  return (
+    <div className="ops-360-lead mb-3" data-testid="student360-lead" data-state={lead.state} data-source={lead.system} data-pulled-at={lead.pulled_at ?? ''}>
+      <span className="ops-360-kind me-2">Lead</span>
+      {lead.value && <span className="ops-360-value me-2" data-testid="student360-lead-value">{lead.value}</span>}
+      {label && <span className="ops-status-chip me-2" data-testid="student360-lead-state">{label}</span>}
+      {lead.detail && <span className="ops-muted small d-block">{lead.detail}</span>}
+      {lead.note && <span className="small d-block" data-testid="student360-lead-note">{lead.note}</span>}
+      <span className="ops-source-line small d-block" data-testid="student360-lead-source">
+        {lead.pulled_at ? `Source: ${src}. ${lead.changed_at ? `Stage set ${centralTime(lead.changed_at)}. ` : ''}Pulled ${centralTime(lead.pulled_at)}.` : `Source: ${src}.`}
+      </span>
     </div>
   );
 }

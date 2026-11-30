@@ -19,6 +19,8 @@ const Payload = z.object({
   counts: z.array(Count),
   lifecycle: z.array(z.object({ stage: z.string(), system: SystemId, value: z.number().int().nonnegative().nullable(), pulled_at: Iso.nullable(), note: z.string().nullable() })),
   pipeline: z.object({ source: SystemId, pulled_at: Iso, link: z.string(), note: z.string(), stages: z.array(z.object({ stage: z.string(), label: z.string(), n: z.number().int().nonnegative() })) }),
+  ghl_pipeline: z.object({ source: SystemId, pulled_at: Iso.nullable(), pipeline: z.string(), total: z.number().int().nonnegative().nullable(),
+    stages: z.array(z.object({ stage: z.string(), n: z.number().int().nonnegative() })), unread: z.string().nullable() }),
   exceptions: z.array(z.object({ id: z.string(), trigger: z.string(), subject: z.string(), reason: z.string() })),
   follow_ups: z.array(z.object({ appointment_id: z.string(), lead_id: z.number().int(), name: z.string(), due_at: Iso, title: z.string().nullable(),
     last_contact: z.object({ at: Iso, channel: z.string(), gist: z.string().nullable() }).nullable(), link: z.string() })),

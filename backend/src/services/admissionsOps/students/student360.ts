@@ -19,7 +19,7 @@ import { readSystems } from '../sources/freshnessService';
 import { allSources, type GuardedSource } from '../sources/sourceRegistry';
 import { SourceError, type SourcePersonRef, type SystemId } from '../sources/sourceTypes';
 import { buildStudentsSample } from './rosterSample';
-import { buildCards, mergeHistory, verifiedAndUnknown, type SystemRead } from './student360Assemble';
+import { buildCards, buildLead, mergeHistory, verifiedAndUnknown, type SystemRead } from './student360Assemble';
 import { STATUS_KINDS, type Student360Payload, type StatusKind } from './student360Schema';
 import type { StudentRow } from './studentsSchema';
 
@@ -71,7 +71,7 @@ export async function buildStudent360(ref: string, now: Date = new Date()): Prom
       enterprise_ref: ref, name: anchor?.display_name || ref, email: anchor?.email ?? null, phone: anchor?.phone ?? null, program: null,
       links: links.map((l) => ({ id: l.id ?? null, system: l.system as SystemId, system_id: l.system_id, match_method: l.match_method, confidence: l.confidence, status: l.status, reason: l.reason ?? null })),
     },
-    cards: buildCards(reads), systems: reads.map(publicRead), history: mergeHistory(reads), verified, not_known,
+    cards: buildCards(reads), lead: buildLead(reads, now.toISOString()), systems: reads.map(publicRead), history: mergeHistory(reads), verified, not_known,
     open_items: [
       ...links.filter((l) => l.status === 'needs_review').map((l) => ({ kind: 'identity_review' as const, system: l.system as SystemId, text: `Possible match in ${nameOf(reads, l.system)} waiting for review: ${l.reason ?? 'unconfirmed'}.` })),
       ...reads.filter((r) => r.state === 'down').map((r) => ({ kind: 'source_down' as const, system: r.system, text: `${r.name} did not answer; check again before relying on it.` })),
@@ -92,7 +92,7 @@ export function buildSample360(ref: string, now: Date): Student360Payload | null
   return {
     sample: true, generated_at: now.toISOString(),
     identity: { enterprise_ref: ref, name: row.name, email: null, phone: null, program: row.program, links: [] },
-    cards: buildCards(reads, notApplicable), systems: reads.map(publicRead), history: mergeHistory(reads), verified, not_known,
+    cards: buildCards(reads, notApplicable), lead: buildLead(reads, now.toISOString()), systems: reads.map(publicRead), history: mergeHistory(reads), verified, not_known,
     open_items: row.needs_attention ? [{ kind: 'attention', system: null, text: row.needs_attention }] : [],
   };
 }

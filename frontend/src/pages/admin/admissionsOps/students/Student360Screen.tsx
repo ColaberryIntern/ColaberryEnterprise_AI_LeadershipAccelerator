@@ -6,7 +6,7 @@ import PersonKpiRow from '../../../../components/admin/person/PersonKpiRow';
 import type { Profile } from '../../../../adminOs/personTypes';
 import { useAgentSurface } from '../agent/agentSurface';
 import { OPS_BASE } from '../screens';
-import Student360Cards from './Student360Cards';
+import Student360Cards, { Student360Lead } from './Student360Cards';
 import Student360History from './Student360History';
 import { SOURCE_NAME } from './StudentsTable';
 import { ExceptionsPanel, IdentityPanel, KnownPanel, NotesPanel, OpenItemsPanel, type IdentityActions } from './Student360Side';
@@ -100,6 +100,7 @@ export function Student360View({ data, profile, profileError, identityActions }:
       <p className="ops-muted small mb-2" data-testid="student360-matched">{matchedLine(data)}</p>
       {data.sample && <p className="ops-sample" role="note" data-testid="student360-sample">Sample person. Every status and event below is invented.</p>}
       {profile && <div className="mb-3"><PersonKpiRow profile={profile} /></div>}
+      <Student360Lead lead={data.lead} />
       <Student360Cards cards={data.cards} />
       <div className="ops-students-grid mt-3">
         <div className="d-grid gap-3">

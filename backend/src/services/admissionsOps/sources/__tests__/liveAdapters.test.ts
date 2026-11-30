@@ -64,11 +64,23 @@ describe('AO3.2 GHL adapter', () => {
     await expect(ghl.findPerson({ phone: '+1 555 010 0101' })).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
   });
 
-  it('states the lead as "In GHL" with tags, never a guessed stage', async () => {
+  it('a contact with no email: "In GHL" with tags and the stage named as not read, never a guessed stage', async () => {
     const ghl = makeGhlAdapter(fakeFetch(json({ contact: { id: 'c1abcdef', tags: ['ai-member', 'open-house'] } })));
     const [f] = await ghl.statusFacts('c1abcdef');
-    expect(f).toMatchObject({ system: 'ghl', kind: 'lead', value: 'In GHL', detail: 'Tags: ai-member, open-house' });
+    expect(f).toMatchObject({ system: 'ghl', kind: 'lead', value: 'In GHL', detail: 'Stage not read: this contact has no email in GHL to look it up by. Tags: ai-member, open-house' });
+    expect(calls.some((c) => c.url.includes('/pipelines'))).toBe(false);
     expect(await ghl.statusFacts('bad id!')).toEqual([]);
+  });
+
+  it('AO10.1: reads the School of Data Analytics key only; the old Agent Cory AI key is never a fallback', async () => {
+    mockSetting.mockImplementation(async (k: string) => (k === 'ghl_api_key' ? 'agent-cory-key' : null));
+    await expect(makeGhlAdapter(fakeFetch(json({ contacts: [] }))).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
+    expect(calls).toHaveLength(0);
+    mockSetting.mockImplementation(async (k: string) => (k === 'ghl_api_key_school_of_data_analytics' ? 'soda-key' : 'agent-cory-key'));
+    const seen: string[] = [];
+    const f = jest.fn(async (_u: string, init: RequestInit) => { seen.push(String((init.headers as Record<string, string>).Authorization)); return json({ contacts: [] }); }) as unknown as typeof fetch;
+    await makeGhlAdapter(f).health();
+    expect(seen).toEqual(['Bearer soda-key']);
   });
 });
 

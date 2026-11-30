@@ -67,6 +67,14 @@ export function AdmissionsView({ data }: { data: AdmissionsPayload }): React.Rea
               <ul className="small mb-0" data-testid="admissions-exceptions">{data.exceptions.map((e) => <li key={e.id}><strong>{e.trigger}</strong>: {e.subject}. {e.reason}</li>)}</ul>
             )}
           </SectionCard>
+          <SectionCard title={`GHL ${data.ghl_pipeline.pipeline}`} subtitle="Every opportunity in GHL by its stage, open or closed. Read only." icon="git-branch-line">
+            {data.ghl_pipeline.unread !== null ? <p className="ops-muted small mb-0" data-testid="admissions-ghl-unread">Not read: {data.ghl_pipeline.unread}. No number is shown rather than a guess.</p> : (
+              <>
+                <ul className="list-unstyled small mb-2" data-testid="admissions-ghl-pipeline">{data.ghl_pipeline.stages.map((s) => <li key={s.stage}>{s.stage}: {whole(s.n)}</li>)}</ul>
+                <p className="ops-source-line small mb-0" data-testid="admissions-ghl-source">{src(data.ghl_pipeline.source)}, {whole(data.ghl_pipeline.total ?? 0)} in all, pulled {centralTime(data.ghl_pipeline.pulled_at ?? '')}.</p>
+              </>
+            )}
+          </SectionCard>
           <SectionCard title="Sales pipeline" subtitle={data.pipeline.note} icon="filter-3-line">
             <ul className="list-unstyled small mb-2" data-testid="admissions-pipeline">{data.pipeline.stages.map((s) => <li key={s.stage}>{s.label}: {whole(s.n)}</li>)}</ul>
             <p className="ops-source-line small mb-1">{src(data.pipeline.source)}, pulled {centralTime(data.pipeline.pulled_at)}.</p>
