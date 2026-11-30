@@ -12,7 +12,8 @@ jest.mock('../../services/clientPortal/clientMilestones', () => ({ clientProject
 jest.mock('../../services/clientPortal/clientHome', () => ({ clientHome: (...a: unknown[]) => mockHome(...a) }));
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
-  Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a) },
+  Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a), findByPk: async () => ({ name: 'Northline Glass' }) },
+  AdminUser: { findAll: jest.fn() },
   OrgMember: { findOne: (...a: unknown[]) => mockMemberFindOne(...a) },
   ClientPortal: { findByPk: (...a: unknown[]) => mockPortalFind(...a) },
   ClientMember: { findOne: () => Promise.resolve(null) },
@@ -60,10 +61,10 @@ describe('EP1.1 portal-status', () => {
   it('enabled true (with the role: owner admin, member viewer by default) once the switch is on; no role while off', async () => {
     mockPortalFind.mockResolvedValue(row({ enabled: true }));
     mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
-    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true, role: 'admin' });
+    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true, role: 'admin', company: 'Northline Glass' });
     mockOrgFindOne.mockResolvedValue(null);
     mockMemberFindOne.mockResolvedValue({ org_id: 'org-1', role: 'member' });
-    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true, role: 'viewer' });
+    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true, role: 'viewer', company: 'Northline Glass' });
     expect(mockPortalFind).toHaveBeenLastCalledWith('org-1');
   });
 

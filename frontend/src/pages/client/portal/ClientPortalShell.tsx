@@ -46,10 +46,11 @@ const ENTERPRISE_ACCENT = {
 type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole };
 const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen };
 
-export default function ClientPortalShell({ role }: { role?: PortalRole }): React.ReactElement {
+export default function ClientPortalShell({ role, company: initialCompany = null }: { role?: PortalRole; company?: string | null }): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();
   const screen = screenFor(segment);
-  const [company, setCompany] = useState<string | null>(null);
+  // The company comes with portal-status, so every screen's header shows it; Home and Project may refresh it.
+  const [company, setCompany] = useState<string | null>(initialCompany);
   const onCompany = useCallback((name: string | null) => setCompany(name), []);
   const Body = SCREEN_BODY[screen] || HomeScreen;
   const built = builtScreens();

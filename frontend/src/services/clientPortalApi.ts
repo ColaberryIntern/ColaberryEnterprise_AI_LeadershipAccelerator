@@ -6,7 +6,7 @@ import portalApi from '../utils/portalApi';
  */
 
 export type PortalRole = 'admin' | 'contributor' | 'viewer';
-export interface PortalStatus { enabled: boolean; role?: PortalRole }
+export interface PortalStatus { enabled: boolean; role?: PortalRole; company?: string | null }
 const ROLES: PortalRole[] = ['admin', 'contributor', 'viewer'];
 
 /** Which /ai-project page to draw, and the caller's role when open. Any failure reads as "not enabled", so today's page keeps working. */
@@ -14,7 +14,7 @@ export async function getPortalStatus(): Promise<PortalStatus> {
   try {
     const { data } = await portalApi.get<PortalStatus>('/api/portal/client/portal-status');
     if (data?.enabled !== true) return { enabled: false };
-    return { enabled: true, role: ROLES.includes(data.role as PortalRole) ? data.role : 'viewer' };
+    return { enabled: true, role: ROLES.includes(data.role as PortalRole) ? data.role : 'viewer', company: typeof data.company === 'string' ? data.company : null };
   } catch {
     // Deliberate fallback, not a swallowed error: the old page is the safe answer, and the API logs its own failures.
     return { enabled: false };

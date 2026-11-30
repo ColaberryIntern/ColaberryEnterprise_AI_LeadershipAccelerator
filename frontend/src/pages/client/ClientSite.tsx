@@ -18,5 +18,5 @@ export default function ClientSite(): React.ReactElement | null {
   }, []);
   if (status === null) return null;
   if (!status.enabled) return <ClientPage />;
-  return <Suspense fallback={null}><ClientPortalShell role={status.role} /></Suspense>;
+  return <Suspense fallback={null}><ClientPortalShell role={status.role} company={status.company ?? null} /></Suspense>;
 }

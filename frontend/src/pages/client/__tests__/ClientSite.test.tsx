@@ -83,9 +83,10 @@ describe('EP1.2 ClientSite', () => {
   });
   it('EP1.5: the role from portal-status reaches the Files screen (viewer: no upload; contributor: upload)', async () => {
     mockFiles.mockResolvedValue({ requests: [{ id: 'r1', title: 'Pay apps', detail: null, ownerName: null, dueOn: null, status: 'open', files: [] }], shared: [], uploads: [] });
-    mockStatus.mockResolvedValue({ enabled: true, role: 'viewer' });
+    mockStatus.mockResolvedValue({ enabled: true, role: 'viewer', company: 'Northline Glass' });
     await render('/ai-project/files');
     expect(q('client-files')).not.toBeNull();
+    expect(container.textContent).toContain('Northline Glass · AI project'); // header name from portal-status, not from Home
     expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Upload')).toBe(false);
     act(() => root?.unmount()); container.remove();
     mockStatus.mockResolvedValue({ enabled: true, role: 'contributor' });
