@@ -55,6 +55,8 @@ const ReplaysPage = lazy(() => import('../pages/portal/replays/ReplaysPage'));
 const GlobalLibraryPage = lazy(() => import('../pages/portal/library/GlobalLibraryPage'));
 const PlansPage = lazy(() => import('../pages/portal/plans/PlansPage')); // C21: the Admissions building's page
 const CompanyPage = lazy(() => import('../pages/portal/company/CompanyPage'));
+// W45: an Enterprise Client's home (their build, Command Center, demo, meeting).
+const ClientPage = lazy(() => import('../pages/portal/client/ClientPage'));
 const ClassroomWeekPage = lazy(() => import('../pages/portal/ClassroomWeekPage'));
 
 // The old AI Project Builder ("Cory") portal surfaces — CoryHome, Blueprint,
@@ -212,6 +214,7 @@ const portalRoutes = (
           "Your company" nav group only for org managers, and the page itself
           shows a friendly error if a non-manager reaches it. */}
       <Route path="/portal/company" element={<CompanyPage />} />
+      <Route path="/portal/client" element={<ClientPage />} />
       <Route path="/portal/classroom" element={<PageGate feature="classroom"><ClassroomPage /></PageGate>} />
       {/* Learning Runtime Intelligence — immersive per-card student workspace. */}
       <Route path="/portal/runtime/:cardId" element={<RuntimeWorkspace />} />

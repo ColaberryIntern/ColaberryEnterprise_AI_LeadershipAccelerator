@@ -41,7 +41,7 @@ import { requireContentEntitlement } from '../middlewares/requireContentEntitlem
 import { requireOrgManager } from '../middlewares/orgAuth';
 import {
   handleOrgRegister, handleOrgInvites, handleOrgOverview,
-  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts, handleOrgClientDemo,
+  handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts, handleOrgClientDemo, handleOrgClientOverview,
 } from '../controllers/orgController';
 import { getInstrumentedOpenAI } from '../services/openaiInstrumented';
 import path from 'path';
@@ -550,6 +550,8 @@ router.get('/api/portal/org/feed', requireParticipant, requireOrgManager, handle
 router.get('/api/portal/org/cohorts', requireParticipant, requireOrgManager, handleOrgSponsoredCohorts);
 // W40: the Enterprise Client's own Command Center and demo, for the org the session manages.
 router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);
+// W45: the Enterprise Client's dashboard, for the org the session manages.
+router.get('/api/portal/org/client-overview', requireParticipant, requireOrgManager, handleOrgClientOverview);
 
 // Curriculum endpoints
 router.get('/api/portal/curriculum', requireParticipant, handleGetCurriculum);

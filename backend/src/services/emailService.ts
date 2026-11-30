@@ -2280,7 +2280,8 @@ export async function sendOrgWelcomeEmail(data: OrgWelcomeData): Promise<void> {
 
   const portalBaseUrl = env.frontendUrl || 'https://enterprise.colaberry.ai';
   const companyLink = data.signInToken
-    ? `${portalBaseUrl}/portal/verify?token=${data.signInToken}&next=${encodeURIComponent('/portal/company')}`
+    // W45: the account was made at /demo-pilot, so it lands on the client's build dashboard.
+    ? `${portalBaseUrl}/portal/verify?token=${data.signInToken}&next=${encodeURIComponent('/portal/client')}`
     : `${portalBaseUrl}/portal/company`;
 
   // NEVER REDIRECTED when it carries a sign-in link: test mode must not hand one person's login

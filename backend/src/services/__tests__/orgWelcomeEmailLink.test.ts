@@ -53,9 +53,9 @@ beforeEach(() => {
 });
 
 describe('sendOrgWelcomeEmail - the button', () => {
-  it('with a sign-in token: a /portal/verify link that lands on the company page', async () => {
+  it('with a sign-in token: a /portal/verify link that lands on the client dashboard (W45)', async () => {
     await sendOrgWelcomeEmail({ ...base, signInToken: 't-1' });
-    expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-1&next=%2Fportal%2Fcompany');
+    expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-1&next=%2Fportal%2Fclient');
   });
 
   it('without one (the /try path): the plain company page, no sign-in link', async () => {

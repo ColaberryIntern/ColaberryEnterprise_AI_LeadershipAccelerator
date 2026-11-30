@@ -84,7 +84,7 @@ export interface RegisterManagerInput {
   /**
    * The person is NOT signed in when this runs (W38: the demo-pilot form creates the account
    * on the client's behalf). A NEW account's welcome then carries a 30-day sign-in link that
-   * lands on /portal/company, minted exactly as an invite's is. Without it the welcome links
+   * lands on /portal/client (W45), minted exactly as an invite's is. Without it the welcome links
    * the plain page, which is right for /try, where registration has just signed them in.
    */
   signIn?: boolean;
