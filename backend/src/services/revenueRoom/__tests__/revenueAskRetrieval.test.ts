@@ -112,6 +112,14 @@ describe('retrievePassages', () => {
     const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
 
     expectScopedToOneInitiative(sql, 'l.');
+    // OUR OWN LINKING RATIONALE IS NOT EVIDENCE. `l.notes` holds why we linked a document, not
+    // anything the document says. While it was retrievable, R6 answered a question by quoting
+    // R5's declaration note back - "the project has 170 todos in progress as of 2026-11-29" -
+    // with a citation that correctly resolved to that note. A right-looking reference to our
+    // own filing decision is the exact failure this feature exists to prevent, so the absence
+    // is asserted rather than assumed.
+    expect(sql).not.toMatch(/l\.notes/);
+    expect(sql).toContain("concat_ws(' ', l.title, t.description)");
     // IDF, not ts_rank. Asserted structurally because the production failure this replaced was
     // invisible to a mocked query: ts_rank has no corpus-level IDF, so it ranked a
     // certification-exam todo above the delivery work actually asked about.
