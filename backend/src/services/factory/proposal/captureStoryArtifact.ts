@@ -93,17 +93,20 @@ async function screenshot(url: string, timeoutMs: number): Promise<Buffer> {
 export interface CaptureResult { status: 'captured' | 'skipped' | 'failed'; artifactId?: string }
 
 /**
- * Capture one story's artifact, idempotent per (story, commit). `force` re-captures (the manual Re-capture action).
- * Fail-soft: a capture failure records a `failed` row and returns, never throws.
+ * Screenshot an EXPLICIT, caller-resolved url and store it as this story's gov_build_artifact (status `captured`),
+ * idempotent per (story, commit). `force` re-captures. Fail-soft: records a `failed` row and returns, never throws.
+ *
+ * Why the url is a parameter and not resolved here: this serves TWO callers. `captureOneStoryArtifact` resolves the
+ * url from the DURABLE gov_build_demo config. `capturePlatformViewArtifacts` (govPlatformCapture) resolves a SHORT-
+ * LIVED platform-view token url that must be screenshotted now but must NEVER be persisted as a durable demo URL — so
+ * it passes the url straight in and never touches gov_build_demo. Both share this one screenshot+store body, so
+ * "a captured row is written exactly one way" is a property of this function, not of each call site.
  */
-export async function captureOneStoryArtifact(deliveryProjectId: string, storyId: string, commitSha: string | null, opts?: { force?: boolean; timeoutMs?: number }): Promise<CaptureResult> {
+export async function captureStoryFromUrl(deliveryProjectId: string, storyId: string, url: string | null, commitSha: string | null, opts?: { force?: boolean; timeoutMs?: number }): Promise<CaptureResult> {
   try {
     const existing: any = await GovBuildArtifact.findOne({ where: { story_id: storyId, commit_sha: commitSha } });
     if (existing && existing.status === 'captured' && !opts?.force) return { status: 'skipped', artifactId: existing.id };
 
-    const demo = await getGovBuildDemo(deliveryProjectId);
-    if (!demo) return { status: 'skipped' }; // no demo configured — nothing to capture (also the non-gov no-op)
-    const url = captureUrlFor(demo, storyId);
     if (!url || !isAllowedDemoUrl(url)) return { status: 'skipped' };
 
     const png = await screenshot(url, opts?.timeoutMs ?? 25000);
@@ -131,6 +134,17 @@ export async function captureOneStoryArtifact(deliveryProjectId: string, storyId
     try { await sequelize.query('INSERT INTO gov_build_artifacts (delivery_project_id, story_id, commit_sha, status) VALUES ($1,$2,$3,$4) ON CONFLICT (story_id, commit_sha) DO NOTHING', { bind: [deliveryProjectId, storyId, commitSha, 'failed'], type: QueryTypes.INSERT }); } catch { /* best-effort */ }
     return { status: 'failed' };
   }
+}
+
+/**
+ * Capture one story's artifact from the project's DURABLE demo config, idempotent per (story, commit). `force`
+ * re-captures (the manual Re-capture action). No-op (skip) when the project has no demo configured.
+ */
+export async function captureOneStoryArtifact(deliveryProjectId: string, storyId: string, commitSha: string | null, opts?: { force?: boolean; timeoutMs?: number }): Promise<CaptureResult> {
+  const demo = await getGovBuildDemo(deliveryProjectId);
+  if (!demo) return { status: 'skipped' }; // no demo configured — nothing to capture (also the non-gov no-op)
+  const url = captureUrlFor(demo, storyId);
+  return captureStoryFromUrl(deliveryProjectId, storyId, url, commitSha, opts);
 }
 
 /** Manual Re-capture: re-shoot a story's artifact at its most recent commit (force). For the admin "Re-capture" action. */

@@ -1,0 +1,29 @@
+{
+  "generated_at": "2026-11-30T12:06:25.733Z",
+  "max_safe_width": 1800,
+  "safe_viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 1
+  },
+  "entries": [
+    {
+      "file": "01-command-center.png",
+      "url": "https://enterprise.colaberry.ai/api/platform-view/eyJwIjoiYWFhOGM5ODAtNjBlOS00ODM5LTlhYmUtZmUxZmVlODU2Y2YzIiwiZSI6MTc5NjA4MzUyMH0.vuk42edm9CsNQUmm5ijf8qKO2hVqbYIkNdSJlig_dFw/",
+      "http": "200",
+      "title": "Overview · Command Center",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false
+    },
+    {
+      "file": "02-connected-demo.png",
+      "url": "https://enterprise.colaberry.ai/api/platform-view/eyJwIjoiYWFhOGM5ODAtNjBlOS00ODM5LTlhYmUtZmUxZmVlODU2Y2YzIiwiZSI6MTc5NjA4MzUyMH0.vuk42edm9CsNQUmm5ijf8qKO2hVqbYIkNdSJlig_dFw/demo/",
+      "http": "200",
+      "title": "City of Dallas Online Learning Management System demo (simulated)",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false
+    }
+  ]
+}

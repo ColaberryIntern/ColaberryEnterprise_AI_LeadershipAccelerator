@@ -8,6 +8,10 @@
 /** The story id of the Command Center page in a gov build plan (STORY-000). */
 export const COMMAND_CENTER_STORY_ID = 'STORY-000';
 
+/** The story id of the Connected Demo page in a gov build plan (STORY-900). Synthetic, like the Command Center id;
+ *  it never collides with a real gov build story, which is keyed `STORY-<canonicalReqId>` (a req id, never `900`). */
+export const CONNECTED_DEMO_STORY_ID = 'STORY-900';
+
 /** The admin-only route that serves a captured gov build artifact's PNG. Pure. */
 export function artifactImagePath(deliveryProjectId: string, artifactId: string): string {
   return `/api/admin/gov-contracts/${encodeURIComponent(deliveryProjectId)}/artifacts/${encodeURIComponent(artifactId)}/image`;
