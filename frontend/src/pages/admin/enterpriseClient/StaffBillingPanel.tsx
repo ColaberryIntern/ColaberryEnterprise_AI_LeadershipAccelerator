@@ -11,7 +11,7 @@ import { fmtMoney } from '../../../services/clientBillingApi';
  * and a signed contract show their date, which staff can correct (it defaults to the day it was marked).
  */
 interface Contract { id: string; title: string; term: string | null; status: string; signedOn: string | null }
-interface Invoice { id: string; number: string; description: string; amountCents: number; status: string; dueOn: string | null; paidOn: string | null }
+interface Invoice { id: string; number: string; description: string; amountCents: number; status: string; dueOn: string | null; sentOn: string | null; paidOn: string | null }
 interface Billing { contracts: Contract[]; invoices: Invoice[] }
 const CONTRACT = [['draft', 'Draft (internal)'], ['sent', 'Sent'], ['signed', 'Signed']] as const;
 const INVOICE = [['draft', 'Draft (internal)'], ['planned', 'Planned'], ['sent', 'Invoiced'], ['paid', 'Paid']] as const;
@@ -114,6 +114,10 @@ export default function StaffBillingPanel({ clientId }: { clientId: string }): R
             onChange={(e) => { if (leaving(i.status, 'paid', e.target.value, `payment date ${i.paidOn ?? ''}`)) patch(`${base}/invoices/${i.id}`, { status: e.target.value }); }}>
             {INVOICE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
+          {i.status === 'sent' || i.status === 'paid' ? (
+            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Sent on, ${i.number}`} value={i.sentOn ?? ''}
+              onChange={(e) => { if (e.target.value) patch(`${base}/invoices/${i.id}`, { sentOn: e.target.value }); }} />
+          ) : null}
           {i.status === 'paid' ? (
             <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Paid on, ${i.number}`} value={i.paidOn ?? ''}
               onChange={(e) => { if (e.target.value) patch(`${base}/invoices/${i.id}`, { paidOn: e.target.value }); }} />

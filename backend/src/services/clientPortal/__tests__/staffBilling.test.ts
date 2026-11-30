@@ -77,6 +77,33 @@ describe('EP3.1 status changes', () => {
     expect((await refusal(updateInvoice(ORG, 'x', invoicePatch.parse({ status: 'sent' })))).status).toBe(404);
   });
 
+  it('follow-up: an invoice entered late keeps its real sent date, on create and on edit', async () => {
+    await createInvoice(ORG, invoiceCreate.parse({ number: 'INV-3', description: 'Kickoff', amountCents: 100, status: 'sent', sentOn: '2026-11-03', clientKey: 'i-3' }));
+    expect(lastReplacements()).toMatchObject({ status: 'sent', sent_on: '2026-11-03', paid_on: null });
+    const inv = row({ id: 'i1', status: 'sent', amount_cents: '100', sent_on: '2026-11-30', paid_on: null, client_visible: true });
+    mockInvoiceFindOne.mockResolvedValue(inv);
+    expect(await updateInvoice(ORG, 'i1', invoicePatch.parse({ sentOn: '2026-11-03' }))).toMatchObject({ status: 'sent', sentOn: '2026-11-03' });
+    // and then a payment received before today but after it was sent is accepted
+    expect(await updateInvoice(ORG, 'i1', invoicePatch.parse({ status: 'paid', paidOn: '2026-11-29' }))).toMatchObject({ status: 'paid', sentOn: '2026-11-03', paidOn: '2026-11-29' });
+    // a draft ignores a sent date (it has not left Colaberry)
+    await createInvoice(ORG, invoiceCreate.parse({ number: 'INV-4', description: 'x', amountCents: 1, sentOn: '2026-11-03', clientKey: 'i-4' }));
+    expect(lastReplacements()).toMatchObject({ status: 'draft', sent_on: null });
+  });
+
+  it('follow-up (EP3.3 verifier): a paid date before the sent date is refused 400, from either side, and nothing is written', async () => {
+    const inv = row({ id: 'i1', status: 'sent', amount_cents: '100', sent_on: '2026-11-30', paid_on: null, client_visible: true });
+    mockInvoiceFindOne.mockResolvedValue(inv);
+    const early = await refusal(updateInvoice(ORG, 'i1', invoicePatch.parse({ status: 'paid', paidOn: '2026-11-29' })));
+    expect([early.status, early.message]).toEqual([400, "The paid date (2026-11-29) can't be before the sent date (2026-11-30)"]);
+    expect(inv.update).not.toHaveBeenCalled();
+    const paid = row({ id: 'i2', status: 'paid', amount_cents: '100', sent_on: '2026-11-03', paid_on: '2026-11-10', client_visible: true });
+    mockInvoiceFindOne.mockResolvedValue(paid);
+    expect((await refusal(updateInvoice(ORG, 'i2', invoicePatch.parse({ sentOn: '2026-11-11' })))).status).toBe(400);
+    expect((await refusal(updateInvoice(ORG, 'i2', invoicePatch.parse({ paidOn: '2026-11-02' })))).status).toBe(400);
+    // the same day is fine (boundary)
+    expect(await updateInvoice(ORG, 'i2', invoicePatch.parse({ paidOn: '2026-11-03' }))).toMatchObject({ paidOn: '2026-11-03' });
+  });
+
   it('signing a sent contract sets signed_on; un-signing clears it', async () => {
     const c = row({ id: 'c1', title: 'Pilot', term: null, status: 'sent', signed_on: null, client_visible: true });
     mockContractFindOne.mockResolvedValue(c);

@@ -20,7 +20,7 @@ const ID = '11111111-2222-4333-8444-555555555555';
 const BASE = `/api/admin/enterprise-clients/${ID}/portal/billing`;
 const BILLING = {
   contracts: [{ id: 'c1', title: 'AI estimating pilot', term: 'pilot, 12 weeks', status: 'sent', signedOn: null }],
-  invoices: [{ id: 'i1', number: 'INV-1', description: 'Signing', amountCents: 1500000, status: 'draft', dueOn: null, paidOn: null }],
+  invoices: [{ id: 'i1', number: 'INV-1', description: 'Signing', amountCents: 1500000, status: 'draft', dueOn: null, sentOn: null, paidOn: null }],
 };
 
 let container: HTMLDivElement;
@@ -102,6 +102,21 @@ describe('EP3.1 StaffBillingPanel', () => {
     await settle();
     expect(m.patch).toHaveBeenCalledWith(`${BASE}/invoices/i1`, { status: 'sent' });
     confirm.mockRestore();
+  });
+
+  it('follow-up: a sent or paid invoice shows its sent date and staff can correct it; a draft has none', async () => {
+    m.get.mockResolvedValue({ data: { ...BILLING, invoices: [{ ...BILLING.invoices[0], status: 'sent', sentOn: '2026-11-30' }] } });
+    await render();
+    const date = q('[aria-label="Sent on, INV-1"]') as HTMLInputElement;
+    expect(date.value).toBe('2026-11-30');
+    expect(q('[aria-label="Paid on, INV-1"]')).toBeNull();
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(date, '2026-11-03'); date.dispatchEvent(new Event('input', { bubbles: true })); date.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(m.patch).toHaveBeenCalledWith(`${BASE}/invoices/i1`, { sentOn: '2026-11-03' });
+    act(() => root?.unmount()); container.remove();
+    m.get.mockResolvedValue({ data: BILLING });
+    await render();
+    expect(q('[aria-label="Sent on, INV-1"]')).toBeNull();
   });
 
   it('a signed contract shows its signing date; leaving signed asks first', async () => {
