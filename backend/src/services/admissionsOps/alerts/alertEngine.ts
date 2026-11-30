@@ -15,7 +15,7 @@
  */
 import AdmissionsOpsAlert, { type SystemChecked } from '../../../models/AdmissionsOpsAlert';
 import AdmissionsOpsAlertRun, { type RunOutcome } from '../../../models/AdmissionsOpsAlertRun';
-import { readSystems } from '../sources/freshnessService';
+import { checkNow, readSystems } from '../sources/freshnessService';
 import { SourceError, type SystemId } from '../sources/sourceTypes';
 import type { TriggerDef } from './triggerTypes';
 
@@ -73,7 +73,15 @@ export async function runTrigger(def: TriggerDef, systems: SystemView[], now: Da
 
 /** Every trigger, one after another (they share the source rate limits). One trigger failing never stops the rest. */
 export async function runAllTriggers(defs: TriggerDef[], now: Date = new Date()): Promise<TriggerRunResult[]> {
-  const systems = (await readSystems(now)).map(({ id, name, connection, status }) => ({ id, name, connection, status }));
+  // Check the sources first and wait for it, so each alert is stamped with what was true when it ran (stamping the
+  // stored state raced the background check and labeled fresh systems stale; production 2026-11-29). If the check
+  // itself fails, fall back to the stored state and say so.
+  const fresh = await checkNow().catch((err: unknown) => {
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'admissions_ops_alerts_source_check_failed', outcome: 'failure',
+      error_class: (err as { name?: string })?.name ?? 'UpstreamUnavailable', context: { fallback: 'stored_state' } }));
+    return readSystems(now);
+  });
+  const systems = fresh.map(({ id, name, connection, status }) => ({ id, name, connection, status }));
   const out: TriggerRunResult[] = [];
   for (const def of defs) out.push(await runTrigger(def, systems, now));
   return out;
