@@ -41,7 +41,7 @@ One row per ticket, rebuilt by scripts/voiceStudio/buildStatusTable.js from Base
 | VS3.5 | PASS (verifier 12/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484383#__recording_10548388732 |
 | VS3.6 | PASS (verifier 12/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484407#__recording_10548389738 |
 | VS3.7 | PASS (verifier 11/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484429#__recording_10548390621 |
-| VS3.8 | NOT_STARTED: waits on VS2.7, M2 | - |
+| VS3.8 | PASS (production verifier 10/10; LIVE-03 on Cory 2026-11-30) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484464#__recording_10558973356 |
 | VS4.1 | PASS (verifier 11/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484486#__recording_10548580192 |
 | VS4.2 | PASS (verifier 11/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484508#__recording_10548580865 |
 | VS4.3 | PASS (verifier 11/12) | https://app.basecamp.com/3945211/buckets/7463955/todos/10542484552#__recording_10548581530 |
