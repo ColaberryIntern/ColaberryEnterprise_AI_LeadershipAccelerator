@@ -9,7 +9,7 @@
  * import the models directly; clientPortalWall.test.ts enforces that by reading the source.
  */
 import type { FindOptions, Model, ModelStatic, WhereOptions } from 'sequelize';
-import { Organization, AdminUser } from '../../models';
+import { Organization, AdminUser, ClientRequest } from '../../models';
 
 type Where = Record<string, unknown>;
 
@@ -39,6 +39,14 @@ export async function staffDisplayNames(adminIds: string[]): Promise<Map<string,
   if (adminIds.length === 0) return new Map();
   const rows = await AdminUser.findAll({ where: { id: adminIds }, attributes: ['id', 'display_name'] });
   return new Map(rows.map((r) => [r.id as string, (r.display_name as string | null) || 'Colaberry team']));
+}
+
+/**
+ * A client answered a request with a file: open -> submitted ("sent, waiting on us"). Only this company's
+ * client-visible request, and only from open, so a repeat upload or an accepted request is unchanged.
+ */
+export async function markRequestSubmitted(orgId: string, requestId: string): Promise<void> {
+  await ClientRequest.update({ status: 'submitted', updated_at: new Date() }, { where: { id: requestId, org_id: orgId, client_visible: true, status: 'open' } });
 }
 
 export async function staffRead(model: ModelStatic<Model>, orgId: string, where: Where = {}, opts: Omit<FindOptions, 'where'> = {}): Promise<Model[]> {

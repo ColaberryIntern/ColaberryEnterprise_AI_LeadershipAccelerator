@@ -46,7 +46,9 @@ describe('the wall', () => {
     const dir = path.join(__dirname, '..');
     // The only files allowed to call the models: the wall itself, the access check and switch
     // (which read the company's own membership and switch rows, never content), and staff-only services.
-    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts']);
+    // clientPortalFiles.ts (EP1.5) is the file WRITER: its only reads are the company's own usage totals and
+    // the duplicate check, both keyed on the session company; client listing and download go through the wall.
+    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts']);
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
     for (const f of files) {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');
