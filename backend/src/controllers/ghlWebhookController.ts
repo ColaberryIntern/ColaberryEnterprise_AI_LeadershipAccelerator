@@ -9,8 +9,49 @@ import { checkLeadSendable } from '../services/communicationSafetyService';
 import { detectStopKeyword, processOptOut } from '../services/unsubscribeEnforcementService';
 import { redactForLogs } from '../utils/piiRedaction';
 import { recordReplyClassification } from '../services/growthJourney/replyClassificationHook';
+import { env } from '../config/env';
+import { ghlWebhookAuthEnforced, ghlWebhookTokenOk, presentedToken } from '../services/ghlWebhookAuth';
 
 export async function handleGhlSmsReply(req: Request, res: Response): Promise<void> {
+  // Authentication, before anything else happens. Everything below this block is
+  // a side effect somebody could otherwise trigger from the open internet: an
+  // outbound SMS whose body they influence, a permanent opt-out, model spend.
+  // See services/ghlWebhookAuth.ts, including why an empty token is permitted
+  // here when the Synthflow webhook refuses one.
+  const configuredToken = env.ghlWebhookToken;
+  if (!ghlWebhookTokenOk(configuredToken, presentedToken(req))) {
+    // The verdict and nothing else. Never the presented value, never the
+    // expected one, and no field of the payload: an unauthenticated caller does
+    // not get to write our logs for us.
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'warn',
+      service: 'ghl-webhook',
+      event: 'webhook_auth_rejected',
+      outcome: 'failure',
+      error_class: 'AuthError',
+      context: { route: 'POST /api/webhook/ghl/sms-reply' },
+    }));
+    res.status(401).json({ error: 'unauthorized' });
+    return;
+  }
+  if (!ghlWebhookAuthEnforced(configuredToken)) {
+    // One line per request while the route is open, so the open state is visible
+    // rather than silent. This is the signal that step 2 of the switch-on
+    // sequence has not happened yet.
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'warn',
+      service: 'ghl-webhook',
+      event: 'webhook_auth_unenforced',
+      outcome: 'partial',
+      context: {
+        route: 'POST /api/webhook/ghl/sms-reply',
+        detail: 'GHL_WEBHOOK_TOKEN is not set, so this route accepts any caller',
+      },
+    }));
+  }
+
   try {
     // Log full payload for debugging GHL variable mapping
     console.log(`[GHL Webhook] Raw payload:`, redactForLogs(JSON.stringify(req.body, null, 2)));
