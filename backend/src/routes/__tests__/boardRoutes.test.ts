@@ -1,6 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockStart = jest.fn(), mockVerifySignIn = jest.fn(), mockRevoke = jest.fn(), mockSend = jest.fn();
-const mockGov = jest.fn(), mockCreate = jest.fn(), mockList = jest.fn(), mockGet = jest.fn(), mockDecide = jest.fn();
+const mockGov = jest.fn();
 jest.mock('../../services/board/boardSessionService', () => ({
   verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: (...a: unknown[]) => mockStart(...a),
   verifySignIn: (...a: unknown[]) => mockVerifySignIn(...a), sqlBoardSessionStore: { revokeSession: (...a: unknown[]) => mockRevoke(...a) },
@@ -8,11 +8,6 @@ jest.mock('../../services/board/boardSessionService', () => ({
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: (...a: unknown[]) => mockSend(...a) }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGov(...a) }));
-jest.mock('../../services/board/boardRequestService', () => {
-  const actual = jest.requireActual('../../services/board/boardRequestService');
-  return { ...actual, createRequest: (...a: unknown[]) => mockCreate(...a), listRequests: (...a: unknown[]) => mockList(...a),
-    getRequest: (...a: unknown[]) => mockGet(...a), decideRequest: (...a: unknown[]) => mockDecide(...a) };
-});
 
 import fs from 'fs';
 import path from 'path';
@@ -20,7 +15,6 @@ import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import router, { setBoardReady } from '../boardRoutes';
-import { BoardRequestError } from '../../services/board/boardRequestService';
 
 /** Tab Board API through real Express routing (services mocked). Gov Contracts pilot, CC-20261130-u0st. */
 const app = express();
@@ -29,11 +23,8 @@ app.use(router);
 app.use((_req, res) => { res.status(418).json({ error: 'fell through' }); }); // stands in for adminRoutes below
 
 const STATE = 'a'.repeat(48);
-const OMOLOLA = { email: 'omolola@gmail.com', name: 'Omolola', known: true, isApprover: false, sections: [], govMember: true };
-const ALI = { email: 'ali@colaberry.com', name: 'Ali', known: true, isApprover: true, sections: ['gov_contracts', 'program'], govMember: false };
-const ROW = { id: '11111111-1111-4111-8111-111111111111', requester_email: 'omolola@gmail.com', requester_name: 'Omolola', section: 'gov_contracts', kind: 'ask',
-  title: 'Need the dossier answers', body: '3 questions', record_ref: null, context: null, status: 'open', decided_by_email: null, decided_at: null,
-  decision_note: null, created_at: '2026-11-30T15:00:00.000Z', updated_at: '2026-11-30T15:00:00.000Z' };
+const OMOLOLA = { email: 'omolola@gmail.com', name: 'Omolola', known: true, isApprover: false, sections: [], govMember: true, govProjects: ['p1'], agentDomains: [] };
+const ALI = { email: 'ali@colaberry.com', name: 'Ali', known: true, isApprover: true, sections: ['gov_contracts', 'program'], govMember: false, govProjects: [], agentDomains: [] };
 const board = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer board.token.x' }; };
 
 let errSpy: jest.SpyInstance;
@@ -108,10 +99,10 @@ describe('sign-in', () => {
 });
 
 describe('me and gov', () => {
-  it('me: who you are by email, what you can read and what you can ask about', async () => {
+  it('me: who you are by email, what you can read, your gov projects and agent domains', async () => {
     const r = await request(app).get('/api/board/me').set(board(OMOLOLA));
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ ...OMOLOLA, canAskAbout: ['general', 'gov_contracts'] });
+    expect(r.body).toEqual(OMOLOLA);
     expect(r.body.sessionId).toBeUndefined();
   });
   it('gov: the membership-scoped lines; a failure is a 500 that leaks nothing', async () => {
@@ -123,42 +114,13 @@ describe('me and gov', () => {
   });
 });
 
-describe('requests', () => {
-  const body = { clientKey: 'key-00001', section: 'gov_contracts', kind: 'ask', title: 'Need the dossier answers', body: '3 questions on step 6' };
-  it('create: strict input; an attached contract must be one you can see, and it rides along as context', async () => {
-    expect((await request(app).post('/api/board/requests').set(board(OMOLOLA)).send({ ...body, title: 'x' })).status).toBe(400);
-    expect((await request(app).post('/api/board/requests').set(board(OMOLOLA)).send({ ...body, admin: true })).status).toBe(400);
-    mockGov.mockResolvedValue({ scope: 'member', contracts: [{ key: 'op:gov:1', title: 'Herriman' }] });
-    expect((await request(app).post('/api/board/requests').set(board(OMOLOLA)).send({ ...body, recordRef: { type: 'gov_contract', key: 'op:gov:2' } })).status).toBe(403);
-    expect(mockCreate).not.toHaveBeenCalled();
-    mockCreate.mockResolvedValue(ROW);
-    const r = await request(app).post('/api/board/requests').set(board(OMOLOLA)).send({ ...body, recordRef: { type: 'gov_contract', key: 'op:gov:1' } });
-    expect(r.status).toBe(201); expect(r.body.id).toBe(ROW.id);
-    expect(mockCreate.mock.calls[0][1].context).toEqual({ gov_contract: { key: 'op:gov:1', title: 'Herriman' } });
-  });
-  it('service refusals keep their status and message (403 section, 429 daily limit)', async () => {
-    mockCreate.mockRejectedValue(new BoardRequestError(429, 'You have sent 5 requests in the last 24 hours.'));
-    const r = await request(app).post('/api/board/requests').set(board(OMOLOLA)).send(body);
-    expect(r.status).toBe(429); expect(r.body.error).toMatch(/5 requests/);
-  });
-  it('list: mine by default, queue for the approver; scope is checked', async () => {
-    mockList.mockResolvedValue([ROW]);
-    expect((await request(app).get('/api/board/requests').set(board(OMOLOLA))).body).toEqual({ requests: [ROW] });
-    expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining(OMOLOLA), 'mine');
-    await request(app).get('/api/board/requests?scope=queue').set(board(ALI));
-    expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining(ALI), 'queue');
-    expect((await request(app).get('/api/board/requests?scope=all').set(board(ALI))).status).toBe(400);
-  });
-  it('one request and a decision: ids and actions are checked before the service runs', async () => {
-    expect((await request(app).get('/api/board/requests/not-a-uuid').set(board(ALI))).status).toBe(404);
-    mockGet.mockResolvedValue(ROW);
-    expect((await request(app).get(`/api/board/requests/${ROW.id}`).set(board(ALI))).body.id).toBe(ROW.id);
-    expect((await request(app).post(`/api/board/requests/${ROW.id}/decision`).set(board(ALI)).send({ action: 'delete' })).status).toBe(400);
-    mockDecide.mockResolvedValue({ ...ROW, status: 'approved', decided_by_email: 'ali@colaberry.com', decided_at: '2026-11-30T16:00:00.000Z' });
-    const r = await request(app).post(`/api/board/requests/${ROW.id}/decision`).set(board(ALI)).send({ action: 'approve' });
-    expect(r.status).toBe(200); expect(r.body.status).toBe('approved');
-    expect(mockDecide).toHaveBeenCalledWith(expect.objectContaining(ALI), ROW.id, 'approve', null);
-    mockDecide.mockRejectedValue(new BoardRequestError(403, 'Only Ali decides requests.'));
-    expect((await request(app).post(`/api/board/requests/${ROW.id}/decision`).set(board(OMOLOLA)).send({ action: 'approve' })).status).toBe(403);
+describe('no second request system (decision C)', () => {
+  it('every old /api/board/requests path is a 404 from the board router, never a fall-through', async () => {
+    for (const [verb, p] of [['get', '/api/board/requests'], ['post', '/api/board/requests'],
+      ['get', '/api/board/requests/11111111-1111-4111-8111-111111111111'],
+      ['post', '/api/board/requests/11111111-1111-4111-8111-111111111111/decision']] as const) {
+      const r = await (request(app) as any)[verb](p).set(board(ALI)).send({});
+      expect(r.status).toBe(404);
+    }
   });
 });

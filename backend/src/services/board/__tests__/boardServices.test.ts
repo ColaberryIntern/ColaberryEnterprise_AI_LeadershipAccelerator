@@ -3,13 +3,12 @@ jest.mock('../../../config/database', () => ({ sequelize: {} }));
 jest.mock('../../factory/govContractsList', () => ({ listGovContractsFor: jest.fn() }));
 
 import jwt from 'jsonwebtoken';
-import { configuredBoardApprovers, resolveBoardIdentity, type IdentityDeps, type BoardIdentity } from '../boardIdentity';
+import { resolveBoardIdentity, sqlIdentityDeps, type IdentityDeps, type BoardIdentity } from '../boardIdentity';
 import { startSignIn, verifySignIn, verifyBoardToken, MAX_ATTEMPTS, type BoardSessionStore } from '../boardSessionService';
-import { createRequest, decideRequest, getRequest, listRequests, requestSections, DAILY_LIMIT, type BoardRequestRow, type BoardRequestStore } from '../boardRequestService';
 import { govContractsFor, lineFor } from '../boardGovService';
 import { ensureBoardSchema } from '../../../db/ensureBoardSchema';
 
-/** Tab Board services (Gov Contracts pilot, CC-20261130-u0st): identity by email, sign-in by emailed code, requests, gov lines. */
+/** Tab Board services (CC-20261130-u0st): identity by email, sign-in by emailed code, gov lines. No board request system (decision C). */
 
 const STATE = 'a'.repeat(48);
 
@@ -43,16 +42,24 @@ async function codeFor(store: BoardSessionStore, email: string, state = STATE): 
 describe('identity: matched by email, sections from the platform, approvers from config', () => {
   const deps = (over: Partial<IdentityDeps> = {}): IdentityDeps => ({
     approvers: () => ['ali@colaberry.com'], staffGrant: async () => null, adminLogin: async () => null,
-    govMemberProjects: async () => [], enrolledName: async () => null, ...over,
+    govMemberProjects: async () => [], agentDomains: async () => [], enrolledName: async () => null, ...over,
   });
   it('an unknown email is known:false with no sections; case and spaces do not matter', async () => {
-    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false });
+    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [] });
   });
   it('a gov intern is known through membership alone, with no management sections', async () => {
     const who = await resolveBoardIdentity('omolola@gmail.com', deps({ govMemberProjects: async () => ['p1'], enrolledName: async () => 'Omolola' }));
-    expect(who).toMatchObject({ known: true, govMember: true, sections: [], name: 'Omolola', isApprover: false });
+    expect(who).toMatchObject({ known: true, govMember: true, govProjects: ['p1'], agentDomains: [], sections: [], name: 'Omolola', isApprover: false });
   });
-  it('staff get exactly their role plus extra sections; an owner who is not the approver cannot approve', async () => {
+  it('an agent builder is known through their domains alone (the My Domain definition), de-duplicated and sorted', async () => {
+    const who = await resolveBoardIdentity('builder@x.com', deps({ agentDomains: async () => ['sales', 'admissions', 'sales'] }));
+    expect(who).toMatchObject({ known: true, agentDomains: ['admissions', 'sales'], govProjects: [], sections: [], isApprover: false });
+  });
+  it('a person in both programs carries both scopes', async () => {
+    const who = await resolveBoardIdentity('both@x.com', deps({ agentDomains: async () => ['finance'], govMemberProjects: async () => ['p2', 'p1'] }));
+    expect(who).toMatchObject({ agentDomains: ['finance'], govProjects: ['p1', 'p2'], govMember: true });
+  });
+  it('staff get exactly their role plus extra sections; the owner ROLE alone never makes an approver', async () => {
     const jackie = await resolveBoardIdentity('jackie@x.com', deps({ staffGrant: async () => ({ role: 'community_organizer', extras: [], name: 'Jackie' }) }));
     expect(jackie.sections).toEqual(['comms_hub', 'dashboard']); expect(jackie.isApprover).toBe(false);
     const kes = await resolveBoardIdentity('kes@x.com', deps({ staffGrant: async () => ({ role: 'owner', extras: [], name: 'Kes' }) }));
@@ -62,10 +69,22 @@ describe('identity: matched by email, sections from the platform, approvers from
     const ali = await resolveBoardIdentity('ALI@colaberry.com', deps());
     expect(ali).toMatchObject({ known: true, isApprover: true }); expect(ali.sections).toEqual(expect.arrayContaining(['gov_contracts', 'program', 'comms_hub']));
   });
-  it('BOARD_APPROVERS widens by setting; blank never opens the gate', () => {
-    expect(configuredBoardApprovers({ BOARD_APPROVERS: ' A@x.com, b@x.com ' } as any)).toEqual(['a@x.com', 'b@x.com']);
-    expect(configuredBoardApprovers({ BOARD_APPROVERS: ' , ' } as any)).toEqual(['ali@colaberry.com']);
-    expect(configuredBoardApprovers({} as any)).toEqual(['ali@colaberry.com']);
+  it('Kes approves only when the ONE platform list names them (Ali 2026-11-30: "me and Kes"), matched case-insensitively', async () => {
+    const kes = await resolveBoardIdentity('kes@colaberry.com', deps({ approvers: () => ['ali@colaberry.com', 'Kes@Colaberry.com'] }));
+    expect(kes).toMatchObject({ known: true, isApprover: true });
+  });
+  it('the live approver list is the platform one (TOOL_GRANT_APPROVERS), not a board-only setting', () => {
+    const before = { t: process.env.TOOL_GRANT_APPROVERS, b: process.env.BOARD_APPROVERS };
+    try {
+      process.env.BOARD_APPROVERS = 'intruder@x.com';
+      process.env.TOOL_GRANT_APPROVERS = 'ali@colaberry.com,kes@colaberry.com';
+      expect(sqlIdentityDeps.approvers()).toEqual(['ali@colaberry.com', 'kes@colaberry.com']);
+      delete process.env.TOOL_GRANT_APPROVERS;
+      expect(sqlIdentityDeps.approvers()).toEqual(['ali@colaberry.com']);
+    } finally {
+      if (before.t === undefined) delete process.env.TOOL_GRANT_APPROVERS; else process.env.TOOL_GRANT_APPROVERS = before.t;
+      if (before.b === undefined) delete process.env.BOARD_APPROVERS; else process.env.BOARD_APPROVERS = before.b;
+    }
   });
 });
 
@@ -131,83 +150,8 @@ describe('sign-in: a 6-digit code emailed to the person, typed back into the boa
   });
 });
 
-function memRequests(): BoardRequestStore & { rows: BoardRequestRow[] } {
-  const rows: BoardRequestRow[] = [];
-  let n = 0;
-  return {
-    rows,
-    async findByClientKey(email, k) { return rows.find((r) => r.requester_email === email && (r as any).client_key === k) || null; },
-    async countSince(email, since) { return rows.filter((r) => r.requester_email === email && new Date(r.created_at) > since).length; },
-    async insert(r) {
-      const row: any = { id: `req-${++n}`, requester_email: r.email, requester_name: r.name, client_key: r.clientKey, section: r.section, kind: r.kind,
-        title: r.title, body: r.body, record_ref: r.recordRef ?? null, context: r.context ?? null, status: 'open', decided_by_email: null,
-        decided_at: null, decision_note: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-      rows.push(row); return row;
-    },
-    async listMine(email) { return rows.filter((r) => r.requester_email === email); },
-    async listQueue() { return rows; },
-    async get(id) { return rows.find((r) => r.id === id) || null; },
-    async decide(id, status, by, note) {
-      const r = rows.find((x) => x.id === id);
-      if (!r || r.status !== 'open') return null;
-      Object.assign(r, { status, decided_by_email: by, decided_at: new Date().toISOString(), decision_note: note }); return r;
-    },
-  };
-}
-const who = (o: Partial<BoardIdentity>): BoardIdentity => ({ email: 'omolola@gmail.com', name: 'Omolola', known: true, isApprover: false, sections: [], govMember: true, ...o });
-const ALI = who({ email: 'ali@colaberry.com', name: 'Ali', isApprover: true, sections: ['gov_contracts', 'program'], govMember: false });
-const req = (o = {}) => ({ clientKey: 'key-00001', section: 'gov_contracts', kind: 'ask' as const, title: 'Need the dossier answers', body: '3 questions on step 6', ...o });
-
-describe('requests: anyone known asks; only the approver decides, once', () => {
-  it('sections you can ask about: yours, your gov contracts, and general', () => {
-    expect(requestSections(who({}))).toEqual(['general', 'gov_contracts']);
-    expect(requestSections(who({ govMember: false, sections: ['comms_hub', 'dashboard'] }))).toEqual(['general', 'comms_hub', 'dashboard']);
-  });
-  it('a known person files; a double click returns the same request; unknown people and other sections are refused', async () => {
-    const s = memRequests();
-    const a = await createRequest(who({}), req(), s);
-    expect(a.status).toBe('open');
-    expect((await createRequest(who({}), req(), s)).id).toBe(a.id);
-    expect(s.rows).toHaveLength(1);
-    await expect(createRequest(who({ known: false }), req({ clientKey: 'key-00002' }), s)).rejects.toMatchObject({ status: 403 });
-    await expect(createRequest(who({}), req({ clientKey: 'key-00003', section: 'marketing' }), s)).rejects.toMatchObject({ status: 403 });
-  });
-  it(`at most ${DAILY_LIMIT} a day per person; the approver is exempt`, async () => {
-    const s = memRequests();
-    for (let i = 0; i < DAILY_LIMIT; i++) await createRequest(who({}), req({ clientKey: `key-1000${i}` }), s);
-    await expect(createRequest(who({}), req({ clientKey: 'key-19999' }), s)).rejects.toMatchObject({ status: 429 });
-    for (let i = 0; i < DAILY_LIMIT + 1; i++) await createRequest(ALI, req({ clientKey: `key-2000${i}`, section: 'general' }), s);
-  });
-  it('only the approver decides; send back and reply need a note; a decided request cannot be decided again', async () => {
-    const s = memRequests();
-    const r = await createRequest(who({}), req(), s);
-    await expect(decideRequest(who({}), r.id, 'approve', null, s)).rejects.toMatchObject({ status: 403 });
-    await expect(decideRequest(who({ email: 'kes@x.com', sections: ['gov_contracts', 'program'] }), r.id, 'approve', null, s)).rejects.toMatchObject({ status: 403 });
-    await expect(decideRequest(ALI, r.id, 'send_back', '  ', s)).rejects.toMatchObject({ status: 400 });
-    await expect(decideRequest(ALI, r.id, 'reply', null, s)).rejects.toMatchObject({ status: 400 });
-    const d = await decideRequest(ALI, r.id, 'reply', ' Use the 2024 references. ', s);
-    expect(d).toMatchObject({ status: 'answered', decided_by_email: 'ali@colaberry.com', decision_note: 'Use the 2024 references.' });
-    await expect(decideRequest(ALI, r.id, 'approve', null, s)).rejects.toMatchObject({ status: 409 });
-    await expect(decideRequest(ALI, 'nope', 'approve', null, s)).rejects.toMatchObject({ status: 404 });
-  });
-  it('a lost race (the row changed between read and write) is 409, not a second decision', async () => {
-    const s = memRequests();
-    const r = await createRequest(who({}), req(), s);
-    const decide = s.decide; s.decide = async () => null;
-    await expect(decideRequest(ALI, r.id, 'approve', null, s)).rejects.toMatchObject({ status: 409 });
-    s.decide = decide;
-  });
-  it('people see only their own; the approver sees the queue and any request', async () => {
-    const s = memRequests();
-    const mine = await createRequest(who({}), req(), s);
-    const other = await createRequest(who({ email: 'obi@gmail.com' }), req({ clientKey: 'key-00009' }), s);
-    expect((await listRequests(who({}), 'mine', s)).map((r) => r.id)).toEqual([mine.id]);
-    await expect(listRequests(who({}), 'queue', s)).rejects.toMatchObject({ status: 403 });
-    expect(await listRequests(ALI, 'queue', s)).toHaveLength(2);
-    await expect(getRequest(who({}), other.id, s)).rejects.toMatchObject({ status: 404 });
-    expect((await getRequest(ALI, other.id, s)).id).toBe(other.id);
-  });
-});
+const who = (o: Partial<BoardIdentity>): BoardIdentity => ({ email: 'omolola@gmail.com', name: 'Omolola', known: true, isApprover: false, sections: [],
+  govMember: true, govProjects: ['p1'], agentDomains: [], ...o });
 
 describe('gov lines: membership-scoped, no money, emails only for the approver', () => {
   const card = (o: any = {}) => ({ key: 'op:gov:1', isDecoupled: false, biddingEntity: 'x', title: 'Herriman Work Orders', agency: 'Herriman City', decision: 'approved_bid_pursuit',
@@ -232,13 +176,13 @@ describe('gov lines: membership-scoped, no money, emails only for the approver',
 });
 
 describe('schema', () => {
-  it('creates four tables with the decided-together and once-per-client-key constraints, and survives a failing statement', async () => {
+  it('creates only the sign-in tables (no board request tables: decision C) and survives a failing statement', async () => {
     const sql: string[] = [];
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     await ensureBoardSchema(async (q) => { sql.push(q); if (q.includes('idx_board_sessions_email')) throw new Error('boom'); });
     const all = sql.join('\n');
-    for (const t of ['board_signin_codes', 'board_sessions', 'board_requests', 'board_request_events']) expect(all).toContain(`CREATE TABLE IF NOT EXISTS ${t}`);
-    expect(all).toContain('board_requests_decided_together'); expect(all).toContain('UNIQUE (requester_email, client_key)');
+    for (const t of ['board_signin_codes', 'board_sessions']) expect(all).toContain(`CREATE TABLE IF NOT EXISTS ${t}`);
+    expect(all).not.toMatch(/board_request/);
     expect(warn).toHaveBeenCalled(); warn.mockRestore();
   });
 });

@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { resolveBoardIdentity, type BoardIdentity } from '../services/board/boardIdentity';
 import { startSignIn, verifySignIn, sqlBoardSessionStore, verifyBoardToken } from '../services/board/boardSessionService';
 import { sendBoardSignInCode } from '../services/board/boardCodeEmail';
-import { BoardRequestError, KINDS, ACTIONS, createRequest, decideRequest, getRequest, listRequests, requestSections } from '../services/board/boardRequestService';
 import { govContractsFor } from '../services/board/boardGovService';
 import { logFailure, sendValidated } from './campusRoutes';
 
@@ -16,12 +15,11 @@ import { logFailure, sendValidated } from './campusRoutes';
  *                                     same answer, so nobody can probe which emails have accounts.     (rate limited, no auth)
  *   POST /api/board/session/verify    {email, code, state} -> {token, email, expiresAt}                (rate limited, no auth)
  *   POST /api/board/session/signout   revokes this board's session
- *   GET  /api/board/me                who you are, matched by email: sections, approver, what you can ask about
+ *   GET  /api/board/me                who you are, matched by email: sections, approver, your agent domains and gov projects
  *   GET  /api/board/gov               your Gov Contracts, one line each (membership-scoped, no money)
- *   POST /api/board/requests          ask Ali for something (idempotent per client key; 5 a day)
- *   GET  /api/board/requests          ?scope=mine (default) | queue (approver only)
- *   GET  /api/board/requests/:id      yours, or any for the approver
- *   POST /api/board/requests/:id/decision   approver only: approve | send_back | reject | reply
+ *
+ * There is no board request system. Requests and decisions go through the platform's EXISTING services (decision C), each
+ * board route reproducing the gate the admin route applies today; see the builder, gov, queue and track routers.
  *
  * Sign-in needs nothing but the person's work email and the code sent to it: no browser, no portal page. Board tokens
  * carry role 'board', which requireAdmin and requireParticipant both refuse; web tokens are never accepted here.
@@ -43,8 +41,7 @@ const bearer = (req: Request): string | null => {
   return h && h.startsWith('Bearer ') ? h.slice(7) : null;
 };
 
-function fail(res: Response, err: unknown, event: string): void {
-  if (err instanceof BoardRequestError) { res.status(err.status).json({ error: err.message }); return; }
+export function fail(res: Response, err: unknown, event: string): void {
   logFailure(event, err);
   res.status(500).json({ error: 'The board could not do that just now. Try again in a minute.' });
 }
@@ -69,26 +66,8 @@ const Email = z.string().trim().toLowerCase().email().max(320);
 const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
-const NewReq = z.object({
-  clientKey: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
-  section: z.string().regex(/^[a-z_]{2,64}$/),
-  kind: z.enum(KINDS),
-  title: z.string().trim().min(3).max(200),
-  body: z.string().trim().min(1).max(4000),
-  recordRef: z.object({ type: z.literal('gov_contract'), key: z.string().min(1).max(200) }).strict().optional(),
-}).strict();
-const Decision = z.object({ action: z.enum(Object.keys(ACTIONS) as [keyof typeof ACTIONS, ...Array<keyof typeof ACTIONS>]), note: z.string().max(4000).optional() }).strict();
-const Scope = z.object({ scope: z.enum(['mine', 'queue']).default('mine') }).strict();
-const Id = z.string().uuid();
-
-const RequestOut = z.object({
-  id: z.string(), requester_email: z.string(), requester_name: z.string().nullable(), section: z.string(), kind: z.enum(KINDS),
-  title: z.string(), body: z.string(), record_ref: z.unknown(), context: z.unknown(), status: z.enum(['open', 'approved', 'sent_back', 'rejected', 'answered']),
-  decided_by_email: z.string().nullable(), decided_at: z.union([z.string(), z.date()]).nullable(), decision_note: z.string().nullable(),
-  created_at: z.union([z.string(), z.date()]), updated_at: z.union([z.string(), z.date()]),
-});
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), canAskAbout: z.array(z.string()) }).strict();
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()) }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
   key: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   buildPct: z.number().nullable(), verified: z.number().nullable(), total: z.number().nullable(),
@@ -128,48 +107,11 @@ router.post('/api/board/session/signout', async (req, res) => {
 
 router.get('/api/board/me', (req, res) => {
   const { sessionId: _s, ...who } = req.board!;
-  sendValidated(res, MeOut, { ...who, canAskAbout: requestSections(who) }, 'board_me');
+  sendValidated(res, MeOut, who, 'board_me');
 });
 
 router.get('/api/board/gov', async (req, res) => {
   try { sendValidated(res, GovOut, await govContractsFor(req.board!), 'board_gov'); } catch (err) { fail(res, err, 'board_gov_failed'); }
-});
-
-router.post('/api/board/requests', limiter(20, 'requests'), async (req, res) => {
-  const b = NewReq.safeParse(req.body);
-  if (!b.success) { res.status(400).json({ error: 'A request needs a title (3-200 characters), what you need, a section and a kind.' }); return; }
-  try {
-    const who = req.board!;
-    let context: unknown = null;
-    if (b.data.recordRef) { // the record must be one this person can see; it rides along so Ali's review tab understands it
-      const gov = await govContractsFor(who);
-      const line = gov.contracts.find((c) => c.key === b.data.recordRef!.key);
-      if (!line) { res.status(403).json({ error: 'You can only attach a contract you can see.' }); return; }
-      context = { gov_contract: line };
-    }
-    const r = await createRequest(who, { ...b.data, context });
-    res.status(201); sendValidated(res, RequestOut, r as never, 'board_request_created');
-  } catch (err) { fail(res, err, 'board_request_create_failed'); }
-});
-
-router.get('/api/board/requests', async (req, res) => {
-  const q = Scope.safeParse(req.query);
-  if (!q.success) { res.status(400).json({ error: 'scope is mine or queue.' }); return; }
-  try { sendValidated(res, z.object({ requests: z.array(RequestOut) }), { requests: (await listRequests(req.board!, q.data.scope)) as never }, 'board_requests'); }
-  catch (err) { fail(res, err, 'board_requests_failed'); }
-});
-
-router.get('/api/board/requests/:id', async (req, res) => {
-  if (!Id.safeParse(req.params.id).success) { res.status(404).json({ error: 'No such request.' }); return; }
-  try { sendValidated(res, RequestOut, (await getRequest(req.board!, req.params.id)) as never, 'board_request'); } catch (err) { fail(res, err, 'board_request_failed'); }
-});
-
-router.post('/api/board/requests/:id/decision', async (req, res) => {
-  if (!Id.safeParse(req.params.id).success) { res.status(404).json({ error: 'No such request.' }); return; }
-  const b = Decision.safeParse(req.body);
-  if (!b.success) { res.status(400).json({ error: 'The decision is approve, send_back, reject or reply.' }); return; }
-  try { sendValidated(res, RequestOut, (await decideRequest(req.board!, req.params.id, b.data.action, b.data.note ?? null)) as never, 'board_request_decided'); }
-  catch (err) { fail(res, err, 'board_request_decide_failed'); }
 });
 
 // An unknown /api/board path ends here, so it never falls through into adminRoutes' guards.
