@@ -8,6 +8,8 @@ import { ENGINE_LABEL } from './voiceStudioFormat';
  * goes through the carrier; the server allows it for full admins only and records who did it. A Synthflow
  * call is never listed (it is not ours to end). No phone number appears.
  */
+/** States in which the carrier has the call, so a hang-up can reach it (earlier states are not dialed yet). */
+const DIALED = new Set(['ringing', 'answered', 'session_active', 'dispatch_unknown']);
 const REASON: Record<string, string> = { already_ended: 'it has already ended', not_dialed_yet: 'it has not been dialed yet', not_our_engine: 'it is not on one of our engines' };
 
 export default function LiveCallsPanel(): React.ReactElement {
@@ -42,7 +44,7 @@ export default function LiveCallsPanel(): React.ReactElement {
                     <button type="button" className="btn btn-sm btn-danger" onClick={() => { void end(c.id); }}>End this call now</button>
                     <button type="button" className="btn btn-sm btn-link" onClick={() => setConfirm(null)}>Cancel</button>
                   </span>
-                ) : <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setConfirm(c.id)}>Hang up</button>}
+                ) : DIALED.has(c.state) ? <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setConfirm(c.id)}>Hang up</button> : <span className="small text-muted">not dialed yet</span>}
               </li>
             ))}
           </ul>

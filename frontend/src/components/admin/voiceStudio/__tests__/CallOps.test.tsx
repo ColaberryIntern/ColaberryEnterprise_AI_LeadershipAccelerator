@@ -39,6 +39,13 @@ describe('LiveCallsPanel (AB2.3)', () => {
     expect(text('[data-testid="live-none"]')).toContain('No calls in progress');
   });
 
+  it('a call not dialed yet has no Hang up button', async () => {
+    mockApi.listLiveCalls.mockResolvedValue([{ ...LIVE, state: 'dispatching' }]);
+    await act(async () => { root.render(<LiveCallsPanel />); }); await settle();
+    expect(button('Hang up')).toBeUndefined();
+    expect(text('[data-testid="live-calls"]')).toContain('not dialed yet');
+  });
+
   it('explains a refusal in plain words', async () => {
     mockApi.listLiveCalls.mockResolvedValue([LIVE]);
     mockApi.hangUpCall.mockRejectedValueOnce({ response: { status: 409, data: { error: 'NotHangable', reason: 'already_ended' } } });

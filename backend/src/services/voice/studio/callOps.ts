@@ -4,14 +4,14 @@
  * Transcript: a call's transcript exists only where the post-call record stored it (communication_logs,
  * for calls tied to a lead). Test calls keep none (M1: no recording). Reading one writes an audit row
  * FIRST; if that row cannot be written the transcript is not shown (every view is logged, or there is no
- * view). The text is redacted (phone numbers, emails, URLs to host, key-like strings) before it leaves.
+ * view). The text is redacted (transcriptRedact.ts: any 7+ digit run in any shape, spelled or not; emails; URLs to host; key-like strings).
  *
  * Live calls and hang-up: any in-progress call on one of OUR engines (Engine A or B; a Synthflow call is
  * not ours to end) can be hung up through Twilio by a full admin. Ended, not-yet-dialed and legacy calls
  * are refused. One attempt, no retry: Twilio's "already gone" counts as ended (hangupThroughCarrier). A
  * successful hang-up writes an audit row; a failed one is logged with its class.
  */
-import { redactText } from '../migration/privateCapture';
+import { redactTranscript } from './transcriptRedact';
 import { TERMINAL_STATES } from '../contracts/schemas';
 
 export const OUR_ENGINES: ReadonlySet<string> = new Set(['conversation_relay', 'openai_realtime']);
@@ -36,7 +36,7 @@ export async function readTranscript(callId: string, actor: string, d: CallOpsDe
     return { status: 200, body: { available: false, reason: row.logged ? 'no_transcript_stored' : 'test_or_unlogged_call' } };
   }
   await d.audit(actor, 'voice_transcript_viewed', callId, { chars: row.transcript.length }); // throws -> no view
-  return { status: 200, body: { available: true, text: redactText(row.transcript) } };
+  return { status: 200, body: { available: true, text: redactTranscript(row.transcript) } };
 }
 
 export async function hangUpCall(callId: string, actor: string, d: CallOpsDeps): Promise<OpsResult> {
@@ -48,7 +48,8 @@ export async function hangUpCall(callId: string, actor: string, d: CallOpsDeps):
   try {
     await d.hangup(c.provider_call_id);
   } catch (e) {
-    const errorClass = (e as { errorClass?: string; name?: string })?.errorClass ?? (e as Error).name ?? 'UpstreamUnavailable';
+    const raw = (e as { errorClass?: string; name?: string })?.errorClass ?? (e as Error).name ?? 'UpstreamUnavailable';
+    const errorClass = raw === 'AbortError' ? 'TimeoutError' : raw; // the carrier's 10 s abort is a timeout
     d.log({ level: 'error', service: 'voice-studio', event: 'voice_call_hangup_failed', outcome: 'failure', error_class: errorClass, call_id: callId });
     return { status: 502, body: { error: errorClass } };
   }

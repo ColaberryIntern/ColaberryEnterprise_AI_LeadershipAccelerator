@@ -106,6 +106,11 @@ describe('AB2.3 live calls and hang-up', () => {
     expect(ops.audit).not.toHaveBeenCalled();
   });
 
+  it('a carrier timeout (the 10 s abort) is classed TimeoutError', async () => {
+    const { a } = make({ hangup: jest.fn(async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); }) });
+    expect((await hangup(a)).body).toEqual({ error: 'TimeoutError' });
+  });
+
   it('a carrier failure is a 502 with its class, logged, not audited as hung up; scoped 403; unknown 404', async () => {
     const { a, ops } = make({ hangup: jest.fn(async () => { throw Object.assign(new Error('x'), { name: 'TimeoutError' }); }) });
     expect((await hangup(a)).status).toBe(502);
