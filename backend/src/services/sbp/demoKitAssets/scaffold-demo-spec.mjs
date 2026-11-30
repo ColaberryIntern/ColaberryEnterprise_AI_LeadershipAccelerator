@@ -26,6 +26,7 @@ import path from 'node:path';
 // Ships beside this file, in the same kit. The timeline is its own job; see its header.
 import { buildEvents } from './scaffold-demo-events.mjs';
 import { shapeToScreens, SHAPE_KINDS } from './scaffold-shape-to-screens.mjs';
+import { KIT_VERSION } from './scaffold-kit-version.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -139,6 +140,29 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
+  /*
+   * A PLACE and an AMOUNT, the two things the field kinds could not say.
+   *
+   * `geo` is why dispatch could never have a map: no kind could state a location, so drawing one
+   * would have meant inventing geography. This states it. The MAP itself is still not built, and
+   * the shape note says so rather than implying otherwise.
+   *
+   * `money` is an amount with a currency, read from the note when it names one, because 1200 and
+   * 1200 are different facts in two currencies. Three capitals only, so a rambling note cannot
+   * smuggle prose into a label, and a ceiling if the note states one, which is what lets a budget
+   * be drawn against its limit instead of printed as a number.
+   */
+  if (f.type === 'geo') return { ...baseDef, type: 'geo' };
+  if (f.type === 'money') {
+    const cur = /\b([A-Z]{3})\b/.exec(note);
+    const cap = CEILING.exec(note);
+    return {
+      ...baseDef,
+      type: 'money',
+      ...(cur ? { currency: cur[1] } : {}),
+      ...(cap ? { max: Number(cap[1]) } : {}),
+    };
+  }
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
   if (f.type === 'number') {
     const m = CEILING.exec(note);
@@ -679,6 +703,9 @@ const spec = {
     plan_sha256: sha,
     generated_at: manifest.generated_at,
     seed: String(seed),
+    // WHICH ENGINE DREW THIS. Without it, "does this demo predate the shape work" is answered by
+    // comparing upload times against merge times by hand, which is archaeology, not a query.
+    kit_version: KIT_VERSION,
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
     name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,

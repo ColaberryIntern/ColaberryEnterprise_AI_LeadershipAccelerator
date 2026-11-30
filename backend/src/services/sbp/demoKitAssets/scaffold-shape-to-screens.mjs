@@ -51,7 +51,7 @@
  * navigation that offers the same table twice.
  */
 /** What each operating model leads with, and what its work is called in the navigation. */
-const LEADS = {
+export const LEADS = {
     queue: { screen: 'queue', group: 'Decisions', icon: 'check' },
     pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
     coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
@@ -78,15 +78,15 @@ export const SHAPE_KINDS = Object.keys(LEADS);
  * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
  * stops appearing by itself. An empty map here would be a claim that every model is fully served.
  *
- * Only `dispatch` remains, and it is not waiting on work. A dispatch map needs coordinates, and
- * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
- * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
- * one thing this engine must never do. The schedule grouped by where the work is says what the
- * data actually knows.
+ * Only `dispatch` remains. It used to say a map was impossible because no field kind could state
+ * a location, and that was true until `geo` was added. So the note changed with the facts: the
+ * map is now WORK NOBODY HAS DONE rather than something the data cannot support. Saying it the
+ * old way after adding the field would have been a comment outliving its own reason.
  */
 const PARTLY_SERVED = {
-    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
-        + 'the schedule grouped by where the work is, which is what this data actually knows',
+    dispatch: 'a map is not built yet; the data model can now state a place with a `geo` field, so '
+        + 'this is work nobody has done rather than something the data cannot support, and it leads '
+        + 'with the schedule grouped by where the work is in the meantime',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -110,6 +110,65 @@ function stageField(entity) {
             return f;
     }
     return null;
+}
+/*
+ * WHAT EACH ARCHETYPE NEEDS FROM THE DATA, each expression written ONCE.
+ *
+ * `leadScreen` uses these to build, and `archetypeSupported` uses them to answer "could this
+ * have been built". Two readers, one definition. Written twice they would drift, and the day
+ * they drifted the engine would decline to draw a screen while something else reported that it
+ * should have been there.
+ */
+/** Dates and datetimes, in declared order. A schedule needs two: a start and an end. */
+function timeFields(entity) {
+    return fieldsOf(entity).filter((f) => f.type === 'datetime' || f.type === 'date');
+}
+/** Does anything POINT AT this record? Without it a case file gathers nothing. */
+function gathersOn(primary, entities) {
+    return Object.keys(entities)
+        .filter((key) => key !== primary)
+        .some((key) => fieldsOf(entities[key]).some((f) => f.type === 'ref' && f.ref === primary));
+}
+/** The other side of a ledger: the record that points AT this one, and the field that does it. */
+function otherSideOf(primary, entities) {
+    for (const key of Object.keys(entities)) {
+        if (key === primary)
+            continue;
+        const ref = fieldsOf(entities[key]).find((f) => f.type === 'ref' && f.ref === primary);
+        if (ref)
+            return { key, ref };
+    }
+    return null;
+}
+/** A field that states a LIMIT. A `number` has no line to cross, so it is not a measure here. */
+function measureField(entity) {
+    return fieldsOf(entity).find((f) => f.type === 'meter') || null;
+}
+/**
+ * Could this kind's archetype have been drawn from this data?
+ *
+ * Exported because a spec missing its archetype screen means two different things, and only this
+ * can tell them apart: the data could not carry it, which is a documented fallback and not worth
+ * a reader's attention, or the data could and the screen is gone, which is a deleted screen or
+ * an emitter bug. `demoSpec/contract.ts` reports only the second.
+ *
+ * `queue` and `catalog` are true by construction rather than by inspection: a catalog's archetype
+ * is a list, which every entity gets, and a queue's is owned by the caller that derives it. For
+ * those two, a missing archetype screen is always worth reporting.
+ */
+export function archetypeSupported(kind, primary, entities) {
+    const entity = entities[primary];
+    if (kind === 'pipeline')
+        return !!stageField(entity);
+    if (kind === 'coverage' || kind === 'dispatch')
+        return timeFields(entity).length >= 2;
+    if (kind === 'casefile')
+        return gathersOn(primary, entities);
+    if (kind === 'reconciliation')
+        return !!otherSideOf(primary, entities);
+    if (kind === 'monitor')
+        return !!measureField(entity);
+    return true;
 }
 function labelOf(entity, fallback) {
     return (entity && (entity.plural || entity.label)) || fallback;
@@ -140,7 +199,7 @@ function leadScreen(input, notes) {
         };
     }
     if (input.kind === 'coverage' || input.kind === 'dispatch') {
-        const times = fieldsOf(entity).filter((f) => f.type === 'datetime' || f.type === 'date');
+        const times = timeFields(entity);
         if (times.length < 2) {
             notes.push(`${input.kind} was claimed but "${input.primary}" carries fewer than two date fields, so nothing can be placed on a clock`);
             return null;
@@ -161,10 +220,7 @@ function leadScreen(input, notes) {
          * subject there are no documents, events or decisions to show, and the page would be a
          * facts panel on its own, which is a worse list than a list.
          */
-        const gathers = Object.keys(input.entities)
-            .filter((key) => key !== input.primary)
-            .some((key) => fieldsOf(input.entities[key]).some((f) => f.type === 'ref' && f.ref === input.primary));
-        if (!gathers) {
+        if (!gathersOn(input.primary, input.entities)) {
             notes.push(`casefile was claimed but nothing points at "${input.primary}", so no case would gather anything`);
             return null;
         }
@@ -181,16 +237,8 @@ function leadScreen(input, notes) {
          * available: a ref is a stated relationship, while matching on amounts or names would be
          * this code deciding what agreement means for a business it knows nothing about.
          */
-        const other = Object.keys(input.entities)
-            .filter((key) => key !== input.primary)
-            .map((key) => ({
-            key,
-            // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
-            // a second record of this truth, and the engine would refuse it and fall back to a list.
-            ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
-        }))
-            .find((c) => !!c.ref);
-        if (!other || !other.ref) {
+        const other = otherSideOf(input.primary, input.entities);
+        if (!other) {
             notes.push(`reconciliation was claimed but nothing points at "${input.primary}", so there are no two sides to compare`);
             return null;
         }
@@ -205,7 +253,7 @@ function leadScreen(input, notes) {
         };
     }
     if (input.kind === 'monitor') {
-        const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+        const measure = measureField(entity);
         if (!measure) {
             notes.push(`monitor was claimed but no field of "${input.primary}" states a limit, so there is nothing to be over`);
             return null;

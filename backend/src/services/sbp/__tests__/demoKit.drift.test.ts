@@ -16,6 +16,7 @@ import {
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
   DEMO_KIT_SHAPE_PATH,
+  DEMO_KIT_VERSION_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
   CONNECTED_DEMO_ENTRY_PATH,
@@ -37,6 +38,7 @@ const PAIRS: ReadonlyArray<[string, string]> = [
   ['scaffold-demo-spec.mjs', DEMO_KIT_SCAFFOLD_PATH],
   ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
   ['scaffold-shape-to-screens.mjs', DEMO_KIT_SHAPE_PATH],
+  ['scaffold-kit-version.mjs', DEMO_KIT_VERSION_PATH],
   ['build-standalone.mjs', DEMO_KIT_STANDALONE_PATH],
   ['DEMO_SPEC_CONTRACT.md', DEMO_KIT_CONTRACT_PATH],
 ];
@@ -59,6 +61,7 @@ describe('demoKit: one copy, enforced', () => {
   it.each([
     ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
     ['scaffold-shape-to-screens.mjs', DEMO_KIT_SHAPE_PATH],
+    ['scaffold-kit-version.mjs', DEMO_KIT_VERSION_PATH],
   ])('ships %s beside the scaffold that imports it', (file, kitPath) => {
     const paths = demoKitFiles().map((f) => f.path);
     expect(paths).toContain(kitPath);

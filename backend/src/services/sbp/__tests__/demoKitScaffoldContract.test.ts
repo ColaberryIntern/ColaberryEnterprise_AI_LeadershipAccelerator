@@ -40,6 +40,7 @@ import {
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
   DEMO_KIT_SHAPE_PATH,
+  DEMO_KIT_VERSION_PATH,
   DEMO_KIT_CONTRACT_PATH,
 } from '../connectedDemoStory';
 import { validateDemoSpecShape, DemoSpecSchema, type DemoSpec } from '../demoSpec/contract';
@@ -147,6 +148,7 @@ function runScaffold(
     for (const [kitPath, file] of [
       [DEMO_KIT_EVENTS_PATH, 'scaffold-demo-events.mjs'],
       [DEMO_KIT_SHAPE_PATH, 'scaffold-shape-to-screens.mjs'],
+      [DEMO_KIT_VERSION_PATH, 'scaffold-kit-version.mjs'],
     ] as const) {
       const mod = demoKitFiles().find((f) => f.path === kitPath);
       expect(mod).toBeDefined();
@@ -953,5 +955,51 @@ describe('the shape may be stated by the agent that builds the demo', () => {
       expect(shapeOf(spec).lead).toBe('today');
       expect(stdout).toContain('shape: NOT applied');
     }
+  });
+});
+
+/*
+ * WHICH ENGINE DREW THIS DEMO.
+ *
+ * Answering "do these demos predate the shape work" meant comparing artifact upload times
+ * against merge times, by hand, which is archaeology rather than a query, and every future
+ * engine improvement would ask it again.
+ *
+ * The assertion that earns its place here is the THIRD one. `DemoSpecSchema.source` is a closed
+ * object and `persistConnectedDemoSpec` stores the PARSED spec, so an undeclared key would
+ * survive in the student's file and vanish from the published one. The local copy would have
+ * looked correct, which is the worst way for a field to go missing.
+ */
+describe('the spec records the engine that drew it', () => {
+  it('carries a kit version', () => {
+    const parsed = DemoSpecSchema.parse(runScaffold(PLAN).spec);
+    expect(parsed.source!.kit_version).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('SURVIVES the parse that writes the row, not just the file on disk', () => {
+    const raw = runScaffold(PLAN).spec as { source: { kit_version?: string } };
+    const parsed = DemoSpecSchema.parse(raw);
+    expect(parsed.source!.kit_version).toBe(raw.source.kit_version);
+  });
+
+  it('is the same value for the same kit, so it names an engine and not a run', () => {
+    const a = DemoSpecSchema.parse(runScaffold(PLAN).spec).source!.kit_version;
+    const b = DemoSpecSchema.parse(runScaffold(PLAN).spec).source!.kit_version;
+    expect(a).toBe(b);
+  });
+
+  it('is the value the shipped kit file states, not one computed twice', () => {
+    // Two derivations of one hash would be a hash that can disagree with itself.
+    const shipped = demoKitFiles().find((f) => f.path === DEMO_KIT_VERSION_PATH)!.content;
+    const stated = /KIT_VERSION = '([0-9a-f]{12})'/.exec(shipped)![1];
+    expect(DemoSpecSchema.parse(runScaffold(PLAN).spec).source!.kit_version).toBe(stated);
+  });
+
+  it('does not hash itself, which is what makes the value well defined', () => {
+    // A version file inside its own hash is a fixed point to solve rather than a value to
+    // compute. The guard is that the emitted file names a hash it does not contribute to.
+    const shipped = demoKitFiles().find((f) => f.path === DEMO_KIT_VERSION_PATH)!.content;
+    expect(shipped).toContain('KIT_VERSION');
+    expect(shipped.match(/[0-9a-f]{12}/g) || []).toHaveLength(1);
   });
 });

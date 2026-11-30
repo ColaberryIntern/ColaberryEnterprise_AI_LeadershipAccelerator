@@ -27,6 +27,7 @@
  */
 import { z } from 'zod';
 import { OPERATING_MODELS } from '../demoShape/operatingModel';
+import { LEADS, archetypeSupported, type ShapeEntity, type ShapeKind } from '../demoScaffold/shapeToScreens';
 
 /** The seven states an action can be in. `done` is deliberately NOT one of them. */
 export const ACTION_LIFECYCLE = [
@@ -119,8 +120,13 @@ export const DemoSpecSchema = z.object({
      * against this spec's own entities and fields.
      *
      * Zod only checks the shape here. The evidence check needs the entities, which is why it
-     * lives in `demoShape/operatingModel.ts` and runs at the same boundary as the content
-     * policy rather than inside this schema.
+     * lives in `demoShape/operatingModel.ts` and runs in `connectedDemoStore`'s
+     * `persistConnectedDemoSpec`, beside the content policy, rather than inside this schema.
+     *
+     * That sentence used to say it "runs at the same boundary as the content policy" while the
+     * function had no caller anywhere. A comment that states an intention in the present tense is
+     * indistinguishable from one that states a fact, and this one cost a reader nothing only
+     * because nobody had relied on it yet.
      */
     operating_model: z
       .object({
@@ -150,6 +156,15 @@ export const DemoSpecSchema = z.object({
       plan_sha256: z.string().optional(),
       seed: z.string().optional(),
       generated_at: z.string().optional(),
+      /*
+       * The content hash of the kit that drew this demo.
+       *
+       * It has to be DECLARED here, not merely written by the scaffold: this object is closed,
+       * Zod strips what it does not know, and `persistConnectedDemoSpec` stores the PARSED spec.
+       * An undeclared key would survive in the student's file and vanish from the published one,
+       * which is the worst of both, because the local copy would look correct.
+       */
+      kit_version: z.string().optional(),
     })
     .optional(),
   /** Screens, entities, nav and the rest stay as v1 described them. */
@@ -191,6 +206,77 @@ export function isDemoSpecShapeValid(candidate: unknown): candidate is DemoSpec 
 const TONES = ['ok', 'attention', 'strong'];
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isNum = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * A DECLARED SHAPE WITH NO SCREEN TO SHOW IT, reported and never refused.
+ *
+ * ## What this catches, and the much larger thing it deliberately does not
+ *
+ * A spec can declare `coverage` and carry no `schedule` screen. Sometimes that is a deleted
+ * screen or an emitter bug, and a reviewer should hear about it. Far more often it is the
+ * scaffold's own documented fallback: `leadScreen` in `demoScaffold/shapeToScreens.ts` returns
+ * null plus a note whenever the data cannot carry the archetype, and those data requirements are
+ * STRICTLY STRONGER than the evidence rules a claim is validated against. Coverage needs two date
+ * fields while the evidence rule needs one time field; monitor needs a `meter` while the rule
+ * accepts a `number`; pipeline needs an enum with two or more values while the rule accepts any
+ * enum. So a perfectly valid spec routinely and correctly ships without its archetype screen.
+ *
+ * Reporting both alike would mean a finding on demos that are working exactly as designed, and a
+ * reviewer who learns that findings are noise stops reading the ones that are not. So this asks
+ * `archetypeSupported`, the SAME predicate the scaffold builds from, and reports only when the
+ * data WOULD have carried the screen and the screen is not there.
+ *
+ * ## Why it refuses nothing
+ *
+ * Following `visualFieldProblems` directly above, and for the reason `platformBuild/
+ * uploadContract.ts` already gives about its findings: withholding a whole demo over a screen
+ * would be the worse trade. The unprovable CLAIM is a refusal, in `connectedDemoStore`, because
+ * that is a false statement about the business. A missing screen is an incomplete picture.
+ */
+export function operatingModelFindings(candidate: unknown): SpecProblem[] {
+  const problems: SpecProblem[] = [];
+  if (!isRec(candidate) || !isRec(candidate.app)) return problems;
+  const claim = candidate.app.operating_model;
+  if (!isRec(claim) || typeof claim.kind !== 'string') return problems;
+
+  const kind = claim.kind as ShapeKind;
+  if (!OPERATING_MODELS.includes(kind)) {
+    problems.push({
+      path: 'app.operating_model.kind',
+      message: `"${claim.kind}" is not an operating model, so no shape can be built from it`,
+    });
+    return problems;
+  }
+
+  const entities = isRec(candidate.entities) ? candidate.entities : {};
+  const screens = isRec(candidate.screens) ? candidate.screens : {};
+  const wanted = LEADS[kind].screen;
+  const present = Object.values(screens)
+    .some((sc) => isRec(sc) && sc.type === wanted);
+  if (present) return problems;
+
+  /*
+   * WHICH RECORD THE CLAIM IS ABOUT, taken from the claim's own evidence rather than guessed.
+   * The entity cited most often is the one the business runs on; ties go to the first citation,
+   * so the answer is stable.
+   */
+  const cited: string[] = Array.isArray(claim.evidence)
+    ? claim.evidence.filter(isRec).map((e) => String(e.entity)).filter((e) => e in entities)
+    : [];
+  if (!cited.length) return problems;
+  const tally = new Map<string, number>();
+  for (const e of cited) tally.set(e, (tally.get(e) || 0) + 1);
+  const primary = cited.reduce((best, e) => ((tally.get(e) || 0) > (tally.get(best) || 0) ? e : best), cited[0]);
+
+  if (!archetypeSupported(kind, primary, entities as Record<string, ShapeEntity>)) return problems;
+
+  problems.push({
+    path: 'app.operating_model',
+    message: `this spec says the business runs as ${kind} and "${primary}" carries what a ${wanted} `
+      + `screen needs, but no screen of type ${wanted} is here, so the demo cannot show the shape it claims`,
+  });
+  return problems;
+}
 
 /**
  * The optional field keys the visual engine reads, checked WHERE THEY ARE PRESENT.

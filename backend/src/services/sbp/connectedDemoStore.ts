@@ -4,6 +4,7 @@ import { QueryTypes } from 'sequelize';
 import type { BuildPlan } from './planContract';
 import { buildConnectedDemoSpec, ConnectedDemoDataModelMissing } from './connectedDemoSpec';
 import { DemoSpecSchema, validateDemoSpecShape, type DemoSpec } from './demoSpec/contract';
+import { validateOperatingModel, type SpecEntitiesView } from './demoShape/operatingModel';
 import {
   checkDemoSpecContent,
   RESTRICTED_PROJECT_FIELDS,
@@ -36,6 +37,7 @@ export type ConnectedDemoRefusal =
   | 'ConnectedDemoDataModelMissing'
   | 'ConnectedDemoSpecInvalid'
   | 'ConnectedDemoContentRefused'
+  | 'ConnectedDemoClaimUnproven'
   | 'ConnectedDemoProjectMissing';
 
 export class ConnectedDemoStoreError extends Error {
@@ -220,6 +222,38 @@ export async function persistConnectedDemoSpec(
       `spec carries restricted project data: ${contentProblems.map((p) => p.path).join(', ')}`,
       contentProblems,
     );
+  }
+
+  /*
+   * A CLAIM THE SPEC CANNOT PAY FOR IS REFUSED HERE, WHERE IT BECOMES PUBLIC.
+   *
+   * `app.operating_model` says HOW THE BUSINESS RUNS and cites the fields that make it true, and
+   * the shape of the whole app is built from it. Until this call existed, nothing checked the
+   * citations after the spec left the tool that wrote them: `demoSpec/contract.ts` said this
+   * check "runs at the same boundary as the content policy" and it did not run anywhere, which
+   * is a comment describing an intention as a fact.
+   *
+   * It matters because the spec is EDITED after the deterministic part finishes. STORY-900's
+   * Step 3 tells the agent to refine it by hand, and the adopt path above re-stores a spec that
+   * "passed the contract AS IT STOOD AT UPLOAD", possibly weeks ago. Either route can rename a
+   * field and leave the claim pointing at nothing, and the demo would then assert a shape its
+   * own data cannot support, to a stranger, on a public link.
+   *
+   * Both callers reach this function, which is why the guard is here rather than in either one.
+   *
+   * ABSENCE IS NOT A FAILURE. A spec with no claim is written exactly as before; this refuses a
+   * false claim, never a missing one.
+   */
+  const claim = parsed.app.operating_model;
+  if (claim) {
+    const claimProblems = validateOperatingModel(claim, (parsed.entities || {}) as SpecEntitiesView);
+    if (claimProblems.length) {
+      throw new ConnectedDemoStoreError(
+        'ConnectedDemoClaimUnproven',
+        `spec claims a shape its own data does not support: ${claimProblems.map((p) => p.message).join('; ')}`,
+        claimProblems,
+      );
+    }
   }
 
   /*

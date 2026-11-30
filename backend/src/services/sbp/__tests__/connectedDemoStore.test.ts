@@ -19,6 +19,7 @@ jest.mock('../../../config/database', () => ({
 const { sequelize } = require('../../../config/database') as { sequelize: { query: jest.Mock } };
 const {
   generateConnectedDemo,
+  persistConnectedDemoSpec,
   ConnectedDemoStoreError,
 } = require('../connectedDemoStore') as typeof import('../connectedDemoStore');
 const {
@@ -475,5 +476,122 @@ describe('the generator itself', () => {
   it('handles a plan with no usable stories without crashing', () => {
     const spec = buildConnectedDemoSpec(input({ plan: { ...plan(0) } }) as never);
     expect(spec.events).toEqual([]);
+  });
+});
+
+/*
+ * A CLAIM THE SPEC CANNOT PAY FOR NEVER REACHES A STRANGER.
+ *
+ * `app.operating_model` decides the shape of the whole app and cites the fields that make it
+ * true. Nothing checked those citations after the spec left the tool that wrote them, while
+ * `demoSpec/contract.ts` said the check "runs at the same boundary as the content policy" and it
+ * ran nowhere.
+ *
+ * The reason it matters is that the spec is EDITED after the deterministic part finishes:
+ * STORY-900's Step 3 tells the agent to refine it by hand, and the adopt path re-stores a spec
+ * that passed the contract as it stood at upload, possibly weeks earlier. Either route can rename
+ * a field and leave the claim pointing at nothing.
+ */
+describe('a claim is paid for at the boundary where the spec becomes public', () => {
+  const entities = {
+    gap: {
+      label: 'Gap',
+      plural: 'Gaps',
+      fields: [
+        { key: 'office', label: 'Office', type: 'text' },
+        { key: 'starts_at', label: 'Starts', type: 'datetime' },
+      ],
+      rows: [{ id: 'g1', office: 'Riverside', starts_at: '2026-01-05T09:00:00Z' }],
+    },
+    hygienist: {
+      label: 'Hygienist',
+      plural: 'Hygienists',
+      fields: [{ key: 'name', label: 'Name', type: 'text' }],
+      rows: [{ id: 'h1', name: 'Ana Flores' }],
+    },
+  };
+
+  const specWith = (claim?: unknown): Loose => ({
+    schema_version: 2,
+    environment: 'demo',
+    app: {
+      name: 'Coverage',
+      descriptor: 'Fills open shifts.',
+      accent: '#C20E1E',
+      persona: { name: 'Dana', role: 'Operator' },
+      ...(claim === undefined ? {} : { operating_model: claim }),
+    },
+    entities,
+    screens: { schedule: { type: 'schedule', title: 'Coverage', entity: 'gap' } },
+    nav: [{ group: 'Coverage', items: [{ screen: 'schedule', label: 'Coverage', icon: 'calendar' }] }],
+    events: [],
+  });
+
+  const GOOD = {
+    kind: 'coverage',
+    why: 'Shifts sit on a clock and only a person can cover one.',
+    evidence: [
+      { entity: 'gap', field: 'starts_at' },
+      { entity: 'gap', field: 'office' },
+      { entity: 'hygienist', field: 'name' },
+    ],
+  };
+
+  const persist = async (claim?: unknown) => {
+    sequelize.query.mockReset();
+    sequelize.query.mockImplementation((sql: string) => (/^\s*SELECT/i.test(sql)
+      ? Promise.resolve([cleanRow()])
+      : Promise.resolve([{ demo_share_token: 'tok', demo_share_enabled: false }])));
+    return persistConnectedDemoSpec('p1', specWith(claim) as never, {});
+  };
+
+  const writes = () => sequelize.query.mock.calls
+    .filter((c: unknown[]) => /^\s*UPDATE/i.test(String(c[0])));
+
+  it('writes a spec whose evidence resolves', async () => {
+    await expect(persist(GOOD)).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('writes a spec that claims nothing, exactly as before', async () => {
+    // Absence is not a failure. This refuses a FALSE claim, never a missing one.
+    await expect(persist(undefined)).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('REFUSES a claim citing a field the spec does not have, and names it', async () => {
+    const stale = { ...GOOD, evidence: [{ entity: 'gap', field: 'promised_at' }] };
+    await expect(persist(stale)).rejects.toMatchObject({
+      error_class: 'ConnectedDemoClaimUnproven',
+    });
+    const err = await persist(stale).catch((e: { message: string }) => e);
+    expect((err as { message: string }).message).toContain('promised_at');
+  });
+
+  it('refuses BEFORE the write, so the stored demo is untouched', async () => {
+    // The whole point of the position: a demo already published keeps working.
+    await persist({ ...GOOD, evidence: [{ entity: 'nowhere', field: 'x' }] }).catch(() => undefined);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('refuses a kind outside the vocabulary ONE GATE EARLIER, as the schema', async () => {
+    /*
+     * Not `ConnectedDemoClaimUnproven`, and the difference is worth keeping straight. The
+     * vocabulary is closed in the contract itself (`kind: z.enum(OPERATING_MODELS)`), so an
+     * invented kind never survives the parse and is reported as a contract violation. What the
+     * claim check adds is the thing a schema cannot see: whether the evidence RESOLVES against
+     * this spec's own entities.
+     *
+     * Two gates, two classes, and an operator reading the error learns which kind of wrong it is.
+     */
+    await expect(persist({ ...GOOD, kind: 'kanban' })).rejects.toMatchObject({
+      error_class: 'ConnectedDemoSpecInvalid',
+    });
+  });
+
+  it('carries the problems, so a caller can say which citation failed', async () => {
+    const err = await persist({ ...GOOD, evidence: [{ entity: 'gap', field: 'nope' }] })
+      .catch((e: { problems: Array<{ path: string }> }) => e);
+    expect((err as { problems: Array<{ path: string }> }).problems.length).toBeGreaterThan(0);
   });
 });

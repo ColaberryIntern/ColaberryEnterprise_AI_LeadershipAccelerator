@@ -85,7 +85,7 @@ describe('the screen set follows how the business runs', () => {
     expect(r.screens[r.lead].type).toBe('list');
   });
 
-  it('says out loud where the DATA, not the engine, is the limit', () => {
+  it('says out loud what is missing, and changes its story when the facts change', () => {
     /*
      * This asserted on `reconciliation`, then on `casefile`, and both now have archetypes. The
      * note it checks has changed meaning with them: there is no longer a kind the engine cannot
@@ -94,7 +94,15 @@ describe('the screen set follows how the business runs', () => {
      * never coming, when the honest answer is that the schedule is what this data knows.
      */
     const r = shapeToScreens({ kind: 'dispatch', primary: 'gap', entities: COVERAGE_ENTITIES });
-    expect(r.notes.join(' ')).toContain('a map needs coordinates');
+    /*
+     * This asserted "a map needs coordinates, and no data model here can state them", which was
+     * true until a `geo` field kind was added. The note changed with the facts: the map is now
+     * work nobody has done, not something the data cannot support. A note that kept the old
+     * wording would be a comment outliving its own reason, which is the failure this whole run
+     * started from.
+     */
+    expect(r.notes.join(' ')).toContain('a map is not built yet');
+    expect(r.notes.join(' ')).toContain('work nobody has done');
     expect(r.notes.join(' ')).not.toContain('stand-in');
     // And it still leads with the calendar, which is the point of saying so rather than hiding it.
     expect(r.screens[r.lead].type).toBe('schedule');

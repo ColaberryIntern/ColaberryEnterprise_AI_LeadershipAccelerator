@@ -67,6 +67,10 @@ export const QUOTE_BLOCK_MIN_CHARS = 120;
  */
 export const FIELD_TYPES = [
   'text', 'date', 'time', 'datetime', 'number', 'enum', 'ref', 'meter', 'bool', 'who', 'private',
+  // `money` is an amount with a currency and `geo` is a place. Both are new, and both had to be
+  // added HERE as well: this list is how a reader decides what an `unknown` field is, so a kind
+  // missing from it is a kind the visual layer cannot see at all.
+  'money', 'geo',
 ] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 

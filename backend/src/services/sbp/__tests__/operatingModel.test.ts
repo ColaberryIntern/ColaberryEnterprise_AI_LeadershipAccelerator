@@ -143,7 +143,7 @@ describe('a claim about how the business runs', () => {
       { kind: 'monitor', why: 'we watch it', evidence: [{ entity: 'reading', field: 'taken_at' }] },
       ENTITIES,
     );
-    expect(bad.map((p) => p.message).join(' | ')).toContain('Monitor needs a number or meter field');
+    expect(bad.map((p) => p.message).join(' | ')).toContain('Monitor needs a number or meter or money field');
   });
 
   it('reports every problem at once, so one fix does not earn a second rejection', () => {

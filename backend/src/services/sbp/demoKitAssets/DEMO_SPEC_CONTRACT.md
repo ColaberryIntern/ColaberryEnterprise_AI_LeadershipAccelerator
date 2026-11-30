@@ -16,7 +16,7 @@ draw one.
 | `schema_version` | **`2`.** Not 1. The renderer validates against this contract and REFUSES any other value, so a spec at version 1 renders nothing and cannot be published. |
 | `environment` | One of `demo`, `sandbox`, `simulation`. **`production` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | `events` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
-| `source` | Where the demo came from: `project`, `plan_version`, `plan_sha256`, `generated_at` (all copied from `.colaberry/manifest.json`), `seed`, `inputs`, and `refined` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one. |
+| `source` | Where the demo came from: `project`, `plan_version`, `plan_sha256`, `generated_at` (all copied from `.colaberry/manifest.json`), `seed`, `inputs`, and `refined` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one.  `kit_version` is the content hash of the kit that drew the spec: it answers which engine a demo came from, which otherwise has to be reconstructed from timestamps. |
 | `app` | `name`, `descriptor`, `accent` (one hex colour, the only brand lever), `persona` `{name, role}` (who the home screen is for), `clock` (the one moment the sample is set in), `command_center_href`, `log` (which entity records activity, see Actions), and `operating_model` (below). |
 | `nav` | Groups of `{screen, label, icon, badge?}`. `badge` is `{entity, where, tone?, suffix?}` and is a live count, never a typed number. Icons: `home calendar check grid people list doc shield flow`. |
 | `screens` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after `#`. |
@@ -87,6 +87,8 @@ action, and every field exists because a viewer would otherwise have to take som
 | `enum` | A pill. | `labels` (value → words), `tones` (value → `ok`, `attention`, `strong`) |
 | `ref` | A link to that row's detail page. | `ref` (entity key), `empty` |
 | `meter` | A bar against `max`. Turns to the attention colour above `max`, or at `warn`. | `max`, `warn`, `unit` |
+| `money` | An amount with its `currency`, grouped with thousands separators, so a figure can be checked at a glance. A `max` makes it a measured amount, drawn against its limit like a meter. In your data model write `money` and name the currency in the note (`USD, no more than 5000 per job`). | `currency` (three letters), `max`, `warn` |
+| `geo` | A place, as text. **Not a map.** Nothing here draws coordinates, and a map built from a place name would be geography the engine invented. The kind exists so a dispatch business can state WHERE its work is and have the claim believed. | `empty` |
 | `bool` | Yes or No. | |
 | `who` | An Agent or Person chip. Value `agent` or `human`. | |
 | `private` | A lock and `shown_as`. **The row holds no value for this field.** Use it for anything the data model marks RESTRICTED. | `shown_as` |

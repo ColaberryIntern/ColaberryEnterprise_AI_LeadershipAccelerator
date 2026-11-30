@@ -301,10 +301,18 @@ export function anchorOf(isoish: string | null): TimeAnchor | null {
   return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
 }
 
-/** A field a number can be measured against: a meter, or a number with a stated ceiling. */
+/**
+ * A field a number can be measured against: a meter, a number, or an amount of money, each with
+ * a stated ceiling.
+ *
+ * `money` is here because a budget is the clearest thing in any business to measure against a
+ * limit, and leaving it out would have made the kind renderable but invisible to every tile and
+ * every target bar, which is the quiet half of "we added a field type".
+ */
 export function measuredFields(entity: EntityView): FieldView[] {
   return entity.fields.filter(
-    (f) => f.type !== 'private' && f.max !== null && (f.type === 'meter' || f.type === 'number'),
+    (f) => f.type !== 'private' && f.max !== null
+      && (f.type === 'meter' || f.type === 'number' || f.type === 'money'),
   );
 }
 

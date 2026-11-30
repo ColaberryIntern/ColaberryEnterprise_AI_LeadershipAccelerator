@@ -40,7 +40,18 @@ const OUT = argOf('out', path.join(process.cwd(), 'demo-audit.html'));
 const OPEN = args.includes('--open');
 const WIDTH = Number(argOf('width', 1280));
 
-if (!FILE && !URL_IN) {
+/*
+ * The usage guard runs for the COMMAND only.
+ *
+ * `CHECKS` below is the rubric itself, and a jest gate drives the same function over a demo
+ * rendered in jsdom, so that one definition of "what a good screen carries" has two drivers
+ * rather than a browser-only script and a second opinion written in a test. Requiring this file
+ * used to print this line and call `process.exit(2)`, which from a test runner means killing
+ * the worker.
+ */
+const RUN_AS_COMMAND = require.main === module;
+
+if (RUN_AS_COMMAND && !FILE && !URL_IN) {
   console.error('Give me --file <standalone html> or --url <public demo url>.');
   process.exit(2);
 }
@@ -320,6 +331,15 @@ const CHECKS = String(function checks() {
     return { id: c.id, group: c.group, title: c.title, result: r === null ? 'na' : (r ? 'pass' : 'fail') };
   });
 });
+
+/*
+ * Exported BEFORE the command runs, so a require gets the rubric and nothing else: no browser,
+ * no file read, no exit. The export is the same binding the command uses, deliberately, because
+ * a copy could drift from the thing it is a copy of.
+ */
+module.exports = { CHECKS };
+
+if (!RUN_AS_COMMAND) return;
 
 (async () => {
   const pw = require(path.resolve(__dirname, '..', 'node_modules', 'playwright'));
