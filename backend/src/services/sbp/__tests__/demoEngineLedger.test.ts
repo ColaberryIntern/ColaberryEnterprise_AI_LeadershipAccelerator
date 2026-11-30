@@ -153,10 +153,26 @@ describe('the ledger', () => {
   });
 
   it('treats a blank pointer as no match rather than as a match on nothing', () => {
+    /*
+     * A mutation survived the first version of this test, and the finding was the test.
+     *
+     * It gave a payment a null pointer and checked that all four invoices stayed unmatched. But
+     * dropping the blank guard only files that payment under the key "null", and no invoice has
+     * the id "null", so nothing observable changed and the guard looked pointless.
+     *
+     * The case where it actually bites is a record whose OWN key is blank: the blank pointer and
+     * the blank id meet in the same bucket, and an invoice nobody paid is reported reconciled.
+     * That is the bug the guard prevents, so that is what this now sets up.
+     */
     const blanked = JSON.parse(JSON.stringify(SPEC));
+    blanked.entities.invoice.rows.push({ id: '', customer: 'Fenwick', amount: 90 });
     blanked.entities.payment.rows = [{ id: 'p1', reference: 'BACS-9001', invoice_id: null }];
     const { doc } = boot(blanked);
-    expect(Number(doc.querySelector('section.card.grp .card-head .pill')!.textContent)).toBe(4);
+    const sections = Array.from(doc.querySelectorAll('section.card.grp'));
+    // Every invoice is unmatched, including the one with no id of its own.
+    expect(Number(sections[0].querySelector('.card-head .pill')!.textContent)).toBe(5);
+    expect(rowsOf(sections[0])).toContain('Fenwick');
+    expect(Number(sections[1].querySelector('.card-head .pill')!.textContent)).toBe(0);
   });
 
   it('falls back to a list, LOUDLY, when the other side does not point back', () => {
