@@ -199,6 +199,10 @@ main { padding: 28px 32px 48px; }
  * nobody looks at. \`minmax(min(200px, 100%), 1fr)\` is the same floor the tiles use, dropped to
  * 200 because a card needs less width than a number and a label do.
  */
+.cases { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.cases a { display: inline-block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+.cases a:hover { border-color: var(--accent); }
+.cases a.on { background: var(--ok-bg); border-color: var(--accent); color: var(--ok-ink); }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
 .bcol { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .bcol > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -2681,6 +2685,41 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * actually points at this one. Any cleverer pairing, on amounts or dates or names, would be
      * this engine deciding what agreement means for a business it knows nothing about.
      */
+    /*
+     * A CASE FILE BUSINESS OPENS INSIDE A CASE, NOT ON A TABLE OF THEM.
+     *
+     * One subject gathers documents, events and decisions over its life, so the question is
+     * never "what are the cases", it is "where has this one got to". A list answers the wrong
+     * question and makes the reader click before the demo shows anything.
+     *
+     * This deliberately REUSES \`detail\`, the record page the engine already draws: the facts
+     * panel, everything that points at this record, and the log rendered as what happened. That
+     * page was already a case file; nothing opened on it. A second layout saying the same thing
+     * in different markup is how two views of one record start to disagree.
+     *
+     * \`detail\` brings its own heading and breadcrumb, which is why there is no \`head(s)\` here:
+     * the case's own name is the better title, and two headings would be worse than one.
+     */
+    casefile: function (s, sid) {
+      var rows = pick(s.entity, s.where);
+      if (!rows.length) {
+        if (window.console) {
+          console.warn('casefile: "' + s.entity + '" has no rows to open; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var chosen = (s.subject ? find(s.entity, s.subject) : null) || rows[0];
+      var others = rows.length > 1
+        ? '<nav class="cases" aria-label="' + esc(ent(s.entity).plural || s.entity) + '">'
+          + rows.map(function (r) {
+            return '<a class="' + (r.id === chosen.id ? 'on' : '') + '" href="#'
+              + routeOf(s.entity, r) + '">' + esc(title(s.entity, r)) + '</a>';
+          }).join('')
+        + '</nav>'
+        : '';
+      return others + detail(s.entity, chosen);
+    },
+
     ledger: function (s, sid) {
       var other = s.against && SPEC.entities[s.against];
       var ref = other ? field(s.against, s.via) : null;
@@ -4176,7 +4215,7 @@ const LEADS = {
     pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
     coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
     dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
-    casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
+    casefile: { screen: 'casefile', group: 'Cases', icon: 'doc' },
     reconciliation: { screen: 'ledger', group: 'Exceptions', icon: 'grid' },
     monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
     catalog: { screen: 'list', group: 'Records', icon: 'grid' },
@@ -4192,14 +4231,21 @@ const LEADS = {
  */
 export const SHAPE_KINDS = Object.keys(LEADS);
 /**
- * The models whose lead screen is a stand-in rather than the real thing.
+ * The models whose lead screen is the best the DATA allows rather than the best there is, with
+ * the reason stated so a reader can tell a limitation from an oversight.
  *
- * Listed explicitly rather than inferred, so adding the archetype means deleting the entry and
- * the note stops appearing. An empty entry here would be a claim that every model is served.
+ * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
+ * stops appearing by itself. An empty map here would be a claim that every model is fully served.
+ *
+ * Only \`dispatch\` remains, and it is not waiting on work. A dispatch map needs coordinates, and
+ * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
+ * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
+ * one thing this engine must never do. The schedule grouped by where the work is says what the
+ * data actually knows.
  */
-const NO_ARCHETYPE_YET = {
-    dispatch: 'a dispatch map',
-    casefile: 'a case file',
+const PARTLY_SERVED = {
+    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
+        + 'the schedule grouped by where the work is, which is what this data actually knows',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -4268,6 +4314,26 @@ function leadScreen(input, notes) {
             columns: entity && entity.columns ? entity.columns : undefined,
         };
     }
+    if (input.kind === 'casefile') {
+        /*
+         * A case file is only a case file if something GATHERS on it. With nothing pointing at the
+         * subject there are no documents, events or decisions to show, and the page would be a
+         * facts panel on its own, which is a worse list than a list.
+         */
+        const gathers = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .some((key) => fieldsOf(input.entities[key]).some((f) => f.type === 'ref' && f.ref === input.primary));
+        if (!gathers) {
+            notes.push(\`casefile was claimed but nothing points at "\${input.primary}", so no case would gather anything\`);
+            return null;
+        }
+        return {
+            type: 'casefile',
+            title: \`\${(entity && entity.label) || 'Case'} file\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+        };
+    }
     if (input.kind === 'reconciliation') {
         /*
          * The other side is whichever record POINTS AT this one. That is the only honest answer
@@ -4333,10 +4399,9 @@ export function shapeToScreens(input) {
     const notes = [];
     const screens = {};
     const lead = LEADS[input.kind] || LEADS.catalog;
-    const missing = NO_ARCHETYPE_YET[input.kind];
-    if (missing) {
-        notes.push(\`\${input.kind} has no \${missing} in the engine yet, so it leads with the records instead; this is a stand-in, not the right shape\`);
-    }
+    const limitation = PARTLY_SERVED[input.kind];
+    if (limitation)
+        notes.push(\`\${input.kind}: \${limitation}\`);
     let leadId = '';
     const built = leadScreen(input, notes);
     if (built) {
@@ -4572,6 +4637,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`board\` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | \`entity\`, \`stages\` (an **enum** field key; its \`values\` are the columns, in their declared order, with that field's own \`labels\` and \`tones\`), \`facts[]\` (up to three shown under each card title), \`card_title\` (a template), \`where\` |
 | \`monitor\` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | \`entity\`, \`measure\` (a **meter** field key, which means the data model stated a ceiling for it; a \`number\` has no line to cross and falls back to a list), \`columns[]\`, \`where\` |
 | \`ledger\` | Two records of the same truth, with the rows that do not line up first. For a business whose question is "which of these has nobody matched". The match is the ref itself: anything cleverer would be the engine deciding what agreement means for a business it knows nothing about. | \`entity\` (this side), \`against\` (the other entity), \`via\` (the **ref** field ON \`against\` that points back at \`entity\`), \`columns[]\`, \`where\` |
+| \`casefile\` | One subject, opened: its facts, everything that points at it, and the log as what happened, with a way across to the other cases. For a business whose question is "where has this one got to" rather than "what are the cases". It is the record page the engine already draws, routed to rather than redrawn. | \`entity\`, \`subject\` (an id; the first row otherwise), \`where\` |
 
 Every screen may carry \`from\` (story ids) and \`release\`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -4643,8 +4709,9 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | \`pipeline\` | the board, one column per stage |
 | \`queue\` | Approvals, the work waiting on a person |
 | \`monitor\` | the monitor: what is past the line, worst first, each measured against its limit |
+| \`casefile\` | the case file: one case opened, with a way across to the others |
 | \`reconciliation\` | the ledger: what has not been matched, then what has |
-| \`casefile\`, \`catalog\` | the records, because the engine has no archetype for these yet |
+| \`catalog\` | the records, because browsing them IS the shape, not a fallback |
 
 Three things worth knowing before you rely on it:
 
@@ -4657,8 +4724,10 @@ Three things worth knowing before you rely on it:
   runs when the demo is published.
 - **A refused claim is not emitted.** \`app.operating_model\` appears in the spec only when the
   screens were actually built from it, so a demo can never claim a shape it is not in.
-- **The models with no archetype say so**, on stdout, as \`shape note: ... this is a
-  stand-in, not the right shape\`. They lead with the records in the meantime.
+- **Where the DATA is the limit, it says so** on stdout as a \`shape note\`. Only \`dispatch\` has
+  one left: a map needs coordinates, and no data model here can state them, so it leads with the
+  schedule grouped by where the work is. That is a statement about what this data knows, not a
+  promise of work to come.
 
 ## Actions
 

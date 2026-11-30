@@ -188,6 +188,10 @@ main { padding: 28px 32px 48px; }
  * nobody looks at. `minmax(min(200px, 100%), 1fr)` is the same floor the tiles use, dropped to
  * 200 because a card needs less width than a number and a label do.
  */
+.cases { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.cases a { display: inline-block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
+.cases a:hover { border-color: var(--accent); }
+.cases a.on { background: var(--ok-bg); border-color: var(--accent); color: var(--ok-ink); }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
 .bcol { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .bcol > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -1885,6 +1889,41 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * actually points at this one. Any cleverer pairing, on amounts or dates or names, would be
      * this engine deciding what agreement means for a business it knows nothing about.
      */
+    /*
+     * A CASE FILE BUSINESS OPENS INSIDE A CASE, NOT ON A TABLE OF THEM.
+     *
+     * One subject gathers documents, events and decisions over its life, so the question is
+     * never "what are the cases", it is "where has this one got to". A list answers the wrong
+     * question and makes the reader click before the demo shows anything.
+     *
+     * This deliberately REUSES `detail`, the record page the engine already draws: the facts
+     * panel, everything that points at this record, and the log rendered as what happened. That
+     * page was already a case file; nothing opened on it. A second layout saying the same thing
+     * in different markup is how two views of one record start to disagree.
+     *
+     * `detail` brings its own heading and breadcrumb, which is why there is no `head(s)` here:
+     * the case's own name is the better title, and two headings would be worse than one.
+     */
+    casefile: function (s, sid) {
+      var rows = pick(s.entity, s.where);
+      if (!rows.length) {
+        if (window.console) {
+          console.warn('casefile: "' + s.entity + '" has no rows to open; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var chosen = (s.subject ? find(s.entity, s.subject) : null) || rows[0];
+      var others = rows.length > 1
+        ? '<nav class="cases" aria-label="' + esc(ent(s.entity).plural || s.entity) + '">'
+          + rows.map(function (r) {
+            return '<a class="' + (r.id === chosen.id ? 'on' : '') + '" href="#'
+              + routeOf(s.entity, r) + '">' + esc(title(s.entity, r)) + '</a>';
+          }).join('')
+        + '</nav>'
+        : '';
+      return others + detail(s.entity, chosen);
+    },
+
     ledger: function (s, sid) {
       var other = s.against && SPEC.entities[s.against];
       var ref = other ? field(s.against, s.via) : null;

@@ -85,15 +85,19 @@ describe('the screen set follows how the business runs', () => {
     expect(r.screens[r.lead].type).toBe('list');
   });
 
-  it('says out loud when the engine has no archetype for the shape yet', () => {
+  it('says out loud where the DATA, not the engine, is the limit', () => {
     /*
-     * This asserted on `reconciliation` until the ledger was built for it. The example has to be
-     * a kind that genuinely has no archetype, or the test quietly stops testing anything: it
-     * would pass on the fallback note instead of the stand-in note and nobody would notice.
+     * This asserted on `reconciliation`, then on `casefile`, and both now have archetypes. The
+     * note it checks has changed meaning with them: there is no longer a kind the engine cannot
+     * draw, only one the data cannot support. A dispatch map needs coordinates and no data model
+     * in this pipeline can state them, so saying "no archetype yet" would promise work that is
+     * never coming, when the honest answer is that the schedule is what this data knows.
      */
-    const r = shapeToScreens({ kind: 'casefile', primary: 'gap', entities: COVERAGE_ENTITIES });
-    expect(r.notes.join(' ')).toContain('no a case file in the engine yet');
-    expect(r.notes.join(' ')).toContain('stand-in, not the right shape');
+    const r = shapeToScreens({ kind: 'dispatch', primary: 'gap', entities: COVERAGE_ENTITIES });
+    expect(r.notes.join(' ')).toContain('a map needs coordinates');
+    expect(r.notes.join(' ')).not.toContain('stand-in');
+    // And it still leads with the calendar, which is the point of saying so rather than hiding it.
+    expect(r.screens[r.lead].type).toBe('schedule');
   });
 
   it('refuses a schedule for a business with nothing on a clock', () => {
@@ -245,5 +249,78 @@ describe('a business reconciling two records opens on the ledger', () => {
   it('no longer calls itself a stand-in, because the engine can draw it now', () => {
     const r = shapeToScreens({ kind: 'reconciliation', primary: 'invoice', entities: LEDGER_ENTITIES });
     expect(r.notes.join(' ')).not.toContain('stand-in');
+  });
+});
+
+/** A claim, the documents that gather on it, and the notes written about it. */
+const CASE_ENTITIES: ShapeInput['entities'] = {
+  claim: {
+    label: 'Claim', plural: 'Claims', title: 'reference', status: 'stage', columns: ['reference', 'stage'],
+    fields: [
+      { key: 'reference', type: 'text' },
+      { key: 'opened_at', type: 'datetime' },
+      { key: 'stage', type: 'enum', values: ['open', 'decided'] },
+    ],
+  },
+  document: {
+    label: 'Document', plural: 'Documents', title: 'name',
+    fields: [{ key: 'name', type: 'text' }, { key: 'claim_id', type: 'ref', ref: 'claim' }],
+  },
+};
+
+describe('a business built around one subject opens inside a case', () => {
+  it('leads with the case file, named after the record it is about', () => {
+    const r = shapeToScreens({ kind: 'casefile', primary: 'claim', entities: CASE_ENTITIES });
+    expect(r.screens[r.lead].type).toBe('casefile');
+    expect(r.screens[r.lead].entity).toBe('claim');
+    expect(r.screens[r.lead].title).toBe('Claim file');
+    expect(r.nav[0].group).toBe('Cases');
+    expect(r.notes).toEqual([]);
+  });
+
+  it('refuses a case file for a record nothing gathers on', () => {
+    /*
+     * With nothing pointing at the subject there are no documents, events or decisions to show,
+     * and the page collapses to a facts panel on its own, which is a worse list than a list.
+     */
+    const alone = { claim: CASE_ENTITIES.claim };
+    const r = shapeToScreens({ kind: 'casefile', primary: 'claim', entities: alone });
+    expect(r.notes.join(' ')).toContain('nothing points at');
+    expect(r.screens[r.lead].type).toBe('list');
+  });
+});
+
+describe('every operating model now leads with something chosen', () => {
+  /*
+   * The whole arc in one assertion. Eight kinds, and not one of them silently falls back to a
+   * table any more: each either draws its own shape or says in `notes` exactly what stopped it.
+   */
+  it('gives all eight kinds a lead screen that is not an unexplained list', () => {
+    const cases: Array<[ShapeInput['kind'], string, ShapeInput['entities']]> = [
+      ['queue', 'gap', COVERAGE_ENTITIES],
+      ['pipeline', 'application', PIPELINE_ENTITIES],
+      ['coverage', 'gap', COVERAGE_ENTITIES],
+      ['dispatch', 'gap', COVERAGE_ENTITIES],
+      ['casefile', 'claim', CASE_ENTITIES],
+      ['reconciliation', 'invoice', LEDGER_ENTITIES],
+      ['monitor', 'ticket', MONITOR_ENTITIES],
+      ['catalog', 'gap', COVERAGE_ENTITIES],
+    ];
+    const led = cases.map(([kind, primary, entities]) => {
+      const r = shapeToScreens({ kind, primary, entities, queueScreen: kind === 'queue' ? 'approvals' : undefined });
+      return { kind, type: r.screens[r.lead] ? r.screens[r.lead].type : 'approvals', explained: r.notes.length > 0 };
+    });
+    expect(led).toEqual([
+      // The queue screen is the caller's, so there is no screen of this module's to look up.
+      { kind: 'queue', type: 'approvals', explained: false },
+      { kind: 'pipeline', type: 'board', explained: false },
+      { kind: 'coverage', type: 'schedule', explained: false },
+      { kind: 'dispatch', type: 'schedule', explained: true },
+      { kind: 'casefile', type: 'casefile', explained: false },
+      { kind: 'reconciliation', type: 'ledger', explained: false },
+      { kind: 'monitor', type: 'monitor', explained: false },
+      // A catalog IS a list of records: that is the shape, not a fallback to one.
+      { kind: 'catalog', type: 'list', explained: false },
+    ]);
   });
 });
