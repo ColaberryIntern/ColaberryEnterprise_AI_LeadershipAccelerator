@@ -67,11 +67,12 @@ router.post('/api/board/builder/requests', requireBuilder, asBoardPerson(handleF
 /** The requester of THIS row, or an approver. Anyone else: 404, the same answer as a row that does not exist. */
 export async function requireOwnRequestOrApprover(req: Request, res: Response, next: NextFunction): Promise<void> {
   const notFound = () => res.status(404).json({ error: 'No such request of yours.', error_class: 'ChangeRequestNotFoundError' });
-  if (!Id.safeParse(req.params.id).success) { notFound(); return; }
+  const id = Id.safeParse(req.params.id);
+  if (!id.success) { notFound(); return; }
   if (req.board!.isApprover) { next(); return; }
   try {
     const { default: AgentDomainChangeRequest } = await import('../../models/AgentDomainChangeRequest');
-    const row: any = await AgentDomainChangeRequest.findByPk(req.params.id, { attributes: ['id', 'requested_by_identity'] });
+    const row: any = await AgentDomainChangeRequest.findByPk(id.data, { attributes: ['id', 'requested_by_identity'] });
     if (!row) { notFound(); return; }
     const mine = await resolveRecordedHumans(sequelize, req.board!.email);
     if (!mine.includes(String(row.requested_by_identity))) { notFound(); return; }
