@@ -50,7 +50,24 @@ const one = (xs) => xs[Math.floor(rnd() * xs.length)];
 const FIRST = ['Ana', 'Ben', 'Elena', 'Jo', 'Leah', 'Marcus', 'Priya', 'Sam', 'Tomas', 'Noor', 'Wei', 'Imani', 'Luca', 'Dara'];
 const LAST = ['Flores', 'Carter', 'Ruiz', 'Tanaka', 'Brandt', 'Bell', 'Nair', 'Okafor', 'Vega', 'Haddad', 'Chen', 'Mbeki', 'Rossi', 'Quinn'];
 const AREAS = ['North side', 'Riverside', 'Old Town', 'East End', 'Hillcrest', 'Lakeview'];
-const ACCENTS = ['#0F766E', '#1D4ED8', '#7C3AED', '#9D174D', '#0E7490', '#3F6212'];
+/*
+ * A STUDENT build is Colaberry TRAINING, not Colaberry Enterprise. Ali, 2026-11-29.
+ *
+ * This scaffold runs inside a student's own repository for their capstone, so the demo it
+ * writes wears the training brand. The platform's own build runner overrides it: a client on a
+ * first sales call is an enterprise reader, and the platform brief tells the agent which accent
+ * to set. Two audiences, two defaults, one engine.
+ *
+ * The value is the training cherry's DEEP step rather than #FB2832, and not by preference:
+ * #FB2832 is 3.85:1 on white and fails AA for normal text, which is the whole reason the design
+ * system ships `--cherry-deep` at all. `--accent` here colours links and small text as well as
+ * buttons, so it has to be the one that reads. #C20E1E is 6.22:1.
+ *
+ * It used to pick one of six colours off the plan's hash, so a project's palette was decided by
+ * a checksum: two builds of the same system came out purple and olive for no reason anyone
+ * could name. A student with a real brand to match still sets `app.accent` themselves.
+ */
+const TRAINING_ACCENT = '#C20E1E';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -537,7 +554,7 @@ const spec = {
     seed: String(seed),
   }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])),
   app: {
-    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: ACCENTS[seed % ACCENTS.length],
+    name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: `${DAYS[base.getUTCDay()]}, ${LONG_MONTHS[base.getUTCMonth()]} ${base.getUTCDate()}`,
     command_center_href: '../index.html',
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
