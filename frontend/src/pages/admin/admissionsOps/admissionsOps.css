@@ -141,3 +141,9 @@
 .ops-approval { padding: 0.75rem 0; border-bottom: 1px solid var(--neutral-200); }
 .ops-approval:last-child { border-bottom: 0; }
 .ops-draft { border-left: 3px solid var(--neutral-300); padding: 0.25rem 0.75rem; margin: 0; white-space: pre-wrap; }
+/* AO9.1 Guide mode: what the agent points at, and its note; the dock's off state. */
+.ops-guide-highlight { outline: 3px solid var(--accent-500, #2e6a86); outline-offset: 2px; border-radius: var(--radius-sm, 4px); transition: outline-color 0.2s; }
+.ops-guide-highlight[data-guide-note]::after { content: attr(data-guide-note); display: block; font-size: 0.75rem; margin-top: 0.25rem; color: var(--accent-700, #1a3947); }
+.ops-dock-note { font-size: 0.75rem; opacity: 0.9; }
+.ops-dot-down { background: var(--neutral-500, #8c8c8c); }
+@media (prefers-reduced-motion: reduce) { .ops-guide-highlight { transition: none; } }

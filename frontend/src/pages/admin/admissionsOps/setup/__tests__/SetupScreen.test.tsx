@@ -12,6 +12,7 @@ jest.mock('../../../../../services/admissionsOpsApi', () => ({ getSystems: jest.
 jest.mock('../../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
 // AO5.2: the enrollment target panel reads its own module.
 jest.mock('../../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: jest.fn(), saveTarget: jest.fn() }));
+jest.mock('../../../../../services/admissionsOpsGuideApi', () => ({ getMode: () => new Promise(() => undefined), setMode: jest.fn(), stopAgent: jest.fn(), setAgentEnabled: jest.fn(), openGuideStream: () => () => undefined }));
 jest.mock('../../../../../services/admissionsOpsBriefingApi', () => ({ getAlertSettings: () => new Promise(() => undefined), saveThresholds: jest.fn(), saveSchedule: jest.fn(), getBriefing: () => new Promise(() => undefined) }));
 
 const mockGet = getSystems as jest.Mock;

@@ -22,6 +22,7 @@ import bugReportRoutes from './admissionsOpsBugReportRoutes';
 import reportsRoutes from './admissionsOpsReportsRoutes';
 import weeklyReportRoutes from './admissionsOpsWeeklyReportRoutes';
 import briefingRoutes from './admissionsOpsBriefingRoutes';
+import guideRoutes from './admissionsOpsGuideRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -91,5 +92,7 @@ router.use(weeklyReportRoutes);
 router.use(reportsRoutes);
 // AO8.3: the morning briefing, alert thresholds and the briefing schedule.
 router.use(briefingRoutes);
+// AO9.1: Guide mode, the stream, Stop and the global switch.
+router.use(guideRoutes);
 
 export default router;

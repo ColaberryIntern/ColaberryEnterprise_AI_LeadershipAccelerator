@@ -27,6 +27,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/server.ts", line: 4045, kind: "cron", schedule: "*/5 * * * *", reportsAs: null },
   { file: "backend/src/server.ts", line: 4055, kind: "cron", schedule: "*/5 * * * *", reportsAs: null },
   { file: "backend/src/server.ts", line: 4074, kind: "cron", schedule: "17 * * * *", reportsAs: null },
+  { file: "backend/src/services/admissionsOps/guide/guideChannel.ts", line: 49, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/aiOpsScheduler-Ali-AI.ts", line: 372, kind: "cron", schedule: null, reportsAs: null },
   { file: "backend/src/services/aiOpsScheduler-Ali-AI.ts", line: 395, kind: "cron", schedule: null, reportsAs: null },
   { file: "backend/src/services/aiOpsScheduler-Ali-AI.ts", line: 402, kind: "cron", schedule: "* * * * *", reportsAs: null },
