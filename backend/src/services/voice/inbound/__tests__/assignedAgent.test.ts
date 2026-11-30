@@ -36,6 +36,13 @@ describe('the agent assigned to a number answers its inbound calls (AB2.2)', () 
     expect(d.recordVersion).not.toHaveBeenCalled();
   });
 
+  it('records the version BEFORE pinning: a failed record pins nothing (the call keeps the test profile)', async () => {
+    const d = deps(stored());
+    (d.recordVersion as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }));
+    await expect(pinAssignedAgent('c1', NUMBER, d)).rejects.toMatchObject({ name: 'SequelizeConnectionError' });
+    expect(d.pin).not.toHaveBeenCalled();
+  });
+
   it('a branded number takes only an agent of that brand', async () => {
     expect(await pinAssignedAgent('c1', { ...NUMBER, brandSlug: 'colaberry' }, deps(stored()))).toMatchObject({ kind: 'pinned' });
   });

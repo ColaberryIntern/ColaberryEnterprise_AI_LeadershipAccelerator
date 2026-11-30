@@ -29,8 +29,10 @@ export async function pinAssignedAgent(callId: string, number: CalledNumber, d: 
   if (v.brandSlug !== (number.brandSlug ?? LIVE_PROFILE_BRAND)) return { kind: 'test_profile', reason: 'brand_mismatch' };
   const s = versionSession(v, 'conversation_relay', d.registeredTools());
   if (!s.ok) return { kind: 'test_profile', reason: s.reason };
-  d.pin(callId, s.spec);
+  // Recorded BEFORE pinning: if the record fails, nothing is pinned and the call speaks the test profile, so the
+  // call row never hides which agent spoke (a pinned call always has its version on the row).
   await d.recordVersion(callId, v.id);
+  d.pin(callId, s.spec);
   return { kind: 'pinned', versionId: v.id };
 }
 

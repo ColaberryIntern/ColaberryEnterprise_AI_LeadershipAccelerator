@@ -46,6 +46,10 @@ export const productionNumberDeps = (): NumberAdminDeps => ({
   },
   assign: (numberId, profileId, actor) => sequelize.transaction(async (t) => {
     // One agent per number: the number is taken off whichever agent held it, then given to the new one.
+    // The number row is locked first, so two assigns at once run one after the other (never two holders).
+    const locked = await sequelize.query("SELECT id FROM voice_numbers WHERE id = :n AND tenant_id = :t AND status = 'active' FOR UPDATE",
+      { replacements: { n: numberId, t: TEST_TENANT_ID }, type: QueryTypes.SELECT, transaction: t });
+    if (locked.length !== 1) throw Object.assign(new Error('number is not an active Test Lab line'), { name: 'ContractViolation' });
     const prev = await sequelize.query<{ id: string }>('UPDATE voice_agent_profiles SET default_number_id = NULL, updated_at = NOW() WHERE default_number_id = :n RETURNING id',
       { replacements: { n: numberId }, type: QueryTypes.SELECT, transaction: t });
     if (profileId) await sequelize.query('UPDATE voice_agent_profiles SET default_number_id = :n, updated_at = NOW() WHERE id = :p', { replacements: { n: numberId, p: profileId }, transaction: t });
@@ -55,10 +59,12 @@ export const productionNumberDeps = (): NumberAdminDeps => ({
   }),
   setInbound: (numberId, policy, actor) => sequelize.transaction(async (t) => {
     const [before] = await sequelize.query<{ inbound: unknown }>("SELECT routing_policy->'inbound' AS inbound FROM voice_numbers WHERE id = :id FOR UPDATE", { replacements: { id: numberId }, type: QueryTypes.SELECT, transaction: t });
-    await sequelize.query(
+    const updated = await sequelize.query<{ id: string }>(
       `UPDATE voice_numbers SET routing_policy = COALESCE(routing_policy, '{}'::jsonb) || jsonb_build_object('inbound', CAST(:policy AS jsonb)), updated_at = NOW()
-        WHERE id = :id AND tenant_id = :t AND status = 'active'`,
-      { replacements: { id: numberId, t: TEST_TENANT_ID, policy: JSON.stringify(policy) }, transaction: t });
+        WHERE id = :id AND tenant_id = :t AND status = 'active' RETURNING id`,
+      { replacements: { id: numberId, t: TEST_TENANT_ID, policy: JSON.stringify(policy) }, type: QueryTypes.SELECT, transaction: t });
+    // Nothing changed (the line left the Test Lab or went inactive since it was read): no audit row for it.
+    if (updated.length !== 1) throw Object.assign(new Error('number is not an active Test Lab line'), { name: 'ContractViolation' });
     await audit(t, actor, 'voice_number_inbound', numberId, { inbound: before?.inbound ?? null }, { inbound: policy });
   }),
 });

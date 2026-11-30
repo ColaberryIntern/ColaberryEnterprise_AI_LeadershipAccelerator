@@ -107,4 +107,23 @@ describeIfDb('voice number admin against Postgres (AB2.2)', () => {
     expect(rows.map((r) => [r.old_values.inbound === null ? null : (r.old_values.inbound as { enabled: boolean }).enabled, r.new_values.inbound.enabled])).toEqual([[null, true], [true, false]]);
     void TEST;
   });
+
+  it('hardening: a change that matches no active Test Lab line writes nothing, not even an audit row', async () => {
+    const [[other]] = await sequelize.query(`SELECT id FROM voice_numbers WHERE provider_number_id = '${OTHER_SID}'`) as [Array<{ id: string }>, unknown];
+    const before = (await audits()).length;
+    const policy = { enabled: true, engine: 'conversation_relay' as const, hours: 'always' as const, fallback: 'message' as const };
+    await expect(D.setInbound(other.id, policy, 'ab22-it')).rejects.toMatchObject({ name: 'ContractViolation' });
+    await expect(D.assign(other.id, null, 'ab22-it')).rejects.toMatchObject({ name: 'ContractViolation' });
+    expect((await audits()).length).toBe(before);
+    const [[p]] = await sequelize.query(`SELECT routing_policy FROM voice_numbers WHERE id = '${other.id}'`) as [Array<{ routing_policy: Record<string, unknown> }>, unknown];
+    expect(p.routing_policy).toEqual({}); // the Cory line is untouched
+  });
+
+  it('hardening: 10 simultaneous assigns of one line leave exactly one agent holding it', async () => {
+    const num = (await D.findBySid(SID))!;
+    const [agents] = await sequelize.query(`SELECT id FROM voice_agent_profiles WHERE agent_key IN ${keys}`) as [Array<{ id: string }>, unknown];
+    await Promise.all(Array.from({ length: 10 }, (_, i) => D.assign(num.id, agents[i % agents.length].id, 'ab22-it')));
+    const [[h]] = await sequelize.query(`SELECT COUNT(*)::int AS n FROM voice_agent_profiles WHERE default_number_id = '${num.id}'`) as [Array<{ n: number }>, unknown];
+    expect(h.n).toBe(1);
+  });
 });
