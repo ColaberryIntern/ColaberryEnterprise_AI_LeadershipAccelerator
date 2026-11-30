@@ -19,7 +19,7 @@ const STATUS: Record<PhoneMock['status'], string> = {
 const REASON: Record<string, string> = {
   MockInProgress: 'A call is already on its way. Please pick up when your phone rings.',
   DailyLimit: 'You have used today\'s two practice calls. Try again tomorrow.',
-  NotNow: 'Calls run between 10 AM and 8 PM Central. Please try again then.',
+  NotNow: 'We cannot place the call right now. Please try again in a few minutes.',
   NoPhoneOnFile: 'There is no phone number on your Colaberry profile yet. Add it in your profile settings, then try again.',
   NotYourNumber: 'That is not the number on your Colaberry profile. We can only call the number on your profile.',
   ValidationError: 'Please enter a US phone number, like 214 555 0100.',

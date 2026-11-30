@@ -64,6 +64,9 @@ describe('gateway settings for a phone mock', () => {
     const route = await d.resolveRoute({} as never);
     expect(route).toMatchObject({ engine: 'conversation_relay', fromNumberRef: 'test-line', maxDurationSeconds: 600, caps: { perDestination24h: 2, perTenantPerDay: 20 } });
   });
+  it('a mock is a call the student asked for: exempt from call hours (any time of day), nothing else', async () => {
+    expect(await d.exemptionFor('+12145550100')).toBe('requested');
+  });
   it('suppressed when this student said stop on a mock, or anyone said stop at this number on any of our calls', async () => {
     expect(await d.suppressedFor({} as never, '+12145550100')).toBe(false);
     expect(await d.suppressedFor({} as never, '+13125550100')).toBe(true);

@@ -16,11 +16,15 @@
  *    'staff_internal' or 'granted'; revoked, expired, missing or unknown consent blocks staff too. Staff
  *    get their own finite dial budget instead of the 2/24h cap (STAFF_BUDGET_24H, applied in the gateway).
  *  - test: no exemption from consent or hours; its own finite budget (TEST_BUDGET_24H).
+ *  - requested: the person pressed a button asking to be called back right now (a Career Prep phone mock;
+ *    Ali, 2026-11-29: "there should not be a 8pm cutoff time for this tool"). Calling hours exist so we never
+ *    ring someone at a bad hour uninvited; a call the person just asked for is not uninvited. Exempt from CALL
+ *    HOURS only: consent must be 'granted', and the route's own caps apply unchanged (no budget of its own).
  * Neither ever bypasses the kill switch, the enable flag, the path allowlist or suppression.
  */
 
 export type PolicyMode = 'legacy' | 'direct';
-export type Exemption = 'staff' | 'test' | null;
+export type Exemption = 'staff' | 'test' | 'requested' | null;
 export type ConsentStatus = 'granted' | 'missing' | 'revoked' | 'expired' | 'unknown' | 'staff_internal';
 
 export interface PolicyFacts {
@@ -87,6 +91,7 @@ export function evaluateVoicePolicy(f: PolicyFacts): PolicyVerdict {
   }
 
   if (f.exemption === 'staff') return { ok: true }; // hours exemption, as voiceDialGuard does today
+  if (f.exemption === 'requested' && f.consent === 'granted') return { ok: true }; // asked for this call, just now
   if (!inWindow(minuteOfDayIn(f.now, LEGACY_WINDOW.tz), LEGACY_WINDOW)) return { ok: false, reason: 'outside_call_hours' };
   if (f.mode === 'direct') {
     if (!f.recipientTimezone) return { ok: false, reason: 'recipient_timezone_unknown' };
