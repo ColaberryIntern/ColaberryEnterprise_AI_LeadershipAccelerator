@@ -29,3 +29,10 @@ export const TEAM_ROLE_LABEL: Record<string, string> = { account_lead: 'Account 
 export function fmtTime(iso: string, timeZone?: string): string {
   return new Date(iso).toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
+
+/** EP3.2: every colleague takes a training seat; past the seat count the invite waits for Colaberry. */
+export function inviteNote(email: string, r: { status: 'sent' | 'pending'; reason?: string }): string {
+  if (r.status === 'sent') return `Invite sent to ${email}.`;
+  if (r.reason === 'send_failed') return `We could not send the invite to ${email} just now. Colaberry will send it.`;
+  return `All seats are in use, so ${email} is waiting for Colaberry to approve a seat.`;
+}

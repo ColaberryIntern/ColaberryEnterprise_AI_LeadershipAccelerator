@@ -2,9 +2,10 @@
  * AI training seats (EP3.2), pieces staff and client code share.
  *
  * Sending an invite reuses the quiet business-account invite (clientTeamWrites.inviteColleague: a sign-in link, never a
- * password; the colleague becomes a portal viewer and a training learner). inviteMembers only emails on the FIRST
- * roster insert, so a repeated send can never email twice. A failed send is reported to the caller, which puts the
- * invite back to pending (no automatic retry: staff or the client try again).
+ * password; the colleague joins the training roster with the portal role asked for). inviteMembers only emails on the
+ * FIRST roster insert, so a repeated send can never email twice. If the send throws (account or roster creation failed)
+ * the caller puts the invite back to pending. A mail-server failure does not throw: inviteMembers logs it as non-fatal.
+ * No automatic retry: staff or the client try again.
  */
 export class TrainingRefused extends Error {
   readonly name = 'TrainingRefused';
@@ -21,9 +22,11 @@ export function hasFreeSeat(seats: number, learners: number, sentNotYetLearning:
   return learners + sentNotYetLearning < seats;
 }
 
-export async function sendTrainingInvite(orgId: string, inviterEnrollmentId: string, email: string): Promise<void> {
+export type InviteRole = 'contributor' | 'viewer';
+
+export async function sendTrainingInvite(orgId: string, inviterEnrollmentId: string, email: string, role: InviteRole = 'viewer'): Promise<void> {
   const { inviteColleague } = await import('./clientTeamWrites');
-  await inviteColleague(orgId, inviterEnrollmentId, { email, role: 'viewer' });
+  await inviteColleague(orgId, inviterEnrollmentId, { email, role });
 }
 
 export function logTraining(event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string): void {

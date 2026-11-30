@@ -17,7 +17,7 @@ const mockClientFindOne = jest.fn();
 const mockStaffRead = jest.fn();
 const mockRoster = jest.fn();
 const db = { roster: [] as string[], seats: 0 as number | null, sentNotLearning: 0, replay: null as null | { id: string; status: string }, insertError: null as Error | null, flipped: [] as Array<{ email: string }> };
-const mockQuery = jest.fn(async (sql: string) => {
+const mockQuery = jest.fn(async (sql: string, _opts?: unknown) => { void _opts;
   if (/pg_advisory_xact_lock/.test(sql)) return [{ locked: '' }];
   if (/WHERE org_id = :orgId AND client_key = :clientKey/.test(sql)) return db.replay ? [db.replay] : [];
   if (/SELECT lower\(email\) AS email FROM org_members/.test(sql)) return db.roster.map((email) => ({ email }));
@@ -28,7 +28,7 @@ const mockQuery = jest.fn(async (sql: string) => {
   return [];
 });
 jest.mock('../../../config/database', () => ({
-  sequelize: { query: (...a: unknown[]) => mockQuery(...(a as [string])), transaction: (fn: (t: unknown) => unknown) => fn('tx') },
+  sequelize: { query: (...a: unknown[]) => mockQuery(...(a as [string, unknown])), transaction: (fn: (t: unknown) => unknown) => fn('tx') },
 }));
 jest.mock('../../../models', () => ({
   ClientTraining: { name: 'ClientTraining' },
@@ -42,7 +42,7 @@ jest.mock('../clientPortalReads', () => ({
 }));
 
 /* eslint-disable import/first */
-import { requestTrainingInvite, inviteSchema } from '../clientTrainingWrites';
+import { requestTrainingInvite, inviteThroughSeats, inviteSchema } from '../clientTrainingWrites';
 import { approveInvite, declineInvite, setSeats } from '../staffTraining';
 import { clientTrainingScreen } from '../clientTraining';
 import { TrainingRefused, hasFreeSeat } from '../trainingShared';
@@ -78,11 +78,11 @@ describe('EP3.2 the client invites a colleague', () => {
 
   it('past the seat count: pending, and NO email (mailer called 0 times)', async () => {
     db.seats = 1;
-    expect(await ask()).toEqual({ status: 'pending', created: true });
+    expect(await ask()).toEqual({ status: 'pending', created: true, reason: 'no_seat' });
     db.seats = 2; db.sentNotLearning = 1; // the last seat is already taken by an invite not yet accepted
-    expect(await ask('sam@client.test', 'k2')).toEqual({ status: 'pending', created: true });
+    expect(await ask('sam@client.test', 'k2')).toEqual({ status: 'pending', created: true, reason: 'no_seat' });
     db.seats = null; // staff never set seats: nothing is free
-    expect(await ask('lee@client.test', 'k3')).toEqual({ status: 'pending', created: true });
+    expect(await ask('lee@client.test', 'k3')).toEqual({ status: 'pending', created: true, reason: 'no_seat' });
     expect(mockInvite).toHaveBeenCalledTimes(0);
   });
 
@@ -96,10 +96,28 @@ describe('EP3.2 the client invites a colleague', () => {
   });
 
   it('a failed send goes back to pending (never claimed as sent), and is not retried automatically', async () => {
-    mockInvite.mockRejectedValueOnce(new Error('mail down'));
-    expect(await ask()).toEqual({ status: 'pending', created: true });
+    mockInvite.mockRejectedValueOnce(new Error('account creation failed'));
+    expect(await ask()).toEqual({ status: 'pending', created: true, reason: 'send_failed' });
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', sent_at: null }), { where: { id: 'inv-1', org_id: ORG, status: 'sent' } });
     expect(mockInvite).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('EP3.2 the Team and access invite goes through the same seats (verifier attempt 1)', () => {
+  it('seats full: a Team invite waits, and NO email (inviteColleague called 0 times)', async () => {
+    db.seats = 1; // jordan already holds the one seat
+    expect(await inviteThroughSeats(ORG, 'owner-enr', { email: 'dana@client.test', role: 'contributor', clientKey: 'team:x' })).toEqual({ status: 'pending', created: true, reason: 'no_seat' });
+    expect(mockInvite).toHaveBeenCalledTimes(0);
+    const insert = mockQuery.mock.calls.find((c) => /INSERT INTO client_training_invites/.test(c[0]))!;
+    expect(insert[1]).toMatchObject({ replacements: expect.objectContaining({ role: 'contributor', status: 'pending' }) });
+  });
+
+  it('a free seat: sent with the role asked for; approval later sends the stored role', async () => {
+    expect((await inviteThroughSeats(ORG, 'owner-enr', { email: 'dana@client.test', role: 'contributor', clientKey: 'team:y' })).status).toBe('sent');
+    expect(mockInvite).toHaveBeenCalledWith(ORG, 'owner-enr', { email: 'dana@client.test', role: 'contributor' });
+    db.flipped = [{ email: 'sam@client.test', portal_role: 'contributor' } as never];
+    await approveInvite(ORG, 'inv-2', 'karun');
+    expect(mockInvite).toHaveBeenLastCalledWith(ORG, 'owner-enr', { email: 'sam@client.test', role: 'contributor' });
   });
 });
 

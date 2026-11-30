@@ -39,9 +39,9 @@ export async function setSeats(orgId: string, seats: number): Promise<{ seats: n
 }
 
 export async function approveInvite(orgId: string, id: string, adminId: string | null): Promise<{ sent: boolean; status: string }> {
-  const flipped = await sequelize.query<{ email: string }>(
+  const flipped = await sequelize.query<{ email: string; portal_role: 'contributor' | 'viewer' }>(
     `UPDATE client_training_invites SET status = 'sent', sent_at = NOW(), decided_by_admin_id = :adminId, updated_at = NOW()
-     WHERE id = :id AND org_id = :orgId AND status = 'pending' RETURNING email`,
+     WHERE id = :id AND org_id = :orgId AND status = 'pending' RETURNING email, portal_role`,
     { type: QueryTypes.SELECT, replacements: { id, orgId, adminId } },
   );
   if (!flipped.length) {
@@ -53,7 +53,7 @@ export async function approveInvite(orgId: string, id: string, adminId: string |
   const inviter = (org?.get('owner_enrollment_id') as string | null) || null;
   try {
     if (!inviter) throw new Error('This client has no account owner to send the invite from');
-    await sendTrainingInvite(orgId, inviter, flipped[0].email);
+    await sendTrainingInvite(orgId, inviter, flipped[0].email, flipped[0].portal_role);
     logTraining('client_training_invite_approved', 'success', { org_id: orgId, invite_id: id });
     return { sent: true, status: 'sent' };
   } catch (err) {

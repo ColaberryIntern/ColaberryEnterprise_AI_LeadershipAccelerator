@@ -240,9 +240,10 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   },
   {
     table: 'client_training_invites', model: 'ClientTrainingInvite',
-    columns: [id(), org(), visible(), key(), text('email', 254, true), c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)),
+    columns: [id(), org(), visible(), key(), text('email', 254, true), c('portal_role', "VARCHAR(12) NOT NULL DEFAULT 'viewer'", DataTypes.STRING(12)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)),
       enrollmentFk('requested_by_enrollment_id'), adminFk('decided_by_admin_id'), c('sent_at', 'TIMESTAMPTZ', DataTypes.DATE), ...stamps()],
-    constraints: [oneOf('client_training_invites', 'status', [...TRAINING_INVITE_STATUSES]), "CONSTRAINT client_training_invites_sent_chk CHECK ((status = 'sent') = (sent_at IS NOT NULL))"],
+    constraints: [oneOf('client_training_invites', 'status', [...TRAINING_INVITE_STATUSES]), oneOf('client_training_invites', 'portal_role', ['contributor', 'viewer']), "CONSTRAINT client_training_invites_sent_chk CHECK ((status = 'sent') = (sent_at IS NOT NULL))"],
     indexes: [orgIndex('client_training_invites'), keyIndex('client_training_invites'),
       'CREATE UNIQUE INDEX IF NOT EXISTS client_training_invites_email_uq ON client_training_invites (org_id, lower(email))'],
   },

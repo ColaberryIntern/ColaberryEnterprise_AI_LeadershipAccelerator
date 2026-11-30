@@ -22,7 +22,7 @@ export async function getTraining(): Promise<ClientTrainingScreen> {
   };
 }
 
-export async function inviteToTraining(email: string, clientKey: string): Promise<{ status: 'sent' | 'pending' }> {
-  const { data } = await portalApi.post<{ status: 'sent' | 'pending' }>(`${T}/invites`, { email, clientKey });
-  return { status: data.status };
+export async function inviteToTraining(email: string, clientKey: string): Promise<{ status: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }> {
+  const { data } = await portalApi.post<{ status: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }>(`${T}/invites`, { email, clientKey });
+  return { status: data.status, ...(data.reason ? { reason: data.reason } : {}) };
 }

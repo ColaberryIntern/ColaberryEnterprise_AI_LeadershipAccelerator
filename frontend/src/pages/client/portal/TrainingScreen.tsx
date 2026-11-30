@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { card, h2, muted, pillBtn, inputStyle } from '../../portal/company/companyUi';
 import { getTraining, inviteToTraining, type ClientTrainingScreen } from '../../../services/clientTrainingApi';
+import { inviteNote } from './clientPortalFormat';
 
 /**
  * EP3.2 AI training for your team: seats in use, who is learning and how far, colleagues waiting for a seat, and the way
@@ -25,7 +26,7 @@ function InviteForm({ onDone }: { onDone: () => void }): React.ReactElement {
     setBusy(true); setNote(null);
     try {
       const r = await inviteToTraining(email.trim(), key);
-      setNote({ ok: true, text: r.status === 'sent' ? `Invite sent to ${email.trim()}.` : `All seats are in use, so ${email.trim()} is waiting for Colaberry to approve a seat.` });
+      setNote({ ok: true, text: inviteNote(email.trim(), r) });
       setEmail(''); setKey(newKey()); onDone();
     } catch (err) { setNote({ ok: false, text: errorText(err) }); } finally { setBusy(false); }
   };

@@ -185,6 +185,27 @@ describeIfDb('client portal schema against Postgres', () => {
     await expect(sequelize.query(`INSERT INTO client_training (org_id, seats) VALUES ('${ORG}', -1)`)).rejects.toThrow();
   });
 
+  it('training seats: two invites at once for the last seat give exactly one sent and one pending; nobody counts twice (EP3.2)', async () => {
+    const seats = await import('../../services/clientPortal/clientTrainingWrites');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS org_members (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), org_id UUID, enrollment_id UUID, email TEXT, role TEXT, invite_status TEXT, created_at TIMESTAMPTZ DEFAULT NOW())');
+    await sequelize.query(`DELETE FROM client_training_invites WHERE org_id = '${ORG}'`);
+    await sequelize.query(`DELETE FROM org_members WHERE org_id = '${ORG}'`);
+    await sequelize.query(`INSERT INTO client_training (org_id, client_visible, seats) VALUES ('${ORG}', true, 1) ON CONFLICT (org_id) DO UPDATE SET seats = 1`);
+    const me = null as unknown as string; // requested_by is optional; the decision does not depend on it
+    const both = await Promise.all([
+      seats.decideSeat(ORG, me, 'race-a@client.test', 'race-a', 'viewer'),
+      seats.decideSeat(ORG, me, 'race-b@client.test', 'race-b', 'viewer'),
+    ]);
+    expect(both.map((d) => d.status).sort()).toEqual(['pending', 'sent']);
+    // Someone already on the roster whose invite was sent takes ONE seat, not two.
+    await sequelize.query(`DELETE FROM client_training_invites WHERE org_id = '${ORG}'`);
+    await sequelize.query(`UPDATE client_training SET seats = 2 WHERE org_id = '${ORG}'`);
+    await sequelize.query(`INSERT INTO org_members (org_id, email, role, invite_status) VALUES ('${ORG}', 'joined@client.test', 'member', 'active')`);
+    await sequelize.query(`INSERT INTO client_training_invites (org_id, client_visible, email, status, sent_at) VALUES ('${ORG}', true, 'joined@client.test', 'sent', NOW())`);
+    expect((await seats.decideSeat(ORG, me, 'next@client.test', 'next', 'viewer')).status).toBe('sent');
+    await sequelize.query(`DELETE FROM org_members WHERE org_id = '${ORG}'`);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
