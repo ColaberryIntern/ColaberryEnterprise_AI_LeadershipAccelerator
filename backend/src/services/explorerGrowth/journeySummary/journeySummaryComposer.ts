@@ -78,9 +78,11 @@ export function composeJourneySummary(input: JourneySummaryInput): ComposedSumma
   }
 
   if (input.nextStep) {
+    // The action and the date, and nothing else. The Governor's own `reason` is
+    // an audit string and is no longer carried on the input at all: see the note
+    // on `JourneySummaryInput.nextStep`.
     sections.push(
-      `NEXT STEP (decided ${isoDate(input.nextStep.decidedOn)})\n`
-        + `${input.nextStep.action}. ${input.nextStep.reason}`,
+      `NEXT STEP (decided ${isoDate(input.nextStep.decidedOn)})\n${input.nextStep.action}.`,
     );
   }
 
