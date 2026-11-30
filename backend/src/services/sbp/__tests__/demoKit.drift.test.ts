@@ -15,6 +15,7 @@ import {
   DEMO_KIT_ENGINE_PATH,
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
+  DEMO_KIT_CORE_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
   CONNECTED_DEMO_ENTRY_PATH,
@@ -35,23 +36,37 @@ const PAIRS: ReadonlyArray<[string, string]> = [
   ['index.html', DEMO_KIT_ENGINE_PATH],
   ['scaffold-demo-spec.mjs', DEMO_KIT_SCAFFOLD_PATH],
   ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
+  ['scaffold-demo-core.mjs', DEMO_KIT_CORE_PATH],
   ['build-standalone.mjs', DEMO_KIT_STANDALONE_PATH],
   ['DEMO_SPEC_CONTRACT.md', DEMO_KIT_CONTRACT_PATH],
 ];
 
 describe('demoKit: one copy, enforced', () => {
-  it('ships exactly five files', () => {
-    expect(demoKitFiles()).toHaveLength(5);
+  it('ships exactly six files', () => {
+    expect(demoKitFiles()).toHaveLength(6);
   });
 
-  it('ships the events module the scaffold imports, or the scaffold stops at its first line', () => {
-    // The scaffold reaches for it by relative path, so "shipped" and "shipped beside" are the
-    // same requirement. Both are asserted: the file is in the bundle, and its path is a sibling.
-    const paths = demoKitFiles().map((f) => f.path);
-    expect(paths).toContain(DEMO_KIT_EVENTS_PATH);
-    expect(DEMO_KIT_EVENTS_PATH.replace(/[^/]+$/, '')).toBe(DEMO_KIT_SCAFFOLD_PATH.replace(/[^/]+$/, ''));
-    const scaffold = demoKitFiles().find((f) => f.path === DEMO_KIT_SCAFFOLD_PATH)!.content;
-    expect(scaffold).toContain("from './scaffold-demo-events.mjs'");
+  it('ships every module in the scaffold\'s import chain, all as siblings', () => {
+    /*
+     * The chain is three files deep now: the shell a student runs imports the core, and the
+     * core imports the events module. Each reaches for the next by relative path, so "shipped"
+     * and "shipped beside" are the same requirement, and a break anywhere in the chain stops
+     * the tool at its first line rather than degrading.
+     */
+    const files = demoKitFiles();
+    const paths = files.map((f) => f.path);
+    const dir = (p: string): string => p.replace(/[^/]+$/, '');
+    for (const p of [DEMO_KIT_EVENTS_PATH, DEMO_KIT_CORE_PATH]) {
+      expect(paths).toContain(p);
+      expect(dir(p)).toBe(dir(DEMO_KIT_SCAFFOLD_PATH));
+    }
+    const shell = files.find((f) => f.path === DEMO_KIT_SCAFFOLD_PATH)!.content;
+    const core = files.find((f) => f.path === DEMO_KIT_CORE_PATH)!.content;
+    expect(shell).toContain("from './scaffold-demo-core.mjs'");
+    expect(core).toContain("from './scaffold-demo-events.mjs'");
+    // And the shell really is only a shell: the derivation lives in the core now.
+    expect(shell.split('\n').length).toBeLessThan(80);
+    expect(shell).toContain('buildScaffoldSpec');
   });
 
   /*

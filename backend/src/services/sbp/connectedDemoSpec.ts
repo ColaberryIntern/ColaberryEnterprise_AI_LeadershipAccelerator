@@ -1,3 +1,5 @@
+import { buildScaffoldSpec } from './demoScaffold/spec';
+import type { ScaffoldPlan, ScaffoldDataModel } from './demoScaffold/spec';
 import type { BuildPlan, PlanStory } from './planContract';
 import { DemoSpecSchema, type DemoSpec } from './demoSpec/contract';
 
@@ -185,15 +187,44 @@ function eventForStory(
  */
 export function buildConnectedDemoSpec(input: ConnectedDemoSpecInput): DemoSpec {
   const model = requireDataModel(input.dataModel);
-  const rnd = seededSequence(input.planSha || '00000000');
 
-  const stories = (input.plan.stories || []).filter((s) => s && s.id && s.title);
-  const events = stories.map((story, i) => eventForStory(story, i, rnd, input.generatedAt));
+  /*
+   * THE SAME DERIVATION THE STUDENT'S OWN SCAFFOLD RUNS.
+   *
+   * This used to emit `screens: {}`, `entities: {}` and `nav: []` with a timeline beside them.
+   * Rendered, that is one card and four audit lines: an audit trail rather than a preview of
+   * anything, which is the wrong artifact to show on a demo day.
+   *
+   * The derivation that builds a real demo already existed, in the kit the student runs
+   * locally, and the server had no way to reach it. Porting it here would have meant two copies
+   * of one derivation, so it moved to `demoScaffold/spec.ts` instead: this imports it, and the
+   * student's module is emitted from the same bytes. `scaffoldInline.test.ts` runs both and
+   * compares, which is what keeps the two from drifting.
+   */
+  const scaffolded = buildScaffoldSpec({
+    plan: input.plan as unknown as ScaffoldPlan,
+    dataModel: model as ScaffoldDataModel,
+    manifest: {
+      plan_version: input.planVersion,
+      plan_sha256: input.planSha,
+      generated_at: input.generatedAt,
+    },
+  });
 
   const spec = {
+    ...scaffolded,
     schema_version: 2 as const,
     environment: 'demo' as const,
     app: {
+      /*
+       * The platform's own app identity wins over the scaffold's.
+       *
+       * The scaffold names the app from the PLAN, which a student may have called anything; on
+       * this path the spec is served publicly, so the name is derived structurally and the
+       * persona is a fixture. `appNameFor` and these two values are the reason this function
+       * exists rather than calling the scaffold alone.
+       */
+      ...(scaffolded.app as Record<string, unknown>),
       name: appNameFor(model),
       descriptor: 'a simulated walk through the actions this build performs',
       persona: { name: 'Sam Rivera', role: 'Operations lead' },
@@ -206,10 +237,6 @@ export function buildConnectedDemoSpec(input: ConnectedDemoSpecInput): DemoSpec 
       seed: input.planSha.slice(0, 8),
       generated_at: input.generatedAt,
     },
-    events,
-    screens: {},
-    entities: {},
-    nav: [],
   };
 
   // Parse, not cast. If the generator ever emits something off-contract, it fails here rather

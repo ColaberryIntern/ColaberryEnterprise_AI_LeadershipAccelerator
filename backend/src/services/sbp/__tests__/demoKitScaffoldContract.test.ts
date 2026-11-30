@@ -36,7 +36,9 @@ import { demoKitFiles } from '../demoKit';
 // The path constants live with the STORY, not with the bundle: `connectedDemoStory.ts` owns the
 // repo layout the student receives, and `demoKit.ts` imports them from there rather than
 // declaring a second copy.
-import { DEMO_KIT_SCAFFOLD_PATH, DEMO_KIT_EVENTS_PATH, DEMO_KIT_CONTRACT_PATH } from '../connectedDemoStory';
+import {
+  DEMO_KIT_SCAFFOLD_PATH, DEMO_KIT_EVENTS_PATH, DEMO_KIT_CORE_PATH, DEMO_KIT_CONTRACT_PATH,
+} from '../connectedDemoStory';
 import { validateDemoSpecShape, DemoSpecSchema, type DemoSpec } from '../demoSpec/contract';
 import { visualPlan } from '../demoVisual/visualPlan';
 
@@ -125,9 +127,14 @@ function runScaffold(plan: unknown, dataModel: unknown = DATA_MODEL, sha = FIXED
      * fails at its first line, so the harness reproduces the shipped layout rather than a
      * convenient one.
      */
-    const eventsModule = demoKitFiles().find((f) => f.path === DEMO_KIT_EVENTS_PATH);
-    expect(eventsModule).toBeDefined();
-    fs.writeFileSync(path.join(root, 'tools/scaffold-demo-events.mjs'), eventsModule!.content, 'utf8');
+    for (const [kitPath, name] of [
+      [DEMO_KIT_EVENTS_PATH, 'scaffold-demo-events.mjs'],
+      [DEMO_KIT_CORE_PATH, 'scaffold-demo-core.mjs'],
+    ] as const) {
+      const mod = demoKitFiles().find((f) => f.path === kitPath);
+      expect(mod).toBeDefined();
+      fs.writeFileSync(path.join(root, 'tools', name), mod!.content, 'utf8');
+    }
 
     const stdout = execFileSync(process.execPath, [scriptPath, '--repo', root], {
       encoding: 'utf8',

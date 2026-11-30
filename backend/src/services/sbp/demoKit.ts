@@ -1,5 +1,5 @@
 /**
- * demoKit - the five plan-independent files every connected-demo repo receives.
+ * demoKit - the six plan-independent files every connected-demo repo receives.
  *
  * ## What this is
  *
@@ -31,6 +31,7 @@ import {
   DEMO_KIT_ENGINE_HTML,
   DEMO_KIT_SCAFFOLD_MJS,
   DEMO_KIT_EVENTS_MJS,
+  DEMO_KIT_CORE_MJS,
   DEMO_KIT_STANDALONE_MJS,
   DEMO_KIT_CONTRACT_MD,
 } from './demoKitAssets.generated';
@@ -38,6 +39,7 @@ import {
   DEMO_KIT_ENGINE_PATH,
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
+  DEMO_KIT_CORE_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
 } from './connectedDemoStory';
@@ -49,7 +51,7 @@ export interface DemoKitFile {
 }
 
 /**
- * The five files, in a FIXED order.
+ * The six files, in a FIXED order.
  *
  * Fixed because `renderDocs` must be byte-identical across calls and across shuffled inputs; a
  * bundle that reordered itself would break that determinism from the inside, and the shuffle test
@@ -60,6 +62,7 @@ export function demoKitFiles(): DemoKitFile[] {
     { path: DEMO_KIT_ENGINE_PATH, content: DEMO_KIT_ENGINE_HTML },
     { path: DEMO_KIT_SCAFFOLD_PATH, content: DEMO_KIT_SCAFFOLD_MJS },
     { path: DEMO_KIT_EVENTS_PATH, content: DEMO_KIT_EVENTS_MJS },
+    { path: DEMO_KIT_CORE_PATH, content: DEMO_KIT_CORE_MJS },
     { path: DEMO_KIT_STANDALONE_PATH, content: DEMO_KIT_STANDALONE_MJS },
     { path: DEMO_KIT_CONTRACT_PATH, content: DEMO_KIT_CONTRACT_MD },
   ];

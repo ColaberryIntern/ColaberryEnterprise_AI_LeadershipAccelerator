@@ -33,7 +33,25 @@ const SRC_DIR = path.resolve(__dirname, '../../backend/src/services/sbp/demoScaf
 /** Each TypeScript source and the kit file it becomes. */
 const SCAFFOLD_MODULES = [
   { src: 'events.ts', out: 'scaffold-demo-events.mjs' },
+  { src: 'spec.ts', out: 'scaffold-demo-core.mjs' },
 ];
+
+/**
+ * Sibling imports are rewritten to the names the kit publishes.
+ *
+ * The TypeScript says `from './events'`, which is how TypeScript refers to a sibling module and
+ * is nothing a student's node can resolve beside the emitted file. The kit publishes that
+ * module as `scaffold-demo-events.mjs`, so the emitted code has to say so. Derived from the
+ * table above rather than typed again, because a second list is a list that goes stale.
+ */
+function rewriteSiblingImports(code) {
+  let out = code;
+  for (const { src, out: name } of SCAFFOLD_MODULES) {
+    const bare = src.replace(/\.ts$/, '');
+    out = out.replace(new RegExp(`(['"])\\./${bare}\\1`, 'g'), `'./${name}'`);
+  }
+  return out;
+}
 
 /** What an emitted module may import: nothing but node builtins and its own siblings. */
 const ALLOWED_IMPORT = /^(node:[a-z_]+|\.\/[a-zA-Z0-9-]+\.mjs)$/;
@@ -87,7 +105,7 @@ function emitModule(srcFile) {
     },
     fileName: srcFile,
   });
-  const code = out.outputText.replace(/\r\n/g, '\n').trim();
+  const code = rewriteSiblingImports(out.outputText.replace(/\r\n/g, '\n').trim());
   assertImportsResolve(code, srcFile);
   if (/:\s*(string|number|boolean|unknown|Record<|Array<)/.test(code.replace(/\/\*[\s\S]*?\*\//g, ''))) {
     throw new Error(`[scaffold] type syntax survived the transpile of ${srcFile}`);

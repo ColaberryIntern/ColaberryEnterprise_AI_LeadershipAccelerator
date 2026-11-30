@@ -50,8 +50,10 @@ export const CONNECTED_DEMO_STANDALONE_PATH = `${CONNECTED_DEMO_DIR}standalone.h
 export const DEMO_KIT_DIR = 'docs/demo-kit/';
 export const DEMO_KIT_ENGINE_PATH = `${DEMO_KIT_DIR}index.html`;
 export const DEMO_KIT_SCAFFOLD_PATH = `${DEMO_KIT_DIR}scaffold-demo-spec.mjs`;
-/** Imported by the scaffold by relative path, so it must ship beside it. */
+/** Imported by the scaffold by relative path, so they must ship beside it. */
 export const DEMO_KIT_EVENTS_PATH = `${DEMO_KIT_DIR}scaffold-demo-events.mjs`;
+/** The derivation itself, emitted from `demoScaffold/spec.ts`, which the platform also imports. */
+export const DEMO_KIT_CORE_PATH = `${DEMO_KIT_DIR}scaffold-demo-core.mjs`;
 export const DEMO_KIT_STANDALONE_PATH = `${DEMO_KIT_DIR}build-standalone.mjs`;
 export const DEMO_KIT_CONTRACT_PATH = `${DEMO_KIT_DIR}DEMO_SPEC_CONTRACT.md`;
 
