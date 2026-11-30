@@ -78,6 +78,8 @@ const RawVoiceEnvSchema = z.object({
   VOICE_ROLLOUT_ENABLED: bool,
   /** Comma-separated call path keys under the rollout allocator, e.g. "agent-tool". Unset = no path. */
   VOICE_ROLLOUT_PATHS: z.string().regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, 'comma-separated path keys').optional(),
+  /** The voice_numbers.number_ref rollout calls are placed from (a reference, never the number). Unset = no rollout call is dialed. */
+  VOICE_ROLLOUT_FROM_NUMBER_REF: z.string().regex(/^[a-z0-9][a-z0-9-]{1,59}$/, 'a number reference').optional(),
 }).superRefine((v, ctx) => {
   if (v.VOICE_ENGINE_A_MODEL && v.VOICE_ENGINE_A_MODEL.startsWith('claude') !== (v.VOICE_ENGINE_A_PROVIDER === 'anthropic')) {
     ctx.addIssue({ code: 'custom', path: ['VOICE_ENGINE_A_MODEL'], message: `not a ${v.VOICE_ENGINE_A_PROVIDER} model` });
@@ -102,7 +104,11 @@ export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & {
 
 const PATH_KEY = /^[a-z0-9_-]+$/;
 function requestedRolloutPaths(picked: Record<string, string | undefined>): string[] {
-  if (picked.VOICE_ROLLOUT_ENABLED !== 'true') return [];
+  // Any value other than an explicit "false" counts as ON here ("TRUE", "1", a typo): a malformed switch must
+  // not quietly mean "governed paths go back to Synthflow". The schema still rejects it, so the config is
+  // invalid and rolloutDial skips those calls with rollout_config_invalid.
+  const raw = String(picked.VOICE_ROLLOUT_ENABLED ?? '').trim().toLowerCase();
+  if (raw === '' || raw === 'false') return [];
   return String(picked.VOICE_ROLLOUT_PATHS ?? '').split(',').map((p) => p.trim().toLowerCase()).filter((p) => PATH_KEY.test(p));
 }
 
@@ -137,7 +143,7 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
     machineDetection: c.VOICE_MACHINE_DETECTION,
     careerPrepMockEnabled: c.VOICE_CAREER_PREP_MOCK_ENABLED, careerPrepMockDailyCap: c.VOICE_CAREER_PREP_MOCK_DAILY_CAP,
-    rolloutEnabled: c.VOICE_ROLLOUT_ENABLED, rolloutPaths: c.rolloutRequestedPaths,
+    rolloutEnabled: c.VOICE_ROLLOUT_ENABLED, rolloutPaths: c.rolloutRequestedPaths, rolloutFromNumberRef: c.VOICE_ROLLOUT_FROM_NUMBER_REF ?? 'unset',
   };
 }
 

@@ -15,9 +15,11 @@ describe('voiceConfig: validated, never throws, fails SAFE', () => {
     expect(c.rolloutRequestedPaths).toEqual([]);
   });
 
-  it('VS4.6 rollout: listed paths only when the switch is exactly "true"', () => {
+  it('VS4.6 rollout: listed paths unless the switch is unset or exactly "false"', () => {
     expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true', VOICE_ROLLOUT_PATHS: 'agent-tool,cpn' }).rolloutRequestedPaths).toEqual(['agent-tool', 'cpn']);
     expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'false', VOICE_ROLLOUT_PATHS: 'agent-tool' }).rolloutRequestedPaths).toEqual([]);
+    // a malformed switch counts as ON for governance (and makes the config invalid), never as off
+    for (const v of ['TRUE', '1', 'yes']) expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: v, VOICE_ROLLOUT_PATHS: 'agent-tool' })).toMatchObject({ valid: false, rolloutRequestedPaths: ['agent-tool'] });
     expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true' }).rolloutRequestedPaths).toEqual([]);
   });
 
