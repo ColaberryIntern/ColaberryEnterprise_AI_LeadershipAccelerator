@@ -40,9 +40,12 @@ export const customToolStore = {
     return true;
   }),
 
-  /** The call path: active tools of the agent with this key, secret included (never returned by any route). */
-  forAgent: (agentKey: string) => sequelize.query<StoredCustomTool>(
+  /**
+   * The call path: active tools of the EXACT agent (profile) that owns this version, secret included (never returned
+   * by any route). By profile, not agent key: two profiles may share a key in different directions (AB3.1 attempt 2).
+   */
+  forVersion: (versionId: string) => sequelize.query<StoredCustomTool>(
     `SELECT c.id, c.name, c.description, c.input_schema, c.endpoint_url, c.timeout_ms, c.mode, c.signing_secret
-       FROM voice_custom_tools c JOIN voice_agent_profiles p ON p.id = c.profile_id
-      WHERE c.tenant_id = :t AND p.agent_key = :k AND c.status = 'active' ORDER BY c.name`, { replacements: { t: T, k: agentKey }, type: QueryTypes.SELECT }),
+       FROM voice_custom_tools c JOIN voice_agent_versions v ON v.profile_id = c.profile_id
+      WHERE c.tenant_id = :t AND v.id = :v AND c.status = 'active' ORDER BY c.name`, { replacements: { t: T, v: versionId }, type: QueryTypes.SELECT }),
 };

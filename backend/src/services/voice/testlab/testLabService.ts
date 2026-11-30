@@ -55,7 +55,7 @@ export interface TestLabDeps {
   /** AB3.2: the knowledge tools for the version's kb_refs. */
   knowledgeTools?: (kbRefs: readonly string[]) => readonly RegisteredTool[];
   /** AB3.1: the agent's active custom tools. */
-  customTools?: (agentKey: string) => Promise<{ tools: readonly RegisteredTool[]; names: readonly string[] }>;
+  customTools?: (versionId: string) => Promise<{ tools: readonly RegisteredTool[]; names: readonly string[] }>;
   pin?: typeof pinSession;
   unpin?: typeof unpinSession;
 }
@@ -71,7 +71,7 @@ export async function startLiveTest(body: unknown, operatorId: string, d: TestLa
   if (req.versionId) {
     if (!d.loadVersion || !d.registeredTools || !d.pin) return { status: 501, body: { error: 'TestRefused', reason: 'version_tests_unavailable' } };
     const stored = await d.loadVersion(req.versionId);
-    const custom = stored && d.customTools ? await d.customTools(stored.agentKey) : undefined;
+    const custom = stored && d.customTools ? await d.customTools(stored.id) : undefined;
     const vs = versionSession(stored, req.engine, d.registeredTools(req.engine), d.knowledgeTools, custom);
     if (!vs.ok) return { status: vs.status, body: { error: 'TestRefused', reason: vs.reason } };
     session = vs.spec;
@@ -198,7 +198,7 @@ export function productionTestLabDeps(): TestLabDeps {
     },
     registeredTools: registeredToolsFor, // engineTools.ts: shared with the runtime, no import cycle
     knowledgeTools: (kbRefs) => (require('../knowledge/agentKnowledgeTool') as typeof import('../knowledge/agentKnowledgeTool')).productionKnowledgeTools(kbRefs),
-    customTools: (agentKey) => (require('../customTools/customToolSessions') as typeof import('../customTools/customToolSessions')).productionCustomTools(agentKey),
+    customTools: (versionId) => (require('../customTools/customToolSessions') as typeof import('../customTools/customToolSessions')).productionCustomTools(versionId),
     pin: pinSession,
     unpin: unpinSession,
     log: (line) => (line.level === 'warn' || line.level === 'error' ? console.warn : console.log)(JSON.stringify(tapVoiceLog({ service: 'voice-studio', ...line }))),

@@ -22,7 +22,7 @@ export const InputSchemaSubset = z.object({
   type: z.literal('object'),
   properties: z.record(PropName, Prop).refine((p) => Object.keys(p).length >= 1 && Object.keys(p).length <= 10, '1 to 10 properties'),
   required: z.array(PropName).max(10).optional(),
-}).strict().refine((s) => (s.required ?? []).every((r) => r in s.properties), 'every required name must be a property');
+}).strict().refine((s) => (s.required ?? []).every((r) => Object.prototype.hasOwnProperty.call(s.properties, r)), 'every required name must be a property');
 export type InputSchemaSubset = z.infer<typeof InputSchemaSubset>;
 
 export const CustomToolInput = z.object({

@@ -18,9 +18,10 @@ export function productionSender(): SignedSender {
   };
 }
 
-export async function productionCustomTools(agentKey: string): Promise<CustomToolsForCall> {
+/** The custom tools of the agent that owns this version (its exact profile). */
+export async function productionCustomTools(versionId: string): Promise<CustomToolsForCall> {
   const { customToolStore } = await import('./customToolStore');
-  const rows = await customToolStore.forAgent(agentKey);
+  const rows = await customToolStore.forVersion(versionId);
   const send = productionSender();
   return { tools: rows.map((r) => customRegisteredTool(r, send)), names: rows.map((r) => r.name) };
 }

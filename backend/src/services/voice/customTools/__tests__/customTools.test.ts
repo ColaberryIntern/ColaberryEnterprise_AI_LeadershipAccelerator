@@ -64,6 +64,37 @@ describe('a custom tool on a call (AB3.1 acceptance)', () => {
     expect(out.content).toContain('teammate follow up');
   });
 
+  it('a slow endpoint is cut off by the broker\'s own timer (real timer, endpoint never answers)', async () => {
+    const never = jest.fn(() => new Promise<{ body: string }>(() => undefined));
+    const t0 = Date.now();
+    const out = await new ToolBroker([customRegisteredTool(TOOL, never)], 50).run('c1', 'check_order', { order_id: 'A42' });
+    expect(out).toMatchObject({ isError: true, committed: false, errorClass: 'TimeoutError' });
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+
+  it('round-trips through the real Test Lab entry point: the version\'s own tool is pinned and runs', async () => {
+    const { startLiveTest } = await import('../../testlab/testLabService');
+    const { loadVoiceConfig } = await import('../../voiceConfig');
+    const ON = loadVoiceConfig({ VOICE_TEST_ENABLED: 'true', VOICE_TEST_ALLOWED_NUMBER: '+15555550142', VOICE_PUBLIC_BASE_URL: 'https://x.test', VOICE_WS_BASE_URL: 'wss://x.test' });
+    const content = { prompt: 'You look up orders for callers. Be brief.', first_message: null, disclosure: "This is Colaberry's AI assistant. I'm an AI, not a person.", kb_refs: [], tool_permissions: ['check_order'],
+      engine: 'conversation_relay', engine_config: {}, voice_id: null, language: 'en-US', safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 5 }, max_call_seconds: 600 };
+    const send = jest.fn(async () => ({ body: '{"result":"Order A42 shipped Tuesday."}' }));
+    const pinned = new Map<string, { tools: Array<{ def: { name: string }; run: (i: unknown) => Promise<unknown> }> }>();
+    const loadCustom = jest.fn(async () => ({ tools: [customRegisteredTool(TOOL, send)], names: ['check_order'] }));
+    const r = await startLiveTest({ runId: 'run-ab31-01', destinationId: 'test-allowed', engine: 'conversation_relay', script: 'smoke', confirm: true, versionId: '3a333333-3333-4333-8333-333333333333' }, 'admin-1', {
+      config: () => ON, ci: () => false, withLock: (fn) => fn(), countAttempts: async () => 0, countInFlight: async () => 0, gatewayDeps: () => ({}) as never,
+      authorize: (async () => ({ outcome: 'authorized', replay: false, reservationId: 'r', dispatch: { callId: '00000000-0000-4000-8000-000000000001' } })) as never,
+      insertCall: async () => undefined, provider: () => ({}) as never, recordOutcome: async () => undefined, log: () => undefined,
+      dispatch: (async (a: { dispatch: { callId: string } }) => ({ outcome: 'accepted', callId: a.dispatch.callId, providerCallId: 'CA' + 'a'.repeat(32), acceptedAt: '' })) as never,
+      loadVersion: async () => ({ id: '3a333333-3333-4333-8333-333333333333', status: 'draft', agentKey: 'order-helper', brandSlug: 'colaberry', content }),
+      registeredTools: () => [], customTools: loadCustom, pin: ((id: string, s: never) => { pinned.set(id, s); }) as never, unpin: (() => undefined) as never,
+    });
+    expect(r.status).toBe(202);
+    expect(loadCustom).toHaveBeenCalledWith('3a333333-3333-4333-8333-333333333333'); // loaded by the version's own agent
+    const tool = pinned.get('00000000-0000-4000-8000-000000000001')!.tools.find((t) => t.def.name === 'check_order')!;
+    expect(await tool.run({ order_id: 'A42' })).toContain('Order A42 shipped Tuesday.');
+  });
+
   it('a consequential (approval_required) tool is refused on calls: there is no human approval step', () => {
     const tool = customRegisteredTool({ ...TOOL, name: 'cancel_order', mode: 'approval_required' }, jest.fn());
     const r = effectiveVoiceTools({ agentKey: 'console-agent', brandSlug: 'colaberry', versionPermissions: ['cancel_order'], registered: [tool], customTools: ['cancel_order'] });

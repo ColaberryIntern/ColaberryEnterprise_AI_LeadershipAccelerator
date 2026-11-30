@@ -22,6 +22,7 @@ describeIfDb('voice custom tools against Postgres (AB3.1)', () => {
   const keys = "('ab31-agent-a','ab31-agent-b')";
   const cleanup = async () => {
     await sequelize.query(`DELETE FROM voice_custom_tools WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key IN ${keys})`);
+    await sequelize.query(`DELETE FROM voice_agent_versions WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key IN ${keys})`);
     await sequelize.query(`DELETE FROM voice_agent_profiles WHERE agent_key IN ${keys}`);
     await sequelize.query("DELETE FROM audit_logs WHERE entity_type = 'voice_tool' AND new_values->>'actor' = 'ab31-it'");
   };
@@ -40,6 +41,12 @@ describeIfDb('voice custom tools against Postgres (AB3.1)', () => {
     const { LEGACY_TENANT_ID } = await import('../../gateway/legacyFacade');
     const a = (await P.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: 'colaberry', agentKey: 'ab31-agent-a', name: 'A', direction: 'inbound' })).profile;
     const b = (await P.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: 'colaberry', agentKey: 'ab31-agent-b', name: 'B', direction: 'inbound' })).profile;
+    // The same KEY in another direction is a separate agent: it must never load agent A's tools (attempt 2: by profile).
+    const aOut = (await P.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: 'colaberry', agentKey: 'ab31-agent-a', name: 'A', direction: 'outbound' })).profile;
+    const { firstDraftContent } = await import('../../studio/agentCreate');
+    const draft = (key: string) => firstDraftContent({ name: key, agentKey: key, brandSlug: 'colaberry', direction: 'inbound', prompt: 'You answer questions for this agent. Be brief.', engine: 'conversation_relay' });
+    const versionA = (await P.createDraftVersion(a.id, draft('ab31-agent-a'), 'author@x')).version.id;
+    const versionAOut = (await P.createDraftVersion(aOut.id, draft('ab31-agent-a'), 'author@x')).version.id;
     const def = { name: 'check_order', description: 'Look up an order status by its id.', inputSchema: { type: 'object' as const, properties: { order_id: { type: 'string' as const } }, required: ['order_id'] }, endpointUrl: 'https://hooks.example.com/order', timeoutMs: 3000, mode: 'read_only' as const };
     const made = await S.customToolStore.create(a.id, def, 'ab31-it');
     expect(made).toMatchObject({ created: true, signingSecret: expect.stringMatching(/^[0-9a-f]{64}$/) });
@@ -49,7 +56,8 @@ describeIfDb('voice custom tools against Postgres (AB3.1)', () => {
     const listed = await S.customToolStore.list(a.id);
     expect(listed).toHaveLength(1);
     expect(Object.keys(listed[0])).not.toContain('signing_secret');
-    const forCall = await S.customToolStore.forAgent('ab31-agent-a');
+    const forCall = await S.customToolStore.forVersion(versionA);
+    expect(await S.customToolStore.forVersion(versionAOut)).toEqual([]); // same key, other direction: not its tools
     expect(forCall).toEqual([expect.objectContaining({ name: 'check_order', signing_secret: (made as { signingSecret: string }).signingSecret })]);
 
     const [audit] = await sequelize.query("SELECT new_values FROM audit_logs WHERE entity_type = 'voice_tool' AND new_values->>'actor' = 'ab31-it'") as [Array<{ new_values: Record<string, unknown> }>, unknown];
@@ -58,7 +66,7 @@ describeIfDb('voice custom tools against Postgres (AB3.1)', () => {
     expect(audit[0].new_values).toMatchObject({ host: 'hooks.example.com', mode: 'read_only' });
 
     expect(await S.customToolStore.setStatus(a.id, (made as { id: string }).id, 'disabled', 'ab31-it')).toBe(true);
-    expect(await S.customToolStore.forAgent('ab31-agent-a')).toEqual([]);
+    expect(await S.customToolStore.forVersion(versionA)).toEqual([]);
     expect(await S.customToolStore.setStatus(b.id, (made as { id: string }).id, 'active', 'ab31-it')).toBe(false); // not that agent's tool
   });
 

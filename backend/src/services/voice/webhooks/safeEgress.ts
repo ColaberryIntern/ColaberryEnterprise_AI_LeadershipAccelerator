@@ -41,22 +41,62 @@ export function checkUrl(url: string, allow: ReadonlySet<string>): URL {
   return u;
 }
 
-/** Is this resolved address one we must never reach? Pure. */
+/** IPv4 dotted quad to 4 bytes, or null. Pure. */
+function v4Bytes(a: string): number[] | null {
+  if (isIP(a) !== 4) return null;
+  return a.split('.').map(Number);
+}
+
+/** Any IPv6 text form (compressed, expanded, embedded dotted IPv4, zone id) to 16 bytes, or null. Pure. */
+export function v6Bytes(addr: string): number[] | null {
+  const a = addr.split('%')[0].toLowerCase();
+  if (isIP(a) !== 6) return null;
+  let text = a;
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (dotted) {
+    const b = v4Bytes(dotted[2]);
+    if (!b) return null;
+    text = `${dotted[1]}${((b[0] << 8) | b[1]).toString(16)}:${((b[2] << 8) | b[3]).toString(16)}`;
+  }
+  const [head, tail] = text.includes('::') ? text.split('::') : [text, null];
+  const h = head ? head.split(':') : [];
+  const t = tail === null ? [] : (tail ? tail.split(':') : []);
+  const groups = tail === null ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
+  if (groups.length !== 8) return null;
+  return groups.flatMap((g) => { const n = parseInt(g, 16); return [(n >> 8) & 0xff, n & 0xff]; });
+}
+
+function blockedV4(b: number[]): boolean {
+  const [a, c] = b;
+  return a === 0 || a === 10 || a === 127 || (a === 169 && c === 254) || (a === 172 && c >= 16 && c <= 31) || (a === 192 && c === 168)
+    || (a === 100 && c >= 64 && c <= 127) || (a === 192 && c === 0) || (a === 198 && (c === 18 || c === 19))
+    || (a === 192 && c === 0 && b[2] === 2) || (a === 198 && c === 51 && b[2] === 100) || (a === 203 && c === 0 && b[2] === 113) || a >= 224;
+}
+
+/**
+ * Is this resolved address one we must never reach? Pure. Works on BYTES, not text (AB3.1 attempt 2): every IPv6
+ * spelling is expanded first, and an IPv4 address carried inside an IPv6 one (mapped ::ffff:0:0/96, translated
+ * ::ffff:0:0:0/96, compatible ::/96, NAT64 64:ff9b::/96, 6to4 2002::/16) is checked as that IPv4 address.
+ */
 export function isBlockedAddress(addr: string): boolean {
-  const v = isIP(addr);
-  if (v === 4) {
-    const [a, b] = addr.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
-      || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
-  }
-  if (v === 6) {
-    const x = addr.toLowerCase();
-    if (x === '::' || x === '::1') return true;
-    const mapped = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isBlockedAddress(mapped[1]);
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(x) || x.startsWith('64:ff9b') || x.startsWith('2001:db8');
-  }
-  return true; // not an address at all
+  const four = v4Bytes(addr);
+  if (four) return blockedV4(four);
+  const b = v6Bytes(addr);
+  if (!b) return true; // not an address at all
+  const zero = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
+  const v4 = (at: number) => blockedV4(b.slice(at, at + 4));
+  if (zero(0, 10) && b[10] === 0xff && b[11] === 0xff) return v4(12);                           // ::ffff:a.b.c.d (mapped)
+  if (zero(0, 8) && b[8] === 0xff && b[9] === 0xff && zero(10, 12)) return v4(12);              // ::ffff:0:a.b.c.d (translated)
+  if (zero(0, 12)) return true;                                                                 // ::, ::1, ::a.b.c.d (compatible, deprecated)
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) return zero(4, 12) ? v4(12) : true; // NAT64 64:ff9b::/96, 64:ff9b:1::/48
+  if (b[0] === 0x20 && b[1] === 0x02) return v4(2);                                             // 6to4 2002:wwxx:yyzz::
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && b[3] === 0x00) return true;            // Teredo 2001::/32 (hides an IPv4)
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8) return true;            // documentation 2001:db8::/32
+  if (b[0] === 0x01 && zero(1, 8)) return true;                                                 // discard 100::/64
+  if ((b[0] & 0xfe) === 0xfc) return true;                                                      // unique local fc00::/7
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0x80) return true;                                     // link-local fe80::/10
+  if (b[0] === 0xfe && (b[1] & 0xc0) === 0xc0) return true;                                     // site-local fec0::/10 (deprecated)
+  return b[0] === 0xff;                                                                         // multicast ff00::/8
 }
 
 export function sign(secret: string, timestamp: string, body: string): string {

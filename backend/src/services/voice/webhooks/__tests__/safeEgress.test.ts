@@ -23,7 +23,37 @@ describe('safe egress (R3, owner allowlist only)', () => {
 
   it.each(['10.0.0.5', '127.0.0.1', '169.254.169.254', '172.16.0.1', '172.31.255.255', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1', '198.18.0.1',
     '::1', '::', 'fc00::1', 'fd12::1', 'fe80::1', '::ffff:10.0.0.1', '::ffff:127.0.0.1', 'not-an-ip'])('blocks %s', (a) => expect(isBlockedAddress(a)).toBe(true));
-  it.each(['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700:4700::1111'])('allows public %s', (a) => expect(isBlockedAddress(a)).toBe(false));
+  it.each(['8.8.8.8', '1.1.1.1', '172.32.0.1', '2606:4700:4700::1111', '2001:4860:4860::8888', '::ffff:8.8.8.8', '64:ff9b::808:808', '2002:808:808::1'])('allows public %s', (a) => expect(isBlockedAddress(a)).toBe(false));
+
+  // AB3.1 attempt 2: the verifier's bypasses. Every spelling of a private address, in every IPv6 wrapper, is blocked.
+  it.each([
+    ['127.0.0.1 as hex IPv4-mapped', '::ffff:7f00:1'],
+    ['the same, fully written', '0:0:0:0:0:ffff:7f00:1'],
+    ['cloud metadata 169.254.169.254, hex mapped', '::ffff:a9fe:a9fe'],
+    ['loopback, fully written', '0:0:0:0:0:0:0:1'],
+    ['loopback, leading zeros', '0000::1'],
+    ['IPv4-compatible dotted', '::127.0.0.1'],
+    ['IPv4-compatible hex', '::7f00:1'],
+    ['IPv4-translated', '::ffff:0:7f00:1'],
+    ['site-local (deprecated)', 'fec0::1'],
+    ['6to4 carrying 127.0.0.1', '2002:7f00:1::1'],
+    ['6to4 carrying the metadata address', '2002:a9fe:a9fe::1'],
+    ['NAT64 carrying 10.0.0.1', '64:ff9b::a00:1'],
+    ['NAT64 local-use prefix', '64:ff9b:1::1'],
+    ['Teredo (hides an IPv4)', '2001:0:4136:e378:8000:63bf:3fff:fdd2'],
+    ['documentation 2001:db8', '2001:db8::1'],
+    ['discard 100::', '100::1'],
+    ['upper case unique local', 'FD00::1'],
+    ['link-local with a zone id', 'fe80::1%eth0'],
+    ['mapped 192.168.1.1, dotted', '::ffff:192.168.1.1'],
+    ['documentation 203.0.113.5', '203.0.113.5'],
+  ])('blocks %s', (_n, a) => expect(isBlockedAddress(a)).toBe(true));
+
+  it('the REAL https transport refuses a hex-mapped loopback answer before connecting', async () => {
+    const u = new URL('https://hooks.example.com/x');
+    await expect(httpsTransport.post(u, {}, '{}', { timeoutMs: 2000, lookup: guardedLookup(async () => [{ address: '::ffff:7f00:1', family: 6 }]), maxBytes: 1024 }))
+      .rejects.toMatchObject({ errorClass: 'PrivateAddress' });
+  });
 
   it('the guarded lookup refuses a host if ANY address it resolves to is private (DNS rebinding)', (done) => {
     guardedLookup(async () => [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.7', family: 4 }])('hooks.example.com', {}, (err) => {
