@@ -50,6 +50,16 @@ function fakeToken() {
   return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: 'layout-check', role: 'participant', exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
 }
 
+/** Playwright's own Chromium when installed, else the machine's Microsoft Edge (common on Windows dev boxes). */
+async function launch() {
+  try {
+    return await chromium.launch();
+  } catch (err) {
+    console.error(`Playwright Chromium unavailable (${String(err.message).split(/\r?\n/)[0]}); trying Microsoft Edge`);
+    return chromium.launch({ channel: 'msedge' });
+  }
+}
+
 async function stubApi(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('**/api/portal/client/portal-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true }) }));
@@ -79,8 +89,9 @@ async function main() {
   const tokenFile = arg('--token-file');
   const token = stub ? fakeToken() : tokenFile ? fs.readFileSync(tokenFile, 'utf8').trim() : null;
   if (!token) throw new Error('live mode needs --token-file');
-  const browser = await chromium.launch();
+  let browser;
   try {
+    browser = await launch();
     const results = [];
     for (const w of WIDTHS) results.push(await checkWidth(browser, base, w, token, stub, out, arg('--path', '/ai-project')));
     console.log(JSON.stringify(results, null, 1));
@@ -88,8 +99,8 @@ async function main() {
     if (bad.length) { console.error(`FAIL: ${bad.map((r) => `${r.width}px ${!r.home ? 'Home missing' : `scrollWidth ${r.scrollWidth} > ${r.innerWidth}`}`).join('; ')}`); process.exitCode = 1; }
     else console.log('PASS: Home rendered at 1440 and 390 with no sideways scroll');
   } finally {
-    await browser.close();
-    if (served) served.server.close();
+    if (browser) await browser.close();
+    if (served) { served.server.closeAllConnections?.(); served.server.close(); }
   }
 }
 

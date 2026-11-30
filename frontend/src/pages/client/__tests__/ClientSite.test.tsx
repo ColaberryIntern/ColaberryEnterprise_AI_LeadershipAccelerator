@@ -58,6 +58,19 @@ describe('EP1.2 ClientSite', () => {
     expect(container.textContent).toContain('Northline Glass');
   });
 
+  it('the portal shell carries the Colaberry Enterprise accent; today\'s page does not', async () => {
+    mockStatus.mockResolvedValue({ enabled: true });
+    mockHome.mockResolvedValue(HOME);
+    await render();
+    const shell = q('client-portal') as HTMLElement;
+    expect(shell.getAttribute('data-brand')).toBe('enterprise');
+    expect(shell.style.getPropertyValue('--brand-accent')).toBe('var(--blue-600, #2E6A86)');
+    act(() => root?.unmount()); container.remove();
+    mockStatus.mockResolvedValue({ enabled: false });
+    await render();
+    expect(q('client-portal')).toBeNull();
+  });
+
   it('only built screens are in the navigation; an unbuilt screen URL falls back to Home', async () => {
     mockStatus.mockResolvedValue({ enabled: true });
     mockHome.mockResolvedValue(HOME);

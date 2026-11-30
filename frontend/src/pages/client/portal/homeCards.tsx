@@ -62,7 +62,8 @@ export function StageCard({ stage }: { stage: PortalStage }): React.ReactElement
         {STAGES.map((s, i) => (
           <li key={s.key} data-state={i < at ? 'done' : i === at ? 'current' : 'next'} aria-current={i === at ? 'step' : undefined} style={{ minWidth: 0 }}>
             <div style={{ height: 6, borderRadius: 3, background: i <= at ? 'var(--brand-accent)' : 'var(--border-default)', opacity: i < at ? 0.55 : 1 }} />
-            <div style={{ ...muted, marginTop: 'var(--space-2)', fontWeight: i === at ? 700 : 500, color: i === at ? 'var(--text-strong)' : 'var(--text-muted)', overflowWrap: 'anywhere' }}>{s.label}</div>
+            {/* Labels shrink on a phone instead of splitting mid-word ("Discov / er" at 390 px, seen in the EP1.2 layout check). */}
+            <div style={{ ...muted, marginTop: 'var(--space-2)', fontWeight: i === at ? 700 : 500, color: i === at ? 'var(--text-strong)' : 'var(--text-muted)', fontSize: 'clamp(11px, 2.9vw, var(--fs-body-sm))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
           </li>
         ))}
       </ol>
