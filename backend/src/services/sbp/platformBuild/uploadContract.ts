@@ -15,7 +15,7 @@
  * the demo's problems, because throwing away paid-for work to make a point helps nobody.
  */
 import { z } from 'zod';
-import { validateDemoSpecShape, visualFieldProblems } from '../demoSpec/contract';
+import { validateDemoSpecShape, visualFieldProblems, operatingModelFindings } from '../demoSpec/contract';
 
 /** Under nginx's 1 MB default body size once JSON-escaped; the runner checks the same number. */
 export const PLATFORM_BUILD_MAX_CC_BYTES = 700_000;
@@ -136,7 +136,14 @@ export function checkUpload(body: unknown): UploadVerdict {
          * `artifactStore` says which of the two happened rather than reporting both as "not
          * stored".
          */
-        for (const p of visualFieldProblems(candidate).slice(0, 20)) {
+        /*
+         * Two kinds of quality finding, recorded the same way and for the same reason: a field
+         * that silently loses its meter, and a declared shape with no screen to show it. Neither
+         * withholds the demo. The claim that cannot be PROVEN is a different matter and is
+         * refused outright, in `connectedDemoStore`, because a false statement about the business
+         * is worse than an incomplete picture of it.
+         */
+        for (const p of [...visualFieldProblems(candidate), ...operatingModelFindings(candidate)].slice(0, 20)) {
           demoProblems.push({ path: DEMO_SPEC_UPLOAD_PATH, problem: `${p.path}: ${p.message}` });
         }
       }

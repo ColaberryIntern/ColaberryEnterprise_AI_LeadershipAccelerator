@@ -116,3 +116,61 @@ describe('isServablePath', () => {
     expect(isServablePath('')).toBe(false);
   });
 });
+
+/*
+ * A DECLARED SHAPE WITH NO SCREEN IS RECORDED, AND THE DEMO IS STILL ACCEPTED.
+ *
+ * The same bargain this file already makes for a field that loses its meter: withholding a whole
+ * demo over a screen would be the worse trade. What is NOT a finding is the scaffold's own
+ * documented fallback, where the data could never have carried the archetype, because a finding
+ * on a demo that is working as designed teaches a reviewer to stop reading findings.
+ */
+describe('uploadContract: a shape with no screen to show it', () => {
+  const claim = {
+    kind: 'coverage',
+    why: 'Shifts sit on a clock and only a person can cover one.',
+    evidence: [{ entity: 'gap', field: 'starts_at' }, { entity: 'gap', field: 'ends_at' }],
+  };
+  const withEntities = (dates: number, screens: Record<string, unknown>) => ({
+    ...VALID_SPEC,
+    app: { ...VALID_SPEC.app, operating_model: claim },
+    entities: {
+      gap: {
+        fields: [
+          { key: 'office', type: 'text' },
+          { key: 'starts_at', type: 'datetime' },
+          ...(dates > 1 ? [{ key: 'ends_at', type: 'datetime' }] : []),
+        ],
+      },
+    },
+    screens,
+  });
+
+  it('records the finding and still accepts the demo', () => {
+    const r = checkUpload({
+      files: cc({ 'demo/demo-spec.json': JSON.stringify(withEntities(2, { gaps: { type: 'list' } })) }),
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Accepted: the spec is there to be stored.
+    expect(r.accepted.demoSpec).not.toBeUndefined();
+    // And reported: a reviewer is told what the demo cannot show.
+    expect(r.accepted.demoProblems.map((p) => p.problem).join(' ')).toContain('no screen of type schedule');
+  });
+
+  it('says nothing when the data could never have carried the screen', () => {
+    const r = checkUpload({
+      files: cc({ 'demo/demo-spec.json': JSON.stringify(withEntities(1, { gaps: { type: 'list' } })) }),
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.accepted.demoProblems).toEqual([]);
+  });
+
+  it('says nothing when the screen is there', () => {
+    const r = checkUpload({
+      files: cc({ 'demo/demo-spec.json': JSON.stringify(withEntities(2, { sched: { type: 'schedule' } })) }),
+    });
+    expect(r.ok && r.accepted.demoProblems).toEqual([]);
+  });
+});

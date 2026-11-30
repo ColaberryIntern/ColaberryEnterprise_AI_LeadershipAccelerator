@@ -132,7 +132,7 @@ export interface ShapeResult {
 }
 
 /** What each operating model leads with, and what its work is called in the navigation. */
-const LEADS: Record<ShapeKind, { screen: string; group: string; icon: string }> = {
+export const LEADS: Record<ShapeKind, { screen: string; group: string; icon: string }> = {
   queue: { screen: 'queue', group: 'Decisions', icon: 'check' },
   pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
   coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
@@ -193,6 +193,71 @@ function stageField(entity: ShapeEntity | undefined): ShapeField | null {
   return null;
 }
 
+/*
+ * WHAT EACH ARCHETYPE NEEDS FROM THE DATA, each expression written ONCE.
+ *
+ * `leadScreen` uses these to build, and `archetypeSupported` uses them to answer "could this
+ * have been built". Two readers, one definition. Written twice they would drift, and the day
+ * they drifted the engine would decline to draw a screen while something else reported that it
+ * should have been there.
+ */
+
+/** Dates and datetimes, in declared order. A schedule needs two: a start and an end. */
+function timeFields(entity: ShapeEntity | undefined): ShapeField[] {
+  return fieldsOf(entity).filter((f) => f.type === 'datetime' || f.type === 'date');
+}
+
+/** Does anything POINT AT this record? Without it a case file gathers nothing. */
+function gathersOn(primary: string, entities: Record<string, ShapeEntity>): boolean {
+  return Object.keys(entities)
+    .filter((key) => key !== primary)
+    .some((key) => fieldsOf(entities[key]).some((f) => f.type === 'ref' && f.ref === primary));
+}
+
+/** The other side of a ledger: the record that points AT this one, and the field that does it. */
+function otherSideOf(
+  primary: string,
+  entities: Record<string, ShapeEntity>,
+): { key: string; ref: ShapeField } | null {
+  for (const key of Object.keys(entities)) {
+    if (key === primary) continue;
+    const ref = fieldsOf(entities[key]).find((f) => f.type === 'ref' && f.ref === primary);
+    if (ref) return { key, ref };
+  }
+  return null;
+}
+
+/** A field that states a LIMIT. A `number` has no line to cross, so it is not a measure here. */
+function measureField(entity: ShapeEntity | undefined): ShapeField | null {
+  return fieldsOf(entity).find((f) => f.type === 'meter') || null;
+}
+
+/**
+ * Could this kind's archetype have been drawn from this data?
+ *
+ * Exported because a spec missing its archetype screen means two different things, and only this
+ * can tell them apart: the data could not carry it, which is a documented fallback and not worth
+ * a reader's attention, or the data could and the screen is gone, which is a deleted screen or
+ * an emitter bug. `demoSpec/contract.ts` reports only the second.
+ *
+ * `queue` and `catalog` are true by construction rather than by inspection: a catalog's archetype
+ * is a list, which every entity gets, and a queue's is owned by the caller that derives it. For
+ * those two, a missing archetype screen is always worth reporting.
+ */
+export function archetypeSupported(
+  kind: ShapeKind,
+  primary: string,
+  entities: Record<string, ShapeEntity>,
+): boolean {
+  const entity = entities[primary];
+  if (kind === 'pipeline') return !!stageField(entity);
+  if (kind === 'coverage' || kind === 'dispatch') return timeFields(entity).length >= 2;
+  if (kind === 'casefile') return gathersOn(primary, entities);
+  if (kind === 'reconciliation') return !!otherSideOf(primary, entities);
+  if (kind === 'monitor') return !!measureField(entity);
+  return true;
+}
+
 function labelOf(entity: ShapeEntity | undefined, fallback: string): string {
   return (entity && (entity.plural || entity.label)) || fallback;
 }
@@ -225,7 +290,7 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
   }
 
   if (input.kind === 'coverage' || input.kind === 'dispatch') {
-    const times = fieldsOf(entity).filter((f) => f.type === 'datetime' || f.type === 'date');
+    const times = timeFields(entity);
     if (times.length < 2) {
       notes.push(`${input.kind} was claimed but "${input.primary}" carries fewer than two date fields, so nothing can be placed on a clock`);
       return null;
@@ -247,10 +312,7 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
      * subject there are no documents, events or decisions to show, and the page would be a
      * facts panel on its own, which is a worse list than a list.
      */
-    const gathers = Object.keys(input.entities)
-      .filter((key) => key !== input.primary)
-      .some((key) => fieldsOf(input.entities[key]).some((f) => f.type === 'ref' && f.ref === input.primary));
-    if (!gathers) {
+    if (!gathersOn(input.primary, input.entities)) {
       notes.push(`casefile was claimed but nothing points at "${input.primary}", so no case would gather anything`);
       return null;
     }
@@ -268,16 +330,8 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
      * available: a ref is a stated relationship, while matching on amounts or names would be
      * this code deciding what agreement means for a business it knows nothing about.
      */
-    const other = Object.keys(input.entities)
-      .filter((key) => key !== input.primary)
-      .map((key) => ({
-        key,
-        // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
-        // a second record of this truth, and the engine would refuse it and fall back to a list.
-        ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
-      }))
-      .find((c) => !!c.ref);
-    if (!other || !other.ref) {
+    const other = otherSideOf(input.primary, input.entities);
+    if (!other) {
       notes.push(`reconciliation was claimed but nothing points at "${input.primary}", so there are no two sides to compare`);
       return null;
     }
@@ -293,7 +347,7 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
   }
 
   if (input.kind === 'monitor') {
-    const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+    const measure = measureField(entity);
     if (!measure) {
       notes.push(`monitor was claimed but no field of "${input.primary}" states a limit, so there is nothing to be over`);
       return null;
