@@ -50,6 +50,8 @@ export interface ShapeField {
   key: string;
   type?: string;
   values?: string[];
+  /** For a `ref`, the entity it points at. A ref with no target is a text field in disguise. */
+  ref?: string;
 }
 
 export interface ShapeEntity {
@@ -136,7 +138,7 @@ const LEADS: Record<ShapeKind, { screen: string; group: string; icon: string }> 
   coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
   dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
   casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
-  reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
+  reconciliation: { screen: 'ledger', group: 'Exceptions', icon: 'grid' },
   monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
   catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
@@ -161,7 +163,6 @@ export const SHAPE_KINDS: ShapeKind[] = Object.keys(LEADS) as ShapeKind[];
 const NO_ARCHETYPE_YET: Partial<Record<ShapeKind, string>> = {
   dispatch: 'a dispatch map',
   casefile: 'a case file',
-  reconciliation: 'a two-sided ledger',
 };
 
 const fieldsOf = (e: ShapeEntity | undefined): ShapeField[] => (e && e.fields) || [];
@@ -229,6 +230,36 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
       subtitle: entity && entity.purpose ? entity.purpose : undefined,
       entity: input.primary,
       group: by ? by.key : undefined,
+      columns: entity && entity.columns ? entity.columns : undefined,
+    };
+  }
+
+  if (input.kind === 'reconciliation') {
+    /*
+     * The other side is whichever record POINTS AT this one. That is the only honest answer
+     * available: a ref is a stated relationship, while matching on amounts or names would be
+     * this code deciding what agreement means for a business it knows nothing about.
+     */
+    const other = Object.keys(input.entities)
+      .filter((key) => key !== input.primary)
+      .map((key) => ({
+        key,
+        // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
+        // a second record of this truth, and the engine would refuse it and fall back to a list.
+        ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
+      }))
+      .find((c) => !!c.ref);
+    if (!other || !other.ref) {
+      notes.push(`reconciliation was claimed but nothing points at "${input.primary}", so there are no two sides to compare`);
+      return null;
+    }
+    return {
+      type: 'ledger',
+      title: `${plural} against ${labelOf(input.entities[other.key], other.key)}`,
+      subtitle: entity && entity.purpose ? entity.purpose : undefined,
+      entity: input.primary,
+      against: other.key,
+      via: other.ref.key,
       columns: entity && entity.columns ? entity.columns : undefined,
     };
   }

@@ -2668,6 +2668,62 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * Without one there is nothing to be over, so this falls back to a list and says why, rather
      * than drawing an alarm with no threshold behind it.
      */
+    /*
+     * A LEDGER IS TWO RECORDS OF THE SAME TRUTH, AND THE WORK IS WHERE THEY DISAGREE.
+     *
+     * The business this belongs to does not ask "what are the invoices". It asks "which ones has
+     * nobody paid", and the answer is a set difference the viewer should not have to compute by
+     * reading two tables side by side. So the exceptions come first, under their own count, and
+     * what reconciled sits below them.
+     *
+     * The match is the REF ITSELF, not a rule invented here. \`against\` names the other side and
+     * \`via\` names the field on it that points back, so "matched" means a row on the other side
+     * actually points at this one. Any cleverer pairing, on amounts or dates or names, would be
+     * this engine deciding what agreement means for a business it knows nothing about.
+     */
+    ledger: function (s, sid) {
+      var other = s.against && SPEC.entities[s.against];
+      var ref = other ? field(s.against, s.via) : null;
+      if (!other || !ref || ref.type !== 'ref' || ref.ref !== s.entity) {
+        if (window.console) {
+          console.warn('ledger: "' + s.against + '" has no ref field "' + s.via
+            + '" pointing at "' + s.entity + '"; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var rows = pick(s.entity, s.where), cols = s.columns || columnsOf(s.entity);
+      var seen = {};
+      rowsOf(s.against).forEach(function (r) {
+        var k = r[s.via];
+        if (k !== null && k !== undefined && k !== '') seen[k] = (seen[k] || 0) + 1;
+      });
+      var open = rows.filter(function (r) { return !seen[r.id]; });
+      var done = rows.filter(function (r) { return !!seen[r.id]; });
+
+      var section = function (name, list, att, empty) {
+        return '<section class="card grp' + (att && list.length ? ' att' : '') + '">'
+          + '<div class="card-head"><h2>' + esc(name) + '</h2>'
+          + '<span class="pill' + (att && list.length ? ' attention' : '') + '">' + list.length + '</span></div>'
+          + (list.length ? table(s.entity, list, cols) : '<div class="empty">' + esc(empty) + '</div>')
+          + '</section>';
+      };
+
+      var mine = ent(s.entity), theirs = other;
+      var tiles = '<div class="tiles">'
+        + '<div class="tile' + (open.length ? ' t-att' : '') + '"><span class="n">' + open.length + '</span>'
+        + '<span><strong>' + esc('Not in ' + (theirs.plural || s.against)) + '</strong></span></div>'
+        + '<div class="tile"><span class="n">' + rows.length + '</span>'
+        + '<span><strong>' + esc(mine.plural || s.entity) + '</strong></span></div>'
+        + '<div class="tile"><span class="n">' + rowsOf(s.against).length + '</span>'
+        + '<span><strong>' + esc(theirs.plural || s.against) + '</strong></span></div>'
+        + '</div>';
+
+      return head(s) + tiles
+        + section('Not matched in ' + (theirs.plural || s.against), open, true,
+          'Both sides agree in this sample.')
+        + section('Matched', done, false, 'Nothing has been matched yet.');
+    },
+
     monitor: function (s, sid) {
       var f = field(s.entity, s.measure), rows = pick(s.entity, s.where);
       if (!f || f.type !== 'meter') {
@@ -4121,7 +4177,7 @@ const LEADS = {
     coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
     dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
     casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
-    reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
+    reconciliation: { screen: 'ledger', group: 'Exceptions', icon: 'grid' },
     monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
     catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
@@ -4144,7 +4200,6 @@ export const SHAPE_KINDS = Object.keys(LEADS);
 const NO_ARCHETYPE_YET = {
     dispatch: 'a dispatch map',
     casefile: 'a case file',
-    reconciliation: 'a two-sided ledger',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -4210,6 +4265,35 @@ function leadScreen(input, notes) {
             subtitle: entity && entity.purpose ? entity.purpose : undefined,
             entity: input.primary,
             group: by ? by.key : undefined,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
+    if (input.kind === 'reconciliation') {
+        /*
+         * The other side is whichever record POINTS AT this one. That is the only honest answer
+         * available: a ref is a stated relationship, while matching on amounts or names would be
+         * this code deciding what agreement means for a business it knows nothing about.
+         */
+        const other = Object.keys(input.entities)
+            .filter((key) => key !== input.primary)
+            .map((key) => ({
+            key,
+            // Pointing AT this record, not merely pointing somewhere. A ref to a third table is not
+            // a second record of this truth, and the engine would refuse it and fall back to a list.
+            ref: fieldsOf(input.entities[key]).find((f) => f.type === 'ref' && f.ref === input.primary),
+        }))
+            .find((c) => !!c.ref);
+        if (!other || !other.ref) {
+            notes.push(\`reconciliation was claimed but nothing points at "\${input.primary}", so there are no two sides to compare\`);
+            return null;
+        }
+        return {
+            type: 'ledger',
+            title: \`\${plural} against \${labelOf(input.entities[other.key], other.key)}\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            against: other.key,
+            via: other.ref.key,
             columns: entity && entity.columns ? entity.columns : undefined,
         };
     }
@@ -4487,6 +4571,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`rules\` | Coverage, guardrails, connections and the provenance of the demo. | |
 | \`board\` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | \`entity\`, \`stages\` (an **enum** field key; its \`values\` are the columns, in their declared order, with that field's own \`labels\` and \`tones\`), \`facts[]\` (up to three shown under each card title), \`card_title\` (a template), \`where\` |
 | \`monitor\` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | \`entity\`, \`measure\` (a **meter** field key, which means the data model stated a ceiling for it; a \`number\` has no line to cross and falls back to a list), \`columns[]\`, \`where\` |
+| \`ledger\` | Two records of the same truth, with the rows that do not line up first. For a business whose question is "which of these has nobody matched". The match is the ref itself: anything cleverer would be the engine deciding what agreement means for a business it knows nothing about. | \`entity\` (this side), \`against\` (the other entity), \`via\` (the **ref** field ON \`against\` that points back at \`entity\`), \`columns[]\`, \`where\` |
 
 Every screen may carry \`from\` (story ids) and \`release\`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -4558,7 +4643,8 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | \`pipeline\` | the board, one column per stage |
 | \`queue\` | Approvals, the work waiting on a person |
 | \`monitor\` | the monitor: what is past the line, worst first, each measured against its limit |
-| \`casefile\`, \`reconciliation\`, \`catalog\` | the records, because the engine has no archetype for these yet |
+| \`reconciliation\` | the ledger: what has not been matched, then what has |
+| \`casefile\`, \`catalog\` | the records, because the engine has no archetype for these yet |
 
 Three things worth knowing before you rely on it:
 

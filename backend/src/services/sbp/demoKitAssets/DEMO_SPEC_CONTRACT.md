@@ -103,6 +103,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | `rules` | Coverage, guardrails, connections and the provenance of the demo. | |
 | `board` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | `entity`, `stages` (an **enum** field key; its `values` are the columns, in their declared order, with that field's own `labels` and `tones`), `facts[]` (up to three shown under each card title), `card_title` (a template), `where` |
 | `monitor` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | `entity`, `measure` (a **meter** field key, which means the data model stated a ceiling for it; a `number` has no line to cross and falls back to a list), `columns[]`, `where` |
+| `ledger` | Two records of the same truth, with the rows that do not line up first. For a business whose question is "which of these has nobody matched". The match is the ref itself: anything cleverer would be the engine deciding what agreement means for a business it knows nothing about. | `entity` (this side), `against` (the other entity), `via` (the **ref** field ON `against` that points back at `entity`), `columns[]`, `where` |
 
 Every screen may carry `from` (story ids) and `release`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -174,7 +175,8 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | `pipeline` | the board, one column per stage |
 | `queue` | Approvals, the work waiting on a person |
 | `monitor` | the monitor: what is past the line, worst first, each measured against its limit |
-| `casefile`, `reconciliation`, `catalog` | the records, because the engine has no archetype for these yet |
+| `reconciliation` | the ledger: what has not been matched, then what has |
+| `casefile`, `catalog` | the records, because the engine has no archetype for these yet |
 
 Three things worth knowing before you rely on it:
 

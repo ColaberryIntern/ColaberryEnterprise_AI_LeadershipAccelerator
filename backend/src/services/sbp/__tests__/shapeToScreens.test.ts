@@ -86,8 +86,13 @@ describe('the screen set follows how the business runs', () => {
   });
 
   it('says out loud when the engine has no archetype for the shape yet', () => {
-    const r = shapeToScreens({ kind: 'reconciliation', primary: 'gap', entities: COVERAGE_ENTITIES });
-    expect(r.notes.join(' ')).toContain('no a two-sided ledger in the engine yet');
+    /*
+     * This asserted on `reconciliation` until the ledger was built for it. The example has to be
+     * a kind that genuinely has no archetype, or the test quietly stops testing anything: it
+     * would pass on the fallback note instead of the stand-in note and nobody would notice.
+     */
+    const r = shapeToScreens({ kind: 'casefile', primary: 'gap', entities: COVERAGE_ENTITIES });
+    expect(r.notes.join(' ')).toContain('no a case file in the engine yet');
     expect(r.notes.join(' ')).toContain('stand-in, not the right shape');
   });
 
@@ -190,6 +195,55 @@ describe('a business that watches limits opens on the monitor', () => {
 
   it('no longer calls itself a stand-in, because the engine can draw it now', () => {
     const r = shapeToScreens({ kind: 'monitor', primary: 'ticket', entities: MONITOR_ENTITIES });
+    expect(r.notes.join(' ')).not.toContain('stand-in');
+  });
+});
+
+/** Two records of one truth: invoices, and the payments that point back at them. */
+const LEDGER_ENTITIES: ShapeInput['entities'] = {
+  invoice: {
+    label: 'Invoice', plural: 'Invoices', title: 'customer', columns: ['customer', 'amount'],
+    fields: [{ key: 'customer', type: 'text' }, { key: 'amount', type: 'number' }],
+  },
+  payment: {
+    label: 'Payment', plural: 'Payments', title: 'reference',
+    fields: [
+      { key: 'reference', type: 'text' },
+      { key: 'invoice_id', type: 'ref', ref: 'invoice' },
+    ],
+  },
+};
+
+describe('a business reconciling two records opens on the ledger', () => {
+  it('leads with the ledger, against the side that points back at it', () => {
+    const r = shapeToScreens({ kind: 'reconciliation', primary: 'invoice', entities: LEDGER_ENTITIES });
+    expect(r.screens[r.lead].type).toBe('ledger');
+    expect(r.screens[r.lead].against).toBe('payment');
+    expect(r.screens[r.lead].via).toBe('invoice_id');
+    expect(r.nav[0].group).toBe('Exceptions');
+    expect(r.notes).toEqual([]);
+  });
+
+  it('refuses a ref that points at a third record rather than at this one', () => {
+    /*
+     * A ref to somewhere else is not a second record of THIS truth. Taking any ref at all would
+     * build a ledger comparing invoices against a table that never mentions them, and the engine
+     * would then refuse it and fall back to a list, which is a worse place to find out.
+     */
+    const elsewhere = {
+      invoice: LEDGER_ENTITIES.invoice,
+      payment: {
+        ...LEDGER_ENTITIES.payment,
+        fields: [{ key: 'reference', type: 'text' }, { key: 'batch_id', type: 'ref', ref: 'payment' }],
+      },
+    };
+    const r = shapeToScreens({ kind: 'reconciliation', primary: 'invoice', entities: elsewhere });
+    expect(r.notes.join(' ')).toContain('nothing points at');
+    expect(r.screens[r.lead].type).toBe('list');
+  });
+
+  it('no longer calls itself a stand-in, because the engine can draw it now', () => {
+    const r = shapeToScreens({ kind: 'reconciliation', primary: 'invoice', entities: LEDGER_ENTITIES });
     expect(r.notes.join(' ')).not.toContain('stand-in');
   });
 });
