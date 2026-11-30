@@ -46,6 +46,7 @@ export async function meetingSlots(orgId: string, now = new Date()): Promise<Off
     const avail = await withTimeout(getAvailableSlots(WINDOW_DAYS, meetingCalendar(orgId)), CALENDAR_TIMEOUT_MS, 'calendar availability');
     return { earliest: earliest.toISOString(), timezone: TZ, dates: filterSlots(avail, earliest) };
   } catch (err) {
+    log('client_portal_meeting_slots_failed', 'failure', { org_id: orgId, message: String((err as Error)?.message || err).slice(0, 200) }, 'UpstreamUnavailable');
     throw err instanceof CalendarUnavailable ? err : new CalendarUnavailable(String((err as Error)?.message || err).slice(0, 200));
   }
 }
@@ -83,6 +84,9 @@ async function recordEvent(orgId: string, enrollmentId: string, ev: CampusCalend
   );
   const row = await ClientMeeting.findOne({ where: { org_id: orgId, calendar_event_id: ev.eventId } });
   if (!row) throw new CalendarUnavailable('meeting row missing after insert');
+  // The event is live on the calendar (we just adopted or created it). If its row was marked moved earlier
+  // (a reschedule whose cancel failed, then the client picked that time again), it is booked once more.
+  if (v(row, 'status') !== 'booked') await row.update({ status: 'booked', updated_at: new Date() });
   return toView(row);
 }
 
@@ -122,6 +126,8 @@ export async function rescheduleClientMeeting(orgId: string, enrollmentId: strin
   return exclusive(orgId, async () => {
     const old = await ClientMeeting.findOne({ where: { id: meetingId, org_id: orgId, client_visible: true, status: 'booked' } });
     if (!old) throw new ScheduleRefused('not_found', 'That meeting was not found.', 404);
+    // A meeting that is over keeps its place (and its recap) in Past; book a new one instead.
+    if (new Date(v(old, 'ends_at')).getTime() < now.getTime()) throw new ScheduleRefused('past', 'That meeting has already happened. Book a new one instead.', 400);
     // Same time: adopting the existing event and then cancelling it would leave the client with no meeting.
     if (new Date(v(old, 'starts_at')).getTime() === start.getTime()) throw new ScheduleRefused('same_time', 'That is already your meeting time.', 400);
     const booked = await recordEvent(orgId, enrollmentId, await eventFor(orgId, enrollmentId, start, now), start);

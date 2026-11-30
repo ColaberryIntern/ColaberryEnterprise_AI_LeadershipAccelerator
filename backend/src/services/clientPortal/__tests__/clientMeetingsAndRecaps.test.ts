@@ -47,7 +47,7 @@ describe('EP1.6 client meetings screen', () => {
 describe('EP1.6 staff recap', () => {
   it('recap input rules', () => {
     expect(recapSchema.safeParse(RECAP).success).toBe(true);
-    for (const bad of [{ recordingUrl: 'not a url' }, { decisions: [''] }, { actions: [{ text: 'x', dueOn: '2026-02-30' }] }, { summary: 'x', orgId: 'evil' }]) {
+    for (const bad of [{ recordingUrl: 'not a url' }, { recordingUrl: 'javascript:alert(1)' }, { recordingUrl: 'ftp://x.test/a' }, { decisions: [''] }, { actions: [{ text: 'x', dueOn: '2026-02-30' }] }, { summary: 'x', orgId: 'evil' }]) {
       expect(recapSchema.safeParse(bad).success).toBe(false);
     }
   });

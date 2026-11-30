@@ -15,7 +15,8 @@ import { FREE_WORD_RULE, ruleRegex } from '../content/bannedCopyRule';
 import { ymd } from './staffMilestones';
 
 export const recapSchema = z.object({
-  recordingUrl: z.string().trim().url().max(500).nullable().optional(),
+  // http(s) only: the client screen puts this in a link, so a javascript: URL must never be accepted.
+  recordingUrl: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Use an http(s) link').nullable().optional(),
   summary: z.string().trim().max(4000).nullable().optional(),
   decisions: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
   actions: z.array(z.object({ text: z.string().trim().min(1).max(500), owner: z.string().trim().max(120).nullable().optional(), dueOn: ymd.nullable().optional() }).strict()).max(30).default([]),

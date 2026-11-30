@@ -35,8 +35,8 @@ const ORG = 'org-a';
 const NOW = new Date('2026-12-01T15:00:00Z'); // Tue 9:00 CST
 const START = '2026-12-03T16:00:00.000Z'; // Thu 10:00 CST, a business day after NOW
 const EV = { eventId: 'ev-1', startTime: START, endTime: '2026-12-03T16:30:00.000Z', meetLink: 'https://meet/x', props: {}, created: '' };
-const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k] });
-const ROW = row({ id: 'm1', starts_at: START, ends_at: EV.endTime, link: EV.meetLink, calendar_event_id: 'ev-1' });
+const row = (v: Record<string, unknown>) => ({ get: (k: string) => v[k], update: jest.fn(async (c: Record<string, unknown>) => Object.assign(v, c)) });
+const ROW = row({ id: 'm1', starts_at: START, ends_at: EV.endTime, link: EV.meetLink, calendar_event_id: 'ev-1', status: 'booked' });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -98,7 +98,7 @@ describe('EP1.6 booking', () => {
 
 describe('EP1.6 reschedule', () => {
   const NEW = '2026-12-04T16:00:00.000Z';
-  const OLD = row({ id: 'm-old', starts_at: START, calendar_event_id: 'ev-old' });
+  const OLD = row({ id: 'm-old', starts_at: START, ends_at: EV.endTime, calendar_event_id: 'ev-old', status: 'booked' });
 
   it('books the new time first, then flips the old row once and cancels its event', async () => {
     mockMeetingFindOne.mockResolvedValueOnce(OLD).mockResolvedValueOnce(row({ id: 'm-new', starts_at: NEW, ends_at: NEW, link: null }));
@@ -135,5 +135,21 @@ describe('EP1.6 reschedule', () => {
     await expect(rescheduleClientMeeting(ORG, 'e1', 'm-old', START, NOW)).rejects.toBeInstanceOf(ScheduleRefused);
     expect(mockInsert).not.toHaveBeenCalled();
     expect(mockCancel).not.toHaveBeenCalled();
+  });
+
+  it('a meeting that is already over cannot be moved (its recap stays in Past)', async () => {
+    mockMeetingFindOne.mockResolvedValueOnce(row({ id: 'm-past', starts_at: '2026-11-24T16:00:00.000Z', ends_at: '2026-11-24T16:30:00.000Z', calendar_event_id: 'ev-p', status: 'booked' }));
+    await expect(rescheduleClientMeeting(ORG, 'e1', 'm-past', NEW, NOW)).rejects.toMatchObject({ code: 'past', http: 400 });
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('EP1.6 verifier edge case: rebooking a time whose old row was marked moved', () => {
+  it('the adopted live event revives its row as booked, so the client sees the meeting they were told about', async () => {
+    const moved = row({ id: 'm1', starts_at: START, ends_at: EV.endTime, link: null, calendar_event_id: 'ev-1', status: 'cancelled' });
+    mockFind.mockResolvedValueOnce([EV]);
+    mockMeetingFindOne.mockResolvedValueOnce(moved);
+    await bookClientMeeting(ORG, 'e1', START, NOW);
+    expect(moved.update).toHaveBeenCalledWith(expect.objectContaining({ status: 'booked' }));
   });
 });
