@@ -229,7 +229,7 @@ describe('AB1.1 create an agent from the console', () => {
     const raced = make({ store: {
       findProfileByKey: jest.fn().mockResolvedValue(null),
       ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Other agent', brand_slug: 'colaberry', direction: 'outbound' }, created: false }),
-      createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(),
+      createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(), versionCount: jest.fn().mockResolvedValue(1),
     } });
     expect((await post(raced.a, body)).status).toBe(409);
     expect(raced.deps.store.createDraftVersion).not.toHaveBeenCalled();

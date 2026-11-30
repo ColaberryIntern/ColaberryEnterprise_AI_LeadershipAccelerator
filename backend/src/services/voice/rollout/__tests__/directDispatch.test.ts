@@ -167,9 +167,10 @@ describe('dispatchDirect', () => {
 
 describe('what a live call is given', () => {
   const spec = { profile: { versionId: 'v3', greeting: 'hello from v3', system: 'sys v3', language: 'es-US' }, tools: [], agentKey: 'a', held: [] };
-  it('a test call speaks the frozen test profile even if something is pinned; a real one only what was pinned', () => {
+  it('a test call speaks the frozen test profile unless the Test Lab pinned a version for it (AB1.3); a real one only what was pinned', () => {
+    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe(TEST_PROFILE.greeting); // nothing pinned
     pinSession('c1', spec);
-    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe(TEST_PROFILE.greeting);
+    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe('hello from v3'); // "Call me with this draft"
     expect(resolveSession({ id: 'c1', testMode: false }, () => [])!.profile.greeting).toBe('hello from v3');
     expect(resolveSession({ id: 'other', testMode: false }, () => [])).toBeNull();
     expect(resolveSession(null, () => [])).toBeNull();

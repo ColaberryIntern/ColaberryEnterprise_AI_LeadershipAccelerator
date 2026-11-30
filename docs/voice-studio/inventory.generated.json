@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 293,
+ "total": 294,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 33,
   "CONSUMER": 83,
-  "MENTION": 134
+  "MENTION": 135
  },
  "rows": [
   {
@@ -1530,7 +1530,10 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
-    "VOICE_ENGINES"
+    "VOICE_ENGINES",
+    "VOICE_ID_RULE",
+    "VOICE_REALTIME_VOICE",
+    "VOICE_RELAY_VOICE"
    ]
   },
   {
@@ -1665,6 +1668,12 @@
     "VOICE_TEST_MAX_ATTEMPTS",
     "VOICE_TEST_MAX_DURATION_SECONDS"
    ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/versionSession.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "backend/src/services/voice/transfer/humanTransfer.ts",

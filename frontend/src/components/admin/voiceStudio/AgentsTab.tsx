@@ -6,6 +6,7 @@ import {
 import { ENGINE_LABEL } from './voiceStudioFormat';
 import VersionEditor from './VersionEditor';
 import NewAgentForm from './NewAgentForm';
+import TestCallButton from './TestCallButton';
 
 /**
  * Agents (VS3.3). A card per phone agent; selecting one lists its versions (newest first) with the
@@ -124,6 +125,7 @@ export default function AgentsTab(): React.ReactElement {
                         <td className="text-end">
                           <div className="d-inline-flex flex-wrap gap-1 justify-content-end">
                             <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEditFrom(v)}>Edit a copy</button>
+                            <TestCallButton key={`t-${v.id}`} version={v} />
                             {ACTIONS[v.status].map((a) => (
                               <button key={a.action} type="button" className={`btn btn-sm ${a.style}`} disabled={busy.has(v.id)} onClick={() => { void act(v, a.action); }}>{a.label}</button>
                             ))}

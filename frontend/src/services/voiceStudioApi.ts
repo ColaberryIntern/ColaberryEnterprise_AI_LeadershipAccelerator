@@ -192,8 +192,9 @@ export async function applyRoute(routeId: string | null, change: RouteChange, va
 /** The Test Lab's published spend ceiling per test run, shown before a live test. */
 export const TEST_RUN_ESTIMATE_USD = 1.04;
 
-export async function startTestCall(runId: string, engine: 'conversation_relay' | 'openai_realtime'): Promise<{ callId?: string; error?: string }> {
-  const { data } = await api.post('/api/admin/voice-studio/tests', { runId, destinationId: 'test-allowed', engine, script: 'smoke', confirm: true });
+/** AB1.3: with a versionId the call speaks that agent version (its own engine); without, the frozen test profile. */
+export async function startTestCall(runId: string, engine: 'conversation_relay' | 'openai_realtime', versionId?: string): Promise<{ callId?: string; error?: string }> {
+  const { data } = await api.post('/api/admin/voice-studio/tests', { runId, destinationId: 'test-allowed', engine, script: 'smoke', confirm: true, ...(versionId ? { versionId } : {}) });
   return data as { callId?: string; error?: string };
 }
 

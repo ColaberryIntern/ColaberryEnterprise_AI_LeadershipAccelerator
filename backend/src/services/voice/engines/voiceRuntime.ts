@@ -163,6 +163,8 @@ const relayTools = () => toolsNotSwitchedOff([
   transferToHumanTool(() => loadVoiceConfig().VOICE_TRANSFER_NUMBER),
 ]);
 export const relayBroker = () => new ToolBroker(relayTools());
+/** AB1.3: the tools each engine registers on a real call (Engine B has no transfer tool). */
+export const registeredToolsFor = (engine: 'conversation_relay' | 'openai_realtime') => (engine === 'conversation_relay' ? relayTools() : slotTools());
 
 /** VS4.5: a test call speaks the frozen test profile; a real call speaks what was pinned when it was dialed, or nothing. */
 async function sessionFor(callId: string, testTools: () => ReturnType<typeof relayTools>): Promise<{ profile: VoiceProfile; broker: ToolBroker } | null> {
