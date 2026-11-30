@@ -18,6 +18,7 @@ import clientPortalRoutes from './clientPortalRoutes';
 import clientPortalDiscoveryRoutes from './clientPortalDiscoveryRoutes';
 import clientPortalProposalRoutes from './clientPortalProposalRoutes';
 import clientPortalDecisionRoutes from './clientPortalDecisionRoutes';
+import clientPortalIssueRoutes from './clientPortalIssueRoutes';
 
 /**
  * The learner-portal mounts, out of `server.ts` (Phase 5 T514).
@@ -72,4 +73,5 @@ export function mountLearnerPortalRoutes(app: Express): void {
   app.use(clientPortalDiscoveryRoutes); // EP2.1 Discovery questions (same guards)
   app.use(clientPortalProposalRoutes); // EP2.2 Proposal room (same guards)
   app.use(clientPortalDecisionRoutes); // EP2.4 Decision log (same guards)
+  app.use(clientPortalIssueRoutes); // EP2.5 Feedback and issues (same guards)
 }

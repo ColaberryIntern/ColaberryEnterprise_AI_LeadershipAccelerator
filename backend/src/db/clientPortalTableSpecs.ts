@@ -43,6 +43,8 @@ export const PORTAL_ROLES = ['admin', 'contributor', 'viewer'] as const;
 export const TEAM_ROLES = ['account_lead', 'delivery_lead', 'sponsor'] as const;
 export const ACCESS_STATUSES = ['open', 'in_progress', 'granted', 'declined'] as const;
 export const QUESTIONNAIRE_STATUSES = ['open', 'closed'] as const;
+export const ISSUE_SEVERITIES = ['low', 'medium', 'high'] as const;
+export const ISSUE_STATUSES = ['new', 'planned', 'in_progress', 'fixed', 'wont_fix'] as const;
 
 export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   {
@@ -184,6 +186,23 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
     constraints: ["CONSTRAINT client_decisions_answer_chk CHECK (answer IS NULL OR answer IN ('yes','no'))",
       'CONSTRAINT client_decisions_answered_chk CHECK ((answer IS NULL) = (answered_at IS NULL))'],
     indexes: [orgIndex('client_decisions'), keyIndex('client_decisions')],
+  },
+  // EP2.5 Feedback and issues: the client reports (a per-company #number), staff move the status and add notes, each note
+  // either client-visible or internal. A fix list used to arrive by email and clients could not see where things stood.
+  {
+    table: 'client_issues', model: 'ClientIssue',
+    columns: [id(), org(), visible(), key(), c('number', 'INTEGER NOT NULL', DataTypes.INTEGER), text('title', 200, true), c('detail', 'TEXT', DataTypes.TEXT),
+      c('severity', "VARCHAR(10) NOT NULL DEFAULT 'medium'", DataTypes.STRING(10)), c('status', "VARCHAR(12) NOT NULL DEFAULT 'new'", DataTypes.STRING(12)),
+      enrollmentFk('reported_by_enrollment_id'), ...stamps()],
+    constraints: [oneOf('client_issues', 'severity', [...ISSUE_SEVERITIES]), oneOf('client_issues', 'status', [...ISSUE_STATUSES])],
+    indexes: [orgIndex('client_issues'), keyIndex('client_issues'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_issues_number_uq ON client_issues (org_id, number)'],
+  },
+  {
+    table: 'client_issue_notes', model: 'ClientIssueNote',
+    columns: [id(), org(), visible(), key(), c('issue_id', 'UUID NOT NULL REFERENCES client_issues(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('body', 'TEXT NOT NULL', DataTypes.TEXT), adminFk('author_admin_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_issue_notes'), keyIndex('client_issue_notes'), 'CREATE INDEX IF NOT EXISTS client_issue_notes_issue_idx ON client_issue_notes (issue_id)'],
   },
 ];
 

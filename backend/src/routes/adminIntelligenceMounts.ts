@@ -12,6 +12,7 @@ import enterpriseClientPortalTeamRoutes from './admin/enterpriseClientPortalTeam
 import enterpriseClientPortalDiscoveryRoutes from './admin/enterpriseClientPortalDiscoveryRoutes';
 import enterpriseClientPortalProposalRoutes from './admin/enterpriseClientPortalProposalRoutes';
 import enterpriseClientPortalDecisionRoutes from './admin/enterpriseClientPortalDecisionRoutes';
+import enterpriseClientPortalIssueRoutes from './admin/enterpriseClientPortalIssueRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -68,6 +69,8 @@ router.use(enterpriseClientPortalDiscoveryRoutes);
 router.use(enterpriseClientPortalProposalRoutes);
 // EP2.4: the staff side of the client Decision log (same guards).
 router.use(enterpriseClientPortalDecisionRoutes);
+// EP2.5: the staff side of client Feedback and issues (same guards).
+router.use(enterpriseClientPortalIssueRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

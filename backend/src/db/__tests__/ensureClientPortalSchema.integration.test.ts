@@ -127,6 +127,16 @@ describeIfDb('client portal schema against Postgres', () => {
     await expect(sequelize.query(`INSERT INTO client_decisions (org_id, question, answer) VALUES ('${ORG}', 'x', 'yes')`)).rejects.toThrow();
   });
 
+  it('issues: #numbers are unique per company, statuses and severities are closed lists (EP2.5)', async () => {
+    const add = (n: number, status = 'new') => sequelize.query(
+      `INSERT INTO client_issues (org_id, client_visible, number, title, status) VALUES (:org, true, :n, 'Priced one way', :status)`, { replacements: { org: ORG, n, status } },
+    );
+    await add(1);
+    await expect(add(1)).rejects.toThrow();
+    await expect(add(2, 'done')).rejects.toThrow();
+    await expect(sequelize.query(`INSERT INTO client_issues (org_id, number, title, severity) VALUES ('${ORG}', 3, 'x', 'urgent')`)).rejects.toThrow();
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
