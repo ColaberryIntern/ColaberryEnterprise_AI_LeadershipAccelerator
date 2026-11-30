@@ -131,7 +131,7 @@ describe('Numbers & Routing tab', () => {
     mockApi.listRoutes.mockResolvedValue([{ ...ROUTE, fallback: { kind: 'human_line', ref: 'admissions-line' } }]);
     mockApi.validateRoute.mockResolvedValue({ ok: false, issues: ['x'] });
     await render(<NumbersRoutingTab />);
-    expect(text('[data-testid="numbers"]')).toContain('Can do voice. No inbound mapping yet');
+    expect(text('[data-testid="numbers"]')).toContain('Can do voice. Inbound off. Agent: none (test profile)');
     expect(text('[data-testid="fallback-r1"]')).toBe('human line (admissions-line)');
     await click('Change');
     expect((container.querySelector('#vr-ref') as HTMLInputElement).value).toBe('admissions-line');
@@ -221,7 +221,7 @@ describe('Numbers & Routing tab', () => {
       expect(text('[data-testid="numbers"]')).toContain('test-line');
       expect(text('[data-testid="agents-failed"]')).toContain('Agents could not be loaded');
       expect(text('[data-testid="agent-r1"]')).toBe('version 22222222');
-      expect(container.textContent).not.toContain('calls fall back');
+      expect(container.textContent).not.toContain('calls go to Synthflow');
     });
 
     it('the version is a picker of published versions; a route on an unpublished version says calls fall back', async () => {
@@ -229,10 +229,10 @@ describe('Numbers & Routing tab', () => {
       mockApi.listRoutes.mockResolvedValue([{ ...ROUTE, mode: 'canary', canary_percent: 5, version_id: OLD }]);
       mockApi.validateRoute.mockResolvedValue({ ok: false, issues: ['x'] });
       await render(<NumbersRoutingTab />);
-      expect(text('[data-testid="agent-r1"]')).toContain('not published, calls fall back');
+      expect(text('[data-testid="agent-r1"]')).toContain('not published, calls go to Synthflow');
       await click('Change');
       expect(select().tagName).toBe('SELECT');
-      expect(options()).toEqual(['None', 'version 22222222 (not published: calls fall back)', 'Cory v3, Engine A (Conversation Relay)']);
+      expect(options()).toEqual(['None', 'version 22222222 (not published: calls go to Synthflow)', 'Cory v3, Engine A (Conversation Relay)']);
       await act(async () => { select().value = V3; select().dispatchEvent(new Event('change', { bubbles: true })); });
       await click('Validate and show impact');
       expect(mockApi.validateRoute).toHaveBeenLastCalledWith('r1', expect.objectContaining({ versionId: V3, mode: 'canary' }));

@@ -57,18 +57,19 @@ export function carryingRoutes(agentRoutes: readonly RouteRow[], versionId: stri
   return versionId ? agentRoutes.filter((r) => r.version_id === versionId && CARRYING_MODES.has(r.mode)) : [];
 }
 
-/** The message after a retire: routes that were sending calls to it now send them to their fallback. */
+/** The message after a retire: routes that were sending calls to it now send them to Synthflow (legacy). */
 export function retireMessage(versionNumber: number, retiredId: string, agentRoutes: readonly RouteRow[] | null): string {
   if (agentRoutes === null) return `Version ${versionNumber} retired. Routes could not be checked: look in Numbers & Routing for any that used it.`;
   const hit = carryingRoutes(agentRoutes, retiredId);
   if (hit.length === 0) return `Version ${versionNumber} retired. No route was sending calls to it.`;
-  return `Version ${versionNumber} retired. Calls on ${names(hit)} now go to ${hit.length === 1 ? 'its' : 'their'} fallback until ${hit.length === 1 ? 'it is' : 'they are'} pointed at a published version.`;
+  return `Version ${versionNumber} retired. Calls on ${names(hit)} now go to Synthflow (legacy) until ${hit.length === 1 ? 'it is' : 'they are'} pointed at a published version.`;
 }
 
 /**
  * The message after a publish, matching what the backend does (allocation.ts): publishing never moves a call
  * ONTO the new version, because a route names one version. It does retire the previously published version,
- * so a route that was sending calls to that one now sends them to its fallback until it is re-pointed.
+ * so a route that was sending calls to that one now sends them to Synthflow (allocation returns legacy for an
+ * unpublished version, whatever the route's fallback column says) until it is re-pointed.
  * `previousId` is the version that was published before this one (null if none).
  */
 export function publishMessage(versionNumber: number, publishedId: string, previousId: string | null, agentRoutes: readonly RouteRow[] | null): string {
@@ -76,5 +77,5 @@ export function publishMessage(versionNumber: number, publishedId: string, previ
   if (agentRoutes === null) return `${head} Routes could not be checked: look in Numbers & Routing for any that used the previous version.`;
   const moved = previousId && previousId !== publishedId ? carryingRoutes(agentRoutes, previousId) : [];
   if (moved.length === 0) return `${head} Use "Use on route" to choose one.`;
-  return `${head} The previous version was retired, so calls on ${names(moved)} now go to ${moved.length === 1 ? 'its' : 'their'} fallback until you point ${moved.length === 1 ? 'it' : 'them'} at version ${versionNumber}.`;
+  return `${head} The previous version was retired, so calls on ${names(moved)} now go to Synthflow (legacy) until you point ${moved.length === 1 ? 'it' : 'them'} at version ${versionNumber}.`;
 }

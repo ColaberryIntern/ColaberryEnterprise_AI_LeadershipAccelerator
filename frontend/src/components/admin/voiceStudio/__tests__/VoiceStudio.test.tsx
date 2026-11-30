@@ -271,7 +271,7 @@ describe('Agents tab', () => {
     const publish = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Publish') as HTMLButtonElement;
     await act(async () => { publish.click(); });
     await settle();
-    expect(text('[data-testid="action-msg"]')).toBe('Version 1 published. No calls move onto it until a route names it. The previous version was retired, so calls on interest (canary) now go to its fallback until you point it at version 1.');
+    expect(text('[data-testid="action-msg"]')).toBe('Version 1 published. No calls move onto it until a route names it. The previous version was retired, so calls on interest (canary) now go to Synthflow (legacy) until you point it at version 1.');
     expect(mockApi.listVersions).toHaveBeenCalledTimes(2);
   });
 

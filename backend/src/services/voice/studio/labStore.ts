@@ -43,13 +43,21 @@ export const sqlTrialStore: TrialStore = {
   },
 };
 
-export interface NumberRow { id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; brand_slug: string | null; routing_policy: Record<string, unknown>; verified_caller_id: boolean }
+/** test_line (AB2.2): a Test Lab number, the only kind the console may assign or change. assigned_*: the agent it answers with. */
+export interface NumberRow {
+  id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>;
+  brand_slug: string | null; routing_policy: Record<string, unknown>; verified_caller_id: boolean; test_line: boolean; assigned_profile_id: string | null; assigned_agent: string | null;
+}
 
 export async function listNumbers(): Promise<NumberRow[]> {
   const s = await db();
+  const { TEST_TENANT_ID } = await import('../testlab/testLabService');
   return s.query<NumberRow>(
-    `SELECT id, provider, provider_number_id, number_ref, ownership, status, capabilities, brand_slug, routing_policy, verified_caller_id
-       FROM voice_numbers ORDER BY status, number_ref LIMIT 200`, { type: QueryTypes.SELECT });
+    `SELECT n.id, n.provider, n.provider_number_id, n.number_ref, n.ownership, n.status, n.capabilities, n.brand_slug, n.routing_policy, n.verified_caller_id,
+            (n.tenant_id = :test) AS test_line, a.id AS assigned_profile_id, a.name AS assigned_agent
+       FROM voice_numbers n
+       LEFT JOIN LATERAL (SELECT p.id, p.name FROM voice_agent_profiles p WHERE p.default_number_id = n.id ORDER BY p.updated_at DESC LIMIT 1) a ON TRUE
+      ORDER BY n.status, n.number_ref LIMIT 200`, { replacements: { test: TEST_TENANT_ID }, type: QueryTypes.SELECT });
 }
 
 export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; profile_id: string | null; version_id: string | null; fallback: Record<string, unknown>; approved_by: string | null; approved_at: string | null; calls_7d: number }

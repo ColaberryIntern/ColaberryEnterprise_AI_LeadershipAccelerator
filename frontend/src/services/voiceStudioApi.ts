@@ -141,7 +141,28 @@ export interface AbTrial {
   reveal?: { X: string; Y: string };
 }
 
-export interface NumberRow { id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>; brand_slug: string | null; verified_caller_id: boolean }
+export interface NumberRow {
+  id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>;
+  brand_slug: string | null; verified_caller_id: boolean;
+  /** AB2.2: a Test Lab line (the only kind the console may change), and the agent its inbound calls speak. */
+  test_line?: boolean; assigned_profile_id?: string | null; assigned_agent?: string | null;
+}
+
+/** AB2.2: register a number we already own (by its Twilio SID) as a Test Lab line. Returns its last 4 digits only. */
+export async function registerNumber(sid: string, ref: string): Promise<{ number: { id: string; numberRef: string; last4: string }; created: boolean }> {
+  const { data } = await api.post('/api/admin/voice-studio/numbers/register', { sid, ref });
+  return data;
+}
+
+/** AB2.2: the agent an inbound call to this line speaks (its published version); null clears it. */
+export async function assignNumber(numberId: string, profileId: string | null): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/assign`, { profileId });
+}
+
+/** AB2.2: inbound answering on or off. On needs the typed phrase the server names ("ANSWER CALLS TO <reference>"). */
+export async function setNumberInbound(numberId: string, on: boolean, confirm?: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}) });
+}
 export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[] }; approved_by: string | null; approved_at: string | null; calls_7d: number }
 
 export interface RouteChange {

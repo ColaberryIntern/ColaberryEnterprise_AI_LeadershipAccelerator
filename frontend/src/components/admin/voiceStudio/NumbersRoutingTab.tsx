@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { EmptyState, SectionCard, StatusBadge } from '../shell';
+import NumbersPanel from './NumbersPanel';
 import {
   applyRoute, listAgents, listNumbers, listRoutes, statusOf, studioErrorMessage, validateRoute, type AgentCard, type NumberRow, type RouteChange, type RouteRow, type RouteValidation,
 } from '../../../services/voiceStudioApi';
@@ -8,7 +9,7 @@ import { ENGINE_LABEL } from './voiceStudioFormat';
 import { publishedOptions, routeTarget } from './routeUsage';
 
 /**
- * Numbers & Routing (VS3.4). Numbers are shown by reference, never as a phone number. A route change
+ * Numbers & Routing (VS3.4; numbers editable in AB2.2, NumbersPanel.tsx). Numbers are shown by reference, never as a phone number. A route change
  * is validated first (which shows its impact) and applied second; the server refuses to apply a
  * change that was not validated exactly as sent. Nothing here buys, ports or releases a number.
  */
@@ -20,11 +21,6 @@ const toChange = (r: RouteRow): RouteChange => ({
 });
 
 const fallbackText = (f: RouteRow['fallback']): string => (f?.kind ? `${f.kind.replace('_', ' ')}${f.ref ? ` (${f.ref})` : ''}` : 'not set');
-const capabilityText = (c: Record<string, unknown>): string => {
-  const on = Object.keys(c ?? {}).filter((k) => c[k] === true);
-  return on.length ? `Can do ${on.join(', ')}` : 'Capabilities not recorded';
-};
-const policyText = (p: Record<string, unknown>): string => (Object.keys(p ?? {}).length ? `Inbound policy: ${Object.keys(p).join(', ')}` : 'No inbound mapping yet');
 
 /** Editing another field must never drop the approved audience. */
 const keepAudience = (c: RouteChange) => (c.fallback.audience?.length ? { audience: c.fallback.audience } : {});
@@ -65,7 +61,7 @@ export default function NumbersRoutingTab(): React.ReactElement {
   /** Opening the editor with a version chosen on the agent page puts that version in; nothing is applied yet. */
   const open = (id: string | null, c: RouteChange) => {
     setEdit({ id, change: preselect ? { ...c, versionId: preselect.id } : c }); setCheck(null);
-    if (wanted) setParams((p) => { const n = new URLSearchParams(p); n.delete('version'); return n; }, { replace: true }); // used once
+    if (wanted && agents !== null) setParams((p) => { const n = new URLSearchParams(p); n.delete('version'); return n; }, { replace: true }); // used once
   };
   const known = agents; // null: the agent list has not loaded (or failed), so nothing is claimed about a version
   const current = edit ? routeTarget(edit.change.versionId, known) : null;
@@ -83,18 +79,7 @@ export default function NumbersRoutingTab(): React.ReactElement {
   return (
     <div className="row g-3">
       <div className="col-lg-5">
-        <SectionCard title="Numbers" icon="sim-card-line" subtitle="Owned numbers can be pointed at our engines. Nothing here buys or ports a number.">
-          {numbers.length === 0 ? <p className="text-muted small mb-0">No numbers registered.</p> : (
-            <ul className="list-unstyled mb-0 d-grid gap-2" data-testid="numbers">
-              {numbers.map((n) => (
-                <li key={n.id} className="d-flex justify-content-between align-items-start gap-2">
-                  <span><strong>{n.number_ref}</strong><br /><span className="small text-muted">{n.provider}, {n.ownership === 'owned' ? 'owned by us' : `held by ${n.ownership}`}{n.brand_slug ? `, ${n.brand_slug}` : ''}<br />{capabilityText(n.capabilities)}. {policyText(n.routing_policy)}</span></span>
-                  <StatusBadge label={n.status} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionCard>
+        <NumbersPanel numbers={numbers} agents={agents} onChanged={load} />
       </div>
       <div className="col-lg-7">
         <SectionCard title="Routes" icon="route-line" actions={<button type="button" className="btn btn-sm btn-outline-primary" onClick={() => open(null, { ...NEW_ROUTE })}>New route</button>}>
@@ -112,7 +97,7 @@ export default function NumbersRoutingTab(): React.ReactElement {
                       <td><StatusBadge label={r.mode === 'canary' ? `canary ${r.canary_percent}%` : r.mode} tone={r.mode === 'live' || r.mode === 'canary' ? 'warning' : 'neutral'} /></td>
                       <td className="small" data-testid={`agent-${r.id}`}>{((t) => t.kind === 'none' ? <span className="text-muted">none</span>
                         : t.kind === 'published' || t.kind === 'unknown' ? t.label
-                        : <span className="text-danger">{t.label}: not published, calls fall back</span>)(routeTarget(r.version_id, known))}</td>
+                        : <span className="text-danger">{t.label}: not published, calls go to Synthflow</span>)(routeTarget(r.version_id, known))}</td>
                       <td className="small">{ENGINE_LABEL[r.engine] ?? r.engine}</td>
                       <td className="small" data-testid={`fallback-${r.id}`}>{fallbackText(r.fallback)}</td>
                       <td className="text-end">{r.calls_7d}</td>
@@ -134,7 +119,7 @@ export default function NumbersRoutingTab(): React.ReactElement {
                 <div className="col-md-6"><label className="form-label small" htmlFor="vr-version">Agent version</label>
                   <select id="vr-version" className="form-select form-select-sm" aria-describedby="vr-version-help" value={edit.change.versionId ?? ''} onChange={(e) => change('versionId', e.target.value || null)}>
                     <option value="">None</option>
-                    {current?.kind === 'not_published' && <option value={edit.change.versionId!}>{current.label} (not published: calls fall back)</option>}
+                    {current?.kind === 'not_published' && <option value={edit.change.versionId!}>{current.label} (not published: calls go to Synthflow)</option>}
                     {current?.kind === 'unknown' && <option value={edit.change.versionId!}>{current.label}</option>}
                     {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>

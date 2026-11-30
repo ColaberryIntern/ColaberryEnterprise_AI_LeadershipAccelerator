@@ -9,29 +9,13 @@
  * It does NOT change the number's Twilio voice webhook or any routing. Prints the last 4 digits only.
  */
 import { QueryTypes } from 'sequelize';
-import { loadTwilioCredentials, type TwilioCredentials } from '../../services/voice/twilio/twilioCredentials';
+import { loadTwilioCredentials } from '../../services/voice/twilio/twilioCredentials';
+import { fetchOwnedNumber, last4 } from '../../services/voice/twilio/ownedNumber';
+
+// The lookup moved to services/voice/twilio/ownedNumber.ts (AB2.2 shares it); re-exported for existing callers.
+export { fetchOwnedNumber, last4, type OwnedNumber } from '../../services/voice/twilio/ownedNumber';
 
 const arg = (argv: string[], name: string): string | undefined => { const i = argv.indexOf(name); return i > -1 ? argv[i + 1] : undefined; };
-export const last4 = (e164: string): string => `***${e164.slice(-4)}`;
-
-export interface OwnedNumber { sid: string; e164: string; voice: boolean }
-
-export async function fetchOwnedNumber(creds: TwilioCredentials, sid: string, fetchImpl: typeof fetch = fetch): Promise<OwnedNumber> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 10_000);
-  try {
-    const res = await fetchImpl(`https://api.twilio.com/2010-04-01/Accounts/${creds.accountSid}/IncomingPhoneNumbers/${encodeURIComponent(sid)}.json`, {
-      headers: { Authorization: 'Basic ' + Buffer.from(`${creds.apiKeySid}:${creds.apiKeySecret}`).toString('base64') }, signal: ctl.signal,
-    });
-    if (res.status === 404) throw Object.assign(new Error('number not on this account'), { name: 'NumberNotOwned' });
-    if (!res.ok) throw Object.assign(new Error(`twilio status ${res.status}`), { name: 'UpstreamUnavailable' });
-    const body = (await res.json()) as { sid?: string; phone_number?: string; capabilities?: { voice?: boolean } };
-    if (!body.phone_number || !/^\+[1-9]\d{6,14}$/.test(body.phone_number)) throw Object.assign(new Error('no E.164 number in response'), { name: 'ContractViolation' });
-    return { sid, e164: body.phone_number, voice: body.capabilities?.voice === true };
-  } finally {
-    clearTimeout(t);
-  }
-}
 
 async function main(): Promise<number> {
   const sid = arg(process.argv, '--sid');

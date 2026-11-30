@@ -13,6 +13,7 @@ import type { CallSession } from './inboundTypes';
 import { INBOUND_MESSAGE_TWIML, planInbound, type CalledNumber, type InboundFacts } from './inboundPlan';
 import { DIAL_ACTION_PATH, ACTION_TOKEN_TTL_SECONDS, dialTwiml } from '../transfer/humanTransfer';
 import { mintToken } from '../twilio/correlationToken';
+import type { AssignedOutcome } from './assignedAgent';
 
 export interface InboundDeps {
   findNumber: (calledNumber: string) => Promise<CalledNumber | null>;
@@ -25,6 +26,8 @@ export interface InboundDeps {
   /** ended: the caller only hears a message and is hung up on, so nothing later closes this row. */
   markFallback: (callId: string, reason: string, ended: boolean) => Promise<void>;
   agentTwiml: (callId: string) => Promise<string>;
+  /** AB2.2: pin the agent assigned to this number for this call; absent or failing = the frozen test profile. */
+  assignAgent?: (callId: string, number: CalledNumber) => Promise<AssignedOutcome>;
   log: (line: Record<string, unknown>) => void;
 }
 
@@ -40,6 +43,14 @@ export async function answerInbound(input: { calledNumber: string | undefined; c
     }
     ({ callId } = await d.openCall({ callSid: input.callSid, number: plan.number, engine: 'conversation_relay', testMode: plan.testMode }));
     if (plan.kind === 'agent') {
+      if (d.assignAgent) {
+        const id = callId;
+        const who = await d.assignAgent(id, plan.number).catch((e: Error): AssignedOutcome => {
+          d.log({ level: 'error', event: 'voice_inbound_agent_failed', outcome: 'failure', error_class: e.name || 'AssignedAgentError', call_id: id });
+          return { kind: 'test_profile', reason: 'error' };
+        });
+        d.log({ level: 'info', event: 'voice_inbound_agent', outcome: who.kind === 'pinned' ? 'success' : 'skipped', call_id: id, ...(who.kind === 'pinned' ? { version_id: who.versionId } : { reason: who.reason }) });
+      }
       const xml = await d.agentTwiml(callId);
       d.log({ level: 'info', event: 'voice_inbound_answered', outcome: 'success', call_id: callId, number_ref: plan.number.numberRef, brand: plan.number.brandSlug });
       return xml;
@@ -118,6 +129,10 @@ export function productionInboundDeps(): InboundDeps {
     openCall: openInboundCall,
     markFallback: markInboundFallback,
     agentTwiml: (callId) => (require('../engines/voiceRuntime') as typeof import('../engines/voiceRuntime')).connectTwimlFor(callId),
+    assignAgent: (callId, number) => {
+      const A = require('./assignedAgent') as typeof import('./assignedAgent');
+      return A.pinAssignedAgent(callId, number, A.productionAssignedAgentDeps());
+    },
     log: (line) => (line.level === 'info' ? console.log : console.warn)(JSON.stringify(tapVoiceLog(line))),
   };
 }

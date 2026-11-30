@@ -35,19 +35,19 @@ describe('routeUsage (AB2.1)', () => {
     expect(publishMessage(3, 'vc3', null, [])).toBe('Version 3 published. No calls move onto it until a route names it. Use "Use on route" to choose one.');
     // The one case the verifier named: a route that was carrying calls on the previous version.
     const one = publishMessage(3, 'vc3', 'vc2', [route('interest', 'vc2', 'canary'), route('b', 'vc3')]);
-    expect(one).toBe('Version 3 published. No calls move onto it until a route names it. The previous version was retired, so calls on interest (canary) now go to its fallback until you point it at version 3.');
+    expect(one).toBe('Version 3 published. No calls move onto it until a route names it. The previous version was retired, so calls on interest (canary) now go to Synthflow (legacy) until you point it at version 3.');
     expect(one).not.toMatch(/does not move any calls/i);
-    expect(publishMessage(3, 'vc3', 'vc2', [route('x', 'vc2'), route('y', 'vc2', 'live')])).toContain('calls on x (canary), y (live) now go to their fallback until you point them at version 3.');
+    expect(publishMessage(3, 'vc3', 'vc2', [route('x', 'vc2'), route('y', 'vc2', 'live')])).toContain('calls on x (canary), y (live) now go to Synthflow (legacy) until you point them at version 3.');
     // Only routes that were CARRYING calls on the PREVIOUS published version: not shadow/legacy, not an old draft.
-    expect(publishMessage(3, 'vc3', 'vc2', [route('s', 'vc2', 'shadow'), route('l', 'vc2', 'legacy'), route('d', 'vc1-draft', 'canary')])).not.toContain('fallback');
-    expect(publishMessage(3, 'vc3', null, [route('d', 'vc1-draft', 'canary')])).not.toContain('fallback'); // nothing was published before
+    expect(publishMessage(3, 'vc3', 'vc2', [route('s', 'vc2', 'shadow'), route('l', 'vc2', 'legacy'), route('d', 'vc1-draft', 'canary')])).not.toContain('Synthflow');
+    expect(publishMessage(3, 'vc3', null, [route('d', 'vc1-draft', 'canary')])).not.toContain('Synthflow'); // nothing was published before
     expect(publishMessage(3, 'vc3', 'vc2', null)).toContain('Routes could not be checked');
     for (const m of [publishMessage(3, 'vc3', null, []), publishMessage(3, 'vc3', 'vc2', null)]) expect(m).not.toMatch(/new calls use it/i);
   });
 
   it('retire: calls on routes that were using it go to their fallback; singular and plural read right', () => {
-    expect(retireMessage(2, 'vc2', [route('interest', 'vc2'), route('b', 'vc3')])).toBe('Version 2 retired. Calls on interest (canary) now go to its fallback until it is pointed at a published version.');
-    expect(retireMessage(2, 'vc2', [route('a', 'vc2', 'live'), route('b', 'vc2', 'test')])).toBe('Version 2 retired. Calls on a (live), b (test) now go to their fallback until they are pointed at a published version.');
+    expect(retireMessage(2, 'vc2', [route('interest', 'vc2'), route('b', 'vc3')])).toBe('Version 2 retired. Calls on interest (canary) now go to Synthflow (legacy) until it is pointed at a published version.');
+    expect(retireMessage(2, 'vc2', [route('a', 'vc2', 'live'), route('b', 'vc2', 'test')])).toBe('Version 2 retired. Calls on a (live), b (test) now go to Synthflow (legacy) until they are pointed at a published version.');
     expect(retireMessage(2, 'vc2', [route('b', 'vc3'), route('s', 'vc2', 'shadow')])).toBe('Version 2 retired. No route was sending calls to it.');
     expect(retireMessage(2, 'vc2', null)).toContain('could not be checked');
   });
