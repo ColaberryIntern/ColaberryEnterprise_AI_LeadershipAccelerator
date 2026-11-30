@@ -126,6 +126,16 @@ function buildCompanyNavGroup(label: string): NavGroup {
   return { grp: label, items: [{ label, to: '/portal/company', icon: COMPANY_ICON }] };
 }
 
+// W45: an Enterprise Client's build dashboard, first in their menu. Training stays in the groups below.
+export const CLIENT_NAV_GROUP: NavGroup = {
+  grp: 'Your AI project',
+  items: [
+    { label: 'Your AI project', to: '/portal/client', icon: (
+      <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V10l8-6 8 6v10h-6v-6h-4v6H4Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+    ) },
+  ],
+};
+
 // "Management Portal" — a single link that opens the admin portal for employees
 // (staff with a management role). Shown only when useMgmtStatus().is_mgmt. Routes
 // to a landing that mints a scoped admin token then redirects into /admin.
@@ -200,6 +210,7 @@ const PortalShell: React.FC<PortalShellProps> = ({ children, todayBadge, condens
   // The org itself, not just the boolean: the nav group is named after the company.
   const { isManager: isOrgManager, org } = useOrgManager();
   const companyNavLabel = companyLabel(org);
+  const isEnterpriseClient = Boolean(isOrgManager && org?.is_enterprise_client);
   const mgmt = useMgmtStatus();           // employee with a mgmt role = "Management Portal" link
   const { isIntern } = useInternshipNav(); // in the internship process / active intern = "Internship" tab
   const govProjects = useMyGovProjectsNav(); // gov contract(s) assigned to this intern = "Gov Contracts" group
@@ -241,11 +252,12 @@ const PortalShell: React.FC<PortalShellProps> = ({ children, todayBadge, condens
         // the viewer on their OWN management portal with no signal — see mgmtBridgeGate.ts.
         // ReadOnlyBanner carries the one-line reason, since it is on screen for the whole session.
         ...mgmtNavGroupsFor(mgmt.is_mgmt, mgmtBridgeBlockedReason(), MGMT_NAV_GROUP),
+        ...(isEnterpriseClient ? [CLIENT_NAV_GROUP] : []),
         ...(isOrgManager ? [buildCompanyNavGroup(companyNavLabel)] : []),
         ...withGov,
       ];
     },
-    [isOrgManager, companyNavLabel, mgmt.is_mgmt, isIntern, broadcastOn, govProjects],
+    [isOrgManager, isEnterpriseClient, companyNavLabel, mgmt.is_mgmt, isIntern, broadcastOn, govProjects],
   );
   // Mobile bottom tab bar mirrors the effective, navigable destinations.
   const tabItems = useMemo(

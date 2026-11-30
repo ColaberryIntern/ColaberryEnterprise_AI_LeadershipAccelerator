@@ -35,29 +35,43 @@ export const PORTAL_WORDS = {
   unavailable: 'Your Command Center and demo are being prepared. We will be in touch.',
 } as const;
 
+/** One intake's demo, in client words. Throws on a lookup failure; callers decide what to show. */
+export async function portalDemoFor(intake: EnterpriseIntake, now = new Date()): Promise<PortalClientDemo> {
+  const v = await clientDemoView(intake, now);
+  switch (v.state) {
+    case 'ready':
+      return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: v.commandCenterUrl, demoUrl: v.demoUrl, linkExpiresAt: v.linkExpiresAt };
+    case 'no_interview':
+      return say('waiting', PORTAL_WORDS.waiting);
+    case 'waiting':
+    case 'planning':
+    case 'building':
+      return say('building', PORTAL_WORDS.building);
+    default:
+      return say('unavailable', PORTAL_WORDS.unavailable);
+  }
+}
+
+/** The newest intake linked to this org, or null. */
+export function newestIntakeFor(orgId: string): Promise<EnterpriseIntake | null> {
+  return EnterpriseIntake.findOne({ where: { org_id: orgId }, order: [['created_at', 'DESC']] });
+}
+
+export function logPortalFailure(event: string, orgId: string, err: unknown): void {
+  const e = err as Error;
+  console.error(JSON.stringify({
+    timestamp: new Date().toISOString(), level: 'error', service: 'enterprise-intake', event,
+    outcome: 'failure', error_class: e?.name || 'UnknownError', context: { org_id: orgId, message: String(e?.message || err).slice(0, 300) },
+  }));
+}
+
 export async function clientDemoForOrg(orgId: string, now = new Date()): Promise<PortalClientDemo> {
   try {
-    const intake = await EnterpriseIntake.findOne({ where: { org_id: orgId }, order: [['created_at', 'DESC']] });
+    const intake = await newestIntakeFor(orgId);
     if (!intake) return say('none', '');
-    const v = await clientDemoView(intake, now);
-    switch (v.state) {
-      case 'ready':
-        return { state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: v.commandCenterUrl, demoUrl: v.demoUrl, linkExpiresAt: v.linkExpiresAt };
-      case 'no_interview':
-        return say('waiting', PORTAL_WORDS.waiting);
-      case 'waiting':
-      case 'planning':
-      case 'building':
-        return say('building', PORTAL_WORDS.building);
-      default:
-        return say('unavailable', PORTAL_WORDS.unavailable);
-    }
+    return await portalDemoFor(intake, now);
   } catch (err) {
-    const e = err as Error;
-    console.error(JSON.stringify({
-      timestamp: new Date().toISOString(), level: 'error', service: 'enterprise-intake', event: 'enterprise_portal_demo_failed',
-      outcome: 'failure', error_class: e?.name || 'UnknownError', context: { org_id: orgId, message: String(e?.message || err).slice(0, 300) },
-    }));
+    logPortalFailure('enterprise_portal_demo_failed', orgId, err);
     return say('unavailable', PORTAL_WORDS.unavailable);
   }
 }

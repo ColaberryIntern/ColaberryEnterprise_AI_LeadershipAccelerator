@@ -127,6 +127,19 @@ export async function handleOrgClientDemo(req: Request, res: Response, next: Nex
 }
 
 /**
+ * W45: an Enterprise Client's dashboard (their details, steps, meeting, Command Center and demo).
+ * Same guard and same rule as above: the org is the session's. `{ overview: null }` for any other
+ * account, which the portal reads as "not an Enterprise Client".
+ */
+export async function handleOrgClientOverview(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { clientOverviewForOrg } = await import('../services/enterpriseIntake/enterpriseClientOverview');
+    res.set('Cache-Control', 'no-store');
+    res.json({ overview: await clientOverviewForOrg(req.org!.id) });
+  } catch (err) { next(err); }
+}
+
+/**
  * C8.9 — what this institution has been sold, and how much of it its own people occupy.
  *
  * The org comes from `req.org`, which `requireOrgManager` derives from the authenticated
