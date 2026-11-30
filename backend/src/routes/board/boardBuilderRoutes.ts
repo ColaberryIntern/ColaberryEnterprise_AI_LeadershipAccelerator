@@ -1,7 +1,9 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { sequelize } from '../../config/database';
-import { handleFileChangeRequest, handleListMyChangeRequests } from '../../controllers/agentChangeRequestController';
+import { handleFileChangeRequest } from '../../controllers/agentChangeRequestController';
+import { ActorNotResolvedError, listMyChangeRequests } from '../../services/agentDomain/agentChangeRequestService';
+import { trackAgentRequest } from '../../services/board/boardTrack';
 import { handleDraftToolRequest } from '../../controllers/toolRequestDraftController';
 import { handleListToolRequestMessages, handlePostToolRequestMessage } from '../../controllers/toolRequestConversationController';
 import { handleListToolRequestDecisions } from '../../controllers/toolRequestDecisionController';
@@ -18,7 +20,8 @@ import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
  *   GET  /api/board/builder                           your domains, their capability-ladder stories (one is your turn),
  *                                                     each with its Claude Code prompt, plus your candidates and their
  *                                                     next step (candidateFlow.nextStep via listCandidates)
- *   GET  /api/board/builder/requests                  your change/tool requests   -> handleListMyChangeRequests
+ *   GET  /api/board/builder/requests                  your change/tool requests (listMyChangeRequests), each with
+ *                                                     where it stands + whose turn (boardTrack, describeWhereItStands)
  *   POST /api/board/builder/requests                  file one                    -> handleFileChangeRequest
  *   POST /api/board/builder/requests/draft            draft a tool request        -> handleDraftToolRequest
  *   GET  /api/board/builder/requests/:id/decisions    decisions on YOUR request   -> handleListToolRequestDecisions
@@ -29,6 +32,8 @@ import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
  * services still refuse a domain you do not own. Decisions and messages are open to the REQUESTER of that row or an
  * approver; today they are admin-only, and opening them to the requester is the one widening this build makes (spec
  * item 2: builders could not read replies in the product). Anyone else gets a 404, never a hint the row exists.
+ * (Logged deviation from plan.md, which said 403: a 403 would confirm the request id exists, so it is 404 like the
+ * services' own ChangeRequestNotFoundError.)
  */
 const router = Router();
 const Id = z.string().uuid();
@@ -60,7 +65,16 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   } catch (err) { fail(res, err, 'board_builder_failed'); }
 });
 
-router.get('/api/board/builder/requests', requireBuilder, asBoardPerson(handleListMyChangeRequests));
+router.get('/api/board/builder/requests', requireBuilder, async (req, res) => {
+  try {
+    const rows = await listMyChangeRequests(sequelize, req.board!.email);
+    const requests = await Promise.all(rows.map((r) => trackAgentRequest(r, { withMessages: false })));
+    res.json({ requests });
+  } catch (err) {
+    if (err instanceof ActorNotResolvedError) { res.status(403).json({ error: err.message, error_class: 'ActorNotResolvedError' }); return; }
+    fail(res, err, 'board_builder_requests_failed');
+  }
+});
 router.post('/api/board/builder/requests/draft', requireBuilder, asBoardPerson(handleDraftToolRequest));
 router.post('/api/board/builder/requests', requireBuilder, asBoardPerson(handleFileChangeRequest));
 
@@ -72,6 +86,7 @@ export async function requireOwnRequestOrApprover(req: Request, res: Response, n
   if (req.board!.isApprover) { next(); return; }
   try {
     const { default: AgentDomainChangeRequest } = await import('../../models/AgentDomainChangeRequest');
+    // `any`: only `requested_by_identity` is read, and the model's attribute type is a plain string there.
     const row: any = await AgentDomainChangeRequest.findByPk(id.data, { attributes: ['id', 'requested_by_identity'] });
     if (!row) { notFound(); return; }
     const mine = await resolveRecordedHumans(sequelize, req.board!.email);

@@ -1,7 +1,8 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockDomains = jest.fn(), mockOwnerIds = jest.fn(), mockCandidates = jest.fn();
-const mockStories = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), seen: Array<{ name: string; admin: unknown }> = [];
-const fakeHandler = (name: string) => (req: any, res: any) => { seen.push({ name, admin: req.admin }); res.json({ handled: name }); };
+const mockStories = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), mockMine = jest.fn(), mockTrack = jest.fn(), seen: Array<{ name: string; admin: unknown }> = [];
+let nextErr: Error | null = null;
+const fakeHandler = (name: string) => (req: any, res: any, next: any) => { seen.push({ name, admin: req.admin }); if (nextErr) { next(nextErr); return; } res.json({ handled: name }); };
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
@@ -12,7 +13,12 @@ jest.mock('../../services/agentDomain/candidateService', () => ({ listCandidates
 jest.mock('../../services/agentDomain/recordedHumans', () => ({ resolveRecordedHumans: (...a: unknown[]) => mockRecorded(...a) }));
 jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
 jest.mock('../../models/AgentDomainChangeRequest', () => ({ __esModule: true, default: { findByPk: (...a: unknown[]) => mockFindRequest(...a) } }));
-jest.mock('../../controllers/agentChangeRequestController', () => ({ handleFileChangeRequest: fakeHandler('file'), handleListMyChangeRequests: fakeHandler('mine') }));
+jest.mock('../../controllers/agentChangeRequestController', () => ({ handleFileChangeRequest: fakeHandler('file') }));
+jest.mock('../../services/agentDomain/agentChangeRequestService', () => {
+  class ActorNotResolvedError extends Error {}
+  return { ActorNotResolvedError, listMyChangeRequests: (...a: unknown[]) => mockMine(...a) };
+});
+jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
   handleListToolRequestMessages: fakeHandler('messages'), handlePostToolRequestMessage: fakeHandler('post_message') }));
@@ -37,7 +43,7 @@ const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as
 const RID = '22222222-2222-4222-8222-222222222222';
 
 let errSpy: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); seen.length = 0; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { jest.clearAllMocks(); seen.length = 0; nextErr = null; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 
 describe('GET /api/board/builder: my domains, stories with one turn and a prompt, my candidates', () => {
@@ -66,12 +72,26 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
 });
 
 describe('requests go through the SAME admin controllers, as the signed-in person and nothing more', () => {
-  it('file, draft and list-mine reach their controllers with admin = { email } only (no role, no section)', async () => {
-    for (const [verb, path, name] of [['post', '/api/board/builder/requests', 'file'], ['post', '/api/board/builder/requests/draft', 'draft'], ['get', '/api/board/builder/requests', 'mine']] as const) {
+  it('file and draft reach their controllers with admin = { email } only (no role, no section)', async () => {
+    for (const [verb, path, name] of [['post', '/api/board/builder/requests', 'file'], ['post', '/api/board/builder/requests/draft', 'draft']] as const) {
       const r = await (request(app) as any)[verb](path).set(as(BUILDER)).send({});
       expect(r.body).toEqual({ handled: name });
     }
-    expect(seen.map((s) => s.admin)).toEqual([{ email: 'builder@x.com' }, { email: 'builder@x.com' }, { email: 'builder@x.com' }]);
+    expect(seen.map((s) => s.admin)).toEqual([{ email: 'builder@x.com' }, { email: 'builder@x.com' }]);
+  });
+  it('my requests: listMyChangeRequests as me, each with where it stands and whose turn (no messages in the list)', async () => {
+    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool' }]);
+    mockTrack.mockResolvedValue({ id: 'r1', whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver' });
+    const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
+    expect(r.body).toEqual({ requests: [{ id: 'r1', whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver' }] });
+    expect(mockMine).toHaveBeenCalledWith(expect.anything(), 'builder@x.com');
+    expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool' }, { withMessages: false });
+  });
+  it('my requests when my email is no recorded human: 403 with the service reason', async () => {
+    const { ActorNotResolvedError } = jest.requireMock('../../services/agentDomain/agentChangeRequestService');
+    mockMine.mockRejectedValue(new ActorNotResolvedError('No recorded human for this email.'));
+    const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
+    expect(r.status).toBe(403); expect(r.body.error_class).toBe('ActorNotResolvedError');
   });
   it('a non-builder cannot file, draft or list (403 before any controller runs)', async () => {
     for (const [verb, path] of [['post', '/api/board/builder/requests'], ['post', '/api/board/builder/requests/draft'], ['get', '/api/board/builder/requests']] as const) {
@@ -106,7 +126,15 @@ describe('messages and decisions: the requester of THAT row, or an approver (the
     expect(mockFindRequest).not.toHaveBeenCalled();
     expect((await request(app).get('/api/board/builder/requests/nope/messages').set(as(BUILDER))).status).toBe(404);
   });
-  it('a controller that throws ends in the board error handler (500, nothing leaked), never the admin routes', async () => {
+  it('a controller that calls next(err) ends in the board error handler: 500, the safe sentence, nothing leaked', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-builder' });
+    mockRecorded.mockResolvedValue(['om-builder']);
+    nextErr = new Error('secret 10.2.2.2');
+    const r = await request(app).get(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER));
+    expect(r.status).toBe(500); expect(r.body).toEqual({ error: 'The board could not do that just now. Try again in a minute.' });
+    expect(JSON.stringify(r.body)).not.toContain('10.2.2.2'); expect(seen).toHaveLength(1);
+  });
+  it('the owner check failing (database down) is a 500 that leaks nothing', async () => {
     mockFindRequest.mockRejectedValue(new Error('pg 10.1.1.1 down'));
     const r = await request(app).get(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER));
     expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.1.1.1');

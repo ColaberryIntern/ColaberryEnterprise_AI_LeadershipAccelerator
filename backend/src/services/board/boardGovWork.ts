@@ -67,6 +67,7 @@ export async function storyProjectsFor(deliveryProjectIds: readonly string[]): P
   const out = new Map<string, string>();
   if (!ids.length) return out;
   const { default: ContractTrack } = await import('../../models/ContractTrack');
+  // `any[]`: only the two attributes selected below are read, each coerced with String().
   const rows: any[] = await ContractTrack.findAll({
     where: { delivery_project_id: { [Op.in]: ids }, track_type: 'solution_build' },
     attributes: ['delivery_project_id', 'solution_student_project_id'],

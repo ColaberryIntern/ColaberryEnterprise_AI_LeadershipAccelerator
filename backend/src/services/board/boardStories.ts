@@ -97,6 +97,7 @@ export async function loadStories(projectIds: readonly string[]): Promise<Map<st
   const out = new Map<string, BoardStory[]>();
   if (ids.length === 0) return out;
   const { default: StudentTask } = await import('../../models/StudentTask');
+  // `any[]`: the rows are narrowed to StoryRowLike by `get({ plain: true })` below; nothing else is read from them.
   const rows: any[] = await StudentTask.findAll({
     where: { project_id: { [Op.in]: ids } },
     attributes: ['id', 'project_id', 'story_id', 'title', 'status', 'position', 'verified_at', 'blocked_by', 'due_on', 'release_key'],
