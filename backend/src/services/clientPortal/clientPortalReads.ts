@@ -9,6 +9,7 @@
  * import the models directly; clientPortalWall.test.ts enforces that by reading the source.
  */
 import type { FindOptions, Model, ModelStatic, WhereOptions } from 'sequelize';
+import { Organization, AdminUser } from '../../models';
 
 type Where = Record<string, unknown>;
 
@@ -22,6 +23,22 @@ export async function clientRead(model: ModelStatic<Model>, orgId: string, where
 
 export async function clientFindOne(model: ModelStatic<Model>, orgId: string, where: Where = {}, opts: Omit<FindOptions, 'where'> = {}): Promise<Model | null> {
   return model.findOne({ ...opts, where: walled(orgId, where) });
+}
+
+/** The caller's own company name (the org comes from the session, so this is never another company's). */
+export async function companyName(orgId: string): Promise<string | null> {
+  const org = await Organization.findByPk(orgId, { attributes: ['name'] });
+  return (org?.name as string | undefined) || null;
+}
+
+/**
+ * Display names for staff the company may see. Only ids taken from client_visible client_team rows are
+ * passed in, and only the display name leaves (never email, role or login fields).
+ */
+export async function staffDisplayNames(adminIds: string[]): Promise<Map<string, string>> {
+  if (adminIds.length === 0) return new Map();
+  const rows = await AdminUser.findAll({ where: { id: adminIds }, attributes: ['id', 'display_name'] });
+  return new Map(rows.map((r) => [r.id as string, (r.display_name as string | null) || 'Colaberry team']));
 }
 
 export async function staffRead(model: ModelStatic<Model>, orgId: string, where: Where = {}, opts: Omit<FindOptions, 'where'> = {}): Promise<Model[]> {

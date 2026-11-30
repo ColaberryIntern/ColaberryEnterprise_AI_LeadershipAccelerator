@@ -42,6 +42,12 @@ export async function portalEnabled(orgId: string): Promise<boolean> {
   return row?.get('enabled') === true;
 }
 
+/** Where the company's pilot stands (set by staff on the switch row); 'discover' when unset. */
+export async function portalStage(orgId: string): Promise<string> {
+  const row = await ClientPortal.findByPk(orgId);
+  return (row?.get('stage') as string | undefined) || 'discover';
+}
+
 /** The caller's portal role: owners and managers are admin; others their stored role, else viewer. */
 export async function portalRoleOf(orgId: string, enrollmentId: string, manages: boolean): Promise<PortalRole> {
   if (manages) return 'admin';

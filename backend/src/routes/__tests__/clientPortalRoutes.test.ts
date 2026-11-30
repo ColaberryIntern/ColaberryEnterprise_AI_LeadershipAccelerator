@@ -6,12 +6,14 @@
 const mockOrgFindOne = jest.fn();
 const mockMemberFindOne = jest.fn();
 const mockPortalFind = jest.fn();
+const mockHome = jest.fn();
+jest.mock('../../services/clientPortal/clientHome', () => ({ clientHome: (...a: unknown[]) => mockHome(...a) }));
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
   Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a) },
   OrgMember: { findOne: (...a: unknown[]) => mockMemberFindOne(...a) },
   ClientPortal: { findByPk: (...a: unknown[]) => mockPortalFind(...a) },
-  ClientMember: { findOne: jest.fn() },
+  ClientMember: { findOne: () => Promise.resolve(null) },
   EnterpriseIntake: { findByPk: jest.fn() },
 }));
 
@@ -69,5 +71,35 @@ describe('EP1.1 portal-status', () => {
     await request(app).get(`${URL}?org_id=org-evil`).set('Authorization', as('owner'));
     expect(mockPortalFind).toHaveBeenCalledWith('org-1');
     expect(mockPortalFind).not.toHaveBeenCalledWith('org-evil');
+  });
+});
+
+describe('EP1.2 GET /api/portal/client/home', () => {
+  const HOME = '/api/portal/client/home';
+  beforeEach(() => mockHome.mockResolvedValue({ company: 'Northline Glass', stage: 'build', needed: [] }));
+
+  it('401 without a session; 403 outside any company; 404 while the switch is off; never reaches Home', async () => {
+    expect((await request(app).get(HOME)).status).toBe(401);
+    expect((await request(app).get(HOME).set('Authorization', as('nobody'))).status).toBe(403);
+    mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
+    mockPortalFind.mockResolvedValue(row({ enabled: false }));
+    expect((await request(app).get(HOME).set('Authorization', as('owner'))).status).toBe(404);
+    expect(mockHome).not.toHaveBeenCalled();
+  });
+
+  it('switch on: Home for the session company only, never cached', async () => {
+    mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
+    mockPortalFind.mockResolvedValue(row({ enabled: true }));
+    const r = await request(app).get(`${HOME}?org_id=org-evil`).set('Authorization', as('owner'));
+    expect(r.status).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.body.company).toBe('Northline Glass');
+    expect(mockHome).toHaveBeenCalledWith('org-1');
+  });
+
+  it('an invited member (viewer) can read Home', async () => {
+    mockMemberFindOne.mockResolvedValue({ org_id: 'org-1', role: 'member' });
+    mockPortalFind.mockResolvedValue(row({ enabled: true }));
+    expect((await request(app).get(HOME).set('Authorization', as('member'))).status).toBe(200);
   });
 });

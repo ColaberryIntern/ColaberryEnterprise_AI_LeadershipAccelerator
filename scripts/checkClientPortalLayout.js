@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/**
+ * EP1.2 layout check for the Enterprise Client Portal: loads /ai-project at 1440 and 390 px wide and
+ * FAILS (exit 1) if the page scrolls sideways or Home does not render. Saves a screenshot per width.
+ *
+ * Two modes:
+ *   node scripts/checkClientPortalLayout.js --serve <CRA build dir> --stub      # local build, API stubbed
+ *   node scripts/checkClientPortalLayout.js --base https://enterprise.colaberry.ai --token-file <f>   # live
+ * Options: --out <dir> (screenshots; default tmp/client-portal-layout), --path /ai-project
+ *
+ * The live mode uses a real participant token for a TEST client (ali+ address) whose switch is on; the
+ * token is read from a file and never printed. Single responsibility: measure and screenshot, nothing else.
+ * Failure modes: navigation timeout (30 s) or missing Home exits 1 with the reason; it never retries.
+ */
+'use strict';
+
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { chromium } = require('playwright');
+const { createSafeContext, safeScreenshot } = require('./captureHelpers');
+
+const arg = (f, d) => { const i = process.argv.indexOf(f); return i >= 0 ? process.argv[i + 1] : d; };
+const WIDTHS = [1440, 390];
+const HOME_FIXTURE = {
+  company: 'Layout Check Company', stage: 'build',
+  needed: [{ id: 'r1', title: 'Upload November pay applications with a deliberately long title to test wrapping', detail: null, ownerName: 'Dana (Billing)', dueOn: '2026-12-04', status: 'open' }],
+  nextMeeting: { id: 'm1', startsAt: '2026-12-03T21:00:00.000Z', endsAt: '2026-12-03T21:30:00.000Z', link: 'https://example.com/j/1' },
+  demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: 'https://example.com/cc', demoUrl: 'https://example.com/demo', linkExpiresAt: null },
+  team: [{ name: 'William', role: 'account_lead' }, { name: 'Karun', role: 'delivery_lead' }],
+  activity: [{ kind: 'file', title: 'job list (Nov).xlsx', at: '2026-12-01T10:00:00.000Z' }],
+};
+
+/** Static server with SPA fallback for a CRA build directory. Resolves to its base URL. */
+function serve(dir) {
+  const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+  const server = http.createServer((req, res) => {
+    const rel = decodeURIComponent((req.url || '/').split('?')[0]).replace(/\.\.+/g, '');
+    let file = path.join(dir, rel);
+    if (!file.startsWith(dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(dir, 'index.html');
+    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` })));
+}
+
+/** A syntactically valid, unsigned participant token for the stubbed mode only (the API is stubbed). */
+function fakeToken() {
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: 'layout-check', role: 'participant', exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
+}
+
+async function stubApi(page) {
+  await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+  await page.route('**/api/portal/client/portal-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true }) }));
+  await page.route('**/api/portal/client/home', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HOME_FIXTURE) }));
+}
+
+async function checkWidth(browser, base, width, token, stub, out, route) {
+  const context = await createSafeContext(browser, { token, viewport: { width, height: 900 } });
+  const page = await context.newPage();
+  if (stub) await stubApi(page);
+  await page.goto(`${base}${route}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  const home = await page.waitForSelector('[data-testid="client-home"]', { timeout: 30_000 }).then(() => true, () => false);
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
+  const shot = path.join(out, `client-home-${width}.png`);
+  await safeScreenshot(page, shot, { fullPage: true });
+  await context.close();
+  return { width, home, scrollWidth, innerWidth, overflow: scrollWidth > innerWidth, shot };
+}
+
+async function main() {
+  const out = path.resolve(arg('--out', 'tmp/client-portal-layout'));
+  fs.mkdirSync(out, { recursive: true });
+  const stub = process.argv.includes('--stub');
+  const served = arg('--serve') ? await serve(path.resolve(arg('--serve'))) : null;
+  const base = served ? served.base : arg('--base');
+  if (!base) throw new Error('give --serve <build dir> or --base <url>');
+  const tokenFile = arg('--token-file');
+  const token = stub ? fakeToken() : tokenFile ? fs.readFileSync(tokenFile, 'utf8').trim() : null;
+  if (!token) throw new Error('live mode needs --token-file');
+  const browser = await chromium.launch();
+  try {
+    const results = [];
+    for (const w of WIDTHS) results.push(await checkWidth(browser, base, w, token, stub, out, arg('--path', '/ai-project')));
+    console.log(JSON.stringify(results, null, 1));
+    const bad = results.filter((r) => !r.home || r.overflow);
+    if (bad.length) { console.error(`FAIL: ${bad.map((r) => `${r.width}px ${!r.home ? 'Home missing' : `scrollWidth ${r.scrollWidth} > ${r.innerWidth}`}`).join('; ')}`); process.exitCode = 1; }
+    else console.log('PASS: Home rendered at 1440 and 390 with no sideways scroll');
+  } finally {
+    await browser.close();
+    if (served) served.server.close();
+  }
+}
+
+main().catch((err) => { console.error(`FAIL: ${err.message}`); process.exitCode = 1; });

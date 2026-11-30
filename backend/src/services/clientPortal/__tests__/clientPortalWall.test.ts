@@ -50,7 +50,7 @@ describe('the wall', () => {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
     for (const f of files) {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');
-      expect({ file: f, direct: /\.(findAll|findOne|findByPk|count)\(/.test(src) }).toEqual({ file: f, direct: false });
+      expect({ file: f, direct: /\.(findAll|findOne|findByPk|count|query)\(|\bsequelize\.|config\/database/.test(src) }).toEqual({ file: f, direct: false });
     }
   });
 });

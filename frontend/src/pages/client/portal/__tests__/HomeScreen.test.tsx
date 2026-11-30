@@ -1,0 +1,80 @@
+/**
+ * EP1.2 Home: each card shows real content when there is some and its own empty state when not, the
+ * demo buttons appear only when ready, and a failed load says so instead of a blank page.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+
+const mockHome = jest.fn();
+jest.mock('../../../../services/clientPortalApi', () => ({ getClientHome: (...a: unknown[]) => mockHome(...a) }));
+
+// eslint-disable-next-line import/first
+import HomeScreen from '../HomeScreen';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const EMPTY = {
+  company: 'Northline Glass', stage: 'discover', needed: [], nextMeeting: null,
+  demo: { state: 'none', message: 'Your demo starts after your interview.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null }, team: [], activity: [],
+};
+const FULL = {
+  ...EMPTY,
+  stage: 'build',
+  needed: [{ id: 'r1', title: 'Upload November pay applications', detail: null, ownerName: 'Dana', dueOn: '2026-12-04', status: 'open' }],
+  nextMeeting: { id: 'm1', startsAt: '2026-12-03T21:00:00.000Z', endsAt: '2026-12-03T21:30:00.000Z', link: 'https://zoom.example/j/1' },
+  demo: { state: 'ready', message: 'Your demo is ready.', commandCenterUrl: 'https://cc.example', demoUrl: 'https://demo.example', linkExpiresAt: '2026-12-03T03:00:00Z' },
+  team: [{ name: 'William', role: 'account_lead' }],
+  activity: [{ kind: 'file', title: 'job list (Nov)', at: '2026-12-01T10:00:00.000Z' }],
+};
+
+let container: HTMLDivElement;
+let root: Root | undefined;
+async function render(): Promise<void> {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  await act(async () => { root = createRoot(container); root.render(<HomeScreen />); });
+  for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+}
+const q = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+afterEach(() => { act(() => root?.unmount()); container?.remove(); mockHome.mockReset(); });
+
+describe('EP1.2 HomeScreen', () => {
+  it('empty company: every card shows its empty state, no demo buttons', async () => {
+    mockHome.mockResolvedValue(EMPTY);
+    await render();
+    expect(q('card-needed')!.textContent).toContain('Nothing needed from you right now.');
+    expect(q('card-meeting')!.textContent).toContain('No meeting booked yet.');
+    expect(q('card-team')!.textContent).toContain('Your team will appear here.');
+    expect(q('card-activity')!.textContent).toContain('Nothing yet.');
+    expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(0);
+    expect(q('card-stage')!.querySelector('[aria-current="step"]')!.textContent).toBe('Discover');
+  });
+
+  it('full company: needed item with due day and owner, join link, demo buttons, team, activity, stage', async () => {
+    mockHome.mockResolvedValue(FULL);
+    await render();
+    expect(q('needed-item')!.textContent).toContain('Upload November pay applications');
+    expect(q('needed-item')!.textContent).toContain('Due Fri, Dec 4 · owner: Dana');
+    expect(q('card-meeting')!.querySelector('a')!.getAttribute('href')).toBe('https://zoom.example/j/1');
+    const demoLinks = Array.from(q('card-demo')!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('rel')]);
+    expect(demoLinks).toEqual([['Open Command Center', 'https://cc.example', 'noopener noreferrer'], ['Open demo', 'https://demo.example', 'noopener noreferrer']]);
+    expect(q('card-team')!.textContent).toContain('William');
+    expect(q('card-team')!.textContent).toContain('Account lead');
+    expect(q('card-activity')!.textContent).toContain('job list (Nov)');
+    expect(q('card-stage')!.querySelector('[aria-current="step"]')!.textContent).toBe('Build');
+    expect(q('card-stage')!.querySelectorAll('[data-state="done"]')).toHaveLength(2);
+  });
+
+  it('a failed load shows a message, not a blank page', async () => {
+    mockHome.mockRejectedValue(new Error('500'));
+    await render();
+    expect(q('home-error')).not.toBeNull();
+  });
+
+  it('client copy never says "free"', async () => {
+    mockHome.mockResolvedValue(FULL);
+    await render();
+    expect(container.textContent!.toLowerCase()).not.toMatch(/\bfree\b/);
+  });
+});

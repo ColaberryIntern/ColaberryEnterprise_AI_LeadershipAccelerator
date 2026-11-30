@@ -9,12 +9,24 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireParticipant } from '../middlewares/participantAuth';
 import { portalStatusFor } from '../services/clientPortal/clientPortalSwitch';
+import { requireClientPortal } from '../services/clientPortal/clientPortalAccess';
+import { clientHome } from '../services/clientPortal/clientHome';
 
 const router = Router();
 
 router.get('/api/portal/client/portal-status', requireParticipant, async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.json(await portalStatusFor(req.participant!.sub));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// EP1.2: Home. Demo links inside are short-lived, so never cache.
+router.get('/api/portal/client/home', requireParticipant, requireClientPortal, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await clientHome(req.clientPortal!.orgId));
   } catch (err) {
     next(err);
   }

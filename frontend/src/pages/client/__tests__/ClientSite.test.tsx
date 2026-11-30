@@ -1,0 +1,69 @@
+/**
+ * EP1.2 /ai-project chooses its page: switch off (or the status call failing) draws today's ClientPage
+ * unchanged; switch on draws the portal shell with Home and only built screens in the navigation.
+ */
+import React from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+
+const mockStatus = jest.fn();
+const mockHome = jest.fn();
+jest.mock('../../../services/clientPortalApi', () => ({
+  getPortalStatus: (...a: unknown[]) => mockStatus(...a),
+  getClientHome: (...a: unknown[]) => mockHome(...a),
+}));
+jest.mock('../ClientPage', () => ({ __esModule: true, default: () => <div data-testid="old-client-page">today's page</div> }));
+jest.mock('../../../contexts/ParticipantAuthContext', () => ({ useParticipantAuth: () => ({ logout: jest.fn() }) }));
+
+// eslint-disable-next-line import/first
+import ClientSite from '../ClientSite';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const HOME = {
+  company: 'Northline Glass', stage: 'build', needed: [], nextMeeting: null,
+  demo: { state: 'waiting', message: 'Your demo is being prepared.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null }, team: [], activity: [],
+};
+
+let container: HTMLDivElement;
+let root: Root | undefined;
+async function render(path = '/ai-project'): Promise<void> {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  await act(async () => {
+    root = createRoot(container);
+    root.render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/ai-project" element={<ClientSite />} /><Route path="/ai-project/:screen" element={<ClientSite />} /></Routes></MemoryRouter>);
+  });
+  for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
+}
+const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
+afterEach(() => { act(() => root?.unmount()); container?.remove(); jest.clearAllMocks(); });
+
+describe('EP1.2 ClientSite', () => {
+  it('switch off: today\'s page, and Home is never requested', async () => {
+    mockStatus.mockResolvedValue({ enabled: false });
+    await render();
+    expect(q('old-client-page')).not.toBeNull();
+    expect(q('client-portal-nav')).toBeNull();
+    expect(mockHome).not.toHaveBeenCalled();
+  });
+
+  it('switch on: the portal shell with Home, company name in the header', async () => {
+    mockStatus.mockResolvedValue({ enabled: true });
+    mockHome.mockResolvedValue(HOME);
+    await render();
+    expect(q('old-client-page')).toBeNull();
+    expect(q('client-home')).not.toBeNull();
+    expect(container.textContent).toContain('Northline Glass');
+  });
+
+  it('only built screens are in the navigation; an unbuilt screen URL falls back to Home', async () => {
+    mockStatus.mockResolvedValue({ enabled: true });
+    mockHome.mockResolvedValue(HOME);
+    await render('/ai-project/billing');
+    const links = Array.from(q('client-portal-nav')!.querySelectorAll('a')).map((a) => a.textContent);
+    expect(links).toEqual(['Home']);
+    expect(q('client-home')).not.toBeNull();
+  });
+});
