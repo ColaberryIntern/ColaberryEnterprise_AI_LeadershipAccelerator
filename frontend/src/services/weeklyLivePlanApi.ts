@@ -12,7 +12,7 @@ export interface PlanTopic {
   teach: number; viral: number; convert: number; topic_score: number; factors: number[]; warnings: { code: string; message: string }[]; recommended: boolean;
 }
 export interface PlanView {
-  plan: { id: string; air_date: string; cohort_id: string | null; status: PlanStatus; stage: PlanStage; error: string | null; note: string | null; cost_usd: number; chosen_topic_id: string | null; inputs: PlanInputs };
+  plan: { id: string; air_date: string; cohort_id: string | null; status: PlanStatus; stage: PlanStage; error: string | null; note: string | null; cost_usd: number; chosen_topic_id: string | null; live_session_id: string | null; session_origin: 'created' | 'adopted' | null; inputs: PlanInputs };
   demand: PlanDemand[]; signals: PlanSignal[]; topics: PlanTopic[];
 }
 export type PlanBatch = { ok: true; cohortId: string; cohortName: string } | { ok: false; status: number; error: string };
@@ -38,6 +38,9 @@ export async function getPlan(id: string): Promise<PlanView> {
 export async function regeneratePlan(id: string): Promise<void> {
   await api.post(`/api/admin/live/plans/${id}/regenerate`, {});
 }
-export async function chooseTopic(id: string, topicId: string, override = false): Promise<void> {
-  await api.post(`/api/admin/live/plans/${id}/choose`, override ? { topicId, override } : { topicId });
+/** WL4.1: choosing plans the class in the month's batch; the answer names that session. */
+export interface ChosenSession { id: string; title: string; origin: 'created' | 'adopted'; created: boolean }
+export async function chooseTopic(id: string, topicId: string, override = false): Promise<ChosenSession> {
+  const r = await api.post(`/api/admin/live/plans/${id}/choose`, override ? { topicId, override } : { topicId });
+  return r.data.session as ChosenSession;
 }

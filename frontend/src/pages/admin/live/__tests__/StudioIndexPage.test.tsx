@@ -27,7 +27,7 @@ const topic = (rank: number, over: Partial<plans.PlanTopic> = {}): plans.PlanTop
   signals_used: ['s1'], teach_lines: { demand: { score: 4, why: 'Measured' }, proof: { score: 5, why: 'On screen' } }, teach: 88, viral: 85, convert: 91, topic_score: 92 - rank * 3, factors: [5, 9], warnings: rank === 2 ? [{ code: 'jumps_ahead', message: 'Week 9 is ahead.' }] : [], recommended: rank === 1, ...over,
 });
 const view = (over: Partial<plans.PlanView['plan']> = {}, rest: Partial<plans.PlanView> = {}): plans.PlanView => ({
-  plan: { id: 'p1', air_date: '2026-11-30', cohort_id: 'c', status: 'ready', stage: 'done', error: null, note: null, cost_usd: 0.4, chosen_topic_id: null, inputs: { week: 'auto' }, ...over },
+  plan: { id: 'p1', air_date: '2026-11-30', cohort_id: 'c', status: 'ready', stage: 'done', error: null, note: null, cost_usd: 0.4, chosen_topic_id: null, live_session_id: null, session_origin: null, inputs: { week: 'auto' }, ...over },
   demand, signals: [signal('s1', [5, 9]), signal('s2', [7], { published_at: null, date_confirmed: false, idea: null }), signal('s3', [1], { dropped_reason: 'HTTP 403' })], topics: [1, 2, 3, 4, 5].map((r) => topic(r)), ...rest,
 });
 
@@ -49,7 +49,7 @@ beforeEach(() => {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   (listStudioSessions as jest.Mock).mockResolvedValue([{ id: 's1', title: 'Ep 1', session_date: '2020-01-06', start_time: '18:30', cohort_name: 'Cohort', editorial_state: null, access_mode: null }]);
   api.getPlanSetup.mockResolvedValue(setup()); api.getPlan.mockResolvedValue(view());
-  api.startPlan.mockResolvedValue({ planId: 'p2', started: true }); api.regeneratePlan.mockResolvedValue(); api.chooseTopic.mockResolvedValue();
+  api.startPlan.mockResolvedValue({ planId: 'p2', started: true }); api.regeneratePlan.mockResolvedValue(); api.chooseTopic.mockResolvedValue({ id: 'sess-1', title: 'Topic 1 (Week 3 · Claude API)', origin: 'created', created: true });
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.useRealTimers(); });
 
@@ -289,12 +289,20 @@ describe('running', () => {
 describe('choosing', () => {
   it('stores the choice and shows it', async () => {
     await open();
-    api.getPlan.mockResolvedValue(view({ status: 'chosen', chosen_topic_id: 't1' }));
+    api.getPlan.mockResolvedValue(view({ status: 'chosen', chosen_topic_id: 't1', live_session_id: 'sess-1', session_origin: 'created' }));
     await click('choose-1');
     expect(api.chooseTopic).toHaveBeenCalledWith('p1', 't1', false);
     expect(q('choose-1')!.textContent).toContain('Chosen');
-    expect(q('plan-chosen')!.textContent).toContain('next release');
+    expect(q('plan-chosen')!.textContent).toContain('the class is scheduled in the batch');
+    expect((q('open-workspace') as HTMLAnchorElement).getAttribute('href')).toBe('/admin/live/studio/sess-1');
     expect((q('regenerate') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('an adopted class says it is linked as it is', async () => {
+    await open();
+    api.getPlan.mockResolvedValue(view({ status: 'chosen', chosen_topic_id: 't1', live_session_id: 'sess-9', session_origin: 'adopted' }));
+    await click('choose-1');
+    expect(q('plan-chosen')!.textContent).toContain('linked as it is');
+    expect((q('open-workspace') as HTMLAnchorElement).getAttribute('href')).toBe('/admin/live/studio/sess-9');
   });
   it('a topic under the gate asks first, and Cancel chooses nothing', async () => {
     api.chooseTopic.mockRejectedValueOnce(refused(409, { error: 'This topic scores 80, under the 85 needed.', code: 'needs_override' }));

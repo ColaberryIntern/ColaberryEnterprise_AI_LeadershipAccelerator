@@ -92,6 +92,20 @@ export async function saveDraft(profileId: string, content: VersionContent): Pro
   return data;
 }
 
+/** AB1.1: a new agent and its first draft. A full admin only; the same key for a different agent is a 409. */
+export interface NewAgent { name: string; agentKey: string; brandSlug?: string; direction: 'outbound' | 'inbound' | 'both'; prompt: string; firstMessage?: string; engine?: 'conversation_relay' | 'openai_realtime' }
+/** 201 = created with its first draft; 200 = this exact agent already exists and nothing was written (no version). */
+export async function createAgent(body: NewAgent): Promise<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }> {
+  const { data } = await api.post<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }>('/api/admin/voice-studio/agents', body);
+  return data;
+}
+
+/** AB1.4: a new agent whose first draft copies the source agent's current version (published, else newest not retired). */
+export async function cloneAgent(sourceProfileId: string, body: { name: string; agentKey: string }): Promise<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }> {
+  const { data } = await api.post<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }>(`/api/admin/voice-studio/agents/${encodeURIComponent(sourceProfileId)}/clone`, body);
+  return data;
+}
+
 export type LifecycleAction = 'approve' | 'publish' | 'retire';
 
 export async function changeStatus(versionId: string, action: LifecycleAction): Promise<AgentVersion> {
@@ -184,8 +198,9 @@ export async function applyRoute(routeId: string | null, change: RouteChange, va
 /** The Test Lab's published spend ceiling per test run, shown before a live test. */
 export const TEST_RUN_ESTIMATE_USD = 1.04;
 
-export async function startTestCall(runId: string, engine: 'conversation_relay' | 'openai_realtime'): Promise<{ callId?: string; error?: string }> {
-  const { data } = await api.post('/api/admin/voice-studio/tests', { runId, destinationId: 'test-allowed', engine, script: 'smoke', confirm: true });
+/** AB1.3: with a versionId the call speaks that agent version (its own engine); without, the frozen test profile. */
+export async function startTestCall(runId: string, engine: 'conversation_relay' | 'openai_realtime', versionId?: string): Promise<{ callId?: string; error?: string }> {
+  const { data } = await api.post('/api/admin/voice-studio/tests', { runId, destinationId: 'test-allowed', engine, script: 'smoke', confirm: true, ...(versionId ? { versionId } : {}) });
   return data as { callId?: string; error?: string };
 }
 

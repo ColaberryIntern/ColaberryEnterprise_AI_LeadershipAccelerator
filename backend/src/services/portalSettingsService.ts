@@ -260,6 +260,16 @@ async function resolveManagedOrg(
   return { id: org.id, name: org.name, has_real_name: name.length > 0 && !isFallbackToPersonName, is_enterprise_client: await isEnterpriseClientOrg(org.id) };
 }
 
+/**
+ * W49 (Ali, 2026-11-29: "The default for business profiles should not be campus view."): true when this
+ * enrollment belongs to ANY business account: owns one, manages one, or was invited into one as a member.
+ * isOrgManager (below) answers only the first two, so an invited coworker used to start in campus view.
+ */
+export async function belongsToBusinessAccount(enrollmentId: string): Promise<boolean> {
+  if ((await resolveManagedOrg(enrollmentId)) !== null) return true;
+  return (await OrgMember.findOne({ where: { enrollment_id: enrollmentId }, attributes: ['id'] })) !== null;
+}
+
 /** True when this enrollment owns or manages an organization: the same answer the frontend receives as
  *  is_org_manager (getSettings below). Exported for the campus staff-desk audience (C5); no logic of its own. */
 export async function isOrgManager(enrollmentId: string): Promise<boolean> {

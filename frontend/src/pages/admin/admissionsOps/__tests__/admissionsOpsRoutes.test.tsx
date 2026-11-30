@@ -13,6 +13,9 @@ import { checkSystems, getApprovalCount, getSystems, getToday, postIntent } from
 import { getReviewQueue, getStudents, listViews } from '../../../../services/admissionsOpsStudentsApi';
 import { getStudent360 } from '../../../../services/admissionsOpsStudent360Api';
 import { getAgentLog } from '../../../../services/admissionsOpsAgentLogApi';
+import { getTargets } from '../../../../services/admissionsOpsTargetsApi';
+import { listApprovals } from '../../../../services/admissionsOpsApprovalsApi';
+import { getKnowledge } from '../../../../services/admissionsOpsKnowledgeApi';
 
 // Today is a real screen (AO2.1) and the layout reads the approval count (AO2.3); their calls are answered here. CRA
 // resets mock implementations before each test, so the answers are set in beforeEach rather than in the factory.
@@ -21,6 +24,20 @@ jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(),
 // AO4.2: Student 360 reads its own module; answered 404 here so it renders its "no such student" state.
 // AO4.3: Setup's audit log reads its own module.
 jest.mock('../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
+// AO5.2: Setup's target panel reads its own module.
+jest.mock('../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: jest.fn(), saveTarget: jest.fn() }));
+// AO5.3: Approvals reads its own module.
+jest.mock('../../../../services/admissionsOpsApprovalsApi', () => ({ listApprovals: jest.fn(), decideApproval: jest.fn() }));
+// AO5.4: Knowledge reads its own module.
+jest.mock('../../../../services/admissionsOpsKnowledgeApi', () => ({ getKnowledge: jest.fn(), getVersions: jest.fn(), addDocument: jest.fn(), searchKnowledge: jest.fn() }));
+// AO6.1: Admissions reads its own module (left pending here: the route test only needs its root).
+jest.mock('../../../../services/admissionsOpsAdmissionsApi', () => ({ getAdmissions: () => new Promise(() => undefined) }));
+jest.mock('../../../../services/admissionsOpsAcademicsApi', () => ({ getAcademics: () => new Promise(() => undefined) }));
+jest.mock('../../../../services/admissionsOpsPaymentsApi', () => ({ getPayments: () => new Promise(() => undefined) }));
+jest.mock('../../../../services/admissionsOpsTfcApi', () => ({ getTfcAudit: () => new Promise(() => undefined), uploadTfcExport: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsSupportApi', () => ({ getSupport: () => new Promise(() => undefined) }));
+jest.mock('../../../../services/admissionsOpsCommunicationsApi', () => ({ getInbox: () => new Promise(() => undefined), getThread: jest.fn(), checkDraft: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsComplianceApi', () => ({ getCompliance: () => new Promise(() => undefined), getDocuments: jest.fn(), getLetter: jest.fn(), logRequest: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudent360Api', () => ({ getStudent360: jest.fn() }));
 jest.mock('../../../../services/admissionsOpsStudentsApi', () => ({ getStudents: jest.fn(), searchStudents: jest.fn(), listViews: jest.fn(), saveView: jest.fn(), deleteView: jest.fn(), getReviewQueue: jest.fn() }));
 beforeEach(() => {
@@ -30,6 +47,9 @@ beforeEach(() => {
   (getReviewQueue as jest.Mock).mockResolvedValue([]);
   (getStudent360 as jest.Mock).mockRejectedValue({ response: { status: 404 } });
   (getAgentLog as jest.Mock).mockResolvedValue([]);
+  (getTargets as jest.Mock).mockResolvedValue({ current: null, history: [], may_edit: false });
+  (listApprovals as jest.Mock).mockResolvedValue([]);
+  (getKnowledge as jest.Mock).mockResolvedValue({ today: '2026-12-02', documents: [], findings: [] });
   (getApprovalCount as jest.Mock).mockResolvedValue(0);
   (postIntent as jest.Mock).mockResolvedValue({ outcome: 'done' });
   (getSystems as jest.Mock).mockResolvedValue({ generated_at: '2026-12-01T15:00:00.000Z', systems: [] });
@@ -37,7 +57,7 @@ beforeEach(() => {
 });
 // Screens built for real render their own root instead of a placeholder (Today AO2.1, Setup AO3.4, Students AO4.1,
 // Student 360 AO4.2, which shows its not-found state for the made-up ref this test uses).
-const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error' };
+const REAL: Partial<Record<ScreenId, string>> = { today: 'ops-today', setup: 'ops-setup', students: 'ops-students', student360: 'student360-error', approvals: 'ops-approvals', knowledge: 'ops-knowledge', admissions: 'admissions-loading', academics: 'academics-loading', payments: 'payments-loading', tfcAudit: 'tfc-loading', support: 'support-loading', communications: 'comms-loading', compliance: 'compliance-loading' };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -107,9 +127,9 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     expect([...reached].sort()).toEqual(SCREENS.map((s) => s.id).sort());
   });
 
-  // Students is real since AO4.1 (its rows link to Student 360); a placeholder that still cross-links is used here.
+  // Students is real since AO4.1 and every Release 3 screen since AO7.3; a placeholder that still cross-links (Ask the agent, Release 4) is used here.
   it('the Student 360 cross-link opens an example record and says so', async () => {
-    await renderAt(screenHref('academics'));
+    await renderAt(screenHref('agent'));
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');

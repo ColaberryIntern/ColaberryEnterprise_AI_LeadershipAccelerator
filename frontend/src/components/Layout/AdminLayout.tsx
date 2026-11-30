@@ -7,6 +7,7 @@ import { PINNED_LINKS, NAV_GROUPS, ALL_LINKS, visibleNavGroups, NavLink as NavLi
 import { useAdminCampusPresence } from './useAdminCampusPresence';
 import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
+import { FULL_ADMIN_LINKS, isFullAdmin } from './fullAdminNav';
 import { subNavEntries, type NavSubCards } from './adminSubNav';
 
 const COLLAPSE_KEY = 'admin.nav.collapsed.v1';
@@ -82,7 +83,8 @@ function NavItem({ link, active, onNavigate }: { link: NavLinkT; active: boolean
 }
 
 function AdminLayout() {
-  const { logout, canSection, hasPortalAccount } = useAuth();
+  const { logout, canSection, hasPortalAccount, adminRole, mgmtRole, meLoaded } = useAuth();
+  const fullAdminLinks = isFullAdmin({ adminRole, mgmtRole, meLoaded }) ? FULL_ADMIN_LINKS : [];
   const navigate = useNavigate();
   const location = useLocation();
   useAdminCampusPresence(location.pathname, hasPortalAccount); // Campus HQ: online + on this page's floor
@@ -161,11 +163,11 @@ function AdminLayout() {
 
   const q = query.trim().toLowerCase();
   const searchResults = q
-    ? ALL_LINKS.filter(
+    ? [...ALL_LINKS.filter(
         (l) => l.label.toLowerCase().includes(q)
           && canSection(l.section as string)
           && (!l.requiresMgmtBridge || hasPortalAccount),
-      )
+      ), ...fullAdminLinks.filter((l) => l.label.toLowerCase().includes(q))]
     : null;
 
   // Intelligence OS page gets full-screen treatment (no sidebar, no padding).
@@ -218,6 +220,9 @@ function AdminLayout() {
               <>
                 <div className="admin-nav-group admin-nav-group--pinned">
                   {pinned.map((link) => (
+                    <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
+                  ))}
+                  {fullAdminLinks.map((link) => (
                     <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} />
                   ))}
                 </div>

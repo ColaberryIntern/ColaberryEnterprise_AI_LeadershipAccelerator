@@ -16,8 +16,6 @@ import WebSocket from 'ws';
 import { performance } from 'perf_hooks';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../../config/database';
-import { getAvailableSlots } from '../../calendarService';
-import { admissionsCalendar } from '../../calendarTarget';
 import { loadVoiceConfig } from '../voiceConfig';
 import { installSigtermDrain, SessionWorker, type WorkerDeps } from '../session/sessionWorker';
 import { mintToken } from '../twilio/correlationToken';
@@ -28,18 +26,17 @@ import { createOpenAiVoiceLlm } from './openaiVoiceLlm';
 import { engineAModel } from '../voiceConfig';
 import type { RelayDeps } from './conversationRelayEngine';
 import { buildRelayTwiml } from './relayProtocol';
-import { nextOpenSlotsTool, ToolBroker } from './toolBroker';
+import { ToolBroker } from './toolBroker';
 import { liveProfile, type VoiceProfile } from './voiceProfiles';
 import { resolveSession, unpinSession } from '../rollout/callSessions';
 import { tapVoiceLog, voiceOps } from '../ops/opsMetrics';
 import { guardLlm, guardRealtime, realtimeAvailable } from '../ops/providerGuards';
 import { runOpsSweep } from '../ops/opsSweep';
-import { toolsNotSwitchedOff } from '../profiles/voiceToolPolicy';
 import { productionOptOutDeps, reconcileOptOuts, recordOptOut } from '../optout/optOut';
 import { ACTION_TOKEN_TTL_SECONDS, CONNECT_ACTION_PATH } from '../transfer/humanTransfer';
-import { transferToHumanTool } from '../transfer/transferTool';
 import { completeDirectCall, reconcileDirectCompletions, rememberTranscript } from '../postcall/directCompletionRuntime';
 import { attachVoiceWsServer, RELAY_PATH, STREAM_PATH } from './voiceWsServer';
+import { registeredToolsFor, relayTools, slotTools } from './engineTools';
 import type { ModelHandlers, RealtimeDeps, SocketLike } from './realtime/openaiRealtimeEngine';
 import { buildStreamTwiml } from './realtime/streamProtocol';
 import { meterSinkFor } from '../metering/meterStore';
@@ -150,19 +147,10 @@ export function relayDeps(): RelayDeps {
   };
 }
 
-const slotTools = () => toolsNotSwitchedOff([nextOpenSlotsTool(() => getAvailableSlots(14, admissionsCalendar()))]);
+// The per-engine tool lists live in engineTools.ts (shared with the Test Lab without a circular import).
 export const slotTool = () => new ToolBroker(slotTools());
-
-/**
- * Engine A also gets transfer_to_human (VS3.2): it acts on the transfer control by ending the relay
- * session with handoffData. Engine B does not handle that control yet, so it does NOT get the tool
- * (it would announce a transfer that never happens). Unset VOICE_TRANSFER_NUMBER = a callback offer.
- */
-const relayTools = () => toolsNotSwitchedOff([
-  nextOpenSlotsTool(() => getAvailableSlots(14, admissionsCalendar())),
-  transferToHumanTool(() => loadVoiceConfig().VOICE_TRANSFER_NUMBER),
-]);
 export const relayBroker = () => new ToolBroker(relayTools());
+export { registeredToolsFor };
 
 /** VS4.5: a test call speaks the frozen test profile; a real call speaks what was pinned when it was dialed, or nothing. */
 async function sessionFor(callId: string, testTools: () => ReturnType<typeof relayTools>): Promise<{ profile: VoiceProfile; broker: ToolBroker } | null> {
@@ -232,7 +220,7 @@ export async function connectTwimlFor(callId: string): Promise<string> {
       sessionRef: mintToken(callId, 'session', 120),
       welcomeGreeting: session.profile.greeting,
       language: session.profile.language,
-      voice: c.VOICE_RELAY_VOICE,
+      voice: session.profile.voice ?? c.VOICE_RELAY_VOICE, // AB1.2: the agent's own voice, else the server default
       actionUrl: c.VOICE_PUBLIC_BASE_URL
         ? `${new URL(CONNECT_ACTION_PATH, c.VOICE_PUBLIC_BASE_URL).toString()}?ref=${encodeURIComponent(mintToken(callId, 'status', ACTION_TOKEN_TTL_SECONDS))}`
         : undefined,

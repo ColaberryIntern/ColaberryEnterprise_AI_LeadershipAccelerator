@@ -157,7 +157,8 @@ import { admissionsOpsChildRoutes } from '../pages/admin/admissionsOps/admission
 const AdminPortalEnterPage = lazy(() => import('../pages/admin/AdminPortalEnterPage'));
 // D4 (P4-01) Colaberry Live. Both render outside AdminLayout; see the routes below.
 const StudioIndexPage = lazy(() => import('../pages/admin/live/StudioIndexPage'));
-const StudioSetupPage = lazy(() => import('../pages/admin/live/StudioSetupPage'));
+// WL4.3: the class workspace owns this route; the Studio setup form is its Setup tab.
+const StudioWorkspacePage = lazy(() => import('../pages/admin/live/workspace/StudioWorkspacePage'));
 // Refactored AI Delivery OS (Gates 10-11). Both surfaces sit under /admin for now because
 // no authentication path resolves a PlatformIdentity yet, so a client reviewer cannot log
 // in — see docs/architecture/refactored-delivery-os/CLIENT_IDENTITY_ANSWER.md. Serving the
@@ -219,7 +220,7 @@ const adminRoutes = (
 
           The index exists because a nav entry is a fixed string and cannot carry a session id. */}
       <Route path="/admin/live/studio" element={<StudioIndexPage />} />
-      <Route path="/admin/live/studio/:sessionId" element={<StudioSetupPage />} />
+      <Route path="/admin/live/studio/:sessionId" element={<StudioWorkspacePage />} />
       <Route element={<AdminLayout />}>
         <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
         <Route path="/admin/people" element={<PeoplePage />} />

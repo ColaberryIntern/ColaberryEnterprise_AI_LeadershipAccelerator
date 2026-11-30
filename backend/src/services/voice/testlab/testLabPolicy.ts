@@ -34,6 +34,8 @@ export const LiveTestRequestSchema = z.object({
   engine: z.enum(['conversation_relay', 'openai_realtime']),
   script: z.enum(TEST_SCRIPTS),
   confirm: z.literal(true),
+  /** AB1.3: speak THIS agent version (a draft is allowed: that is what testing is for); absent = the frozen test profile. */
+  versionId: z.string().uuid().optional(),
 }).strict().superRefine((v, ctx) => {
   for (const [k, val] of Object.entries(v)) if (looksLikePhone(val)) ctx.addIssue({ code: 'custom', path: [k], message: 'phone numbers are never accepted; use an approved destination id' });
 });

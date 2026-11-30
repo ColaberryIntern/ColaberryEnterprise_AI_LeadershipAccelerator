@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SectionCard } from '../shell';
-import { saveDraft, studioErrorMessage, validateContent, type AgentVersion, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
+import { getCatalog, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
 import { lineDiff } from './voiceStudioFormat';
 
 /**
@@ -10,6 +10,9 @@ import { lineDiff } from './voiceStudioFormat';
  * agent's active (published) version.
  */
 export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 'transfer_to_human'] as const;
+/** AB1.2: the choices the server schema accepts (KB_SOURCES in versionContent.ts) and the languages offered. */
+export const KB_SOURCES = ['admissions_knowledge'] as const;
+export const LANGUAGES = ['en-US', 'es-US', 'en-GB'] as const;
 
 export function contentOf(v: AgentVersion): VersionContent {
   return {
@@ -30,6 +33,8 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
   const [result, setResult] = useState<ValidateResult | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [voices, setVoices] = useState<CatalogVoice[]>([]);
+  useEffect(() => { getCatalog().then(setVoices).catch(() => setVoices([])); }, []); // no catalog = server default only
   const diff = useMemo(() => (active ? lineDiff(active.prompt, draft.prompt) : []), [active, draft.prompt]);
   const changed = diff.filter((d) => d.kind !== 'same').length;
 
@@ -65,6 +70,49 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
           <input id="vs-disclosure" className="form-control form-control-sm" value={draft.disclosure} onChange={(e) => set('disclosure', e.target.value)} />
         </div>
       </div>
+      <fieldset className="mb-3">
+        <legend className="form-label small fw-semibold">Call settings</legend>
+        <div className="row g-3">
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-engine">Engine</label>
+            <select id="vs-engine" className="form-select form-select-sm" value={draft.engine}
+              onChange={(e) => { const engine = e.target.value as VersionContent['engine']; setDraft((d) => ({ ...d, engine, voice_id: null })); setResult(null); }}>
+              <option value="conversation_relay">Engine A: Relay and OpenAI</option>
+              <option value="openai_realtime">Engine B: OpenAI Realtime (test calls only)</option>
+            </select>
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-voice">Voice</label>
+            <select id="vs-voice" className="form-select form-select-sm" value={draft.voice_id ?? ''} onChange={(e) => set('voice_id', e.target.value || null)}>
+              <option value="">Server default</option>
+              {voices.filter((x) => x.engine === draft.engine).map((x) => <option key={x.id} value={x.id}>{x.label}{x.recommended ? ' (recommended)' : ''}</option>)}
+              {draft.voice_id && !voices.some((x) => x.id === draft.voice_id) && <option value={draft.voice_id}>{draft.voice_id} (not in the catalog)</option>}
+            </select>
+            <div className="form-text">Listen to voices in the Voice Lab tab.</div>
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-lang">Language</label>
+            <select id="vs-lang" className="form-select form-select-sm" value={draft.language} onChange={(e) => set('language', e.target.value)}>
+              {[...new Set<string>([...LANGUAGES, draft.language])].map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </div>
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-max">Longest call (minutes)</label>
+            <input id="vs-max" type="number" min={1} max={60} className="form-control form-control-sm" style={{ maxWidth: 120 }}
+              value={Math.round(draft.max_call_seconds / 60)} onChange={(e) => set('max_call_seconds', Math.min(3600, Math.max(60, Math.round(Number(e.target.value) || 1) * 60)))} />
+          </div>
+          <div className="col-md-8">
+            <span className="form-label small d-block">Knowledge sources</span>
+            {KB_SOURCES.map((k) => (
+              <div className="form-check form-check-inline" key={k}>
+                <input className="form-check-input" type="checkbox" id={`vs-kb-${k}`} checked={draft.kb_refs.includes(k)}
+                  onChange={() => set('kb_refs', draft.kb_refs.includes(k) ? draft.kb_refs.filter((x) => x !== k) : [...draft.kb_refs, k])} />
+                <label className="form-check-label small font-monospace" htmlFor={`vs-kb-${k}`}>{k}</label>
+              </div>
+            ))}
+          </div>
+        </div>
+      </fieldset>
       <fieldset className="mb-3">
         <legend className="form-label small fw-semibold">Tools this version may use</legend>
         <div className="d-flex flex-wrap gap-3">

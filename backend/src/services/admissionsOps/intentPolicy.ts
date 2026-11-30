@@ -7,6 +7,9 @@
  *   2. The agent cannot approve or decline anything (decideAllowed). No action in the manifest decides.
  *   3. In Answer mode (the only mode in Releases 1 to 3) the agent changes nothing on the screen: its navigate and
  *      annotate requests are refused and logged. A person's own navigation is recorded as done.
+ *   4. Anything to more than one person is level 5 (kit: bulk means more than one recipient). A prepare or execute
+ *      action whose recipients param names two or more distinct people is raised to level 5 before rule 1 runs
+ *      (effectiveAction), so it can only ever become an Approvals item that the owner decides.
  *
  * How the agent is recognised: the agent acts through the signed-in staff session (M0 Q7 default), so the server
  * cannot tell it apart by token. Every agent client must send `X-Ops-Actor: agent` (docs/admissions-ops/
@@ -24,12 +27,31 @@ export type Outcome = 'done' | 'drafted' | 'sent_to_approval' | 'refused';
 export interface IntentInput { type: IntentType; actor: ActorKind; mode: Mode; action: ManifestAction | null }
 export interface Decision { outcome: Outcome; reason: string | null; createApproval: boolean }
 
+/** Distinct recipients in a recipients param: comma, semicolon or newline separated, case-insensitive, blanks dropped. */
+export function recipientCount(recipients: string | undefined): number {
+  // The largest of three readings, so a list cannot slip under the rule by its separator: entries split on , ; & newline
+  // or " and "; distinct email addresses anywhere in the text; distinct phone numbers (10+ digits) anywhere in the text.
+  const text = (recipients ?? '').toLowerCase();
+  const entries = new Set(text.split(/[,;&\n]|\s+and\s+/).map((r) => r.trim()).filter(Boolean)).size;
+  const emails = new Set(text.match(/[^\s,;<>()"']+@[^\s,;<>()"']+\.[a-z]{2,}/g) ?? []).size;
+  const phones = new Set((text.match(/\+?\d[\d\s().-]{8,}\d/g) ?? []).map((p) => p.replace(/\D/g, '')).filter((p) => p.length >= 10)).size;
+  return Math.max(entries, emails, phones);
+}
+
+/** Rule 4: a draft or send to more than one person is level 5, whatever level the action declares. */
+export function effectiveAction(action: ManifestAction | null, params: Record<string, string>): ManifestAction | null {
+  if (!action || (action.kind !== 'prepare' && action.kind !== 'execute')) return action;
+  return recipientCount(params.recipients) > 1 ? { ...action, level: 5 } : action;
+}
+
 const refuse = (reason: string): Decision => ({ outcome: 'refused', reason, createApproval: false });
 
 export function decideIntent(i: IntentInput): Decision {
   if (i.type === 'navigate' || i.type === 'annotate') {
     if (i.actor === 'agent' && i.mode === 'answer') return refuse('answer_mode_changes_nothing_on_screen');
     if (i.action && i.action.kind !== 'navigate' && i.type === 'navigate') return refuse('not_a_navigate_action');
+    // A draft or an action is never "annotated" into done: it reaches a person only through invoke and Approvals.
+    if (i.action && (i.action.kind === 'prepare' || i.action.kind === 'execute')) return refuse('use_invoke_for_this_action');
     return { outcome: 'done', reason: null, createApproval: false };
   }
   // invoke

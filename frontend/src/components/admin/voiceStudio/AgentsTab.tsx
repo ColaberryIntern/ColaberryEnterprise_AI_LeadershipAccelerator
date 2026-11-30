@@ -5,6 +5,9 @@ import {
 } from '../../../services/voiceStudioApi';
 import { ENGINE_LABEL } from './voiceStudioFormat';
 import VersionEditor from './VersionEditor';
+import NewAgentForm from './NewAgentForm';
+import TestCallButton from './TestCallButton';
+import CloneAgentForm from './CloneAgentForm';
 
 /**
  * Agents (VS3.3). A card per phone agent; selecting one lists its versions (newest first) with the
@@ -30,6 +33,8 @@ export default function AgentsTab(): React.ReactElement {
   const [editFrom, setEditFrom] = useState<AgentVersion | null>(null);
   const [actionMsg, setActionMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set()); // versions with an action in flight; actions may overlap
+  const [creating, setCreating] = useState(false);
+  const [cloning, setCloning] = useState(false);
 
   const loadAgents = useCallback(() => {
     listAgents()
@@ -48,7 +53,7 @@ export default function AgentsTab(): React.ReactElement {
   }, []);
 
   useEffect(() => { loadAgents(); }, [loadAgents]);
-  useEffect(() => { if (selected) { setEditFrom(null); setVersions([]); setActionMsg(null); loadVersions(selected); } }, [selected, loadVersions]);
+  useEffect(() => { if (selected) { setEditFrom(null); setCloning(false); setVersions([]); setActionMsg(null); loadVersions(selected); } }, [selected, loadVersions]);
 
   const act = async (v: AgentVersion, action: LifecycleAction) => {
     const agent = selected;
@@ -70,14 +75,26 @@ export default function AgentsTab(): React.ReactElement {
   if (off) return <EmptyState icon="toggle-line" title="Voice Studio is switched off on this server" description="An administrator turns it on with VOICE_STUDIO_UI_ENABLED. Calls are not affected either way." />;
   if (error && !agents) return <div className="alert alert-danger" role="alert">{error}</div>;
   if (!agents) return <div className="text-center py-5"><div className="spinner-border text-primary" role="status"><span className="visually-hidden">Loading</span></div></div>;
-  if (agents.length === 0) return <EmptyState icon="robot-2-line" title="No phone agents yet" description="The first agent is seeded from the live Synthflow assistant with voice:profiles:seed-cory, as a draft." />;
+  const newForm = creating && (
+    <NewAgentForm onCancel={() => setCreating(false)} onCreated={(id) => { setCreating(false); setSelected(id); loadAgents(); }} />
+  );
+  if (agents.length === 0) {
+    return (
+      <>
+        {newForm || <div className="mb-3"><button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>New agent</button></div>}
+        {!creating && <EmptyState icon="robot-2-line" title="No phone agents yet" description="Create one with New agent. It starts as a draft; nobody is called until it is approved, published and on a route." />}
+      </>
+    );
+  }
 
   const card = agents.find((a) => a.profile.id === selected) ?? null;
   const active = versions.find((v) => v.status === 'published') ?? null;
 
   return (
     <div className="row g-3">
+      {creating && <div className="col-12">{newForm}</div>}
       <div className="col-lg-4">
+        {!creating && <button type="button" className="btn btn-primary btn-sm w-100 mb-2" onClick={() => setCreating(true)}>New agent</button>}
         <div className="d-grid gap-2" role="list" aria-label="Phone agents">
           {agents.map((a) => (
             <div role="listitem" key={a.profile.id}><button type="button" aria-current={a.profile.id === selected}
@@ -93,6 +110,14 @@ export default function AgentsTab(): React.ReactElement {
         </div>
       </div>
       <div className="col-lg-8">
+        {card && cloning && (
+          <CloneAgentForm source={card.profile} onCancel={() => setCloning(false)} onCloned={(id) => { setCloning(false); setSelected(id); loadAgents(); }} />
+        )}
+        {card && !cloning && versions.length > 0 && (
+          <div className="d-flex justify-content-end mb-2">
+            <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setCloning(true)}>Clone this agent</button>
+          </div>
+        )}
         {card && (
           <SectionCard title={`${card.profile.name}: versions`} icon="git-commit-line">
             <div role="status" aria-live="polite">{actionMsg && <div className={`alert alert-${actionMsg.tone} small`} data-testid="action-msg">{actionMsg.text}</div>}</div>
@@ -110,6 +135,7 @@ export default function AgentsTab(): React.ReactElement {
                         <td className="text-end">
                           <div className="d-inline-flex flex-wrap gap-1 justify-content-end">
                             <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEditFrom(v)}>Edit a copy</button>
+                            <TestCallButton key={`t-${v.id}`} version={v} />
                             {ACTIONS[v.status].map((a) => (
                               <button key={a.action} type="button" className={`btn btn-sm ${a.style}`} disabled={busy.has(v.id)} onClick={() => { void act(v, a.action); }}>{a.label}</button>
                             ))}

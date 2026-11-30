@@ -137,7 +137,12 @@ export default function PlanTab({ airDate, onAirDate, setup, setupError, onSetup
             <h2 className="clp-h2">Five topics, best first</h2>
             <button type="button" className="cls-btn cls-btn-ghost" disabled={busy || !canRegenerate} onClick={again} data-testid="regenerate">Find different topics</button>
           </div>
-          {view.plan.status === 'chosen' && <p className="cls-note" data-testid="plan-chosen">A topic is chosen. Building the session from it comes in the next release; until then, schedule the class in the Accelerator.</p>}
+          {view.plan.status === 'chosen' && (
+            <p className="cls-note" data-testid="plan-chosen">
+              {view.plan.session_origin === 'adopted' ? 'A topic is chosen. A class was already scheduled on this date, so it is linked as it is: its title and deck are unchanged. ' : 'A topic is chosen and the class is scheduled in the batch. '}
+              {view.plan.live_session_id && <a className="cls-link" href={`/admin/live/studio/${view.plan.live_session_id}`} target="_blank" rel="noopener noreferrer" data-testid="open-workspace">Open the class workspace</a>}
+            </p>
+          )}
           {view.topics.map((t) => (
             <TopicCard key={t.id} topic={t} signals={view.signals} chosen={view.plan.chosen_topic_id === t.id} canChoose={!running} busy={busy}
               confirming={confirm?.id === t.id ? confirm.text : null} onChoose={(o) => choose(t.id, o)} onCancel={() => setConfirm(null)} />

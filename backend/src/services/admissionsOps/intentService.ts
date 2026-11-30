@@ -9,7 +9,7 @@ import { sequelize } from '../../config/database';
 import AdmissionsOpsAgentLog, { type AgentLogOutcome } from '../../models/AdmissionsOpsAgentLog';
 import AdmissionsOpsApproval from '../../models/AdmissionsOpsApproval';
 import { ACTIONS } from './agentManifest';
-import { decideAllowed, decideIntent, redactParams, type ActorKind, type IntentType, type Mode } from './intentPolicy';
+import { decideAllowed, decideIntent, effectiveAction, redactParams, type ActorKind, type IntentType, type Mode } from './intentPolicy';
 import { isReadAction, runReadAction, type ReadData, type ReadOutcome, type SourceRef } from './agentReadActions';
 import { SourceError } from './sources/sourceTypes';
 
@@ -73,7 +73,8 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
     // result null; to read again, send a new request id, which is logged like any other call.
     return prior.result;
   }
-  const action = req.action ? ACTIONS.get(req.action) ?? null : null;
+  // Rule 4 (intentPolicy): more than one recipient makes any draft level 5; the approval row carries that level.
+  const action = effectiveAction(req.action ? ACTIONS.get(req.action) ?? null : null, req.params);
   const policy = decideIntent({ type: req.type, actor: caller.actor, mode: CURRENT_MODE, action });
   let decision: { outcome: string; reason: string | null; createApproval: boolean } = policy;
   let read: ReadOutcome | null = null;
@@ -90,7 +91,7 @@ export async function handleIntent(req: IntentRequest, caller: Caller): Promise<
       const [approval] = await AdmissionsOpsApproval.findOrCreate({
         where: { request_id: req.request_id },
         defaults: {
-          request_id: req.request_id, action: action.id, level: action.level, screen: req.screen, summary: action.label,
+          request_id: req.request_id, action: action.id, level: action.level, screen: req.screen, summary: (req.params.title ?? '').trim().slice(0, 200) || action.label,
           params: req.params, prepared_by_kind: caller.actor, prepared_by: caller.actor === 'agent' ? (caller.agentId ?? 'agent') : caller.onBehalfOf,
           on_behalf_of: caller.onBehalfOf,
         },

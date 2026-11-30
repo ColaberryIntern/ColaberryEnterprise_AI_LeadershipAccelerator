@@ -129,7 +129,12 @@ export const FRONTEND_TYPOGRAPHY_BASELINE_TOTALS: Readonly<Record<string, number
   // Worth recording: this gate is what caught it. The dash had sat in the page's baseline
   // unremarked, and moving the code into a new file is what forced the question, because a
   // new file is allowed none.
-  [DASH_RULE.id]: 2087,
+  //
+  // 2026-11-29: 2087 -> 2086. Weekly Live WL4.3 moved the Accelerator's Attendance modal into
+  // components/admin/session/AttendanceModal.tsx, and the dash in its title (between
+  // "Attendance" and the class name) became a colon on the way. AdminAcceleratorPage's entry drops 16 -> 15; the
+  // new component gets no entry, because it has no violation.
+  [DASH_RULE.id]: 2086,
   // 2026-11-15: 74 -> 72. The v5 site adoption rewrote HomeV2 and ServicesV2,
   // and the four new pages were written to house style, so the two entries
   // those files held are gone rather than carried over.
