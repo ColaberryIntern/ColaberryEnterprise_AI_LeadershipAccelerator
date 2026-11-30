@@ -728,6 +728,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var t = ent(ekey).title || 'id';
     return t.indexOf('{') >= 0 ? fill(t, ekey, row) : text(ekey, t, row) || String(row.id);
   }
+  /*
+   * IS THIS VALUE PAST WHAT THE BUSINESS SAID IT ALLOWS?
+   *
+   * One definition, two readers: the meter draws itself `over`, and the monitor screen sorts by
+   * it. Written twice they would drift, and the day they drifted a row would look fine on one
+   * screen and be flagged on another, which is worse than either answer alone.
+   *
+   * `warn` is a value the business asked to be told about BEFORE the limit, so reaching it counts.
+   * The limit itself only counts once it is passed, because landing exactly on a target is
+   * meeting it, not missing it.
+   */
+  function overLimit(f, v) {
+    if (!f || v === null || v === undefined || v === '') return false;
+    var n = Number(v);
+    if (!isFinite(n)) return false;
+    if (f.warn !== undefined && f.warn !== null && n >= Number(f.warn)) return true;
+    return n > Number(f.max === undefined || f.max === null ? 100 : f.max);
+  }
+
   // HTML for one field.
   function show(ekey, fkey, row) {
     var f = field(ekey, fkey), v = row[fkey];
@@ -748,7 +767,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     }
     if (f.type === 'meter') {
       var pct = Math.max(0, Math.min(100, (Number(v) / (f.max || 100)) * 100));
-      return '<span class="meter' + (Number(v) > (f.max || 100) || (f.warn && Number(v) >= f.warn) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
+      return '<span class="meter' + (overLimit(f, v) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     }
     if (f.type === 'number') return '<span class="num">' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     if (f.type === 'who') return '<span class="who ' + (v === 'human' ? 'human' : '') + '">' + (v === 'human' ? 'Person' : 'Agent') + '</span>';
@@ -1838,6 +1857,65 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }
       return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>')
         + tiles + lanes + body;
+    },
+    /*
+     * A MONITOR IS THE WORK SORTED BY WHAT IS CLOSEST TO BREAKING.
+     *
+     * The business this shape belongs to does not ask "what is in the list". It asks "what is
+     * about to go wrong, and how much room is left". So the screen is two groups, breaches first,
+     * each sorted by how far past the line it is, and every row carries the measure as a bar
+     * rather than a number, because a number against a limit is arithmetic the reader should not
+     * have to do.
+     *
+     * A monitor needs a field that states a LIMIT, which is the one thing a measure cannot be
+     * invented from: `meter` exists precisely because the data model said "target 30 minutes".
+     * Without one there is nothing to be over, so this falls back to a list and says why, rather
+     * than drawing an alarm with no threshold behind it.
+     */
+    monitor: function (s, sid) {
+      var f = field(s.entity, s.measure), rows = pick(s.entity, s.where);
+      if (!f || f.type !== 'meter') {
+        if (window.console) {
+          console.warn('monitor: "' + s.entity + '" has no measured field "' + s.measure
+            + '" with a stated limit; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var cols = s.columns || columnsOf(s.entity);
+      if (cols.indexOf(s.measure) < 0) cols = [s.measure].concat(cols);
+
+      var over = [], within = [];
+      rows.forEach(function (r) { (overLimit(f, r[s.measure]) ? over : within).push(r); });
+      var worstFirst = function (a, b) { return Number(b[s.measure]) - Number(a[s.measure]); };
+      over.sort(worstFirst);
+      within.sort(worstFirst);
+
+      var section = function (name, list, att) {
+        var body = list.length
+          ? table(s.entity, list, cols)
+          : '<div class="empty">' + esc(att ? 'Nothing is over the limit in this sample.' : 'Everything here is over the limit.') + '</div>';
+        return '<section class="card grp' + (att && list.length ? ' att' : '') + '">'
+          + '<div class="card-head"><h2>' + esc(name) + '</h2>'
+          + '<span class="pill' + (att && list.length ? ' attention' : '') + '">' + list.length + '</span></div>'
+          + body + '</section>';
+      };
+
+      var sp = planFor(sid);
+      var bars = sp ? vTargetTiles(blockOf(sp, 'target_bar')) : '';
+      var pills = sp ? vStatusTiles(blockOf(sp, 'status_pills')) : '';
+      var tiles = pills || bars ? '<div class="tiles">' + pills + bars + '</div>' : '';
+      /*
+       * The heading says which line was crossed, because they are not the same line. A business
+       * that asked to be told at 24 minutes against a limit of 30 gets a group holding rows that
+       * are over AND rows that are approaching, and calling that "past the limit" would be a
+       * false statement about a row at 26.
+       */
+      var heading = f.warn === undefined || f.warn === null
+        ? 'Over the limit'
+        : 'Over or approaching the limit';
+      return head(s) + tiles
+        + section(heading, over, true)
+        + section('Within the limit', within, false);
     },
     board: function (s, sid) {
       var f = field(s.entity, s.stages), rows = pick(s.entity, s.where);

@@ -102,6 +102,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | `roster` | Who does what: agents on one side, people on the other. Reads `agents` and `people`. | |
 | `rules` | Coverage, guardrails, connections and the provenance of the demo. | |
 | `board` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | `entity`, `stages` (an **enum** field key; its `values` are the columns, in their declared order, with that field's own `labels` and `tones`), `facts[]` (up to three shown under each card title), `card_title` (a template), `where` |
+| `monitor` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | `entity`, `measure` (a **meter** field key, which means the data model stated a ceiling for it; a `number` has no line to cross and falls back to a list), `columns[]`, `where` |
 
 Every screen may carry `from` (story ids) and `release`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -172,7 +173,8 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | `coverage`, `dispatch` | the schedule, grouped by where the work is |
 | `pipeline` | the board, one column per stage |
 | `queue` | Approvals, the work waiting on a person |
-| `casefile`, `reconciliation`, `monitor`, `catalog` | the records, because the engine has no archetype for these yet |
+| `monitor` | the monitor: what is past the line, worst first, each measured against its limit |
+| `casefile`, `reconciliation`, `catalog` | the records, because the engine has no archetype for these yet |
 
 Three things worth knowing before you rely on it:
 
@@ -185,7 +187,7 @@ Three things worth knowing before you rely on it:
   runs when the demo is published.
 - **A refused claim is not emitted.** `app.operating_model` appears in the spec only when the
   screens were actually built from it, so a demo can never claim a shape it is not in.
-- **The four models with no archetype say so**, on stdout, as `shape note: ... this is a
+- **The models with no archetype say so**, on stdout, as `shape note: ... this is a
   stand-in, not the right shape`. They lead with the records in the meantime.
 
 ## Actions

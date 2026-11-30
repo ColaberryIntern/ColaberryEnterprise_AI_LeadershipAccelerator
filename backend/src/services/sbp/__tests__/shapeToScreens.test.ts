@@ -148,3 +148,48 @@ describe('the kinds the shape map knows are the kinds the contract allows', () =
     expect([...SHAPE_KINDS].sort()).toEqual([...OPERATING_MODELS].sort());
   });
 });
+
+/** A business that watches a number against a limit. The meter is what makes it a monitor. */
+const MONITOR_ENTITIES: ShapeInput['entities'] = {
+  ticket: {
+    label: 'Ticket', plural: 'Tickets', status: 'status', columns: ['customer', 'minutes_open', 'status'],
+    fields: [
+      { key: 'customer', type: 'text' },
+      { key: 'opened_at', type: 'datetime' },
+      { key: 'minutes_open', type: 'meter' },
+      { key: 'status', type: 'enum', values: ['open', 'answered'] },
+    ],
+  },
+};
+
+describe('a business that watches limits opens on the monitor', () => {
+  it('leads with the monitor, measured by the field that states a limit', () => {
+    const r = shapeToScreens({ kind: 'monitor', primary: 'ticket', entities: MONITOR_ENTITIES });
+    expect(r.screens[r.lead].type).toBe('monitor');
+    expect(r.screens[r.lead].measure).toBe('minutes_open');
+    expect(r.nav[0].group).toBe('Signals');
+    expect(r.notes).toEqual([]);
+  });
+
+  it('refuses a monitor for records where nothing states a limit', () => {
+    /*
+     * A `number` is not a `meter`: the difference is that the data model said "target 30
+     * minutes" for one and nothing for the other. Without a limit there is nothing to be over,
+     * and an alarm with no threshold behind it is worse than the table it replaced.
+     */
+    const noLimit = {
+      ticket: {
+        ...MONITOR_ENTITIES.ticket,
+        fields: [{ key: 'customer', type: 'text' }, { key: 'minutes_open', type: 'number' }],
+      },
+    };
+    const r = shapeToScreens({ kind: 'monitor', primary: 'ticket', entities: noLimit });
+    expect(r.notes.join(' ')).toContain('states a limit');
+    expect(r.screens[r.lead].type).toBe('list');
+  });
+
+  it('no longer calls itself a stand-in, because the engine can draw it now', () => {
+    const r = shapeToScreens({ kind: 'monitor', primary: 'ticket', entities: MONITOR_ENTITIES });
+    expect(r.notes.join(' ')).not.toContain('stand-in');
+  });
+});

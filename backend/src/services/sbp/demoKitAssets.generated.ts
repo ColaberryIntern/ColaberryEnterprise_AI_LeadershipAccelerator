@@ -1354,6 +1354,20 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                  */
                 push(planTimeline(entities, events, screen.entity || primary, anchor));
             }
+            else if (screen.type === 'monitor') {
+                /*
+                 * A MONITOR IS ABOUT ONE MEASURE AGAINST ONE LIMIT, so the bars are the point rather than a
+                 * summary above the real content. The pills come with them because "how many are open" and
+                 * "how many are past the line" are the two counts a watcher reads together.
+                 *
+                 * No timeline: a monitor answers what is breaking NOW, and a lane chart of what already
+                 * happened is a different question on the same screen.
+                 */
+                if (entity)
+                    push(planStatusPills(entity));
+                if (entity)
+                    push(planTargetBars(entity));
+            }
             else if (screen.type === 'list' && entity) {
                 push(planTargetBars(entity));
                 push(planComparisonBars(entity));
@@ -1510,6 +1524,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var t = ent(ekey).title || 'id';
     return t.indexOf('{') >= 0 ? fill(t, ekey, row) : text(ekey, t, row) || String(row.id);
   }
+  /*
+   * IS THIS VALUE PAST WHAT THE BUSINESS SAID IT ALLOWS?
+   *
+   * One definition, two readers: the meter draws itself \`over\`, and the monitor screen sorts by
+   * it. Written twice they would drift, and the day they drifted a row would look fine on one
+   * screen and be flagged on another, which is worse than either answer alone.
+   *
+   * \`warn\` is a value the business asked to be told about BEFORE the limit, so reaching it counts.
+   * The limit itself only counts once it is passed, because landing exactly on a target is
+   * meeting it, not missing it.
+   */
+  function overLimit(f, v) {
+    if (!f || v === null || v === undefined || v === '') return false;
+    var n = Number(v);
+    if (!isFinite(n)) return false;
+    if (f.warn !== undefined && f.warn !== null && n >= Number(f.warn)) return true;
+    return n > Number(f.max === undefined || f.max === null ? 100 : f.max);
+  }
+
   // HTML for one field.
   function show(ekey, fkey, row) {
     var f = field(ekey, fkey), v = row[fkey];
@@ -1530,7 +1563,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     }
     if (f.type === 'meter') {
       var pct = Math.max(0, Math.min(100, (Number(v) / (f.max || 100)) * 100));
-      return '<span class="meter' + (Number(v) > (f.max || 100) || (f.warn && Number(v) >= f.warn) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
+      return '<span class="meter' + (overLimit(f, v) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     }
     if (f.type === 'number') return '<span class="num">' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     if (f.type === 'who') return '<span class="who ' + (v === 'human' ? 'human' : '') + '">' + (v === 'human' ? 'Person' : 'Agent') + '</span>';
@@ -2620,6 +2653,65 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }
       return head(s, s.clock === false ? '' : '<span class="pill">' + esc(SPEC.app.clock || '') + '</span>')
         + tiles + lanes + body;
+    },
+    /*
+     * A MONITOR IS THE WORK SORTED BY WHAT IS CLOSEST TO BREAKING.
+     *
+     * The business this shape belongs to does not ask "what is in the list". It asks "what is
+     * about to go wrong, and how much room is left". So the screen is two groups, breaches first,
+     * each sorted by how far past the line it is, and every row carries the measure as a bar
+     * rather than a number, because a number against a limit is arithmetic the reader should not
+     * have to do.
+     *
+     * A monitor needs a field that states a LIMIT, which is the one thing a measure cannot be
+     * invented from: \`meter\` exists precisely because the data model said "target 30 minutes".
+     * Without one there is nothing to be over, so this falls back to a list and says why, rather
+     * than drawing an alarm with no threshold behind it.
+     */
+    monitor: function (s, sid) {
+      var f = field(s.entity, s.measure), rows = pick(s.entity, s.where);
+      if (!f || f.type !== 'meter') {
+        if (window.console) {
+          console.warn('monitor: "' + s.entity + '" has no measured field "' + s.measure
+            + '" with a stated limit; rendering as a list');
+        }
+        return RENDER.list(s, sid);
+      }
+      var cols = s.columns || columnsOf(s.entity);
+      if (cols.indexOf(s.measure) < 0) cols = [s.measure].concat(cols);
+
+      var over = [], within = [];
+      rows.forEach(function (r) { (overLimit(f, r[s.measure]) ? over : within).push(r); });
+      var worstFirst = function (a, b) { return Number(b[s.measure]) - Number(a[s.measure]); };
+      over.sort(worstFirst);
+      within.sort(worstFirst);
+
+      var section = function (name, list, att) {
+        var body = list.length
+          ? table(s.entity, list, cols)
+          : '<div class="empty">' + esc(att ? 'Nothing is over the limit in this sample.' : 'Everything here is over the limit.') + '</div>';
+        return '<section class="card grp' + (att && list.length ? ' att' : '') + '">'
+          + '<div class="card-head"><h2>' + esc(name) + '</h2>'
+          + '<span class="pill' + (att && list.length ? ' attention' : '') + '">' + list.length + '</span></div>'
+          + body + '</section>';
+      };
+
+      var sp = planFor(sid);
+      var bars = sp ? vTargetTiles(blockOf(sp, 'target_bar')) : '';
+      var pills = sp ? vStatusTiles(blockOf(sp, 'status_pills')) : '';
+      var tiles = pills || bars ? '<div class="tiles">' + pills + bars + '</div>' : '';
+      /*
+       * The heading says which line was crossed, because they are not the same line. A business
+       * that asked to be told at 24 minutes against a limit of 30 gets a group holding rows that
+       * are over AND rows that are approaching, and calling that "past the limit" would be a
+       * false statement about a row at 26.
+       */
+      var heading = f.warn === undefined || f.warn === null
+        ? 'Over the limit'
+        : 'Over or approaching the limit';
+      return head(s) + tiles
+        + section(heading, over, true)
+        + section('Within the limit', within, false);
     },
     board: function (s, sid) {
       var f = field(s.entity, s.stages), rows = pick(s.entity, s.where);
@@ -4030,7 +4122,7 @@ const LEADS = {
     dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
     casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
     reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
-    monitor: { screen: 'list', group: 'Signals', icon: 'grid' },
+    monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
     catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
 /**
@@ -4053,7 +4145,6 @@ const NO_ARCHETYPE_YET = {
     dispatch: 'a dispatch map',
     casefile: 'a case file',
     reconciliation: 'a two-sided ledger',
-    monitor: 'a monitor with thresholds',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -4119,6 +4210,21 @@ function leadScreen(input, notes) {
             subtitle: entity && entity.purpose ? entity.purpose : undefined,
             entity: input.primary,
             group: by ? by.key : undefined,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
+    if (input.kind === 'monitor') {
+        const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+        if (!measure) {
+            notes.push(\`monitor was claimed but no field of "\${input.primary}" states a limit, so there is nothing to be over\`);
+            return null;
+        }
+        return {
+            type: 'monitor',
+            title: \`\${plural} against their limits\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            measure: measure.key,
             columns: entity && entity.columns ? entity.columns : undefined,
         };
     }
@@ -4380,6 +4486,7 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`roster\` | Who does what: agents on one side, people on the other. Reads \`agents\` and \`people\`. | |
 | \`rules\` | Coverage, guardrails, connections and the provenance of the demo. | |
 | \`board\` | Work in the stages it moves through: one column per stage, one card per record. For a business whose question is "where is everything stuck" rather than "what are the records". | \`entity\`, \`stages\` (an **enum** field key; its \`values\` are the columns, in their declared order, with that field's own \`labels\` and \`tones\`), \`facts[]\` (up to three shown under each card title), \`card_title\` (a template), \`where\` |
+| \`monitor\` | One measure against the limit the business stated: what is over or approaching it, worst first, then everything within it. For a business whose question is "what is about to go wrong and how much room is left". | \`entity\`, \`measure\` (a **meter** field key, which means the data model stated a ceiling for it; a \`number\` has no line to cross and falls back to a list), \`columns[]\`, \`where\` |
 
 Every screen may carry \`from\` (story ids) and \`release\`; they are printed under the title so a
 reviewer can trace a screen back to the plan.
@@ -4450,7 +4557,8 @@ the navigation groups get named after the work rather than Work, Records and Sys
 | \`coverage\`, \`dispatch\` | the schedule, grouped by where the work is |
 | \`pipeline\` | the board, one column per stage |
 | \`queue\` | Approvals, the work waiting on a person |
-| \`casefile\`, \`reconciliation\`, \`monitor\`, \`catalog\` | the records, because the engine has no archetype for these yet |
+| \`monitor\` | the monitor: what is past the line, worst first, each measured against its limit |
+| \`casefile\`, \`reconciliation\`, \`catalog\` | the records, because the engine has no archetype for these yet |
 
 Three things worth knowing before you rely on it:
 
@@ -4463,7 +4571,7 @@ Three things worth knowing before you rely on it:
   runs when the demo is published.
 - **A refused claim is not emitted.** \`app.operating_model\` appears in the spec only when the
   screens were actually built from it, so a demo can never claim a shape it is not in.
-- **The four models with no archetype say so**, on stdout, as \`shape note: ... this is a
+- **The models with no archetype say so**, on stdout, as \`shape note: ... this is a
   stand-in, not the right shape\`. They lead with the records in the meantime.
 
 ## Actions

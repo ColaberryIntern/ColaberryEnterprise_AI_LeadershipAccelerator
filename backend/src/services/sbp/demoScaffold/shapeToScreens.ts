@@ -137,7 +137,7 @@ const LEADS: Record<ShapeKind, { screen: string; group: string; icon: string }> 
   dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
   casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
   reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
-  monitor: { screen: 'list', group: 'Signals', icon: 'grid' },
+  monitor: { screen: 'monitor', group: 'Signals', icon: 'grid' },
   catalog: { screen: 'list', group: 'Records', icon: 'grid' },
 };
 
@@ -162,7 +162,6 @@ const NO_ARCHETYPE_YET: Partial<Record<ShapeKind, string>> = {
   dispatch: 'a dispatch map',
   casefile: 'a case file',
   reconciliation: 'a two-sided ledger',
-  monitor: 'a monitor with thresholds',
 };
 
 const fieldsOf = (e: ShapeEntity | undefined): ShapeField[] => (e && e.fields) || [];
@@ -230,6 +229,22 @@ function leadScreen(input: ShapeInput, notes: string[]): ShapeScreen | null {
       subtitle: entity && entity.purpose ? entity.purpose : undefined,
       entity: input.primary,
       group: by ? by.key : undefined,
+      columns: entity && entity.columns ? entity.columns : undefined,
+    };
+  }
+
+  if (input.kind === 'monitor') {
+    const measure = fieldsOf(entity).find((f) => f.type === 'meter');
+    if (!measure) {
+      notes.push(`monitor was claimed but no field of "${input.primary}" states a limit, so there is nothing to be over`);
+      return null;
+    }
+    return {
+      type: 'monitor',
+      title: `${plural} against their limits`,
+      subtitle: entity && entity.purpose ? entity.purpose : undefined,
+      entity: input.primary,
+      measure: measure.key,
       columns: entity && entity.columns ? entity.columns : undefined,
     };
   }
