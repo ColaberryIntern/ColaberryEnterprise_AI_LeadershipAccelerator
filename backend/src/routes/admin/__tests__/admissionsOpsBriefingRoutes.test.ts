@@ -59,7 +59,7 @@ describe('AO8.3 briefing and settings routes', () => {
     expect((await request(app).put(`${BASE}/settings/briefing`).set(as(OWNER)).send({ time: '8am', recipients: [] })).status).toBe(400);
     // Outside the job window (05:00 to 11:45 Central) a briefing would never be stored: refused, saying why.
     const late = await request(app).put(`${BASE}/settings/briefing`).set(as(OWNER)).send({ time: '13:00', recipients: [] });
-    expect([late.status, late.body.error]).toEqual([400, 'The briefing time must be between 05:00 and 11:45 Central (the job runs every 15 minutes in that window).']);
+    expect([late.status, late.body.error]).toEqual([400, 'The briefing time must be between 05:00 and 11:30 Central (the job runs every 15 minutes in that window).']);
     expect((await request(app).put(`${BASE}/settings/briefing`).set(as(OWNER)).send({ time: '04:59', recipients: [] })).status).toBe(400);
     expect(mockSaveSchedule).toHaveBeenCalledTimes(1);
     expect(mockSaveThresholds).toHaveBeenCalledTimes(1);

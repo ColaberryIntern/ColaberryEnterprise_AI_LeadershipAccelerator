@@ -16,7 +16,7 @@ export const SCHEDULE_SETTING = 'admissions_ops_briefing_schedule';
 /** The job runs every 15 minutes from 05:00 to 11:45 Central (aiOpsScheduler '*\/15 5-11 * * *'); a briefing time
  *  outside that window would never be reached, so it is refused. */
 export const EARLIEST = '05:00';
-export const LATEST = '11:45';
+export const LATEST = '11:30'; // not 11:45: the job's last run is 11:45, so the latest time always has one retry run after it
 export const DEFAULT_SCHEDULE = { time: '07:30', recipients: [] as string[] };
 export type Schedule = typeof DEFAULT_SCHEDULE;
 export const ScheduleInput = z.object({

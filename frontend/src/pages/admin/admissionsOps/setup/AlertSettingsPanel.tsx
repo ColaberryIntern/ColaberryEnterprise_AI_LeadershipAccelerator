@@ -32,7 +32,7 @@ export default function AlertSettingsPanel(): React.ReactElement {
       if (what === 'thresholds') await saveThresholds(t);
       else await saveSchedule({ time, recipients: recipients.split(/[\s,;]+/).map((r) => r.trim()).filter(Boolean) });
       setMsg(`${what === 'thresholds' ? 'Thresholds' : 'Schedule'} saved. The change is in the audit below.`); load();
-    } catch { setMsg(`Not saved. Check the values: ${what === 'thresholds' ? 'whole days in range, and long idle above inactive' : 'a time between 05:00 and 11:45 and email addresses'}.`); }
+    } catch { setMsg(`Not saved. Check the values: ${what === 'thresholds' ? 'whole days in range, and long idle above inactive' : 'a time between 05:00 and 11:30 and email addresses'}.`); }
   };
   return (
     <SectionCard title="Alerts and the morning briefing" subtitle={s.may_edit ? 'Owners and admins edit these; every save is audited.' : 'Owners and admins edit these.'} icon="settings-3-line">
@@ -44,8 +44,8 @@ export default function AlertSettingsPanel(): React.ReactElement {
       </div>
       {s.may_edit && <button type="button" className="btn btn-sm btn-primary mt-2" onClick={() => save('thresholds')}>Save thresholds</button>}
       <div className="row g-2 small mt-3">
-        <div className="col-sm-4"><label className="form-label" htmlFor="brief-time">Briefing time (Central, 05:00 to 11:45)</label>
-          <input id="brief-time" type="time" min="05:00" max="11:45" step={900} className="form-control form-control-sm" value={time} disabled={!s.may_edit} onChange={(e) => setTime(e.target.value)} /></div>
+        <div className="col-sm-4"><label className="form-label" htmlFor="brief-time">Briefing time (Central, 05:00 to 11:30; stored by the next quarter-hour run)</label>
+          <input id="brief-time" type="time" min="05:00" max="11:30" step={900} className="form-control form-control-sm" value={time} disabled={!s.may_edit} onChange={(e) => setTime(e.target.value)} /></div>
         <div className="col-sm-8"><label className="form-label" htmlFor="brief-to">Who gets a briefing (one email per line; shown on Today, nothing is emailed)</label>
           <textarea id="brief-to" rows={2} className="form-control form-control-sm" value={recipients} disabled={!s.may_edit} onChange={(e) => setRecipients(e.target.value)} /></div>
       </div>

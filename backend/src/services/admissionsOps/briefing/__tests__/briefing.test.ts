@@ -103,13 +103,14 @@ describe('AO8.3 threshold and schedule edits are audited', () => {
 });
 
 describe('AO8.3 the briefing time stays inside the job window', () => {
-  it('the window edges are accepted and a briefing set to 11:45 is stored by the 11:45 run; outside the window is refused', async () => {
+  it('the window edges are accepted; a briefing set to 11:30 is stored at 11:30 and, if that run is missed, by the 11:45 retry; outside is refused', async () => {
     const { ScheduleInput } = jest.requireActual('../briefingService');
-    expect(['05:00', '11:45'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([true, true]);
-    expect(['04:45', '12:00', '13:00'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([false, false, false]);
-    settings.set(SCHEDULE_SETTING, { time: '11:45', recipients: ['taiwo@example.test'] });
-    expect(await generateBriefings(new Date('2026-11-30T17:30:00Z'))).toMatchObject({ due: false, created: 0 }); // 11:30 Central
-    expect(await generateBriefings(new Date('2026-11-30T17:45:00Z'))).toMatchObject({ due: true, created: 1 }); // 11:45 Central, the last run
+    expect(['05:00', '11:30'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([true, true]);
+    expect(['04:45', '11:45', '12:00', '13:00'].map((time) => ScheduleInput.safeParse({ time, recipients: [] }).success)).toEqual([false, false, false, false]);
+    settings.set(SCHEDULE_SETTING, { time: '11:30', recipients: ['taiwo@example.test'] });
+    expect(await generateBriefings(new Date('2026-11-30T17:15:00Z'))).toMatchObject({ due: false, created: 0 }); // 11:15 Central
+    // The 11:30 run was missed (a restart): the 11:45 run, the last of the day, still stores it.
+    expect(await generateBriefings(new Date('2026-11-30T17:45:00Z'))).toMatchObject({ due: true, created: 1 });
   });
   it('a stored schedule that no longer validates is logged, not silently dropped', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
