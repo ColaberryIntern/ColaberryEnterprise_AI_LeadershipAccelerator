@@ -572,6 +572,17 @@ export const env = {
   // without the matching token is rejected. Empty = not enforced (prior behaviour).
   synthflowWebhookToken: process.env.SYNTHFLOW_WEBHOOK_TOKEN || '',
 
+  // Shared secret in front of POST /api/webhook/ghl/sms-reply, which composes and
+  // sends an SMS to a real lead and can process an opt-out, and which was open to
+  // the internet until 2026-11-30. Unlike the Synthflow token above this does NOT
+  // fail closed when empty, because that webhook's URL lives in a GoHighLevel
+  // workflow we do not administer and cannot add a token to from here: failing
+  // closed would take the live inbound reply path down on deploy. Empty = not
+  // enforced, and the handler logs a warning on every request while it is. Set it
+  // only AFTER the GHL workflow sends the same value as X-Webhook-Token (or
+  // ?token=). See services/ghlWebhookAuth.ts for the whole sequence.
+  ghlWebhookToken: process.env.GHL_WEBHOOK_TOKEN || '',
+
   // Open House landing/registration page (training.colaberry.com) — destination for the
   // Accelerator Open House campaign email CTAs. The page is owned by the landing-page work
   // (BC 9946499609); set the final URL via env once it is live. Default is a placeholder.
