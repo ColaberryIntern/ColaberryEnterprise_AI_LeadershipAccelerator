@@ -36,7 +36,7 @@
 // Pure helpers from the lightweight path module (NOT captureStoryArtifact, which would drag Playwright/DB into this
 // module's load order). The models are lazy-imported inside the function so this module has no heavy top-level import
 // and cannot crash a consumer's module-load order; it also keeps the function the only thing that touches the DB.
-import { artifactImagePath, COMMAND_CENTER_STORY_ID } from '../factory/proposal/captureArtifactPaths';
+import { artifactImagePath, COMMAND_CENTER_STORY_ID, CONNECTED_DEMO_STORY_ID } from '../factory/proposal/captureArtifactPaths';
 import { ensureTraceId } from '../../utils/requestContext';
 
 /** The `case_study_artifacts.source_type` that marks a row as bridged from a gov build artifact. */
@@ -73,6 +73,7 @@ function plain<T>(row: unknown): T {
 /** A human-readable title from the story id. The Command Center gets its own name; a build story names its req id. */
 function titleForStory(storyId: string): string {
   if (storyId === COMMAND_CENTER_STORY_ID) return 'Command Center';
+  if (storyId === CONNECTED_DEMO_STORY_ID) return 'Connected Demo';
   const req = String(storyId ?? '').replace(/^STORY-/, '').trim();
   return req ? `Build evidence: ${req}` : 'Build evidence';
 }
