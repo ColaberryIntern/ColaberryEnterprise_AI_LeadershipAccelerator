@@ -10,15 +10,10 @@ import { TEST_TENANT_ID } from '../testlab/testLabService';
 import { loadTwilioCredentials } from '../twilio/twilioCredentials';
 import { fetchOwnedNumber } from '../twilio/ownedNumber';
 import type { NumberAdminDeps, HeldNumber } from './numberAdmin';
+import { voiceAudit } from '../ops/voiceAudit';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function audit(t: Transaction, actor: string, action: string, numberId: string, oldValues: unknown, newValues: unknown): Promise<void> {
-  await sequelize.query(
-    `INSERT INTO audit_logs (id, admin_user_id, action, entity_type, entity_id, old_values, new_values, created_at)
-     VALUES (gen_random_uuid(), :admin, :action, 'voice_number', :id, CAST(:old AS jsonb), CAST(:new AS jsonb), NOW())`,
-    { replacements: { admin: UUID.test(actor) ? actor : null, action, id: numberId, old: JSON.stringify(oldValues ?? null), new: JSON.stringify({ ...(newValues as object), actor }) }, transaction: t });
-}
+const audit = (t: Transaction, actor: string, action: string, numberId: string, oldValues: unknown, newValues: object): Promise<void> =>
+  voiceAudit({ actor, action, entity: 'voice_number', id: numberId, oldValues, newValues }, t);
 
 const HELD = `SELECT id, number_ref AS "numberRef", (tenant_id = :test) AS "testLine", status, brand_slug AS "brandSlug" FROM voice_numbers`;
 

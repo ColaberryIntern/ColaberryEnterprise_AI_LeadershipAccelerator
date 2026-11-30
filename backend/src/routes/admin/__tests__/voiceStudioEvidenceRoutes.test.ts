@@ -134,6 +134,11 @@ describe('evidence API (VS3.5)', () => {
     const r = await request(a).get(`${P}/calls/${CID}`).set(A);
     expect(r.body.timeline).toHaveLength(5);
     expect(JSON.stringify(r.body)).not.toContain('owner@example.com');
+    // AB2.3: each tool run with its timing; only these five fields (no id, arguments or results).
+    expect(r.body.tools).toEqual([
+      { tool_name: 'next_open_strategy_slots', auth_decision: 'allowed', status: 'completed', started_at: '2026-11-24T20:00:10Z', ended_at: null },
+      { tool_name: 'book_meeting', auth_decision: 'denied', status: 'refused', started_at: '2026-11-24T20:00:20Z', ended_at: null },
+    ]);
     deps.store.getCallDetail.mockResolvedValueOnce(null);
     expect((await request(a).get(`${P}/calls/${CID}`).set(A)).status).toBe(404);
   });

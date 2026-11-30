@@ -23,6 +23,7 @@ import { hangupThroughCarrier } from '../../services/voice/gateway/directEngineP
 import { buildVoiceStudioLabRouter } from './voiceStudioLabRoutes';
 import { buildVoiceStudioEvidenceRouter } from './voiceStudioEvidenceRoutes';
 import { buildVoiceStudioNumbersRouter } from './voiceStudioNumbersRoutes';
+import { buildVoiceStudioCallOpsRouter } from './voiceStudioCallOpsRoutes';
 
 const CallIdSchema = z.string().uuid();
 
@@ -93,4 +94,5 @@ voiceStudioAdmin.use(buildVoiceStudioConsoleRouter());
 voiceStudioAdmin.use(buildVoiceStudioLabRouter());
 voiceStudioAdmin.use(buildVoiceStudioEvidenceRouter()); // VS3.5: calls, trust, quality, costs (read-only)
 voiceStudioAdmin.use(buildVoiceStudioNumbersRouter()); // AB2.2: register, assign, inbound on/off (full admin, audited)
+voiceStudioAdmin.use(buildVoiceStudioCallOpsRouter()); // AB2.3: live calls, transcript (audited), hang-up
 export default voiceStudioAdmin;

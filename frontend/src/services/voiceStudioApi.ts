@@ -239,6 +239,24 @@ export interface CallDetail {
   usage: Array<{ provider: string; unit: string; quantity: string; unit_price_usd: string | null; measured: boolean }>;
   reconciliation: { logged: boolean; logStatus: string | null; transcriptState: string | null };
   timeline: TimelineEntry[];
+  /** AB2.3: each tool run (no arguments or results). Absent from servers older than AB2.3. */
+  tools?: Array<{ tool_name: string; auth_decision: string; status: string; started_at: string; ended_at: string | null }>;
+}
+
+/** AB2.3: in-progress calls on our engines. */
+export interface LiveCall { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; created_at: string; answered_at: string | null }
+export async function listLiveCalls(): Promise<LiveCall[]> {
+  const { data } = await api.get<{ calls: LiveCall[] }>('/api/admin/voice-studio/live-calls');
+  return data.calls;
+}
+/** AB2.3: a call's transcript, redacted. Full admins only; the server logs every view before answering. */
+export async function getTranscript(callId: string): Promise<{ available: true; text: string } | { available: false; reason: string }> {
+  const { data } = await api.get(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/transcript`);
+  return data;
+}
+/** AB2.3: end a live call on our engines through the carrier (full admins; audited). */
+export async function hangUpCall(callId: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/hangup`);
 }
 export interface CallFilters { days: number; engine?: string; state?: string; test?: 'true' | 'false' }
 export interface Quality { passMark: number; rubric: Array<{ key: string; weight: number; critical: boolean }>; runs: Array<{ id: string; engine: string; scenario_set: string; environment: string; verdict: string; evidence_ref: string | null; created_at: string }> }

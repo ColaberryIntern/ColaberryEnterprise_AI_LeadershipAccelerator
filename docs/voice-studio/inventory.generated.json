@@ -1,14 +1,14 @@
 {
  "generatedFrom": "git ls-files",
- "total": 301,
+ "total": 305,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
   "GUARD": 6,
   "CALLER": 11,
   "CONFIG": 20,
-  "UI": 34,
-  "CONSUMER": 83,
+  "UI": 35,
+  "CONSUMER": 86,
   "MENTION": 141
  },
  "rows": [
@@ -327,6 +327,14 @@
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioCallOpsRoutes.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
+   ]
   },
   {
    "path": "backend/src/routes/admin/voiceStudioConsoleRoutes.ts",
@@ -1501,6 +1509,12 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/voice/ops/voiceAudit.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/optout/optOut.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -1636,6 +1650,12 @@
   {
    "path": "backend/src/services/voice/studio/agentCreate.ts",
    "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/studio/callOps.ts",
+   "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
   },
@@ -1905,6 +1925,12 @@
    "envVars": [
     "VOICE_STUDIO_UI_ENABLED"
    ]
+  },
+  {
+   "path": "frontend/src/components/admin/voiceStudio/LiveCallsPanel.tsx",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "frontend/src/components/admin/voiceStudio/NumbersRoutingTab.tsx",
