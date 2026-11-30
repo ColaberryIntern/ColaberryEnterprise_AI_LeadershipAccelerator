@@ -1,7 +1,9 @@
 /**
  * AB3.3 post-call webhooks against a REAL Postgres (the CI integration tier). The ticket's acceptance:
  * a webhook receives a signed post-call event exactly once, and a failing endpoint lands in the dead letter.
- * The network send is a fake that checks the signature like a receiver would; everything else is production.
+ * The send is the REAL signing path (safeEgress.sendSigned) over a fake transport; the fake receiver recomputes
+ * HMAC-SHA256 of "<timestamp>.<body>" with the hook's secret and compares it with X-Colaberry-Signature, as a
+ * real receiver would. Everything else (enqueue, claim, mark) is production code against Postgres.
  *
  *   DATABASE_URL=postgres://... npx jest -c jest.config.ts postCallHookStore.integration
  * Without DATABASE_URL it SKIPS, loudly. Never point it at production.
@@ -31,7 +33,7 @@ describeIfDb('post-call webhooks against Postgres (AB3.3)', () => {
     await sequelize.query(`DELETE FROM voice_calls WHERE tenant_id = '${T}'`);
     await sequelize.query(`DELETE FROM voice_agent_versions WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key = '${KEY}')`);
     await sequelize.query(`DELETE FROM voice_agent_profiles WHERE agent_key = '${KEY}'`);
-    await sequelize.query("DELETE FROM audit_logs WHERE entity_type = 'voice_tool' AND new_values->>'actor' = 'ab33-it'");
+    await sequelize.query("DELETE FROM audit_logs WHERE entity_type = 'voice_hook' AND new_values->>'actor' = 'ab33-it'");
   };
   const endCall = (n: number, endedAgo = '0 seconds') => sequelize.query(
     `INSERT INTO voice_calls (id, tenant_id, engine, idempotency_key, recipient_ref, purpose, state, test_mode, profile_version_id, ended_at, duration_seconds)
@@ -63,12 +65,24 @@ describeIfDb('post-call webhooks against Postgres (AB3.3)', () => {
     const secret = (made as { signingSecret: string }).signingSecret;
     await endCall(2);
     const received: unknown[] = [];
-    const send = async (_url: string, payload: unknown, s: string) => { expect(s).toBe(secret); received.push(payload); };
+    const E = await import('../safeEgress');
+    const { createHmac } = await import('crypto');
+    const receiver: import('../safeEgress').EgressTransport = {
+      post: async (u, headers, body) => {
+        expect(u.hostname).toBe('hooks.example.com');
+        const expected = createHmac('sha256', secret).update(`${headers['X-Colaberry-Timestamp']}.${body}`).digest('hex');
+        expect(headers['X-Colaberry-Signature']).toBe(expected); // the receiver's own verification
+        received.push(JSON.parse(body));
+        return { status: 200, body: '' };
+      },
+    };
+    const send = (url: string, payload: unknown, s: string) => E.sendSigned(url, payload, s,
+      { allow: E.allowedHosts('hooks.example.com'), transport: receiver, resolve: async () => [{ address: '93.184.216.34', family: 4 }], now: Date.now, timeoutMs: 5000 });
     const first = await D.runPostCallHooks(deps(send));
     expect(first).toMatchObject({ enqueued: 1, delivered: 1 });
     expect(await D.runPostCallHooks(deps(send))).toMatchObject({ enqueued: 0, delivered: 0 }); // a second sweep sends nothing
     expect(received).toHaveLength(1);
-    expect(received[0]).toMatchObject({ event: 'call.ended', call: { id: call(2), agent_key: KEY, test: true, duration_seconds: 30 } });
+    expect(received[0]).toMatchObject({ event: 'call.ended', delivery_id: expect.any(String), call: { id: call(2), agent_key: KEY, test: true, duration_seconds: 30 } });
     const sent = received[0] as { call: { started_at: string; ended_at: string } };
     expect(sent.call.ended_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/); // ISO 8601 UTC
     // No phone-number shape anywhere once the UUIDs and timestamps are removed.

@@ -1,6 +1,6 @@
 /**
  * AB3.3: storage for post-call hooks (voice_post_call_hooks) and their deliveries (voice_webhook_deliveries).
- * Hook writes are audited (entity voice_tool, same transaction) and never hold the secret. Delivery claiming
+ * Hook writes are audited (entity voice_hook, same transaction) and never hold the secret. Delivery claiming
  * uses FOR UPDATE SKIP LOCKED plus a lease, so two sweeps never send the same delivery at the same time.
  * Calls are matched to an agent through voice_calls.profile_version_id (set by test calls, inbound
  * assignment and, when wired, the canary path). Only calls that ended after the hook was created count.
@@ -33,7 +33,7 @@ export const postCallHookStore = {
        VALUES (:t, :p, :u, :i, :s, :a) ON CONFLICT (profile_id, endpoint_url) DO NOTHING RETURNING id`,
       { replacements: { t: T, p: profileId, u: h.endpointUrl, i: h.includeTranscript, s: secret, a: actor }, type: QueryTypes.SELECT, transaction: t });
     if (!rows[0]) return { created: false as const };
-    await voiceAudit({ actor, action: 'voice_hook_created', entity: 'voice_tool', id: rows[0].id, newValues: { profileId, host: new URL(h.endpointUrl).hostname, includeTranscript: h.includeTranscript } }, t);
+    await voiceAudit({ actor, action: 'voice_hook_created', entity: 'voice_hook', id: rows[0].id, newValues: { profileId, host: new URL(h.endpointUrl).hostname, includeTranscript: h.includeTranscript } }, t);
     return { created: true as const, id: rows[0].id, signingSecret: secret };
   }),
 
@@ -41,7 +41,7 @@ export const postCallHookStore = {
     const rows = await sequelize.query<{ id: string }>('UPDATE voice_post_call_hooks SET status = :s, updated_at = NOW() WHERE tenant_id = :t AND profile_id = :p AND id = :id RETURNING id',
       { replacements: { t: T, p: profileId, id, s: status }, type: QueryTypes.SELECT, transaction: t });
     if (rows.length !== 1) return false;
-    await voiceAudit({ actor, action: status === 'disabled' ? 'voice_hook_disabled' : 'voice_hook_enabled', entity: 'voice_tool', id }, t);
+    await voiceAudit({ actor, action: status === 'disabled' ? 'voice_hook_disabled' : 'voice_hook_enabled', entity: 'voice_hook', id }, t);
     return true;
   }),
 
@@ -57,7 +57,7 @@ export const postCallHookStore = {
          FROM voice_post_call_hooks h WHERE h.id = d.hook_id AND h.profile_id = :p AND h.tenant_id = :t AND d.id = :id AND d.status = 'dead' RETURNING d.id`,
       { replacements: { t: T, p: profileId, id }, type: QueryTypes.SELECT, transaction: t });
     if (rows.length !== 1) return false;
-    await voiceAudit({ actor, action: 'voice_hook_delivery_requeued', entity: 'voice_tool', id }, t);
+    await voiceAudit({ actor, action: 'voice_hook_delivery_requeued', entity: 'voice_hook', id }, t);
     return true;
   }),
 };

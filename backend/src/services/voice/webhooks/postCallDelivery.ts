@@ -6,7 +6,7 @@
  * Exactly once, honestly stated:
  *   - ENQUEUE is exactly once: one voice_webhook_deliveries row per (hook, call), by a unique index.
  *   - SEND: a due delivery is claimed with a lease (next_attempt_at pushed ahead), sent OUTSIDE any
- *     transaction, then marked delivered. A process that dies after the receiver got it but before the mark
+ *     transaction, then marked delivered. If the process dies, or the mark fails, after the receiver got it but before the mark
  *     re-sends after the lease, so every request carries delivery_id for the receiver to drop a repeat. That
  *     is as close to exactly once as a network allows; the docs and the payload say so.
  *   - FAILURE: retried after 1 min, 5 min, 30 min, 2 h; after the 5th failed attempt the delivery is 'dead'
@@ -55,11 +55,21 @@ export async function runPostCallHooks(d: DeliveryDeps, limit = 20): Promise<{ e
   const due = await d.claimDue(limit);
   let delivered = 0; let failed = 0; let dead = 0;
   for (const x of due) {
+    let sent = false;
     try {
       await d.send(x.endpoint_url, summaryPayload(x, d.redact), x.signing_secret); // eslint-disable-line no-await-in-loop
+      sent = true;
       await d.markDelivered(x.id); // eslint-disable-line no-await-in-loop
       delivered += 1;
     } catch (e) {
+      if (sent) {
+        // The receiver HAS it; only our record failed. Not a send failure: no retry is scheduled and no attempt is
+        // counted. The lease still holds the row, so it is re-sent only after the lease (10 min) if the mark never
+        // lands, and that repeat carries the same delivery_id for the receiver to drop.
+        delivered += 1;
+        d.log({ level: 'error', service: 'voice-studio', event: 'voice_webhook_mark_failed', outcome: 'partial', error_class: (e as Error).name || 'DatabaseError', delivery_id: x.id, call_id: x.call.id });
+        continue;
+      }
       const errorClass = (e as { errorClass?: string; name?: string })?.errorClass ?? (e as Error).name ?? 'UpstreamUnavailable';
       const attempts = x.attempts + 1;
       const outcome = afterFailure(attempts, d.now());

@@ -136,11 +136,16 @@ export function renderCall(c: VersionContent, call: PerCallInput): RenderOutcome
   const perCall = (call.prompt ?? '').trim();
   if (c.engine_config.promptShell && !perCall) return { ok: false, reason: 'no_prompt' };
   // AB3.3: declared variables take the call's value, else their default; undeclared call values still fill the prompt.
-  const defaults = Object.fromEntries((c.engine_config.variables ?? []).map((v) => [v.name, v.default]));
+  const declared = c.engine_config.variables ?? [];
+  const defaults = Object.fromEntries(declared.map((v) => [v.name, v.default]));
   const vars: Record<string, string> = { ...defaults, ...(call.variables ?? {}), prompt: perCall };
-  const fill = (text: string) => text.replace(/\{([a-z_]{1,40})\}/g, (m, key: string) => (key in vars ? cleanValue(vars[key]) : m));
-  const body = fill(c.prompt);
-  const first = fill((c.first_message ?? '').trim());
+  const fill = (text: string, allowed: (key: string) => boolean) =>
+    text.replace(/\{([a-z_]{1,40})\}/g, (m, key: string) => (allowed(key) && Object.prototype.hasOwnProperty.call(vars, key) ? cleanValue(vars[key]) : m));
+  const body = fill(c.prompt, () => true);
+  // The greeting is SPOKEN to the caller: only DECLARED variables fill it, never {prompt} (the per-call instructions)
+  // and never an undeclared call value. A version without declared variables greets exactly as it did before AB3.3.
+  const declaredNames = new Set(declared.map((v) => v.name));
+  const first = fill((c.first_message ?? '').trim(), (key) => declaredNames.has(key));
   // The approved disclosure is always spoken. A first message is never trusted to replace it unless it contains it word for word.
   const greeting = first.includes(c.disclosure) ? first : [c.disclosure, first].filter(Boolean).join(' ');
   return { ok: true, system: `${body.trim()}\n\n${SAFETY_SUFFIX}`, greeting };

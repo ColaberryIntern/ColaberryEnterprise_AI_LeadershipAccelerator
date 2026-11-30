@@ -43,6 +43,19 @@ describe('post-call webhooks (AB3.3)', () => {
   });
 });
 
+describe('a recorded-delivery failure is not a send failure (AB3.3 attempt 2)', () => {
+  it('the receiver got it: no retry is scheduled, no attempt counted, the failure is logged', async () => {
+    const d = {
+      enqueue: jest.fn(async () => 0), claimDue: jest.fn(async () => [due()]),
+      markDelivered: jest.fn(async () => { throw Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }); }),
+      markFailed: jest.fn(async () => undefined), send: jest.fn(async () => undefined), redact: (t: string) => t, now: () => NOW, log: jest.fn(),
+    } satisfies DeliveryDeps;
+    expect(await runPostCallHooks(d)).toEqual({ enqueued: 0, delivered: 1, failed: 0, dead: 0 });
+    expect(d.markFailed).not.toHaveBeenCalled();
+    expect(d.log).toHaveBeenCalledWith(expect.objectContaining({ event: 'voice_webhook_mark_failed', error_class: 'SequelizeConnectionError' }));
+  });
+});
+
 describe('call variables (AB3.3)', () => {
   const content = (over: object = {}) => VersionContentSchema.parse({
     prompt: 'You call {first_name} about the {cohort} cohort. {prompt}', first_message: 'Hi {first_name}, this is about {cohort}.', disclosure: "This is Colaberry's AI assistant. I'm an AI, not a person.",
@@ -57,6 +70,22 @@ describe('call variables (AB3.3)', () => {
     expect(r.ok && r.system).toContain('You call Dana about the January cohort. Follow up.');
     const defaults = renderCall(content(), { prompt: 'x' });
     expect(defaults.ok && defaults.greeting).toContain('Hi there, this is about January.');
+  });
+
+  it('the SPOKEN greeting takes only declared variables: never {prompt}, never an undeclared value', () => {
+    const r = renderCall(content({ first_message: 'Hi {first_name}. {prompt} {secret}' }), { prompt: 'INTERNAL PURPOSE', variables: { first_name: 'Dana', secret: 'x' } });
+    expect(r.ok && r.greeting).toContain('Hi Dana. {prompt} {secret}');
+    expect(r.ok && r.greeting).not.toContain('INTERNAL PURPOSE');
+    // A version with NO declared variables greets exactly as before AB3.3 (nothing in the first message is filled).
+    const plain = renderCall(content({ engine_config: {}, first_message: 'Hi {first_name}. {prompt}' }), { prompt: 'INTERNAL PURPOSE', variables: { first_name: 'Dana' } });
+    expect(plain.ok && plain.greeting).toContain('Hi {first_name}. {prompt}');
+  });
+
+  it('through the real test-call path, declared defaults reach the pinned greeting and prompt', async () => {
+    const { versionSession } = await import('../../testlab/versionSession');
+    const s = versionSession({ id: 'v1', status: 'draft', agentKey: 'program-helper', brandSlug: 'colaberry', content: content() }, 'conversation_relay', []);
+    expect(s.ok && s.spec.profile.greeting).toContain('Hi there, this is about January.');
+    expect(s.ok && s.spec.profile.system).toContain('You call there about the January cohort.');
   });
 
   it('a value cannot inject a new placeholder, and names are checked', () => {
