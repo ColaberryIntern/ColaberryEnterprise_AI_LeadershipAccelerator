@@ -37,8 +37,10 @@ export async function saveRun(report: string, p: Period, status: 'built' | 'need
   }
   if (created) return { run: view(row), created: true, frozen: false };
   if (row.status === 'approved' || row.status === 'held') return { run: view(row), created: false, frozen: true };
-  await row.update({ status, figures, built_by: by, built_at: new Date() });
-  return { run: view(row), created: false, frozen: false };
+  // Conditional: an approval that lands between the read above and this write is never overwritten.
+  const [n] = await AdmissionsOpsReportRun.update({ status, figures, built_by: by, built_at: new Date() }, { where: { run_key, status: ['built', 'needs_system'] } });
+  const fresh = await AdmissionsOpsReportRun.findOne({ where: { run_key } });
+  return { run: view(fresh ?? row), created: false, frozen: n === 0 };
 }
 
 export async function findRun(report: string, periodKey: string): Promise<RunView | null> {

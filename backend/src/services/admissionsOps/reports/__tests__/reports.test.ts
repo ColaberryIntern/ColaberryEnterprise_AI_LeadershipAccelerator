@@ -20,9 +20,14 @@ jest.mock('../../../../models/AdmissionsOpsReportRun', () => ({ __esModule: true
     runs.push(row); return [row, true];
   }),
   findOne: jest.fn(async ({ where }: { where: { run_key: string } }) => runs.find((r) => r.run_key === where.run_key) ?? null),
+  update: jest.fn(async (v: Record<string, unknown>, { where }: { where: { run_key: string; status: string[] } }) => {
+    const r = runs.find((x) => x.run_key === where.run_key && where.status.includes(x.status as string)); if (!r) return [0]; Object.assign(r, v); return [1];
+  }),
   findAll: jest.fn(async () => [...runs].sort((a, b) => String(b.period_start).localeCompare(String(a.period_start)))),
 } }));
 
+import { UniqueConstraintError } from 'sequelize';
+import AdmissionsOpsReportRun from '../../../../models/AdmissionsOpsReportRun';
 import { periodFromKey, periodOf, previous } from '../reportPeriods';
 import { BUILDERS } from '../reportBuilders';
 import { REPORTS } from '../reportCatalog';
@@ -114,6 +119,23 @@ describe('AO8.1 one run per report and period', () => {
     const c = await buildRun('enrollment_conversion', 'weekly', 'W2026-11-23', 't', NOW);
     expect(c).toMatchObject({ ok: true, frozen: true });
     expect(c.ok && c.run.figures.find((f) => f.key === 'registrations')?.value).toBe(41);
+  });
+  it('two first builds at the same moment: the loser on the unique index re-reads the winner and refreshes it, one run', async () => {
+    await buildRun('enrollment_conversion', 'weekly', null, 'a', NOW);
+    (AdmissionsOpsReportRun.findOrCreate as jest.Mock).mockImplementationOnce(async () => { throw new UniqueConstraintError({}); });
+    const b = await buildRun('enrollment_conversion', 'weekly', null, 'b', NOW);
+    expect(b).toMatchObject({ ok: true, created: false, frozen: false, run: { built_by: 'b' } });
+    expect(runs).toHaveLength(1);
+  });
+  it('an approval that lands between the read and the rebuild write is not overwritten', async () => {
+    await buildRun('enrollment_conversion', 'weekly', null, 'a', NOW);
+    (AdmissionsOpsReportRun.findOrCreate as jest.Mock).mockImplementationOnce(async ({ where }: { where: { run_key: string } }) => {
+      const r = runs.find((x) => x.run_key === where.run_key)!; const stale = { ...r }; r.status = 'approved'; return [stale, false];
+    });
+    mockQ.funnel.mockResolvedValue({ registrations: 77, confirmed_paid: 1, activated: 1, engaged: 1 });
+    const c = await buildRun('enrollment_conversion', 'weekly', null, 'b', NOW);
+    expect(c).toMatchObject({ ok: true, frozen: true, run: { status: 'approved' } });
+    expect(c.ok && c.run.figures.find((f) => f.key === 'registrations')?.value).toBe(40);
   });
   it('a report that needs an unconnected system stores a needs_system run with no figures, and says what it needs', async () => {
     const r = await buildRun('support_performance', 'weekly', null, 't', NOW);
