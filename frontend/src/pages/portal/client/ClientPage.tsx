@@ -136,7 +136,7 @@ const ClientPage: React.FC = () => {
             <Link to="/portal/company#invite" style={lineBtn}>Invite your team</Link>
           </section>
           <section style={card} aria-labelledby="cp-train">
-            <h2 id="cp-train" style={h2}>Free AI training</h2>
+            <h2 id="cp-train" style={h2}>Your AI training</h2>
             <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>Your account includes Colaberry&rsquo;s AI training, for you and everyone you invite.</p>
             <Link to="/portal/today" style={lineBtn}>Open the training</Link>
           </section>
