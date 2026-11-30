@@ -79,17 +79,26 @@ const FILES_FIXTURE = {
   uploads: [],
 };
 
-/** Every built client screen: its URL and the element that proves it rendered. EP1.3 added Project, EP1.5 Files. */
+const MEETINGS_FIXTURE = {
+  upcoming: [{ id: 'm1', startsAt: '2026-12-03T22:00:00.000Z', endsAt: '2026-12-03T22:30:00.000Z', link: 'https://example.com/meet', recap: null }],
+  past: [{ id: 'p1', startsAt: '2026-11-24T22:00:00.000Z', endsAt: '2026-11-24T22:30:00.000Z', link: null,
+    recap: { summary: 'We agreed the retainage rounding rule and the November pay application format, with a deliberately long sentence.', decisions: ['Round retainage to the nearest dollar'],
+      actions: [{ text: 'Send November pay applications', owner: 'Dana (Billing)', dueOn: '2026-12-04' }], recordingUrl: 'https://example.com/rec' } }],
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings. */
 const SCREENS_TO_CHECK = [
   { name: 'home', path: '/ai-project', testid: 'client-home' },
   { name: 'project', path: '/ai-project/project', testid: 'client-project' },
   { name: 'files', path: '/ai-project/files', testid: 'client-files' },
+  { name: 'meetings', path: '/ai-project/meetings', testid: 'client-meetings' },
 ];
 
 async function stubApi(page) {
   await page.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('**/api/portal/client/portal-status', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, role: 'admin' }) }));
   await page.route('**/api/portal/client/home', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HOME_FIXTURE) }));
+  await page.route('**/api/portal/client/meetings', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEETINGS_FIXTURE) }));
   await page.route('**/api/portal/client/files', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FILES_FIXTURE) }));
   await page.route('**/api/portal/client/project', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROJECT_FIXTURE) }));
 }
