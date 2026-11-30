@@ -26,7 +26,7 @@ function make(enabled = true) {
     sourceKeys: jest.fn(async () => new Set(['policies'])),
     createSource: jest.fn(async () => ({ created: true })),
     listEntries: jest.fn(async () => []),
-    addEntry: jest.fn(async () => ({ id: E })),
+    addEntry: jest.fn(async () => ({ id: E, created: true, sameContent: true })),
     changeEntry: jest.fn(async () => true),
     search: jest.fn(),
   };
@@ -57,7 +57,16 @@ describe('Voice Studio knowledge routes (AB3.2)', () => {
     const { a, store } = make();
     expect((await as(request(a).post(P), 'full').send({ key: 'faq', name: 'FAQ' })).status).toBe(201);
     expect(store.createSource).toHaveBeenCalledWith({ key: 'faq', name: 'FAQ', brandSlug: 'colaberry' }, 'a1');
-    expect((await as(request(a).post(`${P}/policies/entries`), 'full').send({ title: 'Refunds', content: 'Full refund within 14 days.' })).body).toEqual({ id: E });
+    expect((await as(request(a).post(`${P}/policies/entries`), 'full').send({ title: 'Refunds', content: 'Full refund within 14 days.' })).body).toEqual({ id: E, created: true });
+    // A retried add returns the existing entry (200); another answer under a taken title is 409, not a duplicate.
+    store.addEntry.mockResolvedValueOnce({ id: E, created: false, sameContent: true });
+    const again = await as(request(a).post(`${P}/policies/entries`), 'full').send({ title: 'Refunds', content: 'Full refund within 14 days.' });
+    expect([again.status, again.body]).toEqual([200, { id: E, created: false }]);
+    store.addEntry.mockResolvedValueOnce({ id: E, created: false, sameContent: false });
+    const clash = await as(request(a).post(`${P}/policies/entries`), 'full').send({ title: 'Refunds', content: 'Something else.' });
+    expect([clash.status, clash.body]).toEqual([409, { error: 'EntryTitleTaken', id: E }]);
+    store.changeEntry.mockResolvedValueOnce('title_taken' as never);
+    expect((await as(request(a).post(`${P}/policies/entries/${E}`), 'full').send({ title: 'Refunds' })).status).toBe(409);
     expect((await as(request(a).post(`${P}/policies/entries/${E}`), 'full').send({ status: 'retired' })).body).toEqual({ changed: true });
     expect(store.changeEntry).toHaveBeenCalledWith('policies', E, { status: 'retired' }, 'a1');
   });

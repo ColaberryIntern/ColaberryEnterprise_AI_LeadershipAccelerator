@@ -14,6 +14,7 @@ import { LEGACY_TENANT_ID } from '../gateway/legacyFacade';
 import { voiceAudit } from '../ops/voiceAudit';
 
 export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+export type AddEntryResult = { id: string; created: boolean; sameContent: boolean };
 export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
 
 const T = LEGACY_TENANT_ID;
@@ -47,16 +48,31 @@ export const knowledgeStore = {
     `SELECT id, source_key, title, content, status, updated_at FROM voice_knowledge_entries
       WHERE tenant_id = :t AND source_key = :k ORDER BY status, updated_at DESC LIMIT 500`, { replacements: { t: T, k: key }, type: QueryTypes.SELECT }),
 
-  addEntry: (key: string, e: { title: string; content: string }, actor: string) => sequelize.transaction(async (t) => {
+  /**
+   * Add one answer. Idempotent: an active entry with the same title (any case) in the same source is unique
+   * (voice_knowledge_entries_title_uq), so a retried or double-sent add writes nothing and returns the existing
+   * entry. sameContent says whether that existing entry is what was sent (a retry) or a different answer.
+   */
+  addEntry: (key: string, e: { title: string; content: string }, actor: string): Promise<AddEntryResult> => sequelize.transaction(async (t) => {
     const [row] = await sequelize.query<{ id: string }>(
-      'INSERT INTO voice_knowledge_entries (tenant_id, source_key, title, content, updated_by) VALUES (:t, :k, :ti, :c, :a) RETURNING id',
+      `INSERT INTO voice_knowledge_entries (tenant_id, source_key, title, content, updated_by) VALUES (:t, :k, :ti, :c, :a)
+         ON CONFLICT (tenant_id, source_key, lower(title)) WHERE status = 'active' DO NOTHING RETURNING id`,
       { replacements: { t: T, k: key, ti: e.title, c: e.content, a: actor }, type: QueryTypes.SELECT, transaction: t });
+    if (!row) {
+      const [existing] = await sequelize.query<{ id: string; content: string }>(
+        "SELECT id, content FROM voice_knowledge_entries WHERE tenant_id = :t AND source_key = :k AND lower(title) = lower(:ti) AND status = 'active'",
+        { replacements: { t: T, k: key, ti: e.title }, type: QueryTypes.SELECT, transaction: t });
+      return { id: existing.id, created: false, sameContent: existing.content === e.content };
+    }
     await voiceAudit({ actor, action: 'voice_knowledge_entry_added', entity: 'voice_knowledge', id: row.id, newValues: { sourceKey: key, title: e.title, chars: e.content.length } }, t);
-    return { id: row.id };
+    return { id: row.id, created: true, sameContent: true };
   }),
 
-  /** Edit or retire one entry of a source. Returns false (and writes nothing) when no such entry. */
-  changeEntry: (key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }, actor: string) => sequelize.transaction(async (t) => {
+  /**
+   * Edit or retire one entry of a source. false (and nothing written) when no such entry; 'title_taken' when the
+   * change would give two active entries of the source the same title (the unique index refuses it).
+   */
+  changeEntry: (key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }, actor: string): Promise<boolean | 'title_taken'> => sequelize.transaction(async (t) => {
     const rows = await sequelize.query<{ id: string }>(
       `UPDATE voice_knowledge_entries SET title = COALESCE(:ti, title), content = COALESCE(:c, content), status = COALESCE(:s, status), updated_by = :a, updated_at = NOW()
         WHERE tenant_id = :t AND source_key = :k AND id = :id RETURNING id`,
@@ -64,6 +80,9 @@ export const knowledgeStore = {
     if (rows.length !== 1) return false;
     await voiceAudit({ actor, action: change.status === 'retired' ? 'voice_knowledge_entry_retired' : 'voice_knowledge_entry_changed', entity: 'voice_knowledge', id, newValues: { sourceKey: key, fields: Object.keys(change) } }, t);
     return true;
+  }).catch((e: unknown) => {
+    if ((e as { name?: string }).name === 'SequelizeUniqueConstraintError') return 'title_taken' as const;
+    throw e;
   }),
 
   /** Active entries of the GIVEN sources that match the question, best first. No sources = nothing. */

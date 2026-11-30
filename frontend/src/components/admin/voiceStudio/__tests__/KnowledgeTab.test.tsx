@@ -47,6 +47,11 @@ describe('KnowledgeTab (AB3.2)', () => {
     await submit('Add an answer');
     expect(mockApi.addKnowledgeEntry).toHaveBeenCalledWith('program_policies_2027', 'Refund window', 'Full refund within 14 days.');
     expect(text('[data-testid="kb-msg"]')).toContain('The next call of an agent using this source can find it.');
+    // Another answer under a title already in use is refused by the server (409) and explained, not duplicated.
+    type($('#kb-title'), 'Refund window'); type($('#kb-content'), 'Something else.');
+    mockApi.addKnowledgeEntry.mockRejectedValueOnce({ response: { status: 409, data: { error: 'EntryTitleTaken' } } });
+    await submit('Add an answer');
+    expect(text('[data-testid="kb-msg"]')).toContain('already has an active answer with that title');
   });
 
   it('retires an answer, and a scoped admin is told it needs a full administrator', async () => {

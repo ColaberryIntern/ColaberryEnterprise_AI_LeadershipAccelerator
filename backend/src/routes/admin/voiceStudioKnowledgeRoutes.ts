@@ -70,7 +70,11 @@ export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps =
     const b = NewEntry.safeParse(req.body ?? {});
     if (!k.success || !b.success || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: b.success ? [] : issues(b.error) }); return; }
     if (!(await deps().store().sourceKeys()).has(k.data)) { res.status(404).json({ error: 'NotFound' }); return; }
-    res.status(201).json(await deps().store().addEntry(k.data, b.data, actor(req)));
+    // Idempotent: a repeat of the same answer returns the existing entry (200); another answer under a title
+    // already in use is a conflict (edit that entry instead).
+    const r = await deps().store().addEntry(k.data, b.data, actor(req));
+    if (!r.created && !r.sameContent) { res.status(409).json({ error: 'EntryTitleTaken', id: r.id }); return; }
+    res.status(r.created ? 201 : 200).json({ id: r.id, created: r.created });
   }));
 
   router.post(`${P}/:key/entries/:id`, gate, requireAdmin, requireFullAdmin, (req, res) => run(res, 'voice_knowledge_entry_change_failed', async () => {
@@ -79,6 +83,7 @@ export function buildVoiceStudioKnowledgeRouter(deps: () => KnowledgeRouteDeps =
     const b = EntryChange.safeParse(req.body ?? {});
     if (!k.success || !id.success || !b.success || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: b.success ? [] : issues(b.error) }); return; }
     const ok = await deps().store().changeEntry(k.data, id.data, b.data, actor(req));
+    if (ok === 'title_taken') { res.status(409).json({ error: 'EntryTitleTaken' }); return; }
     res.status(ok ? 200 : 404).json(ok ? { changed: true } : { error: 'NotFound' });
   }));
 

@@ -125,6 +125,9 @@ export function studioErrorMessage(err: unknown, fallback: string): string {
   const status = statusOf(err);
   if (status === 403) return 'This needs an approver role. Ask an owner or a full admin to approve or publish.';
   if (status === 404) return 'The Voice Studio console is switched off on this server.';
+  if ((err as { response?: { data?: { error?: unknown } } })?.response?.data?.error === 'EntryTitleTaken') {
+    return 'This source already has an active answer with that title. Edit that answer instead.';
+  }
   const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof msg === 'string' && msg ? msg : fallback;
 }

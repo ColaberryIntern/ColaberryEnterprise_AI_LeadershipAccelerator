@@ -43,6 +43,26 @@ describeIfDb('voice knowledge base against Postgres (AB3.2)', () => {
     const { id } = await S.addEntry(SRC, { title: 'Refund window', content: 'A full refund is available within 14 days of enrolling.' }, 'ab32-it');
     await S.addEntry(OTHER, { title: 'Refund secret', content: 'Internal note about refunds that only the other agent may read.' }, 'ab32-it');
 
+    // Idempotent add: a retried add writes nothing and returns the same entry; a different answer under the
+    // same title (any case) is reported, not duplicated; an edit cannot make two active entries share a title.
+    expect(await S.addEntry(SRC, { title: 'Refund window', content: 'A full refund is available within 14 days of enrolling.' }, 'ab32-it')).toEqual({ id, created: false, sameContent: true });
+    expect(await S.addEntry(SRC, { title: 'REFUND WINDOW', content: 'Something else.' }, 'ab32-it')).toEqual({ id, created: false, sameContent: false });
+    const { id: second } = await S.addEntry(SRC, { title: 'Payment plans', content: 'Monthly payment plans are available.' }, 'ab32-it');
+    expect(await S.changeEntry(SRC, second, { title: 'refund window' }, 'ab32-it')).toBe('title_taken');
+    expect(await S.changeEntry(SRC, second, { status: 'retired' }, 'ab32-it')).toBe(true);
+    const [[{ n }]] = await sequelize.query(`SELECT COUNT(*)::int AS n FROM voice_knowledge_entries WHERE source_key = '${SRC}' AND lower(title) = 'refund window'`) as [Array<{ n: number }>, unknown];
+    expect(n).toBe(1);
+
+    // The PRODUCTION call paths (version test call and an assigned inbound number) hand the version's sources
+    // to the knowledge tool: deleting either wiring line fails here.
+    const { productionTestLabDeps } = await import('../../testlab/testLabService');
+    const { productionAssignedAgentDeps } = await import('../../inbound/assignedAgent');
+    for (const deps of [productionTestLabDeps(), productionAssignedAgentDeps()]) {
+      const tools = deps.knowledgeTools?.([SRC]) ?? [];
+      expect(tools.map((x) => x.def.name)).toEqual(['agent_knowledge']);
+      expect(await tools[0].run({ question: 'refund window' })).toContain('within 14 days');
+    }
+
     // The call path: the version lists SRC, so the tool built at call start searches SRC only.
     const { productionKnowledgeTools } = await import('../agentKnowledgeTool');
     const [tool] = productionKnowledgeTools([SRC]);
@@ -58,7 +78,7 @@ describeIfDb('voice knowledge base against Postgres (AB3.2)', () => {
     expect(await S.changeEntry(OTHER, id, { title: 'moved' }, 'ab32-it')).toBe(false); // an entry belongs to its own source
 
     const [rows] = await sequelize.query("SELECT action FROM audit_logs WHERE entity_type = 'voice_knowledge' AND new_values->>'actor' = 'ab32-it' ORDER BY created_at") as [Array<{ action: string }>, unknown];
-    expect(rows.map((r) => r.action)).toEqual(['voice_knowledge_source_created', 'voice_knowledge_source_created', 'voice_knowledge_entry_added', 'voice_knowledge_entry_added', 'voice_knowledge_entry_retired']);
+    expect(rows.map((r) => r.action)).toEqual(['voice_knowledge_source_created', 'voice_knowledge_source_created', 'voice_knowledge_entry_added', 'voice_knowledge_entry_added', 'voice_knowledge_entry_added', 'voice_knowledge_entry_retired', 'voice_knowledge_entry_retired']);
     expect((await S.listSources()).find((s) => s.source_key === SRC)).toMatchObject({ name: 'Policies', entries: 0 });
     expect(await S.sourceKeys()).toEqual(expect.objectContaining({ size: expect.any(Number) }));
   });

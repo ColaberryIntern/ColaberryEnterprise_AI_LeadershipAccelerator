@@ -255,7 +255,9 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       c('content', 'TEXT NOT NULL', DataTypes.TEXT), c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)),
       c('updated_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
     constraints: ["CONSTRAINT voice_knowledge_entries_status_chk CHECK (status IN ('active','retired'))"],
-    indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_entries_source_idx ON voice_knowledge_entries (tenant_id, source_key, status)'],
+    indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_entries_source_idx ON voice_knowledge_entries (tenant_id, source_key, status)',
+      // One ACTIVE answer per title (any case) per source: makes adding an entry idempotent (ON CONFLICT DO NOTHING).
+      "CREATE UNIQUE INDEX IF NOT EXISTS voice_knowledge_entries_title_uq ON voice_knowledge_entries (tenant_id, source_key, lower(title)) WHERE status = 'active'"],
   },
   {
     // AB3.1: a tool an admin defines for ONE agent: the agent calls an outside HTTPS endpoint (owner allowlist
