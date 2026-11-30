@@ -7,7 +7,8 @@ import { fmtMoney } from '../../../services/clientBillingApi';
 /**
  * EP3.1 staff side of Contract and billing (M0 Q5: staff enter billing). A draft is internal; any other status is shown
  * to the client (the server derives visibility from status). Amounts are typed in dollars and sent as integer cents.
- * Adds are keyed: a double click adds one; a failed add keeps the form and its key; success resets both.
+ * Adds are keyed: a double click adds one; a failed add keeps the form and its key; success resets both. A paid invoice
+ * and a signed contract show their date, which staff can correct (it defaults to the day it was marked).
  */
 interface Contract { id: string; title: string; term: string | null; status: string; signedOn: string | null }
 interface Invoice { id: string; number: string; description: string; amountCents: number; status: string; dueOn: string | null; paidOn: string | null }
@@ -15,6 +16,15 @@ interface Billing { contracts: Contract[]; invoices: Invoice[] }
 const CONTRACT = [['draft', 'Draft (internal)'], ['sent', 'Sent'], ['signed', 'Signed']] as const;
 const INVOICE = [['draft', 'Draft (internal)'], ['planned', 'Planned'], ['sent', 'Invoiced'], ['paid', 'Paid']] as const;
 const newKey = () => `bl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/**
+ * Moving OFF paid (or signed) clears its date on the server and may hide the item from the client: one wrong pick
+ * would erase a real payment date (EP3.1 verifier). Ask first; any other change goes straight through.
+ */
+function leaving(current: string, guarded: string, next: string, what: string): boolean {
+  if (current !== guarded || next === guarded) return true;
+  return window.confirm(`This clears the ${what.trim()} and may hide it from the client. Continue?`);
+}
 
 /** "15,000" or "15000.50" -> 1500050 cents; null for anything that is not a non-negative amount with at most 2 decimals. */
 export function dollarsToCents(text: string): number | null {
@@ -85,10 +95,14 @@ export default function StaffBillingPanel({ clientId }: { clientId: string }): R
       {b?.contracts.map((c) => (
         <div key={c.id} className="d-flex flex-wrap gap-2 align-items-center mb-1" data-testid="staff-contract">
           <span className="fw-semibold">{c.title}</span>{c.term ? <span className="small text-muted">{c.term}</span> : null}
-          <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label={`Status of ${c.title}`} value={c.status} onChange={(e) => patch(`${base}/contracts/${c.id}`, { status: e.target.value })}>
+          <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label={`Status of ${c.title}`} value={c.status}
+            onChange={(e) => { if (leaving(c.status, 'signed', e.target.value, `signing date ${c.signedOn ?? ''}`)) patch(`${base}/contracts/${c.id}`, { status: e.target.value }); }}>
             {CONTRACT.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
-          {c.signedOn ? <span className="small text-muted">signed {c.signedOn}</span> : null}
+          {c.status === 'signed' ? (
+            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Signed on, ${c.title}`} value={c.signedOn ?? ''}
+              onChange={(e) => { if (e.target.value) patch(`${base}/contracts/${c.id}`, { signedOn: e.target.value }); }} />
+          ) : null}
         </div>
       ))}
       <AddContract base={base} after={load} fail={fail} />
@@ -96,9 +110,14 @@ export default function StaffBillingPanel({ clientId }: { clientId: string }): R
       {b?.invoices.map((i) => (
         <div key={i.id} className="d-flex flex-wrap gap-2 align-items-center mb-1" data-testid="staff-invoice">
           <span className="small text-muted">{i.number}</span><span className="fw-semibold">{i.description}</span><span>{fmtMoney(i.amountCents)}</span>
-          <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label={`Status of ${i.number}`} value={i.status} onChange={(e) => patch(`${base}/invoices/${i.id}`, { status: e.target.value })}>
+          <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label={`Status of ${i.number}`} value={i.status}
+            onChange={(e) => { if (leaving(i.status, 'paid', e.target.value, `payment date ${i.paidOn ?? ''}`)) patch(`${base}/invoices/${i.id}`, { status: e.target.value }); }}>
             {INVOICE.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
+          {i.status === 'paid' ? (
+            <input className="form-control form-control-sm" style={{ width: 150 }} type="date" aria-label={`Paid on, ${i.number}`} value={i.paidOn ?? ''}
+              onChange={(e) => { if (e.target.value) patch(`${base}/invoices/${i.id}`, { paidOn: e.target.value }); }} />
+          ) : null}
           <StatusBadge label={i.status === 'draft' ? 'Internal' : 'Client sees it'} tone={i.status === 'draft' ? 'neutral' : 'success'} />
         </div>
       ))}

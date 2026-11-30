@@ -83,6 +83,40 @@ describe('EP3.1 StaffBillingPanel', () => {
     expect(m.patch).toHaveBeenCalledWith(`${BASE}/contracts/c1`, { status: 'signed' });
   });
 
+  it('a paid invoice shows its date and staff can correct it; leaving paid asks first and does nothing if declined', async () => {
+    m.get.mockResolvedValue({ data: { ...BILLING, invoices: [{ ...BILLING.invoices[0], status: 'paid', paidOn: '2026-11-30' }] } });
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await render();
+    const date = q('[aria-label="Paid on, INV-1"]') as HTMLInputElement;
+    expect(date.value).toBe('2026-11-30');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(date, '2026-11-24'); date.dispatchEvent(new Event('input', { bubbles: true })); date.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(m.patch).toHaveBeenCalledWith(`${BASE}/invoices/i1`, { paidOn: '2026-11-24' });
+    m.patch.mockClear();
+    const sel = q('[aria-label="Status of INV-1"]') as HTMLSelectElement;
+    await act(async () => { sel.value = 'sent'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(m.patch).not.toHaveBeenCalled();
+    await act(async () => { sel.value = 'sent'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(m.patch).toHaveBeenCalledWith(`${BASE}/invoices/i1`, { status: 'sent' });
+    confirm.mockRestore();
+  });
+
+  it('a signed contract shows its signing date; leaving signed asks first', async () => {
+    m.get.mockResolvedValue({ data: { ...BILLING, contracts: [{ ...BILLING.contracts[0], status: 'signed', signedOn: '2026-11-21' }] } });
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false);
+    await render();
+    expect((q('[aria-label="Signed on, AI estimating pilot"]') as HTMLInputElement).value).toBe('2026-11-21');
+    const sel = q('[aria-label="Status of AI estimating pilot"]') as HTMLSelectElement;
+    await act(async () => { sel.value = 'sent'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(m.patch).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it('an unexpected reply is this panel\'s error, not a crash', async () => {
     m.get.mockResolvedValueOnce({ data: { nope: true } });
     await render();

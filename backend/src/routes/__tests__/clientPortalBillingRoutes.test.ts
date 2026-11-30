@@ -83,6 +83,17 @@ describe('EP3.1 client billing route', () => {
     expect(JSON.stringify(res.body)).not.toContain('INV-X');
   });
 
+  it('only a SENT invoice past its due day is overdue: a planned or paid one past due is not', async () => {
+    open('owner');
+    mockClientRead.mockImplementation(async (model: { name: string }) => (model.name === 'ClientContract' ? [] : [
+      row({ number: 'P', description: 'Planned, past due', amount_cents: '100', status: 'planned', due_on: '2025-01-01', sent_on: null, paid_on: null }),
+      row({ number: 'Q', description: 'Paid late', amount_cents: '100', status: 'paid', due_on: '2025-01-01', sent_on: '2024-12-01', paid_on: '2025-02-01' }),
+    ]));
+    const res = await request(app).get(URL).set('Authorization', as('o'));
+    expect(res.body.invoices.map((i: { number: string; overdue: boolean }) => [i.number, i.overdue])).toEqual([['P', false], ['Q', false]]);
+    expect(res.body.totals.overdueCount).toBe(0);
+  });
+
   it('a sent (not signed) contract reads "unsigned"; a draft contract is no contract; nothing at all is empty', async () => {
     open('owner');
     mockClientRead.mockImplementation(async (model: { name: string }) => (model.name === 'ClientContract'
