@@ -129,7 +129,7 @@ describeIfDb('voice profile store against Postgres', () => {
   });
 
   it('the store exposes no content-update function (immutability by construction)', () => {
-    // findProfileByKey (AB1.1) only reads.
-    expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile', 'findProfileByKey']);
+    // findProfileByKey and versionCount (AB1.1) only read.
+    expect(Object.keys(S).sort()).toEqual(['ProfileStoreError', 'activeVersion', 'changeVersionStatus', 'createDraftVersion', 'ensureProfile', 'findProfileByKey', 'versionCount']);
   });
 });

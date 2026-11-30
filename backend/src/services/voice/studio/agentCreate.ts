@@ -43,6 +43,7 @@ export function firstDraftContent(a: NewAgent): VersionContent {
 
 export interface CreateAgentDeps {
   findProfileByKey: (tenantId: string, agentKey: string) => Promise<VoiceAgentProfileAttrs | null>;
+  versionCount: (profileId: string) => Promise<number>;
   ensureProfile: (p: { tenantId: string; brandSlug: string; agentKey: string; name: string; direction: NewAgent['direction'] }) => Promise<{ profile: VoiceAgentProfileAttrs; created: boolean }>;
   createDraftVersion: (profileId: string, raw: unknown, author: string) => Promise<{ version: VoiceAgentVersionAttrs; created: boolean }>;
 }
@@ -54,12 +55,28 @@ export type CreateAgentResult =
 
 const sameAgent = (p: VoiceAgentProfileAttrs, a: NewAgent): boolean => p.name === a.name && p.brand_slug === a.brandSlug && p.direction === a.direction;
 
+/**
+ * The same agent already exists. If its first draft never landed (the draft write failed after the
+ * profile was created), "create" finishes it now: that makes a failed create safe to re-run. Otherwise
+ * nothing is written.
+ */
+async function sameAgentResult(profile: VoiceAgentProfileAttrs, a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
+  if ((await d.versionCount(profile.id)) > 0) return { status: 200, body: { profile, created: false } };
+  const { version } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
+  return { status: 201, body: { profile, version, created: true } };
+}
+
+/**
+ * Known limit: two creates of the same key at the same instant with DIFFERENT directions can both pass
+ * the key check, because the unique index is on (tenant, agent_key, direction). Closing it needs a unique
+ * index on (tenant, agent_key): a schema change, raised with the owner rather than made here.
+ */
 export async function createAgent(a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
   const existing = await d.findProfileByKey(LEGACY_TENANT_ID, a.agentKey);
-  if (existing) return sameAgent(existing, a) ? { status: 200, body: { profile: existing, created: false } } : { status: 409, body: { error: 'AgentKeyTaken', profileId: existing.id } };
+  if (existing) return sameAgent(existing, a) ? sameAgentResult(existing, a, author, d) : { status: 409, body: { error: 'AgentKeyTaken', profileId: existing.id } };
   const { profile, created } = await d.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: a.brandSlug, agentKey: a.agentKey, name: a.name, direction: a.direction });
-  // Lost a race with a simultaneous create of the same key: treat exactly like the checks above.
-  if (!created) return sameAgent(profile, a) ? { status: 200, body: { profile, created: false } } : { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
+  // Lost a race with a simultaneous create of the same key and direction: treat exactly like the checks above.
+  if (!created) return sameAgent(profile, a) ? sameAgentResult(profile, a, author, d) : { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
   const { version } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
   return { status: 201, body: { profile, version, created: true } };
 }

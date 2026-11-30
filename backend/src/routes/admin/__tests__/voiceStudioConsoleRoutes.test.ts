@@ -40,6 +40,7 @@ function make(over: Partial<ConsoleDeps> = {}, enabled = true) {
       changeVersionStatus: jest.fn().mockResolvedValue({ id: VID, status: 'published' }),
       ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', agent_key: 'admissions-follow-up', direction: 'outbound' }, created: true }),
       findProfileByKey: jest.fn().mockResolvedValue(null),
+      versionCount: jest.fn().mockResolvedValue(1),
     },
     ...over,
   };
@@ -176,10 +177,25 @@ describe('AB1.1 create an agent from the console', () => {
     expect(deps.store.ensureProfile).not.toHaveBeenCalled();
   });
 
-  const existing = (over: object) => make({ store: {
+  const existing = (over: object, versions = 1) => make({ store: {
     findProfileByKey: jest.fn().mockResolvedValue({ id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', direction: 'outbound', agent_key: 'admissions-follow-up', ...over }),
-    ensureProfile: jest.fn(), createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(),
+    versionCount: jest.fn().mockResolvedValue(versions),
+    ensureProfile: jest.fn(), createDraftVersion: jest.fn().mockResolvedValue({ version: { id: VID, version: 1 }, created: true }), changeVersionStatus: jest.fn(),
   } });
+
+  it('a failed first-draft write leaves a profile with no versions; repeating create finishes it (201, one draft)', async () => {
+    const failing = make({ store: {
+      findProfileByKey: jest.fn().mockResolvedValue(null), versionCount: jest.fn(),
+      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', direction: 'outbound' }, created: true }),
+      createDraftVersion: jest.fn().mockRejectedValue(Object.assign(new Error('x'), { name: 'SequelizeConnectionError' })), changeVersionStatus: jest.fn(),
+    } });
+    expect((await post(failing.a, body)).status).toBe(500);
+    const retry = existing({}, 0);
+    const res = await post(retry.a, body);
+    expect(res.status).toBe(201);
+    expect(retry.deps.store.createDraftVersion).toHaveBeenCalledTimes(1);
+    expect(retry.deps.store.ensureProfile).not.toHaveBeenCalled();
+  });
 
   it('repeating the same request (even with a different prompt) is a 200 that writes nothing', async () => {
     const x = existing({});

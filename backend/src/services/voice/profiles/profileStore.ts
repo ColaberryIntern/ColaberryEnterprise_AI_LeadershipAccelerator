@@ -58,6 +58,11 @@ export async function findProfileByKey(tenantId: string, agentKey: string): Prom
   return row ? plain<VoiceAgentProfileAttrs>(row) : null;
 }
 
+/** AB1.1: how many versions a profile has (read-only). Lets "create" finish an agent whose first draft never landed. */
+export async function versionCount(profileId: string): Promise<number> {
+  return VoiceAgentVersion.count({ where: { profile_id: profileId } });
+}
+
 export async function createDraftVersion(profileId: string, raw: unknown, author: string): Promise<{ version: VoiceAgentVersionAttrs; created: boolean }> {
   const parsed = VersionContentSchema.safeParse(raw);
   if (!parsed.success) throw new ProfileStoreError('ValidationError', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
