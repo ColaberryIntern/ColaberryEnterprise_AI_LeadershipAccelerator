@@ -17,6 +17,7 @@ import { sequelize } from '../config/database';
  *    coverage). import_batch lets the one-time history import be deleted by id.
  *  - weekly_live_plan_runs: the stage, message and heartbeat of a plan's latest run.
  *  - weekly_live_spend: one row per paid research call, reserved before the call (the monthly cap).
+ *  - weekly_live_question_answers: which private guest questions were answered from the Live tab.
  */
 export const WEEKLY_LIVE_TABLES = [
   'weekly_live_plans',
@@ -31,6 +32,7 @@ export const WEEKLY_LIVE_TABLES = [
   'weekly_live_blueprints',
   'weekly_live_briefs',
   'weekly_live_session_checks',
+  'weekly_live_question_answers',
 ] as const;
 
 export const PLAN_STATUSES = ['draft', 'researching', 'ready', 'chosen', 'failed'] as const;
@@ -202,6 +204,16 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      proof_ready_at TIMESTAMPTZ,
      proof_ready_by VARCHAR(254),
      updated_at TIMESTAMPTZ DEFAULT NOW()
+   )`,
+  // WL5.3: a private guest question answered from the Live tab. The primary key is the claim: a second
+  // answer (double click, two tabs) finds the row and posts nothing. No foreign key to
+  // session_guest_questions: that table belongs to ensureLiveSessionSchema, and this file stays standalone.
+  `CREATE TABLE IF NOT EXISTS weekly_live_question_answers (
+     question_id UUID PRIMARY KEY,
+     session_id UUID NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
+     answer TEXT NOT NULL,
+     answered_by VARCHAR(254),
+     answered_at TIMESTAMPTZ DEFAULT NOW()
    )`,
 ];
 

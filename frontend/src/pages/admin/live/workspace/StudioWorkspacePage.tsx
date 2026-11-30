@@ -6,20 +6,20 @@ import StudioSetupPage from '../StudioSetupPage';
 import '../studioSetup.css';
 import '../plan/plan.css';
 import './workspace.css';
+import LiveTab from './LiveTab';
 import SessionTab from './SessionTab';
 
 /**
  * The class workspace (WL4.3) at /admin/live/studio/:sessionId. Tabs: Session (the Accelerator row and
  * its actions, deck, Jackie's brief, storyline, before-air checklist), Setup (the Studio setup form that
- * lived on this route before), and Live, Content and Hub, which fill in with their phases.
+ * lived on this route before), Live (the room during class, WL5.3), and Content and Hub, which fill in with their phases.
  *
  * Like the setup page it replaces, it opens in its own tab and cold-renders from the URL alone. A login
  * that cannot read the workspace (not a full administrator) still gets the Setup tab, as before.
  */
 const TABS = [['session', 'Session'], ['setup', 'Setup'], ['live', 'Live'], ['content', 'Content'], ['hub', 'Hub']] as const;
 type Tab = (typeof TABS)[number][0];
-const LATER: Record<'live' | 'content' | 'hub', string> = {
-  live: 'The live room (check-ins, questions, chat and marked moments) arrives with the next release.',
+const LATER: Record<'content' | 'hub', string> = {
   content: 'The content plan for this class (long video, Shorts, quote cards, posts) arrives with a later release.',
   hub: 'Uploads, approvals and scheduling arrive with a later release.',
 };
@@ -67,7 +67,8 @@ export default function StudioWorkspacePage(): React.ReactElement {
         )}
         {ws && tab === 'session' && <div role="tabpanel" id="ws-panel-session" aria-labelledby="ws-tab-session"><SessionTab ws={ws} onChanged={load} /></div>}
         {tab === 'setup' && state !== 'missing' && <div role="tabpanel" id="ws-panel-setup" aria-labelledby="ws-tab-setup"><StudioSetupPage embedded /></div>}
-        {(tab === 'live' || tab === 'content' || tab === 'hub') && (
+        {ws && tab === 'live' && <div role="tabpanel" id="ws-panel-live" aria-labelledby="ws-tab-live"><LiveTab sessionId={ws.session.id} /></div>}
+        {(tab === 'content' || tab === 'hub') && (
           <div role="tabpanel" id={`ws-panel-${tab}`} aria-labelledby={`ws-tab-${tab}`}><section className="cls-card"><p className="cls-empty">{LATER[tab]}</p></section></div>
         )}
       </div>

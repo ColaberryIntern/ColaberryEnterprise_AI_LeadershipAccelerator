@@ -135,8 +135,8 @@ describe('the workspace', () => {
     await open();
     await press('Setup');
     expect(q('setup-form')!.textContent).toBe('embedded');
-    await press('Live');
-    expect(container.textContent).toContain('arrives with the next release');
+    await press('Content');
+    expect(container.textContent).toContain('arrives with a later release');
   });
 
   it('a login that cannot read the workspace still gets the Setup tab', async () => {
