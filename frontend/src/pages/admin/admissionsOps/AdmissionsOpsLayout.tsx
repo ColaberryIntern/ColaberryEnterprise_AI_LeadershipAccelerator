@@ -7,7 +7,11 @@ import { currentScreen } from './currentScreen';
 import { AgentSurfaceProvider } from './agent/agentSurface';
 import AgentDock from './agent/AgentDock';
 import OpsSearchBox from './OpsSearchBox';
+import ReportAProblem from '../marketing/bugReport/ReportAProblem';
 import './admissionsOps.css';
+
+/** Its own endpoint, gated by the admissions_ops section (Marketing's is gated by campaigns, which Taiwo does not hold). */
+export const OPS_BUG_REPORT_ENDPOINT = '/api/admin/admissions-ops/bug-report';
 
 /**
  * The Admissions & Ops Command Center shell (AO1.4): one sidebar entry opens this layout, and the section bar
@@ -66,6 +70,8 @@ export default function AdmissionsOpsLayout(): React.ReactElement {
         </nav>
         {here && <AgentDock screenId={here.id} />}
         <Outlet />
+        {/* Report a problem, bottom right on every screen, like Marketing and the Communications Hub (Ali 2026-11-29). */}
+        <ReportAProblem brandLabel="Admissions & Ops" endpoint={OPS_BUG_REPORT_ENDPOINT} extra={{ area: 'admissions-ops' }} />
       </div>
     </AgentSurfaceProvider>
   );

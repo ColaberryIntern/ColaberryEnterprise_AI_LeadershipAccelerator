@@ -63,6 +63,11 @@ const ROUTE_TO_SOURCE: Array<[RegExp, string]> = [
   [/^\/admin\/comms-hub\/compose/, 'frontend/src/components/admin/commsHub/ComposeTab.tsx'],
   [/^\/admin\/comms-hub\/schedule/, 'frontend/src/components/admin/commsHub/ScheduleTab.tsx'],
   [/^\/admin\/comms-hub\/?$/, 'frontend/src/components/admin/commsHub/TodayTab.tsx'],
+  // Admissions & Ops: one layout (AdmissionsOpsLayout.tsx), a screen per child route (admissionsOps/screens.ts).
+  [/^\/admin\/admissions-ops\/payments\/tfc-audit/, 'frontend/src/pages/admin/admissionsOps/payments/TfcAuditScreen.tsx'],
+  [/^\/admin\/admissions-ops\/students\/[^/]+/, 'frontend/src/pages/admin/admissionsOps/students/Student360Screen.tsx'],
+  [/^\/admin\/admissions-ops\/?$/, 'frontend/src/pages/admin/admissionsOps/today/TodayScreen.tsx'],
+  [/^\/admin\/admissions-ops\//, 'frontend/src/pages/admin/admissionsOps/ (the screen folder named in the path; see screens.ts)'],
 ];
 
 export function likelySourceFile(routePath: string): string | null {

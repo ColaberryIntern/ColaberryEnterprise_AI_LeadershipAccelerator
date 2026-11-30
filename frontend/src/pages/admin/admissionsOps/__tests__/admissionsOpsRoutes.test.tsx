@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
-import AdmissionsOpsLayout from '../AdmissionsOpsLayout';
+import AdmissionsOpsLayout, { OPS_BUG_REPORT_ENDPOINT } from '../AdmissionsOpsLayout';
 import { admissionsOpsChildRoutes } from '../admissionsOpsRoutes';
 import { SCREENS, screenHref, WORK_SECTIONS, TOOL_SECTIONS, OPS_BASE, type ScreenId } from '../screens';
 import { currentScreen } from '../currentScreen';
@@ -133,6 +133,14 @@ describe('AO1.4 the Admissions & Ops route tree', () => {
     const a = q('ops-crosslink-student360');
     expect(a?.getAttribute('href')).toBe(`${OPS_BASE}/students/example`);
     expect(a?.textContent).toBe('Student 360 (example record)');
+  });
+
+  it('Report a problem sits on every screen, on its own admissions_ops endpoint, not the Marketing one', async () => {
+    for (const path of [OPS_BASE, `${OPS_BASE}/payments/tfc-audit`, `${OPS_BASE}/nope`]) {
+      await renderAt(path);
+      expect({ path, button: q('report-problem-open')?.textContent?.trim() }).toEqual({ path, button: 'Report a problem' });
+    }
+    expect(OPS_BUG_REPORT_ENDPOINT).toBe('/api/admin/admissions-ops/bug-report');
   });
 
   it('an unknown child path shows the not-found state inside the workspace', async () => {

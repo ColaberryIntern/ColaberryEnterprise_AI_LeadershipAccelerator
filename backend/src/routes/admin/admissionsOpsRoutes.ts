@@ -18,6 +18,7 @@ import tfcRoutes from './admissionsOpsTfcRoutes';
 import supportRoutes from './admissionsOpsSupportRoutes';
 import communicationsRoutes from './admissionsOpsCommunicationsRoutes';
 import complianceRoutes from './admissionsOpsComplianceRoutes';
+import bugReportRoutes from './admissionsOpsBugReportRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -79,5 +80,7 @@ router.use(supportRoutes);
 router.use(communicationsRoutes);
 // AO7.3: Compliance (documents and letters for named staff only).
 router.use(complianceRoutes);
+// Report a problem, on every Admissions & Ops screen (Ali 2026-11-29).
+router.use(bugReportRoutes);
 
 export default router;
