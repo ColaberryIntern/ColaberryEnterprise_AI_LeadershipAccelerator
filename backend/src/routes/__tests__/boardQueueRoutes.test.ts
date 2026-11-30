@@ -1,0 +1,97 @@
+jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn();
+const seen: Array<{ name: string; admin: unknown; params: unknown }> = [];
+const fakeHandler = (name: string) => (req: any, res: any) => { seen.push({ name, admin: req.admin, params: req.params }); res.json({ handled: name }); };
+jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
+jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
+jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
+jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
+jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listAllChangeRequests: (...a: unknown[]) => mockAll(...a) }));
+jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
+jest.mock('../../controllers/agentChangeRequestController', () => ({
+  handleDecideChangeRequest: fakeHandler('decide_change'), handleFileChangeRequest: fakeHandler('file'), handleListMyChangeRequests: fakeHandler('mine') }));
+jest.mock('../../controllers/toolRequestDecisionController', () => ({ handleDecideToolRequest: fakeHandler('decide_tool'), handleListToolRequestDecisions: fakeHandler('decisions') }));
+
+import express from 'express';
+import request from 'supertest';
+import router, { setBoardReady } from '../boardRoutes';
+import { buildQueue, STALE_HOURS } from '../../services/board/boardQueue';
+
+/** TB1.4: the approver queue and the decide verbs, through the real board router (CC-20261130-u0st). */
+const app = express();
+app.use(express.json());
+app.use(router);
+app.use((_req, res) => { res.status(418).json({ error: 'fell through' }); });
+
+const base = { name: 'x', known: true, sections: [], govMember: false, govProjects: [] as string[], agentDomains: [] as string[] };
+const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true };
+const KES = { ...base, email: 'kes@colaberry.com', isApprover: true };
+const OWNER_NOT_APPROVER = { ...base, email: 'owner@x.com', isApprover: false, sections: ['gov_contracts', 'program'] };
+const BUILDER = { ...base, email: 'builder@x.com', isApprover: false, agentDomains: ['admissions'] };
+const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
+const RID = '55555555-5555-4555-8555-555555555555', P1 = '66666666-6666-4666-8666-666666666666';
+const NOW = Date.parse('2026-11-30T18:00:00.000Z');
+const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
+
+let errSpy: jest.SpyInstance, warnSpy: jest.SpyInstance;
+beforeEach(() => {
+  jest.clearAllMocks(); seen.length = 0; setBoardReady(true);
+  errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => { errSpy.mockRestore(); warnSpy.mockRestore(); });
+
+describe('buildQueue (pure): stale first, then oldest; unknown age last', () => {
+  const item = (id: string, h: number | null) => ({ kind: 'tool' as const, id, title: id, from: 'x', context: 'c', waitingSince: h == null ? null : hoursAgo(h), decide: '/d' });
+  it(`flags ${STALE_HOURS} h and older as stale and puts them on top`, () => {
+    const q = buildQueue([item('fresh', 2), item('unknown', null), item('old', 72), item('edge', 48), item('mid', 30)], NOW);
+    expect(q.items.map((i) => [i.id, i.stale])).toEqual([['old', true], ['edge', true], ['mid', false], ['fresh', false], ['unknown', false]]);
+    expect(q.staleCount).toBe(2); expect(q.elsewhere.length).toBeGreaterThan(0);
+  });
+  it('empty in, empty out', () => { expect(buildQueue([], NOW)).toMatchObject({ items: [], staleCount: 0 }); });
+});
+
+describe('GET /api/board/queue: approvers only, across the existing queues', () => {
+  it('lists submitted tool and change requests plus gov approval/pricing needs (never intern facts)', async () => {
+    mockAll.mockResolvedValue([
+      { id: RID, kind: 'tool', title: 'Need a CRM read tool', domain_key: 'admissions', requested_by_identity: 'om-b', requested_at: new Date(Date.now() - 50 * 3_600_000).toISOString() },
+      { id: 'c2', kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-c', requested_at: new Date().toISOString() }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', deliveryProjectId: P1, updatedAt: null }] });
+    mockNeeds.mockResolvedValue([
+      { kind: 'approval', key: 'gold:go', ask: 'Go / no-go', why: '', usedIn: [], format: '', blocking: 'fatal' },
+      { kind: 'fact', key: 'fact:pricing:rate', ask: 'Hourly rate', why: '', usedIn: [], format: '', blocking: 'score' },
+      { kind: 'fact', key: 'fact:staff', ask: 'Staff count', why: '', usedIn: [], format: '', blocking: 'score' }]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(mockAll).toHaveBeenCalledWith(expect.anything(), 'submitted');
+    expect(r.body.items.map((i: any) => i.kind)).toEqual(['tool', 'change', 'gov_need', 'gov_need']);
+    expect(r.body.items[0]).toMatchObject({ stale: true, decide: `/queue/tool/${RID}/decide` });
+    expect(r.body.items.map((i: any) => i.title)).not.toContain('Staff count');
+    expect(r.body.staleCount).toBe(1);
+  });
+  it('a gov project whose needs fail to load is logged and skipped; the rest of the queue still shows', async () => {
+    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', deliveryProjectId: P1, updatedAt: null }] });
+    mockNeeds.mockRejectedValue(new Error('x'));
+    const r = await request(app).get('/api/board/queue').set(as(KES));
+    expect(r.status).toBe(200); expect(r.body.items).toEqual([]); expect(warnSpy).toHaveBeenCalled();
+  });
+  it('a builder or an owner who is not on the approver list gets 403 and nothing is read', async () => {
+    for (const who of [BUILDER, OWNER_NOT_APPROVER]) expect((await request(app).get('/api/board/queue').set(as(who))).status).toBe(403);
+    expect(mockAll).not.toHaveBeenCalled();
+  });
+});
+
+describe('decide: the SAME admin decide controllers, as the approver, only for approvers', () => {
+  it('Ali and Kes reach handleDecideToolRequest / handleDecideChangeRequest with admin = { email } only', async () => {
+    expect((await request(app).post(`/api/board/queue/tool/${RID}/decide`).set(as(ALI)).send({ verb: 'deny' })).body).toEqual({ handled: 'decide_tool' });
+    expect((await request(app).post(`/api/board/queue/change/${RID}/decide`).set(as(KES)).send({ decision: 'approved' })).body).toEqual({ handled: 'decide_change' });
+    expect(seen.map((s) => s.admin)).toEqual([{ email: 'ali@colaberry.com' }, { email: 'kes@colaberry.com' }]);
+    expect(seen[0].params).toEqual({ id: RID });
+  });
+  it('a non-approver cannot decide either kind, even holding admin sections (403 before the controller)', async () => {
+    for (const who of [BUILDER, OWNER_NOT_APPROVER]) {
+      expect((await request(app).post(`/api/board/queue/tool/${RID}/decide`).set(as(who)).send({ verb: 'approve_to_build' })).status).toBe(403);
+      expect((await request(app).post(`/api/board/queue/change/${RID}/decide`).set(as(who)).send({})).status).toBe(403);
+    }
+    expect(seen).toHaveLength(0);
+  });
+});

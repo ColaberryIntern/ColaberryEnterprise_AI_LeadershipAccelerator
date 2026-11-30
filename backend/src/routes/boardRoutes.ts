@@ -9,6 +9,7 @@ import { logFailure, sendValidated } from './campusRoutes';
 import { fail } from './board/boardRouteKit';
 import builderRoutes from './board/boardBuilderRoutes';
 import govWorkRoutes from './board/boardGovRoutes';
+import queueRoutes from './board/boardQueueRoutes';
 
 /**
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
@@ -115,6 +116,7 @@ router.get('/api/board/gov', async (req, res) => {
 
 router.use(builderRoutes);
 router.use(govWorkRoutes);
+router.use(queueRoutes);
 
 // A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.
 router.use('/api/board', (err: unknown, _req: Request, res: Response, _next: NextFunction) => { fail(res, err, 'board_handler_failed'); });
