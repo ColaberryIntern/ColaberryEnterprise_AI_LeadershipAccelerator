@@ -58,12 +58,21 @@ describe('EP3.2 StaffTrainingPanel', () => {
     await render();
     const rows = all('[data-testid="staff-training-invite"]');
     expect(rows[1].querySelectorAll('button')).toHaveLength(0);
-    await act(async () => { button('Approve and send').click(); });
+    // seats full (2 of 2): the button says approving also adds a seat (follow-up to EP3.3's "3 / 2")
+    expect(button('Approve and send')).toBeUndefined();
+    await act(async () => { button('Approve, send and add a seat').click(); });
     await settle();
     expect(m.post).toHaveBeenCalledWith(`${BASE}/invites/w1/approve`, {});
     await act(async () => { button('Decline').click(); });
     await settle();
     expect(m.post).toHaveBeenCalledWith(`${BASE}/invites/w1/decline`, {});
+  });
+
+  it('a seat still free: the plain approve label', async () => {
+    m.get.mockResolvedValue({ data: { ...DATA, seats: 3 } });
+    await render();
+    expect(button('Approve and send')).toBeDefined();
+    expect(button('Approve, send and add a seat')).toBeUndefined();
   });
 
   it('an unexpected reply is this panel\'s error, not a crash', async () => {

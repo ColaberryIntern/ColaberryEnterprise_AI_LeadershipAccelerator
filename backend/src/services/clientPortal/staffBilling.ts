@@ -19,8 +19,8 @@ const money = z.number().int().min(0).max(100_000_000_00); // up to $100M, in ce
 export const contractCreate = z.object({ title: text(200), term: z.string().trim().max(200).nullable().optional(), status: z.enum(CONTRACT_STATUSES).default('draft'), signedOn: ymd.optional(), clientKey: text(64) }).strict();
 export const contractPatch = z.object({ title: text(200).optional(), term: z.string().trim().max(200).nullable().optional(), status: z.enum(CONTRACT_STATUSES).optional(), signedOn: ymd.optional() })
   .strict().refine((p) => Object.keys(p).length > 0, 'Nothing to change');
-export const invoiceCreate = z.object({ number: text(40), description: text(200), amountCents: money, dueOn: ymd.nullable().optional(), status: z.enum(INVOICE_STATUSES).default('draft'), clientKey: text(64) }).strict();
-export const invoicePatch = z.object({ description: text(200).optional(), amountCents: money.optional(), dueOn: ymd.nullable().optional(), status: z.enum(INVOICE_STATUSES).optional(), paidOn: ymd.optional() })
+export const invoiceCreate = z.object({ number: text(40), description: text(200), amountCents: money, dueOn: ymd.nullable().optional(), status: z.enum(INVOICE_STATUSES).default('draft'), sentOn: ymd.optional(), clientKey: text(64) }).strict();
+export const invoicePatch = z.object({ description: text(200).optional(), amountCents: money.optional(), dueOn: ymd.nullable().optional(), status: z.enum(INVOICE_STATUSES).optional(), sentOn: ymd.optional(), paidOn: ymd.optional() })
   .strict().refine((p) => Object.keys(p).length > 0, 'Nothing to change');
 
 const v = (m: Model, k: string) => m.get(k) as never;
@@ -43,14 +43,17 @@ function contractStatusFields(status: string, signedOn: string | undefined): Rec
   return { status, client_visible: visibleFor(status), signed_on: status === 'signed' ? signedOn ?? todayYmd() : null };
 }
 
-/** Status-driven fields for an invoice: visibility, sent_on when it first leaves planned/draft, paid_on exactly when paid. */
-function invoiceStatusFields(status: string, paidOn: string | undefined, current?: Model): Record<string, unknown> {
-  const sentBefore = current ? ymdOrNull(current.get('sent_on')) : null;
-  return {
-    status, client_visible: visibleFor(status),
-    sent_on: status === 'sent' || status === 'paid' ? sentBefore ?? todayYmd() : null,
-    paid_on: status === 'paid' ? paidOn ?? (current ? ymdOrNull(current.get('paid_on')) : null) ?? todayYmd() : null,
-  };
+/**
+ * Status-driven fields for an invoice: visibility, sent_on when it first leaves planned/draft (staff may give the real
+ * date: an invoice entered late was not sent today), paid_on exactly when paid. A paid date before the sent date is
+ * refused (400, EP3.3 verifier finding), whichever of the two is being changed.
+ */
+function invoiceStatusFields(status: string, dates: { sentOn?: string; paidOn?: string }, current?: Model): Record<string, unknown> {
+  const before = (k: string) => (current ? ymdOrNull(current.get(k)) : null);
+  const sent_on = status === 'sent' || status === 'paid' ? dates.sentOn ?? before('sent_on') ?? todayYmd() : null;
+  const paid_on = status === 'paid' ? dates.paidOn ?? before('paid_on') ?? todayYmd() : null;
+  if (sent_on && paid_on && paid_on < sent_on) throw new BillingRefused(`The paid date (${paid_on}) can't be before the sent date (${sent_on})`, 400);
+  return { status, client_visible: visibleFor(status), sent_on, paid_on };
 }
 
 async function keyedInsert(table: 'client_contracts' | 'client_invoices', orgId: string, clientKey: string, cols: Record<string, unknown>): Promise<{ id: string; created: boolean }> {
@@ -90,7 +93,7 @@ export async function updateContract(orgId: string, id: string, patch: z.infer<t
 
 export async function createInvoice(orgId: string, input: z.infer<typeof invoiceCreate>): Promise<{ id: string; created: boolean }> {
   return keyedInsert('client_invoices', orgId, input.clientKey, {
-    number: input.number, description: input.description, amount_cents: input.amountCents, due_on: input.dueOn ?? null, ...invoiceStatusFields(input.status, undefined),
+    number: input.number, description: input.description, amount_cents: input.amountCents, due_on: input.dueOn ?? null, ...invoiceStatusFields(input.status, { sentOn: input.sentOn }),
   });
 }
 
@@ -104,7 +107,9 @@ export async function updateInvoice(orgId: string, id: string, patch: z.infer<ty
   if (patch.description !== undefined) changes.description = patch.description;
   if (patch.amountCents !== undefined) changes.amount_cents = patch.amountCents;
   if (patch.dueOn !== undefined) changes.due_on = patch.dueOn;
-  if (patch.status !== undefined || patch.paidOn !== undefined) Object.assign(changes, invoiceStatusFields(patch.status ?? (v(row, 'status') as string), patch.paidOn, row));
+  if (patch.status !== undefined || patch.paidOn !== undefined || patch.sentOn !== undefined) {
+    Object.assign(changes, invoiceStatusFields(patch.status ?? (v(row, 'status') as string), { sentOn: patch.sentOn, paidOn: patch.paidOn }, row));
+  }
   await row.update(changes);
   return invoiceView(row);
 }

@@ -5,7 +5,8 @@ import { errorOf } from './clientTypes';
 
 /**
  * EP3.2 staff side of AI training seats (M0 Q6): set the client's seat count, and approve or decline colleagues the
- * client invited past it. Approving sends the sign-in invite once, even if pressed twice.
+ * client invited past it. Approving sends the sign-in invite once, even if pressed twice; approving past the seat count
+ * also raises the count to cover that person.
  */
 interface Invite { id: string; email: string; status: string; requestedAt: string; sentAt: string | null }
 interface Training { seats: number; seatsUsed: number; invites: Invite[] }
@@ -45,7 +46,10 @@ export default function StaffTrainingPanel({ clientId }: { clientId: string }): 
                 <span className="fw-semibold">{i.email}</span><StatusBadge label={WORD[i.status] || i.status} tone={TONE[i.status] || 'neutral'} />
                 {i.status === 'pending' ? (
                   <>
-                    <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => run(() => api.post(`${base}/invites/${i.id}/approve`, {}))}>Approve and send</button>
+                    {/* Approving past the count raises it to cover this person, so the client never sees "3 / 2". */}
+                    <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => run(() => api.post(`${base}/invites/${i.id}/approve`, {}))}>
+                      {t.seatsUsed >= t.seats ? 'Approve, send and add a seat' : 'Approve and send'}
+                    </button>
                     <button type="button" className="btn btn-link btn-sm p-0" onClick={() => run(() => api.post(`${base}/invites/${i.id}/decline`, {}))}>Decline</button>
                   </>
                 ) : null}

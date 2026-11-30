@@ -16,8 +16,9 @@ const mockClientRead = jest.fn();
 const mockClientFindOne = jest.fn();
 const mockStaffRead = jest.fn();
 const mockRoster = jest.fn();
-const db = { roster: [] as string[], seats: 0 as number | null, sentNotLearning: 0, replay: null as null | { id: string; status: string }, insertError: null as Error | null, flipped: [] as Array<{ email: string }> };
+const db = { roster: [] as string[], seats: 0 as number | null, sentNotLearning: 0, replay: null as null | { id: string; status: string }, insertError: null as Error | null, flipped: [] as Array<{ email: string }>, raised: 3, raiseError: null as Error | null };
 const mockQuery = jest.fn(async (sql: string, _opts?: unknown) => { void _opts;
+  if (/GREATEST\(client_training\.seats/.test(sql)) { if (db.raiseError) throw db.raiseError; return [{ seats: db.raised }]; }
   if (/pg_advisory_xact_lock/.test(sql)) return [{ locked: '' }];
   if (/WHERE org_id = :orgId AND client_key = :clientKey/.test(sql)) return db.replay ? [db.replay] : [];
   if (/SELECT lower\(email\) AS email FROM org_members/.test(sql)) return db.roster.map((email) => ({ email }));
@@ -55,7 +56,7 @@ const ask = (email = 'dana@client.test', clientKey = 'k1') => requestTrainingInv
 
 beforeEach(() => {
   jest.clearAllMocks();
-  Object.assign(db, { roster: ['jordan@client.test'], seats: 2, sentNotLearning: 0, replay: null, insertError: null, flipped: [] });
+  Object.assign(db, { roster: ['jordan@client.test'], seats: 2, sentNotLearning: 0, replay: null, insertError: null, flipped: [], raised: 3, raiseError: null });
   mockInvite.mockResolvedValue({ email: 'dana@client.test', role: 'viewer' });
   mockOrgFind.mockResolvedValue(row({ owner_enrollment_id: 'owner-enr' }));
 });
@@ -128,7 +129,7 @@ describe('EP3.2 the Team and access invite goes through the same seats (verifier
 describe('EP3.2 staff approve, decline, seats', () => {
   it('approve sends once even if approved twice', async () => {
     db.flipped = [{ email: 'dana@client.test' }];
-    expect(await approveInvite(ORG, 'inv-1', 'karun')).toEqual({ sent: true, status: 'sent' });
+    expect(await approveInvite(ORG, 'inv-1', 'karun')).toEqual({ sent: true, status: 'sent', seats: 3 });
     db.flipped = []; // the second approval flips nothing
     mockFindOne.mockResolvedValueOnce(row({ status: 'sent' }));
     expect(await approveInvite(ORG, 'inv-1', 'karun')).toEqual({ sent: false, status: 'sent' });
@@ -144,6 +145,42 @@ describe('EP3.2 staff approve, decline, seats', () => {
     db.flipped = [];
     mockFindOne.mockResolvedValueOnce(null);
     expect((await refusal(approveInvite(ORG, 'nope', 'karun')))!.status).toBe(404);
+  });
+
+  it('follow-up (EP3.3 "3 / 2"): approving raises the seat count to cover everyone holding a seat, never lowers it', async () => {
+    db.flipped = [{ email: 'dana@client.test' }];
+    expect(await approveInvite(ORG, 'inv-1', 'karun')).toEqual({ sent: true, status: 'sent', seats: 3 });
+    const raise = mockQuery.mock.calls.find((c) => /GREATEST\(client_training\.seats/.test(c[0]))!;
+    // counts learners plus sent-not-yet-learning once (the same rule as the seat decision), only ever raises, makes it visible
+    expect(raise[0]).toMatch(/COUNT\(\*\) FROM org_members WHERE org_id = :orgId/);
+    expect(raise[0]).toMatch(/status = 'sent'\s+AND lower\(email\) NOT IN \(SELECT lower\(email\) FROM org_members WHERE org_id = :orgId\)/);
+    expect(raise[0]).toMatch(/ON CONFLICT \(org_id\) DO UPDATE SET seats = GREATEST\(client_training\.seats, EXCLUDED\.seats\), client_visible = true/);
+    expect(raise[1]).toMatchObject({ replacements: { orgId: ORG } });
+    // the raise runs only after the invite was sent
+    expect(mockInvite.mock.invocationCallOrder[0]).toBeLessThan(mockQuery.mock.invocationCallOrder[mockQuery.mock.calls.indexOf(raise)]);
+  });
+
+  it('follow-up: no raise when the approval flips nothing or the send fails', async () => {
+    db.flipped = [];
+    mockFindOne.mockResolvedValueOnce(row({ status: 'sent' }));
+    await approveInvite(ORG, 'inv-1', 'karun');
+    db.flipped = [{ email: 'dana@client.test' }];
+    mockInvite.mockRejectedValueOnce(new Error('mail down'));
+    await refusal(approveInvite(ORG, 'inv-1', 'karun'));
+    expect(mockQuery.mock.calls.some((c) => /GREATEST/.test(c[0]))).toBe(false);
+  });
+
+  it('follow-up: a failed raise never un-sends the invite (still sent, seats null, logged)', async () => {
+    db.flipped = [{ email: 'dana@client.test' }];
+    db.raiseError = Object.assign(new Error('db down'), { name: 'ConnectionError' });
+    const spy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await approveInvite(ORG, 'inv-1', 'karun')).toEqual({ sent: true, status: 'sent', seats: null });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    const logged = [...spy.mock.calls, ...err.mock.calls, ...warn.mock.calls].map((c) => String(c[0])).join('\n');
+    expect(logged).toMatch(/client_training_seats_raise_failed/);
+    spy.mockRestore(); err.mockRestore(); warn.mockRestore();
   });
 
   it('decline only a waiting invite; seats are an upsert that makes the count visible', async () => {
