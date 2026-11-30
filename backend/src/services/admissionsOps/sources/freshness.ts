@@ -29,6 +29,11 @@ export const SYSTEM_SETUP: Record<SystemId, { connects_via: string; agent_reads:
   sheets: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'Which sheets, and read access to them' },
 };
 
+/** What Setup says once a system that started as a fixture is read live (AO10.3). */
+export const LIVE_SETUP: Partial<Record<SystemId, { connects_via: string; agent_reads: string; needed: null }>> = {
+  zendesk: { connects_via: 'Zendesk API, read only (GET requests only)', agent_reads: "Open tickets, and each person's tickets (subject, status, last update)", needed: null },
+};
+
 export interface SyncRow { status: SourceHealth; last_success_at: Date | null; last_attempt_at: Date | null; last_error_class: string | null }
 
 export interface SystemFreshness {
@@ -57,7 +62,7 @@ export function toFreshness(adapter: Pick<SourceAdapter, 'id' | 'name' | 'record
   const limit = STALE_AFTER_MIN[adapter.id];
   const live = adapter.connection === 'live';
   return {
-    id: adapter.id, name: adapter.name, record_for: adapter.recordFor, connection: adapter.connection, ...SYSTEM_SETUP[adapter.id],
+    id: adapter.id, name: adapter.name, record_for: adapter.recordFor, connection: adapter.connection, ...SYSTEM_SETUP[adapter.id], ...(live ? LIVE_SETUP[adapter.id] : {}),
     status: statusOf(adapter.connection, row, limit, now),
     synced_at: live ? iso(row?.last_success_at) : null,
     last_checked_at: live ? iso(row?.last_attempt_at) : null,

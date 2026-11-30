@@ -11,6 +11,7 @@ import { FIXTURE_ADAPTERS } from './fixtureAdapters';
 import { ghlAdapter } from './ghlAdapter';
 import { paysimpleAdapter } from './paysimpleAdapter';
 import { platformAdapter } from './platformAdapter';
+import { zendeskLive } from './zendeskAdapter';
 import { DEFAULT_GUARD, Guard, type GuardConfig } from './guardedCall';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourceHealth, type SourcePersonRef, type SystemId } from './sourceTypes';
 
@@ -42,7 +43,8 @@ export function guarded(adapter: SourceAdapter, cfg: GuardConfig = DEFAULT_GUARD
 }
 
 // AO3.2 (M0 Q4 default): the systems this repo already reaches are read live; the rest stay fixtures (Not connected).
-const LIVE: readonly SourceAdapter[] = [platformAdapter, ghlAdapter, paysimpleAdapter];
+// AO10.3: Zendesk joins only when its three variables are set (zendeskClient.ts); otherwise it stays the fixture.
+const LIVE: readonly SourceAdapter[] = [platformAdapter, ghlAdapter, paysimpleAdapter, ...(zendeskLive ? [zendeskLive] : [])];
 const SOURCES = new Map<SystemId, GuardedSource>(
   FIXTURE_ADAPTERS.map((a) => [a.id, guarded(LIVE.find((l) => l.id === a.id) ?? a)]),
 );
