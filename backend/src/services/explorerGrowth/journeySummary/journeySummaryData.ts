@@ -81,6 +81,28 @@ interface DecisionRow {
   decision_date: Date;
 }
 
+/**
+ * The target pool.
+ *
+ * ── THE `ORDER BY` IS A SAFETY PROPERTY, NOT A PRESENTATION CHOICE ──────────
+ *
+ * This query had no `ORDER BY` until 2026-11-30, so Postgres returned the rows in whatever
+ * order it liked. That was invisible until the run's canary was examined: the canary verifies
+ * the FIRST contact written and aborts the whole pass if the value did not persist, so WHICH
+ * lead happened to come first decided whether a misconfigured sub-account aborted the run or
+ * went unnoticed. On 2026-11-29 the pool held 73 leads routed to a sub-account with no journey
+ * field; the run would have written about 905 cards or zero depending on the order of an
+ * unordered query.
+ *
+ * The ordering is total, which is the part that matters. `p.lead_id` alone is not guaranteed
+ * unique here: nothing in the schema forbids two profiles pointing at one lead, and an
+ * incomplete order would leave Postgres free to break the tie differently between runs,
+ * reintroducing exactly the non-determinism this removes. `p.enrollment_id` is the profile's
+ * own key, so the pair is a total order.
+ *
+ * Cheap, too: the pool is about a thousand rows and the run spends four and a half minutes in
+ * GoHighLevel API calls, so the sort is not measurable against it.
+ */
 const BASE_SQL = `
   SELECT p.lead_id,
          p.enrollment_id,
@@ -94,6 +116,7 @@ const BASE_SQL = `
    WHERE p.lead_id IS NOT NULL
      AND l.ghl_contact_id IS NOT NULL
      AND l.ghl_contact_id <> ''
+   ORDER BY p.lead_id, p.enrollment_id
 `;
 
 /**
