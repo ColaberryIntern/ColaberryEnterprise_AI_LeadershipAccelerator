@@ -64,7 +64,7 @@ export function WorkspaceView({ w }: { w: Workspace }): React.ReactElement {
         </SectionCard>
         <SectionCard title="Done today" icon="calendar-check-line">
           {!w.today.length ? <p className="small ops-muted mb-0" data-testid="workspace-none-today">Nothing yet today.</p> : (
-            <ul className="small mb-0" data-testid="workspace-today">{w.today.map((d) => <li key={d.action}>{d.label} ({d.n}), first at {centralTime(d.first_at)}</li>)}</ul>
+            <ul className="small mb-0" data-testid="workspace-today">{w.today.map((d) => <li key={`${d.action}|${d.outcome}`}>{d.label} ({d.n}), first at {centralTime(d.first_at)}</li>)}</ul>
           )}
         </SectionCard>
       </div>

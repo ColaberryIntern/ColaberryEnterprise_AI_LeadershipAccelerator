@@ -38,6 +38,12 @@ describe('AO9.2 the ten steps come only from what the run read', () => {
     expect(steps.find((s) => s.label === 'Contract')).toMatchObject({ state: 'not_checked', note: 'Not read in this run (tfc)' });
     expect(steps.find((s) => s.label === 'Reconcile')?.systems).toEqual(['app_colaberry', 'paysimple']);
   });
+  it('made-up sources (sample, today) never count toward Reconcile, and the note claims only what was read', () => {
+    const fake = investigation([row('a', { sources_read: [{ system: 'sample', ref: 's' }, { system: 'today', ref: 't' }, { system: 'paysimple', ref: '9' }] })]);
+    expect(fake.find((s) => s.n === 9)).toMatchObject({ state: 'not_checked', systems: [] });
+    const two = investigation([row('a', { sources_read: [{ system: 'app_colaberry', ref: 'e1' }, { system: 'paysimple', ref: '9' }] })]);
+    expect(two.find((s) => s.n === 9)?.note).toBe('Records from 2 systems were read');
+  });
   it('one system: no reconcile; nothing read: nothing checked', () => {
     expect(investigation([row('a', { sources_read: [{ system: 'paysimple', ref: '9' }] })]).find((s) => s.n === 9)?.state).toBe('not_checked');
     expect(investigation([]).every((s) => s.state === 'not_checked')).toBe(true);

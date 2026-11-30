@@ -67,12 +67,15 @@ export const STEPS: Array<{ n: number; label: string; systems: string[] }> = [
   { n: 10, label: 'Deliver', systems: [] },
 ];
 
-/** The ten steps from what the run actually read. */
+/** Only the real systems the steps name count; the made-up sources (sample, today, thread, ticket) never do. */
+const REAL_SYSTEMS = new Set(STEPS.flatMap((s) => s.systems));
+
+/** The ten steps from what the run actually read. Reconcile says only that two or more real systems were read. */
 export function investigation(run: LogLike[]) {
   const reads = run.filter((r) => r.intent_type === 'invoke' && r.outcome === 'done');
-  const touched = new Set(reads.flatMap((r) => (r.sources_read ?? []).map((s) => s.system)));
+  const touched = new Set(reads.flatMap((r) => (r.sources_read ?? []).map((s) => s.system)).filter((s) => REAL_SYSTEMS.has(s)));
   return STEPS.map((s) => {
-    if (s.n === 9) return { n: 9, label: s.label, state: touched.size >= 2 ? 'checked' as const : 'not_checked' as const, systems: touched.size >= 2 ? [...touched].sort() : [], note: touched.size >= 2 ? 'Records from more than one system were compared' : 'Needs records from two systems' };
+    if (s.n === 9) return { n: 9, label: s.label, state: touched.size >= 2 ? 'checked' as const : 'not_checked' as const, systems: touched.size >= 2 ? [...touched].sort() : [], note: touched.size >= 2 ? `Records from ${touched.size} systems were read` : 'Needs records from two systems' };
     if (s.n === 10) return { n: 10, label: s.label, state: reads.length ? 'checked' as const : 'not_checked' as const, systems: [], note: reads.length ? `${reads.length} read${reads.length === 1 ? '' : 's'} answered` : 'Nothing answered yet' };
     const hit = s.systems.filter((x) => touched.has(x));
     return { n: s.n, label: s.label, state: hit.length ? 'checked' as const : 'not_checked' as const, systems: hit, note: hit.length ? null : `Not read in this run (${s.systems.join(', ')})` };
