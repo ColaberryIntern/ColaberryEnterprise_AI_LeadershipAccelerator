@@ -1,4 +1,4 @@
-import { loadVoiceConfig, redactedVoiceConfig, logVoiceConfigAtBoot, TEST_LIMITS, engineAModel, engineAKeyName } from '../voiceConfig';
+import { loadVoiceConfig, redactedVoiceConfig, logVoiceConfigAtBoot, TEST_LIMITS, engineAModel, engineAKeyName, ALL_PATHS } from '../voiceConfig';
 
 const FICTION = '+15555550100';
 
@@ -20,8 +20,14 @@ describe('voiceConfig: validated, never throws, fails SAFE', () => {
     expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'false', VOICE_ROLLOUT_PATHS: 'agent-tool' }).rolloutRequestedPaths).toEqual([]);
     // a malformed switch counts as ON for governance (and makes the config invalid), never as off
     for (const v of ['TRUE', '1', 'yes']) expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: v, VOICE_ROLLOUT_PATHS: 'agent-tool' })).toMatchObject({ valid: false, rolloutRequestedPaths: ['agent-tool'] });
-    expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true' }).rolloutRequestedPaths).toEqual([]);
   });
+
+  it.each([[undefined], [''], ['agent tool'], ['agent-tool;cpn'], ['agent-tool,'], ['Agent-Tool']])(
+    'VS4.6 rollout: switch on with a missing or malformed path list %j governs EVERY path (fail closed)', (paths) => {
+      const env: Record<string, string> = { VOICE_ROLLOUT_ENABLED: 'true' };
+      if (paths !== undefined) env.VOICE_ROLLOUT_PATHS = paths;
+      expect(loadVoiceConfig(env).rolloutRequestedPaths).toEqual([ALL_PATHS]);
+    });
 
   it('VS4.6 rollout: an invalid config still reports the requested paths, so their calls fail closed', () => {
     const c = loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true', VOICE_ROLLOUT_PATHS: 'agent-tool', VOICE_ENGINE_DEFAULT: 'not-an-engine' });

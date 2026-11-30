@@ -31,6 +31,14 @@ describe('rolloutDial: which calls are governed', () => {
     expect(await rolloutDial({ ...P, pathKey: 'enterprise-intake' }, deps())).toEqual({ kind: 'not_governed' });
     expect(isGoverned('', loadVoiceConfig(ON))).toBe(false);
   });
+  it('a malformed path list governs every path, and every such call is skipped', async () => {
+    const env = { ...ON, VOICE_ROLLOUT_PATHS: 'agent tool' };
+    for (const pathKey of ['agent-tool', 'interest', 'enterprise-intake']) {
+      const d = deps({}, env);
+      expect(await rolloutDial({ ...P, pathKey }, d)).toEqual(skipped('rollout_config_invalid'));
+      expect(d.dispatch).not.toHaveBeenCalled();
+    }
+  });
 });
 
 describe('rolloutDial: a governed call never reaches Synthflow', () => {

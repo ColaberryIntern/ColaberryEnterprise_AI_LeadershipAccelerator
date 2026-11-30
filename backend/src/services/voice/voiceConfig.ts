@@ -72,8 +72,8 @@ const RawVoiceEnvSchema = z.object({
   VOICE_CAREER_PREP_MOCK_DAILY_CAP: z.coerce.number().int().min(1).max(100).default(20),
   /**
    * VS4.6 (Ali, 2026-11-30, option A): real outbound calls on the paths in VOICE_ROLLOUT_PATHS go through the
-   * rollout allocator (voice_routes). On those paths a call reaches Synthflow ONLY when its route explicitly allows
-   * it; anything else is skipped (rollout/rolloutDial.ts). Off by default; with it off nothing changes.
+   * rollout allocator (voice_routes). On those paths a call NEVER reaches Synthflow: it goes to the direct engine
+   * for an approved-list canary lead, or it is skipped (rollout/rolloutDial.ts). Off by default; off = no change.
    */
   VOICE_ROLLOUT_ENABLED: bool,
   /** Comma-separated call path keys under the rollout allocator, e.g. "agent-tool". Unset = no path. */
@@ -97,7 +97,8 @@ export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & {
   /**
    * VS4.6: the paths the environment ASKS to put under the rollout allocator, read even when the config is invalid.
    * An invalid config turns every switch off; for these paths "off" would mean "back to Synthflow for anyone",
-   * so rolloutDial skips their calls instead (fail closed). Empty unless VOICE_ROLLOUT_ENABLED is exactly "true".
+   * so rolloutDial skips their calls instead (fail closed). Empty when VOICE_ROLLOUT_ENABLED is unset or "false";
+   * [ALL_PATHS] when the path list is missing or malformed.
    */
   rolloutRequestedPaths: string[];
 };
@@ -109,8 +110,15 @@ function requestedRolloutPaths(picked: Record<string, string | undefined>): stri
   // invalid and rolloutDial skips those calls with rollout_config_invalid.
   const raw = String(picked.VOICE_ROLLOUT_ENABLED ?? '').trim().toLowerCase();
   if (raw === '' || raw === 'false') return [];
-  return String(picked.VOICE_ROLLOUT_PATHS ?? '').split(',').map((p) => p.trim().toLowerCase()).filter((p) => PATH_KEY.test(p));
+  // A missing, empty or malformed path list ("agent tool", "agent-tool;cpn") cannot say WHICH path is governed,
+  // so it governs every path: all outbound AI calls are skipped until it is fixed (fail closed).
+  const listed = String(picked.VOICE_ROLLOUT_PATHS ?? '').split(',').map((p) => p.trim());
+  if (!listed.length || listed.some((p) => !PATH_KEY.test(p))) return [ALL_PATHS];
+  return listed;
 }
+
+/** VS4.6: in rolloutRequestedPaths, "every path" (the path list could not be read). */
+export const ALL_PATHS = '*';
 
 /** The safe, all-off configuration (today's behavior). */
 function safeDefaults(): z.infer<typeof RawVoiceEnvSchema> {

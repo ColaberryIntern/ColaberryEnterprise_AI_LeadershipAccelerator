@@ -23,7 +23,7 @@
 import type { Allocation } from './allocation';
 import type { DirectCallRequest, DirectResult } from './directDispatch';
 import type { RouteRequest } from './rolloutStore';
-import type { VoiceConfig } from '../voiceConfig';
+import { ALL_PATHS, type VoiceConfig } from '../voiceConfig';
 
 export const ROLLOUT_TENANT_BRAND = 'colaberry';
 
@@ -55,6 +55,7 @@ export interface RolloutDialDeps {
 }
 
 export function isGoverned(pathKey: string, c: Pick<VoiceConfig, 'rolloutRequestedPaths'>): boolean {
+  if (c.rolloutRequestedPaths.includes(ALL_PATHS)) return true; // the path list could not be read: govern every call
   return !!pathKey && c.rolloutRequestedPaths.includes(pathKey);
 }
 
