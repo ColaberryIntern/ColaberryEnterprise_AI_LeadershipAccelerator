@@ -30,6 +30,7 @@ export const WEEKLY_LIVE_TABLES = [
   'weekly_live_plan_runs',
   'weekly_live_blueprints',
   'weekly_live_briefs',
+  'weekly_live_session_checks',
 ] as const;
 
 export const PLAN_STATUSES = ['draft', 'researching', 'ready', 'chosen', 'failed'] as const;
@@ -193,6 +194,14 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      bc_todo_id BIGINT,
      bc_todo_url VARCHAR(400),
      created_at TIMESTAMPTZ DEFAULT NOW()
+   )`,
+  // WL4.3: hand-ticked facts the before-air checklist cannot compute, one row per session. Today only
+  // "proof marked ready" (Ali confirms the proof he will show exists); everything else is computed.
+  `CREATE TABLE IF NOT EXISTS weekly_live_session_checks (
+     session_id UUID PRIMARY KEY REFERENCES live_sessions(id) ON DELETE CASCADE,
+     proof_ready_at TIMESTAMPTZ,
+     proof_ready_by VARCHAR(254),
+     updated_at TIMESTAMPTZ DEFAULT NOW()
    )`,
 ];
 
