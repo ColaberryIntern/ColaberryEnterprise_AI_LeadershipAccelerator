@@ -38,6 +38,7 @@ function make(over: Partial<ConsoleDeps> = {}, enabled = true) {
     store: {
       createDraftVersion: jest.fn().mockResolvedValue({ version: { id: VID, version: 1 }, created: true }),
       changeVersionStatus: jest.fn().mockResolvedValue({ id: VID, status: 'published' }),
+      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry', agent_key: 'admissions-follow-up', direction: 'outbound' }, created: true }),
     },
     ...over,
   };
@@ -133,5 +134,66 @@ describe('Voice Studio console API (VS3.3)', () => {
     const res = await request(a).get('/api/admin/voice-studio/agents').set('x-test-admin', 'a1');
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'ConnectionError' });
+  });
+});
+
+describe('AB1.1 create an agent from the console', () => {
+  const body = { name: 'Admissions follow-up', agentKey: 'admissions-follow-up', direction: 'outbound', prompt: 'You follow up with people who asked about the program. Be brief and kind.' };
+  const post = (a: express.Express, b: unknown, full = true) => {
+    const r = request(a).post('/api/admin/voice-studio/agents').set('x-test-admin', 'a1');
+    return (full ? r.set('x-test-full', 'yes') : r).send(b as object);
+  };
+
+  it('a full admin creates the profile and a first DRAFT with safe defaults; the author is the admin', async () => {
+    const { a, deps } = make();
+    const res = await post(a, body);
+    expect(res.status).toBe(201);
+    expect(deps.store.ensureProfile).toHaveBeenCalledWith(expect.objectContaining({ agentKey: 'admissions-follow-up', brandSlug: 'colaberry', direction: 'outbound', name: 'Admissions follow-up' }));
+    const [pid, draft, author] = (deps.store.createDraftVersion as jest.Mock).mock.calls[0];
+    expect([pid, author]).toEqual([PID, 'a1']);
+    expect(draft).toMatchObject({ engine: 'conversation_relay', language: 'en-US', tool_permissions: [], kb_refs: [], max_call_seconds: 600,
+      safety_policy: { bookingRequiresHumanApproval: true }, disclosure: expect.stringMatching(/I'm an AI/) });
+  });
+
+  it('a scoped admin (not full) is refused 403 and nothing is written; no admin is 401', async () => {
+    const { a, deps } = make();
+    expect((await post(a, body, false)).status).toBe(403);
+    expect((await request(a).post('/api/admin/voice-studio/agents').send(body)).status).toBe(401);
+    expect(deps.store.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a bad agent key', { ...body, agentKey: 'Has Spaces' }],
+    ['a prompt too short', { ...body, prompt: 'hi' }],
+    ['an unknown direction', { ...body, direction: 'sideways' }],
+    ['an extra field', { ...body, testMode: false }],
+  ])('%s is a 400 with the reason, nothing written', async (_n, b) => {
+    const { a, deps } = make();
+    const res = await post(a, b);
+    expect(res.status).toBe(400);
+    expect(res.body.issues.length).toBeGreaterThan(0);
+    expect(deps.store.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it('repeating the same request is a 200 with no new draft; the same key for a different agent is 409', async () => {
+    const same = make({ store: {
+      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Admissions follow-up', brand_slug: 'colaberry' }, created: false }),
+      createDraftVersion: jest.fn().mockResolvedValue({ version: { id: VID, version: 1 }, created: false }),
+      changeVersionStatus: jest.fn(),
+    } });
+    expect((await post(same.a, body)).status).toBe(200);
+    const other = make({ store: {
+      ensureProfile: jest.fn().mockResolvedValue({ profile: { id: PID, name: 'Someone else', brand_slug: 'colaberry' }, created: false }),
+      createDraftVersion: jest.fn(), changeVersionStatus: jest.fn(),
+    } });
+    const res = await post(other.a, body);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'AgentKeyTaken', profileId: PID });
+    expect(other.deps.store.createDraftVersion).not.toHaveBeenCalled();
+  });
+
+  it('does not exist while the console is off', async () => {
+    const { a } = make({}, false);
+    expect((await post(a, body)).body).toEqual({ error: 'fell through' });
   });
 });

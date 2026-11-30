@@ -92,6 +92,13 @@ export async function saveDraft(profileId: string, content: VersionContent): Pro
   return data;
 }
 
+/** AB1.1: a new agent and its first draft. A full admin only; the same key for a different agent is a 409. */
+export interface NewAgent { name: string; agentKey: string; brandSlug?: string; direction: 'outbound' | 'inbound' | 'both'; prompt: string; firstMessage?: string; engine?: 'conversation_relay' | 'openai_realtime' }
+export async function createAgent(body: NewAgent): Promise<{ profile: AgentCard['profile']; version: AgentVersion; created: boolean }> {
+  const { data } = await api.post<{ profile: AgentCard['profile']; version: AgentVersion; created: boolean }>('/api/admin/voice-studio/agents', body);
+  return data;
+}
+
 export type LifecycleAction = 'approve' | 'publish' | 'retire';
 
 export async function changeStatus(versionId: string, action: LifecycleAction): Promise<AgentVersion> {
