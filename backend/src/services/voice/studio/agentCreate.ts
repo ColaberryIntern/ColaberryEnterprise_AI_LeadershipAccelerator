@@ -53,16 +53,16 @@ export type CreateAgentResult =
   | { status: 200; body: { profile: VoiceAgentProfileAttrs; created: false } }
   | { status: 409; body: { error: 'AgentKeyTaken'; profileId: string } };
 
-const sameAgent = (p: VoiceAgentProfileAttrs, a: NewAgent): boolean => p.name === a.name && p.brand_slug === a.brandSlug && p.direction === a.direction;
+const sameAgent = (p: VoiceAgentProfileAttrs, a: AgentIdentity): boolean => p.name === a.name && p.brand_slug === a.brandSlug && p.direction === a.direction;
 
 /**
  * The same agent already exists. If its first draft never landed (the draft write failed after the
  * profile was created), "create" finishes it now: that makes a failed create safe to re-run. Otherwise
  * nothing is written.
  */
-async function sameAgentResult(profile: VoiceAgentProfileAttrs, a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
+async function sameAgentResult(profile: VoiceAgentProfileAttrs, author: string, d: CreateAgentDeps, draft: VersionContent): Promise<CreateAgentResult> {
   if ((await d.versionCount(profile.id)) > 0) return { status: 200, body: { profile, created: false } };
-  const { version } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
+  const { version } = await d.createDraftVersion(profile.id, draft, author);
   return { status: 201, body: { profile, version, created: true } };
 }
 
@@ -71,12 +71,19 @@ async function sameAgentResult(profile: VoiceAgentProfileAttrs, a: NewAgent, aut
  * the key check, because the unique index is on (tenant, agent_key, direction). Closing it needs a unique
  * index on (tenant, agent_key): a schema change, raised with the owner rather than made here.
  */
-export async function createAgent(a: NewAgent, author: string, d: CreateAgentDeps): Promise<CreateAgentResult> {
+/** The agent's identity; createAgent's key rules depend only on these. */
+export type AgentIdentity = Pick<NewAgent, 'name' | 'agentKey' | 'brandSlug' | 'direction'>;
+
+/**
+ * `draft` is the first version's content: the safe defaults for a new agent (firstDraftContent), or a
+ * copy of another agent's version for a clone (AB1.4). It is validated by createDraftVersion either way.
+ */
+export async function createAgent(a: AgentIdentity, author: string, d: CreateAgentDeps, draft: VersionContent): Promise<CreateAgentResult> {
   const existing = await d.findProfileByKey(LEGACY_TENANT_ID, a.agentKey);
-  if (existing) return sameAgent(existing, a) ? sameAgentResult(existing, a, author, d) : { status: 409, body: { error: 'AgentKeyTaken', profileId: existing.id } };
+  if (existing) return sameAgent(existing, a) ? sameAgentResult(existing, author, d, draft) : { status: 409, body: { error: 'AgentKeyTaken', profileId: existing.id } };
   const { profile, created } = await d.ensureProfile({ tenantId: LEGACY_TENANT_ID, brandSlug: a.brandSlug, agentKey: a.agentKey, name: a.name, direction: a.direction });
   // Lost a race with a simultaneous create of the same key and direction: treat exactly like the checks above.
-  if (!created) return sameAgent(profile, a) ? sameAgentResult(profile, a, author, d) : { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
-  const { version } = await d.createDraftVersion(profile.id, firstDraftContent(a), author);
+  if (!created) return sameAgent(profile, a) ? sameAgentResult(profile, author, d, draft) : { status: 409, body: { error: 'AgentKeyTaken', profileId: profile.id } };
+  const { version } = await d.createDraftVersion(profile.id, draft, author);
   return { status: 201, body: { profile, version, created: true } };
 }

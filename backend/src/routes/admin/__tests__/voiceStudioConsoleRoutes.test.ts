@@ -16,6 +16,7 @@ jest.mock('../../../middlewares/authMiddleware', () => ({
 }));
 
 import { buildVoiceStudioConsoleRouter, type ConsoleDeps } from '../voiceStudioConsoleRoutes';
+import { LEGACY_TENANT_ID } from '../../../services/voice/gateway/legacyFacade';
 
 const PID = '11111111-1111-4111-8111-111111111111';
 const VID = '22222222-2222-4222-8222-222222222222';
@@ -238,5 +239,73 @@ describe('AB1.1 create an agent from the console', () => {
   it('does not exist while the console is off', async () => {
     const { a } = make({}, false);
     expect((await post(a, body)).body).toEqual({ error: 'fell through' });
+  });
+});
+
+describe('AB1.4 clone an agent', () => {
+  const LEGACY = LEGACY_TENANT_ID;
+  const SRC = '33333333-3333-4333-8333-333333333333';
+  const row = (id: string, version: number, status: string, prompt: string) => ({ id, version, status, ...content, prompt, author: 'x', approved_by: 'y', approved_at: null });
+  const source = { id: SRC, tenant_id: LEGACY, brand_slug: 'colaberry', agent_key: 'edu-cory-outbound', name: 'Cory', direction: 'outbound', active_version_id: 'v-pub' };
+  const clone = (a: express.Express, b: unknown, full = true, id = SRC) => {
+    const r = request(a).post(`/api/admin/voice-studio/agents/${id}/clone`).set('x-test-admin', 'a1');
+    return (full ? r.set('x-test-full', 'yes') : r).send(b as object);
+  };
+  const withSource = (versions: object[], src: object = source) => make({ queries: {
+    loadOverviewRows: jest.fn(), listAgentCards: jest.fn(),
+    getProfile: jest.fn().mockResolvedValue(src), listVersions: jest.fn().mockResolvedValue(versions),
+  } });
+  const body = { name: 'Cory copy', agentKey: 'cory-copy' };
+
+  it('copies the PUBLISHED version (not a newer draft) into a new agent as its first draft, inheriting brand and direction', async () => {
+    const { a, deps } = withSource([row('v-draft', 3, 'draft', 'newer draft {prompt}'), row('v-pub', 2, 'published', 'live prompt {prompt}')]);
+    const res = await clone(a, body);
+    expect(res.status).toBe(201);
+    expect(deps.store.ensureProfile).toHaveBeenCalledWith(expect.objectContaining({ agentKey: 'cory-copy', name: 'Cory copy', brandSlug: 'colaberry', direction: 'outbound' }));
+    const [pid, draft, author] = (deps.store.createDraftVersion as jest.Mock).mock.calls[0];
+    expect([pid, author]).toEqual([PID, 'a1']); // the NEW agent's profile, authored by the cloner
+    expect(draft.prompt).toBe('live prompt {prompt}');
+    expect(Object.keys(draft).sort()).toEqual(Object.keys(content).sort()); // content only: no id, status, author, approval
+  });
+
+  it('with nothing published, copies the newest version that is not retired; with nothing to copy, 409 and nothing written', async () => {
+    const one = withSource([row('v-ret', 5, 'retired', 'retired {prompt}'), row('v-d', 4, 'draft', 'draft four {prompt}'), row('v-a', 1, 'approved', 'old {prompt}')], { ...source, active_version_id: null });
+    expect((await clone(one.a, { ...body, direction: 'inbound' })).status).toBe(201);
+    expect((one.deps.store.createDraftVersion as jest.Mock).mock.calls[0][1].prompt).toBe('draft four {prompt}');
+    expect(one.deps.store.ensureProfile).toHaveBeenCalledWith(expect.objectContaining({ direction: 'inbound' }));
+    const none = withSource([row('v-ret', 5, 'retired', 'retired {prompt}')], { ...source, active_version_id: null });
+    expect((await clone(none.a, body)).body).toEqual({ error: 'NothingToClone' });
+    expect(none.deps.store.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it('an unknown or other-tenant source is 404; a scoped admin 403; no admin 401; a bad body 400; none writes', async () => {
+    const missing = withSource([], null as never);
+    expect((await clone(missing.a, body)).status).toBe(404);
+    const other = withSource([row('v-pub', 1, 'published', 'p {prompt}')], { ...source, tenant_id: '00000000-0000-4000-8000-0000000007e5' });
+    expect((await clone(other.a, body)).status).toBe(404);
+    const x = withSource([row('v-pub', 1, 'published', 'p {prompt}')]);
+    expect((await clone(x.a, body, false)).status).toBe(403);
+    expect((await request(x.a).post(`/api/admin/voice-studio/agents/${SRC}/clone`).send(body)).status).toBe(401);
+    expect((await clone(x.a, { ...body, agentKey: 'Bad Key' })).status).toBe(400);
+    expect((await clone(x.a, { ...body, prompt: 'not allowed here' })).status).toBe(400);
+    expect((await clone(x.a, body, true, 'not-a-uuid')).status).toBe(400);
+    for (const d of [missing.deps, other.deps, x.deps]) expect(d.store.ensureProfile).not.toHaveBeenCalled();
+  });
+
+  it('uses the create rules: a key held by another agent is 409; repeating the same clone is a 200 that writes nothing', async () => {
+    const taken = make({ queries: { loadOverviewRows: jest.fn(), listAgentCards: jest.fn(), getProfile: jest.fn().mockResolvedValue(source), listVersions: jest.fn().mockResolvedValue([row('v-pub', 1, 'published', 'p {prompt}')]) },
+      store: { findProfileByKey: jest.fn().mockResolvedValue({ id: 'other', name: 'Someone else', brand_slug: 'colaberry', direction: 'outbound' }), versionCount: jest.fn(), ensureProfile: jest.fn(), createDraftVersion: jest.fn(), changeVersionStatus: jest.fn() } });
+    expect((await clone(taken.a, body)).body).toMatchObject({ error: 'AgentKeyTaken' });
+    const again = make({ queries: taken.deps.queries,
+      store: { findProfileByKey: jest.fn().mockResolvedValue({ id: PID, name: 'Cory copy', brand_slug: 'colaberry', direction: 'outbound' }), versionCount: jest.fn().mockResolvedValue(1), ensureProfile: jest.fn(), createDraftVersion: jest.fn(), changeVersionStatus: jest.fn() } });
+    expect((await clone(again.a, body)).status).toBe(200);
+    expect(again.deps.store.createDraftVersion).not.toHaveBeenCalled();
+  });
+
+  it('a source whose content no longer passes the current rules is refused 400, and nothing is published', async () => {
+    const x = withSource([row('v-pub', 1, 'published', 'p {prompt}')]);
+    (x.deps.store.createDraftVersion as jest.Mock).mockRejectedValueOnce(Object.assign(new Error('voice_id: not a valid conversation_relay voice'), { errorClass: 'ValidationError' }));
+    expect((await clone(x.a, body)).status).toBe(400);
+    expect(x.deps.store.changeVersionStatus).not.toHaveBeenCalled();
   });
 });

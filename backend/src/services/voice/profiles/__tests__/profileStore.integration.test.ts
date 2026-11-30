@@ -43,7 +43,8 @@ describeIfDb('voice profile store against Postgres', () => {
   });
 
   it('AB1.1 create: an agent key is one agent in ANY direction; a repeat writes nothing (real Postgres)', async () => {
-    const { createAgent } = await import('../../studio/agentCreate');
+    const { createAgent: create, firstDraftContent } = await import('../../studio/agentCreate');
+    const createAgent = (b: Parameters<typeof firstDraftContent>[0], who: string, s: typeof S) => create(b, who, s, firstDraftContent(b));
     const { LEGACY_TENANT_ID } = await import('../../gateway/legacyFacade');
     const key = `ab11-int-${Date.now().toString(36)}`;
     const body = { name: 'Admissions follow-up', agentKey: key, brandSlug: 'colaberry', direction: 'outbound' as const, prompt: 'You follow up with people who asked about the program.', engine: 'conversation_relay' as const };
@@ -60,6 +61,39 @@ describeIfDb('voice profile store against Postgres', () => {
     } finally {
       await sequelize.query(`DELETE FROM voice_agent_versions WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key = '${key}')`);
       await sequelize.query(`DELETE FROM voice_agent_profiles WHERE agent_key = '${key}'`);
+    }
+  });
+
+  it('AB1.4 clone: an independent agent with exactly one draft; the source is untouched; a repeat writes nothing (real Postgres)', async () => {
+    const { firstDraftContent, createAgent: create } = await import('../../studio/agentCreate');
+    const { cloneAgent } = await import('../../studio/agentClone');
+    const Q = await import('../../studio/studioQueries');
+    const stamp = Date.now().toString(36);
+    const srcBody = { name: 'Clone source', agentKey: `ab14-src-${stamp}`, brandSlug: 'colaberry', direction: 'outbound' as const, prompt: 'You follow up with people who asked about the program.', engine: 'conversation_relay' as const };
+    const copyKey = `ab14-copy-${stamp}`;
+    const keys = `('${srcBody.agentKey}','${copyKey}')`;
+    try {
+      const src = await create(srcBody, 'author@x', S, firstDraftContent(srcBody));
+      if (src.status !== 201) throw new Error('source not created');
+      await S.changeVersionStatus(src.body.version.id, 'approve', 'approver@x');
+      await S.changeVersionStatus(src.body.version.id, 'publish', 'approver@x');
+      const deps = { ...S, getProfile: Q.getProfile, listVersions: Q.listVersions };
+      const copy = await cloneAgent(src.body.profile.id, { name: 'Clone copy', agentKey: copyKey }, 'cloner@x', deps);
+      expect(copy.status).toBe(201);
+      const again = await cloneAgent(src.body.profile.id, { name: 'Clone copy', agentKey: copyKey }, 'cloner@x', deps);
+      expect(again.status).toBe(200);
+      const [rows] = await sequelize.query(`SELECT p.agent_key, p.active_version_id, v.status, v.author, v.prompt, v.content_hash FROM voice_agent_profiles p JOIN voice_agent_versions v ON v.profile_id = p.id WHERE p.agent_key IN ${keys} ORDER BY p.agent_key`) as [Array<Record<string, string | null>>, unknown];
+      const copied = rows.filter((r) => r.agent_key === copyKey);
+      const source = rows.filter((r) => r.agent_key === srcBody.agentKey);
+      expect(copied).toHaveLength(1); // one draft, no second on repeat
+      expect(copied[0]).toMatchObject({ status: 'draft', author: 'cloner@x', active_version_id: null, prompt: srcBody.prompt });
+      expect(copied[0].content_hash).toBe(source[0].content_hash); // same content
+      expect(source).toHaveLength(1);
+      expect(source[0]).toMatchObject({ status: 'published', author: 'author@x' }); // source untouched
+    } finally {
+      await sequelize.query(`UPDATE voice_agent_profiles SET active_version_id = NULL WHERE agent_key IN ${keys}`);
+      await sequelize.query(`DELETE FROM voice_agent_versions WHERE profile_id IN (SELECT id FROM voice_agent_profiles WHERE agent_key IN ${keys})`);
+      await sequelize.query(`DELETE FROM voice_agent_profiles WHERE agent_key IN ${keys}`);
     }
   });
 

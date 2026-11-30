@@ -7,6 +7,7 @@ import { ENGINE_LABEL } from './voiceStudioFormat';
 import VersionEditor from './VersionEditor';
 import NewAgentForm from './NewAgentForm';
 import TestCallButton from './TestCallButton';
+import CloneAgentForm from './CloneAgentForm';
 
 /**
  * Agents (VS3.3). A card per phone agent; selecting one lists its versions (newest first) with the
@@ -33,6 +34,7 @@ export default function AgentsTab(): React.ReactElement {
   const [actionMsg, setActionMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set()); // versions with an action in flight; actions may overlap
   const [creating, setCreating] = useState(false);
+  const [cloning, setCloning] = useState(false);
 
   const loadAgents = useCallback(() => {
     listAgents()
@@ -51,7 +53,7 @@ export default function AgentsTab(): React.ReactElement {
   }, []);
 
   useEffect(() => { loadAgents(); }, [loadAgents]);
-  useEffect(() => { if (selected) { setEditFrom(null); setVersions([]); setActionMsg(null); loadVersions(selected); } }, [selected, loadVersions]);
+  useEffect(() => { if (selected) { setEditFrom(null); setCloning(false); setVersions([]); setActionMsg(null); loadVersions(selected); } }, [selected, loadVersions]);
 
   const act = async (v: AgentVersion, action: LifecycleAction) => {
     const agent = selected;
@@ -108,6 +110,14 @@ export default function AgentsTab(): React.ReactElement {
         </div>
       </div>
       <div className="col-lg-8">
+        {card && cloning && (
+          <CloneAgentForm source={card.profile} onCancel={() => setCloning(false)} onCloned={(id) => { setCloning(false); setSelected(id); loadAgents(); }} />
+        )}
+        {card && !cloning && versions.length > 0 && (
+          <div className="d-flex justify-content-end mb-2">
+            <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setCloning(true)}>Clone this agent</button>
+          </div>
+        )}
         {card && (
           <SectionCard title={`${card.profile.name}: versions`} icon="git-commit-line">
             <div role="status" aria-live="polite">{actionMsg && <div className={`alert alert-${actionMsg.tone} small`} data-testid="action-msg">{actionMsg.text}</div>}</div>

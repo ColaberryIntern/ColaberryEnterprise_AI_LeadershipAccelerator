@@ -100,6 +100,12 @@ export async function createAgent(body: NewAgent): Promise<{ profile: AgentCard[
   return data;
 }
 
+/** AB1.4: a new agent whose first draft copies the source agent's current version (published, else newest not retired). */
+export async function cloneAgent(sourceProfileId: string, body: { name: string; agentKey: string }): Promise<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }> {
+  const { data } = await api.post<{ profile: AgentCard['profile']; version?: AgentVersion; created: boolean }>(`/api/admin/voice-studio/agents/${encodeURIComponent(sourceProfileId)}/clone`, body);
+  return data;
+}
+
 export type LifecycleAction = 'approve' | 'publish' | 'retire';
 
 export async function changeStatus(versionId: string, action: LifecycleAction): Promise<AgentVersion> {

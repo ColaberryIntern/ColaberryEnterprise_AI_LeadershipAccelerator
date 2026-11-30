@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 294,
+ "total": 295,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 33,
   "CONSUMER": 83,
-  "MENTION": 135
+  "MENTION": 136
  },
  "rows": [
   {
@@ -1591,6 +1591,12 @@
   {
    "path": "backend/src/services/voice/session/sessionWorker.ts",
    "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/studio/agentClone.ts",
+   "role": "MENTION",
    "callTypes": [],
    "envVars": []
   },

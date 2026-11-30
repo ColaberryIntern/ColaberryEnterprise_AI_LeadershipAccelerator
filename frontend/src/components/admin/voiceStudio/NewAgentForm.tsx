@@ -7,7 +7,7 @@ import { createAgent, statusOf, studioErrorMessage, type NewAgent } from '../../
  */
 interface Props { onCreated: (profileId: string) => void; onCancel: () => void }
 
-const keyFrom = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 60);
+export const keyFrom = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 60);
 
 export default function NewAgentForm({ onCreated, onCancel }: Props): React.ReactElement {
   const [form, setForm] = useState<NewAgent>({ name: '', agentKey: '', brandSlug: 'colaberry', direction: 'outbound', prompt: '', firstMessage: '', engine: 'conversation_relay' });
