@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 287,
+ "total": 292,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,8 +8,8 @@
   "CALLER": 11,
   "CONFIG": 20,
   "UI": 33,
-  "CONSUMER": 79,
-  "MENTION": 132
+  "CONSUMER": 83,
+  "MENTION": 133
  },
  "rows": [
   {
@@ -49,6 +49,12 @@
   {
    "path": "backend/src/controllers/campaignSimulationController.ts",
    "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/controllers/careerPrepPhoneMockController.ts",
+   "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
   },
@@ -368,6 +374,14 @@
    "callTypes": [],
    "envVars": [
     "VOICE_TEST_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/routes/careerPrepRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_CAREER_PREP_MOCK_ENABLED"
    ]
   },
   {
@@ -1457,6 +1471,28 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/voice/phoneMock/phoneMockCoach.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/phoneMock/phoneMockService.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_CAREER_PREP_MOCK_DAILY_CAP",
+    "VOICE_CAREER_PREP_MOCK_ENABLED",
+    "VOICE_STUDIO_ENABLED"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/phoneMock/phoneMockStore.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/postcall/completion.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -1675,6 +1711,8 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
+    "VOICE_CAREER_PREP_MOCK_DAILY_CAP",
+    "VOICE_CAREER_PREP_MOCK_ENABLED",
     "VOICE_DESTINATION_HASH_KEY",
     "VOICE_ENGINE_A_MODEL",
     "VOICE_ENGINE_A_PROVIDER",
