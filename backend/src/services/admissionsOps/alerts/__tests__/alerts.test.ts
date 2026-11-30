@@ -20,7 +20,8 @@ jest.mock('../../../../models/AdmissionsOpsAlertRun', () => ({
   default: { upsert: jest.fn(async (r: Record<string, unknown>) => { runRows.set(`${r.trigger}|${r.run_day}`, r); }) },
 }));
 const mockSystems = jest.fn();
-jest.mock('../../sources/freshnessService', () => ({ readSystems: (...a: unknown[]) => mockSystems(...a) }));
+const mockCheckNow = jest.fn();
+jest.mock('../../sources/freshnessService', () => ({ readSystems: (...a: unknown[]) => mockSystems(...a), checkNow: (...a: unknown[]) => mockCheckNow(...a) }));
 const mockQ = { paid: jest.fn(), unpaid: jest.fn(), fail: jest.fn(), activity: jest.fn(), renew: jest.fn() };
 jest.mock('../triggerQueries', () => ({
   readPaidNotActivated: (...a: unknown[]) => mockQ.paid(...a), readRegisteredUnpaid: (...a: unknown[]) => mockQ.unpaid(...a),
@@ -44,6 +45,7 @@ const PROD = [sys('app_colaberry', 'live'), sys('ghl', 'live'), sys('paysimple',
 beforeEach(() => {
   alertRows.length = 0; runRows.clear(); jest.clearAllMocks();
   mockSystems.mockResolvedValue(PROD.map((s) => ({ ...s, record_for: '', synced_at: null })));
+  mockCheckNow.mockImplementation(() => mockSystems());
   mockQ.paid.mockResolvedValue([]); mockQ.unpaid.mockResolvedValue({ n: 0, oldest: null }); mockQ.fail.mockResolvedValue([]);
   mockQ.activity.mockResolvedValue([]); mockQ.renew.mockResolvedValue([]);
 });
@@ -159,5 +161,27 @@ describe('AO5.1 every blueprint trigger, against the production shape', () => {
   it('trigger ids are unique and every one is registered once', () => {
     expect(new Set(TRIGGERS.map((t) => t.id)).size).toBe(TRIGGERS.length);
     expect(TRIGGERS).toHaveLength(12);
+  });
+});
+
+describe('a run is stamped with the sources as checked at run time, not a stale stored state', () => {
+  it('waits for a fresh check: stored says stale, the check says ok, the alerts are stamped ok', async () => {
+    mockSystems.mockResolvedValue(PROD.map((s) => ({ ...s, status: s.connection === 'live' ? 'stale' : s.status, record_for: '', synced_at: null })));
+    mockCheckNow.mockResolvedValue(PROD.map((s) => ({ ...s, record_for: '', synced_at: null })));
+    mockQ.paid.mockResolvedValue([{ id: 'e1', full_name: 'A', portal_enabled: false, has_cohort: true }]);
+    await runAllTriggers(TRIGGERS, NOW);
+    expect(mockCheckNow).toHaveBeenCalledTimes(1);
+    const states = [...runRows.values()].flatMap((r) => ((r as { systems_checked?: Array<{ state: string }> }).systems_checked ?? []).map((c) => c.state));
+    expect(states.length).toBeGreaterThan(0);
+    expect(states).not.toContain('stale');
+  });
+  it('a failed check falls back to the stored state and logs it; the run still completes', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockCheckNow.mockRejectedValue(Object.assign(new Error('x'), { name: 'TimeoutError' }));
+    const results = await runAllTriggers(TRIGGERS, NOW);
+    expect(results).toHaveLength(TRIGGERS.length);
+    expect(mockSystems).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('admissions_ops_alerts_source_check_failed'));
+    warn.mockRestore();
   });
 });
