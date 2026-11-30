@@ -2,9 +2,13 @@
  * The demo on a phone (Ali, 2026-11-25: the client demo needs a phone view).
  *
  * At 390px the menu used to fill the whole first screen before any content, and every table was
- * 560px wide. Now, at 640px and below, the menu folds behind one button that names the current
- * page, and each table cell carries its column name so a row can be shown as a labelled stack.
- * A wide screen is unchanged: the menu box is open and its button hidden.
+ * 560px wide. Each table cell now carries its column name so a row can be shown as a labelled
+ * stack.
+ *
+ * The menu itself was a fold-away box on a phone until 2026-11-29, when the rail became tabs
+ * across the top on Ali's call. A tab strip needs no fold: it is one row that scrolls sideways,
+ * and it is the same row on a phone and on a desktop, so the tests below assert the sections are
+ * REACHABLE and marked at both widths rather than asserting a button that no longer exists.
  *
  * Booted in jsdom like demoEngineTrust.test.ts. jsdom has no layout, so the stylesheet rules are
  * asserted as text and the behaviour (open or folded, labels) on the rendered DOM.
@@ -59,19 +63,29 @@ function boot(phone: boolean, hash = '') {
 }
 
 describe('the demo on a phone', () => {
-  it('folds the menu behind one button that names the page you are on', () => {
+  it('shows every section as a tab on a phone, with nothing folded away', () => {
     const doc = boot(true, '#shifts');
-    const box = doc.querySelector('details.navbox')!;
-    expect(box).not.toBeNull();
-    expect(box.hasAttribute('open')).toBe(false);
-    expect(box.querySelector('summary')!.textContent).toBe('Menu · Open shifts');
-    expect(box.querySelectorAll('.navlist a')).toHaveLength(2);
+    const tabs = doc.querySelector('nav.tabs')!;
+    expect(tabs).not.toBeNull();
+    expect(Array.from(tabs.querySelectorAll('a .lbl')).map((n) => n.textContent))
+      .toEqual(['Open shifts', 'Activity log']);
+    /*
+     * The point of the change, asserted directly: a phone reader can see the sections rather
+     * than having to know to open something. A fold-away menu passing this test would mean the
+     * old behaviour had come back.
+     */
+    expect(doc.querySelector('details.navbox')).toBeNull();
+    expect(tabs.querySelector('a[aria-current="page"] .lbl')!.textContent).toBe('Open shifts');
   });
 
-  it('on a wide screen the menu is open, exactly as before', () => {
+  it('shows the SAME tabs on a wide screen, marked the same way', () => {
     const doc = boot(false, '#shifts');
-    expect(doc.querySelector('details.navbox')!.hasAttribute('open')).toBe(true);
+    const wide = Array.from(doc.querySelectorAll('nav.tabs a .lbl')).map((n) => n.textContent);
+    expect(wide).toEqual(['Open shifts', 'Activity log']);
     expect(doc.querySelector('a[aria-current="page"]')!.textContent).toContain('Open shifts');
+    // No rail, at any width. The 232px it held is the whole reason for the change.
+    expect(doc.querySelector('.rail')).toBeNull();
+    expect(doc.querySelector('.shell')).toBeNull();
   });
 
   it('every table cell but the title carries its column name, for the stacked row', () => {
@@ -96,11 +110,16 @@ describe('the demo on a phone', () => {
   it('the phone rules exist and stay inside the phone breakpoint', () => {
     const phoneBlock = ENGINE.slice(ENGINE.indexOf('@media (max-width: 640px)'));
     const block = phoneBlock.slice(0, phoneBlock.indexOf('\n}') + 2);
-    for (const rule of ['.navbox > summary { display: flex', 'thead { display: none; }', 'td::before { content: attr(data-label)', 'table, tbody { display: block;', 'td.title { display: block; text-align: left; font-weight: 600; white-space: normal;', 'dl.facts { grid-template-columns: minmax(0, 1fr);']) {
+    for (const rule of ['.top-in { padding: 10px 16px 0; }', 'thead { display: none; }', 'td::before { content: attr(data-label)', 'table, tbody { display: block;', 'td.title { display: block; text-align: left; font-weight: 600; white-space: normal;', 'dl.facts { grid-template-columns: minmax(0, 1fr);']) {
       expect(block).toContain(rule);
     }
-    // Outside the breakpoint the summary is hidden and tables keep their desktop width.
-    expect(ENGINE).toContain('.navbox > summary { display: none; }');
+    // Outside the breakpoint tables keep their desktop width.
     expect(ENGINE).toContain('table { width: 100%; min-width: 560px;');
+    /*
+     * The tab strip is the ONE thing allowed to scroll sideways, and only itself. If this
+     * rule ever moved to a container the page would scroll sideways with it, which is the
+     * defect the whole phone block exists to prevent.
+     */
+    expect(ENGINE).toContain('nav.tabs { display: flex; gap: 2px; overflow-x: auto;');
   });
 });

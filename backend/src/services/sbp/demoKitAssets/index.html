@@ -12,8 +12,8 @@
  * It renders whatever demo-spec.json describes. Nothing about any one project
  * lives in this file: to change what the demo shows, change the spec.
  * The only brand lever is --accent, which the spec sets (app.accent).
- * Layout idea: dark rail of navigation on the left, one working surface on the right,
- * a permanent strip on top that says this is sample data.
+ * Layout idea: a permanent strip on top that says this is sample data, a header under it
+ * carrying the app and its sections as tabs, and one working surface filling the width.
  */
 :root {
   color-scheme: light;
@@ -35,15 +35,17 @@
    * It is a DEFAULT, not a lock: `app.accent` always wins, because a demo of a client's own
    * product may need to look like the client.
    *
-   * Everything else derives from this one token, so the rail, the links, the "ok" tones and
+   * Everything else derives from this one token, so the tabs, the links, the "ok" tones and
    * the chart series all move with it.
    */
   --accent: #2E6A86;
   --accent-ink: #FFFFFF;
+  /*
+   * The darkest accent-derived tone. It was the navigation rail's background until the rail
+   * became tabs on 2026-11-29; a pressed filter chip is what still needs a surface this dark,
+   * and the name is kept because the VALUE is the thing other code depends on.
+   */
   --rail: color-mix(in srgb, var(--accent) 34%, #0A1513);
-  --rail-hi: color-mix(in srgb, var(--accent) 52%, #0A1513);
-  --rail-text: #D7E4E1;
-  --rail-muted: #A9C2BD;
   --ground: #F4F6F5;
   --surface: #FFFFFF;
   --ink: #12211F;
@@ -90,33 +92,48 @@ p { margin: 0; }
 /* The sample's own moment, carried on every screen rather than only the home one. */
 .demo-strip .as-of { font-size: 12px; color: #E2DBFA; white-space: nowrap; }
 
-.shell { display: flex; flex-wrap: wrap; min-height: calc(100% - 48px); }
-.rail { flex: 1 1 232px; background: var(--rail); color: var(--rail-text); padding: 20px 14px; display: flex; flex-direction: column; gap: 22px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: #FFFFFF; text-decoration: none; font: 600 19px var(--display); }
-.brand:hover { color: #FFFFFF; }
-.brand .mark { width: 28px; height: 28px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 55%, #FFFFFF); color: var(--rail); display: grid; place-items: center; font-size: 16px; font-weight: 700; }
-.nav-group { display: flex; flex-direction: column; gap: 2px; }
-.navbox { display: flex; flex-direction: column; gap: 22px; }
-.navbox > summary { display: none; }
-.navbox > .navlist { display: flex; flex-direction: column; gap: 22px; }
-.nav-label { padding: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--rail-muted); }
-.nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 8px; color: var(--rail-text); text-decoration: none; font-weight: 500; }
-.nav a:hover { background: var(--rail-hi); color: #FFFFFF; }
-.nav a[aria-current="page"] { background: var(--rail-hi); color: #FFFFFF; font-weight: 600; }
-.nav a .lbl { flex: 1; }
-.nav .badge { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: #FFD9A8; color: #5A2A03; font-size: 12px; font-weight: 700; text-align: center; }
-.nav .count { font-size: 12px; color: var(--rail-muted); }
-.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
-.conn { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--rail) 80%, #FFFFFF 6%); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
-.conn b { color: #FFFFFF; }
-.conn div { display: flex; align-items: center; gap: 8px; }
-.conn i { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--rail-muted); }
-.persona { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
-.persona .av { width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 55%, #FFFFFF); color: var(--rail); display: grid; place-items: center; font-weight: 700; }
-.persona b { display: block; color: #FFFFFF; }
-.persona span { font-size: 12px; color: var(--rail-muted); }
+/* ------------------------------------------------------------------ the top bar
+ *
+ * TABS ACROSS THE TOP, not a rail down the left. Decided 2026-11-29.
+ *
+ * The rail spent 232px of every screen on ten links, and the widest thing on the busiest
+ * screen is a table: the demo was scrolling sideways at 1100px while a quarter of the
+ * window held navigation. Tabs give that width back to the work and put the sections where
+ * the reference console puts them.
+ *
+ * THE ACCENT DID NOT CHANGE. It moved from the filled background of the active rail link to
+ * the underline of the active tab, which is the one place the enterprise design system puts
+ * it: "Accent marks only the primary action and active state."
+ */
+header.top { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1224px; margin: 0 auto; padding: 10px 32px 0; display: flex; flex-direction: column; gap: 6px; }
+.brand-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 600 19px var(--display); }
+.brand:hover { color: var(--ink); }
+.brand .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #FFFFFF; display: grid; place-items: center; font-size: 16px; font-weight: 700; }
+.desc { font-size: 13px; color: var(--muted); }
+/* The row reads app on the left, reader on the right, which is the order a person asks it in. */
+.persona { margin-left: auto; display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+.persona .av { width: 30px; height: 30px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, #FFFFFF); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.persona b { color: var(--ink); font-weight: 600; }
+/* The rail carried the simulated connections in a panel of their own. On one row they are a
+   list, and the hollow dot is the same "not really connected" mark it always was. */
+.conn-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.conn-line i { width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--muted); }
 
-main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
+nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+nav.tabs::-webkit-scrollbar { display: none; }
+/* A group was a heading in the rail. On one row a heading would read as another tab, so the
+   grouping the spec states survives as a hairline between clusters instead of as words. */
+.nav-group { display: flex; gap: 2px; }
+.nav-group + .nav-group { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
+.nav a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; border-bottom: 3px solid transparent; }
+.nav a:hover { color: var(--ink); }
+.nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.nav .badge { min-width: 22px; padding: 1px 7px; border-radius: 11px; background: #FFD9A8; color: #5A2A03; font-size: 12px; font-weight: 700; text-align: center; }
+.nav .count { font-size: 12px; color: var(--muted); }
+
+main { padding: 28px 32px 48px; }
 .page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
 .head p, .lede { color: var(--muted); max-width: 68ch; }
@@ -138,11 +155,15 @@ main { flex: 999 1 560px; min-width: 0; padding: 28px 32px 48px; }
  */
 .cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 /*
- * 165, not 200: five tiles beside a 232px rail need 1,000px at the old minimum and had about
- * 1,000 to live in, so the fifth wrapped onto a line of its own and the row stopped reading as
- * one row of numbers. The reference fits six across.
+ * 180, raised back from 165 when the rail became tabs on 2026-11-29.
+ *
+ * 165 was the number that fit five tiles BESIDE a 232px rail. Taking the rail away gave the row
+ * 1,160px, and `auto-fit` spends new width on MORE columns before it spends it on wider ones:
+ * seven fitted at 165, every tile came out narrower than before, and the visual audit caught a
+ * clipped tile label on the home screen. 180 caps the row at six across in 1,160px, which is
+ * what the reference fits, and leaves five tiles 222px each.
  */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .tile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); color: var(--ink); }
 .tile .n { font: 600 34px/1 var(--display); font-variant-numeric: tabular-nums; }
@@ -218,7 +239,9 @@ dl.facts dd { margin: 0; min-width: 0; }
 .feed.trace li.bad::after { border-color: var(--bad-ink); }
 .feed.trace > li { padding-left: 24px; }
 .feed.trace time { flex: 0 0 48px; }
-.feed.trace .why { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+/* A reason is prose, so it gets a measure. Without one it ran the full width of the page the
+   moment the rail stopped taking 232px of it, and a 1,100px line is not read, it is skipped. */
+.feed.trace .why { margin: 3px 0 0; max-width: 76ch; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .chip { display: inline-block; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); font-size: 11px; color: var(--muted); background: var(--surface); }
 .chip.hold { border-color: var(--att); color: var(--att); }
 .chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
@@ -250,7 +273,7 @@ dl.facts dd { margin: 0; min-width: 0; }
    screen's timeline column; let it wrap between words instead of spilling out (v12). */
 .tl .what .pill { white-space: normal; max-width: 100%; }
 .tl .what b { font-size: 14px; font-weight: 600; }
-.tl .why { margin-top: 6px; color: var(--muted); }
+.tl .why { margin-top: 6px; max-width: 76ch; color: var(--muted); }
 /* `.actor`, NOT `.who`: `.who` is already the engine's uppercase bordered agent/person badge
    (see above). Reusing the name inherited its text-transform and weight, so every actor line
    rendered as a shouting all-caps bar that outcompeted the status pill it sits under. A
@@ -269,15 +292,15 @@ dl.facts dd { margin: 0; min-width: 0; }
 .err { margin: 40px auto; max-width: 640px; padding: 20px; background: var(--att-bg); color: var(--att-ink); border: 1px solid var(--att-line); border-radius: 12px; }
 @media (max-width: 640px) {
   main { padding: 20px 16px 40px; }
-  .rail { gap: 8px; padding: 12px; }
-  .nav-label, .rail-foot { display: none; }
-  /* Phone: the menu folds behind one button that names the page you are on. */
-  .navbox > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: 8px; background: var(--rail-hi); color: #FFFFFF; font-weight: 600; cursor: pointer; list-style: none; }
-  .navbox > summary::-webkit-details-marker { display: none; }
-  .navbox > summary::after { content: '\25BE'; font-size: 14px; }
-  .navbox[open] > summary::after { content: '\25B4'; }
-  .navbox > summary .here { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .navbox > .navlist { gap: 6px; padding-top: 6px; }
+  .top-in { padding: 10px 16px 0; }
+  /* Phone: the tab strip scrolls sideways on its own rather than folding away. That is the
+     one piece of this page ALLOWED to scroll sideways, because the alternative is hiding the
+     sections behind a button, and the reader cannot see what they are not shown. */
+  .nav-group + .nav-group { margin-left: 6px; padding-left: 6px; }
+  .nav a { padding: 0 10px; }
+  /* The descriptor repeats what the banner above already says the app is. */
+  .desc { display: none; }
+  .persona { margin-left: 0; }
   /* Phone: each row is a card of label and value, so nothing scrolls sideways. */
   .scroll { overflow-x: visible; }
   /* Blocks, not table layout: a table sizes itself to its widest cell and pushes past the screen. */
@@ -1854,23 +1877,20 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       + '<span class="right">' + right + '</span></div>';
   }
 
-  function navLabel(active) {
-    var hit = null;
-    (SPEC.nav || []).forEach(function (g) { g.items.forEach(function (it) { if (it.screen === active) hit = it.label; }); });
-    return hit || 'Menu';
-  }
-  function phone() {
-    return typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 640px)').matches;
-  }
-  function navBox(active) {
-    return '<details class="navbox"' + (phone() ? '' : ' open') + '><summary><span class="here">Menu · ' + esc(navLabel(active)) + '</span></summary><div class="navlist">' + nav(active) + '</div></details>';
-  }
+  /*
+   * One tab per screen the spec names, in one row, grouped as the spec groups them.
+   *
+   * `title` carries the group, because the hairline between clusters says THAT there is a
+   * grouping without saying what it is called, and the name is in the spec either way.
+   */
   function nav(active) {
     return (SPEC.nav || []).map(function (g) {
-      return '<div class="nav-group nav"><div class="nav-label">' + esc(g.group) + '</div>' + g.items.map(function (it) {
+      return '<div class="nav-group nav">' + g.items.map(function (it) {
         var extra = '';
         if (it.badge) { var n = pick(it.badge.entity, it.badge.where).length; if (n) extra = '<span class="' + (it.badge.tone === 'attention' ? 'badge' : 'count') + '">' + n + (it.badge.suffix ? ' ' + esc(it.badge.suffix) : '') + '</span>'; }
-        return '<a href="#' + esc(it.screen) + '"' + (it.screen === active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + '<span class="lbl">' + esc(it.label) + '</span>' + extra + '</a>';
+        return '<a href="#' + esc(it.screen) + '"' + (it.screen === active ? ' aria-current="page"' : '')
+          + (g.group ? ' title="' + esc(g.group) + '"' : '') + '>'
+          + icon(it.icon) + '<span class="lbl">' + esc(it.label) + '</span>' + extra + '</a>';
       }).join('') + '</div>';
     }).join('');
   }
@@ -1894,10 +1914,13 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     document.title = a.name + ' demo (simulated)';
     document.getElementById('app').innerHTML =
       strip(true) +
-      '<div class="shell"><nav class="rail" aria-label="Main"><a class="brand" href="#' + esc(first) + '"><span class="mark">' + esc(a.name.charAt(0)) + '</span>' + esc(a.name) + '</a>' + navBox(active) +
-      '<div class="rail-foot">' + ((SPEC.systems || []).length ? '<div class="conn"><b>Connections · simulated</b>' + SPEC.systems.map(function (n) { return '<div><i></i>' + esc(n) + '</div>'; }).join('') + '</div>' : '') +
-      '<div class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><div><b>' + esc(a.persona.name) + '</b><span>' + esc(a.persona.role) + '</span></div></div></div></nav>' +
-      '<main><div class="page">' + body + '</div></main></div>';
+      '<header class="top"><div class="top-in"><div class="brand-row">' +
+      '<a class="brand" href="#' + esc(first) + '"><span class="mark">' + esc(a.name.charAt(0)) + '</span>' + esc(a.name) + '</a>' +
+      (a.descriptor ? '<span class="desc">' + esc(a.descriptor) + '</span>' : '') +
+      ((SPEC.systems || []).length ? '<span class="conn-line">Connections · simulated: ' + SPEC.systems.map(function (n) { return '<i></i>' + esc(n); }).join(' ') + '</span>' : '') +
+      '<span class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><span><b>' + esc(a.persona.name) + '</b> · ' + esc(a.persona.role) + '</span></span>' +
+      '</div><nav class="tabs" aria-label="Main">' + nav(active) + '</nav></div></header>' +
+      '<main><div class="page">' + body + '</div></main>';
   }
   function boot(spec) {
     SPEC = spec;
