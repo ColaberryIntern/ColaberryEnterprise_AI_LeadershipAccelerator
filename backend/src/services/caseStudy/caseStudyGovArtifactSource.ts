@@ -77,10 +77,24 @@ function titleForStory(storyId: string): string {
   return req ? `Build evidence: ${req}` : 'Build evidence';
 }
 
+/** Narrow the fetched rows to those with an id and a stored image. Captured rows are read oldest first (stable set). */
+function toArtifactRows(found: unknown[]): GovArtifactRow[] {
+  return (found ?? [])
+    .map((r) => plain<GovArtifactRow>(r))
+    .filter((r) => !!r.id && !!r.file_path);
+}
+
 /**
  * Bridge a gov delivery project's captured build artifacts into Case Study artifact CANDIDATES. Safe to call for any
- * project: one with no gov artifacts links nothing. The `deliveryProjectId` is the same project id the Case Study was
- * created from (its `project_id`), which is what `gov_build_artifacts.delivery_project_id` is keyed on.
+ * project: one with no gov artifacts links nothing.
+ *
+ * THE ID TRANSLATION. The caller passes the Case Study's `project_id`, which is the STUDENT project id (the monitored
+ * solution build) — but `gov_build_artifacts.delivery_project_id` is keyed on the DELIVERY project id. So this first
+ * tries the given id AS the delivery id (the historical contract, and still correct when a caller already holds the
+ * delivery id); if that finds nothing, it resolves the delivery id through the `solution_build` ContractTrack whose
+ * `solution_student_project_id` is the given id, and reads the artifacts by that. The resolved delivery id is also
+ * what the admin image route (`artifactImagePath`) is keyed on, so `preview_url` points at a row that route can serve.
+ * ContractTrack is lazy-imported, keeping this module cheap to import inside case-study create/sync.
  */
 export async function linkGovBuildArtifacts(input: LinkGovArtifactsInput): Promise<LinkGovArtifactsResult> {
   const correlationId = ensureTraceId(input.correlationId);
@@ -96,15 +110,29 @@ export async function linkGovBuildArtifacts(input: LinkGovArtifactsInput): Promi
   try {
     const { default: GovBuildArtifactModel } = await import('../../models/GovBuildArtifact');
     const { default: CaseStudyArtifactModel } = await import('../../models/CaseStudyArtifact');
-    // READ ONLY. Captured rows with a stored image, oldest first so the set is stable across runs.
-    const found = await GovBuildArtifactModel.findAll({
-      where: { delivery_project_id: input.deliveryProjectId, status: 'captured' },
+
+    // Step 1: try the given id as the delivery id. Step 2: if nothing, resolve student -> delivery and retry.
+    let deliveryProjectId = input.deliveryProjectId;
+    let rows = toArtifactRows(await GovBuildArtifactModel.findAll({
+      where: { delivery_project_id: deliveryProjectId, status: 'captured' },
       limit: MAX_LINKED_GOV_ARTIFACTS,
       order: [['captured_at', 'ASC']],
-    });
-    const rows = (found ?? [])
-      .map((r) => plain<GovArtifactRow>(r))
-      .filter((r) => !!r.id && !!r.file_path);
+    }));
+    if (rows.length === 0) {
+      const { default: ContractTrack } = await import('../../models/ContractTrack');
+      const track = await ContractTrack.findOne({
+        where: { solution_student_project_id: input.deliveryProjectId, track_type: 'solution_build' },
+      });
+      const resolved = track ? plain<{ delivery_project_id?: string | null }>(track).delivery_project_id : null;
+      if (resolved && resolved !== deliveryProjectId) {
+        deliveryProjectId = resolved;
+        rows = toArtifactRows(await GovBuildArtifactModel.findAll({
+          where: { delivery_project_id: deliveryProjectId, status: 'captured' },
+          limit: MAX_LINKED_GOV_ARTIFACTS,
+          order: [['captured_at', 'ASC']],
+        }));
+      }
+    }
 
     const existing = await CaseStudyArtifactModel.findAll({
       where: { case_study_id: input.caseStudyId, source_type: GOV_ARTIFACT_SOURCE_TYPE },
@@ -132,9 +160,10 @@ export async function linkGovBuildArtifacts(input: LinkGovArtifactsInput): Promi
         source_ref: ref,
         source_commit_sha: row.commit_sha ?? null,
         portfolio_artifact_id: null,
-        // Admin-only preview of the captured PNG; no public URL — a human promotes it later.
+        // Admin-only preview of the captured PNG; no public URL — a human promotes it later. Keyed on the RESOLVED
+        // delivery id, which is what the admin image route checks against `gov_build_artifacts.delivery_project_id`.
         public_url: null,
-        preview_url: artifactImagePath(input.deliveryProjectId, ref),
+        preview_url: artifactImagePath(deliveryProjectId, ref),
         visibility: 'private',
         status: 'candidate',
       });
