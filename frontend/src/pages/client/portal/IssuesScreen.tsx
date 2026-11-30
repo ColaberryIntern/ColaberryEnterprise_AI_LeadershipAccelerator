@@ -51,7 +51,11 @@ function ReportForm({ onDone }: { onDone: () => void }): React.ReactElement {
 export default function IssuesScreen(): React.ReactElement {
   const [data, setData] = useState<ClientIssuesScreen | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(() => { getIssues().then(setData).catch(() => setFailed(true)); }, []);
+  // Only a failed FIRST load replaces the screen with the error. A failed reload (for example right after a report)
+  // keeps the list and the "We logged it as #N" confirmation on screen (EP2.5 verifier).
+  const load = useCallback(() => {
+    getIssues().then((d) => { setData(d); setFailed(false); }).catch(() => setData((prev) => { if (!prev) setFailed(true); return prev; }));
+  }, []);
   useEffect(() => { load(); }, [load]);
   if (failed) return <p role="alert" style={muted} data-testid="issues-error">We could not load your reports just now. Please refresh in a minute.</p>;
   if (!data) return <p style={muted} aria-busy="true">Loading...</p>;

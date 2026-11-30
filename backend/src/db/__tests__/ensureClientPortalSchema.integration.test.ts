@@ -137,6 +137,27 @@ describeIfDb('client portal schema against Postgres', () => {
     await expect(sequelize.query(`INSERT INTO client_issues (org_id, number, title, severity) VALUES ('${ORG}', 3, 'x', 'urgent')`)).rejects.toThrow();
   });
 
+  it('issues end to end: a staff status change appears in the client list; an internal note is absent and moves nothing (EP2.5)', async () => {
+    const staff = await import('../../services/clientPortal/staffIssues');
+    const client = await import('../../services/clientPortal/clientIssues');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS org_members (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), org_id UUID, enrollment_id UUID, email TEXT, role TEXT, invite_status TEXT, created_at TIMESTAMPTZ DEFAULT NOW())');
+    await sequelize.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_enrollment_id UUID');
+    const [[i]] = await sequelize.query(
+      `INSERT INTO client_issues (org_id, client_visible, number, title, updated_at) VALUES (:org, true, 41, 'Totals off', NOW() - INTERVAL '1 day') RETURNING id`, { replacements: { org: ORG } },
+    ) as [Array<{ id: string }>, unknown];
+    const before = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
+    await staff.setIssueStatus(ORG, i.id, 'fixed');
+    await staff.addIssueNote(ORG, i.id, null, { body: 'INTERNAL root cause', clientVisible: false, clientKey: 'ep25-int-1' });
+    const after = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
+    expect(after.status).toBe('fixed');
+    expect(after.notes).toEqual([]);
+    expect(JSON.stringify(after)).not.toContain('INTERNAL');
+    // The status change moved the time; the internal note added afterwards did not move it again.
+    expect(after.updatedAt! > before.updatedAt!).toBe(true);
+    const rowTime = ((await sequelize.query(`SELECT updated_at FROM client_issues WHERE id = '${i.id}'`))[0] as Array<{ updated_at: Date }>)[0].updated_at.toISOString();
+    expect(after.updatedAt).toBe(rowTime);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });

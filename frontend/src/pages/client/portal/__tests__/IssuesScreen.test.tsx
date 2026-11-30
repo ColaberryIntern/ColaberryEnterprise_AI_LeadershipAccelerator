@@ -79,6 +79,23 @@ describe('EP2.5 IssuesScreen', () => {
     expect(mockReport.mock.calls[1][3]).toBe(mockReport.mock.calls[0][3]);
   });
 
+  it('a failed reload after a report keeps the list and the #number confirmation on screen', async () => {
+    mockGet.mockResolvedValueOnce({ issues: ISSUES, canReport: true }).mockRejectedValueOnce(new Error('network'));
+    await render();
+    await act(async () => { type(q('[aria-label="What you saw"]') as HTMLInputElement, 'Totals off'); });
+    await act(async () => { button('Report an issue').click(); });
+    await settle();
+    expect(q('[data-testid="issues-error"]')).toBeNull();
+    expect(q('[data-testid="report-form"] [role="status"]')!.textContent).toContain('#16');
+    expect(all('[data-testid="issue"]')).toHaveLength(2);
+  });
+
+  it('a failed first load shows the error', async () => {
+    mockGet.mockRejectedValueOnce(new Error('500'));
+    await render();
+    expect(q('[data-testid="issues-error"]')).not.toBeNull();
+  });
+
   it('a viewer cannot report; nothing yet is a calm empty state', async () => {
     mockGet.mockResolvedValueOnce({ issues: [], canReport: false });
     await render();

@@ -110,6 +110,8 @@ describe('EP2.5 staff side', () => {
   it('status change is company-scoped; an unknown or other company\'s issue is 404', async () => {
     mockIssueUpdate.mockResolvedValueOnce([1]);
     expect(await setIssueStatus(ORG, 'i1', 'fixed')).toEqual({ id: 'i1', status: 'fixed' });
+    // The write itself carries the new status (verifier: an echoed return value alone let a no-op update pass).
+    expect(mockIssueUpdate.mock.calls[0][0]).toMatchObject({ status: 'fixed' });
     expect(mockIssueUpdate.mock.calls[0][1]).toEqual({ where: { id: 'i1', org_id: ORG } });
     mockIssueUpdate.mockResolvedValueOnce([0]);
     expect((await refusal(setIssueStatus(ORG, 'x', 'fixed'))).status).toBe(404);
