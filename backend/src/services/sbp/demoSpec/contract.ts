@@ -26,6 +26,7 @@
  * Pure. No I/O.
  */
 import { z } from 'zod';
+import { OPERATING_MODELS } from '../demoShape/operatingModel';
 
 /** The seven states an action can be in. `done` is deliberately NOT one of them. */
 export const ACTION_LIFECYCLE = [
@@ -108,6 +109,28 @@ export const DemoSpecSchema = z.object({
     name: z.string().min(1),
     descriptor: z.string(),
     persona: z.object({ name: z.string(), role: z.string() }),
+    /**
+     * How this business actually runs, and the proof.
+     *
+     * ADDITIVE AND OPTIONAL, like every field added to this contract after v2 shipped: a spec
+     * written before this existed still parses, and the engine falls back to the shape it
+     * always used. What it buys is that a spec which DOES carry it is claiming something
+     * checkable, and `validateOperatingModel` refuses a claim whose evidence does not resolve
+     * against this spec's own entities and fields.
+     *
+     * Zod only checks the shape here. The evidence check needs the entities, which is why it
+     * lives in `demoShape/operatingModel.ts` and runs at the same boundary as the content
+     * policy rather than inside this schema.
+     */
+    operating_model: z
+      .object({
+        kind: z.enum(OPERATING_MODELS),
+        why: z.string().min(1),
+        evidence: z
+          .array(z.object({ entity: z.string().min(1), field: z.string().min(1).optional() }))
+          .min(1),
+      })
+      .optional(),
   }),
   events: z.array(DemoEventSchema),
   /**
