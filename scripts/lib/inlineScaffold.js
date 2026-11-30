@@ -33,6 +33,7 @@ const SRC_DIR = path.resolve(__dirname, '../../backend/src/services/sbp/demoScaf
 /** Each TypeScript source and the kit file it becomes. */
 const SCAFFOLD_MODULES = [
   { src: 'events.ts', out: 'scaffold-demo-events.mjs' },
+  { src: 'shapeToScreens.ts', out: 'scaffold-shape-to-screens.mjs' },
 ];
 
 /** What an emitted module may import: nothing but node builtins and its own siblings. */

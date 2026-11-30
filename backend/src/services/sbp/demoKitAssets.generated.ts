@@ -3074,6 +3074,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 // Ships beside this file, in the same kit. The timeline is its own job; see its header.
 import { buildEvents } from './scaffold-demo-events.mjs';
+import { shapeToScreens, SHAPE_KINDS } from './scaffold-shape-to-screens.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
 const repo = args.repo || '.';
@@ -3449,6 +3450,33 @@ const listable = Object.keys(entities).filter((k) => k !== logKey && k !== queue
 const work = listable.filter((k) => entities[k].status && score(k) > 0).sort((a, b) => score(b) - score(a)).slice(0, 4);
 const records = listable.filter((k) => !work.includes(k));
 
+/*
+ * WHICH ROWS THE WORK IS ABOUT.
+ *
+ * TWO READERS, ONE ANSWER. The timeline groups its lanes by this AND the lead screen is built
+ * from it, so a demo whose calendar is about gaps cannot carry a timeline about offices.
+ *
+ * \`work_id\` has to name a row, not a story: the timeline groups events by it and looks the id up
+ * among the rows to label the lane. \`work[0]\` is the table the plan's workspace stories point at
+ * most often, and it is the best answer when the data model records which requirements each table
+ * came from.
+ *
+ * It often does not. A data model written without \`derived_from\` scores every table at zero, so
+ * \`work\` came out empty and every event fell back to a story id, which is the defect this was
+ * meant to fix. The fallback is the structural one: the table the MOST other tables point at
+ * through a ref. That is the same rule the engine's own \`primaryWorkEntity\` reaches from the
+ * other side, so the generator and the renderer agree on what the work is rather than each
+ * guessing. Ties break on the key, so the answer is stable.
+ */
+const inboundRefs = (key) => Object.values(entities)
+  .filter((e) => e.table !== key)
+  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
+const byInbound = listable
+  .filter((k) => inboundRefs(k) > 0)
+  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
+const workEntityKey = work[0] || byInbound[0] || null;
+const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
+
 const screens = {};
 const ICON = (e) => (e.isPeople ? 'people' : e.fields.some((f) => f.type === 'date') ? 'calendar' : 'grid');
 const listScreen = (key) => {
@@ -3464,6 +3492,24 @@ const workItems = work.map(listScreen);
 // Every table gets a screen, so every record can be opened. Only the ones a person would
 // go looking for get a place in the navigation; the rest are reached from the records they belong to.
 const recordItems = records.map((k) => [k, listScreen(k)]).filter(([k]) => entities[k].isPeople || entities[k].title === 'name' || entities[k].status).map(([, item]) => item);
+
+/*
+ * The same list screens, keyed by entity, for \`shapeToScreens\`.
+ *
+ * It is handed the ones already built rather than building its own, because these carry \`from\`
+ * and \`release\`, which is how \`coverage\` traces each story to the screen that shows it. A second
+ * set of lists beside them would mean two screens per table and a story trail that points at
+ * the wrong one.
+ */
+const listsForShape = Object.fromEntries(listable
+  .filter((k) => screens[plural(k).replace(/_/g, '-')])
+  .map((k) => [k, {
+    screen: plural(k).replace(/_/g, '-'),
+    label: entities[k].plural,
+    icon: ICON(entities[k]),
+    nav: work.includes(k) || entities[k].isPeople || entities[k].title === 'name' || !!entities[k].status,
+    work: work.includes(k),
+  }]));
 
 if (queueKey) {
   const e = entities[queueKey], f = e.fields.find((x) => x.type === 'enum' && x.values.includes('pending'));
@@ -3504,11 +3550,86 @@ screens.today = {
   ],
 };
 
-const nav = [
+/*
+ * ---- THE SHAPE OF THE APP COMES FROM HOW THE BUSINESS RUNS --------------------
+ *
+ * THE DEFECT THIS CLOSES. Everything below used to be the only answer: Today first, a table per
+ * work table, then Records, then System. A dispatch operation, a dental practice and a loan book
+ * all came out as the same app with different nouns, and the shape was never a decision anyone
+ * made, it was the order this file happened to be written in.
+ *
+ * So the plan states how the business runs, as \`operating_model\`: a KIND from a closed list, a
+ * sentence of WHY, and EVIDENCE that points at the fields it is claimed from. When it is there,
+ * \`shapeToScreens\` decides what leads and what the groups are called. When it is not, the old
+ * skeleton still runs, and the tool SAYS SO on stdout, because a silent fallback to tables is
+ * exactly the thing being fixed.
+ *
+ * WHAT IS CHECKED HERE, AND WHAT IS NOT. This resolves the claim against the data model it was
+ * made about: a known kind, a stated reason, and evidence naming fields that exist. It does NOT
+ * re-implement which field kinds each model requires. That lives once, in
+ * \`demoShape/operatingModel.ts\`, and runs when the demo is published. Two copies of a rule is
+ * the drift this kit is vendored in one place to avoid; a local resolution check is worth having
+ * anyway, because a problem found where the file is written beats one found on publish.
+ */
+const claim = plan.operating_model || derived.operating_model || null;
+
+function shapeProblem(c) {
+  if (!c || typeof c !== 'object') return 'operating_model is not an object';
+  if (!SHAPE_KINDS.includes(c.kind)) return \`"\${c.kind}" is not one of \${SHAPE_KINDS.join(', ')}\`;
+  if (typeof c.why !== 'string' || !c.why.trim()) return 'it does not say why the business runs this way';
+  if (!Array.isArray(c.evidence) || !c.evidence.length) return 'it cites no evidence in the data model';
+  for (const ev of c.evidence) {
+    const e = ev && entities[ev.entity];
+    if (!e) return \`its evidence names "\${ev && ev.entity}", which is not a table in this data model\`;
+    if (ev.field && !e.fields.some((f) => f.key === ev.field)) return \`its evidence names \${ev.entity}.\${ev.field}, which that table does not have\`;
+  }
+  return null;
+}
+
+const skeletonNav = [
   { group: 'Work', items: [{ screen: 'today', label: 'Today', icon: 'home' }, ...workItems, ...(queueKey ? [{ screen: 'approvals', label: 'Approvals', icon: 'check', badge: { entity: queueKey, where: screens.approvals.pending, tone: 'attention' } }] : [])] },
   ...(recordItems.length || logKey ? [{ group: 'Records', items: [...recordItems, ...(logKey ? [{ screen: 'activity', label: 'Activity log', icon: 'list' }] : [])] }] : []),
   { group: 'System', items: [{ screen: 'who-does-what', label: 'Who does what', icon: 'flow' }, { screen: 'rules', label: 'Rules', icon: 'shield' }] },
 ];
+
+const shapeFault = claim ? shapeProblem(claim) : 'the plan does not state one';
+let nav = skeletonNav;
+let shaped = null;
+if (claim && !shapeFault && workEntityKey) {
+  shaped = shapeToScreens({
+    kind: claim.kind,
+    primary: workEntityKey,
+    entities,
+    lists: listsForShape,
+    queueScreen: queueKey ? 'approvals' : undefined,
+    feedScreen: logKey ? 'activity' : undefined,
+    homeScreen: 'today',
+    homeLabel: 'Today',
+  });
+  Object.assign(screens, shaped.screens);
+  nav = shaped.nav;
+  /*
+   * The badge is re-attached rather than passed in: it counts rows against the queue's own
+   * pending filter, which is this file's knowledge, not the shape's. Without this the approvals
+   * item kept its place and lost its count, which is the kind of quiet downgrade a reviewer
+   * notices before a test does.
+   */
+  if (queueKey) {
+    for (const g of nav) {
+      for (const item of g.items) {
+        if (item.screen === 'approvals') item.badge = { entity: queueKey, where: screens.approvals.pending, tone: 'attention' };
+      }
+    }
+  }
+}
+
+/* Said out loud either way, because which shape a demo got is the first thing to check. */
+if (shaped) {
+  console.log(\`shape: \${claim.kind} as stated by the plan, leading with "\${shaped.lead}"\`);
+  for (const note of shaped.notes) console.log(\`shape note: \${note}\`);
+} else {
+  console.log(\`shape: NOT applied (\${!workEntityKey && claim && !shapeFault ? 'no work table could be identified' : shapeFault}). The demo leads with Today, which is a default and not a decision.\`);
+}
 
 // ---- the Human / Agent split, straight from the plan --------------------------
 const people = roles.map((role) => {
@@ -3553,28 +3674,10 @@ const coverage = (plan.stories || []).map((s) => {
 const specStories = (plan.stories || []).filter((s) => s && s.id && s.title);
 
 /*
- * WHICH ROWS THE WORK IS ABOUT.
- *
- * \`work_id\` has to name a row, not a story: the timeline groups events by it and looks the id up
- * among the rows to label the lane. \`work[0]\` is the table the plan's workspace stories point at
- * most often, and it is the best answer when the data model records which requirements each table
- * came from.
- *
- * It often does not. A data model written without \`derived_from\` scores every table at zero, so
- * \`work\` came out empty and every event fell back to a story id, which is the defect this was
- * meant to fix. The fallback is the structural one: the table the MOST other tables point at
- * through a ref. That is the same rule the engine's own \`primaryWorkEntity\` reaches from the
- * other side, so the generator and the renderer agree on what the work is rather than each
- * guessing. Ties break on the key, so the answer is stable.
+ * The work entity and its row ids are derived ABOVE, beside the screens, because the shape of
+ * the app and the lanes of the timeline have to be about the same thing. They used to be derived
+ * right here, when the timeline was the only reader.
  */
-const inboundRefs = (key) => Object.values(entities)
-  .filter((e) => e.table !== key)
-  .reduce((n, e) => n + e.fields.filter((f) => f.type === 'ref' && f.ref === key).length, 0);
-const byInbound = listable
-  .filter((k) => inboundRefs(k) > 0)
-  .sort((a, b) => inboundRefs(b) - inboundRefs(a) || a.localeCompare(b));
-const workEntityKey = work[0] || byInbound[0] || null;
-const workIds = workEntityKey ? entities[workEntityKey].rows.map((r) => r.id) : [];
 
 const events = buildEvents({
   stories: specStories,
@@ -3606,6 +3709,12 @@ const spec = {
     name: project.name || plan.project_name || 'Project', descriptor: project.descriptor || plan.descriptor || '', accent: TRAINING_ACCENT,
     persona: { name: personaName, role: personaRole }, clock: \`\${DAYS[base.getUTCDay()]}, \${LONG_MONTHS[base.getUTCMonth()]} \${base.getUTCDate()}\`,
     command_center_href: '../index.html',
+    /*
+     * The claim the screens were built from, carried into the spec so a reviewer can see WHY the
+     * app is shaped the way it is, and so \`validateOperatingModel\` can check it on publish.
+     * Omitted entirely when no shape was applied: an unshaped demo must not claim one.
+     */
+    ...(shaped ? { operating_model: { kind: claim.kind, why: String(claim.why).trim(), evidence: claim.evidence.map((ev) => (ev.field ? { entity: ev.entity, field: ev.field } : { entity: ev.entity })) } } : {}),
     ...(logKey ? { log: { entity: logKey, time: screens.activity.time, actor: screens.activity.actor, kind: 'actor_kind', text: screens.activity.text } } : {}),
   },
   nav, screens,
@@ -3836,6 +3945,283 @@ export function buildEvents(input) {
 }
 `;
 
+/** Byte-for-byte `demoKitAssets/scaffold-shape-to-screens.mjs`. */
+export const DEMO_KIT_SHAPE_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
+ *
+ * Source of truth: backend/src/services/sbp/demoScaffold/shapeToScreens.ts
+ * Regenerate:      node scripts/generateDemoKitAssets.js
+ * Verified by:     demoKit.drift.test.ts (fails CI if this file is stale)
+ *
+ * It is TypeScript upstream because the platform runs the same derivation server-side,
+ * and two copies of one derivation is a drift waiting to happen. What you are reading is
+ * that source with its types removed.
+ */
+/**
+ * THE SCREEN SET COMES FROM HOW THE BUSINESS RUNS.
+ *
+ * This is the half of the fix that changes what a generated demo looks like. \`operatingModel.ts\`
+ * made the shape a declared, evidenced claim; this turns that claim into the screens.
+ *
+ * What it replaces: \`scaffold-demo-spec.mjs\` emitted \`today\`, a list per table, \`approvals\`,
+ * \`activity\`, \`who-does-what\` and \`rules\` unconditionally, in navigation groups literally named
+ * Work, Records and System, whatever the business was. A dispatch operation, a clinic and a
+ * loan book all came out as the same app with different nouns.
+ *
+ * ## Three rules it holds to
+ *
+ * **The lead screen is the business's own question.** A coverage business opens on the calendar,
+ * because its question is "what is still uncovered and how long is left". A staged business
+ * opens on the board, because its question is "where is everything stuck". A decision business
+ * opens on the queue. The lead screen is the one a person would actually open first.
+ *
+ * **A shape with no archetype says so out loud.** Four of the eight operating models have no
+ * screen type behind them yet. Those fall back to a list AND record the reason in \`notes\`, so a
+ * demo that could not be drawn properly can be told from one that was never meant to be. The
+ * silent fallback to tables is the defect this whole change exists to end; a loud one is honest.
+ *
+ * **The trust screens are not the business's shape.** \`who-does-what\` and \`rules\` stay on every
+ * demo, because they are this product's promise rather than this business's workflow. What goes
+ * is the pretence that Work, Records and System are a navigation anyone chose: the groups are
+ * now named after the work the business actually does.
+ *
+ * Pure. No I/O.
+ *
+ * Emitted to the kit as \`scaffold-shape-to-screens.mjs\` from these same bytes, the way
+ * \`scaffold-demo-events.mjs\` already is, so the student-facing scaffold and the platform cannot
+ * come to disagree about what a business's shape means.
+ *
+ * ## The caller owns the records
+ *
+ * Pass \`lists\` and this uses the list screens the caller already built, with their own ids and
+ * their own links back to the stories. Called without \`lists\` it builds plain ones, so it is
+ * still usable alone and testable without a scaffold around it. The alternative was a second
+ * set of list screens sitting beside the caller's, which is two screens per record and a
+ * navigation that offers the same table twice.
+ */
+/** What each operating model leads with, and what its work is called in the navigation. */
+const LEADS = {
+    queue: { screen: 'queue', group: 'Decisions', icon: 'check' },
+    pipeline: { screen: 'board', group: 'Pipeline', icon: 'flow' },
+    coverage: { screen: 'schedule', group: 'Coverage', icon: 'calendar' },
+    dispatch: { screen: 'schedule', group: 'Dispatch', icon: 'calendar' },
+    casefile: { screen: 'list', group: 'Cases', icon: 'doc' },
+    reconciliation: { screen: 'list', group: 'Exceptions', icon: 'grid' },
+    monitor: { screen: 'list', group: 'Signals', icon: 'grid' },
+    catalog: { screen: 'list', group: 'Records', icon: 'grid' },
+};
+/**
+ * The eight kinds, as a runtime list, taken from the archetype table itself.
+ *
+ * Derived from \`LEADS\` rather than written again, so a kind that has no entry there cannot be
+ * accepted anywhere. Mirrored from \`demoShape/operatingModel.ts\` rather than imported, because
+ * this module is emitted as a standalone \`.mjs\` that runs inside a student's repo where
+ * \`../demoShape/operatingModel\` does not exist. \`shapeToScreens.test.ts\` asserts the two lists
+ * are identical, so the mirror cannot drift in silence.
+ */
+export const SHAPE_KINDS = Object.keys(LEADS);
+/**
+ * The models whose lead screen is a stand-in rather than the real thing.
+ *
+ * Listed explicitly rather than inferred, so adding the archetype means deleting the entry and
+ * the note stops appearing. An empty entry here would be a claim that every model is served.
+ */
+const NO_ARCHETYPE_YET = {
+    dispatch: 'a dispatch map',
+    casefile: 'a case file',
+    reconciliation: 'a two-sided ledger',
+    monitor: 'a monitor with thresholds',
+};
+const fieldsOf = (e) => (e && e.fields) || [];
+/** The first field of any of these types, or null. Declaration order is the business's order. */
+function firstOfType(entity, types) {
+    for (const f of fieldsOf(entity))
+        if (f.type && types.indexOf(f.type) >= 0)
+            return f;
+    return null;
+}
+/** An enum with enough values to be stages rather than a yes or no. */
+function stageField(entity) {
+    const status = entity && entity.status;
+    for (const f of fieldsOf(entity)) {
+        if (f.type !== 'enum' || !f.values || f.values.length < 2)
+            continue;
+        if (status && f.key === status)
+            return f;
+    }
+    for (const f of fieldsOf(entity)) {
+        if (f.type === 'enum' && f.values && f.values.length >= 2)
+            return f;
+    }
+    return null;
+}
+function labelOf(entity, fallback) {
+    return (entity && (entity.plural || entity.label)) || fallback;
+}
+/**
+ * Build the lead screen for this operating model.
+ *
+ * Returns null when the data cannot support it, which is never silent: the caller turns that
+ * into a note and falls back to a list. A board with no stages and a schedule with no clock are
+ * both worse than the table they replaced.
+ */
+function leadScreen(input, notes) {
+    const entity = input.entities[input.primary];
+    const plural = labelOf(entity, 'Records');
+    if (input.kind === 'pipeline') {
+        const stages = stageField(entity);
+        if (!stages) {
+            notes.push(\`pipeline was claimed but "\${input.primary}" has no enum with two or more values, so there are no stages to draw\`);
+            return null;
+        }
+        return {
+            type: 'board',
+            title: \`Where every \${(entity && entity.label ? entity.label : 'record').toLowerCase()} is\`,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            stages: stages.key,
+            facts: (entity && entity.columns ? entity.columns : []).filter((c) => c !== stages.key).slice(0, 3),
+        };
+    }
+    if (input.kind === 'coverage' || input.kind === 'dispatch') {
+        const times = fieldsOf(entity).filter((f) => f.type === 'datetime' || f.type === 'date');
+        if (times.length < 2) {
+            notes.push(\`\${input.kind} was claimed but "\${input.primary}" carries fewer than two date fields, so nothing can be placed on a clock\`);
+            return null;
+        }
+        const by = firstOfType(entity, ['ref']);
+        return {
+            type: 'schedule',
+            title: plural,
+            subtitle: entity && entity.purpose ? entity.purpose : undefined,
+            entity: input.primary,
+            group: by ? by.key : undefined,
+            columns: entity && entity.columns ? entity.columns : undefined,
+        };
+    }
+    if (input.kind === 'queue') {
+        // The queue screen is built by the caller, which owns the actions and the guardrail text.
+        if (!input.queueScreen) {
+            notes.push('queue was claimed but no approval queue was derived, so there is nothing for a person to release');
+            return null;
+        }
+        return null; // The caller's own queue screen leads; nothing new to build.
+    }
+    return null;
+}
+/**
+ * Turn a claim about the business into the screens and the navigation.
+ *
+ * The caller still owns the records: every entity gets a list so every record can be opened.
+ * What this decides is what LEADS, what the groups are called, and what to say when the shape
+ * could not be drawn.
+ */
+export function shapeToScreens(input) {
+    const notes = [];
+    const screens = {};
+    const lead = LEADS[input.kind] || LEADS.catalog;
+    const missing = NO_ARCHETYPE_YET[input.kind];
+    if (missing) {
+        notes.push(\`\${input.kind} has no \${missing} in the engine yet, so it leads with the records instead; this is a stand-in, not the right shape\`);
+    }
+    let leadId = '';
+    const built = leadScreen(input, notes);
+    if (built) {
+        leadId = lead.screen;
+        screens[leadId] = built;
+    }
+    else if (input.kind === 'queue' && input.queueScreen) {
+        leadId = input.queueScreen;
+    }
+    /*
+     * Every record still gets a list, because a demo whose records cannot be opened is a picture
+     * rather than a product. What changed is that a list is no longer the ONLY thing on offer.
+     */
+    const listed = [];
+    const listIdOf = {};
+    for (const key of Object.keys(input.entities)) {
+        const e = input.entities[key];
+        const given = input.lists && input.lists[key];
+        if (given) {
+            // The caller already built it, links to it and knows which stories it covers.
+            listIdOf[key] = given.screen;
+            if (given.nav)
+                listed.push({ screen: given.screen, label: given.label, icon: given.icon });
+            continue;
+        }
+        const id = \`\${key.replace(/_/g, '-')}-list\`;
+        listIdOf[key] = id;
+        screens[id] = {
+            type: 'list',
+            title: labelOf(e, key),
+            subtitle: e && e.purpose ? e.purpose : undefined,
+            entity: key,
+            filter: e && e.status ? e.status : undefined,
+        };
+        // Only records a person would go looking for earn a place in the navigation.
+        if (e && (e.isPeople || e.status || e.title === 'name')) {
+            listed.push({ screen: id, label: labelOf(e, key), icon: e && e.isPeople ? 'people' : 'grid' });
+        }
+    }
+    /*
+     * The trust screens are this PRODUCT's promise, not this business's workflow, so they stay on
+     * every demo. What goes is the pretence that Work, Records and System were a navigation
+     * anybody chose.
+     */
+    screens['who-does-what'] = { type: 'roster', title: 'Who does what', subtitle: 'The split the plan made between agents and people.' };
+    screens.rules = { type: 'rules', title: 'Rules and connections', subtitle: 'What the finished system must never do, and what it plugs into.' };
+    /*
+     * When the shape could not be drawn, the RECORDS lead.
+     *
+     * Caught by a test: a staged business whose records carry no enum fell through every branch
+     * and opened on the Rules page, which is a demo that opens on its own small print. The
+     * primary entity's list always exists, because every entity just got one.
+     */
+    if (!leadId)
+        leadId = listIdOf[input.primary] || \`\${input.primary.replace(/_/g, '-')}-list\`;
+    const leadItems = [];
+    if (leadId) {
+        const fromList = (input.lists && Object.values(input.lists).find((l) => l.screen === leadId)) || null;
+        const label = screens[leadId] ? String(screens[leadId].title) : fromList ? fromList.label : lead.group;
+        leadItems.push({ screen: leadId, label, icon: lead.icon });
+    }
+    /*
+     * The other tables the business WORKS on stay beside the lead rather than dropping into the
+     * records. The caller knows which those are from the stories; a data model alone does not say.
+     */
+    const isWork = (screen) => !!(input.lists && Object.values(input.lists).some((l) => l.screen === screen && l.work));
+    const rest = listed.filter((i) => i.screen !== leadId);
+    for (const item of rest)
+        if (isWork(item.screen))
+            leadItems.push(item);
+    if (input.queueScreen && input.queueScreen !== leadId) {
+        leadItems.push({ screen: input.queueScreen, label: 'Approvals', icon: 'check' });
+    }
+    /*
+     * The home screen keeps its place, because "what should I do now" is a real question. What it
+     * stops doing is ANSWERING FIRST for every business alike.
+     */
+    if (input.homeScreen && input.homeScreen !== leadId) {
+        leadItems.push({ screen: input.homeScreen, label: input.homeLabel || 'Today', icon: 'home' });
+    }
+    const recordItems = rest.filter((i) => !isWork(i.screen));
+    if (input.feedScreen)
+        recordItems.push({ screen: input.feedScreen, label: 'Activity log', icon: 'list' });
+    const nav = [];
+    if (leadItems.length)
+        nav.push({ group: lead.group, items: leadItems });
+    if (recordItems.length)
+        nav.push({ group: 'Records', items: recordItems });
+    nav.push({
+        group: 'How this works',
+        items: [
+            { screen: 'who-does-what', label: 'Who does what', icon: 'flow' },
+            { screen: 'rules', label: 'Rules', icon: 'shield' },
+        ],
+    });
+    return { lead: leadId, screens, nav, notes };
+}
+`;
+
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
 export const DEMO_KIT_STANDALONE_MJS = `#!/usr/bin/env node
 /*
@@ -3871,7 +4257,8 @@ export const DEMO_KIT_CONTRACT_MD = `# demo-spec.json: the contract
 \`demo/index.html\` is an engine. It contains nothing about any project and draws whatever
 \`demo/demo-spec.json\` describes. To change the demo, change the spec. Never edit the engine.
 
-The scaffold (\`scaffold-demo-spec.mjs\`, with \`scaffold-demo-events.mjs\` beside it) writes a first
+The scaffold (\`scaffold-demo-spec.mjs\`, with \`scaffold-demo-events.mjs\` and
+\`scaffold-shape-to-screens.mjs\` beside it) writes a first
 spec from the plan and the data model. The builder's agent refines it. This file says what each
 part means, and *What the pictures need* at the end says what the engine requires before it will
 draw one.
@@ -4017,6 +4404,34 @@ no time is rejected with the reason, rather than rendering a map of nothing.
 The vocabulary is closed. An unknown \`kind\` is a contract violation, not a shrug, because the
 engine has no archetype for it and would otherwise fall back to tables, which is the defect this
 field exists to end. Adding a kind means adding its evidence rule and its archetype together.
+
+### Where the scaffold gets it, and what it does with it
+
+Put the claim in your plan, as \`operating_model\` at the top level of \`.colaberry/plan.json\` (or
+under \`derived\`). \`scaffold-demo-spec.mjs\` reads it, checks it, and then builds the screens
+around it: the lead screen becomes the one a person in that business would actually open, and
+the navigation groups get named after the work rather than Work, Records and System.
+
+| Stated \`kind\` | What the demo opens on |
+|---|---|
+| \`coverage\`, \`dispatch\` | the schedule, grouped by where the work is |
+| \`pipeline\` | the board, one column per stage |
+| \`queue\` | Approvals, the work waiting on a person |
+| \`casefile\`, \`reconciliation\`, \`monitor\`, \`catalog\` | the records, because the engine has no archetype for these yet |
+
+Three things worth knowing before you rely on it:
+
+- **State nothing and nothing changes.** The old skeleton still runs, Today still leads, and the
+  tool prints \`shape: NOT applied\` with the reason. That line is deliberate: a demo that fell
+  back to tables must be tellable from one that was meant to be tables.
+- **The scaffold checks the claim against your own data model** and refuses it if the kind is
+  unknown, the reason is missing, or the evidence names a table or field you do not have. It
+  does not re-check which field kinds each model needs; \`validateOperatingModel\` owns that and
+  runs when the demo is published.
+- **A refused claim is not emitted.** \`app.operating_model\` appears in the spec only when the
+  screens were actually built from it, so a demo can never claim a shape it is not in.
+- **The four models with no archetype say so**, on stdout, as \`shape note: ... this is a
+  stand-in, not the right shape\`. They lead with the records in the meantime.
 
 ## Actions
 

@@ -15,6 +15,7 @@ import {
   DEMO_KIT_ENGINE_PATH,
   DEMO_KIT_SCAFFOLD_PATH,
   DEMO_KIT_EVENTS_PATH,
+  DEMO_KIT_SHAPE_PATH,
   DEMO_KIT_STANDALONE_PATH,
   DEMO_KIT_CONTRACT_PATH,
   CONNECTED_DEMO_ENTRY_PATH,
@@ -35,23 +36,35 @@ const PAIRS: ReadonlyArray<[string, string]> = [
   ['index.html', DEMO_KIT_ENGINE_PATH],
   ['scaffold-demo-spec.mjs', DEMO_KIT_SCAFFOLD_PATH],
   ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
+  ['scaffold-shape-to-screens.mjs', DEMO_KIT_SHAPE_PATH],
   ['build-standalone.mjs', DEMO_KIT_STANDALONE_PATH],
   ['DEMO_SPEC_CONTRACT.md', DEMO_KIT_CONTRACT_PATH],
 ];
 
 describe('demoKit: one copy, enforced', () => {
-  it('ships exactly five files', () => {
-    expect(demoKitFiles()).toHaveLength(5);
+  /*
+   * The exact set, not a count. A count fails on any addition and says nothing about which file
+   * went missing, and it had to be edited every time the kit grew, which is a test that reports
+   * change rather than breakage.
+   */
+  it('ships exactly the files the student is promised, and no others', () => {
+    expect(demoKitFiles().map((f) => f.path).sort()).toEqual([...PAIRS.map(([, kit]) => kit)].sort());
   });
 
-  it('ships the events module the scaffold imports, or the scaffold stops at its first line', () => {
-    // The scaffold reaches for it by relative path, so "shipped" and "shipped beside" are the
-    // same requirement. Both are asserted: the file is in the bundle, and its path is a sibling.
+  /*
+   * Both modules the scaffold reaches for BY RELATIVE PATH, so "shipped" and "shipped beside" are
+   * the same requirement. A student whose bundle is missing either one gets a tool that dies on
+   * its first line, which is the failure this test exists to make impossible.
+   */
+  it.each([
+    ['scaffold-demo-events.mjs', DEMO_KIT_EVENTS_PATH],
+    ['scaffold-shape-to-screens.mjs', DEMO_KIT_SHAPE_PATH],
+  ])('ships %s beside the scaffold that imports it', (file, kitPath) => {
     const paths = demoKitFiles().map((f) => f.path);
-    expect(paths).toContain(DEMO_KIT_EVENTS_PATH);
-    expect(DEMO_KIT_EVENTS_PATH.replace(/[^/]+$/, '')).toBe(DEMO_KIT_SCAFFOLD_PATH.replace(/[^/]+$/, ''));
+    expect(paths).toContain(kitPath);
+    expect(kitPath.replace(/[^/]+$/, '')).toBe(DEMO_KIT_SCAFFOLD_PATH.replace(/[^/]+$/, ''));
     const scaffold = demoKitFiles().find((f) => f.path === DEMO_KIT_SCAFFOLD_PATH)!.content;
-    expect(scaffold).toContain("from './scaffold-demo-events.mjs'");
+    expect(scaffold).toContain(`from './${file}'`);
   });
 
   /*

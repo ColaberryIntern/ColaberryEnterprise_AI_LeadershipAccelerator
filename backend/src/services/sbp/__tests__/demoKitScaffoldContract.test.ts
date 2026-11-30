@@ -36,9 +36,15 @@ import { demoKitFiles } from '../demoKit';
 // The path constants live with the STORY, not with the bundle: `connectedDemoStory.ts` owns the
 // repo layout the student receives, and `demoKit.ts` imports them from there rather than
 // declaring a second copy.
-import { DEMO_KIT_SCAFFOLD_PATH, DEMO_KIT_EVENTS_PATH, DEMO_KIT_CONTRACT_PATH } from '../connectedDemoStory';
+import {
+  DEMO_KIT_SCAFFOLD_PATH,
+  DEMO_KIT_EVENTS_PATH,
+  DEMO_KIT_SHAPE_PATH,
+  DEMO_KIT_CONTRACT_PATH,
+} from '../connectedDemoStory';
 import { validateDemoSpecShape, DemoSpecSchema, type DemoSpec } from '../demoSpec/contract';
 import { visualPlan } from '../demoVisual/visualPlan';
+import { validateOperatingModel, type SpecEntitiesView } from '../demoShape/operatingModel';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
 const PLAN = require('./fixtures/shiftfill-e2e-plan.json');
@@ -125,9 +131,14 @@ function runScaffold(plan: unknown, dataModel: unknown = DATA_MODEL, sha = FIXED
      * fails at its first line, so the harness reproduces the shipped layout rather than a
      * convenient one.
      */
-    const eventsModule = demoKitFiles().find((f) => f.path === DEMO_KIT_EVENTS_PATH);
-    expect(eventsModule).toBeDefined();
-    fs.writeFileSync(path.join(root, 'tools/scaffold-demo-events.mjs'), eventsModule!.content, 'utf8');
+    for (const [kitPath, file] of [
+      [DEMO_KIT_EVENTS_PATH, 'scaffold-demo-events.mjs'],
+      [DEMO_KIT_SHAPE_PATH, 'scaffold-shape-to-screens.mjs'],
+    ] as const) {
+      const mod = demoKitFiles().find((f) => f.path === kitPath);
+      expect(mod).toBeDefined();
+      fs.writeFileSync(path.join(root, 'tools', file), mod!.content, 'utf8');
+    }
 
     const stdout = execFileSync(process.execPath, [scriptPath, '--repo', root], {
       encoding: 'utf8',
@@ -596,5 +607,167 @@ describe('what the shipped scaffold produces is something the engine can draw', 
     const minutes = fields.find((f) => f.key === 'minutes_spent')!;
     expect(minutes.type).toBe('number');
     expect(minutes.max).toBeUndefined();
+  });
+});
+
+/*
+ * THE SHAPE OF THE APP, END TO END THROUGH THE SHIPPED BYTES.
+ *
+ * The defect: every demo this tool wrote opened on a Today page of tiles with a table per table,
+ * in groups named Work, Records and System, whatever business it was for. Ali saw two demos and
+ * could not tell them apart, which is correct, because they were the same app with different
+ * nouns.
+ *
+ * These assertions are deliberately about WHAT A PERSON OPENS FIRST, because that is the one
+ * decision that makes two demos two products. They run the shipped scaffold rather than calling
+ * `shapeToScreens` directly: the unit tests already prove the map, and what was missing was
+ * proof that the tool a student runs actually uses it.
+ */
+const COVERAGE_CLAIM = {
+  kind: 'coverage',
+  why: 'Unfilled shifts are demand sitting on a clock, and only a person can cover one.',
+  evidence: [
+    { entity: 'gap', field: 'starts_at' },
+    { entity: 'gap', field: 'office' },
+    { entity: 'hygienist', field: 'name' },
+  ],
+};
+
+const withClaim = (claim: unknown) => ({ ...(PLAN as object), operating_model: claim });
+
+/**
+ * The spec, with the two optional maps this block is entirely about narrowed once.
+ *
+ * `nav` and `screens` are optional in the contract, because a spec may be all timeline. Narrowing
+ * them at every assertion buried the point of each test in casts, so it happens here, and what
+ * each test then reads is the one thing it is about: what a person opens first.
+ */
+interface ShapeView {
+  lead: string;
+  leadType: string;
+  group: string;
+  navScreens: string[];
+  claim: DemoSpec['app']['operating_model'];
+}
+
+/*
+ * `nav` and `screens` are `z.unknown()` in the contract on purpose: the engine owns what a screen
+ * may be, and the Zod schema deliberately does not duplicate it. So the shapes this test reads
+ * are declared here, where they are read, rather than loosened in the contract.
+ */
+interface NavGroupView { group: string; items: Array<{ screen: string }> }
+
+function shapeOf(spec: unknown): ShapeView {
+  const parsed = DemoSpecSchema.parse(spec);
+  const nav = (parsed.nav || []) as NavGroupView[];
+  const screens = (parsed.screens || {}) as Record<string, { type: string }>;
+  expect(nav.length).toBeGreaterThan(0);
+  const lead = nav[0].items[0].screen;
+  expect(screens[lead]).toBeDefined();
+  return {
+    lead,
+    leadType: screens[lead].type,
+    group: nav[0].group,
+    navScreens: nav.flatMap((g) => g.items).map((i) => i.screen),
+    claim: parsed.app.operating_model,
+  };
+}
+
+describe('the shipped scaffold shapes the app around how the business runs', () => {
+  it('leads a coverage business with the calendar, not with Today', () => {
+    const { spec, stdout } = runScaffold(withClaim(COVERAGE_CLAIM));
+    const view = shapeOf(spec);
+    expect(view.leadType).toBe('schedule');
+    expect(view.group).toBe('Coverage');
+    // Today is still THERE, it just stopped answering first for every business alike.
+    expect(view.navScreens).toContain('today');
+    expect(stdout).toContain('leading with');
+  });
+
+  it('still produces ZERO contract problems once the shape is applied', () => {
+    // The claim is additive, so the shaped spec has to pass the same renderer check as any other.
+    expect(validateDemoSpecShape(runScaffold(withClaim(COVERAGE_CLAIM)).spec)).toEqual([]);
+  });
+
+  it('carries the claim it was shaped from, and the platform validator accepts it', () => {
+    const { spec } = runScaffold(withClaim(COVERAGE_CLAIM));
+    expect(shapeOf(spec).claim).toEqual(COVERAGE_CLAIM);
+    /*
+     * And it passes the AUTHORITATIVE gate, not just the resolution check the scaffold does
+     * locally. The scaffold resolves evidence against the data model; `operatingModel.ts` owns
+     * which field kinds each model requires. A spec that satisfied one and failed the other
+     * would be a demo that renders in the student's repo and is refused on publish.
+     */
+    const parsed = DemoSpecSchema.parse(spec);
+    const problems = validateOperatingModel(
+      parsed.app.operating_model,
+      (parsed.entities || {}) as SpecEntitiesView,
+    );
+    expect(problems).toEqual([]);
+  });
+
+  it('leads with Today when the plan states no shape, and SAYS it was a default', () => {
+    const { spec, stdout } = runScaffold(PLAN);
+    const view = shapeOf(spec);
+    expect(view.lead).toBe('today');
+    expect(view.claim).toBeUndefined();
+    expect(stdout).toContain('shape: NOT applied');
+    expect(stdout).toContain('the plan does not state one');
+  });
+
+  /*
+   * A proposer may CHOOSE the shape. It may not INVENT one. Both halves are tested, because a
+   * claim accepted on its own word is how a demo ends up shaped like a calendar with nothing on
+   * a clock.
+   */
+  it('refuses a claim whose evidence names a field the data model does not have', () => {
+    const { spec, stdout } = runScaffold(withClaim({
+      ...COVERAGE_CLAIM,
+      evidence: [{ entity: 'gap', field: 'promised_at' }],
+    }));
+    const view = shapeOf(spec);
+    expect(view.lead).toBe('today');
+    expect(view.claim).toBeUndefined();
+    expect(stdout).toContain('gap.promised_at');
+  });
+
+  it('refuses a kind the engine has never heard of, and names the ones it knows', () => {
+    const { spec, stdout } = runScaffold(withClaim({ ...COVERAGE_CLAIM, kind: 'kanban' }));
+    expect(shapeOf(spec).lead).toBe('today');
+    expect(stdout).toContain('"kanban" is not one of');
+    expect(stdout).toContain('coverage');
+  });
+
+  it('shapes two different businesses into two different first screens', () => {
+    /*
+     * The whole point in one assertion. The same tool, two stated operating models, and the two
+     * demos no longer open on the same screen.
+     *
+     * The data model is the one difference that has to be real: a pipeline is claimed on a staged
+     * field, so the work table carries stages instead of a clock. Everything else about the repo
+     * is held identical, so the difference in the output can only have come from the claim.
+     */
+    const staged = {
+      tables: DATA_MODEL.tables.map((t) => (t.name !== 'gap' ? t : {
+        name: 'gap',
+        purpose: 'one application moving through underwriting',
+        fields: [
+          { name: 'id', type: 'id' },
+          { name: 'applicant', type: 'text' },
+          { name: 'amount', type: 'number' },
+          { name: 'status', type: 'enum', note: 'received, underwriting, approved, funded' },
+        ],
+      })),
+    };
+    const coverage = shapeOf(runScaffold(withClaim(COVERAGE_CLAIM)).spec);
+    const pipeline = shapeOf(runScaffold(withClaim({
+      kind: 'pipeline',
+      why: 'An application is only ever in one stage, and the question is where it is stuck.',
+      evidence: [{ entity: 'gap', field: 'status' }],
+    }), staged).spec);
+
+    expect(coverage.leadType).toBe('schedule');
+    expect(pipeline.leadType).toBe('board');
+    expect(coverage.group).not.toBe(pipeline.group);
   });
 });

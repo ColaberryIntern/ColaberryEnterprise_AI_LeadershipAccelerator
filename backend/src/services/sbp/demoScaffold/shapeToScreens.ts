@@ -28,10 +28,17 @@
  *
  * Pure. No I/O.
  *
- * NOT YET WIRED. The scaffold still emits the old fixed skeleton, so this changes no generated
- * demo until it is called. It is written to be emitted to the kit from these same bytes the way
- * `scaffold-demo-events.mjs` already is, which is how the student-facing scaffold and the
- * platform are kept from drifting apart.
+ * Emitted to the kit as `scaffold-shape-to-screens.mjs` from these same bytes, the way
+ * `scaffold-demo-events.mjs` already is, so the student-facing scaffold and the platform cannot
+ * come to disagree about what a business's shape means.
+ *
+ * ## The caller owns the records
+ *
+ * Pass `lists` and this uses the list screens the caller already built, with their own ids and
+ * their own links back to the stories. Called without `lists` it builds plain ones, so it is
+ * still usable alone and testable without a scaffold around it. The alternative was a second
+ * set of list screens sitting beside the caller's, which is two screens per record and a
+ * navigation that offers the same table twice.
  */
 
 /** The operating models this module can shape. Mirrors `demoShape/operatingModel.ts`. */
@@ -56,14 +63,42 @@ export interface ShapeEntity {
   fields?: ShapeField[];
 }
 
+/** A list screen the caller has already registered, by the entity it lists. */
+export interface ShapeListScreen {
+  /** The screen id the caller used. Never rewritten here: other screens link to it. */
+  screen: string;
+  label: string;
+  icon: string;
+  /** Whether a person would go looking for this record, or only reach it from another. */
+  nav: boolean;
+  /**
+   * True when this record IS the work rather than a reference table. Work lists keep their place
+   * beside the lead screen; everything else sits under the records. The caller knows this from
+   * the stories, which is information this module cannot recover from the data model alone.
+   */
+  work?: boolean;
+}
+
 export interface ShapeInput {
   kind: ShapeKind;
   /** The record the business works on. The lead screen is built from this one. */
   primary: string;
   entities: Record<string, ShapeEntity>;
+  /**
+   * The caller's own list screens, keyed by entity. Given these, no list is built here and the
+   * caller's ids are the ones the navigation points at.
+   */
+  lists?: Record<string, ShapeListScreen>;
   /** Supporting screens the caller has already built, if any: a queue, an activity feed. */
   queueScreen?: string;
   feedScreen?: string;
+  /**
+   * A screen that answers "what should I do now", if the caller built one. It keeps its place in
+   * the navigation but it no longer LEADS, which is the whole change: every demo used to open on
+   * it whatever the business was.
+   */
+  homeScreen?: string;
+  homeLabel?: string;
 }
 
 export interface ShapeScreen {
@@ -107,6 +142,17 @@ const LEADS: Record<ShapeKind, { screen: string; group: string; icon: string }> 
 };
 
 /**
+ * The eight kinds, as a runtime list, taken from the archetype table itself.
+ *
+ * Derived from `LEADS` rather than written again, so a kind that has no entry there cannot be
+ * accepted anywhere. Mirrored from `demoShape/operatingModel.ts` rather than imported, because
+ * this module is emitted as a standalone `.mjs` that runs inside a student's repo where
+ * `../demoShape/operatingModel` does not exist. `shapeToScreens.test.ts` asserts the two lists
+ * are identical, so the mirror cannot drift in silence.
+ */
+export const SHAPE_KINDS: ShapeKind[] = Object.keys(LEADS) as ShapeKind[];
+
+/**
  * The models whose lead screen is a stand-in rather than the real thing.
  *
  * Listed explicitly rather than inferred, so adding the archetype means deleting the entry and
@@ -116,7 +162,6 @@ const NO_ARCHETYPE_YET: Partial<Record<ShapeKind, string>> = {
   dispatch: 'a dispatch map',
   casefile: 'a case file',
   reconciliation: 'a two-sided ledger',
-  
   monitor: 'a monitor with thresholds',
 };
 
@@ -232,9 +277,18 @@ export function shapeToScreens(input: ShapeInput): ShapeResult {
    * rather than a product. What changed is that a list is no longer the ONLY thing on offer.
    */
   const listed: ShapeNavItem[] = [];
+  const listIdOf: Record<string, string> = {};
   for (const key of Object.keys(input.entities)) {
     const e = input.entities[key];
+    const given = input.lists && input.lists[key];
+    if (given) {
+      // The caller already built it, links to it and knows which stories it covers.
+      listIdOf[key] = given.screen;
+      if (given.nav) listed.push({ screen: given.screen, label: given.label, icon: given.icon });
+      continue;
+    }
     const id = `${key.replace(/_/g, '-')}-list`;
+    listIdOf[key] = id;
     screens[id] = {
       type: 'list',
       title: labelOf(e, key),
@@ -263,17 +317,35 @@ export function shapeToScreens(input: ShapeInput): ShapeResult {
    * and opened on the Rules page, which is a demo that opens on its own small print. The
    * primary entity's list always exists, because every entity just got one.
    */
-  if (!leadId) leadId = `${input.primary.replace(/_/g, '-')}-list`;
+  if (!leadId) leadId = listIdOf[input.primary] || `${input.primary.replace(/_/g, '-')}-list`;
 
   const leadItems: ShapeNavItem[] = [];
   if (leadId) {
-    leadItems.push({ screen: leadId, label: screens[leadId] ? String(screens[leadId].title) : lead.group, icon: lead.icon });
+    const fromList = (input.lists && Object.values(input.lists).find((l) => l.screen === leadId)) || null;
+    const label = screens[leadId] ? String(screens[leadId].title) : fromList ? fromList.label : lead.group;
+    leadItems.push({ screen: leadId, label, icon: lead.icon });
   }
+  /*
+   * The other tables the business WORKS on stay beside the lead rather than dropping into the
+   * records. The caller knows which those are from the stories; a data model alone does not say.
+   */
+  const isWork = (screen: string): boolean =>
+    !!(input.lists && Object.values(input.lists).some((l) => l.screen === screen && l.work));
+  const rest = listed.filter((i) => i.screen !== leadId);
+  for (const item of rest) if (isWork(item.screen)) leadItems.push(item);
+
   if (input.queueScreen && input.queueScreen !== leadId) {
     leadItems.push({ screen: input.queueScreen, label: 'Approvals', icon: 'check' });
   }
+  /*
+   * The home screen keeps its place, because "what should I do now" is a real question. What it
+   * stops doing is ANSWERING FIRST for every business alike.
+   */
+  if (input.homeScreen && input.homeScreen !== leadId) {
+    leadItems.push({ screen: input.homeScreen, label: input.homeLabel || 'Today', icon: 'home' });
+  }
 
-  const recordItems = listed.filter((i) => i.screen !== leadId);
+  const recordItems = rest.filter((i) => !isWork(i.screen));
   if (input.feedScreen) recordItems.push({ screen: input.feedScreen, label: 'Activity log', icon: 'list' });
 
   const nav: ShapeNavGroup[] = [];

@@ -6,7 +6,8 @@
  * was. The assertions below are mostly about what a person OPENS FIRST, because that is the one
  * decision that makes two demos feel like two products rather than one template.
  */
-import { shapeToScreens, type ShapeInput } from '../demoScaffold/shapeToScreens';
+import { shapeToScreens, SHAPE_KINDS, type ShapeInput } from '../demoScaffold/shapeToScreens';
+import { OPERATING_MODELS } from '../demoShape/operatingModel';
 
 /** Shift cover: times, an office, a coverage status. Shapes taken from the live spec. */
 const COVERAGE_ENTITIES: ShapeInput['entities'] = {
@@ -130,5 +131,20 @@ describe('the screen set follows how the business runs', () => {
     });
     const records = r.nav.find((g) => g.group === 'Records')!;
     expect(records.items.map((i) => i.screen)).toContain('activity');
+  });
+});
+
+/*
+ * THE MIRROR CANNOT DRIFT.
+ *
+ * `shapeToScreens` is emitted as a standalone `.mjs` that runs in a student's repo, where
+ * `../demoShape/operatingModel` does not exist, so the list of kinds is written twice by
+ * necessity. This is the test that makes the second copy safe: add a ninth model to the contract
+ * and this fails until the archetype table knows what to do with it, instead of the engine
+ * quietly leading that business with a table.
+ */
+describe('the kinds the shape map knows are the kinds the contract allows', () => {
+  it('has an archetype entry for every operating model, and no extras', () => {
+    expect([...SHAPE_KINDS].sort()).toEqual([...OPERATING_MODELS].sort());
   });
 });
