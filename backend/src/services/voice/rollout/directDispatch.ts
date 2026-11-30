@@ -121,7 +121,7 @@ export async function dispatchDirect(r: DirectCallRequest, d: DirectDispatchDeps
     return refuse('call_row_failed');
   }
   try {
-    pinSession(callId, { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: content.language, ...(content.voice_id ? { voice: content.voice_id } : {}) }, tools: policy.allowed, agentKey: v.agentKey, held: policy.held });
+    pinSession(callId, { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: content.language, ...(content.voice_id ? { voice: content.voice_id } : {}), maxToolCalls: content.safety_policy.maxToolCallsPerCall }, tools: policy.allowed, agentKey: v.agentKey, held: policy.held });
   } catch {
     return refuse('session_store_full', callId); // the store logs nothing about a person
   }

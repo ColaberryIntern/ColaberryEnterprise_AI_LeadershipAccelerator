@@ -49,9 +49,12 @@ describe('VersionEditor call settings (AB1.2)', () => {
     choose('#vs-lang', 'es-US');
     act(() => { const el = $<HTMLInputElement>('#vs-max'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, '5'); el.dispatchEvent(new Event('input', { bubbles: true })); });
     act(() => { $<HTMLInputElement>('#vs-kb-admissions_knowledge').click(); });
+    // AB2: the per-call lookup limit (clamped to 0-20); the other safety rules are kept as they were
+    act(() => { const el = $<HTMLInputElement>('#vs-tools-max'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!; set.call(el, '99'); el.dispatchEvent(new Event('input', { bubbles: true })); });
     mockApi.saveDraft.mockResolvedValueOnce({ version: { version: 2 }, created: true });
     await act(async () => { Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Save as draft')!.click(); });
-    expect(mockApi.saveDraft).toHaveBeenCalledWith('p1', expect.objectContaining({ voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US', max_call_seconds: 300, kb_refs: ['admissions_knowledge'], engine: 'conversation_relay' }));
+    expect(mockApi.saveDraft).toHaveBeenCalledWith('p1', expect.objectContaining({ voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US', max_call_seconds: 300, kb_refs: ['admissions_knowledge'], engine: 'conversation_relay',
+      safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 20 } }));
   });
 
   it('without a catalog the editor still works with the server default voice; no accessibility violations', async () => {
