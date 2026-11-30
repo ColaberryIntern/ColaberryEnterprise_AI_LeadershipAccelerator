@@ -26,6 +26,10 @@ import {
   handleGetRevenueRoomBoard,
   handleGetRevenueRoomDrilldown,
 } from '../../controllers/revenueRoomController';
+import {
+  handleAskInitiative,
+  handleGetAskHistory,
+} from '../../controllers/revenueAskController';
 // R28. The cost panel carries individual compensation, so requireAdmin is only the OUTER
 // gate here: the controller resolves a three-tier rule on top of it and shapes the response
 // to the caller. See costPanelAccess.ts for why that cannot be a role check.
@@ -84,6 +88,13 @@ router.get(
 // what was spent to get them. A LITERAL segment under /commercialization/, deliberately not
 // a child of /revenue-room/, so the parameterized `:cardKey` route above can never shadow it.
 router.get('/api/admin/commercialization/channel-truth', requireAdmin, handleGetChannelTruth);
+// R6 - ask one initiative a question and get an answer drawn only from its linked evidence,
+// with a citation on every claim. Both paths are LITERAL segments under /commercialization/ and
+// siblings of the parameterized `:cardKey` route above, which therefore cannot shadow them.
+// A refusal comes back 200 with a typed outcome: the evidence not supporting an answer is a
+// finding about the business, not a failed request.
+router.post('/api/admin/commercialization/initiative-ask', requireAdmin, handleAskInitiative);
+router.get('/api/admin/commercialization/initiative-ask/history', requireAdmin, handleGetAskHistory);
 // R16 - the Revenue Flow board: the big-picture dashboard plus the dated, classified events
 // behind each number. `?window=<days>` narrows the timeline; it defaults to 180, which is
 // wider than the oldest real datum production holds.

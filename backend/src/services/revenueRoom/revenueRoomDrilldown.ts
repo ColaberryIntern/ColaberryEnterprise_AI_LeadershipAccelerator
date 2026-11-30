@@ -70,6 +70,19 @@ export interface Drilldown {
   owner: string;
   /** Present on a `single` drill-down. */
   timeline: EvidenceTimeline | null;
+  /**
+   * R6. The spine key this drill-down is showing, on a `single` shape; null on a roster.
+   *
+   * Exposed rather than left implicit because the Ask panel needs exactly this pair, and the
+   * only alternative was for the frontend to map a `cardKey` to an initiative a second time.
+   * That mapping is not trivial — `spineTypeFor` exists precisely because a card's `kind` and
+   * the spine's `initiative_type` are separate vocabularies — and a second copy of it would
+   * eventually disagree with this one. When it did, the Ask panel would answer questions about
+   * a different initiative than the page around it describes, fluently and without any sign
+   * that anything was wrong. Returning the pair this function already computed costs one field.
+   */
+  initiativeType: InitiativeType | null;
+  initiativeKey: string | null;
   /** Present on a `roster` drill-down, ordered by evidence then recency. */
   roster: RosterEntry[] | null;
   /**
@@ -245,6 +258,8 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
   const base = {
     cardKey, label: def.label, provenance: def.provenance, owner: def.owner,
     timeline: null, roster: null, note: null,
+    // R6: null unless a single-initiative path below sets them.
+    initiativeType: null as InitiativeType | null, initiativeKey: null as string | null,
   };
 
   // R7. Read ONCE here, above every return, so no drill-down path can ship without it.
@@ -265,6 +280,7 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
     const timeline = await getEvidenceTimeline('gov_bid', bidKey);
     return {
       ...base, shape: 'single', timeline, conversations, ingestion, spine: timeline.state,
+      initiativeType: 'gov_bid', initiativeKey: bidKey,
       label: `${def.label} — ${bidKey}`,
       note: noteForView(timeline.note, timeline.state, timeline.links.length, ingestion),
     };
@@ -297,11 +313,14 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
     };
   }
 
-  const timeline = await getEvidenceTimeline(spineTypeFor(def), def.key);
+  const spineType = spineTypeFor(def);
+  const timeline = await getEvidenceTimeline(spineType, def.key);
   return {
     ...base,
     shape: 'single',
     timeline,
+    initiativeType: spineType,
+    initiativeKey: def.key,
     conversations,
     ingestion,
     spine: timeline.state,
