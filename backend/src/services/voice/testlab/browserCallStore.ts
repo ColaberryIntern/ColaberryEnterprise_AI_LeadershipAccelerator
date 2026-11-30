@@ -53,6 +53,15 @@ export async function browserCallForSid(callSid: string): Promise<string | null>
   return r?.id ?? null;
 }
 
+/** Browser tests in the last 24 hours, except ones whose browser never connected (no call happened). */
+export async function countBrowserTests24h(): Promise<number> {
+  const [r] = await sequelize.query<{ n: number }>(
+    `SELECT COUNT(*)::int AS n FROM voice_calls WHERE tenant_id = :t AND purpose = :purpose AND created_at > NOW() - INTERVAL '24 hours'
+       AND NOT (state = 'canceled' AND state_reason = 'browser_not_connected')`,
+    { replacements: { t: T, purpose: BROWSER_PURPOSE }, type: QueryTypes.SELECT });
+  return r ? r.n : Number.MAX_SAFE_INTEGER; // no row back: refuse (fail closed)
+}
+
 /** The console gave up before the browser connected: dispatching -> canceled. Never touches a connected call. */
 export async function cancelIfWaiting(callId: string): Promise<boolean> {
   const rows = await sequelize.query<{ id: string }>(
@@ -74,7 +83,7 @@ export function productionBrowserCallDeps(): BrowserCallDeps {
     pin: lab.pin, unpin: lab.unpin, log: lab.log, ci: lab.ci,
     killSwitch: isKillSwitchActiveStrict,
     credentials: () => { const c = loadTwilioCredentials(); return c.ok ? { accountSid: c.creds.accountSid, apiKeySid: c.creds.apiKeySid, apiKeySecret: c.creds.apiKeySecret } : null; },
-    insertBrowserCall, cancelIfWaiting,
+    insertBrowserCall, cancelIfWaiting, countBrowserTests24h,
     newCallId: () => randomUUID(),
     now: () => Date.now(),
   };

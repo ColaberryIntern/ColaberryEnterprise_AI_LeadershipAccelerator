@@ -75,10 +75,13 @@ export default function BrowserCallButton({ version, loadSdk = defaultLoader }: 
           if (s === 0) { c.disconnect(); end(`Time limit reached (${fmt(started.maxSeconds)}). The call ended.`); }
         }, 1000);
       });
-      c.on('disconnect', () => end('Call ended. It is recorded as a test call.'));
-      c.on('cancel', () => end('Call ended before it connected.'));
-      c.on('reject', () => end('The call was refused.', 'danger'));
-      c.on('error', (e) => { if (!connected) void cancelBrowserTest(started.callId).catch(() => undefined); end(`The call failed: ${browserCallRefusal(e)}.`, 'danger'); });
+      // Any end BEFORE the call connected (the server hung up, the call was canceled or refused, or it failed)
+      // releases the test slot, so it never blocks the next test. The server only closes a row still waiting.
+      const release = () => { if (!connected) void cancelBrowserTest(started.callId).catch(() => undefined); };
+      c.on('disconnect', () => { release(); end(connected ? 'Call ended. It is recorded as a test call.' : 'The call ended before it connected.', connected ? 'info' : 'danger'); });
+      c.on('cancel', () => { release(); end('Call ended before it connected.'); });
+      c.on('reject', () => { release(); end('The call was refused.', 'danger'); });
+      c.on('error', (e) => { release(); end(`The call failed: ${browserCallRefusal(e)}.`, 'danger'); });
     } catch (e) {
       // Never connected: free the slot so the next test is not blocked.
       await cancelBrowserTest(started.callId).catch(() => undefined);

@@ -65,9 +65,40 @@ describeIfDb('browser test calls against Postgres (AB3.4)', () => {
     expect(await lab.countInFlight()).toBe(inFlightBefore);
   });
 
-  it('cancel closes a row whose browser never connected, once', async () => {
+  it('a browser relay call is answered with NO <Connect action> (no hand-off); a phone test call keeps it', async () => {
+    // The action route checks the phone number we own, which a browser call does not have: with an action,
+    // Twilio would get a 400 when the session ends and speak an application error to the admin.
+    const env = { VOICE_PUBLIC_BASE_URL: process.env.VOICE_PUBLIC_BASE_URL, VOICE_WS_BASE_URL: process.env.VOICE_WS_BASE_URL };
+    process.env.VOICE_PUBLIC_BASE_URL = 'https://voice.example.test';
+    process.env.VOICE_WS_BASE_URL = 'wss://voice.example.test';
+    const PHONE = '7c000000-0000-4000-8000-00000000ab34';
+    try {
+      const { pinSession, unpinSession } = await import('../../rollout/callSessions');
+      const { connectTwimlFor } = await import('../../engines/voiceRuntime');
+      const spec = { profile: { versionId: '3a333333-3333-4333-8333-333333333333', greeting: "Hi. I'm an AI assistant.", system: 'Be brief.', language: 'en-US', maxToolCalls: 5 }, tools: [], agentKey: 'program-helper', held: [] };
+      await S.insertBrowserCall({ callId: B, engine: 'conversation_relay', idempotencyKey: `testlab:${RUN}:3`, profileVersionId: spec.profile.versionId });
+      await sequelize.query(`INSERT INTO voice_calls (id, tenant_id, engine, idempotency_key, recipient_ref, purpose, state, test_mode) VALUES ('${PHONE}', '00000000-0000-4000-8000-0000000007e5', 'conversation_relay', 'testlab:${RUN}-phone:1', 'approved-destination:test-allowed', 'test:smoke', 'dispatching', TRUE)`);
+      pinSession(B, spec as never); pinSession(PHONE, spec as never);
+      const browser = await connectTwimlFor(B);
+      const phone = await connectTwimlFor(PHONE);
+      unpinSession(B); unpinSession(PHONE);
+      expect(browser).toContain('<ConversationRelay');
+      expect(browser).not.toContain('action=');
+      expect(phone).toContain('action="https://voice.example.test/api/webhook/voice/twilio/connect-action?ref=');
+    } finally {
+      process.env.VOICE_PUBLIC_BASE_URL = env.VOICE_PUBLIC_BASE_URL; process.env.VOICE_WS_BASE_URL = env.VOICE_WS_BASE_URL;
+      if (env.VOICE_PUBLIC_BASE_URL === undefined) delete process.env.VOICE_PUBLIC_BASE_URL;
+      if (env.VOICE_WS_BASE_URL === undefined) delete process.env.VOICE_WS_BASE_URL;
+      await sequelize.query(`DELETE FROM voice_calls WHERE id IN ('${PHONE}', '${B}')`);
+    }
+  });
+
+  it('cancel closes a row whose browser never connected, once; such a row does not count toward the 24-hour cap', async () => {
+    const before = await S.countBrowserTests24h();
     await S.insertBrowserCall({ callId: B, engine: 'openai_realtime', idempotencyKey: `testlab:${RUN}:2`, profileVersionId: '3a333333-3333-4333-8333-333333333333' });
+    expect(await S.countBrowserTests24h()).toBe(before + 1);
     expect(await S.cancelIfWaiting(B)).toBe(true);
+    expect(await S.countBrowserTests24h()).toBe(before);
     expect(await S.cancelIfWaiting(B)).toBe(false);
     expect(await S.browserWaiting(B, 180)).toBeNull();
     const [[row]] = await sequelize.query(`SELECT state, state_reason FROM voice_calls WHERE id = '${B}'`) as [Array<Record<string, unknown>>, unknown];

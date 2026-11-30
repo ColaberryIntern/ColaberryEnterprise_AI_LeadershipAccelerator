@@ -92,6 +92,14 @@ describe('browser answer route (AB3.4)', () => {
     expect(d.scheduleHangup).not.toHaveBeenCalled();
   });
 
+  it('never spends the single-use reference on a call that is not a waiting browser test, or whose version is gone', async () => {
+    for (const over of [{ browserWaiting: jest.fn(async () => null) }, { hasPinnedSession: jest.fn(() => false) }]) {
+      const { app, d } = harness(over);
+      expect((await signed(app, BROWSER_ANSWER_PATH, answerBody())).text).toBe(HANGUP_TWIML);
+      expect(d.consumeToken).not.toHaveBeenCalled();
+    }
+  });
+
   it('the reference is single use: a replay hangs up', async () => {
     const { app, d } = harness();
     const body = answerBody();

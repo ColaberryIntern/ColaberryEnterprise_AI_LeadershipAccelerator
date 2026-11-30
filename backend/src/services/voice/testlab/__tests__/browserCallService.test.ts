@@ -28,7 +28,7 @@ function deps(over: Partial<BrowserCallDeps> = {}) {
     pin: jest.fn((id: string, s: unknown) => { pinned.set(id, s); }) as never, unpin: jest.fn((id: string) => { pinned.delete(id); }) as never,
     killSwitch: async () => false,
     credentials: () => ({ accountSid: 'AC' + 'a'.repeat(32), apiKeySid: 'SK' + 'b'.repeat(32), apiKeySecret: 'secret-for-tests-0123456789' }), // gitleaks:allow (fake test value)
-    insertBrowserCall: jest.fn(async () => undefined), cancelIfWaiting: jest.fn(async () => true),
+    insertBrowserCall: jest.fn(async () => undefined), cancelIfWaiting: jest.fn(async () => true), countBrowserTests24h: async () => 0,
     newCallId: () => CALL, now: () => Date.now(), log: (l) => logs.push(l),
     ...over,
   };
@@ -63,6 +63,7 @@ describe('startBrowserTest (AB3.4)', () => {
     ['after the run used its 3 attempts', { countAttempts: async () => 3 }, 429, 'attempts_exhausted'],
     ['while another test is in flight', { countInFlight: async () => 1 }, 409, 'another_test_in_flight'],
     ['with the kill switch on', { killSwitch: async () => true }, 403, 'kill_switch'],
+    ['after 3 browser tests in 24 hours (the cap a phone test gets from the gateway)', { countBrowserTests24h: async () => 3 }, 429, 'daily_test_cap'],
     ['for a retired version', { loadVersion: jest.fn(async () => version({ status: 'retired' })) }, 409, 'version_retired'],
     ['for an unknown version', { loadVersion: jest.fn(async () => null) }, 404, 'version_not_found'],
   ])('is refused %s, and nothing is recorded or pinned', async (_n, over, status, reason) => {

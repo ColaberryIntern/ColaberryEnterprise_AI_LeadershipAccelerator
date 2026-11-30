@@ -5,24 +5,27 @@
  *   1. strict request (no phone number anywhere) -> 400; the browser channel must be configured -> 403
  *   2. the version must render (versionSession: same tools, knowledge and custom tools as a phone test)
  *   3. inside the test-lab advisory lock: evaluateStart (CI, VOICE_TEST_ENABLED, 3 attempts per run, one test
- *      in flight, budget), the kill switch, then the voice_calls row (test_mode, state dispatching) and the
+ *      in flight, budget), the 24-hour cap a phone test gets from the gateway (TEST_BUDGET_24H; a browser that
+ *      never connected does not count), the kill switch, then the voice_calls row (test_mode, state dispatching) and the
  *      pinned session. Nothing is dialed: the test number is never read, though test mode (which requires it) must be on.
  *   4. return a 5-minute Access Token and a single-use signed reference. The browser connects through our
  *      TwiML App; Twilio posts to /api/webhook/voice/twilio/browser with the reference, which is checked and
  *      consumed exactly like the phone answer reference, and the engine speaks the pinned version.
  * Failure modes: a call row whose browser never connects stays 'dispatching' and counts as in flight; the
  * console cancels it (cancelBrowserTest), and the in-flight count ignores rows older than 15 minutes anyway.
- * The time limit is enforced on the server when the call connects (browserCallWebhooks.ts) and by the console.
+ * The time limit is enforced on the server when the call connects (controllers/voiceBrowserWebhookController.ts) and by the console.
  */
 import { z } from 'zod';
 import { mintToken } from '../twilio/correlationToken';
+import { BROWSER_TEST_PURPOSE } from '../engines/relayAction';
+import { TEST_BUDGET_24H } from '../gateway/voicePolicy';
 import { evaluateStart, isCi } from './testLabPolicy';
 import { versionSession } from './versionSession';
 import { browserIdentity, mintBrowserAccessToken } from './browserAccessToken';
 import type { TestLabDeps, TestLabResult } from './testLabService';
 import type { CallSessionSpec } from '../rollout/callSessions';
 
-export const BROWSER_PURPOSE = 'test:browser';
+export const BROWSER_PURPOSE = BROWSER_TEST_PURPOSE; // the engine leaves out the relay <Connect action> for these (relayAction.ts)
 export const BROWSER_RECIPIENT_REF = 'browser:console';
 /** How long the browser has to connect after starting (the answer reference expires; well inside the 10-minute pinned-session life). */
 export const BROWSER_REF_TTL_SECONDS = 300;
@@ -41,6 +44,8 @@ export interface BrowserCallDeps extends Pick<TestLabDeps, 'config' | 'withLock'
   insertBrowserCall: (row: { callId: string; engine: string; idempotencyKey: string; profileVersionId: string }) => Promise<void>;
   /** Close a browser test row that has not connected (state dispatching -> canceled). True when it closed one. */
   cancelIfWaiting: (callId: string) => Promise<boolean>;
+  /** Browser tests started in the last 24 hours, except ones whose browser never connected. */
+  countBrowserTests24h: () => Promise<number>;
   newCallId: () => string;
   now: () => number;
 }
@@ -68,6 +73,8 @@ export async function startBrowserTest(body: unknown, operatorId: string, d: Bro
   const locked: Locked = await d.withLock(async (): Promise<Locked> => {
     const verdict = evaluateStart({ ci: (d.ci ?? isCi)(), config: c, attemptsInRun: await d.countAttempts(req.runId), inFlight: await d.countInFlight() });
     if (!verdict.ok) return { refuse: { status: verdict.status, body: { error: 'TestRefused', reason: verdict.reason } } };
+    // A phone test is capped at TEST_BUDGET_24H dials a day by the gateway; a browser test never reaches the gateway, so the same cap is applied here.
+    if ((await d.countBrowserTests24h()) >= TEST_BUDGET_24H) return { refuse: { status: 429, body: { error: 'TestRefused', reason: 'daily_test_cap' } } };
     if (await d.killSwitch()) return { refuse: { status: 403, body: { error: 'TestRefused', reason: 'kill_switch' } } };
     const callId = d.newCallId();
     await d.insertBrowserCall({ callId, engine: req.engine, idempotencyKey: `testlab:${req.runId}:${verdict.attemptNumber}`, profileVersionId: session.profile.versionId });

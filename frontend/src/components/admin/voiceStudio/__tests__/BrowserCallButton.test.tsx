@@ -95,6 +95,23 @@ describe('BrowserCallButton (AB3.4)', () => {
     expect(status()).toContain('not allowed to use the microphone');
   });
 
+  it('a call the server hangs up before it connects releases the slot; a finished call does not', async () => {
+    mockApi.startBrowserTest.mockResolvedValue(STARTED);
+    const sdk = fakeSdk();
+    await render(sdk.loader);
+    await act(async () => { btn('Talk in browser').click(); }); await settle();
+    act(() => { sdk.handlers.disconnect(); });
+    expect(mockApi.cancelBrowserTest).toHaveBeenCalledWith('c-1');
+    expect(status()).toContain('ended before it connected');
+    mockApi.cancelBrowserTest.mockClear();
+    const live = fakeSdk();
+    await render(live.loader);
+    await act(async () => { btn('Talk in browser').click(); }); await settle();
+    act(() => { live.handlers.accept(); });
+    act(() => { live.handlers.disconnect(); });
+    expect(mockApi.cancelBrowserTest).not.toHaveBeenCalled();
+  });
+
   it('explains a server refusal and never loads the SDK for it', async () => {
     const loader = jest.fn(fakeSdk().loader);
     mockApi.startBrowserTest.mockRejectedValue({ response: { status: 409, data: { reason: 'another_test_in_flight' } } });
