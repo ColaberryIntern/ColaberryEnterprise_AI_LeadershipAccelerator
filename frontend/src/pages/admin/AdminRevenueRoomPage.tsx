@@ -9,6 +9,9 @@ import ChannelTruthPanel from '../../components/admin/revenueRoom/ChannelTruthPa
 // R28. Renders nothing for a viewer the API refuses, so the board simply does not carry it
 // for them. The access rule itself is server side; see costPanelAccess.ts.
 import CostPanel from '../../components/admin/revenueRoom/CostPanel';
+// R5. Reports on the INSTRUMENT rather than the business: whether the evidence spine is
+// actually being fed, so the empty timelines elsewhere on this page can be interpreted.
+import EvidenceIngestionPanel from '../../components/admin/revenueRoom/EvidenceIngestionPanel';
 import { InitiativeCardView, tileAsCard } from '../../components/admin/revenueRoom/InitiativeCardView';
 import type {
   CommercialTile, InitiativeCard,
@@ -335,6 +338,10 @@ export default function AdminRevenueRoomPage() {
           */}
           <SectionCard title="What it costs to run this">
             <CostPanel />
+          </SectionCard>
+
+          <SectionCard title="Is the evidence spine being fed">
+            <EvidenceIngestionPanel />
           </SectionCard>
 
           {panelsInScope.channelTruth && <ChannelTruthPanel />}

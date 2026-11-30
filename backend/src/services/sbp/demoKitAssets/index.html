@@ -121,11 +121,17 @@ header.top { position: sticky; top: 0; z-index: 20; background: var(--surface); 
 .conn-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .conn-line i { width: 7px; height: 7px; border-radius: 50%; border: 2px solid var(--muted); }
 
-nav.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-nav.tabs::-webkit-scrollbar { display: none; }
+/*
+ * WRAPS, it does not scroll. Ten tabs need about 1,486px and the header is 1,160px, so a strip
+ * that scrolled hid three of them off the right edge at EVERY width, including 1920. A reader
+ * cannot choose a section they cannot see, and a horizontal scrollbar is not a menu.
+ */
+nav.tabs { display: flex; flex-wrap: wrap; gap: 2px 0; }
 /* A group was a heading in the rail. On one row a heading would read as another tab, so the
    grouping the spec states survives as a hairline between clusters instead of as words. */
-.nav-group { display: flex; gap: 2px; }
+/* Wraps too. Wrapping only the STRIP lets groups fall onto new lines while a single group of
+   six tabs stays one 624px row, which at 390px pushed the whole page sideways. */
+.nav-group { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
 .nav-group + .nav-group { margin-left: 10px; padding-left: 10px; border-left: 1px solid var(--line); }
 .nav a { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; color: var(--muted); text-decoration: none; font-weight: 500; white-space: nowrap; border-bottom: 3px solid transparent; }
 .nav a:hover { color: var(--ink); }
@@ -293,14 +299,16 @@ dl.facts dd { margin: 0; min-width: 0; }
 @media (max-width: 640px) {
   main { padding: 20px 16px 40px; }
   .top-in { padding: 10px 16px 0; }
-  /* Phone: the tab strip scrolls sideways on its own rather than folding away. That is the
-     one piece of this page ALLOWED to scroll sideways, because the alternative is hiding the
-     sections behind a button, and the reader cannot see what they are not shown. */
+  /* Phone: the tab strip wraps onto as many lines as it needs rather than folding away or
+     scrolling. Both of those hide sections, and a reader cannot choose what they cannot see. */
   .nav-group + .nav-group { margin-left: 6px; padding-left: 6px; }
   .nav a { padding: 0 10px; }
   /* The descriptor repeats what the banner above already says the app is. */
   .desc { display: none; }
   .persona { margin-left: 0; }
+  /* The phone rules for the VISUAL LAYER are not here. That stylesheet is declared after this
+     block, so a rule written here loses to its own base rule at every width. See the second
+     640px block at the end of this stylesheet. */
   /* Phone: each row is a card of label and value, so nothing scrolls sideways. */
   .scroll { overflow-x: visible; }
   /* Blocks, not table layout: a table sizes itself to its widest cell and pushes past the screen. */
@@ -428,9 +436,14 @@ dl.facts dd { margin: 0; min-width: 0; }
 .stage .val { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* path of steps */
-.steps-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.steps-key { font: 600 11px Inter, system-ui, sans-serif; color: var(--chart-muted); min-width: 56px; }
-.steps { display: flex; align-items: center; gap: 6px; }
+.steps-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
+.steps-key { font: 600 11px Inter, system-ui, sans-serif; color: var(--chart-muted); min-width: 56px; padding-top: 7px; }
+/*
+ * WRAPS, it does not scroll. A work item with nine steps ran about 3,000px inside a 1,122px
+ * card, so two thirds of the path was off the right edge behind a scrollbar nobody drags. The
+ * arrow between steps already says which way to read, and it keeps saying it on the next line.
+ */
+.steps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .step { display: inline-flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; background: var(--surface); white-space: nowrap; }
 .step b { font-size: 12px; font-weight: 600; }
 .step small { font-size: 10.5px; color: var(--chart-muted); }
@@ -499,6 +512,24 @@ table.matrix td { font-variant-numeric: tabular-nums; }
   }
   .step { background: var(--surface); }
   .tierbar .seg b { color: #0D1413; }
+}
+
+/*
+ * THE SECOND PHONE BLOCK, and the reason there are two.
+ *
+ * The first one sits above the visual layer's stylesheet. A phone rule written there for
+ * anything in the visual layer has the SAME specificity as the base rule that follows it, so
+ * the base rule wins, at every width, silently. `.step { white-space: nowrap }` beat a phone
+ * override by 137 lines and the only symptom was a card that still scrolled sideways on a
+ * phone while the rule to stop it was right there in the file.
+ *
+ * So the phone rules for the visual layer live here, after everything they override.
+ */
+@media (max-width: 640px) {
+  /* A step chip holds its label on one line so it does not break mid-phrase. On a phone one
+     long label is wider than the whole screen, and a line break is cheaper than a scrollbar. */
+  .step { white-space: normal; max-width: 100%; }
+  .steps-key { min-width: 0; }
 }
 </style>
 </head>

@@ -8,8 +8,8 @@
  *      (the click, with the box ticked, is their consent, stamped consent_at) -> 400/409
  *   3. per student, under one lock: one mock in flight, at most 2 a day -> 409/429
  *   4. questions from the student's own interview (digits and links stripped), first name for the greeting
- *   5. the gateway: kill switch, path, consent, call hours (10 AM to 8 PM Central for direct calls, see
- *      voicePolicy.ts), at most 2 per number a day across every path, the DAILY CAP across students,
+ *   5. the gateway: kill switch, path, consent (NO call-hours window: the student asked for this call, exemption
+ *      'requested' in voicePolicy.ts), at most 2 per number a day across every path, the DAILY CAP across students,
  *      a stop said on a mock by this student in 30 days, atomic reservation
  *   6. the voice_calls row, the pinned interviewer session (in memory, never stored), ONE dispatch, no
  *      retry; an unknown outcome is reconciled, never redialed
@@ -57,7 +57,8 @@ export function mockGatewayDeps(c: VoiceConfig, enrollmentId: string): GatewayDe
     voiceEnabled: () => mockAvailable(c),
     pathAllowed: (p) => p === store.MOCK_PATH,
     resolveDestination: async (ref) => ({ e164: await store.phoneForRef(refNo(ref)), timezone: 'America/Chicago' }),
-    exemptionFor: async () => null,
+    // The student pressed "Call me now": a call they asked for, so no call-hours window (Ali, 2026-11-29). Hours only.
+    exemptionFor: async () => 'requested',
     consentFor: async (req) => ((await store.consentGiven(refNo(req.recipientRef))) ? 'granted' : 'missing'),
     // This student said stop on a mock, or anyone said stop at this number on any of our direct calls (30 days).
     suppressedFor: async (_req, e164) => (await store.optedOutRecently(enrollmentId)) || store.destinationOptedOut(hashDestination(e164)),

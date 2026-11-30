@@ -63,6 +63,7 @@ import { getReeseEnrollmentId, getReeseAdminUserId, isReeseEnabled } from './ree
 import { emitReeseLedgerEvent } from './reeseWorkLedgerEvents';
 import { authorizeTicketDispatch } from '../workLedger/agentActionAuthorizationBridge';
 import { recordHeldAction, recordSentAction } from './reeseGovernedActionLog';
+import { belongsToEnterpriseClient } from '../enterpriseIntake/enterpriseClientMembership';
 
 // C126 (Ali 2026-11-07, option "A"): welcomes borrowed outreach's R3, and R3
 // always requires approval (agentAutonomy.ts high_risk_tier). Production had
@@ -83,6 +84,8 @@ export type WelcomeOutcome =
   | 'reese_not_seeded'
   | 'is_reese'
   | 'enrollment_not_found'
+  /** W47: the person belongs to an Enterprise Client's company and is not a student. No greeting, no row. */
+  | 'enterprise_client'
   | 'send_failed'
   /** Real-enforcement scoping, Phase 3 (R211, 2026-10-01) — the real ABAC
    * check denied this send. Never retried later, per `ReeseWelcome.ts`'s
@@ -405,6 +408,15 @@ export async function maybeSendWelcomes(enrollmentId: string): Promise<WelcomeRe
     const inRealClass = isRealClassCohort(cohort);
     const isStudent = enrollment.tier === 'member' || inRealClass;
     const cohortName = inRealClass ? (cohort?.name ?? null) : null;
+
+    // W47 (Ali, 2026-11-29: "skip the training emails for enterprise clients"). An Enterprise
+    // Client and their invited teammates came for their own AI project, not the training, so the
+    // account intro (and its "sent you a message" email) is not sent, on ANY path: signup, first
+    // sign-in, open-house access. A real student intro still goes if one of them later joins a class.
+    // Returns before any write, so the ledger shows nothing was evaluated as a greeting.
+    if (!isStudent && (await belongsToEnterpriseClient(enrollmentId))) {
+      return [{ kind: 'account', outcome: 'enterprise_client' }];
+    }
 
     // Has this person met Reese at all yet? Decides between "first contact"
     // and "they already have the account intro, this is the class one".

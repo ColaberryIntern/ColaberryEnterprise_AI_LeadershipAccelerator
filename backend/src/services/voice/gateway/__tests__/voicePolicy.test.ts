@@ -33,6 +33,25 @@ describe('voicePolicy: ordered, fail-closed verdicts', () => {
     expect(v({ suppressed: true, exemption: 'staff' })).toEqual({ ok: false, reason: 'suppressed' });
   });
 
+  it('a call the person just asked for is exempt from call hours, in both windows and both modes', () => {
+    for (const mode of ['legacy', 'direct'] as const) {
+      expect(v({ mode, exemption: 'requested', now: at('05:00') })).toEqual({ ok: true }); // 11 PM Central
+      expect(v({ mode, exemption: 'requested', now: at('13:00') })).toEqual({ ok: true }); // 7 AM Central
+    }
+    expect(v({ mode: 'direct', exemption: 'requested', recipientTimezone: null, now: at('05:00') })).toEqual({ ok: true });
+  });
+  it('requested is exempt from hours ONLY: consent, suppression, the switches and the path still block', () => {
+    expect(v({ exemption: 'requested', consent: 'staff_internal', now: at('05:00') })).toEqual({ ok: false, reason: 'consent_missing' });
+    for (const consent of ['missing', 'revoked', 'expired', 'unknown'] as const) expect(v({ exemption: 'requested', consent }).ok).toBe(false);
+    expect(v({ exemption: 'requested', suppressed: true })).toEqual({ ok: false, reason: 'suppressed' });
+    expect(v({ exemption: 'requested', suppressed: null })).toEqual({ ok: false, reason: 'suppression_unknown' });
+    expect(v({ exemption: 'requested', killSwitch: 'on' })).toEqual({ ok: false, reason: 'kill_switch_active' });
+    expect(v({ exemption: 'requested', voiceEnabled: false })).toEqual({ ok: false, reason: 'feature_disabled' });
+    expect(v({ exemption: 'requested', pathAllowed: false })).toEqual({ ok: false, reason: 'path_not_allowed' });
+  });
+  it('without the exemption the hours still hold (nothing else changed)', () => {
+    expect(v({ mode: 'direct', now: at('05:00') })).toEqual({ ok: false, reason: 'outside_call_hours' });
+  });
   it('staff with internal-alert consent are exempt from call hours (as voiceDialGuard is today)', () => {
     expect(v({ exemption: 'staff', consent: 'staff_internal', now: at('05:00') })).toEqual({ ok: true });
     expect(v({ exemption: 'staff', consent: 'granted', now: at('05:00') })).toEqual({ ok: true });

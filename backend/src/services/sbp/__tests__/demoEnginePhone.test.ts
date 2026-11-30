@@ -116,10 +116,13 @@ describe('the demo on a phone', () => {
     // Outside the breakpoint tables keep their desktop width.
     expect(ENGINE).toContain('table { width: 100%; min-width: 560px;');
     /*
-     * The tab strip is the ONE thing allowed to scroll sideways, and only itself. If this
-     * rule ever moved to a container the page would scroll sideways with it, which is the
-     * defect the whole phone block exists to prevent.
+     * NOTHING scrolls sideways, at any width (Ali, 2026-11-29: "There should never be
+     * horizontal scrolling"). The tab strip wraps onto another line instead, and the path of
+     * steps wraps too. Both of these read as "more content" rather than hiding it behind a
+     * scrollbar, which is what they did when they were first written.
      */
-    expect(ENGINE).toContain('nav.tabs { display: flex; gap: 2px; overflow-x: auto;');
+    expect(ENGINE).toContain('nav.tabs { display: flex; flex-wrap: wrap;');
+    expect(ENGINE).not.toContain('nav.tabs { display: flex; gap: 2px; overflow-x: auto;');
+    expect(ENGINE).toContain('.steps { display: flex; flex-wrap: wrap;');
   });
 });

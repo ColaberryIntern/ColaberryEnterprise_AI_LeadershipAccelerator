@@ -34,6 +34,14 @@ import {
   handleSetCostAssumption,
   handleSetCostPerson,
 } from '../../controllers/costPanelController';
+// R5. The evidence ingestion: what the linker has done, which Basecamp containers are
+// declared as belonging to which initiative, and which large ones nobody has declared.
+import {
+  handleAssignContainer,
+  handleGetEvidenceIngestion,
+  handleRemoveAssignment,
+  handleRunEvidenceIngestion,
+} from '../../controllers/revenueIngestionController';
 import {
   handleConfirmBidValue,
   handleConfirmDealValue,
@@ -56,6 +64,13 @@ router.put('/api/admin/commercialization/cost-panel/person', requireAdmin, handl
 // prefix rather than a new one because mgmtSectionGate.ts is deny-by-default and
 // adminNav.ts carries a matching list; see revenueRoomController.ts for the full reason.
 router.get('/api/admin/commercialization/revenue-room', requireAdmin, handleGetRevenueRoomBoard);
+// R5 - evidence ingestion. The GET is what makes an empty timeline interrogable: it says
+// whether the linker has ever completed cleanly, so "nothing is linked" stops being
+// indistinguishable from "the linker has been broken since Tuesday".
+router.get('/api/admin/commercialization/evidence-ingestion', requireAdmin, handleGetEvidenceIngestion);
+router.post('/api/admin/commercialization/evidence-ingestion/run', requireAdmin, handleRunEvidenceIngestion);
+router.put('/api/admin/commercialization/evidence-ingestion/container', requireAdmin, handleAssignContainer);
+router.delete('/api/admin/commercialization/evidence-ingestion/container', requireAdmin, handleRemoveAssignment);
 // R4 - the drill-down behind one card: its timeline, or (for the government card, which is
 // an aggregate of many bids) the roster of bids inside it. `?bid=<delivery_project_id>`
 // turns that aggregate into the one bid's own timeline. Declared AFTER the board route so
