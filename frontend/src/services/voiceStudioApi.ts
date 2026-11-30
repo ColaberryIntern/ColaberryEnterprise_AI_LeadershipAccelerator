@@ -229,6 +229,19 @@ export async function stopTestCall(callId: string): Promise<void> {
   await api.post(`/api/admin/voice-studio/tests/${encodeURIComponent(callId)}/stop`);
 }
 
+/* -- Knowledge base (AB3.2) ---------------------------------------------------- */
+
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
+const KB = '/api/admin/voice-studio/knowledge/sources';
+export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
+export async function createKnowledgeSource(key: string, name: string): Promise<{ created: boolean }> { return (await api.post(KB, { key, name })).data; }
+export async function listKnowledgeEntries(key: string): Promise<KnowledgeEntry[]> { return (await api.get<{ entries: KnowledgeEntry[] }>(`${KB}/${encodeURIComponent(key)}/entries`)).data.entries; }
+export async function addKnowledgeEntry(key: string, title: string, content: string): Promise<void> { await api.post(`${KB}/${encodeURIComponent(key)}/entries`, { title, content }); }
+export async function changeKnowledgeEntry(key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }): Promise<void> {
+  await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
+}
+
 /* -- Call Explorer, Trust Center, Quality, Costs (VS3.5) ------------------------ */
 
 export interface CallRow { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; human_answered: boolean; duration_seconds: number | null; cost_usd: string | null; error_class: string | null; created_at: string }

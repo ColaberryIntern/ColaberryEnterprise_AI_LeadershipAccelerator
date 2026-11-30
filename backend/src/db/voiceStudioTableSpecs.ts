@@ -238,6 +238,26 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
       'CREATE INDEX IF NOT EXISTS voice_phone_mocks_student_idx ON voice_phone_mocks (enrollment_id, created_at)'],
   },
   {
+    // AB3.2: knowledge sources an admin manages in the console. A version lists the sources its agent may
+    // search (kb_refs); the agent_knowledge tool searches only those, so an agent without a source cannot
+    // read it. 'admissions_knowledge' is Maya's own table, not a row here.
+    table: 'voice_knowledge_sources', model: 'VoiceKnowledgeSource',
+    columns: [id(), tenant(), c('source_key', 'VARCHAR(41) NOT NULL', DataTypes.STRING(41)), c('name', 'VARCHAR(120) NOT NULL', DataTypes.STRING(120)),
+      c('brand_slug', 'VARCHAR(60) NOT NULL', DataTypes.STRING(60)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_knowledge_sources_key_chk CHECK (source_key ~ '^[a-z][a-z0-9_]{1,40}$' AND source_key <> 'admissions_knowledge')"],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_knowledge_sources_key_uq ON voice_knowledge_sources (tenant_id, source_key)'],
+  },
+  {
+    // AB3.2: one approved answer in a knowledge source. Retired entries are never returned on a call.
+    // Holds what an admin wrote, never anything a caller said.
+    table: 'voice_knowledge_entries', model: 'VoiceKnowledgeEntry',
+    columns: [id(), tenant(), c('source_key', 'VARCHAR(41) NOT NULL', DataTypes.STRING(41)), c('title', 'VARCHAR(200) NOT NULL', DataTypes.STRING(200)),
+      c('content', 'TEXT NOT NULL', DataTypes.TEXT), c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)),
+      c('updated_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: ["CONSTRAINT voice_knowledge_entries_status_chk CHECK (status IN ('active','retired'))"],
+    indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_entries_source_idx ON voice_knowledge_entries (tenant_id, source_key, status)'],
+  },
+  {
     // VS2.1: single-use enforcement for signed correlation tokens (TwiML fetch, WebSocket session).
     // A replayed token hits the unique nonce and is refused. Holds no phone number and no secret.
     table: 'voice_token_uses', model: 'VoiceTokenUse',

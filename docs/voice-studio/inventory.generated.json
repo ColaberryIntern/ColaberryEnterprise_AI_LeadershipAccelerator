@@ -1,15 +1,15 @@
 {
  "generatedFrom": "git ls-files",
- "total": 305,
+ "total": 308,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
   "GUARD": 6,
   "CALLER": 11,
   "CONFIG": 20,
-  "UI": 35,
+  "UI": 36,
   "CONSUMER": 86,
-  "MENTION": 141
+  "MENTION": 143
  },
  "rows": [
   {
@@ -357,6 +357,14 @@
     "VOICE_TEST_BUDGET_USD",
     "VOICE_TEST_MAX_ATTEMPTS",
     "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioKnowledgeRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
    ]
   },
   {
@@ -1432,6 +1440,12 @@
    ]
   },
   {
+   "path": "backend/src/services/voice/knowledge/knowledgeStore.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/load/loadServer.ts",
    "role": "MENTION",
    "callTypes": [],
@@ -1920,6 +1934,14 @@
   },
   {
    "path": "frontend/src/components/admin/voiceStudio/AgentsTab.tsx",
+   "role": "UI",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STUDIO_UI_ENABLED"
+   ]
+  },
+  {
+   "path": "frontend/src/components/admin/voiceStudio/KnowledgeTab.tsx",
    "role": "UI",
    "callTypes": [],
    "envVars": [

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SectionCard } from '../shell';
-import { getCatalog, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
+import { getCatalog, listKnowledgeSources, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
 import { lineDiff } from './voiceStudioFormat';
 
 /**
@@ -9,8 +9,8 @@ import { lineDiff } from './voiceStudioFormat';
  * call (system prompt + greeting) and the tools the call would actually get. The diff is against the
  * agent's active (published) version.
  */
-export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 'transfer_to_human'] as const;
-/** AB1.2: the choices the server schema accepts (KB_SOURCES in versionContent.ts) and the languages offered. */
+export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 'agent_knowledge', 'transfer_to_human'] as const;
+/** AB1.2: Maya's admissions base; AB3.2 adds the console's own sources (loaded from the server). And the languages offered. */
 export const KB_SOURCES = ['admissions_knowledge'] as const;
 export const LANGUAGES = ['en-US', 'es-US', 'en-GB'] as const;
 
@@ -35,6 +35,9 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
   const [busy, setBusy] = useState(false);
   const [voices, setVoices] = useState<CatalogVoice[]>([]);
   useEffect(() => { getCatalog().then(setVoices).catch(() => setVoices([])); }, []); // no catalog = server default only
+  const [sources, setSources] = useState<string[]>([]);
+  useEffect(() => { listKnowledgeSources().then((s) => setSources(s.map((x) => x.source_key))).catch(() => setSources([])); }, []); // AB3.2: none loaded = Maya's base only
+  const kbChoices = [...new Set<string>([...KB_SOURCES, ...sources, ...draft.kb_refs])];
   const diff = useMemo(() => (active ? lineDiff(active.prompt, draft.prompt) : []), [active, draft.prompt]);
   const changed = diff.filter((d) => d.kind !== 'same').length;
 
@@ -109,7 +112,7 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
           </div>
           <div className="col-md-8">
             <span className="form-label small d-block">Knowledge sources</span>
-            {KB_SOURCES.map((k) => (
+            {kbChoices.map((k) => (
               <div className="form-check form-check-inline" key={k}>
                 <input className="form-check-input" type="checkbox" id={`vs-kb-${k}`} checked={draft.kb_refs.includes(k)}
                   onChange={() => set('kb_refs', draft.kb_refs.includes(k) ? draft.kb_refs.filter((x) => x !== k) : [...draft.kb_refs, k])} />

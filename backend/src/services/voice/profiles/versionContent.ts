@@ -20,6 +20,8 @@ import { z } from 'zod';
 import type { VersionStatus } from './profileTypes';
 
 export const KB_SOURCES = ['admissions_knowledge'] as const;
+/** AB3.2: the shape of a knowledge source key (admissions_knowledge, or one an admin created in the console). */
+export const KB_REF = /^[a-z][a-z0-9_]{1,40}$/;
 export const VOICE_ENGINES = ['conversation_relay', 'openai_realtime'] as const;
 
 /**
@@ -45,7 +47,8 @@ export const VersionContentSchema = z.object({
   prompt: z.string().min(1).max(50_000),
   first_message: z.string().max(1_000).nullable(),
   disclosure: z.string().min(10).max(500).refine(disclosesAi, 'disclosure must tell the caller they are speaking with an AI'),
-  kb_refs: z.array(z.enum(KB_SOURCES)).max(5),
+  // AB3.2: 'admissions_knowledge' (Maya's base) or a console knowledge source key; that a source exists is checked at save.
+  kb_refs: z.array(z.string().regex(KB_REF)).max(5),
   tool_permissions: z.array(z.string().regex(/^[a-z][a-z0-9_]{1,63}$/)).max(10),
   engine: z.enum(VOICE_ENGINES),
   engine_config: z.object({ promptShell: z.boolean().optional(), voice: z.string().max(200).optional() }).strict(),

@@ -52,6 +52,8 @@ export interface TestLabDeps {
   /** AB1.3: load the agent version a test call should speak, and the tools the engine registers. */
   loadVersion?: (versionId: string) => Promise<StoredVersion | null>;
   registeredTools?: (engine: LiveTestRequest['engine']) => readonly RegisteredTool[];
+  /** AB3.2: the knowledge tools for the version's kb_refs. */
+  knowledgeTools?: (kbRefs: readonly string[]) => readonly RegisteredTool[];
   pin?: typeof pinSession;
   unpin?: typeof unpinSession;
 }
@@ -66,7 +68,7 @@ export async function startLiveTest(body: unknown, operatorId: string, d: TestLa
   let session: CallSessionSpec | null = null;
   if (req.versionId) {
     if (!d.loadVersion || !d.registeredTools || !d.pin) return { status: 501, body: { error: 'TestRefused', reason: 'version_tests_unavailable' } };
-    const vs = versionSession(await d.loadVersion(req.versionId), req.engine, d.registeredTools(req.engine));
+    const vs = versionSession(await d.loadVersion(req.versionId), req.engine, d.registeredTools(req.engine), d.knowledgeTools);
     if (!vs.ok) return { status: vs.status, body: { error: 'TestRefused', reason: vs.reason } };
     session = vs.spec;
   }
@@ -191,6 +193,7 @@ export function productionTestLabDeps(): TestLabDeps {
       return { id: r.id, status: r.status, agentKey: r.agent_key, brandSlug: r.brand_slug, content };
     },
     registeredTools: registeredToolsFor, // engineTools.ts: shared with the runtime, no import cycle
+    knowledgeTools: (kbRefs) => (require('../knowledge/agentKnowledgeTool') as typeof import('../knowledge/agentKnowledgeTool')).productionKnowledgeTools(kbRefs),
     pin: pinSession,
     unpin: unpinSession,
     log: (line) => (line.level === 'warn' || line.level === 'error' ? console.warn : console.log)(JSON.stringify(tapVoiceLog({ service: 'voice-studio', ...line }))),

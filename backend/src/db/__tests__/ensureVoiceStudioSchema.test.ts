@@ -10,10 +10,10 @@ import { activeBootCall } from './helpers/bootCalls';
 const SQL = voiceStudioStatements().join('\n');
 
 describe('Voice Studio schema: additive and scoped', () => {
-  it('creates exactly the 17 voice_* tables and nothing else', () => {
+  it('creates exactly the 19 voice_* tables and nothing else (AB3.2 added knowledge sources and entries)', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...VOICE_STUDIO_TABLES]);
-    expect(created).toHaveLength(17);
+    expect(created).toHaveLength(19);
     for (const t of created) expect(t).toMatch(/^voice_/);
   });
 

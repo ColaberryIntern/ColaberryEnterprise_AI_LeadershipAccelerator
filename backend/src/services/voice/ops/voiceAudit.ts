@@ -10,7 +10,7 @@ import { sequelize } from '../../../config/database';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type VoiceAuditEntity = 'voice_number' | 'voice_call';
+export type VoiceAuditEntity = 'voice_number' | 'voice_call' | 'voice_knowledge' | 'voice_tool';
 
 export async function voiceAudit(entry: { actor: string; action: string; entity: VoiceAuditEntity; id: string; oldValues?: unknown; newValues?: object }, transaction?: Transaction): Promise<void> {
   await sequelize.query(

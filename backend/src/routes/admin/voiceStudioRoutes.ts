@@ -24,6 +24,7 @@ import { buildVoiceStudioLabRouter } from './voiceStudioLabRoutes';
 import { buildVoiceStudioEvidenceRouter } from './voiceStudioEvidenceRoutes';
 import { buildVoiceStudioNumbersRouter } from './voiceStudioNumbersRoutes';
 import { buildVoiceStudioCallOpsRouter } from './voiceStudioCallOpsRoutes';
+import { buildVoiceStudioKnowledgeRouter } from './voiceStudioKnowledgeRoutes';
 
 const CallIdSchema = z.string().uuid();
 
@@ -95,4 +96,5 @@ voiceStudioAdmin.use(buildVoiceStudioLabRouter());
 voiceStudioAdmin.use(buildVoiceStudioEvidenceRouter()); // VS3.5: calls, trust, quality, costs (read-only)
 voiceStudioAdmin.use(buildVoiceStudioNumbersRouter()); // AB2.2: register, assign, inbound on/off (full admin, audited)
 voiceStudioAdmin.use(buildVoiceStudioCallOpsRouter()); // AB2.3: live calls, transcript (audited), hang-up
+voiceStudioAdmin.use(buildVoiceStudioKnowledgeRouter()); // AB3.2: knowledge sources and entries (writes full admin, audited)
 export default voiceStudioAdmin;

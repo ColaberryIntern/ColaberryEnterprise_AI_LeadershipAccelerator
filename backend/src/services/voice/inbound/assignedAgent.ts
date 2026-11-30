@@ -17,6 +17,8 @@ import type { RegisteredTool } from '../engines/toolBroker';
 export interface AssignedAgentDeps {
   loadAssigned: (numberId: string) => Promise<StoredVersion | null>;
   registeredTools: () => readonly RegisteredTool[];
+  /** AB3.2: the knowledge tools for the version's kb_refs. */
+  knowledgeTools?: (kbRefs: readonly string[]) => readonly RegisteredTool[];
   pin: (callId: string, spec: CallSessionSpec) => void;
   recordVersion: (callId: string, versionId: string) => Promise<void>;
 }
@@ -27,7 +29,7 @@ export async function pinAssignedAgent(callId: string, number: CalledNumber, d: 
   const v = await d.loadAssigned(number.id);
   if (!v) return { kind: 'test_profile', reason: 'no_published_agent' };
   if (v.brandSlug !== (number.brandSlug ?? LIVE_PROFILE_BRAND)) return { kind: 'test_profile', reason: 'brand_mismatch' };
-  const s = versionSession(v, 'conversation_relay', d.registeredTools());
+  const s = versionSession(v, 'conversation_relay', d.registeredTools(), d.knowledgeTools);
   if (!s.ok) return { kind: 'test_profile', reason: s.reason };
   // Recorded BEFORE pinning: if the record fails, nothing is pinned and the call speaks the test profile, so the
   // call row never hides which agent spoke (a pinned call always has its version on the row).
@@ -51,6 +53,7 @@ export function productionAssignedAgentDeps(): AssignedAgentDeps {
       return { id: r.id, status: r.status, agentKey: r.agent_key, brandSlug: r.brand_slug, content };
     },
     registeredTools: () => (require('../engines/engineTools') as typeof import('../engines/engineTools')).registeredToolsFor('conversation_relay'),
+    knowledgeTools: (kbRefs) => (require('../knowledge/agentKnowledgeTool') as typeof import('../knowledge/agentKnowledgeTool')).productionKnowledgeTools(kbRefs),
     pin: (callId, spec) => (require('../rollout/callSessions') as typeof import('../rollout/callSessions')).pinSession(callId, spec),
     recordVersion: async (callId, versionId) => {
       await db().query('UPDATE voice_calls SET profile_version_id = :v, updated_at = NOW() WHERE id = :c AND profile_version_id IS NULL', { replacements: { v: versionId, c: callId } });

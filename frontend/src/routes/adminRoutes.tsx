@@ -13,6 +13,7 @@ const VoiceStudioLayout = lazy(() => import('../components/admin/voiceStudio/Voi
 const VoiceStudioOverviewTab = lazy(() => import('../components/admin/voiceStudio/OverviewTab'));
 const VoiceStudioAgentsTab = lazy(() => import('../components/admin/voiceStudio/AgentsTab'));
 const VoiceStudioLabTab = lazy(() => import('../components/admin/voiceStudio/VoiceLabTab'));
+const VoiceStudioKnowledgeTab = lazy(() => import('../components/admin/voiceStudio/KnowledgeTab'));
 const VoiceStudioNumbersTab = lazy(() => import('../components/admin/voiceStudio/NumbersRoutingTab'));
 const VoiceStudioCallsTab = lazy(() => import('../components/admin/voiceStudio/CallExplorerTab'));
 const VoiceStudioTrustTab = lazy(() => import('../components/admin/voiceStudio/TrustCenterTab'));
@@ -259,6 +260,7 @@ const adminRoutes = (
         <Route path="/admin/voice-studio" element={<VoiceStudioLayout />}>
           <Route index element={<VoiceStudioOverviewTab />} />
           <Route path="agents" element={<VoiceStudioAgentsTab />} />
+          <Route path="knowledge" element={<VoiceStudioKnowledgeTab />} />
           <Route path="lab" element={<VoiceStudioLabTab />} />
           <Route path="numbers" element={<VoiceStudioNumbersTab />} />
           <Route path="calls" element={<VoiceStudioCallsTab />} />
