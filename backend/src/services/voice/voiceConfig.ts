@@ -41,6 +41,11 @@ const RawVoiceEnvSchema = z.object({
    * comma-separated exact host names (no scheme, port or path). Unset = no webhook is ever sent.
    */
   VOICE_WEBHOOK_ALLOWED_HOSTS: z.string().regex(/^[a-z0-9.-]+(,[a-z0-9.-]+)*$/i, 'comma-separated host names').optional(),
+  /**
+   * AB3.4 (Ali, 2026-11-30): the TwiML App a console browser test call connects through (its Voice URL is our
+   * signed /api/webhook/voice/twilio/browser route). Not a secret. Unset = browser test calls do not exist.
+   */
+  VOICE_BROWSER_CALL_APP_SID: z.string().regex(/^AP[0-9a-f]{32}$/i, 'a TwiML App SID (AP...)').optional(),
   /** Engine A's model provider. OpenAI by owner decision 2026-11-28 (one key for both engines); 'anthropic' keeps the Claude path. */
   VOICE_ENGINE_A_PROVIDER: z.enum(['openai', 'anthropic']).default('openai'),
   /** Engine A's model. Unset = the provider default (ENGINE_A_DEFAULT_MODEL). Must belong to the provider. */
@@ -104,6 +109,7 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     destinationHashKey: c.VOICE_DESTINATION_HASH_KEY ? 'set' : 'unset (derived from JWT_SECRET)',
     transferNumber: c.VOICE_TRANSFER_NUMBER ? 'set' : 'unset',
     webhookAllowedHosts: c.VOICE_WEBHOOK_ALLOWED_HOSTS ? c.VOICE_WEBHOOK_ALLOWED_HOSTS.split(',').length : 0,
+    browserCallApp: c.VOICE_BROWSER_CALL_APP_SID ? 'set' : 'unset',
     engineAProvider: c.VOICE_ENGINE_A_PROVIDER, engineAModel: engineAModel(c), relayVoice: c.VOICE_RELAY_VOICE ? 'set' : 'default',
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
     machineDetection: c.VOICE_MACHINE_DETECTION,

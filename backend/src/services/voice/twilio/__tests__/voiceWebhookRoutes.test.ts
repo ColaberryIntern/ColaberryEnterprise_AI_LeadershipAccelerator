@@ -3,6 +3,7 @@ import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import { buildVoiceWebhookRouter, VOICE_ROUTE_TABLE } from '../../../../routes/voiceWebhookRoutes';
+import type { BrowserWebhookDeps } from '../../../../controllers/voiceBrowserWebhookController';
 import { HANGUP_TWIML, INBOUND_FALLBACK_TWIML, type VoiceWebhookDeps } from '../../../../controllers/voiceTwilioWebhookController';
 import { loadVoiceConfig } from '../../voiceConfig';
 import { computeTwilioSignature } from '../twilioSignature';
@@ -18,7 +19,7 @@ const SID = 'CA' + 'd4'.repeat(16);
 const PHONES = /5555550100|5555550199|5555550177/;
 const OURS = '+15555550199'; // the Twilio number we own in these tests (From outbound, To inbound)
 
-function harness(over: Partial<VoiceWebhookDeps> = {}, env: Record<string, string> = { VOICE_TEST_ENABLED: 'true', VOICE_TEST_ALLOWED_NUMBER: '+15555550100', VOICE_PUBLIC_BASE_URL: BASE }) {
+function harness(over: Partial<VoiceWebhookDeps> = {}, env: Record<string, string> = { VOICE_TEST_ENABLED: 'true', VOICE_TEST_ALLOWED_NUMBER: '+15555550100', VOICE_PUBLIC_BASE_URL: BASE, VOICE_BROWSER_CALL_APP_SID: 'AP' + 'a1'.repeat(16) }) {
   const stored: CanonicalCallEvent[] = [];
   const keys = new Set<string>();
   const nonces = new Set<string>();
@@ -41,8 +42,15 @@ function harness(over: Partial<VoiceWebhookDeps> = {}, env: Record<string, strin
     log: (l) => logs.push(l),
     ...over,
   };
+  // AB3.4: the browser routes share this harness's config, signature inputs and log (their own behavior: browserWebhook.test.ts).
+  const browserDeps: BrowserWebhookDeps = {
+    config: deps.config, authToken: deps.authToken, accountSid: deps.accountSid, consumeToken: deps.consumeToken,
+    browserWaiting: async () => null, hasPinnedSession: () => false, bindCallSid: async () => false, connectTwiml: deps.connectTwiml,
+    scheduleHangup: () => undefined, browserCallForSid: async () => null, appendCallEvents: deps.appendCallEvents, recomputeCall: deps.recomputeCall,
+    now: deps.now, log: deps.log,
+  };
   const app = express();
-  app.use(buildVoiceWebhookRouter(deps));
+  app.use(buildVoiceWebhookRouter(deps, undefined, browserDeps));
   app.use((_req, res) => res.status(404).json({ error: 'fell through' }));
   return { app, stored, logs };
 }

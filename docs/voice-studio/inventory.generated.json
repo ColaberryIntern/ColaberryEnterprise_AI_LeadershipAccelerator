@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 318,
+ "total": 324,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -8,8 +8,8 @@
   "CALLER": 11,
   "CONFIG": 20,
   "UI": 38,
-  "CONSUMER": 89,
-  "MENTION": 148
+  "CONSUMER": 93,
+  "MENTION": 150
  },
  "rows": [
   {
@@ -105,6 +105,18 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/controllers/voiceBrowserWebhookController.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_PUBLIC_BASE_URL",
+    "VOICE_STUDIO_ENABLED",
+    "VOICE_TEST_ENABLED",
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
   },
   {
    "path": "backend/src/controllers/voiceTransferController.ts",
@@ -327,6 +339,15 @@
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/routes/admin/voiceStudioBrowserCallRoutes.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_TEST_ENABLED"
+   ]
   },
   {
    "path": "backend/src/routes/admin/voiceStudioCallOpsRoutes.ts",
@@ -1752,6 +1773,38 @@
    ]
   },
   {
+   "path": "backend/src/services/voice/testlab/browserAccessToken.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserCallService.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
+    "VOICE_TEST_ENABLED",
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserCallStore.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_TEST_MAX_DURATION_SECONDS"
+   ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/browserHangup.ts",
+   "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
    "path": "backend/src/services/voice/testlab/stopTestCall.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -1840,6 +1893,7 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
+    "VOICE_BROWSER_CALL_APP_SID",
     "VOICE_CAREER_PREP_MOCK_DAILY_CAP",
     "VOICE_CAREER_PREP_MOCK_ENABLED",
     "VOICE_DESTINATION_HASH_KEY",

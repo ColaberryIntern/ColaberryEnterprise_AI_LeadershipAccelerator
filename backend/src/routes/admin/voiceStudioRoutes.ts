@@ -26,6 +26,7 @@ import { buildVoiceStudioNumbersRouter } from './voiceStudioNumbersRoutes';
 import { buildVoiceStudioCallOpsRouter } from './voiceStudioCallOpsRoutes';
 import { buildVoiceStudioKnowledgeRouter } from './voiceStudioKnowledgeRoutes';
 import { buildVoiceStudioToolsRouter } from './voiceStudioToolsRoutes';
+import { buildVoiceStudioBrowserCallRouter } from './voiceStudioBrowserCallRoutes';
 import { buildVoiceStudioHooksRouter } from './voiceStudioHooksRoutes';
 
 const CallIdSchema = z.string().uuid();
@@ -101,4 +102,5 @@ voiceStudioAdmin.use(buildVoiceStudioCallOpsRouter()); // AB2.3: live calls, tra
 voiceStudioAdmin.use(buildVoiceStudioKnowledgeRouter()); // AB3.2: knowledge sources and entries (writes full admin, audited)
 voiceStudioAdmin.use(buildVoiceStudioToolsRouter()); // AB3.1: custom webhook tools (writes full admin, audited; owner allowlist)
 voiceStudioAdmin.use(buildVoiceStudioHooksRouter()); // AB3.3: post-call webhooks, deliveries, dead-letter requeue
+voiceStudioAdmin.use(buildVoiceStudioBrowserCallRouter()); // AB3.4: talk to a version in the browser (full admin; test limits)
 export default voiceStudioAdmin;
