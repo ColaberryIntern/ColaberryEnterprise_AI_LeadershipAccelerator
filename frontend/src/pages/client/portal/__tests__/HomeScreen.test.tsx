@@ -5,6 +5,7 @@
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
+import { MemoryRouter } from 'react-router-dom';
 
 const mockHome = jest.fn();
 jest.mock('../../../../services/clientPortalApi', () => ({ getClientHome: (...a: unknown[]) => mockHome(...a) }));
@@ -33,7 +34,7 @@ let root: Root | undefined;
 async function render(): Promise<void> {
   container = document.createElement('div');
   document.body.appendChild(container);
-  await act(async () => { root = createRoot(container); root.render(<HomeScreen />); });
+  await act(async () => { root = createRoot(container); root.render(<MemoryRouter><HomeScreen /></MemoryRouter>); });
   for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
 }
 const q = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;

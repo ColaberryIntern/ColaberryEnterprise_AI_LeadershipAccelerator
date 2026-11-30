@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { card, h2, muted, pillBtn } from '../../portal/company/companyUi';
 import type { ClientHome, PortalStage } from '../../../services/clientPortalApi';
 import { fmtAgo, fmtDay, fmtInstant, TEAM_ROLE_LABEL } from './clientPortalFormat';
@@ -45,6 +46,8 @@ export function MeetingCard({ meeting }: { meeting: ClientHome['nextMeeting'] })
           {meeting.link && <div style={{ marginTop: 'var(--space-4)' }}><a href={meeting.link} target="_blank" rel="noopener noreferrer" style={linkBtn}>Join</a></div>}
         </>
       )}
+      {/* EP1.6: book, move, and read recaps on the Meetings screen. */}
+      <div style={{ marginTop: 'var(--space-3)' }}><Link to="/ai-project/meetings" data-testid="home-meetings-link">{meeting ? 'Reschedule or see recaps' : 'Book a meeting'}</Link></div>
     </section>
   );
 }

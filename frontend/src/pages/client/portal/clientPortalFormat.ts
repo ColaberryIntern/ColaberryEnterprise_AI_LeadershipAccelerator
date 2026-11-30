@@ -24,3 +24,8 @@ export function fmtAgo(iso: string, now = new Date(), timeZone?: string): string
 }
 
 export const TEAM_ROLE_LABEL: Record<string, string> = { account_lead: 'Account lead', delivery_lead: 'Delivery lead', sponsor: 'Executive sponsor' };
+
+/** A clock time in the viewer's zone, e.g. "10:00 AM CST" (EP1.6 slot buttons). */
+export function fmtTime(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleTimeString('en-US', { timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+}

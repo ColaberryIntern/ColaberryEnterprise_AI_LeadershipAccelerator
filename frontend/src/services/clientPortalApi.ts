@@ -86,3 +86,25 @@ export async function downloadClientFile(id: string, name: string): Promise<void
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface MeetingRecap { recordingUrl: string | null; summary: string | null; decisions: string[]; actions: Array<{ text: string; owner: string | null; dueOn: string | null }> }
+export interface ClientMeeting { id: string; startsAt: string; endsAt: string; link: string | null; recap: MeetingRecap | null }
+export interface MeetingSlots { earliest: string; timezone: string; dates: Array<{ date: string; slots: Array<{ start: string; end: string }> }> }
+
+/** EP1.6 the client's meetings: upcoming, and past ones with any published recap. */
+export async function getClientMeetings(): Promise<{ upcoming: ClientMeeting[]; past: ClientMeeting[] }> {
+  const { data } = await portalApi.get<{ upcoming: ClientMeeting[]; past: ClientMeeting[] }>('/api/portal/client/meetings');
+  return data;
+}
+
+export async function getMeetingSlots(): Promise<MeetingSlots> {
+  const { data } = await portalApi.get<MeetingSlots>('/api/portal/client/meetings/slots');
+  return data;
+}
+
+/** Book a new meeting, or move an existing one (the new time is booked before the old one is cancelled). */
+export async function bookMeeting(start: string, moveFromId?: string): Promise<ClientMeeting> {
+  const url = moveFromId ? `/api/portal/client/meetings/${encodeURIComponent(moveFromId)}/reschedule` : '/api/portal/client/meetings';
+  const { data } = await portalApi.post<{ meeting: ClientMeeting }>(url, { start });
+  return data.meeting;
+}

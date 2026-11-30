@@ -5,6 +5,7 @@ import { builtScreens, screenFor, SCREENS, type ScreenKey } from './clientScreen
 import HomeScreen from './HomeScreen';
 import ProjectScreen from './ProjectScreen';
 import FilesScreen from './FilesScreen';
+import MeetingsScreen from './MeetingsScreen';
 import type { PortalRole } from '../../../services/clientPortalApi';
 
 /**
@@ -44,7 +45,7 @@ const ENTERPRISE_ACCENT = {
 } as React.CSSProperties;
 
 type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole };
-const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen };
+const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen, meetings: MeetingsScreen };
 
 export default function ClientPortalShell({ role, company: initialCompany = null }: { role?: PortalRole; company?: string | null }): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();

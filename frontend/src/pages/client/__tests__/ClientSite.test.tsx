@@ -78,7 +78,7 @@ describe('EP1.2 ClientSite', () => {
     mockHome.mockResolvedValue(HOME);
     await render('/ai-project/billing');
     const links = Array.from(q('client-portal-nav')!.querySelectorAll('a')).map((a) => a.textContent);
-    expect(links).toEqual(['Home', 'Project and demo', 'Files and requests']);
+    expect(links).toEqual(['Home', 'Project and demo', 'Meetings', 'Files and requests']);
     expect(q('client-home')).not.toBeNull();
   });
   it('EP1.5: the role from portal-status reaches the Files screen (viewer: no upload; contributor: upload)', async () => {
