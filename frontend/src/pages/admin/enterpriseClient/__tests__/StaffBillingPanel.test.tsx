@@ -119,6 +119,16 @@ describe('EP3.1 StaffBillingPanel', () => {
     expect(q('[aria-label="Sent on, INV-1"]')).toBeNull();
   });
 
+  it('follow-up (seen on production): a paid invoice\'s two dates each carry a visible word, Sent and Paid', async () => {
+    m.get.mockResolvedValue({ data: { ...BILLING, invoices: [{ ...BILLING.invoices[0], status: 'paid', sentOn: '2026-11-03', paidOn: '2026-11-29' }] } });
+    await render();
+    const wordOf = (aria: string) => (q(`[aria-label="${aria}"]`)!.closest('label') as HTMLLabelElement).textContent!.trim();
+    expect(wordOf('Sent on, INV-1')).toBe('Sent');
+    expect(wordOf('Paid on, INV-1')).toBe('Paid');
+    expect((q('[aria-label="Sent on, INV-1"]') as HTMLInputElement).value).toBe('2026-11-03');
+    expect((q('[aria-label="Paid on, INV-1"]') as HTMLInputElement).value).toBe('2026-11-29');
+  });
+
   it('a signed contract shows its signing date; leaving signed asks first', async () => {
     m.get.mockResolvedValue({ data: { ...BILLING, contracts: [{ ...BILLING.contracts[0], status: 'signed', signedOn: '2026-11-21' }] } });
     const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false);
