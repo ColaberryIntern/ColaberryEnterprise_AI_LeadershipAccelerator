@@ -4,6 +4,7 @@
  * a document state again updates the one row for that student, kind and period. The named-staff list is a setting.
  */
 import { createHash } from 'crypto';
+import { UniqueConstraintError } from 'sequelize';
 import { z } from 'zod';
 import AdmissionsOpsAgencyRequest from '../../../models/AdmissionsOpsAgencyRequest';
 import AdmissionsOpsComplianceDocument from '../../../models/AdmissionsOpsComplianceDocument';
@@ -33,11 +34,22 @@ export const DocumentInput = z.object({
 export type DocumentInput = z.infer<typeof DocumentInput>;
 export const StaffInput = z.object({ emails: z.array(z.string().trim().toLowerCase().email()).max(50) }).strict();
 
+/** findOrCreate, but a concurrent identical insert that loses on the unique index re-reads the winner instead of failing. */
+async function once<T>(create: () => Promise<[T, boolean]>, reread: () => Promise<T | null>): Promise<[T, boolean]> {
+  try { return await create(); } catch (err) {
+    if (!(err instanceof UniqueConstraintError)) throw err;
+    const row = await reread();
+    if (!row) throw err;
+    return [row, false];
+  }
+}
+
 const key = (...parts: Array<string | null>) => createHash('sha256').update(parts.map((p) => (p ?? '').trim().toLowerCase()).join('\n')).digest('hex');
 
 export async function logRequest(input: RequestInput, by: string): Promise<{ id: string; created: boolean }> {
   const request_key = key(input.agency, input.enrollment_id, input.asked, input.received_on);
-  const [row, created] = await AdmissionsOpsAgencyRequest.findOrCreate({ where: { request_key }, defaults: { request_key, ...input, status: 'open', created_by: by, updated_by: by } });
+  const [row, created] = await once(() => AdmissionsOpsAgencyRequest.findOrCreate({ where: { request_key }, defaults: { request_key, ...input, status: 'open', created_by: by, updated_by: by } }),
+    () => AdmissionsOpsAgencyRequest.findOne({ where: { request_key } }));
   return { id: row.id, created };
 }
 
@@ -52,7 +64,8 @@ export async function listRequests() {
 
 export async function recordDocument(input: DocumentInput, by: string): Promise<{ id: string; created: boolean }> {
   const doc_key = key(input.enrollment_id, input.kind, input.period);
-  const [row, created] = await AdmissionsOpsComplianceDocument.findOrCreate({ where: { doc_key }, defaults: { doc_key, ...input, updated_by: by } });
+  const [row, created] = await once(() => AdmissionsOpsComplianceDocument.findOrCreate({ where: { doc_key }, defaults: { doc_key, ...input, updated_by: by } }),
+    () => AdmissionsOpsComplianceDocument.findOne({ where: { doc_key } }));
   if (!created) await row.update({ state: input.state, note: input.note, updated_by: by, updated_at: new Date() });
   return { id: row.id, created };
 }

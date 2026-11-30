@@ -33,7 +33,7 @@ export async function buildCompliance(now: Date = new Date()) {
   return {
     generated_at: now.toISOString(), today,
     tiles: {
-      requests_open: reqs.length, due_within_4_days: reqs.filter((r) => r.days_left <= 4).length,
+      requests_open: reqs.length, overdue: reqs.filter((r) => r.days_left < 0).length, due_within_4_days: reqs.filter((r) => r.days_left >= 0 && r.days_left <= 4).length,
       deadlines_next_14_days: reqs.filter((r) => r.days_left >= 0 && r.days_left <= 14).map((r) => r.due_on),
       documents_missing: openDocs.length, documents_students: new Set(openDocs.map((d) => d.enrollment_id)).size,
       invoices_unpaid: unpaid.length, oldest_unpaid_days: unpaid.reduce((m, i) => Math.max(m, i.age_days), 0),

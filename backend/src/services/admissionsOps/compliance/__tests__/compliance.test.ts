@@ -13,6 +13,7 @@ jest.mock('../../../../models/AdmissionsOpsAgencyRequest', () => ({ __esModule: 
   }),
   update: jest.fn(async (v: Record<string, unknown>, { where }: { where: { id: string } }) => { const r = requests.find((x) => x.id === where.id); if (!r) return [0]; Object.assign(r, v); return [1]; }),
   findAll: jest.fn(async () => requests.filter((r) => ['open', 'waiting_on_student', 'letter_drafted'].includes(r.status as string))),
+  findOne: jest.fn(async ({ where }: { where: { request_key: string } }) => requests.find((r) => r.request_key === where.request_key) ?? null),
 } }));
 jest.mock('../../../../models/AdmissionsOpsComplianceDocument', () => ({ __esModule: true, default: {
   findOrCreate: jest.fn(async ({ where, defaults }: { where: { doc_key: string }; defaults: Record<string, unknown> }) => {
@@ -27,6 +28,8 @@ jest.mock('../complianceQueries', () => ({ readLetterFacts: (...a: unknown[]) =>
 jest.mock('../../knowledge/knowledgeStore', () => ({ allVersions: (...a: unknown[]) => mockVersions(...a) }));
 jest.mock('../../academics/academicsOverview', () => ({ completionPct: (...a: unknown[]) => mockCompletion(...a) }));
 
+import { UniqueConstraintError } from 'sequelize';
+import AdmissionsOpsAgencyRequest from '../../../../models/AdmissionsOpsAgencyRequest';
 import { daysUntil, dueLabel, invoiceView, mayOpenDocuments, renderLetter } from '../complianceRules';
 import { logRequest, namedStaff, recordDocument, saveNamedStaff, setRequestStatus, RequestInput } from '../complianceStore';
 import { buildLetter } from '../complianceOverview';
@@ -117,6 +120,14 @@ describe('AO7.3 records are idempotent', () => {
     expect(await setRequestStatus(a.id, 'letter_drafted', 'taiwo@colaberry.com')).toBe(true);
     expect(requests[0].status).toBe('letter_drafted');
     expect(await setRequestStatus('missing', 'closed', 't')).toBe(false);
+  });
+  it('two identical submissions at the same moment: the loser on the unique index re-reads the winner, never a 500', async () => {
+    const first = await logRequest(RequestInput.parse(R), 't');
+    (AdmissionsOpsAgencyRequest.findOrCreate as jest.Mock).mockImplementationOnce(async () => { throw new UniqueConstraintError({}); });
+    expect(await logRequest(RequestInput.parse(R), 't')).toEqual({ id: first.id, created: false });
+    (AdmissionsOpsAgencyRequest.findOrCreate as jest.Mock).mockImplementationOnce(async () => { throw new Error('db down'); });
+    await expect(logRequest(RequestInput.parse(R), 't')).rejects.toThrow('db down');
+    expect(requests).toHaveLength(1);
   });
   it('a due date before it was received, an unreal date or an extra field is refused at the boundary', () => {
     expect(RequestInput.safeParse({ ...R, due_on: '2026-11-20' }).success).toBe(false);

@@ -3,7 +3,7 @@
  *
  * Workforce invoices: there is no workforce-invoice sheet read (Google Sheets is not connected), and no field marks a
  * student as workforce funded. What the platform DOES hold is every enrollment paid by invoice and its payment status
- * (production 2026-11-29: 63, 5 not yet paid). Those are listed as invoiced enrollments, labeled as such.
+ * (production 2026-11-29: 42 not withdrawn, 2 not yet paid). Those are listed as invoiced enrollments, labeled as such.
  * Letter facts: the student, their cohort, and their recorded attendance (attendance_records joined to live_sessions).
  */
 import { QueryTypes } from 'sequelize';

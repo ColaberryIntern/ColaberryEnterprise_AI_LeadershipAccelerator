@@ -56,6 +56,11 @@ describe('AO7.3 documents open only for named staff', () => {
     expect((await request(app).put(`${BASE}/staff`).set(as(NAMED)).send({ emails: [] })).status).toBe(403);
     expect((await request(app).put(`${BASE}/staff`).set(as(OWNER)).set('X-Ops-Actor', 'agent').send({ emails: [] })).status).toBe(403);
     expect((await request(app).put(`${BASE}/staff`).set(as(OWNER)).send({ emails: ['not an email'] })).status).toBe(400);
+    // An admin who edits the list but is not named may read it first, so a replace is never blind; documents stay closed.
+    const ADMIN = { sub: '44444444-4444-4444-8444-444444444444', role: 'admin', mgmt_role: 'admin', email: 'admin@colaberry.com' };
+    expect((await request(app).get(`${BASE}/staff`).set(as(ADMIN))).body).toEqual({ emails: ['taiwo@colaberry.com'], may_edit: true });
+    expect((await request(app).get(`${BASE}/documents`).set(as(ADMIN))).status).toBe(403);
+    expect((await request(app).get(`${BASE}/staff`).set(as(NAMED))).body).toEqual({ emails: ['taiwo@colaberry.com'], may_edit: false });
   });
 });
 
@@ -76,7 +81,7 @@ describe('AO7.3 the letter is refused, not blanked', () => {
 });
 
 describe('AO7.3 the overview and requests', () => {
-  const OVERVIEW = { generated_at: '2026-11-29T18:00:00.000Z', today: '2026-11-29', tiles: { requests_open: 0, due_within_4_days: 0, deadlines_next_14_days: [], documents_missing: 2, documents_students: 1, invoices_unpaid: 0, oldest_unpaid_days: 0 },
+  const OVERVIEW = { generated_at: '2026-11-29T18:00:00.000Z', today: '2026-11-29', tiles: { requests_open: 0, overdue: 0, due_within_4_days: 0, deadlines_next_14_days: [], documents_missing: 2, documents_students: 1, invoices_unpaid: 0, oldest_unpaid_days: 0 },
     requests: [], invoices: { source: 's', rows: [] }, not_read: [], documents_rule: 'r' };
   it('any section holder sees the overview (document counts only); 500 leaks nothing', async () => {
     mockOverview.mockResolvedValue(OVERVIEW);

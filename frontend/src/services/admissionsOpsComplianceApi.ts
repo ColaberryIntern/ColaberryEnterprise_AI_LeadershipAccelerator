@@ -6,7 +6,7 @@ import api from '../utils/api';
 export interface ComplianceStudent { enrollment_id: string; name: string; link: string }
 export interface CompliancePayload {
   generated_at: string; today: string;
-  tiles: { requests_open: number; due_within_4_days: number; deadlines_next_14_days: string[]; documents_missing: number; documents_students: number; invoices_unpaid: number; oldest_unpaid_days: number };
+  tiles: { requests_open: number; overdue: number; due_within_4_days: number; deadlines_next_14_days: string[]; documents_missing: number; documents_students: number; invoices_unpaid: number; oldest_unpaid_days: number };
   requests: Array<{ id: string; agency: string; subject: string; student: ComplianceStudent | null; asked: string; received_on: string; due_on: string; days_left: number; due: string; status: string }>;
   invoices: { source: string; rows: Array<{ enrollment_id: string; name: string; billed_to: string | null; invoiced_on: string; link: string; age_days: number; payment_found: boolean; step: string }> };
   not_read: Array<{ what: string; needs: string }>;
@@ -27,6 +27,11 @@ async function gated<T>(p: Promise<{ data: T }>): Promise<Gated<T>> {
 export async function getCompliance(): Promise<CompliancePayload> { return (await api.get<CompliancePayload>(BASE)).data; }
 export const getDocuments = () => gated(api.get<{ documents: ComplianceDocument[] }>(`${BASE}/documents`));
 export const getLetter = (enrollmentId: string) => gated(api.get<{ ok: true; text: string; fields: string[]; template: { doc_key: string; version: number } | null }>(`${BASE}/letters/${encodeURIComponent(enrollmentId)}`));
+export const getStaff = () => gated(api.get<{ emails: string[]; may_edit: boolean }>(`${BASE}/staff`));
+export async function saveStaff(emails: string[]): Promise<{ emails: string[] }> { return (await api.put<{ emails: string[] }>(`${BASE}/staff`, { emails })).data; }
+export async function recordDocument(input: { enrollment_id: string; kind: string; period: string | null; state: string; note: string | null }): Promise<{ id: string; created: boolean }> {
+  return (await api.post<{ id: string; created: boolean }>(`${BASE}/documents`, input)).data;
+}
 export async function logRequest(input: { agency: string; enrollment_id: string | null; subject_label: string; asked: string; received_on: string; due_on: string }): Promise<{ id: string; created: boolean }> {
   return (await api.post<{ id: string; created: boolean }>(`${BASE}/requests`, input)).data;
 }

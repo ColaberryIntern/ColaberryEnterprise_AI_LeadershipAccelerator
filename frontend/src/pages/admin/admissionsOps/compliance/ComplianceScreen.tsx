@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { SectionCard } from '../../../../components/admin/shell';
 import { getCompliance, type CompliancePayload } from '../../../../services/admissionsOpsComplianceApi';
 import { useAgentSurface } from '../agent/agentSurface';
-import { DocumentsPanel, LetterPanel, RequestForm } from './CompliancePanels';
+import { DocumentsPanel, LetterPanel, RequestForm, StaffPanel } from './CompliancePanels';
 
 /**
  * Compliance (AO7.3, kit demo/Compliance.html). Agency requests with their deadlines counted in Central, invoiced
@@ -27,7 +27,7 @@ export default function ComplianceScreen(): React.ReactElement {
       <p className="small mb-2">Workforce agency requests with their deadlines, the documents behind them and the invoices still unpaid. Deadlines are counted in Central time.</p>
       <div className="alert alert-secondary small" role="note" data-testid="compliance-not-read">Not read here: {data.not_read.map((n) => `${n.what} (${n.needs})`).join('; ')}.</div>
       <ul className="list-inline small" data-testid="compliance-tiles">
-        <li className="list-inline-item"><strong>{t.requests_open}</strong> requests open, {t.due_within_4_days} due within 4 days</li>
+        <li className="list-inline-item"><strong>{t.requests_open}</strong> requests open, {t.overdue} overdue, {t.due_within_4_days} due within 4 days</li>
         <li className="list-inline-item"><strong>{t.deadlines_next_14_days.length}</strong> deadlines in the next 14 days{t.deadlines_next_14_days.length ? ` (${t.deadlines_next_14_days.join(', ')})` : ''}</li>
         <li className="list-inline-item"><strong>{t.documents_missing}</strong> documents missing across {t.documents_students} students</li>
         <li className="list-inline-item"><strong>{t.invoices_unpaid}</strong> invoices unpaid{t.invoices_unpaid ? `, oldest ${t.oldest_unpaid_days} days` : ''}</li>
@@ -58,6 +58,7 @@ export default function ComplianceScreen(): React.ReactElement {
         </SectionCard>
         <div className="d-grid gap-3">
           <SectionCard title="Missing documents" icon="folder-warning-line"><DocumentsPanel rule={data.documents_rule} /></SectionCard>
+          <SectionCard title="Named compliance staff" icon="shield-user-line"><StaffPanel /></SectionCard>
           <SectionCard title="Verification letter" subtitle="Fields fill from attendance and enrollment records; the template comes from Knowledge." icon="mail-check-line"><LetterPanel students={students} /></SectionCard>
         </div>
       </div>

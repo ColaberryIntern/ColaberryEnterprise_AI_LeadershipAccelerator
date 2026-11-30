@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getDocuments, getLetter, logRequest, type ComplianceDocument, type Gated } from '../../../../services/admissionsOpsComplianceApi';
+import { getDocuments, getLetter, getStaff, logRequest, recordDocument, saveStaff, type ComplianceDocument, type Gated } from '../../../../services/admissionsOpsComplianceApi';
 
 /**
  * Compliance panels (AO7.3): the documents per student and the verification letter, both for named staff only (a 403
@@ -17,10 +17,66 @@ export function DocumentsPanel({ rule }: { rule: string }): React.ReactElement {
   if (!r) return <p className="ops-muted small mb-0" role="status">Loading documents.</p>;
   if (!r.ok) return <p className="ops-muted small mb-0" data-testid="docs-locked">{rule} {r.error}</p>;
   const open = r.data.documents.filter((d) => d.state !== 'received');
-  return !open.length ? <p className="ops-muted small mb-0" data-testid="docs-none">No document is missing.</p> : (
-    <ul className="list-unstyled small mb-0" data-testid="docs-list">
-      {open.map((d) => <li key={d.id}>{KIND[d.kind] ?? d.kind}{d.period ? `, ${d.period}` : ''}: <Link to={d.link}>{d.name}</Link> <span className="ops-muted">({d.state}{d.note ? `; ${d.note}` : ''})</span></li>)}
-    </ul>
+  return (
+    <>
+      {!open.length ? <p className="ops-muted small" data-testid="docs-none">No document is missing.</p> : (
+        <ul className="list-unstyled small" data-testid="docs-list">
+          {open.map((d) => <li key={d.id}>{KIND[d.kind] ?? d.kind}{d.period ? `, ${d.period}` : ''}: <Link to={d.link}>{d.name}</Link> <span className="ops-muted">({d.state}{d.note ? `; ${d.note}` : ''})</span></li>)}
+        </ul>
+      )}
+      <DocumentForm onSaved={() => getDocuments().then(setR).catch(() => setFailed(true))} />
+    </>
+  );
+}
+
+/** Record where one document stands (named staff only; the same student, kind and period again updates the one row). */
+export function DocumentForm({ onSaved }: { onSaved: () => void }): React.ReactElement {
+  const [f, setF] = useState({ enrollment_id: '', kind: 'signed_enrollment_form', period: '', state: 'missing', note: '' });
+  const [msg, setMsg] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const r = await recordDocument({ enrollment_id: f.enrollment_id.trim(), kind: f.kind, period: f.period.trim() || null, state: f.state, note: f.note.trim() || null });
+      setMsg(r.created ? 'Recorded.' : 'Updated.'); onSaved();
+    } catch { setMsg('Not saved. Check the student record id (from the student page address) and the month (YYYY-MM).'); }
+  };
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <form className="small" onSubmit={submit} data-testid="doc-form">
+      <div className="row g-2">
+        <div className="col-sm-6"><label className="form-label" htmlFor="doc-student">Student record id</label><input id="doc-student" className="form-control form-control-sm" value={f.enrollment_id} onChange={set('enrollment_id')} /></div>
+        <div className="col-sm-6"><label className="form-label" htmlFor="doc-kind">Document</label><select id="doc-kind" className="form-select form-select-sm" value={f.kind} onChange={set('kind')}>{Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+        <div className="col-sm-4"><label className="form-label" htmlFor="doc-period">Month (optional)</label><input id="doc-period" placeholder="2026-10" className="form-control form-control-sm" value={f.period} onChange={set('period')} /></div>
+        <div className="col-sm-4"><label className="form-label" htmlFor="doc-state">Where it stands</label><select id="doc-state" className="form-select form-select-sm" value={f.state} onChange={set('state')}><option value="missing">Missing</option><option value="requested">Requested</option><option value="received">Received</option></select></div>
+        <div className="col-sm-4"><label className="form-label" htmlFor="doc-note">Note</label><input id="doc-note" className="form-control form-control-sm" value={f.note} onChange={set('note')} /></div>
+      </div>
+      <button type="submit" className="btn btn-sm btn-outline-primary mt-2" disabled={!f.enrollment_id.trim()}>Record</button>
+      {msg && <p className="mt-2 mb-0" aria-live="polite" data-testid="doc-msg">{msg}</p>}
+    </form>
+  );
+}
+
+/** The named-staff list: shown to named staff and editors; owners and admins edit it. Hidden from everyone else. */
+export function StaffPanel(): React.ReactElement {
+  const [r, setR] = useState<Gated<{ emails: string[]; may_edit: boolean }> | null>(null);
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { getStaff().then((x) => { setR(x); if (x.ok) setText(x.data.emails.join('\n')); }).catch(() => setMsg('The list did not load.')); }, []);
+  if (msg && !r) return <p className="text-danger small mb-0">{msg}</p>;
+  if (!r) return <p className="ops-muted small mb-0" role="status">Loading.</p>;
+  if (!r.ok) return <p className="ops-muted small mb-0" data-testid="staff-locked">Only named compliance staff, owners and admins see this list.</p>;
+  if (!r.data.may_edit) return <p className="small mb-0" data-testid="staff-list">{r.data.emails.join(', ') || 'Nobody is named yet.'}</p>;
+  const save = async () => {
+    try { const s2 = await saveStaff(text.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)); setText(s2.emails.join('\n')); setMsg(`Saved: ${s2.emails.length} named.`); }
+    catch { setMsg('Not saved. Each line must be an email address.'); }
+  };
+  return (
+    <div className="small" data-testid="staff-edit">
+      <label className="form-label" htmlFor="staff-emails">One email per line</label>
+      <textarea id="staff-emails" rows={3} className="form-control form-control-sm mb-2" value={text} onChange={(e) => setText(e.target.value)} />
+      <button type="button" className="btn btn-sm btn-outline-primary" onClick={save}>Save the list</button>
+      {msg && <p className="mt-2 mb-0" aria-live="polite" data-testid="staff-msg">{msg}</p>}
+    </div>
   );
 }
 

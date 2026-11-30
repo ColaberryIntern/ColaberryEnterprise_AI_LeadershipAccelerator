@@ -16,14 +16,14 @@ import { callerOf } from './admissionsOpsAgentRoutes';
  *   GET  /compliance/documents             the documents per student          NAMED STAFF ONLY (403 otherwise)
  *   POST /compliance/documents             record a document's state          NAMED STAFF ONLY
  *   GET  /compliance/letters/:ref          a verification letter from records NAMED STAFF ONLY; 422 when a field is missing
- *   GET  /compliance/staff, PUT /compliance/staff   the named-staff list (read: named staff; edit: owner or admin)
+ *   GET  /compliance/staff, PUT /compliance/staff   the named-staff list (read: named staff or an editor; edit: owner or admin)
  * The agent is never named staff and never writes here.
  */
 const Iso = z.string().datetime({ offset: true });
 const Student = z.object({ enrollment_id: z.string(), name: z.string(), link: z.string() }).strict();
 const Overview = z.object({
   generated_at: Iso, today: z.string(),
-  tiles: z.object({ requests_open: z.number().int(), due_within_4_days: z.number().int(), deadlines_next_14_days: z.array(z.string()), documents_missing: z.number().int(),
+  tiles: z.object({ requests_open: z.number().int(), overdue: z.number().int(), due_within_4_days: z.number().int(), deadlines_next_14_days: z.array(z.string()), documents_missing: z.number().int(),
     documents_students: z.number().int(), invoices_unpaid: z.number().int(), oldest_unpaid_days: z.number().int() }).strict(),
   requests: z.array(z.object({ id: z.string(), agency: z.string(), subject: z.string(), student: Student.nullable(), asked: z.string(), received_on: z.string(), due_on: z.string(),
     days_left: z.number().int(), due: z.string(), status: z.string() }).strict()),
@@ -104,8 +104,12 @@ export async function getLetter(req: Request, res: Response): Promise<void> {
   } catch (err) { logFailure('admissions_ops_compliance_letter_failed', err); res.status(500).json({ error: 'The letter did not build.' }); }
 }
 
+/** Named staff read the list; an owner or admin who edits it may read it too, so a replace is never made blind. */
 export async function getStaff(req: Request, res: Response): Promise<void> {
-  try { if (!(await namedGate(req, res))) return; res.json({ emails: await namedStaff() }); }
+  try {
+    if (!mayEditTargets(req.admin, callerOf(req).actor) && !(await namedGate(req, res))) return;
+    res.json({ emails: await namedStaff(), may_edit: mayEditTargets(req.admin, callerOf(req).actor) });
+  }
   catch (err) { logFailure('admissions_ops_compliance_staff_failed', err); res.status(500).json({ error: 'The list did not load.' }); }
 }
 
