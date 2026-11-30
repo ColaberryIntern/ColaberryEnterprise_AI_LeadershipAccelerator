@@ -7,6 +7,7 @@ import flotationIntakeRoutes from './admin/flotationIntakeRoutes';
 import enterpriseClientsRoutes from './admin/enterpriseClientsRoutes';
 import enterpriseClientPortalRoutes from './admin/enterpriseClientPortalRoutes';
 import enterpriseClientPortalFileRoutes from './admin/enterpriseClientPortalFileRoutes';
+import enterpriseClientPortalMeetingRoutes from './admin/enterpriseClientPortalMeetingRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -53,6 +54,8 @@ router.use(enterpriseClientsRoutes);
 router.use(enterpriseClientPortalRoutes);
 // EP1.5: the staff side of client Files and requests (same guards).
 router.use(enterpriseClientPortalFileRoutes);
+// EP1.6: the staff side of client meetings and recaps (same guards).
+router.use(enterpriseClientPortalMeetingRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

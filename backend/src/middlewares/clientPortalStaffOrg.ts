@@ -9,11 +9,12 @@ import { orgIdForIntake, PortalSwitchRefused } from '../services/clientPortal/cl
 import { MilestoneNotFound } from '../services/clientPortal/staffMilestones';
 import { RequestNotFound } from '../services/clientPortal/staffRequests';
 import { PortalFileRefused } from '../services/clientPortal/clientPortalFiles';
+import { MeetingNotFound, RecapMissing } from '../services/clientPortal/staffMeetings';
 
 export const PORTAL_BASE = '/api/admin/enterprise-clients/:id/portal';
 const params = z.object({ id: z.string().uuid() });
 
-const KNOWN = [PortalSwitchRefused, MilestoneNotFound, RequestNotFound, PortalFileRefused];
+const KNOWN = [PortalSwitchRefused, MilestoneNotFound, RequestNotFound, PortalFileRefused, MeetingNotFound, RecapMissing];
 
 /** Answer a known refusal with its own status; false for anything else (a 500 via next). */
 export function refuseKnown(res: Response, err: unknown): boolean {

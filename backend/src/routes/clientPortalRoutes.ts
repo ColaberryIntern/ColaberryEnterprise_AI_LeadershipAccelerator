@@ -13,6 +13,9 @@ import { z } from 'zod';
 import { requireClientPortal, requirePortalRole } from '../services/clientPortal/clientPortalAccess';
 import { clientFilesScreen, clientUpload, clientDownload } from '../services/clientPortal/clientFilesView';
 import { withPortalUpload, uploadFields, sendStoredFile } from './clientPortalUploadHandler';
+import { clientMeetingsScreen } from '../services/clientPortal/clientMeetingsView';
+import { meetingSlots, bookClientMeeting, rescheduleClientMeeting } from '../services/clientPortal/clientPortalMeetings';
+import { ScheduleRefused, CalendarUnavailable } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
 import { clientHome } from '../services/clientPortal/clientHome';
 import { clientProject } from '../services/clientPortal/clientMilestones';
 
@@ -72,5 +75,33 @@ router.get('/api/portal/client/files/:fid/download', requireParticipant, require
     next(err);
   }
 });
+
+// EP1.6: Meetings. Anyone in the portal sees meetings and published recaps; booking and moving need contributor or admin.
+const startBody = z.object({ start: z.string().datetime({ offset: true }) }).strict();
+
+/** Booking refusals keep their own status (bad time 400, taken / busy 409, not found 404); the calendar down is 503. */
+function meetingError(res: Response, err: unknown): boolean {
+  if (err instanceof z.ZodError) { res.status(400).json({ error: 'Pick one of the times shown.', issues: err.issues }); return true; }
+  if (err instanceof ScheduleRefused) { res.status(err.http).json({ error: err.message, code: err.code }); return true; }
+  if (err instanceof CalendarUnavailable) { res.status(503).json({ error: 'The calendar is not answering right now. Please try again in a minute.', code: 'calendar_unavailable' }); return true; }
+  return false;
+}
+const meetingRoute = (fn: (req: Request) => Promise<unknown>) => async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json(await fn(req));
+  } catch (err) {
+    if (!meetingError(res, err)) next(err);
+  }
+};
+
+router.get('/api/portal/client/meetings', requireParticipant, requireClientPortal, meetingRoute((req) => clientMeetingsScreen(req.clientPortal!.orgId)));
+router.get('/api/portal/client/meetings/slots', requireParticipant, requireClientPortal, meetingRoute((req) => meetingSlots(req.clientPortal!.orgId)));
+router.post('/api/portal/client/meetings', requireParticipant, requireClientPortal, requirePortalRole('contributor'),
+  meetingRoute(async (req) => ({ meeting: await bookClientMeeting(req.clientPortal!.orgId, req.participant!.sub, startBody.parse(req.body).start) })));
+router.post('/api/portal/client/meetings/:mid/reschedule', requireParticipant, requireClientPortal, requirePortalRole('contributor'),
+  meetingRoute(async (req) => ({
+    meeting: await rescheduleClientMeeting(req.clientPortal!.orgId, req.participant!.sub, z.string().uuid().parse(req.params.mid), startBody.parse(req.body).start),
+  })));
 
 export default router;
