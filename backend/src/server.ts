@@ -162,6 +162,7 @@ import { ensureAiAgentHierarchySchema } from './db/ensureAiAgentHierarchySchema'
 import { ensureAiAgentAutonomyLevelSchema } from './db/ensureAiAgentAutonomyLevelSchema';
 import { ensureAgentCommsSchema } from './db/ensureAgentCommsSchema';
 import { ensureCostPanelSchema } from './db/ensureCostPanelSchema';
+import { ensureRevenueIngestionSchema } from './db/ensureRevenueIngestionSchema';
 import { ensureAiAgentAutonomySourceSchema } from './db/ensureAiAgentAutonomySourceSchema';
 import { ensureAiAgentAbacOverrideSchema } from './db/ensureAiAgentAbacOverrideSchema';
 import { ensureAiAgentReportsToAuditSchema } from './db/ensureAiAgentReportsToAuditSchema';
@@ -3318,6 +3319,7 @@ async function start(): Promise<void> {
   // carrying who changed it. Additive, idempotent, no flag. The panel reads fine without it,
   // showing the measured seed with nothing overridden.
   await ensureCostPanelSchema();
+  await ensureRevenueIngestionSchema();
   // Fleet-wide autonomy-level auto-classification, Phase 2 — autonomy_level_source
   // ('auto'|'manual'|null), distinguishing a classifier-set level from a real human
   // decision. Additive, idempotent, no flag.
@@ -4055,6 +4057,27 @@ async function start(): Promise<void> {
       .then(({ runEnterpriseIntakeSweep }) => runEnterpriseIntakeSweep())
       .catch((err) => console.warn('[EnterpriseIntake] sweep failed:', err?.message));
   });
+
+  // R5 - Basecamp todos onto the Revenue Room evidence spine. Reads the `ops_bc_todos`
+  // mirror, so it makes no Basecamp calls and adds no load to that token or rate limit.
+  // Hourly, because the mirror it reads refreshes every two minutes but the DECLARATIONS
+  // that decide what gets linked change about once a week; running this every two minutes
+  // would be 30 passes over 8,000 rows an hour to discover nothing moved.
+  //
+  // OFF BY DEFAULT, and that is a deliberate safety choice rather than an unfinished one:
+  // this estate runs THREE scheduler instances (see aiOpsScheduler.ts), so a new cron fires
+  // three times per tick. Linking is idempotent, so triplicate runs cannot corrupt the
+  // spine - they would just write three run rows per hour and make the panel's history
+  // unreadable. The manual trigger in the Revenue Room is the live path until Ali sets
+  // R5_INGESTION_CRON=true on exactly one instance.
+  if (process.env.R5_INGESTION_CRON === 'true') {
+    cron.schedule('17 * * * *', () => {
+      import('./services/revenueRoom/basecampTodoIngestion')
+        .then(({ runBasecampTodoIngestion }) => runBasecampTodoIngestion('cron'))
+        .catch((err) => console.warn('[R5] scheduled ingestion failed:', err?.message));
+    });
+    console.log('[R5] Basecamp todo evidence ingestion scheduled (hourly at :17)');
+  }
 
   // Start follow-up email scheduler if enabled
   if (env.enableFollowUpScheduler) {

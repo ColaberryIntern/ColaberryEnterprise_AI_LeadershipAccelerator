@@ -1,5 +1,10 @@
 const m = { query: jest.fn() };
 const e = { getEvidenceTimeline: jest.fn(), getEvidenceCounts: jest.fn() };
+// R5. Mocked EXPLICITLY rather than left to fall through the generic query mock above: the
+// drill-down now asks whether the spine is being fed, and letting that read resolve by
+// accident would make every note assertion in this file depend on what the query mock
+// happened to return.
+const ing = { getIngestionHealth: jest.fn() };
 
 jest.mock('../../../config/database', () => ({
   sequelize: { query: (...a: unknown[]) => m.query(...a) },
@@ -8,8 +13,11 @@ jest.mock('../evidenceLinkService', () => ({
   getEvidenceTimeline: (...a: unknown[]) => e.getEvidenceTimeline(...a),
   getEvidenceCounts: (...a: unknown[]) => e.getEvidenceCounts(...a),
 }));
+jest.mock('../revenueIngestionService', () => ({
+  getIngestionHealth: (...a: unknown[]) => ing.getIngestionHealth(...a),
+}));
 
-import { DrilldownNotFound, getDrilldown } from '../revenueRoomDrilldown';
+import { DrilldownNotFound, getDrilldown, noteForView } from '../revenueRoomDrilldown';
 import { INITIATIVE_DEFINITIONS } from '../revenueInitiatives';
 
 /**
@@ -50,6 +58,10 @@ beforeEach(() => {
   mockDb();
   e.getEvidenceTimeline.mockResolvedValue(timeline());
   e.getEvidenceCounts.mockResolvedValue({ state: 'ready', counts: {} });
+  // Healthy by default, so the existing assertions below read the notes they are about.
+  ing.getIngestionHealth.mockResolvedValue({
+    state: 'ready', latest: null, zeroIsTrustworthy: true, note: null,
+  });
 });
 
 describe('a card that does not exist is a 404, not an empty page', () => {
@@ -213,3 +225,98 @@ describe('it is a reporting surface', () => {
     expect(sql).toMatch(/delivery_project_id IS NOT NULL/);
   });
 });
+
+/**
+ * R5 - whether an empty view may call itself a measured zero.
+ *
+ * The precedence is the whole content of this rule, and every clause of it is one `||` away
+ * from being wrong in the direction of looking fine. So it is asserted directly on the pure
+ * function rather than only through the three call sites.
+ */
+describe('noteForView: an empty timeline defers to ingestion health', () => {
+  const broken = {
+    state: 'ready' as const,
+    latest: null,
+    zeroIsTrustworthy: false,
+    note: 'The last basecamp_todo ingestion FAILED at 2026-11-29T03:00:00Z.',
+  };
+  const healthy = {
+    state: 'ready' as const, latest: null, zeroIsTrustworthy: true, note: null,
+  };
+
+  it('replaces a confident "measured zero" when the linker is broken', () => {
+    const base = 'Nothing is linked to this initiative yet, so this is a measured zero.';
+    expect(noteForView(base, 'ready', 0, broken)).toBe(broken.note);
+  });
+
+  it('keeps the measured-zero claim when the linker is healthy', () => {
+    const base = 'Nothing is linked yet, so this is a measured zero.';
+    expect(noteForView(base, 'ready', 0, healthy)).toBe(base);
+  });
+
+  /**
+   * A populated timeline needs no caveat. Warning about ingestion health beside real evidence
+   * trains people to ignore the warning, which costs the caveat its value in the one case it
+   * matters.
+   */
+  it('says nothing about ingestion when there IS evidence to read', () => {
+    expect(noteForView(null, 'ready', 7, broken)).toBeNull();
+  });
+
+  /**
+   * A missing table outranks a broken linker: it is the larger fact, and the linker could not
+   * have filled a table that is not there. Swapping in the ingestion note would answer a
+   * question nobody asked and hide the one real explanation.
+   */
+  it('lets an absent spine keep its own explanation', () => {
+    const base = 'revenue_evidence_links is not present in this database.';
+    expect(noteForView(base, 'absent', 0, broken)).toBe(base);
+  });
+
+  it('falls back to the base note when health could not be read at all', () => {
+    const base = 'Nothing is linked yet.';
+    expect(noteForView(base, 'ready', 0, null)).toBe(base);
+  });
+
+  it('does not invent a note when neither source has one', () => {
+    expect(noteForView(null, 'ready', 0, { ...broken, note: null })).toBeNull();
+  });
+});
+
+describe('the drill-down carries ingestion health on every path', () => {
+  const broken = {
+    state: 'ready' as const,
+    latest: null,
+    zeroIsTrustworthy: false,
+    note: 'Evidence ingestion for basecamp_todo has never run.',
+  };
+
+  it('caveats an empty hypothesis timeline', async () => {
+    ing.getIngestionHealth.mockResolvedValue(broken);
+    e.getEvidenceTimeline.mockResolvedValue(timeline({ note: 'measured zero' }));
+    const d = await getDrilldown(hypothesisCardKey());
+    expect(d.ingestion).toEqual(broken);
+    expect(d.note).toBe(broken.note);
+  });
+
+  it('carries health on the roster path too', async () => {
+    ing.getIngestionHealth.mockResolvedValue(broken);
+    const d = await getDrilldown('gov_bid_pursuit');
+    expect(d.ingestion).toEqual(broken);
+  });
+
+  /** A failed health read costs the caveat, never the page. */
+  it('renders the drill-down with null health when the read throws', async () => {
+    ing.getIngestionHealth.mockRejectedValue(new Error('db down'));
+    const d = await getDrilldown(hypothesisCardKey());
+    expect(d.ingestion).toBeNull();
+    expect(d.shape).toBe('single');
+  });
+});
+
+/** The first hypothesis card, read from the registry rather than retyped. */
+function hypothesisCardKey(): string {
+  const card = INITIATIVE_DEFINITIONS.find((d) => d.kind === 'hypothesis');
+  if (!card) throw new Error('no hypothesis card in the registry');
+  return card.key;
+}

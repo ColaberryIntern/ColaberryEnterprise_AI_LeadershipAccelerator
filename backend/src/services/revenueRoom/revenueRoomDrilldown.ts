@@ -46,6 +46,7 @@ import {
 // R7 - conversations in progress. Read beside the spine, never folded into it.
 import { getConversations } from './conversationsService';
 import type { ConversationsView } from './conversations';
+import { getIngestionHealth, type IngestionHealth } from './revenueIngestionService';
 
 /** A card either resolves to one initiative, or to a list of them. */
 export type DrilldownShape = 'single' | 'roster';
@@ -85,6 +86,17 @@ export interface Drilldown {
   conversations: ConversationsView | null;
   /** Whether the spine could be read at all. Mirrors the service's own distinction. */
   spine: SpineState;
+  /**
+   * Whether anything has ever successfully filled the spine, and when. R5.
+   *
+   * The spine being readable and the spine being FED are different questions, and until R5
+   * only the first was asked. An initiative with no links rendered an identical, confident
+   * "measured zero" whether nothing had happened or the linker had been failing for a week.
+   * This field answers the second question, and `note` below defers to it.
+   *
+   * Null when the health read itself failed, which costs the caveat and not the page.
+   */
+  ingestion: IngestionHealth | null;
   /** Why a view is empty, when it is. Null when there is nothing to explain. */
   note: string | null;
 }
@@ -199,6 +211,30 @@ async function govRoster(): Promise<{ state: SpineState; entries: RosterEntry[] 
 }
 
 /**
+ * Decide what to say about an empty view, given what the ingestion has managed to do. R5.
+ *
+ * This is the smallest and most load-bearing function in the file, so it is pure and
+ * exported rather than three copies of an `if` inside the return statements below.
+ *
+ * The precedence is the argument. An ABSENT spine outranks a broken ingestion, because a
+ * missing table is the larger fact and the ingestion could not have filled it anyway. A
+ * populated timeline needs no caveat at all: the links are there to read, and warning about
+ * ingestion health beside real evidence would train people to ignore the warning. Only a
+ * genuinely empty, genuinely readable timeline hands the explanation to the ingestion.
+ */
+export function noteForView(
+  baseNote: string | null,
+  spine: SpineState,
+  linkCount: number,
+  ingestion: IngestionHealth | null,
+): string | null {
+  if (spine === 'absent') return baseNote;
+  if (linkCount > 0) return baseNote;
+  if (ingestion && !ingestion.zeroIsTrustworthy && ingestion.note) return ingestion.note;
+  return baseNote;
+}
+
+/**
  * The drill-down behind one card, or behind one bid inside the government roster.
  *
  * `cardKey` is a Revenue Room card. `bidKey`, when given, is a `delivery_project_id` from
@@ -216,6 +252,11 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
   // the Room has followed since R1.
   const conversations = await getConversations().catch(() => null);
 
+  // R5, and read ONCE here for the same reason as the conversations above: an empty timeline
+  // must never claim to be a measured zero on ANY of the three paths out of this function,
+  // and a per-path read is a per-path chance to forget one.
+  const ingestion = await getIngestionHealth().catch(() => null);
+
   // One bid inside the aggregate: a single view, keyed on the project rather than the card.
   if (bidKey) {
     if (def.kind !== 'gov_pipeline') {
@@ -223,8 +264,9 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
     }
     const timeline = await getEvidenceTimeline('gov_bid', bidKey);
     return {
-      ...base, shape: 'single', timeline, conversations, spine: timeline.state,
-      label: `${def.label} — ${bidKey}`, note: timeline.note,
+      ...base, shape: 'single', timeline, conversations, ingestion, spine: timeline.state,
+      label: `${def.label} — ${bidKey}`,
+      note: noteForView(timeline.note, timeline.state, timeline.links.length, ingestion),
     };
   }
 
@@ -233,21 +275,36 @@ export async function getDrilldown(cardKey: string, bidKey?: string): Promise<Dr
     return {
       ...base,
       conversations,
+      ingestion,
       shape: 'roster',
       roster: entries,
       spine: state,
+      // The roster is listed from `gov_qualifications`, which the ingestion does not feed. So
+      // an empty ROSTER keeps its own sentence outright and never defers to ingestion health:
+      // "no bid carries the pursuit flag" is a fact about that table, and replacing it with a
+      // caveat about the linker would answer a question nobody asked while hiding the one
+      // real explanation. The caveat applies only when bids DO exist and carry no evidence
+      // between them, which is the case the spine is actually responsible for.
       note: state === 'absent'
         ? 'gov_qualifications is not present in this database, so the bids behind this card '
           + 'cannot be listed. A missing source is not an empty one.'
         : entries.length === 0
           ? 'No bid carries the pursuit flag. The table is present and the filter matches '
             + 'nothing, so this is a measured zero.'
-          : null,
+          : noteForView(
+            null, state, entries.reduce((n, e) => n + e.evidenceCount, 0), ingestion,
+          ),
     };
   }
 
   const timeline = await getEvidenceTimeline(spineTypeFor(def), def.key);
   return {
-    ...base, shape: 'single', timeline, conversations, spine: timeline.state, note: timeline.note,
+    ...base,
+    shape: 'single',
+    timeline,
+    conversations,
+    ingestion,
+    spine: timeline.state,
+    note: noteForView(timeline.note, timeline.state, timeline.links.length, ingestion),
   };
 }
