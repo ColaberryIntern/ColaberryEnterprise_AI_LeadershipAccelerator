@@ -17,6 +17,21 @@ describe('Voice Studio schema: additive and scoped', () => {
     for (const t of created) expect(t).toMatch(/^voice_/);
   });
 
+  it('the reviewed rollback script drops exactly these tables, each before any table it references', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fs = require('fs') as typeof import('fs');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const path = require('path') as typeof import('path');
+    const drop = fs.readFileSync(path.join(__dirname, '..', 'rollback', 'dropVoiceStudioSchema.sql'), 'utf8');
+    const dropped = (drop.match(/DROP TABLE IF EXISTS (\w+)/g) || []).map((s) => s.replace('DROP TABLE IF EXISTS ', ''));
+    expect([...dropped].sort()).toEqual([...VOICE_STUDIO_TABLES].sort());
+    expect(dropped).not.toContain('voice_dial_log');
+    for (const spec of VOICE_TABLE_SPECS) {
+      const refs = (createTableSql(spec).match(/REFERENCES (\w+)/g) || []).map((s) => s.replace('REFERENCES ', '')).filter((r) => r !== spec.table);
+      for (const r of refs) expect({ table: spec.table, droppedBefore: r, ok: dropped.indexOf(spec.table) < dropped.indexOf(r) }).toMatchObject({ ok: true });
+    }
+  });
+
   it('never alters, drops, renames or truncates anything (additive only)', () => {
     expect(SQL).not.toMatch(/\b(ALTER|DROP|RENAME|TRUNCATE)\b/i);
     // DELETE/UPDATE as statements; `ON DELETE CASCADE` inside a foreign key is the intended retention behavior.
