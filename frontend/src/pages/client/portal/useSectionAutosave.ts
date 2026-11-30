@@ -8,7 +8,7 @@ import { saveDiscoveryAnswers } from '../../../services/clientDiscoveryApi';
  * next keystroke or blur retries. The server upserts per question, so a retry can never duplicate an answer.
  */
 export const DEBOUNCE_MS = 1000;
-export type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error';
+export type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'error' | 'refused';
 
 export function useSectionAutosave(sectionId: string): { change: (questionId: string, text: string) => void; flush: () => void; state: SaveState; savedAt: string | null } {
   const pending = useRef(new Map<string, string>());
@@ -32,10 +32,12 @@ export function useSectionAutosave(sectionId: string): { change: (questionId: st
       ok = true;
       if (alive.current) setSavedAt(out.savedAt);
       set(pending.current.size ? 'unsaved' : 'saved');
-    } catch {
+    } catch (err) {
       // Keep the text; never retry on our own (no retry loop against a failing server): the next keystroke or blur does.
       for (const a of batch) if (!pending.current.has(a.questionId)) pending.current.set(a.questionId, a.answer);
-      set('error');
+      // 403 / 409: the section was handed on or closed meanwhile. Say that, not "check your connection".
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      set(status === 403 || status === 409 ? 'refused' : 'error');
     } finally {
       inFlight.current = false;
     }

@@ -99,6 +99,39 @@ describe('EP2.1 DiscoveryScreen', () => {
     expect(mockSave.mock.calls[1][1]).toEqual([{ questionId: 'ds1', answer: 'SAP and Excel' }]);
   });
 
+  it('switching to another section and back keeps what was typed, and the card count moves as you answer (verifier repro)', async () => {
+    await render();
+    const [a] = all('[data-testid="answer"]') as HTMLTextAreaElement[];
+    await act(async () => { type(a, 'SAP and Excel'); });
+    expect(all('[data-testid="discovery-section-card"]')[1].textContent).toContain('1 of 2');
+    await wait(DEBOUNCE_MS);
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    await act(async () => { all('[data-testid="discovery-section-card"]')[0].click(); });
+    await act(async () => { all('[data-testid="discovery-section-card"]')[1].click(); });
+    expect(q('[data-testid="discovery-editor"] h2')!.textContent).toBe('Data and systems');
+    expect((all('[data-testid="answer"]')[0] as HTMLTextAreaElement).value).toBe('SAP and Excel');
+    expect(all('[data-testid="discovery-section-card"]')[1].textContent).not.toContain('0 of 2');
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('answering every question of the open section does not make the editor jump to the next section', async () => {
+    await render();
+    const [a, b] = all('[data-testid="answer"]') as HTMLTextAreaElement[];
+    await act(async () => { type(a, 'SAP'); });
+    await act(async () => { type(b, 'CSV'); });
+    expect(q('[data-testid="discovery-editor"] h2')!.textContent).toBe('Data and systems');
+    expect(all('[data-testid="discovery-section-card"]')[1].textContent).toContain('Done');
+  });
+
+  it('a save the server refuses (handed on or closed) says so, not "check your connection"', async () => {
+    mockSave.mockRejectedValueOnce({ response: { status: 409 } });
+    await render();
+    const [a] = all('[data-testid="answer"]') as HTMLTextAreaElement[];
+    await act(async () => { type(a, 'SAP'); });
+    await wait(DEBOUNCE_MS);
+    expect(q('[data-testid="save-state"]')!.textContent).toMatch(/handed on or closed/);
+  });
+
   it('someone else\'s section is read only, with their answers and no hand-off', async () => {
     await render();
     await act(async () => { all('[data-testid="discovery-section-card"]')[2].click(); });

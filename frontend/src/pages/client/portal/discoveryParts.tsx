@@ -38,6 +38,7 @@ const SAVE_WORD: Record<SaveState, (at: string | null) => string> = {
   saving: () => 'Saving...',
   saved: (at) => (at ? `Saved at ${fmtTime(at)}` : 'Saved'),
   error: () => 'Not saved yet. Check your connection; it will try again when you keep typing.',
+  refused: () => 'Not saved: this section was handed on or closed. Refresh the page to see the latest.',
 };
 
 function HandTo({ s, people, onHand }: { s: DiscoverySection; people: Array<{ enrollmentId: string; name: string }>; onHand: (to: string | null) => Promise<void> }): React.ReactElement {
@@ -59,9 +60,14 @@ function HandTo({ s, people, onHand }: { s: DiscoverySection; people: Array<{ en
   );
 }
 
-export function SectionEditor({ s, people, onHand }: { s: DiscoverySection; people: Array<{ enrollmentId: string; name: string }>; onHand: (to: string | null) => Promise<void> }): React.ReactElement {
+/**
+ * The text lives in the screen's data, not in this editor (EP2.1 verifier): every keystroke updates the screen via onEdit,
+ * so switching to another section and back shows what was typed, and the card's count moves as you answer.
+ */
+export function SectionEditor({ s, people, onHand, onEdit }: {
+  s: DiscoverySection; people: Array<{ enrollmentId: string; name: string }>; onHand: (to: string | null) => Promise<void>; onEdit: (questionId: string, text: string) => void;
+}): React.ReactElement {
   const { change, flush, state, savedAt } = useSectionAutosave(s.id);
-  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(s.questions.map((q) => [q.id, q.answer])));
   return (
     <section style={card} data-testid="discovery-editor">
       <h2 style={{ ...h2, marginBottom: 'var(--space-4)' }}>{s.title}</h2>
@@ -71,8 +77,8 @@ export function SectionEditor({ s, people, onHand }: { s: DiscoverySection; peop
           <li key={q.id}>
             <label htmlFor={`q-${s.id}-${q.id}`} style={{ fontWeight: 700, display: 'block' }}>{q.text}</label>
             {s.canEdit ? (
-              <textarea id={`q-${s.id}-${q.id}`} data-testid="answer" value={text[q.id] ?? ''} maxLength={10000} placeholder="Type your answer. It saves automatically."
-                onChange={(e) => { const v = e.target.value; setText((t) => ({ ...t, [q.id]: v })); change(q.id, v); }} onBlur={flush}
+              <textarea id={`q-${s.id}-${q.id}`} data-testid="answer" value={q.answer} maxLength={10000} placeholder="Type your answer. It saves automatically."
+                onChange={(e) => { onEdit(q.id, e.target.value); change(q.id, e.target.value); }} onBlur={flush}
                 style={{ ...inputStyle, width: '100%', minHeight: 88, marginTop: 'var(--space-2)', boxSizing: 'border-box' }} />
             ) : <p id={`q-${s.id}-${q.id}`} style={{ ...muted, marginTop: 'var(--space-2)', whiteSpace: 'pre-wrap' }}>{q.answer || 'Not answered yet.'}</p>}
           </li>
