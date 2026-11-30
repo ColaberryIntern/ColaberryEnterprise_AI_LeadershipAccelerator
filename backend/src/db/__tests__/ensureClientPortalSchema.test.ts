@@ -11,10 +11,10 @@ const SQL = clientPortalStatements().join('\n');
 const spec = (t: string) => CLIENT_PORTAL_TABLE_SPECS.find((s) => s.table === t)!;
 
 describe('Client portal schema: additive, company-scoped, internal by default', () => {
-  it('creates exactly the 18 client_* tables, in dependency order', () => {
+  it('creates exactly the 22 client_* tables, in dependency order', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...CLIENT_PORTAL_TABLES]);
-    expect(created).toHaveLength(18);
+    expect(created).toHaveLength(22);
     expect(created.indexOf('client_issues')).toBeLessThan(created.indexOf('client_issue_notes'));
     // EP2.2: a proposal before its comments, acceptance and staff notes (each references it).
     for (const t of ['client_proposal_comments', 'client_proposal_acceptances', 'client_proposal_notes']) expect(created.indexOf('client_proposals')).toBeLessThan(created.indexOf(t));
@@ -55,7 +55,7 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
   });
 
   it('double submits are absorbed by unique keys', () => {
-    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments', 'client_proposal_notes', 'client_decisions', 'client_issues', 'client_issue_notes']) {
+    for (const t of ['client_milestones', 'client_requests', 'client_access_requests', 'client_questionnaires', 'client_proposals', 'client_proposal_comments', 'client_proposal_notes', 'client_decisions', 'client_issues', 'client_issue_notes', 'client_contracts', 'client_invoices', 'client_training_invites']) {
       expect(SQL).toContain(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_key_uq ON ${t} (org_id, client_key) WHERE client_key IS NOT NULL`);
     }
     expect(SQL).toMatch(/client_files_dedupe_dir_uq ON client_files \(org_id, direction, COALESCE\(request_id/);
@@ -78,6 +78,13 @@ describe('Client portal schema: additive, company-scoped, internal by default', 
     expect(SQL).toContain("CHECK (answer IS NULL OR answer IN ('yes','no'))");
     expect(SQL).toContain('CHECK ((answer IS NULL) = (answered_at IS NULL))');
     expect(SQL).toContain("CHECK (status IN ('new','planned','in_progress','fixed','wont_fix'))"); // EP2.5
+    // EP3.1: a draft can never be client-visible, money is never negative, paid and signed always carry their date.
+    expect(SQL).toContain("CONSTRAINT client_invoices_draft_hidden_chk CHECK (status <> 'draft' OR client_visible = false)");
+    expect(SQL).toContain("CONSTRAINT client_contracts_draft_hidden_chk CHECK (status <> 'draft' OR client_visible = false)");
+    expect(SQL).toContain('CONSTRAINT client_invoices_amount_chk CHECK (amount_cents >= 0)');
+    expect(SQL).toContain("CHECK ((status = 'paid') = (paid_on IS NOT NULL))");
+    expect(SQL).toContain("CHECK ((status = 'signed') = (signed_on IS NOT NULL))");
+    expect(SQL).toContain('client_invoices_number_uq ON client_invoices (org_id, number)');
     expect(SQL).toContain("CHECK (severity IN ('low','medium','high'))");
     expect(SQL).toContain('client_issues_number_uq ON client_issues (org_id, number)');
   });

@@ -119,9 +119,14 @@ export async function getClientTeam(): Promise<ClientTeamScreen> {
   return data;
 }
 
-/** Invite a colleague (portal admins only). They get a sign-in link by email, never a password. */
-export async function inviteColleague(email: string, role: 'contributor' | 'viewer'): Promise<void> {
-  await portalApi.post('/api/portal/client/team/invite', { email, role });
+/**
+ * Invite a colleague (portal admins only). They get a sign-in link by email, never a password. EP3.2: every colleague
+ * takes a training seat, so past the seat count the invite waits for Colaberry (status pending, no email yet).
+ */
+export async function inviteColleague(email: string, role: 'contributor' | 'viewer'): Promise<{ status: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }> {
+  const { data } = await portalApi.post<{ status?: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }>('/api/portal/client/team/invite', { email, role });
+  // Only an explicit 'sent' reads as sent: anything else (waiting, or an unexpected reply) never claims an email went out.
+  return { status: data?.status === 'sent' ? 'sent' : 'pending', ...(data?.reason ? { reason: data.reason } : {}) };
 }
 
 /** Ask Colaberry for access to a system; the key makes a double click one request. */

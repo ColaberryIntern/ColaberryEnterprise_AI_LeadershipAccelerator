@@ -6,6 +6,7 @@
  * not been opened. Every other route added here goes behind requireParticipant + requireClientPortal,
  * which take the company from the session and answer 404 while the switch is off.
  */
+import { createHash } from 'crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireParticipant } from '../middlewares/participantAuth';
 import { portalStatusFor } from '../services/clientPortal/clientPortalSwitch';
@@ -17,7 +18,9 @@ import { clientMeetingsScreen } from '../services/clientPortal/clientMeetingsVie
 import { meetingSlots, bookClientMeeting, rescheduleClientMeeting } from '../services/clientPortal/clientPortalMeetings';
 import { ScheduleRefused, CalendarUnavailable } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
 import { clientTeamScreen } from '../services/clientPortal/clientTeam';
-import { inviteColleague, createAccessRequest, inviteSchema, accessRequestSchema } from '../services/clientPortal/clientTeamWrites';
+import { createAccessRequest, inviteSchema, accessRequestSchema } from '../services/clientPortal/clientTeamWrites';
+import { inviteThroughSeats } from '../services/clientPortal/clientTrainingWrites';
+import { TrainingRefused } from '../services/clientPortal/trainingShared';
 import { clientHome } from '../services/clientPortal/clientHome';
 import { clientProject } from '../services/clientPortal/clientMilestones';
 
@@ -113,12 +116,20 @@ const jsonRoute = (fn: (req: Request) => Promise<unknown>) => async (req: Reques
     res.json(await fn(req));
   } catch (err) {
     if (err instanceof z.ZodError) { res.status(400).json({ error: 'Invalid request', issues: err.issues }); return; }
+    if (err instanceof TrainingRefused) { res.status(err.status).json({ error: err.message }); return; }
     next(err);
   }
 };
 router.get('/api/portal/client/team', requireParticipant, requireClientPortal, jsonRoute((req) => clientTeamScreen(req.clientPortal!.orgId)));
 router.post('/api/portal/client/team/invite', requireParticipant, requireClientPortal, requirePortalRole('admin'),
-  jsonRoute((req) => inviteColleague(req.clientPortal!.orgId, req.participant!.sub, inviteSchema.parse(req.body))));
+  // EP3.2: a colleague invited here joins the training roster and takes a seat, so it goes through the same seat decision
+  // (past the seat count it waits for Colaberry's approval and no email is sent). The key is a hash of the email: one invite each.
+  jsonRoute(async (req) => {
+    const input = inviteSchema.parse(req.body);
+    // A short stable key (an email can be 254 characters; client_key holds 64).
+    const clientKey = `team:${createHash('sha256').update(input.email).digest('hex').slice(0, 40)}`;
+    return { email: input.email, role: input.role, ...(await inviteThroughSeats(req.clientPortal!.orgId, req.participant!.sub, { ...input, clientKey })) };
+  }));
 router.post('/api/portal/client/access-requests', requireParticipant, requireClientPortal, requirePortalRole('contributor'),
   jsonRoute((req) => createAccessRequest(req.clientPortal!.orgId, req.participant!.sub, accessRequestSchema.parse(req.body))));
 

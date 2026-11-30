@@ -76,9 +76,9 @@ describe('EP1.2 ClientSite', () => {
   it('only built screens are in the navigation; an unbuilt screen URL falls back to Home', async () => {
     mockStatus.mockResolvedValue({ enabled: true });
     mockHome.mockResolvedValue(HOME);
-    await render('/ai-project/billing');
+    await render('/ai-project/nope');
     const links = Array.from(q('client-portal-nav')!.querySelectorAll('a')).map((a) => a.textContent);
-    expect(links).toEqual(['Home', 'Project and demo', 'Meetings', 'Files and requests', 'Discovery questions', 'Proposal and decisions', 'Feedback and issues', 'Team and access']);
+    expect(links).toEqual(['Home', 'Project and demo', 'Meetings', 'Files and requests', 'Discovery questions', 'Proposal and decisions', 'Feedback and issues', 'Contract and billing', 'Team and access', 'AI training']);
     expect(q('client-home')).not.toBeNull();
   });
   it('EP1.5: the role from portal-status reaches the Files screen (viewer: no upload; contributor: upload)', async () => {

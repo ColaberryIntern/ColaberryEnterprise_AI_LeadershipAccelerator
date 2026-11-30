@@ -134,7 +134,23 @@ const ISSUES_FIXTURE = {
   ],
 };
 
-/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team, EP2.1 Discovery, EP2.2 Proposal (with the EP2.4 decisions), EP2.5 Issues. */
+const BILLING_FIXTURE = {
+  contract: { title: 'AI estimating pilot', term: 'pilot, 12 weeks, with a deliberately long term description', status: 'signed', signedOn: '2026-11-21' },
+  invoices: [
+    { number: 'INV-2026-0001-LONG', description: 'Signing, with a deliberately long milestone name to test wrapping on a phone', amountCents: 1500000, status: 'paid', dueOn: '2026-11-21', sentOn: '2026-11-21', paidOn: '2026-11-30', overdue: false },
+    { number: 'INV-2', description: 'Test complete', amountCents: 123456789, status: 'sent', dueOn: '2026-12-15', sentOn: '2026-12-01', paidOn: null, overdue: true },
+    { number: 'INV-3', description: 'Go live + 30 days', amountCents: 1000000, status: 'planned', dueOn: null, sentOn: null, paidOn: null, overdue: false },
+  ],
+  totals: { invoicedCents: 124956789, paidCents: 1500000, outstandingCents: 123456789, overdueCount: 1 },
+};
+
+const TRAINING_FIXTURE = {
+  seats: 20, seatsUsed: 2, canInvite: true, trainingUrl: '/portal/today',
+  learners: [{ name: 'Dana Reyes, Billing and Accounts Payable, a deliberately long name', rung: 'AI Enabled II', readiness: 64, streak: 12 }, { name: 'Jordan Lee', rung: 'AI Aware I', readiness: 8, streak: 0 }],
+  waiting: [{ id: 'w1', email: 'a.very.long.email.address.to.test.wrapping@northline-glass-example.com', requestedAt: '2026-11-30T10:00:00Z' }],
+};
+
+/** Every built client screen: its URL and the element that proves it rendered. EP1.3 Project, EP1.5 Files, EP1.6 Meetings, EP1.7 Team, EP2.1 Discovery, EP2.2 Proposal (with the EP2.4 decisions), EP2.5 Issues, EP3.1 Billing, EP3.2 Training (all ten). */
 const SCREENS_TO_CHECK = [
   { name: 'home', path: '/ai-project', testid: 'client-home' },
   { name: 'project', path: '/ai-project/project', testid: 'client-project' },
@@ -144,6 +160,8 @@ const SCREENS_TO_CHECK = [
   { name: 'questions', path: '/ai-project/questions', testid: 'client-discovery' },
   { name: 'proposal', path: '/ai-project/proposal', testid: 'client-proposal' },
   { name: 'issues', path: '/ai-project/issues', testid: 'client-issues' },
+  { name: 'billing', path: '/ai-project/billing', testid: 'client-billing' },
+  { name: 'training', path: '/ai-project/training', testid: 'client-training' },
 ];
 
 async function stubApi(page) {
@@ -153,6 +171,8 @@ async function stubApi(page) {
   await page.route('**/api/portal/client/team', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TEAM_FIXTURE) }));
   await page.route('**/api/portal/client/meetings', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MEETINGS_FIXTURE) }));
   await page.route('**/api/portal/client/files', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(FILES_FIXTURE) }));
+  await page.route('**/api/portal/client/training', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TRAINING_FIXTURE) }));
+  await page.route('**/api/portal/client/billing', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(BILLING_FIXTURE) }));
   await page.route('**/api/portal/client/issues', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ISSUES_FIXTURE) }));
   await page.route('**/api/portal/client/decisions', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DECISIONS_FIXTURE) }));
   await page.route('**/api/portal/client/proposal', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(PROPOSAL_FIXTURE) }));
