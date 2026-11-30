@@ -125,7 +125,8 @@ export async function getClientTeam(): Promise<ClientTeamScreen> {
  */
 export async function inviteColleague(email: string, role: 'contributor' | 'viewer'): Promise<{ status: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }> {
   const { data } = await portalApi.post<{ status?: 'sent' | 'pending'; reason?: 'no_seat' | 'send_failed' }>('/api/portal/client/team/invite', { email, role });
-  return { status: data?.status === 'pending' ? 'pending' : 'sent', ...(data?.reason ? { reason: data.reason } : {}) };
+  // Only an explicit 'sent' reads as sent: anything else (waiting, or an unexpected reply) never claims an email went out.
+  return { status: data?.status === 'sent' ? 'sent' : 'pending', ...(data?.reason ? { reason: data.reason } : {}) };
 }
 
 /** Ask Colaberry for access to a system; the key makes a double click one request. */

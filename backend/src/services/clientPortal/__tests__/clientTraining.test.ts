@@ -90,6 +90,10 @@ describe('EP3.2 the client invites a colleague', () => {
     expect((await refusal(ask('JORDAN@client.test')))!.status).toBe(409);
     db.replay = { id: 'inv-1', status: 'sent' };
     expect(await ask()).toEqual({ status: 'sent', created: false });
+    // A replay of an invite Colaberry declined is refused with its reason, never shown as sent or as waiting.
+    db.replay = { id: 'inv-1', status: 'declined' };
+    const declined = await refusal(ask());
+    expect([declined!.status, declined!.message]).toEqual([409, 'Colaberry declined a seat for that colleague. Ask your Colaberry team.']);
     db.replay = null; db.insertError = new UniqueConstraintError({});
     expect((await refusal(ask('dana@client.test', 'k9')))!.status).toBe(409);
     expect(mockInvite).not.toHaveBeenCalled();

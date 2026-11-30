@@ -21,7 +21,7 @@ import { TrainingRefused, normEmail, hasFreeSeat, sendTrainingInvite, logTrainin
 
 export const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email().max(254), clientKey: z.string().trim().min(1).max(64) }).strict();
 
-export type SeatDecision = { id: string; status: 'sent' | 'pending'; created: boolean };
+export type SeatDecision = { id: string; status: 'sent' | 'pending' | 'declined'; created: boolean };
 export type InviteOutcome = { status: 'sent' | 'pending'; created: boolean; reason?: 'no_seat' | 'send_failed' };
 
 /** The locked decision alone (exported for the Postgres race test): sent if a seat is free, else pending. */
@@ -29,7 +29,7 @@ export async function decideSeat(orgId: string, me: string, email: string, clien
   return sequelize.transaction(async (t) => {
     const q = <T extends object>(sql: string, replacements: Record<string, unknown>) => sequelize.query<T>(sql, { type: QueryTypes.SELECT, replacements, transaction: t });
     await q('SELECT pg_advisory_xact_lock(hashtext(:orgId)) AS locked', { orgId });
-    const [replay] = await q<{ id: string; status: 'sent' | 'pending' }>('SELECT id, status FROM client_training_invites WHERE org_id = :orgId AND client_key = :clientKey', { orgId, clientKey });
+    const [replay] = await q<{ id: string; status: 'sent' | 'pending' | 'declined' }>('SELECT id, status FROM client_training_invites WHERE org_id = :orgId AND client_key = :clientKey', { orgId, clientKey });
     if (replay) return { ...replay, created: false };
     const roster = (await q<{ email: string }>('SELECT lower(email) AS email FROM org_members WHERE org_id = :orgId', { orgId })).map((r) => r.email);
     if (roster.includes(email)) throw new TrainingRefused('That colleague is already on your team', 409);
@@ -58,6 +58,8 @@ export async function inviteThroughSeats(orgId: string, me: string, input: { ema
     if (err instanceof UniqueConstraintError) throw new TrainingRefused('That colleague has already been invited', 409);
     throw err;
   }
+  // A replay of an invite Colaberry declined must not read as sent (EP3.2 verifier): say what happened instead.
+  if (d.status === 'declined') throw new TrainingRefused('Colaberry declined a seat for that colleague. Ask your Colaberry team.', 409);
   if (!d.created) return { status: d.status, created: false };
   if (d.status === 'pending') return { status: 'pending', created: true, reason: 'no_seat' };
   try {
