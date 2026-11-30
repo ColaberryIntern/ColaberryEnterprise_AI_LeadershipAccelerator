@@ -33,11 +33,11 @@ From `backend/`, with `DATABASE_URL=postgres://occ@127.0.0.1:55491/occ_e2e`:
 
 1. Create the model tables. Run this 3 or 4 times, because each pass resolves more foreign keys:
    ```
-   node -e "require('ts-node').register({transpileOnly:true}); const {sequelize}=require('./src/config/database'); sequelize.options.logging=false; require('./src/models'); (async()=>{for(const m of Object.values(sequelize.models)){try{await m.sync()}catch(e){}}await sequelize.close()})()"
+   node -e "require('ts-node').register({transpileOnly:true}); const {sequelize}=require('./src/config/database'); sequelize.options.logging=false; require('./src/models'); (async()=>{for(const m of Object.values(sequelize.models)){const failed=[];try{await m.sync()}catch(e){failed.push(m.name)}}console.log('not created this pass:',failed.length,failed.join(', '));await sequelize.close()})()"
    ```
    About 33 tables in unrelated subsystems (OpenClaw, brands) never resolve because their foreign keys are circular. Admissions & Ops does not use them. Its own tables are created at boot.
 2. From the repo root, run `node tests/systemV2/admissions-ops/seedStack.js`. It is idempotent. It adds the two things the **shared** admin shell needs on an empty database:
-   - an enrollment for the E2E owner, for the campus presence ping;
+   - an enrollment for each E2E identity (owner, staff, no access), for the campus presence ping;
    - an empty gov-contracts container, for the Gov Contracts list.
 
    Without them, those two calls fail on every page. Production has both.

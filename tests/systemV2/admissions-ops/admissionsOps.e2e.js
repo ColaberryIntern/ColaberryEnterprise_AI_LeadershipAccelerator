@@ -27,7 +27,8 @@ const { base, api } = assertLocalOnly({ base: process.env.BASE_URL || 'http://lo
 const dbUrl = process.env.DATABASE_URL || '';
 let dbHost = '';
 try { const u = new URL(dbUrl); dbHost = `http://${u.hostname}:${u.port || 5432}`; } catch { dbHost = ''; }
-if (!checkLocalUrl(dbHost).ok || /prod/i.test(dbUrl)) refuse('DATABASE_URL must be a local, non-production database');
+// A ?host= or ?hostaddr= parameter overrides the URL host in libpq-style clients, so it is refused outright.
+if (!checkLocalUrl(dbHost).ok || /prod/i.test(dbUrl) || /[?&]host(addr)?=/i.test(dbUrl)) refuse('DATABASE_URL must be a local, non-production database');
 if (!process.env.JWT_SECRET) refuse("JWT_SECRET (the local backend's) is required");
 
 const { chromium } = require(process.env.PW_PATH || 'playwright');
@@ -49,11 +50,11 @@ const urlOf = (s) => `${OPS}${s.path ? `/${s.path.replace(':ref', SAMPLE_REF)}` 
 const OUTBOUND = ['email_send_ledger', 'scheduled_emails', 'comms_hub_messages', 'maya_outbound_approvals', 'weekly_live_recap_sends', 'workforce_messages'];
 
 const sign = (who) => jwt.sign({ sub: crypto.randomUUID(), role: 'admin', ...who }, process.env.JWT_SECRET, { expiresIn: '1h' });
-// The owner's sub is the enrollment seedStack.js made, as a real staff token's sub is (the shell's presence ping needs it).
-const { OWNER_ENROLLMENT_ID } = require('./seedStack');
+// Each identity's sub is an enrollment seedStack.js made, as a real staff token's sub is (the shell's presence ping needs it).
+const { OWNER_ENROLLMENT_ID, STAFF_ENROLLMENT_ID, NO_SECTION_ENROLLMENT_ID } = require('./seedStack');
 const OWNER = { sub: OWNER_ENROLLMENT_ID, email: `owner-${RUN}@example.invalid`, mgmt_role: 'owner' };
-const STAFF = { email: `staff-${RUN}@example.invalid`, mgmt_role: 'lead_intake', mgmt_extra_sections: ['admissions_ops'] };
-const NO_SECTION = { email: `support-${RUN}@example.invalid`, mgmt_role: 'support' };
+const STAFF = { sub: STAFF_ENROLLMENT_ID, email: `staff-${RUN}@example.invalid`, mgmt_role: 'lead_intake', mgmt_extra_sections: ['admissions_ops'] };
+const NO_SECTION = { sub: NO_SECTION_ENROLLMENT_ID, email: `support-${RUN}@example.invalid`, mgmt_role: 'support' };
 const tok = { owner: sign(OWNER), staff: sign(STAFF), none: sign(NO_SECTION) };
 const AGENT = { 'X-Ops-Actor': 'agent', 'X-Ops-Agent-Id': 'aura-e2e', 'X-Ops-Agent-Version': '0.0.1' };
 
@@ -69,7 +70,8 @@ const intent = (token, b, headers) => call('POST', `${P}/agent/intents`, token, 
 
 async function counts(db) {
   const out = {};
-  for (const t of OUTBOUND) { try { out[t] = Number((await db.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n); } catch { out[t] = null; } }
+  // A missing table is not skipped: it is recorded so the 'nothing was sent' check fails rather than passing unchecked.
+  for (const t of OUTBOUND) { try { out[t] = Number((await db.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n); } catch (e) { out[t] = `missing (${e.code || e.message})`; } }
   return out;
 }
 
@@ -154,7 +156,9 @@ async function main() {
         await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
         const queue = await page.$('[data-testid="today-queue"]');
         check('opening the URL directly shows no Today data', !queue);
-        void errors; // 403s on a denied page are the expected outcome, not console errors of the workspace
+        // 401 and 403 on a denied page are the expected outcome; anything else (a 500, a page error) is a failure.
+        const unexpected = errors.filter((e) => !/^Failed to load resource: the server responded with a status of 40[13]/.test(e) && !/^http 40[13] /.test(e));
+        check('the denied page shows no unexpected errors', unexpected.length === 0, unexpected.slice(0, 3).join(' | '));
       } finally { await ctx.close(); }
     }
 
@@ -234,7 +238,7 @@ async function main() {
     const distinct = [...new Set(consoleErrors.map((e) => e.replace(/^[^:]+: /, '')).filter((e) => !/^Failed to load resource/.test(e)))];
     check('zero console errors on the workspace', consoleErrors.length === 0, `${consoleErrors.length} lines; distinct: ${distinct.join(' | ')}`);
     const after = await counts(db);
-    const grew = OUTBOUND.filter((t) => before[t] !== null && after[t] !== before[t]);
+    const grew = OUTBOUND.filter((t) => typeof before[t] !== 'number' || after[t] !== before[t]);
     check('nothing was sent or queued to send (outbound tables unchanged)', grew.length === 0, grew.map((t) => `${t} ${before[t]}->${after[t]}`).join(', '));
   } finally {
     await browser.close();
