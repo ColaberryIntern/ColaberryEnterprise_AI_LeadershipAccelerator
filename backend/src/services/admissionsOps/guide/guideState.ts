@@ -49,6 +49,9 @@ async function write(person: string, mode: AgentModeValue, by: string, reason: s
 
 export async function setMode(person: string, mode: AgentModeValue, by: string, may: boolean): Promise<SetModeResult> {
   if (mode !== 'answer' && !may) return { ok: false, reason: 'needs_permission' };
+  // Setting the mode a person already has changes nothing and records nothing (Stop always records and tells every tab).
+  const now = await modeRow(person);
+  if (now.mode === mode && now.run > 0) return { ok: true, mode, run: now.run };
   return { ok: true, ...(await write(person, mode, by, mode === 'guide' ? 'Guide mode turned on' : 'Answer mode')) };
 }
 

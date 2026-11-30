@@ -159,3 +159,16 @@ describe('AO9.1 a mode never changes without its audit row', () => {
     expect(events(res).map((e) => e.mode)).toEqual(['guide']);
   });
 });
+
+describe('AO9.1 setting the mode a person already has records nothing', () => {
+  it('a second Guide is a no-op: same run, no audit row, nothing pushed; Stop always records', async () => {
+    const res = fakeRes(); subscribe(TAIWO, res, null);
+    const first = await setMode(TAIWO, 'guide', 'ali@example.test', true);
+    const again = await setMode(TAIWO, 'guide', 'ali@example.test', true);
+    expect(again).toEqual(first);
+    expect(changes.filter((c) => c.setting === `agent_mode:${TAIWO}`)).toHaveLength(1);
+    expect(events(res)).toHaveLength(1);
+    await stop(TAIWO); await stop(TAIWO);
+    expect(events(res).filter((e) => e.reason === 'Stopped')).toHaveLength(2);
+  });
+});

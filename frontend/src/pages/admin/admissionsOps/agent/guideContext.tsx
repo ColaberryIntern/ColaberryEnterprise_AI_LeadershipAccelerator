@@ -47,13 +47,17 @@ export function GuideProvider({ children, open = openGuideStream, load = getMode
   const [mayRaise, setMayRaise] = useState(false);
   const [stream, setStream] = useState<'open' | 'retrying' | 'off'>('off');
   const [note, setNote] = useState<string | null>(null);
+  // Moves and highlights that arrive before this person's mode is known are held, then applied (or dropped) once it is.
+  const loaded = useRef(false);
+  const held = useRef<GuideEvent[]>([]);
+  const applyRef = useRef<(e: GuideEvent) => void>(() => undefined);
   useEffect(() => {
-    load().then((m) => { setBoth(m.mode); setEnabled(m.enabled); setMayRaise(m.may_raise); })
-      .catch(() => setNote('Could not read the agent mode; showing Answer mode.'));
+    const done = () => { loaded.current = true; const q = held.current.splice(0); q.forEach((e) => applyRef.current(e)); };
+    load().then((m) => { setBoth(m.mode); setEnabled(m.enabled); setMayRaise(m.may_raise); done(); })
+      .catch(() => { setNote('Could not read the agent mode; showing Answer mode.'); done(); });
   }, [load, setBoth]);
-  useEffect(() => open((e: GuideEvent) => {
-    if (e.type === 'mode') { setBoth(e.mode); setNote(e.reason); return; }
-    if (e.type === 'agent') { setEnabled(e.enabled); setNote(e.enabled ? 'The agent is on' : 'The agent was turned off for everyone'); return; }
+  applyRef.current = (e: GuideEvent) => {
+    if (e.type === 'mode' || e.type === 'agent') return;
     // A move or a highlight only acts while this screen is in Guide mode: one that was in flight when Stop landed is dropped.
     if (modeRef.current !== 'guide') return;
     if (e.type === 'navigate') {
@@ -62,6 +66,12 @@ export function GuideProvider({ children, open = openGuideStream, load = getMode
       setNote(`Moved to ${e.screen}`); return;
     }
     highlightWhenReady(e.target, e.note).then((found) => setNote(found ? e.note || 'Look here' : `Could not find ${e.target} on this screen`));
+  };
+  useEffect(() => open((e: GuideEvent) => {
+    if (e.type === 'mode') { setBoth(e.mode); setNote(e.reason); return; }
+    if (e.type === 'agent') { setEnabled(e.enabled); setNote(e.enabled ? 'The agent is on' : 'The agent was turned off for everyone'); return; }
+    if (!loaded.current) { held.current.push(e); return; }
+    applyRef.current(e);
   }, setStream), [open, setBoth]);
   const stop = useCallback(async () => { await stopAgent(); setBoth('answer'); }, [setBoth]);
   return <Ctx.Provider value={{ mode, enabled, mayRaise, stream, note, stop }}>{children}</Ctx.Provider>;

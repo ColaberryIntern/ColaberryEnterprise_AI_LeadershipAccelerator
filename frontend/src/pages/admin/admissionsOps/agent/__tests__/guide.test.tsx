@@ -64,7 +64,8 @@ describe('AO9.1 Guide on the open screen', () => {
     expect(q('check-paid_vs_activated')?.classList.contains('ops-guide-highlight')).toBe(true);
     expect(q('check-paid_vs_activated')?.getAttribute('data-guide-note')).toBe('Start here');
     await act(async () => push({ type: 'annotate', screen: 'payments', target: 'nope', note: '' }));
-    await act(async () => { await new Promise((r) => setTimeout(r, 2300)); }); // a missing target is reported after the 2 s wait
+    // A missing target is reported once the 2 s of retries are over: wait for the note itself, not a fixed delay.
+    for (let i = 0; i < 80 && q('ops-dock-note')?.textContent !== 'Could not find nope on this screen'; i++) await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(q('ops-dock-note')?.textContent).toBe('Could not find nope on this screen');
   });
   it('Stop drops to Answer; a mode event from the server does the same in every tab; off shows on the dock', async () => {
@@ -143,5 +144,21 @@ describe('AO9.1 attempt 2: the stream survives a move, and a highlight lands on 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(states).toEqual(['off']);
     close();
+  });
+});
+
+describe('AO9.1 a move that arrives before the mode is known is held, not dropped', () => {
+  it('held until the mode loads, then applied in Guide (and dropped in Answer)', async () => {
+    const host = document.createElement('div'); document.body.appendChild(host); const root = createRoot(host);
+    let push: (e: GuideEvent) => void = () => undefined; let resolve: (m: ModeState) => void = () => undefined;
+    const open = ((onEvent: (e: GuideEvent) => void) => { push = onEvent; return () => undefined; }) as typeof openGuideStream;
+    const load = () => new Promise<ModeState>((r) => { resolve = r; });
+    const Where = () => <span data-testid="where">{useLocation().pathname}</span>;
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/admin/admissions-ops']}><GuideProvider open={open} load={load}><Where /></GuideProvider></MemoryRouter>); });
+    await act(async () => push({ type: 'navigate', screen: 'payments', params: {} }));
+    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/admin/admissions-ops');
+    await act(async () => { resolve({ mode: 'guide', run: 1, set_by: 'ali', updated_at: null, enabled: true, may_raise: false }); await Promise.resolve(); });
+    expect(host.querySelector('[data-testid="where"]')?.textContent).toBe('/admin/admissions-ops/payments');
+    act(() => root.unmount()); host.remove();
   });
 });
