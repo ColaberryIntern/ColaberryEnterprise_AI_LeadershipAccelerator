@@ -284,4 +284,58 @@ describeIfDb('rollout against Postgres', () => {
     const bad = await call({ route_id: `'${RT}'`, recipient_ref: "'lead:8'", state: "'completed'" });
     expect((await C.runReconcile(sequelize, deps('completed'), { apply: false })).canaryOutsideAudience).toEqual([bad]);
   });
+
+  // ------- VS4.6: a route closed to Synthflow, and the lead wiring's SQL against the real schema -------
+  const setClosed = (percent: number, audience: string[], legacyFallback?: boolean) =>
+    q(`UPDATE voice_routes SET mode = 'canary', canary_percent = ${percent}, fallback = '${JSON.stringify({ kind: 'none', audience, ...(legacyFallback === undefined ? {} : { legacyFallback }) })}' WHERE id = '${RT}'`);
+
+  it('(VS4.6) legacyFallback false: the approved lead is direct, anyone else gets no claim and no provider', async () => {
+    await setClosed(100, ['lead:1'], false);
+    expect(await R.allocateCall(sequelize, req({ recipientRef: 'lead:1' }), true)).toMatchObject({ provider: 'direct', reason: 'canary' });
+    const k = `outside-${++n}`;
+    expect(await R.allocateCall(sequelize, req({ recipientRef: 'lead:2', idempotencyKey: k }), true)).toMatchObject({ provider: 'none', reason: 'legacy_fallback_off:outside_audience' });
+    expect(await claimStatus(k)).toBeUndefined();
+  });
+
+  it('(VS4.6) legacyFallback absent keeps the VS4.5 behavior (the rollout branch, not the row, blocks Synthflow)', async () => {
+    await setClosed(100, ['lead:1']);
+    expect(await R.allocateCall(sequelize, req({ recipientRef: 'lead:2' }), true)).toMatchObject({ provider: 'synthflow_legacy', reason: 'outside_audience' });
+  });
+
+  it('(VS4.6) a rollback with legacyFallback false stops calls instead of handing them to Synthflow', async () => {
+    await setClosed(100, ['lead:1'], false);
+    await R.rollbackRoute(sequelize, T, 'pilot', 'admin-1', false);
+    expect(await R.allocateCall(sequelize, req({ recipientRef: 'lead:1' }), true)).toMatchObject({ provider: 'none', reason: 'legacy_fallback_off:legacy_mode' });
+  });
+
+  it('(VS4.6) a legacy claim given back by the rollout branch frees its key', async () => {
+    await setClosed(100, ['lead:1']);
+    const k = `given-back-${++n}`;
+    const a = await R.allocateCall(sequelize, req({ recipientRef: 'lead:2', idempotencyKey: k }), true);
+    expect(a.provider).toBe('synthflow_legacy');
+    await R.releaseClaim(sequelize, T, (a as { claimId: string }).claimId, false);
+    expect(await claimStatus(k)).toEqual({ provider: 'synthflow_legacy', status: 'abandoned' });
+  });
+
+  it('(VS4.6) the lead wiring writes a real call row once, maps outcomes, and loads the version with tenant and profile', async () => {
+    const { QueryTypes } = await import('sequelize');
+    const { leadDirectDeps } = await import('../directDeps');
+    const { randomUUID } = await import('crypto');
+    const io = {
+      select: async <X>(sql: string, replacements: Record<string, unknown>) => (await sequelize.query(sql, { replacements, type: QueryTypes.SELECT })) as unknown as X[],
+      exec: async (sql: string, replacements: Record<string, unknown>) => { await sequelize.query(sql, { replacements }); },
+    } as unknown as Parameters<typeof leadDirectDeps>[1];
+    const key = `lead-wiring-${++n}`;
+    const d = leadDirectDeps({ tenantId: T, routeId: RT, versionId: V, engine: 'conversation_relay', pathKey: 'pilot', leadId: 1, recipientRef: 'lead:1', idempotencyKey: key, purpose: 'rollout callback' }, io);
+    const callId = randomUUID();
+    expect(await d.insertCall({ callId, engine: 'conversation_relay', routeId: RT, versionId: V })).toBe(true);
+    expect(await d.insertCall({ callId: randomUUID(), engine: 'conversation_relay', routeId: RT, versionId: V })).toBe(false); // same key: once
+    const [row] = ((await q(`SELECT tenant_id, route_id, profile_version_id, lead_id, recipient_ref, test_mode, state FROM voice_calls WHERE id = '${callId}'`)) as [Array<Record<string, unknown>>, unknown])[0];
+    expect(row).toMatchObject({ tenant_id: T, route_id: RT, profile_version_id: V, lead_id: 1, recipient_ref: 'lead:1', test_mode: false, state: 'dispatching' });
+    await d.recordOutcome(callId, 'unknown', 'Timeout');
+    const [after] = ((await q(`SELECT state, error_class FROM voice_calls WHERE id = '${callId}'`)) as [Array<Record<string, unknown>>, unknown])[0];
+    expect(after).toEqual({ state: 'dispatch_unknown', error_class: 'Timeout' });
+    expect(await d.loadVersion(V)).toMatchObject({ id: V, tenantId: T, profileId: P, brandSlug: 'colaberry', agentKey: 'edu-cory-outbound', status: 'published' });
+    expect(await d.loadVersion('7a999999-9999-4999-8999-999999999999')).toBeNull();
+  });
 });

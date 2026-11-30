@@ -40,6 +40,18 @@ describe('place_ai_call', () => {
     expect(d.records[0].row).toMatchObject({ leadId: 42, callId: 'call_1', agentName: 'Maya', key: callKey('Maya', 42, CALL.purpose, NOW) });
   });
 
+  it('VS4.6: hands the dial its lead id and this call\'s once-a-day key, so a governed path can allocate it', async () => {
+    const d = deps();
+    await placeAgentCall(CALL, d);
+    expect(d.dials[0].rollout).toEqual({ leadId: 42, idempotencyKey: callKey('Maya', 42, CALL.purpose, NOW) });
+  });
+
+  it('VS4.6: a governed path\'s skip is reported as not placed and the key is given back', async () => {
+    const d = deps({ dial: async () => ({ success: true, data: { skipped: true, reason: 'rollout_legacy_blocked:outside_audience' } }) });
+    expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'not_placed', reason: 'rollout_legacy_blocked:outside_audience' });
+    expect(d.released).toHaveLength(1);
+  });
+
   it('refuses an agent without the grant, or disabled, before anything else', async () => {
     const d = deps({ gate: async () => ({ usable: false, reason: 'tool_not_granted' }) });
     expect(await placeAgentCall(CALL, d)).toMatchObject({ outcome: 'refused', reason: 'tool_not_granted' });

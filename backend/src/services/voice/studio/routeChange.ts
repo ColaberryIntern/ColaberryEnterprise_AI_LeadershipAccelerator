@@ -31,7 +31,9 @@ export const RouteChangeSchema = z.object({
   versionId: z.string().uuid().nullable(),
   fallback: z.object({ kind: z.enum(['legacy', 'human_line', 'voicemail', 'none']), ref: z.string().max(100).optional(),
     /** VS4.5: the recipient references a canary may reach. References only, never a phone number. */
-    audience: z.array(z.string().regex(/^[a-z][a-z-]{1,30}:[A-Za-z0-9-]{1,60}$/)).max(500).optional() }).strict(),
+    audience: z.array(z.string().regex(/^[a-z][a-z-]{1,30}:[A-Za-z0-9-]{1,60}$/)).max(500).optional(),
+    /** VS4.6: false = this route never hands a call to Synthflow (allocation.ts). Accepted so a saved route can carry it. */
+    legacyFallback: z.boolean().optional() }).strict(),
   confirm: z.string().max(40).optional(),
 }).strict();
 export type RouteChange = z.infer<typeof RouteChangeSchema>;

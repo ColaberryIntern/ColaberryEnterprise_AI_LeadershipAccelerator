@@ -62,6 +62,8 @@ interface VoiceCallParams {
     conversation_history?: string;
     step_goal?: string;
   };
+  /** VS4.6: the lead and the logical-call key. Required on a VOICE_ROLLOUT_PATHS path (else skipped); ignored elsewhere. */
+  rollout?: { leadId: number; idempotencyKey: string };
 }
 
 interface SynthflowResponse {
@@ -352,6 +354,11 @@ export async function triggerVoiceCall(params: VoiceCallParams): Promise<Synthfl
   if (customVariables.length > 0) {
     requestBody.custom_variables = customVariables;
   }
+
+  // VS4.6: a VOICE_ROLLOUT_PATHS path never reaches Synthflow below; it gets a finished result here (rollout/rolloutDial.ts).
+  const { governedCallResult } = await import('./voice/rollout/rolloutDial');
+  const governed = await governedCallResult({ pathKey, callType: params.callType, dialPhone: actualPhone, rollout: params.rollout, prompt: params.prompt, customVariables }, () => loadVoiceConfig());
+  if (governed) return governed;
 
   // VS1.6: behind VOICE_GATEWAY_LEGACY_ENABLED, the dial goes through the Voice Gateway (policy +
   // atomic reservation + the legacy Synthflow provider) and comes back in this function's exact

@@ -70,6 +70,16 @@ const RawVoiceEnvSchema = z.object({
   VOICE_CAREER_PREP_MOCK_ENABLED: bool,
   /** At most this many phone mock interviews across all students per day (the spend cap). */
   VOICE_CAREER_PREP_MOCK_DAILY_CAP: z.coerce.number().int().min(1).max(100).default(20),
+  /**
+   * VS4.6 (Ali, 2026-11-30, option A): real outbound calls on the paths in VOICE_ROLLOUT_PATHS go through the
+   * rollout allocator (voice_routes). On those paths a call NEVER reaches Synthflow: it goes to the direct engine
+   * for an approved-list canary lead, or it is skipped (rollout/rolloutDial.ts). Off by default; off = no change.
+   */
+  VOICE_ROLLOUT_ENABLED: bool,
+  /** Comma-separated call path keys under the rollout allocator, e.g. "agent-tool". Unset = no path. */
+  VOICE_ROLLOUT_PATHS: z.string().regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, 'comma-separated path keys').optional(),
+  /** The voice_numbers.number_ref rollout calls are placed from (a reference, never the number). Unset = no rollout call is dialed. */
+  VOICE_ROLLOUT_FROM_NUMBER_REF: z.string().regex(/^[a-z0-9][a-z0-9-]{1,59}$/, 'a number reference').optional(),
 }).superRefine((v, ctx) => {
   if (v.VOICE_ENGINE_A_MODEL && v.VOICE_ENGINE_A_MODEL.startsWith('claude') !== (v.VOICE_ENGINE_A_PROVIDER === 'anthropic')) {
     ctx.addIssue({ code: 'custom', path: ['VOICE_ENGINE_A_MODEL'], message: `not a ${v.VOICE_ENGINE_A_PROVIDER} model` });
@@ -82,7 +92,33 @@ const RawVoiceEnvSchema = z.object({
   }
 });
 
-export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & { valid: boolean; issues: string[] };
+export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & {
+  valid: boolean; issues: string[];
+  /**
+   * VS4.6: the paths the environment ASKS to put under the rollout allocator, read even when the config is invalid.
+   * An invalid config turns every switch off; for these paths "off" would mean "back to Synthflow for anyone",
+   * so rolloutDial skips their calls instead (fail closed). Empty when VOICE_ROLLOUT_ENABLED is unset or "false";
+   * [ALL_PATHS] when the path list is missing or malformed.
+   */
+  rolloutRequestedPaths: string[];
+};
+
+const PATH_KEY = /^[a-z0-9_-]+$/;
+function requestedRolloutPaths(picked: Record<string, string | undefined>): string[] {
+  // Any value other than an explicit "false" counts as ON here ("TRUE", "1", a typo): a malformed switch must
+  // not quietly mean "governed paths go back to Synthflow". The schema still rejects it, so the config is
+  // invalid and rolloutDial skips those calls with rollout_config_invalid.
+  const raw = String(picked.VOICE_ROLLOUT_ENABLED ?? '').trim().toLowerCase();
+  if (raw === '' || raw === 'false') return [];
+  // A missing, empty or malformed path list ("agent tool", "agent-tool;cpn") cannot say WHICH path is governed,
+  // so it governs every path: all outbound AI calls are skipped until it is fixed (fail closed).
+  const listed = String(picked.VOICE_ROLLOUT_PATHS ?? '').split(',').map((p) => p.trim());
+  if (!listed.length || listed.some((p) => !PATH_KEY.test(p))) return [ALL_PATHS];
+  return listed;
+}
+
+/** VS4.6: in rolloutRequestedPaths, "every path" (the path list could not be read). */
+export const ALL_PATHS = '*';
 
 /** The safe, all-off configuration (today's behavior). */
 function safeDefaults(): z.infer<typeof RawVoiceEnvSchema> {
@@ -93,9 +129,10 @@ function safeDefaults(): z.infer<typeof RawVoiceEnvSchema> {
 export function loadVoiceConfig(env: Record<string, string | undefined> = process.env): VoiceConfig {
   const picked = Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith('VOICE_') && v !== undefined && v !== ''));
   const r = RawVoiceEnvSchema.safeParse(picked);
-  if (r.success) return { ...r.data, valid: true, issues: [] };
+  const rolloutRequestedPaths = requestedRolloutPaths(picked);
+  if (r.success) return { ...r.data, valid: true, issues: [], rolloutRequestedPaths };
   // Fail SAFE: every switch off, legacy engine, tests off. The issues say why.
-  return { ...safeDefaults(), valid: false, issues: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
+  return { ...safeDefaults(), valid: false, issues: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`), rolloutRequestedPaths };
 }
 
 /** For logs and the preflight report: never the test number, never a secret. */
@@ -114,13 +151,14 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
     machineDetection: c.VOICE_MACHINE_DETECTION,
     careerPrepMockEnabled: c.VOICE_CAREER_PREP_MOCK_ENABLED, careerPrepMockDailyCap: c.VOICE_CAREER_PREP_MOCK_DAILY_CAP,
+    rolloutEnabled: c.VOICE_ROLLOUT_ENABLED, rolloutPaths: c.rolloutRequestedPaths, rolloutFromNumberRef: c.VOICE_ROLLOUT_FROM_NUMBER_REF ?? 'unset',
   };
 }
 
 /** Boot-time report. Never throws; an invalid config is logged as a warning and treated as all-off. */
 export function logVoiceConfigAtBoot(env: Record<string, string | undefined> = process.env): VoiceConfig {
   let c: VoiceConfig;
-  try { c = loadVoiceConfig(env); } catch { c = { ...safeDefaults(), valid: false, issues: ['voice config could not be read'] }; }
+  try { c = loadVoiceConfig(env); } catch { c = { ...safeDefaults(), valid: false, issues: ['voice config could not be read'], rolloutRequestedPaths: [] }; }
   const line = { level: c.valid ? 'info' : 'warn', service: 'voice-studio', event: 'voice_config_loaded', outcome: c.valid ? 'success' : 'failure',
     error_class: c.valid ? undefined : 'VoiceConfigInvalid', context: redactedVoiceConfig(c) };
   (c.valid ? console.log : console.warn)(JSON.stringify(line));
