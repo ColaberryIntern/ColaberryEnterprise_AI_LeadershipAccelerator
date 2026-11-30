@@ -164,6 +164,7 @@ import { ensureAgentCommsSchema } from './db/ensureAgentCommsSchema';
 import { ensureCostPanelSchema } from './db/ensureCostPanelSchema';
 import { ensureRevenueIngestionSchema } from './db/ensureRevenueIngestionSchema';
 import { ensureRevenueAskSchema } from './db/ensureRevenueAskSchema';
+import { ensureRevenueEmailSchema } from './db/ensureRevenueEmailSchema';
 import { ensureAiAgentAutonomySourceSchema } from './db/ensureAiAgentAutonomySourceSchema';
 import { ensureAiAgentAbacOverrideSchema } from './db/ensureAiAgentAbacOverrideSchema';
 import { ensureAiAgentReportsToAuditSchema } from './db/ensureAiAgentReportsToAuditSchema';
@@ -3328,6 +3329,10 @@ async function start(): Promise<void> {
   // no flag. Independent of the ask path itself — if this table is missing, questions are still
   // answered and the response says plainly that it could not be logged.
   await ensureRevenueAskSchema();
+  // R8 email evidence (2026-11-30): the counterparty declaration table. Additive, idempotent,
+  // no flag. Without it the run falls back to the seed map and reports `seedOnly`, which links
+  // less rather than linking wrongly.
+  await ensureRevenueEmailSchema();
   // Fleet-wide autonomy-level auto-classification, Phase 2 — autonomy_level_source
   // ('auto'|'manual'|null), distinguishing a classifier-set level from a real human
   // decision. Additive, idempotent, no flag.

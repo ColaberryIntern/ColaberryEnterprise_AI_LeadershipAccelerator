@@ -156,7 +156,17 @@ export interface RunOutcome {
   blockedByUnlink: number;
   rejected: number;
   skipped: Record<string, number>;
-  unmatchedContainers: UnmatchedContainer[];
+  /**
+   * What no human has claimed yet, in the WRITING ingester's own shape.
+   *
+   * Deliberately wider than `UnmatchedContainer` on the write side. The column is JSONB and
+   * this table carries more than one ingester: R5 writes Basecamp containers with a
+   * `todoCount`, R8 writes email counterparties with a `threadCount`. Forcing R8's proposals
+   * into a Basecamp-shaped type would mean calling a thread count a todo count, which is a
+   * small lie that a later reader would believe. Each ingester's own reader knows which shape
+   * its own rows carry; the read side below stays precise for R5's consumers.
+   */
+  unmatchedContainers: ReadonlyArray<unknown>;
   errorClass?: string | null;
   errorSummary?: string | null;
 }
