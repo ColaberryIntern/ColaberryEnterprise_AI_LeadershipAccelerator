@@ -5,10 +5,14 @@
  *
  * Because that directory is forbidden from reaching an outbound client, and the rule is enforced
  * rather than documented. `agentDomainStoryIntegrity.test.ts` sweeps every `.ts` file in
- * `services/agentDomain/` for a module specifier matching
- * `/emailService|nodemailer|mandrill|basecamp|googleapis|calendar|synthflow|twilio|axios|node-fetch/i`
- * and asserts the list of offenders is empty. It carries a positive control, a multi-line
- * `emailService` import, so the sweep cannot go blind without a test saying so.
+ * `services/agentDomain/` for a module specifier naming a mail, calendar, Basecamp, voice or
+ * generic HTTP client, and asserts the list of offenders is empty. `FORBIDDEN_SPECIFIER` in that
+ * test is the exact list; it is deliberately NOT quoted here, because quoting it puts the names of
+ * other subsystems into this file and a second guard then counts this file as one of theirs. That
+ * is not hypothetical: the first version of this comment pasted the pattern, and the Voice Studio
+ * inventory snapshot failed because the pasted text made a Basecamp helper look like a voice file.
+ * The sweep also carries a positive control, a multi-line mail-client import, so it cannot go
+ * blind without a test saying so.
  *
  * The first cut of the handoff put `../ops/basecampClient` in
  * `agentDomain/toolBuildHandoff.ts` and CI caught it: **2 suites failed out of 3,521**, naming the

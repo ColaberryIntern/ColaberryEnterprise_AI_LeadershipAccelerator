@@ -182,6 +182,34 @@ nothing rather than matching every description.
 After the fix: both guard suites pass, **240 tests**. No local mutation was needed to prove the
 guard bites, because CI already proved it.
 
+## Then a comment about the first guard tripped a second one
+
+The next CI run cleared both guard suites and failed one different test:
+`voiceInventorySnapshot.test.ts`, with the committed Voice Studio inventory saying `MENTION: 150`
+against a generated `151`.
+
+The cause was the comment written for the fix above. It **quoted** the forbidden-specifier pattern
+verbatim, and that pattern contains `synthflow`. `voiceInventory.ts` collects every tracked file
+under `backend/src`, `frontend/src`, `scripts` or `nginx` whose content matches `VOICE_SEARCH`, and
+`synthflow` is one of its terms. So a Basecamp helper was classified as a voice file on the strength
+of a comment explaining a completely different rule.
+
+Two ways out, and the choice matters:
+
+- Regenerate the committed snapshot. That is the sanctioned flow when a file genuinely touches
+  voice, and it would have made CI green.
+- **Stop matching**, which is what shipped. This file has nothing to do with voice, and a
+  regenerated snapshot would have carried a permanent false row in a deliberately hand-checked
+  inventory. Paraphrasing the list and pointing at `FORBIDDEN_SPECIFIER` by name keeps both guards
+  honest.
+
+The comment now says why it does not quote the pattern, so the next person does not helpfully paste
+it back in. `EXCLUDE` drops `__tests__/`, `.test.` and `.md`, so the test file and this log are out
+of scope and can quote freely.
+
+**Lesson worth keeping:** in this repo, prose inside a source file is scanned by at least two
+different guards. A comment is not inert.
+
 ## Assumptions logged
 
 1. **The ticket lands in Ali Personal's Agent Factory list, assigned to Ali, due in 3 days.**
