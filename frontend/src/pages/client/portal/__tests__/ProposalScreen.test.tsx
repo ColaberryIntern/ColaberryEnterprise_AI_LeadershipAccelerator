@@ -16,6 +16,8 @@ jest.mock('../../../../services/clientProposalApi', () => ({
   getProposal: (...a: unknown[]) => mockGet(...a), askAboutSection: (...a: unknown[]) => mockAsk(...a), acceptProposal: (...a: unknown[]) => mockAccept(...a),
 }));
 jest.mock('../../../../services/clientPortalApi', () => ({ downloadClientFile: (...a: unknown[]) => mockDownload(...a) }));
+// The decisions block (EP2.4) has its own tests; here it has nothing to show.
+jest.mock('../../../../services/clientDecisionApi', () => ({ getDecisions: () => Promise.resolve({ waiting: [], log: [], canAnswer: false }), answerDecision: jest.fn() }));
 
 // eslint-disable-next-line import/first
 import ProposalScreen from '../ProposalScreen';

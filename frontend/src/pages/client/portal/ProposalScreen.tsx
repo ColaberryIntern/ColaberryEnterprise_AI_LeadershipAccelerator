@@ -4,6 +4,7 @@ import { getProposal, type ClientProposalScreen } from '../../../services/client
 import { downloadClientFile } from '../../../services/clientPortalApi';
 import { fmtAgo } from './clientPortalFormat';
 import { Threads, AskForm, Acceptance } from './proposalParts';
+import DecisionsCard from './DecisionsCard';
 
 /**
  * EP2.2 Proposal room: the current proposal with its history and documents, your questions on each section with our
@@ -23,11 +24,12 @@ export default function ProposalScreen({ company = null }: { company?: string | 
   if (!data) return <p style={muted} aria-busy="true">Loading...</p>;
   const p = data.proposal;
   if (!p) {
-    return <div data-testid="client-proposal"><section style={card} data-testid="proposal-empty"><p style={muted}>Your proposal will appear here when your Colaberry team shares it.</p></section></div>;
+    // Decisions (EP2.4) can be asked before any proposal is shared, so they show here too.
+    return <div data-testid="client-proposal" style={{ display: 'grid', gap: 'var(--space-5)', gridTemplateColumns: 'minmax(0, 1fr)' }}><section style={card} data-testid="proposal-empty"><p style={muted}>Your proposal will appear here when your Colaberry team shares it.</p></section><DecisionsCard /></div>;
   }
   return (
     <div data-testid="client-proposal" style={{ display: 'grid', gap: 'var(--space-5)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
-      <p style={muted}>The current proposal with its history, and your questions on each section.</p>
+      <p style={muted}>The current proposal with its history, your questions on each section, and every yes or no on record.</p>
       <section style={card} data-testid="proposal-card">
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 'var(--space-2)', alignItems: 'baseline' }}>
           <h2 style={h2}>{p.title}</h2><span style={pill}>v{p.version} · current</span>
@@ -50,6 +52,7 @@ export default function ProposalScreen({ company = null }: { company?: string | 
         {data.canComment ? <AskForm key={p.id} p={p} onDone={load} /> : null}
       </section>
       <Acceptance p={p} canAccept={data.canAccept} company={company} onDone={load} />
+      <DecisionsCard />
     </div>
   );
 }
