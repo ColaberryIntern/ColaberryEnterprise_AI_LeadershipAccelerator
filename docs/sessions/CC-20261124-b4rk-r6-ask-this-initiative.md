@@ -263,3 +263,58 @@ its revert before the next one runs.
 | Drop IDF ordering | CAUGHT |
 | IDF weight to a raw term count | CAUGHT |
 | Regress to the AND form | CAUGHT |
+
+## Deployed, verified, and then a second defect — the more interesting one
+
+The IDF fix deployed and the three production asks were re-run. A1 came back **`answered`**:
+12 passages read from 199 documents, 3 citations, 2.9 s, logged. A2 (nonsense) still returned
+0 passages; A3 (empty initiative) still refused. The log holds the before-and-after pair for the
+same question, which is its own audit trail.
+
+Then I checked one citation rather than accepting the result, and found this:
+
+> "The project *Anthropic Partner Network — 10-Person Onboarding* has 170 todos in progress as
+> of 2026-11-29 **[4]**"
+
+Passage 4 genuinely contained that sentence. It was **R5's own declaration note**, stored in the
+link's `notes` column. So R6 quoted its own filing decision back as a finding about the
+business, with a reference that checked out when followed.
+
+**No guard could catch this.** Nothing was invented, so the grounding check passed; the citation
+resolved, so the citation check passed. The failure came through the one door nobody was
+watching: what counts as retrievable text.
+
+Measured on production, `hypothesis_partner_delivered`:
+
+| Source of retrievable text | Size |
+|---|---|
+| Document titles | 8.8 kB |
+| Document bodies | 91 kB |
+| **Our own linking notes** | **59 kB — 37%** |
+
+And those 199 links carry only **two distinct notes** between them, so the same two sentences
+were fed to the model up to twelve times per question, crowding real evidence out of the context
+budget.
+
+`notes` is bookkeeping about the link, never content from the document, so it is no longer
+retrievable. 123 links have notes and no body and become title-only — but what they lose is our
+rationale, and for the government bids among them we genuinely hold only titles until R5 Phase 3
+lands the vault reader. Saying so is more honest than quoting ourselves.
+
+The test asserts the **absence** of `l.notes` from the query, not merely the presence of the
+right concat, because a right-looking citation to our own bookkeeping is undetectable
+downstream. Both restore-the-notes mutations are caught.
+
+### What this says about the verification doctrine
+
+Two defects in this feature, both found the same way and neither findable the other way:
+
+| Defect | What the tests said | What production said |
+|---|---|---|
+| `websearch_to_tsquery` ANDs every term | 38 passed | 0 of 199 documents matched a real question |
+| Our own notes retrieved as evidence | 38 passed | A correct citation to our own filing decision |
+
+In both cases the suite was green and the mock was returning whatever it was told to. The
+limitation was written in the test file from the first commit, and I still took more confidence
+from the number of passing tests than it could support. Asking a real question of real data is
+not a nicety on a surface like this; it is the only check that looks at the thing being claimed.
