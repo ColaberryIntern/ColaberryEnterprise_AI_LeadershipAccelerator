@@ -21,16 +21,17 @@ import { allocate, type Allocation, type RouteFacts, type VersionFacts } from '.
 
 export interface RouteRequest { tenantId: string; pathKey: string; brandSlug: string; recipientRef: string; idempotencyKey: string; testMode: boolean }
 
-interface Row { id: string; brand_slug: string; profile_id: string | null; mode: string; canary_percent: number; audience: unknown; version_id: string | null }
+interface Row { id: string; brand_slug: string; profile_id: string | null; mode: string; canary_percent: number; audience: unknown; legacy_fallback: unknown; version_id: string | null }
 
 const log = (l: Record<string, unknown>) => (l.level === 'info' ? console.log : console.warn)(JSON.stringify(tapVoiceLog({ service: 'voice-gateway', ...l })));
 
 async function readRoute(s: Sequelize, tenantId: string, pathKey: string, transaction: Transaction): Promise<{ route: RouteFacts | null; version: VersionFacts | null }> {
-  const [x] = await s.query<Row>("SELECT id, brand_slug, profile_id, mode, canary_percent, fallback->'audience' AS audience, version_id FROM voice_routes WHERE tenant_id = :t AND path_key = :p FOR SHARE",
+  const [x] = await s.query<Row>("SELECT id, brand_slug, profile_id, mode, canary_percent, fallback->'audience' AS audience, fallback->'legacyFallback' AS legacy_fallback, version_id FROM voice_routes WHERE tenant_id = :t AND path_key = :p FOR SHARE",
     { replacements: { t: tenantId, p: pathKey }, type: QueryTypes.SELECT, transaction });
   if (!x) return { route: null, version: null };
   const audience = Array.isArray(x.audience) ? x.audience.filter((a): a is string => typeof a === 'string') : [];
-  const route: RouteFacts = { id: x.id, brandSlug: x.brand_slug, profileId: x.profile_id, mode: x.mode, canaryPercent: x.canary_percent, audience };
+  // VS4.6: only an explicit JSON false closes the route to Synthflow; absent or anything else keeps the VS4.5 behavior.
+  const route: RouteFacts = { id: x.id, brandSlug: x.brand_slug, profileId: x.profile_id, mode: x.mode, canaryPercent: x.canary_percent, audience, legacyFallback: x.legacy_fallback !== false };
   if (!x.version_id) return { route, version: null };
   const [v] = await s.query<{ id: string; profile_id: string; status: string; engine: string; brand: string | null }>(
     'SELECT v.id, v.profile_id, v.status, v.engine, p.brand_slug AS brand FROM voice_agent_versions v LEFT JOIN voice_agent_profiles p ON p.id = v.profile_id WHERE v.id = :v AND v.tenant_id = :t',

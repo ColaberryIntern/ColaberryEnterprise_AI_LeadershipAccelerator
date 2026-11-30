@@ -70,6 +70,14 @@ const RawVoiceEnvSchema = z.object({
   VOICE_CAREER_PREP_MOCK_ENABLED: bool,
   /** At most this many phone mock interviews across all students per day (the spend cap). */
   VOICE_CAREER_PREP_MOCK_DAILY_CAP: z.coerce.number().int().min(1).max(100).default(20),
+  /**
+   * VS4.6 (Ali, 2026-11-30, option A): real outbound calls on the paths in VOICE_ROLLOUT_PATHS go through the
+   * rollout allocator (voice_routes). On those paths a call reaches Synthflow ONLY when its route explicitly allows
+   * it; anything else is skipped (rollout/rolloutDial.ts). Off by default; with it off nothing changes.
+   */
+  VOICE_ROLLOUT_ENABLED: bool,
+  /** Comma-separated call path keys under the rollout allocator, e.g. "agent-tool". Unset = no path. */
+  VOICE_ROLLOUT_PATHS: z.string().regex(/^[a-z0-9_-]+(,[a-z0-9_-]+)*$/, 'comma-separated path keys').optional(),
 }).superRefine((v, ctx) => {
   if (v.VOICE_ENGINE_A_MODEL && v.VOICE_ENGINE_A_MODEL.startsWith('claude') !== (v.VOICE_ENGINE_A_PROVIDER === 'anthropic')) {
     ctx.addIssue({ code: 'custom', path: ['VOICE_ENGINE_A_MODEL'], message: `not a ${v.VOICE_ENGINE_A_PROVIDER} model` });
@@ -82,7 +90,21 @@ const RawVoiceEnvSchema = z.object({
   }
 });
 
-export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & { valid: boolean; issues: string[] };
+export type VoiceConfig = z.infer<typeof RawVoiceEnvSchema> & {
+  valid: boolean; issues: string[];
+  /**
+   * VS4.6: the paths the environment ASKS to put under the rollout allocator, read even when the config is invalid.
+   * An invalid config turns every switch off; for these paths "off" would mean "back to Synthflow for anyone",
+   * so rolloutDial skips their calls instead (fail closed). Empty unless VOICE_ROLLOUT_ENABLED is exactly "true".
+   */
+  rolloutRequestedPaths: string[];
+};
+
+const PATH_KEY = /^[a-z0-9_-]+$/;
+function requestedRolloutPaths(picked: Record<string, string | undefined>): string[] {
+  if (picked.VOICE_ROLLOUT_ENABLED !== 'true') return [];
+  return String(picked.VOICE_ROLLOUT_PATHS ?? '').split(',').map((p) => p.trim().toLowerCase()).filter((p) => PATH_KEY.test(p));
+}
 
 /** The safe, all-off configuration (today's behavior). */
 function safeDefaults(): z.infer<typeof RawVoiceEnvSchema> {
@@ -93,9 +115,10 @@ function safeDefaults(): z.infer<typeof RawVoiceEnvSchema> {
 export function loadVoiceConfig(env: Record<string, string | undefined> = process.env): VoiceConfig {
   const picked = Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith('VOICE_') && v !== undefined && v !== ''));
   const r = RawVoiceEnvSchema.safeParse(picked);
-  if (r.success) return { ...r.data, valid: true, issues: [] };
+  const rolloutRequestedPaths = requestedRolloutPaths(picked);
+  if (r.success) return { ...r.data, valid: true, issues: [], rolloutRequestedPaths };
   // Fail SAFE: every switch off, legacy engine, tests off. The issues say why.
-  return { ...safeDefaults(), valid: false, issues: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
+  return { ...safeDefaults(), valid: false, issues: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`), rolloutRequestedPaths };
 }
 
 /** For logs and the preflight report: never the test number, never a secret. */
@@ -114,13 +137,14 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
     machineDetection: c.VOICE_MACHINE_DETECTION,
     careerPrepMockEnabled: c.VOICE_CAREER_PREP_MOCK_ENABLED, careerPrepMockDailyCap: c.VOICE_CAREER_PREP_MOCK_DAILY_CAP,
+    rolloutEnabled: c.VOICE_ROLLOUT_ENABLED, rolloutPaths: c.rolloutRequestedPaths,
   };
 }
 
 /** Boot-time report. Never throws; an invalid config is logged as a warning and treated as all-off. */
 export function logVoiceConfigAtBoot(env: Record<string, string | undefined> = process.env): VoiceConfig {
   let c: VoiceConfig;
-  try { c = loadVoiceConfig(env); } catch { c = { ...safeDefaults(), valid: false, issues: ['voice config could not be read'] }; }
+  try { c = loadVoiceConfig(env); } catch { c = { ...safeDefaults(), valid: false, issues: ['voice config could not be read'], rolloutRequestedPaths: [] }; }
   const line = { level: c.valid ? 'info' : 'warn', service: 'voice-studio', event: 'voice_config_loaded', outcome: c.valid ? 'success' : 'failure',
     error_class: c.valid ? undefined : 'VoiceConfigInvalid', context: redactedVoiceConfig(c) };
   (c.valid ? console.log : console.warn)(JSON.stringify(line));

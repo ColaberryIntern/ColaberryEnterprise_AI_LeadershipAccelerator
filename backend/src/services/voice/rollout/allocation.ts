@@ -26,6 +26,12 @@ export interface RouteFacts {
   canaryPercent: number;
   /** Recipient references approved for the canary, e.g. "lead:42". */
   audience: readonly string[];
+  /**
+   * VS4.6: may this route hand a call to Synthflow? Absent = true (the VS4.5 behavior). false = every outcome
+   * that would have gone to legacy dials NOBODY instead (reason "legacy_fallback_off:<why>"), so an approved-list
+   * canary can never reach anyone else through the old vendor.
+   */
+  legacyFallback?: boolean;
 }
 export interface VersionFacts { id: string; profileId: string; brandSlug: string; status: string; engine: string }
 export interface AllocationInput {
@@ -51,8 +57,9 @@ export function bucketOf(routeId: string, recipientRef: string): number {
 
 export function allocate(i: AllocationInput): Allocation {
   const bucket = i.route ? bucketOf(i.route.id, i.recipientRef) : null;
-  const legacy = (reason: string): Allocation => ({ provider: 'synthflow_legacy', reason, bucket });
   const none = (reason: string): Allocation => ({ provider: 'none', reason, bucket });
+  const legacy = (reason: string): Allocation =>
+    (i.route && i.route.legacyFallback === false ? none(`legacy_fallback_off:${reason}`) : { provider: 'synthflow_legacy', reason, bucket });
 
   if (i.prior) return none(i.prior.state === 'dispatch_unknown' ? 'outcome_unknown_never_redialed' : 'already_dispatched');
   if (!i.route) return legacy('no_route');

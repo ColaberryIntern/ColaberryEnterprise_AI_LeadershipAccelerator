@@ -9,6 +9,30 @@ describe('voiceConfig: validated, never throws, fails SAFE', () => {
     expect(c.VOICE_TEST_MAX_ATTEMPTS).toBe(3);
   });
 
+  it('VS4.6 rollout: off and no path by default', () => {
+    const c = loadVoiceConfig({});
+    expect(c.VOICE_ROLLOUT_ENABLED).toBe(false);
+    expect(c.rolloutRequestedPaths).toEqual([]);
+  });
+
+  it('VS4.6 rollout: listed paths only when the switch is exactly "true"', () => {
+    expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true', VOICE_ROLLOUT_PATHS: 'agent-tool,cpn' }).rolloutRequestedPaths).toEqual(['agent-tool', 'cpn']);
+    expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'false', VOICE_ROLLOUT_PATHS: 'agent-tool' }).rolloutRequestedPaths).toEqual([]);
+    expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true' }).rolloutRequestedPaths).toEqual([]);
+  });
+
+  it('VS4.6 rollout: an invalid config still reports the requested paths, so their calls fail closed', () => {
+    const c = loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true', VOICE_ROLLOUT_PATHS: 'agent-tool', VOICE_ENGINE_DEFAULT: 'not-an-engine' });
+    expect(c.valid).toBe(false);
+    expect(c.VOICE_ROLLOUT_ENABLED).toBe(false); // switches fall to all-off...
+    expect(c.rolloutRequestedPaths).toEqual(['agent-tool']); // ...but the governed path is still known
+    expect(redactedVoiceConfig(c)).toMatchObject({ rolloutPaths: ['agent-tool'] });
+  });
+
+  it('VS4.6 rollout: a malformed path list is an issue', () => {
+    expect(loadVoiceConfig({ VOICE_ROLLOUT_ENABLED: 'true', VOICE_ROLLOUT_PATHS: 'agent tool' }).valid).toBe(false);
+  });
+
   it('ignores unrelated env vars and empty strings', () => {
     expect(loadVoiceConfig({ DATABASE_URL: 'x', VOICE_TEST_ALLOWED_NUMBER: '' }).valid).toBe(true);
   });

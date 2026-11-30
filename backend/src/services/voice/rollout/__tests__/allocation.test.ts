@@ -53,6 +53,29 @@ describe('allocation', () => {
     ['already dispatched', { prior: { engine: 'conversation_relay', state: 'completed' } }, 'none', 'already_dispatched'],
     ['outcome unknown, even after a rollback', { ...route({ mode: 'legacy' }), prior: { engine: 'conversation_relay', state: 'dispatch_unknown' } }, 'none', 'outcome_unknown_never_redialed'],
   ])('%s', (_n, over, provider, reason) => expect(allocate(base(over))).toMatchObject({ provider, reason }));
+
+  // VS4.6: a route closed to Synthflow dials nobody wherever it would have fallen back to legacy.
+  const closed = (over: object) => route({ legacyFallback: false, ...over });
+  it.each<[string, Partial<AllocationInput>, string]>([
+    ['outside the approved audience', closed({ audience: [] }), 'legacy_fallback_off:outside_audience'],
+    ['outside the percentage', { ...closed({ canaryPercent: 0 }) }, 'legacy_fallback_off:outside_canary'],
+    ['engines not ready', { ...closed({}), directReady: false }, 'legacy_fallback_off:direct_not_ready'],
+    ['version not published', { ...closed({}), ...version({ status: 'approved' }) }, 'legacy_fallback_off:version_not_published'],
+    ['rolled back to legacy mode', closed({ mode: 'legacy' }), 'legacy_fallback_off:legacy_mode'],
+    ['another brand', { ...closed({}), brandSlug: 'other' }, 'legacy_fallback_off:brand_mismatch'],
+    ['Engine B on a real call', { ...closed({}), ...version({ engine: 'openai_realtime' }) }, 'legacy_fallback_off:engine_b_test_only'],
+  ])('legacyFallback false, %s: nobody is dialed', (_n, over, reason) => expect(allocate(base(over))).toMatchObject({ provider: 'none', reason }));
+
+  it('legacyFallback false still sends an approved person to the direct engine', () => {
+    expect(allocate(base(closed({})))).toMatchObject({ provider: 'direct', reason: 'canary' });
+  });
+  it('legacyFallback true or absent keeps the VS4.5 behavior', () => {
+    expect(allocate(base(route({ legacyFallback: true, audience: [] })))).toMatchObject({ provider: 'synthflow_legacy', reason: 'outside_audience' });
+    expect(allocate(base(route({ audience: [] })))).toMatchObject({ provider: 'synthflow_legacy', reason: 'outside_audience' });
+  });
+  it('no route stays legacy here: the route-level setting cannot apply (rolloutDial skips it on governed paths)', () => {
+    expect(allocate(base({ route: null }))).toMatchObject({ provider: 'synthflow_legacy', reason: 'no_route' });
+  });
 });
 
 describe('history', () => {
