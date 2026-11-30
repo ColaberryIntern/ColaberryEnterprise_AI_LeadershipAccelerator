@@ -78,15 +78,15 @@ export const SHAPE_KINDS = Object.keys(LEADS);
  * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
  * stops appearing by itself. An empty map here would be a claim that every model is fully served.
  *
- * Only `dispatch` remains, and it is not waiting on work. A dispatch map needs coordinates, and
- * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
- * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
- * one thing this engine must never do. The schedule grouped by where the work is says what the
- * data actually knows.
+ * Only `dispatch` remains. It used to say a map was impossible because no field kind could state
+ * a location, and that was true until `geo` was added. So the note changed with the facts: the
+ * map is now WORK NOBODY HAS DONE rather than something the data cannot support. Saying it the
+ * old way after adding the field would have been a comment outliving its own reason.
  */
 const PARTLY_SERVED = {
-    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
-        + 'the schedule grouped by where the work is, which is what this data actually knows',
+    dispatch: 'a map is not built yet; the data model can now state a place with a `geo` field, so '
+        + 'this is work nobody has done rather than something the data cannot support, and it leads '
+        + 'with the schedule grouped by where the work is in the meantime',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */

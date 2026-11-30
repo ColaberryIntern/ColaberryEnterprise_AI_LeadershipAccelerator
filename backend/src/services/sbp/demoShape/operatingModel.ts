@@ -98,11 +98,11 @@ export interface OperatingModelRule {
  */
 const TIME_FIELDS = ['datetime', 'date'] as const;
 /** A place. The spec has no geo type, so a place is a reference to somewhere, or a named one. */
-const PLACE_FIELDS = ['ref', 'text'] as const;
+const PLACE_FIELDS = ['ref', 'text', 'geo'] as const;
 /** A state a record moves through. Only an enum can be ordered into stages. */
 const STAGE_FIELDS = ['enum'] as const;
 /** Something measured, which is what a threshold is measured against. */
-const MEASURE_FIELDS = ['number', 'meter'] as const;
+const MEASURE_FIELDS = ['number', 'meter', 'money'] as const;
 
 export const OPERATING_MODEL_RULES: ReadonlyArray<OperatingModelRule> = [
   {

@@ -87,6 +87,8 @@ action, and every field exists because a viewer would otherwise have to take som
 | `enum` | A pill. | `labels` (value → words), `tones` (value → `ok`, `attention`, `strong`) |
 | `ref` | A link to that row's detail page. | `ref` (entity key), `empty` |
 | `meter` | A bar against `max`. Turns to the attention colour above `max`, or at `warn`. | `max`, `warn`, `unit` |
+| `money` | An amount with its `currency`, grouped with thousands separators, so a figure can be checked at a glance. A `max` makes it a measured amount, drawn against its limit like a meter. In your data model write `money` and name the currency in the note (`USD, no more than 5000 per job`). | `currency` (three letters), `max`, `warn` |
+| `geo` | A place, as text. **Not a map.** Nothing here draws coordinates, and a map built from a place name would be geography the engine invented. The kind exists so a dispatch business can state WHERE its work is and have the claim believed. | `empty` |
 | `bool` | Yes or No. | |
 | `who` | An Agent or Person chip. Value `agent` or `human`. | |
 | `private` | A lock and `shown_as`. **The row holds no value for this field.** Use it for anything the data model marks RESTRICTED. | `shown_as` |

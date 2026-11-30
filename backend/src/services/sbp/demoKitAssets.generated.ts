@@ -203,6 +203,8 @@ main { padding: 28px 32px 48px; }
 .cases a { display: inline-block; padding: 5px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; }
 .cases a:hover { border-color: var(--accent); }
 .cases a.on { background: var(--ok-bg); border-color: var(--accent); color: var(--ok-ink); }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.place { white-space: nowrap; overflow-wrap: anywhere; }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
 .bcol { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
 .bcol > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 10px; font: 600 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
@@ -691,6 +693,10 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      */
     const FIELD_TYPES = [
         'text', 'date', 'time', 'datetime', 'number', 'enum', 'ref', 'meter', 'bool', 'who', 'private',
+        // \`money\` is an amount with a currency and \`geo\` is a place. Both are new, and both had to be
+        // added HERE as well: this list is how a reader decides what an \`unknown\` field is, so a kind
+        // missing from it is a kind the visual layer cannot see at all.
+        'money', 'geo',
     ];
     /** Field types that carry a moment in time, used to find a work item's start and end. */
     const TIME_FIELD_TYPES = ['date', 'time', 'datetime'];
@@ -948,9 +954,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         const d = new Date(ms);
         return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() };
     }
-    /** A field a number can be measured against: a meter, or a number with a stated ceiling. */
+    /**
+     * A field a number can be measured against: a meter, a number, or an amount of money, each with
+     * a stated ceiling.
+     *
+     * \`money\` is here because a budget is the clearest thing in any business to measure against a
+     * limit, and leaving it out would have made the kind renderable but invisible to every tile and
+     * every target bar, which is the quiet half of "we added a field type".
+     */
     function measuredFields(entity) {
-        return entity.fields.filter((f) => f.type !== 'private' && f.max !== null && (f.type === 'meter' || f.type === 'number'));
+        return entity.fields.filter((f) => f.type !== 'private' && f.max !== null
+            && (f.type === 'meter' || f.type === 'number' || f.type === 'money'));
     }
     /** Numeric fields with no stated ceiling. Compared against each other rather than a target. */
     function plainNumberFields(entity) {
@@ -1570,6 +1584,24 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return '<span class="meter' + (overLimit(f, v) ? ' over' : '') + '"><span class="track"><span class="fill" style="display:block;width:' + pct.toFixed(0) + '%"></span></span>' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
     }
     if (f.type === 'number') return '<span class="num">' + esc(v) + (f.unit ? ' ' + esc(f.unit) : '') + '</span>';
+    /*
+     * An AMOUNT and a PLACE.
+     *
+     * Both go through \`esc\` like every other branch here, and that is not a formality: this page
+     * is served to strangers on a public link, and the currency comes from a note a student wrote
+     * in their own data model.
+     *
+     * The amount is grouped with separators and the currency sits before it, because a budget
+     * read without its thousands marks is a number nobody can check at a glance. The place is
+     * text, not a map: no data model here states coordinates, and a map drawn from a place NAME
+     * would be geography this engine invented.
+     */
+    if (f.type === 'money') {
+      var amount = Number(v);
+      var shown = isFinite(amount) ? amount.toLocaleString('en-US') : String(v);
+      return '<span class="num money">' + (f.currency ? esc(f.currency) + ' ' : '') + esc(shown) + '</span>';
+    }
+    if (f.type === 'geo') return '<span class="place">' + esc(v) + '</span>';
     if (f.type === 'who') return '<span class="who ' + (v === 'human' ? 'human' : '') + '">' + (v === 'human' ? 'Person' : 'Agent') + '</span>';
     var plain = text(ekey, fkey, row);
     return plain.length <= 18 ? '<span style="white-space:nowrap">' + esc(plain) + '</span>' : esc(plain);
@@ -3376,6 +3408,29 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
+  /*
+   * A PLACE and an AMOUNT, the two things the field kinds could not say.
+   *
+   * \`geo\` is why dispatch could never have a map: no kind could state a location, so drawing one
+   * would have meant inventing geography. This states it. The MAP itself is still not built, and
+   * the shape note says so rather than implying otherwise.
+   *
+   * \`money\` is an amount with a currency, read from the note when it names one, because 1200 and
+   * 1200 are different facts in two currencies. Three capitals only, so a rambling note cannot
+   * smuggle prose into a label, and a ceiling if the note states one, which is what lets a budget
+   * be drawn against its limit instead of printed as a number.
+   */
+  if (f.type === 'geo') return { ...baseDef, type: 'geo' };
+  if (f.type === 'money') {
+    const cur = /\\b([A-Z]{3})\\b/.exec(note);
+    const cap = CEILING.exec(note);
+    return {
+      ...baseDef,
+      type: 'money',
+      ...(cur ? { currency: cur[1] } : {}),
+      ...(cap ? { max: Number(cap[1]) } : {}),
+    };
+  }
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
   if (f.type === 'number') {
     const m = CEILING.exec(note);
@@ -4241,15 +4296,15 @@ export const SHAPE_KINDS = Object.keys(LEADS);
  * Listed explicitly rather than inferred, so closing one means deleting its entry and the note
  * stops appearing by itself. An empty map here would be a claim that every model is fully served.
  *
- * Only \`dispatch\` remains, and it is not waiting on work. A dispatch map needs coordinates, and
- * no data model in this pipeline can state them: the field kinds are text, number, enum, ref,
- * date, time, timestamp and boolean. Drawing a map would mean inventing geography, which is the
- * one thing this engine must never do. The schedule grouped by where the work is says what the
- * data actually knows.
+ * Only \`dispatch\` remains. It used to say a map was impossible because no field kind could state
+ * a location, and that was true until \`geo\` was added. So the note changed with the facts: the
+ * map is now WORK NOBODY HAS DONE rather than something the data cannot support. Saying it the
+ * old way after adding the field would have been a comment outliving its own reason.
  */
 const PARTLY_SERVED = {
-    dispatch: 'a map needs coordinates, and no data model here can state them, so it leads with '
-        + 'the schedule grouped by where the work is, which is what this data actually knows',
+    dispatch: 'a map is not built yet; the data model can now state a place with a \`geo\` field, so '
+        + 'this is work nobody has done rather than something the data cannot support, and it leads '
+        + 'with the schedule grouped by where the work is in the meantime',
 };
 const fieldsOf = (e) => (e && e.fields) || [];
 /** The first field of any of these types, or null. Declaration order is the business's order. */
@@ -4561,7 +4616,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '5319dd93c486';
+export const KIT_VERSION = 'd593fe106c60';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
@@ -4683,6 +4738,8 @@ action, and every field exists because a viewer would otherwise have to take som
 | \`enum\` | A pill. | \`labels\` (value → words), \`tones\` (value → \`ok\`, \`attention\`, \`strong\`) |
 | \`ref\` | A link to that row's detail page. | \`ref\` (entity key), \`empty\` |
 | \`meter\` | A bar against \`max\`. Turns to the attention colour above \`max\`, or at \`warn\`. | \`max\`, \`warn\`, \`unit\` |
+| \`money\` | An amount with its \`currency\`, grouped with thousands separators, so a figure can be checked at a glance. A \`max\` makes it a measured amount, drawn against its limit like a meter. In your data model write \`money\` and name the currency in the note (\`USD, no more than 5000 per job\`). | \`currency\` (three letters), \`max\`, \`warn\` |
+| \`geo\` | A place, as text. **Not a map.** Nothing here draws coordinates, and a map built from a place name would be geography the engine invented. The kind exists so a dispatch business can state WHERE its work is and have the claim believed. | \`empty\` |
 | \`bool\` | Yes or No. | |
 | \`who\` | An Agent or Person chip. Value \`agent\` or \`human\`. | |
 | \`private\` | A lock and \`shown_as\`. **The row holds no value for this field.** Use it for anything the data model marks RESTRICTED. | \`shown_as\` |

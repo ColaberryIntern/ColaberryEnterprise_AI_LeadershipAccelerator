@@ -140,6 +140,29 @@ function fieldOf(table, f) {
     return { ...baseDef, type: 'enum', values, tones };
   }
   if (f.type === 'boolean') return { ...baseDef, type: 'bool' };
+  /*
+   * A PLACE and an AMOUNT, the two things the field kinds could not say.
+   *
+   * `geo` is why dispatch could never have a map: no kind could state a location, so drawing one
+   * would have meant inventing geography. This states it. The MAP itself is still not built, and
+   * the shape note says so rather than implying otherwise.
+   *
+   * `money` is an amount with a currency, read from the note when it names one, because 1200 and
+   * 1200 are different facts in two currencies. Three capitals only, so a rambling note cannot
+   * smuggle prose into a label, and a ceiling if the note states one, which is what lets a budget
+   * be drawn against its limit instead of printed as a number.
+   */
+  if (f.type === 'geo') return { ...baseDef, type: 'geo' };
+  if (f.type === 'money') {
+    const cur = /\b([A-Z]{3})\b/.exec(note);
+    const cap = CEILING.exec(note);
+    return {
+      ...baseDef,
+      type: 'money',
+      ...(cur ? { currency: cur[1] } : {}),
+      ...(cap ? { max: Number(cap[1]) } : {}),
+    };
+  }
   if (f.type === 'timestamp') return { ...baseDef, type: 'datetime' };
   if (f.type === 'number') {
     const m = CEILING.exec(note);
