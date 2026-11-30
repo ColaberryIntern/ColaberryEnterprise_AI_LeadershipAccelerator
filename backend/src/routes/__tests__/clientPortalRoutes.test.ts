@@ -10,6 +10,10 @@ const mockHome = jest.fn();
 const mockProject = jest.fn();
 jest.mock('../../services/clientPortal/clientMilestones', () => ({ clientProject: (...a: unknown[]) => mockProject(...a) }));
 jest.mock('../../services/clientPortal/clientHome', () => ({ clientHome: (...a: unknown[]) => mockHome(...a) }));
+// EP1.6 meeting modules load the intake booking engine; mock them here (this suite tests other routes).
+jest.mock('../../services/clientPortal/clientMeetingsView', () => ({ clientMeetingsScreen: jest.fn() }));
+jest.mock('../../services/clientPortal/clientPortalMeetings', () => ({ meetingSlots: jest.fn(), bookClientMeeting: jest.fn(), rescheduleClientMeeting: jest.fn() }));
+jest.mock('../../services/enterpriseIntake/enterpriseIntakeSchedule', () => ({ ScheduleRefused: class extends Error {}, CalendarUnavailable: class extends Error {} }));
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
   Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a), findByPk: async () => ({ name: 'Northline Glass' }) },

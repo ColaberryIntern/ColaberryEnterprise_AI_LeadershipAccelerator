@@ -11,7 +11,6 @@ import { z } from 'zod';
 import type { Model } from 'sequelize';
 import { ClientMeeting } from '../../models';
 import { staffRead } from './clientPortalReads';
-import { chatJson } from '../runtime/runtimeAi';
 import { FREE_WORD_RULE, ruleRegex } from '../content/bannedCopyRule';
 import { ymd } from './staffMilestones';
 
@@ -88,6 +87,8 @@ function timed<T>(p: Promise<T>): Promise<T> {
 /** AI draft from notes. Never throws for AI trouble: returns a blank draft and aiFailed. Does not save. */
 export async function draftRecap(orgId: string, id: string, notes: string): Promise<{ recap: Recap; aiFailed: boolean }> {
   await companyMeeting(orgId, id);
+  // Loaded on demand: the AI client pulls the database layer in, and this module is imported by shared route middleware.
+  const { chatJson } = await import('../runtime/runtimeAi');
   for (let attempt = 1; attempt <= AI_ATTEMPTS; attempt += 1) {
     try {
       const { parsed } = await timed(chatJson('client-portal-recap', SYSTEM, `Meeting notes:\n${notes}`, undefined, 1500));
