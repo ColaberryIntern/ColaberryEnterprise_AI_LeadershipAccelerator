@@ -170,7 +170,7 @@ export class RealtimeBridge {
       this.log('error', 'voice_realtime_connect_failed', { error_class: (e as { name?: string })?.name || 'ConnectError' });
       return this.teardown('model_unavailable');
     }
-    this.model.send(sessionUpdate({ instructions: this.profile.system, voice: this.d.voice, tools: this.broker.defs() }));
+    this.model.send(sessionUpdate({ instructions: this.profile.system, voice: this.profile.voice ?? this.d.voice, tools: this.broker.defs() })); // AB1.2: the agent's voice first
     this.log('info', 'voice_stream_session_started', { profile: this.profile.versionId });
   }
 

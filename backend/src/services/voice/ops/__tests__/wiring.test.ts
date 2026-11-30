@@ -125,6 +125,9 @@ describe('VS4.5: what a live call is given in production', () => {
     expect(xml).toContain('es-US');
     expect((await relayDeps().sessionFor!('c-2'))!.profile.system).toBe('sys v3');
     expect((await realtimeDeps().sessionFor!('c-2'))!.profile.system).toBe('sys v3');
+    expect(xml).not.toContain('voice="'); // no agent voice and no server voice: Twilio's default
+    pinSession('c-4', { profile: { versionId: 'v4', greeting: 'hi', system: 's', language: 'en-US', voice: 'Rel4yVoiceOne01' }, tools: [], agentKey: 'a', held: [] });
+    expect(await connectTwimlFor('c-4')).toContain('voice="Rel4yVoiceOne01"'); // AB1.2: the pinned agent voice reaches the TwiML
     expect(await relayDeps().sessionFor!('c-3')).toBeNull();
     query.mockResolvedValue([]);
     expect(await relayDeps().sessionFor!('c-2')).toBeNull(); // no such call

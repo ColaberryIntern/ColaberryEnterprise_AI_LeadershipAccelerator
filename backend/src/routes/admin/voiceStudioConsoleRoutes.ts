@@ -4,6 +4,8 @@
  *
  *   GET  /api/admin/voice-studio/overview?days=7&mode=live|test     KPIs with provenance + denominators
  *   GET  /api/admin/voice-studio/agents                              agent cards
+ *   POST /api/admin/voice-studio/agents                              AB1.1: create an agent + first DRAFT (full admin)
+ *   POST /api/admin/voice-studio/agents/:profileId/clone             AB1.4: a new agent whose first DRAFT copies this one (full admin)
  *   GET  /api/admin/voice-studio/agents/:profileId/versions          versions (newest first)
  *   POST /api/admin/voice-studio/agents/:profileId/versions          save a DRAFT (idempotent on content)
  *   POST /api/admin/voice-studio/agents/:profileId/validate          dry check of content: schema, rendered
@@ -27,10 +29,12 @@ import { VersionContentSchema, renderCall, contentHash, normalizeContent } from 
 import { effectiveVoiceTools } from '../../services/voice/profiles/voiceToolPolicy';
 import { nextOpenSlotsTool } from '../../services/voice/engines/toolBroker';
 import { admissionsKnowledgeTool } from '../../services/voice/profiles/knowledgeTool';
+import { createAgent, firstDraftContent, NewAgentSchema } from '../../services/voice/studio/agentCreate';
+import { cloneAgent, CloneAgentSchema } from '../../services/voice/studio/agentClone';
 
 export interface ConsoleDeps {
   queries: Pick<typeof Q, 'loadOverviewRows' | 'listAgentCards' | 'listVersions' | 'getProfile'>;
-  store: Pick<typeof Store, 'createDraftVersion' | 'changeVersionStatus'>;
+  store: Pick<typeof Store, 'createDraftVersion' | 'changeVersionStatus' | 'ensureProfile' | 'findProfileByKey' | 'versionCount'>;
   enabled: () => boolean;
   config: () => ReturnType<typeof loadVoiceConfig>;
 }
@@ -86,6 +90,28 @@ export function buildVoiceStudioConsoleRouter(deps: () => ConsoleDeps = producti
 
   router.get('/api/admin/voice-studio/agents', gate, requireAdmin, async (_req, res) => {
     try { res.json({ agents: await deps().queries.listAgentCards() }); } catch (e) { fail(res, 'voice_studio_agents_failed', e); }
+  });
+
+  // AB1.1: create an agent (profile + first draft). Full admins only: it decides what a phone agent says.
+  router.post('/api/admin/voice-studio/agents', gate, requireAdmin, requireFullAdmin, async (req, res) => {
+    const body = NewAgentSchema.safeParse(req.body ?? {});
+    if (!body.success || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: body.success ? [] : body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+    try {
+      const r = await createAgent(body.data, actor(req), deps().store, firstDraftContent(body.data));
+      res.status(r.status).json(r.body);
+    } catch (e) { fail(res, 'voice_studio_agent_create_failed', e); }
+  });
+
+  // AB1.4: clone an agent's current version into a NEW agent as its first draft (full admins only, like create).
+  router.post('/api/admin/voice-studio/agents/:profileId/clone', gate, requireAdmin, requireFullAdmin, async (req, res) => {
+    const id = Uuid.safeParse(req.params.profileId);
+    const body = CloneAgentSchema.safeParse(req.body ?? {});
+    if (!id.success || !body.success || !actor(req)) { res.status(400).json({ error: 'ValidationError', issues: body.success ? [] : body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+    try {
+      const d = deps();
+      const r = await cloneAgent(id.data, body.data, actor(req), { ...d.store, getProfile: d.queries.getProfile, listVersions: d.queries.listVersions });
+      res.status(r.status).json(r.body);
+    } catch (e) { fail(res, 'voice_studio_agent_clone_failed', e); }
   });
 
   router.get('/api/admin/voice-studio/agents/:profileId/versions', gate, requireAdmin, async (req, res) => {

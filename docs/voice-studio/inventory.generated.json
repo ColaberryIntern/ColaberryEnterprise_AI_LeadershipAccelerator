@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 293,
+ "total": 297,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 33,
   "CONSUMER": 83,
-  "MENTION": 134
+  "MENTION": 138
  },
  "rows": [
   {
@@ -1280,6 +1280,14 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/voice/engines/engineTools.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_TRANSFER_NUMBER"
+   ]
+  },
+  {
    "path": "backend/src/services/voice/engines/realtime/openaiRealtimeEngine.ts",
    "role": "CONSUMER",
    "callTypes": [],
@@ -1295,7 +1303,10 @@
    "path": "backend/src/services/voice/engines/voiceProfiles.ts",
    "role": "MENTION",
    "callTypes": [],
-   "envVars": []
+   "envVars": [
+    "VOICE_REALTIME_VOICE",
+    "VOICE_RELAY_VOICE"
+   ]
   },
   {
    "path": "backend/src/services/voice/engines/voiceRuntime.ts",
@@ -1309,7 +1320,6 @@
     "VOICE_RELAY_VOICE",
     "VOICE_STUDIO_ENABLED",
     "VOICE_TEST_ENABLED",
-    "VOICE_TRANSFER_NUMBER",
     "VOICE_WS_BASE_URL"
    ]
   },
@@ -1533,7 +1543,10 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": [
-    "VOICE_ENGINES"
+    "VOICE_ENGINES",
+    "VOICE_ID_RULE",
+    "VOICE_REALTIME_VOICE",
+    "VOICE_RELAY_VOICE"
    ]
   },
   {
@@ -1591,6 +1604,18 @@
   {
    "path": "backend/src/services/voice/session/sessionWorker.ts",
    "role": "CONSUMER",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/studio/agentClone.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
+  },
+  {
+   "path": "backend/src/services/voice/studio/agentCreate.ts",
+   "role": "MENTION",
    "callTypes": [],
    "envVars": []
   },
@@ -1662,6 +1687,12 @@
     "VOICE_TEST_MAX_ATTEMPTS",
     "VOICE_TEST_MAX_DURATION_SECONDS"
    ]
+  },
+  {
+   "path": "backend/src/services/voice/testlab/versionSession.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": []
   },
   {
    "path": "backend/src/services/voice/transfer/humanTransfer.ts",

@@ -51,6 +51,14 @@ describe('dispatchDirect', () => {
     expect(s.profile.system).toContain('Ask Pat about the class.');
     expect(s.profile.system.endsWith(SAFETY_SUFFIX)).toBe(true);
     expect(s.tools.map((t) => t.def.name)).toEqual(['next_open_strategy_slots']); // never the one that writes
+    expect(s.profile).not.toHaveProperty('voice'); // no voice on the version = the server default
+  });
+
+  it('AB1.2: the version\'s voice and language travel with the pinned call', async () => {
+    const { d } = deps(['accepted'], version({}, { voice_id: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US' }));
+    const r = await dispatchDirect(req(), d);
+    if (r.outcome !== 'accepted') throw new Error(JSON.stringify(r));
+    expect(pinnedSession(r.callId)!.profile).toMatchObject({ voice: 'UgBBYS2sOqTuMpoF3BR0', language: 'es-US' });
   });
 
   it.each<[string, Partial<DirectCallRequest>, Partial<DirectDispatchDeps>, object, string]>([
@@ -159,9 +167,10 @@ describe('dispatchDirect', () => {
 
 describe('what a live call is given', () => {
   const spec = { profile: { versionId: 'v3', greeting: 'hello from v3', system: 'sys v3', language: 'es-US' }, tools: [], agentKey: 'a', held: [] };
-  it('a test call speaks the frozen test profile even if something is pinned; a real one only what was pinned', () => {
+  it('a test call speaks the frozen test profile unless the Test Lab pinned a version for it (AB1.3); a real one only what was pinned', () => {
+    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe(TEST_PROFILE.greeting); // nothing pinned
     pinSession('c1', spec);
-    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe(TEST_PROFILE.greeting);
+    expect(resolveSession({ id: 'c1', testMode: true }, () => [])!.profile.greeting).toBe('hello from v3'); // "Call me with this draft"
     expect(resolveSession({ id: 'c1', testMode: false }, () => [])!.profile.greeting).toBe('hello from v3');
     expect(resolveSession({ id: 'other', testMode: false }, () => [])).toBeNull();
     expect(resolveSession(null, () => [])).toBeNull();

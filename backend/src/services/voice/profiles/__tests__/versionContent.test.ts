@@ -12,7 +12,7 @@ const base = (): VersionContent => ({
   tool_permissions: ['next_open_strategy_slots', 'admissions_knowledge'],
   engine: 'conversation_relay',
   engine_config: { promptShell: true },
-  voice_id: 'voice-1',
+  voice_id: 'Rel4yVoiceOne01',
   language: 'en-US',
   safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 6 },
   max_call_seconds: 180,
@@ -39,9 +39,9 @@ describe('content hash', () => {
     ['first_message', (c) => ({ ...c, first_message: 'Hi' })],
     ['disclosure', (c) => ({ ...c, disclosure: `${c.disclosure}!` })],
     ['tool removed', (c) => ({ ...c, tool_permissions: ['admissions_knowledge'] })],
-    ['engine', (c) => ({ ...c, engine: 'openai_realtime' })],
+    ['engine', (c) => ({ ...c, engine: 'openai_realtime', voice_id: null })],
     ['engine_config', (c) => ({ ...c, engine_config: { promptShell: false } })],
-    ['voice_id', (c) => ({ ...c, voice_id: 'voice-2' })],
+    ['voice_id', (c) => ({ ...c, voice_id: 'Rel4yVoiceTwo02' })],
     ['language', (c) => ({ ...c, language: 'es-US' })],
     ['safety', (c) => ({ ...c, safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 5 } })],
     ['max_call_seconds', (c) => ({ ...c, max_call_seconds: 181 })],
@@ -73,6 +73,27 @@ describe('schema', () => {
     ['empty prompt', { prompt: '' }],
     ['unknown engine_config key', { engine_config: { tools: ['x'] } }],
   ])('rejects %s', (_n, patch) => expect(VersionContentSchema.safeParse({ ...base(), ...patch }).success).toBe(false));
+});
+
+describe('AB1.2: the voice must belong to the version engine', () => {
+  const parse = (patch: Partial<VersionContent>) => VersionContentSchema.safeParse({ ...base(), ...patch });
+  it('accepts null (server default) on either engine, and each engine its own voice', () => {
+    expect(parse({ voice_id: null }).success).toBe(true);
+    expect(parse({ engine: 'openai_realtime', voice_id: null }).success).toBe(true);
+    expect(parse({ voice_id: 'Rel4yVoiceOne01-flash_v2_5' }).success).toBe(true);
+    expect(parse({ engine: 'openai_realtime', voice_id: 'cedar' }).success).toBe(true);
+  });
+  it.each<[string, Partial<VersionContent>]>([
+    ['an Engine B voice on Engine A', { voice_id: 'cedar' }],
+    ['an ElevenLabs id on Engine B', { engine: 'openai_realtime', voice_id: 'Rel4yVoiceOne01' }],
+    ['a quote (TwiML injection)', { voice_id: 'Rel4yVoiceOne01" foo="x' }],
+    ['a space', { engine: 'openai_realtime', voice_id: 'ce dar' }],
+    ['empty', { voice_id: '' }],
+  ])('refuses %s, naming voice_id', (_n, patch) => {
+    const r = parse(patch);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => i.path.join('.'))).toContain('voice_id');
+  });
 });
 
 describe('lifecycle', () => {
