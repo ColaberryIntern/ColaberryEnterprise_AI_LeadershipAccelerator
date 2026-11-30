@@ -14,6 +14,7 @@ import enterpriseClientPortalProposalRoutes from './admin/enterpriseClientPortal
 import enterpriseClientPortalDecisionRoutes from './admin/enterpriseClientPortalDecisionRoutes';
 import enterpriseClientPortalIssueRoutes from './admin/enterpriseClientPortalIssueRoutes';
 import enterpriseClientPortalBillingRoutes from './admin/enterpriseClientPortalBillingRoutes';
+import enterpriseClientPortalTrainingRoutes from './admin/enterpriseClientPortalTrainingRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -74,6 +75,8 @@ router.use(enterpriseClientPortalDecisionRoutes);
 router.use(enterpriseClientPortalIssueRoutes);
 // EP3.1: the staff side of client Contract and billing (same guards).
 router.use(enterpriseClientPortalBillingRoutes);
+// EP3.2: the staff side of client AI training seats (same guards).
+router.use(enterpriseClientPortalTrainingRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

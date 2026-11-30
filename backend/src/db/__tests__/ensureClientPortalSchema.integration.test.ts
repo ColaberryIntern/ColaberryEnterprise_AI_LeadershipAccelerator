@@ -174,6 +174,17 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(await count(`SELECT COUNT(*) n FROM client_invoices WHERE org_id = '${ORG}'`)).toBe(1);
   });
 
+  it('training: one invite per email (any case), sent always has a time, seats never negative (EP3.2)', async () => {
+    const add = (email: string, status: string, sentAt: string | null) => sequelize.query(
+      `INSERT INTO client_training_invites (org_id, client_visible, email, status, sent_at) VALUES (:org, true, :email, :status, :sentAt)`,
+      { replacements: { org: ORG, email, status, sentAt } },
+    );
+    await add('dana@client.test', 'pending', null);
+    await expect(add('DANA@client.test', 'pending', null)).rejects.toThrow();
+    await expect(add('sam@client.test', 'sent', null)).rejects.toThrow();
+    await expect(sequelize.query(`INSERT INTO client_training (org_id, seats) VALUES ('${ORG}', -1)`)).rejects.toThrow();
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });

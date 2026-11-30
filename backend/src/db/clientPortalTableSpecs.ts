@@ -48,6 +48,7 @@ export const ISSUE_STATUSES = ['new', 'planned', 'in_progress', 'fixed', 'wont_f
 export const CONTRACT_STATUSES = ['draft', 'sent', 'signed'] as const;
 /** 'planned' (EP3.1, from the mockup's billing schedule) is a milestone the client can see but that is not invoiced yet. */
 export const INVOICE_STATUSES = ['draft', 'planned', 'sent', 'paid'] as const;
+export const TRAINING_INVITE_STATUSES = ['pending', 'sent', 'declined'] as const;
 
 export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   {
@@ -226,6 +227,24 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
       "CONSTRAINT client_invoices_draft_hidden_chk CHECK (status <> 'draft' OR client_visible = false)",
       "CONSTRAINT client_invoices_paid_chk CHECK ((status = 'paid') = (paid_on IS NOT NULL))"],
     indexes: [orgIndex('client_invoices'), keyIndex('client_invoices'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_invoices_number_uq ON client_invoices (org_id, number)'],
+  },
+  // EP3.2 AI training seats (M0 Q6: staff set the seat count; invites past it wait for approval). The plan named a
+  // client_portals.training_seats column; that would need ALTER TABLE, which this additive-only schema never does, so
+  // the count lives in its own one-row-per-company table (deviation logged). Visible once staff set it.
+  {
+    table: 'client_training', model: 'ClientTraining',
+    columns: [c('org_id', 'UUID PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE', DataTypes.UUID), visible(),
+      c('seats', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER), ...stamps()],
+    constraints: ['CONSTRAINT client_training_seats_chk CHECK (seats >= 0)'],
+    indexes: [],
+  },
+  {
+    table: 'client_training_invites', model: 'ClientTrainingInvite',
+    columns: [id(), org(), visible(), key(), text('email', 254, true), c('status', "VARCHAR(10) NOT NULL DEFAULT 'pending'", DataTypes.STRING(10)),
+      enrollmentFk('requested_by_enrollment_id'), adminFk('decided_by_admin_id'), c('sent_at', 'TIMESTAMPTZ', DataTypes.DATE), ...stamps()],
+    constraints: [oneOf('client_training_invites', 'status', [...TRAINING_INVITE_STATUSES]), "CONSTRAINT client_training_invites_sent_chk CHECK ((status = 'sent') = (sent_at IS NOT NULL))"],
+    indexes: [orgIndex('client_training_invites'), keyIndex('client_training_invites'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_training_invites_email_uq ON client_training_invites (org_id, lower(email))'],
   },
 ];
 
