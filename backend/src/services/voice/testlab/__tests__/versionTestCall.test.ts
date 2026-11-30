@@ -59,6 +59,8 @@ describe('Test Lab call for a version (AB1.3)', () => {
     expect((x.d.authorize as jest.Mock).mock.calls[0][0]).toMatchObject({ profileId: VID, testMode: true, recipientRef: 'approved-destination:test-allowed' });
     const callId = (r.body as { callId: string }).callId;
     expect(x.pinned.get(callId)).toMatchObject({ profile: { versionId: VID, voice: 'UgBBYS2sOqTuMpoF3BR0' } });
+    // The call record names the version it spoke (voice_calls.profile_version_id).
+    expect((x.d.insertCall as jest.Mock).mock.calls[0][0]).toMatchObject({ callId, profileVersionId: VID });
   });
 
   it('a refused dispatch unpins; an unknown one keeps the pin so a late answer still speaks the version', async () => {
@@ -85,5 +87,6 @@ describe('Test Lab call for a version (AB1.3)', () => {
     expect((await startLiveTest(noVersion, 'a', plain.d)).status).toBe(202);
     expect(plain.d.loadVersion).not.toHaveBeenCalled();
     expect(plain.pinned.size).toBe(0);
+    expect((plain.d.insertCall as jest.Mock).mock.calls[0][0]).toMatchObject({ profileVersionId: null });
   });
 });

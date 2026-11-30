@@ -40,7 +40,8 @@ export interface TestLabDeps {
   countAttempts: (runId: string) => Promise<number>;
   countInFlight: () => Promise<number>;
   gatewayDeps: (req: LiveTestRequest, c: VoiceConfig) => GatewayDeps;
-  insertCall: (row: { callId: string; engine: string; idempotencyKey: string; purpose: string }) => Promise<void>;
+  /** profileVersionId (AB1.3): the agent version the call speaks, so the call record shows it; null = the frozen test profile. */
+  insertCall: (row: { callId: string; engine: string; idempotencyKey: string; purpose: string; profileVersionId?: string | null }) => Promise<void>;
   /** Refused/blocked -> terminal, unknown -> dispatch_unknown, so a failed dial never blocks the next test as "in flight". */
   recordOutcome: (callId: string, outcome: string, errorClass: string | undefined) => Promise<void>;
   provider: (engine: LiveTestRequest['engine']) => VoiceProvider | { error: string };
@@ -83,7 +84,7 @@ export async function startLiveTest(body: unknown, operatorId: string, d: TestLa
     }, d.gatewayDeps(req, c));
     if (auth.outcome !== 'authorized') return { refuse: { status: 403, body: { error: 'TestRefused', reason: auth.reason } } };
     if (auth.replay) return { refuse: { status: 409, body: { error: 'TestRefused', reason: 'duplicate_attempt' } } };
-    await d.insertCall({ callId: auth.dispatch.callId, engine: req.engine, idempotencyKey: idempotencyKey(verdict.attemptNumber), purpose: `test:${req.script}` });
+    await d.insertCall({ callId: auth.dispatch.callId, engine: req.engine, idempotencyKey: idempotencyKey(verdict.attemptNumber), purpose: `test:${req.script}`, profileVersionId: session ? session.profile.versionId : null });
     if (session && d.pin) d.pin(auth.dispatch.callId, session); // in memory only; the call speaks it when answered
     return { auth, attempt: verdict.attemptNumber, provider };
   }).catch((e: Error): Locked => {
@@ -157,10 +158,10 @@ export function productionTestLabDeps(): TestLabDeps {
     gatewayDeps: testGatewayDeps,
     insertCall: async (r) => {
       await sequelize.query(
-        `INSERT INTO voice_calls (id, tenant_id, engine, idempotency_key, recipient_ref, consent_ref, purpose, state, test_mode)
-         VALUES (:callId, :t, :engine, :key, 'approved-destination:test-allowed', 'owner-authorization-m0-q4', :purpose, 'dispatching', TRUE)
+        `INSERT INTO voice_calls (id, tenant_id, engine, idempotency_key, recipient_ref, consent_ref, purpose, state, test_mode, profile_version_id)
+         VALUES (:callId, :t, :engine, :key, 'approved-destination:test-allowed', 'owner-authorization-m0-q4', :purpose, 'dispatching', TRUE, :pv)
          ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`,
-        { replacements: { callId: r.callId, t: TEST_TENANT_ID, engine: r.engine, key: r.idempotencyKey, purpose: r.purpose } });
+        { replacements: { callId: r.callId, t: TEST_TENANT_ID, engine: r.engine, key: r.idempotencyKey, purpose: r.purpose, pv: r.profileVersionId ?? null } });
     },
     recordOutcome: async (callId, outcome, errorClass) => {
       const state = outcome === 'refused' ? 'failed' : outcome === 'blocked' ? 'blocked' : outcome === 'unknown' ? 'dispatch_unknown' : null;
