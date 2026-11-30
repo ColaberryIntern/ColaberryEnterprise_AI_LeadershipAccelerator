@@ -1,7 +1,7 @@
 import { addDays, briefDueOn, classStart, classTimes, holidayOn, holidays, promotionSlots } from '../briefCalendar';
 import { APPROVED_PHOTOS, renderBrief, type BriefFacts } from '../briefRender';
 import { briefIssues } from '../briefSchema';
-import { JACKIE_ID, sendToJackie, todoTitle, type SendDeps } from '../briefSend';
+import { JACKIE_ID, sendToJackie, todoTitle, type SendDeps, type Todo } from '../briefSend';
 import { briefWriterPrompt } from '../briefPrompts';
 import { sampleCopy } from './sampleCopy';
 
@@ -88,7 +88,7 @@ describe('the brief', () => {
 });
 
 describe('sending to Jackie', () => {
-  const deps = (todos: { id: number; title: string; app_url: string; assignees?: { id: number }[] }[] = []): jest.Mocked<SendDeps> => ({
+  const deps = (todos: Todo[] = []): jest.Mocked<SendDeps> => ({
     pdf: jest.fn().mockResolvedValue(Buffer.from('%PDF')), fetchPhoto: jest.fn().mockResolvedValue(Buffer.from('jpg')), listTodos: jest.fn().mockResolvedValue(todos),
     upload: jest.fn().mockImplementation(async (name: string) => `sgid-${name}`), createTodo: jest.fn().mockResolvedValue({ id: 99, title: 't', app_url: 'https://3.basecamp.com/x/todos/99' }),
   });
@@ -108,6 +108,14 @@ describe('sending to Jackie', () => {
     const d = deps([{ id: 7, title: input.title, app_url: 'https://3.basecamp.com/x/todos/7', assignees: [{ id: JACKIE_ID }] }]);
     await expect(sendToJackie(input, d)).resolves.toEqual({ todoId: 7, url: 'https://3.basecamp.com/x/todos/7', adopted: true });
     expect(d.createTodo).not.toHaveBeenCalled(); expect(d.upload).not.toHaveBeenCalled(); expect(d.pdf).not.toHaveBeenCalled();
+  });
+
+  it('adopts the to-do even when Basecamp cut its title to 100 characters (seen on production)', async () => {
+    const long = todoTitle('A deliberately long event name that pushes the title past one hundred characters', 'Mon, Dec 14, 2026');
+    expect(long.length).toBeGreaterThan(100);
+    const d = deps([{ id: 8, title: `${long.slice(0, 97)}...`, content: long, app_url: 'https://3.basecamp.com/x/todos/8', assignees: [{ id: JACKIE_ID }] }]);
+    await expect(sendToJackie({ ...input, title: long }, d)).resolves.toMatchObject({ todoId: 8, adopted: true });
+    expect(d.createTodo).not.toHaveBeenCalled();
   });
 
   it('a failed upload creates no to-do', async () => {

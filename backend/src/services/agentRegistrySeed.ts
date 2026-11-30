@@ -3410,6 +3410,22 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
       + 'second run adds nothing. No LLM.',
   },
   {
+    agent_name: 'AdmissionsOpsBriefing',
+    agent_type: 'scheduled_processor',
+    module: 'admissions_ops',
+    source_file: 'backend/src/services/admissionsOps/briefing/runAdmissionsOpsBriefing.ts',
+    trigger_type: 'cron',
+    // Must stay IDENTICAL to this agent's DYNAMIC_SCHEDULE_REGISTRY row in aiOpsScheduler.ts.
+    schedule: '*/15 5-11 * * *',
+    category: 'reporting',
+    // Seeded ENABLED: it reads the open admissions_ops alerts and writes only admissions_ops_briefings. It sends nothing.
+    enabled: true,
+    description:
+      'Stores the Admissions & Ops morning briefing (AO8.3) for each recipient set in Setup, once the configured Central '
+      + 'time has come: how many alerts are open by section and the three to start with, money first. One briefing per '
+      + 'day and recipient, so a re-run stores nothing twice. Shown on Today; nothing is emailed. No LLM.',
+  },
+  {
     agent_name: 'MarketingPublishingWorker',
     agent_type: 'scheduled_processor',
     module: 'publishing',

@@ -39,6 +39,8 @@ export interface DirectDispatchDeps {
   gateway: GatewayDeps; // its resolveRoute supplies only the from-number and the caps
   loadVersion: (versionId: string) => Promise<LoadedVersion | null>;
   registeredTools: () => readonly RegisteredTool[];
+  /** AB3.2: the knowledge tools for the version's kb_refs; omitted = none. */
+  knowledgeTools?: (kbRefs: readonly string[]) => readonly RegisteredTool[];
   /** VS4.5: right before dialing, does the route still permit this claim? Throws count as no. */
   confirm: (claimId: string) => Promise<boolean>;
   /** Nothing was dialed. reserved = the key's reservation exists, so the key is finished. */
@@ -91,7 +93,7 @@ export async function dispatchDirect(r: DirectCallRequest, d: DirectDispatchDeps
   if (!rendered.ok) return refuse(rendered.reason);
   const provider = d.provider(r.allocation.engine);
   if ('error' in provider) return refuse('provider_unavailable');
-  const policy = effectiveVoiceTools({ agentKey: v.agentKey, brandSlug: v.brandSlug, versionPermissions: content.tool_permissions, registered: d.registeredTools() });
+  const policy = effectiveVoiceTools({ agentKey: v.agentKey, brandSlug: v.brandSlug, versionPermissions: content.tool_permissions, registered: [...d.registeredTools(), ...(d.knowledgeTools?.(content.kb_refs) ?? [])] });
 
   if (!wiring?.fromNumberRef) return refuse('no_from_number');
   const line = wiring;
@@ -121,7 +123,7 @@ export async function dispatchDirect(r: DirectCallRequest, d: DirectDispatchDeps
     return refuse('call_row_failed');
   }
   try {
-    pinSession(callId, { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: content.language, ...(content.voice_id ? { voice: content.voice_id } : {}) }, tools: policy.allowed, agentKey: v.agentKey, held: policy.held });
+    pinSession(callId, { profile: { versionId: v.id, greeting: rendered.greeting, system: rendered.system, language: content.language, ...(content.voice_id ? { voice: content.voice_id } : {}), maxToolCalls: content.safety_policy.maxToolCallsPerCall }, tools: policy.allowed, agentKey: v.agentKey, held: policy.held });
   } catch {
     return refuse('session_store_full', callId); // the store logs nothing about a person
   }

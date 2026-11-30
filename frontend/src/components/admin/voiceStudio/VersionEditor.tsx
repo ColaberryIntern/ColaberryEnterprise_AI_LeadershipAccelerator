@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SectionCard } from '../shell';
-import { getCatalog, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
+import { getCatalog, listCustomTools, listKnowledgeSources, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
 import { lineDiff } from './voiceStudioFormat';
 
 /**
@@ -9,10 +9,21 @@ import { lineDiff } from './voiceStudioFormat';
  * call (system prompt + greeting) and the tools the call would actually get. The diff is against the
  * agent's active (published) version.
  */
-export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 'transfer_to_human'] as const;
-/** AB1.2: the choices the server schema accepts (KB_SOURCES in versionContent.ts) and the languages offered. */
+export const KNOWN_TOOLS = ['next_open_strategy_slots', 'admissions_knowledge', 'agent_knowledge', 'transfer_to_human'] as const;
+/** AB1.2: Maya's admissions base; AB3.2 adds the console's own sources (loaded from the server). And the languages offered. */
 export const KB_SOURCES = ['admissions_knowledge'] as const;
 export const LANGUAGES = ['en-US', 'es-US', 'en-GB'] as const;
+
+/** AB3.3: "name = default" lines to variables, or null if a line is malformed. Pure. */
+export function parseVars(text: string): Array<{ name: string; default: string }> | null {
+  const out: Array<{ name: string; default: string }> = [];
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const m = line.match(/^([a-z_]{1,40})\s*=\s*(.{0,200})$/);
+    if (!m || m[1] === 'prompt' || out.some((x) => x.name === m[1])) return null;
+    out.push({ name: m[1], default: m[2].trim() });
+  }
+  return out.length <= 10 ? out : null;
+}
 
 export function contentOf(v: AgentVersion): VersionContent {
   return {
@@ -35,6 +46,13 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
   const [busy, setBusy] = useState(false);
   const [voices, setVoices] = useState<CatalogVoice[]>([]);
   useEffect(() => { getCatalog().then(setVoices).catch(() => setVoices([])); }, []); // no catalog = server default only
+  const [sources, setSources] = useState<string[]>([]);
+  useEffect(() => { listKnowledgeSources().then((s) => setSources(s.map((x) => x.source_key))).catch(() => setSources([])); }, []); // AB3.2: none loaded = Maya's base only
+  const [customTools, setCustomTools] = useState<string[]>([]);
+  useEffect(() => { listCustomTools(profileId).then((r) => setCustomTools(r.tools.filter((t) => t.status === 'active').map((t) => t.name))).catch(() => setCustomTools([])); }, [profileId]); // AB3.1
+  const [varsText, setVarsText] = useState(() => (draft.engine_config.variables ?? []).map((v) => `${v.name} = ${v.default}`).join('\n'));
+  const toolChoices = [...new Set<string>([...KNOWN_TOOLS, ...customTools, ...draft.tool_permissions])];
+  const kbChoices = [...new Set<string>([...KB_SOURCES, ...sources, ...draft.kb_refs])];
   const diff = useMemo(() => (active ? lineDiff(active.prompt, draft.prompt) : []), [active, draft.prompt]);
   const changed = diff.filter((d) => d.kind !== 'same').length;
 
@@ -101,9 +119,15 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
             <input id="vs-max" type="number" min={1} max={60} className="form-control form-control-sm" style={{ maxWidth: 120 }}
               value={Math.round(draft.max_call_seconds / 60)} onChange={(e) => set('max_call_seconds', Math.min(3600, Math.max(60, Math.round(Number(e.target.value) || 1) * 60)))} />
           </div>
+          <div className="col-md-4">
+            <label className="form-label small" htmlFor="vs-tools-max">Most lookups per call</label>
+            <input id="vs-tools-max" type="number" min={0} max={20} className="form-control form-control-sm" style={{ maxWidth: 120 }} aria-describedby="vs-tools-max-help"
+              value={draft.safety_policy.maxToolCallsPerCall} onChange={(e) => set('safety_policy', { ...draft.safety_policy, maxToolCallsPerCall: Math.min(20, Math.max(0, Math.round(Number(e.target.value) || 0))) })} />
+            <div id="vs-tools-max-help" className="form-text">0 to 20. Past it, the agent offers a follow-up instead.</div>
+          </div>
           <div className="col-md-8">
             <span className="form-label small d-block">Knowledge sources</span>
-            {KB_SOURCES.map((k) => (
+            {kbChoices.map((k) => (
               <div className="form-check form-check-inline" key={k}>
                 <input className="form-check-input" type="checkbox" id={`vs-kb-${k}`} checked={draft.kb_refs.includes(k)}
                   onChange={() => set('kb_refs', draft.kb_refs.includes(k) ? draft.kb_refs.filter((x) => x !== k) : [...draft.kb_refs, k])} />
@@ -114,9 +138,16 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
         </div>
       </fieldset>
       <fieldset className="mb-3">
+        <legend className="form-label small fw-semibold">Call variables</legend>
+        <label className="form-label small" htmlFor="vs-vars">One per line as name = default. Use {'{name}'} in the prompt or the first message.</label>
+        <textarea id="vs-vars" className="form-control form-control-sm font-monospace" rows={3} value={varsText} aria-describedby="vs-vars-help"
+          onChange={(e) => { setVarsText(e.target.value); const v = parseVars(e.target.value); if (v) set('engine_config', { ...draft.engine_config, variables: v.length ? v : undefined }); }} />
+        <div id="vs-vars-help" className="form-text">{parseVars(varsText) ? 'Each call fills these from its own values, else the default.' : 'Use lowercase names (letters and _), one "name = default" per line.'}</div>
+      </fieldset>
+      <fieldset className="mb-3">
         <legend className="form-label small fw-semibold">Tools this version may use</legend>
         <div className="d-flex flex-wrap gap-3">
-          {KNOWN_TOOLS.map((t) => (
+          {toolChoices.map((t) => (
             <div className="form-check" key={t}>
               <input className="form-check-input" type="checkbox" id={`vs-tool-${t}`} checked={draft.tool_permissions.includes(t)} onChange={() => toggleTool(t)} />
               <label className="form-check-label small font-monospace" htmlFor={`vs-tool-${t}`}>{t}</label>

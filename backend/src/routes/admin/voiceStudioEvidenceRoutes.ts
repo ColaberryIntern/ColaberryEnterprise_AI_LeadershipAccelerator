@@ -75,7 +75,9 @@ export function buildVoiceStudioEvidenceRouter(deps: () => EvidenceDeps = produc
     try {
       const d = await deps().store.getCallDetail(id.data);
       if (!d) { res.status(404).json({ error: 'NotFound' }); return; }
-      res.json({ call: d.row, turns: d.turns, usage: d.usage, reconciliation: d.reconciliation, timeline: buildTimeline(d) });
+      // AB2.3: tool runs with timing (name, decision, status, start, end). Arguments and results are not sent.
+      const tools = d.tools.map((t) => ({ tool_name: t.tool_name, auth_decision: t.auth_decision, status: t.status, started_at: t.started_at, ended_at: (t as { ended_at?: Date | string | null }).ended_at ?? null }));
+      res.json({ call: d.row, turns: d.turns, usage: d.usage, reconciliation: d.reconciliation, timeline: buildTimeline(d), tools });
     } catch (e) { fail(res, 'voice_call_detail_failed', e); }
   });
 

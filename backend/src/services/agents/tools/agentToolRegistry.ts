@@ -49,6 +49,19 @@ export function listAgentTools(agent: AgentKey): AgentToolName[] {
 }
 
 /**
+ * Agent Builder R3 (decided by Ali 2026-11-29): is this a CODED agent, with grants in this table? A voice agent
+ * created in the console is not; the voice tool policy then grants it a fixed read-only safe set instead.
+ */
+export function isCodedAgent(agent: string): boolean {
+  return Object.prototype.hasOwnProperty.call(GRANTS, agent);
+}
+
+/** Is `tool` switched off by the AGENT_TOOLS_DISABLED kill switch right now? Applies to console agents too. */
+export function isToolSwitchedOff(tool: string): boolean {
+  return disabledTools().has(tool.toLowerCase());
+}
+
+/**
  * Every tool name this grant table knows about, KILL SWITCH IGNORED.
  *
  * Added for AF11.2's duplicate-tool check, which asks "does a tool like this already exist?"

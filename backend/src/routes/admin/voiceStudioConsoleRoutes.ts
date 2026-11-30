@@ -37,10 +37,14 @@ export interface ConsoleDeps {
   store: Pick<typeof Store, 'createDraftVersion' | 'changeVersionStatus' | 'ensureProfile' | 'findProfileByKey' | 'versionCount'>;
   enabled: () => boolean;
   config: () => ReturnType<typeof loadVoiceConfig>;
+  /** AB3.2: the console knowledge source keys that exist; a draft may only list those (plus admissions_knowledge). */
+  knowledgeKeys?: () => Promise<ReadonlySet<string>>;
 }
 
 export const productionConsoleDeps = (): ConsoleDeps => ({
   queries: Q, store: Store, config: () => loadVoiceConfig(),
+  // eslint-disable-next-line @typescript-eslint/no-var-requires -- lazy: the store pulls the database in
+  knowledgeKeys: () => (require('../../services/voice/knowledge/knowledgeStore') as typeof import('../../services/voice/knowledge/knowledgeStore')).knowledgeStore.sourceKeys(),
   enabled: () => { const c = loadVoiceConfig(); return c.valid && c.VOICE_STUDIO_UI_ENABLED; },
 });
 
@@ -52,6 +56,16 @@ const ValidateBody = z.object({ content: z.unknown(), samplePrompt: z.string().m
 
 /** Tool definitions only matter for the policy preview; their sources are never called here. */
 const PREVIEW_TOOLS = [nextOpenSlotsTool(async () => ({ dates: [], timezone: 'America/Chicago' })), admissionsKnowledgeTool(async () => [])];
+
+/** AB3.2: kb_refs naming a console source that does not exist. admissions_knowledge always exists. */
+async function unknownSources(raw: unknown, deps: ConsoleDeps): Promise<string[]> {
+  const refs = (raw as { kb_refs?: unknown })?.kb_refs;
+  if (!Array.isArray(refs) || !deps.knowledgeKeys) return [];
+  const own = refs.filter((r): r is string => typeof r === 'string' && r !== 'admissions_knowledge');
+  if (own.length === 0) return [];
+  const known = await deps.knowledgeKeys();
+  return own.filter((r) => !known.has(r));
+}
 
 const fail = (res: Response, event: string, e: unknown): void => {
   const errorClass = (e as { errorClass?: string; name?: string })?.errorClass ?? (e as { name?: string })?.name ?? 'StudioError';
@@ -129,6 +143,8 @@ export function buildVoiceStudioConsoleRouter(deps: () => ConsoleDeps = producti
     const body = DraftBody.safeParse(req.body);
     if (!id.success || !body.success || !actor(req)) { res.status(400).json({ error: 'ValidationError' }); return; }
     try {
+      const missing = await unknownSources(body.data.content, deps());
+      if (missing.length) { res.status(400).json({ error: 'ValidationError', message: `kb_refs: no knowledge source named ${missing.join(', ')}` }); return; }
       const r = await deps().store.createDraftVersion(id.data, body.data.content, actor(req));
       res.status(r.created ? 201 : 200).json(r);
     } catch (e) { fail(res, 'voice_studio_draft_failed', e); }
@@ -143,6 +159,8 @@ export function buildVoiceStudioConsoleRouter(deps: () => ConsoleDeps = producti
       if (!profile) { res.status(404).json({ error: 'NotFound' }); return; }
       const parsed = VersionContentSchema.safeParse(body.data.content);
       if (!parsed.success) { res.json({ valid: false, issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+      const missing = await unknownSources(parsed.data, deps());
+      if (missing.length) { res.json({ valid: false, issues: [`kb_refs: no knowledge source named ${missing.join(', ')}`] }); return; }
       const content = normalizeContent(parsed.data);
       const tools = effectiveVoiceTools({ agentKey: profile.agent_key, brandSlug: profile.brand_slug, versionPermissions: content.tool_permissions, registered: PREVIEW_TOOLS });
       const preview = renderCall(content, { prompt: body.data.samplePrompt ?? 'Sample call purpose.' });

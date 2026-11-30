@@ -67,9 +67,10 @@ describe('effectiveVoiceTools (grants from the shared agent tool registry)', () 
     expect(r.allowed.map((t) => t.def.name)).toEqual(['next_open_strategy_slots']);
   });
 
-  it('an agent the registry does not know (or the mentor cory) gets nothing on the phone', () => {
-    expect(effectiveVoiceTools({ ...cory, agentKey: 'nobody' }).allowed).toEqual([]);
+  it('a coded agent without phone grants (the mentor cory) gets nothing; a console agent gets only the read-only safe set (R3, Ali 2026-11-29)', () => {
     expect(effectiveVoiceTools({ ...cory, agentKey: 'cory' }).allowed).toEqual([]);
+    // Before R3 an unknown key got nothing; by decision a console agent now gets the safe set, never a write tool.
+    expect(effectiveVoiceTools({ ...cory, agentKey: 'nobody' }).allowed.map((t) => t.def.name).sort()).toEqual(['admissions_knowledge', 'next_open_strategy_slots']);
   });
 });
 
@@ -152,5 +153,41 @@ describe('duplicate write (idempotency per tool call id)', () => {
     const b = await broker.run('same', 'book_meeting', { when: 'x' });
     expect(writes).toBe(1);
     expect(b).toBe(a);
+  });
+});
+
+describe('R3: agents made in the console get the fixed read-only safe set (decided by Ali 2026-11-29)', () => {
+  const consoleAgent = { agentKey: 'admissions-follow-up', brandSlug: 'colaberry', versionPermissions: ['admissions_knowledge', 'next_open_strategy_slots', 'book_meeting'], registered };
+
+  it('a console agent may use the safe tools its version lists; a write tool is still refused', () => {
+    const r = effectiveVoiceTools(consoleAgent);
+    expect(r.allowed.map((t) => t.def.name).sort()).toEqual(['admissions_knowledge', 'next_open_strategy_slots']);
+    expect(r.denied).toContainEqual({ name: 'book_meeting', reason: 'not_granted_or_switched_off' });
+  });
+
+  it('the version still chooses: a safe tool not listed in the version is not allowed', () => {
+    const r = effectiveVoiceTools({ ...consoleAgent, versionPermissions: ['next_open_strategy_slots'] });
+    expect(r.allowed.map((t) => t.def.name)).toEqual(['next_open_strategy_slots']);
+  });
+
+  it('the AGENT_TOOLS_DISABLED kill switch applies to console agents too', () => {
+    process.env.AGENT_TOOLS_DISABLED = 'next_open_strategy_slots';
+    const r = effectiveVoiceTools(consoleAgent);
+    expect(r.allowed.map((t) => t.def.name)).toEqual(['admissions_knowledge']);
+  });
+
+  it('its own custom tools are granted (and still must be read-only and listed in the version)', () => {
+    const custom = { ...slots, def: { ...slots.def, name: 'check_order' } };
+    const r = effectiveVoiceTools({ ...consoleAgent, versionPermissions: ['check_order'], registered: [custom], customTools: ['check_order'] });
+    expect(r.allowed.map((t) => t.def.name)).toEqual(['check_order']);
+    const otherAgents = effectiveVoiceTools({ ...consoleAgent, versionPermissions: ['check_order'], registered: [custom] });
+    expect(otherAgents.allowed).toEqual([]); // a custom tool is granted only to the agent that owns it
+  });
+
+  it('a coded agent (Cory) keeps exactly its registry grants', () => {
+    expect(Registry.isCodedAgent('edu-cory-outbound')).toBe(true);
+    expect(Registry.isCodedAgent('admissions-follow-up')).toBe(false);
+    const r = effectiveVoiceTools({ ...cory, customTools: ['check_order'] });
+    expect(r.held.sort()).toEqual(['admissions_knowledge', 'next_open_strategy_slots', 'transfer_to_human']);
   });
 });

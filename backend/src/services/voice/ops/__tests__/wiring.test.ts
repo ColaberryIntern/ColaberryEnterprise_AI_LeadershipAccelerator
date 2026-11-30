@@ -128,6 +128,12 @@ describe('VS4.5: what a live call is given in production', () => {
     expect(xml).not.toContain('voice="'); // no agent voice and no server voice: Twilio's default
     pinSession('c-4', { profile: { versionId: 'v4', greeting: 'hi', system: 's', language: 'en-US', voice: 'Rel4yVoiceOne01' }, tools: [], agentKey: 'a', held: [] });
     expect(await connectTwimlFor('c-4')).toContain('voice="Rel4yVoiceOne01"'); // AB1.2: the pinned agent voice reaches the TwiML
+    // AB2: the pinned agent's tool-call limit reaches the call's broker on both engines
+    pinSession('c-5', { profile: { versionId: 'v5', greeting: 'hi', system: 's', language: 'en-US', maxToolCalls: 0 }, tools: [], agentKey: 'a', held: [] });
+    for (const deps of [relayDeps(), realtimeDeps()]) {
+      const s = await deps.sessionFor!('c-5'); // eslint-disable-line no-await-in-loop
+      expect((await s!.broker.run('t1', 'anything', {})).errorClass).toBe('ToolLimitReached'); // eslint-disable-line no-await-in-loop
+    }
     expect(await relayDeps().sessionFor!('c-3')).toBeNull();
     query.mockResolvedValue([]);
     expect(await relayDeps().sessionFor!('c-2')).toBeNull(); // no such call

@@ -40,7 +40,7 @@ export async function getCallDetail(id: string): Promise<CallDetail | null> {
   if (!row) return null;
   const [events, tools, turns, usage, [log]] = await Promise.all([
     q<TimelineInput['events'][number]>('SELECT id, source, state, occurred_at FROM voice_call_events WHERE call_id = :id ORDER BY seq LIMIT 500'),
-    q<TimelineInput['tools'][number]>('SELECT id, tool_name, auth_decision, status, started_at FROM voice_tool_runs WHERE call_id = :id ORDER BY started_at LIMIT 200'),
+    q<TimelineInput['tools'][number] & { ended_at: Date | string | null }>('SELECT id, tool_name, auth_decision, status, started_at, ended_at FROM voice_tool_runs WHERE call_id = :id ORDER BY started_at LIMIT 200'),
     q<CallDetail['turns'][number]>('SELECT turn_index, speaker, first_audio_latency_ms, interrupted, started_at FROM voice_turns WHERE call_id = :id ORDER BY turn_index LIMIT 500'),
     q<CallDetail['usage'][number]>('SELECT provider, unit, quantity, unit_price_usd, measured FROM voice_usage WHERE call_id = :id ORDER BY created_at LIMIT 200'),
     q<{ status: string; ts: string | null }>("SELECT l.status, l.provider_response->>'transcript_state' AS ts FROM voice_calls c JOIN communication_logs l ON l.id = c.communication_log_id WHERE c.id = :id"),

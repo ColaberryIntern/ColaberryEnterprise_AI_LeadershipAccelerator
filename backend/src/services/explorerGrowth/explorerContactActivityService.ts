@@ -60,13 +60,35 @@ import type { ContactActivityRowInput } from '../../schemas/explorerContactActiv
  *    says "a call happened and we were not told how it went", which is true. The four
  *    columns describe one call, so they move together or the set is a lie.
  *
- * 2. A RE-PUSH OF AN ALREADY-STORED CALL DOES NOT GAIN THE NEW FIELDS. Forward-only means
- *    equal timestamps write nothing, so a call pushed before Kes added `caller` will not
- *    pick it up when she re-sends the same call with it. This is bounded rather than
- *    permanent: her feed sends recent activity continuously, so new calls carry the fields
- *    from the day she switches each one on, and the seven-day suppression window only ever
- *    reads recent rows anyway. Enriching at an equal timestamp was considered and left out,
- *    because it would make `written` mean two different things in one response.
+ * 2. A RE-PUSH OF AN ALREADY-STORED CALL FILLS AN EMPTY FIELD, AND ONLY AN EMPTY ONE. This
+ *    reverses the original decision, and the reason is worth recording. Forward-only means
+ *    equal timestamps write nothing, so when Kes added the three fields and re-sent calls we
+ *    already held, her push reported `11 unchanged, 0 written` and stored nothing. That was
+ *    correct behaviour and a useless outcome: a field added today can never reach a call
+ *    stored yesterday, so the columns stay empty for exactly the recent calls the queue
+ *    reads. The first draft argued this was bounded because new calls would carry the fields
+ *    going forward; measured on production 2026-11-29, all 11 matched profiles had all three
+ *    columns NULL, which is what a bounded problem looks like when the bound is "every row
+ *    that already exists".
+ *
+ *    The fill is deliberately narrow, and each limit closes a way of being wrong:
+ *
+ *      - ONLY at an EQUAL timestamp. The stored row and the incoming row then describe the
+ *        SAME call, so adding its caller is new information about that call. An older
+ *        incoming row describes a DIFFERENT, earlier call and its outcome says nothing about
+ *        the one we hold, so it is ignored.
+ *      - ONLY into a NULL column. A stored value is never overwritten or flipped. Two
+ *        statements about one call that disagree are a conflict, not an update, and the
+ *        route is not the place to resolve it.
+ *      - NEVER `last_contacted_at`. The timestamp is untouched, so this cannot move
+ *        somebody's suppression in either direction. Point 1 above still governs the
+ *        timestamp and everything that rides with it.
+ *      - COUNTED SEPARATELY, as `enriched`. The original objection was that enriching at an
+ *        equal timestamp would make `written` mean two things in one response, and that
+ *        objection was right. `written` still means only "the timestamp moved forward".
+ *
+ *    Idempotency survives: NULL to a value is a one-way move, so a second identical push
+ *    finds the columns already set, writes nothing, and reports `enriched: 0`.
  *
  * ── WHAT THIS DOES NOT CHANGE ───────────────────────────────────────────────
  *
@@ -100,7 +122,17 @@ export interface ContactActivityResult {
   unmatched: number;
   /** PROFILES whose `last_contacted_at` actually moved forward. */
   written: number;
-  /** PROFILES reached, but already holding a same-or-newer timestamp. A replay is all of these. */
+  /**
+   * PROFILES that kept their stored timestamp but gained a call field that was empty.
+   *
+   * Separate from `written` on purpose: nobody's suppression moved, so a caller reading
+   * `written` to mean "I changed who gets called" is still reading it correctly.
+   */
+  enriched: number;
+  /**
+   * PROFILES reached that did not change at all: a same-or-newer timestamp, and nothing empty
+   * left to fill. A second identical replay is all of these.
+   */
   unchanged: number;
   /** Rows refused because the timestamp was in the future. Never written. */
   rejected_future: number;
@@ -162,6 +194,39 @@ const INCOMING_CTE = `
 `;
 
 /**
+ * The one winning row per profile, shared by BOTH update statements.
+ *
+ * It is a module constant rather than written out twice because the two statements have to
+ * agree about which row wins: the forward-only write stores that row's values, and the
+ * enrichment fills empty columns from the same row at an equal timestamp. Two copies of
+ * twenty lines of ordering would be two chances to drift, and a drift here would pair one
+ * call's timestamp with another call's caller, which is exactly the class of bug the
+ * `DISTINCT ON` below exists to prevent.
+ *
+ * The rationale for `DISTINCT ON` and for the total tie-break order is with the `written`
+ * statement that first needed it.
+ */
+const TARGETS_CTE = `${INCOMING_CTE},
+     targets AS (
+       SELECT DISTINCT ON (p.enrollment_id)
+              p.enrollment_id,
+              i.ts,
+              i.reached,
+              i.call_outcome,
+              i.caller
+         FROM incoming i
+         JOIN leads l ON l.ghl_contact_id = i.ghl_contact_id
+         JOIN explorer_journey_profiles p ON p.lead_id = l.id
+        ORDER BY p.enrollment_id,
+                 i.ts DESC,
+                 (i.call_outcome IS NULL),
+                 i.call_outcome,
+                 (i.caller IS NULL),
+                 i.caller,
+                 i.ghl_contact_id
+     )`;
+
+/**
  * Load a batch of connected-call timestamps.
  *
  * `now` is injected so the future-timestamp rule is testable without freezing the clock.
@@ -185,6 +250,7 @@ export async function recordContactActivity(
       matched: 0,
       unmatched: 0,
       written: 0,
+      enriched: 0,
       unchanged: 0,
       rejected_future,
       unmatched_ghl_contact_ids: [],
@@ -277,25 +343,7 @@ export async function recordContactActivity(
    * (more information wins), then caller, then the contact id as the final deterministic key.
    */
   const written = await sequelize.query<WrittenRow>(
-    `${INCOMING_CTE},
-     targets AS (
-       SELECT DISTINCT ON (p.enrollment_id)
-              p.enrollment_id,
-              i.ts,
-              i.reached,
-              i.call_outcome,
-              i.caller
-         FROM incoming i
-         JOIN leads l ON l.ghl_contact_id = i.ghl_contact_id
-         JOIN explorer_journey_profiles p ON p.lead_id = l.id
-        ORDER BY p.enrollment_id,
-                 i.ts DESC,
-                 (i.call_outcome IS NULL),
-                 i.call_outcome,
-                 (i.caller IS NULL),
-                 i.caller,
-                 i.ghl_contact_id
-     )
+    `${TARGETS_CTE}
      UPDATE explorer_journey_profiles p
         SET last_contacted_at = t.ts,
             last_call_reached = t.reached,
@@ -309,19 +357,71 @@ export async function recordContactActivity(
     { type: QueryTypes.SELECT, replacements: { payload } },
   );
 
+  /**
+   * The backfill: fill a call field that is empty, at a timestamp that is already stored.
+   *
+   * This is the half of the contract that was missing. Forward-only is right about the
+   * timestamp and wrong about a column that did not exist when the row was written, so a field
+   * Kes switches on today could never reach the calls we already hold. Measured on production
+   * 2026-11-29: all 11 profiles her re-push matched had all three columns NULL.
+   *
+   * ── IT CANNOT COLLIDE WITH THE WRITE ABOVE, AND THAT IS PROVABLE ───────────
+   *
+   * Running second looks risky and is not, because the write above copies the winning row's
+   * values VERBATIM rather than conditionally. On a row it just moved forward,
+   * `p.last_contacted_at = t.ts` is now true, so this statement does reconsider it - but every
+   * column now equals `t`'s, so `p.last_call_x IS NULL` holds only where `t.x IS NULL` holds,
+   * and the guard below requires one column to be NULL while its incoming value is NOT. No
+   * clause can be true, so a just-written row is never touched and never double counted. On
+   * every other reached row the stored timestamp is strictly newer or equal, and only the equal
+   * ones qualify, which is precisely the set the write above skipped.
+   *
+   * ── WHAT THE GUARD REFUSES ────────────────────────────────────────────────
+   *
+   * `COALESCE(p.x, t.x)` never overwrites a stored value, so an incoming row cannot flip an
+   * outcome somebody already recorded. `last_contacted_at` is absent from the SET list, so no
+   * suppression moves. And the WHERE clause requires that at least one column actually gains a
+   * value, so `enriched` counts profiles that genuinely changed rather than rows the statement
+   * merely looked at - which is what makes a second identical push report zero.
+   */
+  const enriched = await sequelize.query<WrittenRow>(
+    `${TARGETS_CTE}
+     UPDATE explorer_journey_profiles p
+        SET last_call_reached = COALESCE(p.last_call_reached, t.reached),
+            last_call_outcome = COALESCE(p.last_call_outcome, t.call_outcome),
+            last_call_caller  = COALESCE(p.last_call_caller,  t.caller),
+            updated_at = NOW()
+       FROM targets t
+      WHERE p.enrollment_id = t.enrollment_id
+        AND p.last_contacted_at = t.ts
+        AND ((p.last_call_reached IS NULL AND t.reached IS NOT NULL)
+          OR (p.last_call_outcome IS NULL AND t.call_outcome IS NOT NULL)
+          OR (p.last_call_caller  IS NULL AND t.caller IS NOT NULL))
+     RETURNING p.enrollment_id`,
+    { type: QueryTypes.SELECT, replacements: { payload } },
+  );
+
   return {
     received,
     matched: matchedRows.length,
     unmatched: unmatchedRows.length,
     written: written.length,
+    enriched: enriched.length,
     /**
-     * Profiles the batch reached that did not move, counted in the SAME unit as `written` so the
-     * two always sum to the profiles reached. On a replay this is every reached profile and
-     * `written` is 0, which is precisely how a duplicate push is told apart from a quiet day:
-     * a quiet day has nothing to replay and shows `received: 0` upstream, while a replay shows
-     * a full `received` with `written: 0`.
+     * Profiles the batch reached that did nothing at all, counted in the SAME unit as `written`
+     * and `enriched` so the THREE always sum to the profiles reached. Keeping that sum exact is
+     * what stops the arithmetic quietly absorbing a fourth outcome nobody declared.
+     *
+     * The three together are what tell the pushes apart, which matters because they look
+     * identical from the caller's side:
+     *
+     *   written > 0                      new calls landed
+     *   written 0, enriched > 0          the same calls, now carrying a field we were missing
+     *   written 0, enriched 0, unchanged a true replay: nothing new, nothing empty left
+     *
+     * A quiet day never reaches here at all; an empty `rows` is a 400 at the schema.
      */
-    unchanged: reached.length - written.length,
+    unchanged: reached.length - written.length - enriched.length,
     rejected_future,
     unmatched_ghl_contact_ids: unmatchedRows.slice(0, UNMATCHED_SAMPLE_LIMIT).map((r) => r.ghl_contact_id),
   };

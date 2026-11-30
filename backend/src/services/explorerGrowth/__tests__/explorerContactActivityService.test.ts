@@ -26,19 +26,29 @@ import type { ContactActivityRowInput } from '../../../schemas/explorerContactAc
 const NOW = new Date('2026-11-17T21:00:00.000Z');
 const row = (id: string, ts: string): ContactActivityRowInput => ({ ghl_contact_id: id, last_connected_call_at: ts });
 
-/** Queue the four results in the order the service asks for them: matched, unmatched, reached, written. */
+/**
+ * Queue the five results in the order the service asks for them: matched, unmatched, reached,
+ * written, enriched.
+ *
+ * `enriched` is queued LAST because the backfill statement runs last, and the order matters to
+ * every assertion below that reads `sqlOf(3)` for the forward-only UPDATE. Adding it ahead of
+ * the write would have silently re-aimed eight existing assertions at the wrong statement while
+ * they all still passed.
+ */
 function respond(opts: {
   matched?: string[];
   unmatched?: string[];
   reached?: string[];
   written?: string[];
+  enriched?: string[];
 }): void {
-  const { matched = [], unmatched = [], reached = [], written = [] } = opts;
+  const { matched = [], unmatched = [], reached = [], written = [], enriched = [] } = opts;
   queryMock
     .mockResolvedValueOnce(matched.map((ghl_contact_id) => ({ ghl_contact_id })))
     .mockResolvedValueOnce(unmatched.map((ghl_contact_id) => ({ ghl_contact_id })))
     .mockResolvedValueOnce(reached.map((enrollment_id) => ({ enrollment_id })))
-    .mockResolvedValueOnce(written.map((enrollment_id) => ({ enrollment_id })));
+    .mockResolvedValueOnce(written.map((enrollment_id) => ({ enrollment_id })))
+    .mockResolvedValueOnce(enriched.map((enrollment_id) => ({ enrollment_id })));
 }
 
 const sqlOf = (call: number): string => String(queryMock.mock.calls[call][0]);
@@ -110,7 +120,7 @@ describe('a timestamp in the future is never written', () => {
       NOW,
     );
     expect(result).toEqual({
-      received: 2, matched: 0, unmatched: 0, written: 0, unchanged: 0,
+      received: 2, matched: 0, unmatched: 0, written: 0, enriched: 0, unchanged: 0,
       rejected_future: 2, unmatched_ghl_contact_ids: [],
     });
     expect(queryMock).not.toHaveBeenCalled();
@@ -129,13 +139,28 @@ describe('the two units never mix', () => {
     expect(result.unchanged).toBe(0);
   });
 
-  it('written + unchanged always equals the profiles reached', async () => {
+  it('written + enriched + unchanged always equals the profiles reached', async () => {
+    // Three outcomes now, and the sum has to stay exact: if `unchanged` were still derived as
+    // reached minus written it would double count every enriched profile, which is the quiet
+    // arithmetic failure this asserts against.
+    respond({ matched: ['C1', 'C2', 'C3'], reached: ['e1', 'e2', 'e3'], written: ['e2'], enriched: ['e3'] });
+    const result = await recordContactActivity(
+      [row('C1', '2026-11-10T00:00:00Z'), row('C2', '2026-11-11T00:00:00Z'), row('C3', '2026-11-12T00:00:00Z')],
+      NOW,
+    );
+    expect(result.written + result.enriched + result.unchanged).toBe(3);
+    expect(result.written).toBe(1);
+    expect(result.enriched).toBe(1);
+    expect(result.unchanged).toBe(1);
+  });
+
+  it('CONTROL: with nothing enriched the sum is unchanged from before the backfill', async () => {
     respond({ matched: ['C1', 'C2', 'C3'], reached: ['e1', 'e2', 'e3'], written: ['e2'] });
     const result = await recordContactActivity(
       [row('C1', '2026-11-10T00:00:00Z'), row('C2', '2026-11-11T00:00:00Z'), row('C3', '2026-11-12T00:00:00Z')],
       NOW,
     );
-    expect(result.written + result.unchanged).toBe(3);
+    expect(result.enriched).toBe(0);
     expect(result.unchanged).toBe(2);
   });
 
@@ -178,7 +203,8 @@ describe('what is actually sent to the database', () => {
     // single `payload` string instead.
     respond({ matched: ['C1'], reached: ['e1'], written: ['e1'] });
     await recordContactActivity([row('C1', '2026-11-10T00:00:00Z')], NOW);
-    for (let call = 0; call < 4; call += 1) {
+    expect(queryMock).toHaveBeenCalledTimes(5);
+    for (let call = 0; call < 5; call += 1) {
       const replacements = (queryMock.mock.calls[call][1] as { replacements: Record<string, unknown> }).replacements;
       expect(Object.keys(replacements)).toEqual(['payload']);
       expect(typeof replacements.payload).toBe('string');
@@ -344,5 +370,119 @@ describe('the call fields ride with the timestamp', () => {
     );
     expect(result).toMatchObject({ received: 1, rejected_future: 1, written: 0, matched: 0 });
     expect(queryMock).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The backfill, which fills a call field that is empty at a timestamp already stored.
+ *
+ * Every SQL assertion here is SCOPED TO A CLAUSE rather than run over the whole statement, for
+ * the reason recorded above the tie-break test: a substring search across a long statement will
+ * happily find the string it wants in a JOIN two lines away and survive a mutation that deleted
+ * the property entirely.
+ *
+ * What a mocked database can prove is the shape of the statement and the arithmetic around it.
+ * Whether Postgres actually leaves a populated column alone is the integration suite's job.
+ */
+describe('the backfill fills empty fields without moving anything', () => {
+  const callRow = (
+    id: string,
+    ts: string,
+    extra: Partial<ContactActivityRowInput> = {},
+  ): ContactActivityRowInput => ({ ghl_contact_id: id, last_connected_call_at: ts, ...extra });
+
+  /** The SET list of the backfill statement, which is where "never overwrite" has to be true. */
+  const backfillSetClause = (): string => {
+    const sql = sqlOf(4);
+    const fromSet = sql.slice(sql.search(/\bSET\b/));
+    return fromSet.slice(0, fromSet.search(/FROM targets/));
+  };
+
+  beforeEach(async () => {
+    respond({ matched: ['C1'], reached: ['e1'], written: [], enriched: ['e1'] });
+    await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:27:00Z', { reached: true, caller: 'rose' })],
+      NOW,
+    );
+  });
+
+  it('is a fifth statement, run after the forward-only write', () => {
+    expect(queryMock).toHaveBeenCalledTimes(5);
+    expect(sqlOf(4)).toMatch(/UPDATE explorer_journey_profiles/);
+    // The write above it is still the forward-only one, so nothing has been re-aimed.
+    expect(sqlOf(3)).toMatch(/last_contacted_at IS NULL OR p\.last_contacted_at < t\.ts/i);
+  });
+
+  it('writes each field through COALESCE, so a stored value is never overwritten', () => {
+    const set = backfillSetClause();
+    expect(set).toMatch(/last_call_reached\s*=\s*COALESCE\(p\.last_call_reached,\s*t\.reached\)/i);
+    expect(set).toMatch(/last_call_outcome\s*=\s*COALESCE\(p\.last_call_outcome,\s*t\.call_outcome\)/i);
+    expect(set).toMatch(/last_call_caller\s*=\s*COALESCE\(p\.last_call_caller,\s*t\.caller\)/i);
+    // The mutation this forbids: dropping COALESCE and assigning t's value directly, which
+    // would let a later push flip an outcome somebody already recorded.
+    expect(set).not.toMatch(/last_call_reached\s*=\s*t\.reached/i);
+    expect(set).not.toMatch(/last_call_outcome\s*=\s*t\.call_outcome/i);
+    expect(set).not.toMatch(/last_call_caller\s*=\s*t\.caller/i);
+  });
+
+  it('never touches last_contacted_at, so no suppression can move', () => {
+    // The whole safety case of this statement. If the timestamp were in the SET list, a
+    // backfill could drag somebody out of or into the seven-day window.
+    expect(backfillSetClause()).not.toMatch(/last_contacted_at/i);
+  });
+
+  it('applies only at an EQUAL timestamp, never an older or newer one', () => {
+    const sql = sqlOf(4);
+    const where = sql.slice(sql.search(/\bWHERE\b/));
+    expect(where).toMatch(/p\.last_contacted_at\s*=\s*t\.ts/i);
+    // Not the forward-only predicate: that is the other statement's job, and having both here
+    // would make this one write at a newer timestamp too, duplicating the write above.
+    expect(where).not.toMatch(/p\.last_contacted_at\s*<\s*t\.ts/i);
+    expect(where).not.toMatch(/p\.last_contacted_at IS NULL/i);
+  });
+
+  it('requires one column to actually gain a value, so a replay counts zero', () => {
+    const sql = sqlOf(4);
+    const where = sql.slice(sql.search(/\bWHERE\b/));
+    expect(where).toMatch(/p\.last_call_reached IS NULL AND t\.reached IS NOT NULL/i);
+    expect(where).toMatch(/p\.last_call_outcome IS NULL AND t\.call_outcome IS NOT NULL/i);
+    expect(where).toMatch(/p\.last_call_caller\s* IS NULL AND t\.caller IS NOT NULL/i);
+  });
+
+  it('picks the winning row with the SAME clause as the forward-only write', () => {
+    // Load-bearing: the two statements must agree about which row wins, or the timestamp of one
+    // call could be paired with the caller of another. Sharing the constant is what guarantees
+    // it; this asserts the guarantee rather than trusting it.
+    const targetsOf = (call: number): string => {
+      const sql = sqlOf(call);
+      return sql.slice(sql.search(/WITH incoming/), sql.search(/UPDATE explorer_journey_profiles/));
+    };
+    expect(targetsOf(4)).toBe(targetsOf(3));
+    expect(targetsOf(4)).toMatch(/DISTINCT ON \(p\.enrollment_id\)/i);
+  });
+
+  it('reports the backfill as enriched, never as written', async () => {
+    // Kes's exact case on 2026-11-29: the same calls re-sent with fields we did not hold. The
+    // timestamps did not move, so `written` must stay 0, and the old code's answer of
+    // `11 unchanged, 0 written` is no longer the whole story.
+    queryMock.mockReset();
+    respond({ matched: ['C1'], reached: ['e1'], written: [], enriched: ['e1'] });
+    const result = await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:27:00Z', { reached: true, call_outcome: 'reached', caller: 'rose' })],
+      NOW,
+    );
+    expect(result).toMatchObject({ matched: 1, written: 0, enriched: 1, unchanged: 0 });
+  });
+
+  it('a second identical push reports nothing at all, which is idempotency', async () => {
+    // Nothing left empty, so the guard excludes every row: written 0, enriched 0, and the
+    // profile accounted for as unchanged.
+    queryMock.mockReset();
+    respond({ matched: ['C1'], reached: ['e1'], written: [], enriched: [] });
+    const result = await recordContactActivity(
+      [callRow('C1', '2026-11-17T20:27:00Z', { reached: true, call_outcome: 'reached', caller: 'rose' })],
+      NOW,
+    );
+    expect(result).toMatchObject({ matched: 1, written: 0, enriched: 0, unchanged: 1 });
   });
 });

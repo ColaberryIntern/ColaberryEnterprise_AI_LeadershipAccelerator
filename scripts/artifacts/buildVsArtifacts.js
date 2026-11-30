@@ -10,7 +10,7 @@
 const path = require('path');
 const { renderPdf } = require('./renderArtifactPdf');
 const R = require('./tickets/vsRender');
-const DATA = { ...require('./tickets/vsData'), ...require('./tickets/vsData3'), ...require('./tickets/vsData4'), ...require('./tickets/vsData5'), ...require('./tickets/vsData6'), ...require('./tickets/vsData7') };
+const DATA = { ...require('./tickets/vsData'), ...require('./tickets/vsData3'), ...require('./tickets/vsData4'), ...require('./tickets/vsData5'), ...require('./tickets/vsData6'), ...require('./tickets/vsData7'), ...require('./tickets/vsData8'), ...require('./tickets/vsData9') };
 
 async function main() {
   const code = process.argv[2];

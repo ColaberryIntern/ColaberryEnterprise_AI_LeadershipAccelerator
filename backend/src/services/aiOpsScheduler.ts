@@ -622,6 +622,17 @@ const DYNAMIC_SCHEDULE_REGISTRY: DynamicScheduleEntry[] = [
     label: 'Admissions & Ops alerts (hourly at :15, 07:00 to 19:00 Central)',
   },
   {
+    agentName: 'AdmissionsOpsBriefing',
+    // AO8.3: every 15 minutes, 05:00 to 11:45 Central. Stores each recipient's morning briefing once its configured time
+    // (Setup) has come; keyed (day, recipient), so a re-run stores nothing twice. Sends nothing (in-app only).
+    hardcodedSchedule: '*/15 5-11 * * *',
+    dynamicImport: async () => {
+      const { runAdmissionsOpsBriefing } = await import('./admissionsOps/briefing/runAdmissionsOpsBriefing');
+      await runAdmissionsOpsBriefing();
+    },
+    label: 'Admissions & Ops morning briefing (every 15 minutes, 05:00 to 11:45 Central)',
+  },
+  {
     agentName: 'MarketingPublishingWorker',
     hardcodedSchedule: '* * * * *',
     dynamicImport: async () => {

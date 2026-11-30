@@ -37,7 +37,8 @@ export interface VersionContent {
   kb_refs: string[];
   tool_permissions: string[];
   engine: 'conversation_relay' | 'openai_realtime';
-  engine_config: { promptShell?: boolean; voice?: string };
+  /** variables (AB3.3): per-call variables with defaults; {name} in the prompt or first message. */
+  engine_config: { promptShell?: boolean; voice?: string; variables?: Array<{ name: string; default: string }> };
   voice_id: string | null;
   language: string;
   safety_policy: { bookingRequiresHumanApproval: true; maxToolCallsPerCall: number };
@@ -124,6 +125,9 @@ export function studioErrorMessage(err: unknown, fallback: string): string {
   const status = statusOf(err);
   if (status === 403) return 'This needs an approver role. Ask an owner or a full admin to approve or publish.';
   if (status === 404) return 'The Voice Studio console is switched off on this server.';
+  if ((err as { response?: { data?: { error?: unknown } } })?.response?.data?.error === 'EntryTitleTaken') {
+    return 'This source already has an active answer with that title. Edit that answer instead.';
+  }
   const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof msg === 'string' && msg ? msg : fallback;
 }
@@ -141,7 +145,28 @@ export interface AbTrial {
   reveal?: { X: string; Y: string };
 }
 
-export interface NumberRow { id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>; brand_slug: string | null; verified_caller_id: boolean }
+export interface NumberRow {
+  id: string; provider: string; provider_number_id: string; number_ref: string; ownership: string; status: string; capabilities: Record<string, unknown>; routing_policy: Record<string, unknown>;
+  brand_slug: string | null; verified_caller_id: boolean;
+  /** AB2.2: a Test Lab line (the only kind the console may change), and the agent its inbound calls speak. */
+  test_line?: boolean; assigned_profile_id?: string | null; assigned_agent?: string | null;
+}
+
+/** AB2.2: register a number we already own (by its Twilio SID) as a Test Lab line. Returns its last 4 digits only. */
+export async function registerNumber(sid: string, ref: string): Promise<{ number: { id: string; numberRef: string; last4: string }; created: boolean }> {
+  const { data } = await api.post('/api/admin/voice-studio/numbers/register', { sid, ref });
+  return data;
+}
+
+/** AB2.2: the agent an inbound call to this line speaks (its published version); null clears it. */
+export async function assignNumber(numberId: string, profileId: string | null): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/assign`, { profileId });
+}
+
+/** AB2.2: inbound answering on or off. On needs the typed phrase the server names ("ANSWER CALLS TO <reference>"). */
+export async function setNumberInbound(numberId: string, on: boolean, confirm?: string, keep?: { hours?: string; fallback?: string }): Promise<void> {
+  await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}), ...(keep?.hours ? { hours: keep.hours } : {}), ...(keep?.fallback ? { fallback: keep.fallback } : {}) });
+}
 export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[] }; approved_by: string | null; approved_at: string | null; calls_7d: number }
 
 export interface RouteChange {
@@ -208,6 +233,43 @@ export async function stopTestCall(callId: string): Promise<void> {
   await api.post(`/api/admin/voice-studio/tests/${encodeURIComponent(callId)}/stop`);
 }
 
+/* -- Knowledge base (AB3.2) ---------------------------------------------------- */
+
+export interface KnowledgeSource { source_key: string; name: string; brand_slug: string; entries: number }
+export interface KnowledgeEntry { id: string; source_key: string; title: string; content: string; status: 'active' | 'retired'; updated_at: string }
+const KB = '/api/admin/voice-studio/knowledge/sources';
+export async function listKnowledgeSources(): Promise<KnowledgeSource[]> { return (await api.get<{ sources: KnowledgeSource[] }>(KB)).data.sources; }
+export async function createKnowledgeSource(key: string, name: string): Promise<{ created: boolean }> { return (await api.post(KB, { key, name })).data; }
+export async function listKnowledgeEntries(key: string): Promise<KnowledgeEntry[]> { return (await api.get<{ entries: KnowledgeEntry[] }>(`${KB}/${encodeURIComponent(key)}/entries`)).data.entries; }
+export async function addKnowledgeEntry(key: string, title: string, content: string): Promise<void> { await api.post(`${KB}/${encodeURIComponent(key)}/entries`, { title, content }); }
+export async function changeKnowledgeEntry(key: string, id: string, change: { title?: string; content?: string; status?: 'active' | 'retired' }): Promise<void> {
+  await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
+}
+
+/* -- Custom tools (AB3.1) ---------------------------------------------------- */
+
+export interface CustomToolRow { id: string; name: string; description: string; endpoint_url: string; timeout_ms: number; mode: 'read_only' | 'approval_required'; status: 'active' | 'disabled' }
+export interface NewCustomTool {
+  name: string; description: string; endpointUrl: string; timeoutMs: number; mode: 'read_only' | 'approval_required';
+  inputSchema: { type: 'object'; properties: Record<string, { type: 'string' | 'number' | 'integer' | 'boolean'; description?: string }>; required?: string[] };
+}
+const TOOLS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/tools`;
+export async function listCustomTools(profileId: string): Promise<{ tools: CustomToolRow[]; allowlistSet: boolean }> { return (await api.get(TOOLS(profileId))).data; }
+/** Returns the signing secret ONCE; it cannot be shown again. */
+export async function createCustomTool(profileId: string, t: NewCustomTool): Promise<{ id: string; signingSecret: string }> { return (await api.post(TOOLS(profileId), t)).data; }
+export async function setCustomToolStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${TOOLS(profileId)}/${encodeURIComponent(id)}`, { status }); }
+
+/* -- Post-call webhooks (AB3.3) ----------------------------------------------- */
+
+export interface HookRow { id: string; endpoint_url: string; include_transcript: boolean; status: 'active' | 'disabled' }
+export interface DeliveryRow { id: string; call_id: string; endpoint_url: string; status: 'pending' | 'delivered' | 'dead'; attempts: number; last_error_class: string | null; next_attempt_at: string; delivered_at: string | null }
+const HOOKS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}`;
+export async function listHooks(profileId: string): Promise<{ hooks: HookRow[]; deliveries: DeliveryRow[]; allowlistSet: boolean }> { return (await api.get(`${HOOKS(profileId)}/hooks`)).data; }
+/** Returns the signing secret ONCE. */
+export async function createHook(profileId: string, endpointUrl: string, includeTranscript: boolean): Promise<{ id: string; signingSecret: string }> { return (await api.post(`${HOOKS(profileId)}/hooks`, { endpointUrl, includeTranscript })).data; }
+export async function setHookStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${HOOKS(profileId)}/hooks/${encodeURIComponent(id)}`, { status }); }
+export async function requeueDelivery(profileId: string, id: string): Promise<void> { await api.post(`${HOOKS(profileId)}/deliveries/${encodeURIComponent(id)}/requeue`); }
+
 /* -- Call Explorer, Trust Center, Quality, Costs (VS3.5) ------------------------ */
 
 export interface CallRow { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; human_answered: boolean; duration_seconds: number | null; cost_usd: string | null; error_class: string | null; created_at: string }
@@ -218,6 +280,24 @@ export interface CallDetail {
   usage: Array<{ provider: string; unit: string; quantity: string; unit_price_usd: string | null; measured: boolean }>;
   reconciliation: { logged: boolean; logStatus: string | null; transcriptState: string | null };
   timeline: TimelineEntry[];
+  /** AB2.3: each tool run (no arguments or results). Absent from servers older than AB2.3. */
+  tools?: Array<{ tool_name: string; auth_decision: string; status: string; started_at: string; ended_at: string | null }>;
+}
+
+/** AB2.3: in-progress calls on our engines. */
+export interface LiveCall { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; created_at: string; answered_at: string | null }
+export async function listLiveCalls(): Promise<LiveCall[]> {
+  const { data } = await api.get<{ calls: LiveCall[] }>('/api/admin/voice-studio/live-calls');
+  return data.calls;
+}
+/** AB2.3: a call's transcript, redacted. Full admins only; the server logs every view before answering. */
+export async function getTranscript(callId: string): Promise<{ available: true; text: string } | { available: false; reason: string }> {
+  const { data } = await api.get(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/transcript`);
+  return data;
+}
+/** AB2.3: end a live call on our engines through the carrier (full admins; audited). */
+export async function hangUpCall(callId: string): Promise<void> {
+  await api.post(`/api/admin/voice-studio/calls/${encodeURIComponent(callId)}/hangup`);
 }
 export interface CallFilters { days: number; engine?: string; state?: string; test?: 'true' | 'false' }
 export interface Quality { passMark: number; rubric: Array<{ key: string; weight: number; critical: boolean }>; runs: Array<{ id: string; engine: string; scenario_set: string; environment: string; verdict: string; evidence_ref: string | null; created_at: string }> }

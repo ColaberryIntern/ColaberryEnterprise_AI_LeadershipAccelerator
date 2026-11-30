@@ -52,6 +52,10 @@ export interface TestLabDeps {
   /** AB1.3: load the agent version a test call should speak, and the tools the engine registers. */
   loadVersion?: (versionId: string) => Promise<StoredVersion | null>;
   registeredTools?: (engine: LiveTestRequest['engine']) => readonly RegisteredTool[];
+  /** AB3.2: the knowledge tools for the version's kb_refs. */
+  knowledgeTools?: (kbRefs: readonly string[]) => readonly RegisteredTool[];
+  /** AB3.1: the agent's active custom tools. */
+  customTools?: (versionId: string) => Promise<{ tools: readonly RegisteredTool[]; names: readonly string[] }>;
   pin?: typeof pinSession;
   unpin?: typeof unpinSession;
 }
@@ -66,7 +70,9 @@ export async function startLiveTest(body: unknown, operatorId: string, d: TestLa
   let session: CallSessionSpec | null = null;
   if (req.versionId) {
     if (!d.loadVersion || !d.registeredTools || !d.pin) return { status: 501, body: { error: 'TestRefused', reason: 'version_tests_unavailable' } };
-    const vs = versionSession(await d.loadVersion(req.versionId), req.engine, d.registeredTools(req.engine));
+    const stored = await d.loadVersion(req.versionId);
+    const custom = stored && d.customTools ? await d.customTools(stored.id) : undefined;
+    const vs = versionSession(stored, req.engine, d.registeredTools(req.engine), d.knowledgeTools, custom);
     if (!vs.ok) return { status: vs.status, body: { error: 'TestRefused', reason: vs.reason } };
     session = vs.spec;
   }
@@ -191,6 +197,8 @@ export function productionTestLabDeps(): TestLabDeps {
       return { id: r.id, status: r.status, agentKey: r.agent_key, brandSlug: r.brand_slug, content };
     },
     registeredTools: registeredToolsFor, // engineTools.ts: shared with the runtime, no import cycle
+    knowledgeTools: (kbRefs) => (require('../knowledge/agentKnowledgeTool') as typeof import('../knowledge/agentKnowledgeTool')).productionKnowledgeTools(kbRefs),
+    customTools: (versionId) => (require('../customTools/customToolSessions') as typeof import('../customTools/customToolSessions')).productionCustomTools(versionId),
     pin: pinSession,
     unpin: unpinSession,
     log: (line) => (line.level === 'warn' || line.level === 'error' ? console.warn : console.log)(JSON.stringify(tapVoiceLog({ service: 'voice-studio', ...line }))),

@@ -97,6 +97,10 @@ export async function postContactActivity(req: Request, res: Response, next: Nex
       matched: result.matched,
       unmatched: result.unmatched,
       written: result.written,
+      // Logged beside `written` because the two answer different questions and only the pair
+      // explains a push: a day where nothing moved forward but eleven profiles gained a caller
+      // is working correctly, and without this field it reads as a day where nothing happened.
+      enriched: result.enriched,
       unchanged: result.unchanged,
       rejected_future: result.rejected_future,
       duration_ms: Date.now() - start,
