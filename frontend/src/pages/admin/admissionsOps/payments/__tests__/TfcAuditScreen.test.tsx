@@ -66,12 +66,13 @@ describe('AO6.4 TFC audit screen', () => {
   });
   it('a malformed file lists each row to fix and the audit is not reloaded', async () => {
     get.mockResolvedValue({ ...DATA, snapshot: null, accounts: [] });
-    upload.mockResolvedValue({ ok: false, error: 'The file was not stored: fix the rows below and upload it again.', errors: [{ row: 3, column: 'contract_status', message: '"Paused" is not one of: active, cancelled, withdrawn, completed.' }], total_errors: 51 });
+    upload.mockResolvedValue({ ok: false, error: 'The file was not stored: fix the rows below and upload it again.', errors: [{ row: 3, column: 'contract_status', message: '"Paused" is not one of: active, cancelled, withdrawn, completed.' }, { row: null, column: null, message: 'The file has 2001 accounts; the limit is 2000.' }], total_errors: 51 });
     await mount();
     await choose('student\nA');
     expect(upload).toHaveBeenCalledWith({ file_name: 'tfc-dec.csv', as_of: '2026-11-28', csv: 'student\nA' });
     expect(q('tfc-upload-errors')?.textContent).toContain('Row 3, contract_status: "Paused" is not one of');
-    expect(q('tfc-upload-errors')?.textContent).toContain('(51 problems, the first 1 listed)');
+    expect(q('tfc-upload-errors')?.textContent).toContain('(51 problems, the first 2 listed)');
+    expect(q('tfc-upload-errors')?.textContent).toContain('The file: The file has 2001 accounts');
     expect(get).toHaveBeenCalledTimes(1);
   });
   it('the same file again says nothing was added; a stored file reloads the audit; a failed load says so', async () => {

@@ -31,7 +31,8 @@ export interface TfcAccount {
   reason: string; academic_status: AcademicStatus; payment_history: string; withdrawal_request: boolean; previously_extended: boolean;
   charge_off: string | null; tfc_confirmed_on: string | null;
 }
-export interface CsvError { row: number; column: string | null; message: string }
+/** row null = the file as a whole (too large, too many rows), not one line of it. */
+export interface CsvError { row: number | null; column: string | null; message: string }
 export type ParseResult = { ok: true; accounts: TfcAccount[]; content_hash: string } | { ok: false; errors: CsvError[]; total_errors: number };
 
 /** The file as compared for "the same file": line endings unified, trailing blank lines and a BOM dropped. */
@@ -68,7 +69,7 @@ const YES = new Set(['yes', 'y', 'true']); const NO = new Set(['no', 'n', 'false
 export function parseTfcCsv(text: string): ParseResult {
   const errors: CsvError[] = [];
   const fail = (): ParseResult => ({ ok: false, errors: errors.slice(0, MAX_ERRORS), total_errors: errors.length });
-  if (text.length > MAX_CHARS) { errors.push({ row: 0, column: null, message: `The file is over ${MAX_CHARS.toLocaleString('en-US')} characters.` }); return fail(); }
+  if (text.length > MAX_CHARS) { errors.push({ row: null, column: null, message: `The file is over ${MAX_CHARS.toLocaleString('en-US')} characters.` }); return fail(); }
   const split = splitRecords(normalize(text));
   if ('error' in split) { errors.push(split.error); return fail(); }
   const [header, ...body] = split.records;
@@ -80,7 +81,7 @@ export function parseTfcCsv(text: string): ParseResult {
   cols.forEach((c) => { if (c && !known.has(c)) errors.push({ row: 1, column: c, message: `Unknown column ${c}.` }); });
   if (errors.length) return fail();
   if (!body.length) { errors.push({ row: 2, column: null, message: 'The file has a header but no accounts.' }); return fail(); }
-  if (body.length > MAX_ROWS) { errors.push({ row: 0, column: null, message: `The file has ${body.length} accounts; the limit is ${MAX_ROWS}.` }); return fail(); }
+  if (body.length > MAX_ROWS) { errors.push({ row: null, column: null, message: `The file has ${body.length} accounts; the limit is ${MAX_ROWS}.` }); return fail(); }
 
   const accounts: TfcAccount[] = [];
   for (const rec of body) {

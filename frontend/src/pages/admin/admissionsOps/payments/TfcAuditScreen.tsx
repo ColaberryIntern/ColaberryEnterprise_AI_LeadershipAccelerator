@@ -46,7 +46,7 @@ export function UploadPanel({ onStored }: { onStored: () => void }): React.React
         {result && !result.ok && (
           <div className="mt-2" data-testid="tfc-upload-errors">
             <p className="text-danger mb-1">{result.error}{result.total_errors > result.errors.length ? ` (${result.total_errors} problems, the first ${result.errors.length} listed)` : ''}</p>
-            <ul className="mb-0 ps-3">{result.errors.map((x, i) => <li key={i}>Row {x.row}{x.column ? `, ${x.column}` : ''}: {x.message}</li>)}</ul>
+            <ul className="mb-0 ps-3">{result.errors.map((x, i) => <li key={i}>{x.row === null ? 'The file' : `Row ${x.row}`}{x.column ? `, ${x.column}` : ''}: {x.message}</li>)}</ul>
           </div>
         )}
       </div>

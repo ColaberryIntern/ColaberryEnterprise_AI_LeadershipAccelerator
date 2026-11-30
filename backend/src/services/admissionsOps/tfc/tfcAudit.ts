@@ -8,7 +8,7 @@
  *   prior_extension        the contract is cancelled after an extension was approved
  * Charge-off: CONFIRMED only when the export carries the date TFC confirmed it in writing. Otherwise a cancelled
  * contract's charge-off is "Not confirmed" (whatever the file's charge_off column says) and any other contract's is
- * "Not applicable". The notice below is always part of the payload, with or without a snapshot.
+ * "Not applicable" unless the file asserts one (then it is flagged as not confirmed). The notice below is always part of the payload, with or without a snapshot.
  */
 import type { TfcAccount } from './tfcCsv';
 
@@ -33,7 +33,8 @@ export function exceptionsOf(a: TfcAccount): ExceptionId[] {
 export type ChargeOff = { state: 'confirmed'; text: string; confirmed_on: string } | { state: 'not_confirmed'; text: 'Not confirmed'; file_says: string | null } | { state: 'not_applicable'; text: 'Not applicable' };
 export function chargeOffOf(a: TfcAccount): ChargeOff {
   if (a.tfc_confirmed_on && a.charge_off) return { state: 'confirmed', text: `${a.charge_off} (TFC confirmed ${a.tfc_confirmed_on})`, confirmed_on: a.tfc_confirmed_on };
-  if (a.contract_status === 'cancelled') return { state: 'not_confirmed', text: 'Not confirmed', file_says: a.charge_off };
+  // A charge-off the export asserts without TFC's date is flagged as not confirmed on ANY contract, never hidden.
+  if (a.contract_status === 'cancelled' || a.charge_off) return { state: 'not_confirmed', text: 'Not confirmed', file_says: a.charge_off };
   return { state: 'not_applicable', text: 'Not applicable' };
 }
 

@@ -17,7 +17,7 @@ export interface TfcAuditPayload {
   exceptions: Array<{ id: string; label: string; detail: string; n: number }>;
   accounts: TfcAccountRow[];
 }
-export interface TfcRowError { row: number; column: string | null; message: string }
+export interface TfcRowError { row: number | null; column: string | null; message: string }
 export type TfcUploadResult = { ok: true; created: boolean; snapshot: TfcSnapshotMeta } | { ok: false; error: string; errors: TfcRowError[]; total_errors: number };
 
 export async function getTfcAudit(): Promise<TfcAuditPayload> {

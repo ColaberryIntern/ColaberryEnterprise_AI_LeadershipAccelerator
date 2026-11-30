@@ -71,7 +71,7 @@ describe('AO6.4 validation: a malformed file is rejected with row numbers', () =
     expect(parseTfcCsv('')).toMatchObject({ ok: false, errors: [{ row: 1, message: 'The file is empty.' }] });
     expect(parseTfcCsv(HEADER)).toMatchObject({ ok: false, errors: [{ row: 2, message: 'The file has a header but no accounts.' }] });
     expect(ok([HEADER, '', ROWS[1], ' , , ', ROWS[2]].join('\n')).map((a) => a.row)).toEqual([3, 5]);
-    expect(parseTfcCsv([HEADER, ...Array(MAX_ROWS + 1).fill(ROWS[1])].join('\n'))).toMatchObject({ ok: false, errors: [{ message: `The file has ${MAX_ROWS + 1} accounts; the limit is ${MAX_ROWS}.` }] });
+    expect(parseTfcCsv([HEADER, ...Array(MAX_ROWS + 1).fill(ROWS[1])].join('\n'))).toMatchObject({ ok: false, errors: [{ row: null, message: `The file has ${MAX_ROWS + 1} accounts; the limit is ${MAX_ROWS}.` }] });
     const many = parseTfcCsv([HEADER, ...Array(60).fill('A,Paused,TFC,x,Active,x,no,no,,')].join('\n'));
     expect(many).toMatchObject({ ok: false, total_errors: 60 });
     expect(!many.ok && many.errors).toHaveLength(50);
@@ -112,7 +112,8 @@ describe('AO6.4 exceptions, charge-off and the notice', () => {
   it('charge-off is confirmed ONLY with the TFC confirmation date; a charge-off the file asserts without one stays not confirmed', () => {
     expect(chargeOffOf(acct({ charge_off: '$4,200 charged off' }))).toEqual({ state: 'not_confirmed', text: 'Not confirmed', file_says: '$4,200 charged off' });
     expect(chargeOffOf(acct({ charge_off: '$1,800', tfc_confirmed_on: '2026-11-20' }))).toEqual({ state: 'confirmed', text: '$1,800 (TFC confirmed 2026-11-20)', confirmed_on: '2026-11-20' });
-    expect(chargeOffOf(acct({ contract_status: 'withdrawn', charge_off: 'forgiven' }))).toEqual({ state: 'not_applicable', text: 'Not applicable' });
+    expect(chargeOffOf(acct({ contract_status: 'withdrawn', charge_off: 'forgiven' }))).toEqual({ state: 'not_confirmed', text: 'Not confirmed', file_says: 'forgiven' });
+    expect(chargeOffOf(acct({ contract_status: 'completed' }))).toEqual({ state: 'not_applicable', text: 'Not applicable' });
   });
   it('the audit keeps the columns apart, counts categories with shares, sorts exceptions first and always carries the notice', async () => {
     await uploadSnapshot({ file_name: 'tfc.csv', as_of: '2026-12-01', csv: CSV }, 'taiwo@example.test');
