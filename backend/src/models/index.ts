@@ -2265,3 +2265,6 @@ export * from './growthJourneyModels';
 
 // Voice AI Studio models (VS1.4), generated from db/voiceStudioTableSpecs.ts.
 export * from './voiceStudioModels';
+
+// Enterprise Client Portal models (EP1.1), generated from db/clientPortalTableSpecs.ts.
+export * from './clientPortalModels';

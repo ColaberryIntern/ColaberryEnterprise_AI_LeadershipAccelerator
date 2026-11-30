@@ -5,6 +5,7 @@ import settingsRoutes from './admin/settingsRoutes';
 import acceleratorRoutes from './admin/acceleratorRoutes';
 import flotationIntakeRoutes from './admin/flotationIntakeRoutes';
 import enterpriseClientsRoutes from './admin/enterpriseClientsRoutes';
+import enterpriseClientPortalRoutes from './admin/enterpriseClientPortalRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -47,6 +48,8 @@ router.use(acceleratorRoutes);
 router.use(flotationIntakeRoutes);
 // W32: Enterprise clients, from Book a demo pilot to signed.
 router.use(enterpriseClientsRoutes);
+// EP1.1: the staff side of the Enterprise Client Portal (per-client switch, then each screen's editor).
+router.use(enterpriseClientPortalRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

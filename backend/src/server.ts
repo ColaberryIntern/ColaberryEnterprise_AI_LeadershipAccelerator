@@ -203,6 +203,7 @@ import { ensureApprovalRequestsEventIdFix } from './db/ensureApprovalRequestsEve
 import { ensureOrgAccountSchema } from './db/ensureOrgAccountSchema';
 import { ensureMultiTenantSchema } from './db/ensureMultiTenantSchema';
 import { ensureVoiceStudioSchema } from './db/ensureVoiceStudioSchema';
+import { ensureClientPortalSchema } from './db/ensureClientPortalSchema';
 import { logVoiceConfigAtBoot } from './services/voice/voiceConfig';
 import { ensureGrowthJourneySchema } from './db/ensureGrowthJourneySchema';
 import { ensureRoutingAuditSchema } from './db/ensureRoutingAuditSchema';
@@ -2776,6 +2777,8 @@ async function start(): Promise<void> {
   // Voice AI Studio (VS1.4): 13 additive voice_* tables, inert while VOICE_STUDIO_ENABLED is off.
   // Each statement fails soft with a structured log; nothing here alters an existing table.
   await ensureVoiceStudioSchema();
+  // Enterprise Client Portal (EP1.1): 8 additive client_* tables, inert while every client_portals.enabled is false.
+  await ensureClientPortalSchema();
   logVoiceConfigAtBoot(); // VS1.7: validated, redacted, never throws; invalid config = all voice switches off
   // Growth Journey OS — Phase 1: journey_programs and journey_paths, the shared
   // framework Explorer Growth becomes the first program on.

@@ -1,0 +1,56 @@
+/**
+ * EP1.1 THE WALL. A client read can only return its own company's client-visible rows:
+ *  1. clientRead / clientFindOne always send org_id + client_visible = true, and the caller cannot
+ *     override either (proved against an in-memory table with an internal and a foreign row);
+ *  2. no client-facing service in services/clientPortal queries a model directly (source scan), so
+ *     every client read has to go through (1).
+ */
+import fs from 'fs';
+import path from 'path';
+import type { Model, ModelStatic } from 'sequelize';
+import { clientRead, clientFindOne, staffRead } from '../clientPortalReads';
+
+type Row = Record<string, unknown>;
+const ROWS: Row[] = [
+  { id: 1, org_id: 'A', client_visible: true, title: 'visible' },
+  { id: 2, org_id: 'A', client_visible: false, title: 'internal' },
+  { id: 3, org_id: 'B', client_visible: true, title: 'other company' },
+];
+const matches = (r: Row, where: Row) => Object.entries(where).every(([k, v]) => r[k] === v);
+const table = {
+  findAll: jest.fn(async ({ where }: { where: Row }) => ROWS.filter((r) => matches(r, where))),
+  findOne: jest.fn(async ({ where }: { where: Row }) => ROWS.find((r) => matches(r, where)) || null),
+} as unknown as ModelStatic<Model>;
+const ids = (rows: unknown[]) => (rows as Row[]).map((r) => r.id);
+
+describe('the wall', () => {
+  it('a client read returns only its company\'s client-visible rows', async () => {
+    expect(ids(await clientRead(table, 'A'))).toEqual([1]);
+    expect(ids(await clientRead(table, 'B'))).toEqual([3]);
+  });
+
+  it('the caller cannot widen it: org_id and client_visible in `where` are overwritten', async () => {
+    expect(ids(await clientRead(table, 'A', { client_visible: false }))).toEqual([1]);
+    expect(ids(await clientRead(table, 'A', { org_id: 'B' }))).toEqual([1]);
+    expect(await clientFindOne(table, 'A', { id: 2 })).toBeNull();
+    expect(await clientFindOne(table, 'A', { id: 3 })).toBeNull();
+    expect((await clientFindOne(table, 'A', { id: 1 }) as unknown as Row).title).toBe('visible');
+  });
+
+  it('staff reads are company-scoped but see internal rows', async () => {
+    expect(ids(await staffRead(table, 'A'))).toEqual([1, 2]);
+    expect(ids(await staffRead(table, 'A', { org_id: 'B' }))).toEqual([1, 2]);
+  });
+
+  it('no client-facing service queries a model directly', () => {
+    const dir = path.join(__dirname, '..');
+    // The only files allowed to call the models: the wall itself, the access check and switch
+    // (which read the company's own membership and switch rows, never content), and staff-only services.
+    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts']);
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect({ file: f, direct: /\.(findAll|findOne|findByPk|count)\(/.test(src) }).toEqual({ file: f, direct: false });
+    }
+  });
+});
