@@ -28,7 +28,7 @@ interface Booted {
   all: (sel: string) => Element[];
 }
 
-function boot(spec: unknown, hash = ''): Booted {
+function boot(spec: unknown, hash = '', viewport?: number): Booted {
   expect(ENGINE).toContain(SPEC_TAG);
   const html = ENGINE.replace(
     SPEC_TAG,
@@ -42,7 +42,19 @@ function boot(spec: unknown, hash = ''): Booted {
     runScripts: 'dangerously',
     virtualConsole: vc,
     url: `https://example.test/demo${hash ? `#${hash}` : ''}`,
-  });
+    /*
+     * `window.innerWidth` is the ONE thing the chart reads about its surroundings, and jsdom
+     * defaults it to 1024. Set before the engine runs, so the first render already sees it.
+     */
+    ...(viewport
+      ? {
+        beforeParse(window: { innerWidth: number; outerWidth: number }) {
+          window.innerWidth = viewport;
+          window.outerWidth = viewport;
+        },
+      }
+      : {}),
+  } as never);
   // A throw inside boot() leaves an error page that still carries the banner, and half the
   // assertions below would pass for the wrong reason.
   expect(errors).toEqual([]);
@@ -55,6 +67,57 @@ function boot(spec: unknown, hash = ''): Booted {
     all: (sel: string) => Array.from(doc.querySelectorAll(sel)),
   };
 }
+
+/**
+ * The chart on a small screen (Ali, 2026-11-29: "There should never be horizontal scrolling").
+ *
+ * The timeline used to be drawn at a fixed 920 units and stretched to its card with
+ * `width: 100%`, which on a 328px phone is a scale of 0.36 and a label about four and a half
+ * pixels tall. A 520px floor kept it readable and put a scrollbar under it instead. Now the
+ * chart is drawn at the width it will occupy, the scale is 1, and the words stay the same size.
+ */
+describe('the timeline is drawn at the width it has', () => {
+  it('uses the full 920 units when there is room for them', () => {
+    const wide = boot(shiftCoverage, '', 1280);
+    // The WIDTH is what this is about; the height follows from how many lanes there are.
+    expect((wide.all('.chart svg')[0].getAttribute('viewBox') || '').split(' ').slice(0, 3))
+      .toEqual(['0', '0', '920']);
+  });
+
+  it('draws itself narrower than a phone rather than overflowing it', () => {
+    const phone = boot(shiftCoverage, '', 390);
+    const vb = (phone.all('.chart svg')[0].getAttribute('viewBox') || '').split(' ');
+    /*
+     * 390 less the sides `main` and `.chart` declare. Asserted as a RANGE and not a constant,
+     * because the exact number is derived from paddings in the stylesheet and pinning it here
+     * would make this test fail every time one of them is tuned by a pixel. What matters is
+     * that it is near the viewport and nowhere near 920.
+     */
+    expect(Number(vb[2])).toBeGreaterThan(260);
+    expect(Number(vb[2])).toBeLessThan(390);
+  });
+
+  it('keeps every word of a lane, on three lines instead of one', () => {
+    /*
+     * The first attempt shortened the text to fit one line, which cut "8:30 AM to 2:30 PM" down
+     * to "8:30 AM to" and took the "of" out of "35 minutes of 30 minutes". Those are the facts
+     * the lane exists to state, so the lines multiply and the facts do not.
+     */
+    const phone = boot(shiftCoverage, '', 390);
+    const labels = phone.all('.lane-label').map((n) => n.textContent || '');
+    expect(labels.some((l) => /8:30 AM to 2:30 PM/.test(l))).toBe(true);
+    expect(phone.all('.lane-note').some((n) => / of /.test(n.textContent || ''))).toBe(true);
+    // Stacked, which on an SVG text means tspans carrying their own x and a dy.
+    expect(phone.all('.lane-label .lane-sub[dy]').length).toBeGreaterThan(0);
+    // And one label element per lane, because a lane is matched to its label by position.
+    expect(phone.all('.lane-label').length).toBe(phone.all('.chart svg .lane').length);
+  });
+
+  it('keeps the wide chart on ONE line, which is the layout it was tuned for', () => {
+    const wide = boot(shiftCoverage, '', 1280);
+    expect(wide.all('.lane-label .lane-sub[dy]').length).toBe(0);
+  });
+});
 
 describe('the home screen becomes an analysis', () => {
   const home = boot(shiftCoverage);

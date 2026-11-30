@@ -125,4 +125,29 @@ describe('the demo on a phone', () => {
     expect(ENGINE).not.toContain('nav.tabs { display: flex; gap: 2px; overflow-x: auto;');
     expect(ENGINE).toContain('.steps { display: flex; flex-wrap: wrap;');
   });
+
+  /**
+   * Every rule that stops something scrolling sideways, in one place.
+   *
+   * These are asserted as TEXT, which is weak, and they are here anyway: each one was found by
+   * measuring a real browser at a width nobody had looked at, and losing any of them puts the
+   * scrollbar back in a band of widths that no other test visits. jsdom has no layout, so it
+   * cannot measure the thing itself; this at least makes a silent deletion loud.
+   *
+   * The one that nearly got away: removing `overflow-wrap: anywhere` from `td` changes NOTHING
+   * at 768px, which was the width I first checked it at. It puts 30 to 70px of sideways scroll
+   * back at 660 to 700. A mutation is only as good as the widths it is measured across.
+   */
+  it('keeps every rule that stops a sideways scrollbar, and says which width each one is for', () => {
+    const rules: Array<[string, string]> = [
+      ['a four column table shrinking below its longest unbreakable run', 'vertical-align: middle; overflow-wrap: anywhere;'],
+      ['a column heading that would otherwise set the floor, 641 to 900', 'th { white-space: normal; }'],
+      ['cell padding, four columns of it, 641 to 900', 'th, td { padding-left: 8px; padding-right: 8px; }'],
+      ['a status pill holding two words together, 641 to 900', 'td .pill { white-space: normal; }'],
+      ['the chart floor that put the scrollbar there, under 760', '.scroller > svg { min-width: 0; }'],
+      ['the small-tablet block the chart width agrees with', '@media (max-width: 760px) {'],
+      ['the chart drawn at the width it has, not 920 scaled into it', 'if (vw > 760) return 920;'],
+    ];
+    for (const [why, rule] of rules) expect({ why, present: ENGINE.includes(rule) }).toEqual({ why, present: true });
+  });
 });

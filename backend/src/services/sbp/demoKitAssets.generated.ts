@@ -210,7 +210,33 @@ main { padding: 28px 32px 48px; }
 .scroll { overflow-x: auto; }
 table { width: 100%; min-width: 560px; border-collapse: collapse; text-align: left; }
 th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; background: var(--ground); white-space: nowrap; }
-td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+/*
+ * \`overflow-wrap: anywhere\`, and it is here for a width rather than for looks.
+ *
+ * A table is never narrower than its longest unbreakable run, and a cell like
+ * "8:30 AM CST-2:30 PM CST" is one such run. Four columns of them wanted 746px inside a 702px
+ * card on a tablet, which is the last place anything scrolled sideways. \`anywhere\` is the one
+ * value that counts toward MIN-CONTENT, so the table can shrink to the room it has; \`break-word\`
+ * looks the same and would not have moved it. On a wide screen nothing breaks, because nothing
+ * has to.
+ */
+td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+/*
+ * A column heading holds its words on one line, which is right until the table has to fit a
+ * tablet: "Coverage status" and "Latest update" then set a floor the cells underneath can no
+ * longer get below, and the table goes back to scrolling. Between the phone breakpoint, where
+ * rows stack instead, and a width where it all fits anyway, a heading wraps.
+ */
+@media (max-width: 900px) {
+  th { white-space: normal; }
+  /* Four columns of 12px sides are 96px of a 634px card. Eight buys back the last of what a
+     four column table needed and a tablet did not have. */
+  th, td { padding-left: 8px; padding-right: 8px; }
+  /* A status pill keeps its words together so a state is never read as two. In a table column
+     on a small screen that is a floor the column cannot go below, and the last sixteen pixels
+     of sideways scroll were exactly that. A wrapped pill still reads as one pill. */
+  td .pill { white-space: normal; }
+}
 th:first-child, td:first-child { padding-left: 20px; }
 th:last-child, td:last-child { padding-right: 20px; }
 /*
@@ -536,11 +562,18 @@ table.matrix td { font-variant-numeric: tabular-nums; }
  *
  * So the phone rules for the visual layer live here, after everything they override.
  */
-@media (max-width: 640px) {
-  /* A step chip holds its label on one line so it does not break mid-phrase. On a phone one
-     long label is wider than the whole screen, and a line break is cheaper than a scrollbar. */
+/*
+ * 760, matching \`chartWidth()\`, and deliberately NOT the 640 phone breakpoint: these are the
+ * rules for things that stop fitting before a phone, on a small tablet.
+ */
+@media (max-width: 760px) {
+  /* A step chip holds its label on one line so it does not break mid-phrase. On a small screen
+     one long label is wider than the card, and a line break is cheaper than a scrollbar. */
   .step { white-space: normal; max-width: 100%; }
   .steps-key { min-width: 0; }
+  /* The 520 unit floor is what made the chart scroll. \`chartWidth()\` now draws the chart at the
+     width it has, so the floor would only force it back out past the edge. */
+  .scroller > svg { min-width: 0; }
 }
 </style>
 </head>
@@ -1927,6 +1960,36 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     };
   }
 
+  /*
+   * THE CHART'S WIDTH, in the user units its own viewBox is drawn in.
+   *
+   * A fixed 920 with \`width: 100%\` means the drawing SCALES. On a 1,122px card that is 1.22x,
+   * which is fine. On a 328px phone it is 0.36x, which renders a 12.5 unit label at about four
+   * and a half pixels. The old answer was a 520 unit floor and a sideways scrollbar, and the
+   * standing rule is that nothing scrolls sideways.
+   *
+   * So below the phone breakpoint the chart is drawn at the width it will actually occupy. The
+   * scale becomes 1, a 12.5 unit label is 12.5 real pixels, and the bars simply get shorter,
+   * which is what a smaller screen should cost.
+   *
+   * The number is DERIVED from the viewport rather than measured, because the card this draws
+   * into does not exist yet when this runs. The 70 is \`main\`'s 16px sides plus \`.chart\`'s 18px
+   * sides and its border, all declared in the stylesheet above. Deriving it means it can drift
+   * from those rules, so it deliberately UNDER-estimates: a chart narrower than its card leaves
+   * a little space, while one wider than its card brings the scrollbar back.
+   */
+  function chartWidth() {
+    var vw = window.innerWidth || 920;
+    /*
+     * 760, not the 640 phone breakpoint. Between them sits a small tablet, where a 920 unit
+     * chart was still being squeezed into about 560 real pixels and its own path of steps was
+     * still running past the card. The breakpoint is the width at which the drawing stops
+     * fitting, which is not the same width at which a table stops fitting.
+     */
+    if (vw > 760) return 920;
+    return Math.max(240, vw - 70);
+  }
+
   function vTimeline(b, sid) {
     if (!b) return '';
     var fromRows = b.entity && b.fields.length === 2 && b.fields[0] !== 'work_id';
@@ -1986,7 +2049,14 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * line is as wide as the card, so the name arrives whole, the span can be stated beside it
      * in words, and the right end of the same line is left for what the lane AMOUNTS to.
      */
-    var W = 920, L = 8, R = 8, LANE = lanes.some(function (l) { return !!l.win; }) ? 66 : 58, TOP = 42;
+    var W = chartWidth(), L = 8, R = 8, TOP = 42;
+    /*
+     * NARROW is the one branch the rest of this function asks about. A chart drawn at 320 units
+     * instead of 920 has a third of the room for the same words, so the one head line becomes
+     * three stacked ones. Two extra lines of 14 units each is what that costs per lane.
+     */
+    var NARROW = W < 520;
+    var LANE = (lanes.some(function (l) { return !!l.win; }) ? 66 : 58) + (NARROW ? 28 : 0);
     var H = lanes.length * LANE + TOP + 26;
     var x = function (t) { return L + ((t - lo) / (hi - lo)) * (W - L - R); };
 
@@ -2034,10 +2104,30 @@ table.matrix td { font-variant-numeric: tabular-nums; }
 
       // The name, then the span in words, then what the lane amounts to, all on one line above
       // the bar. The third part is the row's own status and its measured value: see laneNote().
-      var head = '<text class="lane-label" x="' + L + '" y="' + (y - 14) + '">' +
-        '<tspan class="lane-name">' + clip(l.name, 42) + '</tspan>' +
-        (l.span ? '<tspan class="lane-sub">  ·  ' + clip(l.span, 34) + '</tspan>' : '') + '</text>' +
-        (l.note ? '<text class="lane-note" x="' + (W - R) + '" y="' + (y - 14) + '" text-anchor="end">' + clip(l.note, 44) + '</text>' : '');
+      /*
+       * ONE LINE on a wide chart, THREE on a narrow one, and the words are the same words.
+       *
+       * The first attempt at this kept one line and shortened the text to fit, which is the
+       * wrong lever: clipping a span to eleven characters turns "8:30 AM to 2:30 PM" into
+       * "8:30 AM to", and clipping a note the same way cuts the "of" out of "35 minutes of 30
+       * minutes". Both are the whole reason a lane is labelled at all, and the audit caught
+       * both the moment it scored a phone. Lines are cheap; the facts are not.
+       *
+       * They are TSPANS of one <text>, not three <text> elements, because a lane is matched to
+       * its label by position and three would read as three lanes.
+       */
+      var CLIP = NARROW
+        ? { name: Math.round(W / 7), span: Math.round(W / 7), note: Math.round(W / 7) }
+        : { name: Math.round(W / 22), span: Math.round(W / 27), note: Math.round(W / 21) };
+      var head = '<text class="lane-label" x="' + L + '" y="' + (y - (NARROW ? 32 : 14)) + '">' +
+        '<tspan class="lane-name" x="' + L + '">' + clip(l.name, Math.max(10, CLIP.name)) + '</tspan>' +
+        (l.span ? '<tspan class="lane-sub"' + (NARROW ? ' x="' + L + '" dy="14"' : '') + '>'
+          + (NARROW ? '' : '  ·  ') + clip(l.span, Math.max(8, CLIP.span)) + '</tspan>' : '') + '</text>' +
+        /*
+         * The note sits at the right end of the head line, which only works while there is a
+         * head line long enough to hold two things. On a narrow chart it takes the third line.
+         */
+        (l.note ? '<text class="lane-note" x="' + (NARROW ? L : W - R) + '" y="' + (y - (NARROW ? 8 : 14)) + '" text-anchor="' + (NARROW ? 'start' : 'end') + '">' + clip(l.note, Math.max(10, CLIP.note)) + '</text>' : '');
 
       var points = (l.points || []).map(function (p) {
         seen.point = true;
@@ -2132,7 +2222,12 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var STEPS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
     var spanMin = (hi - lo) / 60000;
     var step = STEPS[STEPS.length - 1];
-    for (var s = 0; s < STEPS.length; s++) { if (spanMin / STEPS[s] <= 7) { step = STEPS[s]; break; } }
+    /*
+     * Seven labelled ticks need seven times the room for a time like "12:30 PM". A chart drawn
+     * at 320 units has a third of it, so it asks for a coarser step and gets four.
+     */
+    var MAXTICKS = NARROW ? 4 : 7;
+    for (var s = 0; s < STEPS.length; s++) { if (spanMin / STEPS[s] <= MAXTICKS) { step = STEPS[s]; break; } }
     var ticks = '';
     var first = Math.ceil(lo / (step * 30000)) * step * 30000;
     for (var t = first; t <= hi; t += step * 30000) {
@@ -2773,6 +2868,22 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       else if (b.dataset.filter !== undefined) { FILTERS[CURRENT] = b.dataset.filter; render(); }
     });
     window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+    /*
+     * The chart's viewBox is chosen once per render from the viewport, so a phone turned
+     * sideways would otherwise keep drawing at the width it had when the page loaded.
+     *
+     * It re-renders only when the BREAKPOINT is crossed, not on every resize event. Dragging a
+     * desktop window fires this continuously, and a re-render rebuilds the screen and loses
+     * anything the reader has done on it. Crossing 640px is the only change that alters what
+     * the chart can draw, and it is a thing that happens once when a device is rotated.
+     */
+    var wasNarrow = window.innerWidth <= 640;
+    window.addEventListener('resize', function () {
+      var isNarrow = window.innerWidth <= 640;
+      if (isNarrow === wasNarrow) return;
+      wasNarrow = isNarrow;
+      render();
+    });
     render();
   }
   function fail(msg) {
