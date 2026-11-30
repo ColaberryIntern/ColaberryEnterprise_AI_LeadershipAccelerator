@@ -218,8 +218,20 @@ export function evaluateCaseStudyPublishGate(
 
   // 14 and 15 - the line between a build record and a case study. No-op
   // without a linked project foundation, so the library this was added to
-  // is not refused by it.
-  ruleMaturity((input.foundation ?? null) as PublishFoundation | null, b);
+  // is not refused by it. A record that deliberately presents as a capability
+  // demonstration (`identity.publishedAsDemonstration`) lowers the floor to
+  // `capability_demonstration`; the claim scan above still refuses any
+  // operational-result claim, so the declaration cannot overstate the record.
+  const presentsAsDemonstration =
+    input.snapshot?.content
+    && typeof input.snapshot.content === 'object'
+    && (input.snapshot.content as { identity?: { publishedAsDemonstration?: unknown } }).identity
+        ?.publishedAsDemonstration === true;
+  ruleMaturity(
+    (input.foundation ?? null) as PublishFoundation | null,
+    b,
+    { presentsAsDemonstration: presentsAsDemonstration === true },
+  );
 
   const blockers = b.all();
   const codes: CaseStudyPublishBlockerCode[] = [];

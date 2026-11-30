@@ -36,21 +36,46 @@ export interface PublishFoundation {
 }
 
 export const PUBLISHABLE_FROM: CaseStudyMaturity = 'operational_result';
+/**
+ * The floor when a record is published AS a capability demonstration
+ * (`identity.publishedAsDemonstration`). A genuine demonstration — a built,
+ * inspectable capability — publishes; a bare build record or a story hypothesis
+ * is still refused, because there is no demonstrated capability below this rung.
+ */
+export const DEMONSTRATION_PUBLISHABLE_FROM: CaseStudyMaturity = 'capability_demonstration';
 
 const rung = (m: CaseStudyMaturity): number => CASE_STUDY_MATURITIES.indexOf(m);
 
 const subject = (f: PublishFoundation): string =>
   f.via === 'repository' ? 'the student project this record\'s repository belongs to' : 'the linked project';
 
-export function ruleMaturity(foundation: PublishFoundation | null | undefined, b: Blockers): void {
+/**
+ * `presentsAsDemonstration` is the record's own, deliberately-set declaration
+ * that it publishes as a capability demonstration rather than a measured
+ * outcome. It lowers the floor to `capability_demonstration`; it never relaxes
+ * any other rule, and the claim scan still refuses an operational-result or
+ * production claim, so the declaration cannot dress a demonstration up as more.
+ */
+export function ruleMaturity(
+  foundation: PublishFoundation | null | undefined,
+  b: Blockers,
+  opts?: { readonly presentsAsDemonstration?: boolean },
+): void {
   if (!foundation) return;
 
-  if (rung(foundation.maturity) < rung(PUBLISHABLE_FROM)) {
+  const presentsAsDemonstration = opts?.presentsAsDemonstration === true;
+  const floor = presentsAsDemonstration ? DEMONSTRATION_PUBLISHABLE_FROM : PUBLISHABLE_FROM;
+
+  if (rung(foundation.maturity) < rung(floor)) {
     b.add(
       'maturity_below_operational_result',
       'project.maturity',
-      `${subject(foundation)} is at "${foundation.maturity}", below "${PUBLISHABLE_FROM}": nothing has been measured in real use, so this is a build record or a demonstration, not a case study`,
-      'record an outcome through an approved measurement definition, confirmed by the client; a passing build or a demo cannot stand in for one',
+      presentsAsDemonstration
+        ? `${subject(foundation)} is at "${foundation.maturity}", below "${DEMONSTRATION_PUBLISHABLE_FROM}": there is no demonstrated capability to publish, even as a demonstration`
+        : `${subject(foundation)} is at "${foundation.maturity}", below "${PUBLISHABLE_FROM}": nothing has been measured in real use, so this is a build record or a demonstration, not a case study`,
+      presentsAsDemonstration
+        ? 'build the capability far enough to demonstrate it, or publish a record that has reached at least a capability demonstration'
+        : 'record an outcome through an approved measurement definition, confirmed by the client; a passing build or a demo cannot stand in for one, unless the record is deliberately published as a capability demonstration',
     );
   }
 

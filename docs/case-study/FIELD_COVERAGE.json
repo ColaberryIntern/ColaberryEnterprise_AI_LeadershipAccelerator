@@ -491,6 +491,20 @@
       "disposition": "human_approved",
       "rule": "authored"
     },
+    "CaseStudyIdentitySection.publishedAsDemonstration": {
+      "authoring": "a reviewer sets it to declare the record publishes AS a capability demonstration",
+      "sourcePriority": "human override > repo sync",
+      "aiMayInfer": false,
+      "approvalRequired": true,
+      "indexHome": "—",
+      "detailHome": "—",
+      "publicBehaviour": "NEVER projected: a publish-gate input only — it lowers the maturity floor to capability_demonstration — and is never rendered on any surface",
+      "emptyBehaviour": "absent or false keeps the operational_result maturity floor; the library is unchanged",
+      "privacy": "internal only",
+      "test": "caseStudyPublishMaturityRule.test.ts",
+      "disposition": "internal_only",
+      "rule": "authored"
+    },
     "CaseStudyIdentitySection.slug": {
       "authoring": "slugified from title at creation, then frozen",
       "sourcePriority": "human override > repo sync",

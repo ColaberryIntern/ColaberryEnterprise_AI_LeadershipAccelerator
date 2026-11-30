@@ -512,6 +512,20 @@ export interface CaseStudyIdentitySection {
    * architecture, then photo.
    */
   readonly heroImageUrl?: string;
+  /**
+   * The record is published AS a capability demonstration, not a measured
+   * outcome. When true, the publish gate's maturity rule lowers its floor from
+   * `operational_result` to `capability_demonstration`: a genuine demonstration
+   * (a built, inspectable capability) publishes, while a bare build record or a
+   * story hypothesis is still refused. It never relaxes the claim scan, so a
+   * record that sets this flag may still make NO operational-result or
+   * production claim — a demonstration says it is a demonstration.
+   *
+   * Absent or false keeps the original floor, so the library this was added to
+   * is unchanged. Deliberately set by a reviewer; this is a declaration, not a
+   * default.
+   */
+  readonly publishedAsDemonstration?: boolean;
   /** Duration renders only when verified, hence the paired verification. */
   readonly engagementWindow?: {
     readonly start: IsoDate;
