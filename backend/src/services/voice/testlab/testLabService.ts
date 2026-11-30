@@ -26,6 +26,7 @@ import { evaluateStart, isCi, parseLiveTestRequest, type LiveTestRequest } from 
 import { versionSession, type StoredVersion } from './versionSession';
 import { pinSession, unpinSession, type CallSessionSpec } from '../rollout/callSessions';
 import type { RegisteredTool } from '../engines/toolBroker';
+import { registeredToolsFor } from '../engines/engineTools';
 
 export const TEST_TENANT_ID = '00000000-0000-4000-8000-0000000007e5';
 export const TEST_PATH = 'voice_studio_test';
@@ -85,7 +86,15 @@ export async function startLiveTest(body: unknown, operatorId: string, d: TestLa
     if (auth.outcome !== 'authorized') return { refuse: { status: 403, body: { error: 'TestRefused', reason: auth.reason } } };
     if (auth.replay) return { refuse: { status: 409, body: { error: 'TestRefused', reason: 'duplicate_attempt' } } };
     await d.insertCall({ callId: auth.dispatch.callId, engine: req.engine, idempotencyKey: idempotencyKey(verdict.attemptNumber), purpose: `test:${req.script}`, profileVersionId: session ? session.profile.versionId : null });
-    if (session && d.pin) d.pin(auth.dispatch.callId, session); // in memory only; the call speaks it when answered
+    if (session && d.pin) {
+      // In memory only; the call speaks it when answered. A full store (SessionStoreFull) must not leave the row
+      // 'dispatching' (that blocks every test for 15 minutes) or surface as a 500: the attempt is recorded as
+      // refused and nothing is dialed. It still counts toward the daily cap (fail closed).
+      try { d.pin(auth.dispatch.callId, session); } catch (e) {
+        await d.recordOutcome(auth.dispatch.callId, 'refused', (e as Error).name || 'SessionStoreFull');
+        return { refuse: { status: 503, body: { error: 'TestRefused', reason: 'session_store_full' } } };
+      }
+    }
     return { auth, attempt: verdict.attemptNumber, provider };
   }).catch((e: Error): Locked => {
     if (e.name !== 'TestLockBusy') throw e;
@@ -181,7 +190,7 @@ export function productionTestLabDeps(): TestLabDeps {
         engine_config: r.engine_config, voice_id: r.voice_id, language: r.language, safety_policy: r.safety_policy, max_call_seconds: r.max_call_seconds };
       return { id: r.id, status: r.status, agentKey: r.agent_key, brandSlug: r.brand_slug, content };
     },
-    registeredTools: (engine) => (require('../engines/voiceRuntime') as typeof import('../engines/voiceRuntime')).registeredToolsFor(engine),
+    registeredTools: registeredToolsFor, // engineTools.ts: shared with the runtime, no import cycle
     pin: pinSession,
     unpin: unpinSession,
     log: (line) => (line.level === 'warn' || line.level === 'error' ? console.warn : console.log)(JSON.stringify(tapVoiceLog({ service: 'voice-studio', ...line }))),

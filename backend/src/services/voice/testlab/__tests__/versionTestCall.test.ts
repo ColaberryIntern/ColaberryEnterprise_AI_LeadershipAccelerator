@@ -72,6 +72,14 @@ describe('Test Lab call for a version (AB1.3)', () => {
     expect(unknown.pinned.size).toBe(1);
   });
 
+  it('a full session store refuses cleanly (503), records the attempt as refused, and dials nothing', async () => {
+    const x = deps({ pin: jest.fn(() => { throw Object.assign(new Error('too many pinned calls'), { name: 'SessionStoreFull' }); }) as never });
+    expect(await startLiveTest(body(), 'a', x.d)).toEqual({ status: 503, body: { error: 'TestRefused', reason: 'session_store_full' } });
+    expect(x.d.dispatch).not.toHaveBeenCalled();
+    const callId = (x.d.insertCall as jest.Mock).mock.calls[0][0].callId;
+    expect(x.d.recordOutcome).toHaveBeenCalledWith(callId, 'refused', 'SessionStoreFull');
+  });
+
   it('a bad version is refused BEFORE anything is reserved or dialed', async () => {
     const x = deps({ loadVersion: jest.fn(async () => version({ status: 'retired' })) });
     expect(await startLiveTest(body(), 'a', x.d)).toEqual({ status: 409, body: { error: 'TestRefused', reason: 'version_retired' } });
