@@ -35,7 +35,7 @@ const passage = (over: Partial<Passage> = {}): Passage => ({
   title: 'Merchant Processing Revenue',
   observedAt: '2026-11-01T00:00:00.000Z',
   text: 'Processing fees were renegotiated in October.',
-  rank: 0.5,
+  score: 0.5,
   ...over,
 });
 
@@ -104,7 +104,7 @@ describe('retrievePassages', () => {
       {
         id: 'a1', source_system: 'basecamp_todo', source_id: '1',
         source_url: 'u', title: 'T', observed_at: '2026-11-01T00:00:00Z',
-        text: ' a   b ', rank: '0.42',
+        text: ' a   b ', score: '0.42', terms_matched: 2,
       },
     ]);
 
@@ -112,17 +112,21 @@ describe('retrievePassages', () => {
     const [sql, opts] = m.query.mock.calls[0] as [string, { replacements: Record<string, unknown> }];
 
     expectScopedToOneInitiative(sql, 'l.');
-    // websearch_to_tsquery, not to_tsquery: it never throws on arbitrary user text.
-    expect(sql).toContain('websearch_to_tsquery');
-    // A BARE to_tsquery would throw on arbitrary user text, and the parse error would reach the
-    // reader as "the system is down". The lookbehind is what makes this assertion mean anything:
-    // `websearch_to_tsquery` contains `to_tsquery(` as a substring.
-    expect(/(?<!\w)to_tsquery\(/.test(sql)).toBe(false);
-    expect(sql).toContain('ORDER BY rank DESC');
+    // IDF, not ts_rank. Asserted structurally because the production failure this replaced was
+    // invisible to a mocked query: ts_rank has no corpus-level IDF, so it ranked a
+    // certification-exam todo above the delivery work actually asked about.
+    expect(sql).toContain('tsvector_to_array');
+    expect(sql).toMatch(/ln\(1 \+ \(SELECT n FROM corpus\) \/ d\.df\)/);
+    expect(sql).toContain('ORDER BY score DESC');
+    // No tsquery form may come back. websearch_to_tsquery ANDs every term, which returned 0 of
+    // 199 documents for a question the evidence could answer; plainto_ and to_ do the same or
+    // throw. The negative assertion is the guard, because the positive one above would still
+    // pass alongside a resurrected tsquery filter.
+    expect(sql).not.toMatch(/to_tsquery/);
     expect(opts.replacements).toMatchObject({ searchText: 'fees', limit: 12 });
 
-    // rank arrives from pg as a string on some driver paths; whitespace is normalized.
-    expect(out[0].rank).toBe(0.42);
+    // score arrives from pg as a string on some driver paths; whitespace is normalized.
+    expect(out[0].score).toBe(0.42);
     expect(out[0].text).toBe('a b');
   });
 
@@ -145,7 +149,7 @@ describe('retrievePassages', () => {
       {
         id: 'a1', source_system: 'basecamp_todo', source_id: '77',
         source_url: null, title: '   ', observed_at: '2026-11-01T00:00:00Z',
-        text: 'body', rank: 0.1,
+        text: 'body', score: 0.1, terms_matched: 1,
       },
     ]);
     const out = await retrievePassages('hypothesis', 'k', 'fees');
