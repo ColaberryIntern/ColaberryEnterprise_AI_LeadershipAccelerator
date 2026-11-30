@@ -83,11 +83,19 @@ function boot(spec: unknown, hash = '#pipeline') {
   const errors: string[] = [];
   const warnings: string[] = [];
   vc.on('jsdomError', (e: Error) => errors.push(e.message));
-  vc.on('warn', (m: string) => warnings.push(String(m)));
   const dom = new JSDOM(html, {
     url: `https://view.test/demo/${hash}`,
     runScripts: 'dangerously',
     virtualConsole: vc,
+    /*
+     * The warning is captured off the page's OWN console rather than through the virtual
+     * console's `warn` event, which the typed wrapper does not expose. Replacing the method is
+     * also the more direct assertion: it proves the engine called `console.warn`, which is the
+     * behaviour the degrade path promises, rather than proving a console plumbing event fired.
+     */
+    beforeParse(window: { console: { warn: (...args: unknown[]) => void } }) {
+      window.console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(' '));
+    },
   } as any);
   expect(errors).toEqual([]);
   return { doc: dom.window.document as Document, warnings };
