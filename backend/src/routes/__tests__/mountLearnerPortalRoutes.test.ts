@@ -1,6 +1,6 @@
 // Each router is a sentinel: this suite is about the ORDER the module mounts them in, not what they serve, and importing the
 // real routers would pull their controllers, models and half the service graph.
-const ROUTERS = ['participantRoutes', 'capePortalRoutes', 'careerPortfolioRoutes', 'explorerSignalRoutes', 'journeyNudgeRoutes', 'consentPromptRoutes', 'campusRoutes', 'gameRoomRoutes', 'campusAdmissionsCallRoutes', 'campusHallwayRoutes', 'campusWeatherRoutes', 'campusTourProgressRoutes', 'communityBoardRoutes', 'campusWeekdaySessionsRoutes', 'careerPrepRoutes', 'clientPortalRoutes'] as const;
+const ROUTERS = ['participantRoutes', 'capePortalRoutes', 'careerPortfolioRoutes', 'explorerSignalRoutes', 'journeyNudgeRoutes', 'consentPromptRoutes', 'campusRoutes', 'gameRoomRoutes', 'campusAdmissionsCallRoutes', 'campusHallwayRoutes', 'campusWeatherRoutes', 'campusTourProgressRoutes', 'communityBoardRoutes', 'campusWeekdaySessionsRoutes', 'careerPrepRoutes', 'clientPortalRoutes', 'clientPortalDiscoveryRoutes', 'clientPortalProposalRoutes', 'clientPortalDecisionRoutes', 'clientPortalIssueRoutes'] as const;
 jest.mock('../participantRoutes', () => ({ __esModule: true, default: 'participantRoutes' }));
 jest.mock('../capePortalRoutes', () => ({ __esModule: true, default: 'capePortalRoutes' }));
 jest.mock('../careerPortfolioRoutes', () => ({ __esModule: true, default: 'careerPortfolioRoutes' }));
@@ -17,6 +17,10 @@ jest.mock('../communityBoardRoutes', () => ({ __esModule: true, default: 'commun
 jest.mock('../campusWeekdaySessionsRoutes', () => ({ __esModule: true, default: 'campusWeekdaySessionsRoutes' }));
 jest.mock('../careerPrepRoutes', () => ({ __esModule: true, default: 'careerPrepRoutes' }));
 jest.mock('../clientPortalRoutes', () => ({ __esModule: true, default: 'clientPortalRoutes' }));
+jest.mock('../clientPortalDiscoveryRoutes', () => ({ __esModule: true, default: 'clientPortalDiscoveryRoutes' }));
+jest.mock('../clientPortalProposalRoutes', () => ({ __esModule: true, default: 'clientPortalProposalRoutes' }));
+jest.mock('../clientPortalDecisionRoutes', () => ({ __esModule: true, default: 'clientPortalDecisionRoutes' }));
+jest.mock('../clientPortalIssueRoutes', () => ({ __esModule: true, default: 'clientPortalIssueRoutes' }));
 
 import fs from 'fs';
 import path from 'path';
@@ -98,10 +102,10 @@ describe('the mount order, driven for real', () => {
     expect(order.indexOf('consentPromptRoutes')).toBe(order.indexOf('journeyNudgeRoutes') + 1);
   });
 
-  it('mounts the campus routers last, after the consent prompt (Basecamp C1; the Game Room C10, the admissions call C20, the hallway C29, tour progress 2026-10-26), then Career Prep (a campus floor, CP1.1), then the Enterprise Client Portal (EP1.1)', () => {
+  it('mounts the campus routers last, after the consent prompt (Basecamp C1; the Game Room C10, the admissions call C20, the hallway C29, tour progress 2026-10-26), then Career Prep (a campus floor, CP1.1), then the Enterprise Client Portal (EP1.1, then its Discovery EP2.1, Proposal EP2.2, Decision EP2.4 and Issue EP2.5 routers)', () => {
     const order = mounted();
-    expect(order[order.length - 1]).toBe('clientPortalRoutes');
-    expect(order[order.length - 2]).toBe('careerPrepRoutes');
+    expect(order.slice(-5)).toEqual(['clientPortalRoutes', 'clientPortalDiscoveryRoutes', 'clientPortalProposalRoutes', 'clientPortalDecisionRoutes', 'clientPortalIssueRoutes']);
+    expect(order[order.length - 6]).toBe('careerPrepRoutes');
     expect(order.indexOf('careerPrepRoutes')).toBe(order.indexOf('campusWeekdaySessionsRoutes') + 1);
     expect(order.indexOf('campusWeekdaySessionsRoutes')).toBe(order.indexOf('communityBoardRoutes') + 1);
     expect(order.indexOf('communityBoardRoutes')).toBe(order.indexOf('campusTourProgressRoutes') + 1);

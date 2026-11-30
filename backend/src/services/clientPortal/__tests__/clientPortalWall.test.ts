@@ -52,11 +52,32 @@ describe('the wall', () => {
     // client_visible in the where) to reschedule it; the client's meeting list goes through the wall (clientMeetingsView.ts).
     // clientTeamWrites.ts (EP1.7) only WRITES (invite role row, access request) for the session company; its one read is the
     // company's own access request by its idempotency key.
-    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts', 'clientTeamWrites.ts']);
+    // clientIssueWrites.ts (EP2.5) only WRITES a report for the session company; its one direct read is that company's own
+    // report by its idempotency key, to return the first one on a replay.
+    // clientProposalWrites.ts (EP2.2) only WRITES (question, acceptance) for the session company after reading the proposal
+    // through the wall; its one direct read is that company's own acceptance row by proposal id, to return the one that stands.
+    // clientDiscoveryWrites.ts (EP2.1) only WRITES (answer upsert, section hand-off) for the session company, after reading the
+    // section and its questionnaire through the wall (clientFindOne); the client's questionnaire screen reads through the wall.
+    const ALLOWED = new Set(['clientPortalReads.ts', 'clientPortalAccess.ts', 'clientPortalSwitch.ts', 'clientPortalFiles.ts', 'clientPortalMeetings.ts', 'clientTeamWrites.ts', 'clientDiscoveryWrites.ts', 'clientProposalWrites.ts', 'clientIssueWrites.ts']);
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !ALLOWED.has(f) && !f.startsWith('staff'));
     for (const f of files) {
       const src = fs.readFileSync(path.join(dir, f), 'utf8');
       expect({ file: f, direct: /\.(findAll|findOne|findByPk|count|query)\(|\bsequelize\.|config\/database/.test(src) }).toEqual({ file: f, direct: false });
+    }
+  });
+
+  it('EP2.2: internal negotiation notes are named only by staff code, never by any client-facing file', () => {
+    const dir = path.join(__dirname, '..');
+    const clientFacing = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.startsWith('staff'));
+    expect(clientFacing.length).toBeGreaterThan(10);
+    for (const f of clientFacing) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect({ file: f, namesNotes: /ClientProposalNote|client_proposal_notes/.test(src) }).toEqual({ file: f, namesNotes: false });
+    }
+    // The client routes too: nothing under routes/ outside admin/ may reach the notes.
+    const routes = path.join(__dirname, '../../../routes');
+    for (const f of fs.readdirSync(routes).filter((x) => /^clientPortal.*\.ts$/.test(x))) {
+      expect({ file: f, namesNotes: /ClientProposalNote|client_proposal_notes|addInternalNote/.test(fs.readFileSync(path.join(routes, f), 'utf8')) }).toEqual({ file: f, namesNotes: false });
     }
   });
 });

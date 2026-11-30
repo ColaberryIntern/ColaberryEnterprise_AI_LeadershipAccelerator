@@ -42,6 +42,9 @@ export const REQUEST_STATUSES = ['open', 'submitted', 'accepted'] as const;
 export const PORTAL_ROLES = ['admin', 'contributor', 'viewer'] as const;
 export const TEAM_ROLES = ['account_lead', 'delivery_lead', 'sponsor'] as const;
 export const ACCESS_STATUSES = ['open', 'in_progress', 'granted', 'declined'] as const;
+export const QUESTIONNAIRE_STATUSES = ['open', 'closed'] as const;
+export const ISSUE_SEVERITIES = ['low', 'medium', 'high'] as const;
+export const ISSUE_STATUSES = ['new', 'planned', 'in_progress', 'fixed', 'wont_fix'] as const;
 
 export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
   {
@@ -110,7 +113,101 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
     constraints: [oneOf('client_access_requests', 'status', [...ACCESS_STATUSES])],
     indexes: [orgIndex('client_access_requests'), keyIndex('client_access_requests')],
   },
+  // EP2.1 Discovery questions: a questionnaire (from a template) in sections, each section handed to one of the
+  // client's people; one answer per (section, question). Visibility is set on the questionnaire and copied to its
+  // sections, so a section of an unpublished questionnaire never reaches the client either.
+  {
+    table: 'client_questionnaires', model: 'ClientQuestionnaire',
+    columns: [id(), org(), visible(), key(), text('title', 200, true), text('template', 40, true),
+      c('status', "VARCHAR(12) NOT NULL DEFAULT 'open'", DataTypes.STRING(12)), ...stamps()],
+    constraints: [oneOf('client_questionnaires', 'status', [...QUESTIONNAIRE_STATUSES])],
+    indexes: [orgIndex('client_questionnaires'), keyIndex('client_questionnaires')],
+  },
+  {
+    table: 'client_question_sections', model: 'ClientQuestionSection',
+    columns: [id(), org(), visible(), c('questionnaire_id', 'UUID NOT NULL REFERENCES client_questionnaires(id) ON DELETE CASCADE', DataTypes.UUID),
+      text('title', 200, true), c('position', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      c('questions', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB), enrollmentFk('assignee_enrollment_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_question_sections'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_question_sections_pos_uq ON client_question_sections (questionnaire_id, position)'],
+  },
+  {
+    table: 'client_answers', model: 'ClientAnswer',
+    columns: [id(), org(), visible(), c('section_id', 'UUID NOT NULL REFERENCES client_question_sections(id) ON DELETE CASCADE', DataTypes.UUID),
+      text('question_id', 40, true), c('answer', "TEXT NOT NULL DEFAULT ''", DataTypes.TEXT), enrollmentFk('answered_by_enrollment_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_answers'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_answers_question_uq ON client_answers (section_id, question_id)'],
+  },
+  // EP2.2 Proposal room: numbered versions (internal until published), comments on a named section with staff replies,
+  // and one acceptance per version (name, title, time, version: M0 Q1, no e-signature vendor). `documents` holds
+  // [{ fileId, label }] pointing at this company's to_client client_files rows.
+  {
+    table: 'client_proposals', model: 'ClientProposal',
+    columns: [id(), org(), visible(), key(), c('version', 'INTEGER NOT NULL', DataTypes.INTEGER), text('title', 200, true),
+      c('summary', 'TEXT', DataTypes.TEXT), c('sections', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB),
+      c('documents', "JSONB NOT NULL DEFAULT '[]'::jsonb", DataTypes.JSONB), adminFk('created_by_admin_id'), ...stamps()],
+    constraints: ['CONSTRAINT client_proposals_version_chk CHECK (version > 0)'],
+    indexes: [orgIndex('client_proposals'), keyIndex('client_proposals'),
+      'CREATE UNIQUE INDEX IF NOT EXISTS client_proposals_version_uq ON client_proposals (org_id, version)'],
+  },
+  {
+    table: 'client_proposal_comments', model: 'ClientProposalComment',
+    columns: [id(), org(), visible(), key(), c('proposal_id', 'UUID NOT NULL REFERENCES client_proposals(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('parent_id', 'UUID REFERENCES client_proposal_comments(id) ON DELETE CASCADE', DataTypes.UUID), text('section', 120, true),
+      c('body', 'TEXT NOT NULL', DataTypes.TEXT), enrollmentFk('author_enrollment_id'), adminFk('author_admin_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_proposal_comments'), keyIndex('client_proposal_comments'),
+      'CREATE INDEX IF NOT EXISTS client_proposal_comments_proposal_idx ON client_proposal_comments (proposal_id)'],
+  },
+  {
+    table: 'client_proposal_acceptances', model: 'ClientProposalAcceptance',
+    columns: [id(), org(), visible(), c('proposal_id', 'UUID NOT NULL REFERENCES client_proposals(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('version', 'INTEGER NOT NULL', DataTypes.INTEGER), text('signer_name', 120, true), text('signer_title', 120, true),
+      enrollmentFk('accepted_by_enrollment_id'), c('accepted_at', 'TIMESTAMPTZ NOT NULL DEFAULT NOW()', DataTypes.DATE), ...stamps()],
+    constraints: [],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS client_proposal_acceptances_proposal_uq ON client_proposal_acceptances (proposal_id)'],
+  },
+  // STAFF ONLY (internal pricing and negotiation notes). Deliberately NO client_visible column: it is outside the wall's
+  // tables altogether, and clientPortalWall.test.ts fails if any client-facing service names it.
+  {
+    table: 'client_proposal_notes', model: 'ClientProposalNote',
+    columns: [id(), org(), key(), c('proposal_id', 'UUID NOT NULL REFERENCES client_proposals(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('body', 'TEXT NOT NULL', DataTypes.TEXT), adminFk('author_admin_id'), ...stamps()],
+    constraints: [],
+    indexes: ['CREATE INDEX IF NOT EXISTS client_proposal_notes_proposal_idx ON client_proposal_notes (proposal_id)', keyIndex('client_proposal_notes')],
+  },
+  // EP2.4 Decision log: a yes / no question staff put to the client, answered once (the first answer stands) with who
+  // and when on record. Rule changes used to be agreed by "yes or no" email.
+  {
+    table: 'client_decisions', model: 'ClientDecision',
+    columns: [id(), org(), visible(), key(), text('question', 300, true), c('context', 'TEXT', DataTypes.TEXT), adminFk('asked_by_admin_id'),
+      text('answer', 3), enrollmentFk('answered_by_enrollment_id'), c('answered_at', 'TIMESTAMPTZ', DataTypes.DATE), ...stamps()],
+    constraints: ["CONSTRAINT client_decisions_answer_chk CHECK (answer IS NULL OR answer IN ('yes','no'))",
+      'CONSTRAINT client_decisions_answered_chk CHECK ((answer IS NULL) = (answered_at IS NULL))'],
+    indexes: [orgIndex('client_decisions'), keyIndex('client_decisions')],
+  },
+  // EP2.5 Feedback and issues: the client reports (a per-company #number), staff move the status and add notes, each note
+  // either client-visible or internal. A fix list used to arrive by email and clients could not see where things stood.
+  {
+    table: 'client_issues', model: 'ClientIssue',
+    columns: [id(), org(), visible(), key(), c('number', 'INTEGER NOT NULL', DataTypes.INTEGER), text('title', 200, true), c('detail', 'TEXT', DataTypes.TEXT),
+      c('severity', "VARCHAR(10) NOT NULL DEFAULT 'medium'", DataTypes.STRING(10)), c('status', "VARCHAR(12) NOT NULL DEFAULT 'new'", DataTypes.STRING(12)),
+      enrollmentFk('reported_by_enrollment_id'), ...stamps()],
+    constraints: [oneOf('client_issues', 'severity', [...ISSUE_SEVERITIES]), oneOf('client_issues', 'status', [...ISSUE_STATUSES])],
+    indexes: [orgIndex('client_issues'), keyIndex('client_issues'), 'CREATE UNIQUE INDEX IF NOT EXISTS client_issues_number_uq ON client_issues (org_id, number)'],
+  },
+  {
+    table: 'client_issue_notes', model: 'ClientIssueNote',
+    columns: [id(), org(), visible(), key(), c('issue_id', 'UUID NOT NULL REFERENCES client_issues(id) ON DELETE CASCADE', DataTypes.UUID),
+      c('body', 'TEXT NOT NULL', DataTypes.TEXT), adminFk('author_admin_id'), ...stamps()],
+    constraints: [],
+    indexes: [orgIndex('client_issue_notes'), keyIndex('client_issue_notes'), 'CREATE INDEX IF NOT EXISTS client_issue_notes_issue_idx ON client_issue_notes (issue_id)'],
+  },
 ];
+
+/** Tables no client read may ever touch: the switch, and staff-only negotiation notes (EP2.2). */
+export const STAFF_ONLY_TABLES: readonly string[] = ['client_portals', 'client_proposal_notes'];
 
 export function createTableSql(t: TableSpec): string {
   const body = [...t.columns.map((col) => `${col.name} ${col.sql}`), ...t.constraints].join(',\n  ');
@@ -122,6 +219,6 @@ export function clientPortalStatements(): string[] {
   return CLIENT_PORTAL_TABLE_SPECS.flatMap((t) => [createTableSql(t), ...t.indexes]);
 }
 
-/** Tables a client can read: every table except the switch itself carries client_visible. */
+/** Tables a client can read: every table except the staff-only ones carries client_visible. */
 export const CLIENT_VISIBLE_TABLES: readonly string[] = CLIENT_PORTAL_TABLE_SPECS
   .filter((t) => t.columns.some((col) => col.name === 'client_visible')).map((t) => t.table);

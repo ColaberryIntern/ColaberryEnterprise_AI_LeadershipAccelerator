@@ -9,6 +9,10 @@ import enterpriseClientPortalRoutes from './admin/enterpriseClientPortalRoutes';
 import enterpriseClientPortalFileRoutes from './admin/enterpriseClientPortalFileRoutes';
 import enterpriseClientPortalMeetingRoutes from './admin/enterpriseClientPortalMeetingRoutes';
 import enterpriseClientPortalTeamRoutes from './admin/enterpriseClientPortalTeamRoutes';
+import enterpriseClientPortalDiscoveryRoutes from './admin/enterpriseClientPortalDiscoveryRoutes';
+import enterpriseClientPortalProposalRoutes from './admin/enterpriseClientPortalProposalRoutes';
+import enterpriseClientPortalDecisionRoutes from './admin/enterpriseClientPortalDecisionRoutes';
+import enterpriseClientPortalIssueRoutes from './admin/enterpriseClientPortalIssueRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
@@ -59,6 +63,14 @@ router.use(enterpriseClientPortalFileRoutes);
 router.use(enterpriseClientPortalMeetingRoutes);
 // EP1.7: the staff side of client Team and access (same guards).
 router.use(enterpriseClientPortalTeamRoutes);
+// EP2.1: the staff side of client Discovery questions (same guards).
+router.use(enterpriseClientPortalDiscoveryRoutes);
+// EP2.2: the staff side of the client Proposal room (same guards; publishing does not need requireAli).
+router.use(enterpriseClientPortalProposalRoutes);
+// EP2.4: the staff side of the client Decision log (same guards).
+router.use(enterpriseClientPortalDecisionRoutes);
+// EP2.5: the staff side of client Feedback and issues (same guards).
+router.use(enterpriseClientPortalIssueRoutes);
 router.use(kbRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);

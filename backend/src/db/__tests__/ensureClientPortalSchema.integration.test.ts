@@ -80,6 +80,86 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(await count(`SELECT COUNT(*) n FROM client_files WHERE org_id = '${ORG}'`)).toBe(2);
   });
 
+  it('client_answers: the autosave upsert target holds one answer per question and keeps the latest (EP2.1)', async () => {
+    const [[q]] = await sequelize.query(`INSERT INTO client_questionnaires (org_id, title, template) VALUES ('${ORG}', 'Discovery', 'standard') RETURNING id`) as [Array<{ id: string }>, unknown];
+    const [[sec]] = await sequelize.query(`INSERT INTO client_question_sections (org_id, questionnaire_id, title, position) VALUES ('${ORG}', '${q.id}', 'Process', 0) RETURNING id`) as [Array<{ id: string }>, unknown];
+    const save = (answer: string) => sequelize.query(
+      `INSERT INTO client_answers (org_id, client_visible, section_id, question_id, answer) VALUES (:org, true, :sec, 'q1', :answer)
+       ON CONFLICT (section_id, question_id) DO UPDATE SET answer = EXCLUDED.answer, updated_at = NOW()`,
+      { replacements: { org: ORG, sec: sec.id, answer } },
+    );
+    await save('first');
+    await save('second');
+    expect(await count(`SELECT COUNT(*) n FROM client_answers WHERE section_id = '${sec.id}'`)).toBe(1);
+    const [[row]] = await sequelize.query(`SELECT answer FROM client_answers WHERE section_id = '${sec.id}'`) as [Array<{ answer: string }>, unknown];
+    expect(row.answer).toBe('second');
+    await expect(sequelize.query(`INSERT INTO client_question_sections (org_id, questionnaire_id, title, position) VALUES ('${ORG}', '${q.id}', 'Dup', 0)`)).rejects.toThrow();
+  });
+
+  it('proposals: versions are unique per company, and a second acceptance of a version is absorbed (EP2.2)', async () => {
+    const add = (version: number) => sequelize.query(
+      `INSERT INTO client_proposals (org_id, version, title) VALUES (:org, :version, 'Pilot') RETURNING id`, { replacements: { org: ORG, version } },
+    ) as Promise<[Array<{ id: string }>, unknown]>;
+    const [[p]] = await add(1);
+    await expect(add(1)).rejects.toThrow();
+    const accept = () => sequelize.query(
+      `INSERT INTO client_proposal_acceptances (org_id, client_visible, proposal_id, version, signer_name, signer_title)
+       VALUES (:org, true, :pid, 1, 'Jordan Lee', 'COO') ON CONFLICT (proposal_id) DO NOTHING`, { replacements: { org: ORG, pid: p.id } },
+    );
+    await accept();
+    await accept();
+    expect(await count(`SELECT COUNT(*) n FROM client_proposal_acceptances WHERE proposal_id = '${p.id}'`)).toBe(1);
+    // Staff-only notes have no visibility column at all.
+    expect(await count(`SELECT COUNT(*) n FROM information_schema.columns WHERE table_name = 'client_proposal_notes' AND column_name = 'client_visible'`)).toBe(0);
+  });
+
+  it('decisions: the first answer stands; only yes or no; a time exactly when answered (EP2.4)', async () => {
+    const [[d]] = await sequelize.query(`INSERT INTO client_decisions (org_id, client_visible, question) VALUES (:org, true, 'Round retainage?') RETURNING id`,
+      { replacements: { org: ORG } }) as [Array<{ id: string }>, unknown];
+    const answer = (a: string) => sequelize.query(
+      `UPDATE client_decisions SET answer = :a, answered_at = NOW() WHERE id = :id AND answer IS NULL`, { replacements: { a, id: d.id } },
+    ) as Promise<[unknown, { rowCount?: number }]>;
+    await answer('yes');
+    await answer('no');
+    const [[row]] = await sequelize.query(`SELECT answer FROM client_decisions WHERE id = '${d.id}'`) as [Array<{ answer: string }>, unknown];
+    expect(row.answer).toBe('yes');
+    await expect(sequelize.query(`INSERT INTO client_decisions (org_id, question, answer, answered_at) VALUES ('${ORG}', 'x', 'maybe', NOW())`)).rejects.toThrow();
+    await expect(sequelize.query(`INSERT INTO client_decisions (org_id, question, answer) VALUES ('${ORG}', 'x', 'yes')`)).rejects.toThrow();
+  });
+
+  it('issues: #numbers are unique per company, statuses and severities are closed lists (EP2.5)', async () => {
+    const add = (n: number, status = 'new') => sequelize.query(
+      `INSERT INTO client_issues (org_id, client_visible, number, title, status) VALUES (:org, true, :n, 'Priced one way', :status)`, { replacements: { org: ORG, n, status } },
+    );
+    await add(1);
+    await expect(add(1)).rejects.toThrow();
+    await expect(add(2, 'done')).rejects.toThrow();
+    await expect(sequelize.query(`INSERT INTO client_issues (org_id, number, title, severity) VALUES ('${ORG}', 3, 'x', 'urgent')`)).rejects.toThrow();
+  });
+
+  it('issues end to end: a staff status change appears in the client list; an internal note is absent and moves nothing (EP2.5)', async () => {
+    const staff = await import('../../services/clientPortal/staffIssues');
+    const client = await import('../../services/clientPortal/clientIssues');
+    await sequelize.query('CREATE TABLE IF NOT EXISTS org_members (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), org_id UUID, enrollment_id UUID, email TEXT, role TEXT, invite_status TEXT, created_at TIMESTAMPTZ DEFAULT NOW())');
+    await sequelize.query('ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_enrollment_id UUID');
+    const [[i]] = await sequelize.query(
+      `INSERT INTO client_issues (org_id, client_visible, number, title, updated_at) VALUES (:org, true, 41, 'Totals off', NOW() - INTERVAL '1 day') RETURNING id`, { replacements: { org: ORG } },
+    ) as [Array<{ id: string }>, unknown];
+    const before = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
+    const rowTime = async () => ((await sequelize.query(`SELECT updated_at FROM client_issues WHERE id = '${i.id}'`))[0] as Array<{ updated_at: Date }>)[0].updated_at.toISOString();
+    await staff.setIssueStatus(ORG, i.id, 'fixed');
+    const afterStatus = await rowTime(); // recorded BEFORE the internal note, so the check below can catch it moving
+    await staff.addIssueNote(ORG, i.id, null, { body: 'INTERNAL root cause', clientVisible: false, clientKey: 'ep25-int-1' });
+    const after = (await client.clientIssuesScreen(ORG, 'contributor')).issues.find((x) => x.id === i.id)!;
+    expect(after.status).toBe('fixed');
+    expect(after.notes).toEqual([]);
+    expect(JSON.stringify(after)).not.toContain('INTERNAL');
+    // The status change moved the time; the internal note added afterwards did not move it again.
+    expect(after.updatedAt! > before.updatedAt!).toBe(true);
+    expect(await rowTime()).toBe(afterStatus);
+    expect(after.updatedAt).toBe(afterStatus);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
