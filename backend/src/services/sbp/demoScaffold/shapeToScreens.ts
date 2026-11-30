@@ -26,8 +26,12 @@
  * is the pretence that Work, Records and System are a navigation anyone chose: the groups are
  * now named after the work the business actually does.
  *
- * Pure. No I/O. Emitted to the kit as `scaffold-shape-to-screens.mjs` from these same bytes, so
- * the student-facing scaffold and the platform cannot drift.
+ * Pure. No I/O.
+ *
+ * NOT YET WIRED. The scaffold still emits the old fixed skeleton, so this changes no generated
+ * demo until it is called. It is written to be emitted to the kit from these same bytes the way
+ * `scaffold-demo-events.mjs` already is, which is how the student-facing scaffold and the
+ * platform are kept from drifting apart.
  */
 
 /** The operating models this module can shape. Mirrors `demoShape/operatingModel.ts`. */
