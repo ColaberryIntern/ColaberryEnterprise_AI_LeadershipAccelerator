@@ -15,7 +15,7 @@ import { setPortalEnabled, setPortalStage } from '../../services/clientPortal/cl
 import { portalEnabled, portalStage } from '../../services/clientPortal/clientPortalAccess';
 import { PORTAL_STAGES } from '../../db/clientPortalTableSpecs';
 import { listMilestones, createMilestone, updateMilestone, deleteMilestone, createMilestoneSchema, updateMilestoneSchema } from '../../services/clientPortal/staffMilestones';
-import { PORTAL_BASE as BASE, withOrg, uuidParam } from './enterpriseClientPortalShared';
+import { PORTAL_BASE as BASE, withOrg, uuidParam } from '../../middlewares/clientPortalStaffOrg';
 
 const router = Router();
 const switchBody = z.object({ enabled: z.boolean() }).strict();

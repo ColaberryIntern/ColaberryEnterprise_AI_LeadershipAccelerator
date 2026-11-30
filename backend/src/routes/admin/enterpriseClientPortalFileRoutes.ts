@@ -10,7 +10,7 @@ import { requireAdmin } from '../../middlewares/authMiddleware';
 import { listRequests, createRequest, updateRequest, deleteRequest, createRequestSchema, updateRequestSchema } from '../../services/clientPortal/staffRequests';
 import { listFiles, setFileVisibility, staffDownload, staffShare } from '../../services/clientPortal/staffFiles';
 import { withPortalUpload, uploadFields, sendStoredFile } from '../clientPortalUploadHandler';
-import { PORTAL_BASE as BASE, withOrg, orgFromParams, refuseKnown, uuidParam } from './enterpriseClientPortalShared';
+import { PORTAL_BASE as BASE, withOrg, orgFromParams, refuseKnown, uuidParam } from '../../middlewares/clientPortalStaffOrg';
 
 const router = Router();
 const visibilityBody = z.object({ clientVisible: z.boolean() }).strict();

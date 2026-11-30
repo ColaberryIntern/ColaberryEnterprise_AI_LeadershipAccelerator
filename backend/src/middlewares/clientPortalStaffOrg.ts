@@ -5,10 +5,10 @@
  */
 import type { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { orgIdForIntake, PortalSwitchRefused } from '../../services/clientPortal/clientPortalSwitch';
-import { MilestoneNotFound } from '../../services/clientPortal/staffMilestones';
-import { RequestNotFound } from '../../services/clientPortal/staffRequests';
-import { PortalFileRefused } from '../../services/clientPortal/clientPortalFiles';
+import { orgIdForIntake, PortalSwitchRefused } from '../services/clientPortal/clientPortalSwitch';
+import { MilestoneNotFound } from '../services/clientPortal/staffMilestones';
+import { RequestNotFound } from '../services/clientPortal/staffRequests';
+import { PortalFileRefused } from '../services/clientPortal/clientPortalFiles';
 
 export const PORTAL_BASE = '/api/admin/enterprise-clients/:id/portal';
 const params = z.object({ id: z.string().uuid() });
