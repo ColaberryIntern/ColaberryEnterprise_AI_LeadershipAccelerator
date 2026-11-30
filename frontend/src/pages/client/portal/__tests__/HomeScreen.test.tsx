@@ -66,6 +66,13 @@ describe('EP1.2 HomeScreen', () => {
     expect(q('card-stage')!.querySelectorAll('[data-state="done"]')).toHaveLength(2);
   });
 
+  it('a demo that is not ready shows no buttons, even if links are present', async () => {
+    mockHome.mockResolvedValue({ ...FULL, demo: { ...FULL.demo, state: 'building', message: 'Your demo is being rebuilt.' } });
+    await render();
+    expect(q('card-demo')!.querySelectorAll('a')).toHaveLength(0);
+    expect(q('card-demo')!.textContent).toContain('Your demo is being rebuilt.');
+  });
+
   it('a failed load shows a message, not a blank page', async () => {
     mockHome.mockRejectedValue(new Error('500'));
     await render();
