@@ -189,7 +189,7 @@ What it does: on the paths in `VOICE_ROLLOUT_PATHS` (only `agent-tool`), a call 
 **Switch on (each step is an owner approval; in this order):**
 1. The owner approves the people list (lead ids). Each person has agreed to take a test call.
 2. Publish Cory v1 in /admin/voice-studio (Agents).
-3. Create the route in Numbers & Routing: path `agent-tool`, mode canary, a percent within the console's 1-50 rule, audience = the approved `lead:<id>` refs, fallback none. Note which approved people fall inside the percent (the verifier prints each one's bucket).
+3. Create the route in Numbers & Routing: path `agent-tool`, mode canary, a percent within the console's 1-50 rule, audience = the approved `lead:<id>` refs, fallback none with `legacyFallback: false` (the code blocks Synthflow on this path either way; the setting makes the skip reason `legacy_fallback_off:...`). Note which approved people fall inside the percent (the verifier prints each one's bucket).
 4. On the host, set `VOICE_ROLLOUT_ENABLED=true`, `VOICE_ROLLOUT_PATHS=agent-tool`, `VOICE_ROLLOUT_FROM_NUMBER_REF=test-line`, `VOICE_CALL_PATHS=agent-tool`, and restart the backend. `ENABLE_VOICE_CALLS` stays false.
 5. Readback in the container: the voice config log or `redactedVoiceConfig` shows valid true, rolloutEnabled true, rolloutPaths exactly `["agent-tool"]` and rolloutFromNumberRef `test-line`. If anything else shows, stop here.
 6. Only then set `ENABLE_VOICE_CALLS=true` and restart.
