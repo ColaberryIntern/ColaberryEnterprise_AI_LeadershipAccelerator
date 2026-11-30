@@ -45,6 +45,8 @@ export const ClientProposalNote = built.ClientProposalNote;
 export const ClientDecision = built.ClientDecision;
 export const ClientIssue = built.ClientIssue;
 export const ClientIssueNote = built.ClientIssueNote;
+export const ClientContract = built.ClientContract;
+export const ClientInvoice = built.ClientInvoice;
 
 /** Every client portal model by name (used by tests and cleanup scripts). */
 export const CLIENT_PORTAL_MODELS: Readonly<Record<string, ModelStatic<Model>>> = built;

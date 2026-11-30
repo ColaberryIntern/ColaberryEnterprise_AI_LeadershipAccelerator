@@ -160,6 +160,20 @@ describeIfDb('client portal schema against Postgres', () => {
     expect(after.updatedAt).toBe(afterStatus);
   });
 
+  it('billing: the database refuses a visible draft, negative money, paid without a date and a duplicate number (EP3.1)', async () => {
+    const inv = (number: string, status: string, visible: boolean, cents: number, paidOn: string | null) => sequelize.query(
+      `INSERT INTO client_invoices (org_id, client_visible, number, description, amount_cents, status, paid_on) VALUES (:org, :visible, :number, 'Signing', :cents, :status, :paidOn)`,
+      { replacements: { org: ORG, visible, number, cents, status, paidOn } },
+    );
+    await inv('INV-1', 'paid', true, 1500000, '2026-11-30');
+    await expect(inv('INV-1', 'sent', true, 1, null)).rejects.toThrow();          // number unique per company
+    await expect(inv('INV-2', 'draft', true, 1, null)).rejects.toThrow();         // a draft can never be visible
+    await expect(inv('INV-3', 'sent', true, -1, null)).rejects.toThrow();         // no negative money
+    await expect(inv('INV-4', 'paid', true, 1, null)).rejects.toThrow();          // paid needs its date
+    await expect(sequelize.query(`INSERT INTO client_contracts (org_id, client_visible, title, status) VALUES ('${ORG}', true, 'Pilot', 'draft')`)).rejects.toThrow();
+    expect(await count(`SELECT COUNT(*) n FROM client_invoices WHERE org_id = '${ORG}'`)).toBe(1);
+  });
+
   it('rejects a status outside the closed list', async () => {
     await expect(sequelize.query(`INSERT INTO client_milestones (org_id, title, status) VALUES ('${ORG}', 'x', 'nope')`)).rejects.toThrow();
   });
