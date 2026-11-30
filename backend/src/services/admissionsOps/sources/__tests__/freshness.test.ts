@@ -40,7 +40,7 @@ describe('AO3.4 freshness rule', () => {
   it('a fixture is not connected whatever its row says, and Setup says what it needs', () => {
     const f = toFreshness({ ...GHL, id: 'zendesk', name: 'Zendesk', recordFor: 'Support tickets', connection: 'fixture' }, row('ok', 1), NOW);
     expect(f).toMatchObject({ status: 'not_connected', synced_at: null, agent_reads: 'Nothing yet' });
-    expect(f.needed).toMatch(/Zendesk API token/);
+    expect(f.needed).toMatch(/Zendesk OAuth client with read scope/);
   });
   it('a live system is due a check when never checked or last checked more than five minutes ago; fixtures never', () => {
     expect(isDue('live', null, NOW)).toBe(true);

@@ -25,13 +25,13 @@ export const SYSTEM_SETUP: Record<SystemId, { connects_via: string; agent_reads:
   tfc: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'A read path into the TFC portal for contract status (an export or an API)' },
   retool: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'Which Retool tables matter, and read access to them' },
   gmail: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'Read access to the admissions inbox' },
-  zendesk: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'A Zendesk API token with read scope' },
+  zendesk: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'A Zendesk OAuth client with read scope, approved once' },
   sheets: { connects_via: 'Not connected', agent_reads: 'Nothing yet', needed: 'Which sheets, and read access to them' },
 };
 
 /** What Setup says once a system that started as a fixture is read live (AO10.3). */
 export const LIVE_SETUP: Partial<Record<SystemId, { connects_via: string; agent_reads: string; needed: null }>> = {
-  zendesk: { connects_via: 'Zendesk API, read only (GET requests only)', agent_reads: "Open tickets, and each person's tickets (subject, status, last update)", needed: null },
+  zendesk: { connects_via: 'Zendesk API, read only (read scope, GET requests only)', agent_reads: "Open tickets, and each person's tickets (subject, status, last update)", needed: null },
 };
 
 export interface SyncRow { status: SourceHealth; last_success_at: Date | null; last_attempt_at: Date | null; last_error_class: string | null }
