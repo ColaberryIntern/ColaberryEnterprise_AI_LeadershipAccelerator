@@ -10,7 +10,19 @@ import HomeScreen from './HomeScreen';
  * The navigation lists only the screens built so far, grouped as in the approved mockup.
  */
 
-const nav: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2) var(--space-4)', alignItems: 'baseline', marginBottom: 'var(--space-5)', paddingBottom: 'var(--space-3)', borderBottom: 'var(--border-1) solid var(--border-subtle)' };
+/**
+ * Navigation placement as in the approved mockup: a 232 px left sidebar from 900 px wide, a wrapping strip
+ * above the content below that (phones). Inline styles cannot hold a media query, hence this small sheet,
+ * scoped by class names only the portal uses.
+ */
+const FRAME_CSS = `
+.cp-frame{display:grid;gap:var(--space-5)}
+.cp-nav{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-4);align-items:baseline;padding-bottom:var(--space-3);border-bottom:var(--border-1) solid var(--border-subtle)}
+@media (min-width:900px){
+  .cp-frame{grid-template-columns:232px minmax(0,1fr);align-items:start}
+  .cp-nav{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:var(--space-1);padding:0 var(--space-4) 0 0;border-bottom:none;border-right:var(--border-1) solid var(--border-subtle);position:sticky;top:var(--space-5)}
+  .cp-nav .cp-group{margin-top:var(--space-3)}
+}`;
 const groupLabel: React.CSSProperties = { fontSize: 'var(--fs-overline)', fontWeight: 700, letterSpacing: 'var(--ls-overline)', textTransform: 'uppercase', color: 'var(--text-muted)' };
 const linkStyle = ({ isActive }: { isActive: boolean }): React.CSSProperties => ({
   display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 var(--space-3)', borderRadius: 'var(--radius-pill)', textDecoration: 'none', fontWeight: 700,
@@ -43,18 +55,23 @@ export default function ClientPortalShell(): React.ReactElement {
   return (
     <div style={ENTERPRISE_ACCENT} data-testid="client-portal" data-brand="enterprise">
     <ClientLayout company={company}>
-      <nav aria-label="Client portal" style={nav} data-testid="client-portal-nav">
+      <style>{FRAME_CSS}</style>
+      <div className="cp-frame">
+      <nav aria-label="Client portal" className="cp-nav" data-testid="client-portal-nav">
         {groups.map((g) => (
           <React.Fragment key={g}>
-            <span style={groupLabel}>{g}</span>
+            <span className="cp-group" style={groupLabel}>{g}</span>
             {built.filter((s) => s.group === g).map((s) => (
               <NavLink key={s.key} to={s.key === 'home' ? '/ai-project' : `/ai-project/${s.key}`} end style={linkStyle}>{s.label}</NavLink>
             ))}
           </React.Fragment>
         ))}
       </nav>
-      <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)', color: 'var(--text-strong)', margin: '0 0 var(--space-5)' }}>{title}</h1>
-      <Body onCompany={onCompany} />
+      <div style={{ minWidth: 0 }}>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)', color: 'var(--text-strong)', margin: '0 0 var(--space-5)' }}>{title}</h1>
+        <Body onCompany={onCompany} />
+      </div>
+      </div>
     </ClientLayout>
     </div>
   );
