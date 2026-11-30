@@ -90,7 +90,9 @@ describe('EP2.5 reporting', () => {
     mockQuery.mockReset();
     mockQuery.mockRejectedValue(clash());
     expect((await refusal(reportIssue(ORG, 'jordan', input))).status).toBe(409);
-    expect(mockQuery).toHaveBeenCalledTimes(NUMBER_RETRIES + 1);
+    // A literal, not the module's own constant: raising the cap must fail this test (no retry storm against the DB).
+    expect(NUMBER_RETRIES).toBe(2);
+    expect(mockQuery).toHaveBeenCalledTimes(3);
     mockQuery.mockReset();
     mockQuery.mockRejectedValueOnce(new Error('db down'));
     await expect(reportIssue(ORG, 'jordan', input)).rejects.toThrow('db down');
