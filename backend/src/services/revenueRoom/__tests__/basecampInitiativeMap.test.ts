@@ -121,6 +121,34 @@ describe('what is refused before the map is even consulted', () => {
     expect(out.reason).toBe('unusable_row');
   });
 
+  /**
+   * Pins the `instanceof Date` clause specifically, which the NaN-date case above does NOT
+   * reach: `new Date('not a date')` IS a Date, so the later getTime check catches it and the
+   * instanceof check could be deleted without any test noticing. A mutation run found exactly
+   * that gap.
+   *
+   * The clause is not redundant. `observedAt` arrives from a database row, and a value that is
+   * a string rather than a Date would pass an instanceof-less guard and then throw on
+   * `.getTime()` - turning one unusable row into a crashed ingestion run instead of one
+   * refused row. Typed callers cannot do this; a JSON-parsed row can.
+   */
+  it('refuses a non-Date created_at instead of throwing on it', () => {
+    const raw = todo();
+    (raw as unknown as Record<string, unknown>).createdAt = '2026-11-01T12:00:00Z';
+    let out!: ReturnType<typeof resolveInitiative>;
+    expect(() => { out = resolveInitiative(raw, [entry()]); }).not.toThrow();
+    expect(out.matched).toBe(false);
+    if (out.matched) throw new Error('unreachable');
+    expect(out.reason).toBe('unusable_row');
+  });
+
+  it('refuses a null created_at the same way', () => {
+    const raw = todo();
+    (raw as unknown as Record<string, unknown>).createdAt = null;
+    expect(() => resolveInitiative(raw, [entry()])).not.toThrow();
+    expect(resolveInitiative(raw, [entry()]).matched).toBe(false);
+  });
+
   it('refuses a row with a blank id, which the spine identifies links by', () => {
     const out = resolveInitiative(todo({ bcId: '   ' }), [entry()]);
     expect(out.matched).toBe(false);
