@@ -26,6 +26,7 @@ jest.mock('../../../../services/admissionsOpsApi', () => ({ getToday: jest.fn(),
 jest.mock('../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
 // AO5.2: Setup's target panel reads its own module.
 jest.mock('../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: jest.fn(), saveTarget: jest.fn() }));
+jest.mock('../../../../services/admissionsOpsBriefingApi', () => ({ getAlertSettings: () => new Promise(() => undefined), saveThresholds: jest.fn(), saveSchedule: jest.fn(), getBriefing: () => new Promise(() => undefined) }));
 // AO5.3: Approvals reads its own module.
 jest.mock('../../../../services/admissionsOpsApprovalsApi', () => ({ listApprovals: jest.fn(), decideApproval: jest.fn() }));
 // AO5.4: Knowledge reads its own module.

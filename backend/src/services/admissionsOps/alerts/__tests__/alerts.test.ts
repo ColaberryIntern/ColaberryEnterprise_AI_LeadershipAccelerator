@@ -21,6 +21,8 @@ jest.mock('../../../../models/AdmissionsOpsAlertRun', () => ({
 }));
 const mockSystems = jest.fn();
 const mockCheckNow = jest.fn();
+const mockThresholds = jest.fn();
+jest.mock('../thresholds', () => ({ ...jest.requireActual('../thresholds'), readThresholds: () => mockThresholds() }));
 jest.mock('../../sources/freshnessService', () => ({ readSystems: (...a: unknown[]) => mockSystems(...a), checkNow: (...a: unknown[]) => mockCheckNow(...a) }));
 const mockQ = { paid: jest.fn(), unpaid: jest.fn(), fail: jest.fn(), activity: jest.fn(), renew: jest.fn() };
 jest.mock('../triggerQueries', () => ({
@@ -46,6 +48,7 @@ beforeEach(() => {
   alertRows.length = 0; runRows.clear(); jest.clearAllMocks();
   mockSystems.mockResolvedValue(PROD.map((s) => ({ ...s, record_for: '', synced_at: null })));
   mockCheckNow.mockImplementation(() => mockSystems());
+  mockThresholds.mockResolvedValue(jest.requireActual('../thresholds').DEFAULT_THRESHOLDS);
   mockQ.paid.mockResolvedValue([]); mockQ.unpaid.mockResolvedValue({ n: 0, oldest: null }); mockQ.fail.mockResolvedValue([]);
   mockQ.activity.mockResolvedValue([]); mockQ.renew.mockResolvedValue([]);
 });
@@ -183,5 +186,22 @@ describe('a run is stamped with the sources as checked at run time, not a stale 
     expect(mockSystems).toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('admissions_ops_alerts_source_check_failed'));
     warn.mockRestore();
+  });
+});
+
+describe('AO8.3 thresholds set in Setup change what fires', () => {
+  const T = jest.requireActual('../thresholds').DEFAULT_THRESHOLDS;
+  it('a student idle 8 days alerts at the default 7 and not at 10; renewals follow the windows', () => {
+    const row = { id: 's1', full_name: 'A', last_card: new Date(NOW.getTime() - 8 * 86_400_000).toISOString(), last_nav: null, since: null };
+    expect(inactive([row] as never, NOW)).toHaveLength(1);
+    expect(inactive([row] as never, NOW, { ...T, inactive_days: 10 })).toHaveLength(0);
+    const r = { id: 'r1', full_name: 'B', plan: 'annual', autopay: true, current_period_end: new Date(NOW.getTime() + 20 * 86_400_000).toISOString() };
+    expect(renewals([r] as never, NOW)).toHaveLength(0);
+    expect(renewals([r] as never, NOW, { ...T, renewal_annual_days: 30 })).toHaveLength(1);
+  });
+  it('a run uses the thresholds in force', async () => {
+    mockThresholds.mockResolvedValue({ ...T, inactive_days: 10 });
+    await runAllTriggers(TRIGGERS, NOW);
+    expect(mockThresholds).toHaveBeenCalledTimes(1);
   });
 });
