@@ -9,8 +9,13 @@ afterEach(() => mockGet.mockReset());
 
 describe('EP1.2 getPortalStatus', () => {
   it('enabled only when the server says exactly true', async () => {
+    mockGet.mockResolvedValueOnce({ data: { enabled: true, role: 'contributor' } });
+    expect(await getPortalStatus()).toEqual({ enabled: true, role: 'contributor' });
+    // EP1.5: a missing or unknown role is treated as the least access (viewer).
     mockGet.mockResolvedValueOnce({ data: { enabled: true } });
-    expect(await getPortalStatus()).toEqual({ enabled: true });
+    expect(await getPortalStatus()).toEqual({ enabled: true, role: 'viewer' });
+    mockGet.mockResolvedValueOnce({ data: { enabled: true, role: 'owner' } });
+    expect(await getPortalStatus()).toEqual({ enabled: true, role: 'viewer' });
     for (const data of [{ enabled: false }, { enabled: 'true' }, {}, null]) {
       mockGet.mockResolvedValueOnce({ data });
       expect(await getPortalStatus()).toEqual({ enabled: false });

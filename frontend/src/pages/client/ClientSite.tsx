@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { getPortalStatus } from '../../services/clientPortalApi';
+import { getPortalStatus, type PortalStatus } from '../../services/clientPortalApi';
 import ClientPage from './ClientPage';
 
 /**
@@ -10,13 +10,13 @@ import ClientPage from './ClientPage';
 const ClientPortalShell = lazy(() => import('./portal/ClientPortalShell'));
 
 export default function ClientSite(): React.ReactElement | null {
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<PortalStatus | null>(null);
   useEffect(() => {
     let live = true;
-    getPortalStatus().then((s) => { if (live) setEnabled(s.enabled); });
+    getPortalStatus().then((s) => { if (live) setStatus(s); });
     return () => { live = false; };
   }, []);
-  if (enabled === null) return null;
-  if (!enabled) return <ClientPage />;
-  return <Suspense fallback={null}><ClientPortalShell /></Suspense>;
+  if (status === null) return null;
+  if (!status.enabled) return <ClientPage />;
+  return <Suspense fallback={null}><ClientPortalShell role={status.role} /></Suspense>;
 }

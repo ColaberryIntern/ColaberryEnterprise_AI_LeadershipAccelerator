@@ -5,11 +5,16 @@ import portalApi from '../utils/portalApi';
  * on the server; nothing here sends a company id.
  */
 
-/** Which /ai-project page to draw. Any failure reads as "not enabled", so today's page keeps working. */
-export async function getPortalStatus(): Promise<{ enabled: boolean }> {
+export type PortalRole = 'admin' | 'contributor' | 'viewer';
+export interface PortalStatus { enabled: boolean; role?: PortalRole }
+const ROLES: PortalRole[] = ['admin', 'contributor', 'viewer'];
+
+/** Which /ai-project page to draw, and the caller's role when open. Any failure reads as "not enabled", so today's page keeps working. */
+export async function getPortalStatus(): Promise<PortalStatus> {
   try {
-    const { data } = await portalApi.get<{ enabled: boolean }>('/api/portal/client/portal-status');
-    return { enabled: data?.enabled === true };
+    const { data } = await portalApi.get<PortalStatus>('/api/portal/client/portal-status');
+    if (data?.enabled !== true) return { enabled: false };
+    return { enabled: true, role: ROLES.includes(data.role as PortalRole) ? data.role : 'viewer' };
   } catch {
     // Deliberate fallback, not a swallowed error: the old page is the safe answer, and the API logs its own failures.
     return { enabled: false };
@@ -45,4 +50,39 @@ export interface ClientProject {
 export async function getClientProject(): Promise<ClientProject> {
   const { data } = await portalApi.get<ClientProject>('/api/portal/client/project');
   return data;
+}
+
+export interface ClientFileView { id: string; name: string; size: number; mime: string; uploadedAt: string; fromUs: boolean }
+export interface ClientFilesScreen {
+  requests: Array<{ id: string; title: string; detail: string | null; ownerName: string | null; dueOn: string | null; status: 'open' | 'submitted' | 'accepted'; files: ClientFileView[] }>;
+  shared: ClientFileView[];
+  uploads: ClientFileView[];
+}
+
+/** EP1.5 the client's Files and requests screen. */
+export async function getClientFiles(): Promise<ClientFilesScreen> {
+  const { data } = await portalApi.get<ClientFilesScreen>('/api/portal/client/files');
+  return data;
+}
+
+/** Upload one file, optionally answering a request. created false means the same file was already there. */
+export async function uploadClientFile(file: File, requestId?: string): Promise<{ created: boolean }> {
+  const body = new FormData();
+  if (requestId) body.append('requestId', requestId);
+  body.append('file', file);
+  const { data } = await portalApi.post<{ created: boolean }>('/api/portal/client/files', body);
+  return { created: data?.created === true };
+}
+
+/** Download through the API (the session token rides on the request), then hand the browser the bytes. */
+export async function downloadClientFile(id: string, name: string): Promise<void> {
+  const { data } = await portalApi.get<Blob>(`/api/portal/client/files/${encodeURIComponent(id)}/download`, { responseType: 'blob' });
+  const url = URL.createObjectURL(data);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

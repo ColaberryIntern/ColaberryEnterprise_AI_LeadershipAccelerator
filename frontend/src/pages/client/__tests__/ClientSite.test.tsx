@@ -9,9 +9,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const mockStatus = jest.fn();
 const mockHome = jest.fn();
+const mockFiles = jest.fn();
 jest.mock('../../../services/clientPortalApi', () => ({
   getPortalStatus: (...a: unknown[]) => mockStatus(...a),
   getClientHome: (...a: unknown[]) => mockHome(...a),
+  getClientFiles: (...a: unknown[]) => mockFiles(...a),
 }));
 jest.mock('../ClientPage', () => ({ __esModule: true, default: () => <div data-testid="old-client-page">today's page</div> }));
 jest.mock('../../../contexts/ParticipantAuthContext', () => ({ useParticipantAuth: () => ({ logout: jest.fn() }) }));
@@ -76,7 +78,18 @@ describe('EP1.2 ClientSite', () => {
     mockHome.mockResolvedValue(HOME);
     await render('/ai-project/billing');
     const links = Array.from(q('client-portal-nav')!.querySelectorAll('a')).map((a) => a.textContent);
-    expect(links).toEqual(['Home', 'Project and demo']);
+    expect(links).toEqual(['Home', 'Project and demo', 'Files and requests']);
     expect(q('client-home')).not.toBeNull();
+  });
+  it('EP1.5: the role from portal-status reaches the Files screen (viewer: no upload; contributor: upload)', async () => {
+    mockFiles.mockResolvedValue({ requests: [{ id: 'r1', title: 'Pay apps', detail: null, ownerName: null, dueOn: null, status: 'open', files: [] }], shared: [], uploads: [] });
+    mockStatus.mockResolvedValue({ enabled: true, role: 'viewer' });
+    await render('/ai-project/files');
+    expect(q('client-files')).not.toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Upload')).toBe(false);
+    act(() => root?.unmount()); container.remove();
+    mockStatus.mockResolvedValue({ enabled: true, role: 'contributor' });
+    await render('/ai-project/files');
+    expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent === 'Upload')).toBe(true);
   });
 });

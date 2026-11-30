@@ -4,6 +4,8 @@ import ClientLayout from '../ClientLayout';
 import { builtScreens, screenFor, SCREENS, type ScreenKey } from './clientScreens';
 import HomeScreen from './HomeScreen';
 import ProjectScreen from './ProjectScreen';
+import FilesScreen from './FilesScreen';
+import type { PortalRole } from '../../../services/clientPortalApi';
 
 /**
  * EP1.2 the Enterprise Client Portal shell, shown on /ai-project only when the company's per-client
@@ -41,9 +43,10 @@ const ENTERPRISE_ACCENT = {
   '--surface-subtle': 'var(--blue-50, #EAF2F6)',
 } as React.CSSProperties;
 
-const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<{ onCompany?: (name: string | null) => void }>>> = { home: HomeScreen, project: ProjectScreen };
+type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole };
+const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen };
 
-export default function ClientPortalShell(): React.ReactElement {
+export default function ClientPortalShell({ role }: { role?: PortalRole }): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();
   const screen = screenFor(segment);
   const [company, setCompany] = useState<string | null>(null);
@@ -70,7 +73,7 @@ export default function ClientPortalShell(): React.ReactElement {
       </nav>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)', color: 'var(--text-strong)', margin: '0 0 var(--space-5)' }}>{title}</h1>
-        <Body onCompany={onCompany} />
+        <Body onCompany={onCompany} role={role} />
       </div>
       </div>
     </ClientLayout>
