@@ -184,3 +184,67 @@ describe('the ordering signal, asserted against the SQL itself', () => {
     expect(sql).toContain('last_checked IS NULL');
   });
 });
+
+/**
+ * THE REPO PRECONDITION.
+ *
+ * `verifyBuildFromRepo` returns `NoWorkspaceRepo` before reading anything when the project has
+ * no connection row with both an owner and a name. A project in that state cannot be verified
+ * by any amount of sweeping, so selecting one spends a batch slot to be told so again.
+ *
+ * Measured on production 2026-11-30: the first `report_only` tick picked 5 projects, all five
+ * never-verified, all five active and paid, and all five with no connection row at all.
+ *
+ * These are text assertions for the same reason the ordering ones are: the filter lives in the
+ * SQL, and a behavioural test on mocked rows cannot see it, because the mock returns whatever
+ * it is handed regardless of what the query asked for.
+ */
+describe('the repo precondition, asserted against the SQL itself', () => {
+  const sqlOf = async (): Promise<string> => {
+    rows({ project_id: 'p1', open_stories: 1, last_checked: null });
+    await runVerificationSweep({ mode: 'report_only' });
+    return String(mockCandidates.mock.calls[0][0]);
+  };
+
+  it('requires a github_connections row for the project', async () => {
+    const sql = await sqlOf();
+    expect(sql).toMatch(/EXISTS\s*\(/i);
+    expect(sql).toContain('github_connections');
+    expect(sql).toMatch(/c\.project_id\s*=\s*p\.project_id/);
+  });
+
+  it('requires BOTH an owner and a name, which is what the verifier requires', async () => {
+    // The verifier's own guard is `!connection?.repo_owner || !connection?.repo_name`. A row
+    // carrying only one of the two fails there, so it must not pass here either.
+    const sql = await sqlOf();
+    expect(sql).toMatch(/c\.repo_owner\s+IS NOT NULL/);
+    expect(sql).toMatch(/c\.repo_name\s+IS NOT NULL/);
+  });
+
+  it('uses EXISTS rather than a JOIN, so one project cannot take several slots', async () => {
+    // Some projects carry more than one connection row. A join would emit a candidate per row
+    // and let a single project consume several slots of a 5-project batch.
+    const sql = await sqlOf();
+    expect(sql).not.toMatch(/JOIN\s+github_connections/i);
+  });
+
+  it('applies the repo requirement to NEVER-VERIFIED projects too, not just stale ones', async () => {
+    /*
+     * THE PRECEDENCE TRAP, and the reason this test exists.
+     *
+     * AND binds tighter than OR in SQL. Written without the parentheses,
+     *
+     *   WHERE last_checked IS NULL
+     *      OR last_checked < cutoff
+     *     AND EXISTS (...)
+     *
+     * parses as `IS NULL OR (last_checked < cutoff AND EXISTS (...))`, so every
+     * never-verified project passes with no repo at all. Those projects are the HEAD of this
+     * queue — `NULLS FIRST` puts them there, and 49 of the 90 production candidates are in
+     * that state — so the filter would appear to work while doing nothing at all where it
+     * matters most. The parentheses are the whole fix, so they are what is asserted.
+     */
+    const sql = await sqlOf();
+    expect(sql).toMatch(/\(\s*last_checked IS NULL[\s\S]*?\)\s*AND EXISTS/i);
+  });
+});

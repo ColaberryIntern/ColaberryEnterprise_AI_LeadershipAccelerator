@@ -47,7 +47,7 @@ const ACCESS_MODES: Array<{ value: BroadcastAccessMode; note: string }> = [
   { value: 'private', note: 'Invited accounts only. The class is not listed to anyone else.' },
 ];
 
-export default function StudioSetupPage(): React.ReactElement {
+export default function StudioSetupPage({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
   const { sessionId } = useParams<{ sessionId: string }>();
 
   const [config, setConfig] = useState<StudioConfig | null>(null);
@@ -250,15 +250,8 @@ export default function StudioSetupPage(): React.ReactElement {
 
   const { session, occurrence, canSetAccessMode } = config;
 
-  return (
-    <div className="cls-root">
-      <StudioRail onTour={() => setTourOpen(true)} />
-      <StudioTour
-        open={tourOpen}
-        steps={setupTourSteps()}
-        onClose={() => setTourOpen(false)}
-      />
-      <div className="cls-shell">
+  const content = (
+    <>
         <header className="cls-head">
           <h1 className="cls-title">Studio setup</h1>
           <p className="cls-sub">
@@ -504,7 +497,20 @@ export default function StudioSetupPage(): React.ReactElement {
             )}
           </aside>
         </div>
-      </div>
+    </>
+  );
+
+  // WL4.3: inside the class workspace this form is the Setup tab, so the workspace owns the page frame.
+  if (embedded) return <div className="cls-embedded">{content}</div>;
+  return (
+    <div className="cls-root">
+      <StudioRail onTour={() => setTourOpen(true)} />
+      <StudioTour
+        open={tourOpen}
+        steps={setupTourSteps()}
+        onClose={() => setTourOpen(false)}
+      />
+      <div className="cls-shell">{content}</div>
     </div>
   );
 }

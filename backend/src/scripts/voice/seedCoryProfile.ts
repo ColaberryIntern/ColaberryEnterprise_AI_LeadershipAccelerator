@@ -49,7 +49,9 @@ export function assistantToContent(a: SynthflowAssistant): VersionContent {
     tool_permissions: ['admissions_knowledge', 'next_open_strategy_slots'],
     engine: 'conversation_relay',
     engine_config: { promptShell: /\{prompt\}/.test(prompt) },
-    voice_id: a.agent?.voice_id ?? null,
+    // AB1.2: voice_id now drives the call's voice. Synthflow's voice ids are not known to be valid for
+    // ConversationRelay, so the seed takes the server default (VOICE_RELAY_VOICE); a person picks a voice in the editor.
+    voice_id: null,
     language: toLanguage(a.agent?.language),
     safety_policy: { bookingRequiresHumanApproval: true, maxToolCallsPerCall: 6 },
     max_call_seconds: 180,

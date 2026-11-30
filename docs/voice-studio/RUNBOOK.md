@@ -23,6 +23,14 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 - **Remediation:** Fix the number or permission at the carrier, then place one test call.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
 
+## Career Prep phone mock interviews (beta)
+
+- **What it is:** a Career Prep pilot student clicks "Call me now"; Engine A calls the phone on their own enrollment record (what they type must match it) and asks 3 to 5 questions from their interview (`services/voice/phoneMock/`). The first real (non-test) outbound path on the direct engine. It calls only the phone on the student's profile. The student sets that phone themselves (portal phone prompt or profile settings) and it is NOT verified, so a student could point it at another number; what bounds that: 2 a day per student and per number, the daily cap, call hours, 10 minutes, the kill switch, and any number where someone said stop on one of our direct calls is refused for 30 days. Verified numbers (a one-time code) are an owner decision for later.
+- **Switches:** `VOICE_STUDIO_ENABLED=true` and `VOICE_CAREER_PREP_MOCK_ENABLED=true` (both off by default); `VOICE_CAREER_PREP_MOCK_DAILY_CAP` (default 20) caps the day across all students. Turning either switch off hides the card and refuses new requests; calls in progress finish.
+- **Limits:** Career Prep pilot students only (the existing allowlist); 2 a day per student (admitted under a lock, so simultaneous requests cannot exceed it) and per number; one in flight; 10 minutes; 10 AM to 8 PM Central (the gateway's direct-call window; every pilot student is treated as Central); a stop said on a mock blocks that student for 30 days; the kill switch stops it.
+- **Data:** the number is copied from the enrollment into `voice_phone_mocks.phone_restricted` only for the dial and cleared right after the dial attempt, whatever happened; `sweepPhoneMocks` (every 5 minutes, even with voice off) fails and clears any request left waiting or dialing for 15 minutes. The transcript and coaching notes are the student's own, shown only to them, never copied into communication_logs, and purged after 30 days by the same sweep. No skill score or observation is written. Questions from the student's job description lose links and long digit runs before they are spoken.
+- **Diagnostics:** `voice_phone_mock_dispatched`, `voice_phone_mock_refused` (with the gateway reason), `voice_phone_mock_coached`, `voice_phone_mock_coach_failed` log lines; `voice_phone_mocks.status` and `error_class`.
+
 ## Voicemail answers (answering-machine detection)
 
 - **Setting:** `VOICE_MACHINE_DETECTION` = `record` (default: Twilio async detection is requested on every outbound call and its verdict is stored as the call's answeredBy; nothing else happens), `hangup` (a machine verdict ends the call through the carrier, one attempt) or `off` (not requested).

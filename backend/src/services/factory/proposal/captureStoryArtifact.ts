@@ -17,6 +17,11 @@ import { sequelize } from '../../../config/database';
 import GovBuildArtifact from '../../../models/GovBuildArtifact';
 import GovBuildDemo from '../../../models/GovBuildDemo';
 import { GOV_BUILD_ARTIFACT_DIR } from '../../../config/upload';
+// The pure path/id helpers live in a lightweight module so cheap consumers (the case-study bridge) can import them
+// without dragging this module's Playwright/DB/model chain into their load order. Imported for internal use AND
+// re-exported so existing importers of these names from captureStoryArtifact keep working unchanged.
+import { artifactImagePath, requirementIdsFromStoryId, COMMAND_CENTER_STORY_ID } from './captureArtifactPaths';
+export { artifactImagePath, requirementIdsFromStoryId, COMMAND_CENTER_STORY_ID } from './captureArtifactPaths';
 
 export class GovBuildDemoError extends Error {
   constructor(message: string, readonly reason: 'not_https' | 'host_not_allowed' | 'bad_url') { super(message); this.name = 'GovBuildDemoError'; }
@@ -40,15 +45,7 @@ export function isAllowedDemoUrl(url: string, allowlist: string[] = demoHostAllo
 
 /** The relative, same-origin artifact-image route (what an <img src> in a document points at — matches the
  *  sanitizer's ARTIFACT_SRC_RE). Access is checked by the route; the path itself reveals nothing. */
-export function artifactImagePath(deliveryProjectId: string, artifactId: string): string {
-  return `/api/admin/gov-contracts/${encodeURIComponent(deliveryProjectId)}/artifacts/${encodeURIComponent(artifactId)}/image`;
-}
-
-/** The canonical requirement id(s) a gov build story proves. Gov stories are keyed `STORY-<canonicalReqId>`. Pure. */
-export function requirementIdsFromStoryId(storyId: string): string[] {
-  const id = String(storyId ?? '').replace(/^STORY-/, '').trim();
-  return id ? [id] : [];
-}
+// artifactImagePath + requirementIdsFromStoryId moved to ./captureArtifactPaths (re-exported above).
 
 export interface SetDemoInput { demoUrl: string; captureRoot?: string | null; storyCapturePaths?: Record<string, string>; identityId?: string | null; }
 
@@ -153,4 +150,105 @@ export async function enqueueStoryArtifactCaptures(deliveryProjectId: string, it
   for (const it of Array.isArray(items) ? items : []) {
     await captureOneStoryArtifact(deliveryProjectId, it.storyId, it.commitSha).catch(() => { /* fail-soft */ });
   }
+}
+
+/* ───────────────────────────────── M1 (gov → case study): reprocess "screenshots-only" ──── */
+
+/** The synthetic story id that owns the Command Center capture. It never collides with a real gov build story,
+ *  which is keyed `STORY-<canonicalReqId>` (a requirement id, never `000`). */
+// COMMAND_CENTER_STORY_ID moved to ./captureArtifactPaths (imported + re-exported above).
+
+/**
+ * Resolve a gov delivery project's build STORY-* ids via the SAME path `getGovBuildProgressLite` uses:
+ * ContractTrack(solution_build) → solution_student_project_id → StudentTask rows whose `story_id` matches /^STORY-/.
+ * Best-effort by itself; callers decide what an empty list means.
+ */
+async function resolveGovStoryIds(deliveryProjectId: string): Promise<string[]> {
+  const { default: ContractTrack } = await import('../../../models/ContractTrack');
+  const { default: StudentTask } = await import('../../../models/StudentTask');
+  const track: any = await ContractTrack.findOne({ where: { delivery_project_id: deliveryProjectId, track_type: 'solution_build' } });
+  const studentProjectId = track && track.solution_student_project_id ? String(track.solution_student_project_id) : null;
+  if (!studentProjectId) return [];
+  const tasks: any[] = await StudentTask.findAll({ where: { project_id: studentProjectId } });
+  return tasks
+    .map((t) => (typeof t.story_id === 'string' ? t.story_id : ''))
+    .filter((id) => /^STORY-/.test(id));
+}
+
+export interface CaptureAllResult {
+  captured: number;
+  skipped: number;
+  failed: number;
+  perStory: Array<{ storyId: string; status: string }>;
+}
+
+/**
+ * T2 — (re)capture EVERY build story's screenshot for a gov delivery project. Resolves the project's STORY-* ids,
+ * calls `recaptureStory` per story (force), and tallies. FAIL-SOFT per story: one story throwing is counted `failed`
+ * and the loop keeps going. Clean no-op returning zeros when the project has no demo configured, so it is safe to
+ * call for any project (gov or not).
+ */
+export async function captureAllStoryArtifacts(deliveryProjectId: string): Promise<CaptureAllResult> {
+  const result: CaptureAllResult = { captured: 0, skipped: 0, failed: 0, perStory: [] };
+  const demo = await getGovBuildDemo(deliveryProjectId).catch(() => null);
+  if (!demo) return result; // no demo — nothing to capture (also the non-gov no-op)
+
+  const storyIds = await resolveGovStoryIds(deliveryProjectId).catch(() => [] as string[]);
+  for (const storyId of storyIds) {
+    let status: string;
+    try {
+      // eslint-disable-next-line no-await-in-loop -- sequential keeps the log readable and the browser load bounded.
+      const r = await recaptureStory(deliveryProjectId, storyId);
+      status = r.status;
+    } catch (err: any) {
+      status = 'failed';
+      console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'proposal-studio-capture', event: 'capture_all_story_artifacts', outcome: 'failure', error_class: err?.constructor?.name ?? 'Error', context: { deliveryProjectId, storyId, message: err?.message } }));
+    }
+    if (status === 'captured') result.captured += 1;
+    else if (status === 'skipped') result.skipped += 1;
+    else result.failed += 1;
+    result.perStory.push({ storyId, status });
+  }
+  return result;
+}
+
+/** Read `project_variables.command_center_url` off the delivery project. Null when unset or not a string. */
+async function readCommandCenterUrl(deliveryProjectId: string): Promise<string | null> {
+  const { default: DeliveryProject } = await import('../../../models/DeliveryProject');
+  const project: any = await DeliveryProject.findByPk(deliveryProjectId);
+  const vars = (project && project.project_variables) ? (project.project_variables as Record<string, unknown>) : {};
+  const ccu = vars.command_center_url;
+  return typeof ccu === 'string' && ccu.trim() ? ccu.trim() : null;
+}
+
+export interface CommandCenterCaptureResult {
+  status: 'set' | 'host_not_allowlisted' | 'no_command_center' | 'no_demo';
+  commandCenterUrl?: string;
+}
+
+/**
+ * T3 — point STORY-000's capture at the Command Center ROOT. Reads `project_variables.command_center_url` and writes
+ * the ABSOLUTE Command Center URL into the demo's `storyCapturePaths['STORY-000']` (a merge — every other capture
+ * path is preserved).
+ *
+ * WHY THE ABSOLUTE URL, NOT A RELATIVE `'../'`. `captureUrlFor` resolves `new URL(path, demoUrl)`. The demo lives at
+ * `<command_center_url>demo/`, so a relative `'../'` lands on the CC root ONLY when `demoUrl` ends in `demo/` with a
+ * trailing slash; drop that slash and `'../'` climbs one directory too far (to the site root). An absolute URL
+ * resolves to itself regardless of the demo base — the deterministic choice, so this stores the absolute CC URL.
+ *
+ * SECURITY. It respects the host allowlist (`isAllowedDemoUrl`). A CC host that is not allowlisted is SKIPPED with a
+ * `host_not_allowlisted` status and a log line; the allowlist is NEVER widened to admit it.
+ */
+export async function setCommandCenterCapturePath(deliveryProjectId: string): Promise<CommandCenterCaptureResult> {
+  const ccUrl = await readCommandCenterUrl(deliveryProjectId);
+  if (!ccUrl) return { status: 'no_command_center' };
+  if (!isAllowedDemoUrl(ccUrl)) {
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'proposal-studio-capture', event: 'set_command_center_capture_path', outcome: 'skipped', context: { deliveryProjectId, reason: 'host_not_allowlisted' } }));
+    return { status: 'host_not_allowlisted', commandCenterUrl: ccUrl };
+  }
+  const demo = await getGovBuildDemo(deliveryProjectId);
+  if (!demo) return { status: 'no_demo', commandCenterUrl: ccUrl }; // the demo URL is set first (orchestrator step 1)
+  const merged = { ...demo.storyCapturePaths, [COMMAND_CENTER_STORY_ID]: ccUrl };
+  await setGovBuildDemo(deliveryProjectId, { demoUrl: demo.demoUrl, captureRoot: demo.captureRoot, storyCapturePaths: merged });
+  return { status: 'set', commandCenterUrl: ccUrl };
 }

@@ -48,4 +48,16 @@ describeIfDb('Test Lab limits against Postgres', () => {
     expect(await suppressed('run-aaaaaa')).toBe(true);
     expect(await suppressed('run-bbbbbb')).toBe(false);
   });
+
+  it('AB1.3: the call record names the agent version a test call speaks; a plain test call names none; a repeat writes nothing', async () => {
+    const { insertCall } = L.productionTestLabDeps();
+    const vid = '97777777-7777-4777-8777-777777777777';
+    const c1 = '98888888-8888-4888-8888-888888888881';
+    const c2 = '98888888-8888-4888-8888-888888888882';
+    await insertCall({ callId: c1, engine: 'conversation_relay', idempotencyKey: 'testlab:run-vvvvvv:1', purpose: 'test:smoke', profileVersionId: vid });
+    await insertCall({ callId: c1, engine: 'conversation_relay', idempotencyKey: 'testlab:run-vvvvvv:1', purpose: 'test:smoke', profileVersionId: vid });
+    await insertCall({ callId: c2, engine: 'conversation_relay', idempotencyKey: 'testlab:run-pppppp:1', purpose: 'test:smoke' });
+    const [rows] = await sequelize.query(`SELECT id, profile_version_id FROM voice_calls WHERE tenant_id = '${L.TEST_TENANT_ID}' ORDER BY id`) as [Array<{ id: string; profile_version_id: string | null }>, unknown];
+    expect(rows).toEqual([{ id: c1, profile_version_id: vid }, { id: c2, profile_version_id: null }]);
+  });
 });

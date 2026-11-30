@@ -611,6 +611,17 @@ const DYNAMIC_SCHEDULE_REGISTRY: DynamicScheduleEntry[] = [
     label: 'Library YouTube view counts (daily, 06:20 Central)',
   },
   {
+    agentName: 'AdmissionsOpsAlerts',
+    // AO5.1: hourly at :15, 07:00 to 19:00 Central. Reads this platform's database, writes only the two
+    // admissions_ops alert tables, sends nothing; idempotent per (trigger, subject, day).
+    hardcodedSchedule: '15 7-19 * * *',
+    dynamicImport: async () => {
+      const { runAdmissionsOpsAlerts } = await import('./admissionsOps/alerts/runAdmissionsOpsAlerts');
+      await runAdmissionsOpsAlerts();
+    },
+    label: 'Admissions & Ops alerts (hourly at :15, 07:00 to 19:00 Central)',
+  },
+  {
     agentName: 'MarketingPublishingWorker',
     hardcodedSchedule: '* * * * *',
     dynamicImport: async () => {

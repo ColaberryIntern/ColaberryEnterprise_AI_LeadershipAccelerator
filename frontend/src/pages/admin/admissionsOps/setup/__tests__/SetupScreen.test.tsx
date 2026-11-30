@@ -5,10 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import SetupScreen, { lastSync, setupSignal } from '../SetupScreen';
 import { checkSystems, getSystems, type SystemFreshness, type SystemsPayload } from '../../../../../services/admissionsOpsApi';
 import { getAgentLog, type LogRow } from '../../../../../services/admissionsOpsAgentLogApi';
+import { getTargets, saveTarget } from '../../../../../services/admissionsOpsTargetsApi';
 
 jest.mock('../../../../../services/admissionsOpsApi', () => ({ getSystems: jest.fn(), checkSystems: jest.fn() }));
 // AO4.3: the audit log on Setup reads its own module.
 jest.mock('../../../../../services/admissionsOpsAgentLogApi', () => ({ getAgentLog: jest.fn() }));
+// AO5.2: the enrollment target panel reads its own module.
+jest.mock('../../../../../services/admissionsOpsTargetsApi', () => ({ getTargets: jest.fn(), saveTarget: jest.fn() }));
 
 const mockGet = getSystems as jest.Mock;
 const mockCheck = checkSystems as jest.Mock;
@@ -33,7 +36,7 @@ const PAYLOAD: SystemsPayload = { generated_at: NOW, systems: SYSTEMS };
 
 let host: HTMLDivElement; let root: Root;
 const mockLog = getAgentLog as jest.Mock;
-beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); mockLog.mockResolvedValue([]); });
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); mockLog.mockResolvedValue([]); (getTargets as jest.Mock).mockResolvedValue({ current: null, history: [], may_edit: false }); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const mount = async () => {
   await act(async () => { root.render(<MemoryRouter><SetupScreen /></MemoryRouter>); });
@@ -143,5 +146,39 @@ describe('AO4.3 the audit log on Setup', () => {
     await act(async () => { await Promise.resolve(); });
     expect(q('setup-error')).not.toBeNull();
     expect(q('audit-error')?.textContent).toContain('The audit log did not load.');
+  });
+});
+
+describe('AO5.2 the enrollment target on Setup', () => {
+  const ROW = { id: 't1', label: 'December cohort', target: 150, starts_on: '2026-12-01', ends_on: '2026-12-31', assumed_rate: 0.08, set_by: 'ali@example.test', set_at: '2026-11-30T15:00:00.000Z', note: null };
+  const type = async (id: string, value: string) => act(async () => {
+    const el = q(id) as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  it('shows the current target and who set it; a non-leader sees no form', async () => {
+    mockGet.mockResolvedValue(PAYLOAD);
+    (getTargets as jest.Mock).mockResolvedValue({ current: ROW, history: [ROW], may_edit: false });
+    await mount(); await act(async () => { await Promise.resolve(); });
+    expect(q('target-current')?.textContent).toMatch(/^150 for December cohort, 2026-12-01 to 2026-12-31, at an assumed 8%. Set by ali@example.test on /);
+    expect(q('target-form')).toBeNull();
+    expect(q('target-history')?.textContent).toContain('ali@example.test set 150 for December cohort');
+  });
+  it('leadership saves a target: the rate typed as a percent is sent as a fraction; a refusal shows the server message', async () => {
+    mockGet.mockResolvedValue(PAYLOAD);
+    (getTargets as jest.Mock).mockResolvedValue({ current: null, history: [], may_edit: true });
+    (saveTarget as jest.Mock).mockResolvedValue(ROW);
+    await mount(); await act(async () => { await Promise.resolve(); });
+    expect(q('target-current')?.textContent).toBe('No target covers today.');
+    await type('target-label', 'December cohort'); await type('target-number', '150'); await type('target-rate', '8');
+    await type('target-starts', '2026-12-01'); await type('target-ends', '2026-12-31');
+    await act(async () => { (q('target-form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(saveTarget).toHaveBeenCalledWith({ label: 'December cohort', target: 150, starts_on: '2026-12-01', ends_on: '2026-12-31', assumed_rate: 0.08 });
+    expect(q('target-message')?.textContent).toBe('Saved. Today now uses this target.');
+    (saveTarget as jest.Mock).mockRejectedValue({ response: { data: { error: 'Only leadership sets the enrollment target.' } } });
+    await act(async () => { (q('target-form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await act(async () => { await Promise.resolve(); });
+    expect(q('target-message')?.textContent).toBe('Only leadership sets the enrollment target.');
   });
 });

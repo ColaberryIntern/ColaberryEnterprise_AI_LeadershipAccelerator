@@ -1,5 +1,7 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { SectionCard } from '../../../../components/admin/shell';
+import { screenHref } from '../screens';
 import type { TodayPayload } from '../../../../services/admissionsOpsApi';
 import { AGENT_NAME } from '../agentConfig';
 import { STATUS_LABEL, centralTime, systemNames } from './todayFormat';
@@ -9,6 +11,16 @@ const whole = (n: number) => n.toLocaleString('en-US');
 /** The enrollment target card: confirmed paid against target, the daily requirement, prospects at the assumed rate. */
 export function TargetCard({ data, now }: { data: TodayPayload; now: Date }): React.ReactElement {
   const t = data.target;
+  // AO5.2: no target covers today. Say so rather than show a number nobody set.
+  if (!t) {
+    return (
+      <SectionCard title="Enrollment target" icon="flag-line">
+        <p className="mb-2" data-testid="today-target-none">No enrollment target covers today.</p>
+        <Link className="small" to={screenHref('setup')}>Leadership sets one in Setup</Link>
+        {data.funnel && <FunnelLine data={data} now={now} />}
+      </SectionCard>
+    );
+  }
   const pct = Math.min(100, Math.round((t.confirmed_paid / t.target) * 100));
   // A figure is never shown as current when its source is down or stale.
   const status = data.systems.find((s) => s.id === t.source)?.status ?? 'not_connected';
@@ -30,6 +42,12 @@ export function TargetCard({ data, now }: { data: TodayPayload; now: Date }): Re
           <div><dt>{whole(t.daily_required)} a day</dt><dd>needed to close {whole(t.remaining)} remaining in {whole(t.days_left)} days</dd></div>
           <div><dt>{whole(t.prospects_needed)}</dt><dd>qualified prospects at an assumed {Math.round(t.assumed_rate * 1000) / 10}%</dd></div>
         </dl>
+        {!data.sample && t.set_by && (
+          <p className="ops-muted small mb-1" data-testid="today-target-set-by">
+            {t.period_label}, ends {t.ends_on}. Set by {t.set_by}{t.set_at ? ` on ${centralTime(t.set_at, now)}` : ''}.
+          </p>
+        )}
+        {data.funnel && <FunnelLine data={data} now={now} />}
         <p className="ops-source mb-0" data-testid="today-target-source">
           {data.sample
             ? `Sample figures. Nothing was pulled from ${systemNames([t.source], data.systems)}. A planning scenario, not a forecast.`
@@ -40,10 +58,38 @@ export function TargetCard({ data, now }: { data: TodayPayload; now: Date }): Re
   );
 }
 
+/** AO5.2: registrations, confirmed paid, activated and engaged for the period: four counts, each its own query. */
+function FunnelLine({ data }: { data: TodayPayload; now: Date }): React.ReactElement | null {
+  const f = data.funnel;
+  if (!f) return null;
+  const items: Array<[string, number]> = [['Registered', f.registrations], ['Confirmed paid', f.confirmed_paid], ['Activated', f.activated], ['Engaged this week', f.engaged]];
+  return (
+    <dl className="ops-funnel" data-testid="today-funnel">
+      {items.map(([label, n]) => <div key={label}><dt>{whole(n)}</dt><dd>{label}</dd></div>)}
+    </dl>
+  );
+}
+
+/** AO5.2: triggers that checked nothing today, and why. Shown so an empty queue is never read as "all clear". */
+export function ChecksPanel({ data }: { data: TodayPayload }): React.ReactElement | null {
+  if (data.sample || !data.checks.length) return null;
+  const why = { suppressed: 'Not checked', needs_system: 'Waiting', not_run: 'Not run yet' } as const;
+  return (
+    <SectionCard title="Not checked today" icon="eye-off-line">
+      <ul className="list-unstyled small mb-0" data-testid="today-checks">
+        {data.checks.map((c) => (
+          <li key={c.trigger} className="mb-1" data-outcome={c.outcome}><strong>{c.label}</strong>: {why[c.outcome]}, {c.detail}.</li>
+        ))}
+      </ul>
+    </SectionCard>
+  );
+}
+
 /** What the agent may do (the five levels) and the connected systems with their freshness. */
 export function SidePanels({ data, now }: { data: TodayPayload; now: Date }): React.ReactElement {
   return (
     <>
+      <ChecksPanel data={data} />
       <SectionCard title={`What ${AGENT_NAME} may do`} icon="shield-check-line">
         <ol className="ops-levels" data-testid="today-may-do">
           {data.may_do.map((m) => <li key={m.level}><strong>{m.name}.</strong> {m.rule}</li>)}

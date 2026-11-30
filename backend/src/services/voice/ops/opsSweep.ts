@@ -46,7 +46,9 @@ export async function readFacts(s: Sequelize, ops: OpsMetrics = voiceOps, spendA
               AND (CASE WHEN c.direction = 'inbound' THEN c.created_at ELSE (SELECT MIN(e.occurred_at) FROM voice_call_events e WHERE e.call_id = c.id AND e.source = 'carrier' AND e.state = 'answered') END)
                   <= (SELECT MIN(e.occurred_at) FROM voice_call_events e WHERE e.call_id = c.id AND e.source = 'carrier' AND e.state = 'completed') - INTERVAL '10 seconds') AS silent,
            (SELECT COUNT(*)::int FROM voice_calls c LEFT JOIN voice_agent_versions v ON v.id = c.profile_version_id
-             WHERE c.test_mode = FALSE AND c.engine IN ('conversation_relay','openai_realtime') AND c.direction = 'outbound' AND c.created_at > NOW() - INTERVAL '24 hours' AND (v.id IS NULL OR v.status NOT IN ('published','retired'))) AS wrong_version,
+             WHERE c.test_mode = FALSE AND c.engine IN ('conversation_relay','openai_realtime') AND c.direction = 'outbound' AND c.created_at > NOW() - INTERVAL '24 hours' AND (v.id IS NULL OR v.status NOT IN ('published','retired'))
+               -- Career Prep phone mocks speak a profile fixed in code (phoneMock/interviewerProfile.ts), not a published version
+               AND c.purpose <> 'career_prep_phone_mock') AS wrong_version,
            (SELECT COUNT(*)::int FROM (SELECT destination_hash FROM voice_dial_reservations WHERE status IN ('accepted','ambiguous') AND created_at > NOW() - INTERVAL '10 minutes' GROUP BY destination_hash HAVING COUNT(*) > 2) d) AS duplicates,
            (COALESCE((SELECT SUM(quantity * unit_price_usd) FROM voice_usage WHERE created_at > NOW() - INTERVAL '24 hours'), 0)
             + COALESCE((SELECT SUM(LEAST(EXTRACT(EPOCH FROM COALESCE(c.ended_at, NOW()) - c.created_at), 3600) / 60 * :rate) FROM voice_calls c

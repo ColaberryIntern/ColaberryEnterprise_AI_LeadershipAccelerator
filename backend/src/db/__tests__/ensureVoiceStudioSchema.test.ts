@@ -10,10 +10,10 @@ import { activeBootCall } from './helpers/bootCalls';
 const SQL = voiceStudioStatements().join('\n');
 
 describe('Voice Studio schema: additive and scoped', () => {
-  it('creates exactly the 16 voice_* tables and nothing else', () => {
+  it('creates exactly the 17 voice_* tables and nothing else', () => {
     const created = (SQL.match(/CREATE TABLE IF NOT EXISTS (\w+)/g) || []).map((s) => s.replace('CREATE TABLE IF NOT EXISTS ', ''));
     expect(created).toEqual([...VOICE_STUDIO_TABLES]);
-    expect(created).toHaveLength(16);
+    expect(created).toHaveLength(17);
     for (const t of created) expect(t).toMatch(/^voice_/);
   });
 
@@ -60,9 +60,11 @@ describe('Voice Studio schema: privacy by structure', () => {
     expect(SQL).not.toMatch(/BYTEA|BLOB|\bOID\b/i);
   });
 
-  it('the only column that may hold a phone number is the restricted voice_numbers.e164_restricted', () => {
+  it('the only columns that may hold a phone number are the two restricted ones', () => {
+    // voice_phone_mocks.phone_restricted: the number a Career Prep student confirmed for their own mock
+    // interview; read only at dial time and cleared when the call ends (phoneMockService).
     const phoneish = VOICE_TABLE_SPECS.flatMap((t) => t.columns.filter((c) => /phone|e164|destination(?!_hash)/i.test(c.name)).map((c) => `${t.table}.${c.name}`));
-    expect(phoneish).toEqual(['voice_numbers.e164_restricted']);
+    expect(phoneish).toEqual(['voice_numbers.e164_restricted', 'voice_phone_mocks.phone_restricted']);
   });
 
   it('reservations count caps by a destination HASH, not a number', () => {

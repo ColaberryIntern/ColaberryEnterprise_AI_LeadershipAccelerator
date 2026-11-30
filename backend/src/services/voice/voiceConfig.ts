@@ -53,6 +53,13 @@ const RawVoiceEnvSchema = z.object({
    * hangup = a machine answer ends the call. Leaving a voicemail message is not built yet.
    */
   VOICE_MACHINE_DETECTION: z.enum(['off', 'record', 'hangup']).default('record'),
+  /**
+   * Career Prep phone mock interview (beta): a pilot student asks to be called and interviewed by Engine A.
+   * Dials real students, so it also needs VOICE_STUDIO_ENABLED. Off by default.
+   */
+  VOICE_CAREER_PREP_MOCK_ENABLED: bool,
+  /** At most this many phone mock interviews across all students per day (the spend cap). */
+  VOICE_CAREER_PREP_MOCK_DAILY_CAP: z.coerce.number().int().min(1).max(100).default(20),
 }).superRefine((v, ctx) => {
   if (v.VOICE_ENGINE_A_MODEL && v.VOICE_ENGINE_A_MODEL.startsWith('claude') !== (v.VOICE_ENGINE_A_PROVIDER === 'anthropic')) {
     ctx.addIssue({ code: 'custom', path: ['VOICE_ENGINE_A_MODEL'], message: `not a ${v.VOICE_ENGINE_A_PROVIDER} model` });
@@ -94,6 +101,7 @@ export function redactedVoiceConfig(c: VoiceConfig): Record<string, unknown> {
     engineAProvider: c.VOICE_ENGINE_A_PROVIDER, engineAModel: engineAModel(c), relayVoice: c.VOICE_RELAY_VOICE ? 'set' : 'default',
     engineBModel: c.VOICE_ENGINE_B_MODEL, realtimeVoice: c.VOICE_REALTIME_VOICE ?? 'default',
     machineDetection: c.VOICE_MACHINE_DETECTION,
+    careerPrepMockEnabled: c.VOICE_CAREER_PREP_MOCK_ENABLED, careerPrepMockDailyCap: c.VOICE_CAREER_PREP_MOCK_DAILY_CAP,
   };
 }
 

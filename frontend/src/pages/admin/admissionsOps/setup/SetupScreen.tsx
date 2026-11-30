@@ -5,6 +5,7 @@ import { AGENT_NAME } from '../agentConfig';
 import { useAgentSurface } from '../agent/agentSurface';
 import { STATUS_LABEL, centralTime } from '../today/todayFormat';
 import AuditLogPanel from './AuditLogPanel';
+import TargetPanel from './TargetPanel';
 
 /**
  * Setup, Connected systems (AO3.4, kit SPEC 4.x Setup). Every system: what it is the record for, how it connects, what
@@ -90,5 +91,5 @@ export default function SetupScreen(): React.ReactElement {
     </div>
   ) : !data ? <p className="ops-muted" role="status" data-testid="setup-loading">Loading connected systems.</p>
     : <SetupView data={data} now={new Date()} onCheck={onCheck} checking={checking} />;
-  return <>{systems}<div className="mt-3"><AuditLogPanel /></div></>;
+  return <>{systems}<div className="mt-3"><TargetPanel /></div><div className="mt-3"><AuditLogPanel /></div></>;
 }

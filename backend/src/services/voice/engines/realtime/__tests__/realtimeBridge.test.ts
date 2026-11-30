@@ -74,6 +74,15 @@ describe('Engine B: setup and session (VS2.4)', () => {
     expect(upd.session.tools.map((t) => t.name)).toEqual(['next_open_strategy_slots']);
   });
 
+  it('AB1.2: the agent\'s own voice wins over the server default; none set = the default', async () => {
+    const withVoice = harness({ voice: 'alloy', sessionFor: async () => ({ profile: { ...TEST_PROFILE, voice: 'cedar' }, broker: new ToolBroker([]) }) });
+    await withVoice.start();
+    expect((withVoice.model[0] as { session: { audio: { output: { voice?: string } } } }).session.audio.output.voice).toBe('cedar');
+    const without = harness({ voice: 'alloy', sessionFor: async () => ({ profile: TEST_PROFILE, broker: new ToolBroker([]) }) });
+    await without.start();
+    expect((without.model[0] as { session: { audio: { output: { voice?: string } } } }).session.audio.output.voice).toBe('alloy');
+  });
+
   it('caller audio before the model is ready is prebuffered in order, then flushed; the greeting discloses the AI', async () => {
     const h = harness();
     await h.start();

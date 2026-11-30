@@ -53,7 +53,19 @@ export const VersionContentSchema = z.object({
   language: z.string().regex(/^[a-z]{2}-[A-Z]{2}$/),
   safety_policy: z.object({ bookingRequiresHumanApproval: z.literal(true), maxToolCallsPerCall: z.number().int().min(0).max(20) }).strict(),
   max_call_seconds: z.number().int().min(10).max(3600),
-}).strict();
+}).strict().superRefine((c, ctx) => {
+  // AB1.2: voice_id reaches the call (TwiML voice= for Engine A, session voice for Engine B), so it gets the
+  // same format rule as the server-wide default it overrides (voiceConfig VOICE_RELAY_VOICE / VOICE_REALTIME_VOICE),
+  // checked against THIS version's engine. null = the server default.
+  if (c.voice_id === null) return;
+  if (!VOICE_ID_RULE[c.engine].test(c.voice_id)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['voice_id'], message: `not a valid ${c.engine} voice` });
+});
+
+/** The voice format each engine accepts; mirrors voiceConfig.ts so an agent cannot set what the server would refuse. */
+export const VOICE_ID_RULE: Record<(typeof VOICE_ENGINES)[number], RegExp> = {
+  conversation_relay: /^[A-Za-z0-9]{10,40}(-[A-Za-z0-9_.]+)*$/,
+  openai_realtime: /^[a-z]{2,20}$/,
+};
 export type VersionContent = z.infer<typeof VersionContentSchema>;
 
 /** JSON with object keys sorted at every depth, so equal content serializes identically. */

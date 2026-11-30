@@ -8,7 +8,7 @@
  *
  * Dropped when the live session has taken it, and after ten minutes in any case.
  *
- * Test calls have no pinned session: they always speak the frozen test profile.
+ * Test calls speak the frozen test profile unless the Test Lab pinned a specific agent version (AB1.3).
  */
 import type { RegisteredTool } from '../engines/toolBroker';
 import { liveProfile, type VoiceProfile } from '../engines/voiceProfiles';
@@ -35,6 +35,7 @@ export function pinnedSession(callId: string, now = Date.now()): CallSessionSpec
 /** What this call may say. null = refuse it. */
 export function resolveSession(call: { id: string; testMode: boolean } | null, testTools: () => readonly RegisteredTool[], now = Date.now()): CallSessionSpec | null {
   if (!call) return null;
-  if (call.testMode) return { profile: liveProfile(), tools: testTools(), agentKey: 'edu-cory-outbound', held: [] };
+  // AB1.3: a test call started for a specific agent version speaks that version (pinned at dial time).
+  if (call.testMode) return pinnedSession(call.id, now) ?? { profile: liveProfile(), tools: testTools(), agentKey: 'edu-cory-outbound', held: [] };
   return pinnedSession(call.id, now);
 }

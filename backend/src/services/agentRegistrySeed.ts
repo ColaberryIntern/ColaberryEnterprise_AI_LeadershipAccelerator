@@ -3390,6 +3390,26 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
       + 'writes the same counts and reports no change. No LLM.',
   },
   {
+    agent_name: 'AdmissionsOpsAlerts',
+    agent_type: 'scheduled_processor',
+    module: 'admissions_ops',
+    source_file: 'backend/src/services/admissionsOps/alerts/runAdmissionsOpsAlerts.ts',
+    trigger_type: 'cron',
+    // Must stay IDENTICAL to this agent's DYNAMIC_SCHEDULE_REGISTRY row in aiOpsScheduler.ts.
+    schedule: '15 7-19 * * *',
+    category: 'reporting',
+    // Seeded ENABLED: no blast radius to hold for review. It reads enrollments and subscriptions and writes only
+    // admissions_ops_alerts and admissions_ops_alert_runs. It sends nothing and changes no student, payment or CRM row.
+    enabled: true,
+    description:
+      'Runs the Admissions & Ops alert triggers (AO5.1) hourly in the working day: paid but not activated, '
+      + 'registered but unpaid, recurring payment failure, inactivity and upcoming renewal, from this platform\'s '
+      + 'database. Triggers that need a system not connected yet (TFC, Zendesk, Gmail, Sheets) or data nothing reads '
+      + 'yet (GHL opportunities, an enrollment target) record what they need instead of guessing; a trigger whose '
+      + 'source is down records that it was not checked. One alert per trigger, subject and Central day, so a '
+      + 'second run adds nothing. No LLM.',
+  },
+  {
     agent_name: 'MarketingPublishingWorker',
     agent_type: 'scheduled_processor',
     module: 'publishing',

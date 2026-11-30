@@ -14,7 +14,7 @@ import { mayPreviewAudiences } from '../services/campus/campusAudienceSwitch';
 import { roomBuildingFor } from '../services/campus/campusRoomBuilding';
 import { HQ_PATH } from '../services/campus/hqPath';
 import { myProgressRoute } from './campusMyProgressRoute';
-import { isOrgManager } from '../services/portalSettingsService';
+import { belongsToBusinessAccount } from '../services/portalSettingsService';
 
 /**
  * Colaberry Campus learner endpoints (Basecamp C1 onward). Mounted with the
@@ -34,7 +34,7 @@ import { isOrgManager } from '../services/portalSettingsService';
 /**
  * W22 (Ali, 2026-11-17): "business accounts should start in the old format mode and not use the campus."
  * `default_nav` is the menu a person starts in when they have not chosen one themselves. It is sent only for a
- * business (org manager) account, as 'classic'; learners get no key and keep the campus. The client applies it
+ * business account (W49: owner, manager or invited member), as 'classic'; learners get no key and keep the campus. The client applies it
  * only when the browser holds no stored choice, so a person who picked a view keeps it.
  */
 export const CampusFlagsResponse = z.object({ campus: z.boolean(), default_nav: z.enum(['campus', 'classic']).optional() }).strict();
@@ -69,7 +69,8 @@ export async function getCampusFlags(req: Request, res: Response): Promise<void>
   if (campus && sub) {
     // A failed lookup must never cost the learner the campus flag: log it and answer without a default.
     try {
-      if (await isOrgManager(sub)) body.default_nav = 'classic';
+      // W49: every business profile (owner, manager or invited member), not only managers.
+      if (await belongsToBusinessAccount(sub)) body.default_nav = 'classic';
     } catch (err) {
       logFailure('campus_flags_org_lookup', err);
     }

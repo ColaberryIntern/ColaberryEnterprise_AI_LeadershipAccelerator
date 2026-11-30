@@ -14,6 +14,8 @@ export interface VoiceProfile {
   greeting: string;
   system: string;
   language: string;
+  /** AB1.2: the version's voice (voice_id); absent = the server default for the engine (VOICE_RELAY_VOICE / VOICE_REALTIME_VOICE). */
+  voice?: string;
 }
 
 export const TEST_PROFILE: VoiceProfile = {

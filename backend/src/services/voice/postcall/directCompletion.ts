@@ -80,7 +80,7 @@ export function toCompletion(call: DirectCallRow, transcript: string): CallCompl
 }
 
 export type DirectOutcome =
-  | { done: false; reason: 'unknown_call' | 'not_ended' | 'test_mode' }
+  | { done: false; reason: 'unknown_call' | 'not_ended' | 'test_mode' | 'phone_mock' }
   | { done: true; logId: string; firstDelivery: boolean; timeline: boolean; extraction: boolean; transcriptState: string };
 
 export async function processDirectCompletion(callId: string, d: DirectDeps, agentName = 'Cory'): Promise<DirectOutcome> {
@@ -88,6 +88,9 @@ export async function processDirectCompletion(callId: string, d: DirectDeps, age
   if (!call) return { done: false, reason: 'unknown_call' };
   if (!TERMINAL_STATES.has(call.state)) return { done: false, reason: 'not_ended' };
   if (call.test_mode) return { done: false, reason: 'test_mode' };
+  // A Career Prep phone mock's transcript belongs to the student and lives only in voice_phone_mocks (30 days);
+  // it is never copied into communication_logs.
+  if (call.purpose === 'career_prep_phone_mock') return { done: false, reason: 'phone_mock' };
   const logId = await d.ensureLog(call, logIdFor(callId));
   const transcript = d.transcriptFor(callId) || (await d.storedTranscript(logId));
   const completion = toCompletion(call, transcript);

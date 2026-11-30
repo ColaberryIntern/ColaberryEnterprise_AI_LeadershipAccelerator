@@ -43,6 +43,8 @@ const INTERNAL_SURFACES: Readonly<Record<string, string>> = {
     'Admin-side intake. Staff type an applicant\'s details; the applicant is not at the screen, so there is no affirmative act to record here.',
   'components/campaign/SettingsTab.tsx':
     'Admin campaign settings — the test-mode redirect number, not a member of the public.',
+  'components/careerPrep/PhoneMockCard.tsx':
+    'Authenticated Career Prep portal. A pilot student re-types the number already on their own profile to confirm a practice call they are asking for right now (the server refuses any other number), with its own explicit tick for that one call. Not marketing capture, and nothing is opted in.',
   'pages/portal/internship/InternshipPage.tsx':
     'Authenticated portal. A learner maintaining their own contact details on their own account.',
   'pages/portal/projects/IntakeReviewPane.tsx':
