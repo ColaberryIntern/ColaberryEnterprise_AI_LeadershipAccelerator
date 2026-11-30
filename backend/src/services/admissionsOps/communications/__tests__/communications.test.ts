@@ -34,6 +34,13 @@ describe('AO7.2 the bulk rule: more than one recipient is level 5', () => {
     expect(recipientCount('a@x.test, B@x.test')).toBe(2);
     expect(recipientCount('a@x.test; a@x.test\n')).toBe(1);
     expect(recipientCount('')).toBe(0);
+    // No separator slips a second person under the rule.
+    expect(recipientCount('a@x.test b@x.test')).toBe(2);
+    expect(recipientCount('Renee and Bob')).toBe(2);
+    expect(recipientCount('Renee & Bob')).toBe(2);
+    expect(recipientCount('+1 555 010 0000 +1 555 010 0001')).toBe(2);
+    expect(recipientCount('Renee Okafor <renee@x.test>')).toBe(1);
+    expect(recipientCount('+1 (555) 010-0000')).toBe(1);
     const two = effectiveAction(draft, { recipients: 'a@x.test, b@x.test' });
     expect(two?.level).toBe(5);
     expect(decideIntent({ type: 'invoke', actor: 'agent', mode: 'answer', action: two })).toEqual({ outcome: 'sent_to_approval', reason: 'level_5_needs_a_person', createApproval: true });

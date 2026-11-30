@@ -29,7 +29,13 @@ export interface Decision { outcome: Outcome; reason: string | null; createAppro
 
 /** Distinct recipients in a recipients param: comma, semicolon or newline separated, case-insensitive, blanks dropped. */
 export function recipientCount(recipients: string | undefined): number {
-  return new Set((recipients ?? '').split(/[,;\n]/).map((r) => r.trim().toLowerCase()).filter(Boolean)).size;
+  // The largest of three readings, so a list cannot slip under the rule by its separator: entries split on , ; & newline
+  // or " and "; distinct email addresses anywhere in the text; distinct phone numbers (10+ digits) anywhere in the text.
+  const text = (recipients ?? '').toLowerCase();
+  const entries = new Set(text.split(/[,;&\n]|\s+and\s+/).map((r) => r.trim()).filter(Boolean)).size;
+  const emails = new Set(text.match(/[^\s,;<>()"']+@[^\s,;<>()"']+\.[a-z]{2,}/g) ?? []).size;
+  const phones = new Set((text.match(/\+?\d[\d\s().-]{8,}\d/g) ?? []).map((p) => p.replace(/\D/g, '')).filter((p) => p.length >= 10)).size;
+  return Math.max(entries, emails, phones);
 }
 
 /** Rule 4: a draft or send to more than one person is level 5, whatever level the action declares. */
