@@ -25,13 +25,13 @@ The proposed data model: eighteen entities across operations, assurance and chan
 The systems the build tracks, in one view.
 
 7
-00:00:58.400 --> 00:01:08.300
-A clickable operations view under simulated data: a compliance officer's morning release review, incident timelines, and decisions tracked by stage.
+00:00:58.400 --> 00:01:09.620
+The demo opens as a case file: a compliance officer opens an incident to see when service recovered, which risk is still open, and whether the report has the evidence to release.
 
 8
-00:01:09.400 --> 00:01:14.480
+00:01:10.700 --> 00:01:15.780
 The reporting and compliance the agency would run, shown inside the demo.
 
 9
-00:01:17.400 --> 00:01:25.960
+00:01:18.700 --> 00:01:27.260
 This is how we answer a government RFP: not a description to trust, but a working cockpit and a clickable demo, stood up fast.
