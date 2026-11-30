@@ -2,7 +2,9 @@
  * Admissions & Ops Command Center (AO1.4). Tokens only (src/colaberry/tokens); no hex values.
  * The section bar wraps instead of scrolling sideways, so nothing overflows at 390px.
  */
-.admissions-ops { min-width: 0; }
+/* contain: inline-size keeps wide tables (inside their own scroll boxes) from stretching the shared admin layout past
+   the viewport: a scroll box still reports its content min width to the flex parent (AO9.3, 390 px). */
+.admissions-ops { min-width: 0; contain: inline-size; }
 
 .ops-section-bar {
   display: flex;
