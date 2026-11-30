@@ -9,20 +9,25 @@
  *   follow_ups scheduled follow-up appointments due within 7 days, LAST CONTACT FIRST (the longest-waiting first; never
  *              contacted at the very top), with the channel and gist of that contact
  *   open_house registrations per recent event and how many of those registrants later paid
- *   not_read   what the kit asks for that nothing reads: GHL opportunity stages, won value and lost reasons. GHL is read
- *              for contacts only, through a v1 key that belongs to a different sub-account than Open House leads, and no
- *              system records a lost reason. Shown as missing, never estimated.
+ *   ghl        AO10.1 (M4 D6): the GHL Admissions Pipeline (School of Data Analytics) counted per stage, read through
+ *              the GHL source's guard; if GHL does not answer, the section says so and shows no number
+ *   not_read   what the kit asks for that nothing reads: the opportunity value in GHL and lost reasons. Shown as
+ *              missing, never estimated.
  * Pure assembly (assembleAdmissions) is separate from the reads (buildAdmissions) and tested without a database.
  */
 import AdmissionsOpsAlert from '../../../models/AdmissionsOpsAlert';
 import { centralDay } from '../alerts/alertEngine';
 import { TRIGGERS } from '../alerts/triggers';
 import { readSystems } from '../sources/freshnessService';
+import { readStageCounts } from '../sources/ghlPipelines';
+import { source } from '../sources/sourceRegistry';
 import { readFunnel, type FunnelCounts } from '../today/funnel';
 import { currentTarget } from '../today/targets';
 import { readFollowUps, readOpenHouse, readPaidRevenue, readPipelineStages, type FollowUpRow, type OpenHouseRow, type StageRow } from './admissionsQueries';
 
 const DAY = 86_400_000;
+export const GHL_ADMISSIONS_PIPELINE = 'Admissions Pipeline';
+export type GhlPipelineRead = { ok: true; pulled_at: string; pipeline: string; total: number; stages: Array<{ stage: string; n: number }> } | { ok: false; reason: string };
 const STAGE_ORDER = ['new_lead', 'contacted', 'meeting_scheduled', 'proposal_sent', 'negotiation', 'enrolled', 'lost'];
 const STAGE_LABEL: Record<string, string> = { new_lead: 'New lead', contacted: 'Contacted', meeting_scheduled: 'Meeting scheduled', proposal_sent: 'Proposal sent', negotiation: 'Negotiation', enrolled: 'Enrolled', lost: 'Lost' };
 
@@ -32,6 +37,7 @@ export interface AdmissionsInput {
   stages: StageRow[]; followUps: FollowUpRow[]; openHouse: OpenHouseRow[];
   exceptions: Array<{ id: string; trigger: string; subject_label: string; reason: string }>;
   appSyncedAt: string | null;
+  ghl: GhlPipelineRead;
 }
 
 /** The target's period when one covers today, else the last 30 days (Central). */
@@ -63,7 +69,9 @@ export function assembleAdmissions(i: AdmissionsInput) {
       { key: 'revenue', label: 'Revenue recorded on paid enrollments', value: Math.round(i.revenue.total), ...app, link: '/admin/admissions-ops/payments' },
     ],
     lifecycle: [
-      { stage: 'Lead and opportunity', system: 'ghl' as const, value: null, pulled_at: null, note: 'Not read: nothing reads GHL opportunity stages yet' },
+      i.ghl.ok
+        ? { stage: 'Lead and opportunity', system: 'ghl' as const, value: i.ghl.total, pulled_at: i.ghl.pulled_at, note: `Every opportunity in the GHL ${i.ghl.pipeline}, open or closed` }
+        : { stage: 'Lead and opportunity', system: 'ghl' as const, value: null, pulled_at: null, note: `Not read: ${i.ghl.reason}` },
       { stage: 'Registered', system: 'app_colaberry' as const, value: i.funnel.registrations, pulled_at: pulled, note: null },
       { stage: 'Paid', system: 'app_colaberry' as const, value: i.funnel.confirmed_paid, pulled_at: pulled, note: 'payment_status, or a paying PaySimple subscription' },
       { stage: 'Activated', system: 'app_colaberry' as const, value: i.funnel.activated, pulled_at: pulled, note: null },
@@ -73,6 +81,9 @@ export function assembleAdmissions(i: AdmissionsInput) {
       source: 'app_colaberry' as const, pulled_at: pulled, link: '/admin/pipeline', note: 'The hand-kept sales pipeline on the Pipeline page. Changed there, never here.',
       stages: STAGE_ORDER.map((s) => ({ stage: s, label: STAGE_LABEL[s], n: byStage.get(s) ?? 0 })),
     },
+    ghl_pipeline: i.ghl.ok
+      ? { source: 'ghl' as const, pulled_at: i.ghl.pulled_at, pipeline: i.ghl.pipeline, total: i.ghl.total, stages: i.ghl.stages, unread: null }
+      : { source: 'ghl' as const, pulled_at: null, pipeline: GHL_ADMISSIONS_PIPELINE, total: null, stages: [], unread: i.ghl.reason },
     exceptions: i.exceptions.map((e) => ({ id: e.id, trigger: label.get(e.trigger) ?? e.trigger, subject: e.subject_label, reason: e.reason })),
     follow_ups: sortFollowUps(i.followUps).map((f) => ({
       appointment_id: f.appointment_id, lead_id: f.lead_id, name: f.name?.trim() || f.email || `Lead ${f.lead_id}`, due_at: new Date(f.due_at).toISOString(), title: f.title,
@@ -81,7 +92,7 @@ export function assembleAdmissions(i: AdmissionsInput) {
     })),
     open_house: { ...app, events: i.openHouse.map((o) => ({ event_id: o.event_id, first_registered: new Date(o.first_registered).toISOString(), registered: o.registered, linked: o.linked, paid_after: o.paid_after })) },
     not_read: [
-      { what: 'Opportunity stages, won value and lost reasons in GHL', why: 'GHL is read for contacts only (v1 API); the key held is for a different sub-account than Open House leads', needs: 'A GHL opportunities read (v2 API) and a key for the School of Data Analytics sub-account' },
+      { what: 'Opportunity value in GHL', why: 'Stages and won or lost status are read; the money value on each opportunity is not added up', needs: 'A decision on which value counts as won revenue (Payments already holds what was paid)' },
       { what: 'Lost reasons', why: 'No system records why a lead was lost', needs: 'A place to record it (GHL or the Pipeline page)' },
       { what: 'Open House attendance and no-shows', why: 'Attendance lives in the Eventbrite roster and the live-session records the Open House attendees page reads', needs: 'Open the Open House attendees page' },
     ],
@@ -94,13 +105,28 @@ export async function buildAdmissions(now: Date = new Date()) {
   const today = centralDay(now);
   const target = await currentTarget(today);
   const period = periodFor(today, target);
-  const [funnel, revenue, stages, followUps, openHouse, alerts, systems] = await Promise.all([
+  const [funnel, revenue, stages, followUps, openHouse, alerts, systems, ghl] = await Promise.all([
     readFunnel(period.starts_on, period.ends_on, now), readPaidRevenue(period.starts_on, period.ends_on), readPipelineStages(),
     readFollowUps(new Date(now.getTime() + 7 * DAY)), readOpenHouse(),
     AdmissionsOpsAlert.findAll({ where: { alert_day: today, status: 'open', section: 'admissions' }, order: [['created_at', 'ASC']], limit: 100 }),
-    readSystems(now),
+    readSystems(now), readGhlPipeline(now),
   ]);
   return assembleAdmissions({ now, period, funnel, revenue, stages, followUps, openHouse,
     exceptions: alerts.map((a) => ({ id: a.id, trigger: a.trigger, subject_label: a.subject_label, reason: a.reason })),
-    appSyncedAt: systems.find((s) => s.id === 'app_colaberry')?.synced_at ?? null });
+    appSyncedAt: systems.find((s) => s.id === 'app_colaberry')?.synced_at ?? null, ghl });
+}
+
+/** The GHL Admissions Pipeline per stage, through the GHL guard (timeout, capped retry, breaker). Never throws: a
+ *  failure becomes a reason the screen shows. Not cached: each Admissions load is 1 + 1 + stages GETs (10 today),
+ *  well under GHL v1's per-location limit; a 429 shows as "did not answer", never as a number. */
+export async function readGhlPipeline(now: Date): Promise<GhlPipelineRead> {
+  try {
+    const r = await source('ghl').guard.call('stageCounts', () => readStageCounts(GHL_ADMISSIONS_PIPELINE));
+    if (!r) return { ok: false, reason: `GHL has no pipeline named "${GHL_ADMISSIONS_PIPELINE}"` };
+    return { ok: true, pulled_at: now.toISOString(), ...r };
+  } catch (err) {
+    const error_class = (err as { error_class?: string })?.error_class ?? 'UnexpectedError';
+    console.warn(JSON.stringify({ timestamp: now.toISOString(), level: 'warn', service: 'backend', event: 'admissions_ops_ghl_pipeline_unread', outcome: 'failure', error_class }));
+    return { ok: false, reason: error_class === 'NotConnected' ? 'GHL is not connected' : `GHL did not answer (${error_class})` };
+  }
 }

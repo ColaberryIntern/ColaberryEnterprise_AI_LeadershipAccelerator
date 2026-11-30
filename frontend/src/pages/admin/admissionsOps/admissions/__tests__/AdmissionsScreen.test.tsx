@@ -19,6 +19,7 @@ const DATA: AdmissionsPayload = {
   ],
   lifecycle: [{ stage: 'Lead and opportunity', system: 'ghl', value: null, pulled_at: null, note: 'Not read: nothing reads GHL opportunity stages yet' }, { stage: 'Paid', system: 'app_colaberry', value: 22, pulled_at: AT, note: null }],
   pipeline: { source: 'app_colaberry', pulled_at: AT, link: '/admin/pipeline', note: 'The hand-kept sales pipeline.', stages: [{ stage: 'new_lead', label: 'New lead', n: 16965 }] },
+  ghl_pipeline: { source: 'ghl', pulled_at: AT, pipeline: 'Admissions Pipeline', total: 12828, stages: [{ stage: 'New Leads (No Value)', n: 1539 }, { stage: 'Customer', n: 1618 }], unread: null },
   exceptions: [{ id: 'al-1', trigger: 'Paid but not activated', subject: 'Marcus', reason: 'Paid, but portal access is off.' }],
   follow_ups: [
     { appointment_id: 'ap-1', lead_id: 7, name: 'never@example.test', due_at: AT, title: 'Call back', last_contact: null, link: '/admin/leads/7' },
@@ -55,6 +56,17 @@ describe('AO6.1 Admissions screen', () => {
     expect(host.querySelector('a[href="/admin/marketing/open-house-attendees"]')).not.toBeNull();
     expect(q('admissions-open-house')?.textContent).toContain('ev-1');
     expect(q('admissions-lifecycle')?.textContent).toMatch(/Paid \(app\.colaberry\): 22 \(pulled /);
+  });
+  it('AO10.1: the GHL Admissions Pipeline by stage with its source; when unread, the reason and no number', async () => {
+    await mount();
+    expect([...(q('admissions-ghl-pipeline')?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual(['New Leads (No Value): 1,539', 'Customer: 1,618']);
+    expect(q('admissions-ghl-source')?.textContent).toMatch(/^GHL, 12,828 in all, pulled .+.$/);
+    expect(q('admissions-ghl-unread')).toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+    get.mockResolvedValue({ ...DATA, ghl_pipeline: { source: 'ghl', pulled_at: null, pipeline: 'Admissions Pipeline', total: null, stages: [], unread: 'GHL did not answer (UpstreamUnavailable)' } });
+    await mount();
+    expect(q('admissions-ghl-unread')?.textContent).toBe('Not read: GHL did not answer (UpstreamUnavailable). No number is shown rather than a guess.');
+    expect(q('admissions-ghl-pipeline')).toBeNull();
   });
   it('no follow-ups says so; a failed load says so', async () => {
     get.mockResolvedValue({ ...DATA, follow_ups: [] });

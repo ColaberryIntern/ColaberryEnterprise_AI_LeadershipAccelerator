@@ -1,53 +1,20 @@
 /**
- * GHL, read live (AO3.2, M0 Q4 default). READ ONLY BY CONSTRUCTION: this file's client can only send GET.
+ * GHL, read live (AO3.2, M0 Q4 default; account and stage in AO10.1). READ ONLY BY CONSTRUCTION: the client
+ * (ghlClient.ts) can only send GET, and reads the School of Data Analytics sub-account, where admissions lives.
  *
  * Why not ghlService.findContactByEmail: it swallows every error and returns null, so an outage would look exactly
- * like "no such person" and health could never say down. This client uses the same key setting (ghl_api_key) and
- * base URL, with a 10 s timeout, and classifies failures (401/403 AuthError, 429/5xx UpstreamUnavailable, a 2xx that is
- * not the expected JSON ContractViolation). It keeps ghlService's exact-match rule: GHL's query is fuzzy, so a contact
- * is accepted only if its email (or the last ten digits of its phone) matches what was asked.
+ * like "no such person" and health could never say down. It keeps ghlService's exact-match rule: GHL's query is
+ * fuzzy, so a contact is accepted only if its email (or the last ten digits of its phone) matches what was asked.
  *
- * What GHL answers today: the contact and its tags. Opportunity stage needs the pipelines endpoint, which nothing in
- * this repo reads yet; until then the lead fact says "In GHL" with the tags, never a guessed stage.
+ * The lead fact (AO10.1, M4 D6): the contact's latest opportunity as "<Pipeline>: <Stage>", with "(won)", "(lost)" or
+ * "(abandoned)" when it is closed, as of its last status change. A contact with no opportunity says so. If the stage
+ * read fails the contact is still stated ("In GHL") and the detail names the failure: never a guessed stage.
  */
-import { getSetting } from '../../settingsService';
+import { ghlGet, ghlGetOne } from './ghlClient';
+import { readOpportunityStage, type GhlOpportunity } from './ghlPipelines';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourcePersonRef, type StatusFact } from './sourceTypes';
 
-const GHL_BASE = 'https://rest.gohighlevel.com/v1';
 interface Contact { id: string; email?: string; phone?: string; firstName?: string; lastName?: string; tags?: string[] }
-
-/**
- * Two contracts, so nothing opts into "not found" by accident:
- *   ghlGet     any 404 is an OUTAGE (UpstreamUnavailable): a list or search endpoint that answers 404 has moved or
- *              gone (GHL v1 is deprecated), and treating it as "nobody" would hide it and keep health "ok";
- *   ghlGetOne  for a single-contact read only: 404 means that contact is gone or merged, so it returns null.
- */
-export function ghlGet<T>(path: string, fetchImpl: typeof fetch = fetch): Promise<T> {
-  return request<T>(path, fetchImpl, false) as Promise<T>;
-}
-export function ghlGetOne<T>(path: string, fetchImpl: typeof fetch = fetch): Promise<T | null> {
-  return request<T>(path, fetchImpl, true);
-}
-
-async function request<T>(path: string, fetchImpl: typeof fetch, notFoundIsNull: boolean): Promise<T | null> {
-  const key = await getSetting('ghl_api_key');
-  if (!key) throw new SourceError('NotConnected', 'GHL api key is not set', 'ghl');
-  let res: Response;
-  try {
-    res = await fetchImpl(`${GHL_BASE}${path}`, { method: 'GET', headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
-  } catch (err) {
-    const timedOut = (err as Error)?.name === 'TimeoutError' || (err as Error)?.name === 'AbortError';
-    throw new SourceError(timedOut ? 'TimeoutError' : 'UpstreamUnavailable', `GHL GET ${path.split('?')[0]} failed`, 'ghl');
-  }
-  if (res.status === 401 || res.status === 403) throw new SourceError('AuthError', `GHL refused the key (${res.status})`, 'ghl');
-  if (res.status === 429 || res.status >= 500) throw new SourceError('UpstreamUnavailable', `GHL answered ${res.status}`, 'ghl');
-  if (res.status === 404) {
-    if (notFoundIsNull) return null;
-    throw new SourceError('UpstreamUnavailable', `GHL ${path.split('?')[0]} answered 404 (endpoint missing)`, 'ghl');
-  }
-  if (!res.ok) throw new SourceError('ContractViolation', `GHL answered ${res.status}`, 'ghl');
-  try { return (await res.json()) as T; } catch { throw new SourceError('ContractViolation', 'GHL returned a body that is not JSON', 'ghl'); }
-}
 
 function contacts(body: unknown): Contact[] {
   const list = (body as { contacts?: unknown })?.contacts;
@@ -56,6 +23,18 @@ function contacts(body: unknown): Contact[] {
 }
 const toRef = (c: Contact): SourcePersonRef => ({ system: 'ghl', system_id: c.id, email: c.email ?? null, phone: c.phone ?? null,
   display_name: [c.firstName, c.lastName].filter(Boolean).join(' ') });
+
+/** The lead fact from the contact and its opportunities (pure; tested without GHL). */
+export function leadFact(c: Contact, opps: GhlOpportunity[] | { unread: string }, readAt: string): StatusFact {
+  const tags = c.tags?.length ? `Tags: ${c.tags.slice(0, 8).join(', ')}` : null;
+  const join = (...p: Array<string | null>) => p.filter(Boolean).join('. ') || null;
+  if (!Array.isArray(opps)) return { system: 'ghl', kind: 'lead', value: 'In GHL', detail: join(`Stage not read: ${opps.unread}`, tags), as_of: readAt };
+  if (!opps.length) return { system: 'ghl', kind: 'lead', value: 'In GHL, no opportunity', detail: tags, as_of: readAt };
+  const [o, ...rest] = opps;
+  const closed = o.status !== 'open' ? ` (${o.status})` : '';
+  const others = rest.length ? `Also in ${rest.length} other ${rest.length === 1 ? 'opportunity' : 'opportunities'}: ${rest.slice(0, 3).map((r) => `${r.pipeline}: ${r.stage}`).join('; ')}` : null;
+  return { system: 'ghl', kind: 'lead', value: `${o.pipeline}: ${o.stage}${closed}`, detail: join(others, tags), as_of: o.changed_at ?? readAt };
+}
 
 export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
   const get = <T>(p: string) => ghlGet<T>(p, fetchImpl);
@@ -80,7 +59,15 @@ export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
     async statusFacts(id): Promise<StatusFact[]> {
       const [c] = await find({ systemId: id });
       if (!c) return [];
-      return [{ system: 'ghl', kind: 'lead', value: 'In GHL', detail: c.tags?.length ? `Tags: ${c.tags.slice(0, 8).join(', ')}` : null, as_of: new Date().toISOString() }];
+      const readAt = new Date().toISOString();
+      let opps: GhlOpportunity[] | { unread: string };
+      try { opps = c.email ? await readOpportunityStage(c.email, c.id, fetchImpl) : { unread: 'this contact has no email in GHL to look it up by' }; }
+      catch (err) {
+        if (!(err instanceof SourceError)) throw err;
+        console.warn(JSON.stringify({ timestamp: readAt, level: 'warn', service: 'backend', event: 'admissions_ops_ghl_stage_unread', outcome: 'failure', error_class: err.error_class }));
+        opps = { unread: `GHL did not answer (${err.error_class})` };
+      }
+      return [leadFact(c, opps, readAt)];
     },
     async history() { return []; }, // conversation history arrives with Communications (Release 3)
   };
