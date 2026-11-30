@@ -20,6 +20,7 @@ import communicationsRoutes from './admissionsOpsCommunicationsRoutes';
 import complianceRoutes from './admissionsOpsComplianceRoutes';
 import bugReportRoutes from './admissionsOpsBugReportRoutes';
 import reportsRoutes from './admissionsOpsReportsRoutes';
+import weeklyReportRoutes from './admissionsOpsWeeklyReportRoutes';
 
 /**
  * Admissions & Ops Command Center admin API (AO2.1 onward). Every route sits under /api/admin/admissions-ops, which
@@ -84,6 +85,8 @@ router.use(complianceRoutes);
 // Report a problem, on every Admissions & Ops screen (Ali 2026-11-29).
 router.use(bugReportRoutes);
 // AO8.1: Reports and report runs.
+// AO8.2: the Weekly Opportunity Report, mounted before reports so its fixed path is never read as a report id.
+router.use(weeklyReportRoutes);
 router.use(reportsRoutes);
 
 export default router;
