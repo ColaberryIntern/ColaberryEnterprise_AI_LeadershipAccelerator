@@ -5,14 +5,16 @@ import { act } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 
 const mockGet = jest.fn();
-jest.mock('../../../../services/orgApi', () => ({ getOrgClientOverview: (...a: unknown[]) => mockGet(...a) }));
-// The shell fetches settings, avatars and more; the page is what is under test.
-jest.mock('../../today/PortalShell', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+const mockInvite = jest.fn();
+jest.mock('../../../services/orgApi', () => ({
+  getOrgClientOverview: (...a: unknown[]) => mockGet(...a),
+  inviteMembers: (...a: unknown[]) => mockInvite(...a),
+}));
 
 // eslint-disable-next-line import/first
 import ClientPage from '../ClientPage';
 // eslint-disable-next-line import/first
-import { defaultLanding } from '../../portalLanding';
+import { defaultLanding } from '../../portal/portalLanding';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,7 +26,7 @@ async function render(): Promise<void> {
   await act(async () => { root = createRoot(container); root.render(<MemoryRouter><ClientPage /></MemoryRouter>); });
   for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
 }
-afterEach(() => { act(() => root?.unmount()); container?.remove(); mockGet.mockReset(); });
+afterEach(() => { act(() => root?.unmount()); container?.remove(); mockGet.mockReset(); mockInvite.mockReset(); });
 
 const OVERVIEW = {
   client: { company: 'Brightline Freight', name: 'Dana Reyes', role: 'COO', process: 'Dispatchers re-key orders.', people: 4, hoursPerWeek: 20, hoursPerYear: 1040, startTiming: 'This quarter' },
@@ -42,6 +44,30 @@ const OVERVIEW = {
 const hrefs = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 
 describe('ClientPage', () => {
+  it('W48: it is the client site, not the training portal: own frame, one button into the training', async () => {
+    mockGet.mockResolvedValue(OVERVIEW);
+    await render();
+    expect(container.querySelector('[data-testid="client-site"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="go-training"]')!.getAttribute('href')).toBe('/portal/today');
+    expect(container.textContent).toContain('Brightline Freight · AI project');
+    // No portal menu items in the frame.
+    for (const portalItem of ['Classroom', 'Community', 'Schedule']) expect(container.textContent).not.toContain(portalItem);
+  });
+
+  it('W48: inviting a colleague happens on the client site', async () => {
+    mockGet.mockResolvedValue(OVERVIEW);
+    mockInvite.mockResolvedValue([{ email: 'pat@acme.test' }]);
+    await render();
+    const input = container.querySelector('#cp-invite-email') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => { setter.call(input, 'pat@acme.test'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    const btn = [...container.querySelectorAll('[data-testid="client-invite"] button')][0] as HTMLButtonElement;
+    await act(async () => { btn.click(); });
+    for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+    expect(mockInvite).toHaveBeenCalledWith({ emails: ['pat@acme.test'] });
+    expect(container.textContent).toContain('Invite sent to pat@acme.test.');
+  });
+
   it('ready: company, both buttons, the meeting in Central time, what they told us, and the way to training', async () => {
     mockGet.mockResolvedValue(OVERVIEW);
     await render();
@@ -51,7 +77,6 @@ describe('ClientPage', () => {
       ['Open Command Center', 'https://x/cc/'],
       ['Open demo', 'https://x/cc/demo/'],
       ['Join link', 'https://meet.example/abc'],
-      ['Invite your team', '/portal/company#invite'],
       ['Open the training', '/portal/today'],
     ]));
     expect(text).toContain('Wed, Dec 2, 10:00 AM CT');
@@ -72,20 +97,20 @@ describe('ClientPage', () => {
     mockGet.mockResolvedValue(null);
     await render();
     expect(container.querySelector('[data-testid="client-none"]')).not.toBeNull();
-    expect(hrefs()).toEqual([['Go to your training', '/portal/today']]);
+    expect(hrefs()).toEqual(expect.arrayContaining([['Go to your training', '/portal/today']]));
   });
 
   it('a failed read says so, and still points to training', async () => {
     mockGet.mockRejectedValue(new Error('500'));
     await render();
     expect(container.textContent).toContain('couldn');
-    expect(hrefs()).toEqual([['Go to your training', '/portal/today']]);
+    expect(hrefs()).toEqual(expect.arrayContaining([['Go to your training', '/portal/today']]));
   });
 });
 
 describe('defaultLanding (where sign-in goes when the link names no page)', () => {
-  it('an Enterprise Client lands on their build dashboard', () => {
-    expect(defaultLanding({ account: { org: { is_enterprise_client: true } } })).toBe('/portal/client');
+  it('an Enterprise Client lands on their own client site, outside the training (W48)', () => {
+    expect(defaultLanding({ account: { org: { is_enterprise_client: true } } })).toBe('/ai-project');
   });
   it.each([
     ['a business account with no demo pilot', { account: { org: { is_enterprise_client: false } } }],

@@ -130,7 +130,7 @@ function buildCompanyNavGroup(label: string): NavGroup {
 export const CLIENT_NAV_GROUP: NavGroup = {
   grp: 'Your AI project',
   items: [
-    { label: 'Your AI project', to: '/portal/client', icon: (
+    { label: 'Your AI project', to: '/ai-project', icon: (
       <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V10l8-6 8 6v10h-6v-6h-4v6H4Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
     ) },
   ],

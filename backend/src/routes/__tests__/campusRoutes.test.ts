@@ -29,7 +29,7 @@ let mockRoomArea: string | null = null;
 jest.mock('../../services/campus/campusRoomBuilding', () => ({ roomBuildingFor: async () => mockRoomArea }));
 // W22: whether this enrollment runs a company (business account). Mocked: the flags route asks it per request.
 const mockIsOrgManager = jest.fn(async (_id: string) => false);
-jest.mock('../../services/portalSettingsService', () => ({ isOrgManager: (id: string) => mockIsOrgManager(id) }));
+jest.mock('../../services/portalSettingsService', () => ({ belongsToBusinessAccount: (id: string) => mockIsOrgManager(id) }));
 
 import express from 'express';
 import request from 'supertest';
