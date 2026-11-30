@@ -6,6 +6,8 @@ import { startSignIn, verifySignIn, sqlBoardSessionStore, verifyBoardToken } fro
 import { sendBoardSignInCode } from '../services/board/boardCodeEmail';
 import { govContractsFor } from '../services/board/boardGovService';
 import { logFailure, sendValidated } from './campusRoutes';
+import { fail } from './board/boardRouteKit';
+import builderRoutes from './board/boardBuilderRoutes';
 
 /**
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
@@ -41,10 +43,6 @@ const bearer = (req: Request): string | null => {
   return h && h.startsWith('Bearer ') ? h.slice(7) : null;
 };
 
-export function fail(res: Response, err: unknown, event: string): void {
-  logFailure(event, err);
-  res.status(500).json({ error: 'The board could not do that just now. Try again in a minute.' });
-}
 
 function whenReady(_req: Request, res: Response, next: NextFunction): void {
   if (!ready) { res.status(503).json({ error: 'The board is starting up. Try again in a minute.' }); return; }
@@ -113,6 +111,11 @@ router.get('/api/board/me', (req, res) => {
 router.get('/api/board/gov', async (req, res) => {
   try { sendValidated(res, GovOut, await govContractsFor(req.board!), 'board_gov'); } catch (err) { fail(res, err, 'board_gov_failed'); }
 });
+
+router.use(builderRoutes);
+
+// A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.
+router.use('/api/board', (err: unknown, _req: Request, res: Response, _next: NextFunction) => { fail(res, err, 'board_handler_failed'); });
 
 // An unknown /api/board path ends here, so it never falls through into adminRoutes' guards.
 router.use('/api/board', (_req, res) => { res.status(404).json({ error: 'No such board endpoint.' }); });
