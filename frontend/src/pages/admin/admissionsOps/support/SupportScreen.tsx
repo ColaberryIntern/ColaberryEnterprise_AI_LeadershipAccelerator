@@ -30,9 +30,11 @@ export function SupportView({ data }: { data: SupportPayload }): React.ReactElem
   return (
     <div className="ops-support" data-testid="ops-support">
       <p className="small mb-2">Tickets about a student, with payment, enrollment and activation already checked, so the first reply is the right one.</p>
-      <div className="alert alert-secondary small" role="note" data-testid="support-zendesk">
-        Zendesk is not connected, so its tickets are not shown here. Needed: {data.zendesk.needs}. <Link to={screenHref('setup')}>Setup</Link>
-      </div>
+      {data.zendesk.state === 'not_connected' && (
+        <div className="alert alert-secondary small" role="note" data-testid="support-zendesk">
+          Zendesk is not connected, so its tickets are not shown here. Needed: {data.zendesk.needs}. <Link to={screenHref('setup')}>Setup</Link>
+        </div>
+      )}
       <p className="small" data-testid="support-rule">{data.rule}</p>
       <SectionCard title="Open tickets" subtitle={`${data.tickets.length} about a student, oldest first. From app.colaberry, ${centralTime(data.generated_at)}.`} icon="customer-service-2-line">
         {!data.tickets.length ? <p className="ops-muted small mb-0" data-testid="support-no-tickets">No open ticket about a student.</p> : (

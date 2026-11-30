@@ -68,3 +68,12 @@ describe('AO7.1 Support screen', () => {
     expect(q('support-error')).not.toBeNull();
   });
 });
+
+describe('AO7.1 Zendesk banner follows the connection state', () => {
+  it('a connected Zendesk shows no not-connected banner', async () => {
+    get.mockResolvedValue({ ...DATA, zendesk: { state: 'connected', needs: '' } });
+    await mount();
+    expect(q('support-zendesk')).toBeNull();
+    expect(q('ops-support')).not.toBeNull();
+  });
+});

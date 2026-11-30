@@ -21,6 +21,7 @@ import { buildAdmissions } from './admissions/admissionsOverview';
 import { readFailures } from './payments/paymentsQueries';
 import { stepFor } from './payments/paymentsOverview';
 import { checkOne } from './support/supportOverview';
+import { z } from 'zod';
 import { searchStudents } from './students/studentSearch';
 import { buildStudentsSample } from './students/rosterSample';
 import { buildStudent360 } from './students/student360';
@@ -148,7 +149,7 @@ async function listFailures(): Promise<ReadOutcome> {
 
 /** The paid-without-access check for one student: which of the three steps failed, and its source. */
 async function checkRecords(p: Record<string, string>, now: Date): Promise<ReadOutcome> {
-  if (!/^[0-9a-f-]{36}$/i.test(p.ref ?? '')) return { ok: false, reason: 'not_found' };
+  if (!z.string().uuid().safeParse(p.ref).success) return { ok: false, reason: 'not_found' }; // the same rule as GET /support/check/:ref
   const c = await checkOne(p.ref, now);
   if (!c) return { ok: false, reason: 'not_found' };
   return { ok: true, sample: false, data: { kind: 'access_check', ref: p.ref, first_failed: c.first_failed, result: c.result, resolution: c.resolution, steps: c.steps.map((s) => ({ step: s.step, source: s.source, state: s.state, detail: s.detail })) },

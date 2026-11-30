@@ -41,7 +41,11 @@ const choose = async (csv: string) => {
   await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
   setInput(host.querySelector('#tfc-as-of') as HTMLInputElement, '2026-11-28');
   await act(async () => { (host.querySelector('[data-testid="tfc-upload"] button[type="submit"]') as HTMLButtonElement).click(); });
-  await new Promise((r) => setTimeout(r, 20));
+  // Wait for the outcome itself (FileReader and the upload resolve asynchronously; a fixed delay flaked under parallel
+  // jest), up to 3 seconds.
+  for (let i = 0; i < 300 && !(q('tfc-upload-errors') || q('tfc-upload-ok') || q('tfc-upload-failed')); i++) {
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  }
   await flush();
 };
 
