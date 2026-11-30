@@ -242,6 +242,19 @@ export async function changeKnowledgeEntry(key: string, id: string, change: { ti
   await api.post(`${KB}/${encodeURIComponent(key)}/entries/${encodeURIComponent(id)}`, change);
 }
 
+/* -- Custom tools (AB3.1) ---------------------------------------------------- */
+
+export interface CustomToolRow { id: string; name: string; description: string; endpoint_url: string; timeout_ms: number; mode: 'read_only' | 'approval_required'; status: 'active' | 'disabled' }
+export interface NewCustomTool {
+  name: string; description: string; endpointUrl: string; timeoutMs: number; mode: 'read_only' | 'approval_required';
+  inputSchema: { type: 'object'; properties: Record<string, { type: 'string' | 'number' | 'integer' | 'boolean'; description?: string }>; required?: string[] };
+}
+const TOOLS = (profileId: string) => `/api/admin/voice-studio/agents/${encodeURIComponent(profileId)}/tools`;
+export async function listCustomTools(profileId: string): Promise<{ tools: CustomToolRow[]; allowlistSet: boolean }> { return (await api.get(TOOLS(profileId))).data; }
+/** Returns the signing secret ONCE; it cannot be shown again. */
+export async function createCustomTool(profileId: string, t: NewCustomTool): Promise<{ id: string; signingSecret: string }> { return (await api.post(TOOLS(profileId), t)).data; }
+export async function setCustomToolStatus(profileId: string, id: string, status: 'active' | 'disabled'): Promise<void> { await api.post(`${TOOLS(profileId)}/${encodeURIComponent(id)}`, { status }); }
+
 /* -- Call Explorer, Trust Center, Quality, Costs (VS3.5) ------------------------ */
 
 export interface CallRow { id: string; engine: string; direction: string; state: string; purpose: string; test_mode: boolean; human_answered: boolean; duration_seconds: number | null; cost_usd: string | null; error_class: string | null; created_at: string }

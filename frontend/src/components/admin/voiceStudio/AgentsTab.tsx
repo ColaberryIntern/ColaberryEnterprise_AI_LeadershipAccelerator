@@ -10,6 +10,7 @@ import VersionEditor from './VersionEditor';
 import NewAgentForm from './NewAgentForm';
 import TestCallButton from './TestCallButton';
 import CloneAgentForm from './CloneAgentForm';
+import CustomToolsPanel from './CustomToolsPanel';
 
 /**
  * Agents (VS3.3). A card per phone agent; selecting one lists its versions (newest first) with the
@@ -165,6 +166,7 @@ export default function AgentsTab(): React.ReactElement {
             <VersionEditor key={editFrom.id} profileId={card.profile.id} base={editFrom} active={active} onSaved={() => { loadVersions(card.profile.id); loadAgents(); }} />
           </div>
         )}
+        {card && !cloning && <div className="mt-3"><CustomToolsPanel key={`tools-${card.profile.id}`} profileId={card.profile.id} /></div>}
       </div>
     </div>
   );

@@ -258,6 +258,25 @@ export const VOICE_TABLE_SPECS: TableSpec[] = [
     indexes: ['CREATE INDEX IF NOT EXISTS voice_knowledge_entries_source_idx ON voice_knowledge_entries (tenant_id, source_key, status)'],
   },
   {
+    // AB3.1: a tool an admin defines for ONE agent: the agent calls an outside HTTPS endpoint (owner allowlist
+    // only, safeEgress.ts) with schema-checked input and a signed request. signing_secret is a restricted
+    // column: generated server-side, shown once at creation, never selected by a list, never logged.
+    table: 'voice_custom_tools', model: 'VoiceCustomTool',
+    columns: [id(), tenant(), c('profile_id', 'UUID NOT NULL', DataTypes.UUID), c('name', 'VARCHAR(64) NOT NULL', DataTypes.STRING(64)),
+      c('description', 'VARCHAR(300) NOT NULL', DataTypes.STRING(300)), c('input_schema', 'JSONB NOT NULL', DataTypes.JSONB),
+      c('endpoint_url', 'VARCHAR(500) NOT NULL', DataTypes.STRING(500)), c('timeout_ms', 'INTEGER NOT NULL DEFAULT 5000', DataTypes.INTEGER),
+      c('mode', "VARCHAR(20) NOT NULL DEFAULT 'read_only'", DataTypes.STRING(20)), c('signing_secret', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)),
+      c('status', "VARCHAR(10) NOT NULL DEFAULT 'active'", DataTypes.STRING(10)), c('created_by', 'VARCHAR(100) NOT NULL', DataTypes.STRING(100)), created(), updated()],
+    constraints: [
+      "CONSTRAINT voice_custom_tools_mode_chk CHECK (mode IN ('read_only','approval_required'))",
+      "CONSTRAINT voice_custom_tools_status_chk CHECK (status IN ('active','disabled'))",
+      "CONSTRAINT voice_custom_tools_timeout_chk CHECK (timeout_ms BETWEEN 1000 AND 8000)",
+      "CONSTRAINT voice_custom_tools_name_chk CHECK (name ~ '^[a-z][a-z0-9_]{1,63}$')",
+      "CONSTRAINT voice_custom_tools_url_chk CHECK (endpoint_url LIKE 'https://%')",
+    ],
+    indexes: ['CREATE UNIQUE INDEX IF NOT EXISTS voice_custom_tools_name_uq ON voice_custom_tools (profile_id, name)'],
+  },
+  {
     // VS2.1: single-use enforcement for signed correlation tokens (TwiML fetch, WebSocket session).
     // A replayed token hits the unique nonce and is refused. Holds no phone number and no secret.
     table: 'voice_token_uses', model: 'VoiceTokenUse',

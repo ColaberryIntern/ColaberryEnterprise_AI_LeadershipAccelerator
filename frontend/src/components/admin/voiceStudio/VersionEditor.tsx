@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { SectionCard } from '../shell';
-import { getCatalog, listKnowledgeSources, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
+import { getCatalog, listCustomTools, listKnowledgeSources, saveDraft, studioErrorMessage, validateContent, type AgentVersion, type CatalogVoice, type ValidateResult, type VersionContent } from '../../../services/voiceStudioApi';
 import { lineDiff } from './voiceStudioFormat';
 
 /**
@@ -37,6 +37,9 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
   useEffect(() => { getCatalog().then(setVoices).catch(() => setVoices([])); }, []); // no catalog = server default only
   const [sources, setSources] = useState<string[]>([]);
   useEffect(() => { listKnowledgeSources().then((s) => setSources(s.map((x) => x.source_key))).catch(() => setSources([])); }, []); // AB3.2: none loaded = Maya's base only
+  const [customTools, setCustomTools] = useState<string[]>([]);
+  useEffect(() => { listCustomTools(profileId).then((r) => setCustomTools(r.tools.filter((t) => t.status === 'active').map((t) => t.name))).catch(() => setCustomTools([])); }, [profileId]); // AB3.1
+  const toolChoices = [...new Set<string>([...KNOWN_TOOLS, ...customTools, ...draft.tool_permissions])];
   const kbChoices = [...new Set<string>([...KB_SOURCES, ...sources, ...draft.kb_refs])];
   const diff = useMemo(() => (active ? lineDiff(active.prompt, draft.prompt) : []), [active, draft.prompt]);
   const changed = diff.filter((d) => d.kind !== 'same').length;
@@ -125,7 +128,7 @@ export default function VersionEditor({ profileId, base, active, onSaved }: Prop
       <fieldset className="mb-3">
         <legend className="form-label small fw-semibold">Tools this version may use</legend>
         <div className="d-flex flex-wrap gap-3">
-          {KNOWN_TOOLS.map((t) => (
+          {toolChoices.map((t) => (
             <div className="form-check" key={t}>
               <input className="form-check-input" type="checkbox" id={`vs-tool-${t}`} checked={draft.tool_permissions.includes(t)} onChange={() => toggleTool(t)} />
               <label className="form-check-label small font-monospace" htmlFor={`vs-tool-${t}`}>{t}</label>
