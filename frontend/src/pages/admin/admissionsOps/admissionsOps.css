@@ -149,3 +149,31 @@
 .ops-dock-note { font-size: 0.75rem; opacity: 0.9; }
 .ops-dot-down { background: var(--neutral-500, #8c8c8c); }
 @media (prefers-reduced-motion: reduce) { .ops-guide-highlight { transition: none; } }
+
+/* AO11.2 guided tour. Under the Report a problem dialog (1050), above its button (1040); the card clears that button.
+   The card must never hide what it explains: on a wide screen the workspace makes room for it, and on a narrow one it is a
+   short panel at the bottom, with room to scroll any part of the page up above it. */
+.admissions-ops:has(.ops-tour-card) { padding-bottom: 70vh; }
+.admissions-ops:has(.ops-tour-card) [data-testid] { scroll-margin-top: 5.5rem; }
+.ops-tour-start { min-height: 44px; }
+.ops-tour-ring { position: fixed; z-index: 1041; pointer-events: none; border: 3px solid var(--red-600); border-radius: var(--radius-sm); }
+.ops-tour-card {
+  position: fixed; right: 1.25rem; bottom: 5rem; z-index: 1045; width: min(40rem, calc(100vw - 2.5rem)); max-height: 45vh;
+  display: flex; flex-direction: column; gap: 0.5rem; padding: 1rem; text-align: left;
+  background: var(--neutral-0); color: var(--neutral-900); border: 1px solid var(--neutral-300); border-radius: var(--radius-lg); box-shadow: var(--shadow-xl);
+}
+.ops-tour-card .btn { min-height: 44px; flex-shrink: 0; white-space: nowrap; }
+.ops-tour-card .btn-link { color: var(--neutral-800); }
+.ops-tour-card .form-select { min-height: 44px; }
+.ops-tour-nav label, .ops-tour-try > span { min-width: 0; }
+.ops-tour-body { overflow-y: auto; min-height: 0; }
+.ops-tour-progress { width: 100%; height: 6px; accent-color: var(--red-600); }
+.ops-tour-tries { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.ops-tour-try { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.375rem 0; border-top: 1px solid var(--neutral-200); }
+.ops-tour-look { background: var(--green-50); color: var(--green-900); }
+.ops-tour-save { background: var(--amber-50); color: var(--neutral-900); border: 1px solid var(--amber-500); }
+.ops-tour-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+@media (min-width: 1200px) {
+  .admissions-ops:has(.ops-tour-card) { padding-right: 23rem; }
+  .ops-tour-card { width: 22rem; max-height: calc(100vh - 7rem); }
+}
