@@ -171,13 +171,19 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
 describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-hn2n)', () => {
   it('the page shows the four setup steps, read only, and links the guide; still one external script', async () => {
     const r = await request(app).get('/api/board/download');
-    for (const t of ['Connect your tools', 'Customize</b>, then <b>Connectors', 'Basecamp</b> by 37signals', 'choose <b>read only</b>', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
+    for (const t of ['Connect your tools', 'Customize</b>, then <b>Connectors', 'Basecamp</b> by 37signals', '<b>Plugins</b>', 'press <b>Add</b>', 'choose <b>read only</b>', 'an owner must turn it on first', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
     expect(r.text.match(/<script/g)).toEqual(['<script']);
+  });
+  it('the setup section still shows when the video files are missing, and the page is the same every time it is built', () => {
+    const m = { version: '1.30.0', sha256: 'a'.repeat(64), bytes: 1000 };
+    const without = downloadPage(m, false);
+    expect(without).not.toContain('<video'); expect(without).toContain('Connect your tools'); expect(without).toContain('/api/board/download/guide/');
+    expect(downloadPage(m, true)).toBe(downloadPage(m, true)); expect(without).toBe(downloadPage(m, false));
   });
   it('serves the guide at guide/ as HTML, with no script and none of the identifiers the public build forbids', async () => {
     const r = await request(app).get('/api/board/download/guide/');
     expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).not.toMatch(/<script/i);
+    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).toContain('<b>Plugins</b>'); expect(r.text).not.toMatch(/<script/i);
     // The same patterns as checkInternVsix.js FORBIDDEN_TEXT.
     for (const bad of [/7463955/, /17454835/, /ali\.muwwakkil@/i, /alimuwwakkil@/i, /@gmail\.com/i, /ColaberryIntern\//i, /Services Upgrade/i]) expect([String(bad), bad.test(r.text)]).toEqual([String(bad), false]);
   });
