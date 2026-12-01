@@ -2627,7 +2627,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
   },
   {
     agent_name: 'PaySimpleChargeLedgerSync',
-    agent_type: 'sync',
+    agent_type: 'scheduled_processor',
     module: 'schedulerService',
     source_file: 'backend/src/services/paysimpleChargeLedgerService.ts',
     trigger_type: 'cron',
