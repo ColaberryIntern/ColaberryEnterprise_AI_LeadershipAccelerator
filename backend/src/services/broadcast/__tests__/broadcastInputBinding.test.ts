@@ -52,9 +52,14 @@ describe('refusals — an unplayable occurrence must never be created', () => {
     expect(r).toMatchObject({ bound: false, reason: 'unknown_strategy', detail: 'whatever' });
   });
 
-  it('refuses a REAL strategy that is not built, rather than falling back to shared', () => {
+  it('refuses any strategy it cannot answer purely, rather than falling back to shared', () => {
     // Silently falling back would ignore an operator's explicit choice and bind every class to
     // one input when they asked for isolation.
+    //
+    // `per_occurrence` IS built, in provisionLiveInput below - but it cannot be answered HERE,
+    // because minting needs the network and this function is pure. The Comms Hub live panel is
+    // the caller that depends on this refusal: its one-event-at-a-time guard works by matching
+    // a single shared uid, so a per-occurrence uid would silently disarm it.
     for (const s of ['per_occurrence', 'per_series']) {
       const r = resolveLiveInput({
         BROADCAST_INPUT_STRATEGY: s, CLOUDFLARE_STREAM_LIVE_INPUT_UID: UID,
