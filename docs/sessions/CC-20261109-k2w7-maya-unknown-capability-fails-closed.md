@@ -5,7 +5,7 @@
   - Session: CC-20261109-k2w7
   - What changed: `backend/src/services/maya/mayaPromotion.ts` types the default lookup as `PromotionState | undefined` and returns `off` with a new `unknown_capability` reason and a logged `ContractViolation` when it is undefined; new suite `backend/src/services/maya/__tests__/mayaPromotion.unknownCapability.test.ts` pins the guard and an inventory check.
   - Verification: **31 Maya suites, 605 tests pass.** Backend `tsc --noEmit` clean, and that clean run was **proved with a planted control error** (`TS2322`, exit 2). **Mutation-tested**: deleting the guard fails 3 tests with `Received: "live"`, reproducing the original bug exactly, with `git status --porcelain` empty after restore.
-  - Notes: found by a control probe against production, not by a failing test. PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4608 · Basecamp RND-5: https://app.basecamp.com/3945211/buckets/7463955/todos/10564128795
+  - Notes: found by a control probe against production, not by a failing test. PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4610 · Basecamp RND-5: https://app.basecamp.com/3945211/buckets/7463955/todos/10564128795
 
 ## How it was found, which is the part worth keeping
 
