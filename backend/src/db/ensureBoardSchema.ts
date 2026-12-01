@@ -48,12 +48,29 @@ export async function ensureBoardSchema(run: (sql: string) => Promise<unknown> =
   }
 }
 
+/**
+ * The SQL the readiness check runs. `table_name::text` matters: information_schema columns are the `sql_identifier`
+ * domain, and in production the driver handed those rows back as bare strings, so `row.table_name` was undefined, both
+ * tables read as missing and the board answered 503 although the tables existed (2026-12-01). Cast to text, always.
+ */
+export const MISSING_TABLES_SQL =
+  `SELECT table_name::text AS table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name::text IN (:names)`;
+
+type TableRow = { table_name: string } | string;
+type RunQuery = (sql: string, names: string[]) => Promise<TableRow[]>;
+
+const defaultQuery: RunQuery = async (sql, names) => {
+  const [rows] = await sequelize.query(sql, { replacements: { names } });
+  return rows as TableRow[];
+};
+
+/** Pure: the names a result set holds, whether the driver returned rows as objects or as bare strings. */
+export function tableNamesFrom(rows: TableRow[]): Set<string> {
+  return new Set(rows.map((r) => (typeof r === 'string' ? r : r?.table_name)).filter((n): n is string => typeof n === 'string'));
+}
+
 /** The tables that are missing (empty when the board's schema is all there). */
-export async function missingBoardTables(): Promise<string[]> {
-  const [rows] = await sequelize.query(
-    `SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN (:names)`,
-    { replacements: { names: [...BOARD_TABLES] } },
-  );
-  const have = new Set((rows as Array<{ table_name: string }>).map((r) => r.table_name));
+export async function missingBoardTables(query: RunQuery = defaultQuery): Promise<string[]> {
+  const have = tableNamesFrom(await query(MISSING_TABLES_SQL, [...BOARD_TABLES]));
   return BOARD_TABLES.filter((t) => !have.has(t));
 }
