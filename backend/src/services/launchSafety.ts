@@ -109,7 +109,7 @@ export function getThrottleMetrics(): {
 
 // ─── 2. Global Kill Switch ──────────────────────────────────────────────────
 
-const KILL_SWITCH_KEY = 'system_kill_switch';
+export const KILL_SWITCH_KEY = 'system_kill_switch';
 // Written by `adminSchedulerController`. Deliberately absent from settingsService DEFAULTS,
 // which is what lets `readSchedulerPause` tell "never set" apart from "cannot be read".
 const SCHEDULER_PAUSED_KEY = 'scheduler_paused';
@@ -209,46 +209,7 @@ export async function readSchedulerPause(
   }
 }
 
-/**
- * Activate the global kill switch.
- * - Pauses all active campaigns
- * - Disables outbound messaging agents
- * - Logs CRITICAL_SYSTEM_EVENT
- */
-export async function activateKillSwitch(reason: string, activatedBy: string): Promise<{
-  campaigns_paused: number;
-  agents_disabled: number;
-}> {
-  await setSetting(KILL_SWITCH_KEY, true);
-
-  // Pause all active campaigns
-  const [, pauseResult] = await AiAgent.sequelize!.query(`
-    UPDATE campaigns SET status = 'paused', updated_at = NOW()
-    WHERE status = 'active'
-  `) as any;
-  const campaignsPaused = pauseResult?.rowCount || 0;
-
-  // Disable outbound messaging agents
-  const [, agentResult] = await AiAgent.sequelize!.query(`
-    UPDATE ai_agents SET enabled = false, updated_at = NOW()
-    WHERE category = ANY(:categories) AND enabled = true
-  `, {
-    replacements: { categories: OUTBOUND_AGENT_CATEGORIES },
-  }) as any;
-  const agentsDisabled = agentResult?.rowCount || 0;
-
-  await logAiEvent('LaunchSafety', 'CRITICAL_SYSTEM_EVENT', 'system', undefined, {
-    action: 'kill_switch_activated',
-    reason,
-    activated_by: activatedBy,
-    campaigns_paused: campaignsPaused,
-    agents_disabled: agentsDisabled,
-  }).catch(() => {});
-
-  console.error(`[KILL SWITCH] ACTIVATED by ${activatedBy}: ${reason}. Paused ${campaignsPaused} campaigns, disabled ${agentsDisabled} agents.`);
-
-  return { campaigns_paused: campaignsPaused, agents_disabled: agentsDisabled };
-}
+// Activating the switch lives in killSwitchActivation.ts.
 
 /**
  * Deactivate the global kill switch.
