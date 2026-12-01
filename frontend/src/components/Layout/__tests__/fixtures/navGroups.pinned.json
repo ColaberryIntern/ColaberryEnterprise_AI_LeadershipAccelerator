@@ -34,7 +34,6 @@
    "/admin/campaigns",
    "/admin/communications",
    "/admin/visitors",
-   "/admin/explorer-growth",
    "/admin/growth-journey"
   ]
  },
