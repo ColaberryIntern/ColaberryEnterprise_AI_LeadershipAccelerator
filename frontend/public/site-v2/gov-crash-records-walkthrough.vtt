@@ -1,37 +1,29 @@
 WEBVTT
 
 1
-00:00:00.500 --> 00:00:10.090
-A capability demonstration: a Texas crash-records requirement, turned into a working cockpit and a clickable demo. Simulated data throughout.
+00:00:00.500 --> 00:00:11.870
+A capability demonstration: a Texas crash-records requirement, turned into a working cockpit, a scoped agent team, and a clickable demo. Simulated data throughout.
 
 2
-00:00:11.200 --> 00:00:20.580
+00:00:13.000 --> 00:00:22.380
 The project cockpit the agency could open: the brief, the five-release roadmap, the next story to build, and verified build progress.
 
 3
-00:00:21.700 --> 00:00:25.650
-Who the system serves, and what each role needs it to do.
+00:00:23.500 --> 00:00:30.310
+The scoped AI agent team and how work hands off between them, with the human-approval gates marked.
 
 4
-00:00:29.700 --> 00:00:33.890
-The roles that own the build, each assigned its part of the delivery.
+00:00:33.500 --> 00:00:42.560
+The proposed data model: what the build reads and writes across TxDOT and the procurement channel, marked proposed before any table is built.
 
 5
-00:00:37.700 --> 00:00:49.280
-The proposed data model: eighteen entities across operations, assurance and change, and procurement, with twenty-five relationships. Proposed, before any table is built.
+00:00:43.700 --> 00:00:53.000
+The demo opens as an approvals queue: a compliance officer works the triage desk and tracks where each ticket goes next, under simulated data.
 
 6
-00:00:50.400 --> 00:00:53.580
-The systems the build tracks, in one view.
+00:00:54.100 --> 00:00:59.010
+The risk dashboard inside the connected demo, under simulated data.
 
 7
-00:00:58.400 --> 00:01:09.620
-The demo opens as a case file: a compliance officer opens an incident to see when service recovered, which risk is still open, and whether the report has the evidence to release.
-
-8
-00:01:10.700 --> 00:01:15.780
-The reporting and compliance the agency would run, shown inside the demo.
-
-9
-00:01:18.700 --> 00:01:27.260
-This is how we answer a government RFP: not a description to trust, but a working cockpit and a clickable demo, stood up fast.
+00:01:02.100 --> 00:01:12.360
+This is how we answer a government RFP: not a description to trust, but a working cockpit, a scoped agent team, and a clickable demo, stood up fast.

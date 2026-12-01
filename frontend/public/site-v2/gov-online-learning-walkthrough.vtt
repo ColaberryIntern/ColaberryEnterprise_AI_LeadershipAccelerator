@@ -1,37 +1,29 @@
 WEBVTT
 
 1
-00:00:00.500 --> 00:00:09.900
-A capability demonstration: a City of Dallas requirement, turned into a working cockpit and a clickable demo. Simulated data throughout.
+00:00:00.500 --> 00:00:11.580
+A capability demonstration: a City of Dallas requirement, turned into a working cockpit, a scoped agent team, and a clickable demo. Simulated data throughout.
 
 2
-00:00:11.000 --> 00:00:20.380
-The project cockpit the agency could open: the brief, the five-release roadmap, the next story to build, and verified build progress.
+00:00:12.700 --> 00:00:21.790
+The project cockpit the city could open: the brief, the five-release roadmap, the next story to build, and verified build progress.
 
 3
-00:00:21.500 --> 00:00:25.450
-Who the system serves, and what each role needs it to do.
+00:00:22.900 --> 00:00:29.710
+The scoped AI agent team and how work hands off between them, with the human-approval gates marked.
 
 4
-00:00:29.500 --> 00:00:37.080
-Sixteen roles own the build, from the administrator and the instructor to the compliance officer and the system architect.
+00:00:32.900 --> 00:00:40.790
+The proposed data model: what the build reads and writes across the city's systems, marked proposed before any table is built.
 
 5
-00:00:38.500 --> 00:00:50.040
-The proposed data model: eighteen entities across learning and access, contracts and compliance, reporting, and city integration. Proposed, before any table is built.
+00:00:41.900 --> 00:00:54.640
+The demo opens as a case file: a City official opens the LMS contract to see what is owed, which permits and reviews support it, and which decisions need a City sign-off, under simulated data.
 
 6
-00:00:51.100 --> 00:00:54.280
-The systems the build tracks, in one view.
+00:00:55.700 --> 00:01:02.170
+An excusal request awaiting a City decision inside the connected demo, under simulated data.
 
 7
-00:00:59.100 --> 00:01:10.590
-The demo opens as a case file: a City official opens the LMS contract to see what is still owed, which permits and reviews support it, and which decisions need a City sign-off.
-
-8
-00:01:11.700 --> 00:01:15.630
-The reporting the city would run, shown inside the demo.
-
-9
-00:01:19.700 --> 00:01:28.260
-This is how we answer a government RFP: not a description to trust, but a working cockpit and a clickable demo, stood up fast.
+00:01:03.700 --> 00:01:13.960
+This is how we answer a government RFP: not a description to trust, but a working cockpit, a scoped agent team, and a clickable demo, stood up fast.
