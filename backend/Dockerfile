@@ -58,6 +58,9 @@ COPY --from=builder /app/frontend/src/pages ./frontend/src/pages
 # trustInpactGoalsService.ts reads this at runtime. Copied straight from the build
 # context (not --from=builder) since it needs no build step.
 COPY docs/ai-governance/ai-systems-registry.csv ./docs/ai-governance/ai-systems-registry.csv
+# The Tab Board download (TB5.3): the intern .vsix and its manifest, served by boardDownloadRoutes.ts from
+# /app/public/board (resolved from dist/routes/board). Static, no build step, no secret (checked in its test).
+COPY backend/public/board ./public/board
 # The ten agent-domain capability matrices plus the undomained-legacy bucket, read off disk at
 # runtime by capabilityRecord.ts the same way the CSV above is. `tsc` compiles .ts and does not
 # copy .json, so without this the files are simply absent from the image -- which is how the first

@@ -11,6 +11,7 @@ import builderRoutes from './board/boardBuilderRoutes';
 import govWorkRoutes from './board/boardGovRoutes';
 import queueRoutes from './board/boardQueueRoutes';
 import trackRoutes from './board/boardTrackRoutes';
+import downloadRoutes from './board/boardDownloadRoutes';
 
 /**
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
@@ -76,6 +77,9 @@ const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z
 }).strict()) }).strict();
 
 const router = Router();
+
+// The public download (TB5.3): before sign-in and readiness, because installing the board comes first.
+router.use(downloadRoutes);
 
 router.post('/api/board/session/start', whenReady, limiter(5, 'signin_start'), async (req, res) => {
   const b = Start.safeParse(req.body);
