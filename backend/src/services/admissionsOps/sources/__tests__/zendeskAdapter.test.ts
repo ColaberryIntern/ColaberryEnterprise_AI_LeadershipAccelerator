@@ -5,6 +5,7 @@ import { zendeskConfig } from '../zendeskClient';
 import { makeZendeskAdapter } from '../zendeskAdapter';
 import AdmissionsOpsIdentityLink from '../../../../models/AdmissionsOpsIdentityLink';
 import { linkedRequesters, readZendeskOpen } from '../../support/zendeskTickets';
+import { zendeskBlock } from '../../support/supportOverview';
 
 const CFG = { subdomain: 'acme', email: 'agent@example.test', token: 'placeholder' };
 const json = (body: unknown, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => body }) as unknown as Response;
@@ -85,6 +86,7 @@ describe('AO10.3 the adapter reads, never writes', () => {
     expect(r.total).toBe(31);
     expect(r.tickets.map((t) => [t.id, t.requester, t.url])).toEqual([[5001, 'Marcus Bell', 'https://acme.zendesk.com/agent/tickets/5001'], [5002, 'x@example.test', 'https://acme.zendesk.com/agent/tickets/5002'], [5003, 'A requester Zendesk did not name', 'https://acme.zendesk.com/agent/tickets/5003']]);
     expect(decodeURIComponent(calls[0].url)).toContain('query=type:ticket status<solved');
+    expect(r.tickets.map((t) => t.requester_email)).toEqual([null, 'x@example.test', null]);
     expect(calls[1].url).toContain('ids=77,78,79');
     expect(await z.openTickets()).toEqual(r);
     expect(calls.every((c) => c.method === 'GET')).toBe(true);
@@ -109,13 +111,28 @@ describe('AO10.3 the Support read never throws', () => {
   it('connected: each requester is a student only through a confirmed link', async () => {
     const z = makeZendeskAdapter(CFG, fake(
       (u) => (u.includes('/search.json') ? json({ results: [T(5001), T(5002, { requester_id: 78 })], count: 2 }) : undefined),
-      (u) => (u.includes('/users/show_many.json') ? json({ users: [{ id: 77, name: 'Marcus Bell' }, { id: 78, name: 'Other' }] }) : undefined),
+      (u) => (u.includes('/users/show_many.json') ? json({ users: [{ id: 77, name: 'Marcus Bell', email: 'marcus@example.test' }, { id: 78, name: 'Other', email: 'Other@Example.test' }] }) : undefined),
     ));
     const links = jest.fn(async (ids: string[]) => new Map(ids.filter((i) => i === '77').map((i) => [i, 'e-1'] as [string, string])));
-    const r = await readZendeskOpen(NOW, z, links);
+    const match = jest.fn(async () => undefined);
+    const r = await readZendeskOpen(NOW, z, links, match);
     expect(links).toHaveBeenCalledWith(['77', '78']);
     expect(r).toMatchObject({ state: 'connected', pulled_at: NOW.toISOString(), total: 2 });
     expect(r.state === 'connected' && r.tickets.map((t) => t.enterprise_ref)).toEqual(['e-1', null]);
+    // AO10.3c: only the UNLINKED requester goes to the matcher, with its email; the screen never receives an email.
+    expect(match).toHaveBeenCalledWith([{ requester_id: '78', email: 'other@example.test' }]);
+    expect(JSON.stringify(zendeskBlock(r, 'needs'))).not.toContain('@example.test');
+  });
+  it('AO10.3c: every requester already linked means no matcher run; a matcher that rejects never breaks the read', async () => {
+    const z = makeZendeskAdapter(CFG, fake(
+      (u) => (u.includes('/search.json') ? json({ results: [T(5001)], count: 1 }) : undefined),
+      (u) => (u.includes('/users/show_many.json') ? json({ users: [{ id: 77, name: 'Marcus Bell', email: 'm@example.test' }] }) : undefined),
+    ));
+    const match = jest.fn(async () => undefined);
+    await readZendeskOpen(NOW, z, async () => new Map([['77', 'e-1']]), match);
+    expect(match).not.toHaveBeenCalled();
+    const r = await readZendeskOpen(NOW, z, async () => new Map(), jest.fn(async () => { throw new Error('boom'); }));
+    expect(r).toMatchObject({ state: 'connected', total: 1 });
   });
   it('linkedRequesters reads only CONFIRMED Zendesk links; no ids means no query', async () => {
     const spy = jest.spyOn(AdmissionsOpsIdentityLink, 'findAll').mockResolvedValue([{ system_id: '77', enterprise_ref: 'e-1' }] as never);

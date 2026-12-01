@@ -51,7 +51,7 @@ export function assembleSupport(i: SupportInput) {
     student: t.enrollment_id ? { enrollment_id: t.enrollment_id, name: t.full_name?.trim() || 'Unnamed', link: `/admin/admissions-ops/students/${t.enrollment_id}` } : null,
     check: checkFor(t.enrollment_id),
   }));
-  const zendeskNeeds = i.systems.find((s) => s.id === 'zendesk')?.needed ?? 'A read-only Zendesk API token and subdomain';
+  const zendeskNeeds = i.systems.find((s) => s.id === 'zendesk')?.needed ?? 'A Zendesk OAuth client with read scope, approved once';
   const typeCounts = new Map<string, number>();
   for (const t of tickets) typeCounts.set(t.type, (typeCounts.get(t.type) ?? 0) + 1);
   return {

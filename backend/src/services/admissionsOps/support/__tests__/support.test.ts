@@ -78,8 +78,8 @@ describe('AO7.1 the Support overview', () => {
   });
   it('AO10.3 Zendesk connected: its open tickets with source time; a requester is a student only through a confirmed link', () => {
     const z = assembleSupport({ ...base, tickets: [], access: [], paidNoAccess: { count: 0, rows: [] }, zendesk: { state: 'connected', pulled_at: '2026-11-29T18:00:00.000Z', total: 31, tickets: [
-      { id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester_id: '77', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001', enterprise_ref: 'e-1' },
-      { id: 5002, subject: 'Refund?', status: 'pending', updated_at: '2026-11-28T15:00:00.000Z', requester_id: '78', requester: 'Someone', url: 'https://acme.zendesk.com/agent/tickets/5002', enterprise_ref: null }] } }).zendesk;
+      { id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester_id: '77', requester: 'Marcus Bell', requester_email: 'marcus@example.test', url: 'https://acme.zendesk.com/agent/tickets/5001', enterprise_ref: 'e-1' },
+      { id: 5002, subject: 'Refund?', status: 'pending', updated_at: '2026-11-28T15:00:00.000Z', requester_id: '78', requester: 'Someone', requester_email: null, url: 'https://acme.zendesk.com/agent/tickets/5002', enterprise_ref: null }] } }).zendesk;
     expect(z).toMatchObject({ state: 'connected', pulled_at: '2026-11-29T18:00:00.000Z', total: 31, unread: null });
     expect(z.tickets[0]).toEqual({ id: 5001, subject: 'Cannot log in', status: 'open', updated_at: '2026-11-29T15:00:00.000Z', requester: 'Marcus Bell', url: 'https://acme.zendesk.com/agent/tickets/5001',
       student: { enrollment_id: 'e-1', link: '/admin/admissions-ops/students/e-1' } });
