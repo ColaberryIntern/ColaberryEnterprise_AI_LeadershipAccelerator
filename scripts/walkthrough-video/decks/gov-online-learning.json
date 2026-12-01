@@ -2,61 +2,12 @@
   "slug": "online-learning-management-system",
   "output": "gov-online-learning-walkthrough.mp4",
   "slides": [
-    {
-      "kind": "title",
-      "seconds": 8,
-      "title": "Online Learning Management System",
-      "subtitle": "A government RFP, built and shown during the bid.",
-      "caption": "A capability demonstration: a City of Dallas requirement, turned into a working cockpit and a clickable demo. Simulated data throughout."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 9,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-online-learning-command-center.png",
-      "caption": "The project cockpit the agency could open: the brief, the five-release roadmap, the next story to build, and verified build progress."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-ol-use-cases.png",
-      "caption": "Who the system serves, and what each role needs it to do."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 9,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-ol-roles.png",
-      "caption": "Sixteen roles own the build, from the administrator and the instructor to the compliance officer and the system architect."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 10,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-ol-data-model.png",
-      "caption": "The proposed data model: eighteen entities across learning and access, contracts and compliance, reporting, and city integration. Proposed, before any table is built."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-ol-systems.png",
-      "caption": "The systems the build tracks, in one view."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 10,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-online-learning-connected-demo.png",
-      "caption": "The demo opens as a case file: a City official opens the LMS contract to see what is still owed, which permits and reviews support it, and which decisions need a City sign-off."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-ol-demo-reports.png",
-      "caption": "The reporting the city would run, shown inside the demo."
-    },
-    {
-      "kind": "title",
-      "seconds": 9,
-      "title": "Built and shown during the bid.",
-      "subtitle": "A demonstration, on simulated data.",
-      "caption": "This is how we answer a government RFP: not a description to trust, but a working cockpit and a clickable demo, stood up fast."
-    }
+    { "kind": "title", "seconds": 8, "title": "Online Learning Management System", "subtitle": "A government RFP, built and shown during the bid.", "caption": "A capability demonstration: a City of Dallas requirement, turned into a working cockpit, a scoped agent team, and a clickable demo. Simulated data throughout." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-ol-overview.png", "caption": "The project cockpit the city could open: the brief, the five-release roadmap, the next story to build, and verified build progress." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-ol-agents-a.png", "caption": "The scoped AI agent team and how work hands off between them, with the human-approval gates marked." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-ol-datamodel-a.png", "caption": "The proposed data model: what the build reads and writes across the city's systems, marked proposed before any table is built." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-ol-case-a.png", "caption": "The demo opens as a case file: a City official opens the LMS contract to see what is owed, which permits and reviews support it, and which decisions need a City sign-off, under simulated data." },
+    { "kind": "screenshot", "seconds": 8, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-ol-demo3.png", "caption": "An excusal request awaiting a City decision inside the connected demo, under simulated data." },
+    { "kind": "title", "seconds": 9, "title": "Built and shown during the bid.", "subtitle": "A demonstration, on simulated data.", "caption": "This is how we answer a government RFP: not a description to trust, but a working cockpit, a scoped agent team, and a clickable demo, stood up fast." }
   ]
 }

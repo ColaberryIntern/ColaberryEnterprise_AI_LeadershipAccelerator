@@ -1,0 +1,13 @@
+{
+  "slug": "municipal-asset-management-and-permitting",
+  "output": "gov-saratoga-walkthrough.mp4",
+  "slides": [
+    { "kind": "title", "seconds": 8, "title": "Municipal Asset Management and Permitting", "subtitle": "A government RFP, built and shown during the bid.", "caption": "A capability demonstration: a city asset-management and permitting requirement, turned into a working cockpit, a scoped agent team, and a clickable demo. Simulated data throughout." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-sar-overview.png", "caption": "The project cockpit the city could open: the brief, the five-release roadmap, the next story to build, and verified build progress." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-sar-agents-a.png", "caption": "The scoped AI agent team and how work hands off between them, with the human-approval gates marked." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-sar-datamodel-a.png", "caption": "The proposed data model: what the build reads and writes across the city's systems, marked proposed before any table is built." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-sar-case-a.png", "caption": "The demo opens as a work queue: a reviewer works the permit-review queue and tracks where each application goes next, under simulated data." },
+    { "kind": "screenshot", "seconds": 8, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-sar-demo3.png", "caption": "The public portal where residents submit and track applications, under simulated data." },
+    { "kind": "title", "seconds": 9, "title": "Built and shown during the bid.", "subtitle": "A demonstration, on simulated data.", "caption": "This is how we answer a government RFP: not a description to trust, but a working cockpit, a scoped agent team, and a clickable demo, stood up fast." }
+  ]
+}

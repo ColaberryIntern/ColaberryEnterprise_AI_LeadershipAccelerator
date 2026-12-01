@@ -2,61 +2,12 @@
   "slug": "crash-records-information-system",
   "output": "gov-crash-records-walkthrough.mp4",
   "slides": [
-    {
-      "kind": "title",
-      "seconds": 8,
-      "title": "Crash Records Information System",
-      "subtitle": "A government RFP, built and shown during the bid.",
-      "caption": "A capability demonstration: a Texas crash-records requirement, turned into a working cockpit and a clickable demo. Simulated data throughout."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 9,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-command-center.png",
-      "caption": "The project cockpit the agency could open: the brief, the five-release roadmap, the next story to build, and verified build progress."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-use-cases.png",
-      "caption": "Who the system serves, and what each role needs it to do."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-roles.png",
-      "caption": "The roles that own the build, each assigned its part of the delivery."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 10,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-data-model.png",
-      "caption": "The proposed data model: eighteen entities across operations, assurance and change, and procurement, with twenty-five relationships. Proposed, before any table is built."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-systems.png",
-      "caption": "The systems the build tracks, in one view."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 10,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-connected-demo.png",
-      "caption": "The demo opens as a case file: a compliance officer opens an incident to see when service recovered, which risk is still open, and whether the report has the evidence to release."
-    },
-    {
-      "kind": "screenshot",
-      "seconds": 8,
-      "path": "C:/dev/wt-gps/frontend/public/site-v2/shot-gov-cris-demo-reporting.png",
-      "caption": "The reporting and compliance the agency would run, shown inside the demo."
-    },
-    {
-      "kind": "title",
-      "seconds": 9,
-      "title": "Built and shown during the bid.",
-      "subtitle": "A demonstration, on simulated data.",
-      "caption": "This is how we answer a government RFP: not a description to trust, but a working cockpit and a clickable demo, stood up fast."
-    }
+    { "kind": "title", "seconds": 8, "title": "Crash Records Information System", "subtitle": "A government RFP, built and shown during the bid.", "caption": "A capability demonstration: a Texas crash-records requirement, turned into a working cockpit, a scoped agent team, and a clickable demo. Simulated data throughout." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-cris-overview.png", "caption": "The project cockpit the agency could open: the brief, the five-release roadmap, the next story to build, and verified build progress." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-cris-agents-a.png", "caption": "The scoped AI agent team and how work hands off between them, with the human-approval gates marked." },
+    { "kind": "screenshot", "seconds": 9, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-cris-datamodel-a.png", "caption": "The proposed data model: what the build reads and writes across TxDOT and the procurement channel, marked proposed before any table is built." },
+    { "kind": "screenshot", "seconds": 10, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-cris-case-a.png", "caption": "The demo opens as an approvals queue: a compliance officer works the triage desk and tracks where each ticket goes next, under simulated data." },
+    { "kind": "screenshot", "seconds": 8, "path": "C:/dev/wt-gps/frontend/public/site-v2/fig-gov-cris-demo3.png", "caption": "The risk dashboard inside the connected demo, under simulated data." },
+    { "kind": "title", "seconds": 9, "title": "Built and shown during the bid.", "subtitle": "A demonstration, on simulated data.", "caption": "This is how we answer a government RFP: not a description to trust, but a working cockpit, a scoped agent team, and a clickable demo, stood up fast." }
   ]
 }
