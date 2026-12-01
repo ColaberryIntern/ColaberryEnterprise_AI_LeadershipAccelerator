@@ -61,12 +61,29 @@ import {
 import { AGENT_DOMAIN_KEYS } from '../services/agentDomain/agentDomainRegistry';
 
 /** One row per column, deliberately — see the bind-parameter note in the header. */
+/**
+ * `RETURNING id` is not decoration: it is how the count is MEASURED rather than read off the
+ * driver's metadata.
+ *
+ * The first version counted `meta.rowCount` from `sequelize.query(sql, { bind })`. Without an
+ * explicit `type`, Sequelize infers INSERT from the statement and resolves to
+ * `[insertId, affectedRows]` -- so `meta` is a NUMBER, `.rowCount` on it is `undefined`, and the
+ * `?? 0` quietly turned every successful insert into a reported zero. The 2026-12-01 production
+ * run wrote all 48 rows and reported `written: 0`, which is worse than a wrong number: a run that
+ * wrote everything and a run that wrote nothing printed the same thing, so the idempotency claim
+ * the script exists to make could not be checked from its own output.
+ *
+ * With `ON CONFLICT DO NOTHING`, a conflicting row returns NO row, so the length of the returned
+ * set is exactly the number inserted. That comes from Postgres itself and does not depend on any
+ * ORM's metadata shape.
+ */
 export const CANDIDATE_INSERT_SQL = `
   INSERT INTO agent_domain_candidates
     (domain_key, title, source, source_note, product_state)
   VALUES
     ($1, $2, $3, $4, $5)
-  ON CONFLICT (domain_key, title) DO NOTHING`;
+  ON CONFLICT (domain_key, title) DO NOTHING
+  RETURNING id`;
 
 export const CANDIDATE_COUNT_SQL = `
   SELECT domain_key, count(*)::int AS n
@@ -85,12 +102,19 @@ async function seedOne(c: readonly PlannedCandidate[]): Promise<number> {
   let written = 0;
   await sequelize.transaction(async (tx) => {
     for (const row of c) {
-      const [, meta] = await sequelize.query(CANDIDATE_INSERT_SQL, {
+      // QueryTypes.SELECT so the RETURNING rows come back as a plain array. An insert that
+      // conflicted returns an empty array, so length IS the number written -- measured from the
+      // database rather than inferred from driver metadata. See CANDIDATE_INSERT_SQL's note.
+      const returned = await sequelize.query<{ id: string }>(CANDIDATE_INSERT_SQL, {
         bind: [row.domain_key, row.title, row.source, row.source_note, row.product_state],
         transaction: tx,
+        type: QueryTypes.SELECT,
       });
-      // rowCount is 0 when ON CONFLICT skipped it, which is the idempotent case.
-      written += Number((meta as { rowCount?: number } | undefined)?.rowCount ?? 0);
+      // Array.isArray, not just `.length`: if the `type` above is ever dropped, Sequelize resolves
+      // to `[insertId, affectedRows]` and a bare `.length` would read 2 as "two rows written".
+      // An unexpected shape counts as ZERO and is then caught by the before/after cross-check in
+      // main(), which is the behavior that turns this class of bug loud instead of silent.
+      written += Array.isArray(returned) ? returned.length : 0;
     }
   });
   return written;
@@ -147,7 +171,27 @@ async function main(): Promise<void> {
   for (const key of domains) {
     console.log(`${key.padEnd(20)} ${before[key] ?? 0} -> ${after[key] ?? 0}`);
   }
-  console.log(JSON.stringify({ planned, written, failures }, null, 1));
+
+  /**
+   * Cross-check the counter against the table, because the counter was wrong once and nothing
+   * caught it. `written` is accumulated per insert; `delta` is measured by counting rows before
+   * and after. They describe the same quantity by two independent routes, so a disagreement means
+   * one of them is lying and the operator must not trust either.
+   *
+   * This is deliberately a LOUD failure rather than a log line: the whole value of this script's
+   * output is telling a human whether a re-run is safe, and a silently wrong count destroys that.
+   */
+  const delta = domains.reduce((n, key) => n + ((after[key] ?? 0) - (before[key] ?? 0)), 0);
+  if (delta !== written) {
+    console.error(
+      `COUNT MISMATCH: the per-insert counter says ${written} rows were written, but counting the `
+      + `table before and after says ${delta}. The rows in the table are authoritative; the `
+      + 'counter is not. Do not trust this run\'s summary.',
+    );
+    process.exitCode = 1;
+  }
+
+  console.log(JSON.stringify({ planned, written, measured_delta: delta, failures }, null, 1));
   console.log('');
   console.log('Rollback: DELETE FROM agent_domain_candidates WHERE source = \'research\' AND product_state = \'unchecked\' AND proven_by_hand_at IS NULL AND screen_request_id IS NULL AND tool_request_id IS NULL;');
   console.log('  (scoped so a candidate a builder has since acted on is never deleted)');
@@ -166,3 +210,10 @@ if (require.main === module) {
 }
 
 export { main };
+
+/**
+ * Exported for the count test only. The counting logic is where this script was wrong in
+ * production, so it needs to be reachable by a test that drives both the inserted and the
+ * conflicting case; asserting the SQL text alone is what let the original defect through.
+ */
+export { seedOne as seedOneForTest };
