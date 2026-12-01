@@ -9,6 +9,7 @@ SUT="$HERE/../deploy-prod.sh"
 FAILS=0
 SHA=1111111111111111111111111111111111111111
 GOOD="sha256:$(printf 'a%.0s' $(seq 1 64))"
+NGX="sha256:$(printf 'b%.0s' $(seq 1 64))"   # nginx's own image, so a mix-up between services shows
 EVIL="sha256:$(printf 'e%.0s' $(seq 1 64))"
 OLD="sha256:$(printf '0%.0s' $(seq 1 64))"
 
@@ -28,10 +29,14 @@ setup() {
     echo "$OLD" > "$T/local/$s"          # local :main before the deploy
     echo "$OLD" > "$T/run/$s"            # what the container runs
   done
+  echo "$NGX" > "$T/reg/nginx.main"; echo "$NGX" > "$T/reg/nginx.sha-$SHA"
   printf 'pgvector/pgvector:pg15\nrepo/backend:main\nrepo/nginx:main\n' > "$T/images"
   echo 0 > "$T/pull_rc"; echo 0 > "$T/tag_rc"; echo 0 > "$T/up_rc"
   : > "$T/pull_fails_for"                # a service whose pull fails
-  : > "$T/hijack"                        # local tag another process sets just before `up`
+  : > "$T/tag_fails_for"                 # a service whose tag fails
+  : > "$T/hijack.backend"; : > "$T/hijack.nginx"  # local tag another process sets just before `up`
+  echo running > "$T/status"             # container state after `up`
+  echo 0 > "$T/lookup_rc"; echo 0 > "$T/config_rc"
   : > "$T/inspect_fails"
   printf 'Name:      %%s\nMediaType: x\nDigest:    %%s\n' > "$T/report"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/sleep"
@@ -52,9 +57,10 @@ case "\$*" in
     f="$T/reg/\$(svc_of "\$last").\${last##*:}"
     [ -f "\$f" ] || { echo "ERROR: \$last: not found" >&2; exit 1; }
     printf "\$(cat "$T/report")\n" "\$last" "\$(cat "\$f")"
+    [ "\$(cat "$T/lookup_rc")" = 0 ] || exit 1
     # A publish that lands right after :main is checked: the race this mode must survive.
     case "\$last" in *:main) [ ! -f "$T/publish_after_check" ] || echo $EVIL > "\$f" ;; esac ;;
-  *" config --images "*) cat "$T/images" ;;
+  *" config --images "*) cat "$T/images"; exit "\$(cat "$T/config_rc")" ;;
   # Old behavior: pulling :main takes whatever the registry's tag says now.
   "compose "*" pull "*) for s in backend nginx; do cp "$T/reg/\$s.main" "$T/local/\$s"; done ;;
   "pull "*)
@@ -62,25 +68,33 @@ case "\$*" in
     grep -Fxq -- "\$s" "$T/pull_fails_for" && exit 1
     exit 0 ;;
   "image inspect "*) [ ! -s "$T/inspect_fails" ] || exit 1; echo "\${last##*@}" ;;
-  "tag "*) [ "\$(cat "$T/tag_rc")" = 0 ] || exit 1; echo "\$2" > "$T/local/\$(svc_of "\$3")" ;;
+  "tag "*) [ "\$(cat "$T/tag_rc")" = 0 ] || exit 1
+    ! grep -Fxq -- "\$(svc_of "\$3")" "$T/tag_fails_for" || exit 1
+    echo "\$2" > "$T/local/\$(svc_of "\$3")" ;;
   *" up -d "*)
-    [ -s "$T/hijack" ] && cp "$T/hijack" "$T/local/backend"
-    [ "\$(cat "$T/up_rc")" = 0 ] || exit 1
+    for s in backend nginx; do [ ! -s "$T/hijack.\$s" ] || cp "$T/hijack.\$s" "$T/local/\$s"; done
+    # up_rc 1 fails before replacing anything; 2 fails after replacing the containers.
+    [ "\$(cat "$T/up_rc")" != 1 ] || exit 1
     case "\$*" in *backend*) cp "$T/local/backend" "$T/run/backend" ;; esac
-    case "\$*" in *nginx*) cp "$T/local/nginx" "$T/run/nginx" ;; esac ;;
+    case "\$*" in *nginx*) cp "$T/local/nginx" "$T/run/nginx" ;; esac
+    exit "\$(cat "$T/up_rc")" ;;
   *" ps -q "*) echo "ctr-\$last" ;;
   "inspect -f {{.Image}} "*) cat "$T/run/\${last#ctr-}" ;;
-  "inspect -f {{.State.Status}} "*) echo running ;;
+  "inspect -f {{.Config.Image}} "*) echo "repo/\${last#ctr-}:main" ;;
+  "inspect -f {{.State.Status}} "*) cat "$T/status" ;;
 esac
 EOF
   chmod +x "$T/bin/"*
 }
 
 # run <EXPECT_DIGEST> [service...] ; sets RC, output in $T/out
+# "" leaves EXPECT_DIGEST unset. EMPTY sets it to nothing, like a failed lookup would.
 run() {
   local expect="$1"; shift
-  PATH="$T/bin:$PATH" STACK_DIR="$T/stack" LOCK_FILE="$T/lock" REGISTRY_DEPLOY_LOG="$T/registry.log" \
-    REGISTRY_PREFIX=repo/ DEPLOY_MODE="${MODE:-registry}" EXPECT_DIGEST="$expect" SKIP_PULL=1 \
+  local pin=(-u EXPECT_DIGEST)
+  case "$expect" in '') ;; EMPTY) pin=(EXPECT_DIGEST=) ;; *) pin=("EXPECT_DIGEST=$expect") ;; esac
+  env "${pin[@]}" PATH="$T/bin:$PATH" STACK_DIR="$T/stack" LOCK_FILE="$T/lock" REGISTRY_DEPLOY_LOG="$T/registry.log" \
+    REGISTRY_PREFIX=repo/ DEPLOY_MODE="${MODE:-registry}" DRY_RUN="${DRY:-0}" SKIP_PULL=1 \
     bash "$SUT" "$@" > "$T/out" 2>&1
   RC=$?
 }
@@ -134,27 +148,64 @@ setup; echo 1 > "$T/inspect_fails"; run "" backend
 check "refuses when the pulled image cannot be read" '[ $RC -ne 0 ] && said "cannot read the pulled image" && untouched'
 
 setup; echo 1 > "$T/tag_rc"; run "" backend
-check "a failed tag replaces no container" '[ $RC -ne 0 ] && said "No container was replaced" && ! called " up -d "'
+check "a failed tag replaces no container, and says the old tag could not be put back" \
+  '[ $RC -ne 0 ] && said "This script replaced no container" && said "could NOT be put back" && ! called " up -d "'
+
+setup; echo nginx > "$T/tag_fails_for"; run "" backend nginx
+check "when the second tag fails, the first one is put back on the running image" \
+  '[ $RC -ne 0 ] && called "docker tag $GOOD repo/backend:main" && [ "$(cat "$T/local/backend")" = "$OLD" ] && ! called " up -d "'
 
 setup; printf 'repo/backend:other\n' > "$T/images"; run "" backend
 check "refuses when compose does not use the verified tag" '[ $RC -ne 0 ] && said "does not run backend" && untouched && ! called "docker pull"'
 
-setup; echo "$EVIL" > "$T/hijack"; run "" backend
+setup; echo 1 > "$T/lookup_rc"; run "" backend
+check "refuses a lookup that prints a digest but fails" '[ $RC -ne 0 ] && said "registry did not answer" && untouched'
+
+setup; echo 1 > "$T/config_rc"; run "" backend
+check "refuses when the compose config cannot be read" '[ $RC -ne 0 ] && said "cannot read the compose config" && untouched'
+
+setup; printf 'repo/backend:main-old\n' > "$T/images"; run "" backend
+check "matches the whole compose image name, not part of it" '[ $RC -ne 0 ] && said "does not run backend" && untouched'
+
+grep -q 'timeout 60 docker buildx imagetools inspect' "$SUT" \
+  && pass "registry lookups have a time limit" || fail "registry lookups have a time limit"
+
+setup; echo "$EVIL" > "$T/hijack.nginx"; run "" backend nginx
+check "the running-image check covers every service, not just the first" \
+  '[ $RC -ne 0 ] && said "backend: running the verified image" && said "nginx: on an UNEXPECTED image" && [ ! -e "$T/registry.log" ]'
+
+setup; echo "$EVIL" > "$T/hijack.backend"; echo restarting > "$T/status"; run "" backend
+check "still warns about an unexpected image when the container is not running" \
+  '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && said "services are not running"'
+
+setup; echo "$EVIL" > "$T/hijack.backend"; echo 2 > "$T/up_rc"; run "" backend
+check "still warns about an unexpected image when compose fails after replacing it" \
+  '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && said "build/up failed"'
+
+setup; echo "$EVIL" > "$T/hijack.backend"; run "" backend
 check "a local tag moved before the recreate is reported, not recorded as a success" \
   '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && [ ! -e "$T/registry.log" ]'
 
 setup; echo 1 > "$T/up_rc"; run "" backend
-check "fails when compose fails" '[ $RC -ne 0 ] && said "build/up failed" && [ ! -e "$T/registry.log" ]'
+check "when compose fails first, says the old image is still running, with no false alarm" \
+  '[ $RC -ne 0 ] && said "build/up failed" && said "still on the image from before" && ! said "UNREVIEWED" && [ ! -e "$T/registry.log" ]'
+# Otherwise the nightly cleanup could delete the running image, which restart mode needs.
+check "when compose fails first, the local tag is put back on the running image" \
+  'called "docker tag $GOOD repo/backend:main" && [ "$(cat "$T/local/backend")" = "$OLD" ] && said "points to that image again"'
+
+setup; echo 2 > "$T/up_rc"; run "" backend
+check "when compose fails after the replacement, the new image keeps the tag" \
+  '[ $RC -ne 0 ] && said "backend: running the verified image" && [ "$(cat "$T/local/backend")" = "$GOOD" ]'
 
 setup; run "" backend nginx
 check "with two services, both run their verified image" \
-  '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ] && [ "$(cat "$T/run/nginx")" = "$GOOD" ]'
+  '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ] && [ "$(cat "$T/run/nginx")" = "$NGX" ]'
 
 setup; echo "$EVIL" > "$T/reg/nginx.main"; run "" backend nginx
 check "checks every service before pulling any" '[ $RC -ne 0 ] && untouched && ! called "docker pull"'
 
 setup; run "backend:$GOOD" backend nginx
-check "EXPECT_DIGEST allows the reviewed image" '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
+check "EXPECT_DIGEST allows the reviewed image, and says it matched" '[ $RC -eq 0 ] && said "backend: matches EXPECT_DIGEST" && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
 
 setup; echo "$EVIL" > "$T/reg/backend.main"; echo "$EVIL" > "$T/reg/backend.sha-$SHA"; run "backend:$GOOD" backend
 check "EXPECT_DIGEST refuses a rebuild of the same commit" \
@@ -171,10 +222,27 @@ done
 setup; run "nginx:$GOOD" backend
 check "refuses EXPECT_DIGEST for a service that is not being deployed" '[ $RC -ne 0 ] && said "not being deployed" && [ ! -s "$T/calls" ]'
 
-for m in build restart; do
-  setup; MODE=$m run "backend:$GOOD" backend
-  check "refuses EXPECT_DIGEST in $m mode, which would ignore it" '[ $RC -ne 0 ] && said "only checked with DEPLOY_MODE=registry" && [ ! -s "$T/calls" ]'
+for m in registry build; do
+  setup; MODE=$m run EMPTY backend
+  check "refuses EXPECT_DIGEST that is set but empty ($m mode)" '[ $RC -ne 0 ] && said "EXPECT_DIGEST is" && [ ! -s "$T/calls" ]'
 done
+
+setup; MODE=build run "backend:$GOOD" backend
+check "refuses EXPECT_DIGEST in build mode, which would ignore it" '[ $RC -ne 0 ] && said "only checked with DEPLOY_MODE=registry" && [ ! -s "$T/calls" ]'
+
+# Restart is the emergency stop, so a leftover variable must never block it.
+for v in EMPTY garbage "backend:$GOOD" "nginx:$GOOD"; do
+  setup; MODE=restart run "$v" backend
+  check "restart mode warns about EXPECT_DIGEST but still restarts (${v:0:12})" \
+    '[ $RC -eq 0 ] && said "WARNING: EXPECT_DIGEST is NOT checked" && called "--force-recreate backend" && ! called "imagetools"'
+done
+
+setup; DRY=1 run "backend:$EVIL" backend
+check "a dry run says the digest was NOT compared" \
+  '[ $RC -eq 0 ] && said "EXPECT_DIGEST was NOT compared" && said "images were NOT checked" && ! said "; guards passed" && [ ! -s "$T/calls" ]'
+
+setup; DRY=1 run EMPTY backend
+check "a dry run refuses a set-but-empty digest" '[ $RC -ne 0 ] && said "set but empty"'
 
 echo
 [ "$FAILS" -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }
