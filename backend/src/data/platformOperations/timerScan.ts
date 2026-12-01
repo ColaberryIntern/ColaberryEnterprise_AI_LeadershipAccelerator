@@ -132,7 +132,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/schedulerService.ts", line: 4127, kind: "cron", schedule: "0 8 * * *", reportsAs: "CommunityDigest" },
   { file: "backend/src/services/scheduling/adSpendCrons.ts", line: 26, kind: "cron", schedule: null, reportsAs: "MetaAdSpendSync" },
   { file: "backend/src/services/scheduling/chatConversationCrons.ts", line: 46, kind: "cron", schedule: null, reportsAs: "ChatCloseIdleConversations" },
-  { file: "backend/src/services/scheduling/explorerNightlySequence.ts", line: 66, kind: "cron", schedule: "20 3 * * *", reportsAs: null },
+  { file: "backend/src/services/scheduling/explorerNightlySequence.ts", line: 103, kind: "cron", schedule: "20 7 * * *", reportsAs: null },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 50, kind: "cron", schedule: "20 4 * * *", reportsAs: "GrowthJourneyShadowDecisions" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 71, kind: "cron", schedule: "*/15 14-22 * * 1-5", reportsAs: "GrowthJourneyExecutor" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 92, kind: "cron", schedule: null, reportsAs: null },

@@ -128,7 +128,7 @@ describe('registration', () => {
   it('schedules one nightly job, and the callback runs the sequence with a cutoff taken at fire time', async () => {
     registerExplorerNightlySequence();
     expect(m.schedule).toHaveBeenCalledTimes(1);
-    expect(m.schedule.mock.calls[0][0]).toBe('20 3 * * *');
+    expect(m.schedule.mock.calls[0][0]).toBe('20 7 * * *');
     expect(m.governor).not.toHaveBeenCalled();
 
     const before = Date.now();

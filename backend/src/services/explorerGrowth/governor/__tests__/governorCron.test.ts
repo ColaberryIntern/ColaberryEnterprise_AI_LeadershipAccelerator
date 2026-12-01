@@ -37,9 +37,9 @@ describe('registered the house way', () => {
   it('declares the SAME schedule in both places', () => {
     // A registry entry that disagrees with the real cron misleads whoever reads
     // Admin > Agents to decide whether a job has run.
-    expect(sequence).toContain("cron.schedule('20 3 * * *'");
+    expect(sequence).toContain("cron.schedule('20 7 * * *'");
     const at = registry.indexOf("agent_name: 'ExplorerGovernorDecide'");
-    expect(registry.slice(at, at + 400)).toContain("schedule: '20 3 * * *'");
+    expect(registry.slice(at, at + 400)).toContain("schedule: '20 7 * * *'");
     expect(registry).not.toContain("schedule: '50 3 * * *'");
   });
 
