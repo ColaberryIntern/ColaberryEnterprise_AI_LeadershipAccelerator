@@ -39,7 +39,7 @@ Nothing in this model asks a member to wait for a date before beginning.
 |---|---|
 | The month being opened | The calendar. One batch per month, no exceptions. |
 | `cohorts` row for that month | Created ahead of time by the batch-rollover step below. |
-| Orientation slot | First **Monday** of the following month, 18:30-20:00 America/Chicago - the slot the November 2026 cohort already used, so it is the one members expect. |
+| Orientation slot | First **Tuesday** of the following month, 18:30-20:00 America/Chicago. Ali set this on 2026-11-17, replacing the first Monday, and restated it on 2026-12-01: Monday evenings are now the standing live session, so orientation moved off them. |
 | `program_id` | `92b98a72-8681-4f04-8ba1-16a18334cd0b` (Forward Deployed AI Engineer Accelerator), the value the July and November 2026 cohorts carry. |
 | WhatsApp group | Created by Jackie. Not automated; there is no WhatsApp integration in this repo. |
 | Production DB access | `ssh root@95.216.199.47`, then `docker exec accelerator-backend node <script>`. |
@@ -48,12 +48,13 @@ Nothing in this model asks a member to wait for a date before beginning.
 
 The Accelerator Open House runs on the **first and third Thursday** of every month at
 18:30 Central, published one Eventbrite page per event. Orientation runs at the same hour.
-A first Monday is never a Thursday, so **an orientation left on the convention cannot
+A first Tuesday is never a Thursday, so **an orientation left on the convention cannot
 collide with an Open House in any month** - the guarantee comes from the rule, not from
-anyone checking.
+anyone checking. Tuesday also clears the Monday live sessions, so the convention avoids
+both standing commitments rather than only the Open House.
 
 It is overriding the rule that breaks it. On 2026-11-09 the November batch was moved off
-the first Monday, 7 December, onto Thursday 3 December, to match the Thursday of its 12
+the then-convention's first Monday, 7 December, onto Thursday 3 December, to match the Thursday of its 12
 November session. 3 December is a first Thursday and already had an Open House published
 against it with registrations. Taiwo found the clash on 2026-11-16, and the override was
 deleted rather than re-dated: nobody had been given 3 December, because that date only
@@ -162,7 +163,7 @@ operator does when the job is off or has refused.
 3. **Open the incoming month.** Same endpoint, `{ "status": "open" }`.
    Success signal: `GET /api/cohorts` lists exactly one accelerator cohort, and it is this one.
 4. **Hand the closed batch to Jackie for orientation**: she schedules the batch-only
-   orientation for the first Monday of this month and posts it in that batch's WhatsApp group.
+   orientation for the first Tuesday of this month and posts it in that batch's WhatsApp group.
    Success signal: the orientation appears on the calendar and in the group.
 5. **Ask Jackie to open the WhatsApp group for the batch that just opened.**
    Success signal: the group exists and its first message is posted.
@@ -219,7 +220,7 @@ docker exec accelerator-backend node dist/scripts/backfillBatchMonths.js --execu
 
 ### C. Orientation cadence
 
-One orientation per month, first Monday, 18:30 CT. The batch oriented that month attends its
+One orientation per month, first Tuesday, 18:30 CT. The batch oriented that month attends its
 own; every earlier batch is welcome in the same session from their second month onward.
 
 ### D. Creating batch rows ahead of time

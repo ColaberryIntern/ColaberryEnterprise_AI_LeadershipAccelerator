@@ -311,7 +311,7 @@ function AIArchitectLandingPage() {
                     <p>
                       You join the batch for the month you enroll in, so you start now rather than waiting for a
                       date. The work is self-paced and your group opens the day you join. Orientation is the
-                      first Monday of the following month, and after it your batch joins the monthly class with
+                      first Tuesday of the following month, and after it your batch joins the monthly class with
                       everyone who came before you.
                     </p>
                   </>
