@@ -1,0 +1,130 @@
+jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockResolve = jest.fn();
+const mockResume = jest.fn(), mockTracks = jest.fn(), mockStories = jest.fn(), accessCalls: unknown[] = [];
+let accessAllows = true;
+jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
+jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
+jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
+jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
+jest.mock('../../middlewares/govProjectAccess', () => ({
+  requireGovProjectAccess: () => (req: any, res: any, next: any) => {
+    accessCalls.push({ admin: req.admin, projectId: req.params.projectId });
+    if (accessAllows) next(); else res.status(404).json({ error: 'Not found' });
+  },
+}));
+jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
+jest.mock('../../services/factory/proposal/resolveProjectNeed', () => ({ resolveProjectNeed: (...a: unknown[]) => mockResolve(...a) }));
+jest.mock('../../services/factory/proposal/resumeCycles', () => ({ resumeUnblocked: (...a: unknown[]) => mockResume(...a) }));
+jest.mock('../../models/ContractTrack', () => ({ __esModule: true, default: { findAll: (...a: unknown[]) => mockTracks(...a) } }));
+jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
+
+import express from 'express';
+import request from 'supertest';
+import router, { setBoardReady } from '../boardRoutes';
+import { toStories } from '../../services/board/boardStories';
+
+/** TB1.3 gov routes through the real board router: membership gate, the REAL viewer filter, resolve as the person. */
+const app = express();
+app.use(express.json());
+app.use(router);
+app.use((_req, res) => { res.status(418).json({ error: 'fell through' }); });
+
+const P1 = '33333333-3333-4333-8333-333333333333', P2 = '44444444-4444-4444-8444-444444444444';
+const base = { name: 'x', known: true, sections: [], agentDomains: [] as string[] };
+const INTERN = { ...base, email: 'omolola@gmail.com', isApprover: false, govMember: true, govProjects: [P1] };
+const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true, govMember: false, govProjects: [] as string[] };
+const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
+const need = (key: string, o: object = {}) => ({ kind: 'fact', key, ask: `Answer ${key}`, why: 'w', usedIn: [], format: 'text', blocking: 'score', ...o });
+const NEEDS = [need('fact:staff_count'), need('fact:pricing:hourly_rate'), need('gold:go_no_go', { kind: 'approval' })];
+
+let errSpy: jest.SpyInstance;
+beforeEach(() => {
+  jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true);
+  errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  mockNeeds.mockResolvedValue(NEEDS); mockResume.mockResolvedValue(undefined);
+});
+afterEach(() => errSpy.mockRestore());
+
+describe('GET /api/board/gov/work: my contracts, their stories with one turn, my open-need count', () => {
+  it('only contracts I am a member of; stories from the solution_build track; count uses the intern filter', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [
+      { key: 'a', title: 'Herriman Work Orders', deliveryProjectId: P1, closeDate: '2026-12-12', daysLeft: 11 },
+      { key: 'b', title: 'Not mine', deliveryProjectId: P2, closeDate: null, daysLeft: null }] });
+    mockTracks.mockResolvedValue([{ delivery_project_id: P1, solution_student_project_id: 'sp1' }]);
+    mockStories.mockResolvedValue(new Map([['sp1', toStories([{ id: 't', project_id: 'sp1', story_id: 'STORY-P1', title: 'Orient', status: 'not_started', position: 1, verified_at: null, blocked_by: null, due_on: null, release_key: 'r1' }])]]));
+    const r = await request(app).get('/api/board/gov/work').set(as(INTERN));
+    expect(r.status).toBe(200);
+    expect(r.body.contracts).toHaveLength(1);
+    expect(r.body.contracts[0]).toMatchObject({ deliveryProjectId: P1, openNeeds: 1 });
+    expect(r.body.contracts[0].stories[0]).toMatchObject({ storyId: 'STORY-P1', isTurn: true });
+    expect(r.body.contracts[0].stories[0].prompt).toContain('proposal-readiness stories for Herriman Work Orders');
+  });
+  it('a failing need count is logged and shown as null, never hidden', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'H', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
+    mockTracks.mockResolvedValue([]); mockStories.mockResolvedValue(new Map()); mockNeeds.mockRejectedValue(new Error('x'));
+    const r = await request(app).get('/api/board/gov/work').set(as(INTERN));
+    expect(r.body.contracts[0].openNeeds).toBeNull(); expect(errSpy).toHaveBeenCalled();
+  });
+});
+
+describe('needs: members through the REAL access middleware, as themselves; approvers see everything', () => {
+  it('an intern sees no pricing and no approvals; the access middleware ran with their email only', async () => {
+    const r = await request(app).get(`/api/board/gov/${P1}/needs`).set(as(INTERN));
+    expect(r.status).toBe(200);
+    expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);
+    expect(accessCalls).toEqual([{ admin: { email: 'omolola@gmail.com' }, projectId: P1 }]);
+  });
+  it('a project I am not a member of is a 404 before the middleware or any read', async () => {
+    const r = await request(app).get(`/api/board/gov/${P2}/needs`).set(as(INTERN));
+    expect(r.status).toBe(404); expect(accessCalls).toHaveLength(0); expect(mockNeeds).not.toHaveBeenCalled();
+  });
+  it('the real middleware still has the last word (membership revoked since sign-in)', async () => {
+    accessAllows = false;
+    expect((await request(app).get(`/api/board/gov/${P1}/needs`).set(as(INTERN))).status).toBe(404);
+  });
+  it('the approver sees pricing and approvals (the admin twin\'s list); a malformed id is 404', async () => {
+    const r = await request(app).get(`/api/board/gov/${P2}/needs`).set(as(ALI));
+    expect(r.body.needs).toHaveLength(3);
+    expect((await request(app).get('/api/board/gov/nope/needs').set(as(ALI))).status).toBe(404);
+  });
+});
+
+describe('resolve: the portal rule for interns, canApprove for approvers, auto-resume after', () => {
+  it('an intern cannot resolve a pricing key even by posting it directly (NeedNotVisible), and nothing is written', async () => {
+    const r = await request(app).post(`/api/board/gov/${P1}/needs/fact:pricing:hourly_rate/resolve`).set(as(INTERN)).send({ value: '$90' });
+    expect(r.status).toBe(403); expect(r.body.error_class).toBe('NeedNotVisible'); expect(mockResolve).not.toHaveBeenCalled();
+  });
+  it('an intern answer goes through resolveProjectNeed as them with canApprove false; unblocked docs resume', async () => {
+    mockResolve.mockResolvedValue({ status: 200, body: { ok: true, unblocked: ['tech'] } });
+    const r = await request(app).post(`/api/board/gov/${P1}/needs/fact:staff_count/resolve`).set(as(INTERN)).send({ value: '42', admin: true });
+    expect(r.status).toBe(200);
+    expect(mockResolve).toHaveBeenCalledWith(P1, 'fact:staff_count', { value: '42', fileRef: undefined, approve: undefined, note: undefined, record: undefined }, { email: 'omolola@gmail.com', canApprove: false });
+    expect(mockResume).toHaveBeenCalledWith(P1, ['tech'], { identityId: null });
+  });
+  it('the approver resolves an approval with canApprove true; the service\'s own status passes through', async () => {
+    mockResolve.mockResolvedValue({ status: 404, body: { error: 'Already resolved' } });
+    const r = await request(app).post(`/api/board/gov/${P2}/needs/gold:go_no_go/resolve`).set(as(ALI)).send({ approve: true });
+    expect(r.status).toBe(404); expect(mockResolve.mock.calls[0][3]).toEqual({ email: 'ali@colaberry.com', canApprove: true });
+    expect(mockResume).not.toHaveBeenCalled();
+  });
+});
+
+describe('collection form: built from MY visible needs; answers obey the same rule one by one', () => {
+  it('GET returns an HTML draft of only the needs I may see', async () => {
+    const r = await request(app).get(`/api/board/gov/${P1}/collection-form`).set(as(INTERN));
+    expect(r.status).toBe(200); expect(r.body.needCount).toBe(1);
+    expect(r.body.html).toContain('staff_count'); expect(r.body.html).not.toContain('hourly_rate');
+  });
+  it('POST: a hidden key is refused inside the batch, the rest still land, a thrown answer is a 500 row', async () => {
+    mockResolve.mockResolvedValueOnce({ status: 200, body: { ok: true } }).mockRejectedValueOnce(new Error('db'));
+    const r = await request(app).post(`/api/board/gov/${P1}/collection-form`).set(as(INTERN)).send({ answers: [
+      { key: 'fact:pricing:hourly_rate', submission: { value: '$1' } }, { key: 'fact:staff_count', submission: { value: '42' } },
+      { key: 'fact:staff_count', submission: { value: '43' } }] });
+    expect(r.body).toEqual({ total: 3, resolved: 1, failed: 2, results: [
+      { key: 'fact:pricing:hourly_rate', status: 403 }, { key: 'fact:staff_count', status: 200 }, { key: 'fact:staff_count', status: 500 }] });
+  });
+  it('POST with a malformed body is 400 and resolves nothing', async () => {
+    expect((await request(app).post(`/api/board/gov/${P1}/collection-form`).set(as(INTERN)).send({ answers: [] })).status).toBe(400);
+    expect(mockResolve).not.toHaveBeenCalled();
+  });
+});

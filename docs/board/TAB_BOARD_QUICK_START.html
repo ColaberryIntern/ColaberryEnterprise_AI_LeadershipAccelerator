@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tab Board Quick Start</title>
+<style>
+@page{size:Letter;margin:0.5in}
+body{font-family:Segoe UI,Arial,sans-serif;color:#1a2433;margin:0;padding:24px;max-width:760px}
+h1{font-size:26px;margin:0}.sub{color:#5a6678;margin:2px 0 16px}
+.steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:0 0 14px}
+.step{border:1px solid #d5dbe4;border-radius:10px;padding:12px}.n{display:inline-block;width:26px;height:26px;border-radius:13px;background:#1f4e8c;color:#fff;text-align:center;line-height:26px;font-weight:700;margin-bottom:6px}
+.step h3{margin:0 0 4px;font-size:15px}.step p{margin:0;font-size:12.5px;line-height:1.45}
+code{background:#eef3fa;padding:1px 4px;border-radius:3px;font-size:12px}
+h2{font-size:16px;margin:14px 0 6px}
+.loop{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 10px}.b{border:1px solid #1f4e8c;background:#eef3fa;border-radius:6px;padding:6px 8px;text-align:center;flex:1}.a{color:#1f4e8c;font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:12.5px}td{border-top:1px solid #e3e8ef;padding:5px 6px;vertical-align:top}td:first-child{font-weight:600;width:34%}
+.foot{margin-top:12px;font-size:11px;color:#5a6678}
+</style></head><body>
+<h1>Tab Board: quick start</h1>
+<div class="sub">Your Claude Code tabs, your Enterprise stories and your requests, in one VS Code side panel.</div>
+
+<div class="steps">
+  <div class="step"><div class="n">1</div><h3>Download</h3><p>Open <b>enterprise.colaberry.ai/api/board/download</b> and press <b>Download the Tab Board</b>.</p></div>
+  <div class="step"><div class="n">2</div><h3>Install</h3><p>In VS Code press <code>Ctrl+Shift+P</code> (Mac <code>Cmd+Shift+P</code>), type <b>Install from VSIX</b>, pick the file. Click the Tab Board icon on the left.</p></div>
+  <div class="step"><div class="n">3</div><h3>Sign in</h3><p>Open the <b>Enterprise</b> tab, press <b>Sign in</b>, type your work email, then the <b>6-digit code</b> we email you.</p></div>
+</div>
+
+<h2>Every day: the loop</h2>
+<div class="loop"><div class="b">Find the story marked <b>Your turn</b></div><span class="a">&rarr;</span><div class="b"><b>Start in Claude Code</b> opens a tab with the story</div><span class="a">&rarr;</span><div class="b">Commit naming the story id, then push</div><span class="a">&rarr;</span><div class="b">Enterprise verifies it; the next story becomes your turn</div></div>
+
+<h2>When you need something</h2>
+<table>
+<tr><td>A tool or a change (agent builders)</td><td>Enterprise tab, <b>Ask for a tool or a change</b>. Claude drafts it from one sentence; you check it, then it goes to Ali and Kes.</td></tr>
+<tr><td>Where is my request?</td><td>Press <b>View request</b>. It shows who has the ball, the steps and every reply. <b>Continue in Claude Code</b> briefs you and helps with your part.</td></tr>
+<tr><td>A question on a gov contract</td><td>Press <b>Answer a need</b> on the contract. Facts you add go to Ali or Kes to approve; Sharath gets his as one form.</td></tr>
+<tr><td>Something was sent back</td><td>View request names the missing field. Reply there; do not email.</td></tr>
+</table>
+
+<div class="foot">Needs VS Code 1.94+ and the Claude Code extension. Works on Windows, Mac and Linux (on Mac and Linux the story prompt is filled in and you press Enter). Nothing on the board sends email or changes Enterprise without your click.</div>
+</body></html>

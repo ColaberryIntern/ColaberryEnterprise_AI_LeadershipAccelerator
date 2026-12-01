@@ -1,0 +1,133 @@
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { resolveBoardIdentity, type BoardIdentity } from '../services/board/boardIdentity';
+import { startSignIn, verifySignIn, sqlBoardSessionStore, verifyBoardToken } from '../services/board/boardSessionService';
+import { sendBoardSignInCode } from '../services/board/boardCodeEmail';
+import { govContractsFor } from '../services/board/boardGovService';
+import { logFailure, sendValidated } from './campusRoutes';
+import { fail } from './board/boardRouteKit';
+import builderRoutes from './board/boardBuilderRoutes';
+import govWorkRoutes from './board/boardGovRoutes';
+import queueRoutes from './board/boardQueueRoutes';
+import trackRoutes from './board/boardTrackRoutes';
+import downloadRoutes from './board/boardDownloadRoutes';
+
+/**
+ * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
+ * adminRoutes with its own guard (a router below adminRoutes inherits stray requireAdmin guards and 401s board tokens).
+ *
+ *   POST /api/board/session/start     {email, state} -> a 6-digit code is emailed if the email is on Enterprise. Always the
+ *                                     same answer, so nobody can probe which emails have accounts.     (rate limited, no auth)
+ *   POST /api/board/session/verify    {email, code, state} -> {token, email, expiresAt}                (rate limited, no auth)
+ *   POST /api/board/session/signout   revokes this board's session
+ *   GET  /api/board/me                who you are, matched by email: sections, approver, your agent domains and gov projects
+ *   GET  /api/board/gov               your Gov Contracts, one line each (membership-scoped, no money)
+ *
+ * There is no board request system. Requests and decisions go through the platform's EXISTING services (decision C), each
+ * board route reproducing the gate the admin route applies today; see the builder, gov, queue and track routers.
+ *
+ * Sign-in needs nothing but the person's work email and the code sent to it: no browser, no portal page. Board tokens
+ * carry role 'board', which requireAdmin and requireParticipant both refuse; web tokens are never accepted here.
+ */
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express { interface Request { board?: BoardIdentity & { sessionId: string } } }
+}
+
+let ready = false;
+/** Set by boot once the board's tables exist; until then every board call is a 503, never a half-working answer. */
+export function setBoardReady(v: boolean): void { ready = v; }
+
+const limiter = (max: number, reason: string) => rateLimit({ windowMs: 60 * 1000, max, standardHeaders: true, legacyHeaders: false,
+  handler: (_req, res) => { res.status(429).json({ error: 'Too many attempts. Wait a minute and try again.', reason }); } });
+
+const bearer = (req: Request): string | null => {
+  const h = req.headers.authorization;
+  return h && h.startsWith('Bearer ') ? h.slice(7) : null;
+};
+
+
+function whenReady(_req: Request, res: Response, next: NextFunction): void {
+  if (!ready) { res.status(503).json({ error: 'The board is starting up. Try again in a minute.' }); return; }
+  next();
+}
+
+export async function requireBoard(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const token = bearer(req);
+  if (!token) { res.status(401).json({ error: 'Sign in to Enterprise from the board.' }); return; }
+  try {
+    const s = await verifyBoardToken(token);
+    if (!s) { res.status(401).json({ error: 'Your board sign-in ended. Sign in again.' }); return; }
+    req.board = { ...(await resolveBoardIdentity(s.email)), sessionId: s.sessionId };
+    next();
+  } catch (err) { fail(res, err, 'board_auth_failed'); }
+}
+
+const Email = z.string().trim().toLowerCase().email().max(320);
+const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
+const Start = z.object({ email: Email, state: StateStr }).strict();
+const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
+const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()) }).strict();
+const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
+  key: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
+  buildPct: z.number().nullable(), verified: z.number().nullable(), total: z.number().nullable(),
+  interns: z.array(z.object({ name: z.string(), email: z.string().optional() }).strict()), deliveryProjectId: z.string().nullable(), updatedAt: z.string().nullable(),
+}).strict()) }).strict();
+
+const router = Router();
+
+// The public download (TB5.3): before sign-in and readiness, because installing the board comes first.
+router.use(downloadRoutes);
+
+router.post('/api/board/session/start', whenReady, limiter(5, 'signin_start'), async (req, res) => {
+  const b = Start.safeParse(req.body);
+  if (!b.success) { res.status(400).json({ error: 'Type the email you use for work.' }); return; }
+  try {
+    const out = await startSignIn(b.data.email, b.data.state, async (e) => (await resolveBoardIdentity(e)).known, sendBoardSignInCode);
+    if (out === 'throttled') { res.status(429).json({ error: 'A few codes were sent already. Use the newest one, or wait 10 minutes.' }); return; }
+    if (out === 'failed') { logFailure('board_signin_code_not_sent', { name: 'UpstreamUnavailable', message: 'email not sent' }); res.status(503).json({ error: 'The code email could not be sent just now. Try again in a minute.' }); return; }
+    // 'sent' and 'unknown' look the same from outside: nobody learns which emails have accounts.
+    res.json({ ok: true, message: 'If that email is on Enterprise, a 6-digit code is on its way. It expires in 10 minutes.' });
+  } catch (err) { fail(res, err, 'board_signin_start_failed'); }
+});
+
+router.post('/api/board/session/verify', whenReady, limiter(10, 'signin_verify'), async (req, res) => {
+  const b = Verify.safeParse(req.body);
+  if (!b.success) { res.status(400).json({ error: 'Type the 6-digit code from the email.' }); return; }
+  try {
+    const out = await verifySignIn(b.data.email, b.data.code, b.data.state);
+    if (!out) { res.status(401).json({ error: 'That code is wrong or expired. Check the newest email, or start again.' }); return; }
+    res.json(out);
+  } catch (err) { fail(res, err, 'board_signin_verify_failed'); }
+});
+
+// Everything below needs a board sign-in. (start and verify above have already answered for their own paths.)
+router.use('/api/board', whenReady, requireBoard);
+
+router.post('/api/board/session/signout', async (req, res) => {
+  try { await sqlBoardSessionStore.revokeSession(req.board!.sessionId); res.json({ ok: true }); } catch (err) { fail(res, err, 'board_signout_failed'); }
+});
+
+router.get('/api/board/me', (req, res) => {
+  const { sessionId: _s, ...who } = req.board!;
+  sendValidated(res, MeOut, who, 'board_me');
+});
+
+router.get('/api/board/gov', async (req, res) => {
+  try { sendValidated(res, GovOut, await govContractsFor(req.board!), 'board_gov'); } catch (err) { fail(res, err, 'board_gov_failed'); }
+});
+
+router.use(builderRoutes);
+router.use(govWorkRoutes);
+router.use(queueRoutes);
+router.use(trackRoutes);
+
+// A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.
+router.use('/api/board', (err: unknown, _req: Request, res: Response, _next: NextFunction) => { fail(res, err, 'board_handler_failed'); });
+
+// An unknown /api/board path ends here, so it never falls through into adminRoutes' guards.
+router.use('/api/board', (_req, res) => { res.status(404).json({ error: 'No such board endpoint.' }); });
+
+export default router;

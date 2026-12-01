@@ -121,7 +121,8 @@ export const BUILDER_STAGES: ReadonlyArray<BuilderPathStage> = Object.freeze([
   {
     stage: 'tool_requested',
     title: 'Waiting on a decision',
-    meaning: 'The request is filed and sitting with Ali. Nothing here is yours to move.',
+    meaning: 'The request is filed and sitting with Ali and Kes; their answer shows on your Tab Board. '
+      + 'Nothing here is yours to move.',
     owned_by: 'owner',
     artifact_path: 'artifacts/capability/{slug}/60-filed.md',
     artifact_is_done_when: 'It records the change request id, so the decision can be found '

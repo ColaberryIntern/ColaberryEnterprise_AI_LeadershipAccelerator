@@ -1,0 +1,8 @@
+{
+  "file": "tab-board-intern.vsix",
+  "version": "1.28.1",
+  "sha256": "dfe34dfb88f0d15fc6e48956a222e8c5879459b00ade03bf747e18d45caa4282",
+  "bytes": 83714,
+  "builtBy": "python package.py --intern (C:/Users/ali_m/.claude/tab-board), checked by checkInternVsix.js and freshProfileSmoke.js",
+  "session": "CC-20261130-u0st"
+}

@@ -185,6 +185,16 @@ describe('nothing outside the change-request module reaches into the service', (
     // list cannot violate it, and the assertion below checks the import rather than taking this
     // comment's word for it.
     path.join('controllers', 'agentDomainTaskController.ts'),
+    // THE SIXTH AND SEVENTH IMPORTERS, 2026-11-30 (Tab Board, CC-20261130-u0st), allowed on the same grounds as the
+    // fourth and fifth and checked the same way below.
+    //
+    // `routes/board/boardBuilderRoutes.ts` imports `listMyChangeRequests` (a builder's own requests, to show where each
+    // stands) and `ActorNotResolvedError` (to answer 403 the way the controller does). `services/board/boardQueue.ts`
+    // imports `listAllChangeRequests` (the approver's queue). Both are on the READING side: every decision the board
+    // makes goes through `handleDecideChangeRequest` / `handleDecideToolRequest`, the same controllers the admin screen
+    // uses, and every filing through `handleFileChangeRequest`. Neither file can decide, file or grant.
+    path.join('routes', 'board', 'boardBuilderRoutes.ts'),
+    path.join('services', 'board', 'boardQueue.ts'),
   ];
 
   function tsFilesUnder(dir: string, acc: string[] = []): string[] {
@@ -225,6 +235,18 @@ describe('nothing outside the change-request module reaches into the service', (
     expect(importers.length).toBeGreaterThan(0);
     for (const imp of importers) {
       expect(ALLOWED.some((a) => imp.endsWith(a))).toBe(true);
+    }
+  });
+
+  it('the Tab Board imports only LISTING functions from the service and nothing that decides', () => {
+    const builder = codeOf(path.join(BACKEND_SRC, 'routes', 'board', 'boardBuilderRoutes.ts'));
+    const queue = codeOf(path.join(BACKEND_SRC, 'services', 'board', 'boardQueue.ts'));
+    expect(builder).toMatch(/import\s*\{\s*ActorNotResolvedError,\s*listMyChangeRequests\s*\}\s*from/);
+    expect(queue).toMatch(/import\s*\{\s*listAllChangeRequests\s*\}\s*from/);
+    for (const code of [builder, queue]) {
+      for (const forbidden of ['decideChangeRequest', 'fileChangeRequest', 'acceptToolGrant', 'recordToolGrant']) {
+        expect(code).not.toContain(forbidden);
+      }
     }
   });
 
