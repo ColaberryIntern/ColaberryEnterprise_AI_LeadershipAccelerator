@@ -61,7 +61,10 @@ describe('identity: matched by email, sections from the platform, approvers from
   });
   it('staff get exactly their role plus extra sections; the owner ROLE alone never makes an approver', async () => {
     const jackie = await resolveBoardIdentity('jackie@x.com', deps({ staffGrant: async () => ({ role: 'community_organizer', extras: [], name: 'Jackie' }) }));
-    expect(jackie.sections).toEqual(['comms_hub', 'dashboard']); expect(jackie.isApprover).toBe(false);
+    // comms_hub_registrants is listed separately from comms_hub so a registrant-free Comms Hub grant
+    // is expressible. The community organizer holds BOTH, so her reach here is unchanged; the
+    // equivalence is asserted by value in agentFactoryDomainRoles.test.ts, not claimed in a comment.
+    expect(jackie.sections).toEqual(['comms_hub', 'comms_hub_registrants', 'dashboard']); expect(jackie.isApprover).toBe(false);
     const kes = await resolveBoardIdentity('kes@x.com', deps({ staffGrant: async () => ({ role: 'owner', extras: [], name: 'Kes' }) }));
     expect(kes.sections).toContain('gov_contracts'); expect(kes.isApprover).toBe(false);
   });
