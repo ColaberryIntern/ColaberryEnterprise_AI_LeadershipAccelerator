@@ -34,7 +34,8 @@
 import { sequelize } from '../../config/database';
 import BroadcastOccurrence, { BroadcastAccessMode } from '../../models/BroadcastOccurrence';
 import { deriveStartInstant, occurrenceKeyFor } from './broadcastIdentity';
-import { resolveLiveInput } from './broadcastInputBinding';
+import { planLiveInput, provisionLiveInput } from './broadcastInputBinding';
+import { deleteLiveInput } from './providers/cloudflareStreamProvider';
 
 /** States in which re-timing an occurrence is still honest. */
 const RETIMEABLE = new Set(['scheduled', 'backstage']);
@@ -93,6 +94,31 @@ function log(event: string, outcome: string, context: Record<string, unknown>): 
     outcome,
     context,
   }));
+}
+
+/**
+ * Clean up a live input we minted for a row that never got written.
+ *
+ * Best-effort on purpose: a failed cleanup must not turn a CONVERGED outcome into an error, or
+ * two concurrent "enable live" clicks would report a failure to the admin when the occurrence
+ * exists and is correct. The uid is logged at error level when it cannot be removed, which is
+ * the only thing that makes the leak findable later.
+ */
+async function discardOrphanedInput(uid: string, sessionId: string): Promise<void> {
+  try {
+    await deleteLiveInput(uid);
+    log('broadcast_orphan_input_discarded', 'success', { sessionId, uid });
+  } catch (err) {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      service: 'broadcast',
+      event: 'broadcast_orphan_input_leaked',
+      outcome: 'failure',
+      error_class: (err as { error_class?: string })?.error_class ?? (err as Error)?.name ?? 'UnexpectedError',
+      context: { sessionId, uid },
+    }));
+  }
 }
 
 /** The occurrence already linked to this session, or null. */
@@ -219,28 +245,49 @@ export async function ensureOccurrenceForSession(
 
   const key = occurrenceKeyFor('live_session', session.id, instant.startsAt);
 
-  // Resolved BEFORE anything is written. An occurrence that looks fine and cannot play is
-  // worse than no occurrence: it is discovered by an audience rather than by an admin.
-  const binding = resolveLiveInput();
-  if (!binding.bound) {
+  /**
+   * THE PLAN IS CHECKED BEFORE ANYTHING IS WRITTEN; THE INPUT IS CREATED ONLY IF WE WRITE.
+   *
+   * The refusal has to come first, because an occurrence that looks fine and cannot play is
+   * worse than no occurrence: it is discovered by an audience rather than by an admin. But under
+   * `per_occurrence` (10540856427) resolving the input MINTS one, and minting on a call that
+   * turns out to be a no-op would leave a billable orphan behind every time anyone re-saved a
+   * session. So the pure plan is evaluated here and the network call happens inside the create
+   * branch, which is the only path that consumes it.
+   */
+  const plan = planLiveInput();
+  if (plan.kind === 'refuse') {
     log('broadcast_occurrence_refused', 'failure', {
-      sessionId: session.id, reason: 'no_live_input', detail: binding.reason,
+      sessionId: session.id, reason: 'no_live_input', detail: plan.reason,
     });
     return {
       outcome: 'refused', occurrenceId: null,
-      reason: 'no_live_input', detail: binding.reason,
+      reason: 'no_live_input', detail: plan.reason,
     };
   }
 
   const existing = await findExisting(session.id);
 
   if (!existing) {
+    const binding = await provisionLiveInput({ occurrenceKey: key, title: session.title });
+    if (!binding.bound) {
+      log('broadcast_occurrence_refused', 'failure', {
+        sessionId: session.id, reason: 'no_live_input', detail: binding.reason,
+      });
+      return {
+        outcome: 'refused', occurrenceId: null,
+        reason: 'no_live_input', detail: binding.reason,
+      };
+    }
+
     try {
       const id = await createLinked(
         session, roomId, key, instant.startsAt, binding.provider, binding.providerSessionId,
         accessMode,
       );
-      log('broadcast_occurrence_created', 'success', { sessionId: session.id, occurrenceId: id, key });
+      log('broadcast_occurrence_created', 'success', {
+        sessionId: session.id, occurrenceId: id, key, strategy: binding.strategy,
+      });
       return { outcome: 'created', occurrenceId: id };
     } catch (err: any) {
       // The unique indexes are the arbiter, not the read above: another request may have created
@@ -250,6 +297,22 @@ export async function ensureOccurrenceForSession(
         log('broadcast_occurrence_converged', 'success', {
           sessionId: session.id, occurrenceId: now?.id ?? null,
         });
+        /**
+         * THE COMPENSATING ACTION, and the layer this design actually rests on.
+         *
+         * We minted an input and then lost the insert. The winning row has its own input, so
+         * ours belongs to nothing - and an orphaned live input is billable and its recordings
+         * cannot be attributed to any class, which is precisely what per-occurrence inputs are
+         * for. Cloudflare's idempotency header is the first line of defence, but whether it is
+         * honoured on live inputs has never been verified against the live API, so this does
+         * not depend on it.
+         *
+         * Only for a freshly minted input: deleting the SHARED one would take down every
+         * future class, so the strategy is checked, not assumed.
+         */
+        if (binding.strategy === 'per_occurrence') {
+          await discardOrphanedInput(binding.providerSessionId, session.id);
+        }
         return { outcome: 'unchanged', occurrenceId: now?.id ?? null };
       }
       throw err;

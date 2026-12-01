@@ -6,7 +6,7 @@
  * exhaustively tested; this module is the thin I/O layer that loads a row, asks the machine
  * what should happen, writes the result under an optimistic-concurrency guard, and emits.
  *
- * Two things worth knowing about the write path:
+ * Three things worth knowing about the write path:
  *
  * CONCURRENCY IS ENFORCED BY THE UPDATE, NOT BY THE READ. The machine checks the version it
  * was handed, but a check-then-write still races: two callers can both read version 4 and
@@ -21,6 +21,13 @@
  * version at go-live: a retried command cannot double-emit, and a genuine
  * live -> reconnecting -> live cycle does not re-announce either, because going live again
  * is a provider-health transition, not a second go_live command.
+ *
+ * THE ZOOM PUSH IS NOW DRIVEN FROM HERE. `mark_content_started` starts the Zoom-to-Cloudflare
+ * feed and `end`/`cancel` stop it, through broadcastLivestreamControl. Before this, both were
+ * a person running a script from a laptop, which is why the 30 November recording ran 49
+ * minutes past the producer's "end": `end` was editorial only and nothing told Zoom to stop.
+ * Both calls are post-commit and best-effort - a producer's button must not fail because an
+ * upstream did.
  */
 import { sequelize } from '../../config/database';
 import BroadcastOccurrence from '../../models/BroadcastOccurrence';
@@ -36,6 +43,10 @@ import {
   type EndReason,
 } from './broadcastStateMachine';
 import { rollUpOccurrence } from './broadcastPopulationService';
+import {
+  startLivestreamForOccurrence,
+  stopLivestreamForOccurrence,
+} from './broadcastLivestreamControl';
 
 export interface CommandRequest {
   occurrenceId: string;
@@ -122,6 +133,14 @@ export async function runProducerCommand(req: CommandRequest): Promise<CommandRe
   const patch = decision.patch;
   const wentLive = patch.editorial_state === 'live';
   const ended = patch.editorial_state === 'ended';
+  const cancelled = patch.editorial_state === 'cancelled';
+  /**
+   * The feed starts when the CONTENT starts, not when the audience is let in. See
+   * broadcastLivestreamControl's own header for why that is the right command: `go_live` only
+   * makes an occurrence watchable, and the state machine already requires content_started_at
+   * before it, so this gives Cloudflare time to accept the push before anyone is told to look.
+   */
+  const contentStarted = req.command === 'mark_content_started' && !!patch.content_started_at;
 
   const updated = await sequelize.transaction(async (tx) => {
     // The guard that actually matters: another writer between our read and this write
@@ -189,6 +208,38 @@ export async function runProducerCommand(req: CommandRequest): Promise<CommandRe
         outcome: 'failure',
         error_class: (err as Error)?.name ?? 'UnexpectedError',
         occurrence_id: updated.id,
+        message: (err as Error)?.message,
+      }));
+    }
+  }
+
+  /**
+   * THE FEED ITSELF, which until now was a person running a script.
+   *
+   * Post-commit and best-effort, for the same reason the rollup above is: a producer's command
+   * must not fail because Zoom rate-limited us. `startLivestreamForOccurrence` and its sibling
+   * never throw and never return a rejected promise, so the try/catch is belt-and-braces
+   * against a future change rather than an expected path.
+   *
+   * Idempotency is inherited, not re-implemented: this line is only reached when the UPDATE
+   * guarded by `WHERE version = :expected` actually changed a row, and `mark_content_started`
+   * is a no-op once the anchor is set. A duplicate click therefore cannot start a second push.
+   */
+  if (contentStarted || ended || cancelled) {
+    const correlationId = ensureTraceId();
+    try {
+      if (contentStarted) await startLivestreamForOccurrence(updated.id, { correlationId });
+      else await stopLivestreamForOccurrence(updated.id, { correlationId });
+    } catch (err) {
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'error',
+        service: 'broadcast-livestream',
+        event: contentStarted ? 'livestream_start_threw' : 'livestream_stop_threw',
+        outcome: 'failure',
+        error_class: (err as Error)?.name ?? 'UnexpectedError',
+        occurrence_id: updated.id,
+        correlation_id: correlationId,
         message: (err as Error)?.message,
       }));
     }

@@ -328,6 +328,65 @@ export async function readLiveInput(uid: string, opts: CloudflareCallOptions = {
 }
 
 /**
+ * Delete a live input. Exists ONLY as a compensating action.
+ *
+ * Minting an input per occurrence (10540856427) means a network resource is created before the
+ * database row that owns it. If that insert then loses the unique race against a concurrent
+ * request, the input we just made belongs to nothing - and an orphaned live input is not
+ * harmless: it is a billable resource whose recordings nobody can attribute to a class, which
+ * is one of the problems per-occurrence inputs are supposed to solve.
+ *
+ * It does NOT go through `callApi`, for a specific reason: Cloudflare answers a delete with
+ * `result: null`, and `callApi` correctly treats a null result as a malformed response, because
+ * for every other call it is. A separate path is honest about the difference rather than
+ * loosening a check that protects the reads.
+ *
+ * 404 IS SUCCESS. The goal is "this input does not exist", and an input that was never created,
+ * or was already cleaned up, satisfies that. Treating it as an error would make the
+ * compensating action itself need a compensating action.
+ */
+export async function deleteLiveInput(uid: string, opts: CloudflareCallOptions = {}): Promise<void> {
+  const safe = assertSafeUid(uid);
+  const config = requireConfig(opts.config === undefined ? readCloudflareStreamConfig() : opts.config);
+  const doFetch = opts.fetchImpl ?? fetch;
+  const started = Date.now();
+
+  let res: Response;
+  try {
+    res = await doFetch(
+      `https://api.cloudflare.com/client/v4/accounts/${config.accountId}/stream/live_inputs/${safe}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${config.apiToken}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+    );
+  } catch (err) {
+    const aborted = (err as Error)?.name === 'TimeoutError' || (err as Error)?.name === 'AbortError';
+    const error_class: CloudflareErrorClass = aborted ? 'Timeout' : 'UpstreamUnavailable';
+    log('cloudflare_live_input_delete_failed', 'failure', {
+      uid: safe, error_class, duration_ms: Date.now() - started, correlation_id: opts.correlationId,
+    });
+    throw new CloudflareStreamError(error_class, `Cloudflare refused the request (${error_class}).`);
+  }
+
+  if (!res.ok && res.status !== 404) {
+    const error_class: CloudflareErrorClass = res.status === 401 || res.status === 403
+      ? 'Unauthorized'
+      : res.status === 429 ? 'RateLimited' : 'UpstreamUnavailable';
+    log('cloudflare_live_input_delete_failed', 'failure', {
+      uid: safe, status: res.status, error_class, duration_ms: Date.now() - started,
+      correlation_id: opts.correlationId,
+    });
+    throw new CloudflareStreamError(error_class, `Cloudflare refused the request (${error_class}).`);
+  }
+
+  log('cloudflare_live_input_deleted', 'success', {
+    uid: safe, status: res.status, duration_ms: Date.now() - started, correlation_id: opts.correlationId,
+  });
+}
+
+/**
  * The state of a RECORDING, as opposed to a live input (L8.4).
  *
  * Returns Cloudflare's raw `status.state` string rather than a narrowed enum, because the

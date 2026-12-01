@@ -21,6 +21,19 @@ jest.mock('../../../models/BroadcastOccurrence', () => ({
   default: { create: (...a: any[]) => mockCreate(...a) },
 }));
 
+/**
+ * 10540856427. Both halves of the per-occurrence path live in this module: the binding mints
+ * through `createLiveInput`, and the lost-race cleanup deletes through `deleteLiveInput`. One
+ * mock of the provider covers both, which is why it is doubled here rather than two modules
+ * being stubbed separately.
+ */
+const mockCreateInput = jest.fn();
+const mockDeleteInput = jest.fn();
+jest.mock('../providers/cloudflareStreamProvider', () => ({
+  createLiveInput: (...a: unknown[]) => mockCreateInput(...a),
+  deleteLiveInput: (...a: unknown[]) => mockDeleteInput(...a),
+}));
+
 jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 
 import {
@@ -48,6 +61,7 @@ function wireDb(existing: any[] = []) {
 }
 
 const UID = 'ed843de347601f51d2ae57374a645b8a';
+const MINTED = '9f1c2b7e4a6d58301fe2cb94d7a0b365';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -56,6 +70,11 @@ beforeEach(() => {
   delete process.env.BROADCAST_INPUT_STRATEGY;
   mockTransaction.mockImplementation(async (fn: any) => fn('TX'));
   mockCreate.mockResolvedValue({ id: 'occ-new' });
+  mockCreateInput.mockResolvedValue({
+    uid: MINTED, rtmpsUrl: 'rtmps://live.cloudflare.com:443/live/', rtmpsStreamKey: 'k',
+    requireSignedURLs: true, status: null,
+  });
+  mockDeleteInput.mockResolvedValue(undefined);
   wireDb([]);
 });
 
@@ -194,6 +213,142 @@ describe('creation', () => {
     mockCreate.mockRejectedValue(new Error('connection terminated'));
 
     await expect(ensureOccurrenceForSession(SESSION, 'room-1')).rejects.toThrow('connection terminated');
+  });
+
+  it('does not mint anything under the default shared strategy', async () => {
+    await ensureOccurrenceForSession(SESSION, 'room-1');
+    expect(mockCreateInput).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * 10540856427 — a Cloudflare input per occurrence.
+ *
+ * The expensive mistake this guards is minting on a call that writes nothing. Every re-save of
+ * a session reaches this function, so a mint placed before the existence check would leave a
+ * billable orphan behind each time - and an orphan's recordings cannot be attributed to any
+ * class, which is one of the problems per-occurrence inputs exist to solve.
+ */
+describe('per_occurrence inputs', () => {
+  beforeEach(() => {
+    process.env.BROADCAST_INPUT_STRATEGY = 'per_occurrence';
+  });
+
+  it('mints an input and binds the occurrence to it', async () => {
+    const r = await ensureOccurrenceForSession(SESSION, 'room-1');
+
+    expect(r).toEqual({ outcome: 'created', occurrenceId: 'occ-new' });
+    expect(mockCreateInput).toHaveBeenCalledTimes(1);
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({ provider_session_id: MINTED });
+  });
+
+  it('keys the mint on the occurrence key, so a retry converges instead of duplicating', async () => {
+    await ensureOccurrenceForSession(SESSION, 'room-1');
+    const key = occurrenceKeyFor('live_session', SESSION.id, deriveStartInstant({
+      sourceType: 'live_session', sourceId: SESSION.id,
+      sessionDate: SESSION.session_date, rawStartTime: SESSION.start_time,
+    } as never).startsAt!);
+
+    expect((mockCreateInput.mock.calls[0][0] as { idempotencyKey: string }).idempotencyKey).toBe(key);
+  });
+
+  it('MINTS NOTHING when the occurrence already exists', async () => {
+    // The whole reason the network call sits inside the create branch.
+    wireDb([{
+      id: 'occ-1',
+      occurrence_key: `live_session:${SESSION.id}:2026-10-20T14:00`,
+      editorial_state: 'scheduled',
+    }]);
+
+    await ensureOccurrenceForSession(SESSION, 'room-1');
+    expect(mockCreateInput).not.toHaveBeenCalled();
+  });
+
+  it('MINTS NOTHING when the session is being re-timed', async () => {
+    wireDb([{ id: 'occ-1', occurrence_key: 'live_session:other:2026-01-01T00:00', editorial_state: 'scheduled' }]);
+
+    await ensureOccurrenceForSession(SESSION, 'room-1');
+    expect(mockCreateInput).not.toHaveBeenCalled();
+  });
+
+  it('MINTS NOTHING when there is no room, which is refused before anything else', async () => {
+    const r = await ensureOccurrenceForSession(SESSION, null);
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'no_room' });
+    expect(mockCreateInput).not.toHaveBeenCalled();
+  });
+
+  it('refuses rather than creating an occurrence when the mint fails', async () => {
+    mockCreateInput.mockRejectedValue(Object.assign(new Error('nope'), { error_class: 'Unauthorized' }));
+
+    const r = await ensureOccurrenceForSession(SESSION, 'room-1');
+
+    expect(r).toMatchObject({ outcome: 'refused', reason: 'no_live_input', detail: 'mint_failed' });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('DELETES the input it just minted when it loses the insert race', async () => {
+    const err: any = new Error('duplicate key');
+    err.name = 'SequelizeUniqueConstraintError';
+    mockCreate.mockRejectedValue(err);
+    let call = 0;
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (/FROM broadcast_source_refs/.test(sql)) {
+        call += 1;
+        return [call === 1 ? [] : [{ id: 'occ-winner', occurrence_key: 'k', editorial_state: 'scheduled' }]];
+      }
+      return [[]];
+    });
+
+    const r = await ensureOccurrenceForSession(SESSION, 'room-1');
+
+    expect(r).toEqual({ outcome: 'unchanged', occurrenceId: 'occ-winner' });
+    expect(mockDeleteInput).toHaveBeenCalledWith(MINTED);
+  });
+
+  it('still reports convergence when the cleanup itself fails, and logs the leaked uid', async () => {
+    // A failed cleanup must not turn a converged outcome into an error: the occurrence exists
+    // and is correct. The uid in the log is the only thing that makes the leak findable.
+    const err: any = new Error('duplicate key');
+    err.name = 'SequelizeUniqueConstraintError';
+    mockCreate.mockRejectedValue(err);
+    mockDeleteInput.mockRejectedValue(Object.assign(new Error('gone'), { error_class: 'RateLimited' }));
+    const errors: string[] = [];
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation((l?: unknown) => { errors.push(String(l)); });
+    let call = 0;
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (/FROM broadcast_source_refs/.test(sql)) {
+        call += 1;
+        return [call === 1 ? [] : [{ id: 'occ-winner', occurrence_key: 'k', editorial_state: 'scheduled' }]];
+      }
+      return [[]];
+    });
+
+    const r = await ensureOccurrenceForSession(SESSION, 'room-1');
+
+    expect(r).toEqual({ outcome: 'unchanged', occurrenceId: 'occ-winner' });
+    expect(errors.join('\n')).toContain('broadcast_orphan_input_leaked');
+    expect(errors.join('\n')).toContain(MINTED);
+    errorSpy.mockRestore();
+  });
+
+  it('NEVER deletes the shared input on a lost race', async () => {
+    // Deleting the shared input would take down every future class. The strategy is checked,
+    // not assumed, and this is the case that proves it.
+    process.env.BROADCAST_INPUT_STRATEGY = 'shared';
+    const err: any = new Error('duplicate key');
+    err.name = 'SequelizeUniqueConstraintError';
+    mockCreate.mockRejectedValue(err);
+    let call = 0;
+    mockQuery.mockImplementation(async (sql: string) => {
+      if (/FROM broadcast_source_refs/.test(sql)) {
+        call += 1;
+        return [call === 1 ? [] : [{ id: 'occ-winner', occurrence_key: 'k', editorial_state: 'scheduled' }]];
+      }
+      return [[]];
+    });
+
+    await ensureOccurrenceForSession(SESSION, 'room-1');
+    expect(mockDeleteInput).not.toHaveBeenCalled();
   });
 });
 
