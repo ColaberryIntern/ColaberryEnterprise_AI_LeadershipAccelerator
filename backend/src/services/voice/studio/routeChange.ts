@@ -8,7 +8,10 @@
  *
  * Rules (the directive: no automatic purchase or porting; staged rollout; safe fallback):
  *   - mode is one of legacy, shadow, test, canary, live, disabled;
- *   - canary needs 1..50 percent; any other mode forces canary_percent 0;
+ *   - canary needs 1..50 percent; any other mode forces canary_percent 0. VS4.6 (owner, 2026-11-30):
+ *     a canary closed to Synthflow (fallback.legacyFallback === false) may use 1..100, because on
+ *     it nobody outside the approved list is called at all, so the percent is no longer a traffic
+ *     split with Synthflow; at 100 every approved person is included;
  *   - test, canary and live need a PUBLISHED agent version (matching it to the route's agent is VS4.5);
  *   - live additionally needs a fallback (legacy or a human line reference), and an explicit
  *     confirmation phrase, because it moves real callers;
@@ -21,6 +24,8 @@ import { canonicalJson } from '../profiles/versionContent';
 export const ROUTE_MODES = ['legacy', 'shadow', 'test', 'canary', 'live', 'disabled'] as const;
 export const VALIDATION_TTL_MS = 10 * 60 * 1000;
 export const LIVE_CONFIRMATION = 'MOVE REAL CALLERS';
+/** The traffic-split ceiling for a canary that hands everyone else to Synthflow. */
+export const CANARY_MAX_PERCENT = 50;
 
 export const RouteChangeSchema = z.object({
   pathKey: z.string().regex(/^[a-z0-9][a-z0-9-]{1,99}$/),
@@ -53,7 +58,8 @@ export function validateRouteChange(input: unknown, facts: RouteFacts): Validati
   if (!p.success) return { ok: false, issues: p.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`) };
   const c = p.data;
   const issues: string[] = [];
-  if (c.mode === 'canary' && (c.canaryPercent < 1 || c.canaryPercent > 50)) issues.push('canary needs between 1 and 50 percent');
+  const canaryMax = c.fallback.legacyFallback === false ? 100 : CANARY_MAX_PERCENT;
+  if (c.mode === 'canary' && (c.canaryPercent < 1 || c.canaryPercent > canaryMax)) issues.push(canaryMax === 100 ? 'canary needs between 1 and 100 percent' : 'canary needs between 1 and 50 percent (up to 100 only when the route is closed to Synthflow)');
   if (c.mode !== 'canary' && c.canaryPercent !== 0) issues.push('canary_percent must be 0 unless the mode is canary');
   if (['test', 'canary', 'live'].includes(c.mode) && (!c.versionId || !facts.versionPublished)) issues.push(`${c.mode} needs a published agent version`);
   if (['test', 'canary', 'live'].includes(c.mode) && facts.versionPublished && facts.versionBrand !== c.brandSlug) issues.push('the agent version belongs to a different brand');

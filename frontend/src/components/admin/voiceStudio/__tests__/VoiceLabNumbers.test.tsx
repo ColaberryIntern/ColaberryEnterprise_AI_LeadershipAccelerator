@@ -155,6 +155,25 @@ describe('Numbers & Routing tab', () => {
     expect(mockApi.validateRoute).toHaveBeenLastCalledWith('r1', expect.objectContaining({ fallback: { kind: 'voicemail', audience: ['lead:7'] } }));
   });
 
+  it('VS4.6: a route closed to Synthflow keeps that closure through an edit and allows up to 100 percent; others stay at 50', async () => {
+    mockApi.listRoutes.mockResolvedValue([
+      { ...ROUTE, mode: 'canary', canary_percent: 50, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } },
+      { ...ROUTE, id: 'r2', path_key: 'other', mode: 'canary', canary_percent: 10, fallback: { kind: 'legacy', audience: ['lead:43'] } },
+    ]);
+    mockApi.validateRoute.mockResolvedValue({ ok: false, issues: ['x'] });
+    await render(<NumbersRoutingTab />);
+    const changeButtons = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent === 'Change');
+    await act(async () => { changeButtons[0].click(); });
+    const pct = container.querySelector('#vr-canary') as HTMLInputElement;
+    expect(pct.max).toBe('100');
+    const fb = container.querySelector('#vr-fallback') as HTMLSelectElement;
+    await act(async () => { fb.value = 'voicemail'; fb.dispatchEvent(new Event('change', { bubbles: true })); });
+    await click('Validate and show impact');
+    expect(mockApi.validateRoute).toHaveBeenLastCalledWith('r1', expect.objectContaining({ fallback: { kind: 'voicemail', audience: ['lead:42'], legacyFallback: false } }));
+    await act(async () => { changeButtons[1].click(); });
+    expect((container.querySelector('#vr-canary') as HTMLInputElement).max).toBe('50');
+  });
+
   it('apply stays disabled until the exact change validates; a change after validating disables it again', async () => {
     mockApi.validateRoute.mockResolvedValue({ ok: true, validationToken: 'tok', impact: { callsLast7Days: 4, currentMode: 'legacy', movesRealCallers: true, summary: 'legacy -> canary' } });
     mockApi.applyRoute.mockResolvedValue(undefined);

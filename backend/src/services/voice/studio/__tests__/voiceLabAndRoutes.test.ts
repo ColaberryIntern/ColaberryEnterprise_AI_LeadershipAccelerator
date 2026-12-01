@@ -105,7 +105,13 @@ describe('route change rules', () => {
     ['live, confirmed, with fallback', { mode: 'live', versionId: VID, confirm: LIVE_CONFIRMATION }, true, true],
     ['human line without a reference', { fallback: { kind: 'human_line' } }, false, false],
     ['VS4.6: canary closed to Synthflow is accepted', { mode: 'canary', canaryPercent: 50, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } }, true, true],
-    ['VS4.6: the 50 percent ceiling still holds with an approved list', { mode: 'canary', canaryPercent: 51, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'] } }, true, false],
+    ['VS4.6: the 50 percent ceiling still holds with an approved list that may fall back to Synthflow', { mode: 'canary', canaryPercent: 51, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'] } }, true, false],
+    ['VS4.6: legacyFallback true keeps the 50 percent ceiling', { mode: 'canary', canaryPercent: 51, versionId: VID, fallback: { kind: 'legacy', audience: ['lead:42'], legacyFallback: true } }, true, false],
+    ['VS4.6 (owner 11-30): a canary closed to Synthflow may include every approved person (100)', { mode: 'canary', canaryPercent: 100, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } }, true, true],
+    ['VS4.6: closed to Synthflow, 51 is accepted (boundary)', { mode: 'canary', canaryPercent: 51, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } }, true, true],
+    ['VS4.6: closed to Synthflow still needs an approved list', { mode: 'canary', canaryPercent: 100, versionId: VID, fallback: { kind: 'none', legacyFallback: false } }, true, false],
+    ['VS4.6: closed to Synthflow still needs a published version', { mode: 'canary', canaryPercent: 100, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } }, false, false],
+    ['VS4.6: above 100 is refused even when closed to Synthflow', { mode: 'canary', canaryPercent: 101, versionId: VID, fallback: { kind: 'none', audience: ['lead:42'], legacyFallback: false } }, true, false],
     ['VS4.6: legacyFallback must be a boolean', { fallback: { kind: 'legacy', legacyFallback: 'no' as unknown as boolean } }, false, false],
   ])('%s', (_n, patch, published, ok) => {
     expect(validateRouteChange(base(patch), { versionPublished: published, versionBrand: 'colaberry', versionEngine: 'conversation_relay' }).ok).toBe(ok);

@@ -17,13 +17,17 @@ const MODES = ['legacy', 'shadow', 'test', 'canary', 'live', 'disabled'] as cons
 
 const toChange = (r: RouteRow): RouteChange => ({
   pathKey: r.path_key, callType: r.call_type, brandSlug: r.brand_slug, mode: r.mode, canaryPercent: r.canary_percent, versionId: r.version_id,
-  fallback: { kind: r.fallback?.kind ?? 'legacy', ...(r.fallback?.ref ? { ref: r.fallback.ref } : {}), ...(r.fallback?.audience?.length ? { audience: r.fallback.audience } : {}) },
+  fallback: { kind: r.fallback?.kind ?? 'legacy', ...(r.fallback?.ref ? { ref: r.fallback.ref } : {}), ...(r.fallback?.audience?.length ? { audience: r.fallback.audience } : {}),
+    ...(typeof r.fallback?.legacyFallback === 'boolean' ? { legacyFallback: r.fallback.legacyFallback } : {}) },
 });
 
 const fallbackText = (f: RouteRow['fallback']): string => (f?.kind ? `${f.kind.replace('_', ' ')}${f.ref ? ` (${f.ref})` : ''}` : 'not set');
 
-/** Editing another field must never drop the approved audience. */
-const keepAudience = (c: RouteChange) => (c.fallback.audience?.length ? { audience: c.fallback.audience } : {});
+/** Editing another field must never drop the approved audience, or a route's closure to Synthflow (VS4.6). */
+const keepAudience = (c: RouteChange) => ({ ...(c.fallback.audience?.length ? { audience: c.fallback.audience } : {}), ...(typeof c.fallback.legacyFallback === 'boolean' ? { legacyFallback: c.fallback.legacyFallback } : {}) });
+
+/** VS4.6: a canary closed to Synthflow may include up to every approved person; any other canary is a 1-50 traffic split. */
+export const canaryMaxFor = (c: RouteChange): number => (c.fallback.legacyFallback === false ? 100 : 50);
 
 const NEW_ROUTE: RouteChange = { pathKey: '', callType: 'interest', brandSlug: 'colaberry', mode: 'shadow', canaryPercent: 0, versionId: null, fallback: { kind: 'legacy' } };
 
@@ -115,7 +119,7 @@ export default function NumbersRoutingTab(): React.ReactElement {
               <div className="row g-2 mb-2">
                 <div className="col-md-4"><label className="form-label small" htmlFor="vr-path">Path key</label><input id="vr-path" className="form-control form-control-sm" value={edit.change.pathKey} disabled={!!edit.id} onChange={(e) => change('pathKey', e.target.value)} /></div>
                 <div className="col-md-4"><label className="form-label small" htmlFor="vr-mode">Mode</label><select id="vr-mode" className="form-select form-select-sm" value={edit.change.mode} onChange={(e) => { change('mode', e.target.value); if (e.target.value !== 'canary') change('canaryPercent', 0); }}>{MODES.map((m) => <option key={m} value={m}>{m}</option>)}</select></div>
-                <div className="col-md-4"><label className="form-label small" htmlFor="vr-canary">Canary percent</label><input id="vr-canary" type="number" min={0} max={50} className="form-control form-control-sm" value={edit.change.canaryPercent} disabled={edit.change.mode !== 'canary'} onChange={(e) => change('canaryPercent', Number(e.target.value))} /></div>
+                <div className="col-md-4"><label className="form-label small" htmlFor="vr-canary">Canary percent</label><input id="vr-canary" type="number" min={0} max={canaryMaxFor(edit.change)} className="form-control form-control-sm" value={edit.change.canaryPercent} disabled={edit.change.mode !== 'canary'} onChange={(e) => change('canaryPercent', Number(e.target.value))} /></div>
                 <div className="col-md-6"><label className="form-label small" htmlFor="vr-version">Agent version</label>
                   <select id="vr-version" className="form-select form-select-sm" aria-describedby="vr-version-help" value={edit.change.versionId ?? ''} onChange={(e) => change('versionId', e.target.value || null)}>
                     <option value="">None</option>
