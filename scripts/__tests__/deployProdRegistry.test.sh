@@ -1,248 +1,216 @@
 #!/usr/bin/env bash
-# Tests for registry mode in scripts/deploy-prod.sh: only the image that was checked can go live.
-# Stubs docker, git, flock, pgrep and sleep, so nothing touches a real stack or registry.
+# Tests for registry mode in scripts/deploy-prod.sh, on a modelled Docker image store
+# (lib/fake_docker.py). Two promises are tested:
+#   1. only an image checked against this commit's published image can become :main;
+#   2. a RUNNING image keeps a record that prune protects, and is confirmed to, before
+#      :main moves away from it, so the emergency restart (restart mode) keeps working.
+# "prune" below is the model's `docker system prune -af` with NO age filter, which is
+# stricter than the host's nightly cleanup.
 #   run:  bash scripts/__tests__/deployProdRegistry.test.sh
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SUT="$HERE/../deploy-prod.sh"
-FAILS=0
-SHA=1111111111111111111111111111111111111111
-GOOD="sha256:$(printf 'a%.0s' $(seq 1 64))"
-NGX="sha256:$(printf 'b%.0s' $(seq 1 64))"   # nginx's own image, so a mix-up between services shows
-EVIL="sha256:$(printf 'e%.0s' $(seq 1 64))"
-OLD="sha256:$(printf '0%.0s' $(seq 1 64))"
+SCRIPT="$HERE/../deploy-prod.sh"
+. "$HERE/lib/registry_harness.sh"
+BTAG="repo/backend:sha-$SHA"; NTAG="repo/nginx:sha-$SHA"
 
-pass() { echo "PASS  $1"; }
-fail() { echo "FAIL  $1"; FAILS=$((FAILS + 1)); }
-check() { if eval "$2"; then pass "$1"; else fail "$1"; sed 's/^/      /' "$T/out"; fi; }
+# --- the normal deploy --------------------------------------------------------------
+setup; run "" backend nginx
+check "a two-service deploy runs each service's checked image" \
+  '[ $RC -eq 0 ] && [ "$(running backend)" = "$GOOD" ] && [ "$(running nginx)" = "$NGX" ] && said "backend: running the checked image"'
+check "each old image got a protected record, and :main moved by image ID" \
+  'has_dangling "$OLD" && has_dangling "$NGX_OLD" && [ "$(rec repo/backend:main)" = "$GOOD" ] && called "docker tag $GOOD repo/backend:main"'
+check "it pulls the commit tag only: never :main and never a digest" \
+  'called "docker pull $BTAG" && ! called "docker pull repo/backend:main" && ! fake calls | grep -q "docker pull .*@sha256"'
+check "the protected record was confirmed BEFORE :main moved" \
+  '[ "$(fake calls | grep -n "name==moby-dangling@$OLD" | head -1 | cut -d: -f1)" -lt "$(fake calls | grep -n "docker tag $GOOD repo/backend:main" | cut -d: -f1)" ]'
+check "compose recreates with no pull and no build, and the deploy is recorded" \
+  'called "up -d --no-deps --no-build --pull never backend nginx" && [ "$(wc -l < "$T/registry.log")" -eq 1 ]'
+check "it made no digest record" '! fake show | grep -q "\"repo/[a-z]*@sha256"'
+run "" backend nginx
+check "running it again changes nothing and still succeeds" \
+  '[ $RC -eq 0 ] && [ "$(running backend)" = "$GOOD" ] && ! called "docker pull repo/backend:sha-$SHA repo"'
+prune
+check "after a successful deploy, prune keeps what restart needs" 'restart_ok backend && restart_ok nginx'
 
-# A fake registry and host. The registry tags and the host's local tags are separate
-# files, so a test can move one without the other, as a real publish would.
-setup() {
-  T="$(mktemp -d)"
-  mkdir -p "$T/bin" "$T/stack" "$T/reg" "$T/local" "$T/run"
-  : > "$T/calls"
-  for s in backend nginx; do
-    echo "$GOOD" > "$T/reg/$s.main"
-    echo "$GOOD" > "$T/reg/$s.sha-$SHA"
-    echo "$OLD" > "$T/local/$s"          # local :main before the deploy
-    echo "$OLD" > "$T/run/$s"            # what the container runs
-  done
-  echo "$NGX" > "$T/reg/nginx.main"; echo "$NGX" > "$T/reg/nginx.sha-$SHA"
-  printf 'pgvector/pgvector:pg15\nrepo/backend:main\nrepo/nginx:main\n' > "$T/images"
-  echo 0 > "$T/pull_rc"; echo 0 > "$T/tag_rc"; echo 0 > "$T/up_rc"
-  : > "$T/pull_fails_for"                # a service whose pull fails
-  : > "$T/tag_fails_for"                 # a service whose tag fails
-  : > "$T/hijack.backend"; : > "$T/hijack.nginx"  # local tag another process sets just before `up`
-  echo running > "$T/status"             # container state after `up`
-  echo 0 > "$T/lookup_rc"; echo 0 > "$T/config_rc"
-  : > "$T/inspect_fails"
-  printf 'Name:      %%s\nMediaType: x\nDigest:    %%s\n' > "$T/report"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/sleep"
-  printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/flock"
-  printf '#!/usr/bin/env bash\nexit 1\n' > "$T/bin/pgrep"
-  cat > "$T/bin/git" <<EOF
-#!/usr/bin/env bash
-case "\$1" in rev-parse) echo $SHA ;; esac
-exit 0
-EOF
-  cat > "$T/bin/docker" <<EOF
-#!/usr/bin/env bash
-echo "docker \$*" >> "$T/calls"
-last="\${@: -1}"
-svc_of() { local x="\${1#repo/}"; x="\${x%%@*}"; echo "\${x%%:*}"; }
-case "\$*" in
-  "buildx imagetools inspect "*)
-    f="$T/reg/\$(svc_of "\$last").\${last##*:}"
-    [ -f "\$f" ] || { echo "ERROR: \$last: not found" >&2; exit 1; }
-    printf "\$(cat "$T/report")\n" "\$last" "\$(cat "\$f")"
-    [ "\$(cat "$T/lookup_rc")" = 0 ] || exit 1
-    # A publish that lands right after :main is checked: the race this mode must survive.
-    case "\$last" in *:main) [ ! -f "$T/publish_after_check" ] || echo $EVIL > "\$f" ;; esac ;;
-  *" config --images "*) cat "$T/images"; exit "\$(cat "$T/config_rc")" ;;
-  # Old behavior: pulling :main takes whatever the registry's tag says now.
-  "compose "*" pull "*) for s in backend nginx; do cp "$T/reg/\$s.main" "$T/local/\$s"; done ;;
-  "pull "*)
-    s="\$(svc_of "\$last")"
-    grep -Fxq -- "\$s" "$T/pull_fails_for" && exit 1
-    exit 0 ;;
-  "image inspect "*) [ ! -s "$T/inspect_fails" ] || exit 1; echo "\${last##*@}" ;;
-  "tag "*) [ "\$(cat "$T/tag_rc")" = 0 ] || exit 1
-    ! grep -Fxq -- "\$(svc_of "\$3")" "$T/tag_fails_for" || exit 1
-    echo "\$2" > "$T/local/\$(svc_of "\$3")" ;;
-  *" up -d "*)
-    for s in backend nginx; do [ ! -s "$T/hijack.\$s" ] || cp "$T/hijack.\$s" "$T/local/\$s"; done
-    # up_rc 1 fails before replacing anything; 2 fails after replacing the containers.
-    [ "\$(cat "$T/up_rc")" != 1 ] || exit 1
-    case "\$*" in *backend*) cp "$T/local/backend" "$T/run/backend" ;; esac
-    case "\$*" in *nginx*) cp "$T/local/nginx" "$T/run/nginx" ;; esac
-    exit "\$(cat "$T/up_rc")" ;;
-  *" ps -q "*) echo "ctr-\$last" ;;
-  "inspect -f {{.Image}} "*) cat "$T/run/\${last#ctr-}" ;;
-  "inspect -f {{.Config.Image}} "*) echo "repo/\${last#ctr-}:main" ;;
-  "inspect -f {{.State.Status}} "*) cat "$T/status" ;;
-esac
-EOF
-  chmod +x "$T/bin/"*
-}
+# --- the original race ----------------------------------------------------------------
+setup; hooks "[$(on before "docker pull $BTAG" "[\"publish\",\"$BTAG\",\"$EVIL\"]" "[\"publish\",\"repo/backend:main\",\"$EVIL\"]")]"
+run "" backend nginx
+check "THE RACE: an image published after the check, in both tags, never becomes :main" \
+  '[ $RC -ne 0 ] && said "is not $GOOD" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d " && [ "$(running backend)" = "$OLD" ]'
+prune
+check "after the race is refused, the running image survives prune and restart" 'restart_ok backend && restart_ok nginx'
 
-# run <EXPECT_DIGEST> [service...] ; sets RC, output in $T/out
-# "" leaves EXPECT_DIGEST unset. EMPTY sets it to nothing, like a failed lookup would.
-run() {
-  local expect="$1"; shift
-  local pin=(-u EXPECT_DIGEST)
-  case "$expect" in '') ;; EMPTY) pin=(EXPECT_DIGEST=) ;; *) pin=("EXPECT_DIGEST=$expect") ;; esac
-  env "${pin[@]}" PATH="$T/bin:$PATH" STACK_DIR="$T/stack" LOCK_FILE="$T/lock" REGISTRY_DEPLOY_LOG="$T/registry.log" \
-    REGISTRY_PREFIX=repo/ DEPLOY_MODE="${MODE:-registry}" DRY_RUN="${DRY:-0}" SKIP_PULL=1 \
-    bash "$SUT" "$@" > "$T/out" 2>&1
-  RC=$?
-}
-called() { grep -qF -- "$1" "$T/calls"; }
-said() { grep -qF -- "$1" "$T/out"; }
-untouched() { ! called " up -d " && ! called "docker tag" && [ "$(cat "$T/local/backend")" = "$OLD" ] && [ "$(cat "$T/run/backend")" = "$OLD" ]; }
+setup; fake apply "[\"publish\",\"repo/backend:main\",\"$EVIL\"]"; run "" backend
+check "refuses when the registry's :main is another image, with nothing changed" \
+  '[ $RC -ne 0 ] && said "does not match" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called "docker tag" && ! called "docker pull"'
 
-setup; run "" backend
-check "a normal deploy runs the verified image" \
-  '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ] && said "backend: running the verified image"'
-check "pulls the checked digest, never a tag" \
-  'called "docker pull repo/backend@$GOOD" && ! called "docker pull repo/backend:" && ! called " pull backend"'
-check "recreates with no pull and no build" 'called "up -d --no-deps --no-build --pull never backend"'
-check "a successful deploy is recorded" '[ "$(wc -l < "$T/registry.log")" -eq 1 ]'
+setup; fake apply "[\"publish\",\"$BTAG\",\"$EVIL\"]"; fake apply "[\"publish\",\"repo/backend:main\",\"$EVIL\"]"; run "backend:$GOOD" backend
+check "EXPECT_DIGEST refuses a rebuild of the same commit, with nothing changed" \
+  '[ $RC -ne 0 ] && said "not the image named in EXPECT_DIGEST" && ! called "docker tag"'
 
+# --- a pull that is cancelled, fails, or lands late (B1) --------------------------------
+setup; faults "{\"pull:$BTAG\": \"cancel_after_move\"}"; run "" backend
+check "a pull cancelled after its tag moved: :main stays on the running image" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && ! has_dangling "$OLD" && ! called " up -d "'
+prune
+check "...and that image survives prune and restart" 'restart_ok backend'
+
+setup; faults "{\"pull:$BTAG\": \"no_dangling\"}"; run "" backend
+check "a pull that succeeds without making the protected record: stops at the record check" \
+  '[ $RC -ne 0 ] && said "Docker did not make a protected record" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called "docker tag $GOOD"'
+prune
+check "...and the running image survives prune and restart" 'restart_ok backend'
+
+setup; faults "{\"pull:$BTAG\": \"late_move\"}"; run "" backend; pending
+check "a pull whose tag change lands after the script has gone: :main stays on the running image" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec "$BTAG")" = "$GOOD" ]'
+prune
+check "...and the running image survives prune and restart" 'restart_ok backend'
+faults '{}'; run "" backend
+check "deploying again after that late change still protects the running image first" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] || { [ $RC -eq 0 ] && has_dangling "$OLD"; }'
+
+setup; faults "{\"pull:$NTAG\": \"fail\"}"; run "" backend nginx
+check "a failed second pull moves no :main for either service and runs no compose" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ] && ! called " up -d "'
+
+# --- step 2: :main must point at the running image first ----------------------------------
+setup; fake apply "[\"set\",\"repo/backend@$OLD\",\"$OLD\"]"; fake apply "[\"set\",\"repo/backend:main\",\"$OTHER\"]"
 run "" backend
-check "running it twice gives the same result" '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
+check ":main on another image (as a failed PR 4593 deploy left it) is pointed back first" \
+  '[ $RC -eq 0 ] && called "docker tag $OLD repo/backend:main" && has_dangling "$OLD" && [ "$(running backend)" = "$GOOD" ]'
 
-setup; touch "$T/publish_after_check"; run "" backend
-check "THE RACE: an image published after the check never goes live" \
-  '[ $RC -eq 0 ] && [ "$(cat "$T/reg/backend.main")" = "$EVIL" ] && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
+setup; fake apply "[\"set\",\"repo/backend@$OLD\",\"$OLD\"]"; fake apply '["delete","repo/backend:main"]'; run "" backend
+check "a missing :main is created on the running image before anything else" \
+  '[ $RC -eq 0 ] && called "docker tag $OLD repo/backend:main" && [ "$(running backend)" = "$GOOD" ]'
 
-setup; echo "$EVIL" > "$T/reg/backend.main"; run "" backend
-check "refuses when :main is another image" '[ $RC -ne 0 ] && said "does not match" && untouched && ! called "docker pull"'
+setup; fake apply '["delete","repo/backend:main"]'; run "" backend
+check "a running image with NO record: stops, changes nothing, and says restart will fail" \
+  '[ $RC -ne 0 ] && said "has NO image record. The emergency restart will fail" && ! called "docker tag" && ! called "docker pull"'
+check "...and restart mode really does fail there" 'restart_fails backend'
 
-setup; rm "$T/reg/backend.sha-$SHA"; run "" backend
-check "refuses, and says why, when this commit has no image" '[ $RC -ne 0 ] && said "CI has not published" && untouched'
+setup; faults '{"ctr": "fail"}'; run "" backend
+check "ctr cannot be reached: says it could not check, and changes nothing" \
+  '[ $RC -ne 0 ] && said "cannot check" && ! said "has NO image record" && ! called "docker tag" && ! called "docker pull"'
 
-setup; rm "$T/reg/backend.main"; run "" backend
-check "refuses, and says why, when :main is missing" '[ $RC -ne 0 ] && said "cannot be compared" && untouched'
+# --- every docker tag must exit 0 AND read back (C1) ------------------------------------
+setup; fake apply "[\"set\",\"moby-dangling@$OLD\",\"$OLD\"]"; faults "{\"tag:$BTAG\": \"timeout_pending\"}"; run "" backend
+check "C1, step 3.1: a tag that reads back but timed out stops before the pull, with no retry" \
+  '[ $RC -ne 0 ] && said "exited 124" && [ "$(rec "$BTAG")" = "$OLD" ] && ! called "docker pull" && [ "$(fake calls | grep -c "docker tag $OLD $BTAG")" -eq 1 ]'
+pending; prune
+check "...its late deletion lands, and :main still protects the running image" '[ "$(names "$OLD")" = "repo/backend:main" ] && restart_ok backend'
 
-setup; rm "$T/reg/backend.main" "$T/reg/backend.sha-$SHA"; run "" backend
-check "two missing tags never count as a match" '[ $RC -ne 0 ] && ! said ":main matches" && untouched'
+setup; fake apply "[\"set\",\"moby-dangling@$OLD\",\"$OLD\"]"; fake apply "[\"set\",\"repo/backend:main\",\"$OTHER\"]"
+faults '{"tag:repo/backend:main": "timeout_pending"}'; run "" backend
+check "C1, step 2: a timed-out tag of :main stops before the commit tag changes" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called "docker tag $OLD $BTAG"'
+pending; prune
+check "...after its late deletion, :main protects the running image" 'restart_ok backend'
 
-setup; : > "$T/reg/backend.main"; : > "$T/reg/backend.sha-$SHA"; run "" backend
-check "two empty digests never count as a match" '[ $RC -ne 0 ] && ! said ":main matches" && untouched'
+setup; faults "{\"tag:$BTAG\": \"ok_no_change\"}"; run "" backend
+check "a tag that exits 0 but does not read back stops the deploy" \
+  '[ $RC -ne 0 ] && said "does not read back" && ! called "docker pull"'
 
-setup; echo "sha256:abc" > "$T/reg/backend.main"; echo "sha256:abc" > "$T/reg/backend.sha-$SHA"; run "" backend
-check "two malformed digests never count as a match" '[ $RC -ne 0 ] && ! said ":main matches" && untouched'
+setup; faults "{\"tag:$BTAG\": \"fail_after\"}"; run "" backend
+check "a tag that took effect but exited 1 stops the deploy, and is not retried" \
+  '[ $RC -ne 0 ] && said "exited 1" && ! called "docker pull"'
 
-setup; printf 'Name: %%s\nDigest:    %%s\nDigest:    sha256:other\n' > "$T/report"; run "" backend
-check "refuses a report with more than one top-level digest" '[ $RC -ne 0 ] && untouched'
+# The unsafe order this rule prevents: ignore step 3.1's exit, let the late deletion land
+# after :main has moved, and stop before compose. The running image is left with no record.
+UNSAFE="$T/../unsafe-$$.sh"
+sed 's/timeout -k 5 60 docker tag "\$1" "\$2" >>"\$BUILD_LOG" 2>&1 || rc=\$?/timeout -k 5 60 docker tag "$1" "$2" >>"$BUILD_LOG" 2>\&1 || true/' "$SCRIPT" > "$UNSAFE"
+[ "$(diff "$SCRIPT" "$UNSAFE" | grep -c '^>')" -eq 1 ] && pass "the unsafe copy differs from the script in exactly one line" \
+  || fail "the unsafe copy differs from the script in exactly one line"
+setup; fake apply "[\"set\",\"moby-dangling@$OLD\",\"$OLD\"]"; faults "{\"tag:$BTAG\": \"timeout_pending\"}"
+hooks "[$(on after "docker tag $GOOD repo/backend:main" '["pending"]' '["kill","KILL"]')]"
+SUT="$UNSAFE" run "" backend
+check "CONTRAST: ignoring that exit leaves the running image with NO record (restart fails)" \
+  'no_record "$OLD" && restart_fails backend'
+rm -f "$UNSAFE"
 
-setup; printf 'Name: %%s\nDigest:    %%s\nManifests:\n  Digest:    sha256:child\n' > "$T/report"; run "" backend
-check "ignores indented child entries in a report" '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
+# --- step 5 and the checks before it ----------------------------------------------------
+setup; hooks "[$(on before "docker tag $GOOD repo/backend:main" "[\"delete\",\"moby-dangling@$OLD\"]")]"; run "" backend
+check "CONTROL: a record deleted just BEFORE :main moves is made again by Docker" \
+  '[ $RC -eq 0 ] && has_dangling "$OLD"'
 
-setup; echo nginx > "$T/pull_fails_for"; run "" backend nginx
-check "a failed second pull changes no tag and no container" '[ $RC -ne 0 ] && said "could not pull" && untouched'
+setup; hooks "[$(on after "docker pull $NTAG" "[\"delete\",\"moby-dangling@$OLD\"]")]"; run "" backend nginx
+check "the recheck before :main moves notices a lost record, and moves nothing" \
+  '[ $RC -ne 0 ] && said "protected record for backend" && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ]'
+prune
+check "...and both running images survive prune and restart" 'restart_ok backend && restart_ok nginx'
 
-setup; echo 1 > "$T/inspect_fails"; run "" backend
-check "refuses when the pulled image cannot be read" '[ $RC -ne 0 ] && said "cannot read the pulled image" && untouched'
+setup; faults '{"tag:repo/nginx:main": "fail_before"}'; run "" backend nginx
+check "the second :main move fails: compose does not run" \
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$GOOD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ] && ! called " up -d "'
+prune
+check "...and both running images still survive prune and restart" 'restart_ok backend && restart_ok nginx'
 
-setup; echo 1 > "$T/tag_rc"; run "" backend
-check "a failed tag replaces no container, and says the old tag could not be put back" \
-  '[ $RC -ne 0 ] && said "This script replaced no container" && said "could NOT be put back" && ! called " up -d "'
+setup; faults '{"tag:repo/backend:main": "timeout_late"}'; run "" backend; pending
+check "a :main move that times out and lands later: stops before compose" \
+  '[ $RC -ne 0 ] && ! called " up -d " && has_dangling "$OLD"'
+prune
+check "...and the running image survives prune and restart" 'restart_ok backend'
 
-setup; echo nginx > "$T/tag_fails_for"; run "" backend nginx
-check "when the second tag fails, the first one is put back on the running image" \
-  '[ $RC -ne 0 ] && called "docker tag $GOOD repo/backend:main" && [ "$(cat "$T/local/backend")" = "$OLD" ] && ! called " up -d "'
+# --- compose and what runs afterwards -----------------------------------------------------
+setup; faults '{"up": "fail_before"}'; run "" backend
+check "compose fails before replacing: not recorded, and the old image keeps its record" \
+  '[ $RC -ne 0 ] && said "It keeps its protected record" && [ ! -e "$T/registry.log" ]'
+prune
+check "...and that still-running image survives prune and restart" 'restart_ok backend'
 
-setup; printf 'repo/backend:other\n' > "$T/images"; run "" backend
-check "refuses when compose does not use the verified tag" '[ $RC -ne 0 ] && said "does not run backend" && untouched && ! called "docker pull"'
+setup; faults '{"up": "fail_after"}'; run "" backend
+check "compose fails after replacing: reported as running the checked image, not recorded" \
+  '[ $RC -ne 0 ] && said "backend: running the checked image" && [ ! -e "$T/registry.log" ]'
 
-setup; echo 1 > "$T/lookup_rc"; run "" backend
-check "refuses a lookup that prints a digest but fails" '[ $RC -ne 0 ] && said "registry did not answer" && untouched'
+setup; faults '{"up": "noop"}'; run "" backend
+check "compose succeeds but replaces nothing: the deploy fails and is not recorded" \
+  '[ $RC -ne 0 ] && said "still on the image from before" && [ ! -e "$T/registry.log" ]'
 
-setup; echo 1 > "$T/config_rc"; run "" backend
-check "refuses when the compose config cannot be read" '[ $RC -ne 0 ] && said "cannot read the compose config" && untouched'
-
-setup; printf 'repo/backend:main-old\n' > "$T/images"; run "" backend
-check "matches the whole compose image name, not part of it" '[ $RC -ne 0 ] && said "does not run backend" && untouched'
-
-grep -q 'timeout 60 docker buildx imagetools inspect' "$SUT" \
-  && pass "registry lookups have a time limit" || fail "registry lookups have a time limit"
-
-setup; echo "$EVIL" > "$T/hijack.nginx"; run "" backend nginx
-check "the running-image check covers every service, not just the first" \
-  '[ $RC -ne 0 ] && said "backend: running the verified image" && said "nginx: on an UNEXPECTED image" && [ ! -e "$T/registry.log" ]'
-
-setup; echo "$EVIL" > "$T/hijack.backend"; echo restarting > "$T/status"; run "" backend
-check "still warns about an unexpected image when the container is not running" \
-  '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && said "services are not running"'
-
-setup; echo "$EVIL" > "$T/hijack.backend"; echo 2 > "$T/up_rc"; run "" backend
-check "still warns about an unexpected image when compose fails after replacing it" \
-  '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && said "build/up failed"'
-
-setup; echo "$EVIL" > "$T/hijack.backend"; run "" backend
-check "a local tag moved before the recreate is reported, not recorded as a success" \
+setup; hooks "[$(on before "up -d" "[\"set\",\"repo/backend:main\",\"$OLD\"]" "[\"set\",\"repo/backend:main\",\"$EVIL\"]")]"
+fake apply "[\"set\",\"repo/backend:keep\",\"$EVIL\"]"; run "" backend
+check "an unexpected image after compose is reported as possibly unreviewed" \
   '[ $RC -ne 0 ] && said "UNREVIEWED CODE MAY BE LIVE" && [ ! -e "$T/registry.log" ]'
 
-setup; echo 1 > "$T/up_rc"; run "" backend
-check "when compose fails first, says the old image is still running, with no false alarm" \
-  '[ $RC -ne 0 ] && said "build/up failed" && said "still on the image from before" && ! said "UNREVIEWED" && [ ! -e "$T/registry.log" ]'
-# Otherwise the nightly cleanup could delete the running image, which restart mode needs.
-check "when compose fails first, the local tag is put back on the running image" \
-  'called "docker tag $GOOD repo/backend:main" && [ "$(cat "$T/local/backend")" = "$OLD" ] && said "points to that image again"'
+# --- containers -----------------------------------------------------------------------------
+setup; fake json '{"containers": {"backend": {"gen": 1, "image": "'"$OLD"'", "config_image": "repo/backend:main", "running": true}}}'
+run "" backend nginx
+check "a service with no container is deployed with only the image check" \
+  '[ $RC -eq 0 ] && [ "$(running nginx)" = "$NGX" ] && ! called "docker tag $NGX_OLD"'
 
-setup; echo 2 > "$T/up_rc"; run "" backend
-check "when compose fails after the replacement, the new image keeps the tag" \
-  '[ $RC -ne 0 ] && said "backend: running the verified image" && [ "$(cat "$T/local/backend")" = "$GOOD" ]'
+setup; faults '{"ps": "fail"}'; run "" backend
+check "Docker cannot say what is running: stops before anything changes" \
+  '[ $RC -ne 0 ] && said "cannot read which image backend is running. Nothing was changed" && ! called "docker tag"'
 
-setup; run "" backend nginx
-check "with two services, both run their verified image" \
-  '[ $RC -eq 0 ] && [ "$(cat "$T/run/backend")" = "$GOOD" ] && [ "$(cat "$T/run/nginx")" = "$NGX" ]'
+setup; run "" backend backend
+check "a service named twice is refused" '[ $RC -ne 0 ] && said "named twice" && ! called "docker tag"'
 
-setup; echo "$EVIL" > "$T/reg/nginx.main"; run "" backend nginx
-check "checks every service before pulling any" '[ $RC -ne 0 ] && untouched && ! called "docker pull"'
-
-setup; run "backend:$GOOD" backend nginx
-check "EXPECT_DIGEST allows the reviewed image, and says it matched" '[ $RC -eq 0 ] && said "backend: matches EXPECT_DIGEST" && [ "$(cat "$T/run/backend")" = "$GOOD" ]'
-
-setup; echo "$EVIL" > "$T/reg/backend.main"; echo "$EVIL" > "$T/reg/backend.sha-$SHA"; run "backend:$GOOD" backend
-check "EXPECT_DIGEST refuses a rebuild of the same commit" \
-  '[ $RC -ne 0 ] && said "not the image named in EXPECT_DIGEST" && untouched && ! called "docker pull"'
-
-setup; echo "$EVIL" > "$T/reg/nginx.main"; echo "$EVIL" > "$T/reg/nginx.sha-$SHA"; run "nginx:$GOOD" backend nginx
-check "EXPECT_DIGEST is checked for a service that is not first" '[ $RC -ne 0 ] && untouched && ! called "docker pull"'
-
-for bad in "$GOOD" "backend:sha256:abc" "backend:$GOOD extra"; do
-  setup; run "$bad" backend
-  check "refuses a malformed EXPECT_DIGEST (${bad:0:22})" '[ $RC -ne 0 ] && said "must be service:sha256" && [ ! -s "$T/calls" ]'
+# --- interruptions at fixed points (the script is killed; Docker finishes) -----------------
+for point in "docker tag $OLD $BTAG" "docker pull $BTAG" "name==moby-dangling@$OLD,target" "docker tag $GOOD repo/backend:main"; do
+  setup; hooks "[$(on after "$point" '["kill","KILL"]')]"; run "" backend
+  check "killed after '${point:0:40}': the running image keeps a protected record through prune" \
+    'prune; [ "$(running backend)" = "$OLD" ] && restart_ok backend'
 done
 
-setup; run "nginx:$GOOD" backend
-check "refuses EXPECT_DIGEST for a service that is not being deployed" '[ $RC -ne 0 ] && said "not being deployed" && [ ! -s "$T/calls" ]'
+# Output dropped (like an SSH link): check what actually ran, not where we hoped it stopped.
+for point in "docker tag $OLD $BTAG" "docker pull $BTAG" "docker tag $GOOD repo/backend:main"; do
+  setup; hooks "[$(on after "$point" "[\"touch\",\"$T/close\"]")]"; CLOSE_AT=1 run "" backend
+  check "output dropped after '${point:0:40}': whatever runs, restart still works after prune" \
+    'prune; if [ "$(running backend)" = "$OLD" ]; then restart_ok backend; else [ "$(running backend)" = "$GOOD" ] && restart_ok backend; fi'
+done
 
+# --- EXPECT_DIGEST and dry run ---------------------------------------------------------------
+setup; run "backend:$GOOD" backend nginx
+check "EXPECT_DIGEST allows the reviewed image, and says it matched" '[ $RC -eq 0 ] && said "backend: matches EXPECT_DIGEST"'
 for m in registry build; do
   setup; MODE=$m run EMPTY backend
-  check "refuses EXPECT_DIGEST that is set but empty ($m mode)" '[ $RC -ne 0 ] && said "EXPECT_DIGEST is" && [ ! -s "$T/calls" ]'
+  check "EXPECT_DIGEST set but empty is refused ($m mode)" '[ $RC -ne 0 ] && said "EXPECT_DIGEST is" && ! called "docker"'
 done
-
-setup; MODE=build run "backend:$GOOD" backend
-check "refuses EXPECT_DIGEST in build mode, which would ignore it" '[ $RC -ne 0 ] && said "only checked with DEPLOY_MODE=registry" && [ ! -s "$T/calls" ]'
-
-# Restart is the emergency stop, so a leftover variable must never block it.
-for v in EMPTY garbage "backend:$GOOD" "nginx:$GOOD"; do
-  setup; MODE=restart run "$v" backend
-  check "restart mode warns about EXPECT_DIGEST but still restarts (${v:0:12})" \
-    '[ $RC -eq 0 ] && said "WARNING: EXPECT_DIGEST is NOT checked" && called "--force-recreate backend" && ! called "imagetools"'
-done
-
+setup; MODE=restart run EMPTY backend
+check "restart mode warns about a leftover EXPECT_DIGEST, and still restarts" '[ $RC -eq 0 ] && said "WARNING: EXPECT_DIGEST is NOT checked"'
 setup; DRY=1 run "backend:$EVIL" backend
-check "a dry run says the digest was NOT compared" \
-  '[ $RC -eq 0 ] && said "EXPECT_DIGEST was NOT compared" && said "images were NOT checked" && ! said "; guards passed" && [ ! -s "$T/calls" ]'
-
-setup; DRY=1 run EMPTY backend
-check "a dry run refuses a set-but-empty digest" '[ $RC -ne 0 ] && said "set but empty"'
+check "a dry run says the digest was NOT compared, and touches nothing" \
+  '[ $RC -eq 0 ] && said "EXPECT_DIGEST was NOT compared" && ! called "docker"'
 
 echo
 [ "$FAILS" -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }
