@@ -569,8 +569,9 @@ export interface PublicCaseStudyDetail {
     readonly watchUrl: string | null;
   } | null;
   /**
-   * A live, navigable embed of the running demo, or null. Enterprise frames `embedUrl` inline;
-   * a demonstration, not evidence, so nothing reads it when resolving the hero.
+   * A live, navigable embed of the running demo, or null. A surface that permits same-origin
+   * framing renders `embedUrl` inline; one that does not offers it as a launch link. It is a
+   * demonstration, not evidence, so nothing reads it when resolving the hero.
    */
   readonly liveDemo: {
     readonly embedUrl: string;

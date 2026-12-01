@@ -57,7 +57,7 @@ export function StoryLiveDemo({ demo }: StoryLiveDemoProps): React.ReactElement 
             className="cbv2-btn cbv2-btn--ghost cbv2-btn--sm"
             data-testid="story-live-demo-open"
           >
-            Open the demo full screen ↗
+            Open the demo full screen
           </a>
         </p>
       </div>
