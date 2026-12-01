@@ -124,10 +124,12 @@ DEPLOY_MODE="${DEPLOY_MODE:-registry}"
 # RESTART MODE (2026-11-30). An emergency stop that is an .env change needs the
 # container recreated, not a deploy. The other modes pull main first, and registry
 # mode then refuses when main's newest commit has no image yet, so the container
-# keeps running with the OLD value. `restart` never touches git or the registry and
-# never builds: it recreates the named services from the image each one is ALREADY
+# keeps running with the OLD value. `restart` never pulls or fetches, never asks the
+# registry and never builds: it recreates the named services from the image each one is ALREADY
 # running, then proves the image did not change. It uses the compose file as it is
-# on the host, so it refuses if that file has uncommitted edits.
+# on the host, so it refuses if that file has uncommitted edits. A COMMITTED compose
+# change that was pulled but never deployed is applied, and so is every other pending
+# .env change.
 #
 # EXPECT_ENV=NAME=value: after a restart, the first named service must have exactly
 # this value. The value is never printed, because it could be a secret.
@@ -215,7 +217,15 @@ if [ "$DEPLOY_MODE" = "restart" ]; then
     REF="$(docker inspect -f '{{.Config.Image}}' "$CID")" || fail "cannot read the image name of $svc"
     # --images also lists dependencies' images, so match the name instead of taking a line.
     IMAGES="$(docker compose $COMPOSE_ARGS config --images "$svc")" || fail "cannot read the compose config for $svc"
-    printf '%s\n' "$IMAGES" | grep -Fxq -- "$REF" || fail "$svc runs $REF, which $COMPOSE_FILE does not use. Not guessing."
+    # Not `printf | grep -q`: grep can exit on an early match, and under pipefail the
+    # SIGPIPE that gives printf would turn a match into a refusal.
+    grep -Fx -- "$REF" >/dev/null <<<"$IMAGES" || fail "$svc runs $REF, which $COMPOSE_FILE does not use. Not guessing."
+    # One tag cannot point at two images. Refuse before anything is retagged.
+    for n in "${!RUN_REFS[@]}"; do
+      if [ "${RUN_REFS[$n]}" = "$REF" ] && [ "${RUN_IDS[$n]}" != "$ID" ]; then
+        fail "$svc and ${SERVICES[$n]} share $REF but run different images. Restart them one at a time."
+      fi
+    done
     RUN_IDS+=("$ID")
     RUN_REFS+=("$REF")
   done
