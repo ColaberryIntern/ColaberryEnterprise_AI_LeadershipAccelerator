@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Colaberry Live deploy verified, 1 December 2026</title><style>
+:root{
+  --ink:#0f172a; --muted:#5b6679; --line:#dfe4ec; --bg:#ffffff; --panel:#f6f8fb;
+  --good:#0f7a4f; --goodbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fdf3e2;
+  --bad:#99231d; --badbg:#fdeceb; --blue:#1b4f9c; --bluebg:#eaf1fb;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:900px;margin:0 auto;padding:28px 24px 40px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+h1{font-size:25px;line-height:1.2;margin:8px 0 6px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+h2{font-size:15px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+p{margin:0 0 11px}
+.lead{font-size:15px;background:var(--panel);border-left:3px solid var(--blue);padding:12px 14px;border-radius:0 5px 5px 0;margin:0 0 18px}
+table{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--panel)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px}
+.chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.ok{background:var(--goodbg);color:var(--good)}
+.hold{background:var(--warnbg);color:var(--warn)}
+.no{background:var(--badbg);color:var(--bad)}
+.info{background:var(--bluebg);color:var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 4px}
+.card{border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:var(--bg)}
+.card .n{font-size:21px;font-weight:700;letter-spacing:-.02em}
+.card .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+pre{background:#11161f;color:#e6edf6;padding:11px 13px;border-radius:6px;overflow:hidden;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.5;margin:8px 0 14px;white-space:pre-wrap;word-break:break-all}
+pre .c{color:#8fa3bf}
+.note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+ul{margin:0 0 12px;padding-left:19px}
+li{margin:0 0 6px}
+.kv{font-size:12.5px}
+.kv td:first-child{color:var(--muted);width:34%}
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--good)}
+</style></head><body><div class="wrap">
+<div class="eyebrow">Production verification &middot; Colaberry Live</div>
+<h1>Releases 1 and 2 are live in production, and the proof is behavioural rather than a restart</h1>
+<p class="sub">Backend deployed 1 December 2026, 12:45 UTC &middot; 06:45 Central &middot; session CC-20261015-t6q2</p>
+
+<div class="lead">
+The producer's own buttons now drive the Zoom feed. Until today a person ran a script from a laptop to
+put a class on air, and <code>end</code> did not stop the push at all, which is why the 30 November
+recording ran 49 minutes past the end of the broadcast. The deploy was verified by calling the shipped
+functions inside the running container, not by checking that something restarted.
+</div>
+
+<div class="cards">
+  <div class="card"><div class="n">2</div><div class="l">releases live</div></div>
+  <div class="card"><div class="n">25s</div><div class="l">to answering</div></div>
+  <div class="card"><div class="n">0</div><div class="l">errors from this code</div></div>
+  <div class="card"><div class="n">0</div><div class="l">broadcasts interrupted</div></div>
+</div>
+
+<h2>What was deployed, and pinned to what</h2>
+<table class="kv">
+<tr><td>Commit</td><td class="mono">f429deb61a73079eac9e7149e4351559394d9259</td></tr>
+<tr><td>Image digest</td><td class="mono">sha256:6c15060a62860afdd8be8edd0ccaac7e72bbf791a151038174d5ad64a2c8cf7e</td></tr>
+<tr><td>Pull requests</td><td>#4594 (release 1) and #4597 (release 2), both verified as ancestors of <code>origin/main</code> per commit, not by the merge badge</td></tr>
+<tr><td>Services</td><td>backend only. 18 changed files, all under <code>backend/</code>. nginx needed no rebuild.</td></tr>
+<tr><td>Mode</td><td>registry, digest-pinned with <code>EXPECT_DIGEST</code></td></tr>
+</table>
+
+<p>The first deploy attempt <strong>refused and shipped nothing</strong>, which is worth recording because it
+worked as designed. Two unrelated pull requests merged between the image check and the deploy, so the
+script's own <code>git pull</code> moved <code>HEAD</code> to a commit with no published image yet, and
+registry mode stopped there. The retry derived the commit from <code>origin/main</code> itself and pinned
+the digest, so a rebuild between reading the digest and recreating the container would also have refused.</p>
+
+<h2>The surface, through the real hostname</h2>
+<table>
+<tr><th>Path</th><th>Code</th><th>Body</th></tr>
+<tr><td class="mono">/</td><td><span class="chip ok">200</span></td><td>the portal document</td></tr>
+<tr><td class="mono">/health</td><td><span class="chip ok">200</span></td><td class="mono">{"status":"ok","timestamp":"2026-12-01T12:46:21.493Z"}</td></tr>
+<tr><td class="mono">/portal/login</td><td><span class="chip ok">200</span></td><td>the portal document</td></tr>
+<tr><td class="mono">/api/health</td><td><span class="chip info">401</span></td><td>Pre-existing and not a fault: the route is mounted at <code>/health</code> with no prefix, so <code>/api/health</code> reaches an auth-gated catch-all. A JSON answer still proves nginx reached the app.</td></tr>
+</table>
+
+<h2>The behaviour, proved by calling the shipped functions in the running container</h2>
+<p>Deliberately side-effect free. Nothing below configures Zoom, starts a push, mints a Cloudflare input
+or writes a row. Proving a broadcast feature by starting a broadcast would be the wrong kind of proof.</p>
+<pre><span class="c">// 10547711405 - reachable from the barrel, which was the whole ticket</span>
+models.BroadcastOccurrence is defined = true
+models.BroadcastOccurrence table      = "broadcast_occurrences"
+
+<span class="c">// 10547711336 - the push is live, and its off switch reads the environment</span>
+zoomPushEnabled(prod env)                   = true
+zoomPushEnabled({BROADCAST_ZOOM_PUSH:off})  = false
+
+<span class="c">// 10547711336 - the retry policy, which decides what is tried again</span>
+403/4711 -> {"error_class":"ScopeMissing","retryable":false}
+400/3000 -> {"error_class":"MeetingNotStarted","retryable":false}
+429      -> {"error_class":"RateLimitError","retryable":true}
+scrubSecret("key abc12345678 here") = "key &lt;redacted&gt; here"
+
+<span class="c">// 10540856427 - minting exists, and production still plans SHARED</span>
+provisionLiveInput exists      = true
+planLiveInput(prod env).kind   = "use"
+planLiveInput(per_occurrence)  = {"kind":"mint","provider":"cloudflare","strategy":"per_occurrence"}
+
+<span class="c">// 10547711370 - a missing version is a bad request now, not a misleading conflict</span>
+end with NO version    = {"ok":false,"error_class":"ValidationError","status":400,"reason":"expected_version_required"}
+end with STALE version = {"ok":false,"error_class":"VersionConflict","status":409,"reason":"expected version 8, found 9"}</pre>
+
+<h2>What the deploy did not disturb</h2>
+<ul>
+<li><strong>No broadcast was on air.</strong> Zero occurrences in <code>backstage</code>, <code>live</code> or <code>reconnecting</code> before and after.</li>
+<li><strong>No scheduled job was killed.</strong> Zero rows in <code>ai_agents</code> with <code>status='running'</code>; the Explorer nightly window had closed hours earlier. A deploy recreates the container, and its lock protects other deploys, not running work.</li>
+<li><strong>No new errors from this code.</strong> The only errors in the fifteen minutes after the recreate are pre-existing and unrelated: the Product Hunt <code>commentCreate</code> field and the intel-card generator's incomplete-structure warnings. Zero <code>broadcast-livestream</code> log lines, which is correct, because nothing has aired since.</li>
+</ul>
+
+<h2>Stated plainly: what is live, and what is still unproven</h2>
+<table>
+<tr><th>Claim</th><th>Status</th><th>Evidence, or the gap</th></tr>
+<tr><td>The platform can configure and start the Zoom push from the product</td><td><span class="chip ok">live</span></td><td>Code present and loadable in the running container; the off switch reads the environment correctly</td></tr>
+<tr><td><code>end</code> and <code>cancel</code> stop the push</td><td><span class="chip ok">live</span></td><td>Same. This is the fix for the 49-minute overrun</td></tr>
+<tr><td>A class has actually aired this way</td><td><span class="chip hold">not proved</span></td><td>No broadcast has run since the deploy. 3 December is Zoom-only by Ali's decision, so the first real exercise is later</td></tr>
+<tr><td>It works for the meeting classes actually stream from</td><td><span class="chip no">no</span></td><td>Classes stream from a Personal Meeting Room on a different Zoom account from these credentials, so Zoom answers 404 and the code reports <code>MeetingNotFound</code> rather than faking a push. That is ticket 10540856442, a decision about which Zoom identity owns teaching</td></tr>
+<tr><td>Each class gets its own Cloudflare input</td><td><span class="chip hold">capable, not enabled</span></td><td><code>BROADCAST_INPUT_STRATEGY</code> is unset, so production plans <code>shared</code>. All 8 occurrences to date still share 1 input</td></tr>
+</table>
+<div class="note">
+Produced by Claude Code, session CC-20261015-t6q2, 1 December 2026. Every figure quoted here is the
+output of a command run against production, not a summary of one. Where something was not proved, it
+says so rather than leaving the gap for a reader to find.
+</div>
+</div></body></html>

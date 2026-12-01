@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Closure record: command order no longer refuses late or misleadingly</title><style>
+:root{
+  --ink:#0f172a; --muted:#5b6679; --line:#dfe4ec; --bg:#ffffff; --panel:#f6f8fb;
+  --good:#0f7a4f; --goodbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fdf3e2;
+  --bad:#99231d; --badbg:#fdeceb; --blue:#1b4f9c; --bluebg:#eaf1fb;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:900px;margin:0 auto;padding:28px 24px 40px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+h1{font-size:25px;line-height:1.2;margin:8px 0 6px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+h2{font-size:15px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+p{margin:0 0 11px}
+.lead{font-size:15px;background:var(--panel);border-left:3px solid var(--blue);padding:12px 14px;border-radius:0 5px 5px 0;margin:0 0 18px}
+table{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--panel)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px}
+.chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.ok{background:var(--goodbg);color:var(--good)}
+.hold{background:var(--warnbg);color:var(--warn)}
+.no{background:var(--badbg);color:var(--bad)}
+.info{background:var(--bluebg);color:var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 4px}
+.card{border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:var(--bg)}
+.card .n{font-size:21px;font-weight:700;letter-spacing:-.02em}
+.card .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+pre{background:#11161f;color:#e6edf6;padding:11px 13px;border-radius:6px;overflow:hidden;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.5;margin:8px 0 14px;white-space:pre-wrap;word-break:break-all}
+pre .c{color:#8fa3bf}
+.note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+ul{margin:0 0 12px;padding-left:19px}
+li{margin:0 0 6px}
+.kv{font-size:12.5px}
+.kv td:first-child{color:var(--muted);width:34%}
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--good)}
+</style></head><body><div class="wrap">
+<div class="eyebrow">Closure record &middot; 10547711370</div>
+<h1>Two of the three preconditions were already fixed; the third was misreporting itself, and now does not</h1>
+<p class="sub">Verified in the running container, 1 December 2026, 12:45 UTC &middot; session CC-20261015-t6q2</p>
+
+<div class="lead">
+This ticket named three undocumented preconditions, each discovered by a refused call during a live test
+with people waiting. Checking them against <code>origin/main</code> first turned out to matter: two were
+already correct, and rebuilding them would have been invented work. The third was real, and it was worse
+than undocumented &mdash; it was telling the caller the wrong thing.
+</div>
+
+<h2>The three findings, judged against the code rather than the ticket text</h2>
+<table>
+<tr><th>Finding</th><th>Verdict</th><th>Evidence</th></tr>
+<tr>
+  <td><code>expectedVersion</code> is mandatory although typed optional</td>
+  <td><span class="chip info">already correct</span></td>
+  <td>Required in both <code>producerCommandSchema</code> (<code>z.number().int().nonnegative()</code>) and <code>CommandContext</code>. The residual was real, though &mdash; see below</td>
+</tr>
+<tr>
+  <td><code>go_live</code> silently requires <code>mark_content_started</code> first</td>
+  <td><span class="chip info">already correct</span></td>
+  <td>Not silent: <code>describeProducerCommands</code> returns <code>go_live</code> unavailable with reason <code>mark_content_started_first</code>, and <code>producerStripCopy.blockedReasonCopy</code> already turns that into a sentence a producer can act on, ahead of time rather than on refusal</td>
+</tr>
+<tr>
+  <td>The occurrence model is missing from the models index</td>
+  <td><span class="chip ok">fixed</span></td>
+  <td>Shipped as 10547711405, with its own closure record</td>
+</tr>
+</table>
+
+<h2>The residual that was real, and why it cost live time</h2>
+<p>The type says <code>expectedVersion</code> is required, and for any TypeScript caller it is. But the
+operational callers are JavaScript &mdash; the scripts, and anything loading the compiled output &mdash;
+where an omitted field arrives as <code>undefined</code>, and the strict comparison then reported:</p>
+<pre>VersionConflict: expected version undefined, found 9</pre>
+<p>A version conflict means <em>somebody else moved this, re-read and retry</em>. That is the one refusal a
+caller can act on alone, so the message sent whoever read it down the wrong path, when the actual fix was
+to send the field. It was diagnosed live on 30 November with an audience waiting.</p>
+<p>A missing field is a fault in the <strong>request</strong>; a stale version is a fact about the
+<strong>row</strong>. They now answer differently, and nothing about retrying can fix the first.</p>
+
+<h2>Production evidence</h2>
+<pre>end with NO version    = {"ok":false,"error_class":"ValidationError","status":400,"reason":"expected_version_required"}
+end with STALE version = {"ok":false,"error_class":"VersionConflict","status":409,"reason":"expected version 8, found 9"}</pre>
+<p>Both calls made against the deployed image inside <code>accelerator-backend</code>. The state machine is
+pure, so this proves the shipped decision logic without touching a row.</p>
+
+<h2>The boundary case that a sloppier check would have broken</h2>
+<p>Version <strong>0</strong> is a legal version. A <code>!expectedVersion</code> test would have rejected it
+along with <code>undefined</code>, turning a valid command into a 400 and introducing a new bug while fixing
+one. The guard is <code>Number.isFinite</code>, and a test pins version 0 passing, alongside
+<code>undefined</code>, <code>null</code>, <code>NaN</code>, <code>Infinity</code> and a numeric string all
+being refused. Permission is still checked first, so a non-producer learns nothing about the row &mdash;
+not even whether its own request was well formed.</p>
+
+<h2>Shipped</h2>
+<table class="kv">
+<tr><td>Pull request</td><td>#4594, merged 1 December 2026 12:28 UTC</td></tr>
+<tr><td>Commit on main</td><td class="mono">cafa0db74, verified an ancestor of origin/main</td></tr>
+<tr><td>Deployed</td><td>1 December 2026 12:45 UTC, digest-pinned registry deploy</td></tr>
+<tr><td>Tests</td><td>New cases in <code>broadcastStateMachine.test.ts</code> covering every non-finite form, version 0, the stale-version path, and the permission-first ordering</td></tr>
+</table>
+<div class="note">
+Produced by Claude Code, session CC-20261015-t6q2, 1 December 2026. Every figure quoted here is the
+output of a command run against production, not a summary of one. Where something was not proved, it
+says so rather than leaving the gap for a reader to find.
+</div>
+</div></body></html>
