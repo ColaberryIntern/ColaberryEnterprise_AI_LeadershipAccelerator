@@ -20,17 +20,25 @@ runs before shipping user-facing portal UI; `story-build` still owns turning a
 requirements doc into a Basecamp project. Use those directly when only their narrow job
 is needed - use `loop-architect` when the ask is the whole pipeline.
 
+## Three roles
+
+| Role | Who plays it | Job |
+|---|---|---|
+| **Delegator** | The main session (producer) | Plans, builds, deploys. Never grades its own work. |
+| **Auditors** | Per item: `loop-plan-auditor`, `loop-task-verifier`, `loop-production-verifier`. Whole run: `loop-system-auditor` | Item graders check one plan / task / deploy. The system auditor looks for what only shows up across the run - scope drift, assumption creep, retries hiding flakes, governance crossed a little at a time, reported state the evidence contradicts - and starts from the assumption that something has gone wrong. `references/system-audit-rubric.md` |
+| **Facilitator** | Rule table the producer follows before any human contact | Decides whether anyone is contacted, who (the right owner, not just whoever started the run), through which channel (blocking / parked / awareness), and what they may see (nothing unverified on a shared surface). Parked questions let the run keep working on independent tasks instead of stopping. `references/human-contact.md` |
+
 ## Phases (detail in `references/`)
 
 | Phase | What happens | Reference |
 |---|---|---|
 | A. DISCOVER | Read `CLAUDE.md` + nested `CLAUDE.md`, inspect code/tests/CI/deploy config/git status, classify the request (finite tasks / repeated loop / quality loop / one-shot) | - |
-| B. PREFLIGHT | Ask ONE consolidated question set only if something is genuinely undiscoverable and blocking; otherwise assume + log | `references/execution-contract.md` |
+| B. PREFLIGHT | Ask ONE consolidated question set only if something is genuinely undiscoverable and blocking; otherwise assume + log. Anything that blocks only some tasks is **parked**, not asked up front | `references/execution-contract.md`, `references/human-contact.md` |
 | C. EXECUTION CONTRACT | Write `request.md` + `execution-contract.md` to the run directory | `references/execution-contract.md` |
 | D. PLAN | Small, dependency-aware, verifiable tasks in `plan.md` | `references/worked-examples.md` |
 | E. PLAN AUDIT | `loop-plan-auditor` subagent scores 10 dimensions, 0-2 each; PASS >= 18/20, no zero; up to 3 cycles. **On PASS: fires the Kickoff dashboard.** | `references/plan-rubric.md` |
-| F. EXECUTE | One task at a time; smallest complete change; `loop-task-verifier` grades fresh evidence, 6 criteria, 0-2 each; PASS >= 11/12, no zero; up to 3 attempts/task. **Fires the Halfway dashboard the first time passed-tasks cross 50%.** | `references/task-verification-rubric.md` |
-| G. QUALITY GATE | Full repo checks - `tsc --noEmit` (both stacks), jest, Playwright where present, lint, git diff review for unrelated changes. **On green: fires the Shipping dashboard.** | - |
+| F. EXECUTE | One task at a time; smallest complete change; `loop-task-verifier` grades fresh evidence, 6 criteria, 0-2 each; PASS >= 11/12, no zero; up to 3 attempts/task. Tasks blocked by a parked question are skipped over, not waited on. **The first time passed-tasks cross 50%: `loop-system-auditor` runs (`halfway`), then the Halfway dashboard fires with its verdict.** | `references/task-verification-rubric.md`, `references/system-audit-rubric.md` |
+| G. QUALITY GATE | Full repo checks - `tsc --noEmit` (both stacks), jest, Playwright where present, lint, git diff review for unrelated changes. **On green: `loop-system-auditor` runs (`pre-deploy`); deploy is blocked until it passes (2 cycles). Then the Shipping dashboard fires.** | `references/system-audit-rubric.md` |
 | H. DEPLOY | Documented prod deploy mechanism only; capture command, commit SHA, timestamp, URL in `deployment-log.md` | `references/production-verification.md` |
 | I. PROD VERIFY | `loop-production-verifier` subagent checks the live release, not the local build; up to 2 fix/deploy/verify cycles. **On PASS: fires the Live dashboard alongside `handoff.md`.** | `references/production-verification.md` |
 | J. HANDOFF | `handoff.md` - production link, plain-English test scenarios, regressions, limitations, troubleshooting, rollback | `references/worked-examples.md` |
@@ -135,16 +143,19 @@ On invocation:
 2. Check `.loop-architect/runs/` for an incomplete run matching this request's hash
    before starting a new one (see `references/state-ledger-schema.md` Resume Behavior).
 3. Proceed through the phase table above, invoking `loop-plan-auditor`,
-   `loop-task-verifier`, and `loop-production-verifier` (in `.claude/agents/`) as
-   separate graders - never grade your own plan, task, or deployment. Do not pause for
-   routine approval between phases; fire the milestone dashboards
-   (`references/milestone-dashboard.md`) instead of narrating progress in chat.
+   `loop-task-verifier`, `loop-system-auditor`, and `loop-production-verifier` (in
+   `.claude/agents/`) as separate graders - never grade your own plan, task, run, or
+   deployment. Do not pause for routine approval between phases; fire the milestone
+   dashboards (`references/milestone-dashboard.md`) instead of narrating progress in chat.
+   Before **any** human contact - a question, a ticket comment, a draft to staff - run
+   the facilitator steps in `references/human-contact.md`.
 4. Stop on any hard-stop condition (see `references/execution-contract.md`), fire the
    Blocked dashboard, and report exactly what's blocked and the exact resume command.
 
 ## Final report (every run, pass or blocked)
 
 Plan audit score + cycles used; tasks passed/failed/blocked/skipped/superseded + retries;
-ledger-vs-tracker reconcile result; quality gate result; deploy environment + commit SHA + URL; production-verification result;
+ledger-vs-tracker reconcile result; system-audit scores per checkpoint + cycles;
+human contacts (asked / parked / assumed / promoted to blocking, and to whom); quality gate result; deploy environment + commit SHA + URL; production-verification result;
 path to `handoff.md`; which milestone dashboards fired and where they live; why the
 loop stopped; the exact next action, if any.

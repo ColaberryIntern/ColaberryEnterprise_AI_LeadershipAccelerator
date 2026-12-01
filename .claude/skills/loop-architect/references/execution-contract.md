@@ -77,8 +77,11 @@ one per repo default">
 ## Automatic-approval rules
 - Plan auditor PASS (>=18/20, no zero) -> execution begins without a human approval step.
 - Task verifier PASS (>=11/12, no zero) -> task marked complete, cursor advances.
+- System auditor PASS (>=10/12, no zero) at `halfway` -> execution continues; at
+  `pre-deploy` -> Phase H may begin.
 - Production verifier PASS on all critical checks -> handoff.md is produced.
-No other gate in this run requires a human to click approve mid-run.
+No other gate in this run requires a human to click approve mid-run. Questions that
+block only some tasks are parked, not gated (`references/human-contact.md`).
 
 ## Hard-stop conditions
 (generic list from SKILL.md, plus any repo-specific ones surfaced in DISCOVER)
@@ -86,6 +89,8 @@ No other gate in this run requires a human to click approve mid-run.
 - 3 failed plan-audit cycles.
 - Any task fails 3 attempts.
 - 2 failed production fix/deploy/verify cycles.
+- 2 failed system-audit cycles at the same checkpoint (drift not converging).
+- Every remaining task is waiting on a parked human contact (promoted to blocking).
 - Iteration/time/cost cap reached.
 - Missing credentials/permissions/external approval/unknown prod target.
 - Action would bypass a security control or CLAUDE.md governance boundary
@@ -116,3 +121,8 @@ Only genuinely ask about things like: a brand-new external service this build ne
 that isn't in `.env.example`, an ambiguous choice between two existing patterns with
 real behavioral difference, or a target environment that truly isn't inferable (e.g.
 the request names a system with no existing integration in this repo).
+
+Preflight is the only up-front question set. A question that blocks only some tasks is
+not asked here: it is parked mid-run under `references/human-contact.md`, and the run
+keeps working on everything that does not depend on it. That file also decides who a
+question goes to - which is not always the person who started the run.
