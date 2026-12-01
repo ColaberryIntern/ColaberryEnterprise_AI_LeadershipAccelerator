@@ -41,7 +41,7 @@
 #   # dev, which needs its own project name and deploys detached commits:
 #   STACK_DIR=/opt/acc-rename COMPOSE_FILE=docker-compose.dev.yml \
 #     COMPOSE_PROJECT=accelerator-dev SKIP_PULL=1 ALLOW_DETACHED_HEAD=1 \
-#     DIRTY_ALLOW=.env.dev \
+#     DIRTY_ALLOW=.env.dev DEPLOY_MODE=build \
 #     ./scripts/deploy-prod.sh backend
 #
 set -euo pipefail
@@ -150,6 +150,13 @@ HEALTH_WAIT="${HEALTH_WAIT:-150}"
 # has only proved that something restarted.
 EXPECT_MARKER="${EXPECT_MARKER:-}"
 EXPECT_IN="${EXPECT_IN:-}"
+# Registry mode only: EXPECT_DIGEST=backend:sha256:<64 hex>. Refuses, before anything
+# is pulled, unless this commit's published image is exactly the one that was reviewed.
+# Rebuilding a commit can publish a different image under the same commit tag.
+# Set but EMPTY is refused: EXPECT_DIGEST="$REVIEWED" with a failed lookup must not
+# become a deploy with no check.
+EXPECT_DIGEST_SET="${EXPECT_DIGEST+x}"
+EXPECT_DIGEST="${EXPECT_DIGEST:-}"
 # Print the plan after every guard has passed, then stop before touching Docker.
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -157,6 +164,57 @@ SERVICES=("$@")
 
 log() { printf '[deploy] %s\n' "$*"; }
 fail() { printf '[deploy] FAILED: %s\n' "$*" >&2; exit 1; }
+
+# Print the registry digest of an image reference, or return 1.
+# Reads the "Digest:" line because this host's buildx ignores
+# --format '{{.Manifest.Digest}}' and prints the whole report (seen 2026-12-01).
+# Anything but exactly one well-formed digest is an error, so two empty or odd
+# answers can never compare as equal.
+image_digest() {
+  local out d
+  out="$(timeout 60 docker buildx imagetools inspect "$1" 2>/dev/null)" || return 1
+  d="$(awk '/^Digest:/ { print $2 }' <<<"$out")"
+  [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  printf '%s' "$d"
+}
+
+# Print the ID of the image a service is running, or nothing. Always returns 0.
+running_image() {
+  local cid
+  cid="$(docker compose $COMPOSE_ARGS ps -q "$1" 2>/dev/null)" || cid=""
+  [ -n "$cid" ] || return 0
+  docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true
+}
+
+# Registry mode: say what every service is running, and put the local tag back for any
+# service still on its old image. Returns 1 unless every one runs its verified image.
+# Another process can move a local tag just before the recreate, and no lock stops
+# that. A deploy that fails while tagging, or later, runs this too, because it may
+# already have replaced a container.
+report_images() {
+  local n now rc=0
+  for n in "${!SERVICES[@]}"; do
+    now="$(running_image "${SERVICES[$n]}")"
+    if [ -n "$now" ] && [ "$now" = "${NEW_IDS[$n]}" ]; then
+      log "${SERVICES[$n]}: running the verified image"
+    elif [ -z "$now" ]; then
+      log "${SERVICES[$n]}: cannot read which image it is running"; rc=1
+    elif [ "$now" = "${OLD_IDS[$n]}" ]; then
+      # Put :main back on it. Otherwise only a digest record may be left. The nightly
+      # cleanup does not protect that record for a running container, and restart
+      # mode (the emergency stop) needs the image to still be here.
+      if docker tag "$now" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
+        log "${SERVICES[$n]}: still on the image from before this deploy; its local tag points to that image again"
+      else
+        log "${SERVICES[$n]}: still on the image from before this deploy, but its local tag could NOT be put back. Tell the owner today: the nightly cleanup could remove that image, and an emergency restart needs it."
+      fi
+      rc=1
+    else
+      log "${SERVICES[$n]}: on an UNEXPECTED image. UNREVIEWED CODE MAY BE LIVE. Do not retry; tell the owner."; rc=1
+    fi
+  done
+  return "$rc"
+}
 
 # An unknown mode used to fall through to a full build on the host.
 case "$DEPLOY_MODE" in
@@ -168,6 +226,19 @@ case "$DEPLOY_MODE" in
 esac
 if [ ${#SERVICES[@]} -eq 0 ]; then
   SERVICES=(backend nginx)
+fi
+if [ -n "$EXPECT_DIGEST_SET" ] && [ "$DEPLOY_MODE" = "restart" ]; then
+  # Warn, never refuse. Restart keeps the running image, so it cannot ship an
+  # unreviewed one, and a leftover variable must not block an emergency stop.
+  log "WARNING: EXPECT_DIGEST is NOT checked in restart mode, which keeps the running image"
+elif [ -n "$EXPECT_DIGEST_SET" ]; then
+  [ "$DEPLOY_MODE" = "registry" ] || fail "EXPECT_DIGEST is only checked with DEPLOY_MODE=registry. Unset it to use $DEPLOY_MODE mode."
+  [ -n "$EXPECT_DIGEST" ] || fail "EXPECT_DIGEST is set but empty. Give the reviewed digest, or unset it to deploy without that check."
+  [[ "$EXPECT_DIGEST" =~ ^[a-z][a-z0-9_-]*:sha256:[0-9a-f]{64}$ ]] || fail "EXPECT_DIGEST must be service:sha256:<64 hex>"
+  case " ${SERVICES[*]} " in
+    *" ${EXPECT_DIGEST%%:*} "*) ;;
+    *) fail "EXPECT_DIGEST names ${EXPECT_DIGEST%%:*}, which is not being deployed" ;;
+  esac
 fi
 
 command -v flock >/dev/null 2>&1 || fail "flock not available; cannot serialise deploys"
@@ -261,7 +332,10 @@ if [ "$HEAD_SHA" != "$MAIN_SHA" ] && [ "$ALLOW_DETACHED_HEAD" != "1" ]; then
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
-  log "DRY RUN: would deploy ${SERVICES[*]} at ${HEAD_SHA:0:8} in $DEPLOY_MODE mode; guards passed; stopping here."
+  if [ "$DEPLOY_MODE" = "registry" ]; then
+    log "DRY RUN: published images were NOT checked${EXPECT_DIGEST:+, and EXPECT_DIGEST was NOT compared}. A real deploy checks them."
+  fi
+  log "DRY RUN: would deploy ${SERVICES[*]} at ${HEAD_SHA:0:8} in $DEPLOY_MODE mode; host and git guards passed; stopping here."
   exit 0
 fi
 fi
@@ -277,55 +351,82 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
   # this exact commit, or we refuse.
   # -------------------------------------------------------------------------
   log "registry mode: verifying published images match $HEAD_SHA"
+  NEW_REFS=()
+  NEW_IDS=()
   for svc in "${SERVICES[@]}"; do
     IMAGE="${REGISTRY_PREFIX}${svc}"
 
     # -----------------------------------------------------------------------
-    # Hash the manifest only AFTER proving there is one.
+    # Compare real digests, and stop if either one cannot be read.
     #
-    # This used to pipe `docker manifest inspect` straight into sha256sum and
-    # test the result with `-z`. sha256sum always emits a hash, so an absent
-    # image did not produce an empty string, it produced
-    # e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 — the
-    # sha256 of empty input. The `-z` guard therefore could never fire, and
-    # when BOTH tags were missing the two empty-input hashes compared EQUAL,
-    # so the equality check passed too and the script reported
-    # "  <svc>: :main matches sha-<sha>" for an image that does not exist.
-    # Observed 9 Nov 2026 on accelerator-frontend: both reads returned
-    # e3b0c442... and the verification announced a match. The guard graded its
-    # own instrument instead of the registry.
+    # An earlier version piped `docker manifest inspect` into sha256sum, which
+    # also hashes EMPTY input. With both tags missing, the two empty-input hashes
+    # compared EQUAL, and the script announced a match for an image that does not
+    # exist (accelerator-frontend, 9 Nov 2026). image_digest cannot return an
+    # empty or malformed answer, so that comparison can no longer happen.
     # -----------------------------------------------------------------------
-    M_MOVING="$(docker manifest inspect "${IMAGE}:main" 2>/dev/null)"
-    M_PINNED="$(docker manifest inspect "${IMAGE}:sha-${HEAD_SHA}" 2>/dev/null)"
-
-    if [ -z "$M_PINNED" ]; then
-      fail "no image ${IMAGE}:sha-${HEAD_SHA}. CI has not published this commit yet — wait for the Build images workflow, or use DEPLOY_MODE=build."
-    fi
-    if [ -z "$M_MOVING" ]; then
-      fail "no image ${IMAGE}:main. The moving tag is missing, so it cannot be compared against sha-${HEAD_SHA}."
-    fi
-
-    D_MOVING="$(printf '%s' "$M_MOVING" | sha256sum | awk '{print $1}')"
-    D_PINNED="$(printf '%s' "$M_PINNED" | sha256sum | awk '{print $1}')"
+    D_PINNED="$(image_digest "${IMAGE}:sha-${HEAD_SHA}")" ||
+      fail "cannot read image ${IMAGE}:sha-${HEAD_SHA}. Either CI has not published this commit yet (wait for the Build images workflow, or use DEPLOY_MODE=build), or the registry did not answer."
+    D_MOVING="$(image_digest "${IMAGE}:main")" ||
+      fail "cannot read image ${IMAGE}:main, so it cannot be compared against sha-${HEAD_SHA}."
     if [ "$D_MOVING" != "$D_PINNED" ]; then
-      fail "${IMAGE}:main does not match sha-${HEAD_SHA}. Pulling :main would deploy a different commit."
+      fail "${IMAGE}:main does not match sha-${HEAD_SHA}. Another build may have published it."
     fi
-    log "  $svc: :main matches sha-${HEAD_SHA}"
+    if [ "${EXPECT_DIGEST%%:*}" = "$svc" ]; then
+      [ "${EXPECT_DIGEST#*:}" = "$D_PINNED" ] ||
+        fail "$svc sha-${HEAD_SHA} is $D_PINNED, which is not the image named in EXPECT_DIGEST."
+      log "  $svc: matches EXPECT_DIGEST"
+    fi
+    # The verified image is given this tag below. If compose does not use the tag,
+    # it would start something else.
+    IMAGES="$(docker compose $COMPOSE_ARGS config --images "$svc")" || fail "cannot read the compose config for $svc"
+    grep -Fx -- "${IMAGE}:main" >/dev/null <<<"$IMAGES" ||
+      fail "$COMPOSE_FILE does not run $svc from ${IMAGE}:main. Use DEPLOY_MODE=build for this stack."
+    NEW_REFS+=("${IMAGE}@${D_PINNED}")
+    log "  $svc: :main matches sha-${HEAD_SHA} ($D_PINNED)"
   done
 
-  log "pulling images for $HEAD_SHA"
-  set +e
-  docker compose $COMPOSE_ARGS pull "${SERVICES[@]}" >"$BUILD_LOG" 2>&1
-  BUILD_EXIT=$?
-  set -e
-  if [ "$BUILD_EXIT" -ne 0 ]; then
-    tail -n 20 "$BUILD_LOG"
-    fail "docker compose pull failed (exit $BUILD_EXIT) — full log at $BUILD_LOG"
-  fi
+  # -------------------------------------------------------------------------
+  # Pull the exact digest checked above, NEVER `:main`. Checking `:main` and then
+  # pulling it separately left a gap: an image published in between went live
+  # unchecked ("Build images" publishes `:main` when started by hand on ANY
+  # branch, and can finish in under a minute). A digest cannot move. Every image
+  # is pulled before any local tag changes, so a failed pull cannot leave a local
+  # tag pointing at a new image.
+  #
+  # DISK: a pull by digest leaves a `repo@sha256:...` record, so a replaced image is
+  # not "dangling" and plain `docker image prune` keeps it. This host's nightly
+  # `docker system prune -af --filter until=24h` (03:00 UTC, checked 2026-12-01)
+  # should remove it: -a covers every record, and Docker 29.2.1's source counts the
+  # 24 hours from when the local record was made, not the build. Keep the -a.
+  # If this script is killed after tagging but before the recreate, the running
+  # image may have only such a record. Deploy again before the next cleanup.
+  # Do NOT add `docker rmi` here: on this image store, removing a digest record
+  # also removes the repo's other tags for that image, including the new `:main`.
+  # -------------------------------------------------------------------------
+  log "pulling the verified images for $HEAD_SHA"
+  for ref in "${NEW_REFS[@]}"; do
+    if ! docker pull "$ref" >>"$BUILD_LOG" 2>&1; then
+      tail -n 20 "$BUILD_LOG"
+      fail "could not pull $ref. No tag or container was changed. Full log at $BUILD_LOG"
+    fi
+    ID="$(docker image inspect -f '{{.Id}}' "$ref")" || ID=""
+    [ -n "$ID" ] || fail "cannot read the pulled image $ref. No tag or container was changed."
+    NEW_IDS+=("$ID")
+  done
+  # What each service runs now, so a failure below can say what is running after it.
+  OLD_IDS=()
+  for svc in "${SERVICES[@]}"; do OLD_IDS+=("$(running_image "$svc")"); done
+  for n in "${!SERVICES[@]}"; do
+    if ! docker tag "${NEW_IDS[$n]}" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
+      report_images || true
+      fail "cannot tag the verified image for ${SERVICES[$n]}. This script replaced no container. The lines above say whether each local tag was put back."
+    fi
+  done
 
-  log "recreating containers from pulled images"
+  log "recreating containers from the verified images"
   set +e
-  docker compose $COMPOSE_ARGS up -d --no-deps "${SERVICES[@]}" >>"$BUILD_LOG" 2>&1
+  docker compose $COMPOSE_ARGS up -d --no-deps --no-build --pull never "${SERVICES[@]}" >>"$BUILD_LOG" 2>&1
   BUILD_EXIT=$?
   set -e
 elif [ "$DEPLOY_MODE" = "restart" ]; then
@@ -362,6 +463,7 @@ if [ "$BUILD_EXIT" -ne 0 ]; then
     log "This looks like the container-naming race. Check for an orphaned"
     log "container (docker ps -a | grep _accelerator-) and remove it, then rerun."
   fi
+  if [ "$DEPLOY_MODE" = "registry" ]; then report_images || true; fi
   fail "build/up failed (exit $BUILD_EXIT)"
 fi
 
@@ -384,9 +486,14 @@ for svc in "${SERVICES[@]}"; do
   [ "$STATE" = "running" ] || BAD=1
 done
 
+IMAGES_OK=1
+if [ "$DEPLOY_MODE" = "registry" ]; then report_images || IMAGES_OK=0; fi
+
 [ "$BAD" -eq 0 ] || fail "one or more services are not running. Production may be degraded."
 
 log "all requested services are running"
+
+[ "$IMAGES_OK" -eq 1 ] || fail "cannot confirm that every service is running its verified image (see above). Do not retry; tell the owner."
 
 if [ "$DEPLOY_MODE" = "restart" ]; then
   for n in "${!SERVICES[@]}"; do
