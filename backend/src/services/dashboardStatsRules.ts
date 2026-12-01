@@ -9,18 +9,20 @@ import { Op } from 'sequelize';
 /*  Background (2026-11-30): the digest's Revenue and Seats Remaining   */
 /*  tiles were both inflated:                                           */
 /*   - Revenue summed EVERY 'available' account credit. Only the $50    */
-/*     Open House deposit is cash; the others are discounts we GIVE     */
-/*     (alumni, Open House scholarship/flash, postponement), so each     */
+/*     Open House deposit is counted; alumni, scholarship and flash     */
+/*     credits are discounts we GIVE, so each                           */
 /*     alumni credit granted from 2026-11-20 raised "revenue".          */
 /*   - Seats summed every open cohort, including the Explorer and        */
 /*     internship containers, whose max_seats are placeholders.          */
 /* ------------------------------------------------------------------ */
 
 /**
- * The ONLY account-credit reason that represents money a person paid us. Must equal
+ * The only account-credit reason counted as cash here. Some other reasons (cohort moves, a
+ * postponement, a monthly payment put toward an annual plan) may carry money already paid;
+ * that has not been traced, so they are left out rather than assumed to be discounts. Must equal
  * `OPEN_HOUSE_CREDIT_REASON` in openHouseCreditService.ts (asserted by a drift test; not
  * imported, because that module pulls in subscriptionService and its model graph).
- * Same scope as revenuePaymentsService's deposit query, so the digest and the admin
+ * Same scope as revenuePaymentsService's deposit query, so the dashboard KPI and the admin
  * Revenue page reconcile.
  */
 export const REVENUE_CREDIT_REASON = 'open_house_deposit';
@@ -39,8 +41,9 @@ export const PAID_MEMBERSHIP_WHERE = {
 
 /**
  * Enrollments that actually paid money. `payment_status = 'paid'` alone also matches comp
- * grants (grantMembership marks them paid at $0), so this adds amount_paid > 0. Same rows
- * whose amount makes up membership revenue, so the count and the dollars agree.
+ * grants (grantMembership marks them paid at $0), so this adds amount_paid > 0. It means a
+ * payment is on record, NOT that the paid period is still running: for that, and for cash
+ * across renewals and refunds, see digestCashService.
  */
 // Explicitly typed: the inferred type names sequelize's internal `OpTypes.gt`, which CI's
 // declaration emit cannot name (TS4023).

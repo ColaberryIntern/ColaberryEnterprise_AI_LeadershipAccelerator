@@ -104,6 +104,7 @@ const digestFixture = {
     totalRevenue: 125000, totalEnrollments: 20, paidEnrollments: 14, payingEnrollments: 12,
     pendingInvoice: 6, seatsRemaining: 5, upcomingCohorts: 2,
   },
+  cash: { netCollected: 4321, payingToday: 9, mrr: 765 },
   leads: {
     total: 300, thisMonth: 42, highIntent: 9, conversionRate: '7.1%',
     byStatus: { new: 12, contacted: 20, qualified: 10 },
@@ -600,6 +601,26 @@ describe('Component E - emailService brand preflight', () => {
     it('emailService itself has no soft-fail fallback for the preflight', () => {
       expect(readRepoFile('backend/src/services/emailService.ts'))
         .not.toMatch(/validateBeforeSend[\s\S]{0,40}=>\s*\{\s*\}/);
+    });
+  });
+
+  describe('the admin digest headline figures', () => {
+    beforeEach(() => { mockSendMail.mockReset(); mockSendMail.mockResolvedValue({ messageId: 'm1' }); });
+
+    it('shows the cash service figures, not the dashboard ones', async () => {
+      await emailService.sendDigestEmail(digestFixture as never);
+      const { html } = mockSendMail.mock.calls[0][0];
+      expect(html).toContain('>$4,321</div>');
+      expect(html).toContain('>9</div>');
+      expect(html).toContain('$765 monthly recurring');
+      expect(html).not.toContain('$125,000');
+    });
+
+    it('says Unavailable, with no fallback figure, when the cash query failed', async () => {
+      await emailService.sendDigestEmail({ ...digestFixture, cash: null } as never);
+      const { html } = mockSendMail.mock.calls[0][0];
+      expect(html.match(/>Unavailable<\/div>/g)).toHaveLength(2);
+      expect(html).not.toContain('$125,000');
     });
   });
 
