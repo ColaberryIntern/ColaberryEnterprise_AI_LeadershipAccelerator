@@ -20,13 +20,17 @@ import {
   orientationTimeOf,
 } from '../../services/batch/batchOrientation';
 
-/** The five accelerator rows in production, measured 2026-11-08. */
+/**
+ * The five accelerator rows in production, re-measured 2026-12-01 after all five were corrected
+ * to the first Tuesday. On 2026-11-08 this fixture read first-MONDAY dates and November stored
+ * 2026-11-12, a date already in the past; `agrees` was false for November and true for the rest.
+ */
 const PROD_BATCHES = [
-  { name: 'Cohort - November 2026', batch_month: '2026-11', start_date: '2026-11-12', expected: '2026-12-07', agrees: false },
-  { name: 'Cohort - December 2026', batch_month: '2026-12', start_date: '2027-01-04', expected: '2027-01-04', agrees: true },
-  { name: 'Cohort - January 2027', batch_month: '2027-01', start_date: '2027-02-01', expected: '2027-02-01', agrees: true },
-  { name: 'Cohort - February 2027', batch_month: '2027-02', start_date: '2027-03-01', expected: '2027-03-01', agrees: true },
-  { name: 'Cohort - March 2027', batch_month: '2027-03', start_date: '2027-04-05', expected: '2027-04-05', agrees: true },
+  { name: 'Cohort - November 2026', batch_month: '2026-11', start_date: '2026-12-01', expected: '2026-12-01', agrees: true },
+  { name: 'Cohort - December 2026', batch_month: '2026-12', start_date: '2027-01-05', expected: '2027-01-05', agrees: true },
+  { name: 'Cohort - January 2027', batch_month: '2027-01', start_date: '2027-02-02', expected: '2027-02-02', agrees: true },
+  { name: 'Cohort - February 2027', batch_month: '2027-02', start_date: '2027-03-02', expected: '2027-03-02', agrees: true },
+  { name: 'Cohort - March 2027', batch_month: '2027-03', start_date: '2027-04-06', expected: '2027-04-06', agrees: true },
 ];
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -37,39 +41,49 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe('orientationDateFor — the first Monday of the month after the batch', () => {
+describe('orientationDateFor — the first Tuesday of the month after the batch', () => {
   it.each(PROD_BATCHES)('$name resolves to $expected', ({ batch_month, expected }) => {
     expect(orientationDateFor(batch_month)).toBe(expected);
   });
 
-  it('agrees with the stored start_date on four of the five production rows, and not on November', () => {
-    // This is the evidence that the convention IS the rule and November is the defect, rather
-    // than the convention being my invention. If a future row disagrees, this count moves and
-    // somebody has to look at why.
+  it('agrees with the stored start_date on all five production rows', () => {
+    // The convention and the data agreed as of 2026-12-01, when the four future rows were moved
+    // off the first Monday. This is a check ON the data, not a dependency: the module never reads
+    // the column. If a future row disagrees, this count moves and somebody has to look at why.
     const agreeing = PROD_BATCHES.filter((b) => orientationDateFor(b.batch_month) === b.start_date);
-    expect(agreeing).toHaveLength(4);
+    expect(agreeing).toHaveLength(5);
     const disagreeing = PROD_BATCHES.filter((b) => orientationDateFor(b.batch_month) !== b.start_date);
-    expect(disagreeing.map((b) => b.batch_month)).toEqual(['2026-11']);
+    expect(disagreeing.map((b) => b.batch_month)).toEqual([]);
   });
 
   it('rolls December into the next January without special-casing the year', () => {
-    expect(orientationDateFor('2026-12')).toBe('2027-01-04');
-    expect(orientationDateFor('2027-12')).toBe('2028-01-03');
+    expect(orientationDateFor('2026-12')).toBe('2027-01-05');
+    // 1 Jan 2028 is a Saturday, so the first Tuesday is the 4th.
+    expect(orientationDateFor('2027-12')).toBe('2028-01-04');
   });
 
-  it('returns the 1st when the 1st is itself a Monday', () => {
-    // 2027-02-01 and 2027-03-01 are both Mondays in production; the loop must not skip a week.
-    expect(orientationDateFor('2027-01')).toBe('2027-02-01');
-    expect(orientationDateFor('2027-02')).toBe('2027-03-01');
+  it('returns the 1st when the 1st is itself a Tuesday', () => {
+    // 2026-12-01 and 2026-09-01 are both Tuesdays; the loop must not skip a week.
+    expect(orientationDateFor('2026-11')).toBe('2026-12-01');
+    expect(orientationDateFor('2026-08')).toBe('2026-09-01');
+  });
+
+  it('never lands on a Monday live session, the day it used to use', () => {
+    // The regression this file exists to prevent: the module shipped computing first MONDAY for
+    // two weeks after the rule changed, and Monday evenings are the standing live session.
+    for (let i = 1; i <= 12; i += 1) {
+      const d = orientationDateFor(`2027-${String(i).padStart(2, '0')}`)!;
+      expect({ d, isMonday: new Date(`${d}T00:00:00Z`).getUTCDay() === 1 }).toEqual({ d, isMonday: false });
+    }
   });
 
   it('covers every month of a year without a gap or a repeat', () => {
     const dates = Array.from({ length: 12 }, (_, i) => orientationDateFor(`2027-${String(i + 1).padStart(2, '0')}`));
     expect(dates.every((d) => typeof d === 'string')).toBe(true);
     expect(new Set(dates).size).toBe(12);
-    // Every answer is a Monday, which is the only property that actually matters.
+    // Every answer is a Tuesday, which is the only property that actually matters.
     for (const d of dates) {
-      expect(new Date(`${d}T00:00:00Z`).getUTCDay()).toBe(1);
+      expect(new Date(`${d}T00:00:00Z`).getUTCDay()).toBe(2);
     }
   });
 
@@ -103,8 +117,8 @@ describe('orientationTimeOf — the row owns its evening slot', () => {
 
 describe('formatting, because this text goes in front of a paying member', () => {
   it('prints the date the way a person reads it', () => {
-    expect(formatOrientationDate('2026-12-07')).toBe('Monday, December 7, 2026');
-    expect(formatOrientationDate('2027-01-04')).toBe('Monday, January 4, 2027');
+    expect(formatOrientationDate('2026-12-01')).toBe('Tuesday, December 1, 2026');
+    expect(formatOrientationDate('2027-01-05')).toBe('Tuesday, January 5, 2027');
   });
 
   it('converts a 24-hour time, including the two cases a naive modulo gets wrong', () => {
@@ -131,28 +145,56 @@ describe('the first-session exception table, empty since 2026-11-16', () => {
     expect(Object.keys(FIRST_SESSION_EXCEPTIONS)).toEqual([]);
   });
 
-  it('November 2026 gets the first Monday, 7 December, on every clock', () => {
+  it('November 2026 gets the first Tuesday, 1 December, on every clock', () => {
     // It used to answer 2026-11-12 up to the 12th and Thursday 2026-12-03 from the 13th on. The
     // 3rd is an Open House and the 12th is long past, so the entry was deleted, not re-dated.
     for (const today of ['2026-11-01', '2026-11-12', '2026-11-13', '2026-11-30', '2027-06-01']) {
-      expect(firstSessionDateFor('2026-11', today)).toBe('2026-12-07');
+      expect(firstSessionDateFor('2026-11', today)).toBe('2026-12-01');
     }
     for (const today of [undefined, null, '', 'today', '2026/11/09']) {
-      expect(firstSessionDateFor('2026-11', today as any)).toBe('2026-12-07');
+      expect(firstSessionDateFor('2026-11', today as any)).toBe('2026-12-01');
     }
   });
 
   it('no other batch is touched, whatever the date', () => {
     for (const today of ['2026-11-09', '2026-11-12', '2026-12-15']) {
-      expect(firstSessionDateFor('2026-12', today)).toBe('2027-01-04');
-      expect(firstSessionDateFor('2027-01', today)).toBe('2027-02-01');
+      expect(firstSessionDateFor('2026-12', today)).toBe('2027-01-05');
+      expect(firstSessionDateFor('2027-01', today)).toBe('2027-02-02');
     }
   });
 
-  it('orientationOf now labels November as a Monday', () => {
+  it('orientationOf now labels November as a Tuesday', () => {
     const nov = { id: 'c', name: 'Cohort - November 2026', cohort_type: 'accelerator' } as any;
-    expect(orientationOf(nov, '2026-11-09')!.label).toBe('Monday, December 7, 2026 at 6:30 PM CT');
-    expect(orientationOf(nov)!.date).toBe('2026-12-07');
+    expect(orientationOf(nov, '2026-11-09')!.label).toBe('Tuesday, December 1, 2026 at 6:30 PM CT');
+    expect(orientationOf(nov)!.date).toBe('2026-12-01');
+  });
+
+  it('every batch orientation is a TUESDAY, and the first one of its month', () => {
+    // The rule, not five remembered dates: whatever month you ask for, the answer is the first
+    // Tuesday of the month after it. Covers both year boundaries and a leap February.
+    const months = [
+      '2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-06',
+      '2027-11', '2027-12', '2028-01', '2028-02', '2030-12',
+    ];
+    for (const m of months) {
+      const d = firstSessionDateFor(m, '2026-12-01')!;
+      const at = new Date(`${d}T00:00:00Z`);
+      // 2 = Tuesday, and a date in the first 7 days is necessarily the FIRST one of its month.
+      expect({ m, dow: at.getUTCDay(), dayOfMonth: at.getUTCDate() <= 7 })
+        .toEqual({ m, dow: 2, dayOfMonth: true });
+      // and it lands in the month AFTER the batch month
+      const [y, mm] = m.split('-').map(Number);
+      expect(d.slice(0, 7)).toBe(new Date(Date.UTC(y, mm, 1)).toISOString().slice(0, 7));
+    }
+  });
+
+  it('an orientation on the convention can never collide with an Open House', () => {
+    // The structural claim the deleted exception table rests on: a first Tuesday is never a
+    // Thursday, so the 1st/3rd-Thursday Open House cadence is unreachable by the convention.
+    for (const m of ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-07', '2028-02']) {
+      const d = firstSessionDateFor(m, '2026-12-01')!;
+      expect({ m, d, collides: isOpenHouseCadenceDate(d) }).toEqual({ m, d, collides: false });
+    }
   });
 });
 
@@ -209,7 +251,7 @@ describe('isOpenHouseCadenceDate — the guard that would have caught 3 December
   });
 
   it('the convention itself can never collide, in any month for six years', () => {
-    // The structural claim the whole fix rests on: the first Monday of a month is never a
+    // The structural claim the whole fix rests on: the first Tuesday of a month is never a
     // Thursday, so an orientation left on the convention cannot land on an Open House. Asserted
     // over 72 consecutive months rather than argued in a comment.
     for (let year = 2026; year <= 2031; year += 1) {
@@ -227,13 +269,13 @@ describe('orientationOf — the whole answer for a row', () => {
   it('gives the live November batch its real first session, not its start_date', () => {
     const o = orientationOf(row())!;
     expect(o.batchMonth).toBe('2026-11');
-    expect(o.date).toBe('2026-12-07');
-    expect(o.label).toBe('Monday, December 7, 2026 at 6:30 PM CT');
+    expect(o.date).toBe('2026-12-01');
+    expect(o.label).toBe('Tuesday, December 1, 2026 at 6:30 PM CT');
   });
 
-  it('a non-exception batch still gets the first Monday', () => {
+  it('a non-exception batch still gets the first Tuesday', () => {
     const dec = orientationOf(row({ name: 'Cohort - December 2026', settings_json: { batch_month: '2026-12' } }), '2026-11-20')!;
-    expect(dec.label).toBe('Monday, January 4, 2027 at 6:30 PM CT');
+    expect(dec.label).toBe('Tuesday, January 5, 2027 at 6:30 PM CT');
   });
 
   it('IGNORES start_date entirely, even when the row carries a contradicting one', () => {
@@ -241,16 +283,16 @@ describe('orientationOf — the whole answer for a row', () => {
     // 2026-11-08. If this module ever starts reading the column, this assertion is what catches it
     // before an email tells a paying member the wrong date.
     const o = orientationOf(row({ start_date: '2026-11-12' }))!;
-    expect(o.date).toBe('2026-12-07');
+    expect(o.date).toBe('2026-12-01');
     const moved = orientationOf(row({ start_date: '2099-01-01' }))!;
-    expect(moved.date).toBe('2026-12-07');
+    expect(moved.date).toBe('2026-12-01');
   });
 
   it('works on the live row as it actually is, with no batch_month key at all', () => {
     // Production reality on 2026-11-08: the open November row carries no settings_json.batch_month,
     // so the month comes from the name. An email for the current batch depends on this path.
     const o = orientationOf({ id: 'c', name: 'Cohort - November 2026', cohort_type: 'accelerator' } as any)!;
-    expect(o.date).toBe('2026-12-07');
+    expect(o.date).toBe('2026-12-01');
     expect(o.time).toBe('18:30');
   });
 

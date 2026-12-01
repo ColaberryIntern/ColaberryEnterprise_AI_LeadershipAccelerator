@@ -168,11 +168,11 @@ describe('what the email is actually given', () => {
     const row = await welcomeOnePaidMember(member(), true);
     expect(row.outcome).toBe('sent');
     expect(row.batchLabel).toBe('November 2026');
-    expect(row.orientation).toBe('Monday, December 7, 2026 at 6:30 PM CT');
+    expect(row.orientation).toBe('Tuesday, December 1, 2026 at 6:30 PM CT');
     const sent = send.mock.calls[0][0];
     expect(sent.subject).toContain('November 2026');
     expect(sent.html).toContain('/portal/rooms/room-1');
-    expect(sent.text).toContain('Monday, December 7, 2026 at 6:30 PM CT');
+    expect(sent.text).toContain('Tuesday, December 1, 2026 at 6:30 PM CT');
   });
 
   it('gives the same date whatever day it is sent on, now the exception is gone', async () => {
@@ -183,9 +183,9 @@ describe('what the email is actually given', () => {
       send.mockClear();
       at(clock);
       const row = await welcomeOnePaidMember(member(), true);
-      expect(row.orientation).toBe('Monday, December 7, 2026 at 6:30 PM CT');
+      expect(row.orientation).toBe('Tuesday, December 1, 2026 at 6:30 PM CT');
       expect(send.mock.calls[0][0].text)
-        .toContain('Your first live session is Monday, December 7, 2026 at 6:30 PM CT.');
+        .toContain('Your first live session is Tuesday, December 1, 2026 at 6:30 PM CT.');
     }
   });
 
@@ -349,7 +349,7 @@ describe('new payers only (Ali, 2026-11-09, option A)', () => {
   });
 
   it('never prints a first session that has already happened', async () => {
-    at('2026-12-08T18:00:00Z'); // the November batch's Dec 7 is now behind us
+    at('2026-12-08T18:00:00Z'); // the November batch's Tue 1 Dec is now behind us
     const row = await welcomeOnePaidMember(member(), true);
     expect(row.outcome).toBe('sent');
     expect(row.orientation).toBeNull();
@@ -357,8 +357,8 @@ describe('new payers only (Ali, 2026-11-09, option A)', () => {
   });
 
   it('on the day of the session it is still printed: it is an evening session', async () => {
-    at('2026-12-07T15:00:00Z');
+    at('2026-12-01T15:00:00Z');
     const row = await welcomeOnePaidMember(member(), true);
-    expect(row.orientation).toBe('Monday, December 7, 2026 at 6:30 PM CT');
+    expect(row.orientation).toBe('Tuesday, December 1, 2026 at 6:30 PM CT');
   });
 });

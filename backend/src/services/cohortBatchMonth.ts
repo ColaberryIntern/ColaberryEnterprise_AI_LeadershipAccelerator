@@ -11,8 +11,8 @@
  *
  * WHAT THE FIELD MEANS. Under the monthly batch model you join the batch of the
  * month you pay in, and a batch's `cohorts.start_date` holds its ORIENTATION, which
- * falls on the first Monday of the month AFTER the batch. "Cohort - December 2026"
- * carries `start_date = 2027-01-04`. A legacy fixed-start cohort has no batch month
+ * falls on the first Tuesday of the month AFTER the batch. "Cohort - December 2026"
+ * carries `start_date = 2027-01-05`. A legacy fixed-start cohort has no batch month
  * and its `start_date` genuinely is the day class starts.
  *
  * So `start_date` alone cannot say which kind of row you are holding, and printing
