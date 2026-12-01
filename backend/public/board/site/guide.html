@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How SYNAPSE works</title>
+<style>
+:root{--bg:#060a18;--card:#101b3d;--line:#2a3a70;--ink:#f1f6ff;--dim:#b4c2e4;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80;--or:#fbab5b;--rd:#fb7185;--ye:#fde047;--bl:#60a5fa}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(900px 480px at 85% -5%,#2a1a66,transparent 60%),radial-gradient(800px 460px at 0 5%,#06355a,transparent 60%),var(--bg)}
+.w{max-width:1160px;margin:0 auto;padding:0 16px 40px}h1,h2,h3,p{margin:0}
+header{text-align:center;padding:38px 0 22px}.eye{letter-spacing:.3em;color:var(--cy);font-weight:700;font-size:12px}
+h1{font-size:clamp(34px,7vw,66px);line-height:1.05;font-weight:800;margin:8px 0;background:linear-gradient(90deg,var(--cy),#fff 50%,var(--vi));-webkit-background-clip:text;background-clip:text;color:transparent}
+header p:last-child{font-size:clamp(17px,2.4vw,21px);color:var(--dim)}
+section{margin-top:34px}h2{font-size:clamp(23px,3.4vw,32px);margin-bottom:14px}h2 small{display:block;font-size:16px;font-weight:400;color:var(--dim);margin-top:2px}
+.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.07em;border-radius:99px;padding:3px 10px;color:#06101f;background:var(--cy)}.tag.c{background:var(--vi)}.tag.e{background:var(--gr)}.tag.a{background:var(--or)}
+/* 1. the loop */
+.loop{display:grid;grid-template-columns:repeat(5,1fr);gap:30px;padding-top:12px}
+.st{position:relative;background:linear-gradient(180deg,#16245099,var(--card));border:2px solid var(--cy);border-radius:18px;padding:16px 12px;text-align:center}
+.st.c{border-color:var(--vi)}.st.e{border-color:var(--gr);box-shadow:0 0 34px #4ade8040}
+.st svg{width:62px;height:62px;display:block;margin:6px auto 8px}.st h3{font-size:18px;margin:2px 0 4px}.st p{font-size:14.5px;color:var(--dim)}
+.n{position:absolute;top:-15px;left:50%;margin-left:-15px;width:30px;height:30px;border-radius:50%;background:#fff;color:#0b1230;font-weight:800;line-height:30px}
+.st:not(:last-child)::after{content:"➜";position:absolute;right:-27px;top:50%;margin-top:-18px;font-size:25px;color:var(--cy)}
+.back{display:flex;align-items:center;gap:12px;margin:14px 10% 0;color:var(--gr);font-weight:700;justify-content:center;text-align:center}
+.back i{flex:1;height:22px;border:solid var(--gr);border-width:0 0 3px}.back i:first-child{border-left-width:3px;border-radius:0 0 0 16px}.back i:last-child{border-right-width:3px;border-radius:0 0 16px 0}
+/* 2. proof */
+.eq{display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto .8fr;gap:12px;align-items:center}
+.pf{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;height:100%}.pf h3{font-size:18px;margin-bottom:8px}.pf p{font-size:14.5px;color:var(--dim);margin-top:8px}
+.op{font-size:34px;font-weight:800;color:var(--cy);text-align:center}
+code,.term{font-family:Consolas,Menlo,monospace}.term{background:#050816;border:1px solid var(--line);border-radius:9px;padding:9px;font-size:13.5px;overflow-wrap:anywhere}.term b{color:var(--ye)}.ck{color:var(--gr);font-weight:800}
+.pf.win{border:2px solid var(--gr);text-align:center;display:grid;align-content:center;background:#0f3d2a}.pf.win strong{font-size:22px;color:#bbf7d0}.pf.win span{font-size:46px;line-height:1.1;color:var(--gr)}
+.warn{margin-top:14px;border-left:5px solid var(--or);background:#33220f;border-radius:10px;padding:11px 14px}
+/* 3. help */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}.box>h3{font-size:20px;margin:8px 0 12px}
+.rail{display:grid;gap:8px}.rail div{display:grid;grid-template-columns:34px 1fr;gap:10px;align-items:center;background:#0a1330;border-radius:10px;padding:8px 10px}.rail i{font-style:normal;font-size:20px;text-align:center}
+.res{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.res div{border-radius:10px;padding:9px 10px;font-size:14px;border-left:5px solid;background:#0a1330}.res b{display:block;font-size:15px}
+.note{font-size:14px;color:var(--dim);margin-top:10px}
+/* 4. tabs and 5. live */
+.sig{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}.sig div{background:var(--card);border-top:7px solid;border-radius:12px;padding:12px 10px;text-align:center;font-size:14px}.sig b{display:block;font-size:15.5px;margin-bottom:4px}.sig span{color:var(--dim)}
+.live{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.live .box{display:flex;gap:14px;align-items:center}.dot{flex:none;width:24px;height:24px;border-radius:50%}.live b{font-size:18px;display:block}.live span{color:var(--dim);font-size:14.5px}
+@keyframes p{0%{box-shadow:0 0 0 0 #4ade8099}100%{box-shadow:0 0 0 15px #4ade8000}}.dot.act{animation:p 1.8s infinite}
+/* 6. who */
+.who{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.who .box{border-top:6px solid}.who ul{margin:10px 0 0;padding-left:18px;font-size:15px}.who li{margin:4px 0}
+.cta{text-align:center;margin-top:36px;background:linear-gradient(90deg,#0c3a55,#33235f);border-radius:20px;padding:26px 16px}.cta strong{font-size:clamp(22px,3.4vw,32px);display:block}.cta a{color:var(--cy);overflow-wrap:anywhere}
+@media(max-width:940px){.loop,.eq,.two,.who{grid-template-columns:1fr}.loop{gap:34px;max-width:430px;margin:0 auto}.st:not(:last-child)::after{content:"⬇";right:auto;left:50%;top:auto;bottom:-35px;margin:0 0 0 -13px}.st .n{left:24px;margin-left:0}.op.go{transform:rotate(90deg)}.back i{display:none}.op{line-height:1}.sig{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.live{grid-template-columns:1fr}}
+@media(max-width:420px){.res{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}section,.st,.box,.pf{break-inside:avoid}}
+</style></head>
+<body><div class="w">
+<header><p class="eye">SYNAPSE</p><h1>How we build now</h1><p>One loop. Every story. All of us connected.</p></header>
+
+<section aria-labelledby="s1"><h2 id="s1">Your build loop<small>Follow the arrows. Repeat for every story.</small></h2>
+<div class="loop">
+  <div class="st"><span class="n">1</span><span class="tag">YOU</span>
+    <svg viewBox="0 0 64 64" fill="none" stroke="#fbab5b" stroke-width="3" aria-hidden="true"><rect x="10" y="6" width="44" height="52" rx="6"/><path d="M19 20h26M19 44h18" stroke="#64769f"/><rect x="15" y="26" width="34" height="11" rx="3" fill="#fbab5b"/></svg>
+    <h3>Find your story</h3><p>In <b>Enterprise</b>, look for <b>Your turn</b>.</p></div>
+  <div class="st"><span class="n">2</span><span class="tag">YOU</span>
+    <svg viewBox="0 0 64 64" fill="none" stroke="#38e1ff" stroke-width="3" aria-hidden="true"><circle cx="32" cy="32" r="25"/><path d="M26 20v24l19-12z" fill="#38e1ff"/></svg>
+    <h3>Start it</h3><p>Open that story's repo folder. Press <b>Start in Claude Code</b>.</p></div>
+  <div class="st c"><span class="n">3</span><span class="tag c">YOU + CLAUDE</span>
+    <svg viewBox="0 0 64 64" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10" width="54" height="37" rx="5"/><path d="m16 21 9 8-9 8M31 38h15M22 56h20"/></svg>
+    <h3>Build and check</h3><p>Work on your computer. Check every <b>Done means</b> line yourself.</p></div>
+  <div class="st c"><span class="n">4</span><span class="tag c">YOU + CLAUDE</span>
+    <svg viewBox="0 0 64 64" fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 46a12 12 0 0 1 1-24 16 16 0 0 1 30 4 10 10 0 0 1-1 20"/><path d="M33 56V33M24 41l9-9 9 9"/></svg>
+    <h3>Push your proof</h3><p>Update your progress file, commit with the story ID, then push.</p></div>
+  <div class="st e"><span class="n">5</span><span class="tag e">ENTERPRISE</span>
+    <svg viewBox="0 0 64 64" fill="none" stroke="#4ade80" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5 54 14v17c0 14-9 23-22 28C19 54 10 45 10 31V14z"/><path d="m22 32 8 8 14-16"/></svg>
+    <h3>Get verified</h3><p>Enterprise checks your proof. Then your next ready story gets <b>Your turn</b>.</p></div>
+</div>
+<div class="back" role="note"><i></i><span>↺ Start your next story</span><i></i></div>
+<p class="note" style="text-align:center"><b>Mac or Linux:</b> SYNAPSE fills in the prompt. You press <b>Enter</b>.</p></section>
+
+<section aria-labelledby="s2"><h2 id="s2">What gets a story verified<small>Both parts, then push. One part alone isn't enough.</small></h2>
+<div class="eq">
+  <div class="pf"><h3>1. True progress</h3><div class="term">.colaberry/progress.json<br><span class="ck">✓</span> Done means line 1<br><span class="ck">✓</span> Done means line 2</div><p>Keep each line <b>word for word</b>. Check it only when it's true. You need every line.</p></div>
+  <div class="op" aria-label="and">+</div>
+  <div class="pf"><h3>2. A commit with the story ID</h3><div class="term">git commit -m "<b>FULL-STORY-ID</b> what I built"</div><p>Use the <b>full</b> ID from the prompt SYNAPSE gives you.</p></div>
+  <div class="op go" aria-label="then">➜</div>
+  <div class="pf"><h3>3. Push</h3><div class="term">git push</div><p>Not updating? Open your project in Enterprise and use <b>Sync from GitHub</b>.</p></div>
+  <div class="op" aria-label="equals">=</div>
+  <div class="pf win"><span aria-hidden="true">✓</span><strong>Verified</strong></div>
+</div>
+<p class="warn"><b>Still not verified?</b> Check the full story ID, every Done means line and your push. Fix what's missing, commit with the ID and push again.</p></section>
+
+<section aria-labelledby="s3"><h2 id="s3">Need something? Use SYNAPSE<small>Use the path that matches your project.</small></h2>
+<div class="two">
+  <div class="box"><span class="tag">AGENT BUILDERS</span><h3>Ask for a tool or a change</h3>
+    <div class="rail">
+      <div><i aria-hidden="true">🙋</i><span>Press <b>Ask for a tool or a change</b></span></div>
+      <div><i aria-hidden="true">✍️</i><span><b>Tool:</b> write one sentence. SYNAPSE drafts it. Read it, then <b>File it</b>.<br><b>Change:</b> write what should change and why.</span></div>
+      <div><i aria-hidden="true">⚖️</i><span><b>Ali or Kes</b> decides</span></div>
+      <div><i aria-hidden="true">👀</i><span>Press <b>View request</b> to see whose move it is</span></div>
+    </div>
+    <div class="res" aria-label="What can happen to a tool request">
+      <div style="border-color:var(--gr)"><b>Approved</b>The tool still has to be built.</div>
+      <div style="border-color:var(--or)"><b>Sent back</b>Your move: see what's missing and press Reply.</div>
+      <div style="border-color:var(--bl)"><b>Use existing</b>A tool already does this.</div>
+      <div style="border-color:var(--rd)"><b>Denied</b>Read the reason.</div>
+    </div>
+    <p class="note">These are the tool results. A change is approved or declined.</p></div>
+  <div class="box"><span class="tag a">GOV BUILDERS</span><h3>Answer what your contract needs</h3>
+    <div class="rail">
+      <div><i aria-hidden="true">📄</i><span>Find your contract in <b>Enterprise</b></span></div>
+      <div><i aria-hidden="true">❓</i><span>Press <b>Answer a need</b>. It appears only when you have one.</span></div>
+      <div><i aria-hidden="true">☝️</i><span>Pick a need and read why it matters</span></div>
+      <div><i aria-hidden="true">✅</i><span>Answer it, and SYNAPSE saves it to Enterprise</span></div>
+    </div>
+    <p class="note">Press <b>Escape</b> to cancel. SYNAPSE won't send that answer.</p>
+    <p class="note"><b>No project, no stories or the wrong ones?</b> Ask Ali or Kes to check your project link.</p></div>
+</div></section>
+
+<section aria-labelledby="s4"><h2 id="s4">Know where to look first<small>Open the <b>Work</b> tab. It sorts your Claude tabs for you.</small></h2>
+<div class="sig">
+  <div style="border-color:var(--or)"><b>Needs you</b><span>Start here</span></div>
+  <div style="border-color:var(--vi)"><b>Scheduled</b><span>Comes back at the time you set</span></div>
+  <div style="border-color:var(--rd)"><b>Stopped</b><span>Nothing is running. Open it.</span></div>
+  <div style="border-color:var(--ye)"><b>Waiting on someone else</b><span>Someone else has the next move</span></div>
+  <div style="border-color:#facc15"><b>Worth a look</b><span>Not clear. Take a quick look.</span></div>
+  <div style="border-color:var(--bl)"><b>Moving</b><span>Work looks active. Let it run.</span></div>
+  <div style="border-color:var(--gr)"><b>Done</b><span>Nothing needed right now. <b style="display:inline;font-size:14px">Not</b> the same as Verified.</span></div>
+</div>
+<p class="note">SYNAPSE shows only groups that have tabs. Lost your place? If a tab has a <b>Brief me</b> button, press it for a quick summary.</p></section>
+
+<section aria-labelledby="s5"><h2 id="s5">See who's building with you<small>Sign in and look for <b>LIVE NOW</b> in <b>Enterprise</b>.</small></h2>
+<div class="live">
+  <div class="box"><i class="dot act" style="background:var(--gr)"></i><div><b>Active</b><span>In VS Code now, or in the last few minutes</span></div></div>
+  <div class="box"><i class="dot" style="background:var(--bl)"></i><div><b>Connected</b><span>Signed in, but not using VS Code right now</span></div></div>
+  <div class="box"><i class="dot" style="background:#8b97b5"></i><div><b>Offline</b><span>Only approvers see this, and when you were last online</span></div></div>
+</div>
+<p class="note">Others who are signed in see your name, role and live status. Live status never shares your files, prompts or chats.</p></section>
+
+<section aria-labelledby="s7"><h2 id="s7">Connect your email and Basecamp<small>For people signed in to SYNAPSE with a <b>@colaberry.com</b> email. You sign in on your side, in your own Claude account.</small></h2>
+<div class="two">
+  <div class="box"><span class="tag c">ONE-TIME SETUP</span><h3>Turn on your connectors</h3>
+    <div class="rail">
+      <div><i aria-hidden="true">1</i><span>Sign in to Claude Code with the same Claude account you use on <b>claude.ai</b></span></div>
+      <div><i aria-hidden="true">2</i><span><b>Gmail:</b> on claude.ai, open <b>Customize</b>, then <b>Connectors</b>. Connect Gmail with your Colaberry Google account.</span></div>
+      <div><i aria-hidden="true">3</i><span><b>Basecamp:</b> in the same place, browse for <b>Basecamp</b> by 37signals. Press <b>Connect</b>, sign in and choose <b>read only</b>.</span></div>
+      <div><i aria-hidden="true">4</i><span>Reload VS Code</span></div>
+    </div></div>
+  <div class="box"><span class="tag e">EVERY DAY</span><h3>Two buttons in Enterprise</h3>
+    <div class="res" aria-label="The two buttons">
+      <div style="border-color:var(--vi)"><b>Check my email</b>Mail that needs a reply</div>
+      <div style="border-color:var(--gr)"><b>My Basecamp to-dos</b>Overdue and due soon</div>
+    </div>
+    <p class="note">Both are <b>read only</b>. Nothing is sent, posted or changed. SYNAPSE never sees your email or to-dos.</p>
+    <p class="note">Not every Claude plan includes connectors. If one is missing, Claude will tell you which.</p></div>
+</div></section>
+
+<section aria-labelledby="s6"><h2 id="s6">Who does what</h2>
+<div class="who">
+  <div class="box" style="border-color:var(--cy)"><span class="tag">YOU</span><ul><li>Guide the work</li><li>Check the result</li><li>Own what you push</li></ul></div>
+  <div class="box" style="border-color:var(--vi)"><span class="tag c">CLAUDE</span><ul><li>Helps you build</li><li>Helps you check your work</li><li>Helps prepare your proof</li></ul></div>
+  <div class="box" style="border-color:var(--gr)"><span class="tag e">ENTERPRISE</span><ul><li>Keeps your stories</li><li>Checks your proof</li><li>Shows your next story</li></ul></div>
+  <div class="box" style="border-color:var(--or)"><span class="tag a">ALI + KES</span><ul><li>Decide tool and change requests</li><li>Help with project access</li><li>Can see who's online</li></ul></div>
+</div></section>
+
+<div class="cta"><strong>Find it. Build it. Prove it. Repeat.</strong><p style="margin-top:8px">Don't have SYNAPSE yet? <a href="https://enterprise.colaberry.ai/api/board/download">https://enterprise.colaberry.ai/api/board/download</a></p></div>
+</div></body></html>

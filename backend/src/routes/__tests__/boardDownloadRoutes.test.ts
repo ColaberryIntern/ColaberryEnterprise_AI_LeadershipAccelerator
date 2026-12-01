@@ -141,7 +141,7 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
     const r = await request(app).get('/api/board/download');
     for (const t of ['SYNAPSE', 'LIVE TODAY', 'COMING NEXT', 'Open my repo', 'synapse.mp4', 'captions.vtt', 'What other people can see']) expect(r.text).toContain(t);
     expect(r.text.match(/<script/g)).toEqual(['<script']); expect(r.text).toContain('<script src="/api/board/download/synapse.js" defer></script>');
-    expect(r.text).not.toMatch(/ on[a-z]+="/); expect(r.text).not.toMatch(/ColaberryIntern|@colaberry|\bfree\b/i);
+    expect(r.text).not.toMatch(/ on[a-z]+="/); expect(r.text).not.toMatch(/ColaberryIntern|[a-z0-9._%+-]@colaberry|\bfree\b/i); // no real address; "@colaberry.com email" is allowed
   });
   it('leaves the video out when its files are missing, and escapes manifest values', () => {
     expect(downloadPage({ version: '<b>', sha256: 'a', bytes: 1 }, false)).not.toContain('<video');
@@ -165,6 +165,21 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
     expect((await request(app).get('/api/board/download/live')).body).toEqual({ live: 4 });
     (liveCount as jest.Mock).mockRejectedValueOnce(new Error('db'));
     const r = await request(app).get('/api/board/download/live'); expect(r.status).toBe(503); expect(r.body.live).toBeUndefined();
+  });
+});
+
+describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-hn2n)', () => {
+  it('the page shows the four setup steps, read only, and links the guide; still one external script', async () => {
+    const r = await request(app).get('/api/board/download');
+    for (const t of ['Connect your tools', 'Customize</b>, then <b>Connectors', 'Basecamp</b> by 37signals', 'choose <b>read only</b>', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
+    expect(r.text.match(/<script/g)).toEqual(['<script']);
+  });
+  it('serves the guide at guide/ as HTML, with no script and none of the identifiers the public build forbids', async () => {
+    const r = await request(app).get('/api/board/download/guide/');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).not.toMatch(/<script/i);
+    // The same patterns as checkInternVsix.js FORBIDDEN_TEXT.
+    for (const bad of [/7463955/, /17454835/, /ali\.muwwakkil@/i, /alimuwwakkil@/i, /@gmail\.com/i, /ColaberryIntern\//i, /Services Upgrade/i]) expect([String(bad), bad.test(r.text)]).toEqual([String(bad), false]);
   });
 });
 

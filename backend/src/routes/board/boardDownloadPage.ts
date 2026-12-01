@@ -66,6 +66,12 @@ ${step(6, 'Start your first story', '<div class="o">YOUR TURN</div><div>Your nex
 <section id="live-team"><h2>Build together, live</h2><p class="sub">Once you are signed in, SYNAPSE checks in about every 30 seconds. Everyone who is live shows up in the panel.</p><div class="grid">
 <div class="card"><div class="mock" role="img" aria-label="An example of the live team list"><div class="o">LIVE NOW (example)</div><div class="p"><span class="dot"></span><b>Builder One</b> <small>Agent builder, active</small></div><div class="p"><span class="dot"></span><b>Builder Two</b> <small>Gov builder, active</small></div><div class="p"><span class="dot c"></span><b>Builder Three</b> <small>Team, connected</small></div></div><p>Green means they are active in VS Code now or were in the last few minutes. Blue means connected.</p></div>
 <div class="card"><h3>What other people can see</h3><p>Your name, your role, and whether you are active or connected. Ali and the other approvers also see who is offline and when they were last online. Live status never shares your files, code, prompts or chats. Sign out at any time to stop showing as live.</p></div></div></section>
+<section id="connect"><h2>Connect your tools</h2><p class="sub">Signed in with a @colaberry.com email? Use your email and Basecamp right from SYNAPSE, through your own Claude account. You sign in on your side, and SYNAPSE never sees them.</p><div class="steps">
+${step(1, 'Same Claude account', '<div class="p"><span class="dot c"></span>claude.ai</div><div class="p"><span class="dot c"></span>Claude Code in VS Code</div>', 'Sign in to Claude Code with the same Claude account you use on claude.ai.')}
+${step(2, 'Turn on Gmail', '<div class="hit">Customize &gt; Connectors</div><span class="b">Gmail: Connect</span>', 'On claude.ai, open <b>Customize</b>, then <b>Connectors</b>. Connect Gmail with your Colaberry Google account.')}
+${step(3, 'Turn on Basecamp', '<div class="in">Basecamp by 37signals</div><span class="b">Connect</span> <small>choose read only</small>', 'In the same place, browse for <b>Basecamp</b> by 37signals. Press <b>Connect</b>, sign in and choose <b>read only</b>. Then reload VS Code.')}
+${step(4, 'Press a button', '<div class="o">CONNECT YOUR TOOLS</div><span class="b">Check my email</span> <span class="b">My Basecamp to-dos</span>', 'In <b>Enterprise</b>, press <b>Check my email</b> or <b>My Basecamp to-dos</b>. Both are read only. Not every Claude plan includes connectors; if one is missing, Claude will tell you which.')}
+</div></section>
 <section id="what"><h2>What it does, and where it is going</h2><p class="sub">You are not just using SYNAPSE. The work you do helps shape what comes next.</p><div class="grid">
 ${card('now', 'Every AI tab in one place', 'See which Claude Code tabs need you, which are working and which are done. Jump to any of them in one click.')}
 ${card('now', 'Your next move', 'Your Enterprise stories, with your next one marked and ready to start in Claude Code.')}
@@ -85,6 +91,7 @@ ${card('next', 'Skills that level everyone up', 'When one of us builds something
 <details><summary>My repo will not open</summary><p>Make sure Git is installed, then restart VS Code. If GitHub says it cannot find the repo, the GitHub account you used may not have access. Accept any GitHub invitation you received, or ask Ali or Kes.</p></details>
 <details><summary>Someone I know is missing from the live list</summary><p>They need this version, a sign-in, and VS Code open. It can take about 30 seconds for someone to appear, and up to 2 minutes for them to drop off after they close VS Code.</p></details>
 </section>
+<p class="sub" style="text-align:center">Want the whole process on one page? <a href="${BASE}/guide/">See how SYNAPSE works</a>.</p>
 <section style="text-align:center"><h2>Plug in. Build together.</h2><p class="sub">Your spot in the network is ready.</p><a class="btn" href="${file}" download>Download SYNAPSE</a>
 <p class="small" style="margin-top:22px">Version ${v}. To check your download, compare its SHA-256: ${esc(m.sha256)}</p></section>
 </div></main><script src="${BASE}/synapse.js" defer></script></body></html>`;

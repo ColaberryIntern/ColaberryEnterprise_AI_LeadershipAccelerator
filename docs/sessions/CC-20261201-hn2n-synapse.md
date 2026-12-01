@@ -28,3 +28,17 @@ Ali paused the Shared Library build on 2026-12-01 to get the board ready for cla
   - Session: CC-20261201-hn2n
   - What changed: the page's three media links now end in "/". The admissions freshness test uses the real time instead of 9:00 AM on 2026-12-01. Its code reads the real clock, so 2 of its 11 tests failed later that morning. With the clock set to 8:49 AM, all 11 pass. At 9:25 and 9:40 AM, the same 2 fail.
   - Verification: both test files pass (28 tests), including new checks of the three links. In production, all three links work with "/" at the end, the video there matches the committed file, and part of the video can be requested.
+
+## SYNAPSE Connect v2 (Basecamp list 10563385210)
+- [x] SC0.1 and SC0.2: facts re-verified; plan audited
+  - Date: 2026-12-01
+  - Session: CC-20261201-hn2n
+  - What changed: run directory `.loop-architect/runs/2026-12-01-synapse-connect/` (not in git): repo-facts.md, plan.md.
+  - Verification: loop-plan-auditor cycle 1 FAIL 10/20, cycle 2 PASS 20/20. Its six non-blocking notes are applied in the plan addendum.
+  - Notes: the extension source was already at 1.29.1 when this started. That change hides "New build from idea" for interns and packs effscan.js. It was not in any PR, and who made it is not verified. It ships in this PR as logged scope expansion.
+- [x] SC1.1 to SC1.3: Connect your tools card, setup steps, two read-only buttons, guide online
+  - Date: 2026-12-01
+  - Session: CC-20261201-hn2n
+  - What changed: extension 1.30.0 (`extension/connect.js`, new, and edits to entwire, entview, liveview and extension.js); `backend/src/routes/board/boardDownloadPage.ts` (Connect your tools section, guide link); `boardDownloadRoutes.ts` (serves the guide at /api/board/download/guide/); `backend/public/board/site/guide.html`; the intern build and its manifest.
+  - Verification: 31 of 31 extension suites; connecttest.js 7 of 7; 7 of 7 protection removals caught; checkInternVsix PASS with 36 files, including connect.js; the clean-profile install passed 2 of 3 steps (VS Code could not launch because an update is staged); boardDownloadRoutes and boardPresence 28 of 28; tsc control error found, then clean; Edge at 360, 768 and 1280 px, page and guide, all PASS.
+  - Not checked: a real Claude account using the Gmail or Basecamp connector from these prompts, and whether interns' Claude plans include connectors.
