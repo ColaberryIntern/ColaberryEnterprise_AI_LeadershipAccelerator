@@ -65,6 +65,17 @@ describe('the committed intern build', () => {
     expect(pkg.version).toBe(manifest.version);
     expect(pkg.contributes.commands.map((c: { command: string }) => c.command)).not.toContain('tabBoard.newBuild');
   });
+  it('ships the skills its buttons call, with the installer that never overwrites (Brief -> /brief-me)', () => {
+    const names = files.map((f) => f.name);
+    expect(names).toContain('extension/skillseed.js');
+    const skill = files.find((f) => f.name === 'extension/skills/brief-me/SKILL.md');
+    expect(skill).toBeDefined();
+    const text = skill!.data.toString('utf8');
+    expect(text.startsWith('---\nname: brief-me')).toBe(true);
+    expect(text).toContain('Installed by the Tab Board');
+    expect(names.some((n) => /\.(pyc|png)$|__pycache__/.test(n))).toBe(false);
+    expect(files.find((f) => f.name === 'extension/extension.js')!.data.toString('utf8')).toContain("require('./skillseed').seedSkills(");
+  });
   it('carries no personal Basecamp id or personal address', () => {
     for (const f of files) {
       const text = f.data.toString('utf8');
