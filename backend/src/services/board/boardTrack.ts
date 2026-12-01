@@ -12,6 +12,8 @@
  *   approved, build not handed over    -> platform (Ali's team builds it)
  *   approved and handed over / declined / withdrawn / assigned an existing tool -> nobody (closed)
  */
+import type { LastMessage, ToolSummary } from './boardReplies';
+
 export type Turn = 'approver' | 'requester' | 'platform' | 'nobody';
 
 export interface DecisionLike { verb: string; reason: string | null; missing_field: string | null; assigned_tool_name: string | null; decided_at: string }
@@ -49,12 +51,19 @@ export interface AgentTrack {
   decisions: DecisionLike[];
   messages: Array<{ author: string; body: string; at: string }>;
   buildEvents: BuildEventLike[];
+  /** What the requester wrote when they filed it (CC-20261201-4x3a). The board could not show the ask itself before. */
+  description: string | null;
+  /** A tool request's own answers (purpose, what it unblocks, how it is judged). `null` for a change request. */
+  toolRequest: ToolSummary | null;
+  /** Who wrote last on the thread and when. Drives "New reply" on both boards; it never changes `turn`. */
+  lastMessage: LastMessage | null;
 }
 
-interface RowLike { id: string; kind: string; title: string; domain_key: string; status: string; requested_at: string | null; declined_reason: string | null }
+interface RowLike { id: string; kind: string; title: string; domain_key: string; status: string; requested_at: string | null; declined_reason: string | null;
+  description?: string | null; requested_by_identity?: string }
 
 /** Loads the timeline for one agent-domain request row (already scope-checked by the caller). */
-export async function trackAgentRequest(row: RowLike, opts: { withMessages: boolean }): Promise<AgentTrack> {
+export async function trackAgentRequest(row: RowLike, opts: { withMessages: boolean; lastMessage?: LastMessage | null }): Promise<AgentTrack> {
   const isTool = row.kind === 'tool';
   const { loadDecisions } = await import('../agentDomain/toolRequestDecisionService');
   const { describeWhereItStands, listMessages } = await import('../agentDomain/toolRequestConversationService');
@@ -70,8 +79,13 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   const messages = opts.withMessages
     ? (await listMessages(row.id)).map((m) => ({ author: m.author_identity, body: m.body, at: m.posted_at }))
     : [];
+  const { loadToolSummary, lastMessageOf } = await import('./boardReplies');
+  const toolRequest = isTool ? await loadToolSummary(row.id) : null;
+  // With the thread in hand the signal is computed from it; a list read passes the batch-loaded value instead.
+  const lastMessage = opts.withMessages ? lastMessageOf(messages, row.requested_by_identity ?? '') : (opts.lastMessage ?? null);
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
     requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents), decisions, messages, buildEvents,
+    description: row.description ?? null, toolRequest, lastMessage,
   };
 }

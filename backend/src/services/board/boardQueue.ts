@@ -1,4 +1,5 @@
 import type { BoardIdentity } from './boardIdentity';
+import type { LastMessage, ReplyWaiting } from './boardReplies';
 // A static import ON PURPOSE: agentChangeRequestNoTrigger.test.ts scans static imports of the service, and this file is
 // on its allowlist as a LISTING caller. A dynamic import would hide from that pin.
 import { listAllChangeRequests } from '../agentDomain/agentChangeRequestService';
@@ -37,11 +38,18 @@ export interface QueueItem {
   stale: boolean;
   /** Where the decision is made: the board verb path, relative to /api/board. */
   decide: string;
+  /** Who wrote last on the request's thread (CC-20261201-4x3a). Absent for a gov need, which has no thread. */
+  lastMessage?: LastMessage | null;
 }
+
+/** A DECIDED request whose last word is the requester's: they answered after Ali or Kes decided (CC-20261201-4x3a). */
+export interface QueueReply extends ReplyWaiting { fromName?: string }
 
 export interface QueueOut {
   items: QueueItem[];
   staleCount: number;
+  /** Replies waiting on an approver for requests already decided, oldest first. Empty when the read failed. */
+  replies: QueueReply[];
   elsewhere: Array<{ label: string; url: string }>;
 }
 
@@ -56,26 +64,28 @@ export const ELSEWHERE: QueueOut['elsewhere'] = [
 ];
 
 /** Pure: merge, flag stale, sort stale-first then oldest-first (unknown age last). */
-export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number): QueueOut {
+export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = []): QueueOut {
   const withAge = items.map((i) => {
     const t = i.waitingSince ? Date.parse(i.waitingSince) : NaN;
     const hours = Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 3_600_000)) : null;
     return { ...i, hoursWaiting: hours, stale: hours != null && hours >= STALE_HOURS };
   });
   withAge.sort((a, b) => (Number(b.stale) - Number(a.stale)) || ((b.hoursWaiting ?? -1) - (a.hoursWaiting ?? -1)) || a.id.localeCompare(b.id));
-  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, elsewhere: ELSEWHERE };
+  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, elsewhere: ELSEWHERE };
 }
 
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
 export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
   const { sequelize } = await import('../../config/database');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
+  const { replies: waiting, last } = await loadReplySignals(new Map(rows.map((r) => [String(r.id), r.requested_by_identity])));
   const { requesterNames } = await import('./boardPeople');
-  const nameOf = await requesterNames(rows.map((r) => r.requested_by_identity));
+  const nameOf = await requesterNames([...rows.map((r) => r.requested_by_identity), ...waiting.map((w) => w.from)]);
   const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.map((r) => ({
     kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity, fromName: nameOf(r.requested_by_identity),
     context: `agent domain ${r.domain_key}`, waitingSince: r.requested_at,
     decide: `/queue/${r.kind === 'tool' ? 'tool' : 'change'}/${r.id}/decide`,
+    lastMessage: last.get(String(r.id)) ?? null,
   }));
 
   const { govContractsFor } = await import('./boardGovService');
@@ -93,5 +103,20 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
       console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_source_failed', error_class: (err as Error)?.name ?? 'UnknownError', context: { project: l.deliveryProjectId } }));
     }
   }
-  return buildQueue(items, now);
+  const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
+  return buildQueue(items, now, replies);
+}
+
+/**
+ * The reply signals, read on their own: a failure costs the signals and logs, never the queue (the same rule as the
+ * gov source above). The next poll is the retry.
+ */
+async function loadReplySignals(requesterOf: Map<string, string>): Promise<{ replies: ReplyWaiting[]; last: Map<string, LastMessage> }> {
+  try {
+    const { loadRepliesWaiting, loadLastMessages } = await import('./boardReplies');
+    return { replies: await loadRepliesWaiting(), last: await loadLastMessages(requesterOf) };
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_replies_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return { replies: [], last: new Map() };
+  }
 }

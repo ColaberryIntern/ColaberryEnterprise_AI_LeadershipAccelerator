@@ -6,6 +6,9 @@ import { z } from 'zod';
  */
 const Turn = z.enum(['approver', 'requester', 'platform', 'nobody']);
 
+/** Who wrote last on a request's thread (CC-20261201-4x3a): the requester, or the team (Ali, Kes). */
+export const LastMessageOut = z.object({ by: z.enum(['requester', 'team']), at: z.string() }).strict();
+
 export const AgentTrackOut = z.object({
   kind: z.enum(['tool', 'change']),
   id: z.string(),
@@ -21,6 +24,12 @@ export const AgentTrackOut = z.object({
     assigned_tool_name: z.string().nullable(), decided_at: z.string() }).strict()),
   messages: z.array(z.object({ author: z.string(), body: z.string(), at: z.string() }).strict()),
   buildEvents: z.array(z.object({ event: z.string(), occurred_at: z.string(), note: z.string().nullable() }).strict()),
+  // CC-20261201-4x3a. Optional so a response built before these existed still validates.
+  description: z.string().nullable().optional(),
+  toolRequest: z.object({ toolName: z.string(), purpose: z.string(), taskUnblocked: z.string(), manualToday: z.string(),
+    actsOnOutput: z.string(), judgedThreshold: z.string(), triedInProduct: z.string(), missingFromProduct: z.string(),
+    neededBy: z.string() }).strict().nullable().optional(),
+  lastMessage: LastMessageOut.nullable().optional(),
 }).strict();
 
 export const GovTrackOut = z.object({

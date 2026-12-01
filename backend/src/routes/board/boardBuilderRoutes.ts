@@ -66,10 +66,26 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   } catch (err) { fail(res, err, 'board_builder_failed'); }
 });
 
+/**
+ * The "new reply" signal for a list of requests. A failed read costs the signal, never the list: the builder still
+ * sees every request, and the next poll tries again.
+ */
+async function lastMessagesOrNone(requesterOf: Map<string, string>) {
+  try {
+    const { loadLastMessages } = await import('../../services/board/boardReplies');
+    return await loadLastMessages(requesterOf);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_last_messages_failed',
+      error_class: (err as Error)?.constructor?.name ?? 'UnknownError', context: { requests: requesterOf.size } }));
+    return new Map<string, never>();
+  }
+}
+
 router.get('/api/board/builder/requests', requireBuilder, async (req, res) => {
   try {
     const rows = await listMyChangeRequests(sequelize, req.board!.email);
-    const requests = await Promise.all(rows.map((r) => trackAgentRequest(r, { withMessages: false })));
+    const last = await lastMessagesOrNone(new Map(rows.map((r) => [String(r.id), r.requested_by_identity])));
+    const requests = await Promise.all(rows.map((r) => trackAgentRequest(r, { withMessages: false, lastMessage: last.get(String(r.id)) ?? null })));
     sendValidated(res, z.object({ requests: z.array(AgentTrackOut) }).strict(), { requests }, 'board_builder_requests');
   } catch (err) {
     if (err instanceof ActorNotResolvedError) { res.status(403).json({ error: err.message, error_class: 'ActorNotResolvedError' }); return; }
