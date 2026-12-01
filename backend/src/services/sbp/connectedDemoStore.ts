@@ -88,8 +88,12 @@ function mintShareToken(): string {
  * A JSONB column is not one needle, it is many. Handing the policy a stringified
  * `{"vendor":"Acme Health"}` gives it a needle longer than anything a spec holds, so `includes`
  * can never match and the check silently protects nothing. What must not leak is "Acme Health".
+ *
+ * `includeKeys` is true for free-form columns (`data_sources`, `portfolio_cache`) where an
+ * organization name can legitimately BE a key, and false for structured-config columns whose keys
+ * are platform-set schema, not secrets - see `STRUCTURAL_CONFIG_FIELDS`.
  */
-function stringsWithin(value: unknown, depth = 0): string[] {
+function stringsWithin(value: unknown, depth = 0, includeKeys = true): string[] {
   // The cap exists so a cycle or a pathological blob cannot hang the write path, but a verifier
   // showed 8 was low enough to be a real hole: a restricted value nested 10 deep in
   // `project_variables` sailed through. 32 is far past anything a hand-authored JSONB column
@@ -97,16 +101,29 @@ function stringsWithin(value: unknown, depth = 0): string[] {
   if (depth > 32) return [];
   if (typeof value === 'string') return [value];
   if (typeof value === 'number' || typeof value === 'boolean') return [String(value)];
-  if (Array.isArray(value)) return value.flatMap((v) => stringsWithin(v, depth + 1));
+  if (Array.isArray(value)) return value.flatMap((v) => stringsWithin(v, depth + 1, includeKeys));
   if (value && typeof value === 'object') {
-    // Keys as well as values: a column whose KEY names the organization leaks just as readily.
+    // Keys as well as values: a column whose KEY names the organization leaks just as readily -
+    // UNLESS the column's keys are structural config (includeKeys=false), where the key is schema.
     return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => [
-      k,
-      ...stringsWithin(v, depth + 1),
+      ...(includeKeys ? [k] : []),
+      ...stringsWithin(v, depth + 1, includeKeys),
     ]);
   }
   return [];
 }
+
+/**
+ * Columns whose JSON KEYS are platform-set structural config, not customer secrets. For these the
+ * policy needles the VALUES only.
+ *
+ * `project_variables` holds routing config - `{ kind: "gov", gov_canonical_id, gov_delivery_project_id,
+ * command_center_url }`. Treating the key `kind` as a restricted needle matched every connected-demo
+ * spec's own `kind` field and refused every gov demo (2026-11-30) - a false positive that protected
+ * nothing. The VALUES are still checked, so a real secret stored in one of these columns is still
+ * caught; only the structural keys stop being needles.
+ */
+const STRUCTURAL_CONFIG_FIELDS = new Set<string>(['project_variables', 'readiness_score_breakdown']);
 
 /** The restricted values for one project, read as a map of column -> value(s). */
 async function restrictedValuesFor(projectId: string): Promise<Record<string, string[]>> {
@@ -124,7 +141,7 @@ async function restrictedValuesFor(projectId: string): Promise<Record<string, st
   }
   const out: Record<string, string[]> = {};
   for (const field of RESTRICTED_PROJECT_FIELDS) {
-    out[field] = stringsWithin(row[field]);
+    out[field] = stringsWithin(row[field], 0, !STRUCTURAL_CONFIG_FIELDS.has(field));
   }
   return out;
 }

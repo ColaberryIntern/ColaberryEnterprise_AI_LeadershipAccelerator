@@ -113,6 +113,7 @@ const detail = (artifacts: readonly PublicCaseStudyArtifact[]): PublicCaseStudyD
   productionStatus: null,
   heroMetrics: [metric()],
   walkthroughVideo: null,
+  liveDemo: null,
   visualStory: null,
   builder: null,
   decisions: [],

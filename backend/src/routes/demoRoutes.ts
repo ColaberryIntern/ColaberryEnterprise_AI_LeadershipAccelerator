@@ -95,7 +95,16 @@ function publicHeaders(res: Response, nonce?: string): void {
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
-      "frame-ancestors 'none'",
+      /*
+       * `'self'` plus our two case-study brands, not `'none'`.
+       *
+       * A published case study embeds this demo in a `liveDemo` band so a reader can navigate the
+       * running system in-page (enterprise frames it same-origin; the hire site opens it, its own
+       * page CSP forbidding a cross-origin frame). `'none'` blocked every one of those frames,
+       * including the same-origin enterprise one. This is still tight: only these three origins may
+       * frame a demo, so it cannot be clickjacked into an arbitrary page.
+       */
+      "frame-ancestors 'self' https://enterprise.colaberry.ai https://hire.refactored.ai",
     ].join('; '),
   );
   // The token is unguessable, but a link pasted into a public place would otherwise be indexed,

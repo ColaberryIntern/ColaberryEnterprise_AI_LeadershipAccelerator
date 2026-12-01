@@ -1261,6 +1261,20 @@
       "disposition": "deterministic",
       "rule": "snapshot-composite"
     },
+    "CaseStudySnapshotContent.liveDemo": {
+      "authoring": "admin; the platform-hosted public demo address for this build, published deliberately",
+      "sourcePriority": "human override > repo sync",
+      "aiMayInfer": false,
+      "approvalRequired": true,
+      "indexHome": "—",
+      "detailHome": "its own band on the detail page; enterprise embeds it inline, hire opens it full-screen",
+      "publicBehaviour": "embedUrl through safeHttpUrl; dropped entirely without a usable url; same-origin iframe on enterprise, launch affordance on hire",
+      "emptyBehaviour": "no band - absent, not an empty frame",
+      "privacy": "public",
+      "test": "caseStudyWalkthroughVideo.test.ts",
+      "disposition": "human_approved",
+      "rule": "authored"
+    },
     "CaseStudySnapshotContent.measurement": {
       "authoring": "assembled by caseStudySnapshotBuilder from the sections above",
       "sourcePriority": "sections + human overrides",
@@ -2004,6 +2018,20 @@
       "rule": "public-projection-mirror"
     },
     "PublicCaseStudyDetail.industry": {
+      "authoring": "not authored — computed by caseStudyPublicProjection.ts",
+      "sourcePriority": "projection of the approved snapshot",
+      "aiMayInfer": false,
+      "approvalRequired": false,
+      "indexHome": "—",
+      "detailHome": "detail page",
+      "publicBehaviour": "always present",
+      "emptyBehaviour": "empty array or empty string",
+      "privacy": "public",
+      "test": "caseStudyPublicProjection.test.ts",
+      "disposition": "deterministic",
+      "rule": "public-projection-mirror"
+    },
+    "PublicCaseStudyDetail.liveDemo": {
       "authoring": "not authored — computed by caseStudyPublicProjection.ts",
       "sourcePriority": "projection of the approved snapshot",
       "aiMayInfer": false,

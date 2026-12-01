@@ -49,6 +49,7 @@ import {
   pairOf,
   projectArchitecture,
   projectWalkthroughVideo,
+  projectLiveDemo,
   projectArtifacts,
   projectContributors,
   projectMeasurement,
@@ -257,6 +258,7 @@ export function projectPublicDetail(input: PublicProjectionInput): PublicCaseStu
     productionStatus: production && pairOf(production.verification) ? production.status : null,
     heroMetrics: projectMetrics(content?.heroMetrics ?? []),
     walkthroughVideo: projectWalkthroughVideo(content),
+    liveDemo: projectLiveDemo(content),
     // Null unless the record carries a valid story enabled for THIS surface, so
     // every other record's payload is unchanged apart from this one key.
     visualStory: projectVisualStory(content, input.surfaceKey),

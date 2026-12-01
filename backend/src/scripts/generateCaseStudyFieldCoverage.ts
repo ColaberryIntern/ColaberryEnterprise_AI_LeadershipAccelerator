@@ -393,6 +393,18 @@ const AUTHORED: Record<string, Entry> = {
     emptyBehaviour: 'no player - the band is absent, not an empty frame',
     test: 'caseStudyWalkthroughVideo.test.ts',
   }),
+  // The live demo is the interactive counterpart to the walkthrough video: a human-approved
+  // band that embeds the running demo. It is a demonstration, not evidence - never read when
+  // resolving the hero, carries no verification class - and its one URL is the platform's own
+  // durable public demo address, dropped entirely when absent so the band simply does not render.
+  'CaseStudySnapshotContent.liveDemo': D({
+    disposition: 'human_approved', aiMayInfer: false,
+    authoring: 'admin; the platform-hosted public demo address for this build, published deliberately',
+    detailHome: 'its own band on the detail page; enterprise embeds it inline, hire opens it full-screen',
+    publicBehaviour: 'embedUrl through safeHttpUrl; dropped entirely without a usable url; same-origin iframe on enterprise, launch affordance on hire',
+    emptyBehaviour: 'no band - absent, not an empty frame',
+    test: 'caseStudyWalkthroughVideo.test.ts',
+  }),
   // The visual story is the same kind of thing as the walkthrough: a whole section a
   // person authors (or accepts from the deterministic generator and then owns), narrated
   // content on a public page, validated on write and gated on publish. Every figure it
