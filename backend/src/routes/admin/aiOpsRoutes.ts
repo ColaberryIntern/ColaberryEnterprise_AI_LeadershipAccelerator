@@ -62,6 +62,7 @@ import {
 import { emergencyStopAllAgents, resumeAgentsAfterStop } from '../../services/agentPermissionService';
 import {
   activateKillSwitch,
+  killSwitchResponse,
   deactivateKillSwitch,
   isKillSwitchActive,
   activateWarRoom,
@@ -167,8 +168,8 @@ router.post('/api/admin/system/kill-switch', requireAdmin, requireFullAdmin, asy
         res.status(400).json({ error: 'reason is required to activate kill switch' });
         return;
       }
-      const result = await activateKillSwitch(reason, adminEmail);
-      res.json({ success: true, active: true, ...result });
+      const { status, body } = killSwitchResponse(await activateKillSwitch(reason, adminEmail));
+      res.status(status).json(body);
     } else {
       await deactivateKillSwitch(adminEmail);
       res.json({ success: true, active: false });

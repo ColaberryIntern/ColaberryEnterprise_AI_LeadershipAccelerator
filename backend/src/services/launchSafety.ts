@@ -209,45 +209,100 @@ export async function readSchedulerPause(
   }
 }
 
-/**
- * Activate the global kill switch.
- * - Pauses all active campaigns
- * - Disables outbound messaging agents
- * - Logs CRITICAL_SYSTEM_EVENT
- */
-export async function activateKillSwitch(reason: string, activatedBy: string): Promise<{
+export type KillSwitchStep = 'set_flag' | 'record_flag_change' | 'pause_campaigns' | 'disable_agents' | 'record_event';
+
+export interface KillSwitchActivation {
+  /** The flag as read back afterwards. null = it could not be read, so nobody knows. */
+  active: boolean | null;
   campaigns_paused: number;
   agents_disabled: number;
-}> {
-  await setSetting(KILL_SWITCH_KEY, true);
+  /** Steps that failed. The others still ran; activating again retries all of them. */
+  failed_steps: KillSwitchStep[];
+}
 
-  // Pause all active campaigns
-  const [, pauseResult] = await AiAgent.sequelize!.query(`
-    UPDATE campaigns SET status = 'paused', updated_at = NOW()
-    WHERE status = 'active'
-  `) as any;
-  const campaignsPaused = pauseResult?.rowCount || 0;
+/**
+ * Activate the global kill switch.
+ * - Sets the flag, pauses all active campaigns, disables agents in OUTBOUND_AGENT_CATEGORIES
+ * - Logs CRITICAL_SYSTEM_EVENT
+ *
+ * EVERY STEP IS ATTEMPTED, whatever happened to the ones before it, and each is committed on its
+ * own. One transaction would be wrong here: a failed agent update would also undo the flag and the
+ * campaign pause, which are exactly what the operator asked for. Nothing retries automatically;
+ * the caller is told which steps failed, and activating again is safe.
+ */
+export async function activateKillSwitch(reason: string, activatedBy: string): Promise<KillSwitchActivation> {
+  const failed: KillSwitchStep[] = [];
+  const stepFailed = (step: KillSwitchStep, err: unknown): void => {
+    failed.push(step);
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(), service: 'launch-safety', level: 'error', event: 'kill_switch.step_failed',
+      outcome: 'failure', step, error_class: classifyError(err),
+    }));
+  };
+  const update = async (step: KillSwitchStep, sql: string, replacements: Record<string, unknown> = {}): Promise<number> => {
+    try {
+      const [, result] = await AiAgent.sequelize!.query(sql, { replacements }) as [unknown, { rowCount?: number | null } | undefined];
+      return result?.rowCount ?? 0;
+    } catch (err: unknown) {
+      stepFailed(step, err);
+      return 0;
+    }
+  };
 
-  // Disable outbound messaging agents
-  const [, agentResult] = await AiAgent.sequelize!.query(`
-    UPDATE ai_agents SET enabled = false, updated_at = NOW()
-    WHERE category = ANY(:categories) AND enabled = true
-  `, {
-    replacements: { categories: OUTBOUND_AGENT_CATEGORIES },
-  }) as any;
-  const agentsDisabled = agentResult?.rowCount || 0;
+  let flagError: unknown = null;
+  try { await setSetting(KILL_SWITCH_KEY, true); } catch (err: unknown) { flagError = err ?? new Error('set_flag failed'); }
 
-  await logAiEvent('LaunchSafety', 'CRITICAL_SYSTEM_EVENT', 'system', undefined, {
-    action: 'kill_switch_activated',
-    reason,
-    activated_by: activatedBy,
-    campaigns_paused: campaignsPaused,
-    agents_disabled: agentsDisabled,
-  }).catch(() => {});
+  const campaignsPaused = await update('pause_campaigns',
+    `UPDATE campaigns SET status = 'paused', updated_at = NOW() WHERE status = 'active'`);
 
-  console.error(`[KILL SWITCH] ACTIVATED by ${activatedBy}: ${reason}. Paused ${campaignsPaused} campaigns, disabled ${agentsDisabled} agents.`);
+  // IN, never = ANY(:categories): Sequelize expands an array replacement to a list ('a', 'b'), and
+  // Postgres rejects ANY('a', 'b') as a syntax error, so this step used to fail every time.
+  const agentsDisabled = await update('disable_agents',
+    `UPDATE ai_agents SET enabled = false, updated_at = NOW() WHERE category IN (:categories) AND enabled = true`,
+    { categories: OUTBOUND_AGENT_CATEGORIES });
 
-  return { campaigns_paused: campaignsPaused, agents_disabled: agentsDisabled };
+  let active: boolean | null = null;
+  try {
+    active = await isKillSwitchActiveStrict();
+  } catch (err: unknown) {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(), service: 'launch-safety', level: 'error', event: 'kill_switch.readback_failed',
+      outcome: 'failure', error_class: classifyError(err),
+    }));
+  }
+  // setSetting writes the flag and THEN its history row, so it can throw with the flag already on.
+  if (flagError) stepFailed(active === true ? 'record_flag_change' : 'set_flag', flagError);
+
+  try {
+    await logAiEvent('LaunchSafety', 'CRITICAL_SYSTEM_EVENT', 'system', undefined, {
+      action: 'kill_switch_activated',
+      reason,
+      activated_by: activatedBy,
+      active,
+      campaigns_paused: campaignsPaused,
+      agents_disabled: agentsDisabled,
+      failed_steps: [...failed],
+    });
+  } catch (err: unknown) {
+    stepFailed('record_event', err);
+  }
+
+  console.error(`[KILL SWITCH] Activation by ${activatedBy}: ${reason}. Flag on: ${active ?? 'unknown'}. Paused ${campaignsPaused} campaigns, disabled ${agentsDisabled} agents. Failed steps: ${failed.join(', ') || 'none'}.`);
+
+  return { active, campaigns_paused: campaignsPaused, agents_disabled: agentsDisabled, failed_steps: failed };
+}
+
+/**
+ * The admin route's answer to an activation. 500 when a part that STOPS something is not confirmed.
+ * A missing history or event record is reported in failed_steps, but everything was stopped, so
+ * that alone is a 200.
+ */
+export function killSwitchResponse(r: KillSwitchActivation): { status: 200 | 500; body: KillSwitchActivation & { success: boolean; error?: string } } {
+  const stopped = r.active === true && !r.failed_steps.includes('pause_campaigns') && !r.failed_steps.includes('disable_agents');
+  if (stopped) return { status: 200, body: { success: true, ...r } };
+  const flag = r.active === true ? 'The flag is ON' : r.active === false ? 'The flag is OFF' : 'The flag could not be read';
+  const steps = r.failed_steps.length ? ` Failed steps: ${r.failed_steps.join(', ')}.` : '';
+  return { status: 500, body: { success: false, error: `Kill switch activation is incomplete. ${flag}.${steps} Activating again is safe and retries every step.`, ...r } };
 }
 
 /**
