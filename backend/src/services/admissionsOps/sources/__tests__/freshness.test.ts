@@ -15,7 +15,9 @@ import { CHECK_EVERY_MIN, STALE_AFTER_MIN, isDue, statusOf, toFreshness, type Sy
 import { checkNow, checkRunning, readSystems } from '../freshnessService';
 
 /** AO3.4: every freshness label comes from source_sync_state; down means down. */
-const NOW = new Date('2026-12-01T15:00:00Z');
+// The real time, not a fixed one: checkNow() reads the real clock, so a fixed NOW made two tests fail once it was
+// too far in the past (2026-12-01).
+const NOW = new Date();
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000);
 const row = (status: SyncRow['status'], successMin: number | null, attemptMin: number | null = successMin, errorClass: string | null = null): SyncRow =>
   ({ status, last_success_at: successMin === null ? null : ago(successMin), last_attempt_at: attemptMin === null ? null : ago(attemptMin), last_error_class: errorClass });
