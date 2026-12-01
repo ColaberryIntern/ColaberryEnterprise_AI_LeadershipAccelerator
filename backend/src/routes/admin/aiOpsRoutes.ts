@@ -61,8 +61,6 @@ import {
 } from '../../controllers/aiOpsController';
 import { emergencyStopAllAgents, resumeAgentsAfterStop } from '../../services/agentPermissionService';
 import {
-  activateKillSwitch,
-  killSwitchResponse,
   deactivateKillSwitch,
   isKillSwitchActive,
   activateWarRoom,
@@ -70,6 +68,7 @@ import {
   getWarRoomStatus,
   getThrottleMetrics,
 } from '../../services/launchSafety';
+import { activateKillSwitch, killSwitchResponse } from '../../services/killSwitchActivation';
 import { collectTelemetry, markLaunchTime } from '../../services/launchTelemetry';
 import { getSystemHealthMetrics } from '../../services/systemHealthService';
 import { enableSafeMode, disableSafeMode, isSafeModeActive } from '../../services/systemControlService';
