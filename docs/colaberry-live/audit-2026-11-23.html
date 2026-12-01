@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colaberry Live Audit</title>
+<style>
+  :root{
+    --ink:#15161a; --muted:#5c6070; --line:#e3e4ea; --bg:#ffffff; --panel:#f7f8fa;
+    --cherry:#E5121D; --good:#1a7f4b; --warn:#9a6700; --bad:#b3261e;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 72px}
+  header{border-bottom:3px solid var(--cherry);padding-bottom:18px;margin-bottom:28px}
+  .kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cherry);font-weight:700}
+  h1{font-size:30px;line-height:1.15;margin:8px 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px}
+  .verdict{background:var(--panel);border-left:4px solid var(--cherry);
+    padding:18px 20px;border-radius:0 8px 8px 0;margin:26px 0}
+  .verdict strong{font-size:18px}
+  h2{font-size:19px;margin:34px 0 12px;letter-spacing:-.01em}
+  h2 .n{color:var(--cherry);font-variant-numeric:tabular-nums;margin-right:8px}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  td.t{font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--mono);font-size:13px}
+  code{font-family:var(--mono);font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:13px 15px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.5}
+  .cause{border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0;background:#fff}
+  .cause h3{margin:0 0 7px;font-size:16px}
+  .cause .rank{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;
+    background:var(--cherry);color:#fff;border-radius:11px;font-size:12px;font-weight:700;margin-right:9px}
+  .conseq{color:var(--bad);font-weight:600}
+  ul.tight{margin:8px 0;padding-left:20px}
+  ul.tight li{margin:5px 0}
+  .ok li::marker{color:var(--good)}
+  .foot{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--muted);font-size:12.5px}
+  a{color:var(--cherry)}
+  @media print{ body{font-size:12pt} .wrap{padding:0} .cause{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">Incident audit</div>
+  <h1>Colaberry Live: the 23 November broadcast that never reached air</h1>
+  <div class="sub">Monday 23 November 2026 &middot; Week 2, Agent Skills &middot; session 5b8a95b7</div>
+</header>
+
+<div class="verdict">
+  <strong>The stream never left Zoom.</strong><br>
+  Cloudflare recorded no connection attempt at all that evening, not even a failed one. Its live
+  input still reports its last connection as 20 October. Everything downstream of that point was
+  either working correctly or was never built. The class itself ran and recorded: 158 minutes.
+</div>
+
+<h2><span class="n">1</span>Timeline</h2>
+<p class="sub">All times Central. Reconstructed from Zoom recordings, the broadcast tables, backend logs, and live polling of the Cloudflare API.</p>
+<table>
+  <tr><th style="width:92px">Time</th><th>Event</th><th style="width:150px">Source</th></tr>
+  <tr><td class="t">16:20</td><td>Personal Meeting Room instance, 8 minutes</td><td>Zoom</td></tr>
+  <tr><td class="t">16:29</td><td>Second instance, 10 minutes</td><td>Zoom</td></tr>
+  <tr><td class="t">16:40</td><td>Third instance, 15 minutes</td><td>Zoom</td></tr>
+  <tr><td class="t">16:56</td><td>Meeting topic renamed to "Your know-how is now a product"</td><td>Zoom</td></tr>
+  <tr><td class="t">16:58</td><td><strong>The class begins. Runs 158 minutes and records.</strong></td><td>Zoom</td></tr>
+  <tr><td class="t">17:21:54</td><td>Broadcast occurrence created. Bound to input <code>ed843de3</code>, mode <code>free</code>, v1, state <code>scheduled</code></td><td>Database</td></tr>
+  <tr><td class="t">&mdash;</td><td>State moves to <code>backstage</code>, v2. Health loop begins polling</td><td>DB + logs</td></tr>
+  <tr><td class="t">18:30</td><td>Session row flipped to <code>status=live</code> by the scheduler. Watch page shows its countdown</td><td>Database</td></tr>
+  <tr><td class="t">18:30&ndash;18:32</td><td>Nine consecutive Cloudflare polls. All <code>disconnected</code></td><td>Live polling</td></tr>
+  <tr><td class="t">throughout</td><td><code>provider_health</code> never leaves <code>unknown</code>. Occurrence never leaves <code>backstage</code></td><td>Database</td></tr>
+</table>
+
+<h2><span class="n">2</span>Causes, ranked by what to fix first</h2>
+
+<div class="cause">
+  <h3><span class="rank">1</span>Zoom could not establish the RTMPS session</h3>
+  <p>Zoom displayed "Preparing live stream" indefinitely. A handshake that never completes, combined with Cloudflare seeing no attempt whatsoever, places the break between the Zoom client and Cloudflare's ingest.</p>
+  <p class="conseq">Consequence: no video, and therefore no broadcast.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">2</span>We cannot audit our own streaming configuration</h3>
+<pre>{"code":4711,"message":"Invalid access token, does not contain scopes:
+ [meeting:read:livestream:admin, meeting:read:livestream]"}</pre>
+  <p>The Zoom app cannot read back what URL and key Zoom was actually given, so a mistyped credential can be neither proved nor ruled out.</p>
+  <p class="conseq">Consequence: every ingest failure is unfalsifiable. This is why it ranks second despite not causing the outage.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">3</span>The platform never reported the absence</h3>
+  <p>The health loop performed flawlessly: more than thirty calls, every one HTTP 200, roughly 750ms each. It looked every sixty seconds, saw nothing arriving, and <code>provider_health</code> remained <code>unknown</code> for the entire window.</p>
+  <p class="conseq">Consequence: silence and absence were indistinguishable. No operator-visible signal ever said "we are watching and there is no stream."</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">4</span>A scheduled occurrence is never watched</h3>
+<pre>export const OBSERVED_STATES = ['backstage', 'live', 'reconnecting'];</pre>
+  <p>Between creation at 17:21 and the move to backstage, nothing polled the provider.</p>
+  <p class="conseq">Consequence: a pre-show test during that window is invisible by design.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">5</span>The go-live fan-out was never built</h3>
+<pre>// Observational for this release - reserved hooks for feed fan-out /
+// timeline publication (added in later phases). No-op = processed.
+case ROOM_EVENTS.SessionWentLive:
+  return;</pre>
+  <p class="conseq">Consequence: even a perfect stream leaves the campus silent. No Events Hall indicator, no alert, no feed entry. The bells that were expected do not exist.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">6</span>Two Zoom identities, and only a host may stream</h3>
+  <p>The meeting used was the Personal Meeting Room on <strong>ali@refactored.ai</strong>, not a Colaberry-owned per-session meeting. The session's own platform-minted meeting, <code>88073558699</code>, had been replaced by hand with <code>8563379136</code>.</p>
+  <p class="conseq">Consequence: signing in as the Colaberry identity produced "you do not have permission" with no explanation. Roughly twenty minutes lost.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">7</span>Shared resources where per-session ones belong</h3>
+  <p>The Cloudflare input is still October's test input, <em>"Colaberry Live - First Private Technical Airing"</em>, created 14 October and shared with the 19 November occurrence. Its recording mode is <code>automatic</code>.</p>
+  <p class="conseq">Consequence: two broadcasts on one input will collide, recordings cannot be attributed to the right class, and every test leaves a stray video behind.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">8</span>The one screen showing stream health was disabled</h3>
+  <p>The admin login in use had no linked portal account, so the producer view could not be opened all evening.</p>
+  <p class="conseq">Consequence: no live health readout was available to the operator at any point.</p>
+</div>
+
+<h2><span class="n">3</span>What worked</h2>
+<ul class="tight ok">
+  <li>Occurrence creation and Cloudflare binding succeeded on the first attempt</li>
+  <li>The Studio setup checklist, the write-once access mode, and the producer rule all behaved exactly as designed</li>
+  <li>The health loop ran reliably for the entire window without a single failed call</li>
+  <li>Zoom recorded the class in full: 158 minutes</li>
+  <li>The class was taught</li>
+</ul>
+<p>Nothing was lost. The occurrence remains <code>backstage</code>, <code>ended_at</code> is null, it never aired, and it cannot auto-end from that state.</p>
+
+<h2><span class="n">4</span>Follow-up, in order</h2>
+<table>
+  <tr><th style="width:34px">#</th><th>Action</th><th style="width:116px">Owner</th><th style="width:150px">Ticket</th></tr>
+  <tr><td>1</td><td>Add the Zoom <code>meeting:read:livestream</code> scope</td><td>Ali</td><td class="t">10540856356</td></tr>
+  <tr><td>2</td><td>Reproduce and isolate the ingest failure</td><td>Piyush</td><td class="t">10540856380</td></tr>
+  <tr><td>3</td><td>Make <code>provider_health</code> express looked-and-absent</td><td>Ali</td><td class="t">10540856403</td></tr>
+  <tr><td>4</td><td>Build the go-live fan-out</td><td>Ali</td><td class="t">10540856417</td></tr>
+  <tr><td>5</td><td>Per-session Cloudflare inputs</td><td>Ali</td><td class="t">10540856427</td></tr>
+  <tr><td>6</td><td>Restore a Colaberry-owned per-session Zoom meeting</td><td>Ali</td><td class="t">10540856442</td></tr>
+</table>
+<p>L10.3, the full dress rehearsal, already exists and remains the gate before the next attempt. It has been open since 28 October.</p>
+
+<div class="foot">
+  Evidence: Zoom recordings API, <code>broadcast_occurrences</code> and <code>live_sessions</code>,
+  backend container logs, and nine live polls of the Cloudflare Stream API between 18:30 and 18:32 Central.
+  No stream key or access token appears in this document.
+</div>
+
+</div>
+</body>
+</html>

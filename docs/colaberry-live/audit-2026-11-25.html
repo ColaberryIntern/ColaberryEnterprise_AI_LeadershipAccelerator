@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colaberry Live Audit</title>
+<style>
+  :root{
+    --ink:#15161a; --muted:#5c6070; --line:#e3e4ea; --bg:#ffffff; --panel:#f7f8fa;
+    --cherry:#E5121D; --good:#1a7f4b; --warn:#9a6700; --bad:#b3261e;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  .wrap{max-width:900px;margin:0 auto;padding:40px 24px 72px}
+  header{border-bottom:3px solid var(--cherry);padding-bottom:18px;margin-bottom:28px}
+  .kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--cherry);font-weight:700}
+  h1{font-size:30px;line-height:1.15;margin:8px 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:14px}
+  .verdict{background:var(--panel);border-left:4px solid var(--good);
+    padding:18px 20px;border-radius:0 8px 8px 0;margin:26px 0}
+  .verdict strong{font-size:18px}
+  h2{font-size:19px;margin:34px 0 12px;letter-spacing:-.01em}
+  h2 .n{color:var(--cherry);font-variant-numeric:tabular-nums;margin-right:8px}
+  h3{font-size:16px;margin:22px 0 6px}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  td.t{font-variant-numeric:tabular-nums;white-space:nowrap;font-family:var(--mono);font-size:13px}
+  td.num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:13px;text-align:right}
+  code{font-family:var(--mono);font-size:13px;background:var(--panel);padding:1px 5px;border-radius:4px}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:13px 15px;overflow-x:auto;font-family:var(--mono);font-size:12.5px;line-height:1.5}
+  .cause{border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:12px 0;background:#fff}
+  .cause h3{margin:0 0 7px;font-size:16px}
+  .cause .rank{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;
+    background:var(--cherry);color:#fff;border-radius:11px;font-size:12px;font-weight:700;margin-right:9px}
+  .cause.win .rank{background:var(--good)}
+  .conseq{color:var(--bad);font-weight:600}
+  .fine{color:var(--good);font-weight:600}
+  ul.tight{margin:8px 0;padding-left:20px}
+  ul.tight li{margin:5px 0}
+  .ok li::marker{color:var(--good)}
+  .foot{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--muted);font-size:12.5px}
+  a{color:var(--cherry)}
+  .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    padding:2px 8px;border-radius:10px;background:var(--panel);color:var(--muted);border:1px solid var(--line)}
+  .pill.good{background:#e8f5ee;color:var(--good);border-color:#bfe3cf}
+  .pill.warn{background:#fdf4e3;color:var(--warn);border-color:#f0dcb0}
+  .pill.bad{background:#fdecea;color:var(--bad);border-color:#f5c6c2}
+  @media print{ body{font-size:12pt} .wrap{padding:0} .cause{break-inside:avoid} table{break-inside:avoid} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">Incident audit</div>
+  <h1>Colaberry Live: the 25 November broadcast that worked</h1>
+  <div class="sub">Wednesday 25 November 2026 &middot; staff viewer test &middot; session e5ed24de &middot; occurrence f27bf45c</div>
+</header>
+
+<div class="verdict">
+  <strong>The stream reached the viewers. The fix was removing the human from the ingest path.</strong><br>
+  Two days after a broadcast that never left Zoom, the same account, the same Cloudflare input and the same
+  network carried video end to end. Nothing about the credentials changed and nothing about the settings
+  changed. What changed is that the platform now writes the stream configuration and starts the stream by
+  API, instead of a person selecting a menu item in the Zoom client. Cloudflare connected <strong>one second</strong>
+  after the start command. The broadcast ran 6 minutes 20 seconds and all three testers reported it went well.
+</div>
+
+<h2><span class="n">1</span>What actually changed</h2>
+<p>The 23 November audit ranked the missing <code>meeting:read:livestream</code> scope as the second most
+important fix, on the grounds that without it every ingest failure is unfalsifiable. That ranking was wrong,
+and the morning of the 25th proved it wrong twice over.</p>
+<p>First, the scope <strong>cannot be obtained</strong>. The Zoom app holds twelve scopes and the Marketplace
+offers no read-livestream scope to add. Second, and more importantly, it was never needed. The app already
+held the two scopes that matter:</p>
+<pre>meeting:update:livestream:admin          set the stream URL and key
+meeting:update:livestream_status:admin   start and stop the stream</pre>
+<p>Those two make the read scope redundant. The read scope only lets us <em>check</em> a key that a human
+typed. Writing the key ourselves means no human types one, so there is nothing left to check. A whole class
+of failure was deleted rather than instrumented.</p>
+<p>This also removes the exact step that hung on the 23rd. "Preparing live stream" is the Zoom client trying
+to establish RTMPS after a person picks the menu item. The platform now skips the menu item entirely.</p>
+
+<h2><span class="n">2</span>Timeline</h2>
+<p class="sub">All times Central.</p>
+<table>
+  <tr><th style="width:92px">Time</th><th>Event</th><th style="width:150px">Source</th></tr>
+  <tr><td class="t">05:50</td><td>Production Zoom configuration read: <code>allow_live_streaming</code>, <code>custom_live_streaming_service</code> and <code>cloud_recording</code> all already true. Settings were never the cause</td><td>Zoom API</td></tr>
+  <tr><td class="t">06:05</td><td>Rehearsal built against a throwaway Cloudflare input with recording off. Config write accepted <code>HTTP 204</code>; start refused only with "meeting has not started", proving scope and credentials</td><td>Rehearsal log</td></tr>
+  <tr><td class="t">06:13:54</td><td>Host joins the rehearsal meeting. <strong>Stream start accepted by Zoom</strong></td><td>Rehearsal log</td></tr>
+  <tr><td class="t">06:13:55</td><td><strong>Cloudflare connected. Ingest confirmed, one second later</strong></td><td>Cloudflare API</td></tr>
+  <tr><td class="t">06:34</td><td>Test session, room and occurrence created through the repo's own services. Access mode <code>free</code>, staff-only cohort with zero enrollments</td><td>Database</td></tr>
+  <tr><td class="t">07:10</td><td>Go-live sequence preflighted clean on thirteen checks and armed to fire at 09:55</td><td>Preflight</td></tr>
+  <tr><td class="t">09:53</td><td>First live attempt. Occurrence moves to <code>backstage</code>. Polls ten minutes; the meeting is never started and it gives up safely</td><td>Runbook log</td></tr>
+  <tr><td class="t">10:11:48</td><td>Host joins. <strong>Stream start accepted</strong></td><td>Runbook log</td></tr>
+  <tr><td class="t">10:12:00</td><td>Health loop reports <code>ready</code>, reason <code>stream_arriving</code></td><td>Backend log</td></tr>
+  <tr><td class="t">10:12:03</td><td><code>go_live</code> <strong>refused</strong>: <code>ContentNotStarted</code></td><td>Runbook log</td></tr>
+  <tr><td class="t">10:12:40</td><td><code>mark_content_started</code> then <code>go_live</code>. <strong>State live.</strong> Public endpoint returns <code>{"moment":"live"}</code></td><td>Database + edge</td></tr>
+  <tr><td class="t">10:13:00</td><td>Recording bound automatically, video uid <code>3e25a1e5</code></td><td>Backend log</td></tr>
+  <tr><td class="t">~10:16</td><td>Presenter's machine crashes. Camera and peripherals disconnect. <strong>The picture goes black and stays black</strong></td><td>Presenter</td></tr>
+  <tr><td class="t">10:19:01</td><td>Broadcast ended, <code>end_reason = producer</code></td><td>Database</td></tr>
+  <tr><td class="t">10:22:00</td><td>Auto-promoted <code>ended</code> to <code>processing</code>, reason <code>recording_preparing</code></td><td>Backend log</td></tr>
+</table>
+
+<h2><span class="n">3</span>Three undocumented preconditions, each found by failing</h2>
+<p>None of these are in the code comments or the schema. Each was discovered by a refused call against
+production, and each would have broken an unattended run. The Studio page evidently satisfies all three,
+which is why nobody had hit them before.</p>
+
+<div class="cause">
+  <h3><span class="rank">1</span><code>expectedVersion</code> is mandatory, not optional</h3>
+<pre>{"ok":false,"error_class":"VersionConflict","status":409,
+ "reason":"expected version undefined, found 3"}</pre>
+  <p>Every producer command carries optimistic concurrency. Omit the field and it reads as
+  <code>undefined</code>, which fails the check rather than skipping it.</p>
+  <p class="conseq">Would have failed the 09:55 unattended run at its very first step, with nobody watching.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">2</span><code>go_live</code> requires <code>mark_content_started</code> first</h3>
+<pre>go_live refused: ContentNotStarted / mark_content_started_first</pre>
+  <p>There is a required step between <code>backstage</code> and <code>live</code>. Health being <code>ready</code>
+  is necessary but not sufficient; the occurrence must also be told content has begun.</p>
+  <p class="conseq">Cost roughly ten minutes with three testers already waiting.</p>
+</div>
+
+<div class="cause">
+  <h3><span class="rank">3</span><code>BroadcastOccurrence</code> is absent from the models index</h3>
+  <p>The models index exports 480 models. This is not one of them, so it resolves only from
+  <code>/app/dist/models/BroadcastOccurrence</code> via <code>.default</code>.</p>
+  <p class="conseq">Caught by preflight rather than at 10:00, but only because a preflight existed.</p>
+</div>
+
+<h2><span class="n">4</span>The serious finding: we cannot see a black screen</h2>
+<p>When the presenter's machine crashed and every peripheral disconnected, Zoom kept pushing a perfectly
+valid RTMPS stream of a black picture. Cloudflare stayed connected. The health loop reported, every single
+minute, for the entire remainder of the broadcast:</p>
+<pre>16:14:00  health=ready  reason=stream_arriving  from=live
+16:15:00  health=ready  reason=stream_arriving  from=live
+16:16:00  health=ready  reason=stream_arriving  from=live
+16:17:00  health=ready  reason=stream_arriving  from=live
+16:18:00  health=ready  reason=stream_arriving  from=live</pre>
+<p><strong>Every viewer saw nothing and every signal said healthy.</strong> This is the same blindness as the
+23 November failure wearing the opposite mask. Then, the platform could not distinguish silence from
+absence. Now it cannot distinguish a broadcast from a black rectangle.</p>
+<p class="conseq">Consequence: a class can fail completely while the system reports perfect health, and nobody
+is alerted. Presence of bytes is being treated as evidence of a working broadcast.</p>
+<p>This belongs with the existing <code>provider_health</code> ticket rather than a new one. The ticket was
+written as "express looked-and-absent"; it should be widened to "express looked-and-worthless".</p>
+
+<h2><span class="n">5</span>Audio: measured, not guessed</h2>
+<p>Piyush reported that the sound on the 23 November class was not good. The presenter believed a dedicated
+microphone was in use. The cloud recording was measured directly rather than relying on either impression.</p>
+<p class="sub">Source: the 157-minute audio-only M4A from the 23 November class, Zoom cloud recording,
+measured with ffmpeg. Band figures are over the first 30 minutes.</p>
+
+<table>
+  <tr><th>Measurement</th><th style="width:130px">Value</th><th>Reading</th></tr>
+  <tr><td>Integrated loudness</td><td class="num">-18.4 LUFS</td><td>Quiet. Spoken-word delivery usually targets -16</td></tr>
+  <tr><td>True peak</td><td class="num">+0.2 dBFS</td><td><span class="pill warn">over</span> Above full scale, so some inter-sample clipping</td></tr>
+  <tr><td>Loudness range</td><td class="num">9.4 LU</td><td>Wide for a single speaker</td></tr>
+  <tr><td>Crest factor</td><td class="num">22.5</td><td>High. Typical of a microphone at a distance</td></tr>
+  <tr><td>Digital silence</td><td class="num">890,500 samples</td><td>Noise suppression gating hard to true zero between phrases</td></tr>
+  <tr><td>Energy below 300 Hz</td><td class="num">-53.4 dB</td><td>The dominant band</td></tr>
+  <tr><td>Energy above 5 kHz</td><td class="num">-84.3 dB</td><td><span class="pill bad">31 dB down</span> Consonants and clarity live here</td></tr>
+  <tr><td>Energy above 12 kHz</td><td class="num">-91.0 dB</td><td>Codec ceiling, not the microphone</td></tr>
+</table>
+
+<h3>What this says</h3>
+<ul class="tight">
+  <li><strong>Piyush is right, and it is specific.</strong> The recording is bottom-heavy and short on
+  presence. Roughly 31 dB separates the sub-300 Hz region from everything above 5 kHz. That combination
+  reads to a listener as boomy and dull, and it is exactly the band where intelligibility lives.</li>
+  <li><strong>The level is low and the peaks still clip.</strong> Average loudness is about 2.4 LU below
+  where speech usually sits, yet true peak crosses zero. That is a wide, uncontrolled signal rather than a
+  loud one.</li>
+  <li><strong>The gating is audible in an edit.</strong> Nearly 900,000 samples of absolute digital silence
+  means the room drops to nothing between phrases. In continuous listening it passes; cut into short clips
+  it sounds abrupt and synthetic. This matters because that is precisely what Piyush is doing with it.</li>
+  <li><strong>Part of the dullness is not the microphone.</strong> Zoom's cloud recording is 64 kbps AAC and
+  carries nothing above about 12 kHz. No microphone can beat that ceiling, so some loss is the recording
+  format and would persist with better equipment.</li>
+</ul>
+
+<h3>What cannot be determined</h3>
+<p>Zoom's cloud recording does not store which capture device was selected, and the local Zoom configuration
+does not expose it in a readable file. <strong>So the question "was I on my microphone" cannot be answered
+from the recording.</strong> The measurements are consistent with a distant or built-in microphone, but they
+are also consistent with a good microphone placed too far away, aimed wrong, or running into aggressive
+room noise suppression. Distance and placement produce the same signature as a cheap capsule.</p>
+<p>The only way to settle it is a controlled comparison: record about thirty seconds on each candidate
+device, same room, same sentence, and measure both. That takes a few minutes and removes the guesswork
+permanently.</p>
+
+<h2><span class="n">6</span>What worked</h2>
+<ul class="tight ok">
+  <li>Ingest, end to end, API-driven, with no human touching a stream key or a menu item</li>
+  <li>The state machine refused every unsafe move and never left the occurrence in a broken state</li>
+  <li>Every failed attempt stopped at <code>backstage</code>, which is reversible, rather than somewhere terminal</li>
+  <li>The health loop attached and detached exactly as the state machine specifies, proven by round-tripping a live occurrence</li>
+  <li>The recording bound to the occurrence automatically within one minute of going live</li>
+  <li>The test ran in a staff-only cohort with zero enrollments, so no student schedule or reminder was touched</li>
+  <li>Monday's occurrence was returned to <code>scheduled</code> rather than cancelled, preserving its ability to air or be published later</li>
+  <li>All three testers reported the experience was good</li>
+</ul>
+
+<h2><span class="n">7</span>Limits of this test</h2>
+<p>Two things were proven and one important thing was not.</p>
+<p><strong>Proven:</strong> the ingest path works, and the viewer experience is acceptable to three
+experienced staff.</p>
+<p><strong>Not proven:</strong> that a paying student can watch. All three testers are admin-privileged, and
+the access decision short-circuits on the first line:</p>
+<pre>if (viewer.isAdmin) return { grant: 'full', reason: 'admin' };</pre>
+<p>The student path, which runs through the guest check, the free-event grant and the curriculum-access
+check, was never executed. A real student test needs one non-admin account holding an enrollment. That
+account does not exist and creating one is a production write that has not been authorised.</p>
+<p>The presenter's crash also means the viewer experience was only genuinely observable for about four of
+the six minutes.</p>
+
+<h2><span class="n">8</span>Follow-up, in order</h2>
+<table>
+  <tr><th style="width:34px">#</th><th>Action</th><th style="width:120px">Status</th><th style="width:150px">Ticket</th></tr>
+  <tr><td>1</td><td>Widen <code>provider_health</code> so it can express looked-and-worthless, not only looked-and-absent. A black stream must not read as healthy</td><td><span class="pill bad">new, urgent</span></td><td class="t">10540856403</td></tr>
+  <tr><td>2</td><td>Make the API-driven go-live path the product, not a script. It is currently three producer commands plus a Zoom call, run by hand</td><td><span class="pill warn">new</span></td><td class="t">to open</td></tr>
+  <tr><td>3</td><td>Document the three preconditions, or better, make the service enforce the order itself</td><td><span class="pill warn">new</span></td><td class="t">to open</td></tr>
+  <tr><td>4</td><td>Per-session Cloudflare inputs. <code>per_occurrence</code> is accepted as config and refused at runtime, so everything still shares October's input</td><td><span class="pill">open</span></td><td class="t">10540856427</td></tr>
+  <tr><td>5</td><td>Restore a Colaberry-owned per-session Zoom meeting and decide which identity owns teaching</td><td><span class="pill">open</span></td><td class="t">10540856442</td></tr>
+  <tr><td>6</td><td>Build the go-live fan-out so the campus signposts a live class</td><td><span class="pill">open</span></td><td class="t">10540856417</td></tr>
+  <tr><td>7</td><td>A controlled microphone comparison, measured, before the next class</td><td><span class="pill warn">new</span></td><td class="t">to open</td></tr>
+  <tr><td>8</td><td>Register <code>BroadcastOccurrence</code> in the models index</td><td><span class="pill">minor</span></td><td class="t">to open</td></tr>
+  <tr><td>9</td><td>Remove the stray recording left on the shared input by this test</td><td><span class="pill">cleanup</span></td><td class="t">to open</td></tr>
+</table>
+
+<h2><span class="n">9</span>One process note</h2>
+<p>Two Claude sessions were driving the same occurrence. The broadcast was ended at 10:19:01 by an explicit
+producer command that did not come from the session running the go-live sequence. No harm resulted, and the
+state machine's version checks would have caught a genuine collision, but the division of ownership was
+agreed only after both sessions were already acting. On a live broadcast, one session should hold the
+lifecycle and the other should hold the viewer surface, agreed before either starts.</p>
+
+<div class="foot">
+  Evidence: Zoom API (scopes, user settings, livestream status, cloud recordings), Cloudflare Stream API,
+  the <code>broadcast_occurrences</code> and <code>live_sessions</code> tables, backend container logs,
+  the public <code>live-moment</code> endpoint, and ffmpeg measurement of the 23 November audio-only
+  recording. No stream key, access token or secret appears in this document.
+</div>
+
+</div>
+</body>
+</html>
