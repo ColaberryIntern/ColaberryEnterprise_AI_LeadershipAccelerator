@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colaberry Live Audit</title>
+<style>
+  :root {
+    --ink: #0f1419;
+    --ink-2: #3d4852;
+    --ink-3: #6b7680;
+    --bg: #ffffff;
+    --bg-2: #f6f7f9;
+    --bg-3: #eceef1;
+    --line: #dcdfe4;
+    --live: #E5121D;
+    --good: #1a7f4b;
+    --good-bg: #e8f5ee;
+    --warn: #8a5a00;
+    --warn-bg: #fdf3e2;
+    --bad: #b3141f;
+    --bad-bg: #fdecec;
+    --cool: #1f5f99;
+    --cool-bg: #eaf2fa;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ink: #eceef1; --ink-2: #b9c0c8; --ink-3: #8b949e;
+      --bg: #14171a; --bg-2: #1b1f23; --bg-3: #23282d; --line: #30363d;
+      --live: #ff5a63;
+      --good: #4ec98a; --good-bg: #13291f;
+      --warn: #e0a84a; --warn-bg: #2b2213;
+      --bad: #ff7b82; --bad-bg: #2d1618;
+      --cool: #6fb2ec; --cool-bg: #142230;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ink: #eceef1; --ink-2: #b9c0c8; --ink-3: #8b949e;
+    --bg: #14171a; --bg-2: #1b1f23; --bg-3: #23282d; --line: #30363d;
+    --live: #ff5a63;
+    --good: #4ec98a; --good-bg: #13291f;
+    --warn: #e0a84a; --warn-bg: #2b2213;
+    --bad: #ff7b82; --bad-bg: #2d1618;
+    --cool: #6fb2ec; --cool-bg: #142230;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px 72px; }
+
+  header.hero { border-bottom: 1px solid var(--line); background: var(--bg-2); }
+  .hero-in { max-width: 1040px; margin: 0 auto; padding: 32px 16px 28px; }
+  .kicker {
+    font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--live); font-weight: 700; margin: 0 0 10px;
+  }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 14px; letter-spacing: -.02em; }
+  .verdict {
+    font-size: 19px; line-height: 1.45; color: var(--ink); margin: 0 0 18px;
+    max-width: 74ch; font-weight: 500;
+  }
+  .verdict b { color: var(--live); }
+  .meta { font-size: 13px; color: var(--ink-3); font-family: var(--mono); }
+
+  h2 {
+    font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+    margin: 48px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-weight: 700;
+  }
+  h3 { font-size: 17px; margin: 0 0 6px; line-height: 1.35; }
+  p { margin: 0 0 12px; max-width: 78ch; }
+  .sub { color: var(--ink-2); font-size: 14.5px; }
+
+  /* headline numbers */
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .kpi {
+    background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .kpi .n { font-size: 27px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .kpi .l { font-size: 12.5px; color: var(--ink-3); margin-top: 4px; line-height: 1.35; }
+  .kpi.g .n { color: var(--good); } .kpi.w .n { color: var(--warn); } .kpi.b .n { color: var(--bad); }
+
+  /* scorecard */
+  .score { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .score-row {
+    display: grid; grid-template-columns: 200px 92px 1fr; gap: 0;
+    border-top: 1px solid var(--line); align-items: start;
+  }
+  .score-row:first-child { border-top: 0; }
+  .score-row > div { padding: 12px 14px; }
+  .score-name { font-weight: 600; font-size: 14.5px; }
+  .score-val { font-weight: 700; font-size: 13px; text-align: center; white-space: nowrap; }
+  .score-why { font-size: 14px; color: var(--ink-2); border-left: 1px solid var(--line); }
+  .pill {
+    display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 11.5px;
+    font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  }
+  .pill.g { background: var(--good-bg); color: var(--good); }
+  .pill.w { background: var(--warn-bg); color: var(--warn); }
+  .pill.b { background: var(--bad-bg); color: var(--bad); }
+  .pill.c { background: var(--cool-bg); color: var(--cool); }
+
+  /* three audiences */
+  .aud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 8px; }
+  .aud-col {
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 14px;
+    background: var(--bg-2);
+  }
+  .aud-col .src { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 700; }
+  .aud-col .big { font-size: 34px; font-weight: 700; line-height: 1.1; margin: 6px 0 2px; }
+  .aud-col .unit { font-size: 13px; color: var(--ink-2); }
+  .aud-col .tbl { font-size: 12.5px; color: var(--ink-3); font-family: var(--mono); margin-top: 8px; }
+  .aud-note {
+    border: 1px dashed var(--line); border-radius: var(--radius); padding: 12px 14px;
+    font-size: 14px; color: var(--ink-2); background: var(--bg);
+  }
+
+  /* retention bars */
+  .bars { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; background: var(--bg-2); }
+  .bar-row { display: grid; grid-template-columns: 170px 1fr 74px; gap: 10px; align-items: center; margin-bottom: 7px; font-size: 13px; }
+  .bar-row:last-child { margin-bottom: 0; }
+  .bar-name { font-family: var(--mono); font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { background: var(--bg-3); border-radius: 4px; height: 16px; position: relative; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; background: var(--live); }
+  .bar-fill.staff { background: var(--cool); }
+  .bar-val { font-family: var(--mono); font-size: 12px; color: var(--ink-2); text-align: right; }
+  .bar-scale { font-size: 12px; color: var(--ink-3); margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+  /* findings */
+  .find {
+    border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 14px; background: var(--bg-2);
+  }
+  .find.sev1 { border-left-color: var(--bad); }
+  .find.sev2 { border-left-color: var(--warn); }
+  .find.sev3 { border-left-color: var(--cool); }
+  .find-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+  .find-n { font-family: var(--mono); font-size: 12px; color: var(--ink-3); font-weight: 700; }
+  .ev {
+    font-family: var(--mono); font-size: 12.5px; background: var(--bg); color: var(--ink-2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; margin: 10px 0 0;
+    white-space: pre-wrap; word-break: break-word; line-height: 1.55;
+  }
+  .fix { font-size: 14px; margin-top: 10px; color: var(--ink); }
+  .fix b { color: var(--live); }
+
+  table.grid { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.grid th, table.grid td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.grid th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-3); }
+  table.grid td.m { font-family: var(--mono); font-size: 12.5px; }
+
+  ul.tight { margin: 0 0 12px; padding-left: 20px; }
+  ul.tight li { margin-bottom: 5px; max-width: 78ch; }
+
+  footer.end { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
+
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .aud { grid-template-columns: 1fr; }
+    .score-row { grid-template-columns: 1fr; }
+    .score-why { border-left: 0; border-top: 1px solid var(--line); }
+    .score-val { text-align: left; }
+    .bar-row { grid-template-columns: 120px 1fr 64px; }
+    h1 { font-size: 24px; }
+    .verdict { font-size: 17px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .find, .kpi, .aud-col, .bars, .score { break-inside: avoid; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-in">
+    <p class="kicker">Colaberry Live &middot; post-airing audit</p>
+    <h1>The first broadcast worked. The measurement around it did not.</h1>
+    <p class="verdict">
+      Colaberry Live transmitted a real class for the first time on 30 November, carried
+      <b>8 genuine students</b> plus staff, produced a working replay, and was run and ended
+      correctly by a non-engineer. Everything downstream of the picture is unreliable:
+      <b>attendance durations are fabricated from the schedule</b>, one student who demonstrably
+      watched was marked absent, peak concurrency reports zero, and the published replay is
+      <b>55 percent longer than the class</b> because ending the broadcast does not stop the Zoom feed.
+    </p>
+    <p class="meta">
+      Occurrence 04aa1ecb-ca79-42d1-bcc9-8ad46a52dbba &middot; audited 2026-11-30 21:15 CST
+      &middot; every figure below read from production, SELECT only
+    </p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<h2>The numbers that matter</h2>
+<div class="kpis">
+  <div class="kpi g">
+    <div class="n">8</div>
+    <div class="l">real students watched on the website, all Cohort November 2026</div>
+  </div>
+  <div class="kpi b">
+    <div class="n">4.4 min</div>
+    <div class="l">average student watch time, on a 95 minute broadcast</div>
+  </div>
+  <div class="kpi w">
+    <div class="n">2.25</div>
+    <div class="l">player sessions per student, meaning the stream kept dropping</div>
+  </div>
+  <div class="kpi b">
+    <div class="n">2h 27m</div>
+    <div class="l">length of the replay now published for a 1h 35m class</div>
+  </div>
+</div>
+<p class="sub" style="margin-top:12px">
+  The first number is the win and it is the one that was genuinely in doubt: before tonight,
+  every Colaberry Live viewer on record had been staff. The other three are the cost of
+  shipping the carriage ahead of the instrumentation.
+</p>
+
+<h2>Scorecard</h2>
+<div class="score">
+  <div class="score-row">
+    <div class="score-name">Carriage</div>
+    <div class="score-val"><span class="pill g">Strong</span></div>
+    <div class="score-why">
+      Cloudflare connected 2 seconds after the API start and stayed connected for 2h 27m with a
+      single uninterrupted session. No reconnect, no ingest failure. The pipe is not the problem.
+    </div>
+  </div>
+  <div class="score-row">
+    <div class="score-name">Producer handoff</div>
+    <div class="score-val"><span class="pill g">Strong</span></div>
+    <div class="score-why">
+      Taiwo drove backstage, mark content started, go live and end broadcast from a written
+      runbook, and closed it out herself at 7:50 PM without asking for help. The occurrence
+      walked to replay_ready on its own.
+    </div>
+  </div>
+  <div class="score-row">
+    <div class="score-name">Student reach</div>
+    <div class="score-val"><span class="pill c">Proven, thin</span></div>
+    <div class="score-why">
+      8 non-staff, non-test students, all active in Cohort November 2026. Real, and the open
+      question from 25 November is now closed. But 8 of roughly 30 on the roster.
+    </div>
+  </div>
+  <div class="score-row">
+    <div class="score-name">Retention</div>
+    <div class="score-val"><span class="pill b">Poor</span></div>
+    <div class="score-why">
+      35.5 student-minutes in total across the whole evening. Median student watched 3.8
+      minutes. The longest stayed 11.8 minutes. Nobody watched the class on the website.
+    </div>
+  </div>
+  <div class="score-row">
+    <div class="score-name">Data integrity</div>
+    <div class="score-val"><span class="pill b">Broken</span></div>
+    <div class="score-why">
+      Attendance duration is derived from the scheduled end time, not from anything measured.
+      Peak concurrency is zero despite 8 attendees. Three systems hold three different,
+      irreconcilable answers to how many people were here.
+    </div>
+  </div>
+  <div class="score-row">
+    <div class="score-name">Observability</div>
+    <div class="score-val"><span class="pill b">Absent</span></div>
+    <div class="score-why">
+      Not one log line about broadcasts, viewers or the livestream exists for the window, and a
+      production deploy at 9:11 PM recreated the container and destroyed what little there was.
+    </div>
+  </div>
+</div>
+
+<h2>Three audiences, three different answers</h2>
+<div class="aud">
+  <div class="aud-col">
+    <div class="src">Attendance system</div>
+    <div class="big">12</div>
+    <div class="unit">marked present or late</div>
+    <div class="tbl">9 present, 3 late<br>18 marked absent by a sweep at 8:00 PM<br>all self-marked</div>
+  </div>
+  <div class="aud-col">
+    <div class="src">Broadcast telemetry</div>
+    <div class="big">11</div>
+    <div class="unit">viewers on the live page</div>
+    <div class="tbl">8 students, 3 staff<br>22 player sessions<br>2,133 student watch-seconds</div>
+  </div>
+  <div class="aud-col">
+    <div class="src">Guest page polls</div>
+    <div class="big">11</div>
+    <div class="unit">distinct guests participating</div>
+    <div class="tbl">22 poll answers, 3 polls<br>5 chat messages<br>no enrollment attached</div>
+  </div>
+</div>
+<p class="aud-note">
+  <b>These do not reconcile, and nothing joins them.</b> Only 7 of the 8 students seen by the
+  broadcast also appear in attendance. The 11 guests answering polls have no enrollment at all,
+  so they are invisible to both of the other two. If you ask the platform tonight how many people
+  attended the first Colaberry Live, it has three answers and no way to pick one.
+</p>
+
+<h2>What each student actually watched</h2>
+<div class="bars">
+  <div class="bar-row"><div class="bar-name">forehkragha@yahoo.com</div><div class="bar-track"><div class="bar-fill" style="width:12.4%"></div></div><div class="bar-val">11.8 min</div></div>
+  <div class="bar-row"><div class="bar-name">omonia20@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:6.8%"></div></div><div class="bar-val">6.5 min</div></div>
+  <div class="bar-row"><div class="bar-name">kelemu200@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:6.7%"></div></div><div class="bar-val">6.3 min</div></div>
+  <div class="bar-row"><div class="bar-name">fwakeyo@yahoo.com</div><div class="bar-track"><div class="bar-fill" style="width:4.9%"></div></div><div class="bar-val">4.6 min</div></div>
+  <div class="bar-row"><div class="bar-name">rcmillerjr23@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:3.2%"></div></div><div class="bar-val">3.1 min</div></div>
+  <div class="bar-row"><div class="bar-name">nagaseshu903@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:2.1%"></div></div><div class="bar-val">2.0 min</div></div>
+  <div class="bar-row"><div class="bar-name">alex.ezeah@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:0.9%"></div></div><div class="bar-val">49 sec</div></div>
+  <div class="bar-row"><div class="bar-name">audrey.okou@gmail.com</div><div class="bar-track"><div class="bar-fill" style="width:0.5%"></div></div><div class="bar-val">30 sec</div></div>
+  <div class="bar-row" style="margin-top:12px"><div class="bar-name">ali@colaberry.com (staff)</div><div class="bar-track"><div class="bar-fill staff" style="width:51%"></div></div><div class="bar-val">48.4 min</div></div>
+  <div class="bar-row"><div class="bar-name">qninying@gmail.com (staff)</div><div class="bar-track"><div class="bar-fill staff" style="width:40%"></div></div><div class="bar-val">38.0 min</div></div>
+  <div class="bar-row"><div class="bar-name">taiwo@colaberry.com (producer)</div><div class="bar-track"><div class="bar-fill staff" style="width:5.7%"></div></div><div class="bar-val">5.4 min</div></div>
+  <div class="bar-scale">
+    Bar width is share of the 95 minute broadcast. Source: <span style="font-family:var(--mono)">broadcast_viewer_people.playing_seconds</span>,
+    which the rollup confirms independently: watch_seconds 2,133 equals the sum of the 8 students exactly.
+  </div>
+</div>
+
+<h2>Findings, worst first</h2>
+
+<div class="find sev1">
+  <div class="find-head">
+    <span class="find-n">F1</span>
+    <span class="pill b">Live exposure</span>
+    <h3>The published replay contains 49 minutes recorded after the broadcast ended</h3>
+  </div>
+  <p class="sub">
+    Ending the broadcast is an editorial act only. It does not stop the Zoom feed, so Cloudflare
+    kept recording until the Zoom meeting itself closed at 8:39 PM, 49 minutes after Taiwo pressed
+    End broadcast. The resulting asset is the one the occurrence points at, the occurrence sits in
+    <span style="font-family:var(--mono)">replay_ready</span> with
+    <span style="font-family:var(--mono)">access_mode: free</span>, that state is inside the
+    entitlement's watchable set, and nothing trims the file. Whatever was said in the post-class
+    Q&amp;A, and any dead air after it, is part of the published replay.
+  </p>
+  <p class="sub">
+    <b>Measured, not inferred:</b> this is not public. An anonymous request to the replay list
+    returns HTTP 401, so the fail-closed path works. But
+    <span style="font-family:var(--mono)">access_mode: free</span> short-circuits the entitlement
+    to <span style="font-family:var(--mono)">grant: full</span> for <i>any</i> signed-in
+    enrollment, with no cohort check and no room check. There are <b>1,601 active enrollments</b>
+    on the platform and <b>34</b> in Cohort November 2026. The occurrence also satisfies the
+    replay discovery query, so it is <b>listed</b> in the replay list rather than merely reachable
+    by URL, and stays listed for <b>25 days</b>.
+  </p>
+  <p class="sub">
+    The same is true of the 25 November occurrence titled <i>"Colaberry Live viewer test (staff
+    only)"</i>: <span style="font-family:var(--mono)">replay_ready</span>, free, within retention,
+    and therefore offered to the same 1,601 accounts.
+  </p>
+  <div class="ev">asset fed70f95a206f5d5f2ede0628a49342e  duration 8854.35s = 2h27m34s  status ready
+editorial window  00:15:04 -> 01:50:04 UTC = 5700s = 95 min
+recorded          00:11:45 -> 02:39:19 UTC   (199s before, 2955s after)
+broadcastEntitlement.ts:70   WATCHABLE = {live, reconnecting, replay_ready}
+broadcastEntitlement.ts:112  access_mode 'free' -> {grant:'full', reason:'free_event'}
+                             reached BEFORE any room or cohort test
+broadcastReplayQuery.ts      REPLAY_DISCOVERY_STATES = ['replay_ready']
+                             REPLAY_RETENTION_DAYS   = 25
+anonymous GET /api/portal/broadcasts/replays -> HTTP 401   (fail-closed, verified)
+enrollments: 1601 active, 67 withdrawn; Cohort November 2026 = 34</div>
+  <div class="fix"><b>Do first:</b> watch the last 49 minutes before 1,601 accounts can. Then: make End broadcast stop the Zoom livestream in the same action, clip the replay to the editorial window, and stop treating <span style="font-family:var(--mono)">free</span> as "everyone on the platform" when the class belongs to one cohort.</div>
+  <div class="fix" style="border-top:1px solid var(--line); padding-top:10px; margin-top:12px">
+    <b>HELD, 9:30 PM, on Ali's instruction.</b> Both replays are now unlisted and unplayable, and
+    the replay list returns empty. The first attempt did not work and the reason is worth keeping:
+    setting <span style="font-family:var(--mono)">access_mode</span> to
+    <span style="font-family:var(--mono)">private</span> changed nothing, because both rooms are
+    <span style="font-family:var(--mono)">privacy: 'public'</span> and
+    <span style="font-family:var(--mono)">isEligible</span> returns true immediately for a public
+    room, so <span style="font-family:var(--mono)">private</span> still resolved to
+    <span style="font-family:var(--mono)">grant: full</span> for every viewer. What worked was
+    clearing <span style="font-family:var(--mono)">provider_instance_uuid</span>, the recording
+    binding the replay query requires. Nothing was deleted: the Cloudflare assets are intact and
+    one command restores both bindings.
+  </div>
+</div>
+
+<div class="find sev1">
+  <div class="find-head">
+    <span class="find-n">F2</span>
+    <span class="pill b">Reporting integrity</span>
+    <h3>Attendance durations are invented, and they overstate by up to 16x</h3>
+  </div>
+  <p class="sub">
+    Every row marked present carries the same leave time: 01:30:00 UTC, which is simply the
+    session's scheduled end. Duration is the gap between joining and that fixed clock, so it
+    measures when someone arrived and nothing else. One student is credited with 74 minutes of a
+    class she watched for 4.6. A row that joined at 01:55 was given a leave time 25 minutes
+    earlier than its own join time.
+  </p>
+  <div class="ev">fwakeyo@yahoo.com   attendance: present, duration_minutes 74
+                    telemetry:  playing_seconds 277 = 4.6 min      overstated 16x
+every present row:  leave_time = 2026-12-01T01:30:00.000Z  (the scheduled end_time 19:30)
+bcf489b0 row:       join 01:55:45, leave 01:30:00, duration_minutes 0   (negative interval)</div>
+  <div class="fix"><b>Consequence:</b> any report, certificate or engagement metric reading attendance duration is wrong tonight. Check what consumes it before it reaches a student or a client.</div>
+</div>
+
+<div class="find sev1">
+  <div class="find-head">
+    <span class="find-n">F3</span>
+    <span class="pill b">Correctness</span>
+    <h3>A student who watched the broadcast was marked absent</h3>
+  </div>
+  <p class="sub">
+    alex.ezeah@gmail.com opened the live page three times and played 49 seconds. At 8:00 PM a
+    system sweep marked that same enrollment absent, because attendance never reads broadcast
+    telemetry. Watching on the website does not count as attending, anywhere.
+  </p>
+  <div class="ev">21a13e9b-90f1-4898-bb3d-2de2b16ff955  alex.ezeah@gmail.com
+  broadcast_viewer_people   playing_seconds 49, first_seen 00:45:01, is_staff false
+  attendance_records        status 'absent', marked_by 'system', created 02:00:05</div>
+  <div class="fix"><b>Fix:</b> the absent sweep must consult <span style="font-family:var(--mono)">broadcast_viewer_people</span> before marking anyone absent, and website watching should mark attendance on its own.</div>
+</div>
+
+<div class="find sev2">
+  <div class="find-head">
+    <span class="find-n">F4</span>
+    <span class="pill w">Product</span>
+    <h3>The player kept dropping, and the pattern says so plainly</h3>
+  </div>
+  <p class="sub">
+    22 player sessions for 11 people. One student burned three sessions in 2 minutes 20 seconds
+    for 49 total seconds of playback; another opened six. One was left in
+    <span style="font-family:var(--mono)">buffering</span> at her final heartbeat and never
+    recovered. That is the signature of a stream that drops and gets re-created, not of people
+    casually leaving, and it is the most plausible reason the website audience did not stay.
+  </p>
+  <div class="ev">alex.ezeah  3 sessions  00:45:01, 00:47:02, 00:47:20   total played 49s
+fwakeyo     5 sessions  00:16:51 -> 01:14:49               total played 277s
+kelemu200   last state 'buffering' at 00:45:32, never resumed
+students    18 sessions / 8 people = 2.25 each</div>
+  <div class="fix"><b>Caveat, stated honestly:</b> this is the pattern, not the cause. With no client logs and no player error telemetry, the cause is not established. Instrumenting the player is the prerequisite for fixing retention.</div>
+</div>
+
+<div class="find sev2">
+  <div class="find-head">
+    <span class="find-n">F5</span>
+    <span class="pill w">Observability</span>
+    <h3>A production deploy at 9:11 PM destroyed every log from the broadcast</h3>
+  </div>
+  <p class="sub">
+    Another session merged PR 4573 at 9:05 PM and deployed at 9:11 PM, 32 minutes after the
+    ingest closed. The backend container was recreated, so the json-file logs for the entire
+    evening are unrecoverable. It did not interrupt the class, but it removed the post-mortem for
+    the first-ever airing, and had it landed 40 minutes earlier it would have hit a live
+    broadcast. Separately, and worse: the current window contains zero log lines mentioning
+    broadcast, viewer, heartbeat or livestream, so nothing was being recorded anyway.
+  </p>
+  <div class="ev">container Started 2026-12-01T03:11:27Z, RestartCount 0  (recreated, not restarted)
+prod HEAD 82afe2903  "Merge pull request #4573 ... workstream/voice-vs46-maya"  21:05:57 -0600
+logs in 22:00 -> 03:00 window: 0 lines
+grep -icE 'broadcast|viewer|heartbeat|livestream' over the live log: 0
+accelerator-backend healthcheck: none</div>
+  <div class="fix"><b>Fix:</b> nothing in the broadcast path logs an event. Correlation-ID logging at the producer command and heartbeat boundaries is the minimum, and deploys need to check whether something is on air first.</div>
+</div>
+
+<div class="find sev2">
+  <div class="find-head">
+    <span class="find-n">F6</span>
+    <span class="pill w">Metric defect</span>
+    <h3>Peak concurrency reports zero for 8 attendees</h3>
+  </div>
+  <p class="sub">
+    The rollup computes unique attendees and watch seconds correctly, and correctly excludes
+    staff. It never computes peak concurrency or the time it occurred, so the one number that
+    answers "how many were watching at once" is a hardcoded zero. The 25 November test is worse:
+    five viewer rows exist and the rollup recorded zero for everything.
+  </p>
+  <div class="ev">04aa1ecb  unique_attendees 8  watch_seconds 2133  deliberate_viewers 8
+          peak_concurrency 0   peak_at NULL
+f27bf45c  (25 Nov)  5 viewer_people rows, but metrics all zero</div>
+  <div class="fix"><b>Fix:</b> peak concurrency is computable from the session heartbeats already stored. Nothing new needs collecting.</div>
+</div>
+
+<div class="find sev3">
+  <div class="find-head">
+    <span class="find-n">F7</span>
+    <span class="pill c">UX, caught verbatim</span>
+    <h3>A guest asked how to join, twice, and nobody answered</h3>
+  </div>
+  <p class="sub">
+    All five chat messages are from attendees. None are from staff, because nobody was watching
+    the chat. One guest asked how to get in, mid-class, and got silence. Two others answered a
+    teaching prompt correctly, which is the encouraging half of the same evidence: the guest page
+    worked well enough that 11 distinct guests answered 22 poll questions across three polls.
+  </p>
+  <div class="ev">00:58:09  Tare K.   "How domi Ioin the session"
+00:58:17  Tare K.   "Join"
+01:24:14  Chita O.  "Complete an audit"
+01:24:55  Chita O.  "Complete an audit of your inbox and what was scheduled."
+all 5 rows kind='attendee'; zero staff replies</div>
+  <div class="fix"><b>Fix:</b> the chat needs a staff seat someone is actually assigned to, and the join path needs to be obvious from the page a guest lands on.</div>
+</div>
+
+<div class="find sev3">
+  <div class="find-head">
+    <span class="find-n">F8</span>
+    <span class="pill c">Attribution</span>
+    <h3>No record of who created tonight's broadcast</h3>
+  </div>
+  <p class="sub">
+    <span style="font-family:var(--mono)">created_by_enrollment_id</span> is null on the
+    occurrence. For the first airing of a public product that is a small gap; for anything with a
+    compliance or client dimension later it is not.
+  </p>
+</div>
+
+<h2>What I could not verify</h2>
+<table class="grid">
+  <thead><tr><th>Question</th><th>Why it is open</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Was the class recorded to the Zoom cloud, with a transcript?</td>
+      <td class="m">Zoom returns HTTP 400 code 4711: the app lacks cloud_recording:read:list_recording_files. Not inferable from here. Check the Zoom web portal.</td>
+    </tr>
+    <tr>
+      <td>How many people were in the Zoom meeting?</td>
+      <td class="m">Same scope wall, and only 3 classroom_enter events exist. The 12 attendance rows are self-marked, not a Zoom participant list.</td>
+    </tr>
+    <tr>
+      <td>Why did the player drop?</td>
+      <td class="m">No client-side error telemetry and no server logs survive. The session churn is the symptom; the cause is unestablished.</td>
+    </tr>
+    <tr>
+      <td>Can a student actually open the replay right now?</td>
+      <td class="m">ANSWERED after this audit was first written, see F1. Anonymous is refused with 401; any of the 1,601 signed-in enrollments is granted full. Not opened end to end in a browser as a student, so the player itself is still untested.</td>
+    </tr>
+    <tr>
+      <td>Did anyone watch the warm-up before 6:30?</td>
+      <td class="m">Partly answered: the first student arrived 00:16:51 UTC, 1m47s after content started and 13 minutes before the scheduled start. One data point, not a pattern.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>The honest assessment</h2>
+<p>
+  The hard part worked. Ingest held for two and a half hours without a reconnect, a non-engineer
+  produced a live broadcast from a document, the state machine completed to a published replay
+  without a human nudging it, and real students, not staff testers, watched a Colaberry class on
+  Colaberry's own player for the first time. Four previous episodes never got that far.
+</p>
+<p>
+  What is not yet true is that the platform knows what happened. It recorded three different
+  attendance figures, credited students with time they did not watch, marked a watching student
+  absent, published 49 minutes of unintended footage, and kept no log of any of it. None of that
+  is a stream problem; it is all the accounting around the stream. That accounting is also the
+  part that will be quoted to a client or printed on a certificate, which is why it outranks
+  retention on this list.
+</p>
+<p>
+  Retention is the open product question, and 4.4 minutes against 95 is not a result to build a
+  weekly show on. But it is not interpretable yet. With a player dropping twice per student per
+  session, the honest reading is that nobody has measured whether the audience wants this, because
+  the thing they were handed did not hold still long enough to tell.
+</p>
+
+<footer class="end">
+  Audit of occurrence 04aa1ecb-ca79-42d1-bcc9-8ad46a52dbba, session
+  824f12eb-2a63-4b67-a872-f3d175b550e2, Zoom PMR 8563379136, Cloudflare input
+  ed843de347601f51d2ae57374a645b8a. Read from production with SELECT-only queries and read-only
+  Cloudflare and Zoom calls. No credential appears in this document. Student email addresses are
+  included because the attendance and absence findings are specific to individuals and are not
+  actionable without them.
+</footer>
+
+</div>
+</body>
+</html>
