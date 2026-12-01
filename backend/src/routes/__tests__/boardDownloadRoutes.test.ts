@@ -153,6 +153,13 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
     expect(part.status).toBe(206); expect(part.headers['content-range']).toMatch(/^bytes 0-99\//);
     for (const f of ['constructor', '__proto__', 'site%2Fsynapse.js']) expect((await request(app).get('/api/board/download/' + f)).status).toBe(404);
   });
+  it('every video, poster and captions link ends in "/", so nginx sends it to the backend, and each one works', async () => {
+    const html = (await request(app).get('/api/board/download')).text;
+    for (const f of ['synapse.mp4', 'poster.jpg', 'captions.vtt']) {
+      expect(html.match(new RegExp(`/${f.replace('.', '\.')}[^"]?"`, 'g'))).toEqual([`/${f}/"`]);
+      const r = await request(app).get(`/api/board/download/${f}/`); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, SITE_FILES[f]]);
+    }
+  });
   it('the live count is only a number; an error is a 503, never a wrong number', async () => {
     (liveCount as jest.Mock).mockResolvedValueOnce(4);
     expect((await request(app).get('/api/board/download/live')).body).toEqual({ live: 4 });

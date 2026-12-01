@@ -15,3 +15,16 @@ Ali paused the Shared Library build on 2026-12-01 to get the board ready for cla
   - Failure: if a check-in fails, the board marks its list as out of date and tries again in 30 seconds. If the count fails, the page hides it. If a video file is missing, the page leaves the video out.
   - Rollback: deploy the previous commit. The new column can stay. Boards on 1.29.0 keep working, but live status and the repo list will not load.
   - Assumptions: "our private repo" means each person's own linked repo. The Enterprise repo is public, so the app does not point people to it.
+
+- [x] SYNAPSE 1.29.0 is live (backend only)
+  - Date: 2026-12-01
+  - Session: CC-20261201-hn2n
+  - What changed: Ali approved deploying main `c67bbd09b`, which is #4601 plus #4546. #4546's backend was reviewed first. Ali also approved deploying with 2 known test failures. The backend restarted at 9:43:53 AM CST. Its image is sha256:8a11b870... An earlier try stopped safely because #4546 had just merged and had no image yet.
+  - Verification: the live download is 1.29.0 with sha256 9d1a4fec..., the same file that was committed. It has no Library files. In Edge at 390 px, the page showed all 6 steps and the live count, and the download button worked. A signed-out check-in and repo request each got a 401. Starting sign-in with a made-up email returned the usual answer. The new column exists. All 12 active interns with a stored repo get at least one from the new lookup. The only backend error logs seen were 5 `intel_card_incomplete` lines. They also appeared after earlier restarts, and their cause was not checked.
+  - Problem: the video, its cover image and captions are a 404, because nginx answers links ending in .mp4, .jpg or .vtt itself. The local test did not include nginx. The same links work with "/" at the end.
+  - Not checked: a real sign-in, two people live at once, copying a real repo, real VS Code, Mac or Linux.
+- [x] Fixes: media links that get past nginx, and a test that failed after a fixed time
+  - Date: 2026-12-01
+  - Session: CC-20261201-hn2n
+  - What changed: the page's three media links now end in "/". The admissions freshness test uses the real time instead of 9:00 AM on 2026-12-01. Its code reads the real clock, so 2 of its 11 tests failed later that morning. With the clock set to 8:49 AM, all 11 pass. At 9:25 and 9:40 AM, the same 2 fail.
+  - Verification: both test files pass (28 tests), including new checks of the three links. In production, all three links work with "/" at the end, the video there matches the committed file, and part of the video can be requested.

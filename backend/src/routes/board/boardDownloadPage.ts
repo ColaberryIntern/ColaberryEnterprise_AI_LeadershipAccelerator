@@ -2,6 +2,7 @@
  * The SYNAPSE page (CC-20261201-hn2n): the one link to send people. Pure HTML from the manifest's values, with no data.
  * Public, so it names no person, project or repo. Scripts must be separate files (the site blocks inline ones):
  * /api/board/download/synapse.js fills in how many people are live and picks Ctrl or Cmd. It all works without the script.
+ * Media links end in "/" on purpose: nginx answers links ending in .mp4, .jpg or .vtt itself, so without it they are a 404.
  * "Live today" lists only what this build does. Anything planned is under "Coming next", with no dates.
  */
 export interface PageManifest { version: string; sha256: string; bytes: number }
@@ -53,7 +54,7 @@ export function downloadPage(m: PageManifest, media = true): string {
 <div class="row"><a class="btn" href="${file}" download>Download SYNAPSE</a><a class="btn g" href="#start">See the steps</a></div>
 <p><span class="livepill" id="live" role="status" hidden><span class="dot"></span><span id="livetext"></span></span></p></div></header>
 <div class="w">
-${media ? `<section id="watch"><h2>Watch it first</h2><p class="sub">A quick tour and the install steps.</p><video controls preload="metadata" playsinline poster="${BASE}/poster.jpg"><source src="${BASE}/synapse.mp4" type="video/mp4"><track kind="captions" src="${BASE}/captions.vtt" srclang="en" label="English" default></video></section>` : ''}
+${media ? `<section id="watch"><h2>Watch it first</h2><p class="sub">A quick tour and the install steps.</p><video controls preload="metadata" playsinline poster="${BASE}/poster.jpg/"><source src="${BASE}/synapse.mp4/" type="video/mp4"><track kind="captions" src="${BASE}/captions.vtt/" srclang="en" label="English" default></video></section>` : ''}
 <section id="start"><h2>Get plugged in</h2><p class="sub">Do these in order. You need a computer, the email on your Enterprise account, and your own Claude account with Claude Code access.</p><div class="steps">
 ${step(1, 'Get the basics', '<div class="p"><span class="dot c"></span>VS Code 1.94 or newer</div><div class="p"><span class="dot c"></span>Claude Code extension, signed in</div><div class="p"><span class="dot c"></span>Git</div>', 'Install <a href="https://code.visualstudio.com/download" target="_blank" rel="noopener">VS Code</a>, the <a href="https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code" target="_blank" rel="noopener">Claude Code extension</a> and <a href="https://git-scm.com/downloads" target="_blank" rel="noopener">Git</a>. Skip any you already have. Open Claude Code and sign in, then restart VS Code.')}
 ${step(2, 'Download SYNAPSE', `<div class="hit">tab-board-intern.vsix</div><small>Version ${v}, ${kb} KB</small>`, `<a href="${file}" download>Download the file</a> and keep it as it is. Don&#39;t unzip or double-click it. The file is still called &quot;tab-board&quot;. That is SYNAPSE.`)}
