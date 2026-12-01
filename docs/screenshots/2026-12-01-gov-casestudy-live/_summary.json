@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-01T12:51:56.100Z",
+  "max_safe_width": 1800,
+  "safe_viewport": {
+    "width": 1440,
+    "height": 900,
+    "deviceScaleFactor": 1
+  },
+  "entries": [
+    {
+      "file": "ent-online-learning-management-system.png",
+      "url": "https://enterprise.colaberry.ai/stories/online-learning-management-system",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\ent-online-learning-management-system.png"
+    },
+    {
+      "file": "hire-online-learning-management-system.png",
+      "url": "https://hire.refactored.ai/case-studies/online-learning-management-system",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\hire-online-learning-management-system.png"
+    },
+    {
+      "file": "ent-crash-records-information-system.png",
+      "url": "https://enterprise.colaberry.ai/stories/crash-records-information-system",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\ent-crash-records-information-system.png"
+    },
+    {
+      "file": "hire-crash-records-information-system.png",
+      "url": "https://hire.refactored.ai/case-studies/crash-records-information-system",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\hire-crash-records-information-system.png"
+    },
+    {
+      "file": "ent-municipal-asset-management-and-permitting.png",
+      "url": "https://enterprise.colaberry.ai/stories/municipal-asset-management-and-permitting",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\ent-municipal-asset-management-and-permitting.png"
+    },
+    {
+      "file": "hire-municipal-asset-management-and-permitting.png",
+      "url": "https://hire.refactored.ai/case-studies/municipal-asset-management-and-permitting",
+      "originalWidth": 1440,
+      "finalWidth": 1440,
+      "downscaled": false,
+      "outPath": "C:\\dev\\wt-gps\\docs\\screenshots\\2026-12-01-gov-casestudy-live\\hire-municipal-asset-management-and-permitting.png"
+    }
+  ]
+}
