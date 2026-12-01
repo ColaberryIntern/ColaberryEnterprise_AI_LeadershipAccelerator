@@ -35,6 +35,9 @@
 #   LOCK_WAIT=900 ./scripts/deploy-prod.sh   # wait longer for a busy box
 #   SKIP_PULL=1 ./scripts/deploy-prod.sh     # deploy what is already checked out
 #
+#   # load a changed .env value WITHOUT shipping any code (see RESTART MODE below):
+#   DEPLOY_MODE=restart EXPECT_ENV=ENABLE_VOICE_CALLS=false ./scripts/deploy-prod.sh backend
+#
 #   # dev, which needs its own project name and deploys detached commits:
 #   STACK_DIR=/opt/acc-rename COMPOSE_FILE=docker-compose.dev.yml \
 #     COMPOSE_PROJECT=accelerator-dev SKIP_PULL=1 ALLOW_DETACHED_HEAD=1 \
@@ -118,6 +121,19 @@ LOCK_WAIT="${LOCK_WAIT:-600}"
 #
 # Check the log with: wc -l < /var/log/colaberry-registry-deploys.log
 DEPLOY_MODE="${DEPLOY_MODE:-registry}"
+# RESTART MODE (2026-11-30). An emergency stop that is an .env change needs the
+# container recreated, not a deploy. The other modes pull main first, and registry
+# mode then refuses when main's newest commit has no image yet, so the container
+# keeps running with the OLD value. `restart` never pulls or fetches, never asks the
+# registry and never builds: it recreates the named services from the image each one is ALREADY
+# running, then proves the image did not change. It uses the compose file as it is
+# on the host, so it refuses if that file has uncommitted edits. A COMMITTED compose
+# change that was pulled but never deployed is applied, and so is every other pending
+# .env change.
+#
+# EXPECT_ENV=NAME=value: after a restart, the first named service must have exactly
+# this value. The value is never printed, because it could be a secret.
+EXPECT_ENV="${EXPECT_ENV:-}"
 # Durable record of registry-mode deploys. Only successful ones are recorded, so
 # the count means "this path worked", not "this path was attempted".
 REGISTRY_DEPLOY_LOG="${REGISTRY_DEPLOY_LOG:-/var/log/colaberry-registry-deploys.log}"
@@ -138,12 +154,21 @@ EXPECT_IN="${EXPECT_IN:-}"
 DRY_RUN="${DRY_RUN:-0}"
 
 SERVICES=("$@")
-if [ ${#SERVICES[@]} -eq 0 ]; then
-  SERVICES=(backend nginx)
-fi
 
 log() { printf '[deploy] %s\n' "$*"; }
 fail() { printf '[deploy] FAILED: %s\n' "$*" >&2; exit 1; }
+
+# An unknown mode used to fall through to a full build on the host.
+case "$DEPLOY_MODE" in
+  registry|build) [ -z "$EXPECT_ENV" ] || fail "EXPECT_ENV is only checked with DEPLOY_MODE=restart" ;;
+  restart)
+    [ ${#SERVICES[@]} -gt 0 ] || fail "restart mode needs the service named, e.g. backend"
+    case "$EXPECT_ENV" in ''|[A-Za-z_]*=*) ;; *) fail "EXPECT_ENV must be NAME=value" ;; esac ;;
+  *) fail "unknown DEPLOY_MODE '$DEPLOY_MODE' (registry, build or restart)" ;;
+esac
+if [ ${#SERVICES[@]} -eq 0 ]; then
+  SERVICES=(backend nginx)
+fi
 
 command -v flock >/dev/null 2>&1 || fail "flock not available; cannot serialise deploys"
 cd "$STACK_DIR" || fail "stack directory not found: $STACK_DIR"
@@ -180,6 +205,35 @@ while pgrep -f "docker compose .* up" >/dev/null 2>&1; do
   sleep 10; RAW_WAITED=$((RAW_WAITED + 10))
 done
 
+if [ "$DEPLOY_MODE" = "restart" ]; then
+  # No git pull, fetch or origin/main check: nothing from git is being shipped.
+  git diff --quiet HEAD -- "$COMPOSE_FILE" || fail "$COMPOSE_FILE has uncommitted edits; a restart would apply them."
+  RUN_IDS=()
+  RUN_REFS=()
+  for svc in "${SERVICES[@]}"; do
+    CID="$(docker compose $COMPOSE_ARGS ps -q "$svc" || true)"
+    [ -n "$CID" ] || fail "$svc has no running container, so there is no running image to keep."
+    ID="$(docker inspect -f '{{.Image}}' "$CID")" || fail "cannot read the image $svc is running"
+    REF="$(docker inspect -f '{{.Config.Image}}' "$CID")" || fail "cannot read the image name of $svc"
+    # --images also lists dependencies' images, so match the name instead of taking a line.
+    IMAGES="$(docker compose $COMPOSE_ARGS config --images "$svc")" || fail "cannot read the compose config for $svc"
+    # Not `printf | grep -q`: grep can exit on an early match, and under pipefail the
+    # SIGPIPE that gives printf would turn a match into a refusal.
+    grep -Fx -- "$REF" >/dev/null <<<"$IMAGES" || fail "$svc runs $REF, which $COMPOSE_FILE does not use. Not guessing."
+    # One tag cannot point at two images. Refuse before anything is retagged.
+    for n in "${!RUN_REFS[@]}"; do
+      if [ "${RUN_REFS[$n]}" = "$REF" ] && [ "${RUN_IDS[$n]}" != "$ID" ]; then
+        fail "$svc and ${SERVICES[$n]} share $REF but run different images. Restart them one at a time."
+      fi
+    done
+    RUN_IDS+=("$ID")
+    RUN_REFS+=("$REF")
+  done
+  if [ "$DRY_RUN" = "1" ]; then
+    log "DRY RUN: would recreate ${SERVICES[*]} from the running images; guards passed; stopping here."
+    exit 0
+  fi
+else
 # ---------------------------------------------------------------------------
 # Preflight. A dirty tree silently rebuilds stale code.
 # ---------------------------------------------------------------------------
@@ -209,6 +263,7 @@ fi
 if [ "$DRY_RUN" = "1" ]; then
   log "DRY RUN: would deploy ${SERVICES[*]} at ${HEAD_SHA:0:8} in $DEPLOY_MODE mode; guards passed; stopping here."
   exit 0
+fi
 fi
 BUILD_LOG="$(mktemp /tmp/deploy-XXXXXX.log)"
 
@@ -273,6 +328,17 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
   docker compose $COMPOSE_ARGS up -d --no-deps "${SERVICES[@]}" >>"$BUILD_LOG" 2>&1
   BUILD_EXIT=$?
   set -e
+elif [ "$DEPLOY_MODE" = "restart" ]; then
+  # A pull that was never deployed moves the local tag. Point it back at the running
+  # image, or compose would recreate from code that has not been released here.
+  for n in "${!SERVICES[@]}"; do
+    docker tag "${RUN_IDS[$n]}" "${RUN_REFS[$n]}" || fail "cannot keep ${SERVICES[$n]} on its running image"
+  done
+  log "recreating ${SERVICES[*]} from the running images (no pull, no build)"
+  set +e
+  docker compose $COMPOSE_ARGS up -d --no-deps --no-build --pull never --force-recreate "${SERVICES[@]}" >"$BUILD_LOG" 2>&1
+  BUILD_EXIT=$?
+  set -e
 else
   log "building $HEAD_SHA"
 
@@ -321,6 +387,22 @@ done
 [ "$BAD" -eq 0 ] || fail "one or more services are not running. Production may be degraded."
 
 log "all requested services are running"
+
+if [ "$DEPLOY_MODE" = "restart" ]; then
+  for n in "${!SERVICES[@]}"; do
+    CID="$(docker compose $COMPOSE_ARGS ps -q "${SERVICES[$n]}")"
+    NOW_ID="$(docker inspect -f '{{.Image}}' "$CID")"
+    [ "$NOW_ID" = "${RUN_IDS[$n]}" ] || fail "${SERVICES[$n]} is on a different image than before the restart"
+    log "${SERVICES[$n]}: same image as before the restart"
+  done
+  if [ -n "$EXPECT_ENV" ]; then
+    E_NAME="${EXPECT_ENV%%=*}"
+    CID="$(docker compose $COMPOSE_ARGS ps -q "${SERVICES[0]}")"
+    E_NOW="$(docker exec "$CID" printenv "$E_NAME")" || fail "$E_NAME is not set in ${SERVICES[0]}"
+    [ "$E_NOW" = "${EXPECT_ENV#*=}" ] || fail "$E_NAME in ${SERVICES[0]} is NOT the expected value. The change did not take effect."
+    log "$E_NAME has the expected value in ${SERVICES[0]}"
+  fi
+fi
 
 # ---------------------------------------------------------------------------
 # Running is not answering. The backend binds 3001 some 60-90s after its
