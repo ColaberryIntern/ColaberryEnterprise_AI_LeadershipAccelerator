@@ -51,7 +51,7 @@ case "\$*" in
   "inspect -f {{.Image}} "*) cat "$T/image.\${last%-*}" 2>/dev/null || cat "$T/image" ;;
   "inspect -f {{.Config.Image}} "*) cat "$T/ref" ;;
   "inspect -f {{.State.Status}} "*) cat "$T/status" ;;
-  "manifest inspect "*) exit 1 ;;
+  "buildx imagetools inspect "*) exit 1 ;;
   # A container that was replaced can no longer be asked.
   *" printenv "*) [ "\$2" = "backend-\$gen" ] && [ -s "$T/env_value" ] || exit 1; cat "$T/env_value" ;;
 esac
@@ -74,7 +74,7 @@ check "restart works even when the registry has no image" '[ $RC -eq 0 ]'
 check "recreates only the named service, with no pull and no build" \
   'called "up -d --no-deps --no-build --pull never --force-recreate backend"'
 check "never pulls, fetches or asks the registry" \
-  '! called "git pull" && ! called "git fetch" && ! called "manifest inspect" && ! called " pull backend"'
+  '! called "git pull" && ! called "git fetch" && ! called "imagetools inspect" && ! called " pull backend"'
 check "points the local tag back at the running image" 'called "docker tag sha256:old repo/backend:main"'
 check "confirms the value inside the container" 'said "ENABLE_VOICE_CALLS has the expected value"'
 check "is not counted as a registry deploy" '[ ! -e "$T/registry.log" ]'
@@ -151,7 +151,7 @@ check "dry run changes nothing" '[ $RC -eq 0 ] && said "DRY RUN" && ! called " u
 
 setup; run registry "" backend
 check "registry mode still pulls main and refuses a missing image" \
-  '[ $RC -ne 0 ] && called "git pull" && called "manifest inspect" && ! called " up -d "'
+  '[ $RC -ne 0 ] && called "git pull" && called "imagetools inspect" && ! called " up -d "'
 
 setup; run build "" backend
 check "build mode still builds" '[ $RC -eq 0 ] && called "up -d --build --no-deps backend"'
