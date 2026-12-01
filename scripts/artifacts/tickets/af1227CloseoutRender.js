@@ -57,9 +57,9 @@ const PAGE_CSS = `
   .card { padding: 8px 12px; }
   .card .n { font-size: 20pt; }
   .card .k { font-size: 8.2pt; }
-  /* overflow-wrap matters here: a full PR URL is ~95 characters and SVG-free prose does not break
-     a long token on its own, so without this it is CLIPPED at the box edge and still passes a
-     page-width audit. That exact failure was caught by looking at the render, not by a check. */
+  /* overflow-wrap matters here: a full PR URL is ~95 characters and plain HTML prose will not
+     break a long token on its own, so without this it is CLIPPED at the box edge and still
+     passes a page-width audit. Caught by looking at the render, not by a check. */
   .note { padding: 9px 13px; margin: 11px 0 0; font-size: 9.3pt; overflow-wrap: anywhere; }
   .url { font-size: 8.4pt; overflow-wrap: anywhere; }
 `;
