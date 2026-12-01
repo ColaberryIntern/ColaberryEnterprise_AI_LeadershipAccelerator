@@ -16,11 +16,13 @@ beforeEach(() => mockQuery.mockReset());
 describe('rewordBoardStories.plan', () => {
   it('plans a change only for rows whose text still holds an old sentence; the rest are left alone', async () => {
     mockQuery.mockImplementation(async (sql: string) => (/ build AS text/.test(sql)
-      ? [{ id: 'r1', story_id: 'STORY-P8', text: OLD_P8 }, { id: 'r2', story_id: 'STORY-P8', text: 'hand edited, nothing to match' }]
+      ? [{ id: 'r1', story_id: 'STORY-P8', text: OLD_P8 }, { id: 'r2', story_id: 'STORY-P8', text: 'hand edited, nothing to match' },
+        { id: 'r3', story_id: 'STORY-P4', text: 'Route each open need to Sharath (via the collection form) or Kes, whoever is in that week.' }]
       : []));
     const changes = await plan();
     expect(changes).toHaveLength(1);
     expect(changes[0]).toMatchObject({ id: 'r1', column: 'build', applied: ['P8-ali-marks'] });
+    expect(changes.handEdited).toBe(1); // r3: P4's sentence was reworded by a person, so it is reported and left alone
     expect(changes[0].after).toContain('Ali marks the pursuit submitted');
   });
 
@@ -30,7 +32,7 @@ describe('rewordBoardStories.plan', () => {
       : []));
     const again = await plan();
     expect([...again]).toEqual([]);
-    expect(again.handEdited).toBe(1); // matched an anchor, nothing to change: reported, left alone
+    expect(again.handEdited).toBe(0); // already patched: done, not hand-edited
   });
 
   it('reads only narrative and build, with parameterised anchors, and never touches progress columns', async () => {

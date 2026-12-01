@@ -19,6 +19,8 @@ export interface SentencePatch {
   anchor: string;
   /** Applies the patch; returns the text unchanged when the old sentence is absent or the new one is already there. */
   apply(text: string): string;
+  /** True when the text already carries this patch's new wording (so it is done, not hand-edited). */
+  done(text: string): boolean;
 }
 
 const L3_OLD = /\*\*How to file it\.\*\* Open the Change Requests page in the admin and file one against `([^`]+)`, the domain you own\. It posts to `POST \/api\/admin\/agent-domain-change-requests-mine`\. (.+?) or an admin decides it at `POST \/api\/admin\/agent-domain-change-requests\/:id\/decide`\. You cannot decide your own\./;
@@ -37,18 +39,21 @@ const l3New = (domain: string, owner: string) =>
 const swap = (id: string, column: PatchColumn, oldText: string, newText: string): SentencePatch => ({
   id, column, anchor: oldText.slice(0, 60),
   apply: (t) => (t.includes(oldText) && !t.includes(newText) ? t.replace(oldText, () => newText) : t),
+  done: (t) => t.includes(newText),
 });
 
 /** Insert a paragraph after an anchor sentence, once. */
 const after = (id: string, column: PatchColumn, anchorText: string, paragraph: string): SentencePatch => ({
   id, column, anchor: anchorText.slice(0, 60),
   apply: (t) => (t.includes(anchorText) && !t.includes(paragraph) ? t.replace(anchorText, () => `${anchorText}\n\n${paragraph}`) : t),
+  done: (t) => t.includes(paragraph),
 });
 
 export const SENTENCE_PATCHES: readonly SentencePatch[] = [
   {
     id: 'L3-how-to-file', column: 'narrative', anchor: 'Open the Change Requests page in the admin and file one against',
     apply: (t) => t.replace(L3_OLD, (_m, domain: string, owner: string) => l3New(domain, owner)),
+    done: (t) => t.includes('**How to file it.** From your Tab Board'),
   },
   swap('tool-requested-meaning', 'narrative',
     'The request is filed and sitting with Ali. Nothing here is yours to move.',
@@ -71,6 +76,12 @@ export const SENTENCE_PATCHES: readonly SentencePatch[] = [
     '", mark the pursuit submitted with the real submission date.',
     '", attach the receipt reference; Ali marks the pursuit submitted (a full-admin action) with the real submission date.'),
 ];
+
+/** Pure: the row matched a patch's anchor but holds neither the old sentence nor the new wording: a person edited it. */
+export function isHandEdited(column: PatchColumn, text: string | null): boolean {
+  if (text == null) return false;
+  return SENTENCE_PATCHES.some((p) => p.column === column && text.includes(p.anchor) && !p.done(text) && p.apply(text) === text);
+}
 
 /** Pure: every patch for this column, in order. Returns the new text and which patches changed it. */
 export function patchText(column: PatchColumn, text: string | null): { text: string | null; applied: string[] } {

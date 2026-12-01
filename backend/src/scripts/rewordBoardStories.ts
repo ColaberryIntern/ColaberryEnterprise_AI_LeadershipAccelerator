@@ -18,7 +18,7 @@ import fs from 'fs';
 import { QueryTypes } from 'sequelize';
 import { z } from 'zod';
 import { sequelize } from '../config/database';
-import { SENTENCE_PATCHES, patchText, type PatchColumn } from '../services/board/storySentencePatches';
+import { SENTENCE_PATCHES, isHandEdited, patchText, type PatchColumn } from '../services/board/storySentencePatches';
 
 interface Row { id: string; story_id: string | null; text: string | null }
 interface Change { id: string; story_id: string | null; column: PatchColumn; before: string; after: string; applied: string[] }
@@ -50,7 +50,7 @@ export async function plan(): Promise<Change[] & { handEdited?: number }> {
     for (const r of await candidates(column)) {
       const p = patchText(column, r.text);
       if (p.applied.length && p.text !== r.text) out.push({ id: r.id, story_id: r.story_id, column, before: r.text!, after: p.text!, applied: p.applied });
-      else handEdited += 1;
+      else if (isHandEdited(column, r.text)) handEdited += 1; // already patched rows are done, not hand-edited
     }
   }
   out.handEdited = handEdited;
