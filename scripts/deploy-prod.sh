@@ -157,7 +157,8 @@ EXPECT_IN="${EXPECT_IN:-}"
 # become a deploy with no check.
 EXPECT_DIGEST_SET="${EXPECT_DIGEST+x}"
 EXPECT_DIGEST="${EXPECT_DIGEST:-}"
-# Print the plan after every guard has passed, then stop before touching Docker.
+# Print the plan after the host and git guards pass, then stop. Registry mode does not
+# check published images in a dry run. Restart mode still reads (only) from Docker.
 DRY_RUN="${DRY_RUN:-0}"
 
 SERVICES=("$@")
@@ -178,39 +179,123 @@ image_digest() {
   printf '%s' "$d"
 }
 
-# Print the ID of the image a service is running, or nothing. Always returns 0.
-running_image() {
-  local cid
-  cid="$(docker compose $COMPOSE_ARGS ps -q "$1" 2>/dev/null)" || cid=""
-  [ -n "$cid" ] || return 0
-  docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true
+# ---------------------------------------------------------------------------
+# Registry-mode helpers. Every Docker, Compose and ctr READ uses a 10-second limit and
+# is tried up to 3 times, 5 seconds apart, before it counts as "could not be read".
+# ---------------------------------------------------------------------------
+retry_read() {
+  local try out
+  for try in 1 2 3; do
+    if out="$(timeout -k 5 10 "$@" 2>/dev/null)"; then
+      printf '%s' "$out"
+      return 0
+    fi
+    [ "$try" -eq 3 ] || sleep 5
+  done
+  return 1
 }
 
-# Registry mode: say what every service is running, and put the local tag back for any
-# service still on its old image. Returns 1 unless every one runs its verified image.
-# Another process can move a local tag just before the recreate, and no lock stops
-# that. A deploy that fails while tagging, or later, runs this too, because it may
-# already have replaced a container.
+# Names of the image records that match a ctr filter. `-q` is REQUIRED: without it,
+# ctr prints a header even when nothing matches. No match prints nothing and exits 0;
+# a bad filter or an unreachable containerd exits 1. So "none" and "could not check"
+# are different results (checked on the host, ctr 2.2.1, 2026-12-01).
+ctr_names() { retry_read ctr -n moby images ls -q "$1"; }
+
+# record_state <name> <image>: prints "found" if exactly that record exists and points
+# at that image, "none" if it does not. Returns 1 if it could not be checked.
+record_state() {
+  local out
+  out="$(ctr_names "name==$1,target.digest==$2")" || return 1
+  if [ -z "$out" ]; then
+    echo none
+  elif [ "$out" = "$1" ]; then
+    echo found
+  else
+    return 1
+  fi
+}
+
+# has_record <image>: prints "yes" if the image has at least one record, "no" if it
+# has none. Returns 1 if that could not be checked.
+has_record() {
+  local out
+  out="$(ctr_names "target.digest==$1")" || return 1
+  if [ -n "$out" ]; then echo yes; else echo no; fi
+}
+
+# tag_target <ref>: prints the image the local tag points to, or nothing if the tag does
+# not exist. Returns 1 if that could not be read.
+tag_target() {
+  local names id
+  names="$(ctr_names "name==$1")" || return 1
+  [ -n "$names" ] || return 0
+  [ "$names" = "$1" ] || return 1
+  id="$(retry_read docker image inspect -f '{{.Id}}' "$1")" || return 1
+  [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  printf '%s' "$id"
+}
+
+# running_image <service>: prints the image ID its container runs. Prints nothing only
+# if 3 reads, 5 seconds apart, all succeed and find no running container. Returns 1 if
+# Docker could not say, the ID is not valid, or there is more than one container. A
+# container that exists but is not running counts as no running container.
+running_image() {
+  local try cid id
+  for try in 1 2 3; do
+    cid="$(retry_read docker compose $COMPOSE_ARGS ps -q "$1")" || return 1
+    if [ -n "$cid" ]; then
+      [[ "$cid" =~ ^[0-9a-f]{64}$ ]] || return 1
+      id="$(retry_read docker inspect -f '{{.Image}}' "$cid")" || return 1
+      [[ "$id" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+      printf '%s' "$id"
+      return 0
+    fi
+    [ "$try" -eq 3 ] || sleep 5
+  done
+  return 0
+}
+
+# set_tag <image ID> <ref>: points a local tag at an image. Docker must exit 0 AND the
+# tag must read back as that image. Anything else stops the deploy, and it is NEVER
+# retried: `docker tag` makes the new name, then deletes the image's dangling record as
+# a separate step, and a client that timed out can leave that deletion to happen later,
+# after the tag already reads back correctly. A second `docker tag` to the same image
+# returns early, so it proves nothing about the first one.
+set_tag() {
+  local rc=0 now
+  timeout -k 5 60 docker tag "$1" "$2" >>"$BUILD_LOG" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    fail "docker tag $2 exited $rc. It may still finish later, even if the tag looks right. Do not retry or deploy again; tell the owner, who checks the tags and image records first. $3"
+  fi
+  now="$(tag_target "$2")" || now=""
+  [ "$now" = "$1" ] ||
+    fail "$2 does not read back as $1 after docker tag. Do not retry; tell the owner. $3"
+}
+
+# Registry mode: after `up`, or after it failed, say what every service runs. Returns 1
+# unless every service is on its checked image. Never moves a tag.
 report_images() {
-  local n now rc=0
+  local n svc now st rc=0
   for n in "${!SERVICES[@]}"; do
-    now="$(running_image "${SERVICES[$n]}")"
-    if [ -n "$now" ] && [ "$now" = "${NEW_IDS[$n]}" ]; then
-      log "${SERVICES[$n]}: running the verified image"
+    svc="${SERVICES[$n]}"
+    if ! now="$(running_image "$svc")"; then
+      log "$svc: cannot read which image it is running"
+      rc=1
+    elif [ "$now" = "${PINNED[$n]}" ]; then
+      log "$svc: running the checked image"
     elif [ -z "$now" ]; then
-      log "${SERVICES[$n]}: cannot read which image it is running"; rc=1
-    elif [ "$now" = "${OLD_IDS[$n]}" ]; then
-      # Put :main back on it. Otherwise only a digest record may be left. The nightly
-      # cleanup does not protect that record for a running container, and restart
-      # mode (the emergency stop) needs the image to still be here.
-      if docker tag "$now" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
-        log "${SERVICES[$n]}: still on the image from before this deploy; its local tag points to that image again"
+      log "$svc: has no running container. An emergency restart needs one."
+      rc=1
+    elif [ "$now" = "${RUN[$n]}" ]; then
+      if st="$(record_state "moby-dangling@$now" "$now")" && [ "$st" = found ]; then
+        log "$svc: still on the image from before this deploy. It keeps its protected record. Do not tag or pull that image by hand, or the record can be lost."
       else
-        log "${SERVICES[$n]}: still on the image from before this deploy, but its local tag could NOT be put back. Tell the owner today: the nightly cleanup could remove that image, and an emergency restart needs it."
+        log "$svc: still on the image from before this deploy, and its protected record CANNOT be confirmed. The owner must decide before the next 03:00 UTC cleanup."
       fi
       rc=1
     else
-      log "${SERVICES[$n]}: on an UNEXPECTED image. UNREVIEWED CODE MAY BE LIVE. Do not retry; tell the owner."; rc=1
+      log "$svc: on an UNEXPECTED image. UNREVIEWED CODE MAY BE LIVE. Do not retry; tell the owner."
+      rc=1
     fi
   done
   return "$rc"
@@ -343,28 +428,59 @@ BUILD_LOG="$(mktemp /tmp/deploy-XXXXXX.log)"
 
 if [ "$DEPLOY_MODE" = "registry" ]; then
   # -------------------------------------------------------------------------
-  # THE GUARD THAT MAKES THIS SAFE. `:main` is a moving tag. If CI has not yet
-  # finished publishing for THIS commit, pulling `:main` deploys an OLDER build
-  # while every other check in this script still passes — HEAD matches
-  # origin/main, the tree is clean, the containers come up. Nothing would look
-  # wrong. So the digest behind `:main` must equal the digest behind the tag for
-  # this exact commit, or we refuse.
+  # REGISTRY MODE. Two things must hold, and the ORDER below is what makes both true.
+  #
+  # 1. Only a checked image goes live. `:main` is a moving tag, and "Build images"
+  #    publishes it even when started by hand on ANY branch. So the registry's `:main`
+  #    must equal this commit's `sha-<commit>` image, and the image actually pulled is
+  #    checked again by ID before any local `:main` moves to it.
+  #
+  # 2. The RUNNING image must keep a record that the nightly
+  #    `docker system prune -af --filter until=24h` (03:00 UTC) does not remove, or the
+  #    emergency restart (restart mode tags it by ID) fails. Docker 29.2.1, containerd
+  #    image store:
+  #    - prune keeps `moby-dangling@<image>` for an existing container, and the name in
+  #      its Config.Image (`:main`). It does NOT keep `repo@sha256` records or other tags.
+  #    - a successful TAG PULL makes `moby-dangling@<old>` for the image that tag pointed
+  #      to before, whatever other records it has. A cancelled pull can move the tag and
+  #      skip that record, even after the client has gone.
+  #    - `docker tag` makes a dangling record only if the replaced name was the old
+  #      image's LAST record.
+  #    So the running image A keeps `:main` until its exact `moby-dangling@A` is
+  #    CONFIRMED. The script pulls the local COMMIT tag after pointing it at A, never
+  #    `:main` and never a digest.
+  #
+  # NEVER move `:main` away from a running image before its exact dangling record is
+  # confirmed, never pull `:main` or a digest here, and do NOT add `docker rmi`: on this
+  # image store it can remove the repo's other tags for that image, including `:main`.
+  # After an interrupted deploy, nobody may tag or pull the earlier image by hand: that
+  # deletes its dangling record.
+  #
+  # NOT HANDLED: a timed-out or killed Docker command from an EARLIER deploy can still
+  # finish during a later deploy or restart, or after it succeeds. It can move `:main`,
+  # or delete a dangling record this script already confirmed. If a successful deploy's
+  # commit tag still points to the running image, `:main` is not that image's last record,
+  # so a late move of `:main` leaves it with only that commit tag, which prune removes.
+  # The lock cannot stop any of this. Other processes, prune changing records while a
+  # deploy runs, and a crash of containerd are not covered either. Never start a deploy
+  # between 02:45 and 03:30 UTC. None of this delays an emergency stop.
   # -------------------------------------------------------------------------
   log "registry mode: verifying published images match $HEAD_SHA"
-  NEW_REFS=()
-  NEW_IDS=()
+  NOT_MOVED="No :main tag was moved to a new image, and no container was changed."
+  for n in "${!SERVICES[@]}"; do
+    for m in "${!SERVICES[@]}"; do
+      [ "$m" -le "$n" ] || [ "${SERVICES[$m]}" != "${SERVICES[$n]}" ] ||
+        fail "${SERVICES[$n]} is named twice. Name each service once."
+    done
+  done
+
+  # 1. Check, with nothing changed.
+  PINNED=()
+  RUN=()
   for svc in "${SERVICES[@]}"; do
     IMAGE="${REGISTRY_PREFIX}${svc}"
-
-    # -----------------------------------------------------------------------
-    # Compare real digests, and stop if either one cannot be read.
-    #
-    # An earlier version piped `docker manifest inspect` into sha256sum, which
-    # also hashes EMPTY input. With both tags missing, the two empty-input hashes
-    # compared EQUAL, and the script announced a match for an image that does not
-    # exist (accelerator-frontend, 9 Nov 2026). image_digest cannot return an
-    # empty or malformed answer, so that comparison can no longer happen.
-    # -----------------------------------------------------------------------
+    # image_digest cannot return an empty or malformed answer, so two missing images can
+    # never compare as equal (the 9 Nov 2026 false match came from hashing empty output).
     D_PINNED="$(image_digest "${IMAGE}:sha-${HEAD_SHA}")" ||
       fail "cannot read image ${IMAGE}:sha-${HEAD_SHA}. Either CI has not published this commit yet (wait for the Build images workflow, or use DEPLOY_MODE=build), or the registry did not answer."
     D_MOVING="$(image_digest "${IMAGE}:main")" ||
@@ -377,54 +493,89 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
         fail "$svc sha-${HEAD_SHA} is $D_PINNED, which is not the image named in EXPECT_DIGEST."
       log "  $svc: matches EXPECT_DIGEST"
     fi
-    # The verified image is given this tag below. If compose does not use the tag,
-    # it would start something else.
     IMAGES="$(docker compose $COMPOSE_ARGS config --images "$svc")" || fail "cannot read the compose config for $svc"
     grep -Fx -- "${IMAGE}:main" >/dev/null <<<"$IMAGES" ||
       fail "$COMPOSE_FILE does not run $svc from ${IMAGE}:main. Use DEPLOY_MODE=build for this stack."
-    NEW_REFS+=("${IMAGE}@${D_PINNED}")
-    log "  $svc: :main matches sha-${HEAD_SHA} ($D_PINNED)"
+    A="$(running_image "$svc")" ||
+      fail "cannot read which image $svc is running. Nothing was changed."
+    if [ -n "$A" ]; then
+      HAS="$(has_record "$A")" ||
+        fail "cannot check $svc's image records with ctr, so its protection cannot be confirmed. Nothing was changed."
+      [ "$HAS" = yes ] ||
+        fail "$svc is running $A, which has NO image record. The emergency restart will fail for this service. Tell the owner now. Nothing was changed."
+      tag_target "${IMAGE}:main" >/dev/null ||
+        fail "cannot read ${IMAGE}:main. Nothing was changed."
+    fi
+    PINNED+=("$D_PINNED")
+    RUN+=("$A")
+    log "  $svc: :main matches sha-${HEAD_SHA} ($D_PINNED); running ${A:-no container}"
   done
 
-  # -------------------------------------------------------------------------
-  # Pull the exact digest checked above, NEVER `:main`. Checking `:main` and then
-  # pulling it separately left a gap: an image published in between went live
-  # unchecked ("Build images" publishes `:main` when started by hand on ANY
-  # branch, and can finish in under a minute). A digest cannot move. Every image
-  # is pulled before any local tag changes, so a failed pull cannot leave a local
-  # tag pointing at a new image.
-  #
-  # DISK: a pull by digest leaves a `repo@sha256:...` record, so a replaced image is
-  # not "dangling" and plain `docker image prune` keeps it. This host's nightly
-  # `docker system prune -af --filter until=24h` (03:00 UTC, checked 2026-12-01)
-  # should remove it: -a covers every record, and Docker 29.2.1's source counts the
-  # 24 hours from when the local record was made, not the build. Keep the -a.
-  # If this script is killed after tagging but before the recreate, the running
-  # image may have only such a record. Deploy again before the next cleanup.
-  # Do NOT add `docker rmi` here: on this image store, removing a digest record
-  # also removes the repo's other tags for that image, including the new `:main`.
-  # -------------------------------------------------------------------------
-  log "pulling the verified images for $HEAD_SHA"
-  for ref in "${NEW_REFS[@]}"; do
-    if ! docker pull "$ref" >>"$BUILD_LOG" 2>&1; then
-      tail -n 20 "$BUILD_LOG"
-      fail "could not pull $ref. No tag or container was changed. Full log at $BUILD_LOG"
-    fi
-    ID="$(docker image inspect -f '{{.Id}}' "$ref")" || ID=""
-    [ -n "$ID" ] || fail "cannot read the pulled image $ref. No tag or container was changed."
-    NEW_IDS+=("$ID")
-  done
-  # What each service runs now, so a failure below can say what is running after it.
-  OLD_IDS=()
-  for svc in "${SERVICES[@]}"; do OLD_IDS+=("$(running_image "$svc")"); done
+  # 2 and 3. Protect each running image, then pull. `:main` stays on the running image.
+  log "protecting the running images and pulling $HEAD_SHA (output in $BUILD_LOG)"
   for n in "${!SERVICES[@]}"; do
-    if ! docker tag "${NEW_IDS[$n]}" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
-      report_images || true
-      fail "cannot tag the verified image for ${SERVICES[$n]}. This script replaced no container. The lines above say whether each local tag was put back."
+    svc="${SERVICES[$n]}"
+    IMAGE="${REGISTRY_PREFIX}${svc}"
+    A="${RUN[$n]}"
+    COMMIT_TAG="${IMAGE}:sha-${HEAD_SHA}"
+    if [ -n "$A" ]; then
+      # 2. `:main` -> A. Docker only deletes A's dangling record AFTER `:main` points to A.
+      M="$(tag_target "${IMAGE}:main")" || fail "cannot read ${IMAGE}:main. $NOT_MOVED"
+      [ "$M" = "$A" ] || set_tag "$A" "${IMAGE}:main" "$NOT_MOVED"
+      [ "$A" != "${PINNED[$n]}" ] || continue
+      # 3.1 The pull's "old image" must be A, so Docker makes moby-dangling@A.
+      set_tag "$A" "$COMMIT_TAG" "$NOT_MOVED"
+    fi
+    # 3.2 A cancelled or late pull can move only the commit tag. `:main` still protects A.
+    if ! docker pull "$COMMIT_TAG" >>"$BUILD_LOG" 2>&1; then
+      tail -n 20 "$BUILD_LOG" || true
+      fail "could not pull $COMMIT_TAG. $NOT_MOVED Full log at $BUILD_LOG"
+    fi
+    if [ -n "$A" ]; then
+      # 3.3 The exact protected record, and `:main` still on A.
+      ST="$(record_state "moby-dangling@$A" "$A")" ||
+        fail "cannot check the protected record for $svc's running image. $NOT_MOVED"
+      [ "$ST" = found ] ||
+        fail "Docker did not make a protected record for $svc's running image $A, so :main stays on it. $NOT_MOVED A Docker command may still be finishing; tell the owner before deploying again."
+      M="$(tag_target "${IMAGE}:main")" || M=""
+      [ "$M" = "$A" ] || fail "${IMAGE}:main moved during the pull. $NOT_MOVED Tell the owner."
     fi
   done
 
-  log "recreating containers from the verified images"
+  # 4. Check every downloaded image BEFORE any `:main` moves. This is what stops an image
+  # published after the registry check: an image that fails here never becomes `:main`.
+  for n in "${!SERVICES[@]}"; do
+    IMAGE="${REGISTRY_PREFIX}${SERVICES[$n]}"
+    if [ "${RUN[$n]}" = "${PINNED[$n]}" ]; then REF="${IMAGE}:main"; else REF="${IMAGE}:sha-${HEAD_SHA}"; fi
+    ID="$(retry_read docker image inspect -f '{{.Id}}' "$REF")" || ID=""
+    [ -n "$ID" ] && [ "$ID" = "${PINNED[$n]}" ] ||
+      fail "the downloaded ${SERVICES[$n]} image ($REF) is not ${PINNED[$n]}. $NOT_MOVED"
+  done
+  # Read everything again just before moving `:main`.
+  for n in "${!SERVICES[@]}"; do
+    svc="${SERVICES[$n]}"
+    IMAGE="${REGISTRY_PREFIX}${svc}"
+    A="${RUN[$n]}"
+    [ "$A" != "${PINNED[$n]}" ] || continue
+    NOW="$(running_image "$svc")" || fail "cannot read which image $svc is running. $NOT_MOVED"
+    [ "$NOW" = "$A" ] || fail "$svc changed what it runs during this deploy. $NOT_MOVED Tell the owner."
+    [ -n "$A" ] || continue
+    M="$(tag_target "${IMAGE}:main")" || M=""
+    [ "$M" = "$A" ] || fail "${IMAGE}:main changed during this deploy. $NOT_MOVED Tell the owner."
+    ST="$(record_state "moby-dangling@$A" "$A")" || ST=""
+    [ "$ST" = found ] || fail "the protected record for $svc's running image is gone or cannot be read. $NOT_MOVED Tell the owner."
+  done
+
+  # 5. Move `:main` to the checked image, by ID, one service at a time.
+  for n in "${!SERVICES[@]}"; do
+    [ "${RUN[$n]}" != "${PINNED[$n]}" ] || continue
+    set_tag "${PINNED[$n]}" "${REGISTRY_PREFIX}${SERVICES[$n]}:main" \
+      "No container was changed. Earlier services' :main may already point to their checked images. Running images keep their protected records."
+  done
+
+  # 6. Recreate right away. If `up` fails, no tag moves: running old images keep their
+  # confirmed dangling records, and `:main` points to checked images.
+  log "recreating containers from the checked images"
   set +e
   docker compose $COMPOSE_ARGS up -d --no-deps --no-build --pull never "${SERVICES[@]}" >>"$BUILD_LOG" 2>&1
   BUILD_EXIT=$?
@@ -493,7 +644,7 @@ if [ "$DEPLOY_MODE" = "registry" ]; then report_images || IMAGES_OK=0; fi
 
 log "all requested services are running"
 
-[ "$IMAGES_OK" -eq 1 ] || fail "cannot confirm that every service is running its verified image (see above). Do not retry; tell the owner."
+[ "$IMAGES_OK" -eq 1 ] || fail "cannot confirm that every service is running its checked image. Read every line above, and tell the owner before retrying."
 
 if [ "$DEPLOY_MODE" = "restart" ]; then
   for n in "${!SERVICES[@]}"; do
