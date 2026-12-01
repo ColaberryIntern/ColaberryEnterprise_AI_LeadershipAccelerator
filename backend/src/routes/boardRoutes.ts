@@ -83,7 +83,7 @@ router.use(downloadRoutes);
 
 router.post('/api/board/session/start', whenReady, limiter(5, 'signin_start'), async (req, res) => {
   const b = Start.safeParse(req.body);
-  if (!b.success) { res.status(400).json({ error: 'Type the email you use for work.' }); return; }
+  if (!b.success) { res.status(400).json({ error: 'Type the email on your Enterprise account.' }); return; }
   try {
     const out = await startSignIn(b.data.email, b.data.state, async (e) => (await resolveBoardIdentity(e)).known, sendBoardSignInCode);
     if (out === 'throttled') { res.status(429).json({ error: 'A few codes were sent already. Use the newest one, or wait 10 minutes.' }); return; }

@@ -73,8 +73,20 @@ describe('the committed intern build', () => {
     const text = skill!.data.toString('utf8');
     expect(text.startsWith('---\nname: brief-me')).toBe(true);
     expect(text).toContain('Installed by the Tab Board');
-    expect(names.some((n) => /\.(pyc|png)$|__pycache__/.test(n))).toBe(false);
+    // The download is public. 1.28.2 bundled a personal skill whose examples described internal work, so the only
+    // skill file allowed is the one written for interns.
+    expect(names.filter((n) => n.startsWith('extension/skills/'))).toEqual(['extension/skills/brief-me/SKILL.md']);
     expect(files.find((f) => f.name === 'extension/extension.js')!.data.toString('utf8')).toContain("require('./skillseed').seedSkills(");
+  });
+  it('names no internal repository or project', () => {
+    for (const f of files) {
+      expect([f.name, /ColaberryIntern\/|Services Upgrade/i.test(f.data.toString('utf8'))]).toEqual([f.name, false]);
+    }
+  });
+  it('tells people to sign in with the email they enrolled with, not a work email', () => {
+    const wire = files.find((f) => f.name === 'extension/entwire.js')!.data.toString('utf8');
+    expect(wire).toContain("placeHolder: 'The email you enrolled with'");
+    expect(wire).not.toContain('you@colaberry.com');
   });
   it('carries no personal Basecamp id or personal address', () => {
     for (const f of files) {

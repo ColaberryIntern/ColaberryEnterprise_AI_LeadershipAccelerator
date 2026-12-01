@@ -41,7 +41,7 @@ ol{padding-left:20px}li{margin:0 0 10px}code{background:#eef3fa;padding:1px 5px;
 <p><a class="dl" href="/api/board/download/tab-board-intern.vsix" download>Download the Tab Board (${kb} KB)</a></p>
 <ol><li><b>Install:</b> in VS Code press <code>Ctrl+Shift+P</code> (Mac: <code>Cmd+Shift+P</code>), type <code>Install from VSIX</code>, and pick the file you downloaded.</li>
 <li><b>Open it:</b> click the Tab Board icon in the left bar. Reload VS Code if it asks.</li>
-<li><b>Connect:</b> open the <b>Enterprise</b> tab, press <b>Sign in</b>, type your work email, then the 6-digit code we email you. Your stories appear; press <b>Start in Claude Code</b> on the one marked <b>Your turn</b>.</li></ol>
+<li><b>Connect:</b> open the <b>Enterprise</b> tab, press <b>Sign in</b>, type the email on your Enterprise account (the one you enrolled with, which may be a personal address), then the 6-digit code we email you. Your stories appear; press <b>Start in Claude Code</b> on the one marked <b>Your turn</b>.</li></ol>
 <p class="small">Needs VS Code 1.94 or newer and the Claude Code extension. SHA-256: ${sha}</p></body></html>`;
 }
 
