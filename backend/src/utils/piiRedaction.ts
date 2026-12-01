@@ -23,6 +23,51 @@ const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/g;
 // (starts and ends on a digit, so a trailing separator is never consumed).
 const CC_RE = /\b\d(?:[ -]?\d){12,15}\b/g;
 
+/**
+ * RFC-4122 shape, any version: 8-4-4-4-12 hex. Used for ONE purpose — to stop `CC_RE` eating an
+ * id — and never to redact anything.
+ *
+ * ## The bug this exists for
+ *
+ * `CC_RE` treats a hyphen as a card separator, and a UUID's first three groups are 8+4+4 = 16
+ * characters. When they all happen to be digits the run matches, the digit count lands in the
+ * 13-16 band, and the id is rewritten mid-string:
+ *
+ *   81505987-1294-4301-86a2-d85bf601df74  ->  [REDACTED-CARD]-86a2-d85bf601df74
+ *
+ * MEASURED, not estimated: 360 of 300,000 real `randomUUID()` values match. About 1 in 833, or
+ * 0.12%. Arithmetic over the first three groups alone predicted 1 in 1,153; measuring found it
+ * higher because the pattern also matches runs spanning the later groups, which is exactly why it
+ * was measured.
+ *
+ * ## Why it matters beyond the test that found it
+ *
+ * It surfaced as a flaky CI failure (a required check, on a PR that touched none of this). But
+ * `redactSensitive`'s own docblock says it runs on prompts and payloads "before they leave our
+ * systems" to a third-party LLM or voice provider. So roughly one id in 833 was being silently
+ * corrupted on the way out — a correlation id, a record reference, an id inside a prompt. The
+ * redactor failed closed for privacy and open for correctness.
+ *
+ * ## Why this shape of fix
+ *
+ * `CC_RE` is deliberately left BROAD. Narrowing it to dodge UUIDs — say by requiring the first
+ * separated group to be four digits — would also stop it seeing real card data written in an
+ * unusual grouping, trading a false positive for a false negative on the thing it exists to
+ * catch. Instead the pattern still finds every card-like run and this adds one explicit,
+ * testable exclusion: a run that sits INSIDE a UUID is an id, not a card. The decision is in the
+ * callback where it can be read, rather than hidden in regex punctuation.
+ */
+const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
+/** Half-open [start, end) spans of every UUID in the text. Exported for its test. */
+export function uuidSpans(text: string): Array<readonly [number, number]> {
+  const out: Array<readonly [number, number]> = [];
+  for (const m of text.matchAll(UUID_RE)) {
+    if (typeof m.index === 'number') out.push([m.index, m.index + m[0].length] as const);
+  }
+  return out;
+}
+
 // Query parameters that carry a credential: magic-link tokens, signed URLs,
 // one-time codes. Matched by NAME, so a masked URL still compares equal to
 // another masked copy of the same URL (the 360 matches clicked links that way).
@@ -56,13 +101,26 @@ export function redactForLogs(text: string): string {
  */
 export function redactSensitive(text: string): string {
   if (!text) return text;
-  return text
-    .replace(SSN_RE, '[REDACTED-SSN]')
-    .replace(CC_RE, (m: string) => {
-      // Only redact if it has 13-16 digits (CC_RE can match digit-runs with separators).
-      const digits = m.replace(/\D/g, '');
-      return digits.length >= 13 && digits.length <= 16 ? '[REDACTED-CARD]' : m;
-    });
+
+  // SSN first, then cards. The UUID spans are computed on the POST-SSN string because
+  // `String.replace` reports offsets into the string it is scanning, and an SSN replacement
+  // changes every offset after it. `SSN_RE` cannot fire inside a UUID anyway (it needs 3-2-4
+  // digit groups and a UUID's are 8-4-4-4-12), but relying on that would be relying on a
+  // coincidence, and this way the two steps cannot interfere at all.
+  const afterSsn = text.replace(SSN_RE, '[REDACTED-SSN]');
+  const protectedSpans = uuidSpans(afterSsn);
+
+  // `CC_RE` has no capture groups, so the callback's second argument is the match offset.
+  return afterSsn.replace(CC_RE, (m: string, offset: number) => {
+    // A digit run that sits INSIDE a UUID is an id, not a card. See UUID_RE's note: about 1 in
+    // 833 ids were being rewritten mid-string, in production as well as in tests.
+    const insideAnId = protectedSpans.some(([s, e]) => offset >= s && offset + m.length <= e);
+    if (insideAnId) return m;
+
+    // Only redact if it has 13-16 digits (CC_RE can match digit-runs with separators).
+    const digits = m.replace(/\D/g, '');
+    return digits.length >= 13 && digits.length <= 16 ? '[REDACTED-CARD]' : m;
+  });
 }
 
 /** Shallow-redact string values of a flat object for logging. */
