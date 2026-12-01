@@ -167,11 +167,11 @@ export async function assignNumber(numberId: string, profileId: string | null): 
 export async function setNumberInbound(numberId: string, on: boolean, confirm?: string, keep?: { hours?: string; fallback?: string }): Promise<void> {
   await api.post(`/api/admin/voice-studio/numbers/${encodeURIComponent(numberId)}/inbound`, { on, ...(confirm ? { confirm } : {}), ...(keep?.hours ? { hours: keep.hours } : {}), ...(keep?.fallback ? { fallback: keep.fallback } : {}) });
 }
-export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[] }; approved_by: string | null; approved_at: string | null; calls_7d: number }
+export interface RouteRow { id: string; path_key: string; call_type: string; brand_slug: string; engine: string; mode: string; canary_percent: number; version_id: string | null; fallback: { kind?: string; ref?: string; audience?: string[]; legacyFallback?: boolean }; approved_by: string | null; approved_at: string | null; calls_7d: number }
 
 export interface RouteChange {
   pathKey: string; callType: string; brandSlug: string; mode: string; canaryPercent: number; versionId: string | null;
-  fallback: { kind: string; ref?: string; audience?: string[] }; confirm?: string;
+  fallback: { kind: string; ref?: string; audience?: string[]; legacyFallback?: boolean }; confirm?: string;
 }
 export type RouteValidation =
   | { ok: false; issues: string[] }
