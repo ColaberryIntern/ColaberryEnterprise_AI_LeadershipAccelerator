@@ -2,6 +2,7 @@ jest.mock('../../config/env', () => require('../../__tests__/testSupport/configM
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: jest.fn(), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: jest.fn() }));
+jest.mock('../../services/board/boardPresence', () => ({ liveCount: jest.fn(), checkIn: jest.fn(), reposFor: jest.fn() }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: jest.fn() }));
 
 import crypto from 'crypto';
@@ -11,7 +12,11 @@ import zlib from 'zlib';
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
-import { DOWNLOAD_DIR } from '../board/boardDownloadRoutes';
+import { DOWNLOAD_DIR, SITE_FILES } from '../board/boardDownloadRoutes';
+import { downloadPage } from '../board/boardDownloadPage';
+import { resolveBoardIdentity } from '../../services/board/boardIdentity';
+import { verifyBoardToken } from '../../services/board/boardSessionService';
+import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
 
 /**
  * TB5.1 + TB5.3 (CC-20261130-u0st): the committed intern .vsix is the one the manifest names, carries no Ali-only file and
@@ -128,5 +133,61 @@ describe('when the file is missing from the image', () => {
         expect(errSpy.mock.calls.map((c) => String(c[0])).join(' ')).toContain('board_download_file_missing'); // each route logs on its own
       }
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
+  it('has the download, the steps, the video, and what is live or coming next; no inline script', async () => {
+    const r = await request(app).get('/api/board/download');
+    for (const t of ['SYNAPSE', 'LIVE TODAY', 'COMING NEXT', 'Open my repo', 'synapse.mp4', 'captions.vtt', 'What other people can see']) expect(r.text).toContain(t);
+    expect(r.text.match(/<script/g)).toEqual(['<script']); expect(r.text).toContain('<script src="/api/board/download/synapse.js" defer></script>');
+    expect(r.text).not.toMatch(/ on[a-z]+="/); expect(r.text).not.toMatch(/ColaberryIntern|@colaberry|\bfree\b/i);
+  });
+  it('leaves the video out when its files are missing, and escapes manifest values', () => {
+    expect(downloadPage({ version: '<b>', sha256: 'a', bytes: 1 }, false)).not.toContain('<video');
+    expect(downloadPage({ version: '<b>1', sha256: 'a', bytes: 1 })).toContain('&lt;b&gt;1');
+  });
+  it('serves each page file with its type, and video in ranges', async () => {
+    for (const [f, type] of Object.entries(SITE_FILES)) { const r = await request(app).get('/api/board/download/' + f); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, type]); }
+    const part = await request(app).get('/api/board/download/synapse.mp4').set('Range', 'bytes=0-99');
+    expect(part.status).toBe(206); expect(part.headers['content-range']).toMatch(/^bytes 0-99\//);
+    for (const f of ['constructor', '__proto__', 'site%2Fsynapse.js']) expect((await request(app).get('/api/board/download/' + f)).status).toBe(404);
+  });
+  it('the live count is only a number; an error is a 503, never a wrong number', async () => {
+    (liveCount as jest.Mock).mockResolvedValueOnce(4);
+    expect((await request(app).get('/api/board/download/live')).body).toEqual({ live: 4 });
+    (liveCount as jest.Mock).mockRejectedValueOnce(new Error('db'));
+    const r = await request(app).get('/api/board/download/live'); expect(r.status).toBe(503); expect(r.body.live).toBeUndefined();
+  });
+});
+
+describe('live status and repos need a sign-in that Enterprise knows', () => {
+  const who = { email: 'bea@x.com', name: 'Bea', known: true, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: ['d'] };
+  const auth = (known = true) => {
+    (verifyBoardToken as jest.Mock).mockResolvedValue({ email: who.email, sessionId: 's1' }); (resolveBoardIdentity as jest.Mock).mockResolvedValue({ ...who, known });
+    setBoardReady(true); (checkIn as jest.Mock).mockReset().mockResolvedValue({ live: 0, people: [] }); (reposFor as jest.Mock).mockReset().mockResolvedValue([]);
+  };
+  const beat = (body: object = { active: true }) => request(app).post('/api/board/presence').set('Authorization', 'Bearer t').send(body);
+  it('refuses with no sign-in, or an email with no access, and reads nothing', async () => {
+    auth();
+    expect((await request(app).post('/api/board/presence').send({ active: true })).status).toBe(401);
+    expect((await request(app).get('/api/board/repos')).status).toBe(401);
+    auth(false);
+    expect((await beat()).status).toBe(404); expect((await request(app).get('/api/board/repos').set('Authorization', 'Bearer t')).status).toBe(404);
+    expect(checkIn).not.toHaveBeenCalled(); expect(reposFor).not.toHaveBeenCalled();
+  });
+  it('checks in as the signed-in person, whatever the body says, and refuses a bad body', async () => {
+    auth();
+    expect((await beat()).status).toBe(200);
+    expect((checkIn as jest.Mock).mock.calls[0]).toEqual([expect.objectContaining({ email: 'bea@x.com', sessionId: 's1', isApprover: false }), true]);
+    for (const bad of [{}, { active: 'yes' }, { active: true, email: 'ali@x.com' }]) expect((await beat(bad)).status).toBe(400);
+    expect(checkIn).toHaveBeenCalledTimes(1);
+  });
+  it('lists only the signed-in person\'s repos, and an error is a safe 500', async () => {
+    auth(); (reposFor as jest.Mock).mockResolvedValue([{ name: 'o/r', url: 'https://github.com/o/r.git' }]);
+    const r = await request(app).get('/api/board/repos?email=other@x.com').set('Authorization', 'Bearer t');
+    expect(r.body).toEqual({ repos: [{ name: 'o/r', url: 'https://github.com/o/r.git' }] }); expect(reposFor).toHaveBeenCalledWith('bea@x.com');
+    (checkIn as jest.Mock).mockRejectedValue(new Error('secret db detail'));
+    const e = await beat(); expect(e.status).toBe(500); expect(JSON.stringify(e.body)).not.toContain('secret');
   });
 });

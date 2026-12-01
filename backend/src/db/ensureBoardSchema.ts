@@ -36,6 +36,8 @@ const STATEMENTS = [
      revoked_at TIMESTAMPTZ
    )`,
   `CREATE INDEX IF NOT EXISTS idx_board_sessions_email ON board_sessions (email)`,
+  // SYNAPSE live status: when this board's person last used VS Code. Nullable, and only live status reads it.
+  `ALTER TABLE board_sessions ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
 ];
 
 export const BOARD_TABLES = ['board_signin_codes', 'board_sessions'] as const;
