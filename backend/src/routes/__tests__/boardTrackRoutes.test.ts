@@ -1,7 +1,8 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), mockDecisions = jest.fn();
-const mockMessages = jest.fn(), mockBuild = jest.fn(), mockNeeds = jest.fn(), accessCalls: unknown[] = [];
+const mockMessages = jest.fn(), mockBuild = jest.fn(), mockNeeds = jest.fn(), mockNamesFor = jest.fn(), accessCalls: unknown[] = [];
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
+jest.mock('../../services/board/boardPeople', () => ({ requesterNames: async (ids: string[]) => { mockNamesFor(ids); return (id: string) => ({ 'om-b': 'Bea Builder' } as Record<string, string>)[id]; } }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: jest.fn() }));
@@ -64,13 +65,14 @@ describe('GET /api/board/track/agent/:id', () => {
     mockMessages.mockResolvedValue([{ id: 'm1', author_identity: 'ali', posted_at: '2026-11-29T01:00:00.000Z', body: 'What is it for?' }]);
     const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({ kind: 'tool', id: RID, turn: 'requester', requestedAt: '2026-11-28T15:00:00.000Z',
+    expect(r.body).toMatchObject({ kind: 'tool', id: RID, requestedBy: 'Bea Builder', turn: 'requester', requestedAt: '2026-11-28T15:00:00.000Z',
       whereItStands: 'Sent back for more detail on "purpose". Waiting on the requester.',
       messages: [{ author: 'ali', body: 'What is it for?', at: '2026-11-29T01:00:00.000Z' }] });
   });
   it('someone else\'s request is 404 like a missing one; an approver sees any', async () => {
     mockFindRequest.mockResolvedValue({ ...ROW, get: () => ROW }); mockRecorded.mockResolvedValue(['om-other']);
     expect((await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER))).status).toBe(404);
+    expect(mockNamesFor).not.toHaveBeenCalled(); // no name lookup for someone who may not see the request
     expect((await request(app).get(`/api/board/track/agent/${RID}`).set(as(ALI))).body.turn).toBe('approver');
   });
 });
