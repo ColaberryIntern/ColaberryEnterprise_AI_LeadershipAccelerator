@@ -60,6 +60,7 @@ import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomS
 import { instrumentCronJob } from './cronInstrumentation';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
+import { registerPaysimpleChargeLedgerSync } from './scheduling/paysimpleChargeLedgerSchedule';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
 import { registerAdSpendCrons } from './scheduling/adSpendCrons';
 import { registerChatConversationCrons } from './scheduling/chatConversationCrons';
@@ -2172,6 +2173,7 @@ export function startScheduler(): void {
 
   // Explorer Growth OS - recompute, then Governor, then draft render (C108).
   registerExplorerNightlySequence();
+  registerPaysimpleChargeLedgerSync();
 
   // Growth Journey OS crons - the Phase 4 T408 nightly shadow decisions and, from Phase 5 T513, the executor - live in
   // services/scheduling/growthJourneyCrons.ts, registered here at the position the shadow block held.
