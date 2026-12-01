@@ -52,6 +52,19 @@ function move(item: ContentItem, to: ContentItem['status']): void {
   if (!r.ok) throw new WorkflowError(r.reason, 409, 'IllegalTransition');
 }
 
+/**
+ * The status alone does not prove a reviewer approved this. `decideApproval` sets
+ * human_approved, and sending for approval or an edit that breaks the approval clears it.
+ */
+function assertApproved(item: ContentItem): void {
+  if (item.human_approved) return;
+  throw new WorkflowError(
+    'No reviewer has approved this version. Save the post as a draft, then send it for approval.',
+    409,
+    'NotApproved',
+  );
+}
+
 async function gate(itemId: string): Promise<ItemValidation> {
   const validation = await validateItem(itemId);
   if (!validation.ok) {
@@ -167,7 +180,8 @@ export async function sendForApproval(itemId: string, actor: Actor): Promise<Act
       revision_at_request: revision,
     } as any);
   }
-  await item.update({ status: 'ready_for_review' });
+  // A new review starts with no approval, whatever an earlier one decided.
+  await item.update({ status: 'ready_for_review', human_approved: false });
   return { action: 'send_for_approval', item, validation, approvalRequestId: request.id, jobs: [] };
 }
 
@@ -178,6 +192,7 @@ export async function schedule(itemId: string, scheduledFor: Date, now: Date = n
   }
   const item = await loadItem(itemId);
   move(item, 'scheduled');
+  assertApproved(item);
   const validation = await gate(itemId);
   // Jobs first: a refusal inside (no connected account) leaves the item exactly as it was.
   const jobs = await enqueueJobs(item, scheduledFor);
@@ -188,6 +203,7 @@ export async function schedule(itemId: string, scheduledFor: Date, now: Date = n
 export async function publishNow(itemId: string, now: Date = new Date()): Promise<ActionResult> {
   const item = await loadItem(itemId);
   move(item, 'scheduled');
+  assertApproved(item);
   const validation = await gate(itemId);
   const jobs = await enqueueJobs(item, now);
   await item.update({ scheduled_for: now, status: 'scheduled' });

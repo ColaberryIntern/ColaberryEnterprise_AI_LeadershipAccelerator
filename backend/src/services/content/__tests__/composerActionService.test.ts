@@ -8,7 +8,7 @@
  *   - save_draft from review withdraws the open request so it cannot be approved later.
  */
 
-const mockItem = { id: 'ci-1', tenant_id: 't-1', brand_id: 'b-1', status: 'approved', revision: 2, content_type: 'text', update: jest.fn() };
+const mockItem = { id: 'ci-1', tenant_id: 't-1', brand_id: 'b-1', status: 'approved', human_approved: true, revision: 2, content_type: 'text', update: jest.fn() };
 const mockVariants = [
   { id: 'v-li', provider: 'linkedin_organization', channel_account_id: null },
   { id: 'v-x', provider: 'x', channel_account_id: null },
@@ -48,6 +48,7 @@ const BLOCKED = { ok: false, providers: { ok: false, variants: [], blockers: [{ 
 
 beforeEach(() => {
   mockItem.status = 'approved';
+  mockItem.human_approved = true;
   mockItem.update.mockReset().mockImplementation(async (patch: Record<string, unknown>) => Object.assign(mockItem, patch));
   mockJobStore.clear();
   mockApprovalUpdate.mockReset();
