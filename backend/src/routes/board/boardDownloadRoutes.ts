@@ -47,7 +47,8 @@ ol{padding-left:20px}li{margin:0 0 10px}code{background:#eef3fa;padding:1px 5px;
 
 router.get('/api/board/download', (_req, res) => {
   const m = readManifest();
-  if (!m || !fs.existsSync(path.join(DOWNLOAD_DIR, m.file))) { missing(res); return; }
+  if (!m) { missing(res); return; }
+  if (!fs.existsSync(path.join(DOWNLOAD_DIR, m.file))) { logFailure('board_download_file_missing', { name: 'DownloadMissing', message: m.file }); missing(res); return; }
   res.type('html').send(downloadPage(m));
 });
 

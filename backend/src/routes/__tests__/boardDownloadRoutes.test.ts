@@ -57,7 +57,8 @@ describe('the committed intern build', () => {
   it('is the intern flavor and contains no Ali-only module', () => {
     const names = files.map((f) => f.name);
     expect(JSON.parse(files.find((f) => f.name === 'extension/flavor.json')!.data.toString('utf8'))).toEqual({ flavor: 'intern' });
-    for (const bad of ['remote/', 'inboxwire.js', 'workwire.js', 'newbuild.js', 'mail.js', 'inbox.js', 'worksource.js']) {
+    // The same list as the extension's own checkInternVsix.js (the build-time gate), re-checked on what is committed.
+    for (const bad of ['remote/', 'inboxwire.js', 'workwire.js', 'newbuild.js', 'mail.js', 'inbox.js', 'inboxactions.js', 'inboxsettings.js', 'worksource.js', 'work.js']) {
       expect(names.some((n) => n.startsWith('extension/' + bad))).toBe(false);
     }
     const pkg = JSON.parse(files.find((f) => f.name === 'extension/package.json')!.data.toString('utf8'));
@@ -67,7 +68,7 @@ describe('the committed intern build', () => {
   it('carries no personal Basecamp id or personal address', () => {
     for (const f of files) {
       const text = f.data.toString('utf8');
-      expect([f.name, /7463955|17454835|@gmail\.com|@hotmail\.com|@outlook\.com/i.test(text)]).toEqual([f.name, false]);
+      expect([f.name, /7463955|17454835|@gmail\.com|@hotmail\.com|@outlook\.com|ali\.muwwakkil@|alimuwwakkil@/i.test(text)]).toEqual([f.name, false]);
     }
   });
 });
@@ -89,5 +90,19 @@ describe('GET /api/board/download', () => {
     for (const p of ['/api/board/download/tab-board.vsix', '/api/board/download/..%2F..%2F.env', '/api/board/download/manifest.json']) {
       expect((await request(app).get(p)).status).toBe(404);
     }
+  });
+});
+
+describe('when the file is missing from the image', () => {
+  it('both routes answer 503 DownloadMissing and log it; nothing else is served', async () => {
+    const real = fs.existsSync;
+    const spy = jest.spyOn(fs, 'existsSync').mockImplementation((p) => (String(p).endsWith('tab-board-intern.vsix') ? false : real(p)));
+    try {
+      for (const p of ['/api/board/download', '/api/board/download/tab-board-intern.vsix']) {
+        const r = await request(app).get(p);
+        expect(r.status).toBe(503); expect(r.body.error_class).toBe('DownloadMissing');
+      }
+      expect(errSpy).toHaveBeenCalled();
+    } finally { spy.mockRestore(); }
   });
 });
