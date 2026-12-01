@@ -345,12 +345,19 @@ describe('the content security policy actually permits the page it is sent with'
     expect(res.text).not.toMatch(/<script/i);
   });
 
-  it('forbids framing, objects, form posts and base rewriting on this public page', async () => {
+  it('forbids objects, form posts and base rewriting on this public page', async () => {
     findOne.mockResolvedValue(rowOf({ demo_spec: SPEC }));
     const csp = cspOf(await request(app).get(`/api/public/demo/${TOKEN}`));
-    for (const d of ["object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]) {
+    for (const d of ["object-src 'none'", "base-uri 'none'", "form-action 'none'"]) {
       expect(csp).toContain(d);
     }
+  });
+
+  it('allows framing ONLY by its own origin and the two case-study brands, so a published case study can embed the running demo without opening it to clickjacking', async () => {
+    findOne.mockResolvedValue(rowOf({ demo_spec: SPEC }));
+    const csp = cspOf(await request(app).get(`/api/public/demo/${TOKEN}`));
+    expect(csp).toContain("frame-ancestors 'self' https://enterprise.colaberry.ai https://hire.refactored.ai");
+    expect(csp).not.toContain("frame-ancestors 'none'");
   });
 });
 

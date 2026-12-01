@@ -321,6 +321,54 @@ describe('it refuses, and writes NOTHING when it does', () => {
   });
 });
 
+/*
+ * STRUCTURAL-CONFIG COLUMNS ARE NEEDLED BY VALUE, NOT BY KEY.
+ *
+ * `project_variables` holds platform-set routing config - `{ kind: "gov", gov_canonical_id, ... }`.
+ * Treating the key `kind` as a restricted needle matched every connected-demo spec's own `kind`
+ * field and refused every gov demo (2026-11-30): a false positive that protected nothing. The fix
+ * needles the VALUES of such columns, never their keys, while leaving KEY-checking on for the
+ * free-form columns where an organization name can legitimately BE a key.
+ */
+describe('structural-config columns are needled by value, not by key', () => {
+  it('does not refuse a demo for a structural KEY in project_variables (the gov `kind` false positive)', async () => {
+    const row = cleanRow();
+    row.project_variables = {
+      kind: 'gov',
+      gov_canonical_id: 'gws:a4180bf5-8160-4d2c-993c-2d1484e83960',
+      command_center_url: 'https://example.github.io/build/',
+    };
+    mockDb(row);
+    const result = await generateConnectedDemo(input() as never);
+    expect(result.shareToken).toBe('existing-token');
+    expect(updateCalls()).toHaveLength(1);
+  });
+
+  it('still refuses a restricted VALUE stored in project_variables, so values stay protected', async () => {
+    const row = cleanRow();
+    // The data model names the app "Dispatch console", so that string is in the spec. A value in
+    // project_variables that equals it must still be caught - only the KEYS stopped being needles.
+    row.project_variables = { note: 'Dispatch console' };
+    mockDb(row);
+    await expect(generateConnectedDemo(input() as never)).rejects.toMatchObject({
+      error_class: 'ConnectedDemoContentRefused',
+    });
+    expect(updateCalls()).toHaveLength(0);
+  });
+
+  it('still needles the KEY of a free-form column (data_sources), where an org name can be a key', async () => {
+    const row = cleanRow();
+    // The contrast that proves the fix is column-scoped, not a blanket "ignore keys": the SAME
+    // org name as a KEY still refuses here, because data_sources is not a structural-config column.
+    row.data_sources = { 'Dispatch console': { vendor: true } };
+    mockDb(row);
+    await expect(generateConnectedDemo(input() as never)).rejects.toMatchObject({
+      error_class: 'ConnectedDemoContentRefused',
+    });
+    expect(updateCalls()).toHaveLength(0);
+  });
+});
+
 describe('WRITE-BOUNDARY SENTINEL: no column of projects can reach demo_spec', () => {
   it('seeds every column with a unique value and finds none of them in the spec', async () => {
     const columns = projectColumns();

@@ -40,6 +40,8 @@
     var brief = doc.getElementById('brief-host');
     if (brief) brief.innerHTML = S.storyInBrief(body);
     doc.getElementById('outcomes-host').innerHTML = S.outcomes(body);
+    var demoHost = doc.getElementById('demo-host');
+    if (demoHost) demoHost.innerHTML = S.liveDemo(body);
     doc.getElementById('hire-card-host').innerHTML = S.hireCard(body);
     upgradeBuilder(body);
     doc.getElementById('case-missing').hidden = true;

@@ -119,6 +119,7 @@ const detail = (over: Partial<PublicCaseStudyDetail> = {}): PublicCaseStudyDetai
   productionStatus: 'shipped',
   heroMetrics: [metric()],
   walkthroughVideo: null,
+  liveDemo: null,
   visualStory: null,
   builder: null,
   decisions: [],

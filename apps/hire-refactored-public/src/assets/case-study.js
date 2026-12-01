@@ -109,6 +109,24 @@
     }).join('') + '</div>';
   }
 
+  /* The live demo launch card. The projection sends `liveDemo` only when the demo is hosted and
+     its URL cleared the server's safeHttpUrl, so the field is trustworthy; this still requires
+     https before writing an href, the bar every outbound link on this page clears. Hire cannot
+     frame the demo inline - the page CSP forbids a cross-origin frame to the platform origin - so
+     the demo opens full screen in a new tab. Absent field renders nothing. */
+  function liveDemo(body) {
+    var d = body.caseStudy.liveDemo;
+    if (!d || !/^https:\/\//.test(String(d.embedUrl || ''))) return '';
+    return '<section class="demo-launch" aria-labelledby="demo-launch-title">'
+      + '<div class="demo-launch__text">'
+      + '<p class="demo-launch__eyebrow">Navigate the working demo</p>'
+      + '<h2 id="demo-launch-title">' + esc(d.title || 'Interactive demo') + '</h2>'
+      + (d.caption ? '<p class="demo-launch__note">' + esc(d.caption) + '</p>' : '')
+      + '</div>'
+      + '<a class="btn btn-primary demo-launch__go" href="' + esc(d.embedUrl) + '" target="_blank" rel="noopener" data-demo="' + esc(body.caseStudy.slug) + '">Launch the interactive demo &#8599;</a>'
+      + '</section>';
+  }
+
   function hireCard(body, person) {
     var who = builderOf(body, person);
     var c = body.caseStudy;
@@ -135,6 +153,6 @@
 
   return {
     isPayload: isPayload, slugFromPath: slugFromPath, builderOf: builderOf,
-    personFromPortfolio: personFromPortfolio, hero: hero, storyInBrief: storyInBrief, outcomes: outcomes, hireCard: hireCard,
+    personFromPortfolio: personFromPortfolio, hero: hero, storyInBrief: storyInBrief, outcomes: outcomes, liveDemo: liveDemo, hireCard: hireCard,
   };
 }));
