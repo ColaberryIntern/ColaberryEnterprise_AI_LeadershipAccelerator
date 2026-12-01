@@ -40,6 +40,23 @@ export const EventbriteListSchema = z.object({
 const router = Router();
 const gate = requireSection('comms_hub');
 
+/**
+ * AF12.29: the registrant list and its CSV carry PEOPLE'S CONTACT DETAILS, so they are gated on
+ * their own section key rather than on the Hub.
+ *
+ * The Hub gained a second role in AF12.27 — `communications`, so Megan Dimiyo-Mbenoun could build
+ * the communications agent on it — and that role reached registrants' names, emails and phone
+ * numbers purely because the section is the grant unit. Ali's decision on 2026-12-01 was to split
+ * rather than accept it.
+ *
+ * This is an ADDITIONAL requirement, not a replacement: the generic path gate still maps
+ * `/api/admin/comms-hub` to `comms_hub`, and it cannot express this path because `matchesPrefix`
+ * is a plain prefix and the event id varies before the `registrants` segment. So reaching these
+ * two routes in production needs both keys. `commsHubRegistrantRoutes.test.ts` states the passing
+ * role list literally, so the next widening fails there instead of shipping.
+ */
+const registrantGate = requireSection('comms_hub_registrants');
+
 router.get('/api/admin/comms-hub/eventbrite-events', gate, async (req: Request, res: Response) => {
   const q = ListQuery.safeParse(req.query);
   if (!q.success) { res.status(400).json({ error: 'window must be upcoming or past.', error_class: 'ValidationError' }); return; }
@@ -102,7 +119,7 @@ async function audit(req: Request, action: 'registrants.viewed' | 'registrants.e
   }
 }
 
-router.get('/api/admin/comms-hub/eventbrite-events/:ccppEventId/registrants', gate, async (req: Request, res: Response) => {
+router.get('/api/admin/comms-hub/eventbrite-events/:ccppEventId/registrants', registrantGate, async (req: Request, res: Response) => {
   const list = await loadFor(req, res);
   if (!list) return;
   await audit(req, 'registrants.viewed', list);
@@ -114,7 +131,7 @@ router.get('/api/admin/comms-hub/eventbrite-events/:ccppEventId/registrants', ga
   }, 'comms_hub_registrants');
 });
 
-router.get('/api/admin/comms-hub/eventbrite-events/:ccppEventId/registrants.csv', gate, async (req: Request, res: Response) => {
+router.get('/api/admin/comms-hub/eventbrite-events/:ccppEventId/registrants.csv', registrantGate, async (req: Request, res: Response) => {
   const list = await loadFor(req, res);
   if (!list) return;
   await audit(req, 'registrants.exported', list);

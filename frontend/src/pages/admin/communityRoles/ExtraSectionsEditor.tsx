@@ -17,6 +17,9 @@ export const SECTION_LABEL: Record<string, string> = {
   system: 'System', students: 'Student Story', leads: 'Leads', career_review: 'Portfolio Review', internship: 'AI Internship',
   brands: 'Brands', agents: 'Agents', gov_contracts: 'Gov Contracts', placement: 'Placement',
   comms_hub: 'Communications Hub', admissions_ops: 'Admissions & Ops', orchestration_health: 'Orchestration Health (read-only)',
+  // AF12.29: split out of the Hub. The label says what it hands over, because this is the picker
+  // where somebody grants it to a named person and "Registrants" alone would not warn them.
+  comms_hub_registrants: 'Event registrants (names, emails, phone numbers)',
 };
 
 export interface ExtraSectionsEditorProps {

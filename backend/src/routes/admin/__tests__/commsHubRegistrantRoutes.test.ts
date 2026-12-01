@@ -39,36 +39,42 @@ beforeEach(() => { jest.clearAllMocks(); mockList.mockResolvedValue(LIST); mockA
 afterEach(() => errSpy.mockRestore());
 
 describe('who can reach the registrants (names, emails, phones)', () => {
-  it('every role that holds comms_hub passes; every role without it is refused; a legacy admin with no role passes', async () => {
+  it('every role that holds comms_hub_registrants passes; every role without it is refused; a legacy admin with no role passes', async () => {
     const reached: string[] = [];
     for (const role of MGMT_ROLES) {
       // eslint-disable-next-line no-await-in-loop
       const res = await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin', mgmt_role: role }));
-      expect(res.status).toBe(roleCanAccessSection(role, 'comms_hub') ? 200 : 403);
+      // The NEW key, not the Hub: since AF12.29 these routes are gated on comms_hub_registrants,
+      // and keying this on 'comms_hub' would pass for a role that must now be refused.
+      expect(res.status).toBe(roleCanAccessSection(role, 'comms_hub_registrants') ? 200 : 403);
       if (res.status === 200) reached.push(role);
     }
     // Stated, not derived: widening registrant access (names, emails, phones) to another role must fail
-    // this test, not pass it silently. Owner, admin and community_organizer hold the hub by role.
+    // this test, not pass it silently.
     //
-    // AF12.27 (2026-12-01) ADDS `communications`, and this test did its job: it failed in CI the moment
-    // the role shipped, which is the whole point of stating the list.
+    // THE FULL ROUND TRIP, WORTH READING, because it is the argument for stating a list literally:
     //
-    // WHAT IS BEING WIDENED, SO IT IS NOT WIDENED BY ACCIDENT. Megan Dimiyo-Mbenoun builds the
-    // communications agent on the Comms Hub, so she holds the `comms_hub` section, and the section is
-    // the grant unit. This route is inside it, so she can read event registrants' names, email
-    // addresses and phone numbers. That is real PII reached by a new person, and it follows from the
-    // section boundary rather than from a decision anyone made about registrants specifically.
+    //   AF12.27 gave Megan Dimiyo-Mbenoun the `communications` role so she could build the
+    //   communications agent on the Comms Hub. The registrant routes sat inside `comms_hub`, and the
+    //   section is the grant unit, so she reached registrants' names, emails and — in the CSV —
+    //   phone numbers. Nobody decided that; it followed from the boundary. THIS TEST FAILED in CI
+    //   the moment the role shipped, which is the only reason it was noticed.
     //
-    // It is recorded here rather than silently accepted. If the owner would rather she had the hub
-    // WITHOUT registrant contact details, the fix is a new section key for this route, the same split
-    // `brands` got out of `campaigns` and `internship` out of `program` -- not a quiet edit to this
-    // list. Raised with Ali on 2026-12-01.
-    expect(reached.sort()).toEqual(['admin', 'communications', 'community_organizer', 'owner']);
-    expect(MGMT_ROLES.filter((r) => roleCanAccessSection(r, 'comms_hub')).sort()).toEqual(['admin', 'communications', 'community_organizer', 'owner']);
+    //   AF12.29 split the routes onto `comms_hub_registrants` (Ali's decision, 2026-12-01). So the
+    //   passing list returns to three roles, and the second assertion below now deliberately checks
+    //   the NEW key — checking `comms_hub` would pass while proving nothing about these routes.
+    //
+    // Measured before splitting: six people reach `comms_hub`, all by role and none by extra
+    // section, so Jackie keeps registrants and only Megan loses them.
+    expect(reached.sort()).toEqual(['admin', 'community_organizer', 'owner']);
+    expect(MGMT_ROLES.filter((r) => roleCanAccessSection(r, 'comms_hub_registrants')).sort()).toEqual(['admin', 'community_organizer', 'owner']);
+    // And the role that caused the split holds the Hub but NOT these routes, which is the whole change.
+    expect(roleCanAccessSection('communications', 'comms_hub')).toBe(true);
+    expect(roleCanAccessSection('communications', 'comms_hub_registrants')).toBe(false);
     // Beyond the roles: a legacy admin with no mgmt_role (every section), and anyone granted the hub as
     // an extra section (Taiwo: lead_intake + comms_hub). Without the grant, lead_intake is refused.
     expect((await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin' }))).status).toBe(200);
-    expect((await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin', mgmt_role: 'lead_intake', mgmt_extra_sections: ['agents', 'comms_hub'] }))).status).toBe(200);
+    expect((await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin', mgmt_role: 'lead_intake', mgmt_extra_sections: ['agents', 'comms_hub_registrants'] }))).status).toBe(200);
     expect((await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin', mgmt_role: 'lead_intake', mgmt_extra_sections: ['agents'] }))).status).toBe(403);
     for (const refused of ['marketing', 'revenue', 'support', 'mentor', 'executive']) {
       // eslint-disable-next-line no-await-in-loop

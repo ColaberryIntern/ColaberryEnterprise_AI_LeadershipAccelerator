@@ -70,6 +70,31 @@ export const SECTION_KEYS = [
   // `/api/admin/communications` (the lead-messaging log) stays 'campaigns'. owner and admin derive it from ALL_SECTIONS;
   // community_organizer is granted it below; anyone else (Taiwo) gets it per member through extra sections.
   'comms_hub',
+  // AF12.29 (2026-12-01, Ali's decision). The event-registrant list and its CSV, SPLIT OUT of
+  // `comms_hub`, for the same reason `brands` came out of `campaigns` and `internship` out of
+  // `program`: a second role needed the Hub and should not inherit member contact details with it.
+  //
+  // AF12.27 gave Megan Dimiyo-Mbenoun the `communications` role so she could build the
+  // communications agent on the Hub. The registrant routes sit inside that section, so she reached
+  // registrants' names, emails and — in the CSV — phone numbers, as a consequence of the section
+  // being the grant unit rather than any decision about registrants. `commsHubRegistrantRoutes`
+  // states its role list rather than deriving it, so the widening failed a test instead of passing
+  // silently, which is how this was noticed at all.
+  //
+  // WHO WAS CHECKED BEFORE SPLITTING, because the `brands` test's objection applies here too:
+  // minting a key takes the surface away from everyone holding the old one until each role is
+  // edited. Measured in production 2026-12-01: six people reach `comms_hub`, ALL of them by role
+  // (Ali and Ram as owner, Dhee and Kes as admin, Jackie as community_organizer, Megan as
+  // communications) and NOT ONE by `mgmt_extra_sections`. So nobody loses this surface except
+  // Megan, which is the point. owner and admin derive it from ALL_SECTIONS; community_organizer is
+  // granted it explicitly below, so Jackie keeps exactly what she has today.
+  //
+  // Not expressible in `mgmtSectionPaths`: `matchesPrefix` is a plain string prefix and the path is
+  // `/api/admin/comms-hub/eventbrite-events/:id/registrants`, where the id varies and precedes the
+  // segment that matters. The generic gate therefore still maps these paths to `comms_hub`, and the
+  // explicit `requireSection` on the two routes adds this key on top. The effective requirement in
+  // production is BOTH, which is strictly narrower than before and is what was intended.
+  'comms_hub_registrants',
   // Admissions & Ops Command Center (AO1.3, kit SPEC section 3): Taiwo's workspace shows payment history, contract
   // status and workforce compliance documents together, a wider grant than 'students', 'leads' or 'revenue' alone, so
   // it is its own key (the 'internship' reasoning above). owner and admin derive it from ALL_SECTIONS. The 'admissions'
@@ -159,7 +184,9 @@ export const MGMT_ROLE_DEFS: Record<MgmtRole, MgmtRoleDef> = {
   // every learner on the platform, which is not what was asked for.
   mentor: { role: 'mentor', label: 'Mentor', sections: ['dashboard', 'career_review'] },
   // CH1.1 (2026-11-20): + 'comms_hub', the Communications Hub, which is this role's job (events, announcements, going live).
-  community_organizer: { role: 'community_organizer', label: 'Community Organizer', sections: ['dashboard', 'comms_hub'] },
+  // AF12.29: + 'comms_hub_registrants'. Jackie has reached the registrant list since CH9.3 and this
+  // split must not take it from her — the key is new, her access is not.
+  community_organizer: { role: 'community_organizer', label: 'Community Organizer', sections: ['dashboard', 'comms_hub', 'comms_hub_registrants'] },
 
   // ---------------------------------------------------------------------------------------------
   // Agent Factory domain roles (AF2.3). Ali approved option A on 2026-10-15.
