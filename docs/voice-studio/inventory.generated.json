@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 328,
+ "total": 329,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 94,
-  "MENTION": 152
+  "MENTION": 153
  },
  "rows": [
   {
@@ -2291,6 +2291,14 @@
    "role": "MENTION",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "scripts/deploy-prod.sh",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "ENABLE_VOICE_CALLS"
+   ]
   }
  ]
 }

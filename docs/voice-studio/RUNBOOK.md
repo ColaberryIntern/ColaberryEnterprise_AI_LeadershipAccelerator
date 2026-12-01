@@ -186,6 +186,15 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 
 What it does: on the paths in `VOICE_ROLLOUT_PATHS` (only `agent-tool`), a call to a lead on the route's approved list is placed by Engine A from our own Twilio line. Everyone else is skipped and never handed to Synthflow. The trigger is Maya: when a visitor whose lead record is on the list asks Maya in the site chat to call them, the call goes to Cory on our engine (one per person, purpose and day). Code: `backend/src/services/voice/rollout/rolloutDial.ts`.
 
+**Status 2026-11-30: OFF.** It was switched on for about 10 minutes and switched off again after the production check failed. No call was placed. The route is disabled, `ENABLE_VOICE_CALLS=false`, and the `VOICE_ROLLOUT_*` settings stay set so `agent-tool` stays governed.
+
+**Before switching on, all of these must be true (checked 2026-11-30: none was).** Without them Maya refuses before `rolloutDial` runs, so nothing rings, and an off-list test proves nothing about the list:
+- Maya's `placeVoiceCall` capability is `live` (`resolveMayaMode`; it was `shadow`, `not_promoted`).
+- Maya's agent record is enabled (`readAgentGate('Maya', 'place_ai_call')`; it was `agent_disabled`).
+- Maya holds the `place_ai_call` tool (no agent did).
+
+Each is a separate owner decision. Enabling Maya can affect more than calls, so assess that first. Also rehearse the emergency stop below before step 6.
+
 **Switch on (each step is an owner approval; in this order):**
 1. The owner approves the people list (lead ids). Each person has agreed to take a test call.
 2. Publish Cory v1 in /admin/voice-studio (Agents).
@@ -197,16 +206,20 @@ What it does: on the paths in `VOICE_ROLLOUT_PATHS` (only `agent-tool`), a call 
 **Check:** have one approved lead inside the percent ask Maya for a call: a voice_calls row with test_mode false, route set, lead set. Have a staff-controlled lead NOT on the list do the same: it is skipped with reason `legacy_fallback_off:outside_audience` (or `rollout_legacy_blocked:outside_audience`), with no Synthflow call id and no voice_calls row. Then `npm run voice:reconcile -- --dry-run`: 0 dispatch_unknown, 0 canary calls outside the list.
 
 **Emergency stop, in this order:**
-1. `ENABLE_VOICE_CALLS=false` and restart. This stops every outbound AI call, Synthflow included.
-2. Set the route to disabled in the console.
+1. In the console (full admin), set the `agent-tool` route to `disabled`, then Validate and Apply. New canary calls stop right away (`route_disabled`), with no restart.
+2. On the host, in `/opt/colaberry-accelerator`, set `ENABLE_VOICE_CALLS=false` in `.env`, then run:
+   `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_VOICE_CALLS=false ./scripts/deploy-prod.sh backend`
+   It recreates the backend from the image it is already running (no pull, no build, no new code) and fails unless the container has the new value. Do NOT use a plain `./scripts/deploy-prod.sh backend` here: it pulls main, and refuses to restart anything when main's newest commit has no image yet, which leaves calls ON while `.env` says off. If another deploy is running, the restart waits for it (up to 10 minutes), which is why the route comes first.
+
+**What step 2 stops, and what it does not:** `ENABLE_VOICE_CALLS` covers only calls placed through `triggerVoiceCall` (Synthflow included). It does NOT stop the Career Prep phone mock or Test Lab calls. The global kill switch (`POST /api/admin/system/kill-switch`, full admin, no restart) refuses new phone calls on all three, but it also pauses campaigns and outbound agents. To stop only the phone mock, set `VOICE_CAREER_PREP_MOCK_ENABLED=false` and use the same restart command with that setting in `EXPECT_ENV`. Calls already in progress are not confirmed to end with any of these.
 
 Do NOT use `VOICE_ROLLOUT_ENABLED=false` as a stop while `ENABLE_VOICE_CALLS=true`: it hands the `agent-tool` path back to Synthflow for everyone. `voice:rollback` sets the route to legacy mode; with this route that stops calls rather than moving them to Synthflow.
 
 **Skip reasons you will see in the logs (`voice_rollout_skipped`):** `rollout_required` (a caller that passes no lead), `rollout_test_mode`, `rollout_phone_mismatch`, `rollout_config_invalid` (a voice setting or the path list is wrong: with a malformed path list EVERY outbound AI call is skipped), `rollout_legacy_blocked:<why>`, `legacy_fallback_off:<why>`, `rollout_mode_not_canary:<mode>`, `rollout_unavailable`.
 
-**Handoff test steps (no developer needed):**
+**Handoff test steps (no developer needed, once every item under "Before switching on" is true):**
 1. In /admin/voice-studio, open Numbers & Routing and confirm the `agent-tool` route shows canary with your approved people.
 2. One approved person opens the site chat, signed in as their own lead record, and asks Maya to call them. Their phone rings and Cory says it is an AI.
 3. A staff member who is NOT on the list does the same. Nothing rings, and Maya says no call was placed.
 4. Open Call Explorer: only the first call is there, marked live, not test.
-5. If anything looks wrong, set `ENABLE_VOICE_CALLS=false` first (emergency stop above).
+5. If anything looks wrong, disable the `agent-tool` route first, then follow the rest of the emergency stop above.
