@@ -8,6 +8,8 @@ execution-contract.md   # Phase C output (see references/execution-contract.md)
 plan.md                 # Phase D output, updated through Phase F
 state-ledger.json        # machine-readable mirror of plan.md's status, below
 verification-log.md      # every plan-auditor and task-verifier pass, in order
+system-audit-<checkpoint>-<cycle>.md  # loop-system-auditor verdicts (halfway, pre-deploy)
+human-contact-log.md     # every question/draft/awareness note (references/human-contact.md)
 deployment-log.md        # Phase H record
 handoff.md                # Phase J output
 ```
@@ -29,6 +31,7 @@ handoff.md                # Phase J output
       "id": "T001",
       "status": "pending|in_progress|passed|failed|blocked|skipped|superseded",
       "superseded_by": "",
+      "waiting_on": "",
       "attempts": 0,
       "verifier_score": 0,
       "evidence": [],
@@ -37,9 +40,31 @@ handoff.md                # Phase J output
   ],
   "deployment": { "status": "", "environment": "", "release_id": "", "url": "" },
   "stop_reason": "",
-  "dashboards_emitted": []
+  "dashboards_emitted": [],
+  "system_audits": [
+    { "checkpoint": "halfway|pre-deploy", "cycle": 1, "score": 0, "verdict": "PASS|FAIL", "finding": "" }
+  ],
+  "human_contacts": [
+    {
+      "id": "HC-1",
+      "phase": "F",
+      "kind": "approval|expertise|awareness",
+      "channel": "blocking|parked|awareness",
+      "to": "Ali",
+      "question": "",
+      "recommended": "A",
+      "blocks": ["T007"],
+      "status": "open|answered|assumed|promoted",
+      "resolution": ""
+    }
+  ]
 }
 ```
+
+`waiting_on` holds the `human_contacts` id a task is parked behind; the cursor skips it
+and takes the next task whose dependencies are met. When every remaining task is
+waiting, the oldest open contact is promoted to blocking (Blocked dashboard). A system
+audit FAIL that has not been followed by a PASS at the same checkpoint blocks Phase H.
 
 `dashboards_emitted` holds milestone slugs already fired (`"kickoff"`, `"halfway"`,
 `"shipping"`, `"live"`, `"blocked"` - see `references/milestone-dashboard.md`). Check
