@@ -5,7 +5,7 @@
   - Session: CC-20261109-k2w7
   - What changed: new `backend/src/services/maya/nurture/nurtureAudience.ts` (the one statement of who may be contacted), its test suite, and `backend/src/scripts/previewMayaNurture.ts`, a read-only shadow report. No send path, flag or setting was touched.
   - Verification: **21 tests pass**, covering the 2-day/3-day cadence boundary, every exclusion in isolation, first-reason-wins ordering, the funnel's sum-to-whole invariant, and both inverted definitions. Backend `tsc --noEmit` clean. Shadow report run read-only against production.
-  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4612
+  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4616
 
 ## The ask, and the two definitions that invert the obvious reading
 
