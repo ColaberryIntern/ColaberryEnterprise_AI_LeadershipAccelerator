@@ -49,8 +49,22 @@ describe('who can reach the registrants (names, emails, phones)', () => {
     }
     // Stated, not derived: widening registrant access (names, emails, phones) to another role must fail
     // this test, not pass it silently. Owner, admin and community_organizer hold the hub by role.
-    expect(reached.sort()).toEqual(['admin', 'community_organizer', 'owner']);
-    expect(MGMT_ROLES.filter((r) => roleCanAccessSection(r, 'comms_hub')).sort()).toEqual(['admin', 'community_organizer', 'owner']);
+    //
+    // AF12.27 (2026-12-01) ADDS `communications`, and this test did its job: it failed in CI the moment
+    // the role shipped, which is the whole point of stating the list.
+    //
+    // WHAT IS BEING WIDENED, SO IT IS NOT WIDENED BY ACCIDENT. Megan Dimiyo-Mbenoun builds the
+    // communications agent on the Comms Hub, so she holds the `comms_hub` section, and the section is
+    // the grant unit. This route is inside it, so she can read event registrants' names, email
+    // addresses and phone numbers. That is real PII reached by a new person, and it follows from the
+    // section boundary rather than from a decision anyone made about registrants specifically.
+    //
+    // It is recorded here rather than silently accepted. If the owner would rather she had the hub
+    // WITHOUT registrant contact details, the fix is a new section key for this route, the same split
+    // `brands` got out of `campaigns` and `internship` out of `program` -- not a quiet edit to this
+    // list. Raised with Ali on 2026-12-01.
+    expect(reached.sort()).toEqual(['admin', 'communications', 'community_organizer', 'owner']);
+    expect(MGMT_ROLES.filter((r) => roleCanAccessSection(r, 'comms_hub')).sort()).toEqual(['admin', 'communications', 'community_organizer', 'owner']);
     // Beyond the roles: a legacy admin with no mgmt_role (every section), and anyone granted the hub as
     // an extra section (Taiwo: lead_intake + comms_hub). Without the grant, lead_intake is refused.
     expect((await request(app).get(`${BASE}/777/registrants`).set(as({ role: 'admin' }))).status).toBe(200);

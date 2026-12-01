@@ -116,8 +116,8 @@ describe('each prompt is built from its OWN capability record', () => {
     .filter((s): s is GeneratedStory & { capability_id: string } => s.kind === 'implementation' && !!s.capability_id);
 
   it('POSITIVE CONTROL: there are implementation stories and resolvable capabilities', () => {
-    expect(impl.length).toBe(448);
-    expect(caps.size).toBe(448);
+    expect(impl.length).toBe(475);
+    expect(caps.size).toBe(475);
     expect(impl.every((s) => caps.has(s.capability_id))).toBe(true);
   });
 
@@ -221,7 +221,7 @@ describe('no control character survives in this directory', () => {
 describe('the story set, counted correctly', () => {
   const all = planForAllDomains().flatMap((p) => p.stories);
 
-  it('is 558 stories, not 1,477: the composition is asserted so it cannot drift', () => {
+  it('is 655 stories, not 1,477: the composition is asserted so it cannot drift', () => {
     // 448 was 443 + 5: the five research stories counted ONCE rather than per domain, and the
     // ten legacy-migration plans dropped. A bare total hid both mistakes, so the parts are pinned.
     //
@@ -258,18 +258,22 @@ describe('the story set, counted correctly', () => {
     // cleared when `GATE_SIZE_BY_RUNG[rung]` capabilities are being done by the agent under
     // watch, which is 1 at R0 and 5 at R9. Only the CURRENT rung's gate is emitted -- all ten
     // would be 300 rows across the ten boards and would repeat Phase 2's mistake exactly.
-    expect(all.filter((s) => s.kind === 'implementation')).toHaveLength(448);
-    expect(all.filter((s) => s.kind === 'capability_ladder')).toHaveLength(70);
-    expect(all.filter((s) => s.kind === 'rung_gate')).toHaveLength(10);
+    expect(all.filter((s) => s.kind === 'implementation')).toHaveLength(475);
+    expect(all.filter((s) => s.kind === 'capability_ladder')).toHaveLength(84);
+    expect(all.filter((s) => s.kind === 'rung_gate')).toHaveLength(12);
     // Nothing generates the old kind any more. Production rows still carry it until migrated, so
     // the kind still exists in the union -- this asserts the GENERATOR has stopped emitting it.
     expect(all.filter((s) => s.kind === 'release_behaviour')).toHaveLength(0);
-    expect(all.filter((s) => s.kind === 'research')).toHaveLength(50);
-    expect(all.filter((s) => s.kind === 'legacy_migration')).toHaveLength(10);
-    expect(all.filter((s) => s.kind === 'command_center')).toHaveLength(10);
-    expect(all).toHaveLength(598);
+    expect(all.filter((s) => s.kind === 'research')).toHaveLength(60);
+    expect(all.filter((s) => s.kind === 'legacy_migration')).toHaveLength(12);
+    expect(all.filter((s) => s.kind === 'command_center')).toHaveLength(12);
+    // 598 -> 655 on 2026-12-01 (AF12.27): two more DOMAINS, not a shape change. Every figure above
+    // moves by exactly what two boards cost: +27 implementation, +14 capability_ladder, +2 rung_gate,
+    // +10 research, +2 legacy_migration, +2 command_center, +26 releases. The parts stay pinned
+    // individually so a loss on one board cannot hide behind a gain on another.
+    expect(all).toHaveLength(655);
     // 13 releases per domain: ten rungs plus the three originals, kept empty as the rollback path.
-    expect(planForAllDomains().reduce((n, p) => n + p.releases.length, 0)).toBe(130);
+    expect(planForAllDomains().reduce((n, p) => n + p.releases.length, 0)).toBe(156);
   });
 
   it('every story sits on a real rung, and `release_key` agrees with `autonomy_stage`', () => {

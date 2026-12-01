@@ -63,7 +63,7 @@ describe('the story id convention', () => {
 describe('every domain gets exactly one, and it fulfils no capability', () => {
   it('one per domain, all ten', () => {
     const all = planForAllDomains().flatMap((p) => p.stories).filter((s) => s.kind === 'command_center');
-    expect(all).toHaveLength(10);
+    expect(all).toHaveLength(12);
   });
 
   it('carries no capability_id and gives a shared-foundation reason instead', () => {

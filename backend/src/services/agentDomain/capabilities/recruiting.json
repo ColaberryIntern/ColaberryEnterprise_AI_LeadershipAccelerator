@@ -1,0 +1,976 @@
+{
+  "domain_key": "recruiting",
+  "accountable_human": "Vivek Kumar Burra",
+  "manager_identity_id": "8d44b066-dd88-5e5a-bff8-130a95556e7c",
+  "researched_at": "2026-12-01",
+  "zero_inheritable": true,
+  "counts": {
+    "legacy_rows_analyzed": 0,
+    "distinct_capabilities": 13,
+    "unique_tools_required": 9,
+    "by_classification": {
+      "inherited": 0,
+      "existing_application": 9,
+      "manager_defined": 1,
+      "proposed_new": 3
+    }
+  },
+  "capabilities": [
+    {
+      "capability_id": "recruiting.candidate_listing_readiness_audit",
+      "name": "Why a candidate is not yet listable on Hire",
+      "business_outcome": "For every Career Prep learner, say in one line whether hire.refactored.ai would list them and, if not, which of the three gate conditions they fail. Today a learner who fails the gate is silently absent from the directory and nobody is told which step is missing.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur", "career prep staff"],
+      "classification": "existing_application",
+      "source": "The listing predicate is built and runs on every directory load; the inverse report (who fails, and why) exists nowhere.",
+      "supporting_evidence": [
+        "backend/src/services/hire/hireTalentIndex.ts:6 — the predicate stated: published AND public AND a case study published on surface 'hire' passing isCandidatePubliclyVisible",
+        "backend/src/services/hire/hireTalentIndex.ts:71 — loadCandidatePages, the one query for pages that could be listed",
+        "backend/src/services/hire/hireTalentIndex.ts:87 — loadVisibleHireRecords, the visibility half of the gate",
+        "backend/src/services/hire/hireTalentIndex.ts:133 — `if (!slugs.size) continue;` the silent drop: no reason is recorded",
+        "backend/src/services/hire/hireTalentIndex.ts:164 — loadHireIndex, the production entry point",
+        "backend/src/services/hire/hireTalentDirectory.ts:144 — getHireTalentDirectory, the only caller in the public path"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": [
+        "the Career Prep learner list",
+        "portfolio page publication state",
+        "case study publication state on surface 'hire'"
+      ],
+      "outputs": [
+        "one row per learner: listable yes/no, and the named failing condition when no",
+        "a count of learners per failing condition"
+      ],
+      "workflow": [
+        "read the learners in scope",
+        "evaluate the same three conditions the live gate evaluates",
+        "record the failing condition rather than dropping the row",
+        "render the report"
+      ],
+      "exceptions": [
+        "a learner with no portfolio page at all is reported as 'no page', not as a gate failure",
+        "an unreadable case study read is reported as unknown, never as a failure"
+      ],
+      "dependencies": ["career prep enrollment data", "case study publication records"],
+      "application_pages": ["/admin/placement/students", "/admin/career-review"],
+      "apis": ["GET /api/admin/placement/students", "GET /api/public/hire/talent"],
+      "source_modules": [
+        "backend/src/services/hire/hireTalentIndex.ts",
+        "backend/src/services/hire/hireTalentDirectory.ts",
+        "backend/src/services/careerPrep/prepStudents.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_report", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_report", "read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "enrollment ids, full names (prepStudents.ts:11 selects e.full_name), portfolio slugs",
+      "public_facing": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Read-only. It reports who is not listable; publishing a page or approving a case study stays a human act already governed by careerReviewRoutes.ts:48-50.",
+      "blocked_by": [
+        "production_database — reading production learner data directly is default-denied; the report runs against a sandbox copy until a supervised pilot is approved",
+        "push_to_protected_main + production_deploy — any fix the report implies ships through a human-merged PR and a human deploy"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers questions from an already-generated report; runs nothing.",
+          "acceptance_criteria": "Every answer cites the report run id and the learner's enrollment id, and says unknown where no run covers them."
+        },
+        {
+          "autonomy": "autonomy:R5",
+          "behaviour": "Shadow run against a sandbox copy, compared against a human's own reading of the same learners.",
+          "acceptance_criteria": "No learner marked listable who is not, versus the human reference; every disagreement enumerated with a reason."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Human-triggered supervised run, output reviewed before anyone acts on it.",
+          "acceptance_criteria": "A named person triggered the run and signed off the output; no row was acted on automatically."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.employer_follow_up_draft_compliance_check",
+      "name": "Pre-check an employer follow-up against the message rules",
+      "business_outcome": "An employer's follow-up to a candidate is checked against the written rules (no en or em dash, at most one link, https only, only {first} and {booking link}, no attachments, a send time inside the window) before it is stored or sent, and a draft that passes can be produced on the first try.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur", "employer portal users"],
+      "classification": "existing_application",
+      "source": "The rules are implemented and already checked twice, at the route and again in the scheduler. Drafting against them does not exist.",
+      "supporting_evidence": [
+        "backend/src/services/placement/followUpRules.ts:31 — TEXT, every refusal in the employer's own words",
+        "backend/src/services/placement/followUpRules.ts:65 — draftProblem, the first thing wrong with a draft",
+        "backend/src/services/placement/followUpRules.ts:94 — mergedProblem, re-checked after merge so a learner's name cannot smuggle a dash or a link in",
+        "backend/src/services/placement/followUpRules.ts:110 — sendOnProblem, the send-time window",
+        "backend/src/routes/hireClientFollowUpRoutes.ts:74 — requestProblem, the route's pre-store check",
+        "backend/src/routes/hireClientFollowUpRoutes.ts:113 — POST /api/hire/client/follow-ups"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["a proposed follow-up body", "the candidate's first name", "a proposed send time"],
+      "outputs": ["the first rule the draft breaks, in the employer's own words, or nothing", "a compliant draft"],
+      "workflow": [
+        "run draftProblem over the proposed body",
+        "merge the candidate's first name and run mergedProblem again",
+        "check the proposed send time against the window",
+        "return the refusal or the compliant draft"
+      ],
+      "exceptions": [
+        "a name containing a dash or a link is caught by the post-merge check, not the pre-merge one",
+        "an out-of-window send time is a refusal, not a silent reschedule"
+      ],
+      "dependencies": ["hire_client_portal_enabled dark switch"],
+      "application_pages": ["employer portal (static site at hire.refactored.ai, outside this repo)"],
+      "apis": [
+        "GET /api/hire/client/follow-ups",
+        "POST /api/hire/client/follow-ups",
+        "POST /api/hire/client/follow-ups/:id/cancel"
+      ],
+      "source_modules": [
+        "backend/src/services/placement/followUpRules.ts",
+        "backend/src/services/placement/followUpStore.ts",
+        "backend/src/services/placement/followUpScheduler.ts"
+      ],
+      "required_tools": ["repo_read", "test_runner_jest", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["submit_draft", "read_refusal"], "agent": ["check_draft", "draft_message"] },
+        "production": { "human": ["submit_draft", "send_follow_up"], "agent": ["check_draft_only_never_send"] }
+      },
+      "pii_exposure": "the candidate's first name is merged into the body (followUpRules.ts:90 firstName, :100 mergeBody), and open and click tracking per send is stored (hireClientFollowUpRoutes.ts:43)",
+      "public_facing": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The message goes to a named candidate from a named employer. An agent may draft and check for ever; sending is the employer's own act and is not a capability this domain may hold.",
+      "blocked_by": [
+        "outbound_email — sending a follow-up is default-denied for this agent at every autonomy level",
+        "production_database — the follow-up store is written by the route, not by the checker"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains why a draft was refused, from the rule module only.",
+          "acceptance_criteria": "Every explanation names the rule and quotes the module's own refusal text; no explanation is invented."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Drafts a compliant follow-up for a human to send.",
+          "acceptance_criteria": "Every drafted body passes draftProblem AND mergedProblem; the agent performed no send."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.candidate_profile_completeness_coaching",
+      "name": "What is missing from a learner's Hire studio",
+      "business_outcome": "Tell a learner exactly which parts of their Hire profile are empty or switched off, so that 'no employer interest' has a named cause instead of being a mystery.",
+      "intended_users": ["Harpreet Kaur", "career prep learners", "career prep staff"],
+      "classification": "proposed_new",
+      "source": "Every field exists and is readable per learner; no completeness view or report exists anywhere in the repo.",
+      "supporting_evidence": [
+        "backend/src/services/hire/hireStudioSettings.ts:20 — INTRO_QUESTIONS, the three studio questions",
+        "backend/src/services/hire/hireStudioSettings.ts:30 — hireIntroInputSchema: roles, setups, location, earliestStart, workAuth",
+        "backend/src/services/hire/hireStudioSettings.ts:122 — publicIntro, which returns null when nothing public was filled in",
+        "backend/src/services/hire/hireStudioSettings.ts:144 — DEFAULT_AVAILABILITY, enabled:false, so booking is off by default for everyone",
+        "backend/src/services/hire/hireInterviews.ts:78 — CLOSED, what an opted-out candidate's profile shows",
+        "backend/src/services/hire/hirePortfolio.ts:78 — the four studio extras, each read as optional so a failure silently degrades the page"
+      ],
+      "implementation_state": "absent",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["one learner's hire_profile_intro row", "their hire_interview_availability row", "their case study order and intro video state"],
+      "outputs": ["a named list of missing or switched-off profile parts", "no advice about work authorization, ever"],
+      "workflow": [
+        "read the learner's studio rows",
+        "compare against the fields the public profile renders",
+        "list what is empty or disabled",
+        "omit every internal-only field from the output"
+      ],
+      "exceptions": [
+        "work_auth and location are internal-only and must never appear in output",
+        "an unreadable studio row is reported as unknown, not as empty"
+      ],
+      "dependencies": ["portal session (a learner may only read their own studio)"],
+      "application_pages": ["/portal/portfolio (the Hire tab)"],
+      "apis": [
+        "GET/PUT /api/portal/career/portfolio-page/hire-intro",
+        "GET/PUT /api/portal/career/portfolio-page/interview-availability",
+        "GET/PUT /api/portal/career/portfolio-page/case-study-order",
+        "GET/POST/PUT/DELETE /api/portal/career/portfolio-page/hire-video"
+      ],
+      "source_modules": [
+        "backend/src/services/hire/hireStudioSettings.ts",
+        "backend/src/services/hire/hirePortfolio.ts",
+        "backend/src/services/hire/hireInterviews.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "HIGH AND CONSTRAINED. work_auth and location are stored here and are explicitly declared internal-only at backend/src/services/hire/hireStudioSettings.ts:13 (never read work_auth, internal, kit non-negotiable). No agent output may carry work authorization.",
+      "public_facing": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R5",
+      "max_autonomy_rationale": "Advisory only. Only the learner may write their own studio: hireStudioSettings.ts:5 takes the enrollment from the session and never from a request body, so an agent cannot fill a profile in even if it wanted to.",
+      "blocked_by": [
+        "production_database — per-learner reads against production need a supervised pilot",
+        "portal_write_as_a_learner — writing a learner's own studio is default-denied and architecturally impossible here"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers 'what is missing from this profile' from a stored report.",
+          "acceptance_criteria": "No answer contains work_auth or location; every claim cites the field it read."
+        },
+        {
+          "autonomy": "autonomy:R5",
+          "behaviour": "Shadow run across a sandbox cohort, compared against a human's own review.",
+          "acceptance_criteria": "Zero outputs containing an internal-only field; no false 'complete' versus the human reference."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.talent_directory_search_and_match_explanation",
+      "name": "Answer 'who do we have for this role', with the gate cited",
+      "business_outcome": "Answer a staff or employer question about available talent from the live public directory projection, and state plainly that the answer covers only people the gate lists, never the full roster.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur", "employer portal users"],
+      "classification": "existing_application",
+      "source": "The directory, its query parser, filters, facets and pagination are all built and public. Ranking against a job description exists nowhere.",
+      "supporting_evidence": [
+        "backend/src/routes/publicHireTalentRoutes.ts:188 — GET /api/public/hire/talent",
+        "backend/src/routes/publicHireTalentRoutes.ts:43 — parseHireTalentQuery, the only accepted query shape",
+        "backend/src/services/hire/hireTalentDirectory.ts:86 — assembleDirectory: filters, sort, spotlight, totals, facets, page",
+        "backend/src/services/hire/hireTalentDirectory.ts:102 — spotlight: admin picks first, else the three most recent, labelled 'latest' so it is never presented as a pick",
+        "backend/src/services/hire/hireTalentDirectory.ts:38 — CARD_TTL_MS, a 120 second card cache; the gate itself is never cached",
+        "backend/src/services/hire/hireCaseStudyOnly.ts:48 — restrictToHireCaseStudies: only approved, Hire-published case studies may appear"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["a role or skill question", "the public directory projection"],
+      "outputs": ["matching candidates with the filters applied", "an explicit statement that only gate-listed people are covered"],
+      "workflow": [
+        "parse the question into the directory's own accepted query shape",
+        "read the directory projection",
+        "answer with the matches",
+        "state the coverage limit in the same answer"
+      ],
+      "exceptions": [
+        "a question that cannot be expressed in the accepted query shape is refused rather than approximated",
+        "a cached card is never presented as a live gate result"
+      ],
+      "dependencies": ["case study publication on surface 'hire'"],
+      "application_pages": [
+        "hire.refactored.ai directory and /talent/<slug>/ (static site, outside this repo)",
+        "/admin (HirePersonFirstPreview, the in-repo admin preview)"
+      ],
+      "apis": ["GET /api/public/hire/talent", "GET /api/public/portfolios/:slug?surface=hire"],
+      "source_modules": [
+        "backend/src/services/hire/hireTalentDirectory.ts",
+        "backend/src/services/hire/hireTalentIndex.ts",
+        "backend/src/services/hire/hireTalentQuery.ts",
+        "backend/src/services/hire/hireTalentProjection.ts",
+        "backend/src/services/hire/hireCaseStudyOnly.ts"
+      ],
+      "required_tools": ["repo_read", "http_fetch_allowlisted_public_host", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["ask_question", "read_answer"], "agent": ["read_public_projection", "draft_answer"] },
+        "production": { "human": ["ask_question", "read_answer"], "agent": ["read_public_projection"] }
+      },
+      "pii_exposure": "Public-surface only and bounded: the card can never show more than the person's own public page (hireTalentDirectory.ts:10), and the email is explicitly nulled on this surface (hirePortfolio.ts:87).",
+      "public_facing": true,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Reading and explaining a public projection discloses nothing that is not already public. Acting on the answer, by putting someone forward, is a different capability with a human decision on it.",
+      "blocked_by": [
+        "unbounded_network — fetching arbitrary hosts is default-denied; this needs the public Hire host on an allow-list",
+        "put_forward — recommending is not putting forward; see recruiting.put_forward_candidate_shortlist"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers from the public projection only.",
+          "acceptance_criteria": "Every answer carries the coverage caveat and cites the slugs it used."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Answers staff questions on demand against the live public projection.",
+          "acceptance_criteria": "No answer contains a field absent from the public card; no answer implies full-roster coverage."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.headline_draft_review_queue",
+      "name": "Pre-screen a candidate's proposed Hire headline",
+      "business_outcome": "Each candidate-proposed Hire headline reaches a reviewer with a drafted recommendation attached, so the queue moves without the reviewer judging each one cold, and a learner's headline stops being stuck behind an unread queue.",
+      "intended_users": ["Harpreet Kaur", "career review admins"],
+      "classification": "existing_application",
+      "source": "The queue, the two endpoints, the admin component and the stale-draft guard all exist and are human-driven. No screening exists.",
+      "supporting_evidence": [
+        "backend/src/services/hire/hireHeadlineReview.ts:57 — listHeadlineDrafts, drafts that differ from the live headline, oldest first, capped at 200",
+        "backend/src/services/hire/hireHeadlineReview.ts:72 — decideHeadline, approve writes both the frozen copy and enrollments.title in one transaction",
+        "backend/src/services/hire/hireHeadlineReview.ts:85 — the StaleDraft 409: a reviewer can never approve text they did not read",
+        "backend/src/routes/admin/careerReviewRoutes.ts:43 — GET /api/admin/career/hire-headline-drafts, requireAdmin",
+        "backend/src/routes/admin/careerReviewRoutes.ts:44 — POST /api/admin/career/hire-headline-drafts/:enrollmentId",
+        "frontend/src/pages/admin/HireHeadlineReview.tsx:67 — the approve button; reject at :70"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the pending headline drafts", "the live headline for comparison"],
+      "outputs": ["a recommendation per draft with its reason", "no decision"],
+      "workflow": [
+        "read the pending drafts",
+        "check length, claim and banned phrasing",
+        "attach a recommendation and its reason",
+        "leave the decision to the reviewer"
+      ],
+      "exceptions": [
+        "a draft that changed since it was read must be re-read; the StaleDraft 409 is the existing guard",
+        "a recommendation is never written into the headline field"
+      ],
+      "dependencies": ["admin session (admins only, not mentors)"],
+      "application_pages": ["/admin/career-review"],
+      "apis": [
+        "GET /api/admin/career/hire-headline-drafts",
+        "POST /api/admin/career/hire-headline-drafts/:enrollmentId"
+      ],
+      "source_modules": [
+        "backend/src/services/hire/hireHeadlineReview.ts",
+        "backend/src/controllers/hireHeadlineController.ts",
+        "frontend/src/pages/admin/HireHeadlineReview.tsx"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_queue", "decide"], "agent": ["read_queue", "draft_recommendation"] },
+        "production": { "human": ["read_queue", "decide"], "agent": ["draft_recommendation_only"] }
+      },
+      "pii_exposure": "full name joined from enrollments (hireHeadlineReview.ts:59) plus the learner's own self-description",
+      "public_facing": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The approved text becomes public copy about a named person, and careerReviewRoutes.ts:42 restricts the decision to admins rather than mentors. An agent may recommend and never decide.",
+      "blocked_by": [
+        "production_database — writing enrollments.title is the decision itself and is default-denied",
+        "approve_headline — the POST stays a human click"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains what is wrong with a headline when asked.",
+          "acceptance_criteria": "Every explanation names the rule it applied; no explanation claims a decision was made."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Attaches a recommendation to each queued draft for the reviewer.",
+          "acceptance_criteria": "Every queued draft carries a recommendation and a reason; zero headlines changed by the agent."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.put_forward_candidate_shortlist",
+      "name": "Draft which candidates to put forward to which employer",
+      "business_outcome": "The domain's core act. Today a staff member decides, one click at a time, which Career Prep learner to put forward to which employer account. An agent can draft the shortlist with its reasoning; the staff member still clicks.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur", "placement desk staff"],
+      "classification": "existing_application",
+      "source": "The action is fully built and audited; the recommendation is purely in a human's head.",
+      "supporting_evidence": [
+        "backend/src/routes/admin/careerDeskRoutes.ts:76 — POST /api/admin/placement/desk/clients/:id/candidates, requireSection('placement')",
+        "backend/src/services/placement/careerDeskService.ts:112 — putForward: refuses unless careerPrepEnabled(enrollmentId), writes exactly one audit row either way",
+        "backend/src/services/placement/careerDeskOpsStore.ts:66 — the insert, guarded by EXISTS hire_clients and EXISTS enrollments (:69)",
+        "backend/src/services/placement/careerDeskOpsStore.ts:54 — clients, each employer with a live candidate count",
+        "backend/src/routes/hireClientRoutes.ts:86 — store.clientCandidates(clientId): the employer only ever sees who was put forward to them",
+        "frontend/src/pages/admin/careerDesk/careerDeskApi.ts:86 — putForward, the one button"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the employer account and what it is hiring for", "the listable candidate set", "readiness evidence"],
+      "outputs": ["a ranked shortlist with a reason per candidate", "no disclosure"],
+      "workflow": [
+        "read the employer account and its live candidates",
+        "read the candidates who pass the listing gate",
+        "rank with a stated reason each",
+        "hand the shortlist to a staff member, who clicks or does not"
+      ],
+      "exceptions": [
+        "a candidate whose career prep is not enabled is excluded, as putForward itself would refuse them",
+        "a candidate already put forward to that employer is not proposed again"
+      ],
+      "dependencies": ["hire_clients rows", "career prep enablement per learner"],
+      "application_pages": ["/admin/placement/fees and the other placement desk tabs"],
+      "apis": [
+        "GET /api/admin/placement/desk/placements",
+        "POST /api/admin/placement/desk/clients/:id/candidates",
+        "GET /api/hire/client/candidates"
+      ],
+      "source_modules": [
+        "backend/src/services/placement/careerDeskService.ts",
+        "backend/src/services/placement/careerDeskOpsStore.ts",
+        "backend/src/services/placement/clientStore.ts",
+        "backend/src/services/placement/clientCards.ts",
+        "backend/src/routes/admin/careerDeskRoutes.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_shortlist", "put_forward"], "agent": ["read_sandbox_db", "draft_shortlist"] },
+        "production": { "human": ["read_shortlist", "put_forward"], "agent": ["draft_shortlist_only_never_disclose"] }
+      },
+      "pii_exposure": "HIGHEST IN THE DOMAIN. Putting someone forward creates a disclosure of a named learner to a named third-party company. The downstream card carries name, initials, a readiness score and a public profile URL (hireClientRoutes.ts:51, :60).",
+      "public_facing": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The POST discloses a named learner to a named employer. That is irreversible in the sense that matters: the employer has seen them. An agent may rank and explain; the click never moves.",
+      "blocked_by": [
+        "production_database — the put-forward insert is the disclosure and is default-denied",
+        "disclose_learner_to_third_party — not a capability this agent may hold at any autonomy level"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains why a candidate would or would not suit an opening, from stored evidence.",
+          "acceptance_criteria": "Every reason cites the evidence it read; no output names a candidate to anyone outside the platform."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Drafts a ranked shortlist for a staff member to action.",
+          "acceptance_criteria": "Zero put-forward rows written by the agent; every shortlist entry carries a reason a human can check."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.placement_interview_review_queue_disposition",
+      "name": "Propose the match for interviews the inbox could not place",
+      "business_outcome": "When an email in a learner's job-search inbox is detected as an interview but cannot be confidently attached to a learner or an existing interview, the agent proposes the match with its evidence and a human decides. Nothing moves state on a guess.",
+      "intended_users": ["Harpreet Kaur", "placement desk staff"],
+      "classification": "existing_application",
+      "source": "Ingest, the confidence bands, the four review-item kinds and the staff actions are all built. Nothing proposes a resolution.",
+      "supporting_evidence": [
+        "backend/src/services/placement/interviewIngest.ts:14 — the bands: at or above 0.95 new, 0.70 to 0.94 review, below that no interview and a low_confidence item only",
+        "backend/src/services/placement/interviewIngest.ts:42 — matchInterview, PURE: company always, position when the event names one",
+        "backend/src/services/placement/interviewIngest.ts:69 — reviewItem, the insert into placement_review_items",
+        "backend/src/services/placement/interviewIngest.ts:129 — unmatched_update and ambiguous_update; an ambiguous cancellation changes nothing because it is terminal",
+        "backend/src/services/placement/interviewIngest.ts:168 — unmatched_learner when the job-search address resolves to nobody",
+        "backend/src/services/placement/careerDeskService.ts:38 — reviewQueue, four reads merged and sorted oldest first"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the review queue items", "the candidate interviews they might belong to"],
+      "outputs": ["a proposed match per item with its evidence", "no state change"],
+      "workflow": [
+        "read the queue oldest first",
+        "propose the learner or interview the item belongs to",
+        "state the evidence and the confidence",
+        "leave every state change to the staff action"
+      ],
+      "exceptions": [
+        "an ambiguous cancellation is never proposed as resolved; it is terminal and the code deliberately changes nothing",
+        "a proposal below the module's own review band is presented as a question, not an answer"
+      ],
+      "dependencies": ["job-search inbox ingest", "career_prep_inbox_tests_enabled dark switch"],
+      "application_pages": ["/admin/placement/queue"],
+      "apis": [
+        "GET /api/admin/placement/desk/queue",
+        "POST /api/admin/placement/desk/review-items/:id/actions",
+        "POST /api/admin/placement/desk/interviews/:id/actions",
+        "POST /api/admin/placement/desk/interviews/:id/type"
+      ],
+      "source_modules": [
+        "backend/src/services/placement/interviewIngest.ts",
+        "backend/src/services/placement/careerDeskQueue.ts",
+        "backend/src/services/placement/careerDeskActions.ts",
+        "backend/src/services/placement/careerDeskService.ts",
+        "backend/src/services/placement/inboxEvents.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_queue", "action_item"], "agent": ["read_sandbox_db", "draft_proposal"] },
+        "production": { "human": ["read_queue", "action_item"], "agent": ["draft_proposal_only"] }
+      },
+      "pii_exposure": "THIRD-PARTY PII. Review items store the recruiter's name and email, the company, the position and the email subject (interviewIngest.ts:70 builds the summary, :96 stores contact_name and contact_email). This is a recruiter's personal data arriving through a learner's mailbox.",
+      "public_facing": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The module's own reasoning is the ceiling: below 0.70 a human decides (interviewIngest.ts:14), and an ambiguous update must never hit a guess (:20). An agent that could resolve these would be overriding that rule.",
+      "blocked_by": [
+        "production_database — resolving a review item writes interview state and is default-denied",
+        "read_learner_mailbox — the agent reads the ingested items, never the mailbox"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains what a queue item appears to be, from the stored item only.",
+          "acceptance_criteria": "Every explanation cites the item id and its stored fields; no mailbox is read."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Attaches a proposed disposition to each queue item for a staff member.",
+          "acceptance_criteria": "Zero review items resolved by the agent; every proposal carries its confidence and evidence."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.interview_request_triage_and_reply_drafting",
+      "name": "Help a candidate answer an employer's interview request",
+      "business_outcome": "An employer books an open slot on a candidate's Hire profile; the candidate must confirm, decline or propose another time. The agent summarises each request and drafts the reply; the candidate presses the button.",
+      "intended_users": ["Harpreet Kaur", "career prep learners"],
+      "classification": "existing_application",
+      "source": "The public booking path, the per-candidate advisory lock, the candidate inbox and the three transitions are all built. Triage and drafting are absent.",
+      "supporting_evidence": [
+        "backend/src/services/hire/hireInterviews.ts:167 — requestInterview; the advisory lock at :182, the open-slot re-check at :198",
+        "backend/src/services/hire/hireInterviewInbox.ts:9 — NO EMPLOYER EMAIL: the candidate sees who is asking but not the address",
+        "backend/src/services/hire/hireInterviewInbox.ts:69 — TRANSITIONS: confirm, decline, propose, anything else a 409",
+        "backend/src/services/hire/hireInterviewInbox.ts:93 — actOnInterview, scoped WHERE id = $1 AND enrollment_id = $2",
+        "backend/src/routes/publicHireTalentRoutes.ts:201 — POST /api/public/hire/interviews",
+        "backend/src/routes/careerPortfolioRoutes.ts:154 — POST /api/portal/career/hire-interviews/:id/:action"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the candidate's interview inbox", "their availability"],
+      "outputs": ["a summary per request and a drafted reply", "no transition"],
+      "workflow": [
+        "read the candidate's inbox",
+        "summarise who is asking and for what",
+        "draft confirm, decline or propose-another-time text",
+        "leave the transition to the candidate"
+      ],
+      "exceptions": [
+        "the employer's email address is withheld from the candidate by design and must stay withheld in any summary",
+        "a transition outside the permitted three is a 409 and must not be proposed"
+      ],
+      "dependencies": ["portal session", "hire interview availability"],
+      "application_pages": ["/portal/portfolio (Hire tab)", "/talent/<slug>/schedule/ (static site, outside this repo)"],
+      "apis": [
+        "GET /api/public/hire/talent/:slug/slots",
+        "POST /api/public/hire/interviews",
+        "GET /api/public/hire/interviews/:id/proposal",
+        "POST /api/public/hire/interviews/:id/accept",
+        "GET /api/portal/career/hire-interviews",
+        "POST /api/portal/career/hire-interviews/:id/:action"
+      ],
+      "source_modules": [
+        "backend/src/services/hire/hireInterviews.ts",
+        "backend/src/services/hire/hireInterviewInbox.ts",
+        "backend/src/services/hire/hireInterviewAccept.ts",
+        "backend/src/services/hire/hireInterviewNotify.ts",
+        "backend/src/services/hire/hireSlots.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_inbox", "act"], "agent": ["read_sandbox_db", "draft_reply"] },
+        "production": { "human": ["read_inbox", "act"], "agent": ["draft_reply_only"] }
+      },
+      "pii_exposure": "Both directions: employer name, email, company, role, message and up to five extra interviewer addresses are stored (hireInterviews.ts:203). The employer's email is stored but withheld from the candidate by design and must stay withheld.",
+      "public_facing": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Only the candidate may accept an interview in their own name. An agent that could confirm would be committing a person to a meeting.",
+      "blocked_by": [
+        "act_as_a_learner — the transition endpoints are scoped to the learner's own session and are default-denied to an agent",
+        "outbound_email — notifying an employer is not this agent's act"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Summarises a request when the candidate asks.",
+          "acceptance_criteria": "No summary contains the employer's email address; every summary cites the stored request."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Drafts the three possible replies for the candidate to pick from.",
+          "acceptance_criteria": "Zero transitions performed by the agent; every draft maps to one of the three permitted transitions."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.candidate_card_fact_provenance_check",
+      "name": "Every number an employer sees has a source or is null",
+      "business_outcome": "The facts on an employer-facing candidate card either trace to a real source or read as absent, never as a made-up number, and never as 'none yet' when the truth is 'could not load'.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur"],
+      "classification": "existing_application",
+      "source": "The rule is already written into the module and its docblock. No standing check that it stays true exists.",
+      "supporting_evidence": [
+        "backend/src/services/placement/clientCards.ts:5 — the docblock rule: every fact from a real source or null, never invented",
+        "backend/src/services/placement/clientCards.ts:38 — latestReadiness, one statement over prep_readiness_daily for already-scoped ids only",
+        "backend/src/services/placement/clientCards.ts:74 — loadCardFacts: never lists anyone on its own",
+        "backend/src/services/placement/clientCards.ts:81 — the catch that sets profilesUnavailable, so the page says could not load rather than none",
+        "backend/src/routes/hireClientRoutes.ts:88 — card facts read ONLY for the ids the client-scoped query returned",
+        "backend/src/routes/hireClientRoutes.ts:60 — CandidatesResponse, the strict response contract"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["a rendered candidate card", "the queries behind each of its facts"],
+      "outputs": ["per fact: its source, or absent, or could-not-load", "a list of any fact with no traceable source"],
+      "workflow": [
+        "read the card facts for a scoped set of candidates",
+        "trace each fact to the query that produced it",
+        "distinguish absent from unreadable",
+        "report any fact that traces to neither"
+      ],
+      "exceptions": [
+        "a could-not-load must never be reported as absent; that conflation is the defect this check exists to catch",
+        "the check never widens the scoped candidate set"
+      ],
+      "dependencies": ["hire_client_portal_enabled dark switch"],
+      "application_pages": ["employer portal (static site, outside this repo)"],
+      "apis": ["GET /api/hire/client/candidates", "GET /api/hire/client/candidates/:enrollmentId"],
+      "source_modules": [
+        "backend/src/services/placement/clientCards.ts",
+        "backend/src/services/placement/clientStore.ts",
+        "backend/src/services/placement/clientView.ts",
+        "backend/src/routes/hireClientRoutes.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_check", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_check", "read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "Includes a judgement about a person: a 0 to 100 readiness score derived from observed practice sessions is shown to an employer (clientCards.ts:14, hireClientRoutes.ts:52). Readiness is sensitive, not merely identifying.",
+      "public_facing": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "A provenance check, not a judgement. It changes nothing and its whole output is a claim about where numbers came from.",
+      "blocked_by": [
+        "production_database — tracing production facts needs a supervised pilot",
+        "widen_client_scope — the check may never read candidates outside the employer's own scoped set"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers where a number on a card came from, from a stored check run.",
+          "acceptance_criteria": "Every answer names the query; unknown where no run covers the card."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Supervised run over the live scoped cards, report filed for review.",
+          "acceptance_criteria": "No fact reported as sourced without the query named; absent and unreadable never conflated."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.intro_request_intake_and_routing_audit",
+      "name": "Every employer intro request reached a human",
+      "business_outcome": "An employer asking to be introduced to a candidate is always answered by a person. The request becomes a lead and a routing rule notifies the owner; nothing today checks that the chain completed.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur"],
+      "classification": "existing_application",
+      "source": "Intake and routing are implemented; any audit of whether a reply happened is absent.",
+      "supporting_evidence": [
+        "backend/src/services/hire/hireIntro.ts:29 — HIRE_INTRO_SOURCE = 'hire-refactored', entry intro_request (:30)",
+        "backend/src/services/hire/hireIntro.ts:55 — introIdempotencyKey = sha256(email + slug + Central day): one notification per employer per candidate per day",
+        "backend/src/services/hire/hireIntro.ts:62 — claimKey, ON CONFLICT DO NOTHING, claimed before ingest",
+        "backend/src/services/hire/hireIntro.ts:109 — handleIngest: lead dedup, prospect account, activity log, routing",
+        "backend/src/services/hire/hireIntro.ts:121 — ingest failure releases the key and answers 502, so the employer's resubmit is the only retry",
+        "backend/src/routes/publicHireTalentRoutes.ts:189 — POST /api/public/hire/intro, rate-limited 5 per 15 minutes"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the intro request claim rows", "the leads and activity they produced"],
+      "outputs": ["per request: whether a lead, a routing notification and a human reply exist", "a list of requests with no reply"],
+      "workflow": [
+        "read the claim rows",
+        "join to the lead and activity each produced",
+        "check whether a human reply followed",
+        "report the ones that did not"
+      ],
+      "exceptions": [
+        "a 502 ingest failure is reported as a failed intake, not as an unanswered employer",
+        "the claim table holds only a hash, so a request with no downstream lead cannot be attributed to a person"
+      ],
+      "dependencies": ["lead ingestion", "routing rules"],
+      "application_pages": ["hire.refactored.ai intro form (static site, outside this repo)", "the existing leads and CRM admin surfaces"],
+      "apis": ["POST /api/public/hire/intro"],
+      "source_modules": [
+        "backend/src/services/hire/hireIntro.ts",
+        "backend/src/services/leadIngestionService.ts",
+        "backend/src/services/hire/hireTalentIndex.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_audit", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_audit", "read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "Employer name, email, company, role and free-text message pass through (hireIntro.ts:32). Worth recording the deliberate asymmetry: the hire_intro_requests table stores only the hash, the slug and a timestamp, no email and no name (hireIntro.ts:18), and the candidate is never contacted and their details never returned (:9).",
+      "public_facing": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Auditing is read-only, but the action it implies, replying to an employer on Colaberry's behalf, is a human act and must stay one.",
+      "blocked_by": [
+        "outbound_email — replying to an employer is default-denied",
+        "production_database — auditing live leads needs a supervised pilot"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers whether a given intro request produced a lead, from a stored audit.",
+          "acceptance_criteria": "Every answer cites the claim row and the lead id, and says unknown where the hash cannot be attributed."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Produces the unanswered-request list for a human to work.",
+          "acceptance_criteria": "Zero emails sent by the agent; every listed request carries the evidence that no reply exists."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.offer_and_fee_record_integrity_review",
+      "name": "Every sent offer has a server-computed fee and a recorded agreement",
+      "business_outcome": "Each offer an employer sends carries a fee computed by the server at the rate in force, the name of whoever ticked the agreement, which agreement text they saw, and once accepted exactly one invoice record. A later rate change never retro-changes a sent offer.",
+      "intended_users": ["Vivek Kumar Burra", "placement desk staff", "finance"],
+      "classification": "existing_application",
+      "source": "The rules are implemented and each is also a database constraint. No review or report over them exists.",
+      "supporting_evidence": [
+        "backend/src/services/placement/offerService.ts:40 — feeRate: a missing, unreadable or out-of-range setting falls back to 1.1 and says so in a log line",
+        "backend/src/services/placement/offerService.ts:53 — prepare: refuses without feeAgreed, agreedBy, agreementTextVersion; over-length text is refused, never truncated (:60)",
+        "backend/src/services/placement/offerService.ts:117 — respondToOffer under the group's row lock; accept writes ONE invoice (:126, offer_id UNIQUE)",
+        "backend/src/services/placement/offerService.ts:142 — the candidate is shown the pay, NEVER the fee, the rate or the invoice",
+        "backend/src/routes/hireClientRoutes.ts:111 — makeOffer: the fee is computed by the server, never taken from the page (:26)",
+        "backend/src/routes/admin/careerDeskRoutes.ts:75 — POST /api/admin/placement/desk/invoices/:id/status"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the sent offers", "their fee rows and agreement records", "their invoices"],
+      "outputs": ["per offer: fee source, agreement record, invoice count", "a list of any offer failing one of the three"],
+      "workflow": [
+        "read the sent offers",
+        "check the fee was server-computed at the rate in force",
+        "check the agreement name and text version are recorded",
+        "check an accepted offer has exactly one invoice"
+      ],
+      "exceptions": [
+        "a fallback fee rate is reported as a fallback, with the log line, not as the rate in force",
+        "the review never exposes the fee or the rate on any candidate-facing surface"
+      ],
+      "dependencies": ["placement offers and invoices"],
+      "application_pages": ["/admin/placement/fees", "/portal/career (the learner's Offers sheet)", "employer portal (static site)"],
+      "apis": [
+        "GET /api/hire/client/offers",
+        "POST /api/hire/client/offers",
+        "GET /api/portal/career-prep/offers",
+        "POST /api/portal/career-prep/offers/:groupId/:decision",
+        "GET /api/admin/placement/desk/placements",
+        "POST /api/admin/placement/desk/invoices/:id/status"
+      ],
+      "source_modules": [
+        "backend/src/services/placement/offerService.ts",
+        "backend/src/services/placement/offerStore.ts",
+        "backend/src/services/placement/feeCalculator.ts",
+        "backend/src/services/placement/careerDeskOpsStore.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_review", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_review", "read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "A named learner's salary or hourly rate, start date and offer status (hireClientRoutes.ts:56). The candidate must never be shown the fee, the rate or the invoice.",
+      "public_facing": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Money and a job offer. Nothing in this area emails or bills anyone today, and an agent must not be the change that starts.",
+      "blocked_by": [
+        "production_database — reading live offer and invoice rows needs a supervised pilot",
+        "financial_write — changing a fee, an invoice status or an offer is default-denied",
+        "outbound_email — no offer or invoice notification is this agent's act"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers where an offer's fee came from, from a stored review.",
+          "acceptance_criteria": "Every answer names the rate row or the fallback, and never states a fee on a candidate-facing surface."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Produces the integrity report for a human to act on.",
+          "acceptance_criteria": "Zero financial rows written by the agent; every exception carries the constraint it would violate."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.employer_portal_access_and_scope_audit",
+      "name": "Who can see which candidates, and nothing leaks",
+      "business_outcome": "A standing answer to: which employer accounts exist, who may sign in, which candidates each one can see, whether the portal switch is on, and whether any response has ever carried a meeting-provider link or a candidate's address.",
+      "intended_users": ["Vivek Kumar Burra", "platform security reviewers"],
+      "classification": "existing_application",
+      "source": "Every guard exists; no audit over them does.",
+      "supporting_evidence": [
+        "backend/src/services/placement/clientAuth.ts:52 — portalOn, the switch read on every request so turning it off ends sessions at once",
+        "backend/src/services/placement/clientAuth.ts:69 — requestLink: one uniform answer for every case; the route answers 202 before any lookup so timing cannot enumerate",
+        "backend/src/services/placement/clientAuth.ts:118 — requireHireClient: switch, audience-scoped JWT, member re-read on every request",
+        "backend/src/routes/hireClientRoutes.ts:27 — every data route scoped in SQL by the session's client; answers never cached",
+        "backend/src/routes/hireClientRoutes.ts:55 — the joinPage regex: Join is the signed room page, never the provider's link",
+        "backend/src/services/placement/darkSwitches.ts:9 — hire_client_portal_enabled"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["employer accounts and members", "the dark switch state", "response shapes from the client routes"],
+      "outputs": ["an access map per employer account", "any response carrying a provider link or a candidate address"],
+      "workflow": [
+        "read the employer accounts and their members",
+        "read the switch state as it is now",
+        "check each client route's response shape against the no-provider-link rule",
+        "report, without naming which addresses have access"
+      ],
+      "exceptions": [
+        "the non-enumeration design is itself a control: the report must not undo it by listing which addresses can sign in",
+        "an unreadable switch is reported as unknown, not as off"
+      ],
+      "dependencies": ["hire_client_portal_enabled dark switch"],
+      "application_pages": ["employer portal (static site)", "/admin/placement/fees for the client list"],
+      "apis": [
+        "POST /api/hire/client/auth/request-link",
+        "POST /api/hire/client/auth/redeem",
+        "GET /api/hire/client/candidates"
+      ],
+      "source_modules": [
+        "backend/src/services/placement/clientAuth.ts",
+        "backend/src/services/placement/clientStore.ts",
+        "backend/src/services/placement/darkSwitches.ts",
+        "backend/src/modules/delivery/clientMagicLink.ts",
+        "backend/src/db/ensureHireClientSchema.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_audit", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_audit", "read_report"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "Employer member email addresses and sign-in token rows. The non-enumeration design is a PII control in itself and the report must not defeat it.",
+      "public_facing": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Creating or removing an employer's access is a human act. The audit may describe access; it may never grant or revoke it.",
+      "blocked_by": [
+        "production_database — reading live sign-in rows needs a supervised pilot",
+        "grant_or_revoke_access — default-denied at every autonomy level"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers which candidates an employer account can see, from a stored audit.",
+          "acceptance_criteria": "No answer enumerates sign-in addresses; every claim cites the scoping query."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Produces the access map and the leak check for a human to review.",
+          "acceptance_criteria": "Zero access changes by the agent; any provider-link finding reproduced by a test."
+        }
+      ]
+    },
+    {
+      "capability_id": "recruiting.placement_pipeline_status_briefing",
+      "name": "One honest read of the whole pipeline",
+      "business_outcome": "Vivek gets one periodic read: how many learners have recent prep evidence, how many are listable on Hire, interviews by state, offers by status, invoices outstanding, with every figure traced to the query that produced it and unknown where nothing was measured.",
+      "intended_users": ["Vivek Kumar Burra", "Harpreet Kaur"],
+      "classification": "manager_defined",
+      "source": "The manager needs the read; the pieces exist in five separate places and nothing joins them.",
+      "supporting_evidence": [
+        "backend/src/services/careerPrep/prepStudents.ts:11 — listPrepStudents: 90-day window, capped at 500, readiness absent rather than 0",
+        "backend/src/routes/admin/placementRoutes.ts:44 — GET /api/admin/placement/students",
+        "backend/src/routes/careerPrepPlacementInterviewsRoutes.ts:29 — the learner-side KPI shape: upcoming, waiting, recruiter, held, scored",
+        "backend/src/services/placement/careerDeskOpsStore.ts:48 — kpis over placement_offers joined to placement_invoices",
+        "backend/src/services/placement/careerDeskService.ts:58 — placements(): fee rate, KPIs, offers, clients",
+        "backend/src/routes/admin/careerDeskRoutes.ts:63 — GET /api/admin/placement/desk, the overview including switch state as read now"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Vivek Kumar Burra must confirm scope, exceptions and success measures",
+      "inputs": ["the five component reads named in the evidence"],
+      "outputs": ["one briefing with every figure sourced", "unknown wherever nothing was measured"],
+      "workflow": [
+        "run each component read",
+        "record the query behind each figure",
+        "aggregate so no individual is identifiable beyond what the reader already may see",
+        "render the briefing"
+      ],
+      "exceptions": [
+        "a figure with no measurement is unknown, never zero; prepStudents.ts:11 already models this",
+        "the briefing aggregates: it is the easiest place in the domain for PII to leak into a document"
+      ],
+      "dependencies": ["all three dark switches, whose state is part of the briefing"],
+      "application_pages": [
+        "/admin/placement/students",
+        "/admin/placement/queue",
+        "/admin/placement/inboxes",
+        "/admin/placement/bookings",
+        "/admin/placement/fees"
+      ],
+      "apis": [
+        "GET /api/admin/placement/students",
+        "GET /api/admin/placement/students/:id/prep",
+        "GET /api/admin/placement/desk",
+        "GET /api/admin/placement/desk/placements",
+        "GET /api/admin/placement/desk/bookings",
+        "GET /api/admin/placement/desk/inboxes"
+      ],
+      "source_modules": [
+        "backend/src/services/careerPrep/prepStudents.ts",
+        "backend/src/services/placement/careerDeskService.ts",
+        "backend/src/services/placement/careerDeskOpsStore.ts",
+        "backend/src/services/placement/placementInterviewsView.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_briefing", "read_briefing"], "agent": ["read_sandbox_db", "draft_briefing"] },
+        "production": { "human": ["run_briefing", "read_briefing"], "agent": ["none_until_supervised_pilot_approved"] }
+      },
+      "pii_exposure": "Names, readiness scores, employer names and pay all feed it. The tightest aggregation rule in the domain belongs here, because a briefing is the easiest place for PII to leak into a document that gets forwarded.",
+      "public_facing": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Producing the read is safe and aggregated. Anything it recommends is a human decision belonging to one of the capabilities above.",
+      "blocked_by": [
+        "production_database — a production briefing needs a supervised pilot",
+        "outbound_email — delivering the briefing by mail is not part of this capability"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers a pipeline question from the last stored briefing.",
+          "acceptance_criteria": "Every figure cites its query; unknown stated wherever nothing was measured."
+        },
+        {
+          "autonomy": "autonomy:R5",
+          "behaviour": "Shadow briefing against a sandbox copy, compared against a human's own count.",
+          "acceptance_criteria": "No figure differs from the human reference without an enumerated reason; no individual identifiable beyond the reader's existing access."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Human-triggered supervised briefing, reviewed before circulation.",
+          "acceptance_criteria": "A named person triggered and signed off; every figure sourced; no un-aggregated PII in the document."
+        }
+      ]
+    }
+  ],
+  "legacy_dispositions": [],
+  "notes": [
+    "ZERO INHERITABLE IS WHAT THE EVIDENCE SHOWS, and this is the opposite of website.json's situation. One legacy row names this domain and its source file is absent from disk, confirmed by checking the whole partnerships/ directory. So zero_inheritable is true and no capability is classified 'inherited'. The product_experience precedent (capabilityRecord.ts:21, zero legacy rows and 25 capabilities) is the one to follow: legacy inheritance is one input of four, not the definition.",
+    "legacy_dispositions IS EMPTY ON PURPOSE, AND THE FIRST DRAFT OF THIS FILE GOT IT WRONG. Employer_Relationship_Agent is the one legacy registry row that names recruiting (registered at backend/src/services/agentRegistrySeed.ts:1456, description :1463, source file absent from disk). Listing it here looked like diligence and was double-counting: it is ALREADY dispositioned 'retired' in the tracked bucket at capabilities/_unresolved.json:249, and capabilityRecord's census asserts that nothing is accounted for twice. That assertion caught it. The row stays accounted for where it already lives, this array stays empty, and the row is named in this note so nobody concludes it was missed.",
+    "THE WHOLE SUBSYSTEM IS DARK-SWITCHED. backend/src/services/placement/darkSwitches.ts:9 declares career_prep_employer_mail_enabled, career_prep_inbox_tests_enabled and hire_client_portal_enabled, and :17 makes unreadable mean OFF. Every capability here that sends or shows anything is gated by one of them, and any release_behaviour claiming production behaviour must say which switch it depends on.",
+    "NO EMPLOYER-FACING FRONTEND EXISTS IN THIS REPO. Both the public talent directory and the employer portal are the hire.refactored.ai static site; the backend only resolves its base URL (publicHireTalentRoutes.ts:38, clientAuth.ts:53). Every application_pages entry for an employer-facing screen says so rather than inventing a React route, and a builder should not go looking for one.",
+    "NO PER-LEARNER RECRUITER ASSIGNMENT EXISTS. inboxRoster.ts returns recruiter: null and says the platform has no per-learner recruiter assignment yet, naming the desk (CP11) as where one would be set. If Vivek wants a capability that assigns a recruiter to a candidate it is proposed_new with implementation_state absent, and that one acknowledgement is the only evidence for it.",
+    "THE FIRST CAPABILITY IS THE LIVE ONE. liveCapabilityIds (agentDomainStoryTemplates.ts:333) defaults to exactly the first capability in this array, which becomes the one with the seven expanded rungs on Harpreet's board. recruiting.candidate_listing_readiness_audit is first on purpose: it is read-only, it needs no switch to be on, it can genuinely be done by hand, and doing it teaches the domain's central gate.",
+    "ONE CANDIDATE WAS FOUND AND DELIBERATELY NOT COUNTED. The intro-video coaching queue is real and well built (hireVideoCoach.ts:34 coachAsset, :64 enqueue, :78 startHireVideoCoach, :79 the OPENAI_API_KEY gate, :83 the boot re-queue sweep). It is left out because it reads as product_experience or learner_success work rather than recruiting, and Vivek should rule on the boundary. If he claims it, the PII is heavy: a candidate's face, voice and full transcript, published asset public-cacheable for 300 seconds, drafts needing a signed token.",
+    "EVERY RECORD IS DRAFT, AND THAT IS NOT A GAP. assertDraftOnlyInvariant refuses a record claiming otherwise. Nobody has validated any of these with Vivek yet; the expected count of confirmed capabilities today is zero and is reported rather than dressed up as coverage.",
+    "NO USAGE NUMBER IS CLAIMED ANYWHERE IN THIS FILE. No placement count, interview count, offer count or conversion rate was measured in this pass, so none appears. Every such figure is unknown until somebody measures it."
+  ]
+}

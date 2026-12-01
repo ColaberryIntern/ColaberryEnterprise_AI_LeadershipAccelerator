@@ -60,7 +60,7 @@ describe('the report covers every domain, with figures read from the data', () =
   it('the capability total AGREES with the capability data, rather than being typed', () => {
     // The check that makes "read from the data" true rather than aspirational.
     expect(r.totals.capabilities).toBe(allCapabilities().length);
-    expect(r.totals.capabilities).toBe(448);
+    expect(r.totals.capabilities).toBe(475);
   });
 
   it('the legacy figures reconcile to 246 across the two buckets', () => {
@@ -90,9 +90,9 @@ describe('the report covers every domain, with figures read from the data', () =
     //
     // The release count does NOT move, again, and for the same reason it did not move on 13 Nov:
     // the ten rungs still exist as rungs. A gate story is one row ON a rung, not a new rung.
-    expect(r.totals.stories).toBe(598);
-    expect(r.totals.releases).toBe(130);
-    expect(r.rows.reduce((n, x) => n + x.implementation_stories, 0)).toBe(448);
+    expect(r.totals.stories).toBe(655);
+    expect(r.totals.releases).toBe(156);
+    expect(r.rows.reduce((n, x) => n + x.implementation_stories, 0)).toBe(475);
   });
 
   /**
@@ -122,7 +122,7 @@ describe('the report covers every domain, with figures read from the data', () =
     // Two figures that are easy to conflate: the humans behind all ten domains, and the domains
     // whose manager can reach them. Ali holds two domains, so these never match. The human count
     // is a property of the catalog and stays a fixed expectation; the reachable count is not.
-    expect(r.totals.distinct_accountable_humans).toBe(9);
+    expect(r.totals.distinct_accountable_humans).toBe(11);
     const reachableHumans = new Set(
       r.rows.filter((x) => x.manager_can_reach_surface).map((x) => x.accountable_human),
     );
@@ -154,9 +154,10 @@ describe('unknown is never rendered as zero', () => {
   });
 
   it('unknown cells are COUNTED, and the count is not zero', () => {
-    // Two unknown columns across ten domains. If this were zero the distinction would be
-    // decorative rather than real.
-    expect(r.totals.unknown_cells).toBe(20);
+    // Two unknown columns across twelve domains (ten before AF12.27). If this were zero the
+    // distinction would be decorative rather than real, which is why the literal is spelled
+    // out instead of being derived from the row count.
+    expect(r.totals.unknown_cells).toBe(24);
   });
 
   it('the things that ARE zero are reported as zero, not as unknown', () => {
@@ -210,7 +211,7 @@ describe('the report claims nothing it has not got', () => {
     // Scoped to the rows, because the disclosures legitimately say "Five of them are live
     // production rows" about legacy agent records -- a true statement about something else.
     const tableRows = md.split('\n').filter((l) => /^\| \d+ \|/.test(l));
-    expect(tableRows).toHaveLength(10); // the scope is real, not an empty filter
+    expect(tableRows).toHaveLength(12); // the scope is real, not an empty filter
     for (const row of tableRows) {
       expect(row).not.toMatch(/\bready\b|\bdeployed\b|\blive\b|\bactive\b/i);
       // Every row's readiness and authorization columns say the honest thing instead.

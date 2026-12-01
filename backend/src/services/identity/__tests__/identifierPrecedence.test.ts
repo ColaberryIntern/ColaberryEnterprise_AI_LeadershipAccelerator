@@ -264,6 +264,18 @@ describe('T208 — the tripwire: every file that builds a subject key is account
     // to look like one. Added by the Agent Factory run (CC-20261006-a4k7), whose author did not
     // know this tripwire existed until it fired -- which is the tripwire working.
     'backend/src/scripts/seedAgentDomainIdentityPrereqs.js',
+    // AF12.27 (2026-12-01): the same derivation, in the script that adds the `recruiting` and
+    // `communications` domains. It calls `uuid5('org_member:<org>:<email>')` for the two interns
+    // who have no org row yet, for the same reason and under the same namespace as the entry
+    // directly above -- which is the file it was modelled on.
+    //
+    // NOT a subject key, by the same test as that entry: the string is hashed into a deterministic
+    // id and is never stored, looked up or compared as a reference. What IS stored is the uuid.
+    //
+    // CLASSIFIED rather than dodged, per this block's rule. Worth recording that this tripwire
+    // fired in CI and its author did not know it existed either -- which is now the third time,
+    // and the argument for the list being an expectation rather than an allowlist.
+    'backend/src/scripts/provisionRecruitingAndCommunications.js',
     // REMOVED by TV-2 (2026-11-17), and this tripwire is how the removal was noticed. The entry was
     // `enrollment:<id>` as the ACTOR on a colaberry_tv_audit row (Campus v20, C134), built inside the
     // portal manage gate. That gate, its five routes and the audit writes behind them are gone, so

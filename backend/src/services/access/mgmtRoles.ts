@@ -54,9 +54,15 @@ export const SECTION_KEYS = [
   'agents',
   'gov_contracts',
   // Career Prep v27 (CP1.5): the Placement floor and each student's prep, read-only for staff.
-  // owner and admin derive it from ALL_SECTIONS; NO scoped role is granted it here (there is no
-  // recruiter role, and adding one would widen a DB check constraint). Other staff get it per
-  // member through extra sections (normalizeExtraSections).
+  // owner and admin derive it from ALL_SECTIONS. Other staff get it per member through extra
+  // sections (normalizeExtraSections).
+  //
+  // UPDATED 2026-12-01 (AF12.27). This comment used to read "NO scoped role is granted it here
+  // (there is no recruiter role, and adding one would widen a DB check constraint)". Both halves
+  // have now happened, deliberately and with the owner's approval: `recruiter` exists in
+  // MGMT_ROLE_DEFS below and holds exactly this section plus `dashboard`, and the constraint in
+  // server.ts was widened in the same change. The note is kept rather than deleted because it
+  // correctly predicted the cost, and the next person adding a role pays the same one.
   'placement',
   // Communications Hub (CH1.1, Ali 2026-11-20): one admin page where the Community Organizer creates events, makes their
   // thumbnails, takes an event LIVE on the platform's Cloudflare stream, and drafts and approves member announcements.
@@ -101,7 +107,10 @@ export const ALL_SECTIONS: SectionKey[] = [...SECTION_KEYS];
 // because an intern owns exactly one department and the only roles that reached their surface were
 // Admin (13 of 14 sections) and Owner. See MGMT_ROLE_DEFS below for why the admissions split needed
 // two roles rather than one.
-export const MGMT_ROLES = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience'] as const;
+// AF12.27 (2026-12-01, Ali approved): + `recruiter` and `communications`, the two newest Agent
+// Factory domain roles, for the recruiting and communications domains. Both are strict subsets of
+// `admin` and neither widens an existing definition, which is AF2.3's fourth acceptance criterion.
+export const MGMT_ROLES = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications'] as const;
 export type MgmtRole = typeof MGMT_ROLES[number];
 
 export interface MgmtRoleDef {
@@ -219,6 +228,33 @@ export const MGMT_ROLE_DEFS: Record<MgmtRole, MgmtRoleDef> = {
     label: 'Product Experience',
     sections: ['dashboard', 'brands'],
   },
+
+  // ---------------------------------------------------------------------------------------------
+  // AF12.27 (2026-12-01). Two more domain roles, for the two domains added the same day:
+  // `recruiting` (manager Vivek Kumar Burra, builder Harpreet Kaur) and `communications`
+  // (manager Jackie Chalk, builder Megan Dimiyo-Mbenoun).
+  //
+  // Both follow the precedent set by `lead_intake`, `internship_review` and `product_experience`:
+  // when the narrowest existing role still carries somebody else's whole department, split the
+  // narrow half out rather than handing over the wider role. Neither definition below edits an
+  // existing role, so nobody loses a surface they have today.
+
+  // Recruiter (Harpreet). `placement` is the Placement floor and each student's prep, which is
+  // where her agent's work — placing hire.refactored.ai applicants — is actually visible. The
+  // comment on the `placement` SECTION KEY above used to read "there is no recruiter role, and
+  // adding one would widen a DB check constraint"; this is that role, and the constraint was
+  // widened in the same change (server.ts, plus the one-off ALTER for `ck_agent_domain_key`).
+  //
+  // `placement` and nothing else. The alternative was `admin`, which is 13 of the 14 sections.
+  recruiter: { role: 'recruiter', label: 'Recruiter', sections: ['dashboard', 'placement'] },
+
+  // Communications (Megan). The same surface her manager Jackie works on, and only that surface.
+  //
+  // Handing Megan `community_organizer` would have been one line and was the wrong line: that
+  // role also carries delete-any-post-or-comment in the Belong feed, enforced against mgmt_role
+  // in COMMUNITY_MODERATOR_ROLES rather than through this section gate, so the moderation power
+  // would have arrived invisibly with the page. This role is `community_organizer` minus that.
+  communications: { role: 'communications', label: 'Communications', sections: ['dashboard', 'comms_hub'] },
 };
 
 export function isMgmtRole(role: string | undefined | null): role is MgmtRole {

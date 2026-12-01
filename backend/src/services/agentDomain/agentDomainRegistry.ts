@@ -1,7 +1,9 @@
 /**
- * The ten canonical AI employee domains — the single source every other part of this factory reads.
+ * The canonical AI employee domains — the single source every other part of this factory reads.
  *
  * Run `20261007-school-agent-factory` (T04), session CC-20261006-a4k7.
+ * Twelve since AF12.27 (2026-12-01); ten before it. Where a comment below still says "the ten",
+ * it is describing what was measured on the day it was written and is left alone on purpose.
  *
  * WHAT CONSUMES THIS, AND WHY IT IS DATA RATHER THAN LOGIC
  *   - the `CHECK` constraint in `db/ensureAgentDomainProjectSchema.ts` (set-compared both ways)
@@ -39,7 +41,13 @@
  * can be added.
  */
 
-/** The ten, and only the ten. The `CHECK` constraint encodes exactly this set. */
+/** The canonical set. The `CHECK` constraint encodes exactly this set, in both directions.
+ *
+ *  AF12.27 (2026-12-01, Ali approved): `recruiting` and `communications` join the original ten.
+ *  Adding a key here obliges three other edits, and a test exists for each: the same key in
+ *  `AGENT_DOMAIN_CHECK_KEYS`, an entry in `AGENT_DOMAINS` below, and a
+ *  `capabilities/<key>.json` — `loadAllMatrices` THROWS on a key with no file, which takes the
+ *  admin read surface down rather than degrading, so the file is not optional. */
 export const AGENT_DOMAIN_KEYS = [
   'learner_success',
   'curriculum',
@@ -51,6 +59,8 @@ export const AGENT_DOMAIN_KEYS = [
   'website',
   'platform',
   'executive',
+  'recruiting',
+  'communications',
 ] as const;
 
 export type AgentDomainKey = typeof AGENT_DOMAIN_KEYS[number];
@@ -234,6 +244,47 @@ export const AGENT_DOMAINS: readonly AgentDomain[] = Object.freeze([
     agent_id: null,
     intended_builder: null,
     intended_builder_state: 'unassigned',
+    requested_capabilities: [],
+  },
+  {
+    seq: 11,
+    domain_key: 'recruiting',
+    title: 'Recruiting & Talent Placement',
+    // MEASURED, like the ten above. Vivek's live `org_members.id` in this organisation, read on
+    // 2026-12-01. His `team` there already reads "Recruiting".
+    //
+    // THIS LINE WAS A DERIVED ID FIRST, AND THAT WAS A BUG WORTH RECORDING. The first draft said
+    // he had no row in this organisation, so it hard-coded
+    // uuid5('org_member:<org>:vivek@colaberry.com') = 8d44b066-dd88-5e5a-bff8-130a95556e7c and had
+    // a script create it. He *does* have a row; the listing that said otherwise was truncated at
+    // 33 of the org's 38 members, and absence-in-a-truncated-list was read as absence.
+    //
+    // Why it would never have thrown: `resolveOwnerIdentityIds` matches on EMAIL and returns his
+    // real id, then `loadProvisionedDomainsForOwner` compares it against this column. Real id vs
+    // invented id is simply no match, so Vivek would not have been the manager of his own domain
+    // and nothing anywhere would have said so. The lesson is the one this file already teaches
+    // one paragraph up about `can_reach_surface`: a measured fact frozen into source is only as
+    // good as the measurement, and a truncated read is not a measurement.
+    manager_identity_id: '318f46f8-d380-4563-9f66-a786d2117d20',
+    manager_email: 'vivek@colaberry.com',
+    agent_id: null,
+    intended_builder: 'Harpreet Kaur',
+    // Her `community_members.display_name` is exactly 'Harpreet Kaur', and that string IS the join:
+    // `loadProvisionedDomainsForBuilder` matches it case- and trim-insensitively against this
+    // field, and returns NOTHING if her email resolves to more or fewer than one such row.
+    intended_builder_state: 'verified_active',
+    requested_capabilities: [],
+  },
+  {
+    seq: 12,
+    domain_key: 'communications',
+    title: 'Communications & Member Engagement',
+    // Jackie Chalk, measured: this is her live `org_members.id` in this organisation.
+    manager_identity_id: 'a6db5276-2993-4e0b-ace9-0052ba841c80',
+    manager_email: 'jackie@colaberry.com',
+    agent_id: null,
+    intended_builder: 'Megan Dimiyo-Mbenoun',
+    intended_builder_state: 'verified_active',
     requested_capabilities: [],
   },
 ] as const);

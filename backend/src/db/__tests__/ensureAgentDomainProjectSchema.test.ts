@@ -6,6 +6,8 @@ import {
   AGENT_DOMAIN_CHECK_KEYS,
   normalizeNameRows,
 } from '../ensureAgentDomainProjectSchema';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AGENT_DOMAIN_KEYS } from '../../services/agentDomain/agentDomainRegistry';
 
 const ADDITIVE = /^\s*CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS\b/i;
@@ -80,11 +82,26 @@ describe('the CHECK constraint and the registry cannot disagree', () => {
     expect([...AGENT_DOMAIN_CHECK_KEYS].sort()).toEqual([...AGENT_DOMAIN_KEYS].sort());
   });
 
-  it('the CHECK literal in the DDL contains all ten keys and no eleventh', () => {
+  // Twelve since AF12.27 (2026-12-01). The literal count is spelled out rather than read off
+  // AGENT_DOMAIN_KEYS.length, which would make the assertion vacuous.
+  it('the CHECK literal in the DDL contains all twelve keys and no thirteenth', () => {
     const create = STATEMENTS.find((s) => /ck_agent_domain_key/.test(s))!;
     for (const k of AGENT_DOMAIN_KEYS) expect(create).toContain(`'${k}'`);
     const quoted = create.match(/CHECK \(domain_key IN \(([^)]*)\)\)/)![1];
-    expect(quoted.split(',')).toHaveLength(10);
+    expect(quoted.split(',')).toHaveLength(12);
+  });
+
+  /**
+   * AF12.27. This file's statements only reach a database that does not yet have the table, so the
+   * two keys above are NOT in production's constraint just because they are here. The widening is
+   * a separate `--apply` step, and this asserts the pairing is still documented where somebody
+   * editing the array will see it — because the failure mode is silent: production rejects the new
+   * key with a constraint violation and nothing in CI says a word.
+   */
+  it('says, in this file, that a live database needs the separate ALTER', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'ensureAgentDomainProjectSchema.ts'), 'utf8');
+    expect(src).toContain('provisionRecruitingAndCommunications.js');
+    expect(src).toMatch(/does NOT widen the constraint on an existing database/);
   });
 
   it('POSITIVE CONTROL: an eleventh key breaks set-equality', () => {
