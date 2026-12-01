@@ -104,11 +104,56 @@ declared head SHA is not an ancestor of HEAD. None are touched here.
 ## Still open on this workstream
 
 - **The switch-on itself**, both steps above. Nothing is closed in production
-  until step 2.
+  until step 2. Step 1 is Kes's; a note asking her the one question that decides
+  header versus query string is drafted and waiting on Ali's approval to send.
 - Kes's per-channel pause rule, still blocked on her re-push: `caller` is NULL on
   all 1,300 rows, so the rule as specified would match nothing and release every
   paused person instead of refining the pause.
 - Nothing reads `last_call_reached`, `last_call_outcome` or `last_call_caller`.
-- The Journey Governor has written nothing since 2026-09-02, so no journey card
-  carries a next step. Switching `EXPLORER_JOURNEY_GOVERNOR_ENABLED` on is a
-  production environment change and is the owner's call.
+- ~~The Journey Governor has written nothing since 2026-09-02~~ **SWITCHED ON
+  2026-11-30**, on Ali's explicit approval. `EXPLORER_JOURNEY_GOVERNOR_ENABLED=true`
+  appended to `/opt/colaberry-accelerator/.env` (line 373, backup
+  `.env.bak-governor-on-20261130221824`). No code changed and no deploy was run
+  for it: another session's deploy of `faf7179f6` recreated the backend at
+  22:19 UTC and picked the line up, so it cost no extra downtime.
+
+  Verified by asking the running container's own gate rather than by reading the
+  env var: `isExplorerFeatureEnabled('journeyGovernor')` returns true, and
+  `sms`, `autoDial`, `aliOutreach`, `commercial`, `inAppNudge` and `draftRender`
+  all return false, so the decision engine is on and no send path is. Enabled
+  features are exactly `signalIngest`, `journeyIntelligence`, `journeyGovernor`.
+
+  **What it does NOT mean.** The flag does not make rows appear. The Governor is
+  step two of `explorerNightlySequence`. Rows are `executed: false`; nothing is
+  enqueued and nothing is sent.
+
+  **AND IT DID NOT RUN. Measured 2026-12-01 03:33 UTC, the same night.** The
+  sequence fired at 03:20 UTC, scored 29 of 1,302 profiles in 107 seconds, and
+  then the backend was redeployed: container restart at 03:21:47 UTC. Per the
+  sequence's own documented failure mode a restart mid-sequence abandons the
+  remaining steps with no retry, so `ExplorerGovernorDecide` never ran on the
+  first night it had ever been enabled. `explorer_journey_decisions` is still
+  612 rows, newest 2026-09-02, and `ExplorerProfileRecompute` is stranded at
+  `status='running'` with `last_run_at` of 2026-11-29 for the second night
+  running. The night before had the same shape: 114 of 1,302 scored, six deploys
+  inside the window.
+
+  The cause is the clock, not the flag. 03:20 UTC is 9:20 PM Central, the middle
+  of the working evening, and the box took 134 registry deploys in seven days.
+  Counting them by UTC hour gives one unbroken quiet band, 06:00 to 10:59 UTC
+  with zero deploys, against 9 in the 03:00 hour. Moving the sequence to
+  07:20 UTC is a separate change on `workstream/explorer-nightly-deploy-window`.
+  **So the switch-on is correct and currently inert**, and will stay inert until
+  that lands and deploys.
+
+  Three things measured at switch-on that were not true in September:
+  - `explorer_journey_profiles` is now **1,302** rows, all scored, so a run
+    writes roughly 1,302 decisions, not the 153 the August runs wrote.
+  - All three nightly agents are `enabled`, none paused, and
+    `system_kill_switch` is `false`, so no other lock was holding it.
+  - `ExplorerProfileRecompute` is stuck at `status='running'` with
+    `last_run_at` of 2026-11-29 04:36 UTC, while 115 profiles were scored at
+    03:00 UTC on 11-30. That reads as a run that died partway and left the
+    status behind. It does **not** block tonight: `agentControlDecision` only
+    refuses `enabled: false` or `status: 'paused'`. Flagged, not fixed, and not
+    this tab's.

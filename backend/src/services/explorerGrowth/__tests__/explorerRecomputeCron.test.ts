@@ -40,8 +40,8 @@ describe('the recompute cron is registered the house way', () => {
   it('declares the same schedule in both places', () => {
     // A registry entry that disagrees with the real cron misleads whoever reads
     // Admin > Agents to decide whether a job has run.
-    expect(sequence).toContain("cron.schedule('20 3 * * *'");
-    expect(registry).toContain("schedule: '20 3 * * *'");
+    expect(sequence).toContain("cron.schedule('20 7 * * *'");
+    expect(registry).toContain("schedule: '20 7 * * *'");
   });
 
   it('is offset from the on-the-hour and every-5-minute jobs', () => {

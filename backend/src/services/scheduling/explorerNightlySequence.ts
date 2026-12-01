@@ -59,11 +59,48 @@ export async function runExplorerNightlySequence(startedAt: Date = new Date()): 
 }
 
 /**
- * 03:20 UTC (9:20 PM CST): deliberately offset from the :00 and every-5-minute
- * jobs so the batch does not contend with them on the shared Postgres.
+ * 07:20 UTC (1:20 AM CST). Still offset from the :00 and every-5-minute jobs so
+ * the batch does not contend with them on the shared Postgres, which is why the
+ * minute stays :20 and only the hour moved.
+ *
+ * WHY IT MOVED OFF 03:20 UTC (2026-12-01). It was not a tuning preference: at
+ * 03:20 this sequence had stopped completing at all, because 03:20 UTC is
+ * 9:20 PM Central, which is the middle of the working evening on a box that
+ * took 134 registry deploys in seven days. Every deploy recreates the backend
+ * container, and per the failure modes above a restart mid-sequence abandons the
+ * remaining steps with no retry. Two consecutive nights, measured on production:
+ *
+ *   - 2026-11-30 03:20 UTC: recompute scored 114 of 1,302 profiles, then died.
+ *     Six deploys landed inside that window.
+ *   - 2026-12-01 03:20 UTC: recompute scored 29 profiles in 107 seconds, then
+ *     the 03:21:47 restart killed it. The Governor step never ran, on the first
+ *     night it had ever been enabled.
+ *
+ * `ai_agents.ExplorerProfileRecompute` was left stranded at `status='running'`
+ * with a `last_run_at` of 2026-11-29 both times, which is what a killed run
+ * looks like: no error is recorded, because nothing failed. It was abandoned.
+ *
+ * WHY 07:20 SPECIFICALLY, from the deploy log rather than from taste. Counting
+ * the 134 deploys in /var/log/colaberry-registry-deploys.log by UTC hour over
+ * the seven days to 2026-12-01 gives exactly one unbroken quiet band:
+ *
+ *   06:00 .. 10:59 UTC   0 deploys     (00:00 .. 04:59 Central)
+ *   03:00 UTC            9 deploys     <- where this used to start
+ *
+ * At the observed rate (29 profiles in 107 s) 1,302 profiles take roughly 80
+ * minutes, so a 07:20 start finishes around 08:40 UTC with more than two hours
+ * of the quiet band still ahead of it, and over an hour of slack behind.
+ *
+ * WHAT THIS DOES NOT FIX. A deploy can still land at 07:30 and destroy the run;
+ * this makes that unlikely rather than impossible. The durable fix is for the
+ * sequence to survive a restart, by recording that it has not completed for the
+ * day and resuming, and that is deliberately not attempted here: with 134
+ * deploys a week, a naive run-on-startup would fire the batch dozens of times a
+ * day, which is worse than the problem. It needs a completion record and a
+ * lease, which is its own change.
  */
 export function registerExplorerNightlySequence(): void {
-  cron.schedule('20 3 * * *', () => {
+  cron.schedule('20 7 * * *', () => {
     void runExplorerNightlySequence();
   });
 }
