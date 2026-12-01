@@ -568,6 +568,16 @@ export interface PublicCaseStudyDetail {
     readonly provider: 'youtube' | 'vimeo' | null;
     readonly watchUrl: string | null;
   } | null;
+  /**
+   * A live, navigable embed of the running demo, or null. Enterprise frames `embedUrl` inline;
+   * a demonstration, not evidence, so nothing reads it when resolving the hero.
+   */
+  readonly liveDemo: {
+    readonly embedUrl: string;
+    readonly title: string;
+    readonly posterUrl: string | null;
+    readonly caption: string | null;
+  } | null;
   /** Null unless the record carries a visual story enabled for this surface. */
   readonly visualStory: PublicCaseStudyVisualStory | null;
   /** Meet the builder, or null; the biography inside is consent-gated server-side. */

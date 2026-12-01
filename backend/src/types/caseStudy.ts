@@ -726,6 +726,8 @@ export interface CaseStudySnapshotContent {
   readonly repositories?: readonly CaseStudyRepositoryRef[];
   readonly taxonomy: CaseStudyTaxonomy;
   readonly walkthroughVideo?: CaseStudyWalkthroughVideo;
+  /** A live, navigable embed of the running demo, shown in its own band. Absent means no demo band renders. See `CaseStudyLiveDemo`. */
+  readonly liveDemo?: CaseStudyLiveDemo;
   /** The before/after workflow illustration, outcome cards and charts. See `caseStudyVisual.ts`. Absent means the record renders as it did before the section existed. */
   readonly visualStory?: CaseStudyVisualStorySection;
   /** Meet the builder, canonical for every surface. Absent means no card. See `CaseStudyBuilderProfile`. */
@@ -1096,6 +1098,31 @@ export interface CaseStudyWalkthroughVideo {
   readonly durationSeconds?: number;
   /** How the narration was produced. Stated on the page rather than left to be assumed. */
   readonly narrationSource?: 'synthetic' | 'human';
+}
+
+/**
+ * A LIVE, NAVIGABLE embed of the running demo, shown in its own band on the record.
+ *
+ * This is the interactive counterpart to `walkthroughVideo`. Where the video narrates the system,
+ * this lets a reader click through the actual running demo. Same discipline as the video: it is a
+ * DEMONSTRATION, not evidence. It asserts nothing on its own, carries no verification class, and is
+ * never read when resolving the hero, so it can no more stand in for a screenshot of the running
+ * system than the video can.
+ *
+ * SELF-HOSTED, NOT THIRD-PARTY. `embedUrl` is this platform's own durable public demo address
+ * (`/api/public/demo/:token`, served same-origin by the platform). Enterprise renders it inline in
+ * an `<iframe>` - same-origin, allowed by the page's `frame-src 'self'`. The hire site's page CSP
+ * forbids a cross-origin frame, so it renders a "Launch the demo" affordance opening the same URL
+ * full-screen. The URL is stored ABSOLUTE so the one value serves both surfaces.
+ */
+export interface CaseStudyLiveDemo {
+  /** The platform's durable public demo URL. Absolute, so the hire site can open it cross-origin too. */
+  readonly embedUrl: string;
+  readonly title: string;
+  /** Still frame / cover shown before the embed loads, or behind the launch affordance. */
+  readonly posterUrl?: string;
+  /** One line under the title: what the reader is about to navigate. */
+  readonly caption?: string;
 }
 
 /* ─────────────────────────────────────────────────────────── surfaces ────── */
