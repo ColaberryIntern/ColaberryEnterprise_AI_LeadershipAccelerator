@@ -84,6 +84,21 @@ Eleven of fifteen rendered Explorer drafts state December 1. That is **not** the
 
 Three separate things were called defects on this thread before the relevant convention had been read, and all three were wrong. The orientation weekday was the first genuine one, and it only surfaced because Ali stated the rule plainly enough to be tested by computation.
 
+## The PR was blocked by a red check that was never ours, and is now rebased past it
+
+Worth recording because the first read of it was wrong in a way that would have cost a pointless PR.
+
+`Backend unit tests` failed on PR #4603 while nine other checks passed. The failure was real and reproducible from the CI log: two tests in `backend/src/services/admissionsOps/sources/__tests__/freshness.test.ts`, at line 84 and line 99, both `expect(checkRunning()).toBe(false)` receiving `true`. The mechanism is that the suite pinned `const NOW = new Date('2026-12-01T15:00:00Z')` while `freshnessService.checkNow()` reads the **real** clock, so once real time passed 15:00 UTC on 2026-12-01 a second background check started where the test expected none, and the leaked `inFlight` then failed a later test too. Nothing to do with the orientation weekday.
+
+Two things were then established by measurement rather than inference, and the second corrected the first:
+
+- main's own CI failed identically at 15:26 and 15:31 UTC, so the defect predated this branch. True.
+- **It was already fixed before any work started here.** Commit `9229cefca` ("SYNAPSE: fix the video links, and fix a test that failed after a set time") replaced the pinned fixture with `const NOW = new Date()` and merged as PR #4602; main's CI went green at 16:20 UTC on the same sha this branch is now based on. The claim that it "will not recover on its own and worsens hourly" was wrong.
+
+So PR #4603 was red only because its base was `c67bbd09`, the last **red** main, taken before #4602 merged. The branch was rebased onto `526f21199` and the previously-failing suite now passes locally alongside both orientation suites (3 suites, 76 tests). No fix of that test was written here, because writing one would have duplicated work another workstream had already shipped.
+
+The useful lesson is narrow: a red required check on a PR is not evidence that the defect is still open. Check whether the base is current before planning a fix, not after.
+
 ## Not done here
 
 - **Merge is Ali's click.** The branch is `workstream/orientation-first-tuesday`.
