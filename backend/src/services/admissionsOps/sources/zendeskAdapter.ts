@@ -16,7 +16,9 @@ import { SourceError, type PersonQuery, type SourceAdapter, type SourceEvent, ty
 interface ZUser { id?: unknown; name?: unknown; email?: unknown; phone?: unknown }
 interface ZTicket { id?: unknown; subject?: unknown; status?: unknown; updated_at?: unknown; created_at?: unknown; requester_id?: unknown; result_type?: unknown }
 
-export interface ZendeskOpenTicket { id: number; subject: string; status: string; updated_at: string; requester_id: string; requester: string; url: string }
+/** requester_email is for matching the requester to a student server side (support/requesterMatch.ts); the Support
+ *  screen never receives it (supportOverview.zendeskBlock lists the fields it sends). */
+export interface ZendeskOpenTicket { id: number; subject: string; status: string; updated_at: string; requester_id: string; requester: string; requester_email: string | null; url: string }
 export interface ZendeskOpenTickets { total: number; tickets: ZendeskOpenTicket[] }
 export interface ZendeskAdapter extends SourceAdapter { openTickets(limit?: number): Promise<ZendeskOpenTickets> }
 
@@ -36,7 +38,7 @@ function list<T>(body: unknown, key: string): T[] {
   if (!Array.isArray(v)) throw bad(`response has no ${key} array`);
   return v as T[];
 }
-function ticket(t: ZTicket): Omit<ZendeskOpenTicket, 'requester' | 'url'> {
+function ticket(t: ZTicket): Omit<ZendeskOpenTicket, 'requester' | 'requester_email' | 'url'> {
   if (!isId(t.id)) throw bad('ticket without an id');
   const at = isTime(t.updated_at) ? t.updated_at : isTime(t.created_at) ? t.created_at : null;
   if (!at) throw bad(`ticket ${t.id} without a valid time`);
@@ -80,11 +82,16 @@ export function makeZendeskAdapter(cfg: ZendeskConfig, fetchImpl: typeof fetch =
       const rows = list<ZTicket>(body, 'results').filter((r) => r.result_type === undefined || r.result_type === 'ticket').map(ticket);
       if (typeof body.count !== 'number') throw bad('search response has no count');
       const ids = [...new Set(rows.map((r) => r.requester_id).filter(Boolean))];
-      const names = new Map<string, string>();
+      const people = new Map<string, { name: string; email: string | null }>();
       if (ids.length) {
-        for (const u of list<ZUser>(await get(`/api/v2/users/show_many.json?ids=${ids.join(',')}`), 'users')) if (isId(u.id)) names.set(String(u.id), str(u.name) || str(u.email));
+        for (const u of list<ZUser>(await get(`/api/v2/users/show_many.json?ids=${ids.join(',')}`), 'users')) {
+          if (isId(u.id)) people.set(String(u.id), { name: str(u.name) || str(u.email), email: str(u.email).trim().toLowerCase() || null });
+        }
       }
-      return { total: body.count, tickets: rows.map((r) => ({ ...r, requester: names.get(r.requester_id) || 'A requester Zendesk did not name', url: ticketUrl(cfg, r.id) })) };
+      return { total: body.count, tickets: rows.map((r) => {
+        const p = people.get(r.requester_id);
+        return { ...r, requester: p?.name || 'A requester Zendesk did not name', requester_email: p?.email ?? null, url: ticketUrl(cfg, r.id) };
+      }) };
     },
   };
 }
