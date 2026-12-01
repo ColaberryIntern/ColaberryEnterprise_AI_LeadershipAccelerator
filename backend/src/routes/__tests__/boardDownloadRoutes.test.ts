@@ -99,10 +99,11 @@ describe('when the file is missing from the image', () => {
     const spy = jest.spyOn(fs, 'existsSync').mockImplementation((p) => (String(p).endsWith('tab-board-intern.vsix') ? false : real(p)));
     try {
       for (const p of ['/api/board/download', '/api/board/download/tab-board-intern.vsix']) {
+        errSpy.mockClear();
         const r = await request(app).get(p);
         expect(r.status).toBe(503); expect(r.body.error_class).toBe('DownloadMissing');
+        expect(errSpy.mock.calls.map((c) => String(c[0])).join(' ')).toContain('board_download_file_missing'); // each route logs on its own
       }
-      expect(errSpy).toHaveBeenCalled();
     } finally { spy.mockRestore(); }
   });
 });
