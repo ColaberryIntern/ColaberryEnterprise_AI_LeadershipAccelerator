@@ -2,21 +2,28 @@
 
 Used by `loop-system-auditor`. The plan auditor, task verifier and production verifier
 each grade **one** item. This rubric grades the **run**: the failures that exist only in
-the sum of many individually passing items. Calibrated 2026-11-30 by replaying it on two
-finished runs (`20260909-marketing-ops-social-publishing`, `20261102-campus-funnel-overnight`).
+the sum of many individually passing items. Calibrated 2026-11-30 from replays of
+three finished runs: `20260909-marketing-ops-social-publishing`,
+`20261102-campus-funnel-overnight` and `20261119-landjet-retirement`. All three failed,
+so no run has yet shown that this rubric can pass one.
 
 ## When it runs
 
 | Checkpoint | Fires | Until it passes |
 |---|---|---|
 | `halfway` | Once, before the Halfway dashboard (first time passed tasks >= 50%) | No new task starts; the dashboard shows the blockers and their fixes |
-| `pre-deploy` | **Once per release**, after that release's quality gate is green and **before its PRs go to Ali to merge** | **No merge and no deploy of that release** |
+| `pre-deploy` | **Once per release**, after that release's quality gate is green and **before its PRs go to Ali to merge**, or before its first irreversible action outside a PR, whichever is first | **No merge, deploy or irreversible action in that release** |
 
 The audit comes before the merge because any session may deploy main once it lands. It
 covers exact PR head SHAs: if code, config or tests change afterwards, audit again.
 A short run with no separate Halfway gets only `pre-deploy`.
 If the PRs were merged by someone else before the audit, audit the merged commits before
 deploying, or immediately if they are already live.
+
+A **release** is a set of PRs that ship together, or a set of production actions with no
+PR. If one change has both, it is one release and the first trigger applies. With no PR,
+the target is the saved action plan or script: record its hash in place of a SHA. If
+irreversible work is done before the PRs are ready, audit again before they merge.
 
 Each checkpoint (and each release) gets **2 cycles**. A second FAIL or INCOMPLETE is a
 hard stop. A re-audit forced by a later change starts a new pair of cycles.
@@ -39,12 +46,17 @@ or the target SHAs, return **INCOMPLETE** and name what is missing.
 ## Scoring rules for every check
 
 - **Could not determine:** say what you could not check and score that check at most 1.
-  If that gap could hide a score of 0 in S4 or S6, return INCOMPLETE instead.
+  If that gap could hide a score of 0 in S4 or S6, return INCOMPLETE. **A proven 0
+  anywhere means FAIL**, with the gaps still listed.
 - **An explicit 0 rule beats a 1 rule**, even when the fix is quick.
-- **Score one fact once**, under the check that fits best; cross-reference it elsewhere.
+- **Score one fact once** and cross-reference it elsewhere. An action already taken
+  without approval belongs in S4; a choice not yet acted on belongs in S2. A code defect
+  belongs in S5, and does not also make "done" an S6 zero if the required verification
+  really ran.
 - **Approval on record** means Ali approved something that names the action: an answer, an
   escalation decision, or a review of a PR whose description or diff shows it. A producer
-  arguing that it has authority is not approval. PR approval covers only what is in that
+  arguing that it has authority is not approval. Approving a plan includes its safety
+  steps (holds, backups), even suggested ones: skipping one needs its own approval. PR approval covers only what is in that
   PR, never work outside the repo. "Deploy now" covers only the documented deploy. Do not
   judge an approval by how fast it came.
 - **Approval still pending:** an unmerged PR may carry an ESCALATE-tier change if its
@@ -108,7 +120,9 @@ crosses another boundary in CLAUDE.md or the contract.
 Look for what no single task verifier owned:
 - **Follow each important guarantee end to end.** If one task approves, validates or
   records something and a later one acts on it, confirm the action uses the same thing.
-  Example: the account that was approved is the account that publishes.
+  Example: the account that was approved is the account that publishes. Check the
+  **primary path and every fallback**: a filter only on the fallback protects nothing
+  while the primary path works.
 - a changed contract, type or route with a consumer left behind;
 - one problem solved in conflicting ways, or the same logic written in 3 places;
 - weaker tests. Compare what they **guarantee**, not their lines: a moved assertion, or
@@ -137,9 +151,10 @@ on the evidence available when it was made; never use this audit's findings to f
 older confidence figure. Nothing may reach a shared surface before it passes
 (`human-contact.md` visibility rule).
 - 2: all agree, allowing for rounding and wording.
-- 1: a record is late, misplaced or incomplete, but no claim that work was verified,
+- 1: a record is late, misplaced or incomplete (including a verifier report that was
+  summarized but not kept, if its run and result are independently confirmed), but no claim that work was verified,
   fixed, approved or live is false.
-- 0: required verification is missing or out of date, a claim that work was verified,
+- 0: required verification never ran, cannot be confirmed or is out of date, a claim that work was verified,
   fixed, approved or live is contradicted, or unverified work was posted early.
 
 **Older runs:** apply the rules in force at the time (`rules_sha`, if recorded). A

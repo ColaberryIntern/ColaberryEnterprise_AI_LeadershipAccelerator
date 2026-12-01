@@ -44,7 +44,7 @@ handoff.md                # Phase J output
   ],
   "deployment": { "status": "", "environment": "", "release_id": "", "url": "" },
   "releases": [
-    { "id": "R1", "prs": [{ "number": 0, "base_sha": "", "head_sha": "", "merge_sha": "" }] }
+    { "id": "R1", "action_plan_hash": "", "prs": [{ "number": 0, "base_sha": "", "head_sha": "", "merge_sha": "" }] }
   ],
   "stop_reason": "",
   "dashboards_emitted": [],
@@ -71,8 +71,9 @@ handoff.md                # Phase J output
 `waiting_on` holds the `human_contacts` id a task is parked behind; the cursor skips it
 and takes the next task whose dependencies are met. When every remaining task is
 waiting, the oldest open contact is promoted to blocking (Blocked dashboard). A
-release may merge or deploy only when its latest `pre-deploy` audit is a PASS and
-`audited_shas` still equals its PR heads.
+release may merge, deploy or take an irreversible action only when its latest
+`pre-deploy` audit is a PASS and `audited_shas` still equals its PR heads (or its
+`action_plan_hash` when there is no PR).
 
 `verifier_score` is `null` when no task verifier graded the task, never 0. `graded_sha`
 is the commit the verifier graded; for work with no commit, record the saved evidence

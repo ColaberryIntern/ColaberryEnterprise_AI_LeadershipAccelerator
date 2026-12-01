@@ -78,7 +78,8 @@ one per repo default">
 - Plan auditor PASS (>=18/20, no zero) -> execution begins without a human approval step.
 - Task verifier PASS (>=11/12, no zero) -> task marked complete, cursor advances.
 - System auditor PASS (>=10/12, no zero) at `halfway` -> execution continues; at
-  `pre-deploy` -> that release's PRs may go to Ali to merge, then Phase H.
+  `pre-deploy` -> that release's PRs may go to Ali to merge, then Phase H; already-approved
+  irreversible actions outside a PR may start.
 - Production verifier PASS on all critical checks -> handoff.md is produced.
 No other gate in this run requires a human to click approve mid-run. Questions that
 block only some tasks are parked, not gated (`references/human-contact.md`).
