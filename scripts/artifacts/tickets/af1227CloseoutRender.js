@@ -499,6 +499,96 @@ function buildDecisions() {
   return shell({ title: 'AF12.27 three decisions', body });
 }
 
+/* ----------------------------------------- A10: the seed landed */
+
+function buildSeedResult() {
+  const bars = barChart({
+    rows: [
+      { label: 'Before the seed', value: D.SEED_RESULT.before, color: SEV.bad },
+      { label: 'After the seed', value: D.SEED_RESULT.after, color: SEV.ok },
+      { label: 'After running it a SECOND time', value: D.SEED_RESULT.secondRunLeft, color: SEV.ok },
+    ],
+    max: D.SEED_RESULT.after,
+    labelW: 230,
+  });
+  const reach = D.REACH.map(([who, domain, n, ok]) => `
+    <tr><td style="width:16px">${ok ? chip('OK', SEV.ok) : chip('NO', SEV.bad)}</td>
+      <td style="font-weight:700">${esc(who)}</td>
+      <td class="mono" style="width:120px">${esc(domain)}</td>
+      <td style="width:110px">${n} candidates</td></tr>`).join('');
+  const body = `
+  <h1>The first rung is satisfiable: 48 choices, and the builders can see them</h1>
+  <div class="rule"></div>
+  ${take('What changed in production',
+    'The table that had been empty since the rung shipped now holds four choices for every one of'
+    + ' the twelve domains. Running the seeder a second time left it at 48, so the idempotency is'
+    + ' measured rather than asserted.')}
+  <figure>${bars}
+    <figcaption>Counted in the database before and after, not read off the script's summary line,
+      which turned out to be wrong (see the companion page).</figcaption>
+  </figure>
+  <h2>Reachability, proved through the product's own code</h2>
+  <table class="t"><tbody>${reach}</tbody></table>
+  <div class="two">
+    <div class="note good">
+      <b>Why this is not just a SELECT that returned rows.</b> This check calls the same functions
+      the route calls, in the production container, so it proves the route WOULD find the rows.
+      A hand-written query proves only that rows exist somewhere.
+    </div>
+    <div class="note">
+      <b>The negative control is the load-bearing row.</b> An address belonging to nobody gets no
+      domains and no candidates. Without it, a check that returns four for every input would look
+      exactly like a passing check.
+    </div>
+  </div>
+  <div class="tiny">
+    <b>Deployed as</b> <span class="mono">${esc(D.SEED_RESULT.deployedSha.slice(0, 12))}</span>,
+    verified against the published image by the deploy script itself.
+    ${esc(D.SEED_RESULT.distProof)}
+  </div>
+  ${foot('T13', 'the seed landed')}`;
+  return shell({ title: 'AF12.27 seed result', body });
+}
+
+/* ----------------------------------------- A11: the counter bug */
+
+function buildCounterBug() {
+  const B = D.COUNTER_BUG;
+  const body = `
+  <h1>The seeder wrote 48 rows and told me it wrote none</h1>
+  <div class="rule"></div>
+  ${take('Why this is on a ticket rather than quietly fixed',
+    'The number was not merely wrong, it was uninformative in both directions. A run that wrote'
+    + ' everything and a re-run that correctly wrote nothing printed the same thing.')}
+  <h2>What happened</h2>
+  <table class="t"><tbody>
+    <tr><td style="width:120px;color:${C.MUTED}">Symptom</td><td>${esc(B.symptom)}</td></tr>
+    <tr><td style="color:${C.MUTED}">Cause</td><td>${esc(B.cause)}</td></tr>
+    <tr><td style="color:${C.MUTED}">Why it matters</td><td>${esc(B.whyItMatters)}</td></tr>
+    <tr><td style="color:${C.MUTED}">Fix</td><td>${esc(B.fix)}</td></tr>
+    <tr><td style="color:${C.MUTED}">Cross-check</td><td>${esc(B.crossCheck)}</td></tr>
+  </tbody></table>
+  <div class="two">
+    <div class="note good">
+      <b>The data was never wrong.</b> ${esc(B.dataIsFine)} Nothing needs re-running.
+    </div>
+    <div class="note warn">
+      <b>Why no test caught it.</b> Every existing test asserted the SQL text and the bind array,
+      and both were correct. The defect lived entirely in how the driver's reply was READ, which a
+      test that never executes a query cannot see. The new test drives a fake query through both
+      the inserted and the conflicting case.
+    </div>
+  </div>
+  <div class="tiny">
+    <b>Mutation-tested, each mutation caught by a different test:</b> remove the RETURNING clause
+    and the statement test fails; put the original metadata-reading line back and the counting test
+    fails. Fix in PR ${esc(B.pr)}:
+    <span class="url">${esc(D.PR_BASE)}${esc(B.pr)}</span>
+  </div>
+  ${foot('T13', 'the counter was wrong')}`;
+  return shell({ title: 'AF12.27 counter bug', body });
+}
+
 const PAGES = {
   LADDER_STATE: { build: buildLadder, title: 'The ladder, and the two tickets not finished' },
   TWO_DOMAINS: { build: buildDomains, title: 'Two new agent domains' },
@@ -509,6 +599,8 @@ const PAGES = {
   TEST_EVIDENCE: { build: buildTests, title: 'What was run, and the red that is not ours' },
   NOT_ESTABLISHED: { build: buildNotDone, title: 'What this release does not establish' },
   THREE_DECISIONS: { build: buildDecisions, title: 'Three decisions, one PR each' },
+  SEED_RESULT: { build: buildSeedResult, title: 'The seed landed, and the builders can see it' },
+  COUNTER_BUG: { build: buildCounterBug, title: 'It wrote 48 rows and reported none' },
 };
 
 module.exports = { PAGES };
