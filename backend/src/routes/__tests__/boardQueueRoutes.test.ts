@@ -1,4 +1,5 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockReplies = jest.fn(), mockLast = jest.fn();
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockNamesFor = jest.fn();
 jest.mock('../../services/board/boardPeople', () => ({ requesterNames: async (ids: string[]) => { mockNamesFor(ids); return (id: string) => ({ 'om-b': 'Bea Builder' } as Record<string, string>)[id]; } }));
 const seen: Array<{ name: string; admin: unknown; params: unknown }> = [];
@@ -8,6 +9,7 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: j
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
 jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listAllChangeRequests: (...a: unknown[]) => mockAll(...a) }));
+jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
 jest.mock('../../controllers/agentChangeRequestController', () => ({
   handleDecideChangeRequest: fakeHandler('decide_change'), handleFileChangeRequest: fakeHandler('file'), handleListMyChangeRequests: fakeHandler('mine') }));
@@ -37,6 +39,7 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 let errSpy: jest.SpyInstance, warnSpy: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks(); seen.length = 0; setBoardReady(true);
+  mockReplies.mockResolvedValue([]); mockLast.mockResolvedValue(new Map());
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => { errSpy.mockRestore(); warnSpy.mockRestore(); });
@@ -67,10 +70,32 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.items.map((i: any) => i.kind)).toEqual(['tool', 'change', 'gov_need', 'gov_need']);
     // Who asked: named when on record (one lookup for everyone); a gov need comes from a contract, so it has no person.
     expect(mockNamesFor).toHaveBeenCalledTimes(1); expect(mockNamesFor).toHaveBeenCalledWith(['om-b', 'om-c']);
+    expect(r.body.replies).toEqual([]);
     expect(r.body.items.map((i: any) => i.fromName)).toEqual(['Bea Builder', undefined, undefined, undefined]);
     expect(r.body.items[0]).toMatchObject({ stale: true, decide: `/queue/tool/${RID}/decide` });
     expect(r.body.items.map((i: any) => i.title)).not.toContain('Staff count');
     expect(r.body.staleCount).toBe(1);
+  });
+  it('replies: a decided request the requester answered is listed with their name; a pending card carries who wrote last', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockLast.mockResolvedValue(new Map([[RID, { by: 'requester', at: hoursAgo(0) }]]));
+    mockReplies.mockResolvedValue([{ kind: 'change', id: 'd1', title: 'Sales list empty', from: 'om-b', context: 'agent domain sales', status: 'declined', repliedAt: hoursAgo(2) }]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(mockLast).toHaveBeenCalledWith(new Map([[RID, 'om-b']]));
+    expect(r.body.items[0].lastMessage).toEqual({ by: 'requester', at: hoursAgo(0) });
+    expect(r.body.replies).toEqual([{ kind: 'change', id: 'd1', title: 'Sales list empty', from: 'om-b', fromName: 'Bea Builder',
+      context: 'agent domain sales', status: 'declined', repliedAt: hoursAgo(2) }]);
+  });
+  it('a failed reply read costs only the signal: the queue still shows, logged as board_queue_replies_failed', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockReplies.mockRejectedValue(new Error('db down'));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200); expect(r.body.items).toHaveLength(1); expect(r.body.replies).toEqual([]);
+    expect(r.body.items[0].lastMessage).toBeNull();
+    expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_replies_failed');
   });
   it('a gov project whose needs fail to load is logged and skipped; the rest of the queue still shows', async () => {
     mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', deliveryProjectId: P1, updatedAt: null }] });

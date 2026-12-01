@@ -1,5 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockDomains = jest.fn(), mockOwnerIds = jest.fn(), mockCandidates = jest.fn();
+const mockLast = jest.fn();
 const mockStories = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), mockMine = jest.fn(), mockTrack = jest.fn(), seen: Array<{ name: string; admin: unknown }> = [];
 let nextErr: Error | null = null, rejectErr: Error | null = null;
 const fakeHandler = (name: string) => (req: any, res: any, next: any) => {
@@ -23,6 +24,7 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => {
   class ActorNotResolvedError extends Error {}
   return { ActorNotResolvedError, listMyChangeRequests: (...a: unknown[]) => mockMine(...a) };
 });
+jest.mock('../../services/board/boardReplies', () => ({ loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
@@ -85,14 +87,30 @@ describe('requests go through the SAME admin controllers, as the signed-in perso
     expect(seen.map((s) => s.admin)).toEqual([{ email: 'builder@x.com' }, { email: 'builder@x.com' }]);
   });
   it('my requests: listMyChangeRequests as me, each with where it stands and whose turn (no messages in the list)', async () => {
-    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool' }]);
+    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' }]);
+    mockLast.mockResolvedValue(new Map([['r1', { by: 'team', at: '2026-12-01T10:00:00.000Z' }]]));
     const TRACK = { kind: 'tool', id: 'r1', title: 'CRM tool', domainKey: 'admissions', status: 'submitted', requestedAt: null,
       whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver', decisions: [], messages: [], buildEvents: [] };
     mockTrack.mockResolvedValue(TRACK);
     const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
     expect(r.body).toEqual({ requests: [TRACK] });
     expect(mockMine).toHaveBeenCalledWith(expect.anything(), 'builder@x.com');
-    expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool' }, { withMessages: false });
+    // One batch read for the "Ali replied" signal, handed to each row rather than read per row.
+    expect(mockLast).toHaveBeenCalledWith(new Map([['r1', 'builder@x.com']]));
+    expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' },
+      { withMessages: false, lastMessage: { by: 'team', at: '2026-12-01T10:00:00.000Z' } });
+  });
+  it('my requests when the reply signal cannot be read: the list still comes back, without the signal', async () => {
+    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' }]);
+    mockLast.mockRejectedValue(new Error('db down'));
+    mockTrack.mockResolvedValue({ kind: 'tool', id: 'r1', title: 'CRM tool', domainKey: 'admissions', status: 'submitted', requestedAt: null,
+      whereItStands: 'w', turn: 'approver', decisions: [], messages: [], buildEvents: [] });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
+    expect(r.status).toBe(200); expect(r.body.requests).toHaveLength(1);
+    expect(mockTrack).toHaveBeenCalledWith(expect.anything(), { withMessages: false, lastMessage: null });
+    expect(String(warn.mock.calls[0][0])).toContain('board_last_messages_failed');
+    warn.mockRestore();
   });
   it('my requests when my email is no recorded human: 403 with the service reason', async () => {
     const { ActorNotResolvedError } = jest.requireMock('../../services/agentDomain/agentChangeRequestService');

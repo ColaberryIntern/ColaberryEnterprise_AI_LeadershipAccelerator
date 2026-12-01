@@ -4,6 +4,7 @@ import { handleDecideChangeRequest } from '../../controllers/agentChangeRequestC
 import { handleDecideToolRequest } from '../../controllers/toolRequestDecisionController';
 import { loadQueue } from '../../services/board/boardQueue';
 import { sendValidated } from '../campusRoutes';
+import { LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
 
 /**
@@ -22,8 +23,12 @@ import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
 const router = Router();
 
 const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(), context: z.string(),
-  waitingSince: z.string().nullable(), hoursWaiting: z.number().nullable(), stale: z.boolean(), decide: z.string() }).strict();
-const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(),
+  waitingSince: z.string().nullable(), hoursWaiting: z.number().nullable(), stale: z.boolean(), decide: z.string(),
+  lastMessage: LastMessageOut.nullable().optional() }).strict();
+// CC-20261201-4x3a: decided requests the requester answered after the decision.
+const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
+  context: z.string(), status: z.string(), repliedAt: z.string() }).strict();
+const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
 router.get('/api/board/queue', requireApprover, async (req, res) => {
