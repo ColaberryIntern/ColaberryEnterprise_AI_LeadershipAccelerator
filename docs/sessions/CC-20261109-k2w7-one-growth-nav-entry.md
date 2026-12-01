@@ -48,6 +48,23 @@ That would have failed in CI rather than passing wrongly, so nothing was at risk
 
 The assertion now asks the whole nav rather than one group, which is both stronger and immune to the duplicate-section problem.
 
+## CI caught a consumer I did not search for
+
+Worth recording because the miss was in my search, not my reasoning.
+
+Before editing I grepped for the path in `frontend/src/__tests__` and `frontend/src/components/Layout` only, found three files, and changed those three. CI then failed one suite: `components/campus/hq/__tests__/hqBuilding.test.tsx`. **The Campus HQ building derives its floors and rooms from `NAV_GROUPS`**, so a room IS a nav link, and that test hardcoded the Marketing floor's five doors including `/admin/explorer-growth`.
+
+The behaviour is correct, not a regression: the floor had two doors into the same room and now has four doors instead of five. Only the expectation needed updating.
+
+Re-grepping the **whole** `frontend/src` afterwards found 29 references, of which exactly two could break:
+
+- `hqBuilding.test.tsx`, fixed here.
+- `adminOs/domains.ts`, which lists `/admin/explorer-growth` in a domain's `absorbs` and derives its sections with `sectionForPath`. **It did not break, because of the `UNLISTED_PATH_SECTIONS` row** - the same row that keeps bookmarks working also keeps this resolving to `campaigns`. Had the link simply been deleted, this would have silently dropped a section from the domain as well.
+
+Everything else was an `/api/admin/explorer-growth` service path (unchanged and correct), a comment, the redirect itself, or the redirect's own tests.
+
+The lesson is narrow and reusable: **when removing a nav entry in this repo, grep the whole frontend, not the nav directories.** The nav is an input to the Campus HQ model and to `adminOs/domains.ts`, neither of which lives anywhere near `components/Layout`.
+
 ## Not done here
 
 - **Merge is Ali's click.** Branch `workstream/one-growth-nav-entry`, PR #4606.

@@ -98,7 +98,11 @@ describe('staff (Marketing): the badge, the ride, the rooms', () => {
     await click($(`[data-testid="cm-hq-fb-${numOf('Campaigns')}"]`));
     expect(scene()).toBe('floor');
     const offices = $$('[data-testid="cm-hq-office"]') as HTMLAnchorElement[];
-    expect(offices.map((a) => a.getAttribute('href'))).toEqual(['/admin/campaigns', '/admin/communications', '/admin/visitors', '/admin/explorer-growth', '/admin/growth-journey']
+    // Four rooms, not five: Explorer Growth's nav entry was removed on 2026-12-01 because
+    // `/admin/explorer-growth` already redirects to `/admin/growth-journey`, so the floor
+    // carried two doors into the same room. A room IS a nav link, so losing the link
+    // correctly loses the door. The route itself still resolves for a bookmark.
+    expect(offices.map((a) => a.getAttribute('href'))).toEqual(['/admin/campaigns', '/admin/communications', '/admin/visitors', '/admin/growth-journey']
       .map((p) => `/portal/mgmt-enter?next=${encodeURIComponent(p)}`));
     expect(offices.every((a) => a.target === '_blank' && a.rel === 'noopener noreferrer')).toBe(true);
     // C103: the door carries the room's name, never its /admin address
