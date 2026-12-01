@@ -536,8 +536,10 @@ export async function getDashboardStats() {
   //     excludes withdrawn duplicate rows, which keep amount_paid for history (two
   //     annual payments were double-counted until 2026-07-31).
   //  2. Unspent Open House $50 DEPOSITS (REVENUE_DEPOSIT_WHERE). An 'applied' deposit is
-  //     already inside a membership charge. Every other credit reason is a DISCOUNT we give
-  //     (alumni, scholarship, flash, postponement) and must never count as revenue.
+  //     already inside a membership charge. Discount credits (alumni, scholarship, flash)
+  //     must never count; see REVENUE_CREDIT_REASON for the others.
+  // amount_paid holds only the LATEST charge and refunds are not subtracted, so this is not
+  // lifetime cash. The admin digest uses digestCashService instead.
   const membershipRevenue =
     (await Enrollment.sum('amount_paid', { where: PAID_MEMBERSHIP_WHERE as any })) || 0;
   const depositCents =

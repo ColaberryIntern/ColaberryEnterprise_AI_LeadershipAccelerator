@@ -1,4 +1,5 @@
 import { getDashboardStats } from './cohortService';
+import { getDigestCashOrNull, type DigestCash } from './digestCashService';
 import { getLeadStats, getPipelineStats } from './leadService';
 import {
   getOpportunitySummary,
@@ -21,12 +22,15 @@ export interface DigestData {
     totalRevenue: number;
     totalEnrollments: number;
     paidEnrollments: number;
-    /** Paid with amount_paid > 0 (excludes $0 comp grants). The digest's headline count. */
+    /** Has a payment on record (excludes $0 comps). NOT "paying today": see `cash`. */
     payingEnrollments: number;
     pendingInvoice: number;
     seatsRemaining: number;
     upcomingCohorts: number;
   };
+
+  /** The digest's headline cash and paying-member figures. Null = query failed, show "Unavailable". */
+  cash: DigestCash | null;
 
   leads: {
     total: number;
@@ -95,6 +99,7 @@ export async function compileDigestData(
     visitorStats,
     highIntent,
     appointments,
+    cash,
   ] = await Promise.all([
     getDashboardStats(),
     getLeadStats(),
@@ -105,6 +110,7 @@ export async function compileDigestData(
     getVisitorStats(),
     getHighIntentVisitors(45, 5),
     getUpcomingAppointments(7),
+    getDigestCashOrNull(),
   ]);
 
   const vs = visitorStats as any;
@@ -113,6 +119,7 @@ export async function compileDigestData(
     generatedAt: new Date(),
     period,
     revenue,
+    cash,
     leads: leadStats,
     pipeline,
     opportunities: oppSummary,
