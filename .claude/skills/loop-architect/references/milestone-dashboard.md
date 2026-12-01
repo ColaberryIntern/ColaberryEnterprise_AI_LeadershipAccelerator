@@ -39,7 +39,7 @@ never re-opens one that already fired, and a run that never reaches "Halfway" (e
    - `< 0.65` -> **Low** (red) - "per CLAUDE.md this would normally enter Diagnostic
      Mode; note what's being watched"
    The latest system audit caps this figure (`system-audit-rubric.md`, "Effect on
-   confidence"): FAIL caps it at Low, PASS with any check at 1 caps it at Medium.
+   confidence"): FAIL or INCOMPLETE caps it at Low, PASS with any check at 1 caps it at Medium.
 4. **What's next** - the next task's objective in one sentence, or (Shipping) "deploying
    to `<environment>`", or (Live) "handoff guide is ready below".
 5. **Waiting on you** (only when `human_contacts` has open parked items) - each question
@@ -47,7 +47,8 @@ never re-opens one that already fired, and a run that never reaches "Halfway" (e
    run is doing meanwhile. Omit the card entirely when nothing is open.
 
 Halfway and Shipping also carry a **System audit** card: the 6 check scores, the verdict,
-the single finding (and its fix, if it was fixed), and the watch list.
+every blocker (and its fix, if it was fixed), and the watch list. Shipping still fires
+once per run; audits of later releases appear on the Live dashboard and in the final report.
 
 ## Screenshots / visual evidence (required, not optional - below the fold)
 

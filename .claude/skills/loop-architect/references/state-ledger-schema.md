@@ -8,7 +8,7 @@ execution-contract.md   # Phase C output (see references/execution-contract.md)
 plan.md                 # Phase D output, updated through Phase F
 state-ledger.json        # machine-readable mirror of plan.md's status, below
 verification-log.md      # every plan-auditor and task-verifier pass, in order
-system-audit-<checkpoint>-<cycle>.md  # loop-system-auditor verdicts (halfway, pre-deploy)
+system-audit-<checkpoint>-<release>-<cycle>.md  # loop-system-auditor verdicts (halfway, pre-deploy)
 human-contact-log.md     # every question/draft/awareness note (references/human-contact.md)
 deployment-log.md        # Phase H record
 handoff.md                # Phase J output
@@ -19,6 +19,8 @@ handoff.md                # Phase J output
 ```json
 {
   "run_id": "20260731-143000-add-onboarding-portal",
+  "run_base": "<origin/main SHA when the run started>",
+  "rules_sha": "<commit of the loop-architect skill this run follows>",
   "request_hash": "<sha256 of request.md content, for resume matching>",
   "status": "preflight|planning|executing|quality-gate|deploying|verifying-production|complete|blocked",
   "started_at": "2026-07-31T14:30:00Z",
@@ -33,16 +35,21 @@ handoff.md                # Phase J output
       "superseded_by": "",
       "waiting_on": "",
       "attempts": 0,
-      "verifier_score": 0,
+      "type": "code|deliverable|external|gate|deploy|handoff",
+      "verifier_score": null,
+      "graded_sha": "",
       "evidence": [],
       "last_error": ""
     }
   ],
   "deployment": { "status": "", "environment": "", "release_id": "", "url": "" },
+  "releases": [
+    { "id": "R1", "prs": [{ "number": 0, "base_sha": "", "head_sha": "", "merge_sha": "" }] }
+  ],
   "stop_reason": "",
   "dashboards_emitted": [],
   "system_audits": [
-    { "checkpoint": "halfway|pre-deploy", "cycle": 1, "score": 0, "verdict": "PASS|FAIL", "finding": "" }
+    { "checkpoint": "halfway|pre-deploy", "release": "R1", "audited_shas": [], "cycle": 1, "score": 0, "verdict": "PASS|FAIL|INCOMPLETE", "blockers": [] }
   ],
   "human_contacts": [
     {
@@ -63,8 +70,15 @@ handoff.md                # Phase J output
 
 `waiting_on` holds the `human_contacts` id a task is parked behind; the cursor skips it
 and takes the next task whose dependencies are met. When every remaining task is
-waiting, the oldest open contact is promoted to blocking (Blocked dashboard). A system
-audit FAIL that has not been followed by a PASS at the same checkpoint blocks Phase H.
+waiting, the oldest open contact is promoted to blocking (Blocked dashboard). A
+release may merge or deploy only when its latest `pre-deploy` audit is a PASS and
+`audited_shas` still equals its PR heads.
+
+`verifier_score` is `null` when no task verifier graded the task, never 0. `graded_sha`
+is the commit the verifier graded; for work with no commit, record the saved evidence
+file instead. A later change to the task's code, config or tests clears the grade and
+needs a fresh one. Docs and session-log edits do not. `releases` lists every PR, so the
+auditor never has to guess which commits belong to the run.
 
 `dashboards_emitted` holds milestone slugs already fired (`"kickoff"`, `"halfway"`,
 `"shipping"`, `"live"`, `"blocked"` - see `references/milestone-dashboard.md`). Check

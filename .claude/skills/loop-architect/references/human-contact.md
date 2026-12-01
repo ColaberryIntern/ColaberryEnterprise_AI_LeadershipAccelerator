@@ -76,6 +76,12 @@ recommended default is safe and the owner's earlier decisions already point to i
 - Never post a failure, a retry, or an internal disagreement between graders to a shared
   surface. Those live in the run directory and on the Blocked dashboard.
 
+- **When the task IS a post** (a ticket comment, a vault upload): grade the local draft
+  first, post it, then verify the live copy. Do not post in order to be graded.
+- **Work outside the repo** (host config, production data or credentials, minted tokens)
+  needs an approval that names that action. "Deploy now" covers the documented deploy
+  and nothing else.
+
 ## Records
 
 `human-contact-log.md` in the run directory, one entry per contact:

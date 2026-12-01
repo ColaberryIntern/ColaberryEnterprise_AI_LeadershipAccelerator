@@ -78,7 +78,7 @@ one per repo default">
 - Plan auditor PASS (>=18/20, no zero) -> execution begins without a human approval step.
 - Task verifier PASS (>=11/12, no zero) -> task marked complete, cursor advances.
 - System auditor PASS (>=10/12, no zero) at `halfway` -> execution continues; at
-  `pre-deploy` -> Phase H may begin.
+  `pre-deploy` -> that release's PRs may go to Ali to merge, then Phase H.
 - Production verifier PASS on all critical checks -> handoff.md is produced.
 No other gate in this run requires a human to click approve mid-run. Questions that
 block only some tasks are parked, not gated (`references/human-contact.md`).
@@ -89,7 +89,7 @@ block only some tasks are parked, not gated (`references/human-contact.md`).
 - 3 failed plan-audit cycles.
 - Any task fails 3 attempts.
 - 2 failed production fix/deploy/verify cycles.
-- 2 failed system-audit cycles at the same checkpoint (drift not converging).
+- 2 failed or incomplete system-audit cycles at the same checkpoint and release.
 - Every remaining task is waiting on a parked human contact (promoted to blocking).
 - Iteration/time/cost cap reached.
 - Missing credentials/permissions/external approval/unknown prod target.

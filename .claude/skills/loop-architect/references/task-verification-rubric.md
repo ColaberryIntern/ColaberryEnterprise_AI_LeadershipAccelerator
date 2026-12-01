@@ -47,6 +47,11 @@ Single most important fix (only if FAIL):
 <one concrete instruction + the exact missing evidence>
 ```
 
+The calling session records the graded commit as `graded_sha` in the ledger and in
+`verification-log.md`. A fix made after a PASS, including a CI fix, needs a fresh grade
+at the new commit. New evidence with no code change also needs a fresh grade: the
+producer never turns a FAIL into a PASS.
+
 ## Retry rules
 
 - Up to 3 attempts per task (CLAUDE.md Stall Detection: 3x same failure = stop retrying
