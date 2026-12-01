@@ -25,6 +25,7 @@ setup() {
   printf 'pgvector/pgvector:pg15\nrepo/backend:main\n' > "$T/images"
   echo "false" > "$T/env_value"
   echo 0 > "$T/up_rc"
+  echo running > "$T/status"            # container state after `up`
   echo 0 > "$T/compose_dirty"
   echo 0 > "$T/lock_rc"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$T/bin/sleep"
@@ -49,7 +50,7 @@ case "\$*" in
   *" up -d "*) cp "$T/image_after" "$T/image"; echo \$((gen + 1)) > "$T/gen"; exit "\$(cat "$T/up_rc")" ;;
   "inspect -f {{.Image}} "*) cat "$T/image.\${last%-*}" 2>/dev/null || cat "$T/image" ;;
   "inspect -f {{.Config.Image}} "*) cat "$T/ref" ;;
-  "inspect -f {{.State.Status}} "*) echo running ;;
+  "inspect -f {{.State.Status}} "*) cat "$T/status" ;;
   "manifest inspect "*) exit 1 ;;
   # A container that was replaced can no longer be asked.
   *" printenv "*) [ "\$2" = "backend-\$gen" ] && [ -s "$T/env_value" ] || exit 1; cat "$T/env_value" ;;
@@ -93,6 +94,11 @@ check "fails loudly if the image changed" '[ $RC -ne 0 ] && said "different imag
 
 setup; echo 1 > "$T/up_rc"; run restart "" backend
 check "fails when compose fails" '[ $RC -ne 0 ] && said "build/up failed"'
+
+for st in created exited; do
+  setup; echo "$st" > "$T/status"; run restart ENABLE_VOICE_CALLS=false backend
+  check "fails when the new container is $st" '[ $RC -ne 0 ] && said "not running" && ! said "has the expected value"'
+done
 
 setup; echo backend > "$T/absent"; run restart "" backend
 check "refuses with no running container, before any recreate" '[ $RC -ne 0 ] && ! called " up -d "'
