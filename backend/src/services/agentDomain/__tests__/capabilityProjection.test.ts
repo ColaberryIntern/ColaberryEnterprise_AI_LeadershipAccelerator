@@ -333,11 +333,18 @@ describe('pure: the snapshot it feeds carries no clock, so neither can this', ()
   });
 });
 
-describe('THE LEAK BOUNDARY, against the real 444 records rather than a fixture', () => {
+// The title used to carry a record count ("the real 444 records"), which traced to a comment dated
+// 15 Nov 2026 while the live assertion in capabilityRecord.test.ts said 448. Two numbers for one
+// thing, one of them stale. The count now lives only where it is asserted; this title says what
+// the block is for instead.
+describe('THE LEAK BOUNDARY, against the real records rather than a fixture', () => {
   const matrices = loadAllMatrices();
 
-  it('loads all ten domains', () => {
-    expect(matrices.size).toBe(10);
+  // Twelve since AF12.27 (2026-12-01). The leak boundary matters MORE for the two new domains,
+  // not less: recruiting carries a learner's work authorization and pay, and communications
+  // carries a stream key, so the projection must be run against their real records too.
+  it('loads all twelve domains', () => {
+    expect(matrices.size).toBe(12);
   });
 
   it('projects every real domain without throwing, with a truthful total', () => {

@@ -146,9 +146,11 @@ describe('linkDomainAgents', () => {
 
     const res = await linkDomainAgents(sequelize);
 
-    // Nine `no_anchor`, plus curriculum which never had an agent name to resolve.
+    // Nine `no_anchor`, plus the three domains that never had an agent name to resolve:
+    // curriculum, and since AF12.27 recruiting and communications, whose agents are not built yet
+    // and whose registry entries therefore carry `agent_id: null` rather than a fabricated id.
     expect(res.filter((r) => r.outcome === 'no_anchor')).toHaveLength(DOMAIN_AGENT_ENTRIES.length);
-    expect(res.filter((r) => r.outcome === 'no_registry_entry')).toHaveLength(1);
+    expect(res.filter((r) => r.outcome === 'no_registry_entry')).toHaveLength(3);
     expect(res.every((r) => r.agent_id === null)).toBe(true);
   });
 
@@ -260,15 +262,17 @@ describe('linkDomainAgents', () => {
     expect(writesIn(second.calls)).toHaveLength(0);
   });
 
-  it('covers all TEN domains in one pass, with one row per domain', async () => {
-    // Ten, not nine. The agent registry has nine entries and a report that covered only those
-    // would read as a complete sweep while leaving one domain unexamined.
+  it('covers all TWELVE domains in one pass, with one row per domain', async () => {
+    // Twelve, not nine. The agent registry has nine entries and a report that covered only those
+    // would read as a complete sweep while leaving three domains unexamined. The gap widened with
+    // AF12.27 rather than closing, which is exactly why this is asserted two ways below: once
+    // against the registry of domains, and once against the registry of agents plus the shortfall.
     const { sequelize } = fakeSequelize({ anchors: {}, agents: {} });
 
     const res = await linkDomainAgents(sequelize);
 
     expect(res).toHaveLength(AGENT_DOMAIN_KEYS.length);
-    expect(res).toHaveLength(DOMAIN_AGENT_ENTRIES.length + 1);
+    expect(res).toHaveLength(DOMAIN_AGENT_ENTRIES.length + 3);
     expect(new Set(res.map((r) => r.domain_key)).size).toBe(res.length);
     expect(res.map((r) => r.domain_key)).toEqual([...AGENT_DOMAIN_KEYS]);
   });

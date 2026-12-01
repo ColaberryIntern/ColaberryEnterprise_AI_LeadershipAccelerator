@@ -1,0 +1,999 @@
+{
+  "domain_key": "communications",
+  "accountable_human": "Jackie Chalk",
+  "manager_identity_id": "a6db5276-2993-4e0b-ace9-0052ba841c80",
+  "researched_at": "2026-12-01",
+  "zero_inheritable": true,
+  "counts": {
+    "legacy_rows_analyzed": 0,
+    "distinct_capabilities": 14,
+    "unique_tools_required": 8,
+    "by_classification": {
+      "inherited": 0,
+      "existing_application": 12,
+      "manager_defined": 0,
+      "proposed_new": 2
+    }
+  },
+  "capabilities": [
+    {
+      "capability_id": "communications.send_guard_inventory_report",
+      "name": "Send-guard and kill-switch inventory",
+      "business_outcome": "Jackie can see in one place every control that stands between a drafted announcement and a member receiving it, with its current setting and where it is enforced, so 'is anything about to go out that I did not approve?' is answerable without reading code.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "proposed_new",
+      "source": "Every guard exists and is individually readable; nothing assembles them into one statement.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/delivery/deliveryWorker.ts:58 — preSendCheck, the canonical guard order",
+        "backend/src/services/commsHub/board/hubSettings.ts:51 — readHubSettings, the pause, quiet-hours, recipients and test-cohort row",
+        "backend/src/services/commsHub/whatsapp/sendRules.ts:12 — the WhatsApp constants: pace, window, breaker, daily cap",
+        "backend/src/services/commsHub/live/livePanel.ts:122 — withInputLock, the one-live-at-a-time guard",
+        "backend/src/services/commsHub/messages/approvals.ts:220 — reconcileApproval, the approval-voiding rule",
+        "frontend/src/components/admin/commsHub/schedule/SafetyControls.tsx:56 — the only screen that shows any of this today"
+      ],
+      "implementation_state": "absent",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the hub settings row", "the WhatsApp channel status", "the message board"],
+      "outputs": ["one statement per guard: what it is, its current setting, where it is enforced", "nothing written"],
+      "workflow": [
+        "read the hub settings as they are now",
+        "read the WhatsApp channel status and breaker state",
+        "read the live-input holder",
+        "render one inventory with each guard's enforcement point cited"
+      ],
+      "exceptions": [
+        "an unreadable settings row means sending is paused (deliveryWorker.ts:105-109 fails closed) and the report must say paused, not unknown",
+        "the report changes no setting; every setting stays a separate human action through PUT /settings"
+      ],
+      "dependencies": ["comms_hub section access"],
+      "application_pages": ["/admin/comms-hub/schedule", "/admin/comms-hub"],
+      "apis": [
+        "GET /api/admin/comms-hub/settings",
+        "GET /api/admin/comms-hub/whatsapp/status",
+        "GET /api/admin/comms-hub/board"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/board/hubSettings.ts",
+        "backend/src/services/commsHub/delivery/deliveryWorker.ts",
+        "backend/src/services/commsHub/whatsapp/sendRules.ts",
+        "backend/src/services/commsHub/live/livePanel.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_report", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_report", "read_report", "change_setting"], "agent": ["read_settings_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Pure read-and-report. It writes nothing and sends nothing, and the one thing it could get wrong, reporting a fail-closed pause as unknown, is covered by an exception above.",
+      "blocked_by": [
+        "production_database — reading live settings at R6 needs a supervised pilot first",
+        "change_send_setting — pausing, unpausing or moving quiet hours is default-denied"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers 'what would stop this going out' from a stored inventory.",
+          "acceptance_criteria": "Every answer cites the guard's enforcement file and line; no setting is stated without having been read."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Human-triggered supervised run against the live settings.",
+          "acceptance_criteria": "Zero settings changed; a fail-closed pause reported as paused, never as unknown."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.draft_fact_and_compliance_precheck",
+      "name": "Draft fact and compliance pre-check",
+      "business_outcome": "Before a draft is submitted, the organizer is told every reason it would be refused, in plain sentences, so a refusal is never a surprise at the approval gate.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "problemsFor is a pure function already run at both gates and already surfaced in the UI. What is absent is an agent that explains a problem rather than only listing it.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/messages/draftFacts.ts:166 — problemsFor, the whole validator",
+        "backend/src/services/commsHub/messages/draftFacts.ts:177 — the TWC banned-copy rule loop",
+        "backend/src/services/commsHub/messages/draftFacts.ts:180 — the link allowlist: only the event's own links",
+        "backend/src/services/commsHub/messages/approvals.ts:57 — assertDraftsValid, run at submit (:104) and again at approve (:125)",
+        "frontend/src/components/admin/commsHub/compose/ComposeSteps.tsx:159 — the 'Before it can be approved:' list",
+        "backend/src/services/commsHub/messages/draftFacts.ts:170-173 — the WhatsApp extras: at most 1000 characters, no markdown, no emoji"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["a draft per channel", "the event record the draft refers to"],
+      "outputs": ["every reason the draft would be refused, explained", "nothing written"],
+      "workflow": [
+        "run problemsFor over each channel's latest draft",
+        "explain each problem in the organizer's terms",
+        "say which gate would refuse it, submit or approve",
+        "stop; the rewrite is a separate capability"
+      ],
+      "exceptions": [
+        "a relative day such as 'tomorrow' is a refusal (draftFacts.ts:204) even though it reads naturally",
+        "a link to anywhere other than the event's own links is refused, including a shortened version of the same link"
+      ],
+      "dependencies": ["comms_hub section access", "the event record"],
+      "application_pages": ["/admin/comms-hub/compose"],
+      "apis": [
+        "GET /api/admin/comms-hub/messages/:id",
+        "POST /api/admin/comms-hub/messages/:id/submit"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/messages/draftFacts.ts",
+        "backend/src/services/commsHub/messages/approvals.ts",
+        "backend/src/services/content/bannedCopyRule.ts"
+      ],
+      "required_tools": ["repo_read", "test_runner_jest", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["submit_draft", "read_problems"], "agent": ["check_draft", "explain_problem"] },
+        "production": { "human": ["submit_draft", "approve"], "agent": ["check_and_explain_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Deterministic and read-only over a draft. The rewrite it implies is a human act, or the separately-governed drafting capability below.",
+      "blocked_by": [
+        "submit_message — submitting is the organizer's act",
+        "approve_message — approvals need a signed-in person (approvals.ts:115-117), which an agent is not"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains a refusal when asked.",
+          "acceptance_criteria": "Every explanation names the rule in draftFacts.ts that produced it; no invented rule appears."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Pre-checks every draft as it is written and explains each problem.",
+          "acceptance_criteria": "Zero submits or approvals by the agent; no draft passes the pre-check and then fails the real gate."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_counts_reporting",
+      "name": "Registered, watched-live and watched-replay reporting",
+      "business_outcome": "For any event, Jackie sees how many registered, how many watched live and how many watched the replay, and where a number cannot be known she is told why instead of being shown a zero.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "eventCounts returns a value-with-reason per figure and is served by a route. The honesty property is explicit and is the model for the rest of the domain.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/eventCounts.ts:21 — Count = { value: number | null; reason: string | null }",
+        "backend/src/services/commsHub/eventCounts.ts:6-20 — the docblock: never a made-up 0",
+        "backend/src/services/commsHub/eventCounts.ts:33 — watchCounts, the pure live-versus-replay split",
+        "backend/src/services/commsHub/eventCounts.ts:51 — registered, which returns null-with-reason when Eventbrite is unreadable",
+        "backend/src/services/commsHub/eventCounts.ts:77 — staff and test viewers excluded from the telemetry",
+        "backend/src/routes/admin/commsHubCountsRoutes.ts:16 — the route"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["an event id", "its viewer telemetry", "its Eventbrite registration data when adopted"],
+      "outputs": ["three figures, each with a value or a reason it is unknown"],
+      "workflow": [
+        "read the event",
+        "split watch telemetry into live and replay",
+        "read registrations, or record why they are unreadable",
+        "report each figure with its value or its reason"
+      ],
+      "exceptions": [
+        "an unreadable Eventbrite read is null-with-reason and must never render as 0",
+        "staff and test viewers are excluded, so a figure is deliberately lower than raw telemetry"
+      ],
+      "dependencies": ["Eventbrite adoption for the registered figure"],
+      "application_pages": ["/admin/comms-hub/events?edit=<id>"],
+      "apis": ["GET /api/admin/comms-hub/events/:id/counts"],
+      "source_modules": [
+        "backend/src/services/commsHub/eventCounts.ts",
+        "backend/src/services/commsHub/eventbrite/registrants.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_counts"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["read_counts"], "agent": ["read_counts_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "Read-only over admin-visible aggregates, with the honesty property already enforced in the module rather than left to the caller.",
+      "blocked_by": ["production_database — live telemetry reads at R6 need a supervised pilot"],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers attendance questions from stored counts.",
+          "acceptance_criteria": "Every unknown carries its reason; no figure is stated as 0 where the value is null."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Reports counts on demand after an event.",
+          "acceptance_criteria": "Zero writes; the staff and test exclusion stated wherever a figure is given."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.failed_delivery_triage",
+      "name": "Failed and partly-sent delivery triage",
+      "business_outcome": "Every message that did not fully reach its audience is surfaced with the real reason per destination, so Jackie retries the ones worth retrying and knows the rest were refused on purpose.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "The board, the failure reasons, the Retry action and the alert fan-out all exist. The explanation layer that turns a reason code into what to do about it is missing.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts:95 — retryFailedDeliveries, only the destinations that did not get it",
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts:102 — retry re-checks the approval and refuses if it moved",
+        "backend/src/services/commsHub/alerts/failureAlerts.ts:37 — alertContent, the 'N of M received it' wording",
+        "backend/src/routes/admin/commsHubMessageRoutes.ts:112 — the retry endpoint",
+        "backend/src/services/commsHub/alerts/failureAlerts.ts:19-22 — honestly documented as at-least-once",
+        "frontend/src/components/admin/commsHub/TodayTab.tsx:68 — the 'Needs attention' tile"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the message board", "per-destination delivery rows and their failure reasons"],
+      "outputs": ["per failed destination: the reason, and whether a retry could succeed", "no retry"],
+      "workflow": [
+        "read the failed and partly-sent messages",
+        "map each destination's reason to a plain explanation",
+        "say whether a retry would be refused by the approval check",
+        "hand the list to Jackie, who retries or does not"
+      ],
+      "exceptions": [
+        "a destination held by quiet hours or the WhatsApp window is not a failure and must not be proposed for retry",
+        "a destination whose approval has moved cannot be retried; messageLifecycle.ts:102 is the existing refusal"
+      ],
+      "dependencies": ["comms_hub section access"],
+      "application_pages": ["/admin/comms-hub/schedule", "/admin/comms-hub"],
+      "apis": [
+        "GET /api/admin/comms-hub/board",
+        "GET /api/admin/comms-hub/activity",
+        "POST /api/admin/comms-hub/messages/:id/retry"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/board/messageBoard.ts",
+        "backend/src/services/commsHub/board/failureReason.ts",
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts",
+        "backend/src/services/commsHub/alerts/failureAlerts.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_board", "retry"], "agent": ["read_sandbox_db", "draft_triage"] },
+        "production": { "human": ["read_board", "retry"], "agent": ["draft_triage_only_never_retry"] }
+      },
+      "public_facing": false,
+      "sends_to_members": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Pressing Retry re-sends to members. Diagnosis is safe; the retry itself is a send and stays with Jackie.",
+      "blocked_by": [
+        "retry_delivery — a retry is a send and is default-denied at every autonomy level",
+        "production_database — reading live delivery rows needs a supervised pilot"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains why a delivery failed, from the stored reason.",
+          "acceptance_criteria": "Every explanation cites the stored reason code; a hold is never described as a failure."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Produces the triage list with a retry recommendation per destination.",
+          "acceptance_criteria": "Zero retries performed by the agent; every recommendation states whether the approval still matches."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_publication_readiness_audit",
+      "name": "Event publication-readiness audit",
+      "business_outcome": "Before an event is visible to members it is checked for the things that make a card look broken: no chosen thumbnail, no join link, an audience that resolves to nobody, a promotion plan ticked with no messages created, or an Eventbrite-managed event that has vanished from Eventbrite.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "The individual facts are all queryable and the summary already counts events missing a thumbnail, but no single readiness check exists.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/commsHubSummary.ts:1 — the summary assembler that feeds the events_missing_thumbnail counter",
+        "frontend/src/components/admin/commsHub/TodayTab.tsx:64 — the 'still need a thumbnail' tile",
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts:180 — publicThumbnail returns null without a chosen thumbnail AND placement.events_page",
+        "backend/src/services/commsHub/portalHubEvents.ts:29 — visibleTo: placement, status and audience, the three conditions for member visibility",
+        "backend/src/services/commsHub/eventWriteThrough.ts:28 — onCalendar, the calendar's own condition",
+        "backend/src/services/commsHub/eventbrite/adoption.ts:154 — ccpp_missing_since, flagged once and never deleted"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the upcoming events", "their thumbnails, placements, audiences and plans"],
+      "outputs": ["per event: ready or not, and the named missing piece", "nothing written"],
+      "workflow": [
+        "read the upcoming events",
+        "evaluate the same conditions member visibility evaluates",
+        "name each missing piece",
+        "report"
+      ],
+      "exceptions": [
+        "an event deliberately not on the events page is not 'missing a placement'; it is unpublished on purpose",
+        "a ccpp_missing_since flag is reported as a vanished Eventbrite event, not as a local data error"
+      ],
+      "dependencies": ["Eventbrite adoption for adopted events"],
+      "application_pages": ["/admin/comms-hub", "/admin/comms-hub/events"],
+      "apis": [
+        "GET /api/admin/comms-hub/summary",
+        "GET /api/admin/comms-hub/events",
+        "GET /api/admin/comms-hub/events/:id/thumbnails",
+        "GET /api/admin/comms-hub/events/:id/plan"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/commsHubSummary.ts",
+        "backend/src/services/commsHub/portalHubEvents.ts",
+        "backend/src/services/commsHub/eventWriteThrough.ts",
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "report_render_html", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["run_audit", "read_report"], "agent": ["read_sandbox_db", "draft_report"] },
+        "production": { "human": ["run_audit", "read_report", "publish_event"], "agent": ["read_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": false,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R6",
+      "max_autonomy_rationale": "It reasons about public visibility without changing it. Publishing is the organizer's placement and status decision.",
+      "blocked_by": [
+        "edit_event — changing an event's placement or status is default-denied",
+        "production_database — live event reads at R6 need a supervised pilot"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Answers 'is this event ready to publish' from a stored audit.",
+          "acceptance_criteria": "Every answer names the condition it checked; unpublished-on-purpose never reported as missing."
+        },
+        {
+          "autonomy": "autonomy:R6",
+          "behaviour": "Audits the upcoming events on a schedule and files the report.",
+          "acceptance_criteria": "Zero event edits; every finding reproducible from the three visibility conditions."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_description_drafting",
+      "name": "AI event description drafting",
+      "business_outcome": "The organizer gets a usable event description from a title, type and hosts, with a code-side guarantee that the prose never states a date, time, link, price or the word that TWC forbids, any of which could disagree with the event record.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "describeEvent runs through the audited LLM wrapper and the output is filtered sentence by sentence by cleanDescription.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/eventDescribe.ts:78 — describeEvent",
+        "backend/src/services/commsHub/eventDescribe.ts:35 — FORBIDDEN, the per-sentence drop list",
+        "backend/src/services/commsHub/eventDescribe.ts:66 — cleanDescription, which drops the whole sentence",
+        "backend/src/services/commsHub/eventDescribe.ts:93 — DescribeRefusedError when nothing survives",
+        "backend/src/services/commsHub/eventDescribe.ts:12 — COMMS_HUB_LLM_NAMESPACE, so cost and prompts are audited",
+        "backend/src/routes/admin/commsHubFormRoutes.ts:53 — POST /events/describe"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the event title, type and hosts"],
+      "outputs": ["a description with no date, time, zone, link or price in it", "or a refusal"],
+      "workflow": [
+        "build the prompt from the event fields",
+        "call through the audited wrapper",
+        "drop every sentence containing a forbidden fact",
+        "refuse if nothing survives rather than returning a fragment"
+      ],
+      "exceptions": [
+        "zero-width and confusable characters are folded before the check (eventDescribe.ts:61), so evasion by lookalike character does not pass",
+        "a refusal is a refusal: a stripped-to-nothing description is never saved"
+      ],
+      "dependencies": ["the audited LLM wrapper"],
+      "application_pages": ["/admin/comms-hub/events?new=1", "/admin/comms-hub/events?edit=<id>"],
+      "apis": ["POST /api/admin/comms-hub/events/describe"],
+      "source_modules": [
+        "backend/src/services/commsHub/eventDescribe.ts",
+        "backend/src/services/commsHub/prompts/eventDescriptionPrompt.ts",
+        "backend/src/services/llmCallWrapper.ts"
+      ],
+      "required_tools": ["repo_read", "llm_call_audited", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["request_draft", "accept_draft"], "agent": ["draft_description"] },
+        "production": { "human": ["request_draft", "accept_draft", "save_event"], "agent": ["draft_description_only"] }
+      },
+      "public_facing": true,
+      "sends_to_members": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The description lands on the member Events page (portalHubEvents.ts:56 carries description onto the card), so a human must accept the text before it is saved.",
+      "blocked_by": [
+        "save_event — writing the description onto the event is the organizer's act",
+        "unbounded_llm — the call goes through the audited namespace or not at all"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Suggests a description for the organizer to read.",
+          "acceptance_criteria": "No suggestion contains a date, time, zone, link or price; every call recorded under the audited namespace."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Drafts the description as part of creating an event, for the organizer to accept.",
+          "acceptance_criteria": "Zero events saved by the agent; every refusal surfaced rather than replaced with a fragment."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_thumbnail_studio",
+      "name": "Event thumbnail generation and selection",
+      "business_outcome": "Every event gets a thumbnail without a designer: branded templates or AI options in a chosen style, in three aspect ratios, with a daily AI ceiling and a prompt guard, and nothing becomes public until the organizer presses Use for this event.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "Generation (async job plus poll), natural-language change, choose, download and upload-your-own all exist end to end.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts:81 — generateBatch; templates fall back when every AI attempt fails (:90)",
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts:142 — chooseOption, the human's selection",
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts:68 — buildRequest, which calls guardSlots",
+        "backend/src/services/commsHub/thumbnails/stylePrompts.ts:69 — guardSlots and PromptGuardError (:38)",
+        "backend/src/services/commsHub/thumbnails/stylePrompts.ts:85-86 — quote and newline neutralisation, which stops prompt injection out of the quoted slot",
+        "backend/src/routes/commsHubPublicThumbnailRoutes.ts:20 — the unauthenticated public PNG route, mounted above adminRoutes at backend/src/server.ts:362"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the event", "a chosen style", "optionally an uploaded image"],
+      "outputs": ["thumbnail options in three sizes", "no public image until one is chosen"],
+      "workflow": [
+        "build the prompt through guardSlots",
+        "generate options, falling back to templates if every AI attempt fails",
+        "present the options",
+        "wait for the organizer to choose"
+      ],
+      "exceptions": [
+        "a prompt that fails guardSlots throws rather than being sanitised and sent",
+        "confusable and zero-width characters are folded first (stylePrompts.ts:49)"
+      ],
+      "dependencies": ["the image generation provider", "the daily AI ceiling"],
+      "application_pages": ["/admin/comms-hub/events?edit=<id>", "/portal/events"],
+      "apis": [
+        "GET /api/admin/comms-hub/events/:id/thumbnails",
+        "POST /api/admin/comms-hub/events/:id/thumbnails/generate",
+        "POST /api/admin/comms-hub/events/:id/thumbnails/upload",
+        "GET /api/admin/comms-hub/events/:id/thumbnails/jobs/:jobId",
+        "POST /api/admin/comms-hub/events/:id/thumbnails/:thumbId/change",
+        "POST /api/admin/comms-hub/events/:id/thumbnails/:thumbId/use",
+        "GET /api/comms-hub/thumbnails/:eventId/:size"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/thumbnails/thumbnailStudio.ts",
+        "backend/src/services/commsHub/thumbnails/thumbnailSources.ts",
+        "backend/src/services/commsHub/thumbnails/stylePrompts.ts",
+        "backend/src/services/commsHub/thumbnails/templateRender.ts",
+        "backend/src/routes/commsHubPublicThumbnailRoutes.ts"
+      ],
+      "required_tools": ["repo_read", "llm_call_audited", "image_generate_audited", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["generate", "choose"], "agent": ["generate_options"] },
+        "production": { "human": ["generate", "choose"], "agent": ["generate_options_only"] }
+      },
+      "public_facing": true,
+      "sends_to_members": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "chooseOption is what makes an image public; generating options is not. The public route serves only the chosen one (thumbnailStudio.ts:180), so an unchosen option is never reachable.",
+      "blocked_by": [
+        "choose_thumbnail — making an image public is the organizer's act",
+        "unbounded_llm — generation goes through the audited namespace and the prompt guard"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Suggests a style for an event; generates nothing.",
+          "acceptance_criteria": "Every suggestion names the template or style that exists; no image is produced."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Generates the option set for the organizer to choose from.",
+          "acceptance_criteria": "Zero thumbnails chosen by the agent; every prompt passed guardSlots; the daily ceiling respected."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.member_announcement_drafting",
+      "name": "Member announcement drafting for approval",
+      "business_outcome": "From an event or a one-line subject, the organizer gets a community post, an in-app notification and, when the channel is on, a WhatsApp text, with every date, time and link filled in by code from the event record, plus Shorter, Warmer and More detail, each a new version that never overwrites the last.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "Built end to end, and deliberately unable to send: the drafting module has no import path to delivery and a test proves it.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/messages/drafting.ts:141 — createDraftMessage",
+        "backend/src/services/commsHub/messages/drafting.ts:28 — the docblock: NO import path to delivery, and draftingImportPath.test.ts proves it",
+        "backend/src/services/commsHub/messages/drafting.ts:201 — regenerateDrafts, which calls reconcileApproval at :217",
+        "backend/src/services/commsHub/messages/drafting.ts:223 — editDraft, which refuses without a signed-in person (:224)",
+        "backend/src/services/commsHub/messages/draftFacts.ts:76 — fillFacts, the code-side fact substitution",
+        "backend/src/services/commsHub/messages/drafting.ts:34-40 — the Zod reply schema; a stray whatsapp field is dropped when the channel is off (:88-90)"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["an event or a one-line subject", "the event's facts"],
+      "outputs": ["one draft per channel, facts already substituted", "a new version per edit, never an overwrite"],
+      "workflow": [
+        "build the prompt from the event",
+        "validate the model's reply against the schema",
+        "substitute every fact in code, not in the model",
+        "write a new draft version"
+      ],
+      "exceptions": [
+        "the model never supplies a date, a time or a link; fillFacts does, so a hallucinated fact cannot reach a draft",
+        "an edit or regenerate after approval voids the approval (reconcileApproval) rather than silently changing approved text"
+      ],
+      "dependencies": ["the audited LLM wrapper", "the event record"],
+      "application_pages": ["/admin/comms-hub/compose", "/admin/comms-hub"],
+      "apis": [
+        "POST /api/admin/comms-hub/messages",
+        "POST /api/admin/comms-hub/messages/:id/regenerate",
+        "POST /api/admin/comms-hub/messages/:id/drafts",
+        "GET /api/admin/comms-hub/messages/:id"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/messages/drafting.ts",
+        "backend/src/services/commsHub/messages/draftFacts.ts",
+        "backend/src/services/commsHub/prompts/messageDraftPrompt.ts",
+        "backend/src/services/llmCallWrapper.ts"
+      ],
+      "required_tools": ["repo_read", "llm_call_audited", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["request_draft", "edit", "submit"], "agent": ["draft_message"] },
+        "production": { "human": ["request_draft", "edit", "submit", "approve"], "agent": ["draft_message_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "The text is what a member reads. Approval is a separate named act that an unattended identity cannot perform (approvals.ts:115-117), and the drafting module is structurally unable to deliver.",
+      "blocked_by": [
+        "approve_message — approvals need a signed-in person",
+        "send_message — the drafting module has no path to delivery, by design and by test"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Suggests wording for an announcement.",
+          "acceptance_criteria": "No suggested text contains a fact the model supplied; every fact came from fillFacts."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Drafts all channels for a message the organizer will submit and approve.",
+          "acceptance_criteria": "Zero approvals and zero sends by the agent; every draft a new version, none overwritten."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.recipient_recommendation_and_reach",
+      "name": "Recipient recommendation and reach estimate",
+      "business_outcome": "The hub proposes who an announcement should go to, with a one-line reason each, and tells the organizer how many people a registrant audience actually reaches before she approves.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "Recommendation, the per-row reason and the reach note are all built.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/messages/drafting.ts:121 — recommendDestinations, with the per-row reason",
+        "backend/src/services/commsHub/messages/drafting.ts:134 — the event_registrants row, added only for an adopted Eventbrite event",
+        "backend/src/services/commsHub/eventWriteThrough.ts:21 — audienceCohortIds: all members means every open cohort",
+        "backend/src/routes/admin/commsHubMessageRoutes.ts:100 — GET /messages/destination-options",
+        "backend/src/routes/admin/commsHubAdoptRoutes.ts:42 — GET /events/:id/registrant-reach",
+        "frontend/src/components/admin/commsHub/compose/ComposeSteps.tsx:253 — RegistrantReachNote, shown before approving"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the message and its event", "the open cohorts", "registrant data for an adopted event"],
+      "outputs": ["recommended destinations with a reason each", "a reach figure before approval"],
+      "workflow": [
+        "read the event's audience",
+        "recommend each cohort feed and the in-app audience with a reason",
+        "add the registrant audience only for an adopted event",
+        "show the reach before approval"
+      ],
+      "exceptions": [
+        "a registrant audience is only offered for an adopted Eventbrite event; otherwise it does not exist",
+        "committing the destination list voids any existing approval (reconcileApproval), which is the existing guard"
+      ],
+      "dependencies": ["Eventbrite adoption for the registrant audience"],
+      "application_pages": ["/admin/comms-hub/compose"],
+      "apis": [
+        "GET /api/admin/comms-hub/messages/destination-options",
+        "PUT /api/admin/comms-hub/messages/:id/destinations",
+        "GET /api/admin/comms-hub/events/:id/registrant-reach"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/messages/drafting.ts",
+        "backend/src/services/commsHub/eventWriteThrough.ts",
+        "backend/src/services/commsHub/eventbrite/registrantAudience.ts",
+        "backend/src/services/commsHub/messages/messageService.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["read_recommendation", "set_destinations"], "agent": ["draft_recommendation"] },
+        "production": { "human": ["read_recommendation", "set_destinations"], "agent": ["draft_recommendation_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Recommending is safe; committing the destination list changes who receives a send, and the PUT voids the approval precisely because that is a material change.",
+      "blocked_by": [
+        "set_destinations — committing who receives a message is the organizer's act",
+        "production_database — live cohort reads at a higher rung need a supervised pilot"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains who an announcement should reach and why.",
+          "acceptance_criteria": "Every recommendation carries a reason read from the event's audience; no destination invented."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Proposes the destination list with the reach figure attached.",
+          "acceptance_criteria": "Zero destination lists committed by the agent; reach stated before any approval is asked for."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_promotion_plan_scheduling",
+      "name": "Event promotion plan scheduling",
+      "business_outcome": "Ticking four rows on an event produces one drafted, pre-addressed message per occurrence at the right Central time, and every one of them waits in the approval queue.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "Built end to end, with a database uniqueness guard per occurrence and an explicit rule that nothing is ever approved automatically.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/messages/promotionPlan.ts:23 — PLAN_KINDS",
+        "backend/src/services/commsHub/messages/promotionPlan.ts:62 — sendTimeFor, the four offsets",
+        "backend/src/services/commsHub/messages/promotionPlan.ts:54 — atCentral, the two-pass DST-correct conversion",
+        "backend/src/services/commsHub/messages/promotionPlan.ts:21 — Nothing is ever approved automatically",
+        "backend/src/services/commsHub/messages/drafting.ts:178 — plan messages created with status needs_approval",
+        "backend/src/services/commsHub/delivery/commsHubWorkerLoop.ts:51 — the worker's ensurePlansForUpcoming step"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["an event and its occurrences", "the four plan rows"],
+      "outputs": ["one needs_approval message per plan row per occurrence"],
+      "workflow": [
+        "read the event's occurrences",
+        "compute each send time in Central, DST-correct",
+        "create one draft per plan kind per occurrence",
+        "leave every one at needs_approval"
+      ],
+      "exceptions": [
+        "unticking a row cancels the not-yet-approved messages and deliberately leaves approved ones alone (promotionPlan.ts:126-128)",
+        "the uniqueness index on (event_id, plan_kind, occurrence_starts_at) means a re-run cannot double-create"
+      ],
+      "dependencies": ["the worker loop's ensurePlansForUpcoming step"],
+      "application_pages": ["/admin/comms-hub/events?edit=<id>"],
+      "apis": [
+        "GET /api/admin/comms-hub/events/:id/plan",
+        "PUT /api/admin/comms-hub/events/:id/plan"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/messages/promotionPlan.ts",
+        "backend/src/services/commsHub/messages/drafting.ts",
+        "backend/src/services/commsHub/delivery/commsHubWorkerLoop.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["tick_plan", "approve"], "agent": ["read_plan", "explain_plan"] },
+        "production": { "human": ["tick_plan", "approve"], "agent": ["read_plan_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": false,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R4",
+      "max_autonomy_rationale": "Ticking a plan row is a standing instruction that fills the approval queue automatically. It is safe only because nothing in it can approve; an agent that could tick plans would be scheduling work for a human it did not ask.",
+      "blocked_by": [
+        "tick_plan — a standing instruction is the organizer's act",
+        "approve_message — approvals need a signed-in person"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains what a ticked plan will produce and when.",
+          "acceptance_criteria": "Every time stated in Central and matching sendTimeFor; no plan ticked or unticked."
+        },
+        {
+          "autonomy": "autonomy:R4",
+          "behaviour": "Proposes which plan rows suit an event for the organizer to tick.",
+          "acceptance_criteria": "Zero plan rows changed by the agent; zero messages approved."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_cancellation_cascade",
+      "name": "Event cancellation cascade",
+      "business_outcome": "Cancelling an event stops everything that was going to happen because of it in one action, so members never get a reminder for an event that is off.",
+      "intended_users": ["Jackie Chalk", "Megan Dimiyo-Mbenoun"],
+      "classification": "existing_application",
+      "source": "The whole cascade is built: unsent messages, approvals, the prepared stream and the calendar rows.",
+      "supporting_evidence": [
+        "backend/src/routes/admin/commsHubEventRoutes.ts:81 — the cancel route's comment describing the whole cascade; route at :92",
+        "backend/src/services/commsHub/messages/approvals.ts:48 — stoppedByCancelledEvent: only a cancellation message may still go out",
+        "backend/src/services/commsHub/messages/approvals.ts:161 — voidForEvent, including the mid-sending case",
+        "backend/src/services/commsHub/live/livePanel.ts:242 — cancelPreparedLive",
+        "backend/src/services/commsHub/eventWriteThrough.ts:32 — syncCalendarRows, which deletes the event's calendar rows when onCalendar is false (:28)",
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts:84 — a message whose event was cancelled mid-send ends cancelled, not back in the approval queue"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the event to cancel"],
+      "outputs": ["every dependent message, approval, stream and calendar row stopped", "optionally a cancellation announcement draft"],
+      "workflow": [
+        "cancel the event",
+        "void its approvals and cancel its unsent messages",
+        "cancel any prepared stream",
+        "remove its calendar rows and offer a cancellation draft"
+      ],
+      "exceptions": [
+        "a message of kind 'cancellation' is the one thing that may still go out about a cancelled event",
+        "a message already sending ends cancelled rather than returning to the queue"
+      ],
+      "dependencies": ["the live panel", "the calendar write-through"],
+      "application_pages": ["/admin/comms-hub/events?edit=<id>", "/admin/comms-hub/events"],
+      "apis": ["POST /api/admin/comms-hub/events/:id/cancel"],
+      "source_modules": [
+        "backend/src/services/commsHub/eventCancel.ts",
+        "backend/src/services/commsHub/messages/eventCascade.ts",
+        "backend/src/services/commsHub/messages/approvals.ts",
+        "backend/src/services/commsHub/live/livePanel.ts",
+        "backend/src/services/commsHub/eventWriteThrough.ts"
+      ],
+      "required_tools": ["repo_read", "sandbox_database_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["cancel_event", "approve_cancellation"], "agent": ["explain_cascade"] },
+        "production": { "human": ["cancel_event", "approve_cancellation"], "agent": ["explain_cascade_only"] }
+      },
+      "public_facing": true,
+      "sends_to_members": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R2",
+      "max_autonomy_rationale": "Cancellation removes a public event and offers a draft that, once approved, tells members it is off. The lowest ceiling in the domain after the three send and go-live capabilities: an agent may explain the cascade and nothing more.",
+      "blocked_by": [
+        "cancel_event — removing a public event is the organizer's act",
+        "approve_message — the cancellation announcement needs a named approver"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R2",
+          "behaviour": "Explains what cancelling a given event would stop, before anyone cancels it.",
+          "acceptance_criteria": "Every item it names is one the cascade actually touches; no event cancelled by the agent."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.member_announcement_send",
+      "name": "Approved announcement delivery to community feeds and in-app notifications",
+      "business_outcome": "An approved announcement actually reaches its audience, exactly once per destination, at the scheduled Central time, held by the pause and by quiet hours.",
+      "intended_users": ["Jackie Chalk"],
+      "classification": "existing_application",
+      "source": "The worker runs on the house cron and is fully built. It is recorded here because it is the capability the whole domain exists to make safe, not because an agent may hold it.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/delivery/deliveryWorker.ts:97 — runDeliveryTick",
+        "backend/src/services/commsHub/delivery/deliveryWorker.ts:58 — preSendCheck, the full guard order",
+        "backend/src/services/commsHub/connectors/communityPostConnector.ts:59 — createPost as the team identity, reward false",
+        "backend/src/services/commsHub/connectors/inAppConnector.ts:74 — createNotification per member",
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts:48 — startMessage, which re-checks the approval at :57",
+        "backend/src/services/commsHub/delivery/commsHubWorkerLoop.ts:21 — nothing is ever sent that a person did not approve"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["an approved message", "its destinations", "the pause and quiet-hours settings"],
+      "outputs": ["one community post per cohort feed and one in-app notification per member, once each"],
+      "workflow": [
+        "check the pause, the message state and the approval hash",
+        "check the destination is still allowed and the quiet-hours window",
+        "deliver once per destination under the uniqueness key",
+        "record the outcome and alert on failure"
+      ],
+      "exceptions": [
+        "a settings row that cannot be read means nothing is sent that tick; the worker fails closed",
+        "a quiet-hours hold waits for the window rather than bursting when it opens"
+      ],
+      "dependencies": ["a named human approval with a matching content hash"],
+      "application_pages": ["none of its own; observed at /admin/comms-hub/schedule and /admin/comms-hub"],
+      "apis": [
+        "POST /api/admin/comms-hub/messages/:id/approve",
+        "POST /api/admin/comms-hub/messages/:id/retry",
+        "POST /api/admin/comms-hub/settings/pause"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/delivery/deliveryWorker.ts",
+        "backend/src/services/commsHub/delivery/deliveryRepo.ts",
+        "backend/src/services/commsHub/delivery/messageLifecycle.ts",
+        "backend/src/services/commsHub/connectors/communityPostConnector.ts",
+        "backend/src/services/commsHub/connectors/inAppConnector.ts"
+      ],
+      "required_tools": ["repo_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["approve", "pause"], "agent": ["observe_only"] },
+        "production": { "human": ["approve", "pause"], "agent": ["observe_only"] }
+      },
+      "public_facing": false,
+      "sends_to_members": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R1",
+      "max_autonomy_rationale": "Every send traces back to a named human approval recorded with a content hash, and an agent may never approve. A notification cannot be unread. The ceiling is observation; this capability is listed so the domain's safety story is complete, not so an agent can take it.",
+      "blocked_by": [
+        "approve_message — approvals need a signed-in person (approvals.ts:115-117)",
+        "send_to_members — default-denied at every autonomy level",
+        "pause_or_unpause_sending — the kill switch is a human control"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R1",
+          "behaviour": "Observes and reports what the worker did, after the fact.",
+          "acceptance_criteria": "Zero sends, approvals or setting changes by the agent; every report traceable to a delivery row."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.whatsapp_group_broadcast",
+      "name": "Approved announcement delivery to community WhatsApp groups",
+      "business_outcome": "An approved announcement also reaches the community's WhatsApp groups, paced and capped so the hub's number is not limited by WhatsApp, inside an 8 AM to 8 PM Central window, and never twice.",
+      "intended_users": ["Jackie Chalk"],
+      "classification": "existing_application",
+      "source": "The connector, provider, group sync, breaker, pacing and dedup are all written, but the channel ships switched off and is therefore unexercised in production.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/whatsapp/whatsappConnector.ts:54 — createWhatsAppConnector; permanent refusal while the channel is off (:60)",
+        "backend/src/services/commsHub/channelConfig.ts:41 — readWhatsAppConfig; the production base-URL rule at :33",
+        "backend/src/services/commsHub/whatsapp/sendRules.ts:14 — the 8 AM to 8 PM window; :15 the 48-hour breaker",
+        "backend/src/services/commsHub/whatsapp/whatsappConnector.ts:113 — the pacing slot reserved before sending, so a crash cannot release a burst",
+        "backend/src/services/commsHub/whatsapp/whatsappConnector.ts:107 — two matching messages found means permanent failure and an alert, never a resend",
+        "backend/src/services/commsHub/messages/approvals.ts:72 — assertWhatsAppReady, the approve-time refusal"
+      ],
+      "implementation_state": "partial",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["an approved message with WhatsApp text", "a live, enabled group", "the pacing and cap state"],
+      "outputs": ["one group message per enabled group, once"],
+      "workflow": [
+        "refuse unless the channel is configured and on",
+        "check the phone link, the group state and the window",
+        "reserve the pacing slot, then send",
+        "dedup against the live group before sending"
+      ],
+      "exceptions": [
+        "a 429 opens a 48-hour circuit breaker; clearing it early is itself a guard-defeating action the connector's own alert warns against",
+        "two matching messages already in the group is a permanent failure, never a resend"
+      ],
+      "dependencies": ["COMMS_HUB_WHATSAPP_ENABLED", "WHAPI_TOKEN", "the production base-URL allowlist"],
+      "application_pages": ["/admin/comms-hub/schedule", "/admin/comms-hub/compose"],
+      "apis": [
+        "GET /api/admin/comms-hub/whatsapp/status",
+        "GET /api/admin/comms-hub/whatsapp/groups",
+        "POST /api/admin/comms-hub/whatsapp/groups/sync",
+        "PUT /api/admin/comms-hub/whatsapp/groups/:id",
+        "POST /api/admin/comms-hub/whatsapp/breaker/clear"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/whatsapp/whatsappConnector.ts",
+        "backend/src/services/commsHub/whatsapp/provider.ts",
+        "backend/src/services/commsHub/whatsapp/whapiProvider.ts",
+        "backend/src/services/commsHub/whatsapp/sendRules.ts",
+        "backend/src/services/commsHub/channelConfig.ts"
+      ],
+      "required_tools": ["repo_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["enable_group", "approve"], "agent": ["observe_only"] },
+        "production": { "human": ["enable_group", "approve", "clear_breaker"], "agent": ["observe_only"] }
+      },
+      "public_facing": true,
+      "sends_to_members": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R1",
+      "max_autonomy_rationale": "Stronger than the in-app send. A WhatsApp message in a group cannot be recalled, it leaves the platform entirely, and a careless burst gets the organisation's number limited for 48 hours. Observation only, and the channel is off today in any case.",
+      "blocked_by": [
+        "send_to_members — default-denied at every autonomy level",
+        "clear_breaker — defeating a safety hold is a human decision the connector itself warns about",
+        "enable_whatsapp_group — a human act"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R1",
+          "behaviour": "Observes and reports group send outcomes, holds and breaker state.",
+          "acceptance_criteria": "Zero sends, zero breaker clears, zero group changes by the agent."
+        }
+      ]
+    },
+    {
+      "capability_id": "communications.event_go_live_on_cloudflare_stream",
+      "name": "Taking an event live on the platform stream",
+      "business_outcome": "Jackie takes an event live from one panel, prepare, read the push details, go live, end, with a hard guarantee that only one event can hold the shared stream at a time and that nothing goes live until the provider reports the feed is arriving.",
+      "intended_users": ["Jackie Chalk"],
+      "classification": "existing_application",
+      "source": "Built end to end with a cross-process advisory lock, a provider readiness check and a two-step command.",
+      "supporting_evidence": [
+        "backend/src/services/commsHub/live/livePanel.ts:206 — runLiveCommand: go_live, end, return_to_scheduled",
+        "backend/src/services/commsHub/live/livePanel.ts:216-226 — the mark_content_started then go_live pair under the input lock, with the readiness re-check at :223",
+        "backend/src/services/commsHub/live/livePanel.ts:122 — withInputLock, a pg advisory lock on the shared input",
+        "backend/src/services/commsHub/live/livePanel.ts:251 — readIngest: the stream key is returned to the caller only, never logged or stored",
+        "backend/src/services/commsHub/live/livePanel.ts:174 — refuseCancelled, applied at :181 and :208; End stays allowed so a live stream can always be stopped",
+        "backend/src/routes/admin/commsHubLiveRoutes.ts:55 — POST /events/:id/live/command; :47 the no-store header on ingest"
+      ],
+      "implementation_state": "implemented",
+      "requirement_validation_state": "draft",
+      "validation_dependency": "Jackie Chalk must confirm scope, exceptions and success measures",
+      "inputs": ["the event", "the shared stream input", "the provider's readiness signal"],
+      "outputs": ["a public live stream members can watch", "or a refusal"],
+      "workflow": [
+        "prepare the stream and check nothing else holds the input",
+        "read the push details for the broadcasting tool",
+        "mark content started, then go live, both under the lock",
+        "end the stream"
+      ],
+      "exceptions": [
+        "a cancelled event cannot go live, but End stays allowed, so a live stream can always be stopped",
+        "the expected_version check means a command cannot be fired without having just read the panel"
+      ],
+      "dependencies": ["the stream provider", "the single shared input"],
+      "application_pages": ["/admin/comms-hub/events?edit=<id>", "/portal/events"],
+      "apis": [
+        "GET /api/admin/comms-hub/events/:id/live",
+        "POST /api/admin/comms-hub/events/:id/live/prepare",
+        "POST /api/admin/comms-hub/events/:id/live/command",
+        "GET /api/admin/comms-hub/events/:id/live/ingest"
+      ],
+      "source_modules": [
+        "backend/src/services/commsHub/live/livePanel.ts",
+        "backend/src/services/commsHub/live/eventOccurrence.ts",
+        "backend/src/services/commsHub/live/hubBroadcastLinks.ts",
+        "backend/src/services/broadcast/broadcastCommandService.ts",
+        "backend/src/services/broadcast/broadcastStateMachine.ts"
+      ],
+      "required_tools": ["repo_read", "test_runner_jest"],
+      "permissions_by_environment": {
+        "sandbox": { "human": ["prepare", "go_live", "end"], "agent": ["observe_only"] },
+        "production": { "human": ["prepare", "go_live", "end"], "agent": ["observe_only"] }
+      },
+      "public_facing": true,
+      "sends_to_members": true,
+      "human_decision": true,
+      "starting_autonomy": "autonomy:R0",
+      "max_permitted_autonomy": "autonomy:R1",
+      "max_autonomy_rationale": "go_live is the most public and least reversible action in this domain. A stream is live the instant the command lands, members see it, and what went out went out. Observation only.",
+      "blocked_by": [
+        "go_live — default-denied at every autonomy level",
+        "read_stream_key — the key is returned to a caller and never stored; an agent has no reason to hold it"
+      ],
+      "release_behaviour": [
+        {
+          "autonomy": "autonomy:R1",
+          "behaviour": "Observes and reports stream state and who holds the shared input.",
+          "acceptance_criteria": "Zero live commands by the agent; the stream key never appears in any output or log."
+        }
+      ]
+    }
+  ],
+  "legacy_dispositions": [],
+  "notes": [
+    "ZERO LEGACY ROWS, CONFIRMED BY SEARCH. No commsHub or communications entry exists in agentRegistrySeed.ts, so legacy_dispositions is empty and zero_inheritable is true. This is unlike website.json, which is false with 8 legacy rows, and like product_experience, which carries 25 capabilities from no legacy rows at all.",
+    "THE `modules/communications/` DIRECTORY IS NOT THE COMMS HUB, AND MISTAKING THEM WOULD BE THE WORST ERROR IN THIS FILE. brandPreferenceGate.ts, senderProfileService.ts, communicationSafetyService.ts and communicationLogService.ts all operate on leads, campaigns and the email, SMS and voice path (communicationSafetyService.ts:25 SendChannel; brandPreferenceGate.ts:32 keys on leadId and campaignId). Verified by grep: nothing in services/commsHub/ or routes/admin/commsHub*.ts imports any of them. mgmtSectionPaths.ts:21 even records that /api/admin/communications stays section 'campaigns' while :24 maps /api/admin/comms-hub to 'comms_hub'. The Comms Hub's three channels are community_post, in_app and whatsapp, none of which touch that stack. Those four files are real guards on a different path and must never be cited as guards on this one.",
+    "THE SEND PATH HAS NINETEEN GUARDS AND THEY ARE WHY THE CEILINGS ARE LOW. In order: the section gate; a drafting module with no import path to delivery, proven by draftingImportPath.test.ts; a Compose API that sends nothing; the submit-gate validator; approval requiring a named signed-in person; the approve gate re-running the validator; a refusal with no recipients; a content-hash approval with one live approval per message enforced by a partial unique index; any change voiding the approval; event cancellation voiding approvals; the worker re-checking the approval before starting; a global pause that fails closed; quiet hours that hold rather than burst; a fixed pre-send check order; per-destination idempotency keys; retry re-checking the approval; connector-level dedup; a fixed posting identity that earns no points; and plan messages that are never auto-approved. WhatsApp adds nine more. Live adds eight. Any capability here that claims a higher autonomy than its record states is claiming one of these does not matter.",
+    "THE FIRST CAPABILITY IS THE LIVE ONE. liveCapabilityIds (agentDomainStoryTemplates.ts:333) defaults to exactly the first capability in this array, which becomes the one with the seven expanded rungs on Megan's board. communications.send_guard_inventory_report is first on purpose: it writes nothing, it sends nothing, it can genuinely be done by hand in an afternoon, and doing it teaches her the nineteen guards before she is ever near a send.",
+    "THREE CAPABILITIES ARE CAPPED AT OBSERVATION AND THAT IS NOT A PLACEHOLDER. member_announcement_send, whatsapp_group_broadcast and event_go_live_on_cloudflare_stream are capped at autonomy:R1. They are recorded so the domain's safety story is complete, not so an agent can take them. A notification cannot be unread, a WhatsApp group message cannot be recalled, and a live stream is live the instant the command lands.",
+    "WHATSAPP SHIPS SWITCHED OFF, so its capability is implementation_state partial rather than implemented: the code exists and is unexercised in production (channelConfig.ts:48). Clearing the 48-hour breaker is itself a guard-defeating action and the connector's own alert text says not to do it early.",
+    "EVENTBRITE ADOPTION IS THE STRONGEST FIFTEENTH CANDIDATE AND IS DELIBERATELY ABSENT. adoptEventbriteEvent (eventbrite/adoption.ts:56), syncAdoptedEvents (:130) and the cascade when a date changes (:119) are real, well guarded and idempotent. It is left out to keep this file to fourteen; Jackie should rule on whether it belongs here before anyone adds it.",
+    "EVERY RECORD IS DRAFT, AND NO USAGE NUMBER IS CLAIMED. assertDraftOnlyInvariant refuses a record claiming otherwise, and nobody has validated any of these with Jackie yet. No message count, send count, open rate or attendance figure was measured in this pass, so none appears anywhere in this file."
+  ]
+}

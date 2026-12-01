@@ -60,7 +60,7 @@ describe('all five refusal reasons are reachable through this path', () => {
 describe('with the table empty, every one of the ten domains refuses', () => {
   it('all ten report no_authorization — tested across the registry, not one entry', () => {
     const states = resolveAllFromRows({});
-    expect(states).toHaveLength(10);
+    expect(states).toHaveLength(12);
     expect(states.every((s) => s.authorized === false)).toBe(true);
     expect(new Set(states.map((s) => s.reason))).toEqual(new Set(['no_authorization']));
   });
@@ -74,7 +74,7 @@ describe('with the table empty, every one of the ten domains refuses', () => {
     const states = resolveAllFromRows({ marketing: VALID });
     const authorized = states.filter((s) => s.authorized).map((s) => s.domain_key);
     expect(authorized).toEqual(['marketing']);
-    expect(states.filter((s) => !s.authorized)).toHaveLength(9);
+    expect(states.filter((s) => !s.authorized)).toHaveLength(11);
   });
 
   it('an EMPTY row does not authorize — the three fields are all required', () => {
