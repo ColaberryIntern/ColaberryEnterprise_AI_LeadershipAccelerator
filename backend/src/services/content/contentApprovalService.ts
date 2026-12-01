@@ -3,6 +3,7 @@ import type { ContentApprovalStatus } from '../../models/ContentApprovalRequest'
 import type { ContentItemStatus } from '../../models/ContentItem';
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
+import { reviewedAccountByVariant } from './reviewedAccounts';
 
 /**
  * contentApprovalService — the reviewer's half of the approval loop.
@@ -52,6 +53,10 @@ export async function decideApproval(
   const target = ITEM_STATUS_FOR[decision];
   const r = transition(item.status, target);
   if (!r.ok) throw new WorkflowError(r.reason, 409, 'IllegalTransition');
+
+  // Approving vouches for the account too. Only approving: a reviewer can always ask for
+  // changes or reject.
+  if (decision === 'approved') await reviewedAccountByVariant(item);
 
   const now = new Date();
   const status: ContentApprovalStatus = decision;

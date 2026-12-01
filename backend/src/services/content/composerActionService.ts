@@ -2,7 +2,7 @@ import { ContentApprovalRequest, ContentItem, ContentVariant, PublishingJob } fr
 import { transition } from './contentWorkflow';
 import { WorkflowError, type Actor } from './contentWorkflowService';
 import { validateItem, type ItemValidation } from './composerService';
-import { resolveAccountFor } from '../marketing/channelAccountResolver';
+import { reviewedAccountByVariant, saveAccountsForReview } from './reviewedAccounts';
 import { decidePublishMode, getProviderCapabilities, type ProviderKey } from '../publishing/providerCapabilities';
 
 /**
@@ -77,22 +77,21 @@ async function enqueueJobs(item: ContentItem, publishAt: Date): Promise<ActionRe
   const occurrence = publishAt.toISOString();
   const revision = item.revision ?? 1;
 
-  // The account is chosen HERE, when the job is made: a variant is per provider, the job is
-  // per account. Every variant is resolved BEFORE any job is created, so a direct provider
+  // The account is the one saved when the post was sent for review, never one picked here:
+  // a different connected account is refused (see reviewedAccounts). Every variant is resolved BEFORE any job is created, so a direct provider
   // with no connected account is refused with nothing written - and with the fix in the
   // message - rather than dead-lettered at publish time with "no account".
-  const accountByVariant = new Map<string, string | null>();
+  const accountByVariant = await reviewedAccountByVariant(item);
   for (const v of variants) {
-    const channelAccountId = v.channel_account_id ?? (await resolveAccountFor(item.tenant_id, item.brand_id, v.provider))?.id ?? null;
+    const channelAccountId = accountByVariant.get(v.id) ?? null;
     const caps = getProviderCapabilities(v.provider as ProviderKey);
     if (!channelAccountId && decidePublishMode(caps, 'publish').mode === 'direct') {
       throw new WorkflowError(
-        `${caps.displayName} publishes directly from a connected account, and this brand has none. Connect one on the Brands page, then schedule again.`,
+        `${caps.displayName} publishes directly from a connected account, and this brand has none. Connect one on the Brands page, save the post as a draft, then send it for approval again.`,
         409,
         'NoConnectedAccount',
       );
     }
-    accountByVariant.set(v.id, channelAccountId);
   }
 
   const out: ActionResult['jobs'] = [];
@@ -142,9 +141,11 @@ export async function saveDraft(itemId: string): Promise<ActionResult> {
 }
 
 export async function sendForApproval(itemId: string, actor: Actor): Promise<ActionResult> {
-  const item = await loadItem(itemId);
+  let item = await loadItem(itemId);
   move(item, 'ready_for_review');
   const validation = await gate(itemId);
+  // Before the request, so it is pinned to the revision that includes these accounts.
+  item = await saveAccountsForReview(item, actor);
 
   // One open request per item is a database invariant (partial unique index); this makes the
   // second click return the same request instead of tripping it.
