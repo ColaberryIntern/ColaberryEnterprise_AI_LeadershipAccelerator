@@ -128,6 +128,9 @@ function scopeSheetBody(c: CapabilityRecord): string {
     `For \`${c.capability_id}\`. If you cannot answer the third question, say so plainly here `
     + 'rather than inventing a metric that happens to be available.',
     '',
+    'When it is written, file it from your Tab Board (Enterprise tab, **Ask for a tool or a change**) '
+    + 'so the hand-off is recorded on the request instead of in an email.',
+    '',
     ORDER_RULE,
   ].join('\n');
 }
@@ -146,6 +149,9 @@ function askForAScreenBody(c: CapabilityRecord): string {
     '',
     `For \`${c.capability_id}\`. Do NOT write a scope sheet for this: a scope sheet argues that `
     + 'something should exist, and most of this already does.',
+    '',
+    'File it from your Tab Board (Enterprise tab, **Ask for a tool or a change**, as a change) and put '
+    + 'the request id in your 20-what-is-missing.md. **View request** shows where it stands.',
     '',
     'While you wait, start another candidate. Four run in parallel for exactly this reason.',
     '',

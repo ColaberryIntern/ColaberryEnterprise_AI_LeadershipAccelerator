@@ -102,7 +102,7 @@ const SPECS: readonly ProposalStorySpec[] = [
       'Given Sharath answers a need, When the answer lands, Then the need resolves and the draft updates from it.',
       'Trust: a need is never silently closed without a real answer, and a signature or approval is never synthesized.',
     ],
-    build: (p) => `Work the typed-needs inbox for "${p}" (aggregateNeeds / collectProjectNeeds / resolveNeed). Route each open need to Sharath (via the collection form) or Ali. When an answer returns, resolve the need and update the section. Do not close a need without its answer. Every email to Sharath about this pursuit carries ${GOV_PROPOSAL_EMAIL_TAG} in the subject, so his replies stay tracked to the gov contract.`,
+    build: (p) => `Work the typed-needs inbox for "${p}" (aggregateNeeds / collectProjectNeeds / resolveNeed). Answer the needs you can from your Tab Board (Enterprise tab, Answer a need). Needs routed to Sharath reach him as one collection form from the board, and his answers come back into Needs you, so you never re-type them; anything only Ali or Kes can give is answered from the need itself, never by personal email. When an answer returns, resolve the need and update the section. Do not close a need without its answer. Every email to Sharath about this pursuit carries ${GOV_PROPOSAL_EMAIL_TAG} in the subject, so his replies stay tracked to the gov contract.`,
   },
   {
     id: 'STORY-P5',
@@ -124,7 +124,7 @@ const SPECS: readonly ProposalStorySpec[] = [
       'Given a QA item fails, When it is raised, Then it returns to P5 revision before the go decision.',
       'Trust: QA is a person\'s recorded sign-off, not an AI claim of readiness.',
     ],
-    build: (p) => `Complete the human QA checklist for "${p}": forms present and correct, page limits met, pricing consistent, no [PLACEHOLDER] left, compliance matrix complete. Record who signed off. Any failure returns to P5.`,
+    build: (p) => `Complete the human QA checklist for "${p}": forms present and correct, page limits met, pricing consistent, no [PLACEHOLDER] left, compliance matrix complete. Record who signed off, with the document's accept / request changes. Any failure returns to P5.`,
   },
   {
     id: 'STORY-P7',
@@ -146,7 +146,7 @@ const SPECS: readonly ProposalStorySpec[] = [
       'Given no human submission yet, When nothing has been filed, Then the pursuit is not marked submitted.',
       'Trust: the system never claims a submission that a human did not actually make.',
     ],
-    build: (p) => `After Sharath confirms the portal submission of "${p}", mark the pursuit submitted with the real submission date. This is the signal M5\'s Revenue Room reads to record a potential win (with dollar value and close date). Never mark submitted on your own.`,
+    build: (p) => `After Sharath confirms the portal submission of "${p}", attach the receipt reference; Ali marks the pursuit submitted (a full-admin action) with the real submission date. This is the signal M5\'s Revenue Room reads to record a potential win (with dollar value and close date). Never mark submitted on your own.`,
   },
 ];
 

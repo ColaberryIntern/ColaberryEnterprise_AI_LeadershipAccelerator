@@ -216,8 +216,8 @@ function stageInstructions(stage: string): string[] {
       ];
     case 'tool_requested':
       return [
-        'The request is filed and sitting with Ali. Record its id so the decision can be found',
-        'later without searching.',
+        'The request is filed and sitting with Ali and Kes; their answer shows on your Tab Board',
+        '(View request). Record its id so the decision can be found later without searching.',
         '',
         'Then **start another candidate**. Nothing here is yours to move, and waiting is not work.',
       ];

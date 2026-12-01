@@ -177,9 +177,10 @@ export function nextStep(
       return {
         stage,
         turn: owned,
-        action: `The request is filed and sitting with Ali. Record its id in ${artifact_path} so `
-          + 'the decision can be found later, and move to your next candidate.',
-        blocked_reason: 'The tool request is filed and waiting on Ali. Nothing here is yours to '
+        action: `The request is filed and sitting with Ali and Kes; you will see their answer on your `
+          + `Tab Board (View request). Record its id in ${artifact_path} so the decision can be found `
+          + 'later, and move to your next candidate.',
+        blocked_reason: 'The tool request is filed and waiting on Ali or Kes. Nothing here is yours to '
           + 'move, so start another candidate rather than waiting.',
         artifact_path,
       };

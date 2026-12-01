@@ -1,4 +1,7 @@
 import type { BoardIdentity } from './boardIdentity';
+// A static import ON PURPOSE: agentChangeRequestNoTrigger.test.ts scans static imports of the service, and this file is
+// on its allowlist as a LISTING caller. A dynamic import would hide from that pin.
+import { listAllChangeRequests } from '../agentDomain/agentChangeRequestService';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st): one list, oldest first, across the EXISTING queues.
@@ -64,7 +67,6 @@ export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
 export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
   const { sequelize } = await import('../../config/database');
-  const { listAllChangeRequests } = await import('../agentDomain/agentChangeRequestService');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
   const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.map((r) => ({
     kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity,
