@@ -16,11 +16,21 @@
  */
 import fs from 'fs';
 import { QueryTypes } from 'sequelize';
+import { z } from 'zod';
 import { sequelize } from '../config/database';
 import { SENTENCE_PATCHES, patchText, type PatchColumn } from '../services/board/storySentencePatches';
 
 interface Row { id: string; story_id: string | null; text: string | null }
 interface Change { id: string; story_id: string | null; column: PatchColumn; before: string; after: string; applied: string[] }
+
+/** A snapshot file is untrusted input to --restore: validated before any SQL is built from it. */
+const Snapshot = z.object({ at: z.string(), changes: z.array(z.object({
+  id: z.string().uuid(), story_id: z.string().nullable(), column: z.enum(['narrative', 'build']),
+  before: z.string(), after: z.string(), applied: z.array(z.string()),
+}).strict()) }).strict();
+/** The only columns this script may name in SQL; every query checks against this before it is built. */
+const COLUMNS: readonly PatchColumn[] = ['narrative', 'build'];
+const col = (c: string): PatchColumn => { if (!COLUMNS.includes(c as PatchColumn)) throw new Error(`refusing column ${c}`); return c as PatchColumn; };
 
 const arg = (name: string): string | null => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] ?? null : null; };
 
@@ -32,14 +42,18 @@ async function candidates(column: PatchColumn): Promise<Row[]> {
   return sequelize.query<Row>(`SELECT id::text AS id, story_id, ${column} AS text FROM student_tasks WHERE ${where}`, { type: QueryTypes.SELECT, replacements });
 }
 
-export async function plan(): Promise<Change[]> {
-  const out: Change[] = [];
-  for (const column of ['narrative', 'build'] as const) {
+/** Rows to change, plus rows that matched an anchor but whose sentence was edited by hand (left alone, reported). */
+export async function plan(): Promise<Change[] & { handEdited?: number }> {
+  const out: Change[] & { handEdited?: number } = [];
+  let handEdited = 0;
+  for (const column of COLUMNS) {
     for (const r of await candidates(column)) {
       const p = patchText(column, r.text);
       if (p.applied.length && p.text !== r.text) out.push({ id: r.id, story_id: r.story_id, column, before: r.text!, after: p.text!, applied: p.applied });
+      else handEdited += 1;
     }
   }
+  out.handEdited = handEdited;
   return out;
 }
 
@@ -49,22 +63,28 @@ function summary(changes: Change[]): Record<string, number> {
   return by;
 }
 
-async function apply(changes: Change[], snapshot: string): Promise<void> {
-  fs.writeFileSync(snapshot, JSON.stringify({ at: new Date().toISOString(), changes }, null, 2));
+/** Writes the restore point FIRST (never over an existing file), then every change in one transaction. */
+export async function apply(changes: Change[], snapshot: string): Promise<number> {
+  if (!changes.length) return 0; // nothing to do: no snapshot, so a confirming re-run never replaces the real restore point
+  fs.writeFileSync(snapshot, JSON.stringify({ at: new Date().toISOString(), changes }, null, 2), { flag: 'wx' });
   await sequelize.transaction(async (transaction) => {
     for (const c of changes) {
-      await sequelize.query(`UPDATE student_tasks SET ${c.column} = :after, updated_at = NOW() WHERE id = :id AND ${c.column} = :before`,
+      const k = col(c.column);
+      await sequelize.query(`UPDATE student_tasks SET ${k} = :after, updated_at = NOW() WHERE id = :id AND ${k} = :before`,
         { replacements: { id: c.id, after: c.after, before: c.before }, transaction });
     }
   });
+  return changes.length;
 }
 
-async function restore(file: string): Promise<number> {
-  const { changes } = JSON.parse(fs.readFileSync(file, 'utf8')) as { changes: Change[] };
+/** Puts the snapshot back, only on rows that still hold exactly what --apply wrote (a later human edit is kept). */
+export async function restore(file: string): Promise<number> {
+  const { changes } = Snapshot.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
   let n = 0;
   await sequelize.transaction(async (transaction) => {
     for (const c of changes) {
-      const [, meta] = await sequelize.query(`UPDATE student_tasks SET ${c.column} = :before, updated_at = NOW() WHERE id = :id AND ${c.column} = :after`,
+      const k = col(c.column);
+      const [, meta] = await sequelize.query(`UPDATE student_tasks SET ${k} = :before, updated_at = NOW() WHERE id = :id AND ${k} = :after`,
         { replacements: { id: c.id, after: c.after, before: c.before }, transaction });
       n += Number((meta as { rowCount?: number } | undefined)?.rowCount ?? 0);
     }
@@ -76,7 +96,7 @@ async function main(): Promise<void> {
   const restoreFile = arg('--restore');
   if (restoreFile) { console.log(JSON.stringify({ mode: 'RESTORE', restored: await restore(restoreFile) })); return; }
   const changes = await plan();
-  const out = { mode: process.argv.includes('--apply') ? 'APPLY' : 'DRY RUN', rows: changes.length, byPatch: summary(changes),
+  const out = { mode: process.argv.includes('--apply') ? 'APPLY' : 'DRY RUN', rows: changes.length, handEditedLeftAlone: changes.handEdited ?? 0, byPatch: summary(changes),
     sample: changes.slice(0, 5).map((c) => ({ story_id: c.story_id, column: c.column, applied: c.applied })) };
   if (!process.argv.includes('--apply')) { console.log(JSON.stringify(out, null, 2)); console.log('\nDry run only. Re-run with --apply --snapshot <file> to write.'); return; }
   const snapshot = arg('--snapshot');
