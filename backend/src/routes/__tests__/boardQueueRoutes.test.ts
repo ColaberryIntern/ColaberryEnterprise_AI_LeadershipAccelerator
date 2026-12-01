@@ -1,5 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
-const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn();
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockNamesFor = jest.fn();
+jest.mock('../../services/board/boardPeople', () => ({ requesterNames: async (ids: string[]) => { mockNamesFor(ids); return (id: string) => ({ 'om-b': 'Bea Builder' } as Record<string, string>)[id]; } }));
 const seen: Array<{ name: string; admin: unknown; params: unknown }> = [];
 const fakeHandler = (name: string) => (req: any, res: any) => { seen.push({ name, admin: req.admin, params: req.params }); res.json({ handled: name }); };
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
@@ -64,6 +65,9 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.status).toBe(200);
     expect(mockAll).toHaveBeenCalledWith(expect.anything(), 'submitted');
     expect(r.body.items.map((i: any) => i.kind)).toEqual(['tool', 'change', 'gov_need', 'gov_need']);
+    // Who asked: named when on record (one lookup for everyone); a gov need comes from a contract, so it has no person.
+    expect(mockNamesFor).toHaveBeenCalledTimes(1); expect(mockNamesFor).toHaveBeenCalledWith(['om-b', 'om-c']);
+    expect(r.body.items.map((i: any) => i.fromName)).toEqual(['Bea Builder', undefined, undefined, undefined]);
     expect(r.body.items[0]).toMatchObject({ stale: true, decide: `/queue/tool/${RID}/decide` });
     expect(r.body.items.map((i: any) => i.title)).not.toContain('Staff count');
     expect(r.body.staleCount).toBe(1);
@@ -76,7 +80,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
   });
   it('a builder or an owner who is not on the approver list gets 403 and nothing is read', async () => {
     for (const who of [BUILDER, OWNER_NOT_APPROVER]) expect((await request(app).get('/api/board/queue').set(as(who))).status).toBe(403);
-    expect(mockAll).not.toHaveBeenCalled();
+    expect(mockAll).not.toHaveBeenCalled(); expect(mockNamesFor).not.toHaveBeenCalled();
   });
 });
 

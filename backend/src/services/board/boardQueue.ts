@@ -29,6 +29,8 @@ export interface QueueItem {
   title: string;
   /** Who is waiting: the requester identity, or the contract for a gov need. */
   from: string;
+  /** The requester's name when one is on record. Never set for a gov need: a contract asks for it, not a person. */
+  fromName?: string;
   context: string;
   waitingSince: string | null;
   hoursWaiting: number | null;
@@ -68,8 +70,10 @@ export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'
 export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
   const { sequelize } = await import('../../config/database');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
+  const { requesterNames } = await import('./boardPeople');
+  const nameOf = await requesterNames(rows.map((r) => r.requested_by_identity));
   const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.map((r) => ({
-    kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity,
+    kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity, fromName: nameOf(r.requested_by_identity),
     context: `agent domain ${r.domain_key}`, waitingSince: r.requested_at,
     decide: `/queue/${r.kind === 'tool' ? 'tool' : 'change'}/${r.id}/decide`,
   }));

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { needsFor } from '../../services/board/boardGovWork';
+import { requesterNames } from '../../services/board/boardPeople';
 import { trackAgentRequest } from '../../services/board/boardTrack';
 import { requireOwnRequestOrApprover } from './boardBuilderRoutes';
 import { requireGovProject } from './boardGovRoutes';
@@ -29,9 +30,11 @@ router.get('/api/board/track/agent/:id', requireOwnRequestOrApprover, async (req
     const row = await AgentDomainChangeRequest.findByPk(String(req.params.id));
     if (!row) { res.status(404).json({ error: 'No such request of yours.', error_class: 'ChangeRequestNotFoundError' }); return; }
     const r = row.get({ plain: true }) as unknown as { id: string; kind: string; title: string; domain_key: string; status: string;
-      requested_at: Date | string | null; declined_reason: string | null };
+      requested_at: Date | string | null; declined_reason: string | null; requested_by_identity: string };
     const requestedAt = r.requested_at ? new Date(r.requested_at).toISOString() : null;
-    sendValidated(res, AgentTrackOut, await trackAgentRequest({ ...r, id: String(r.id), requested_at: requestedAt }, { withMessages: true }), 'board_track_agent');
+    const track = await trackAgentRequest({ ...r, id: String(r.id), requested_at: requestedAt }, { withMessages: true });
+    const requestedBy = (await requesterNames([r.requested_by_identity]))(r.requested_by_identity);
+    sendValidated(res, AgentTrackOut, { ...track, requestedBy }, 'board_track_agent');
   } catch (err) { fail(res, err, 'board_track_agent_failed'); }
 });
 

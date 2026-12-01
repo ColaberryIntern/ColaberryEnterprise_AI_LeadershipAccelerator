@@ -11,6 +11,8 @@ export const AgentTrackOut = z.object({
   id: z.string(),
   title: z.string(),
   domainKey: z.string(),
+  /** The requester's name (the single-request tracker only; the caller is that person or an approver). */
+  requestedBy: z.string().optional(),
   status: z.string(),
   requestedAt: z.string().nullable(),
   whereItStands: z.string(),
