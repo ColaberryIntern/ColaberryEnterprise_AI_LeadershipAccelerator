@@ -54,3 +54,8 @@ PROGRESS.md merge=union
 # upstream on a fresh clone, and the scheduled job would open an identical pull request
 # every single day forever. -text disables the conversion entirely.
 apps/*/src/assets/design/** -text
+
+# The Library safety rules must stay byte-identical to the Tab Board copy (extension/librules.json, LF), and the
+# shared examples are read by both checkers: keep both LF in every working copy, whatever core.autocrlf says (LB2.2).
+backend/src/services/library/libraryRules.json text eol=lf
+backend/src/services/library/__tests__/fixtures/libraryCheckExamples.json text eol=lf
