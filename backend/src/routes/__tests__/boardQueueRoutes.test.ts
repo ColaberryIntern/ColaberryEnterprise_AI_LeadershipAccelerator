@@ -15,6 +15,9 @@ const mockTicketUrls = jest.fn();
 const mockVetted = jest.fn(), mockVettedBrief = jest.fn();
 jest.mock('../../services/board/boardVettedBids', () => ({ vettedBids: (...a: unknown[]) => mockVetted(...a) }));
 jest.mock('../../services/board/boardDecisionBrief', () => ({ loadVettedBrief: (...a: unknown[]) => mockVettedBrief(...a) }));
+const mockPass = jest.fn(), mockBriefPost = jest.fn();
+jest.mock('../../services/board/boardBriefTicket', () => ({ postBrief: (...a: unknown[]) => mockBriefPost(...a) }));
+jest.mock('../../services/board/boardVettedPass', () => ({ passVettedBid: (...a: unknown[]) => mockPass(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
@@ -136,6 +139,51 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(mockVettedBrief).toHaveBeenCalledWith('abc');
     // ...but deciding an intern request stays with the approvers.
     expect((await request(app).post(`/api/board/queue/tool/${RID}/decide`).set(as(RAM)).send({})).status).toBe(403);
+  });
+  it('POST /api/board/vetted/:id/pass: the gov team passes (who + reason recorded); 404 gone; 400 bad body; 503; 500; 403 others; 401 signed out', async () => {
+    mockPass.mockResolvedValue('passed');
+    const ok = await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({ reason: 'Not our space' });
+    expect(ok.status).toBe(200); expect(ok.body).toEqual({ passed: true });
+    expect(mockPass).toHaveBeenCalledWith('abc-123', 'ali@colaberry.com', 'Not our space');
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(RAM)).send({})).status).toBe(200);
+    expect(mockPass).toHaveBeenLastCalledWith('abc-123', 'ram@colaberry.com', null);
+    mockPass.mockResolvedValue('not_found');
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({})).status).toBe(404);
+    mockPass.mockResolvedValue('unconfigured');
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({})).status).toBe(503);
+    mockPass.mockRejectedValue(new Error('db down'));
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({})).status).toBe(500);
+    mockPass.mockClear();
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({ reason: 'x'.repeat(501) })).status).toBe(400);
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(ALI)).send({ reason: 'ok', extra: 1 })).status).toBe(400);
+    expect((await request(app).post('/api/board/vetted/a%20b/pass').set(as(ALI)).send({})).status).toBe(404);
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(BUILDER)).send({})).status).toBe(403);
+    expect((await request(app).post('/api/board/vetted/abc-123/pass').send({})).status).toBe(401);
+    expect(mockPass).not.toHaveBeenCalled();
+  });
+  it('Post Brief: approvers on intern requests, the gov team on contracts; 201 posted, 200 just posted, 409 no ticket, 404, 500; others 403', async () => {
+    mockBriefPost.mockResolvedValue('posted');
+    const r1 = await request(app).post(`/api/board/queue/change/${RID}/brief-post`).set(as(KES)).send({});
+    expect(r1.status).toBe(201); expect(r1.body).toEqual({ posted: true });
+    expect(mockBriefPost).toHaveBeenLastCalledWith('request', RID, 'manual', 'kes@colaberry.com');
+    expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({})).status).toBe(201);
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(RAM)).send({})).status).toBe(201);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'manual', 'ram@colaberry.com');
+    mockBriefPost.mockResolvedValue('already');
+    const r2 = await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({});
+    expect(r2.status).toBe(200); expect(r2.body).toEqual({ posted: false, reason: 'just_posted' });
+    mockBriefPost.mockResolvedValue('no_ticket');
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({})).status).toBe(409);
+    mockBriefPost.mockResolvedValue('not_found');
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({})).status).toBe(404);
+    mockBriefPost.mockRejectedValue(new Error('bc down'));
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({})).status).toBe(500);
+    mockBriefPost.mockClear();
+    expect((await request(app).post('/api/board/gov/not-a-uuid/brief-post').set(as(ALI)).send({})).status).toBe(404);
+    expect((await request(app).post(`/api/board/queue/change/${RID}/brief-post`).set(as(RAM)).send({})).status).toBe(403); // requests stay with approvers
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(BUILDER)).send({})).status).toBe(403);
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).send({})).status).toBe(401);
+    expect(mockBriefPost).not.toHaveBeenCalled();
   });
   it('a failed gov link read costs only the links (logged); no contracts means no read at all', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
