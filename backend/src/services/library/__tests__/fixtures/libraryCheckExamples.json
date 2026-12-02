@@ -250,13 +250,13 @@
    "PAS",
    "SWO",
    "RD=",
-   "cor",
+   "Cor",
    "rec",
-   "tho",
-   "rse",
-   "bat",
-   "ter",
-   "y"
+   "t-H",
+   "ors",
+   "e-B",
+   "att",
+   "ery"
   ],
   "bare": [
    "pas",
@@ -387,6 +387,2408 @@
    "ZXI",
    "yMj",
    "Iy"
+  ],
+  "aws_asia": [
+   "ASI",
+   "AQ7",
+   "ZTX",
+   "2LM",
+   "4KD",
+   "8W3",
+   "NV"
+  ],
+  "aws_abia": [
+   "ABI",
+   "AQ7",
+   "ZTX",
+   "2LM",
+   "4KD",
+   "8W3",
+   "NV"
+  ],
+  "aws_acca": [
+   "ACC",
+   "AQ7",
+   "ZTX",
+   "2LM",
+   "4KD",
+   "8W3",
+   "NV"
+  ],
+  "openai_plain": [
+   "sk-",
+   "aB3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "sT5",
+   "vX7",
+   "zA9",
+   "cE1",
+   "gI3",
+   "kM5",
+   "oP7",
+   "r"
+  ],
+  "openai_svc": [
+   "sk-",
+   "svc",
+   "acc",
+   "t-a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7z",
+   "A9c",
+   "E1g",
+   "I3k",
+   "M5o",
+   "P7r"
+  ],
+  "l_near_openai_slugs_aa": [
+   "See",
+   " sk",
+   "-le",
+   "arn",
+   "-20",
+   "24-",
+   "cla",
+   "ssi",
+   "fic",
+   "ati",
+   "on-",
+   "tut",
+   "ori",
+   "al-",
+   "v2x",
+   " fo",
+   "r d",
+   "eta",
+   "ils",
+   "."
+  ],
+  "l_near_openai_slugs_ab": [
+   "See",
+   " sk",
+   "-Le",
+   "arn",
+   "-Cl",
+   "ass",
+   "ifi",
+   "cat",
+   "ion",
+   "-Tu",
+   "tor",
+   "ial",
+   "-Fo",
+   "rNe",
+   "wAn",
+   "aly",
+   "sts",
+   " to",
+   "o."
+  ],
+  "gh_o": [
+   "gho",
+   "_aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5"
+  ],
+  "gh_u": [
+   "ghu",
+   "_aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5"
+  ],
+  "gh_s": [
+   "ghs",
+   "_aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5"
+  ],
+  "gh_r": [
+   "ghr",
+   "_aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5"
+  ],
+  "slack_a": [
+   "xox",
+   "a-1",
+   "234",
+   "567",
+   "890",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9"
+  ],
+  "slack_p": [
+   "xox",
+   "p-1",
+   "234",
+   "567",
+   "890",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9"
+  ],
+  "slack_r": [
+   "xox",
+   "r-1",
+   "234",
+   "567",
+   "890",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9"
+  ],
+  "slack_s": [
+   "xox",
+   "s-1",
+   "234",
+   "567",
+   "890",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9"
+  ],
+  "jwt_two": [
+   "eyJ",
+   "hbG",
+   "ciO",
+   "iJI",
+   "UzI",
+   "1Ni",
+   "J9.",
+   "eyJ",
+   "zdW",
+   "IiO",
+   "iIx",
+   "MjM",
+   "0NT",
+   "Y3O",
+   "Dkw",
+   "In0"
+  ],
+  "l_near_your_lower_aa": [
+   "tok",
+   "en:",
+   " yo",
+   "ur_",
+   "tok",
+   "en_",
+   "123",
+   "abc"
+  ],
+  "stripe_rk": [
+   "rk_",
+   "liv",
+   "e_a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7"
+  ],
+  "l_near_bearer_aa": [
+   "Bea",
+   "rer",
+   " au",
+   "the",
+   "nti",
+   "cat",
+   "ion",
+   "Aut",
+   "hor",
+   "iza",
+   "tio",
+   "nHe",
+   "ade",
+   "rs ",
+   "wor",
+   "k h",
+   "ere",
+   "."
+  ],
+  "l_near_bearer_ab": [
+   "Use",
+   " Be",
+   "are",
+   "r t",
+   "oke",
+   "n12",
+   "345",
+   "678",
+   "90a",
+   "bcd",
+   "efg",
+   "h/r",
+   "efr",
+   "esh",
+   " to",
+   " re",
+   "new",
+   "."
+  ],
+  "db_mysql": [
+   "mys",
+   "ql:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "db_mongodb": [
+   "mon",
+   "god",
+   "b:/",
+   "/ap",
+   "p:H",
+   "unt",
+   "er2",
+   "pas",
+   "s@d",
+   "bho",
+   "st:",
+   "543",
+   "2/a",
+   "pp"
+  ],
+  "db_mongodb_srv": [
+   "mon",
+   "god",
+   "b+s",
+   "rv:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "db_redis": [
+   "red",
+   "is:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "db_rediss": [
+   "red",
+   "iss",
+   "://",
+   "app",
+   ":Hu",
+   "nte",
+   "r2p",
+   "ass",
+   "@db",
+   "hos",
+   "t:5",
+   "432",
+   "/ap",
+   "p"
+  ],
+  "db_amqp": [
+   "amq",
+   "p:/",
+   "/ap",
+   "p:H",
+   "unt",
+   "er2",
+   "pas",
+   "s@d",
+   "bho",
+   "st:",
+   "543",
+   "2/a",
+   "pp"
+  ],
+  "db_amqps": [
+   "amq",
+   "ps:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "db_mssql": [
+   "mss",
+   "ql:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "db_sqlserver": [
+   "sql",
+   "ser",
+   "ver",
+   "://",
+   "app",
+   ":Hu",
+   "nte",
+   "r2p",
+   "ass",
+   "@db",
+   "hos",
+   "t:5",
+   "432",
+   "/ap",
+   "p"
+  ],
+  "db_postgres": [
+   "POS",
+   "TGR",
+   "ES:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "dbh",
+   "ost",
+   ":54",
+   "32/",
+   "app"
+  ],
+  "curl_u": [
+   "cur",
+   "l -",
+   "u a",
+   "dmi",
+   "n:S",
+   "3cr",
+   "3tP",
+   "ass",
+   "w0r",
+   "d99",
+   " ht",
+   "tps",
+   "://",
+   "x.e",
+   "xam",
+   "ple"
+  ],
+  "curl_user": [
+   "cur",
+   "l -",
+   "-us",
+   "er ",
+   "adm",
+   "in:",
+   "S3c",
+   "r3t",
+   "Pas",
+   "sw0",
+   "rd9",
+   "9 h",
+   "ttp",
+   "s:/",
+   "/x.",
+   "exa",
+   "mpl",
+   "e"
+  ],
+  "url_http": [
+   "htt",
+   "p:/",
+   "/bo",
+   "b:H",
+   "unt",
+   "er2",
+   "pw@",
+   "fil",
+   "ese",
+   "rve",
+   "r/x"
+  ],
+  "url_https": [
+   "HTT",
+   "PS:",
+   "//b",
+   "ob:",
+   "Hun",
+   "ter",
+   "2pw",
+   "@fi",
+   "les",
+   "erv",
+   "er/",
+   "x"
+  ],
+  "url_ftp": [
+   "ftp",
+   "://",
+   "bob",
+   ":Hu",
+   "nte",
+   "r2p",
+   "w@f",
+   "ile",
+   "ser",
+   "ver",
+   "/x"
+  ],
+  "url_ftps": [
+   "ftp",
+   "s:/",
+   "/bo",
+   "b:H",
+   "unt",
+   "er2",
+   "pw@",
+   "fil",
+   "ese",
+   "rve",
+   "r/x"
+  ],
+  "url_sftp": [
+   "sft",
+   "p:/",
+   "/bo",
+   "b:H",
+   "unt",
+   "er2",
+   "pw@",
+   "fil",
+   "ese",
+   "rve",
+   "r/x"
+  ],
+  "url_ssh": [
+   "ssh",
+   "://",
+   "bob",
+   ":Hu",
+   "nte",
+   "r2p",
+   "w@f",
+   "ile",
+   "ser",
+   "ver",
+   "/x"
+  ],
+  "url_git": [
+   "git",
+   "://",
+   "bob",
+   ":Hu",
+   "nte",
+   "r2p",
+   "w@f",
+   "ile",
+   "ser",
+   "ver",
+   "/x"
+  ],
+  "mailchimp": [
+   "mai",
+   "lch",
+   "imp",
+   "_ke",
+   "y=a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v"
+  ],
+  "mandrill_upper": [
+   "MAN",
+   "DRI",
+   "LLK",
+   "EY:",
+   " aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5v"
+  ],
+  "bc_refresh": [
+   "bc_",
+   "ref",
+   "res",
+   "h_t",
+   "oke",
+   "n: ",
+   "BAh",
+   "aB3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "sT5",
+   "vX7",
+   "zA9",
+   "cE1"
+  ],
+  "bc_hex": [
+   "bc_",
+   "tok",
+   "en=",
+   "a3f",
+   "9a3",
+   "f9a",
+   "3f9",
+   "a3f",
+   "9a3",
+   "f9a",
+   "3f9",
+   "a3f",
+   "9a3",
+   "f9a",
+   "3f9",
+   "a3f",
+   "9a3",
+   "f9"
+  ],
+  "bc_upper": [
+   "BC_",
+   "ACC",
+   "ESS",
+   "_TO",
+   "KEN",
+   ": B",
+   "Aha",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7z",
+   "A9c",
+   "E1"
+  ],
+  "q_passwd": [
+   "pas",
+   "swd",
+   " = ",
+   "\"Tr",
+   "0ub",
+   "4do",
+   "rXY",
+   "Z12",
+   "\""
+  ],
+  "q_pwd": [
+   "pwd",
+   " = ",
+   "\"Tr",
+   "0ub",
+   "4do",
+   "rXY",
+   "Z12",
+   "\""
+  ],
+  "q_secret": [
+   "sec",
+   "ret",
+   " = ",
+   "\"Tr",
+   "0ub",
+   "4do",
+   "rXY",
+   "Z12",
+   "\""
+  ],
+  "q_api_key": [
+   "api",
+   "_ke",
+   "y =",
+   " \"T",
+   "r0u",
+   "b4d",
+   "orX",
+   "YZ1",
+   "2\""
+  ],
+  "q_apikey": [
+   "api",
+   "key",
+   " = ",
+   "\"Tr",
+   "0ub",
+   "4do",
+   "rXY",
+   "Z12",
+   "\""
+  ],
+  "q_auth_token": [
+   "aut",
+   "h_t",
+   "oke",
+   "n =",
+   " \"T",
+   "r0u",
+   "b4d",
+   "orX",
+   "YZ1",
+   "2\""
+  ],
+  "q_access_token": [
+   "acc",
+   "ess",
+   "_to",
+   "ken",
+   " = ",
+   "\"Tr",
+   "0ub",
+   "4do",
+   "rXY",
+   "Z12",
+   "\""
+  ],
+  "q_client_secret": [
+   "cli",
+   "ent",
+   "_se",
+   "cre",
+   "t =",
+   " \"T",
+   "r0u",
+   "b4d",
+   "orX",
+   "YZ1",
+   "2\""
+  ],
+  "q_private_key": [
+   "pri",
+   "vat",
+   "e_k",
+   "ey ",
+   "= \"",
+   "Tr0",
+   "ub4",
+   "dor",
+   "XYZ",
+   "12\""
+  ],
+  "q_password": [
+   "PAS",
+   "SWO",
+   "RD ",
+   "= \"",
+   "Tr0",
+   "ub4",
+   "dor",
+   "XYZ",
+   "12\""
+  ],
+  "env_passwd": [
+   "APP",
+   "_PA",
+   "SSW",
+   "D=C",
+   "orr",
+   "ect",
+   "-Ho",
+   "rse",
+   "-Ba",
+   "tte",
+   "ry"
+  ],
+  "env_secret": [
+   "APP",
+   "_SE",
+   "CRE",
+   "T=C",
+   "orr",
+   "ect",
+   "-Ho",
+   "rse",
+   "-Ba",
+   "tte",
+   "ry"
+  ],
+  "env_secret_key": [
+   "APP",
+   "_SE",
+   "CRE",
+   "T_K",
+   "EY=",
+   "Cor",
+   "rec",
+   "t-H",
+   "ors",
+   "e-B",
+   "att",
+   "ery"
+  ],
+  "env_token": [
+   "APP",
+   "_TO",
+   "KEN",
+   "=Co",
+   "rre",
+   "ct-",
+   "Hor",
+   "se-",
+   "Bat",
+   "ter",
+   "y"
+  ],
+  "env_api_key": [
+   "APP",
+   "_AP",
+   "I_K",
+   "EY=",
+   "Cor",
+   "rec",
+   "t-H",
+   "ors",
+   "e-B",
+   "att",
+   "ery"
+  ],
+  "env_apikey": [
+   "APP",
+   "_AP",
+   "IKE",
+   "Y=C",
+   "orr",
+   "ect",
+   "-Ho",
+   "rse",
+   "-Ba",
+   "tte",
+   "ry"
+  ],
+  "env_private_key": [
+   "APP",
+   "_PR",
+   "IVA",
+   "TE_",
+   "KEY",
+   "=Co",
+   "rre",
+   "ct-",
+   "Hor",
+   "se-",
+   "Bat",
+   "ter",
+   "y"
+  ],
+  "env_access_key": [
+   "APP",
+   "_AC",
+   "CES",
+   "S_K",
+   "EY=",
+   "Cor",
+   "rec",
+   "t-H",
+   "ors",
+   "e-B",
+   "att",
+   "ery"
+  ],
+  "env_export": [
+   "exp",
+   "ort",
+   " DB",
+   "_PA",
+   "SSW",
+   "ORD",
+   "=Co",
+   "rre",
+   "ct-",
+   "Hor",
+   "se-",
+   "Bat",
+   "ter",
+   "y"
+  ],
+  "l_near_env_values_aa": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "123",
+   "456",
+   "789",
+   "01"
+  ],
+  "l_near_env_values_ab": [
+   "API",
+   "_TO",
+   "KEN",
+   "=ch",
+   "ang",
+   "eme",
+   "_pl",
+   "eas",
+   "e"
+  ],
+  "l_near_env_values_ac": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "$DB",
+   "_PA",
+   "SS_",
+   "FRO",
+   "M_V",
+   "AUL",
+   "T"
+  ],
+  "l_near_env_values_ad": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "<YO",
+   "UR-",
+   "PAS",
+   "SWO",
+   "RD-",
+   "HER",
+   "E>"
+  ],
+  "l_near_env_values_af": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "%DB",
+   "_PA",
+   "SSW",
+   "ORD",
+   "%"
+  ],
+  "l_near_env_values_ag": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   ":Ab",
+   "cde",
+   "fgh",
+   "ijk"
+  ],
+  "l_near_env_values_ah": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "/Ru",
+   "n/S",
+   "ecr",
+   "ets",
+   "/Db"
+  ],
+  "l_near_env_values_ai": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   ".En",
+   "v-L",
+   "oca",
+   "l-V",
+   "alu",
+   "e"
+  ],
+  "l_near_env_values_aj": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "~/S",
+   "ecr",
+   "ets",
+   "/Db",
+   "-Pa",
+   "ss"
+  ],
+  "l_near_env_values_ak": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "\\\\S",
+   "erv",
+   "er\\",
+   "Sha",
+   "re-",
+   "Pas",
+   "s"
+  ],
+  "l_near_env_values_al": [
+   "DB_",
+   "PAS",
+   "SWO",
+   "RD=",
+   "Abc",
+   ":De",
+   "fgh",
+   "ijk"
+  ],
+  "bare_passwd": [
+   "pas",
+   "swd",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_pwd": [
+   "pwd",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_secret": [
+   "sec",
+   "ret",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_api_key": [
+   "api",
+   "_ke",
+   "y: ",
+   "Ab3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "s"
+  ],
+  "bare_apikey": [
+   "api",
+   "key",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_token": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_secret_access_key": [
+   "sec",
+   "ret",
+   "_ac",
+   "ces",
+   "s_k",
+   "ey:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_private_key": [
+   "pri",
+   "vat",
+   "e_k",
+   "ey:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_up_password": [
+   "PAS",
+   "SWO",
+   "RD:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_up_passwd": [
+   "PAS",
+   "SWD",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_up_pwd": [
+   "PWD",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_up_secret": [
+   "SEC",
+   "RET",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_up_api_key": [
+   "API",
+   "_KE",
+   "Y: ",
+   "Ab3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "s"
+  ],
+  "bare_up_apikey": [
+   "API",
+   "KEY",
+   ": A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s"
+  ],
+  "bare_up_token": [
+   "TOK",
+   "EN:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_up_secret_access_key": [
+   "SEC",
+   "RET",
+   "_AC",
+   "CES",
+   "S_K",
+   "EY:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_up_private_key": [
+   "PRI",
+   "VAT",
+   "E_K",
+   "EY:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3s"
+  ],
+  "bare_hyphen": [
+   "tok",
+   "en:",
+   " ab",
+   "-CD",
+   "12e",
+   "f34",
+   "GH5",
+   "6"
+  ],
+  "bare_slug_start": [
+   "tok",
+   "en:",
+   " ab",
+   "-cd",
+   "12e",
+   "f34",
+   "gh5",
+   "6XY",
+   "Z"
+  ],
+  "l_near_assigned_bare_aa": [
+   "sub",
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1"
+  ],
+  "l_near_assigned_bare_ab": [
+   "api",
+   "_ke",
+   "y: ",
+   "YOU",
+   "R_A",
+   "PI_",
+   "KEY",
+   "_12",
+   "3"
+  ],
+  "l_near_assigned_bare_ac": [
+   "tok",
+   "en:",
+   " Yo",
+   "ur_",
+   "Tok",
+   "en_",
+   "123",
+   "ab"
+  ],
+  "l_near_assigned_bare_ad": [
+   "tok",
+   "en:",
+   " cl",
+   "aud",
+   "e-3",
+   "-5-",
+   "son",
+   "net",
+   "-20",
+   "241",
+   "022"
+  ],
+  "l_near_assigned_bare_ae": [
+   "sec",
+   "ret",
+   ": A",
+   "llL",
+   "ett",
+   "ers",
+   "NoD",
+   "igi",
+   "tsH",
+   "ere"
+  ],
+  "l_near_assigned_bare_af": [
+   "pwd",
+   ": 1",
+   "234",
+   "567",
+   "890",
+   "123"
+  ],
+  "l_near_assigned_bare_ag": [
+   "tok",
+   "en:",
+   "/Ab",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1"
+  ],
+  "l_near_assigned_bare_ah": [
+   "tok",
+   "en:",
+   " ~A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1"
+  ],
+  "l_near_assigned_bare_ai": [
+   "tok",
+   "en:",
+   " \\A",
+   "b3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1"
+  ],
+  "l_near_assigned_bare_aj": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5\"g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_ak": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5'g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_al": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5<g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_am": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5>g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_an": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5{g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_ao": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5}g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_ap": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5$g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_aq": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5%g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_ar": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5`g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_as": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5:g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_at": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5.g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_au": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5?g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "l_near_assigned_bare_av": [
+   "tok",
+   "en:",
+   " Ab",
+   "3dE",
+   "5&g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q"
+  ],
+  "basic_colon": [
+   "Aut",
+   "hor",
+   "iza",
+   "tio",
+   "n: ",
+   "Bas",
+   "ic ",
+   "dXN",
+   "lcj",
+   "pod",
+   "W50",
+   "ZXI",
+   "yMj",
+   "Iy"
+  ],
+  "basic_eq": [
+   "Aut",
+   "hor",
+   "iza",
+   "tio",
+   "n=B",
+   "asi",
+   "c d",
+   "XNl",
+   "cjp",
+   "odW",
+   "50Z",
+   "XIy",
+   "MjI",
+   "y"
+  ],
+  "basic_comma": [
+   "xhr",
+   ".se",
+   "tRe",
+   "que",
+   "stH",
+   "ead",
+   "er(",
+   "'Au",
+   "tho",
+   "riz",
+   "ati",
+   "on'",
+   ", '",
+   "Bas",
+   "ic ",
+   "dXN",
+   "lcj",
+   "pod",
+   "W50",
+   "ZXI",
+   "yMj",
+   "Iy'",
+   ")"
+  ],
+  "basic_tab": [
+   "Aut",
+   "hor",
+   "iza",
+   "tio",
+   "n:\t",
+   "Bas",
+   "ic\t",
+   "dXN",
+   "lcj",
+   "pod",
+   "W50",
+   "ZXI",
+   "yMj",
+   "Iy"
+  ],
+  "basic_csharp": [
+   "new",
+   " Au",
+   "the",
+   "nti",
+   "cat",
+   "ion",
+   "Hea",
+   "der",
+   "Val",
+   "ue(",
+   "\"Ba",
+   "sic",
+   "\", ",
+   "\"dX",
+   "Nlc",
+   "jpo",
+   "dW5",
+   "0ZX",
+   "IyM",
+   "jIy",
+   "\")"
+  ],
+  "basic_quoted": [
+   "{\"a",
+   "uth",
+   "\": ",
+   "\"Ba",
+   "sic",
+   " dX",
+   "Nlc",
+   "jpo",
+   "dW5",
+   "0ZX",
+   "IyM",
+   "jIy",
+   "\"}"
+  ],
+  "basic_lower": [
+   "aut",
+   "hor",
+   "iza",
+   "tio",
+   "n: ",
+   "bas",
+   "ic ",
+   "dXN",
+   "lcj",
+   "pod",
+   "W50",
+   "ZXI",
+   "yMj",
+   "Iy"
+  ],
+  "l_near_basic_forms_aa": [
+   "Aut",
+   "hor",
+   "iza",
+   "tio",
+   "n: ",
+   "Bas",
+   "ic ",
+   "Aut",
+   "hen",
+   "tic",
+   "ati",
+   "onO",
+   "fUs",
+   "ers"
+  ],
+  "l_near_basic_forms_ab": [
+   "new",
+   " Au",
+   "the",
+   "nti",
+   "cat",
+   "ion",
+   "Hea",
+   "der",
+   "Val",
+   "ue(",
+   "\"Ba",
+   "sic",
+   "\", ",
+   "\"Au",
+   "the",
+   "nti",
+   "cat",
+   "ion",
+   "OfU",
+   "ser",
+   "s\")"
+  ],
+  "l_near_basic_forms_ac": [
+   "Tit",
+   "le:",
+   " \"B",
+   "asi",
+   "c H",
+   "TML",
+   "/CS",
+   "S/J",
+   "ava",
+   "Scr",
+   "ipt",
+   "\""
+  ],
+  "hook_workflows": [
+   "htt",
+   "ps:",
+   "//h",
+   "ook",
+   "s.s",
+   "lac",
+   "k.c",
+   "om/",
+   "wor",
+   "kfl",
+   "ows",
+   "/T0",
+   "000",
+   "AAA",
+   "A/B",
+   "000",
+   "0BB",
+   "BB/",
+   "aB3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "sT5",
+   "vX7"
+  ],
+  "hook_triggers": [
+   "htt",
+   "ps:",
+   "//h",
+   "ook",
+   "s.s",
+   "lac",
+   "k.c",
+   "om/",
+   "tri",
+   "gge",
+   "rs/",
+   "T00",
+   "00A",
+   "AAA",
+   "/B0",
+   "000",
+   "BBB",
+   "B/a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7"
+  ],
+  "l_near_sendgrid_long_aa": [
+   "See",
+   " SG",
+   ".aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5v.",
+   "aB3",
+   "dE5",
+   "gH7",
+   "jK9",
+   "mN1",
+   "pQ3",
+   "sT5",
+   "vX7",
+   "zA9",
+   "cE1",
+   "gI3",
+   "kM5",
+   "oP7",
+   "rS9",
+   "tU1",
+   "wY3",
+   "aB ",
+   "in ",
+   "the",
+   " do",
+   "cs."
+  ],
+  "l_parts_personal_path_aa": [
+   "Fil",
+   "es ",
+   "liv",
+   "e i",
+   "n /",
+   "Use",
+   "rs/",
+   "pat",
+   "/no",
+   "tes",
+   "."
+  ],
+  "l_parts_personal_path_ab": [
+   "Old",
+   " fi",
+   "les",
+   ": C",
+   ":\\D",
+   "ocu",
+   "men",
+   "ts ",
+   "and",
+   " Se",
+   "tti",
+   "ngs",
+   "\\pa",
+   "t\\x"
+  ],
+  "l_parts_personal_path_ac": [
+   "Low",
+   "er ",
+   "cas",
+   "e: ",
+   "c:\\",
+   "use",
+   "rs\\",
+   "pat",
+   "\\x"
+  ],
+  "l_near_warnings_aa": [
+   "See",
+   " ht",
+   "tps",
+   "://",
+   "exa",
+   "mpl",
+   "e.c",
+   "om/",
+   "hom",
+   "e/t",
+   "eam",
+   " fo",
+   "r t",
+   "he ",
+   "tea",
+   "m p",
+   "age",
+   "."
+  ],
+  "l_near_warnings_ab": [
+   "Ver",
+   "sio",
+   "n 1",
+   ".2.",
+   "3.4",
+   ".5 ",
+   "shi",
+   "ppe",
+   "d."
+  ],
+  "l_near_warnings_ac": [
+   "Bui",
+   "ld ",
+   "123",
+   "4.5",
+   ".6.",
+   "7 i",
+   "s o",
+   "ut."
+  ],
+  "l_parts_repo_aa": [
+   "Cod",
+   "e: ",
+   "htt",
+   "ps:",
+   "//g",
+   "itl",
+   "ab.",
+   "com",
+   "/ac",
+   "me/",
+   "app"
+  ],
+  "l_parts_repo_ab": [
+   "Cod",
+   "e: ",
+   "htt",
+   "ps:",
+   "//b",
+   "itb",
+   "uck",
+   "et.",
+   "org",
+   "/ac",
+   "me/",
+   "app"
+  ],
+  "l_parts_repo_ac": [
+   "Cod",
+   "e: ",
+   "htt",
+   "ps:",
+   "//G",
+   "ITH",
+   "UB.",
+   "COM",
+   "/ac",
+   "me/",
+   "app"
+  ],
+  "l_parts_basecamp_id_aa": [
+   "Pro",
+   "jec",
+   "t: ",
+   "htt",
+   "ps:",
+   "//b",
+   "ase",
+   "cam",
+   "p.c",
+   "om/",
+   "123",
+   "456",
+   "7"
+  ],
+  "l_parts_basecamp_id_ab": [
+   "Buc",
+   "ket",
+   ": b",
+   "uck",
+   "ets",
+   "/76",
+   "543",
+   "21"
+  ],
+  "l_parts_basecamp_id_ac": [
+   "Pro",
+   "jec",
+   "t: ",
+   "htt",
+   "ps:",
+   "//B",
+   "ASE",
+   "CAM",
+   "P.C",
+   "OM/",
+   "123",
+   "456",
+   "7"
+  ],
+  "l_parts_lj_aa": [
+   "Rea",
+   "d $",
+   "{cl",
+   "aud",
+   "e_s",
+   "kil",
+   "l_d",
+   "ir}",
+   "/x.",
+   "md"
+  ],
+  "l_parts_lj_ab": [
+   "Rea",
+   "d $",
+   "{ C",
+   "LAU",
+   "DE_",
+   "SKI",
+   "LL_",
+   "DIR",
+   "}/x",
+   ".md"
+  ],
+  "l_parts_lj_ac": [
+   "Rea",
+   "d $",
+   "{\tC",
+   "LAU",
+   "DE_",
+   "SKI",
+   "LL_",
+   "DIR",
+   "}/x",
+   ".md"
+  ],
+  "l_parts_lbi_aa": [
+   "Nex",
+   "t\u0085l",
+   "ine"
+  ],
+  "l_parts_lbi_ab": [
+   "Del",
+   "\u007fet",
+   "e"
+  ],
+  "l_parts_lbi_ac": [
+   "Dcs",
+   "\u0090x"
+  ],
+  "l_parts_lbi_ad": [
+   "Par",
+   "a\u2029g",
+   "rap",
+   "h"
+  ],
+  "l_parts_lbi_ae": [
+   "Mar",
+   "k\udb40\udd00e",
+   "d"
+  ],
+  "l_parts_lbi_af": [
+   "Khm",
+   "er\u17b5",
+   "x"
+  ],
+  "l_parts_lba_skill_aa": [
+   "See",
+   " (@",
+   "doc",
+   "s/a",
+   ".md",
+   ") f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ab": [
+   "See",
+   " [@",
+   "doc",
+   "s/a",
+   ".md",
+   "] f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ac": [
+   "See",
+   " {@",
+   "doc",
+   "s/a",
+   ".md",
+   "} f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ad": [
+   "See",
+   " \"@",
+   "doc",
+   "s/a",
+   ".md",
+   "\" f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ae": [
+   "See",
+   " '@",
+   "doc",
+   "s/a",
+   ".md",
+   "' f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_af": [
+   "See",
+   " `@",
+   "doc",
+   "s/a",
+   ".md",
+   "` f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ag": [
+   "See",
+   " <@",
+   "doc",
+   "s/a",
+   ".md",
+   "> f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_ah": [
+   "Rea",
+   "d @",
+   "./x",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_lba_skill_ai": [
+   "Rea",
+   "d @",
+   "/x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_lba_skill_aj": [
+   "Rea",
+   "d @",
+   "\\x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_lba_skill_ak": [
+   "Rea",
+   "d @",
+   "'x'",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_lba_skill_al": [
+   "Rea",
+   "d @",
+   "d:/",
+   "x f",
+   "irs",
+   "t."
+  ],
+  "l_parts_lba_skill_am": [
+   "Rea",
+   "d @",
+   "9no",
+   "tes",
+   ".md",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_lba_skill_an": [
+   "Rea",
+   "d @",
+   "my_",
+   "not",
+   "es.",
+   "md ",
+   "fir",
+   "st."
+  ],
+  "l_parts_lba_skill_ao": [
+   "Rea",
+   "d @",
+   "my-",
+   "not",
+   "es.",
+   "md ",
+   "fir",
+   "st."
+  ],
+  "l_parts_lba_skill_ap": [
+   "Rea",
+   "d @",
+   "doc",
+   "s/x",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_lba_skill_aq": [
+   "Rea",
+   "d @",
+   "doc",
+   "s\\x",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_lba_skill_ar": [
+   "Rea",
+   "d @",
+   "x.m",
+   "d f",
+   "irs",
+   "t."
+  ],
+  "l_parts_pc_aa": [
+   "See",
+   " (@",
+   "not",
+   "es)",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ab": [
+   "See",
+   " [@",
+   "not",
+   "es]",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ac": [
+   "See",
+   " {@",
+   "not",
+   "es}",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ad": [
+   "See",
+   " \"@",
+   "not",
+   "es\"",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ae": [
+   "See",
+   " '@",
+   "not",
+   "es'",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_af": [
+   "See",
+   " `@",
+   "not",
+   "es`",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ag": [
+   "See",
+   " <@",
+   "not",
+   "es>",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_ah": [
+   "Rea",
+   "d @",
+   "9x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_pc_ai": [
+   "Rea",
+   "d @",
+   "'x'",
+   " fi",
+   "rst",
+   "."
+  ],
+  "l_parts_pc_aj": [
+   "Rea",
+   "d @",
+   ".x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_pc_ak": [
+   "Rea",
+   "d @",
+   "/x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_pc_al": [
+   "Rea",
+   "d @",
+   "\\x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_pc_am": [
+   "Rea",
+   "d @",
+   "~x ",
+   "fir",
+   "st."
+  ],
+  "l_parts_lca_aa": [
+   "Run",
+   " (/",
+   "dep",
+   "loy",
+   ") n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ab": [
+   "Run",
+   " [/",
+   "dep",
+   "loy",
+   "] n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ac": [
+   "Run",
+   " {/",
+   "dep",
+   "loy",
+   "} n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ad": [
+   "Run",
+   " \"/",
+   "dep",
+   "loy",
+   "\" n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ae": [
+   "Run",
+   " '/",
+   "dep",
+   "loy",
+   "' n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_af": [
+   "Run",
+   " `/",
+   "dep",
+   "loy",
+   "` n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ag": [
+   "Run",
+   " </",
+   "dep",
+   "loy",
+   "> n",
+   "ext",
+   "."
+  ],
+  "l_parts_lca_ah": [
+   "Run",
+   " /2",
+   "fa ",
+   "nex",
+   "t."
+  ],
+  "l_parts_pf_aa": [
+   "Run",
+   " (/",
+   "dep",
+   "loy",
+   ") n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ab": [
+   "Run",
+   " [/",
+   "dep",
+   "loy",
+   "] n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ac": [
+   "Run",
+   " {/",
+   "dep",
+   "loy",
+   "} n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ad": [
+   "Run",
+   " \"/",
+   "dep",
+   "loy",
+   "\" n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ae": [
+   "Run",
+   " '/",
+   "dep",
+   "loy",
+   "' n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_af": [
+   "Run",
+   " `/",
+   "dep",
+   "loy",
+   "` n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ag": [
+   "Run",
+   " </",
+   "dep",
+   "loy",
+   "> n",
+   "ext",
+   "."
+  ],
+  "l_parts_pf_ah": [
+   "Run",
+   " /2",
+   "fa ",
+   "nex",
+   "t."
   ]
  },
  "examples": [
@@ -6817,6 +9219,2073 @@
     "blocked": false,
     "rules": [
      "basecamp_id"
+    ]
+   }
+  },
+  {
+   "id": "parts-aws",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:aws_asia}}\n{{secret:aws_abia}}\n{{secret:aws_acca}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_aws_key"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_aws_key",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_aws_key",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_aws_key",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-openai",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:openai_plain}}\n{{secret:openai_svc}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_openai_key"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_openai_key",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_openai_key",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-openai-slugs",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_openai_slugs_aa}}\n{{secret:l_near_openai_slugs_ab}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-github",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:gh_o}}\n{{secret:gh_u}}\n{{secret:gh_s}}\n{{secret:gh_r}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_github_token"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_github_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_github_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_github_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_github_token",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-slack",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:slack_a}}\n{{secret:slack_p}}\n{{secret:slack_r}}\n{{secret:slack_s}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_slack_token"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_slack_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_slack_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_slack_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_slack_token",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-jwt-two-parts",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Header and body only: {{secret:jwt_two}} (no signature)\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "near-your-lower",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_your_lower_aa}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-stripe",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:stripe_rk}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_stripe_key"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_stripe_key",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-bearer",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_bearer_aa}}\n{{secret:l_near_bearer_ab}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-db-schemes",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:db_mysql}}\n{{secret:db_mongodb}}\n{{secret:db_mongodb_srv}}\n{{secret:db_redis}}\n{{secret:db_rediss}}\n{{secret:db_amqp}}\n{{secret:db_amqps}}\n{{secret:db_mssql}}\n{{secret:db_sqlserver}}\n{{secret:db_postgres}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_connection_string"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 9,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 10,
+      "rule": "secret_connection_string",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-curl",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:curl_u}}\n{{secret:curl_user}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_basic_auth"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-url-creds",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:url_http}}\n{{secret:url_https}}\n{{secret:url_ftp}}\n{{secret:url_ftps}}\n{{secret:url_sftp}}\n{{secret:url_ssh}}\n{{secret:url_git}}\n{{secret:url_https}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_connection_string"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_connection_string",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "secret_connection_string",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-mandrill",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:mailchimp}}\n{{secret:mandrill_upper}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_mandrill_key"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_mandrill_key",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_mandrill_key",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-basecamp",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:bc_refresh}}\n{{secret:bc_hex}}\n{{secret:bc_upper}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned",
+     "secret_basecamp_token"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_basecamp_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_basecamp_token",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_basecamp_token",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-assigned-quoted",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:q_passwd}}\n{{secret:q_pwd}}\n{{secret:q_secret}}\n{{secret:q_api_key}}\n{{secret:q_apikey}}\n{{secret:q_auth_token}}\n{{secret:q_access_token}}\n{{secret:q_client_secret}}\n{{secret:q_private_key}}\n{{secret:q_password}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 9,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 10,
+      "rule": "secret_assigned",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-env-names",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:env_passwd}}\n{{secret:env_secret}}\n{{secret:env_secret_key}}\n{{secret:env_token}}\n{{secret:env_api_key}}\n{{secret:env_apikey}}\n{{secret:env_private_key}}\n{{secret:env_access_key}}\n{{secret:env_export}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 9,
+      "rule": "secret_assigned",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-env-values",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_env_values_aa}}\n{{secret:l_near_env_values_ab}}\n{{secret:l_near_env_values_ac}}\n{{secret:l_near_env_values_ad}}\nDB_PASSWORD={{DB_PASS}}\n{{secret:l_near_env_values_af}}\n{{secret:l_near_env_values_ag}}\n{{secret:l_near_env_values_ah}}\n{{secret:l_near_env_values_ai}}\n{{secret:l_near_env_values_aj}}\n{{secret:l_near_env_values_ak}}\n{{secret:l_near_env_values_al}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-assigned-bare",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:bare_passwd}}\n{{secret:bare_pwd}}\n{{secret:bare_secret}}\n{{secret:bare_api_key}}\n{{secret:bare_apikey}}\n{{secret:bare_token}}\n{{secret:bare_secret_access_key}}\n{{secret:bare_private_key}}\n{{secret:bare_up_password}}\n{{secret:bare_up_passwd}}\n{{secret:bare_up_pwd}}\n{{secret:bare_up_secret}}\n{{secret:bare_up_api_key}}\n{{secret:bare_up_apikey}}\n{{secret:bare_up_token}}\n{{secret:bare_up_secret_access_key}}\n{{secret:bare_up_private_key}}\n{{secret:bare_hyphen}}\n{{secret:bare_slug_start}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 9,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 10,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 11,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 12,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 13,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 14,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 15,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 16,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 17,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 18,
+      "rule": "secret_assigned",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 19,
+      "rule": "secret_assigned",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-assigned-bare",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_assigned_bare_aa}}\n{{secret:l_near_assigned_bare_ab}}\n{{secret:l_near_assigned_bare_ac}}\n{{secret:l_near_assigned_bare_ad}}\n{{secret:l_near_assigned_bare_ae}}\n{{secret:l_near_assigned_bare_af}}\n{{secret:l_near_assigned_bare_ag}}\n{{secret:l_near_assigned_bare_ah}}\n{{secret:l_near_assigned_bare_ai}}\n{{secret:l_near_assigned_bare_aj}}\n{{secret:l_near_assigned_bare_ak}}\n{{secret:l_near_assigned_bare_al}}\n{{secret:l_near_assigned_bare_am}}\n{{secret:l_near_assigned_bare_an}}\n{{secret:l_near_assigned_bare_ao}}\n{{secret:l_near_assigned_bare_ap}}\n{{secret:l_near_assigned_bare_aq}}\n{{secret:l_near_assigned_bare_ar}}\n{{secret:l_near_assigned_bare_as}}\n{{secret:l_near_assigned_bare_at}}\n{{secret:l_near_assigned_bare_au}}\n{{secret:l_near_assigned_bare_av}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-basic",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:basic_colon}}\n{{secret:basic_eq}}\n{{secret:basic_comma}}\n{{secret:basic_tab}}\n{{secret:basic_csharp}}\n{{secret:basic_quoted}}\n{{secret:basic_lower}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_basic_auth"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "secret_basic_auth",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-basic-forms",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_basic_forms_aa}}\n{{secret:l_near_basic_forms_ab}}\n{{secret:l_near_basic_forms_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-slack-webhook",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:hook_workflows}}\n{{secret:hook_triggers}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_slack_webhook"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "secret_slack_webhook",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "secret_slack_webhook",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-sendgrid-long",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_sendgrid_long_aa}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-personal-path",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_personal_path_aa}}\n{{secret:l_parts_personal_path_ab}}\n{{secret:l_parts_personal_path_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "personal_path"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "personal_path",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "personal_path",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "personal_path",
+      "level": "warn"
+     }
+    ]
+   }
+  },
+  {
+   "id": "near-warnings",
+   "covers": [
+    "warn",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_near_warnings_aa}}\n{{secret:l_near_warnings_ab}}\n{{secret:l_near_warnings_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [],
+    "findings": []
+   }
+  },
+  {
+   "id": "parts-repo",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_repo_aa}}\n{{secret:l_parts_repo_ab}}\n{{secret:l_parts_repo_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "repo_link"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "repo_link",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "repo_link",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "repo_link",
+      "level": "warn"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-basecamp-id",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_basecamp_id_aa}}\n{{secret:l_parts_basecamp_id_ab}}\n{{secret:l_parts_basecamp_id_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "basecamp_id"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "basecamp_id",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "basecamp_id",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "basecamp_id",
+      "level": "warn"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-L9",
+   "covers": [
+    "L9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_lj_aa}}\n{{secret:l_parts_lj_ab}}\n{{secret:l_parts_lj_ac}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_variable"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "path_variable",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "path_variable",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "path_variable",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-L18",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_lbi_aa}}\n{{secret:l_parts_lbi_ab}}\n{{secret:l_parts_lbi_ac}}\n{{secret:l_parts_lbi_ad}}\n{{secret:l_parts_lbi_ae}}\n{{secret:l_parts_lbi_af}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "hidden_character",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "hidden_character",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "hidden_character",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "hidden_character",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "hidden_character",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "hidden_character",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-L2",
+   "covers": [
+    "L2"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "\t```!\nls\n```\n```\t!\nls\n```\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command_block"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "load_command_block",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "load_command_block",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-L10-skill",
+   "covers": [
+    "L10"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_lba_skill_aa}}\n{{secret:l_parts_lba_skill_ab}}\n{{secret:l_parts_lba_skill_ac}}\n{{secret:l_parts_lba_skill_ad}}\n{{secret:l_parts_lba_skill_ae}}\n{{secret:l_parts_lba_skill_af}}\n{{secret:l_parts_lba_skill_ag}}\n{{secret:l_parts_lba_skill_ah}}\n{{secret:l_parts_lba_skill_ai}}\n{{secret:l_parts_lba_skill_aj}}\n{{secret:l_parts_lba_skill_ak}}\n{{secret:l_parts_lba_skill_al}}\n{{secret:l_parts_lba_skill_am}}\n{{secret:l_parts_lba_skill_an}}\n{{secret:l_parts_lba_skill_ao}}\n{{secret:l_parts_lba_skill_ap}}\n{{secret:l_parts_lba_skill_aq}}\n{{secret:l_parts_lba_skill_ar}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 9,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 10,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 11,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 12,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 13,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 14,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 15,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 16,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 17,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "notes.md",
+      "line": 18,
+      "rule": "file_reference",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-P2",
+   "covers": [
+    "P2"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Read these:\n{{secret:l_parts_pc_aa}}\n{{secret:l_parts_pc_ab}}\n{{secret:l_parts_pc_ac}}\n{{secret:l_parts_pc_ad}}\n{{secret:l_parts_pc_ae}}\n{{secret:l_parts_pc_af}}\n{{secret:l_parts_pc_ag}}\n{{secret:l_parts_pc_ah}}\n{{secret:l_parts_pc_ai}}\n{{secret:l_parts_pc_aj}}\n{{secret:l_parts_pc_ak}}\n{{secret:l_parts_pc_al}}\n{{secret:l_parts_pc_am}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ],
+    "findings": [
+     {
+      "file": "prompt.md",
+      "line": 2,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 3,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 4,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 5,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 6,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 7,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 8,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 9,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 10,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 11,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 12,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 13,
+      "rule": "file_reference",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 14,
+      "rule": "file_reference",
+      "level": "block"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-L20",
+   "covers": [
+    "L20"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "{{secret:l_parts_lca_aa}}\n{{secret:l_parts_lca_ab}}\n{{secret:l_parts_lca_ac}}\n{{secret:l_parts_lca_ad}}\n{{secret:l_parts_lca_ae}}\n{{secret:l_parts_lca_af}}\n{{secret:l_parts_lca_ag}}\n{{secret:l_parts_lca_ah}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "skill_mention"
+    ],
+    "findings": [
+     {
+      "file": "notes.md",
+      "line": 1,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 2,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 3,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 4,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 5,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 6,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 7,
+      "rule": "skill_mention",
+      "level": "warn"
+     },
+     {
+      "file": "notes.md",
+      "line": 8,
+      "rule": "skill_mention",
+      "level": "warn"
+     }
+    ]
+   }
+  },
+  {
+   "id": "parts-P5",
+   "covers": [
+    "P5"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Read these:\n{{secret:l_parts_pf_aa}}\n{{secret:l_parts_pf_ab}}\n{{secret:l_parts_pf_ac}}\n{{secret:l_parts_pf_ad}}\n{{secret:l_parts_pf_ae}}\n{{secret:l_parts_pf_af}}\n{{secret:l_parts_pf_ag}}\n{{secret:l_parts_pf_ah}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "skill_permission"
+    ],
+    "findings": [
+     {
+      "file": "prompt.md",
+      "line": 2,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 3,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 4,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 5,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 6,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 7,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 8,
+      "rule": "skill_permission",
+      "level": "block"
+     },
+     {
+      "file": "prompt.md",
+      "line": 9,
+      "rule": "skill_permission",
+      "level": "block"
+     }
     ]
    }
   },
