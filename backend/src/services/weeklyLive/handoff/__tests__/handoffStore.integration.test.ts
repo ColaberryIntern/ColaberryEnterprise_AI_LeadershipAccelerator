@@ -42,7 +42,7 @@ describeIfDb('handoff store against Postgres', () => {
     await schema.ensureWeeklyLiveSchema(); // a second boot creates nothing and fails on nothing
   });
   beforeEach(async () => {
-    await sequelize.query('TRUNCATE weekly_live_handoffs');
+    await sequelize.query('TRUNCATE weekly_live_handoffs, weekly_live_session_weeks CASCADE');
     await sequelize.query(`DELETE FROM live_sessions WHERE cohort_id = '${COHORT}'`);
   });
   afterAll(async () => { await sequelize.close(); });
