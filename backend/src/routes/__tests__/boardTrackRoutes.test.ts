@@ -23,7 +23,7 @@ jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
-import { changeSentence, requesterWroteAfter, turnFor } from '../../services/board/boardTrack';
+import { changeSentence, requesterAnsweredLast, trackAgentRequest, turnFor } from '../../services/board/boardTrack';
 
 /** TB1.5 View request: where a request is and whose turn, derived from existing rows (CC-20261130-u0st). */
 const app = express();
@@ -62,10 +62,13 @@ describe('turnFor / changeSentence (pure)', () => {
     const sent = [dec('send_back', { missing_field: 'purpose' })];
     expect(turnFor('submitted', sent, [], true)).toBe('approver');
     expect(turnFor('submitted', sent, [], false)).toBe('requester');
-    expect(requesterWroteAfter(sent, [{ author: 'OM-B', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(true);
-    expect(requesterWroteAfter(sent, [{ author: 'om-b', at: '2026-11-28T23:00:00.000Z' }], 'om-b')).toBe(false);
-    expect(requesterWroteAfter(sent, [{ author: 'ali', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(false);
-    expect(requesterWroteAfter([], [{ author: 'om-b', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(false);
+    // The requester's message is the last one and newer than the decision -> answered.
+    expect(requesterAnsweredLast(sent, { by: 'requester', at: '2026-11-29T01:00:00.000Z' })).toBe(true);
+    // Written before the decision, or the team wrote last (sent back, answered, Ali replied again) -> not answered.
+    expect(requesterAnsweredLast(sent, { by: 'requester', at: '2026-11-28T23:00:00.000Z' })).toBe(false);
+    expect(requesterAnsweredLast(sent, { by: 'team', at: '2026-11-29T02:00:00.000Z' })).toBe(false);
+    expect(requesterAnsweredLast([], { by: 'requester', at: '2026-11-29T01:00:00.000Z' })).toBe(false);
+    expect(requesterAnsweredLast(sent, null)).toBe(false);
   });
   it('change requests read in words from their status', () => {
     expect(changeSentence('declined', 'Out of scope')).toBe('Declined: Out of scope');
@@ -90,6 +93,23 @@ describe('GET /api/board/track/agent/:id', () => {
     mockMessages.mockResolvedValue([{ id: 'm1', author_identity: 'om-b', posted_at: '2026-11-29T02:00:00.000Z', body: 'Updated and resubmitted' }]);
     const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
     expect(r.status).toBe(200); expect(r.body.turn).toBe('approver');
+  });
+  it('the intern list path (no thread loaded, batched lastMessage) uses the same rule: answered after the send-back -> approver', async () => {
+    mockDecisions.mockResolvedValue([dec('send_back', { missing_field: 'purpose' })]);
+    const row = { id: RID, kind: 'tool', title: 'x', domain_key: 'admissions', status: 'submitted', requested_at: null, declined_reason: null, requested_by_identity: 'om-b' };
+    const answered = await trackAgentRequest(row, { withMessages: false, lastMessage: { by: 'requester', at: '2026-11-29T02:00:00.000Z' } });
+    expect(answered.turn).toBe('approver'); expect(mockMessages).not.toHaveBeenCalled();
+    const teamAgain = await trackAgentRequest(row, { withMessages: false, lastMessage: { by: 'team', at: '2026-11-29T03:00:00.000Z' } });
+    expect(teamAgain.turn).toBe('requester');
+  });
+  it('sent back, the intern answered, then the team replied again: the requester turn again (agrees with the board)', async () => {
+    mockFindRequest.mockResolvedValue({ ...ROW, get: () => ROW });
+    mockDecisions.mockResolvedValue([dec('send_back', { missing_field: 'purpose' })]);
+    mockMessages.mockResolvedValue([
+      { id: 'm1', author_identity: 'om-b', posted_at: '2026-11-29T02:00:00.000Z', body: 'Updated and resubmitted' },
+      { id: 'm2', author_identity: 'ali@colaberry.com', posted_at: '2026-11-29T03:00:00.000Z', body: 'Still missing the threshold' }]);
+    const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
+    expect(r.status).toBe(200); expect(r.body.turn).toBe('requester');
   });
   it('carries the ask itself (description, tool answers) and who wrote last, so the board can show the request', async () => {
     const SUMMARY = { toolName: 'crm_read', purpose: 'Read the CRM', taskUnblocked: 'L3', manualToday: 'By hand', actsOnOutput: 'Rep',

@@ -20,7 +20,8 @@ describe('stageOf', () => {
   });
   it('declined, denied and withdrawn are closed; an unknown status is never shown as waiting on anyone', () => {
     for (const s of ['declined', 'denied', 'withdrawn', 'something_new']) expect(stageOf(s, null)).toBe('closed');
-  });  it('Update & resubmit (2026-12-02): sent back -> intern; the requester writes after the decision -> you; the team answers again -> intern', () => {
+  });
+  it('Update & resubmit (2026-12-02): sent back -> intern; the requester writes after the decision -> you; the team answers again -> intern', () => {
     expect(stageOf('submitted', 'send_back', false, false)).toBe('intern');
     expect(stageOf('submitted', 'send_back', false, true)).toBe('you');
     expect(stageOf('submitted', 'send_back', true, true)).toBe('intern');
