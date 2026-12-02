@@ -138,7 +138,7 @@ function laterOf(a, b) { return a > b ? a : b; }
 
 async function fetchJson(url, init = {}) {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
-  if (!r.ok) throw new Error(`${init.method || 'GET'} ${url.split('?')[0]} -> ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) throw new Error(`${init.method || 'GET'} ${url.split('?')[0]} -> ${r.status}: ${(await r.text()).slice(0, 600)}`); // 600 keeps Graph's request-id
   return r.json();
 }
 
@@ -166,24 +166,69 @@ async function graphAccessToken(scope = 'Files.Read offline_access') {
   return t.access_token;
 }
 
-/**
- * The whole camera roll, newest first (about 1,000 items, five pages).
- * Sorted here, not by Graph: with `$orderby`, OneDrive personal sometimes hands back a nextLink
- * whose skiptoken it then rejects ("Invalid paging token: failed to parse integer value", 400),
- * which killed the photo feed on 2026-11-25 and 2026-11-27. Unordered paging has no such token.
- * Not handled here: any other Graph error still throws, and the caller marks the photo source
- * broken for the day (the email still sends, without photos). Capped at 20 pages.
- */
-async function listCameraRoll(token, fetcher = helpers.fetchJson) {
-  const H = { Authorization: `Bearer ${token}` };
-  let url = `${GRAPH}/me/drive/special/cameraroll/children?$top=200&$select=id,name,file,photo,createdDateTime,lastModifiedDateTime,size&$expand=thumbnails`;
+const ROLL_PAGE_SIZE = 1000;
+const ROLL_ATTEMPTS = 3; // whole-listing attempts, with ROLL_RETRY_MS * attempt between them
+const ROLL_RETRY_MS = 5000;
+
+const isPagingTokenError = (e) => /-> 400: .*invalid paging token/is.test(e.message);
+
+/** The shape of a nextLink's paging token, never its value (decoded, it can hold a photo's file name). */
+function pagingTokenShape(url) {
+  let token = null;
+  try {
+    for (const [k, v] of new URL(url).searchParams) if (/^\$skiptoken$/i.test(k)) token = v;
+  } catch { return 'unparseable link'; }
+  if (!token) return 'none';
+  if (/^\d+$/.test(token)) return `integer (${token.length} chars)`;
+  return `${/^Paged=TRUE/.test(Buffer.from(token, 'base64').toString('utf8')) ? 'encoded Paged=TRUE' : 'other'} (${token.length} chars)`;
+}
+
+async function listRollOnce(H, fetcher, attempt) {
+  let url = `${GRAPH}/me/drive/special/cameraroll/children?$top=${ROLL_PAGE_SIZE}&$select=id,name,file,photo,createdDateTime,lastModifiedDateTime,size&$expand=thumbnails`;
   const out = [];
-  for (let page = 0; url && page < 20; page++) {
-    const d = await fetcher(url, { headers: H });
-    out.push(...(d.value || []));
-    url = d['@odata.nextLink'];
+  for (let page = 1; url && page <= 20; page++) {
+    try {
+      const d = await fetcher(url, { headers: H });
+      out.push(...(d.value || []));
+      url = d['@odata.nextLink'];
+    } catch (e) {
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'error', service: 'family-photos', event: 'camera_roll_page_failed',
+        outcome: 'failure', error_class: isPagingTokenError(e) ? 'InvalidPagingToken' : e.name,
+        context: { attempt, page, itemsSoFar: out.length, pagingToken: pagingTokenShape(url), error: e.message },
+      }));
+      throw e;
+    }
   }
-  return out.sort((a, b) => String(b.lastModifiedDateTime || '').localeCompare(String(a.lastModifiedDateTime || '')));
+  return out;
+}
+
+/**
+ * The whole camera roll, sorted newest first here rather than by Graph.
+ *
+ * Graph intermittently rejects its own nextLink ("Invalid paging token: failed to parse integer
+ * value", 400): 2026-11-25, 11-27 and 12-01. ROOT CAUSE UNKNOWN. It is not `$orderby`: that was
+ * removed on 11-30 and the 12-01 run failed the same way. It did not reproduce on 12-01 in 38
+ * listings of 200 per page. So this is a safeguard, not a root-cause fix:
+ *  - 1,000 per page: a roll that fits in one page (961 items on 12-01) never needs a paging token.
+ *  - A rejected token restarts the whole listing from page one, dropping the partial one, at most
+ *    3 attempts in all, waiting 5s and then 10s. Reads only, so a restart is safe to repeat.
+ *  - Every failed page logs its number and its token's shape, to find the cause if it recurs.
+ * Not handled: any other error throws at once. That, or a third rejected token, makes the caller
+ * mark the photo source broken and send the email without photos. Capped at 20 pages.
+ */
+async function listCameraRoll(token, fetcher = helpers.fetchJson, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const H = { Authorization: `Bearer ${token}` };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const out = await listRollOnce(H, fetcher, attempt);
+      if (attempt > 1) console.log(`[FamilyPhotos] camera roll listed on attempt ${attempt} after a rejected paging token`);
+      return out.sort((a, b) => String(b.lastModifiedDateTime || '').localeCompare(String(a.lastModifiedDateTime || '')));
+    } catch (e) {
+      if (!isPagingTokenError(e) || attempt >= ROLL_ATTEMPTS) throw e; // already logged, with context, in listRollOnce
+      await sleep(ROLL_RETRY_MS * attempt);
+    }
+  }
 }
 
 const helpers = { takenAt, isBlocked, hashOf, groupMoments, hasTrueDate, fetchJson };
@@ -300,5 +345,5 @@ function commitPicks(feed) {
 module.exports = {
   compileFamilyPhotos, commitPicks, vaultRefreshToken,
   // exported for tests
-  takenAt, isBlocked, groupMoments, choosePicks, listCameraRoll, hasTrueDate, hashOf, helpers, markPosted, loadLedger, saveLedger, emptyLedger, MAX_PER_DAY, FEED_START,
+  takenAt, isBlocked, groupMoments, choosePicks, listCameraRoll, pagingTokenShape, hasTrueDate, hashOf, helpers, markPosted, loadLedger, saveLedger, emptyLedger, MAX_PER_DAY, FEED_START,
 };
