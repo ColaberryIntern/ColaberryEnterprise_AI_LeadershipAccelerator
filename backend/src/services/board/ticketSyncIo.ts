@@ -5,11 +5,12 @@
 import type { SyncDeps } from './ticketSync';
 import type { AnsweredNeed, DecisionLike, GovSnapshot, MessageLike, RequestSnapshot } from './ticketSyncEvents';
 import type { BoardIdentity } from './boardIdentity';
+import { FINAL_SIGNOFF } from './govTicket';
 
 const iso = (d: unknown): string => (d instanceof Date ? d.toISOString() : new Date(String(d)).toISOString());
 
 /** The identity the job reads gov contracts as: the final sign-off approver, scope all ('program' = every contract; the job is internal). */
-const SYNC_READER: BoardIdentity = { email: 'ali@colaberry.com', name: 'Board ticket sync', known: true, isApprover: true,
+const SYNC_READER: BoardIdentity = { email: FINAL_SIGNOFF, name: 'Board ticket sync', known: true, isApprover: true,
   sections: ['gov_contracts', 'program'], govMember: false, govProjects: [], agentDomains: [] };
 
 async function requestSnapshot(id: string): Promise<RequestSnapshot | null> {
@@ -45,11 +46,11 @@ async function govSnapshot(projectId: string, lines: Promise<Map<string, import(
   if (!line) return null;
   const { sequelize } = await import('../../config/database');
   const { QueryTypes } = await import('sequelize');
-  const rows = await sequelize.query<{ need_key: string; question: string; kind: string | null; resolved_at: Date }>(
-    `SELECT need_key, question, need->>'kind' AS kind, resolved_at FROM gov_proposal_document_gaps
+  const rows = await sequelize.query<{ need_key: string; question: string; ask: string | null; kind: string | null; resolved_at: Date }>(
+    `SELECT need_key, question, need->>'ask' AS ask, need->>'kind' AS kind, resolved_at FROM gov_proposal_document_gaps
       WHERE delivery_project_id = :p AND resolution = 'answered' AND need_key IS NOT NULL AND resolved_at IS NOT NULL
       ORDER BY resolved_at ASC`, { replacements: { p: projectId }, type: QueryTypes.SELECT });
-  const answered: AnsweredNeed[] = rows.map((r) => ({ key: r.need_key, question: r.question, kind: r.kind, at: iso(r.resolved_at) }));
+  const answered: AnsweredNeed[] = rows.map((r) => ({ key: r.need_key, question: r.question, ask: r.ask, kind: r.kind, at: iso(r.resolved_at) }));
   const { buildGovBrief } = await import('./boardGovBrief');
   const stageLabel = buildGovBrief({ line, allNeeds: [], visibleNeeds: [], isPricing: () => false, readiness: null, stories: null, ticketUrl: null }).stageLabel;
   return { stage: line.stage, stageLabel, daysLeft: line.daysLeft, closeDate: line.closeDate, answered };
@@ -75,6 +76,7 @@ export async function syncDeps(): Promise<SyncDeps> {
       const names = await requesterNames(ids);
       return (id: string) => names(id) || id;
     },
+    // `as never`: isPricingNeed takes a full HumanNeed but reads only `key` and `ask`, which this shape carries.
     isPricing: (n) => isPricingNeed(n as never),
     posted: (ticketId) => store.postedKeys(ticketId),
     claim: (ticketId, key) => store.claimEvent(ticketId, key),

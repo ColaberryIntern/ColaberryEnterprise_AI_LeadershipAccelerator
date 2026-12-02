@@ -40,7 +40,8 @@ export interface RequestSnapshot {
   scaffoldHtml: string | null;
 }
 
-export interface AnsweredNeed { key: string; question: string; kind: string | null; at: string }
+/** `ask`: the need's own ask when the gap carries one (stricter pricing check than the gap's question alone). */
+export interface AnsweredNeed { key: string; question: string; ask?: string | null; kind: string | null; at: string }
 export interface GovSnapshot { stage: string; stageLabel: string; daysLeft: number | null; closeDate: string | null; answered: AnsweredNeed[] }
 
 const esc = (s: string): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -90,7 +91,7 @@ export function govEvents(g: GovSnapshot, ticketCreatedAt: string, hasStage: boo
   out.push({ key: `stage:${g.stage}`, html: hasStage ? `<p><strong>Stage:</strong> ${esc(g.stageLabel)}</p>` : null, at: now });
   for (const n of g.answered) {
     if (Date.parse(n.at) <= Date.parse(ticketCreatedAt)) continue;
-    if (!n.kind || n.kind === 'approval' || isPricing({ key: n.key, ask: n.question })) continue;
+    if (!n.kind || n.kind === 'approval' || isPricing({ key: n.key, ask: n.question }) || (n.ask && isPricing({ key: n.key, ask: n.ask }))) continue;
     out.push({ key: `answered:${n.key}`, html: `<p><strong>Answered:</strong> ${para(n.question)}</p>`, at: n.at });
   }
   if (isPriority(g.daysLeft)) {

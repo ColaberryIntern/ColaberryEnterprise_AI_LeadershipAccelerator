@@ -10,7 +10,7 @@ const CREATED = '2026-12-02T10:00:00.000Z';
 const ticket = (o: Partial<StoredTicket> = {}): StoredTicket => ({ id: 't1', subjectType: 'request', subjectId: 'r1', kind: 'tool', bucket: '24865175',
   todoId: '900', listId: '12', url: 'https://bc/todos/900', createdBy: 'ali@colaberry.com', createdAt: CREATED, ...o });
 const names = (id: string) => ({ 'om-v': 'Vee Intern', 'ali@colaberry.com': 'Ali', 'kes@colaberry.com': 'Kes' } as Record<string, string>)[id] ?? id;
-const pricing = (n: { key: string }) => /pricing/.test(n.key);
+const pricing = (n: { key: string; ask?: string }) => /pricing/.test(n.key + ' ' + (n.ask ?? ''));
 
 const REQ: RequestSnapshot = { id: 'r1', kind: 'tool', status: 'submitted', decidedBy: null, decidedAt: null, declinedReason: null, scaffoldHtml: null,
   decisions: [{ id: 'd0', verb: 'send_back', by: 'kes@colaberry.com', at: '2026-12-01T09:00:00Z', reason: 'old, before the ticket', missingField: null, assignedTool: null },
@@ -76,12 +76,13 @@ describe('govEvents', () => {
     { key: 'gold:go', question: 'Go / no-go', kind: 'approval', at: '2026-12-02T11:00:00Z' },
     { key: 'fact:pricing:rate', question: 'Hourly rate', kind: 'fact', at: '2026-12-02T11:00:00Z' },
     { key: 'fact:unknown_kind', question: 'Mystery', kind: null, at: '2026-12-02T11:00:00Z' },
+    { key: 'fact:fee', question: 'Fee schedule', ask: 'What is your pricing for year 2?', kind: 'fact', at: '2026-12-02T11:00:00Z' },
     { key: 'fact:old', question: 'Answered before', kind: 'fact', at: '2026-12-01T11:00:00Z' }] };
   it('never posts an approval, a pricing need or a need of unknown kind; answers are never posted, only questions', () => {
     const ev = govEvents(G, CREATED, true, pricing);
     const all = JSON.stringify(ev);
     expect(ev.map((e) => e.key)).toEqual(['answered:fact:staff', 'stage:in_build']);
-    expect(all).not.toMatch(/Go \/ no-go|Hourly rate|Mystery|Answered before/);
+    expect(all).not.toMatch(/Go \/ no-go|Hourly rate|Mystery|Answered before|Fee schedule/);
   });
   it('the first sync records the stage silently (already in the body); 5 days out adds one priority note', () => {
     expect(govEvents(G, CREATED, false, pricing).find((e) => e.key === 'stage:in_build')?.html).toBeNull();

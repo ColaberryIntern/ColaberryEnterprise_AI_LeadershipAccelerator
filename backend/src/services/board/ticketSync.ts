@@ -15,8 +15,11 @@
  * error_class and the run continues with the next ticket. No retries inside a run. A subject that no longer exists (a
  * deleted request, a contract no longer live) is skipped and counted, never an error.
  *
- * Not handled: a to-do deleted by hand in Basecamp (each post 404s and is logged every run until the row is removed from
- * board_tickets); comments are never edited or deleted once posted.
+ * Not handled (known, accepted): a Basecamp POST that times out AFTER Basecamp created the comment is released and posted
+ * again next run (one duplicate comment, never a lost one); a process killed between claim and post loses that one event
+ * (the key stays claimed); a stage that returns to an earlier value is not announced again (key `stage:<stage>`); a to-do
+ * deleted by hand in Basecamp (each post 404s and is logged every run until the row is removed from board_tickets);
+ * comments are never edited or deleted once posted.
  */
 import type { StoredTicket } from './ticketStore';
 import { govEvents, requestEvents, type GovSnapshot, type RequestSnapshot, type SyncEvent } from './ticketSyncEvents';
