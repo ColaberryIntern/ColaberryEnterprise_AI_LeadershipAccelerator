@@ -66,6 +66,7 @@ import { registerChatConversationCrons } from './scheduling/chatConversationCron
 import { registerVisitorGeoCrons } from './scheduling/visitorGeoCrons';
 import { registerPlanRepoSyncCrons } from './scheduling/planRepoSyncCrons';
 import { registerBoardTicketSyncCrons } from './scheduling/boardTicketSyncCrons';
+import { registerWeeklyLiveBuzzWatchCrons } from './scheduling/weeklyLiveBuzzWatchCrons';
 import { runContentSync } from './explorerGrowth/content/runContentSync';
 import {
   isWithinSendWindow,
@@ -2196,6 +2197,8 @@ export function startScheduler(): void {
   registerPlanRepoSyncCrons();
   // Keep each Tab Board ticket (intern request / gov contract) in step every 15 minutes. See boardTicketSyncCrons.ts.
   registerBoardTicketSyncCrons();
+  // Weekly Live buzz watch: re-check trend Shorts nightly until they post (WL9.2). See weeklyLiveBuzzWatchCrons.ts.
+  registerWeeklyLiveBuzzWatchCrons();
 
   // Reliability alerting (Trust Center P1-5): rolling 15-min ai_events error-rate
   // check, alerts ali@colaberry.com on breach (2h in-memory cooldown, see

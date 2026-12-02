@@ -6,6 +6,7 @@ import { act } from 'react-dom/test-utils';
 
 /** The buzz check panel (Ali's Dec 2 rules): both parts shown with their proof links, and a failure said plainly. */
 jest.mock('../../../../services/weeklyLiveBuzzApi', () => ({ __esModule: true, runBuzzCheck: jest.fn() }));
+jest.mock('../../../../services/weeklyLiveBuzzWatchApi', () => ({ __esModule: true, listBuzzWatches: jest.fn().mockResolvedValue({ enabled: true, watches: [] }), addBuzzWatch: jest.fn(), removeBuzzWatch: jest.fn() }));
 
 import { runBuzzCheck } from '../../../../services/weeklyLiveBuzzApi';
 import BuzzCheckPanel from '../plan/BuzzCheckPanel';

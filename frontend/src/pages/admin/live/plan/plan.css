@@ -90,3 +90,9 @@
 .clp-buzz-video a { text-decoration: underline; }
 /* Post copy check (WL9.1): each problem on its own line, long pasted words wrap instead of overflowing. */
 .clp-copy-problem { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+/* Buzz watch (WL9.2): the latest verdict is a thick border beside words, never colour alone. */
+.clp-watch { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.clp-watch-add { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.clp-watch-item { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0 6px 10px; border-left: 5px solid var(--border-default); overflow-wrap: anywhere; }
+.clp-watch-item.is-pass { border-left-color: var(--status-success); }
+.clp-watch-item.is-fail { border-left-color: var(--status-danger); }

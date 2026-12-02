@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { runBuzzCheck, type BuzzPart, type BuzzResult } from '../../../../services/weeklyLiveBuzzApi';
+import BuzzWatchList from './BuzzWatchList';
 
 /**
  * Buzz check for a trend Short (Ali, 2026-12-02). Two parts, both must pass: people are talking about the
@@ -34,12 +35,14 @@ export default function BuzzCheckPanel(): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BuzzResult | null>(null);
+  const [checked, setChecked] = useState<{ topic: string; names: string[]; likeOursQueries: string[] } | null>(null);
   const q = lines(queries, /\n/).slice(0, MAX_QUERIES);
   const ready = topic.trim().length >= 2 && q.length > 0 && !busy;
 
   const run = async () => {
     setBusy(true); setError(null);
-    try { setResult(await runBuzzCheck({ topic: topic.trim(), names: lines(names, /,/).slice(0, 5), likeOursQueries: q })); } catch (e) {
+    const req = { topic: topic.trim(), names: lines(names, /,/).slice(0, 5), likeOursQueries: q };
+    try { setResult(await runBuzzCheck(req)); setChecked(req); } catch (e) {
       setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'The buzz check could not run. Try again later.');
     } finally { setBusy(false); }
   };
@@ -74,6 +77,7 @@ export default function BuzzCheckPanel(): React.ReactElement {
           <p className="cls-hint" data-testid="buzz-human">{result.humanCheck}</p>
         </div>
       )}
+      <BuzzWatchList check={result ? checked : null} />
     </section>
   );
 }
