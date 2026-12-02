@@ -1,4 +1,5 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockDetail = jest.fn(), mockHandoff = jest.fn();
 const mockReplies = jest.fn(), mockLast = jest.fn(), mockAllReqs = jest.fn();
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockNamesFor = jest.fn();
 jest.mock('../../services/board/boardPeople', () => ({ requesterNames: async (ids: string[]) => { mockNamesFor(ids); return (id: string) => ({ 'om-b': 'Bea Builder' } as Record<string, string>)[id]; } }));
@@ -9,6 +10,9 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: j
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
 jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listAllChangeRequests: (...a: unknown[]) => mockAll(...a) }));
+jest.mock('../../models/AgentDomainToolRequestDetail', () => ({ __esModule: true, default: { findByPk: (...a: unknown[]) => mockDetail(...a) } }));
+jest.mock('../../services/agentDomain/toolBuildHandoff', () => ({ prepareToolBuildHandoff: (...a: unknown[]) => mockHandoff(...a), requestDeps: () => ({ r: 1 }) }));
+jest.mock('../../services/ops/toolBuildHandoffTicket', () => ({ ticketDeps: () => ({ t: 1 }) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
@@ -112,6 +116,44 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     const r = await request(app).get('/api/board/queue').set(as(KES));
     expect(r.status).toBe(200); expect(r.body.items).toHaveLength(1); expect(r.body.all).toEqual([]);
     expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_all_requests_failed');
+  });
+  describe('build ticket (the Enterprise build handoff, from an approved tool card)', () => {
+    const url = (id = RID) => `/api/board/queue/tool/${id}/build-ticket`;
+    const ticket = (u: string | null, error: string | null = null) => ({ handoff: { ticket: { url: u, error } } });
+    it('opens it with the tool name from the request\'s own detail row and the same deps the admin page uses', async () => {
+      mockDetail.mockResolvedValue({ tool_name: 'crm_read' });
+      mockHandoff.mockResolvedValue({ kind: 'opened', ...ticket('https://bc/t/1') });
+      const r = await request(app).post(url()).set(as(ALI));
+      expect(r.status).toBe(201); expect(r.body).toEqual({ url: 'https://bc/t/1', already_open: false });
+      expect(mockHandoff).toHaveBeenCalledWith({ requestId: RID, toolName: 'crm_read' }, { r: 1, t: 1 });
+    });
+    it('a second click returns the ticket already opened (the service looks first), never a second one', async () => {
+      mockDetail.mockResolvedValue({ tool_name: 'crm_read' });
+      mockHandoff.mockResolvedValue({ kind: 'exists', ...ticket('https://bc/t/1') });
+      const r = await request(app).post(url()).set(as(KES));
+      expect(r.status).toBe(200); expect(r.body).toEqual({ url: 'https://bc/t/1', already_open: true });
+    });
+    it('not approved to build: 409 with the reason; Basecamp refused: 502; unknown request or bad id: 404', async () => {
+      mockDetail.mockResolvedValue({ tool_name: 'crm_read' });
+      mockHandoff.mockResolvedValueOnce({ kind: 'not_approved', status: 'submitted' });
+      const r1 = await request(app).post(url()).set(as(ALI));
+      expect(r1.status).toBe(409); expect(r1.body.error).toMatch(/is submitted/);
+      mockHandoff.mockResolvedValueOnce({ kind: 'opened', ...ticket(null, 'Basecamp 503') });
+      const r2 = await request(app).post(url()).set(as(ALI));
+      expect(r2.status).toBe(502); expect(r2.body.error).toMatch(/Basecamp 503/);
+      mockDetail.mockResolvedValue(null);
+      expect((await request(app).post(url()).set(as(ALI))).status).toBe(404);
+      expect((await request(app).post(url('not-a-uuid')).set(as(ALI))).status).toBe(404);
+    });
+    it('a builder or an owner who is not on the approver list gets 403 and nothing is opened', async () => {
+      for (const who of [BUILDER, OWNER_NOT_APPROVER]) expect((await request(app).post(url()).set(as(who))).status).toBe(403);
+      expect(mockHandoff).not.toHaveBeenCalled();
+    });
+    it('a handoff that throws is a logged 500, never an unhandled crash', async () => {
+      mockDetail.mockResolvedValue({ tool_name: 'crm_read' }); mockHandoff.mockRejectedValue(new Error('db down'));
+      const r = await request(app).post(url()).set(as(ALI));
+      expect(r.status).toBe(500); expect(errSpy).toHaveBeenCalled();
+    });
   });
   it('a failed reply read costs only the signal: the queue still shows, logged as board_queue_replies_failed', async () => {
     mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
