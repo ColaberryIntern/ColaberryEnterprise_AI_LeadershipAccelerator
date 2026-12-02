@@ -12,6 +12,8 @@ import { fail } from './boardRouteKit';
  *
  *   GET  /api/board/gov/work                              my contracts: R0/R1 stories (one is my turn, each with a Claude
  *                                                         Code prompt) and how many needs are open for me
+ *   GET  /api/board/gov/:projectId/brief                  the contract's live proposal dashboard (boardGovBrief): stage,
+ *                                                         waiting on, next steps, days left, open needs, readiness, stories
  *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals)
  *   POST /api/board/gov/:projectId/needs/:key/resolve     answer one (intern: only a key in my list; facts go PENDING)
  *   GET  /api/board/gov/:projectId/collection-form        Sharath's collection form (HTML draft) from MY visible needs
@@ -63,6 +65,23 @@ router.get('/api/board/gov/work', async (req, res) => {
     }));
     sendValidated(res, WorkOut, { contracts }, 'board_gov_work');
   } catch (err) { fail(res, err, 'board_gov_work_failed'); }
+});
+
+const BriefNeed = z.object({ key: z.string(), ask: z.string(), kind: z.string(), blocking: z.string() }).strict();
+const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), stageLabel: z.string(),
+  closeDate: z.string().nullable(), daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), waitingOn: z.string(),
+  nextSteps: z.array(z.string()), needs: z.array(BriefNeed).nullable(),
+  readiness: z.object({ pct: z.number(), passing: z.number(), total: z.number() }).strict().nullable(),
+  stories: z.object({ total: z.number(), verified: z.number(), turn: z.string().nullable() }).strict().nullable(),
+  ticketUrl: z.string().nullable() }).strict();
+
+router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
+  try {
+    const { loadGovBrief } = await import('../../services/board/boardGovBrief');
+    const brief = await loadGovBrief(req.board!, String(req.params.projectId));
+    if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
+    sendValidated(res, BriefOut, brief, 'board_gov_brief');
+  } catch (err) { fail(res, err, 'board_gov_brief_failed'); }
 });
 
 router.get('/api/board/gov/:projectId/needs', requireGovProject, async (req, res) => {

@@ -51,8 +51,24 @@ export interface QueueReply extends ReplyWaiting { fromName?: string }
 /** One intern request of any stage, for the "All intern requests" strip on top of Work (CC-20261201-4x3a). */
 export interface QueueAllItem extends AllRequest { fromName?: string; lastMessage: LastMessage | null; ticketUrl?: string | null }
 
+/** One live gov contract, for its card in Needs you (2026-12-02). `projectId` is its delivery project id. */
+export interface QueueGovItem {
+  projectId: string;
+  title: string;
+  agency: string | null;
+  stage: string;
+  closeDate: string | null;
+  daysLeft: number | null;
+  /** 5 days or fewer to close (boardGovBrief.isPriority): shown at the BOTTOM of Needs you. */
+  priority: boolean;
+  interns: string[];
+  ticketUrl: string | null;
+}
+
 export interface QueueOut {
   items: QueueItem[];
+  /** Every live gov contract with a delivery project (approvers see all). Empty when the read failed. */
+  gov: QueueGovItem[];
   staleCount: number;
   /** Every intern request still in motion, plus any changed in the last 30 days, newest change first. Empty when the read failed. */
   all: QueueAllItem[];
@@ -72,14 +88,14 @@ export const ELSEWHERE: QueueOut['elsewhere'] = [
 ];
 
 /** Pure: merge, flag stale, sort stale-first then oldest-first (unknown age last). */
-export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = [], all: QueueAllItem[] = []): QueueOut {
+export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = [], all: QueueAllItem[] = [], gov: QueueGovItem[] = []): QueueOut {
   const withAge = items.map((i) => {
     const t = i.waitingSince ? Date.parse(i.waitingSince) : NaN;
     const hours = Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 3_600_000)) : null;
     return { ...i, hoursWaiting: hours, stale: hours != null && hours >= STALE_HOURS };
   });
   withAge.sort((a, b) => (Number(b.stale) - Number(a.stale)) || ((b.hoursWaiting ?? -1) - (a.hoursWaiting ?? -1)) || a.id.localeCompare(b.id));
-  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, all, elsewhere: ELSEWHERE };
+  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, all, gov, elsewhere: ELSEWHERE };
 }
 
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
@@ -118,7 +134,22 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
   }
   const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
   const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
-  return buildQueue(items, now, replies, all);
+  return buildQueue(items, now, replies, all, await govCards(lines));
+}
+
+/** The contract cards, each with its stored list link (board_tickets 'gov'). The link read fails on its own, logged. */
+async function govCards(lines: Array<import('./boardGovService').GovContractLine>): Promise<QueueGovItem[]> {
+  if (!lines.length) return [];
+  const { isPriority } = await import('./boardGovBrief');
+  let links = new Map<string, string>();
+  try {
+    const { ticketUrls } = await import('./ticketStore');
+    links = await ticketUrls('gov', lines.map((l) => l.deliveryProjectId!));
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_tickets_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+  }
+  return lines.map((l) => ({ projectId: l.deliveryProjectId!, title: l.title, agency: l.agency, stage: l.stage, closeDate: l.closeDate,
+    daysLeft: l.daysLeft, priority: isPriority(l.daysLeft), interns: l.interns.map((i) => i.name), ticketUrl: links.get(l.deliveryProjectId!) ?? null }));
 }
 
 /** The stored ticket links (board_tickets), read on their own: a failure costs the links and logs, never the queue. */

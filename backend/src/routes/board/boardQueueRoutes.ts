@@ -32,7 +32,10 @@ const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title
 const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), stage: z.enum(['you', 'intern', 'build', 'closed']), requestedAt: z.string().nullable(),
   changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable(), ticketUrl: z.string().nullable().optional() }).strict();
-const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem),
+// 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
+const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
+  daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable() }).strict();
+const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem), gov: z.array(GovCard),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
 router.get('/api/board/queue', requireApprover, async (req, res) => {

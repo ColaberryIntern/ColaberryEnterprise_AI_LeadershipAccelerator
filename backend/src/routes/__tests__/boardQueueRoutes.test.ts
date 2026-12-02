@@ -64,7 +64,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     mockAll.mockResolvedValue([
       { id: RID, kind: 'tool', title: 'Need a CRM read tool', domain_key: 'admissions', requested_by_identity: 'om-b', requested_at: new Date(Date.now() - 50 * 3_600_000).toISOString() },
       { id: 'c2', kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-c', requested_at: new Date().toISOString() }]);
-    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', deliveryProjectId: P1, updatedAt: null }] });
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
     mockNeeds.mockResolvedValue([
       { kind: 'approval', key: 'gold:go', ask: 'Go / no-go', why: '', usedIn: [], format: '', blocking: 'fatal' },
       { kind: 'fact', key: 'fact:pricing:rate', ask: 'Hourly rate', why: '', usedIn: [], format: '', blocking: 'score' },
@@ -80,6 +80,24 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.items[0]).toMatchObject({ stale: true, decide: `/queue/tool/${RID}/decide` });
     expect(r.body.items.map((i: any) => i.title)).not.toContain('Staff count');
     expect(r.body.staleCount).toBe(1);
+    // Each live contract is its own card, priority at 5 days or fewer, with its stored list link read in one batch.
+    expect(r.body.gov).toEqual([{ projectId: P1, title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3,
+      priority: true, interns: ['Om'], ticketUrl: null }]);
+    expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
+  });
+  it('a failed gov link read costs only the links (logged); no contracts means no read at all', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockAll.mockResolvedValue([]); mockNeeds.mockResolvedValue([]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Far off', agency: null, stage: 'qualifying', closeDate: null, daysLeft: null, interns: [], deliveryProjectId: P1, updatedAt: null }] });
+    mockTicketUrls.mockImplementation(async (t: string) => { if (t === 'gov') throw new Error('db'); return new Map(); });
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov).toEqual([expect.objectContaining({ projectId: P1, priority: false, ticketUrl: null })]);
+    expect(warn.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_gov_tickets_failed');
+    warn.mockRestore(); mockTicketUrls.mockReset(); mockTicketUrls.mockResolvedValue(new Map());
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    expect((await request(app).get('/api/board/queue').set(as(ALI))).body.gov).toEqual([]);
+    expect(mockTicketUrls).not.toHaveBeenCalledWith('gov', expect.anything());
   });
   it('replies: a decided request the requester answered is listed with their name; a pending card carries who wrote last', async () => {
     mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
@@ -191,7 +209,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_replies_failed');
   });
   it('a gov project whose needs fail to load is logged and skipped; the rest of the queue still shows', async () => {
-    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', deliveryProjectId: P1, updatedAt: null }] });
+    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', agency: null, stage: 'in_build', closeDate: null, daysLeft: null, interns: [], deliveryProjectId: P1, updatedAt: null }] });
     mockNeeds.mockRejectedValue(new Error('x'));
     const r = await request(app).get('/api/board/queue').set(as(KES));
     expect(r.status).toBe(200); expect(r.body.items).toEqual([]); expect(warnSpy).toHaveBeenCalled();
