@@ -1,8 +1,11 @@
 import { sequelize } from '../config/database';
 
 /**
- * Tab Board (the VS Code extension staff, interns and Ali install): its two tables. Additive and idempotent, created at
+ * Tab Board (the VS Code extension staff, interns and Ali install): its four tables. Additive and idempotent, created at
  * boot (no global sequelize.sync), the ensure*Schema pattern.
+ *
+ *   board_tickets        (2026-12-02) one Basecamp to-do per intern request or gov contract (services/board/ticketStore.ts)
+ *   board_ticket_events  (2026-12-02) the event keys the sync job already posted to each ticket, so nothing posts twice
  *
  *   board_signin_codes   the 6-digit codes emailed at sign-in, stored only as an HMAC, bound to the email and the board's
  *                        state, 10 minutes, 5 tries. Single use is an atomic UPDATE ... WHERE used_at IS NULL.
