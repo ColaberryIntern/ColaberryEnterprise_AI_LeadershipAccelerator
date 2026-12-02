@@ -194,8 +194,47 @@ const DIST_TRAP = {
   fix: 'seedAgentDomainCandidates was written as .ts so it lands in dist.',
 };
 
+
+/** The seed, as it actually landed in production on 2026-12-01. Measured, both ends. */
+const SEED_RESULT = {
+  before: 0,
+  after: 48,
+  perDomain: 4,
+  domains: 12,
+  secondRunLeft: 48,
+  deployedSha: '613885950c04f8b18ca570e97e4817c47d89dc8b',
+  distProof: 'dist/scripts/seedAgentDomainCandidates.js is in the image; the hand-written '
+    + 'provisionAgentDomainProjects.js is NOT, which is the trap that decided the file extension.',
+};
+
+/** Reachability, proved by calling the product's own functions rather than a hand-written SELECT. */
+const REACH = [
+  ['Harpreet Kaur', 'recruiting', 4, true],
+  ['Megan Dimiyo-Mbenoun', 'communications', 4, true],
+  ['Kalkidan Bezabeh, positive control', 'admissions', 4, true],
+  ['nobody@example.invalid, negative control', '(none)', 0, true],
+];
+
+/** The defect found by running the seeder, not by reading it. */
+const COUNTER_BUG = {
+  symptom: 'The run wrote all 48 rows and printed "written": 0.',
+  cause: 'sequelize.query with no type resolves an INSERT to [insertId, affectedRows], so the '
+    + 'second element is a NUMBER. Reading .rowCount off a number gives undefined, and ?? 0 '
+    + 'turned every successful insert into a reported zero.',
+  whyItMatters: 'A run that wrote everything and a re-run that correctly wrote nothing printed '
+    + 'IDENTICAL output, so the idempotency guarantee could not be checked from the output of '
+    + 'the very script that makes it.',
+  fix: 'ON CONFLICT DO NOTHING RETURNING id, so the returned set length IS the number written. '
+    + 'That answer comes from Postgres, not from the metadata shape of an ORM.',
+  crossCheck: 'main() now compares the counter against the before/after row count and fails loudly '
+    + 'if the two disagree.',
+  pr: '4615',
+  dataIsFine: 'Production data was always correct: 48 rows, and a second apply left them at 48. '
+    + 'This fixes the REPORT, not the data.',
+};
+
 module.exports = {
   SESSION, LIST_URL, DOMAINS, LADDER, COPIES, JOIN, KNOWN_TERMS,
   PRS, PR_STATES, PR_BASE, TESTS, CI, BLOCKER, PII, NOT_DONE, PROD_CHECKS,
-  DECISIONS, DEPLOY_PROOF, DIST_TRAP,
+  DECISIONS, DEPLOY_PROOF, DIST_TRAP, SEED_RESULT, REACH, COUNTER_BUG,
 };

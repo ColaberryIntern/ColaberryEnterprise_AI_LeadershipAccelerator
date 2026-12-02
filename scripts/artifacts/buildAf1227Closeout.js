@@ -51,6 +51,9 @@ const ASSIGN = {
   T9: ['BUILDER_JOIN', 'L0_BLOCKER'],
   T10: ['BUILDER_JOIN', 'LADDER_STATE'],
   T11: ['NOT_ESTABLISHED', 'L0_BLOCKER'],
+  // T13 gets two pages written FOR it: the seed landing, and the defect found while landing it.
+  // Reusing a page from T0-T11 would have fitted the rule and told its reader nothing.
+  T13: ['SEED_RESULT', 'COUNTER_BUG'],
 };
 
 /** Ticket ids, and a title fragment each so the attach script refuses the wrong ticket. */
@@ -67,6 +70,7 @@ const TICKETS = {
   T9: [10563444103, 'Production step 1'],
   T10: [10563444129, 'Production step 2'],
   T11: [10563444139, 'Production verification'],
+  T13: [10563534606, 'nothing seeds the L0-CHOOSE candidate list'],
 };
 
 /** One line per ticket, used as the comment body above the two attachments. ASCII only: this
@@ -95,6 +99,12 @@ const SUMMARY = {
     + 'seven builders. The first attachment explains the string match all of that hangs on.',
   T11: 'Verified in production, including a positive control on an untouched builder, because a '
     + 'check that passes for every input proves nothing. Eight queries, all pass.',
+  T13: 'CLOSING. The candidate table went from 0 to 48 rows, four per domain across all twelve, '
+    + 'and Harpreet, Megan and the other seven can now finish their first rung. Reachability was '
+    + 'proved by calling the real product functions in the production container rather than by '
+    + 'a hand-written query, with a negative control that correctly returns nothing. Running the '
+    + 'seeder twice left the count at 48. One defect came out of the run and is in PR 4615: the '
+    + 'script wrote all 48 rows and reported writing none. The DATA was always right.',
 };
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -172,7 +182,9 @@ async function main() {
     artifacts: built, assignment: ASSIGN, uses,
   }, null, 2)}\n`);
 
-  console.log(`\n12 specs written to ${specDir}`);
+  // Computed, not written out. It said "12" while writing 13 the moment T13 was added, which is
+  // the same class of lie as the seeder's write counter: a number printed from intent, not measured.
+  console.log(`\n${Object.keys(ASSIGN).length} specs written to ${specDir}`);
   console.log(`Use counts: ${Object.entries(uses).map(([k, n]) => `${k}=${n}`).join(' ')}`);
 }
 
