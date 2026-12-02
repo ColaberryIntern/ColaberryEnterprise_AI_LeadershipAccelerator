@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { handleDecideChangeRequest } from '../../controllers/agentChangeRequestController';
 import { handleDecideToolRequest } from '../../controllers/toolRequestDecisionController';
 import { loadQueue } from '../../services/board/boardQueue';
+import { libraryQueueItems } from '../../services/library/libraryQueue';
 import { sendValidated } from '../campusRoutes';
 import { LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
@@ -22,9 +23,11 @@ import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
  */
 const router = Router();
 
-const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(), context: z.string(),
+// LB2.5: `library` items and their `library` field appear only with ?shares=1 (C3).
+const LibraryInfo = z.object({ itemId: z.string(), type: z.enum(['skill', 'prompt']), update: z.boolean(), warnings: z.number() }).strict();
+const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need', 'library']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(), context: z.string(),
   waitingSince: z.string().nullable(), hoursWaiting: z.number().nullable(), stale: z.boolean(), decide: z.string(),
-  lastMessage: LastMessageOut.nullable().optional(), ticketUrl: z.string().nullable().optional() }).strict();
+  lastMessage: LastMessageOut.nullable().optional(), ticketUrl: z.string().nullable().optional(), library: LibraryInfo.optional() }).strict();
 // CC-20261201-4x3a: decided requests the requester answered after the decision.
 const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), repliedAt: z.string() }).strict();
@@ -38,8 +41,17 @@ const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.s
 const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem), gov: z.array(GovCard),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
+/**
+ * LB2.5 (C3): Library shares are added ONLY when the board says it shows them, with `?shares=1`, and only for the Library
+ * approver (libraryQueueItems returns none for anyone else). Board 1.28.x and 1.39.0 never send it, so they get exactly the
+ * response they get today: an unknown kind would show them a gov "Answer" button. Any other value is ignored.
+ */
 router.get('/api/board/queue', requireApprover, async (req, res) => {
-  try { sendValidated(res, QueueOut, await loadQueue(req.board!), 'board_queue'); } catch (err) { fail(res, err, 'board_queue_failed'); }
+  const shares = req.query.shares === '1';
+  try {
+    const out = shares ? await loadQueue(req.board!, Date.now(), (who) => libraryQueueItems(who)) : await loadQueue(req.board!);
+    sendValidated(res, QueueOut, out, 'board_queue');
+  } catch (err) { fail(res, err, 'board_queue_failed'); }
 });
 
 router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(handleDecideToolRequest));

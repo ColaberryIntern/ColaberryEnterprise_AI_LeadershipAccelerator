@@ -8,6 +8,7 @@ import { requireGovProject } from './boardGovRoutes';
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
 import { AgentTrackOut, GovTrackOut } from './boardSchemas';
+import { libraryTrackHandlers } from './boardLibraryDecisionRoutes';
 
 /**
  * View request (TB1.5, CC-20261130-u0st): where one request is, whose turn it is, and its full timeline, for the live
@@ -37,6 +38,9 @@ router.get('/api/board/track/agent/:id', requireOwnRequestOrApprover, async (req
     sendValidated(res, AgentTrackOut, { ...track, requestedBy }, 'board_track_agent');
   } catch (err) { fail(res, err, 'board_track_agent_failed'); }
 });
+
+// LB2.5 (C18): one Library share, for the Library approver only; everyone else (Kes included) gets the Library's 404.
+router.get('/api/board/track/library/:versionId', ...libraryTrackHandlers);
 
 router.get('/api/board/track/gov/:projectId/:key', requireGovProject, async (req, res) => {
   const key = Key.safeParse(req.params.key);

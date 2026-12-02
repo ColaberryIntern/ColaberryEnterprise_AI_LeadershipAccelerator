@@ -27,6 +27,8 @@ import { LibraryNotFound, LIBRARY_TYPES, type Audience, type CheckResult, type L
 export const LIBRARY_ERROR_CLASSES = [
   'Invalid', 'TooLarge', 'ShareBlocked', 'NotFound', 'NotAllowed', 'OwnShare', 'IdentityUnclear', 'LibraryClosed',
   'IdempotencyConflict', 'NameTaken', 'NotWaiting', 'DailyLimit', 'LibraryUnavailable', 'LibraryBusy', 'LibraryFailed',
+  // LB2.5 (C4): a decision whose sha256 is not the version's, or whose expected live version is no longer live.
+  'ContentChanged', 'LiveVersionChanged',
 ] as const;
 export type LibraryErrorClass = (typeof LIBRARY_ERROR_CLASSES)[number];
 
