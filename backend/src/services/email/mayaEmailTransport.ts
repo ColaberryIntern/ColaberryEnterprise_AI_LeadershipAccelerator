@@ -43,11 +43,35 @@ import type { ProviderResult } from './idempotentSend';
 /** The display name on the envelope. The body's first sentence discloses she is an AI. */
 const FROM_NAME = 'Maya at Colaberry';
 
+/**
+ * Where a reply goes, which is NOT where the message came from.
+ *
+ * The envelope `from` is `env.emailFrom` - `info@colaberry.com` in production - because that is
+ * the authenticated sending domain. Until 2026-12-02 `replyTo` was set to that same address, so
+ * every answer to a Maya email landed in a mailbox nothing watches and which Maya's own memory
+ * never reads. Mandrill's INBOUND domain is the one that routes a reply back into
+ * `communication_logs` where she can see it.
+ *
+ * The same formula is in `mayaOutboundDelivery.mayaReplyToAddress`, for the approval path. It is
+ * duplicated rather than shared on purpose: that function imports `env` lazily to keep the
+ * approve path's import graph frozen (`mayaOutboundContainment.test.ts` pins it), so a shared
+ * module with a static `env` import would break that test to save one line.
+ */
+function mayaReplyTo(): string {
+  return `"${FROM_NAME}" <maya@${env.mandrillInboundDomain || 'reply.colaberry.ai'}>`;
+}
+
 export interface MayaEmailTransportArgs {
   to: string;
   subject: string;
   /** Plain text. Not HTML - see the docblock. */
   body: string;
+  /**
+   * The signed unsubscribe URL, for the `List-Unsubscribe` header. Optional because the header
+   * is only honest when the URL is real: a header pointing nowhere is worse than no header, so
+   * a caller without a lead id sends none and relies on the body's "reply unsubscribe" line.
+   */
+  unsubscribeUrl?: string;
 }
 
 export async function sendMayaEmail(args: MayaEmailTransportArgs): Promise<ProviderResult> {
@@ -64,10 +88,21 @@ export async function sendMayaEmail(args: MayaEmailTransportArgs): Promise<Provi
   try {
     info = await guardedSendMail({
       from: `"${FROM_NAME}" <${from}>`,
-      replyTo: from,
+      replyTo: mayaReplyTo(),
       to: args.to,
       subject: args.subject,
       text: args.body,
+      // CAN-SPAM: a one-click unsubscribe that does not require reading the footer. The body
+      // carries the same URL in words (see `mayaEmailFooter`); this is the machine-readable
+      // half, and the `mailto:` fallback is what a client without List-Unsubscribe support uses.
+      ...(args.unsubscribeUrl
+        ? {
+            headers: {
+              'List-Unsubscribe': `<${args.unsubscribeUrl}>, <mailto:${from}?subject=unsubscribe>`,
+              'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+            },
+          }
+        : {}),
     });
   } catch (err: unknown) {
     // A throw includes the case where no transporter is configured at all: `guardedSendMail`

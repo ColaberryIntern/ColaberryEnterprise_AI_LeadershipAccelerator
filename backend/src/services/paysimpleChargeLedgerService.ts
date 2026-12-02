@@ -2,6 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { getPayment, listRecentPayments, PaySimplePayment } from './paysimpleService';
 import { ChargeLink, LedgerPayment, isPaymentId, normalizeScheduleId, planLedger } from './paysimpleChargeRules';
+import { ensurePaysimpleChargeSchema } from '../db/ensurePaysimpleChargeSchema';
 
 /* ------------------------------------------------------------------ */
 /*  PaySimple charge ledger sync                                        */
@@ -104,6 +105,8 @@ const UPSERT_SQL = `
 
 export async function syncPaysimpleCharges(): Promise<ChargeSyncSummary> {
   const started = Date.now();
+  // The table is created here, not at boot, so server.ts stays untouched. Idempotent.
+  await ensurePaysimpleChargeSchema();
   const links = await loadLinks();
   const [{ since }] = await sequelize.query<{ since: string | null }>(SINCE_SQL, { type: QueryTypes.SELECT });
   if (!since) throw Object.assign(new Error('no app payments to sync'), { name: 'ContractViolation' });

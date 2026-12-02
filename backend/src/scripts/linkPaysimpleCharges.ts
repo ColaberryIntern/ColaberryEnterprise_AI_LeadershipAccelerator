@@ -21,6 +21,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { getPayment } from '../services/paysimpleService';
 import { isCollectedStatus, isPaymentId, normalizeScheduleId } from '../services/paysimpleChargeRules';
+import { ensurePaysimpleChargeSchema } from '../db/ensurePaysimpleChargeSchema';
 
 export interface ManualLinkRequest { paymentId: string; enrollmentId: string; subscriptionId: string | null; note: string }
 export interface MemberBilling { customerIds: string[]; priceCents: number[] }
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
   if (!file) throw new Error('usage: linkPaysimpleCharges.js <file.json> [--apply]');
   const apply = flag === '--apply';
   const requests = parseRequests(JSON.parse(fs.readFileSync(file, 'utf8')));
+  await ensurePaysimpleChargeSchema();
   let written = 0; let existing = 0; let refused = 0;
   for (const req of requests) {
     const raw = await getPayment(req.paymentId);

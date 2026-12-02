@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { adminAllowedSections } from '../../middlewares/authMiddleware';
 import { ALL_SECTIONS, isMgmtRole, normalizeExtraSections } from '../access/mgmtRoles';
 import { configuredApprovers } from '../agentDomain/approverConfiguration';
+import { isGovTeam } from './govTeam';
 
 /**
  * Who a Tab Board sign-in is, matched BY EMAIL to the platform (Ali, 2026-11-30: "We need to match their account by the
@@ -36,6 +37,8 @@ export interface BoardIdentity {
   govProjects: string[];
   /** Agent domain keys this person manages or builds (the scope for every builder board call). */
   agentDomains: string[];
+  /** v1.40.0: on the gov team (govTeam.ts: approvers + Ram + the gov lead): every gov contract and vetted bid, and their Briefs. */
+  govTeam?: boolean;
 }
 
 export interface IdentityDeps {
@@ -56,19 +59,21 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
     return { email, name: fallbackName, known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [] };
   }
   const isApprover = deps.approvers().map(normalize).includes(email);
+  const govTeam = isGovTeam(email, isApprover);
   const [staff, admin, gov, domains] = await Promise.all([
     deps.staffGrant(email), deps.adminLogin(email), deps.govMemberProjects(email), deps.agentDomains(email),
   ]);
   const sections = new Set<string>();
   if (isApprover) ALL_SECTIONS.forEach((s) => sections.add(s));
+  if (govTeam) sections.add('gov_contracts'); // sees every gov contract on the board, not only those they are a member of
   if (staff) adminAllowedSections({ role: 'admin', mgmt_role: staff.role, mgmt_extra_sections: staff.extras as never }).forEach((s) => sections.add(s));
   if (admin) adminAllowedSections({ role: admin.role } as never).forEach((s) => sections.add(s));
   const govMember = gov.length > 0;
   const agentDomains = [...new Set(domains)].sort();
   const govProjects = [...new Set(gov)].sort();
-  const known = isApprover || !!staff || !!admin || govMember || agentDomains.length > 0;
+  const known = isApprover || govTeam || !!staff || !!admin || govMember || agentDomains.length > 0;
   const name = (staff && staff.name) || (admin && admin.name) || (await deps.enrolledName(email)) || fallbackName;
-  return { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains };
+  return { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam };
 }
 
 /** Postgres-backed lookups. Each one is a single indexed read. */

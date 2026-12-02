@@ -45,7 +45,19 @@ describe('identity: matched by email, sections from the platform, approvers from
     govMemberProjects: async () => [], agentDomains: async () => [], enrolledName: async () => null, ...over,
   });
   it('an unknown email is known:false with no sections; case and spaces do not matter', async () => {
-    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [] });
+    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], govTeam: false });
+  });
+  it('v1.40.0 gov team: Ram and the gov lead are known, on the gov team, see every contract (gov_contracts) and are not approvers', async () => {
+    for (const email of ['Ram@Colaberry.com', 'sharath@colaberry.com']) {
+      const who = await resolveBoardIdentity(email, deps());
+      expect(who).toMatchObject({ known: true, govTeam: true, isApprover: false, sections: ['gov_contracts'] });
+    }
+    // An approver is always on it; a stranger never is; BOARD_GOV_TEAM_EMAILS replaces the default list (the gov lead stays).
+    expect((await resolveBoardIdentity('stranger@x.com', deps())).govTeam).toBe(false);
+    const { govTeamEmails, isGovTeam } = await import('../govTeam');
+    expect(isGovTeam('nobody@x.com', true)).toBe(true);
+    expect(govTeamEmails({ BOARD_GOV_TEAM_EMAILS: ' A@x.com, junk ,b@x.com' } as never)).toEqual(['a@x.com', 'b@x.com', 'sharath@colaberry.com']);
+    expect(govTeamEmails({} as never)).toEqual(['ali@colaberry.com', 'ram@colaberry.com', 'kes@colaberry.com', 'sharath@colaberry.com']);
   });
   it('a gov intern is known through membership alone, with no management sections', async () => {
     const who = await resolveBoardIdentity('omolola@gmail.com', deps({ govMemberProjects: async () => ['p1'], enrolledName: async () => 'Omolola' }));
@@ -169,6 +181,25 @@ describe('gov lines: membership-scoped, no money, emails only for the approver',
     expect(out.contracts[0]).toMatchObject({ buildPct: 40, interns: [{ name: 'Akiwam' }] });
     expect(JSON.stringify(out)).not.toContain('akiwam@gmail.com');
     expect(Object.keys(out.contracts[0])).not.toEqual(expect.arrayContaining(['decision', 'establishedCount', 'biddingEntity']));
+  });
+  it('v1.40.0 the gov team (Ram, not an approver, not a member) gets the broad list and the interns emails, like an approver', async () => {
+    const list = jest.fn().mockResolvedValue({ scope: 'all', projects: [card({ deliveryProjectId: 'not-mine' })] });
+    const ram = who({ email: 'ram@colaberry.com', govMember: false, govProjects: [], sections: ['gov_contracts'], govTeam: true });
+    const out = await govContractsFor(ram, list);
+    expect(list).toHaveBeenCalledWith({ email: 'ram@colaberry.com', sections: ['gov_contracts', 'program'] });
+    expect(out.contracts[0]).toMatchObject({ deliveryProjectId: 'not-mine', interns: [{ name: 'Akiwam', email: 'akiwam@gmail.com' }] });
+    // ...and the shared list Ram opens first is assigned to that contract's interns (real govContractsFor, Basecamp stubbed).
+    const { ensureGovTicketWith } = await import('../govTicket');
+    const open = jest.fn(async () => ({ url: 'https://3.basecamp.com/1/buckets/2/todos/9', todoId: '9', listId: '7', follower: true, missing: [] }));
+    await ensureGovTicketWith('not-mine', 'ram@colaberry.com', {
+      stored: async () => null, line: async (id: string) => (await govContractsFor(ram, list)).contracts.find((c) => c.deliveryProjectId === id) ?? null,
+      createList: async () => ({ listId: 7, name: 'Gov: x' }), findExisting: async () => null, open,
+      save: async (t: any) => ({ id: 'k', createdAt: 'x', kind: 'gov', listId: null, ...t }) as any, // test stub: the stored row shape is not under test
+      bucket: () => '24865175', lead: () => ['ali@colaberry.com', 'ram@colaberry.com', 'kes@colaberry.com', 'sharath@colaberry.com'],
+      now: () => new Date('2026-12-02T15:00:00Z'),
+    } as any); // test stub: only the fields ensureGovTicketWith reads
+    const input = (open.mock.calls[0] as unknown as [unknown, { assigneeEmails: string[] }])[1];
+    expect(input.assigneeEmails).toEqual(expect.arrayContaining(['akiwam@gmail.com', 'ali@colaberry.com', 'ram@colaberry.com', 'kes@colaberry.com', 'sharath@colaberry.com']));
   });
   it('the approver sees interns\' emails; someone with no gov access gets nothing and nothing is read', async () => {
     expect(lineFor(card() as any, true).interns[0].email).toBe('akiwam@gmail.com');

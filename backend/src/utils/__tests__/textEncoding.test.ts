@@ -1,4 +1,4 @@
-import { decodeUploadFilename, repairMojibake } from '../textEncoding';
+import { decodeHtmlEntities, decodeUploadFilename, repairMojibake } from '../textEncoding';
 
 /** What busboy does to a UTF-8 filename: each byte becomes one Latin-1 character. */
 const asLatin1 = (s: string): string => Buffer.from(s, 'utf8').toString('latin1');
@@ -36,5 +36,64 @@ describe('textEncoding: undo UTF-8 read as Latin-1 (the "â€”" in artifact n
     expect(decodeUploadFilename(asLatin1('résumé — final.pdf'))).toBe('résumé — final.pdf');
     expect(decodeUploadFilename('report.pdf')).toBe('report.pdf');
     expect(decodeUploadFilename(undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * The brain reads third-party event titles that arrive entity-encoded and puts them into a PLAIN
+ * TEXT email, where no browser decodes them. These cases are the production schedule of
+ * 2026-12-02, plus the ways a decoder goes wrong.
+ */
+describe('decodeHtmlEntities: entity-encoded third-party titles reaching plain-text copy', () => {
+  it('decodes the real event title that was live on the schedule', () => {
+    expect(decodeHtmlEntities('My Boss Can&#39;t See That')).toBe("My Boss Can't See That");
+  });
+
+  it('decodes the named entities an event feed actually emits', () => {
+    expect(decodeHtmlEntities('Tools &amp; Practical Insights')).toBe('Tools & Practical Insights');
+    expect(decodeHtmlEntities('Colaberry&rsquo;s accelerator')).toBe("Colaberry's accelerator");
+    expect(decodeHtmlEntities('a&nbsp;b')).toBe('a b');
+    expect(decodeHtmlEntities('and more&hellip;')).toBe('and more...');
+  });
+
+  it('decodes decimal and hex numeric references, in either case', () => {
+    expect(decodeHtmlEntities('caf&#233;')).toBe('café');
+    expect(decodeHtmlEntities('caf&#xe9;')).toBe('café');
+    expect(decodeHtmlEntities('caf&#XE9;')).toBe('café');
+  });
+
+  it('NORMALISES dashes rather than decoding them, because outbound copy may not carry one', () => {
+    // The whole point: a third-party title must not be able to put a character in our copy that
+    // the outbound preflight rejects.
+    expect(decodeHtmlEntities('AI Friday &mdash; Trends')).toBe('AI Friday  -  Trends');
+    expect(decodeHtmlEntities('Week &ndash; Two')).toBe('Week  -  Two');
+    expect(decodeHtmlEntities('Week &#8212; Two')).toBe('Week  -  Two');
+    expect(decodeHtmlEntities('AI Friday &mdash; Trends')).not.toMatch(/[–—]/);
+  });
+
+  it('is a SINGLE pass, so deliberately double-encoded text is not unwrapped twice', () => {
+    // `&amp;#39;` means the literal text `&#39;`. A second pass would turn it into an apostrophe,
+    // which is how an entity decoder becomes an injection vector.
+    expect(decodeHtmlEntities('&amp;#39;')).toBe('&#39;');
+    expect(decodeHtmlEntities('&amp;lt;script&amp;gt;')).toBe('&lt;script&gt;');
+  });
+
+  it('leaves an unknown entity exactly as it is rather than inventing a character', () => {
+    expect(decodeHtmlEntities('a &foo; b')).toBe('a &foo; b');
+    expect(decodeHtmlEntities('100 &percnt; done')).toBe('100 &percnt; done');
+  });
+
+  it('refuses a code point that is not a character', () => {
+    expect(decodeHtmlEntities('&#xD800;')).toBe('&#xD800;');
+    expect(decodeHtmlEntities('&#0;')).toBe('&#0;');
+    expect(decodeHtmlEntities('&#99999999;')).toBe('&#99999999;');
+  });
+
+  it('passes ordinary text, empty values and nullish values straight through - the control', () => {
+    expect(decodeHtmlEntities('AI Internship Presentation Event')).toBe('AI Internship Presentation Event');
+    expect(decodeHtmlEntities('a & b')).toBe('a & b');
+    expect(decodeHtmlEntities('')).toBe('');
+    expect(decodeHtmlEntities(null)).toBeNull();
+    expect(decodeHtmlEntities(undefined)).toBeUndefined();
   });
 });

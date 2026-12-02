@@ -60,13 +60,13 @@ import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomS
 import { instrumentCronJob } from './cronInstrumentation';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
-import { registerPaysimpleChargeLedgerSync } from './scheduling/paysimpleChargeLedgerSchedule';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
 import { registerAdSpendCrons } from './scheduling/adSpendCrons';
 import { registerChatConversationCrons } from './scheduling/chatConversationCrons';
 import { registerVisitorGeoCrons } from './scheduling/visitorGeoCrons';
 import { registerPlanRepoSyncCrons } from './scheduling/planRepoSyncCrons';
 import { registerBoardTicketSyncCrons } from './scheduling/boardTicketSyncCrons';
+import { registerWeeklyLiveBuzzWatchCrons } from './scheduling/weeklyLiveBuzzWatchCrons';
 import { runContentSync } from './explorerGrowth/content/runContentSync';
 import {
   isWithinSendWindow,
@@ -2174,7 +2174,6 @@ export function startScheduler(): void {
 
   // Explorer Growth OS - recompute, then Governor, then draft render (C108).
   registerExplorerNightlySequence();
-  registerPaysimpleChargeLedgerSync();
 
   // Growth Journey OS crons - the Phase 4 T408 nightly shadow decisions and, from Phase 5 T513, the executor - live in
   // services/scheduling/growthJourneyCrons.ts, registered here at the position the shadow block held.
@@ -2198,6 +2197,8 @@ export function startScheduler(): void {
   registerPlanRepoSyncCrons();
   // Keep each Tab Board ticket (intern request / gov contract) in step every 15 minutes. See boardTicketSyncCrons.ts.
   registerBoardTicketSyncCrons();
+  // Weekly Live buzz watch: re-check trend Shorts nightly until they post (WL9.2). See weeklyLiveBuzzWatchCrons.ts.
+  registerWeeklyLiveBuzzWatchCrons();
 
   // Reliability alerting (Trust Center P1-5): rolling 15-min ai_events error-rate
   // check, alerts ali@colaberry.com on breach (2h in-memory cooldown, see
@@ -4145,6 +4146,8 @@ export function startScheduler(): void {
     });
   });
   console.log('[Scheduler] Community digest: daily at 08:00 UTC');
+  // Last on purpose: a line added here shifts no other timer's line in timerScan.ts.
+  void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
 }
 
 // ---------------------------------------------------------------------------

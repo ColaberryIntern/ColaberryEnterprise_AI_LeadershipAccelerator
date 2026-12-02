@@ -81,7 +81,6 @@ import { ensureLeadViewPreferenceSchema } from './db/ensureLeadViewPreferenceSch
 import { ensureLeadAttributionColumns } from './db/ensureLeadAttributionColumns';
 import { ensureScholarshipInterviewSchema } from './db/ensureScholarshipInterviewSchema';
 import { ensureWorkLedgerSchema } from './db/ensureWorkLedgerSchema';
-import { ensurePaysimpleChargeSchema } from './db/ensurePaysimpleChargeSchema';
 import { ensureExplorerGrowthSchema } from './db/ensureExplorerGrowthSchema';
 import { ensureScheduledEmailStatusWidth } from './db/ensureScheduledEmailStatusWidth';
 import { ensureExplorerKnowledgeDocumentSchema } from './db/ensureExplorerKnowledgeDocumentSchema';
@@ -2696,8 +2695,6 @@ async function start(): Promise<void> {
   // ProofDesk Work Ledger — Milestone 1 (Foundation): 4 ledger tables + 12 additive
   // nullable ticket columns (idempotent DDL, shadow mode).
   await ensureWorkLedgerSchema();
-  // PaySimple charge ledger: one row per charge; the admin digest's cash figures.
-  await ensurePaysimpleChargeSchema();
   // Explorer Growth OS — EPIC 1 (Foundation): 5 tables for the learner decision
   // layer (idempotent DDL, additive only). Nothing reads or writes them until the
   // EXPLORER_GROWTH_OS_ENABLED flag is on, which it is not by default.

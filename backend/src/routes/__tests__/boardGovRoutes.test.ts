@@ -19,6 +19,8 @@ jest.mock('../../models/ContractTrack', () => ({ __esModule: true, default: { fi
 const mockView = jest.fn(), mockGetTicket = jest.fn(), mockGovTicket = jest.fn();
 jest.mock('../../services/board/govTicket', () => ({ ensureGovTicket: (...a: unknown[]) => mockGovTicket(...a) }));
 jest.mock('../../services/factory/govProjectProjection', () => ({ getStudentGovProjectView: (...a: unknown[]) => mockView(...a) }));
+const mockVettingView = jest.fn();
+jest.mock('../../services/board/boardDecisionBrief', () => ({ ...jest.requireActual('../../services/board/boardDecisionBrief'), loadVettingView: (...a: unknown[]) => mockVettingView(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
 jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
 
@@ -37,6 +39,7 @@ const P1 = '33333333-3333-4333-8333-333333333333', P2 = '44444444-4444-4444-8444
 const base = { name: 'x', known: true, sections: [], agentDomains: [] as string[] };
 const INTERN = { ...base, email: 'omolola@gmail.com', isApprover: false, govMember: true, govProjects: [P1] };
 const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true, govMember: false, govProjects: [] as string[] };
+const RAM = { ...base, email: 'ram@colaberry.com', isApprover: false, govTeam: true, govMember: false, govProjects: [] as string[], sections: ['gov_contracts'] };
 const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 const need = (key: string, o: object = {}) => ({ kind: 'fact', key, ask: `Answer ${key}`, why: 'w', usedIn: [], format: 'text', blocking: 'score', ...o });
 const NEEDS = [need('fact:staff_count'), need('fact:pricing:hourly_rate'), need('gold:go_no_go', { kind: 'approval' })];
@@ -140,6 +143,8 @@ describe('GET /api/board/gov/:projectId/brief: the live proposal dashboard (T006
     mockGovLines.mockResolvedValue({ scope: 'member', contracts: [LINE] });
     mockTracks.mockResolvedValue([]); mockView.mockResolvedValue({ proposalReadiness: { pct: 50, passing: 2, total: 4, extra: 1 } });
     mockGetTicket.mockResolvedValue({ url: 'https://3.basecamp.com/x/todolists/9' });
+    mockVettingView.mockResolvedValue({ status: 'completed', verdict: 'pursue', coveragePct: 90, opportunity: { fitScore: 85 },
+      fit: { capabilities: [{ name: 'LMS build', assessment: 'have', why: 'core' }] } });
   });
   it('a member: stage, waiting on Ali or Kes (an approval is open), but no pricing or approval text anywhere', async () => {
     const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(INTERN));
@@ -149,12 +154,25 @@ describe('GET /api/board/gov/:projectId/brief: the live proposal dashboard (T006
     expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);
     expect(JSON.stringify(r.body)).not.toMatch(/pricing|hourly_rate|go_no_go/);
     expect(r.body.nextSteps).toContain('Waiting on Ali or Kes for 2 decisions');
+    // The bid decision (score, gaps, value) is approvers only: an intern's Brief has none, and nothing is read for it.
+    expect(r.body.decision).toBeUndefined();
+    expect(mockVettingView).not.toHaveBeenCalled();
+  });
+  it('the gov team (Ram, not a member): the Brief opens with the bid decision, needs without pricing', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [LINE] });
+    const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(RAM));
+    expect(r.status).toBe(200);
+    expect(r.body.decision).toMatchObject({ verdict: 'pursue' });
+    expect(JSON.stringify(r.body.needs)).not.toMatch(/pricing|hourly_rate/);
   });
   it('the approver sees every need', async () => {
     mockGovLines.mockResolvedValue({ scope: 'all', contracts: [LINE] });
     const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(ALI));
     expect(r.status).toBe(200);
     expect(r.body.needs).toHaveLength(3);
+    // ...and the bid decision from the contract's saved vetting, keyed by its qualification key.
+    expect(mockVettingView).toHaveBeenCalledWith('a');
+    expect(r.body.decision).toMatchObject({ verdict: 'pursue', coveragePct: 90, bidScore: { band: 'go' }, counts: { have: 1, partial: 0, new: 0 } });
   });
   it('a failing source is null and logged; the rest of the Brief still shows', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -173,7 +191,12 @@ describe('GET /api/board/gov/:projectId/brief: the live proposal dashboard (T006
   });
 });
 
-describe('POST /api/board/gov/:projectId/ticket: the contract list, approver only (T007)', () => {
+describe('POST /api/board/gov/:projectId/ticket: the contract list, gov team only (T007; v1.40.0 one shared list)', () => {
+  it('the gov team (Ram) opens or reaches the SAME shared list', async () => {
+    mockGovTicket.mockResolvedValue({ kind: 'exists', url: 'https://bc/todos/5', follower: null, missing: [] });
+    const r = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(RAM));
+    expect(r.status).toBe(200); expect(r.body.url).toBe('https://bc/todos/5');
+  });
   it('opened: 201 with the link and who could not be added; the clicker identity is passed through', async () => {
     mockGovTicket.mockResolvedValue({ kind: 'opened', url: 'https://bc/todos/5', follower: true, missing: ['x@y.com'] });
     const r = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
