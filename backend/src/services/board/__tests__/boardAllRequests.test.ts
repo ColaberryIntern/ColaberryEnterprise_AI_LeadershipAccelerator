@@ -20,6 +20,21 @@ describe('stageOf', () => {
   });
   it('declined, denied and withdrawn are closed; an unknown status is never shown as waiting on anyone', () => {
     for (const s of ['declined', 'denied', 'withdrawn', 'something_new']) expect(stageOf(s, null)).toBe('closed');
+  });  it('Update & resubmit (2026-12-02): sent back -> intern; the requester writes after the decision -> you; the team answers again -> intern', () => {
+    expect(stageOf('submitted', 'send_back', false, false)).toBe('intern');
+    expect(stageOf('submitted', 'send_back', false, true)).toBe('you');
+    expect(stageOf('submitted', 'send_back', true, true)).toBe('intern');
+  });
+  it('decided requests are unaffected by a message after the decision', () => {
+    expect(stageOf('approved', 'approve_to_build', false, true)).toBe('build');
+    expect(stageOf('approved', 'assign_existing_tool', false, true)).toBe('closed');
+    expect(stageOf('declined', 'deny', false, true)).toBe('closed');
+  });
+  it('the row flag drives toAllRequest the same way', () => {
+    const row = { id: 'r1', kind: 'tool', title: 't', domain_key: 'd', status: 'submitted', requested_by_identity: 'v', requested_at: null,
+      updated_at: null, last_verb: 'send_back', team_wrote_last: false };
+    expect(toAllRequest(row).stage).toBe('intern');
+    expect(toAllRequest({ ...row, requester_after_decision: true }).stage).toBe('you');
   });
 });
 

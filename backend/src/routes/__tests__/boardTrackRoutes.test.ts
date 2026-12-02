@@ -23,7 +23,7 @@ jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
-import { changeSentence, turnFor } from '../../services/board/boardTrack';
+import { changeSentence, requesterWroteAfter, turnFor } from '../../services/board/boardTrack';
 
 /** TB1.5 View request: where a request is and whose turn, derived from existing rows (CC-20261130-u0st). */
 const app = express();
@@ -58,6 +58,15 @@ describe('turnFor / changeSentence (pure)', () => {
     expect(turnFor('approved', [dec('assign_existing_tool', { assigned_tool_name: 'Gmail' })])).toBe('nobody');
     for (const s of ['declined', 'withdrawn']) expect(turnFor(s, [])).toBe('nobody');
   });
+  it('sent back, then the requester answers or resubmits -> the approver turn again (2026-12-02)', () => {
+    const sent = [dec('send_back', { missing_field: 'purpose' })];
+    expect(turnFor('submitted', sent, [], true)).toBe('approver');
+    expect(turnFor('submitted', sent, [], false)).toBe('requester');
+    expect(requesterWroteAfter(sent, [{ author: 'OM-B', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(true);
+    expect(requesterWroteAfter(sent, [{ author: 'om-b', at: '2026-11-28T23:00:00.000Z' }], 'om-b')).toBe(false);
+    expect(requesterWroteAfter(sent, [{ author: 'ali', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(false);
+    expect(requesterWroteAfter([], [{ author: 'om-b', at: '2026-11-29T01:00:00.000Z' }], 'om-b')).toBe(false);
+  });
   it('change requests read in words from their status', () => {
     expect(changeSentence('declined', 'Out of scope')).toBe('Declined: Out of scope');
     expect(changeSentence('submitted', null)).toMatch(/Waiting for a decision/);
@@ -74,6 +83,13 @@ describe('GET /api/board/track/agent/:id', () => {
     expect(r.body).toMatchObject({ kind: 'tool', id: RID, requestedBy: 'Bea Builder', turn: 'requester', requestedAt: '2026-11-28T15:00:00.000Z',
       whereItStands: 'Sent back for more detail on "purpose". Waiting on the requester.',
       messages: [{ author: 'ali', body: 'What is it for?', at: '2026-11-29T01:00:00.000Z' }] });
+  });
+  it('a sent-back request the requester answered is the approver turn again on the tracker', async () => {
+    mockFindRequest.mockResolvedValue({ ...ROW, get: () => ROW });
+    mockDecisions.mockResolvedValue([dec('send_back', { missing_field: 'purpose' })]);
+    mockMessages.mockResolvedValue([{ id: 'm1', author_identity: 'om-b', posted_at: '2026-11-29T02:00:00.000Z', body: 'Updated and resubmitted' }]);
+    const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
+    expect(r.status).toBe(200); expect(r.body.turn).toBe('approver');
   });
   it('carries the ask itself (description, tool answers) and who wrote last, so the board can show the request', async () => {
     const SUMMARY = { toolName: 'crm_read', purpose: 'Read the CRM', taskUnblocked: 'L3', manualToday: 'By hand', actsOnOutput: 'Rep',

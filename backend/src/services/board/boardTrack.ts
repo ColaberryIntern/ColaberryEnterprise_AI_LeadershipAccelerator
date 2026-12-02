@@ -8,7 +8,8 @@
  *
  * Whose turn ("ball in court"), the question View request answers first:
  *   submitted, nobody decided          -> approver (Ali or Kes)
- *   sent back for a missing field      -> requester
+ *   sent back for a missing field      -> requester, until the requester writes after it (an answer or Update & resubmit,
+ *                                         2026-12-02) -> approver again; the same rule as stageOf in boardAllRequests
  *   approved, build not handed over    -> platform (Ali's team builds it)
  *   approved and handed over / declined / withdrawn / assigned an existing tool -> nobody (closed)
  */
@@ -19,10 +20,19 @@ export type Turn = 'approver' | 'requester' | 'platform' | 'nobody';
 export interface DecisionLike { verb: string; reason: string | null; missing_field: string | null; assigned_tool_name: string | null; decided_at: string }
 export interface BuildEventLike { event: string; occurred_at: string; note: string | null }
 
-/** Pure: the turn for an agent-domain request. */
-export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = []): Turn {
+/** Pure: did the requester write after the latest decision? (Case-insensitive author match; no decision -> false.) */
+export function requesterWroteAfter(decisions: DecisionLike[], messages: Array<{ author: string; at: string }>, requester: string): boolean {
   const last = decisions.length ? decisions[decisions.length - 1] : null;
-  if (status === 'submitted') return last?.verb === 'send_back' ? 'requester' : 'approver';
+  if (!last || !requester) return false;
+  const who = requester.trim().toLowerCase();
+  const after = Date.parse(last.decided_at);
+  return messages.some((m) => m.author.trim().toLowerCase() === who && Date.parse(m.at) > after);
+}
+
+/** Pure: the turn for an agent-domain request. */
+export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = [], requesterAnswered = false): Turn {
+  const last = decisions.length ? decisions[decisions.length - 1] : null;
+  if (status === 'submitted') return last?.verb === 'send_back' && !requesterAnswered ? 'requester' : 'approver';
   if (status === 'approved') {
     if (last?.verb === 'assign_existing_tool') return 'nobody';
     const handed = buildEvents.some((e) => /hand(ed)?_?over|delivered/i.test(e.event));
@@ -98,7 +108,7 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   const lastMessage = opts.withMessages ? lastMessageOf(messages, row.requested_by_identity ?? '') : (opts.lastMessage ?? null);
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
-    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents), decisions, messages, buildEvents,
+    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents, requesterWroteAfter(decisions, messages, row.requested_by_identity ?? '')), decisions, messages, buildEvents,
     description: row.description ?? null, toolRequest, lastMessage, ticketUrl: await ticketUrlOrNone(row.id),
   };
 }
