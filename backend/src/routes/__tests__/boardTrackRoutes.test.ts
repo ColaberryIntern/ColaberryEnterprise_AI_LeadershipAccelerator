@@ -17,6 +17,8 @@ jest.mock('../../services/agentDomain/toolRequestConversationService', () => ({
   ...jest.requireActual('../../services/agentDomain/toolRequestConversationService'), listMessages: (...a: unknown[]) => mockMessages(...a) }));
 jest.mock('../../middlewares/govProjectAccess', () => ({ requireGovProjectAccess: () => (req: any, _res: any, next: any) => { accessCalls.push(req.admin); next(); } }));
 jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
+const mockGetTicket = jest.fn();
+jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
 
 import express from 'express';
 import request from 'supertest';
@@ -43,6 +45,7 @@ let errSpy: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks(); accessCalls.length = 0; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockRecorded.mockResolvedValue(['om-b']); mockDecisions.mockResolvedValue([]); mockMessages.mockResolvedValue([]); mockBuild.mockResolvedValue([]);
+  mockGetTicket.mockResolvedValue(null);
 });
 afterEach(() => errSpy.mockRestore());
 
@@ -94,8 +97,21 @@ describe('GET /api/board/track/agent/:id', () => {
     mockFindRequest.mockResolvedValue({ ...row, get: () => row });
     mockDecisions.mockResolvedValue([]); mockMessages.mockResolvedValue([]);
     const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(ALI));
-    expect(r.body).toMatchObject({ kind: 'change', description: null, toolRequest: null, lastMessage: null });
+    expect(r.body).toMatchObject({ kind: 'change', description: null, toolRequest: null, lastMessage: null, ticketUrl: null });
     expect(mockToolSummary).not.toHaveBeenCalled();
+  });
+  it('carries the request Basecamp ticket once opened; a failed ticket read costs only the link (logged)', async () => {
+    mockFindRequest.mockResolvedValue({ ...ROW, get: () => ROW });
+    mockGetTicket.mockResolvedValueOnce({ url: 'https://bc/t/9' });
+    const r = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
+    expect(r.status).toBe(200); expect(r.body.ticketUrl).toBe('https://bc/t/9');
+    expect(mockGetTicket).toHaveBeenCalledWith('request', RID);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockGetTicket.mockRejectedValueOnce(new Error('db down'));
+    const r2 = await request(app).get(`/api/board/track/agent/${RID}`).set(as(BUILDER));
+    expect(r2.status).toBe(200); expect(r2.body.ticketUrl).toBeNull();
+    expect(warn.mock.calls.map((c) => String(c[0])).join()).toContain('board_track_ticket_failed');
+    warn.mockRestore();
   });
   it('someone else\'s request is 404 like a missing one; an approver sees any', async () => {
     mockFindRequest.mockResolvedValue({ ...ROW, get: () => ROW }); mockRecorded.mockResolvedValue(['om-other']);

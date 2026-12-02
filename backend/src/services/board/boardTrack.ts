@@ -57,6 +57,19 @@ export interface AgentTrack {
   toolRequest: ToolSummary | null;
   /** Who wrote last on the thread and when. Drives "New reply" on both boards; it never changes `turn`. */
   lastMessage: LastMessage | null;
+  /** The request's Basecamp ticket (board_tickets), once one was opened. Null when none, or when the read failed. */
+  ticketUrl: string | null;
+}
+
+/** The stored ticket url, read on its own: a failure costs the link and logs, never the tracker. */
+async function ticketUrlOrNone(id: string): Promise<string | null> {
+  try {
+    const { getTicket } = await import('./ticketStore');
+    return (await getTicket('request', id))?.url ?? null;
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_track_ticket_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return null;
+  }
 }
 
 interface RowLike { id: string; kind: string; title: string; domain_key: string; status: string; requested_at: string | null; declined_reason: string | null;
@@ -86,6 +99,6 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
     requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents), decisions, messages, buildEvents,
-    description: row.description ?? null, toolRequest, lastMessage,
+    description: row.description ?? null, toolRequest, lastMessage, ticketUrl: await ticketUrlOrNone(row.id),
   };
 }

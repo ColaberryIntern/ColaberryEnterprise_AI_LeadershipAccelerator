@@ -41,13 +41,15 @@ export interface QueueItem {
   decide: string;
   /** Who wrote last on the request's thread (CC-20261201-4x3a). Absent for a gov need, which has no thread. */
   lastMessage?: LastMessage | null;
+  /** The request's Basecamp ticket once opened (2026-12-02). Absent for a gov need. */
+  ticketUrl?: string | null;
 }
 
 /** A DECIDED request whose last word is the requester's: they answered after Ali or Kes decided (CC-20261201-4x3a). */
 export interface QueueReply extends ReplyWaiting { fromName?: string }
 
 /** One intern request of any stage, for the "All intern requests" strip on top of Work (CC-20261201-4x3a). */
-export interface QueueAllItem extends AllRequest { fromName?: string; lastMessage: LastMessage | null }
+export interface QueueAllItem extends AllRequest { fromName?: string; lastMessage: LastMessage | null; ticketUrl?: string | null }
 
 export interface QueueOut {
   items: QueueItem[];
@@ -96,6 +98,8 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
     decide: `/queue/${r.kind === 'tool' ? 'tool' : 'change'}/${r.id}/decide`,
     lastMessage: last.get(String(r.id)) ?? null,
   }));
+  const tickets = await loadTicketUrls([...new Set([...rows.map((r) => String(r.id)), ...everyRequest.map((r) => r.id)])]);
+  for (const i of items) i.ticketUrl = tickets.get(i.id) ?? null;
 
   const { govContractsFor } = await import('./boardGovService');
   const { collectProjectNeeds } = await import('../factory/proposal/collectProjectNeeds');
@@ -113,8 +117,19 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
     }
   }
   const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
-  const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null }));
+  const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
   return buildQueue(items, now, replies, all);
+}
+
+/** The stored ticket links (board_tickets), read on their own: a failure costs the links and logs, never the queue. */
+async function loadTicketUrls(ids: string[]): Promise<Map<string, string>> {
+  try {
+    const { ticketUrls } = await import('./ticketStore');
+    return await ticketUrls('request', ids);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_tickets_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return new Map();
+  }
 }
 
 /** Every intern request, read on its own: a failure costs the overview and logs, never the queue. The next poll retries. */

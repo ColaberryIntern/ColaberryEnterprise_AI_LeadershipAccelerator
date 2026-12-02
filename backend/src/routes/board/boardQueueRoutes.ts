@@ -24,14 +24,14 @@ const router = Router();
 
 const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(), context: z.string(),
   waitingSince: z.string().nullable(), hoursWaiting: z.number().nullable(), stale: z.boolean(), decide: z.string(),
-  lastMessage: LastMessageOut.nullable().optional() }).strict();
+  lastMessage: LastMessageOut.nullable().optional(), ticketUrl: z.string().nullable().optional() }).strict();
 // CC-20261201-4x3a: decided requests the requester answered after the decision.
 const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), repliedAt: z.string() }).strict();
 // CC-20261201-4x3a: every intern request in motion or changed in 30 days, with its derived stage.
 const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), stage: z.enum(['you', 'intern', 'build', 'closed']), requestedAt: z.string().nullable(),
-  changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable() }).strict();
+  changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable(), ticketUrl: z.string().nullable().optional() }).strict();
 const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
@@ -43,31 +43,36 @@ router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(h
 router.post('/api/board/queue/change/:id/decide', requireApprover, asBoardPerson(handleDecideChangeRequest));
 
 /**
- * POST /api/board/queue/{tool|change}/:id/build-ticket (CC-20261201-4x3a). The ticket for an APPROVED intern request, in the
- * internship project's "Intern Requests" list (Tools / Change Requests groups), assigned to Ali with the intern following
- * (services/board/requestTicket + services/ops/internRequestTickets). Approvers only. Idempotent: an existing ticket is
- * returned and nothing is opened or posted twice. When a ticket is opened now, its link is posted on the request's thread.
+ * POST /api/board/queue/{tool|change}/:id/ticket (CC-20261201-4x3a, 2026-12-02). The ONE Basecamp ticket for an intern
+ * request, opened the first time an approver opens the request, at ANY status: in the internship project's "Intern
+ * Requests" list (Tools / Change Requests groups), assigned to the intern + the approver who opened it, the intern
+ * following, a scope line first (services/board/requestTicket). Approvers only. Idempotent: the stored (or an older,
+ * adopted) ticket is returned and nothing is opened twice. Nothing is posted on the request's thread: the link is served
+ * as `ticketUrl` on the queue, the all-requests list and the tracker instead.
+ * `.../build-ticket` is the same handler under its first name (Tab Board 1.37-1.38 call it), kept so an older board works.
  *
- *   201 { url, already_open: false, follower }   200 { url, already_open: true, follower: null }
- *   404 unknown request / bad id   409 not approved, wrong kind or no detail   502 Basecamp did not take it   500 logged
+ *   201 { url, already_open: false, follower, missing }   200 { url, already_open: true, follower: null, missing: [] }
+ *   404 unknown request / bad id   409 wrong kind   502 Basecamp did not take it   500 logged
  */
-const BuildTicketOut = z.object({ url: z.string(), already_open: z.boolean(), follower: z.boolean().nullable() }).strict();
-const buildTicket = (kind: 'tool' | 'change') => async (req: Request, res: Response) => {
+const TicketOut = z.object({ url: z.string(), already_open: z.boolean(), follower: z.boolean().nullable(), missing: z.array(z.string()) }).strict();
+const requestTicket = (kind: 'tool' | 'change') => async (req: Request, res: Response) => {
   const id = z.string().uuid().safeParse(req.params.id);
   if (!id.success) { res.status(404).json({ error: 'No such request.' }); return; }
   try {
-    const { openRequestTicket } = await import('../../services/board/requestTicket');
-    const out = await openRequestTicket(kind, id.data, req.board!.email);
+    const { ensureRequestTicket } = await import('../../services/board/requestTicket');
+    const out = await ensureRequestTicket(kind, id.data, req.board!.email);
     if (out.kind === 'opened' || out.kind === 'exists') {
       res.status(out.kind === 'opened' ? 201 : 200);
-      sendValidated(res, BuildTicketOut, { url: out.url, already_open: out.kind === 'exists', follower: out.follower }, 'board_build_ticket');
+      sendValidated(res, TicketOut, { url: out.url, already_open: out.kind === 'exists', follower: out.follower, missing: out.missing }, 'board_request_ticket');
       return;
     }
     const status = out.kind === 'not_found' ? 404 : out.kind === 'failed' ? 502 : 409;
-    res.status(status).json({ error: 'message' in out ? out.message : 'Refused.', error_class: out.kind === 'failed' ? 'UpstreamUnavailable' : 'BuildTicketRefused' });
-  } catch (err) { fail(res, err, 'board_build_ticket_failed'); }
+    res.status(status).json({ error: 'message' in out ? out.message : 'Refused.', error_class: out.kind === 'failed' ? 'UpstreamUnavailable' : 'TicketRefused' });
+  } catch (err) { fail(res, err, 'board_request_ticket_failed'); }
 };
-router.post('/api/board/queue/tool/:id/build-ticket', requireApprover, buildTicket('tool'));
-router.post('/api/board/queue/change/:id/build-ticket', requireApprover, buildTicket('change'));
+router.post('/api/board/queue/tool/:id/ticket', requireApprover, requestTicket('tool'));
+router.post('/api/board/queue/change/:id/ticket', requireApprover, requestTicket('change'));
+router.post('/api/board/queue/tool/:id/build-ticket', requireApprover, requestTicket('tool'));
+router.post('/api/board/queue/change/:id/build-ticket', requireApprover, requestTicket('change'));
 
 export default router;
