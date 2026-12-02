@@ -9,11 +9,12 @@
  * emails (Reply-To maya@reply.colaberry.ai) went this way: about 1,000 sends from Nov 19 and zero
  * recorded replies. Reproduced live 2026-12-02 00:45 UTC with a test reply from ali@.
  *
- * WHY 1 MB. nginx's `location /api/` has no client_max_body_size raise, so the edge already caps
- * this path at nginx's 1 MB default. Matching it makes the edge the single limit: anything nginx
- * forwards, this parser accepts. Replies with attachments over 1 MB still stop at nginx (413).
- * Raising that is an nginx change (a per-path location like the upload raises in nginx.conf) and
- * needs its own approval; when it lands, raise this constant to match.
+ * WHY 80 MB (RND-8, Ali-approved 2026-12-01). Mandrill accepts messages up to 25 MB, and its
+ * webhook carries each attachment twice (in the raw MIME and in the attachments field), base64 and
+ * url-encoded, so a max-size reply is about 70 MB on the wire. nginx has an exact-match location for
+ * this path at the same 80m (nginx/nginx.conf), so the edge and this parser are one limit: anything
+ * nginx forwards, this parser accepts. mandrillInboundBody.test.ts pins the two values together.
+ * RND-7 first set 1 MB, matching nginx's old default cap, before the nginx raise was approved.
  *
  * Failure mode: a body over the limit still fails here, but now as a 413 that names the cause,
  * not an opaque 500. Mandrill does not keep inbound mail, so a dropped reply is unrecoverable.
@@ -21,6 +22,6 @@
 import express from 'express';
 
 /** Must equal nginx's effective client_max_body_size for /api/webhook/mandrill/inbound. */
-export const MANDRILL_INBOUND_BODY_LIMIT = '1mb';
+export const MANDRILL_INBOUND_BODY_LIMIT = '80mb';
 
 export const mandrillInboundBody = express.urlencoded({ extended: false, limit: MANDRILL_INBOUND_BODY_LIMIT });
