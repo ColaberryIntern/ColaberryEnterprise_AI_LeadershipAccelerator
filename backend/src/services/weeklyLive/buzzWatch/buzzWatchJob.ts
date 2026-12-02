@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { guardedSendMail, resolveEmailRecipient } from '../../emailService';
 import { RECAP_FROM } from '../recap/recapSendService';
 import { runBuzzCheck, type BuzzRequest, type BuzzResult } from '../shorts/buzzCheck';
-import { centralDate, changeOf, dropAlert, type Change, type Watch } from './buzzWatchRules';
+import { centralDate, changeOf, dropAlert, isDue, type Change, type Watch } from './buzzWatchRules';
 import * as store from './buzzWatchStore';
 
 /**
@@ -58,7 +58,8 @@ export async function runBuzzWatch(partial: Partial<Deps> = {}): Promise<RunSumm
   }
   const outcomes: WatchOutcome[] = [];
   let stoppedForQuota = false;
-  for (const w of await store.dueWatches(date)) {
+  // isDue again here, on top of the SQL filter: a row already checked tonight or past its post date is never re-checked.
+  for (const w of (await store.dueWatches(date)).filter((x) => isDue(x, date))) {
     const base = { id: w.id, slot: w.slot, topic: w.topic };
     let r: BuzzResult;
     try {

@@ -38,6 +38,18 @@ it('checks each due watch on the Central date and stores the result', async () =
   expect(send).not.toHaveBeenCalled();
 });
 
+it('never re-checks a watch already checked tonight or past its post date, even if the store returns it', async () => {
+  s.dueWatches.mockResolvedValue([
+    { ...watch('done', true), last_checked_on: '2026-12-03' },
+    { ...watch('past', true), post_on: '2026-12-02' },
+    watch('due', true),
+  ]);
+  check.mockResolvedValue(result(true));
+  const r = await run();
+  expect(check).toHaveBeenCalledTimes(1);
+  expect(r.outcomes.map((o) => o.id)).toEqual(['due']);
+});
+
 it('a pass that turns into a fail sends exactly one email, to Ali, naming the Short', async () => {
   s.dueWatches.mockResolvedValue([watch('b', true)]);
   check.mockResolvedValue(result(false));
