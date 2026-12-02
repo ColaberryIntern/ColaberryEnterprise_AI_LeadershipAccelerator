@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { GROWTH_JOURNEY_AGENT_ENTRIES } from '../../agentRegistry/growthJourneyAgents';
 import { AGENT_DOMAIN_PLAN_SYNC_ENTRIES } from '../../agentRegistry/agentDomainPlanSyncAgents';
+import { BOARD_TICKET_SYNC_ENTRIES } from '../../agentRegistry/boardTicketSyncAgents';
 import {
   CronSites,
   RegistryRow,
@@ -124,7 +125,13 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
-  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows];
+  // The board ticket sync job (2026-12-02) reaches AGENT_REGISTRY through a spread too.
+  const importedBoardSyncRows: SeedRow[] = BOARD_TICKET_SYNC_ENTRIES.map((e) => ({
+    agentName: e.agent_name,
+    triggerType: e.trigger_type,
+    schedule: e.schedule,
+  }));
+  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows];
 
   const sourceFiles = listSourceFiles(SRC_ROOT);
   const sources = sourceFiles.map((file) => ({ file, text: read(file) }));

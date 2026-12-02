@@ -65,6 +65,7 @@ import { registerAdSpendCrons } from './scheduling/adSpendCrons';
 import { registerChatConversationCrons } from './scheduling/chatConversationCrons';
 import { registerVisitorGeoCrons } from './scheduling/visitorGeoCrons';
 import { registerPlanRepoSyncCrons } from './scheduling/planRepoSyncCrons';
+import { registerBoardTicketSyncCrons } from './scheduling/boardTicketSyncCrons';
 import { runContentSync } from './explorerGrowth/content/runContentSync';
 import {
   isWithinSendWindow,
@@ -2193,6 +2194,8 @@ export function startScheduler(): void {
   // repos were eleven days behind and one builder was short credit she had already earned.
   // See planRepoSyncCrons.ts and docs/sessions/CC-20261124-w8nz-plan-repo-sync.md.
   registerPlanRepoSyncCrons();
+  // Keep each Tab Board ticket (intern request / gov contract) in step every 15 minutes. See boardTicketSyncCrons.ts.
+  registerBoardTicketSyncCrons();
 
   // Reliability alerting (Trust Center P1-5): rolling 15-min ai_events error-rate
   // check, alerts ali@colaberry.com on breach (2h in-memory cooldown, see
