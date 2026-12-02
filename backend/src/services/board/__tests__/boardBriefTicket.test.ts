@@ -1,5 +1,5 @@
 import { postBriefWith, type BriefDeps } from '../boardBriefTicket';
-import { briefPage, briefComment, esc } from '../boardBriefHtml';
+import { briefPage, briefComment, esc, day } from '../boardBriefHtml';
 import type { BriefSubject } from '../boardBriefHtml';
 import type { StoredTicket } from '../ticketStore';
 
@@ -104,6 +104,15 @@ describe('briefPage (pure)', () => {
     expect(html).toContain('The platform'); expect(html).toContain('Let me see the health page'); expect(html).toMatch(/approve · 2026-12-01/);
     expect(html).toContain('Approved &lt;script&gt;x&lt;/script&gt;'); expect(html).not.toContain('<script>x');
     expect(html).toMatch(/requested by Quincy N/); expect(html).toMatch(/Brief as of Dec 2, 2026, 3:40 PM \(Central\)/);
+  });
+  it('dates come back from the database as Date objects (prod 2026-12-02: .slice crashed): rendered as days', () => {
+    const t = (request as Extract<BriefSubject, { type: 'request' }>).track;
+    const asDates = { ...request, track: { ...t, requestedAt: new Date('2026-11-30T10:00:00Z') as unknown as string,
+      decisions: [{ ...t.decisions[0], decided_at: new Date('2026-12-01T10:00:00Z') as unknown as string }],
+      messages: [{ ...t.messages[0], at: new Date('2026-12-01T10:00:00Z') as unknown as string }] } } as BriefSubject;
+    const { html } = briefPage(asDates, NOW);
+    expect(html).toContain('2026-11-30'); expect(html).toMatch(/approve · 2026-12-01/); expect(html).toMatch(/kes@colaberry.com · 2026-12-01/);
+    expect(day(null)).toBe(''); expect(day('not a date')).toBe('not a date');
   });
   it('esc and comment escape what they are given', () => {
     expect(esc('<a href="x">\'</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&lt;/a&gt;');
