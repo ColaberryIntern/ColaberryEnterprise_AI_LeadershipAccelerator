@@ -116,11 +116,11 @@ export async function withdrawShare(email: string, versionId: string, opts: Read
 
 export interface GlobalItem {
   id: string; type: LibraryType; name: string; description: string; versionId: string; versionNumber: number | null;
-  audience: Audience; author: string | null; usedBy: number; mine: boolean;
+  audience: Audience; author: string | null; usedBy: number; mine: boolean; approvedAt: string | null;
 }
 export interface GlobalPage { items: GlobalItem[]; page: number; pageSize: number; total: number; pages: number }
 type GlobalRow = { id: string; type: LibraryType; name: string; description: string | null; version_id: string; version_number: number | null;
-  approved_audience: Audience; submitter_email: string; owner_email: string; used_by: string | number };
+  approved_audience: Audience; submitter_email: string; owner_email: string; used_by: string | number; decided_at: string | Date | null };
 
 const typeClause = (type: LibraryType | null): string => (type ? ' AND i.type = :type' : '');
 
@@ -129,7 +129,7 @@ export function globalListSql(filterSql: string, type: LibraryType | null): { li
   return {
     // Only the description is read from the envelope, inside the database, cut to 300 characters.
     list: `SELECT i.id, i.type, i.name, left(v.envelope::jsonb -> 'fields' ->> 'description', 300) AS description, v.id AS version_id,
-                  v.version_number, v.approved_audience, v.submitter_email, i.owner_email,
+                  v.version_number, v.approved_audience, v.submitter_email, i.owner_email, v.decided_at,
                   (SELECT count(DISTINCT n.person_email) FROM library_installs n WHERE n.item_id = i.id AND n.version_id IS NOT NULL) AS used_by
              ${from} ORDER BY lower(i.name), i.id LIMIT ${PAGE_SIZE} OFFSET :offset`,
     count: `SELECT count(*) AS n ${from}`,
@@ -153,7 +153,7 @@ export async function listGlobal(viewer: { email: string; audiences: readonly Au
     items: rows.map((r) => ({
       id: String(r.id), type: r.type, name: String(r.name), description: String(r.description ?? ''), versionId: String(r.version_id),
       versionNumber: r.version_number ?? null, audience: r.approved_audience, author: names(r.submitter_email) ?? null,
-      usedBy: Number(r.used_by) || 0, mine: me(r.owner_email) === viewerEmail,
+      usedBy: Number(r.used_by) || 0, mine: me(r.owner_email) === viewerEmail, approvedAt: iso(r.decided_at),
     })),
     page, pageSize: PAGE_SIZE, total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
   };
@@ -163,13 +163,13 @@ export async function listGlobal(viewer: { email: string; audiences: readonly Au
 
 export interface LibraryItemView {
   id: string; type: LibraryType; name: string; versionId: string; versionNumber: number | null; sha256: string; audience: Audience;
-  author: string | null; usedBy: number; fields: Record<string, string>; files: ShareFile[];
+  author: string | null; usedBy: number; approvedAt: string | null; fields: Record<string, string>; files: ShareFile[];
 }
 type ItemRow = { id: string; type: LibraryType; name: string; version_id: string; version_number: number | null; sha256: string;
-  approved_audience: Audience; submitter_email: string; envelope: string; used_by: string | number };
+  approved_audience: Audience; submitter_email: string; envelope: string; used_by: string | number; decided_at: string | Date | null };
 
 export function itemSql(filterSql: string): string {
-  return `SELECT i.id, i.type, i.name, v.id AS version_id, v.version_number, v.sha256, v.approved_audience, v.submitter_email, v.envelope,
+  return `SELECT i.id, i.type, i.name, v.id AS version_id, v.version_number, v.sha256, v.approved_audience, v.submitter_email, v.envelope, v.decided_at,
                  (SELECT count(DISTINCT n.person_email) FROM library_installs n WHERE n.item_id = i.id AND n.version_id IS NOT NULL) AS used_by
             FROM library_items i JOIN library_versions v ON v.id = i.live_version_id
            WHERE i.id::text = lower(:id) AND ${filterSql}`;
@@ -186,7 +186,7 @@ export async function readItem(viewer: { audiences: readonly Audience[] }, id: s
   const names = await (opts.names || requesterNames)([r.submitter_email]);
   return {
     id: String(r.id), type: r.type, name: String(r.name), versionId: String(r.version_id), versionNumber: r.version_number ?? null,
-    sha256: r.sha256, audience: r.approved_audience, author: names(r.submitter_email) ?? null, usedBy: Number(r.used_by) || 0,
+    sha256: r.sha256, audience: r.approved_audience, author: names(r.submitter_email) ?? null, usedBy: Number(r.used_by) || 0, approvedAt: iso(r.decided_at),
     fields: env.fields || {}, files: (env.files || []).map((f) => ({ path: String(f.path), text: String(f.text) })),
   };
 }
