@@ -1,0 +1,6003 @@
+{
+ "about": "Shared Library safety-check examples (LB2.2, CC-20261201-hn2n). The board (libchecktest.js) and the server (libraryCheck.test.ts) both run every example and must get exactly these rule codes. In any text, {{secret:k}} is replaced by the parts of secrets[k] joined together, and {{repeat:n:t}} by t written n times. Secrets are stored in parts so that no fake secret appears whole in the repository. covers names the load-time-risks.md entries an example proves.",
+ "secrets": {
+  "aws": [
+   "AKI",
+   "AQ7",
+   "ZTX",
+   "2LM",
+   "4KD",
+   "8W3",
+   "NV"
+  ],
+  "github": [
+   "ghp",
+   "_aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5"
+  ],
+  "github_pat": [
+   "git",
+   "hub",
+   "_pa",
+   "t_a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7z",
+   "A9c",
+   "E1"
+  ],
+  "anthropic": [
+   "sk-",
+   "ant",
+   "-ap",
+   "i03",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM",
+   "5oP",
+   "7r"
+  ],
+  "openai": [
+   "sk-",
+   "pro",
+   "j-a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7z",
+   "A9c",
+   "E1g",
+   "I3k",
+   "M5o",
+   "P7r"
+  ],
+  "slack": [
+   "xox",
+   "b-1",
+   "234",
+   "567",
+   "890",
+   "-aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9"
+  ],
+  "google": [
+   "AIz",
+   "aaB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1gI",
+   "3kM"
+  ],
+  "stripe": [
+   "sk_",
+   "liv",
+   "e_a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7"
+  ],
+  "jwt": [
+   "eyJ",
+   "hbG",
+   "ciO",
+   "iJI",
+   "UzI",
+   "1Ni",
+   "J9.",
+   "eyJ",
+   "zdW",
+   "IiO",
+   "iIx",
+   "MjM",
+   "0NT",
+   "Y3O",
+   "Dkw",
+   "In0",
+   ".do",
+   "zjg",
+   "Nry",
+   "P4J",
+   "3jV",
+   "mNH",
+   "l0w",
+   "5N_",
+   "XgL",
+   "0n3",
+   "I9P",
+   "lFU",
+   "P0T",
+   "HsR",
+   "8U"
+  ],
+  "private_key": [
+   "---",
+   "--B",
+   "EGI",
+   "N R",
+   "SA ",
+   "PRI",
+   "VAT",
+   "E K",
+   "EY-",
+   "---",
+   "-"
+  ],
+  "bearer": [
+   "Bea",
+   "rer",
+   " aB",
+   "3dE",
+   "5gH",
+   "7jK",
+   "9mN",
+   "1pQ",
+   "3sT",
+   "5vX",
+   "7zA",
+   "9cE",
+   "1"
+  ],
+  "db_uri": [
+   "pos",
+   "tgr",
+   "es:",
+   "//a",
+   "pp:",
+   "Hun",
+   "ter",
+   "2pa",
+   "ss@",
+   "db.",
+   "int",
+   "ern",
+   "al:",
+   "543",
+   "2/a",
+   "pp"
+  ],
+  "mandrill": [
+   "man",
+   "dri",
+   "ll_",
+   "api",
+   "_ke",
+   "y=a",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v"
+  ],
+  "basecamp": [
+   "bc_",
+   "acc",
+   "ess",
+   "_to",
+   "ken",
+   ": B",
+   "Aha",
+   "B3d",
+   "E5g",
+   "H7j",
+   "K9m",
+   "N1p",
+   "Q3s",
+   "T5v",
+   "X7z",
+   "A9c",
+   "E1"
+  ],
+  "assigned": [
+   "pas",
+   "swo",
+   "rd ",
+   "= \"",
+   "Tr0",
+   "ub4",
+   "dor",
+   "-an",
+   "d-3",
+   "\""
+  ],
+  "env": [
+   "OPE",
+   "NAI",
+   "_AP",
+   "I_K",
+   "EY=",
+   "abc",
+   "123",
+   "def",
+   "456",
+   "ghi",
+   "789"
+  ]
+ },
+ "examples": [
+  {
+   "id": "clean-skill",
+   "covers": [
+    "happy"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "clean-prompt",
+   "covers": [
+    "happy"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Summarize this week in five bullet points.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "clean-skill-supporting-files",
+   "covers": [
+    "happy"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/guide.md",
+      "text": "More detail.\n"
+     },
+     {
+      "path": "data/terms.json",
+      "text": "{\"a\": 1}\n"
+     },
+     {
+      "path": "notes.txt",
+      "text": "Plain notes.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-email",
+   "covers": [
+    "L10",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nQuestions go to pat@example.com.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "email"
+    ]
+   },
+   "note": "an email address is a warning, never a file reference"
+  },
+  {
+   "id": "near-code-block",
+   "covers": [
+    "L2",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n```js\nconsole.log(\"done!\");\n```\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-exclamation",
+   "covers": [
+    "L1",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nGreat work! `notes.md` is ready.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-paths-and-links",
+   "covers": [
+    "P5",
+    "near miss"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Save it to /tmp/notes.md, read https://code.claude.com/docs/en/skills.md and and/or the docs.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-price",
+   "covers": [
+    "L19",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nIt costs $10 a month.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-mention",
+   "covers": [
+    "L10",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nAsk @team in chat.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-quoted-description",
+   "covers": [
+    "L8",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: 'Pat''s notes, in order'\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-description-300",
+   "covers": [
+    "L17",
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "near-prompt-leading-space",
+   "covers": [
+    "P1",
+    "near miss"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "   Summarize this week.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "L1-skill",
+   "covers": [
+    "L1"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nToday is !`date`.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command"
+    ]
+   }
+  },
+  {
+   "id": "L1-prompt",
+   "covers": [
+    "L1",
+    "P3"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Today is !`date`.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command"
+    ]
+   }
+  },
+  {
+   "id": "L1-field",
+   "covers": [
+    "L1",
+    "C9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Run !`whoami` first.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command"
+    ]
+   }
+  },
+  {
+   "id": "L2-backticks",
+   "covers": [
+    "L2"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n```!\nls\n```\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command_block"
+    ]
+   }
+  },
+  {
+   "id": "L2-tildes-spaces",
+   "covers": [
+    "L2"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n   ~~~~  !\nls\n~~~~\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command_block"
+    ]
+   }
+  },
+  {
+   "id": "L2-prompt",
+   "covers": [
+    "L2",
+    "P3"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Look:\n``` !\nls\n```\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "load_command_block"
+    ]
+   }
+  },
+  {
+   "id": "L9-braces",
+   "covers": [
+    "L9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nRead ${CLAUDE_SKILL_DIR}/notes.md\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_variable"
+    ]
+   }
+  },
+  {
+   "id": "L9-bare",
+   "covers": [
+    "L9",
+    "P3"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Open $CLAUDE_PROJECT_DIR now.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_variable"
+    ]
+   }
+  },
+  {
+   "id": "L3-hooks",
+   "covers": [
+    "L3"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nhooks: none\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L3-shell",
+   "covers": [
+    "L3"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nshell: bash\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L4-allowed-tools",
+   "covers": [
+    "L4"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nallowed-tools: Bash\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-context",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\ncontext: fork\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-agent",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nagent: Explore\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-background",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nbackground: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-model",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nmodel: opus\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-effort",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\neffort: high\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-paths",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\npaths: src\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L5-user-invocable",
+   "covers": [
+    "L5"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nuser-invocable: false\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L6-trust-level",
+   "covers": [
+    "L6"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\ntrust-level: high\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "L7-missing",
+   "covers": [
+    "L7"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "must_be_manual"
+    ]
+   }
+  },
+  {
+   "id": "L7-false",
+   "covers": [
+    "L7"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: false\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "must_be_manual"
+    ]
+   }
+  },
+  {
+   "id": "L7-quoted",
+   "covers": [
+    "L7"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: \"true\"\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "must_be_manual"
+    ]
+   }
+  },
+  {
+   "id": "L8-no-block",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "Read the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-late-block",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "Notes come first.\n---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   },
+   "note": "the block must start on line 1; a later one is read by nobody the same way"
+  },
+  {
+   "id": "L8-unclosed",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndisable-model-invocation: true\nText.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-tab",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes\tnotes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   },
+   "note": "a tab is allowed in text (L18) but not in the settings block (L8)"
+  },
+  {
+   "id": "L8-duplicate",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\nname: team-other\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-block-text",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: |\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-anchor",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: &a Writes notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-nested",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n  more: x\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-comment",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n# a note\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-colon-value",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Use when: notes\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L8-flow",
+   "covers": [
+    "L8"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: {a: b}\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_unreadable"
+    ]
+   }
+  },
+  {
+   "id": "L10-skill-path",
+   "covers": [
+    "L10"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nRead @docs/guide.md first.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ]
+   }
+  },
+  {
+   "id": "L10-skill-home",
+   "covers": [
+    "L10"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nRead @~/notes first.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ]
+   }
+  },
+  {
+   "id": "P2-prompt-word",
+   "covers": [
+    "P2",
+    "L10"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Ask @notes about it.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ]
+   }
+  },
+  {
+   "id": "P2-prompt-quote",
+   "covers": [
+    "P2"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Open @\"my notes.md\".\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_reference"
+    ]
+   }
+  },
+  {
+   "id": "P2-prompt-email",
+   "covers": [
+    "P2",
+    "near miss"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Mail pat@example.com the summary.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "L11-script",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "run.sh",
+      "text": "echo hi\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-python",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "tools/fix.py",
+      "text": "print(1)\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-no-extension",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "README",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-shebang",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "#!/bin/bash\necho hi\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-null",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.txt",
+      "text": "a\u0000b\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-replacement",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.txt",
+      "text": "bad \ufffd byte\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L11-lone-surrogate",
+   "covers": [
+    "L11"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.txt",
+      "text": "half \ud800 pair\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "file_type"
+    ]
+   }
+  },
+  {
+   "id": "L12-hidden-folder",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": ".config/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-plugin.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/plugin.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-hooks.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/hooks.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-settings.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/settings.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-settings.local.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/settings.local.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-mcp.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/mcp.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-claude.md",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/CLAUDE.MD",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-claude.local.md",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/CLAUDE.LOCAL.MD",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-agents.md",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/AGENTS.MD",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-file-.mcp.json",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": ".mcp.json",
+      "text": "{}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   },
+   "note": "refused by the hidden-file rule, so .mcp.json is not repeated in reservedFiles"
+  },
+  {
+   "id": "L12-folder-agents",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "agents/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-commands",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "commands/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-hooks",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "hooks/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-output-styles",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "output-styles/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-rules",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "rules/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-plugins",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "plugins/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-monitors",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "monitors/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-bin",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "bin/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "L12-folder-skills",
+   "covers": [
+    "L12"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "skills/a.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "near-reserved-word-as-file",
+   "covers": [
+    "L12",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "rules.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "L13-nested",
+   "covers": [
+    "L13"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "more/SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nx\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "one_skill_file"
+    ]
+   }
+  },
+  {
+   "id": "L13-missing",
+   "covers": [
+    "L13"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "notes.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "one_skill_file"
+    ]
+   }
+  },
+  {
+   "id": "L13-lowercase",
+   "covers": [
+    "L13"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "skill.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nx\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "one_skill_file"
+    ]
+   }
+  },
+  {
+   "id": "L14-link",
+   "covers": [
+    "L14"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "link"
+    ]
+   },
+   "links": [
+    "notes.md"
+   ]
+  },
+  {
+   "id": "L15-no-prefix",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_prefix"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-team-ship",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-ship",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-ship\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-team-ship-local",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-ship-local",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-ship-local\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-team-steward",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-steward",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-steward\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-team-synced",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-synced",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-synced\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-team-anthropic-skills",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-anthropic-skills",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-anthropic-skills\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-reserved-bare",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "steward",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: steward\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_prefix",
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-device",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-con",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-con\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L15-device-part",
+   "covers": [
+    "L15"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes-lpt1",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes-lpt1\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_reserved"
+    ]
+   }
+  },
+  {
+   "id": "L16-uppercase",
+   "covers": [
+    "L16"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-Notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-Notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_format"
+    ]
+   }
+  },
+  {
+   "id": "L16-double-dash",
+   "covers": [
+    "L16"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-a--b",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-a--b\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_format"
+    ]
+   }
+  },
+  {
+   "id": "L16-trailing-dash",
+   "covers": [
+    "L16"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes-",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes-\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_format"
+    ]
+   }
+  },
+  {
+   "id": "L16-64",
+   "covers": [
+    "L16",
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "L16-65",
+   "covers": [
+    "L16",
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_format"
+    ]
+   }
+  },
+  {
+   "id": "L16-mismatch",
+   "covers": [
+    "L16"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-other\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_mismatch"
+    ]
+   }
+  },
+  {
+   "id": "L17-301",
+   "covers": [
+    "L17",
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "description_length"
+    ]
+   }
+  },
+  {
+   "id": "L18-zero-width",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u200bhere.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-bidi",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u202ehere.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-private-use",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\ue000here.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-joiner",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u200dhere.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-variation",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\ufe0fhere.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-unassigned",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u0378here.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-bell",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u0007here.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-carriage-return",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\rhere.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-line-separator",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nLook\u2028here.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-field",
+   "covers": [
+    "L18",
+    "C9"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five\u200bbullets.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Summarize this week in five bullet points.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-path",
+   "covers": [
+    "L18"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "no\u200btes.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L18-prompt-name",
+   "covers": [
+    "L18",
+    "C9"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly\u202esummary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Summarize this week in five bullet points.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "hidden_character"
+    ]
+   }
+  },
+  {
+   "id": "L19-arguments",
+   "covers": [
+    "L19"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nUse $ARGUMENTS as the title.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "argument_placeholder"
+    ]
+   }
+  },
+  {
+   "id": "L19-number",
+   "covers": [
+    "L19"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nUse $1 as the title.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "argument_placeholder"
+    ]
+   }
+  },
+  {
+   "id": "L20-mention",
+   "covers": [
+    "L20"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nThen run /deploy.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "skill_mention"
+    ]
+   }
+  },
+  {
+   "id": "P1-slash",
+   "covers": [
+    "P1",
+    "P5"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "/deploy now\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_start",
+     "skill_permission"
+    ]
+   }
+  },
+  {
+   "id": "P1-bang",
+   "covers": [
+    "P1"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "!rm -rf build\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_start"
+    ]
+   }
+  },
+  {
+   "id": "P1-hash",
+   "covers": [
+    "P1"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "# Weekly\nSummarize.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_start"
+    ]
+   }
+  },
+  {
+   "id": "P1-after-spaces",
+   "covers": [
+    "P1"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "  \n  !ls\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_start"
+    ]
+   }
+  },
+  {
+   "id": "P4-settings",
+   "covers": [
+    "P4"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "---\ndescription: weekly\n---\nSummarize.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "settings_not_allowed"
+    ]
+   }
+  },
+  {
+   "id": "P5-word",
+   "covers": [
+    "P5"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Please run /deploy when done.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "skill_permission"
+    ]
+   }
+  },
+  {
+   "id": "P5-punctuation",
+   "covers": [
+    "P5"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Then use /review-pr, carefully.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "skill_permission"
+    ]
+   }
+  },
+  {
+   "id": "prompt-two-files",
+   "covers": [
+    "P1-P5 one file"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Hi.\n"
+     },
+     {
+      "path": "extra.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_one_file"
+    ]
+   }
+  },
+  {
+   "id": "prompt-wrong-name",
+   "covers": [
+    "P1-P5 one file"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.txt",
+      "text": "Hi.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_one_file"
+    ]
+   }
+  },
+  {
+   "id": "prompt-no-file",
+   "covers": [
+    "P1-P5 one file"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": []
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_one_file"
+    ]
+   }
+  },
+  {
+   "id": "prompt-empty",
+   "covers": [
+    "P1-P5 one file"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "   \n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "prompt_empty"
+    ]
+   }
+  },
+  {
+   "id": "prompt-name-long",
+   "covers": [
+    "boundary"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Summarize this week in five bullet points.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "name_format"
+    ]
+   }
+  },
+  {
+   "id": "secret-aws",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:aws}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_aws_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-github",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:github}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_github_token"
+    ]
+   }
+  },
+  {
+   "id": "secret-github_pat",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:github_pat}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_github_token"
+    ]
+   }
+  },
+  {
+   "id": "secret-anthropic",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:anthropic}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_anthropic_key",
+     "secret_openai_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-openai",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:openai}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_openai_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-slack",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:slack}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_slack_token"
+    ]
+   }
+  },
+  {
+   "id": "secret-google",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:google}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_google_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-stripe",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:stripe}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_stripe_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-jwt",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:jwt}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_jwt"
+    ]
+   }
+  },
+  {
+   "id": "secret-private_key",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:private_key}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_private_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-bearer",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:bearer}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_bearer_token"
+    ]
+   }
+  },
+  {
+   "id": "secret-db_uri",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:db_uri}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "email",
+     "secret_connection_string"
+    ]
+   }
+  },
+  {
+   "id": "secret-mandrill",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:mandrill}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_mandrill_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-basecamp",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:basecamp}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_basecamp_token"
+    ]
+   }
+  },
+  {
+   "id": "secret-assigned",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:assigned}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned"
+    ]
+   }
+  },
+  {
+   "id": "secret-env",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "Setup:\n{{secret:env}}\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_assigned"
+    ]
+   }
+  },
+  {
+   "id": "secret-in-field",
+   "covers": [
+    "secret",
+    "C9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Key: {{secret:aws}}",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_aws_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-in-prompt",
+   "covers": [
+    "secret",
+    "P3"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Use {{secret:stripe}} to test.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_stripe_key"
+    ]
+   }
+  },
+  {
+   "id": "secret-in-path",
+   "covers": [
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/{{secret:aws}}.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "secret_aws_key"
+    ]
+   }
+  },
+  {
+   "id": "near-secret-placeholder",
+   "covers": [
+    "secret",
+    "near miss"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nSet TOKEN=<your token> and password = \"\" in .env.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "warn-personal-windows",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nFiles live in C:\\Users\\pat\\notes.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "personal_path"
+    ]
+   }
+  },
+  {
+   "id": "warn-personal-home",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster."
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Read /home/pat/notes.md please.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "personal_path"
+    ]
+   }
+  },
+  {
+   "id": "warn-server",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nConnect to 10.0.0.12 first.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "server_address"
+    ]
+   }
+  },
+  {
+   "id": "warn-repo",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nCode: https://github.com/acme/app\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "repo_link"
+    ]
+   }
+  },
+  {
+   "id": "warn-basecamp",
+   "covers": [
+    "warn"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\nTicket: https://3.basecamp.com/1234567/buckets/7654321/todos/1\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "basecamp_id"
+    ]
+   }
+  },
+  {
+   "id": "count-20",
+   "covers": [
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "part00.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part01.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part02.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part03.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part04.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part05.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part06.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part07.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part08.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part09.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part10.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part11.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part12.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part13.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part14.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part15.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part16.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part17.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part18.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "count-21",
+   "covers": [
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "part00.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part01.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part02.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part03.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part04.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part05.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part06.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part07.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part08.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part09.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part10.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part11.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part12.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part13.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part14.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part15.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part16.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part17.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part18.md",
+      "text": "x\n"
+     },
+     {
+      "path": "part19.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "too_many_files"
+    ]
+   }
+  },
+  {
+   "id": "bytes-256k",
+   "covers": [
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261965:a}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "bytes-256k-plus-1",
+   "covers": [
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261966:a}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "too_large"
+    ]
+   }
+  },
+  {
+   "id": "bytes-over-hides-secret",
+   "covers": [
+    "boundary",
+    "secret"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{secret:aws}}\n{{repeat:261965:a}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "too_large"
+    ]
+   },
+   "note": "nothing over the limit is read, so the secret is not reported"
+  },
+  {
+   "id": "field-16k",
+   "covers": [
+    "boundary",
+    "C9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "{{repeat:16384:e}}",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "field-16k-plus-1",
+   "covers": [
+    "boundary",
+    "C9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "{{repeat:16385:e}}",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "too_large"
+    ]
+   }
+  },
+  {
+   "id": "field-unknown-skill",
+   "covers": [
+    "C9"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting.",
+     "promptText": "x"
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_unknown"
+    ]
+   }
+  },
+  {
+   "id": "field-unknown-prompt",
+   "covers": [
+    "C9"
+   ],
+   "share": {
+    "type": "prompt",
+    "name": "Weekly summary",
+    "fields": {
+     "description": "Asks for a weekly summary.",
+     "expectedOutput": "Five bullet points.",
+     "example": "Summary for week 12.",
+     "whyYouUseIt": "Fridays go faster.",
+     "howToUse": "x"
+    },
+    "files": [
+     {
+      "path": "prompt.md",
+      "text": "Summarize this week in five bullet points.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "field_unknown"
+    ]
+   }
+  },
+  {
+   "id": "type-unknown",
+   "covers": [
+    "structure"
+   ],
+   "share": {
+    "type": "agent",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "type_unknown"
+    ]
+   }
+  },
+  {
+   "id": "not-a-share",
+   "covers": [
+    "crash"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {},
+    "files": null
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "check_failed"
+    ]
+   }
+  },
+  {
+   "id": "path-drive",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "C:/x.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-absolute",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "/abs.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-parent",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "../x.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-dot-part",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "a/./b.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-backslash",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "a\\b.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-encoded",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "%2e%2e/x.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-trailing-dot",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md.",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-space",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes .md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-stream",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "notes.md:x",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-deep",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "a/b/c/d/e/f/g.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-long-201",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_invalid"
+    ]
+   }
+  },
+  {
+   "id": "path-device",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "con.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_reserved"
+    ]
+   }
+  },
+  {
+   "id": "path-device-folder",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "docs/AUX.txt",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_reserved"
+    ]
+   }
+  },
+  {
+   "id": "path-lookalike",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "n\u043etes.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_lookalike"
+    ]
+   }
+  },
+  {
+   "id": "path-decomposed",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "cafe\u0301.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_lookalike"
+    ]
+   }
+  },
+  {
+   "id": "path-dot-only",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": ".md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "reserved_path"
+    ]
+   }
+  },
+  {
+   "id": "path-long-200",
+   "covers": [
+    "path",
+    "boundary"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.md",
+      "text": "x\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "path-duplicate-case",
+   "covers": [
+    "path"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "Notes.md",
+      "text": "x\n"
+     },
+     {
+      "path": "notes.md",
+      "text": "y\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "path_duplicate"
+    ]
+   }
+  },
+  {
+   "id": "findings-cut-keeps-blocked",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "a.md",
+      "text": "{{repeat:201:pat@example.com\n}}"
+     },
+     {
+      "path": "z.md",
+      "text": "Run !`ls`\n"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": true,
+    "rules": [
+     "email",
+     "findings_cut"
+    ]
+   },
+   "note": "the only blocking finding is cut from the list, and the share is still blocked"
+  },
+  {
+   "id": "findings-cut",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "list.md",
+      "text": "{{repeat:201:pat@example.com\n}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "email",
+     "findings_cut"
+    ]
+   }
+  },
+  {
+   "id": "slow-long-line",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261965:a}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "slow-many-lines",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261965:\n}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "slow-at-signs",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:87321:@a }}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "slow-jwt-starts",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:65491:eyJ-}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "slow-slashes",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:87321:/a }}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "skill_mention"
+    ]
+   }
+  },
+  {
+   "id": "slow-emails",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:37423:a@b.co }}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": [
+     "email"
+    ]
+   }
+  },
+  {
+   "id": "slow-backticks",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261965:`}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  },
+  {
+   "id": "slow-dollars",
+   "covers": [
+    "limits"
+   ],
+   "share": {
+    "type": "skill",
+    "name": "team-notes",
+    "fields": {
+     "description": "Writes meeting notes.",
+     "howToUse": "Type the command, then paste the transcript.",
+     "example": "Notes for the Monday sync.",
+     "whyYouUseIt": "It saves me ten minutes a meeting."
+    },
+    "files": [
+     {
+      "path": "SKILL.md",
+      "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
+     },
+     {
+      "path": "big.txt",
+      "text": "{{repeat:261965:$}}"
+     }
+    ]
+   },
+   "expect": {
+    "blocked": false,
+    "rules": []
+   }
+  }
+ ]
+}
