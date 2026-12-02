@@ -103,7 +103,46 @@ describe('the envelope', () => {
     const options = mockGuardedSendMail.mock.calls[0][0] as Record<string, unknown>;
     expect(String(options.from)).toContain('info@colaberry.com');
     expect(String(options.from)).toContain('Maya at Colaberry');
-    expect(options.replyTo).toBe('info@colaberry.com');
+  });
+
+  /**
+   * CHANGED 2026-12-02. This assertion read `expect(options.replyTo).toBe('info@colaberry.com')`,
+   * which pinned the defect: the envelope `from` has to be the authenticated sending domain, but
+   * `replyTo` pointed at the same mailbox, which nothing watches and which Maya's own memory
+   * never reads. Every answer to an email that opens "Hi, I'm Maya" went there.
+   *
+   * Mandrill's INBOUND domain is the one that routes a reply into `communication_logs`.
+   */
+  it('sends replies to Maya on the inbound domain, NOT to the from address', async () => {
+    await sendMayaEmail(ARGS);
+    const options = mockGuardedSendMail.mock.calls[0][0] as Record<string, unknown>;
+    expect(String(options.replyTo)).toContain('maya@reply.colaberry.ai');
+    expect(String(options.replyTo)).not.toContain('info@colaberry.com');
+    // from and replyTo are deliberately DIFFERENT. If a future change makes them equal again,
+    // this is the line that says so.
+    expect(options.replyTo).not.toBe(options.from);
+  });
+
+  describe('List-Unsubscribe', () => {
+    it('is set from the caller-supplied signed URL, with a mailto fallback', async () => {
+      const url = 'https://enterprise.colaberry.ai/api/unsubscribe?lid=42&sig=abc';
+      await sendMayaEmail({ ...ARGS, unsubscribeUrl: url });
+      const options = mockGuardedSendMail.mock.calls[0][0] as Record<string, unknown>;
+      const headers = options.headers as Record<string, string>;
+      expect(headers['List-Unsubscribe']).toBe(`<${url}>, <mailto:info@colaberry.com?subject=unsubscribe>`);
+      expect(headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    });
+
+    /**
+     * No URL means NO header. A `List-Unsubscribe` pointing nowhere is worse than none: Gmail
+     * surfaces it as a one-click button, and a button that fails silently reads to the recipient
+     * as being ignored, which is the complaint the header exists to prevent.
+     */
+    it('is omitted entirely when no URL is supplied, rather than pointing nowhere', async () => {
+      await sendMayaEmail(ARGS);
+      const options = mockGuardedSendMail.mock.calls[0][0] as Record<string, unknown>;
+      expect(options.headers).toBeUndefined();
+    });
   });
 
   it('sends the body as PLAIN TEXT, never as html', async () => {

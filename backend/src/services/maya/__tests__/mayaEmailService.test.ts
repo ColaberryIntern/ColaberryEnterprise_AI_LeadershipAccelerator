@@ -34,12 +34,24 @@ const { computeIdempotencyKey } = require('../../email/idempotencyKey');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { AI_DISCLOSURE } = require('../mayaDisclosure');
 
-type Mode = 'off' | 'shadow' | 'live';
+type Mode = 'off' | 'shadow' | 'live' | 'review';
 
 interface Row {
   idempotencyKey: string; purpose: string; mode: string;
   recipient: string; subject: string; body: string; leadId: number;
   providerMessageId?: string; detail?: string; deliveredAt?: string;
+}
+
+/**
+ * The body the transport was handed.
+ *
+ * The `send` stub is declared with no parameters, so `send.mock.calls[0]` is typed as an empty
+ * tuple and reading `[0].body` off it does not compile - the same reason the recipient
+ * assertion further down casts. Three call sites needed it, so it lives here once rather than
+ * three inline casts: see CLAUDE.md's rule of three.
+ */
+function sentBody(send: jest.Mock): string {
+  return (send.mock.calls[0] as unknown as [{ body: string }])[0].body;
 }
 
 const REQ = {
@@ -79,6 +91,16 @@ function harness(mode: Mode, over: Record<string, unknown> = {}) {
       const r = ledger.get(key);
       if (r) r.detail = detail;
     }),
+    /**
+     * Pinned OPEN by default, so every existing assertion in this file means what it meant
+     * before quiet hours existed. The real implementation reads the wall clock, so leaving it
+     * unpinned would make `live` tests pass during the working day and fail at 2 AM or at a
+     * weekend. The gate itself is tested below by pinning this closed.
+     */
+    withinSendWindow: () => true,
+    // Review mode puts the message in front of Ali instead of sending it. The harness predates
+    // that mode, so this is here only so a `review` case does not throw into `outcome: 'error'`.
+    enqueue: jest.fn(async () => ({ id: 'queued-1', deduped: false })),
     ...over,
   };
   return { deps, ledger, send, evaluate, findLeadId, ensureTable };
@@ -411,5 +433,124 @@ describe('the log carries no contact detail', () => {
     expect(all).toContain('brand_preference_off');
     expect(all).not.toContain(REQ.recipient);
     expect(all).not.toContain('@');
+  });
+});
+
+/**
+ * QUIET HOURS (2026-12-02).
+ *
+ * The nightly sequence that composes these runs at `20 7 * * *` with no timezone, which is
+ * 07:20 UTC, which is 1:20 AM Central. In `review` mode that is fine and arguably right: the
+ * queue is full before Ali's morning. In `live` mode it would land a cold email on somebody's
+ * phone at 1:20 in the morning.
+ *
+ * The thing these tests actually protect is WHERE the guard sits: before the ledger claim. A
+ * guard placed after it leaves a claimed row with no send, so every later attempt returns
+ * `already_recorded` and the email is never sent - a silent permanent drop, which is strictly
+ * worse than sending at a rude hour.
+ */
+describe('quiet hours defer a live send without consuming it', () => {
+  it('sends nothing and writes NOTHING when outside the window', async () => {
+    const h = harness('live', { withinSendWindow: () => false });
+
+    const res = await sendMayaEmailForPurpose(REQ, h.deps);
+
+    expect(res).toMatchObject({ outcome: 'outside_send_window', mode: 'live' });
+    expect(h.send).not.toHaveBeenCalled();
+    // The whole point: no ledger row, so nothing has been consumed.
+    expect(h.ledger.size).toBe(0);
+    expect(h.deps.claim).not.toHaveBeenCalled();
+  });
+
+  it('the SAME email then sends on the next in-window run, which a claimed row would have blocked', async () => {
+    // One deferred run, then a second run inside the window sharing the ledger. If the guard
+    // sat after the claim, this second call would return `already_recorded` and send nothing.
+    const deferred = harness('live', { withinSendWindow: () => false });
+    await sendMayaEmailForPurpose(REQ, deferred.deps);
+
+    const open = harness('live', { claim: deferred.deps.claim, withinSendWindow: () => true });
+    const res = await sendMayaEmailForPurpose(REQ, open.deps);
+
+    expect(res).toMatchObject({ outcome: 'sent', mode: 'live' });
+    expect(open.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('does NOT apply to review mode: composing at 1 AM is fine when a human sends it at 9', async () => {
+    const h = harness('review', { withinSendWindow: () => false });
+    const res = await sendMayaEmailForPurpose(REQ, h.deps);
+    expect(res).toMatchObject({ outcome: 'queued_for_approval' });
+  });
+
+  it('does NOT apply to shadow mode, which sends nothing anyway', async () => {
+    const h = harness('shadow', { withinSendWindow: () => false });
+    const res = await sendMayaEmailForPurpose(REQ, h.deps);
+    expect(res).toMatchObject({ outcome: 'recorded_shadow' });
+  });
+
+  /**
+   * THE CONTROL. Every test above injects the window, which proves the branch works but would
+   * equally pass if production never consulted a clock at all. This one takes the REAL default
+   * deps and moves the system clock, so a change that quietly stopped gating gets caught.
+   */
+  describe('the real default actually reads the clock', () => {
+    afterEach(() => { jest.useRealTimers(); });
+
+    it('is closed at 2 AM Central and open at 10 AM Central on a weekday', () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { isWithinSendWindow } = require('../../campaignSendWindow');
+      jest.useFakeTimers();
+
+      // Wednesday 2026-12-02, 08:00 UTC = 02:00 CST. The hour the nightly cron fires.
+      jest.setSystemTime(new Date('2026-12-02T08:00:00Z'));
+      expect(isWithinSendWindow({})).toBe(false);
+
+      // Same day, 16:00 UTC = 10:00 CST.
+      jest.setSystemTime(new Date('2026-12-02T16:00:00Z'));
+      expect(isWithinSendWindow({})).toBe(true);
+    });
+
+    it('is closed on a Saturday inside business hours, because the window has active days', () => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { isWithinSendWindow } = require('../../campaignSendWindow');
+      jest.useFakeTimers();
+      // Saturday 2026-12-05, 16:00 UTC = 10:00 CST.
+      jest.setSystemTime(new Date('2026-12-05T16:00:00Z'));
+      expect(isWithinSendWindow({})).toBe(false);
+    });
+  });
+});
+
+/**
+ * THE UNSUBSCRIBE FOOTER (2026-12-02). Maya's emails carried no opt-out of any kind, which is a
+ * CAN-SPAM problem and not a nicety. `mayaEmailFooter` tests the footer itself; these test that
+ * it is actually attached, and attached EARLY - the ledger row, the approval queue and the live
+ * send must all carry identical bytes, or Ali approves one message and a person receives another.
+ */
+describe('every composed body carries the opt-out, in every mode', () => {
+  it('the shadow ledger row already has the footer', async () => {
+    const h = harness('shadow');
+    await sendMayaEmailForPurpose(REQ, h.deps);
+    const row = [...h.ledger.values()][0];
+    expect(row.body).toContain('/api/unsubscribe?lid=77&sig=');
+    expect(row.body).toContain('Chisholm Place');
+  });
+
+  it('the body that is SENT is byte-identical to the body that was recorded', async () => {
+    const h = harness('live');
+    await sendMayaEmailForPurpose(REQ, h.deps);
+    const row = [...h.ledger.values()][0];
+    expect(sentBody(h.send)).toBe(row.body);
+  });
+
+  it('still carries the AI disclosure, which the footer must not displace', async () => {
+    const h = harness('live');
+    await sendMayaEmailForPurpose(REQ, h.deps);
+    expect(sentBody(h.send)).toContain(AI_DISCLOSURE);
+  });
+
+  it('stays plain text: wrapping it in the campaign HTML wrapper would be the regression', async () => {
+    const h = harness('live');
+    await sendMayaEmailForPurpose(REQ, h.deps);
+    expect(sentBody(h.send)).not.toMatch(/<[a-z!/]/i);
   });
 });

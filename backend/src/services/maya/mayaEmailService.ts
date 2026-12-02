@@ -5,6 +5,8 @@ import { resolveMayaMode, type MayaModeAnswer } from './mayaPromotion';
 import { AI_DISCLOSURE } from './mayaDisclosure';
 import { isNonRoutableAddress } from '../email/reservedDomains';
 import { computeIdempotencyKey } from '../email/idempotencyKey';
+import { appendMayaEmailFooter, mayaUnsubscribeUrl } from './mayaEmailFooter';
+import { isWithinSendWindow } from '../campaignSendWindow';
 
 /**
  * MR2 - `sendEmail`: the first Maya capability whose action leaves the platform.
@@ -89,6 +91,15 @@ export type MayaEmailOutcome =
    * exact message, through `approveOutbound`, which re-hashes the body first.
    */
   | 'queued_for_approval'
+  /**
+   * Quiet hours. `live` mode only, and it writes NOTHING: no ledger row, no queue row, no log of
+   * a message that exists. The next in-window run composes the same email from scratch and sends
+   * it, which is why this returns before the ledger claim rather than after - a claimed row with
+   * no send turns every retry into `already_recorded` and the email is lost for good.
+   *
+   * It does not apply to `review` mode: composing at 1 AM is fine when a human sends it at 9.
+   */
+  | 'outside_send_window'
   | 'sent'
   | 'send_failed'
   | 'error';
@@ -187,9 +198,18 @@ export interface MayaEmailDeps {
   }) => Promise<{ id: string; deduped: boolean }>;
   send: (args: {
     recipient: string; subject: string; body: string; businessEventId: string;
+    /** Signed, and over the LEAD's address rather than a test redirect. For List-Unsubscribe. */
+    unsubscribeUrl?: string;
   }) => Promise<MayaEmailSendResult>;
   markDelivered: (idempotencyKey: string, providerMessageId: string) => Promise<void>;
   markFailed: (idempotencyKey: string, detail: string) => Promise<void>;
+  /**
+   * Quiet hours. INJECTED, and that is not ceremony: the real implementation reads the wall
+   * clock, so a `live` test asserting `outcome: 'sent'` would pass during the working day and
+   * fail at 2 AM or at a weekend. CI runs at every hour, so a clock-dependent assertion is a
+   * flake waiting for a Saturday. Tests pin it; production passes the real window.
+   */
+  withinSendWindow: () => boolean;
 }
 
 let tableReady: Promise<void> | null = null;
@@ -260,6 +280,13 @@ function defaultDeps(): MayaEmailDeps {
 
     ensureTable: ensureMayaEmailTable,
 
+    /**
+     * The shared default, 08:00 to 17:00 America/Chicago, Monday to Friday - the same window the
+     * campaign scheduler honours, rather than a second definition of business hours. It fails
+     * OPEN on a timezone error, which is the existing helper's behaviour, left alone here.
+     */
+    withinSendWindow: () => isWithinSendWindow({}),
+
     claim: async ({ idempotencyKey, purpose, mode, recipient, subject, body, leadId }) => {
       const rows = await sequelize.query<{ id: string }>(
         `INSERT INTO maya_email_ledger
@@ -300,12 +327,12 @@ function defaultDeps(): MayaEmailDeps {
       return { id: res.id, deduped: res.deduped };
     },
 
-    send: async ({ recipient, subject, body, businessEventId }) => {
+    send: async ({ recipient, subject, body, businessEventId, unsubscribeUrl }) => {
       const { sendOnce } = await import('../email/idempotentSend');
       const { sendMayaEmail } = await import('../email/mayaEmailTransport');
       const result = await sendOnce(
         { recipient, subject, businessEventId },
-        () => sendMayaEmail({ to: recipient, subject, body }),
+        () => sendMayaEmail({ to: recipient, subject, body, unsubscribeUrl }),
       );
       if (result.outcome === 'sent') {
         return { outcome: 'sent', messageId: result.messageId };
@@ -420,7 +447,45 @@ export async function sendMayaEmailForPurpose(
 
     const template = TEMPLATES[req.purpose];
     const subject = template.subject;
-    const body = template.body(firstName(req.recipientName));
+    /**
+     * The footer (postal address + signed unsubscribe link) is attached HERE, before the ledger
+     * claim, the approval queue and the live send, so all three carry identical bytes and the
+     * approver reads exactly what the recipient will get. See `mayaEmailFooter` for why this is
+     * a plain-text footer and not `wrapEmailHtml`.
+     *
+     * Signed over `req.recipient`, NOT `sendTo`. `unsubscribeController` verifies the signature
+     * against the LEAD'S OWN EMAIL as stored in the database, so a link signed with a test-mode
+     * redirect address would fail verification every time and the opt-out would be broken for
+     * exactly the sends we were testing.
+     */
+    const body = appendMayaEmailFooter(
+      template.body(firstName(req.recipientName)),
+      leadId,
+      req.recipient,
+    );
+    /**
+     * QUIET HOURS, and deliberately placed before the ledger claim.
+     *
+     * The nightly sequence that composes these runs at `20 7 * * *` with no timezone set, which
+     * is 07:20 UTC, which is 1:20 AM Central. In `review` mode that is harmless and arguably
+     * right: the queue is full before Ali's morning. In `live` mode it would put a cold email in
+     * somebody's phone at 1:20 in the morning.
+     *
+     * Nothing is written when this fires, so the operation stays replayable: the next run inside
+     * the window composes the identical body and sends it. Returning anywhere AFTER the claim
+     * would leave a ledger row that makes every later attempt `already_recorded`, which would
+     * drop the email permanently and silently.
+     *
+     * `isWithinSendWindow({})` takes the shared default, 08:00 to 17:00 America/Chicago, Monday
+     * to Friday - the same window the campaign scheduler already honours, rather than a second
+     * definition of business hours. Note it fails OPEN on a timezone error, which is the
+     * existing helper's behaviour and is left alone here.
+     */
+    if (mode.mode === 'live' && !deps.withinSendWindow()) {
+      log('maya_email_outside_send_window', 'success', { ...base, lead_id: leadId });
+      return { outcome: 'outside_send_window', mode: 'live' };
+    }
+
     const businessEventId = mayaEmailBusinessEventId(req.purpose, req.subjectRef);
     // Keyed on the address mail would actually go to, so this row and the `email_send_ledger`
     // row share one key and can be joined. `subjectRef` is inside the business event id, so two
@@ -488,7 +553,15 @@ export async function sendMayaEmailForPurpose(
       return { outcome: 'recorded_shadow', mode: 'shadow', idempotencyKey };
     }
 
-    const sent = await deps.send({ recipient: sendTo, subject, body, businessEventId });
+    const sent = await deps.send({
+      recipient: sendTo,
+      subject,
+      body,
+      businessEventId,
+      // Over `req.recipient`, matching the link in the body: the controller verifies the
+      // signature against the lead's stored email, so a redirect address would never verify.
+      unsubscribeUrl: mayaUnsubscribeUrl(leadId, req.recipient),
+    });
     if (sent.outcome === 'sent') {
       await deps.markDelivered(idempotencyKey, sent.messageId ?? '');
       log('maya_email_sent', 'success', {
