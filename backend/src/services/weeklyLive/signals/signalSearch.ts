@@ -58,11 +58,16 @@ export function parseCandidates(text: string): Candidate[] {
 
 export interface SearchInput { planId: string; from: string; to: string; airDate: string; forceNews?: string; avoid?: string; have?: string[]; }
 
-function prompt(group: readonly number[], s: SearchInput): string {
+/**
+ * Pop culture first (Ali, 2026-12-01): our best Short rode GTA 6, a moment the old "news about AI and work"
+ * search could never find. The class still needs AI-and-work stories, so both are asked for, in that order.
+ */
+export function searchPrompt(group: readonly number[], s: SearchInput): string {
   const factors = group.map((f) => `${f} = ${VIRAL_FACTORS[f]}`).join('; ');
   const weeks = allWeeks().map((w) => `${w.week_number}. ${w.theme}`).join('; ');
-  return `Search the web for news about AI and work that a live class for working professionals could open with on ${s.airDate}.
-Find 6 to 8 real, separate stories published between ${s.from} and ${s.to}. For trends, entertainment and seasonal events, an event in the week of ${s.airDate} also counts.
+  return `Search the web for what people are talking about right now that a live class for working professionals could open with on ${s.airDate}.
+Look first for the biggest pop-culture moments: games, film, TV, music, sport, memes and viral trends that huge numbers of people are watching or sharing. Then look for news about AI and work.
+Find 6 to 8 real, separate stories published between ${s.from} and ${s.to}, at least 2 of them pop-culture moments. For trends, entertainment and seasonal events, an event in the week of ${s.airDate} also counts.
 Look for these kinds of story: ${factors}.
 ${s.forceNews ? `Also find the story behind this, from the user: ${JSON.stringify(s.forceNews)}.` : ''}
 ${s.avoid ? `Leave out anything about: ${JSON.stringify(s.avoid)}.` : ''}
@@ -89,7 +94,7 @@ export async function searchGroup(group: readonly number[], s: SearchInput): Pro
     try {
       // The API takes max_tool_calls; the installed SDK's types do not list it yet.
       const body: ResponseCreateParamsNonStreaming & { max_tool_calls: number } = {
-        model: SEARCH_MODEL, tools: [{ type: 'web_search', search_context_size: 'medium' }], input: redactSensitive(prompt(group, s)), max_output_tokens: 8000, max_tool_calls: MAX_SEARCHES,
+        model: SEARCH_MODEL, tools: [{ type: 'web_search', search_context_size: 'medium' }], input: redactSensitive(searchPrompt(group, s)), max_output_tokens: 8000, max_tool_calls: MAX_SEARCHES,
       };
       const res = await client.responses.create(body);
       const searches = res.output.filter((o) => o.type === 'web_search_call').length;
