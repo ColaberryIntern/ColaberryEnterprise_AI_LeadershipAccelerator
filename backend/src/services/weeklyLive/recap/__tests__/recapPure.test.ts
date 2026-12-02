@@ -4,7 +4,7 @@ import { mintRecapToken, verifyRecapToken, mintOptOutToken, verifyOptOutToken } 
 import { lintText, lintObject } from '../recapLint';
 import { planRecipients, isTestGuest, GuestRow } from '../recapRecipients';
 import { buildRecapEmail, firstNameOf, recapSubject } from '../recapEmail';
-import { RecapSummarySchema, defaultSummary, deckText } from '../recapContent';
+import { RecapSummarySchema, NextEventUrlSchema, defaultSummary, deckText, isEventbriteHost } from '../recapContent';
 
 const SID = '11111111-1111-4111-8111-111111111111';
 const SID2 = '22222222-2222-4222-8222-222222222222';
@@ -114,5 +114,30 @@ describe('recap content', () => {
     const t = deckText({ customDeck: { html: '<style>.a{}</style><script>var x=1</script><h1>Hello</h1><p>World &amp; more</p>' } }, 8);
     expect(t).toBe('Hello Wo');
     expect(deckText(null)).toBe('');
+  });
+});
+
+describe('next event link (WL9.3)', () => {
+  it.each(['https://www.eventbrite.com/e/weekly-live-ep-3-tickets-123', 'https://eventbrite.com/e/1', 'https://events.eventbrite.com/e/1'])('accepts %s', (u) => {
+    expect(NextEventUrlSchema.safeParse(u).success).toBe(true);
+  });
+  it.each([
+    ['http, not https', 'http://www.eventbrite.com/e/1'],
+    ['another site', 'https://www.meetup.com/e/1'],
+    ['a look-alike host', 'https://eventbrite.com.evil.io/e/1'],
+    ['a host that only ends in the name', 'https://noteventbrite.com/e/1'],
+    ['the name in the path only', 'https://evil.io/eventbrite.com'],
+    ['not a link', 'eventbrite.com/e/1'],
+  ])('refuses %s', (_why, u) => {
+    const r = NextEventUrlSchema.safeParse(u);
+    expect(r.success).toBe(false);
+  });
+  it('the refusal is one plain sentence', () => {
+    const r = NextEventUrlSchema.safeParse('https://www.meetup.com/e/1');
+    expect(r.success ? '' : r.error.issues[0].message).toBe('The next event link must be an https link on eventbrite.com.');
+  });
+  it('host check is case-insensitive and exact', () => {
+    expect(isEventbriteHost('WWW.EventBrite.com')).toBe(true);
+    expect(isEventbriteHost('eventbrite.co')).toBe(false);
   });
 });

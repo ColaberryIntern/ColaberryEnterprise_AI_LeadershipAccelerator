@@ -152,6 +152,10 @@ export interface StudioSessionRow {
   /** Null when the class has no broadcast yet. That is the common case on this list. */
   editorial_state: string | null;
   access_mode: string | null;
+  /** A Weekly Live class (WL9.3). Optional so an older server reply still renders. */
+  is_weekly_live?: boolean;
+  /** Its recap has a next event link stored (WL9.3). */
+  has_next_event_link?: boolean;
 }
 
 /**
