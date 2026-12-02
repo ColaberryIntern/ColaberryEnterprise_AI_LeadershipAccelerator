@@ -48,12 +48,12 @@ export function libraryLog(level: 'info' | 'warn' | 'error', event: string, cid:
 
 const cidOf = (res: Response): string => String(res.locals.libraryCid ?? '');
 
-function refuse(res: Response, status: number, errorClass: LibraryErrorClass, error: string, extra: Partial<z.infer<typeof ErrorOut>> = {}): void {
+export function refuse(res: Response, status: number, errorClass: LibraryErrorClass, error: string, extra: Partial<z.infer<typeof ErrorOut>> = {}): void {
   res.status(status);
   sendValidated(res, ErrorOut, { error, error_class: errorClass, correlationId: cidOf(res), ...extra }, 'board_library_error');
 }
 
-const NOT_FOUND = 'Not found. It may have been removed, or it is not shared with you.';
+export const NOT_FOUND = 'Not found. It may have been removed, or it is not shared with you.';
 const SQL_UNAVAILABLE = new Set(['42P01', '42703', '42883', '42704']);
 const SQL_BUSY = new Set(['55P03', '57014', '40001', '40P01', '53300']);
 
@@ -77,7 +77,7 @@ export function answerFor(err: unknown): Answer {
 }
 
 type Work = (req: Request, res: Response, ctx: { cid: string; started: number }) => Promise<void>;
-function handle(event: string, work: Work) {
+export function handle(event: string, work: Work) {
   return async (req: Request, res: Response): Promise<void> => {
     const cid = cidOf(res);
     const started = Date.now();
@@ -100,8 +100,11 @@ async function openFor(req: Request): Promise<LibraryAccessResult> {
   return access;
 }
 
-// Every Library request: a correlation id, then readiness (503 when a Library object is missing), before anything else.
-router.use(LIBRARY, (req: Request, res: Response, next: NextFunction) => {
+/**
+ * Every Library request: a correlation id, then readiness (503 when a Library object is missing), before anything else.
+ * Exported for the LB2.5 routes outside this router (decisions and the Library tracker), which apply it per route.
+ */
+export function libraryContext(req: Request, res: Response, next: NextFunction): void {
   const sent = req.get('X-Correlation-ID');
   res.locals.libraryCid = sent && UUID.test(sent) ? sent.toLowerCase() : crypto.randomUUID();
   res.set('X-Correlation-ID', res.locals.libraryCid);
@@ -111,7 +114,8 @@ router.use(LIBRARY, (req: Request, res: Response, next: NextFunction) => {
     return;
   }
   next();
-});
+}
+router.use(LIBRARY, libraryContext);
 
 router.post(`${LIBRARY}/shares`, handle('board_library_submit', async (req, res, ctx) => {
   // Size first, from the header: an oversized body is refused before its content is looked at (T14).
