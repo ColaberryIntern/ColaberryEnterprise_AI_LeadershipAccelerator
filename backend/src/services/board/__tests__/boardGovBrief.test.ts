@@ -20,7 +20,7 @@ describe('waiting on and next steps, three fixtures', () => {
     const all = [fact('fact:staff'), { key: 'gold:go_no_go', kind: 'approval', ask: 'Go / no-go' }, { key: 'fact:pricing:rate', kind: 'fact', ask: 'Rate' }];
     const b = buildGovBrief(src({ allNeeds: all, visibleNeeds: [fact('fact:staff')] }));
     expect(b.waitingOn).toBe('Ali or Kes');
-    expect(b.nextSteps).toEqual(['Answer: Answer fact:staff', 'Waiting on Ali or Kes for 2 approvals', 'Build: Draft the technical approach']);
+    expect(b.nextSteps).toEqual(['Answer: Answer fact:staff', 'Waiting on Ali or Kes for 2 decisions', 'Build: Draft the technical approach']);
     expect(JSON.stringify(b)).not.toMatch(/Go \/ no-go|Rate|pricing/);
   });
   it('only team needs: waiting on the project team', () => {

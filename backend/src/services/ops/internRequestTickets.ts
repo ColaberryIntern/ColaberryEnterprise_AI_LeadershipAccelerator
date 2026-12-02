@@ -97,16 +97,22 @@ export function ensureList(): Promise<{ listId: number; groups: Record<TicketKin
   return setup;
 }
 
+/** A to-do in this list (open or completed) whose description carries `marker`, or null. */
+export async function findTodoIn(listId: number, marker: string): Promise<string | null> {
+  if (!marker) return null;
+  for (const completed of ['false', 'true']) {
+    const todos = await bcGetAll<Todo>(`/buckets/${BUCKET()}/todolists/${listId}/todos.json?completed=${completed}`);
+    const hit = todos.find((t) => String(t.description ?? '').includes(marker));
+    if (hit?.app_url) return hit.app_url;
+  }
+  return null;
+}
+
 /** The ticket already opened for this request in its group, open or completed. */
 export async function findTicket(kind: TicketKind, requestId: string): Promise<string | null> {
   if (!requestId) return null;
   const { groups } = await ensureList();
-  for (const completed of ['false', 'true']) {
-    const todos = await bcGetAll<Todo>(`/buckets/${BUCKET()}/todolists/${groups[kind]}/todos.json?completed=${completed}`);
-    const hit = todos.find((t) => String(t.description ?? '').includes(requestId));
-    if (hit?.app_url) return hit.app_url;
-  }
-  return null;
+  return findTodoIn(groups[kind], requestId);
 }
 
 type Person = { id: number; email_address?: string };
@@ -145,6 +151,8 @@ export interface TicketInput {
   assigneeEmails?: string[];
   /** Extra followers besides the requester (e.g. Sharath on a gov contract). */
   followerEmails?: string[];
+  /** YYYY-MM-DD. Absent: DUE_DAYS from now. A gov contract's to-do is due on its close date. */
+  dueOn?: string;
 }
 
 export interface OpenedTicket {
@@ -173,7 +181,7 @@ export async function openTicketIn(listId: number, input: TicketInput, now = new
   const assigneeIds = [...new Set(wanted.map((e) => idIn(people, e)).filter((x): x is number => x !== null))];
   const made = await bcPost<Todo>(`/buckets/${BUCKET()}/todolists/${listId}/todos.json`, {
     content: input.title, description: input.description,
-    assignee_ids: assigneeIds.length ? assigneeIds : [ASSIGNEE()], due_on: dueOn(now),
+    assignee_ids: assigneeIds.length ? assigneeIds : [ASSIGNEE()], due_on: input.dueOn ?? dueOn(now),
   });
   if (!made?.app_url || !made.id) throw new Error('Basecamp did not return the new to-do.');
   const subscriberIds = [...new Set(watchers.map((e) => idIn(people, e)).filter((x): x is number => x !== null))];

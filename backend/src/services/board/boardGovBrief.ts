@@ -74,7 +74,7 @@ export function waitingOnFrom(allNeeds: Array<NeedLike> | null, isPricing: (n: N
 export function nextStepsFrom(visible: BriefNeed[] | null, hiddenApproverNeeds: number, stories: BriefStories | null, readiness: BriefReadiness | null): string[] {
   const steps: string[] = [];
   for (const n of visible ?? []) steps.push(`Answer: ${n.ask}`);
-  if (hiddenApproverNeeds > 0) steps.push(`Waiting on Ali or Kes for ${hiddenApproverNeeds} approval${hiddenApproverNeeds === 1 ? '' : 's'}`);
+  if (hiddenApproverNeeds > 0) steps.push(`Waiting on Ali or Kes for ${hiddenApproverNeeds} decision${hiddenApproverNeeds === 1 ? '' : 's'}`);
   if (stories?.turn) steps.push(`Build: ${stories.turn}`);
   if (!steps.length && visible && stories && stories.total > 0 && stories.verified === stories.total) {
     steps.push(readiness && readiness.total > 0 && readiness.passing === readiness.total
