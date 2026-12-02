@@ -23,12 +23,13 @@
  * is unit-tested at the 2-day / 3-day boundary, and this script is only the reader that feeds it.
  * The SQL below therefore fetches FACTS, never verdicts.
  *
- * ── THIS REPORT GOT SMALLER ON 2026-12-02, AND THAT WAS THE POINT ───────────
+ * ── THE CONSENT GATE IS `consent_records`, NOT A CONSENT-LOOKING COLUMN ─────
  *
- * The first version omitted `leads.consent_contact`, which `evaluateSend` enforces at compose time.
- * 973 of 1,308 Explorers have it false, so of the 810 the rule called eligible, 589 (72.7%) would
- * have been blocked and 221 would have composed. The report overstated reach about 3.7x. Nothing
- * improper would have been sent; the defect was in the reporting, which is its own kind of harm.
+ * A version of this report excluded on `leads.consent_contact` and reported 221 instead of 810,
+ * as a "3.7x correction". That was wrong: the column means "about this inquiry", is NOT NULL
+ * DEFAULT FALSE, and is not written by the public lead route. The send path enforces
+ * `consent_records`, where a MISSING email record allows on the CAN-SPAM opt-out basis and only a
+ * current `revoked` record blocks - 7 of 1,309 Explorers, not 973.
  *
  * ── PAID MEANS MONEY ────────────────────────────────────────────────────────
  *
@@ -55,7 +56,7 @@ interface Row {
   email: string | null;
   lead_status: string | null;
   has_unsubscribe_event: boolean;
-  has_contact_consent: boolean;
+  has_revoked_email_consent: boolean;
   has_paid_enrollment: boolean;
   has_active_subscription: boolean;
   in_any_campaign: boolean;
@@ -75,7 +76,11 @@ const AUDIENCE_SQL = `
          l.email,
          l.status AS lead_status,
          EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = p.lead_id) AS has_unsubscribe_event,
-         COALESCE(l.consent_contact, false) AS has_contact_consent,
+         EXISTS (
+           SELECT 1 FROM consent_records c
+            WHERE c.subject_type = 'lead' AND c.subject_id = p.lead_id::text
+              AND c.channel = 'email' AND c.status = 'revoked'
+         ) AS has_revoked_email_consent,
          EXISTS (
            SELECT 1 FROM enrollments e
             WHERE (e.lead_id = p.lead_id OR lower(e.email) = lower(l.email))
@@ -112,7 +117,7 @@ const LABELS: Record<NurtureExclusion, string> = {
   not_an_explorer: 'not an Explorer',
   no_email: 'no email address',
   unsubscribed: 'unsubscribed',
-  no_contact_consent: 'no contact consent (leads.consent_contact)',
+  consent_revoked: 'email consent REVOKED (consent_records)',
   paid: 'has PAID (money, not a signup)',
   in_any_campaign: 'in ANY campaign',
   contacted_recently: 'contacted inside the cadence',
@@ -140,8 +145,9 @@ async function run(): Promise<void> {
     isExplorer: true,
     leadStatus: r.lead_status,
     hasUnsubscribeEvent: !!r.has_unsubscribe_event,
-    // COALESCE to false in the SQL, not here: an absent consent flag is not consent.
-    hasContactConsent: !!r.has_contact_consent,
+    // A missing consent record ALLOWS for email (CAN-SPAM opt-out basis), so only an explicit
+    // `revoked` row blocks. This mirrors assertConsentForSend rather than guessing at it.
+    hasRevokedEmailConsent: !!r.has_revoked_email_consent,
     hasPaidEnrollment: !!r.has_paid_enrollment,
     hasActiveSubscription: !!r.has_active_subscription,
     inAnyCampaign: !!r.in_any_campaign,

@@ -26,7 +26,7 @@ const eligible = (over: Partial<NurtureCandidate> = {}): NurtureCandidate => ({
   isExplorer: true,
   leadStatus: 'new',
   hasUnsubscribeEvent: false,
-  hasContactConsent: true,
+  hasRevokedEmailConsent: false,
   hasPaidEnrollment: false,
   hasActiveSubscription: false,
   inAnyCampaign: false,
@@ -54,7 +54,7 @@ describe('each exclusion, one at a time', () => {
     ['no_email', { email: '   ' }],
     ['unsubscribed', { leadStatus: 'unsubscribed' }],
     ['unsubscribed', { hasUnsubscribeEvent: true }],
-    ['no_contact_consent', { hasContactConsent: false }],
+    ['consent_revoked', { hasRevokedEmailConsent: true }],
     ['paid', { hasPaidEnrollment: true }],
     ['paid', { hasActiveSubscription: true }],
     ['in_any_campaign', { inAnyCampaign: true }],
@@ -74,19 +74,21 @@ describe('each exclusion, one at a time', () => {
     expect(nurtureExclusion(payer, NOW)).toBe('paid');
   });
 
-  it('consent is a separate flag from unsubscribed, and it is the bigger one', () => {
-    // THE 3.7x REPORTING ERROR. `leads.consent_contact` is not "has not unsubscribed": it is
-    // consent never granted or since withdrawn, and it is the flag evaluateSend enforces at compose
-    // time. Measured 2026-12-02: 973 of 1,308 Explorers have it false, so of the 810 this rule
-    // called eligible WITHOUT this check, 589 (72.7%) would have been blocked, leaving 221. Nothing
-    // improper would have been sent - evaluateSend refuses before the queue - but the REPORT was
-    // overstated about 3.7x, and that is the number somebody quotes in a decision.
-    const noConsent = eligible({ hasContactConsent: false, hasUnsubscribeEvent: false, leadStatus: 'new' });
-    expect(nurtureExclusion(noConsent, NOW)).toBe('no_contact_consent');
-    expect(isNurtureDue(noConsent, NOW)).toBe(false);
+  it('consent means a REVOKED record, not a consent-looking column', () => {
+    // THE CORRECTION. This exclusion was first written against `leads.consent_contact`, which is
+    // the intuitive choice and the wrong one. That column means "about this inquiry" per
+    // v1LeadSchema, is NOT NULL DEFAULT FALSE, and is not written by the public lead route, so it
+    // reads false for 973 of 1,308 Explorers. Excluding on it cut the audience 810 -> 221 and was
+    // reported as a 3.7x correction; it was a new defect.
+    //
+    // What the send path enforces is consent_records, and for EMAIL a missing record ALLOWS on the
+    // CAN-SPAM opt-out basis. Only a current `revoked` record blocks: 7 of 1,309 Explorers.
+    const revoked = eligible({ hasRevokedEmailConsent: true });
+    expect(nurtureExclusion(revoked, NOW)).toBe('consent_revoked');
+    expect(isNurtureDue(revoked, NOW)).toBe(false);
 
-    // And it is genuinely separate: somebody can be consented AND unsubscribed, or neither.
-    expect(nurtureExclusion(eligible({ hasContactConsent: true }), NOW)).toBeNull();
+    // And the absence of a grant is NOT a block, which is the whole point.
+    expect(nurtureExclusion(eligible({ hasRevokedEmailConsent: false }), NOW)).toBeNull();
   });
 
   it('any campaign excludes, not only a running one', () => {
@@ -130,7 +132,7 @@ describe('the order of the checks', () => {
   it('reports the first reason only', () => {
     const everything = eligible({
       isExplorer: false, email: null, leadStatus: 'unsubscribed', hasUnsubscribeEvent: true,
-      hasContactConsent: false, hasPaidEnrollment: true, inAnyCampaign: true,
+      hasRevokedEmailConsent: true, hasPaidEnrollment: true, inAnyCampaign: true,
       lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusion(everything, NOW)).toBe('not_an_explorer');
@@ -138,18 +140,18 @@ describe('the order of the checks', () => {
 
   it('but the order changes only the LABEL, never who is excluded', () => {
     const everything = eligible({
-      leadStatus: 'unsubscribed', hasContactConsent: false, hasPaidEnrollment: true,
+      leadStatus: 'unsubscribed', hasRevokedEmailConsent: true, hasPaidEnrollment: true,
       inAnyCampaign: true, lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusions(everything, NOW)).toEqual([
-      'unsubscribed', 'no_contact_consent', 'paid', 'in_any_campaign', 'contacted_recently',
+      'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign', 'contacted_recently',
     ]);
     expect(isNurtureDue(everything, NOW)).toBe(false);
   });
 
   it('lists every reason the funnel can report', () => {
     expect([...NURTURE_EXCLUSIONS]).toEqual([
-      'not_an_explorer', 'no_email', 'unsubscribed', 'no_contact_consent', 'paid', 'in_any_campaign',
+      'not_an_explorer', 'no_email', 'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign',
       'contacted_recently',
     ]);
   });
@@ -162,7 +164,7 @@ describe('the funnel', () => {
     eligible({ leadId: 3, isExplorer: false }),
     eligible({ leadId: 4, email: '' }),
     eligible({ leadId: 5, leadStatus: 'unsubscribed' }),
-    eligible({ leadId: 10, hasContactConsent: false }),
+    eligible({ leadId: 10, hasRevokedEmailConsent: true }),
     eligible({ leadId: 6, hasPaidEnrollment: true }),
     eligible({ leadId: 7, hasActiveSubscription: true }),
     eligible({ leadId: 8, inAnyCampaign: true }),
@@ -174,7 +176,7 @@ describe('the funnel', () => {
       total: 10,
       due: 2,
       excluded: {
-        not_an_explorer: 1, no_email: 1, unsubscribed: 1, no_contact_consent: 1, paid: 2,
+        not_an_explorer: 1, no_email: 1, unsubscribed: 1, consent_revoked: 1, paid: 2,
         in_any_campaign: 1, contacted_recently: 1,
       },
     });
@@ -193,7 +195,7 @@ describe('the funnel', () => {
       total: 0,
       due: 0,
       excluded: {
-        not_an_explorer: 0, no_email: 0, unsubscribed: 0, no_contact_consent: 0, paid: 0,
+        not_an_explorer: 0, no_email: 0, unsubscribed: 0, consent_revoked: 0, paid: 0,
         in_any_campaign: 0, contacted_recently: 0,
       },
     });
