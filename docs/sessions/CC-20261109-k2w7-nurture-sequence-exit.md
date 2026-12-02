@@ -5,7 +5,7 @@
   - Session: CC-20261109-k2w7
   - What changed: `backend/src/services/maya/nurture/nurtureAudience.ts` gains `NURTURE_MAX_EMAILS = 20`, a derived `NURTURE_SEQUENCE_DAYS`, and a `sequence_complete` exclusion on `nurtureEmailsSent`; the suite gains a describe block for the exit; `backend/src/scripts/previewMayaNurture.ts` counts sent emails from the ledger and caps its projection at the sequence length.
   - Verification: **31 tests pass**. **Mutation-tested three ways**: never ending fails 5, an off-by-one (20 still due) fails 5, typing the span as 45 instead of deriving it fails 2. Control and restore both 31/31 with `git status --porcelain` empty. Backend `tsc --noEmit` clean.
-  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4631
+  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4630
 
 ## The ask, and why it is the important one
 
