@@ -57,6 +57,45 @@ Read-only, production, 2026-12-01:
 
 **Addresses are masked in the report** (`ab***@domain`), because a report pasted into a ticket must not carry contact details. The counts are the deliverable.
 
+## Ali narrowed the rule, and the literal reading was an empty set
+
+Two follow-ups changed the programme substantially, and the second one could not be implemented as written.
+
+**"We are not backfilling. Just the new emails moving forward."** That caps the starting volume but not the slope: with no exit condition the population accumulates and the daily send grows linearly forever.
+
+**"This should only go to explorer's that aren't in a campaign. Once they pay and get into a batch, they are no longer sent by this process. Once they are added in any campaign, they are excluded from this process."**
+
+Taken literally alongside the earlier "keep excluding anyone with an enrollment", that is **permanently empty**, and it was measured at exactly 0 rather than reasoned about:
+
+| | count |
+|---|---|
+| Explorers | **1,306** |
+| …with an **active** enrollment | **1,306** |
+| …who have actually **paid** | **29** |
+| …in any campaign | 491 |
+
+Being an Explorer *is* having an unpaid signup, so "no enrollment" excludes the whole population. 1,277 sit at `payment_status = 'pending'` and 29 at `'paid'`. The only reading of "no paid accounts" that is not an empty set is **money**: `amount_paid > 0`, `payment_status = 'paid'`, or an active subscription. "Once they pay and get into a batch" is the same 29 people.
+
+The same trap sits in the wider base: of 519 leads that arrived in 30 days holding an active enrollment, **4 had paid**.
+
+## The rule as it now stands, and the volume
+
+Base **Explorers**; exclude no email, unsubscribed, **paid** (money), **any** campaign membership, and contacted inside 3 days.
+
+- **Standing pool: 810** eligible Explorers (not being backfilled, recorded for reference).
+- **Forward-only arrivals: 3.83 eligible per day** on a 30-day window. The 7- and 14-day windows produced **one** eligible Explorer between them, so the near-term rate is far lower and the 30-day figure reflects a burst about 3-4 weeks ago. The likely cause is the campaign exclusion: new Explorers appear to be swept into campaigns quickly.
+- **Projected daily send with no exit:** 38/day at day 30, 115 at day 90, 230 at day 180, 466 at day 365.
+
+**That resolves the approval contradiction.** 38 a day is reviewable by hand, so the programme can run in `review` mode with Ali approving each message. The earlier 7,714/day figure was an artifact of backfilling the whole lead base.
+
+**Three design points carried into the rule:**
+
+- **`not_an_explorer` is the first exclusion, not a WHERE clause.** A caller that one day passes the whole `leads` table would otherwise widen the audience from ~810 to ~23,000 with nothing failing.
+- **Any campaign excludes, not only a running one.** An earlier draft scoped it to running campaigns because 22,093 memberships are `completed`; Ali's wording settles it, and inside the Explorer population it costs 491 of 1,306.
+- **The field is `hasPaidEnrollment`, not `hasEnrollment`.** That rename is the difference between 810 people and none, so the name carries the distinction.
+
+**Mutation-tested, all three load-bearing rules:** making `paid` exclude everyone fails **9** tests; making any-campaign never exclude fails 3; dropping the Explorer base check fails 4. Control and restore both 23/23 with a clean tree.
+
 ## Not done here, deliberately
 
 - **No copy exists for this programme.** The only Maya email template is `explorer_welcome`. What these 23,142 people would be *sent* is a separate decision, with the TWC "free" rule and the no-promised-contact rule both in play.
