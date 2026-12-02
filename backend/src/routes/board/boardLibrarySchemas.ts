@@ -64,7 +64,7 @@ export const WithdrawOut = z.object({ id: z.string(), status: z.literal('withdra
 
 const ItemBase = {
   id: z.string(), type: z.enum(LIBRARY_TYPES), name: z.string(), versionId: z.string(), versionNumber: z.number().nullable(),
-  audience: z.enum(AUDIENCES), author: z.string().nullable(), usedBy: z.number(),
+  audience: z.enum(AUDIENCES), author: z.string().nullable(), usedBy: z.number(), approvedAt: z.string().nullable(),
 };
 export const ItemsOut = z.object({
   items: z.array(z.object({ ...ItemBase, description: z.string(), mine: z.boolean() }).strict()),

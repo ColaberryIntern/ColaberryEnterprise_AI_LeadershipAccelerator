@@ -47,6 +47,18 @@ describe('Global list and read: the live version\'s audience, inside the query (
     expect(JSON.stringify(page)).not.toContain('@');
   });
 
+  test('LB3.3: list and read both carry the approval date (the live version\'s decided_at, ISO), null when unset', async () => {
+    expect(globalListSql('(F)', null).list).toContain('v.decided_at');
+    expect(itemSql('(F)')).toContain('v.decided_at');
+    const env = buildEnvelope({ type: 'prompt', name: 'A', fields: { description: 'd' }, files: [] });
+    const row = { id: ITEM, type: 'prompt', name: 'A', description: 'd', version_id: VERSION, version_number: 1, sha256: 'f'.repeat(64),
+      approved_audience: 'employees', submitter_email: OTHER, owner_email: OTHER, used_by: 0, envelope: env, decided_at: new Date('2026-12-02T15:04:05Z') };
+    const list = fakeDb((sql) => (sql.startsWith('SELECT count') ? [{ n: '1' }] : [row]));
+    expect((await listGlobal({ email: 'a@x.test', audiences: ALL }, {}, { db: list.db, names })).items[0].approvedAt).toBe('2026-12-02T15:04:05.000Z');
+    expect((await readItem({ audiences: ALL }, ITEM, { db: fakeDb(() => [row]).db, names })).approvedAt).toBe('2026-12-02T15:04:05.000Z');
+    expect((await readItem({ audiences: ALL }, ITEM, { db: fakeDb(() => [{ ...row, decided_at: null }]).db, names })).approvedAt).toBeNull();
+  });
+
   test('first and last page: page 1 reads offset 0; a page past the end reads no rows; pages is at least 1', async () => {
     const { db, calls } = fakeDb((sql) => (sql.startsWith('SELECT count') ? [{ n: String(PAGE_SIZE + 1) }] : []));
     expect((await listGlobal({ email: 'a@x.test', audiences: ALL }, { page: 2 }, { db, names })).pages).toBe(2);
