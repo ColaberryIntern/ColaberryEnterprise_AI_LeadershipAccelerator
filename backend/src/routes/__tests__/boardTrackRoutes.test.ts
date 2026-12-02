@@ -70,6 +70,11 @@ describe('turnFor / changeSentence (pure)', () => {
     expect(requesterAnsweredLast([], { by: 'requester', at: '2026-11-29T01:00:00.000Z' })).toBe(false);
     expect(requesterAnsweredLast(sent, null)).toBe(false);
   });
+  it('the team writing last on a submitted request makes it the requester turn, as on the board (change-request send-back)', () => {
+    expect(turnFor('submitted', [], [], false, true)).toBe('requester');
+    expect(turnFor('submitted', [], [], false, false)).toBe('approver');
+    expect(turnFor('approved', [dec('approve_to_build')], [], false, true)).toBe('platform');
+  });
   it('change requests read in words from their status', () => {
     expect(changeSentence('declined', 'Out of scope')).toBe('Declined: Out of scope');
     expect(changeSentence('submitted', null)).toMatch(/Waiting for a decision/);

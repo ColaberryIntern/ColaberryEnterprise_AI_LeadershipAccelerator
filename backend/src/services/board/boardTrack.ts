@@ -7,7 +7,7 @@
  * gets the equivalent sentence from its status.
  *
  * Whose turn ("ball in court"), the question View request answers first:
- *   submitted, nobody decided          -> approver (Ali or Kes)
+ *   submitted, nobody decided          -> approver (Ali or Kes), unless the team wrote last on its thread -> requester
  *   sent back for a missing field      -> requester, until the requester writes after it (an answer or Update & resubmit,
  *                                         2026-12-02) -> approver again; the same rule as stageOf in boardAllRequests
  *   approved, build not handed over    -> platform (Ali's team builds it)
@@ -31,10 +31,16 @@ export function requesterAnsweredLast(decisions: DecisionLike[], lastMessage: La
   return Date.parse(lastMessage.at) > Date.parse(last.decided_at);
 }
 
-/** Pure: the turn for an agent-domain request. */
-export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = [], requesterAnswered = false): Turn {
+/**
+ * Pure: the turn for an agent-domain request. On a submitted request it follows the board's stageOf exactly: the team
+ * wrote last -> requester (how a change request is sent back); sent back and not answered -> requester; else approver.
+ */
+export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = [], requesterAnswered = false, teamWroteLast = false): Turn {
   const last = decisions.length ? decisions[decisions.length - 1] : null;
-  if (status === 'submitted') return last?.verb === 'send_back' && !requesterAnswered ? 'requester' : 'approver';
+  if (status === 'submitted') {
+    if (teamWroteLast) return 'requester';
+    return last?.verb === 'send_back' && !requesterAnswered ? 'requester' : 'approver';
+  }
   if (status === 'approved') {
     if (last?.verb === 'assign_existing_tool') return 'nobody';
     const handed = buildEvents.some((e) => /hand(ed)?_?over|delivered/i.test(e.event));
@@ -67,7 +73,8 @@ export interface AgentTrack {
   description: string | null;
   /** A tool request's own answers (purpose, what it unblocks, how it is judged). `null` for a change request. */
   toolRequest: ToolSummary | null;
-  /** Who wrote last on the thread and when. Drives "New reply" on both boards; it never changes `turn`. */
+  /** Who wrote last on the thread and when. Drives "New reply" on both boards, and (2026-12-02) the turn on a submitted
+   *  request: the team writing last makes it the requester's; the requester answering a send-back makes it the approver's. */
   lastMessage: LastMessage | null;
   /** The request's Basecamp ticket (board_tickets), once one was opened. Null when none, or when the read failed. */
   ticketUrl: string | null;
@@ -110,7 +117,7 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   const lastMessage = opts.withMessages ? lastMessageOf(messages, row.requested_by_identity ?? '') : (opts.lastMessage ?? null);
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
-    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents, requesterAnsweredLast(decisions, lastMessage)), decisions, messages, buildEvents,
+    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents, requesterAnsweredLast(decisions, lastMessage), lastMessage?.by === 'team'), decisions, messages, buildEvents,
     description: row.description ?? null, toolRequest, lastMessage, ticketUrl: await ticketUrlOrNone(row.id),
   };
 }
