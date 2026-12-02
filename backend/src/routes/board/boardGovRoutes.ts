@@ -5,13 +5,17 @@ import { govContractsFor } from '../../services/board/boardGovService';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
-import { fail } from './boardRouteKit';
+import { fail, requireApprover } from './boardRouteKit';
 
 /**
  * Gov Contracts on the Tab Board (TB1.3, CC-20261130-u0st). Behind the board sign-in.
  *
  *   GET  /api/board/gov/work                              my contracts: R0/R1 stories (one is my turn, each with a Claude
  *                                                         Code prompt) and how many needs are open for me
+ *   GET  /api/board/gov/:projectId/brief                  the contract's live proposal dashboard (boardGovBrief): stage,
+ *                                                         waiting on, next steps, days left, open needs, readiness, stories
+ *   POST /api/board/gov/:projectId/ticket                 approver: the contract's own Basecamp list + to-do (govTicket),
+ *                                                         opened on the first click, the stored one after that
  *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals)
  *   POST /api/board/gov/:projectId/needs/:key/resolve     answer one (intern: only a key in my list; facts go PENDING)
  *   GET  /api/board/gov/:projectId/collection-form        Sharath's collection form (HTML draft) from MY visible needs
@@ -63,6 +67,45 @@ router.get('/api/board/gov/work', async (req, res) => {
     }));
     sendValidated(res, WorkOut, { contracts }, 'board_gov_work');
   } catch (err) { fail(res, err, 'board_gov_work_failed'); }
+});
+
+const BriefNeed = z.object({ key: z.string(), ask: z.string(), kind: z.string(), blocking: z.string() }).strict();
+const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), stageLabel: z.string(),
+  closeDate: z.string().nullable(), daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), waitingOn: z.string(),
+  nextSteps: z.array(z.string()), needs: z.array(BriefNeed).nullable(),
+  readiness: z.object({ pct: z.number(), passing: z.number(), total: z.number() }).strict().nullable(),
+  stories: z.object({ total: z.number(), verified: z.number(), turn: z.string().nullable() }).strict().nullable(),
+  ticketUrl: z.string().nullable() }).strict();
+
+router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
+  try {
+    const { loadGovBrief } = await import('../../services/board/boardGovBrief');
+    const brief = await loadGovBrief(req.board!, String(req.params.projectId));
+    if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
+    sendValidated(res, BriefOut, brief, 'board_gov_brief');
+  } catch (err) { fail(res, err, 'board_gov_brief_failed'); }
+});
+
+/**
+ * POST /api/board/gov/:projectId/ticket (T007). Approver only (403 otherwise, from requireApprover).
+ *   201 { url, already_open: false, follower, missing }   200 { url, already_open: true, follower: null, missing: [] }
+ *   404 bad id / not a live contract   502 Basecamp did not take it   500 logged
+ */
+const GovTicketOut = z.object({ url: z.string(), already_open: z.boolean(), follower: z.boolean().nullable(), missing: z.array(z.string()) }).strict();
+router.post('/api/board/gov/:projectId/ticket', requireApprover, async (req, res) => {
+  const id = ProjectId.safeParse(req.params.projectId);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  try {
+    const { ensureGovTicket } = await import('../../services/board/govTicket');
+    const out = await ensureGovTicket(req.board!, id.data);
+    if (out.kind === 'opened' || out.kind === 'exists') {
+      res.status(out.kind === 'opened' ? 201 : 200);
+      sendValidated(res, GovTicketOut, { url: out.url, already_open: out.kind === 'exists', follower: out.follower, missing: out.missing }, 'board_gov_ticket');
+      return;
+    }
+    const status = out.kind === 'failed' ? 502 : 404;
+    res.status(status).json({ error: 'message' in out ? out.message : 'Not found', error_class: out.kind === 'failed' ? 'UpstreamUnavailable' : 'NotFound' });
+  } catch (err) { fail(res, err, 'board_gov_ticket_failed'); }
 });
 
 router.get('/api/board/gov/:projectId/needs', requireGovProject, async (req, res) => {

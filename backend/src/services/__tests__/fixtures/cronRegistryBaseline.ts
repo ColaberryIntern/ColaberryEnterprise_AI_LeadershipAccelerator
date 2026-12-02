@@ -276,6 +276,7 @@ export const EXPECTED_CRON_IMPORT_FILES: ReadonlyArray<string> = [
   'services/scheduling/chatConversationCrons.ts', // closes idle chat conversations (R4, 2026-11-11), seed row ChatCloseIdleConversations
   'services/scheduling/visitorGeoCrons.ts', // daily visitor geo-IP enrichment (GEO-1, 2026-11-11), seed row VisitorGeoEnrichment
   'services/scheduling/planRepoSyncCrons.ts', // delivers the published plan to a builder's repo (2026-11-24), seed row AgentDomainPlanRepoSync
+  'services/scheduling/boardTicketSyncCrons.ts', // posts Tab Board request/gov events to their Basecamp tickets (2026-12-02), seed row BoardTicketSync
 ];
 
 /** Files where the identifier is used as a VALUE rather than called — `const run =

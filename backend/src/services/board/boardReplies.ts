@@ -7,7 +7,8 @@
  * Ali declined a request with a list for the builder to pick from, and her answer would have landed in a
  * thread no screen pointed at.
  *
- * This module adds the signal without changing the turn rule (decisions still decide whose turn it is):
+ * This module adds the signal (2026-12-02: the tracker's turn and the board's stage now also read it, by one rule; see
+ * boardAllRequests.stageOf and boardTrack.turnFor):
  *   - `lastMessage` on a request: who wrote last, the requester or the team (Ali, Kes), and when.
  *   - `loadRepliesWaiting`: DECIDED requests whose last word is the requester's, so a reply after a decline or
  *     an approval reaches the approver's queue instead of disappearing with the request.

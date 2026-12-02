@@ -26,6 +26,7 @@
  */
 import { dueOn, type HandoffDeps } from '../agentDomain/toolBuildHandoff';
 import { bcGetAll, bcPost } from './basecampClient';
+import { findTicket, openTicket } from './internRequestTickets';
 
 const BUCKET = (): string => process.env.AGENT_TOOL_HANDOFF_BC_BUCKET || '7463955';
 const TODOLIST = (): string => process.env.AGENT_TOOL_HANDOFF_BC_TODOLIST || '10406233777';
@@ -81,7 +82,17 @@ export async function openHandoffTicket(
   return made.app_url;
 }
 
-/** The Basecamp half of `HandoffDeps`, to be spread beside the request half. */
-export function ticketDeps(): Pick<HandoffDeps, 'findTicket' | 'openTicket'> {
-  return { findTicket: findHandoffTicket, openTicket: (input) => openHandoffTicket(input) };
+/**
+ * The Basecamp half of `HandoffDeps`, to be spread beside the request half.
+ *
+ * Since CC-20261201-4x3a (Ali, 2026-12-02: "post all the tickets to the internship group and assign to me and copy them on")
+ * tickets go to the internship project's "Intern Requests" list, Tools group, assigned to Ali, with the requester following:
+ * see internRequestTickets.ts. findHandoffTicket / openHandoffTicket above are the previous Ali Personal destination, kept
+ * for the tickets already opened there; nothing new is filed there.
+ */
+export function ticketDeps(requesterEmail = ''): Pick<HandoffDeps, 'findTicket' | 'openTicket'> {
+  return {
+    findTicket: (requestId) => findTicket('tool', requestId),
+    openTicket: async (input) => (await openTicket('tool', { ...input, requesterEmail })).url,
+  };
 }

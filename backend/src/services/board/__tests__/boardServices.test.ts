@@ -179,7 +179,7 @@ describe('gov lines: membership-scoped, no money, emails only for the approver',
 });
 
 describe('schema', () => {
-  it('creates only the sign-in tables (no board request tables: decision C) and survives a failing statement', async () => {
+  it('creates the sign-in and ticket-store tables but no board REQUEST table (decision C: requests stay in the platform queues) and survives a failing statement', async () => {
     const sql: string[] = [];
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     await ensureBoardSchema(async (q) => { sql.push(q); if (q.includes('idx_board_sessions_email')) throw new Error('boom'); });

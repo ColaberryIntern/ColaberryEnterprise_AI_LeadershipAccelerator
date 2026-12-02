@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { handleDecideChangeRequest } from '../../controllers/agentChangeRequestController';
 import { handleDecideToolRequest } from '../../controllers/toolRequestDecisionController';
@@ -24,15 +24,18 @@ const router = Router();
 
 const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(), context: z.string(),
   waitingSince: z.string().nullable(), hoursWaiting: z.number().nullable(), stale: z.boolean(), decide: z.string(),
-  lastMessage: LastMessageOut.nullable().optional() }).strict();
+  lastMessage: LastMessageOut.nullable().optional(), ticketUrl: z.string().nullable().optional() }).strict();
 // CC-20261201-4x3a: decided requests the requester answered after the decision.
 const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), repliedAt: z.string() }).strict();
 // CC-20261201-4x3a: every intern request in motion or changed in 30 days, with its derived stage.
 const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), stage: z.enum(['you', 'intern', 'build', 'closed']), requestedAt: z.string().nullable(),
-  changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable() }).strict();
-const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem),
+  changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable(), ticketUrl: z.string().nullable().optional() }).strict();
+// 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
+const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
+  daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable() }).strict();
+const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem), gov: z.array(GovCard),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
 router.get('/api/board/queue', requireApprover, async (req, res) => {
@@ -43,41 +46,36 @@ router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(h
 router.post('/api/board/queue/change/:id/decide', requireApprover, asBoardPerson(handleDecideChangeRequest));
 
 /**
- * POST /api/board/queue/tool/:id/build-ticket (CC-20261201-4x3a). Ali: approved tool cards on the board had no next step.
+ * POST /api/board/queue/{tool|change}/:id/ticket (CC-20261201-4x3a, 2026-12-02). The ONE Basecamp ticket for an intern
+ * request, opened the first time an approver opens the request, at ANY status: in the internship project's "Intern
+ * Requests" list (Tools / Change Requests groups), assigned to the intern + the approver who opened it, the intern
+ * following, a scope line first (services/board/requestTicket). Approvers only. Idempotent: the stored (or an older,
+ * adopted) ticket is returned and nothing is opened twice. Nothing is posted on the request's thread: the link is served
+ * as `ticketUrl` on the queue, the all-requests list and the tracker instead.
+ * `.../build-ticket` is the same handler under its first name (Tab Board 1.37-1.38 call it), kept so an older board works.
  *
- * The SAME handoff the Enterprise Tool requests page's "Open the build ticket" button runs (prepareToolBuildHandoff), behind the
- * one approver list. Idempotent by the service's own rule: it looks for the ticket already opened for this request first, so a
- * second click returns that ticket instead of opening another. The tool name is read from the request's own detail row at click
- * time (the admin page sends the name it displayed; the board holds no stale copy to guard against).
- *
- *   201 { url, already_open: false }   opened now        200 { url, already_open: true }   one existed
- *   404 no such tool request           409 not approved to build / no detail               502 Basecamp did not take it
+ *   201 { url, already_open: false, follower, missing }   200 { url, already_open: true, follower: null, missing: [] }
+ *   404 unknown request / bad id   409 wrong kind   502 Basecamp did not take it   500 logged
  */
-const BuildTicketOut = z.object({ url: z.string(), already_open: z.boolean() }).strict();
-router.post('/api/board/queue/tool/:id/build-ticket', requireApprover, async (req, res) => {
+const TicketOut = z.object({ url: z.string(), already_open: z.boolean(), follower: z.boolean().nullable(), missing: z.array(z.string()) }).strict();
+const requestTicket = (kind: 'tool' | 'change') => async (req: Request, res: Response) => {
   const id = z.string().uuid().safeParse(req.params.id);
-  if (!id.success) { res.status(404).json({ error: 'No such tool request.' }); return; }
+  if (!id.success) { res.status(404).json({ error: 'No such request.' }); return; }
   try {
-    const { default: Detail } = await import('../../models/AgentDomainToolRequestDetail');
-    const detail = await Detail.findByPk(id.data);
-    if (!detail) { res.status(404).json({ error: 'No such tool request.' }); return; }
-    const { prepareToolBuildHandoff, requestDeps } = await import('../../services/agentDomain/toolBuildHandoff');
-    const { ticketDeps } = await import('../../services/ops/toolBuildHandoffTicket');
-    const out = await prepareToolBuildHandoff({ requestId: id.data, toolName: detail.tool_name }, { ...requestDeps(), ...ticketDeps() });
+    const { ensureRequestTicket } = await import('../../services/board/requestTicket');
+    const out = await ensureRequestTicket(kind, id.data, req.board!.email);
     if (out.kind === 'opened' || out.kind === 'exists') {
-      const url = out.handoff.ticket.url;
-      if (!url) { res.status(502).json({ error: 'Basecamp did not open the ticket: ' + (out.handoff.ticket.error || 'no reason given'), error_class: 'UpstreamUnavailable' }); return; }
       res.status(out.kind === 'opened' ? 201 : 200);
-      sendValidated(res, BuildTicketOut, { url, already_open: out.kind === 'exists' }, 'board_build_ticket');
+      sendValidated(res, TicketOut, { url: out.url, already_open: out.kind === 'exists', follower: out.follower, missing: out.missing }, 'board_request_ticket');
       return;
     }
-    if (out.kind === 'not_found') { res.status(404).json({ error: 'No such tool request.' }); return; }
-    const why = out.kind === 'not_approved' ? `This request is ${out.status}. A build ticket is opened once it is approved to build.`
-      : out.kind === 'not_a_tool_request' ? 'A build ticket is opened from a tool request.'
-        : out.kind === 'no_detail' ? 'This request carries no details, so there is nothing to hand off.'
-          : 'The tool name changed while this was open. Refresh and try again.';
-    res.status(409).json({ error: why, error_class: 'BuildTicketRefused' });
-  } catch (err) { fail(res, err, 'board_build_ticket_failed'); }
-});
+    const status = out.kind === 'not_found' ? 404 : out.kind === 'failed' ? 502 : 409;
+    res.status(status).json({ error: 'message' in out ? out.message : 'Refused.', error_class: out.kind === 'failed' ? 'UpstreamUnavailable' : 'TicketRefused' });
+  } catch (err) { fail(res, err, 'board_request_ticket_failed'); }
+};
+router.post('/api/board/queue/tool/:id/ticket', requireApprover, requestTicket('tool'));
+router.post('/api/board/queue/change/:id/ticket', requireApprover, requestTicket('change'));
+router.post('/api/board/queue/tool/:id/build-ticket', requireApprover, requestTicket('tool'));
+router.post('/api/board/queue/change/:id/build-ticket', requireApprover, requestTicket('change'));
 
 export default router;

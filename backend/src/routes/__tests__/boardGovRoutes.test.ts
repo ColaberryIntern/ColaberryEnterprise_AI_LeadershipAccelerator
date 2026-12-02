@@ -16,6 +16,10 @@ jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collec
 jest.mock('../../services/factory/proposal/resolveProjectNeed', () => ({ resolveProjectNeed: (...a: unknown[]) => mockResolve(...a) }));
 jest.mock('../../services/factory/proposal/resumeCycles', () => ({ resumeUnblocked: (...a: unknown[]) => mockResume(...a) }));
 jest.mock('../../models/ContractTrack', () => ({ __esModule: true, default: { findAll: (...a: unknown[]) => mockTracks(...a) } }));
+const mockView = jest.fn(), mockGetTicket = jest.fn(), mockGovTicket = jest.fn();
+jest.mock('../../services/board/govTicket', () => ({ ensureGovTicket: (...a: unknown[]) => mockGovTicket(...a) }));
+jest.mock('../../services/factory/govProjectProjection', () => ({ getStudentGovProjectView: (...a: unknown[]) => mockView(...a) }));
+jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
 jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
 
 import express from 'express';
@@ -126,5 +130,75 @@ describe('collection form: built from MY visible needs; answers obey the same ru
   it('POST with a malformed body is 400 and resolves nothing', async () => {
     expect((await request(app).post(`/api/board/gov/${P1}/collection-form`).set(as(INTERN)).send({ answers: [] })).status).toBe(400);
     expect(mockResolve).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/board/gov/:projectId/brief: the live proposal dashboard (T006)', () => {
+  const LINE = { key: 'a', title: 'Herriman Work Orders', agency: 'Herriman', stage: 'in_build', closeDate: '2026-12-06', daysLeft: 4,
+    buildPct: null, verified: null, total: null, interns: [{ name: 'Omolola' }], deliveryProjectId: P1, updatedAt: null };
+  beforeEach(() => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [LINE] });
+    mockTracks.mockResolvedValue([]); mockView.mockResolvedValue({ proposalReadiness: { pct: 50, passing: 2, total: 4, extra: 1 } });
+    mockGetTicket.mockResolvedValue({ url: 'https://3.basecamp.com/x/todolists/9' });
+  });
+  it('a member: stage, waiting on Ali or Kes (an approval is open), but no pricing or approval text anywhere', async () => {
+    const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(INTERN));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ title: 'Herriman Work Orders', priority: true, waitingOn: 'Ali or Kes', readiness: { pct: 50, passing: 2, total: 4 },
+      ticketUrl: 'https://3.basecamp.com/x/todolists/9', stories: null });
+    expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);
+    expect(JSON.stringify(r.body)).not.toMatch(/pricing|hourly_rate|go_no_go/);
+    expect(r.body.nextSteps).toContain('Waiting on Ali or Kes for 2 decisions');
+  });
+  it('the approver sees every need', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [LINE] });
+    const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.needs).toHaveLength(3);
+  });
+  it('a failing source is null and logged; the rest of the Brief still shows', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockView.mockRejectedValue(new Error('x')); mockGetTicket.mockRejectedValue(new Error('y'));
+    const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(INTERN));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ readiness: null, ticketUrl: null, waitingOn: 'Ali or Kes' });
+    expect(warn.mock.calls.map((c) => String(c[0])).join()).toContain('board_gov_brief_source_failed');
+    warn.mockRestore();
+  });
+  it('not a member: 404 before any read; a member project that is no longer a live contract: 404', async () => {
+    expect((await request(app).get(`/api/board/gov/${P2}/brief`).set(as(INTERN))).status).toBe(404);
+    expect(mockGovLines).not.toHaveBeenCalled();
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [] });
+    expect((await request(app).get(`/api/board/gov/${P1}/brief`).set(as(INTERN))).status).toBe(404);
+  });
+});
+
+describe('POST /api/board/gov/:projectId/ticket: the contract list, approver only (T007)', () => {
+  it('opened: 201 with the link and who could not be added; the clicker identity is passed through', async () => {
+    mockGovTicket.mockResolvedValue({ kind: 'opened', url: 'https://bc/todos/5', follower: true, missing: ['x@y.com'] });
+    const r = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ url: 'https://bc/todos/5', already_open: false, follower: true, missing: ['x@y.com'] });
+    expect(mockGovTicket).toHaveBeenCalledWith(expect.objectContaining({ email: 'ali@colaberry.com' }), P1);
+  });
+  it('already open: 200, already_open true', async () => {
+    mockGovTicket.mockResolvedValue({ kind: 'exists', url: 'https://bc/todos/5', follower: null, missing: [] });
+    const r = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
+    expect(r.status).toBe(200); expect(r.body.already_open).toBe(true);
+  });
+  it('an intern, even a member of the contract, gets 403 and nothing is opened', async () => {
+    const r = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(INTERN));
+    expect(r.status).toBe(403); expect(mockGovTicket).not.toHaveBeenCalled();
+  });
+  it('bad id or not a live contract: 404; Basecamp down: 502; a thrown store error: 500 with nothing leaked', async () => {
+    expect((await request(app).post('/api/board/gov/not-a-uuid/ticket').set(as(ALI))).status).toBe(404);
+    mockGovTicket.mockResolvedValue({ kind: 'not_found', message: 'No such live gov contract.' });
+    expect((await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI))).status).toBe(404);
+    mockGovTicket.mockResolvedValue({ kind: 'failed', message: 'Basecamp did not open the contract list.' });
+    const bad = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
+    expect(bad.status).toBe(502); expect(bad.body.error_class).toBe('UpstreamUnavailable');
+    mockGovTicket.mockRejectedValue(new Error('db password=hunter2'));
+    const boom = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
+    expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
   });
 });
