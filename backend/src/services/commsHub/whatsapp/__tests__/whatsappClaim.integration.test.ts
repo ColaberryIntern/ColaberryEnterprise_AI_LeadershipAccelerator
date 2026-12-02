@@ -101,8 +101,31 @@ describeIfDb('CH10.4 WhatsApp claim and sending state, on a scratch Postgres', (
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: whatsapp_window' WHERE id = $1 RETURNING id", [other, at(3600_000)]);
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: quiet_hours' WHERE id = $1 RETURNING id", [inApp, at(7200_000)]);
     expect(await state.clearBreaker()).toEqual({ was: until, released: 1 });
-    const rows = await q<{ id: string; due: boolean }>('SELECT id, next_attempt_at <= now() AS due FROM comms_hub_deliveries WHERE id = ANY($1::uuid[])', [[held, other, inApp]]);
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.due]))).toEqual({ [held]: true, [other]: false, [inApp]: false });
+    /*
+     * Asserted against the SCENARIO's clock, not Postgres's `now()`.
+     *
+     * This read used to be `next_attempt_at <= now() AS due` and expect
+     * `{held: true, other: false, inApp: false}`. `other` and `inApp` are parked at `at(3600_000)`
+     * and `at(7200_000)`, which are fixed instants derived from `T0` (2026-12-01T18:00:00Z). Real
+     * time passed 19:00Z on 2026-12-01 and both flipped to due, so the suite began failing on every
+     * branch and on main - from the wall clock moving, with nothing in the code changing.
+     *
+     * The fix is not a newer date, which would only reset the timer. The two claims this test
+     * actually makes are time-independent, so they are now written that way:
+     *   - the HELD row was released, so its next attempt is no longer the breaker's `until`
+     *   - the other two were NOT TOUCHED, so they still hold exactly the instants set above
+     * "Nothing else is touched" is the test's own name, and equality says it better than a
+     * due/not-due boolean ever did.
+     */
+    const rows = await q<{ id: string; next_attempt_at: Date }>('SELECT id, next_attempt_at FROM comms_hub_deliveries WHERE id = ANY($1::uuid[])', [[held, other, inApp]]);
+    const nextAttempt = Object.fromEntries(rows.map((r) => [r.id, new Date(r.next_attempt_at).getTime()]));
+    // Released: `clearBreaker` moves it to the real clock, so it is due the moment this runs. Both
+    // sides of this comparison are the real clock, which is why it cannot rot. Comparing it to
+    // `until` instead would be a fresh time bomb: true only until 2026-12-03T18:00Z.
+    expect(nextAttempt[held]).toBeLessThanOrEqual(Date.now());
+    // Untouched: still EXACTLY the instants set above. Fixed on both sides, so never time-dependent.
+    expect({ other: nextAttempt[other], inApp: nextAttempt[inApp] })
+      .toEqual({ other: at(3600_000).getTime(), inApp: at(7200_000).getTime() });
     expect((await state.read()).breaker_until).toBeNull();
     expect((await state.clearBreaker()).released).toBe(0);
   });
