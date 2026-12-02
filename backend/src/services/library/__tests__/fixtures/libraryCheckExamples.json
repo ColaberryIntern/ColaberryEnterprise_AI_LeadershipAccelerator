@@ -5693,7 +5693,7 @@
       "text": "---\nname: team-notes\ndescription: Writes meeting notes.\ndisable-model-invocation: true\n---\nRead the transcript and write short notes.\n\n## Steps\n1. List decisions.\n2. List owners.\n"
      },
      {
-      "path": "{{repeat:5000:a}}{{secret:aws}}.md",
+      "path": "{{repeat:5000:a}}-{{secret:aws}}.md",
       "text": "x\n"
      }
     ]
