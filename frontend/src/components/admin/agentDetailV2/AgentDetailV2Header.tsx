@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { AgentDetail } from '../../../services/agentDetailApi';
 import { AutonomyLevel } from '../../../services/workforceOrgChartApi';
 import { showsGovernedOutbound } from './governedOutboundAgents';
@@ -125,17 +124,9 @@ export const LEVEL_PILL_CLASS: Record<AutonomyLevel, string> = {
   communicate: 'adv2-bad',
 };
 
-// The mockup's Google Fonts link — injected once, scoped to when this page
-// is actually visited, rather than added to public/index.html (which would
-// cost every page load, not just this one).
-export function useAdv2Fonts() {
-  useEffect(() => {
-    const id = 'adv2-fonts-link';
-    if (document.getElementById(id)) return;
-    const link = document.createElement('link');
-    link.id = id;
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap';
-    document.head.appendChild(link);
-  }, []);
-}
+/* R1, 2026-12-02 — useAdv2Fonts() was deleted here. It injected a Google Fonts
+ * <link> for IBM Plex Sans and Mono at runtime, which gave this one admin page a
+ * typeface no other page in the product uses and cost it a third-party request.
+ * --adv2-sans and --adv2-mono now alias --font-body and --font-mono, so the page
+ * renders in the same Roboto as everything around it. Its two callers were this
+ * file and AgentDetailLayout.tsx; both are updated in the same change. */
