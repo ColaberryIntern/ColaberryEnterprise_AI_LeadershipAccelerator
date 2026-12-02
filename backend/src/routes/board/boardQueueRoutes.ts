@@ -28,7 +28,11 @@ const Item = z.object({ kind: z.enum(['tool', 'change', 'gov_need']), id: z.stri
 // CC-20261201-4x3a: decided requests the requester answered after the decision.
 const Reply = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
   context: z.string(), status: z.string(), repliedAt: z.string() }).strict();
-const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply),
+// CC-20261201-4x3a: every intern request in motion or changed in 30 days, with its derived stage.
+const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), title: z.string(), from: z.string(), fromName: z.string().optional(),
+  context: z.string(), status: z.string(), stage: z.enum(['you', 'intern', 'build', 'closed']), requestedAt: z.string().nullable(),
+  changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable() }).strict();
+const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
 router.get('/api/board/queue', requireApprover, async (req, res) => {
