@@ -1,11 +1,12 @@
 import { env } from '../../../config/env';
 import { isExplorerFeatureEnabled } from '../../../config/explorerGrowthFlags';
 import { redactForLogs } from '../../../utils/piiRedaction';
-import { DEFAULT_BRAND_VOICE, generateMessage } from '../../aiMessageService';
+import { generateMessage } from '../../aiMessageService';
 import { buildCompositeContext } from '../../contextGraphService';
 import { validateGeneratedMessage, validateSubjectLine } from '../../messageValidatorService';
 import { loadBrainRules } from '../brainRules';
 import { resolveExplorerBrandId } from '../../explorerIdentity';
+import { resolveExplorerBrandVoice } from '../explorerBrandVoice';
 import { enqueueExplorerDraft, loadEarlierExplorerEmails, loadExplorerSignals } from './explorerApproval';
 import type { ExplorerFactSet } from '../explorerFactGuard';
 import { groundDraft } from '../explorerKnowledgeGrounding';
@@ -106,13 +107,18 @@ export function liveDeps(): DraftRenderDeps {
     generate: generateMessage,
     validate: validateGeneratedMessage,
     ground: groundForDraft,
-    // THE PHASE 4 SEAM. Explorer has no brand to resolve rules by today: `enrollments`
-    // carries no `brand_id` and content resolution runs `{ brand_id: null,
-    // allow_unscoped: true }` on purpose. So this returns the historical identity at
-    // rule-set version 0, which the characterization test proves produces a byte-identical
-    // prompt to passing nothing. When Phase 4 gives a learner a brand, only this line
-    // changes - to read the brand's published `voice` through `getCurrentRules`.
-    resolveBrandVoice: async () => DEFAULT_BRAND_VOICE,
+    // THE PHASE 4 SEAM, CLOSED 2026-12-02 (Ali: "Maya is Colaberry training so she should be
+    // in that brand"). This used to return `DEFAULT_BRAND_VOICE`, which names "Colaberry
+    // Enterprise AI Division" - a different brand from the one Explorer's whole population
+    // belongs to - so every draft recorded the wrong brand on its row.
+    //
+    // The seam's own premise, that Explorer had no brand to resolve by, stopped being true
+    // when `explorerIdentity` landed; `loadBrainRules` two lines below already uses it.
+    // `resolveExplorerBrandVoice` reads the brand's published voice through `getCurrentRules`,
+    // which is exactly what this note specified, and degrades to the historical default when
+    // the brand cannot be resolved. Nothing is published yet, so the prompt is unchanged today
+    // and the fix is to the record; see that module's header.
+    resolveBrandVoice: resolveExplorerBrandVoice,
     commitDraft,
     recommitDraft,
     // OH1j: the same brain the Open House emails use, one piece per person per 72 hours.

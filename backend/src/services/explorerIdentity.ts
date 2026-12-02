@@ -37,10 +37,20 @@ export const EXPLORER_BRAND = {
   brandSlug: 'colaberry-training',
 } as const;
 
-/** Explorer's brand, as the two ids every tenant-scoped write needs. */
+/** Explorer's brand, as the two ids every tenant-scoped write needs, plus its display name. */
 export interface ExplorerBrandContext {
   tenantId: string;
   brandId: string;
+  /**
+   * The brand's own name, e.g. "Colaberry Training".
+   *
+   * Carried here rather than looked up again, and rather than written as a constant, because
+   * the only other way to name the brand in generated copy is to hardcode it - and a hardcoded
+   * display name is how `DEFAULT_BRAND_VOICE` came to call Explorer's population "Colaberry
+   * Enterprise AI Division", which is a different brand. It rides the SAME lookup and the same
+   * cache as the ids, so the name cannot drift from the id it describes.
+   */
+  brandName: string;
 }
 
 /**
@@ -86,7 +96,11 @@ export async function resolveExplorerBrandContext(): Promise<ExplorerBrandContex
     // instead of inserting a row nobody can authorize later.
     const tenantId = (brand as unknown as { tenant_id?: string | null }).tenant_id ?? null;
     if (!tenantId) return null;
-    cachedContext = { tenantId, brandId: brand.id };
+    // A brand row with no usable name falls back to the slug rather than to an empty string:
+    // an empty name would reach generated copy as "a professional outreach specialist for ",
+    // and a blank is harder to notice in review than a slug is.
+    const name = String((brand as unknown as { name?: string | null }).name ?? '').trim();
+    cachedContext = { tenantId, brandId: brand.id, brandName: name || EXPLORER_BRAND.brandSlug };
     return cachedContext;
   } catch {
     // Structured logging deliberately omitted, for the reason given on
