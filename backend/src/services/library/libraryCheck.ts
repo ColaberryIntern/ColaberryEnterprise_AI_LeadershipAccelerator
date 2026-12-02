@@ -214,14 +214,19 @@ function run(C: Compiled, input: unknown, links: string[]): CheckResult {
   str(share.name, 'name');
   if (type !== 'skill' && type !== 'prompt') { add('name', 0, 'type_unknown', 'block'); return result(C, found); }
   if (!share.fields || typeof share.fields !== 'object' || Array.isArray(share.fields) || !Array.isArray(share.files)) throw new TypeError('bad share');
+  // NFC first, as the plan asks. Today it cannot change a result: any path that is not plain ASCII is refused anyway.
   const files = share.files.map((f) => ({ path: str(f.path, 'path').normalize('NFC'), text: str(f.text, 'text') }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const fields = Object.keys(share.fields).sort().map((k) => ({ key: k, text: str(share.fields[k], 'field') }));
 
-  // 1. Counts and sizes, before any pattern reads the text.
+  // 1. Counts and sizes, before any pattern reads the text. A field outside the known names is refused here and never
+  // read, and is never named (its name could be anything, a secret included). A path over the length limit stops here too.
+  const known = C.fields[type];
+  for (const f of fields) if (!known.includes(f.key)) add('field:?', 0, 'field_unknown', 'block');
   if (files.length > C.L.files) add('', 0, 'too_many_files', 'block');
   if (files.reduce((n, f) => n + bytes(f.text), 0) > C.L.bytes) add('', 0, 'too_large', 'block');
-  for (const f of fields) if (bytes(f.text) > C.L.fieldBytes) add(fieldLabel(f.key), 0, 'too_large', 'block');
+  for (const f of fields) if (known.includes(f.key) && bytes(f.text) > C.L.fieldBytes) add(`field:${f.key}`, 0, 'too_large', 'block');
+  files.forEach((f, i) => { if (f.path.length > C.L.pathChars) add(`file ${i + 1}`, 0, 'path_invalid', 'block'); });
   if ([...share.name].length > 4 * C.L.nameChars) add('name', 0, 'too_large', 'block');
   if (found.size) return result(C, found);
 
@@ -237,10 +242,7 @@ function run(C: Compiled, input: unknown, links: string[]): CheckResult {
   });
   nameRules(C, share, add);
   scan(C, share.name, 'name', 'field', add);
-  for (const f of fields) {
-    if (!C.fields[type].includes(f.key)) add(fieldLabel(f.key), 0, 'field_unknown', 'block');
-    scan(C, f.text, fieldLabel(f.key), 'field', add);
-  }
+  for (const f of fields) scan(C, f.text, `field:${f.key}`, 'field', add); // every field is a known name by now
   if (type === 'skill') {
     const top = files.findIndex((f) => f.path === 'SKILL.md');
     if (top === -1) add('SKILL.md', 0, 'one_skill_file', 'block');
@@ -267,7 +269,6 @@ function promptRules(text: string, add: Add): void {
   if ('/!#'.includes(body[0])) add('prompt.md', text.slice(0, text.length - body.length).split('\n').length, 'prompt_start', 'block');
 }
 
-const fieldLabel = (k: string): string => (/^[A-Za-z]{1,40}$/.test(k) ? `field:${k}` : 'field:?');
 function secretIn(C: Compiled, s: string): boolean {
   return C.patterns.some((p) => p.in.includes('path') && p.code.startsWith('secret_') && new RegExp(p.re.source, p.re.flags.replace('g', '')).test(s));
 }

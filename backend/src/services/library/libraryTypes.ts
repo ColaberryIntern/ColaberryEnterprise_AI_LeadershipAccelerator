@@ -30,7 +30,8 @@ export interface ShareFile { path: string; text: string }
 export interface ShareInput {
   type: LibraryType;
   name: string;
-  /** Form fields in a fixed set of names: description, howToUse, example, promptText, expectedOutput, whyYouUseIt. */
+  /** Form fields, by type (libraryRules.json): a skill has description, howToUse, example, whyYouUseIt; a prompt has
+   *  description, expectedOutput, example, whyYouUseIt. A prompt's text is its one file, prompt.md (LB2.2). */
   fields: Record<string, string>;
   files: ShareFile[];
 }

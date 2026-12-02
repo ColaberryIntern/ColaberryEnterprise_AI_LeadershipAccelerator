@@ -5,7 +5,7 @@ import EXAMPLES from './fixtures/libraryCheckExamples.json';
 
 // LB2.2: the server's safety check against the shared examples (the board's libchecktest.js runs the same file and
 // also compares the two checkers result for result). Fake secrets are joined here, at run time, from their parts.
-type Example = { id: string; covers: string[]; share: unknown; links?: string[]; expect: { blocked: boolean; rules: string[] } };
+type Example = { id: string; covers: string[]; share: unknown; links?: string[]; expect: { blocked: boolean; rules: string[]; findings?: CheckResult['findings'] } };
 const DATA = EXAMPLES as unknown as { secrets: Record<string, string[]>; examples: Example[] };
 const SECRETS = Object.fromEntries(Object.entries(DATA.secrets).map(([k, parts]) => [k, parts.join('')]));
 /** {{secret:k}} and {{repeat:n:text}} in every string, keys included. */
@@ -23,7 +23,15 @@ const ALL = DATA.examples.map((e) => [e.id, e] as const);
 describe('libraryCheck: every shared example', () => {
   test.each(ALL)('%s', (_id, e) => {
     const r = checkShare(shareOf(e), { links: e.links });
-    expect({ blocked: r.blocked, rules: rulesOf(r) }).toEqual(e.expect);
+    expect({ blocked: r.blocked, rules: rulesOf(r) }).toEqual({ blocked: e.expect.blocked, rules: e.expect.rules });
+    if (e.expect.findings) expect(r.findings).toEqual(e.expect.findings);
+  });
+
+  test('every form field of both types has examples whose exact findings name it: a secret, a hidden character, one byte too many', () => {
+    for (const t of ['skill', 'prompt'] as const) for (const f of LIBRARY_RULES.fields[t]) for (const rule of ['secret_google_key', 'hidden_character', 'too_large']) {
+      const hit = DATA.examples.some((e) => (e.share as { type?: string }).type === t && (e.expect.findings || []).some((x) => x.file === `field:${f}` && x.rule === rule));
+      expect([t, f, rule, hit]).toEqual([t, f, rule, true]);
+    }
   });
 
   test('every load-time-risks.md entry is proven refused or warned, and the spec near misses pass', () => {
@@ -95,7 +103,8 @@ describe('libraryCheck: failure is a refusal', () => {
 describe('libraryCheck: removing any one rule makes an example fail', () => {
   const differs = (rules: LibraryRules) => DATA.examples.some((e) => {
     const r = checkShare(shareOf(e), { links: e.links, rules });
-    return r.blocked !== e.expect.blocked || JSON.stringify(rulesOf(r)) !== JSON.stringify(e.expect.rules);
+    return r.blocked !== e.expect.blocked || JSON.stringify(rulesOf(r)) !== JSON.stringify(e.expect.rules)
+      || (!!e.expect.findings && JSON.stringify(r.findings) !== JSON.stringify(e.expect.findings));
   });
   test.each(LIBRARY_RULES.patterns.map((p, i) => [p.id, i] as const))('pattern %s', (_id, i) => {
     const r = clone(); r.patterns.splice(i, 1); expect(differs(r)).toBe(true);
