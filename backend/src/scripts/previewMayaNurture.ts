@@ -47,7 +47,7 @@
 import { QueryTypes } from 'sequelize';
 import { connectDatabase, sequelize } from '../config/database';
 import {
-  NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, daysSinceContact, nurtureExclusion, nurtureFunnel,
+  NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, NURTURE_MAX_EMAILS, NURTURE_SEQUENCE_DAYS, daysSinceContact, nurtureExclusion, nurtureFunnel,
   type NurtureCandidate, type NurtureExclusion,
 } from '../services/maya/nurture/nurtureAudience';
 
@@ -57,6 +57,7 @@ interface Row {
   lead_status: string | null;
   has_unsubscribe_event: boolean;
   has_revoked_email_consent: boolean;
+  nurture_emails_sent: number;
   has_paid_enrollment: boolean;
   has_active_subscription: boolean;
   in_any_campaign: boolean;
@@ -93,9 +94,11 @@ const AUDIENCE_SQL = `
               AND s.status = 'active'
          ) AS has_active_subscription,
          EXISTS (SELECT 1 FROM campaign_leads cl WHERE cl.lead_id = p.lead_id) AS in_any_campaign,
+         COALESCE(n.sent, 0)::int AS nurture_emails_sent,
          p.last_contacted_at
     FROM explorer_journey_profiles p
     JOIN leads l ON l.id = p.lead_id
+    LEFT JOIN {{LEDGER}} n ON n.lead_id = p.lead_id
    {{WINDOW}}
 `;
 
@@ -120,6 +123,7 @@ const LABELS: Record<NurtureExclusion, string> = {
   consent_revoked: 'email consent REVOKED (consent_records)',
   paid: 'has PAID (money, not a signup)',
   in_any_campaign: 'in ANY campaign',
+  sequence_complete: `finished the sequence (${NURTURE_MAX_EMAILS} emails)`,
   contacted_recently: 'contacted inside the cadence',
 };
 
@@ -131,7 +135,17 @@ async function run(): Promise<void> {
 
   await connectDatabase();
 
-  const sql = AUDIENCE_SQL.replace(
+  // The ledger is created on first use, so it may not exist. A zero stand-in keeps the report
+  // runnable before the programme has ever sent anything, rather than failing on a missing table.
+  const ledgerExists = (await sequelize.query<{ present: boolean }>(
+    "SELECT to_regclass('public.maya_email_ledger') IS NOT NULL AS present",
+    { type: QueryTypes.SELECT },
+  ))[0]?.present === true;
+  const ledger = ledgerExists
+    ? "(SELECT lead_id, count(*) AS sent FROM maya_email_ledger WHERE purpose = 'nurture' GROUP BY lead_id)"
+    : '(SELECT NULL::int AS lead_id, 0::bigint AS sent WHERE false)';
+
+  const sql = AUDIENCE_SQL.replace('{{LEDGER}}', ledger).replace(
     '{{WINDOW}}',
     newSince > 0 ? `WHERE p.created_at > NOW() - INTERVAL '${newSince} days'` : '',
   );
@@ -148,6 +162,7 @@ async function run(): Promise<void> {
     // A missing consent record ALLOWS for email (CAN-SPAM opt-out basis), so only an explicit
     // `revoked` row blocks. This mirrors assertConsentForSend rather than guessing at it.
     hasRevokedEmailConsent: !!r.has_revoked_email_consent,
+    nurtureEmailsSent: Number(r.nurture_emails_sent) || 0,
     hasPaidEnrollment: !!r.has_paid_enrollment,
     hasActiveSubscription: !!r.has_active_subscription,
     inAnyCampaign: !!r.in_any_campaign,
@@ -176,10 +191,14 @@ async function run(): Promise<void> {
   if (newSince > 0) {
     const perDay = f.due / newSince;
     console.log(`  eligible arrivals per day:        ${perDay.toFixed(2)}`);
-    console.log('  projected daily send with NO exit (population / cadence):');
+    console.log(`  projected daily send, sequence ends at ${NURTURE_MAX_EMAILS} emails (${NURTURE_SEQUENCE_DAYS} days):`);
     for (const d of [30, 90, 180, 365]) {
-      console.log(`    day ${String(d).padStart(3)}: ${Math.round((perDay * d) / cadence)} emails/day`);
+      // Capped: nobody is in the programme longer than the sequence, so the population stops
+      // growing at `arrivals x NURTURE_SEQUENCE_DAYS` instead of accumulating forever.
+      const inProgramme = perDay * Math.min(d, NURTURE_SEQUENCE_DAYS);
+      console.log(`    day ${String(d).padStart(3)}: ${Math.round(inProgramme / cadence)} emails/day`);
     }
+    console.log(`    steady state: ${Math.round((perDay * NURTURE_SEQUENCE_DAYS) / cadence)} emails/day, reached at day ${NURTURE_SEQUENCE_DAYS} and flat after`);
   } else {
     console.log(`  one full pass would be ${Math.round(f.due / cadence)} emails/day at this cadence`);
   }
