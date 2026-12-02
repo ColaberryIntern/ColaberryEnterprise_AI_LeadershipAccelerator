@@ -16,6 +16,11 @@ describe('toolTicketHtml', () => {
     expect(html.endsWith('Tool request id: t-1</div>')).toBe(true);
     expect(html).toContain('Vee Intern asked for this tool. It is waiting on a decision from Ali or Kes.');
   });
+  it('carries the thread so far, escaped; an empty thread says so', () => {
+    const html = toolTicketHtml(R, D, 'V', [], [{ author: 'ali@colaberry.com', body: 'Which <CRM>?', at: '2026-12-02T10:00:00Z' }]);
+    expect(html).toContain('<strong>ali@colaberry.com</strong> (2026-12-02): Which &lt;CRM&gt;?');
+    expect(toolTicketHtml(R, D, 'V', [])).toContain('<li>No messages yet.</li>');
+  });
   it('a request without a form still opens a ticket, and says so', () => {
     const html = toolTicketHtml(R, null, '', []);
     expect(html).toContain('carries no form details yet');

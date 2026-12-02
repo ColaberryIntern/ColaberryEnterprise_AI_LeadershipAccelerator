@@ -35,7 +35,8 @@ describe('change ticket content', () => {
     expect(workRules('change').join(' ')).toMatch(/declined request is the one exception/);
   });
   it('ticketContent picks the tool builder for a tool and the change builder for a change', () => {
-    const tool = ticketContent('tool', { r: { ...R, kind: 'tool', id: 't-1' }, detail: DETAIL, thread: [], requesterName: 'Vee' });
+    const tool = ticketContent('tool', { r: { ...R, kind: 'tool', id: 't-1' }, detail: DETAIL, thread: [{ author: 'ali', body: 'Sent back', at: '2026-12-02' }], requesterName: 'Vee' });
+    expect(tool.description).toContain('Sent back');
     expect(tool.title).toBe('Tool request: crm_read (sales)');
     expect(tool.description).toContain('Tool request id: t-1');
     expect(ticketContent('change', { r: R, detail: null, thread: [], requesterName: '' }).title).toBe('Change request: Sales list is <empty> (sales)');

@@ -103,7 +103,7 @@ export interface EnsureDeps {
 /** Pure. The ticket's title and body for a loaded request. */
 export function ticketContent(kind: TicketKind, req: LoadedRequest): { title: string; description: string } {
   return kind === 'tool'
-    ? { title: toolTicketTitle(req.r, req.detail), description: toolTicketHtml(req.r, req.detail, req.requesterName, workRules('tool')) }
+    ? { title: toolTicketTitle(req.r, req.detail), description: toolTicketHtml(req.r, req.detail, req.requesterName, workRules('tool'), req.thread) }
     : { title: changeTicketTitle(req.r), description: changeTicketHtml(req.r, req.requesterName, req.thread) };
 }
 

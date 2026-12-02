@@ -58,8 +58,10 @@ export function toolTicketTitle(r: ToolRequestLike, d: ToolDetailLike | null): s
   return `Tool request: ${d?.tool_name || r.title} (${r.domain_key})`.slice(0, 250);
 }
 
-/** Pure. The ticket body for a tool request. `rules` are the shared work rules (requestTicket.workRules('tool')). */
-export function toolTicketHtml(r: ToolRequestLike, d: ToolDetailLike | null, requesterName: string, rules: string[]): string {
+/** Pure. The ticket body for a tool request. `rules` are the shared work rules (requestTicket.workRules('tool')); `thread` is
+ * the request's messages so far (oldest first), so a send-back already on the thread is on the ticket too. */
+export function toolTicketHtml(r: ToolRequestLike, d: ToolDetailLike | null, requesterName: string, rules: string[],
+  thread: Array<{ author: string; body: string; at: string }> = []): string {
   const who = esc(requesterName || r.requested_by_identity);
   const form = d
     ? `<ul>${TOOL_FORM_FIELDS.map(([k, label]) => `<li><strong>${label}:</strong> ${esc(d[k]) || '<em>(blank)</em>'}</li>`).join('')}</ul>`
@@ -69,6 +71,9 @@ export function toolTicketHtml(r: ToolRequestLike, d: ToolDetailLike | null, req
     `<div><br>${who} asked for this tool. It is ${esc(statusWords(r.status))}. ${who} follows this ticket, so every update posted here reaches them: decisions, questions, changes to the request, and build progress.</div>`,
     `<div><br><strong>Domain:</strong> ${esc(r.domain_key)}</div>`,
     `<div><br><strong>The request as filed:</strong></div>${form}`,
+    `<div><br><strong>Thread so far:</strong></div><ul>${thread.length
+      ? thread.map((m) => `<li><strong>${esc(m.author)}</strong> (${esc(String(m.at).slice(0, 10))}): ${esc(m.body)}</li>`).join('')
+      : '<li>No messages yet.</li>'}</ul>`,
     '<div><br><strong>How this ticket is worked:</strong></div>',
     `<ul>${rules.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`,
     '<div><br>When it is approved, the build scaffold and the Claude Code prompt are posted here as a comment.</div>',
