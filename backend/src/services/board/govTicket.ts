@@ -4,7 +4,7 @@
  * Ali: "the first click opens one tab and creates the contract's own list in the internship project, assigned to the
  * intern(s), Sharath and Ali". So the first open of a contract on the Tab Board finds or creates the list
  * "Gov: <contract>" (services/ops/internRequestTickets.createContractList) and opens ONE to-do in it, "Proposal: <title>",
- * assigned to the interns on the contract + the gov lead (BOARD_GOV_LEAD_EMAIL, default Sharath) + Ali (final sign-off) +
+ * assigned to the interns on the contract + the gov team (govTeam.ts: Ali, Ram, Kes, the gov lead) + Ali (final sign-off) +
  * whoever clicked, all following, due on the contract's close date. ticketSync posts the contract's events to that to-do.
  *
  * Visibility: interns follow this to-do, so it never carries pricing, approvals or amounts. The body says so.
@@ -23,22 +23,26 @@ import type { NewTicket, StoredTicket } from './ticketStore';
 import type { OpenedTicket, TicketInput } from '../ops/internRequestTickets';
 import { todoIdFromUrl, type TicketOutcome } from './requestTicket';
 
-export const DEFAULT_GOV_LEAD = 'sharath@colaberry.com';
+import { DEFAULT_GOV_LEAD, govLeadEmail, govTeamEmails } from './govTeam';
+
+export { DEFAULT_GOV_LEAD, govLeadEmail };
 export const FINAL_SIGNOFF = 'ali@colaberry.com';
 
 const esc = (s: string): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const norm = (e: string): string => e.trim().toLowerCase();
 
-export function govLeadEmail(): string { return norm(process.env.BOARD_GOV_LEAD_EMAIL || DEFAULT_GOV_LEAD); }
 
 /** Pure. The marker that ties a to-do to its contract (idempotency). */
 export function govMarker(projectId: string): string { return `Gov project id: ${projectId}`; }
 
 export function govTodoTitle(line: Pick<GovContractLine, 'title'>): string { return `Proposal: ${line.title}`.slice(0, 250); }
 
-/** Pure. Interns (by email), the gov lead, Ali, the clicker; each once, lower-case. */
-export function govAssignees(line: Pick<GovContractLine, 'interns'>, actorEmail: string, lead: string): string[] {
-  const emails = [...line.interns.map((i) => i.email ?? ''), lead, FINAL_SIGNOFF, actorEmail].map(norm).filter(Boolean);
+/**
+ * Pure. Interns (by email), the gov team (v1.40.0: Ali, Ram, Kes and the gov lead share ONE list, so every perspective meets
+ * there; a single email is still accepted), Ali, the clicker; each once, lower-case.
+ */
+export function govAssignees(line: Pick<GovContractLine, 'interns'>, actorEmail: string, team: string | readonly string[]): string[] {
+  const emails = [...line.interns.map((i) => i.email ?? ''), ...(typeof team === 'string' ? [team] : team), FINAL_SIGNOFF, actorEmail].map(norm).filter(Boolean);
   return [...new Set(emails)];
 }
 
@@ -72,7 +76,8 @@ export interface GovTicketDeps {
   open: (listId: number, input: TicketInput) => Promise<OpenedTicket>;
   save: (t: NewTicket) => Promise<StoredTicket>;
   bucket: () => string;
-  lead: () => string;
+  /** The gov team, or (older callers/tests) one lead email. */
+  lead: () => string | readonly string[];
   now?: () => Date;
 }
 
@@ -125,7 +130,7 @@ export async function defaultGovDeps(who: BoardIdentity): Promise<GovTicketDeps>
     open: (listId, input) => ops.openTicketIn(listId, input),
     save: (t) => store.saveTicket(t),
     bucket: () => ops.ticketBucket(),
-    lead: govLeadEmail,
+    lead: govTeamEmails,
   };
 }
 

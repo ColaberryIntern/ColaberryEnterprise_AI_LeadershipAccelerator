@@ -12,6 +12,9 @@ jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...
 jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listAllChangeRequests: (...a: unknown[]) => mockAll(...a) }));
 jest.mock('../../services/board/requestTicket', () => ({ ensureRequestTicket: (...a: unknown[]) => mockTicket(...a) }));
 const mockTicketUrls = jest.fn();
+const mockVetted = jest.fn(), mockVettedBrief = jest.fn();
+jest.mock('../../services/board/boardVettedBids', () => ({ vettedBids: (...a: unknown[]) => mockVetted(...a) }));
+jest.mock('../../services/board/boardDecisionBrief', () => ({ loadVettedBrief: (...a: unknown[]) => mockVettedBrief(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
@@ -35,6 +38,7 @@ const base = { name: 'x', known: true, sections: [], govMember: false, govProjec
 const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true };
 const KES = { ...base, email: 'kes@colaberry.com', isApprover: true };
 const OWNER_NOT_APPROVER = { ...base, email: 'owner@x.com', isApprover: false, sections: ['gov_contracts', 'program'] };
+const RAM = { ...base, email: 'ram@colaberry.com', isApprover: false, govTeam: true, sections: ['gov_contracts'] };
 const BUILDER = { ...base, email: 'builder@x.com', isApprover: false, agentDomains: ['admissions'] };
 const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 const RID = '55555555-5555-4555-8555-555555555555', P1 = '66666666-6666-4666-8666-666666666666';
@@ -44,7 +48,7 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 let errSpy: jest.SpyInstance, warnSpy: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks(); seen.length = 0; setBoardReady(true);
-  mockReplies.mockResolvedValue([]); mockLast.mockResolvedValue(new Map()); mockAllReqs.mockResolvedValue([]); mockTicketUrls.mockResolvedValue(new Map());
+  mockReplies.mockResolvedValue([]); mockLast.mockResolvedValue(new Map()); mockAllReqs.mockResolvedValue([]); mockTicketUrls.mockResolvedValue(new Map()); mockVetted.mockResolvedValue([]);
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => { errSpy.mockRestore(); warnSpy.mockRestore(); });
@@ -85,10 +89,58 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
       priority: true, interns: ['Om'], ticketUrl: null }]);
     expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
   });
+  it('gov cards: only contracts with an intern; vetted bids from the morning report come as their own list', async () => {
+    mockAll.mockResolvedValue([]); mockNeeds.mockResolvedValue([]);
+    const P2 = '77777777-7777-4777-8777-777777777777';
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [
+      { title: 'Staffed', agency: 'City', stage: 'in_build', closeDate: null, daysLeft: 20, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null },
+      { title: 'Nobody yet', agency: 'County', stage: 'ready_to_assign', closeDate: null, daysLeft: 20, interns: [], deliveryProjectId: P2, updatedAt: null }] });
+    const bid = { id: 'abc-123', title: 'Dallas LMS', agency: 'City of Dallas', closeDate: '2026-12-10', daysLeft: 8, priority: false, fitScore: 80,
+      estimatedValue: null, valueBasis: null, category: null, coveragePct: 100, reason: 'Matches our services', quote: null,
+      openUrl: 'https://enterprise.colaberry.ai/admin/gov-qualification?gws=gws%3Aabc-123', sourceUrl: null };
+    mockVetted.mockResolvedValue([bid]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => g.title)).toEqual(['Staffed']);
+    expect(r.body.vetted).toEqual([bid]);
+  });
+  it('GET /api/board/vetted/:id/brief: approvers get the decision brief; 404 when not vetted; bad id 404 with no read; 403 for others', async () => {
+    mockVettedBrief.mockResolvedValue(null);
+    expect((await request(app).get('/api/board/vetted/abc-123/brief').set(as(ALI))).status).toBe(404);
+    mockVettedBrief.mockClear();
+    expect((await request(app).get('/api/board/vetted/a%20b/brief').set(as(ALI))).status).toBe(404);
+    expect(mockVettedBrief).not.toHaveBeenCalled();
+    expect((await request(app).get('/api/board/vetted/abc-123/brief').set(as(BUILDER))).status).toBe(403);
+    expect(mockVettedBrief).not.toHaveBeenCalled();
+    const decision = { verdict: 'pursue', bidScore: { score: 82, band: 'go', bandLabel: 'Go for it', confidence: 100, parts: [] }, headline: 'AI recommends bidding.',
+      reason: null, quote: null, coveragePct: 100, fitScore: 80, estimatedValue: null, valueNote: 'no value published', category: null, whatTheyWant: 'An LMS',
+      whatWedBuild: 'An LMS', counts: { have: 3, partial: 1, new: 0 }, capabilities: [], risks: [], questions: [], requirementsCount: 200, hasVetting: true,
+      nextSteps: [], openUrl: null, sourceUrl: null };
+    mockVettedBrief.mockResolvedValue({ id: 'abc-123', title: 'Dallas LMS', agency: null, closeDate: null, daysLeft: null, priority: false, fitScore: 80,
+      estimatedValue: null, valueBasis: null, category: null, coveragePct: 100, reason: null, quote: null, openUrl: 'https://x', sourceUrl: null, decision });
+    const r = await request(app).get('/api/board/vetted/abc-123/brief').set(as(KES));
+    expect(r.status).toBe(200);
+    expect(r.body.decision.bidScore.score).toBe(82);
+    expect(mockVettedBrief).toHaveBeenCalledWith('abc-123');
+  });
+  it('the gov team (Ram): the gov half only (contracts with an intern + vetted bids), never intern requests or gov needs; vetted Briefs open', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Staffed', agency: null, stage: 'in_build', closeDate: null, daysLeft: 20, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
+    mockVetted.mockResolvedValue([]);
+    const r = await request(app).get('/api/board/queue').set(as(RAM));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ items: [], all: [], replies: [], staleCount: 0 });
+    expect(r.body.gov.map((g: any) => g.title)).toEqual(['Staffed']);
+    expect(mockAll).not.toHaveBeenCalled(); expect(mockNeeds).not.toHaveBeenCalled();
+    mockVettedBrief.mockResolvedValue(null);
+    expect((await request(app).get('/api/board/vetted/abc/brief').set(as(RAM))).status).toBe(404); // reached the loader
+    expect(mockVettedBrief).toHaveBeenCalledWith('abc');
+    // ...but deciding an intern request stays with the approvers.
+    expect((await request(app).post(`/api/board/queue/tool/${RID}/decide`).set(as(RAM)).send({})).status).toBe(403);
+  });
   it('a failed gov link read costs only the links (logged); no contracts means no read at all', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockAll.mockResolvedValue([]); mockNeeds.mockResolvedValue([]);
-    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Far off', agency: null, stage: 'qualifying', closeDate: null, daysLeft: null, interns: [], deliveryProjectId: P1, updatedAt: null }] });
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Far off', agency: null, stage: 'qualifying', closeDate: null, daysLeft: null, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
     mockTicketUrls.mockImplementation(async (t: string) => { if (t === 'gov') throw new Error('db'); return new Map(); });
     const r = await request(app).get('/api/board/queue').set(as(ALI));
     expect(r.status).toBe(200);

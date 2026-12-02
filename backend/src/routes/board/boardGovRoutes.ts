@@ -5,7 +5,8 @@ import { govContractsFor } from '../../services/board/boardGovService';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
-import { fail, requireApprover } from './boardRouteKit';
+import { fail, requireGovTeam } from './boardRouteKit';
+import { DecisionOut } from './boardSchemas';
 
 /**
  * Gov Contracts on the Tab Board (TB1.3, CC-20261130-u0st). Behind the board sign-in.
@@ -14,7 +15,7 @@ import { fail, requireApprover } from './boardRouteKit';
  *                                                         Code prompt) and how many needs are open for me
  *   GET  /api/board/gov/:projectId/brief                  the contract's live proposal dashboard (boardGovBrief): stage,
  *                                                         waiting on, next steps, days left, open needs, readiness, stories
- *   POST /api/board/gov/:projectId/ticket                 approver: the contract's own Basecamp list + to-do (govTicket),
+ *   POST /api/board/gov/:projectId/ticket                 gov team: the contract's own shared Basecamp list + to-do (govTicket),
  *                                                         opened on the first click, the stored one after that
  *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals)
  *   POST /api/board/gov/:projectId/needs/:key/resolve     answer one (intern: only a key in my list; facts go PENDING)
@@ -32,11 +33,11 @@ const Answers = z.object({ answers: z.array(z.object({ key: Key, submission: z.r
 
 const realGovAccess = requireGovProjectAccess('project.read');
 
-/** Member (through the real middleware, as themselves) or approver. Everyone else: 404, nothing read. */
+/** Member (through the real middleware, as themselves), approver or gov team. Everyone else: 404, nothing read. */
 export function requireGovProject(req: Request, res: Response, next: NextFunction): void {
   const who = req.board!;
   if (!ProjectId.safeParse(req.params.projectId).success) { res.status(404).json({ error: 'Not found' }); return; }
-  if (who.isApprover) { next(); return; }
+  if (who.isApprover || who.govTeam) { next(); return; } // v1.40.0: the gov team sees every contract's Brief
   if (!who.govProjects.includes(String(req.params.projectId))) { res.status(404).json({ error: 'Not found' }); return; }
   (req as unknown as { admin: { email: string } }).admin = { email: who.email };
   void realGovAccess(req as never, res, next);
@@ -75,7 +76,7 @@ const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.
   nextSteps: z.array(z.string()), needs: z.array(BriefNeed).nullable(),
   readiness: z.object({ pct: z.number(), passing: z.number(), total: z.number() }).strict().nullable(),
   stories: z.object({ total: z.number(), verified: z.number(), turn: z.string().nullable() }).strict().nullable(),
-  ticketUrl: z.string().nullable() }).strict();
+  ticketUrl: z.string().nullable(), decision: DecisionOut.optional() }).strict();
 
 router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
   try {
@@ -87,12 +88,12 @@ router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res
 });
 
 /**
- * POST /api/board/gov/:projectId/ticket (T007). Approver only (403 otherwise, from requireApprover).
+ * POST /api/board/gov/:projectId/ticket (T007). The gov team (Ali, Ram, Kes, the gov lead; 403 otherwise, from requireGovTeam): one shared list for all.
  *   201 { url, already_open: false, follower, missing }   200 { url, already_open: true, follower: null, missing: [] }
  *   404 bad id / not a live contract   502 Basecamp did not take it   500 logged
  */
 const GovTicketOut = z.object({ url: z.string(), already_open: z.boolean(), follower: z.boolean().nullable(), missing: z.array(z.string()) }).strict();
-router.post('/api/board/gov/:projectId/ticket', requireApprover, async (req, res) => {
+router.post('/api/board/gov/:projectId/ticket', requireGovTeam, async (req, res) => {
   const id = ProjectId.safeParse(req.params.projectId);
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
   try {

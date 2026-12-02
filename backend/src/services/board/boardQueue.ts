@@ -73,8 +73,13 @@ export interface QueueGovItem {
 
 export interface QueueOut {
   items: QueueItem[];
-  /** Every live gov contract with a delivery project (approvers see all). Empty when the read failed. */
+  /**
+   * Live gov contracts that have an intern on them (Ali 2026-12-02: "only show gov contracts that have been actually
+   * assigned to an intern"). A contract with no intern yet is reached through its vetted bid or the Enterprise pages.
+   */
   gov: QueueGovItem[];
+  /** The morning Gov pursuit email's "Vetted: read these first" bids (boardVettedBids.ts). Empty when the read failed. */
+  vetted: import('./boardVettedBids').QueueVettedItem[];
   staleCount: number;
   /** Every intern request still in motion, plus any changed in the last 30 days, newest change first. Empty when the read failed. */
   all: QueueAllItem[];
@@ -94,18 +99,21 @@ export const ELSEWHERE: QueueOut['elsewhere'] = [
 ];
 
 /** Pure: merge, flag stale, sort stale-first then oldest-first (unknown age last). */
-export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = [], all: QueueAllItem[] = [], gov: QueueGovItem[] = []): QueueOut {
+export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = [], all: QueueAllItem[] = [], gov: QueueGovItem[] = [],
+  vetted: import('./boardVettedBids').QueueVettedItem[] = []): QueueOut {
   const withAge = items.map((i) => {
     const t = i.waitingSince ? Date.parse(i.waitingSince) : NaN;
     const hours = Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 3_600_000)) : null;
     return { ...i, hoursWaiting: hours, stale: hours != null && hours >= STALE_HOURS };
   });
   withAge.sort((a, b) => (Number(b.stale) - Number(a.stale)) || ((b.hoursWaiting ?? -1) - (a.hoursWaiting ?? -1)) || a.id.localeCompare(b.id));
-  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, all, gov, elsewhere: ELSEWHERE };
+  // A contract card only once an intern is on it (Ali 2026-12-02).
+  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, all, gov: gov.filter((g) => g.interns.length > 0), vetted, elsewhere: ELSEWHERE };
 }
 
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
 export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: QueueSource): Promise<QueueOut> {
+  if (!who.isApprover) return loadGovQueue(who, now); // the gov team (not approvers): the gov half only, never shares
   const { sequelize } = await import('../../config/database');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
   const everyRequest = await loadAllOrNone();
@@ -141,7 +149,19 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
   if (library) items.push(...await libraryOrNone(library, who));
   const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
   const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
-  return buildQueue(items, now, replies, all, await govCards(lines));
+  const { vettedBids } = await import('./boardVettedBids');
+  return buildQueue(items, now, replies, all, await govCards(lines), await vettedBids(now));
+}
+
+/**
+ * v1.40.0: the gov team who are not approvers (Ram, the gov lead) see the gov half only: every live contract with an intern and
+ * every vetted bid. No intern requests and no gov approval/pricing needs (those stay with the approvers).
+ */
+export async function loadGovQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
+  const { govContractsFor } = await import('./boardGovService');
+  const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId);
+  const { vettedBids } = await import('./boardVettedBids');
+  return buildQueue([], now, [], [], await govCards(lines), await vettedBids(now));
 }
 
 /**

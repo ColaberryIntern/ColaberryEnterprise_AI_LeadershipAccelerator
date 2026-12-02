@@ -44,3 +44,18 @@ export const GovTrackOut = z.object({
   turn: Turn,
   whereItStands: z.string(),
 }).strict();
+
+/** 2026-12-02 (CC-20261201-4x3a): the bid decision half of a Brief (services/board/boardDecisionBrief). Approvers only. */
+export const DecisionOut = z.object({
+  verdict: z.enum(['pursue', 'pass', 'inconclusive']).nullable(),
+  bidScore: z.object({ score: z.number().nullable(), band: z.enum(['go', 'look', 'pass']).nullable(), bandLabel: z.string(), confidence: z.number(),
+    parts: z.array(z.object({ label: z.string(), value: z.number().nullable(), weight: z.number(), detail: z.string() }).strict()) }).strict(),
+  headline: z.string(), reason: z.string().nullable(), quote: z.string().nullable(),
+  coveragePct: z.number().nullable(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueNote: z.string(), category: z.string().nullable(),
+  whatTheyWant: z.string().nullable(), whatWedBuild: z.string().nullable(),
+  counts: z.object({ have: z.number(), partial: z.number(), new: z.number() }).strict(),
+  capabilities: z.array(z.object({ name: z.string(), assessment: z.enum(['have', 'partial', 'new']), why: z.string() }).strict()),
+  risks: z.array(z.string()), questions: z.array(z.object({ question: z.string(), about: z.string() }).strict()),
+  requirementsCount: z.number().nullable(), hasVetting: z.boolean(), nextSteps: z.array(z.string()),
+  openUrl: z.string().nullable(), sourceUrl: z.string().nullable(),
+}).strict();
