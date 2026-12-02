@@ -45,6 +45,13 @@ describe('on_screen_stat (onScreen only)', () => {
     expect(rules('voiceover', t)).not.toContain('on_screen_stat');
   });
   it.each(['It Works While You Sleep', '3 skills, 1 assistant', 'Week 3', 'Week 12', 'Ep 12: the capstone', 'Session 10'])('allows "%s" on screen', (t) => { expect(rules('onScreen', t)).toEqual([]); });
+  // Dec 2: every end card says when the class airs, and the old rule read "6:30" as a statistic.
+  it.each(['Weekly Live, Mondays 6:30 PM Central', 'Mondays at 6:30', 'Doors open 6 PM', 'Live at 12:00 p.m.'])('allows the clock time in "%s" on screen', (t) => {
+    expect(rules('onScreen', t)).toEqual([]);
+  });
+  it.each(['6:30 PM, and 40% of teams', 'Top 10 tools at 6 PM', '30 jobs gone by 9 AM'])('still rejects a statistic next to a clock time: "%s"', (t) => {
+    expect(rules('onScreen', t)).toContain('on_screen_stat');
+  });
 });
 
 describe('attendee_data', () => {

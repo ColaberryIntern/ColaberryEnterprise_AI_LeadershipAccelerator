@@ -20,7 +20,7 @@
  *   attendee_data   an attendee's email, full name, or any name part of 3+ letters (any case, whole
  *                   word) in a public field (onScreen, voiceover, caption, post); a name part that is
  *                   an everyday word ("will", "grace") only counts inside the full name
- *   (onScreen "Week 12", "Ep 2", "Session 10" are labels, not statistics)
+ *   (onScreen "Week 12", "Ep 2", "Session 10" are labels, and "6:30 PM" is a clock time, not statistics)
  *   earnings_claim  a salary or earnings claim that is not an approved Claim Registry wording
  *   dash            an em or en dash (house style)
  */
@@ -47,6 +47,8 @@ const EARNINGS = /\bsalar(y|ies)\b|\b(six|seven|[67])[\s-]figures?\b|\b(earn|ear
 const DASH = /[–—]/;
 /** A sequence label ("Week 12", "Ep 2", "Session 3") on a graphic is a name, not a statistic. */
 const SEQUENCE_LABEL = /\b(week|wk|ep|episode|session|part|day|step|module|lesson)\s+\d{1,2}\b/gi;
+/** A clock time ("6:30 PM", "6 PM") is when the class airs, not a statistic; every end card carries one. */
+const CLOCK_TIME = /\b([01]?\d|2[0-3]):[0-5]\d(\s?(am|pm|a\.m\.|p\.m\.))?(?![\d:])|\b(1[0-2]|0?[1-9])\s?(am|pm|a\.m\.|p\.m\.)(?![\p{L}])/giu;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -92,7 +94,7 @@ export function lintField(f: TaggedField, ctx: LintContext = {}): LintViolation[
   add('zero_price', s.match(ZERO_PRICE));
   add('partnership', s.match(PARTNERSHIP));
   add('anthropic_logo', s.match(f.kind === 'asset' ? LOGO_ASSET : LOGO_WORDS));
-  if (f.kind === 'onScreen') add('on_screen_stat', s.replace(SEQUENCE_LABEL, ' ').match(STAT));
+  if (f.kind === 'onScreen') add('on_screen_stat', s.replace(SEQUENCE_LABEL, ' ').replace(CLOCK_TIME, ' ').match(STAT));
   if (PUBLIC_KINDS.has(f.kind)) add('attendee_data', attendeeMatch(s, ctx));
   add('earnings_claim', withoutApproved(s, ctx.approvedClaims).match(EARNINGS));
   if (f.kind !== 'asset') add('dash', s.match(DASH));

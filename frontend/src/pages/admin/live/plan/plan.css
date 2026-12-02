@@ -82,3 +82,9 @@
   .cls-row-main, .clp-pipe, .cls-row > .cls-row-when { flex: 1 1 100%; }
   .cls-row > .cls-btn { flex: 1 1 0; }
 }
+/* Buzz check (Dec 2): a pass or fail is a thick border beside words, never colour alone. */
+.clp-buzz-part { padding: 12px; border: 1px solid var(--border-default); border-left: 5px solid var(--status-danger); border-radius: 12px; }
+.clp-buzz-part.is-pass { border-left-color: var(--status-success); }
+.clp-buzz-h { margin: 0 0 4px; font-size: 16px; color: var(--text-strong); }
+.clp-buzz-video { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.clp-buzz-video a { text-decoration: underline; }
