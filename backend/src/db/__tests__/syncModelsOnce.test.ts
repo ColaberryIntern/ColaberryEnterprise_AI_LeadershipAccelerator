@@ -2,7 +2,7 @@ import type { ModelStatic } from 'sequelize';
 import { planModelSync, tableKey } from './helpers/syncModelsOnce';
 
 /**
- * UNIT test of the D8 setup's sync plan (LB2.3, CC-20261201-hn2n), on the REAL model graph: models/index plus the six gov
+ * UNIT test of the D8 setup's sync plan (LB2.3, CC-20261201-hn2n), on the REAL model graph: models/index plus the gov and runtime
  * models the setup loads. No database: loading models only defines them. It proves, before CI does:
  *   - every model is planned exactly once (so no index is ever compared twice, the 42P07 failure CI showed on 2026-12-02);
  *   - every foreign key of a model that is created WITH its keys points to a table created earlier;
@@ -22,6 +22,7 @@ describe('planModelSync on the real model graph', () => {
     await Promise.all([
       import('../../models/GovQualification'), import('../../models/GovAiVetting'), import('../../models/GovProposalDocumentGap'),
       import('../../models/GovProposalDocument'), import('../../models/GovProposalDocumentVersion'), import('../../models/GovProposalGateReview'),
+      import('../../models/MentorTurn'), import('../../models/PortfolioArtifact'),
     ]);
     const { sequelize } = await import('../../config/database');
     models = sequelize.modelManager.models as unknown as M[];
