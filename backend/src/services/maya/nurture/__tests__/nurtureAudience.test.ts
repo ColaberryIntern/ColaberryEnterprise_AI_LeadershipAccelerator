@@ -6,43 +6,41 @@ import {
 /**
  * The audience rule for Maya's 3-day nurture (Ali, 2026-12-01).
  *
- * Two of these tests exist because the OBVIOUS implementation of Ali's sentence is wrong in
+ * Three of these tests exist because the OBVIOUS implementation of Ali's sentence is wrong in
  * production, and only a test keeps the correct reading from being "simplified" back:
  *
- *   - "no paid account" built on `payment_status` would class 1,484 ACTIVE STUDENTS as unpaid,
- *     because PaySimple does not write that column back. See `mails_nobody_who_holds_an_account`.
- *   - "in a campaign" built on mere membership would suppress 14,274 of ~25,800 leads over
- *     campaigns that have FINISHED. See `a_finished_campaign_does_not_exclude_anybody`.
- *
- * Everything else here is the ordinary contract: one check per exclusion, the cadence boundary,
- * and the funnel invariant.
+ *   - `paid_means_money_not_a_signup`: all 1,306 Explorers hold an ACTIVE enrollment and only 29
+ *     ever paid. Reading "no paid account" as "no enrollment" made the audience exactly 0, measured.
+ *   - `any_campaign_excludes`: Ali's own words, narrowing an earlier running-campaign-only draft.
+ *   - `the_programme_is_explorers_only`: the base population is part of the rule, not a WHERE
+ *     clause somewhere else, or a future caller widens it from ~810 to ~23,000 silently.
  */
 
 const NOW = new Date('2026-12-01T20:00:00Z');
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 
-/** An eligible person. Every test starts here and breaks exactly one thing. */
+/** An eligible Explorer. Every test starts here and breaks exactly one thing. */
 const eligible = (over: Partial<NurtureCandidate> = {}): NurtureCandidate => ({
   leadId: 1,
   email: 'someone@example.com',
+  isExplorer: true,
   leadStatus: 'new',
   hasUnsubscribeEvent: false,
-  hasActiveEnrollment: false,
+  hasPaidEnrollment: false,
   hasActiveSubscription: false,
-  inRunningCampaign: false,
+  inAnyCampaign: false,
   lastContactedAt: null,
   ...over,
 });
 
 describe('who the nurture may contact', () => {
-  it('contacts an unpaid, uncontacted, campaign-free person', () => {
+  it('contacts an unpaid Explorer who is in no campaign', () => {
     expect(nurtureExclusion(eligible(), NOW)).toBeNull();
     expect(isNurtureDue(eligible(), NOW)).toBe(true);
   });
 
   it('never contacted is eligible, because null is not zero days ago', () => {
-    // The bug this prevents: treating a null timestamp as "contacted at the epoch" or as "0 days
-    // ago". The first mails everybody forever, the second mails nobody ever.
+    // Treating a null timestamp as the epoch mails everybody forever; as today, nobody ever.
     expect(daysSinceContact(eligible({ lastContactedAt: null }), NOW)).toBeNull();
     expect(isNurtureDue(eligible({ lastContactedAt: null }), NOW)).toBe(true);
   });
@@ -50,32 +48,42 @@ describe('who the nurture may contact', () => {
 
 describe('each exclusion, one at a time', () => {
   it.each([
+    ['not_an_explorer', { isExplorer: false }],
     ['no_email', { email: null }],
     ['no_email', { email: '   ' }],
     ['unsubscribed', { leadStatus: 'unsubscribed' }],
     ['unsubscribed', { hasUnsubscribeEvent: true }],
-    ['has_account', { hasActiveEnrollment: true }],
-    ['has_account', { hasActiveSubscription: true }],
-    ['in_running_campaign', { inRunningCampaign: true }],
+    ['paid', { hasPaidEnrollment: true }],
+    ['paid', { hasActiveSubscription: true }],
+    ['in_any_campaign', { inAnyCampaign: true }],
   ])('%s', (reason, over) => {
     expect(nurtureExclusion(eligible(over as Partial<NurtureCandidate>), NOW)).toBe(reason);
   });
 
-  it('mails nobody who holds an account, whatever a payment column says', () => {
-    // THE STUDENT-SAFETY RULE. In production 1,484 enrollments are status=active with
-    // payment_status=pending, because PaySimple is the processor and does not write back. A rule
-    // built on payment would call every one of them unpaid. This asserts the signal is the
-    // ACCOUNT, so a pending payment on an active enrollment is still excluded.
-    const student = eligible({ hasActiveEnrollment: true, lastContactedAt: daysAgo(400) });
-    expect(nurtureExclusion(student, NOW)).toBe('has_account');
-    expect(isNurtureDue(student, NOW)).toBe(false);
+  it('paid means money, not a signup', () => {
+    // THE RULE THAT DECIDES THE WHOLE AUDIENCE. In production all 1,306 Explorers hold an ACTIVE
+    // enrollment and 29 have paid. If this ever starts keying on the enrollment record instead of
+    // the money, the audience becomes 0 - measured, not predicted. An unpaid signup is exactly who
+    // this programme is for.
+    const unpaidSignup = eligible({ hasPaidEnrollment: false, hasActiveSubscription: false });
+    expect(nurtureExclusion(unpaidSignup, NOW)).toBeNull();
+
+    const payer = eligible({ hasPaidEnrollment: true });
+    expect(nurtureExclusion(payer, NOW)).toBe('paid');
   });
 
-  it('a finished campaign does not exclude anybody', () => {
-    // THE OTHER INVERTED DEFINITION. `inRunningCampaign` is false for a completed or paused
-    // membership by construction, and 22,093 of 23,165 memberships are completed. If this ever
-    // starts excluding them, more than half the audience silently disappears.
-    expect(nurtureExclusion(eligible({ inRunningCampaign: false }), NOW)).toBeNull();
+  it('any campaign excludes, not only a running one', () => {
+    // Ali, explicitly: "Once they are added in any campaign, they are excluded from this process."
+    // The flag carries no status, so a completed or paused membership excludes exactly as an
+    // active one does. That is the stricter reading and it is the chosen one.
+    expect(nurtureExclusion(eligible({ inAnyCampaign: true }), NOW)).toBe('in_any_campaign');
+  });
+
+  it('the programme is Explorers only', () => {
+    // Checked here rather than left to a WHERE clause: a caller that passes the whole leads table
+    // would otherwise widen the audience from ~810 to ~23,000 with nothing failing.
+    expect(nurtureExclusion(eligible({ isExplorer: false }), NOW)).toBe('not_an_explorer');
+    expect(isNurtureDue(eligible({ isExplorer: false }), NOW)).toBe(false);
   });
 });
 
@@ -96,7 +104,6 @@ describe('the 3-day cadence boundary', () => {
   });
 
   it('a future timestamp is not eligible early', () => {
-    // Clock skew or a bad import must never make somebody due SOONER than the cadence.
     const future = eligible({ lastContactedAt: new Date(NOW.getTime() + 86_400_000) });
     expect(nurtureExclusion(future, NOW)).toBe('contacted_recently');
   });
@@ -105,28 +112,26 @@ describe('the 3-day cadence boundary', () => {
 describe('the order of the checks', () => {
   it('reports the first reason only', () => {
     const everything = eligible({
-      email: null, leadStatus: 'unsubscribed', hasUnsubscribeEvent: true,
-      hasActiveEnrollment: true, inRunningCampaign: true, lastContactedAt: daysAgo(1),
+      isExplorer: false, email: null, leadStatus: 'unsubscribed', hasUnsubscribeEvent: true,
+      hasPaidEnrollment: true, inAnyCampaign: true, lastContactedAt: daysAgo(1),
     });
-    expect(nurtureExclusion(everything, NOW)).toBe('no_email');
+    expect(nurtureExclusion(everything, NOW)).toBe('not_an_explorer');
   });
 
   it('but the order changes only the LABEL, never who is excluded', () => {
-    // The guarantee that makes the ordering safe to change: anybody with any reason is excluded,
-    // whichever reason is reported first.
     const everything = eligible({
-      leadStatus: 'unsubscribed', hasActiveEnrollment: true, inRunningCampaign: true,
+      leadStatus: 'unsubscribed', hasPaidEnrollment: true, inAnyCampaign: true,
       lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusions(everything, NOW)).toEqual([
-      'unsubscribed', 'has_account', 'in_running_campaign', 'contacted_recently',
+      'unsubscribed', 'paid', 'in_any_campaign', 'contacted_recently',
     ]);
     expect(isNurtureDue(everything, NOW)).toBe(false);
   });
 
   it('lists every reason the funnel can report', () => {
     expect([...NURTURE_EXCLUSIONS]).toEqual([
-      'no_email', 'unsubscribed', 'has_account', 'in_running_campaign', 'contacted_recently',
+      'not_an_explorer', 'no_email', 'unsubscribed', 'paid', 'in_any_campaign', 'contacted_recently',
     ]);
   });
 });
@@ -135,21 +140,22 @@ describe('the funnel', () => {
   const population: NurtureCandidate[] = [
     eligible({ leadId: 1 }),
     eligible({ leadId: 2, lastContactedAt: daysAgo(10) }),
-    eligible({ leadId: 3, email: '' }),
-    eligible({ leadId: 4, leadStatus: 'unsubscribed' }),
-    eligible({ leadId: 5, hasActiveEnrollment: true }),
-    eligible({ leadId: 6, hasActiveSubscription: true }),
-    eligible({ leadId: 7, inRunningCampaign: true }),
-    eligible({ leadId: 8, lastContactedAt: daysAgo(1) }),
+    eligible({ leadId: 3, isExplorer: false }),
+    eligible({ leadId: 4, email: '' }),
+    eligible({ leadId: 5, leadStatus: 'unsubscribed' }),
+    eligible({ leadId: 6, hasPaidEnrollment: true }),
+    eligible({ leadId: 7, hasActiveSubscription: true }),
+    eligible({ leadId: 8, inAnyCampaign: true }),
+    eligible({ leadId: 9, lastContactedAt: daysAgo(1) }),
   ];
 
   it('counts each person exactly once', () => {
-    const f = nurtureFunnel(population, NOW);
-    expect(f).toEqual({
-      total: 8,
+    expect(nurtureFunnel(population, NOW)).toEqual({
+      total: 9,
       due: 2,
       excluded: {
-        no_email: 1, unsubscribed: 1, has_account: 2, in_running_campaign: 1, contacted_recently: 1,
+        not_an_explorer: 1, no_email: 1, unsubscribed: 1, paid: 2, in_any_campaign: 1,
+        contacted_recently: 1,
       },
     });
   });
@@ -167,7 +173,8 @@ describe('the funnel', () => {
       total: 0,
       due: 0,
       excluded: {
-        no_email: 0, unsubscribed: 0, has_account: 0, in_running_campaign: 0, contacted_recently: 0,
+        not_an_explorer: 0, no_email: 0, unsubscribed: 0, paid: 0, in_any_campaign: 0,
+        contacted_recently: 0,
       },
     });
   });
