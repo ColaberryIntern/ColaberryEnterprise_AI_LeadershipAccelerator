@@ -8,6 +8,8 @@ import { MemoryRouter } from 'react-router-dom';
 
 /** Studio setup home (WL3.5): four tabs for full administrators, the class list alone for everyone else, and every state of a plan. */
 jest.mock('../../../../utils/api', () => ({ __esModule: true, default: { post: jest.fn(), get: jest.fn().mockResolvedValue({ data: { has_portal_account: true } }) } }));
+// Plain functions, not jest.fn(): this suite resets every mock between tests, and the watch list must still load.
+jest.mock('../../../../services/weeklyLiveBuzzWatchApi', () => ({ __esModule: true, listBuzzWatches: () => Promise.resolve({ enabled: true, watches: [] }), addBuzzWatch: () => Promise.resolve(), removeBuzzWatch: () => Promise.resolve() }));
 jest.mock('../../../../services/studioSetupApi', () => ({ ...jest.requireActual('../../../../services/studioSetupApi'), listStudioSessions: jest.fn() }));
 jest.mock('../../../../services/weeklyLivePlanApi', () => ({ ...jest.requireActual('../../../../services/weeklyLivePlanApi'), getPlanSetup: jest.fn(), getPlan: jest.fn(), startPlan: jest.fn(), regeneratePlan: jest.fn(), chooseTopic: jest.fn() }));
 

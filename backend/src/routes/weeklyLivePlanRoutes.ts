@@ -7,6 +7,8 @@ import { handleAnswerEscalation, handleAnswerQuestion, handleListMoments, handle
 import { kitTokenOrFullAdmin } from '../middlewares/kitTokenGuards';
 import { handleChoose, handleGetPlan, handlePlanSetup, handleRegenerate, handleStartPlan } from '../controllers/weeklyLivePlanController';
 import { handleBuzzCheck, handleStoryProof } from '../controllers/weeklyLiveBuzzController';
+import { handleCopyCheck } from '../controllers/weeklyLiveCopyController';
+import { handleAddWatch, handleListWatches, handleRemoveWatch } from '../controllers/weeklyLiveBuzzWatchController';
 
 /** Weekly Live plans (WL3.4) their decks (WL4.2) Jackie's briefs (WL4.4) the class workspace (WL4.3) and its Live tab (WL5). Mounted above adminRoutes, so the section gate never runs: requireFullAdmin is the guard. */
 const router = Router();
@@ -18,6 +20,7 @@ router.post('/api/admin/live/plans/:id/regenerate', requireFullAdmin, handleRege
 router.post('/api/admin/live/plans/:id/choose', requireFullAdmin, handleChoose);
 router.post('/api/admin/live/buzz-check', requireFullAdmin, handleBuzzCheck);
 router.post('/api/admin/live/story-proof', requireFullAdmin, handleStoryProof);
+router.post('/api/admin/live/copy-check', requireFullAdmin, handleCopyCheck);
 router.get('/api/admin/live/plans/:id/deck', requireFullAdmin, handleDeckStatus);
 router.post('/api/admin/live/plans/:id/deck', requireFullAdmin, handleStartDeck);
 router.get('/api/admin/live/plans/:id/brief', requireFullAdmin, handleGetBrief);
@@ -32,5 +35,9 @@ router.post('/api/admin/live/sessions/:id/questions/:qid/answer', requireFullAdm
 router.post('/api/admin/live/sessions/:id/escalations/:eid/answer', requireFullAdmin, handleAnswerEscalation);
 // The presenter window's M key: the deck's kit token travels as ?t= (kitTokenGuards.ts).
 router.post('/api/portal/sessions/:id/moments', kitTokenOrFullAdmin, handleMarkMoment);
+// WL9.2: buzz watches, re-checked nightly until each Short posts.
+router.get('/api/admin/live/buzz-watches', requireFullAdmin, handleListWatches);
+router.post('/api/admin/live/buzz-watches', requireFullAdmin, handleAddWatch);
+router.delete('/api/admin/live/buzz-watches/:id', requireFullAdmin, handleRemoveWatch);
 
 export default router;

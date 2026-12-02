@@ -18,6 +18,7 @@ import { sequelize } from '../config/database';
  *  - weekly_live_plan_runs: the stage, message and heartbeat of a plan's latest run.
  *  - weekly_live_spend: one row per paid research call, reserved before the call (the monthly cap).
  *  - weekly_live_question_answers: which private guest questions were answered from the Live tab.
+ *  - weekly_live_buzz_watches: a trend Short's buzz check, re-run nightly until it posts (WL9.2).
  */
 export const WEEKLY_LIVE_TABLES = [
   'weekly_live_plans',
@@ -33,6 +34,7 @@ export const WEEKLY_LIVE_TABLES = [
   'weekly_live_briefs',
   'weekly_live_session_checks',
   'weekly_live_question_answers',
+  'weekly_live_buzz_watches',
 ] as const;
 
 export const PLAN_STATUSES = ['draft', 'researching', 'ready', 'chosen', 'failed'] as const;
@@ -215,6 +217,24 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      answered_by VARCHAR(254),
      answered_at TIMESTAMPTZ DEFAULT NOW()
    )`,
+  // WL9.2: one row per Short being watched. UNIQUE(slot, topic, post_on) makes "watch" idempotent;
+  // last_checked_on makes the nightly run once per date; alerted_on makes the drop email once per date.
+  `CREATE TABLE IF NOT EXISTS weekly_live_buzz_watches (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     slot VARCHAR(1) NOT NULL CHECK (slot IN ('A','B','C','D')),
+     topic VARCHAR(80) NOT NULL,
+     names JSONB NOT NULL DEFAULT '[]'::jsonb,
+     queries JSONB NOT NULL,
+     post_on DATE NOT NULL,
+     last_checked_on DATE,
+     last_pass BOOLEAN,
+     last_reason TEXT,
+     last_result JSONB,
+     alerted_on DATE,
+     created_by VARCHAR(254),
+     created_at TIMESTAMPTZ DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS weekly_live_buzz_watches_key ON weekly_live_buzz_watches (slot, topic, post_on)`,
 ];
 
 /** Run every statement in order. Throws on the first failure: a half-made schema must not boot quietly. */

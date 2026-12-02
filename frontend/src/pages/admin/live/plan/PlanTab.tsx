@@ -4,6 +4,7 @@ import { DemandBars, SignalList } from './PlanParts';
 import { centralToday, STAGE_LABEL, STAGE_ORDER } from './planModel';
 import TopicCard from './TopicCard';
 import BuzzCheckPanel from './BuzzCheckPanel';
+import CopyCheckPanel from './CopyCheckPanel';
 
 /**
  * Plan next Weekly Live (WL3.5). A run takes a few minutes on the server, so the page polls it and can be
@@ -155,6 +156,7 @@ export default function PlanTab({ airDate, onAirDate, setup, setupError, onSetup
       )}
 
       <BuzzCheckPanel />
+      <CopyCheckPanel />
     </div>
   );
 }
