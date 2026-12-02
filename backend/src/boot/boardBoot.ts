@@ -1,5 +1,6 @@
 import { ensureBoardSchema, missingBoardTables } from '../db/ensureBoardSchema';
 import { setBoardReady } from '../routes/boardRoutes';
+import { startLibrary } from './libraryBoot';
 
 /**
  * Tab Board: its tables at boot, in one place, so server.ts gets one line (the boot/admissionsOpsBoot.ts pattern).
@@ -7,6 +8,12 @@ import { setBoardReady } from '../routes/boardRoutes';
  * instead of failing request by request.
  */
 export async function startBoard(): Promise<void> {
+  await startBoardTables();
+  // The Shared Library's tables come after the board's, with their own readiness (LB2.1): never the board's 503.
+  await startLibrary();
+}
+
+async function startBoardTables(): Promise<void> {
   try {
     await ensureBoardSchema();
     const missing = await missingBoardTables();
