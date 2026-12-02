@@ -28,6 +28,25 @@
  * enrollment, **4 had paid**. A rule built on the enrollment record excludes the exact people this
  * programme exists to reach.
  *
+ * ── CONSENT IS A SEPARATE FLAG FROM UNSUBSCRIBED, AND IT IS THE BIGGER ONE ──
+ *
+ * `leads.consent_contact` is not "has not unsubscribed". It is consent never granted or since
+ * withdrawn, and it is the flag `evaluateSend` actually enforces at compose time. An audience rule
+ * that omits it reports people it will never compose for.
+ *
+ * Measured on production 2026-12-02, and the gap was large enough to invalidate a report that had
+ * already been given to Ali: of 1,308 Explorers, **973 have `consent_contact = false`** - the
+ * majority. Of the 810 this rule called eligible WITHOUT this check, **589 (72.7%) would have been
+ * blocked** at compose time, leaving 221. The reported audience was overstated about 3.7x.
+ *
+ * Nothing improper would have been sent, because `evaluateSend` refuses before the ledger claim and
+ * the queue. The defect was in the REPORTING, which is its own kind of harm: a shadow report that
+ * overstates reach by 3.7x is the number somebody quotes in a decision.
+ *
+ * It was found by trying to queue one test message to Ali's own address and being refused
+ * `consent_revoked` - his own lead carries the flag. The guard working is what exposed the rule
+ * not matching it.
+ *
  * ── "IN A CAMPAIGN" MEANS ANY CAMPAIGN, BY ALI'S EXPLICIT CHOICE ────────────
  *
  * An earlier draft scoped this to a RUNNING campaign, because `campaign_leads` holds 22,093
@@ -62,6 +81,7 @@ export type NurtureExclusion =
   | 'not_an_explorer'
   | 'no_email'
   | 'unsubscribed'
+  | 'no_contact_consent'
   | 'paid'
   | 'in_any_campaign'
   | 'contacted_recently';
@@ -71,6 +91,7 @@ export const NURTURE_EXCLUSIONS: readonly NurtureExclusion[] = Object.freeze([
   'not_an_explorer',
   'no_email',
   'unsubscribed',
+  'no_contact_consent',
   'paid',
   'in_any_campaign',
   'contacted_recently',
@@ -86,6 +107,11 @@ export interface NurtureCandidate {
   leadStatus: string | null;
   /** A row in `unsubscribe_events`. Checked separately because the two can disagree. */
   hasUnsubscribeEvent: boolean;
+  /**
+   * `leads.consent_contact`. NOT the same thing as "has not unsubscribed": this is consent never
+   * granted or since withdrawn, and it is the flag `evaluateSend` actually enforces at compose time.
+   */
+  hasContactConsent: boolean;
   /**
    * MONEY, not a signup: `amount_paid > 0` or `payment_status = 'paid'`.
    * Named `hasPaidEnrollment` rather than `hasEnrollment` so the distinction cannot be lost in a
@@ -125,6 +151,7 @@ export function nurtureExclusion(
   if (!c.isExplorer) return 'not_an_explorer';
   if (!c.email || !c.email.trim()) return 'no_email';
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) return 'unsubscribed';
+  if (!c.hasContactConsent) return 'no_contact_consent';
   if (c.hasPaidEnrollment || c.hasActiveSubscription) return 'paid';
   if (c.inAnyCampaign) return 'in_any_campaign';
 
@@ -148,6 +175,7 @@ export function nurtureExclusions(
   if (!c.isExplorer) out.push('not_an_explorer');
   if (!c.email || !c.email.trim()) out.push('no_email');
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) out.push('unsubscribed');
+  if (!c.hasContactConsent) out.push('no_contact_consent');
   if (c.hasPaidEnrollment || c.hasActiveSubscription) out.push('paid');
   if (c.inAnyCampaign) out.push('in_any_campaign');
   const since = daysSinceContact(c, now);
