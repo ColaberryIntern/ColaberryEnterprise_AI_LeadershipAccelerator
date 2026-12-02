@@ -26,6 +26,8 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => {
 });
 jest.mock('../../services/board/boardReplies', () => ({ loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
+const mockResubmit = jest.fn();
+jest.mock('../../services/board/requestResubmit', () => ({ resubmitRequest: (...a: unknown[]) => mockResubmit(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
   handleListToolRequestMessages: fakeHandler('messages'), handlePostToolRequestMessage: fakeHandler('post_message') }));
@@ -170,5 +172,47 @@ describe('messages and decisions: the requester of THAT row, or an approver (the
     mockFindRequest.mockRejectedValue(new Error('pg 10.1.1.1 down'));
     const r = await request(app).get(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER));
     expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.1.1.1');
+  });
+});
+
+describe('POST /api/board/builder/requests/:id/resubmit (Update & resubmit, 2026-12-02)', () => {
+  const url = `/api/board/builder/requests/${RID}/resubmit`;
+  beforeEach(() => { mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-builder' }); mockRecorded.mockResolvedValue(['om-builder']); });
+
+  it('the requester resubmits: 200 with what changed; the body reaches the service as validated', async () => {
+    mockResubmit.mockResolvedValue({ kind: 'resubmitted', changed: ['description', 'purpose'], parts: 1 });
+    const r = await request(app).post(url).set(as(BUILDER)).send({ description: '  new  ', tool_request: { purpose: 'Read the CRM', needed_by: '2026-12-20' } });
+    expect(r.status).toBe(200); expect(r.body).toEqual({ changed: ['description', 'purpose'], parts: 1, stage: 'you' });
+    expect(mockResubmit).toHaveBeenCalledWith(RID, 'builder@x.com', { description: 'new', tool_request: { purpose: 'Read the CRM', needed_by: '2026-12-20' } });
+  });
+
+  it('invalid or unknown fields are a 400 and the service never runs', async () => {
+    for (const body of [{ title: 'x' }, { bogus: 1 }, { tool_request: { side_effects: 'x' } }, { tool_request: { needed_by: 'soon' } },
+      { tool_request: { tool_name: 'crm_read and gmail_send' } }, { tool_request: { reads: 'crm' } }]) {
+      const r = await request(app).post(url).set(as(BUILDER)).send(body);
+      expect(r.status).toBe(400); expect(r.body.error_class).toBe('ValidationError');
+    }
+    expect(mockResubmit).not.toHaveBeenCalled();
+  });
+
+  it('service refusals map to 404 / 403 / 409 / 400 with the reason', async () => {
+    for (const [kind, status] of [['not_found', 404], ['not_requester', 403], ['not_waiting', 409], ['nothing_changed', 400], ['invalid', 400]] as const) {
+      mockResubmit.mockResolvedValueOnce({ kind, message: 'because ' + kind });
+      const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
+      expect(r.status).toBe(status); expect(r.body).toEqual({ error: 'because ' + kind, error_class: 'ResubmitRefused' });
+    }
+  });
+
+  it('a request filed by someone else is 404 and the service never runs; signed out is 401', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-other' });
+    expect((await request(app).post(url).set(as(BUILDER)).send({ description: 'x' })).status).toBe(404);
+    expect((await request(app).post(url).send({ description: 'x' })).status).toBe(401);
+    expect(mockResubmit).not.toHaveBeenCalled();
+  });
+
+  it('a service that throws is a logged 500 that leaks nothing', async () => {
+    mockResubmit.mockRejectedValue(new Error('pg 10.9.9.9 deadlock'));
+    const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.9.9.9');
   });
 });

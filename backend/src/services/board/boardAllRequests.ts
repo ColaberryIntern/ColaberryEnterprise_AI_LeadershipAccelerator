@@ -81,19 +81,25 @@ export function toAllRequest(r: AllRequestRow): AllRequest {
   };
 }
 
-/** Every request still waiting on someone, plus every request changed in the last RECENT_DAYS, newest change first. */
-export async function loadAllRequests(): Promise<AllRequest[]> {
-  const { sequelize } = await import('../../config/database');
-  const rows = await sequelize.query<AllRequestRow>(
-    `SELECT r.id, r.kind, r.title, r.domain_key, r.status, r.requested_by_identity, r.requested_at, r.updated_at,
-            (SELECT d.verb FROM agent_domain_tool_request_decisions d
+/**
+ * The derived-stage columns for a request aliased `r` (last_verb, team_wrote_last, requester_after_decision), shared by
+ * loadAllRequests and the resubmit gate (requestResubmit.ts) so both read the stage by one rule.
+ */
+export const STAGE_COLUMNS = `(SELECT d.verb FROM agent_domain_tool_request_decisions d
               WHERE d.change_request_id = r.id ORDER BY d.decided_at DESC LIMIT 1) AS last_verb,
             (SELECT lower(m.author_identity) <> lower(r.requested_by_identity) FROM agent_domain_tool_request_messages m
               WHERE m.change_request_id = r.id ORDER BY m.posted_at DESC LIMIT 1) AS team_wrote_last,
             EXISTS (SELECT 1 FROM agent_domain_tool_request_messages m
               WHERE m.change_request_id = r.id AND lower(m.author_identity) = lower(r.requested_by_identity)
                 AND m.posted_at > (SELECT max(d.decided_at) FROM agent_domain_tool_request_decisions d
-                                    WHERE d.change_request_id = r.id)) AS requester_after_decision
+                                    WHERE d.change_request_id = r.id)) AS requester_after_decision`;
+
+/** Every request still waiting on someone, plus every request changed in the last RECENT_DAYS, newest change first. */
+export async function loadAllRequests(): Promise<AllRequest[]> {
+  const { sequelize } = await import('../../config/database');
+  const rows = await sequelize.query<AllRequestRow>(
+    `SELECT r.id, r.kind, r.title, r.domain_key, r.status, r.requested_by_identity, r.requested_at, r.updated_at,
+            ${STAGE_COLUMNS}
        FROM agent_domain_change_requests r
       WHERE r.status = 'submitted'
          OR r.updated_at > now() - make_interval(days => :days)

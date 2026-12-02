@@ -11,6 +11,7 @@ import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDoma
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
+import { namesMoreThanOneTool } from '../../services/agentDomain/toolRequestContract';
 import { sendValidated } from '../campusRoutes';
 import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
 import { AgentTrackOut } from './boardSchemas';
@@ -28,6 +29,7 @@ import { AgentTrackOut } from './boardSchemas';
  *   GET  /api/board/builder/requests/:id/decisions    decisions on YOUR request   -> handleListToolRequestDecisions
  *   GET  /api/board/builder/requests/:id/messages     the conversation            -> handleListToolRequestMessages
  *   POST /api/board/builder/requests/:id/messages     reply                       -> handlePostToolRequestMessage
+ *   POST /api/board/builder/requests/:id/resubmit     Update & resubmit (requester only, while it waits on them)
  *
  * Gates (each reproduces today's admin route; see boardRouteKit): filing, drafting and listing are builder-only, and the
  * services still refuse a domain you do not own. Decisions and messages are open to the REQUESTER of that row or an
@@ -115,5 +117,42 @@ export async function requireOwnRequestOrApprover(req: Request, res: Response, n
 router.get('/api/board/builder/requests/:id/decisions', requireOwnRequestOrApprover, asBoardPerson(handleListToolRequestDecisions));
 router.get('/api/board/builder/requests/:id/messages', requireOwnRequestOrApprover, asBoardPerson(handleListToolRequestMessages));
 router.post('/api/board/builder/requests/:id/messages', requireOwnRequestOrApprover, asBoardPerson(handlePostToolRequestMessage));
+
+/**
+ * POST /api/board/builder/requests/:id/resubmit (CC-20261201-4x3a, 2026-12-02): "Update & resubmit". The intern who filed a
+ * request edits it while it is waiting on them (sent back, or the team asked on its thread), and it returns to the approver.
+ * services/board/requestResubmit: one transaction, the row locked, a message recording old and new text of every change.
+ *
+ *   200 { changed, parts, stage: 'you' }   400 invalid body / unknown field / nothing changed / not a tool
+ *   403 an approver who is not the requester   404 not yours or no such request   409 not waiting on you   500 logged
+ */
+const text = (max: number) => z.string().trim().min(1).max(max);
+const list = z.array(z.string().trim().min(1).max(300)).max(30);
+const ResubmitBody = z.object({
+  title: z.string().trim().min(3).max(300).optional(),
+  description: z.string().trim().max(8000).optional(),
+  tool_request: z.object({
+    tool_name: text(200).refine((v) => !namesMoreThanOneTool(v), 'Name ONE tool. A request that names several is several requests.'),
+    purpose: text(2000), capability_id: text(200), task_unblocked: text(2000), task_key: text(200), manual_today: text(2000),
+    needed_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'needed_by is a date, YYYY-MM-DD.'), reversibility_note: text(2000),
+    reads: list, produces: list, touches: list, inputs: list,
+  }).strict().partial().optional(),
+}).strict();
+const ResubmitOut = z.object({ changed: z.array(z.string()), parts: z.number().int().positive(), stage: z.literal('you') }).strict();
+
+router.post('/api/board/builder/requests/:id/resubmit', requireOwnRequestOrApprover, async (req, res) => {
+  const body = ResubmitBody.safeParse(req.body ?? {});
+  if (!body.success) {
+    res.status(400).json({ error: body.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), error_class: 'ValidationError' });
+    return;
+  }
+  try {
+    const { resubmitRequest } = await import('../../services/board/requestResubmit');
+    const out = await resubmitRequest(String(req.params.id), req.board!.email, body.data);
+    if (out.kind === 'resubmitted') { sendValidated(res, ResubmitOut, { changed: out.changed, parts: out.parts, stage: 'you' }, 'board_request_resubmit'); return; }
+    const status = { not_found: 404, not_requester: 403, not_waiting: 409, nothing_changed: 400, invalid: 400 }[out.kind];
+    res.status(status).json({ error: out.message, error_class: 'ResubmitRefused' });
+  } catch (err) { fail(res, err, 'board_request_resubmit_failed'); }
+});
 
 export default router;
