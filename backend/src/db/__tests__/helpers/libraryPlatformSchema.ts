@@ -12,23 +12,28 @@ import type { Sequelize } from 'sequelize';
  *      checked: any table at all and the setup stops (it never drops anything)
  *   1  models/index
  *   2  the models the queue imports only while it runs: GovQualification, GovAiVetting, GovProposalDocumentGap,
- *      GovProposalDocument, GovProposalDocumentVersion, GovProposalGateReview
+ *      GovProposalDocument, GovProposalDocumentVersion, GovProposalGateReview; and (ADDED under D8's rule, CI run 2 on
+ *      2026-12-02 recorded 42P01 for runtime_mentor_turns in the intern roster's activity read) MentorTurn and
+ *      PortfolioArtifact, the real models of runtime_mentor_turns and runtime_portfolio_artifacts. Their production DDL is
+ *      ensureRuntimeSchema inside server.ts, which is not exported, so the models are the real code a test can run.
+ *      (growth_journey_profiles and growth_journey_enrollments, D1 link 5, come from models/index, which re-exports
+ *      growthJourneyModels.)
  *   3  every model's table, each model synced ONCE (syncModelsOnce.ts). Not `sequelize.sync()`: the model graph has
  *      foreign-key cycles, so Sequelize syncs every model twice, and the second pass re-creates an index whose 64-character
  *      name Postgres had cut to 63 (CI, 2026-12-02: 42P07). The two cycles are broken by creating brands and
- *      openclaw_signals without their foreign keys, then adding those keys with changeColumn. Changing this order, or adding
- *      a real model or schema function, follows D8's rule.
+ *      openclaw_signals without their foreign keys, then adding those keys with changeColumn.
+ *   4  ensureAgentDomainProjectSchema(); the whole migration seeds/migrations/20260905_add_person_identity.sql on ONE
+ *      connection (it has its own BEGIN and COMMIT); ensurePlacementSchema(); ensureAdmissionsOpsIdentitySchema();
+ *      ensureToolRequestMessageSchema() (ADDED under D8's rule: the queue's reply and request reads use
+ *      agent_domain_tool_request_messages, which no loaded model creates; CI run 2 recorded 42P01);
+ *      ensureGovProposalDocumentGapsSchema()
+ *   5  startBoard(): the board's tables, then the Library's
+ * It then confirms every table and column in REQUIRED exists, and fails naming each one that does not. Changing this
+ * order, or adding a real model or schema function, follows D8's rule.
  *
  * Failure: any step that throws closes every connection at once and rejects with the step's name, the error class and
  * SQL code; a setup that takes longer than SETUP_LIMIT_MS is stopped the same way. closeLibraryPlatformSchema() is safe
  * to call whatever happened, so a failed setup never leaves an open pool that keeps jest running until CI's cap.
- *   4  ensureAgentDomainProjectSchema(); the whole migration seeds/migrations/20260905_add_person_identity.sql on ONE
- *      connection (it has its own BEGIN and COMMIT); ensurePlacementSchema(); ensureAdmissionsOpsIdentitySchema();
- *      ensureGrowthJourneySchema() (ADDED under D8's rule for a missed table: growth_journey_profiles and
- *      growth_journey_enrollments, D1 link 5, have models that models/index does not load, and this is their production
- *      DDL, whose lead_id has no foreign key, as in production); ensureGovProposalDocumentGapsSchema()
- *   5  startBoard(): the board's tables, then the Library's
- * It then confirms every table and column in REQUIRED exists, and fails naming each one that does not.
  *
  * The recorder wraps `query` on every Postgres connection and keeps, for each failed statement, ONLY the SQL error code
  * and the name of a missing table, column or other object, never SQL text or values. It records errors the code hides
@@ -59,7 +64,8 @@ export const REQUIRED: Record<string, string[]> = {
   board_sessions: ['id', 'email'], board_signin_codes: ['id', 'email'], community_members: ['enrollment_id', 'display_name'],
   delivery_project_members: ['platform_identity_id', 'status'], agent_domain_projects: ['domain_key'], agent_domain_build_authorizations: [],
   project_lifecycle_states: [], ai_agents: [], student_task_lists: [], student_tasks: ['story_id', 'verified_at'],
-  agent_domain_change_requests: [], tenants: [], organizations: [], delivery_engagements: [], gov_qualifications: [], gov_ai_vettings: [],
+  agent_domain_change_requests: [], agent_domain_tool_request_messages: ['change_request_id', 'author_identity', 'posted_at'],
+  runtime_mentor_turns: ['enrollment_id', 'mode', 'question'], runtime_portfolio_artifacts: ['enrollment_id', 'kind', 'title'], tenants: [], organizations: [], delivery_engagements: [], gov_qualifications: [], gov_ai_vettings: [],
   contract_tracks: [], projects: [], gov_proposal_document_gaps: ['need', 'need_key', 'resolution_payload'], gov_proposal_documents: [],
   gov_proposal_document_versions: [], gov_proposal_gate_reviews: [], cohort_memberships: [], cohorts: [],
   library_items: ['live_version_id'], library_versions: ['approved_audience', 'status'], library_grants: [], library_installs: [], library_events: [],
@@ -203,6 +209,7 @@ async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void)
   await Promise.all([
     import('../../../models/GovQualification'), import('../../../models/GovAiVetting'), import('../../../models/GovProposalDocumentGap'),
     import('../../../models/GovProposalDocument'), import('../../../models/GovProposalDocumentVersion'), import('../../../models/GovProposalGateReview'),
+    import('../../../models/MentorTurn'), import('../../../models/PortfolioArtifact'),
   ]);
   // Not sequelize.sync(): the model graph has foreign-key cycles, which make Sequelize sync every model twice and fail on a
   // 64-character index name (syncModelsOnce.ts says why). This syncs each model once, with Sequelize's own Model.sync.
@@ -220,9 +227,9 @@ async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void)
   step('ensureAdmissionsOpsIdentitySchema');
   const { ensureAdmissionsOpsIdentitySchema } = await import('../../ensureAdmissionsOpsIdentitySchema');
   await ensureAdmissionsOpsIdentitySchema();
-  step('ensureGrowthJourneySchema');
-  const { ensureGrowthJourneySchema } = await import('../../ensureGrowthJourneySchema');
-  await ensureGrowthJourneySchema();
+  step('ensureToolRequestMessageSchema');
+  const { ensureToolRequestMessageSchema } = await import('../../ensureToolRequestMessageSchema');
+  await ensureToolRequestMessageSchema();
   step('ensureGovProposalDocumentGapsSchema');
   const { ensureGovProposalDocumentGapsSchema } = await import('../../ensureGovProposalDocumentGapsSchema');
   await ensureGovProposalDocumentGapsSchema();

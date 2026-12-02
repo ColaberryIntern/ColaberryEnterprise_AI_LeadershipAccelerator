@@ -4,8 +4,8 @@ import { QueryTypes, type Sequelize } from 'sequelize';
  * Test rows for the D1 tables on a REAL Postgres (LB2.3, CC-20261201-hn2n). Integration tests only, after
  * db/__tests__/helpers/libraryPlatformSchema.ts built the schema. Tables that came from models are written through their
  * models with `hooks: false` (Enrollment's and Lead's hooks would add an email-based lead link of their own, which would
- * be a second link between two test emails); tables that only DDL creates (persons, job_search_inboxes,
- * admissions_ops_identity_links, the growth journey tables) are written with parameterized SQL. Every row a case writes
+ * be a second link between two test emails), including the growth journey tables; tables that only DDL creates (persons,
+ * job_search_inboxes, admissions_ops_identity_links) are written with parameterized SQL. Every row a case writes
  * uses that case's own emails and ids, so cases in one database never link to each other.
  */
 
@@ -73,14 +73,11 @@ export async function makeSeed(sequelize: Sequelize): Promise<Seed> {
       await m.ExplorerJourneyProfile.create({ enrollment_id: enrollmentId, lead_id: leadId, email_normalized: emailNormalized } as never);
     },
     async growth(table, enrollmentId, leadId) {
-      const subject = fresh('subject');
-      if (table === 'growth_journey_profiles') {
-        await sql(`INSERT INTO growth_journey_profiles (tenant_id, brand_id, program_id, subject_ref, lead_id, enrollment_id, state, source)
-                   VALUES (:t, :b, :p, :s, :lead, :enr, 'exploring', 'test')`, { t: tenant.id, b: brand.id, p: program.id, s: subject, lead: leadId, enr: enrollmentId });
-      } else {
-        await sql(`INSERT INTO growth_journey_enrollments (tenant_id, brand_id, program_id, subject_ref, lead_id, enrollment_id, source)
-                   VALUES (:t, :b, :p, :s, :lead, :enr, 'test')`, { t: tenant.id, b: brand.id, p: program.id, s: subject, lead: leadId, enr: enrollmentId });
-      }
+      // Through the real models: these tables come from them (models/index re-exports growthJourneyModels), and the model,
+      // not the database, supplies `id` (CI run 2: 23502 null id from a raw INSERT).
+      const values = { tenant_id: tenant.id, brand_id: brand.id, program_id: program.id, subject_ref: fresh('subject'), lead_id: leadId, enrollment_id: enrollmentId, source: 'test' };
+      if (table === 'growth_journey_profiles') await m.GrowthJourneyProfile.create({ ...values, state: 'exploring' } as never, { hooks: false });
+      else await m.GrowthJourneyEnrollment.create(values as never, { hooks: false });
     },
     async inbox(enrollmentId, address, verified) {
       await sql(`INSERT INTO job_search_inboxes (enrollment_id, address, mailbox, verified_at) VALUES (:e, :a, :a, ${verified ? 'NOW()' : 'NULL'})`, { e: enrollmentId, a: address });
