@@ -26,6 +26,10 @@ describe('libraryStore.submitShare', () => {
     ['an unknown type', { ...ok, share: { ...share, type: 'agent' } }, 'type is not valid'],
     ['an empty name', { ...ok, share: { ...share, name: '   ' } }, 'name is not valid'],
     ['an 81-character name', { ...ok, share: { ...share, name: 'n'.repeat(81) } }, 'name is not valid'],
+    ['no files list', { ...ok, share: { ...share, files: undefined } }, 'files are not valid'],
+    ['a file without text', { ...ok, share: { ...share, files: [{ path: 'a.md' }] } }, 'files are not valid'],
+    ['a field that is not text', { ...ok, share: { ...share, fields: { promptText: 5 } } }, 'fields are not valid'],
+    ['fields given as a list', { ...ok, share: { ...share, fields: ['x'] } }, 'fields are not valid'],
     ['no check result', { ...ok, checkResult: undefined }, 'check result is not valid'],
     ['a share the safety check blocked', { ...ok, checkResult: { blocked: true, findings: [] } }, 'a blocked share is never saved'],
   ])('%s is refused before the database is touched', async (_what, input, why) => {
@@ -61,6 +65,7 @@ describe('libraryStore.submitShare', () => {
     const insert = db.query.mock.calls.find((c: any[]) => String(c[0]).includes('INSERT INTO library_versions'));
     expect(insert[1].replacements.envelope).toBe(buildEnvelope(share));
     expect(insert[1].replacements.sha).toBe(sha256Hex(insert[1].replacements.envelope));
+    expect(insert[0]).toContain("'submitted', NULL"); // never left to a column default
   });
 
   test('a unique-key race lost inside the transaction is answered from the row that won', async () => {

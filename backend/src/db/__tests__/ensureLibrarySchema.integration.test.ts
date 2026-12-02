@@ -125,6 +125,13 @@ describeIfDb('Shared Library tables on a real Postgres (requires DATABASE_URL)',
       ['ALTER TABLE library_installs DROP CONSTRAINT library_installs_version_fk', 'ALTER TABLE library_installs ADD CONSTRAINT library_installs_version_fk FOREIGN KEY (version_id) REFERENCES library_versions(id)']],
     ['library_events_no_truncate', ['DROP TRIGGER library_events_no_truncate ON library_events'], []],
     ['library_versions_no_truncate', ['ALTER TABLE library_versions DISABLE TRIGGER library_versions_no_truncate'], ['ALTER TABLE library_versions ENABLE TRIGGER library_versions_no_truncate']],
+    // After the attempt-2 pass: every remaining named object is broken at least once (the items truncate guard, both
+    // shared function bodies, the last two foreign keys).
+    ['library_items_no_truncate', ['ALTER TABLE library_items DISABLE TRIGGER library_items_no_truncate'], ['ALTER TABLE library_items ENABLE TRIGGER library_items_no_truncate']],
+    ['library_items_no_truncate', ['CREATE OR REPLACE FUNCTION library_no_truncate_fn() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NULL; END $fn$'], []],
+    ['library_events_guard', ['CREATE OR REPLACE FUNCTION library_events_guard_fn() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RETURN NEW; END $fn$'], []],
+    ['library_grants_version_fk', ['ALTER TABLE library_grants DROP CONSTRAINT library_grants_version_fk'], ['ALTER TABLE library_grants ADD CONSTRAINT library_grants_version_fk FOREIGN KEY (version_id) REFERENCES library_versions(id)']],
+    ['library_installs_item_fk', ['ALTER TABLE library_installs DROP CONSTRAINT library_installs_item_fk'], ['ALTER TABLE library_installs ADD CONSTRAINT library_installs_item_fk FOREIGN KEY (item_id) REFERENCES library_items(id)']],
   ];
   test.each(breaks.map((b, i) => [i, ...b]))('break %i (%s): Library readiness fails and names it, the board stays ready, and the repair restores it', async (_i, name, doBreak, repair) => {
     for (const sql of doBreak as string[]) await q(sql);

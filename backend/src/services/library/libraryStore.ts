@@ -30,6 +30,8 @@ function invalid(input: SubmitShareInput): string {
   if (!s || !(LIBRARY_TYPES as readonly string[]).includes(s.type)) return 'type is not valid';
   const name = String(s.name || '').trim();
   if (!name || name.length > 80) return 'name is not valid';
+  if (!s.fields || typeof s.fields !== 'object' || Array.isArray(s.fields) || Object.values(s.fields).some((v) => typeof v !== 'string')) return 'fields are not valid';
+  if (!Array.isArray(s.files) || s.files.some((f) => !f || typeof f.path !== 'string' || typeof f.text !== 'string')) return 'files are not valid';
   if (!input.checkResult || typeof input.checkResult.blocked !== 'boolean' || !Array.isArray(input.checkResult.findings)) return 'check result is not valid';
   if (input.checkResult.blocked) return 'a blocked share is never saved';
   return '';
@@ -91,8 +93,10 @@ export async function submitShare(input: SubmitShareInput, opts: Options = {}): 
       }
       if (opts.step) await opts.step('item');
       const version = await db.query<{ id: string; status: VersionStatus }>(
-        `INSERT INTO library_versions (item_id, envelope, sha256, check_result, submitter_email, idempotency_key)
-         VALUES (:itemId, :envelope, :sha, CAST(:check AS jsonb), :submitter, :key) RETURNING id, status`,
+        // status and approved_audience are written, never left to column defaults: a changed default must not
+        // save a share as approved or fix its audience before review.
+        `INSERT INTO library_versions (item_id, envelope, sha256, check_result, submitter_email, idempotency_key, status, approved_audience)
+         VALUES (:itemId, :envelope, :sha, CAST(:check AS jsonb), :submitter, :key, 'submitted', NULL) RETURNING id, status`,
         { replacements: { itemId, envelope, sha, check: JSON.stringify(input.checkResult), submitter, key: input.idempotencyKey }, type: QueryTypes.SELECT, transaction: t });
       if (opts.step) await opts.step('version');
       await db.query(
