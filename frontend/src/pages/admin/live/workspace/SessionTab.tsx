@@ -7,6 +7,7 @@ import { useToast } from '../../../../components/ui/ToastProvider';
 import api from '../../../../utils/api';
 import { getCohortSessions, setProofReady, type CohortEnrollment, type CohortSession, type Workspace } from '../../../../services/weeklyLiveWorkspaceApi';
 import { liveSaveNotice, type LiveSaveResponse } from '../liveSaveNotice';
+import HandoffStatusCard from './HandoffStatusCard';
 import PrepCards from './PrepCards';
 
 /**
@@ -153,6 +154,7 @@ export default function SessionTab({ ws, onChanged }: Props): React.ReactElement
             {proof.state === 'done' ? 'Unmark proof' : 'Mark proof ready'}
           </button>
         )}
+        <HandoffStatusCard sessionId={ws.session.id} />
       </aside>
 
       {kitFor && <ClassKitModal sessionId={kitFor} onClose={() => setKitFor(null)} />}

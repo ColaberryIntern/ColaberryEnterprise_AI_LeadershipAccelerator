@@ -18,10 +18,12 @@ jest.mock('../../../../services/weeklyLiveWorkspaceApi', () => ({
 }));
 jest.mock('../../../../components/admin/ClassKitModal', () => ({ __esModule: true, default: ({ sessionId }: { sessionId: string }) => <div data-testid="class-kit-modal">{sessionId}</div> }));
 jest.mock('../StudioSetupPage', () => ({ __esModule: true, default: ({ embedded }: { embedded?: boolean }) => <div data-testid="setup-form">{embedded ? 'embedded' : 'page'}</div> }));
+jest.mock('../../../../services/weeklyLiveHandoffApi', () => ({ __esModule: true, getHandoff: jest.fn() }));
 jest.mock('../StudioRail', () => ({ __esModule: true, default: () => <nav aria-label="Studio" /> }));
 
 import apiClient from '../../../../utils/api';
 import * as wsApi from '../../../../services/weeklyLiveWorkspaceApi';
+import { getHandoff } from '../../../../services/weeklyLiveHandoffApi';
 import StudioWorkspacePage from '../workspace/StudioWorkspacePage';
 
 const api = wsApi as jest.Mocked<typeof wsApi>;
@@ -56,6 +58,7 @@ const open = async () => {
 const press = async (text: string) => { const b = button(text); if (!b) throw new Error(`no button "${text}"`); act(() => { b.click(); }); await flush(); };
 
 beforeEach(() => {
+  (getHandoff as unknown as jest.Mock).mockResolvedValue({ enabled: false, handoff: null });
   jest.clearAllMocks();
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   api.getWorkspace.mockResolvedValue(ws()); api.getCohortSessions.mockResolvedValue({ sessions: rows, enrollments: [{ id: 'e1', full_name: 'Ada Learner', email: 'ada@example.com', company: 'Acme' }] });
