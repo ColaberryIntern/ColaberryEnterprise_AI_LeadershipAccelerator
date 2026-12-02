@@ -134,10 +134,10 @@ describe('decisions: refusals change nothing (C4, C15)', () => {
   });
   it('the Library approver\'s own share, directly or through a linked email: 409 OwnShare for every decision', async () => {
     state.versions[0].submitter_email = ALI;
-    for (const body of BODIES) expect((await decide('libraryApprover', body)).body.error_class).toBe('OwnShare');
+    for (const body of BODIES) { const r = await decide('libraryApprover', body); expect([r.status, r.body.error_class]).toEqual([409, 'OwnShare']); }
     state.versions[0].submitter_email = SENDER;
     mockLookup.mockImplementation(async (email: string) => ({ ...group(email), emails: [ALI, SENDER] }));
-    for (const body of BODIES) expect((await decide('libraryApprover', body)).body.error_class).toBe('OwnShare');
+    for (const body of BODIES) { const r = await decide('libraryApprover', body); expect([r.status, r.body.error_class]).toEqual([409, 'OwnShare']); }
     expect(writes()).toEqual([]);
     expect(mockRevoke).not.toHaveBeenCalled();
   });
