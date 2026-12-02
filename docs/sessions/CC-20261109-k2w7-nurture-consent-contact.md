@@ -5,7 +5,7 @@
   - Session: CC-20261109-k2w7
   - What changed: `backend/src/services/maya/nurture/nurtureAudience.ts` gains a `no_contact_consent` exclusion and a `hasContactConsent` field; its test suite gains a named test for the finding; `backend/src/scripts/previewMayaNurture.ts` reads `COALESCE(l.consent_contact, false)` and labels the new row.
   - Verification: **25 tests pass**. **Mutation-tested**: disabling the consent check fails **3** tests, with control and restore both 25/25 and `git status --porcelain` empty. Backend `tsc --noEmit` clean. The paid-literal tripwire suite still passes (12 tests). Corrected funnel confirmed read-only against production: **810 → 221**.
-  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4625
+  - Notes: PR: https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4627
 
 ## The reporting was wrong by 3.7x, and a guard is what exposed it
 
