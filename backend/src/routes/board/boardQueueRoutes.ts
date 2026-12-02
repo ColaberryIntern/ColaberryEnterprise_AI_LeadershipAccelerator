@@ -4,8 +4,8 @@ import { handleDecideChangeRequest } from '../../controllers/agentChangeRequestC
 import { handleDecideToolRequest } from '../../controllers/toolRequestDecisionController';
 import { loadQueue } from '../../services/board/boardQueue';
 import { sendValidated } from '../campusRoutes';
-import { LastMessageOut } from './boardSchemas';
-import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
+import { DecisionOut, LastMessageOut } from './boardSchemas';
+import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRouteKit';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -14,6 +14,7 @@ import { asBoardPerson, fail, requireApprover } from './boardRouteKit';
  *   POST /api/board/queue/tool/:id/decide       -> handleDecideToolRequest   (approve_to_build | assign_existing_tool |
  *                                                                              send_back(missing_field) | deny)
  *   POST /api/board/queue/change/:id/decide     -> handleDecideChangeRequest
+ *   GET  /api/board/vetted/:id/brief            a vetted bid's decision Brief
  * Gov needs are answered at /api/board/gov/:projectId/needs/:key/resolve, which gives an approver canApprove.
  *
  * Gate: today's decide routes are requireAdmin; here it is the ONE approver list. The services keep their own rules on
@@ -35,11 +36,34 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
 // 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
   daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable() }).strict();
-const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem), gov: z.array(GovCard),
+// 2026-12-02: the morning report's vetted bids (no project yet): a card each, its tab decides whether to pursue.
+const VettedCard = z.object({ id: z.string(), title: z.string(), agency: z.string().nullable(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
+  priority: z.boolean(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueBasis: z.string().nullable(), category: z.string().nullable(),
+  coveragePct: z.number().nullable(), reason: z.string().nullable(), quote: z.string().nullable(),
+  openUrl: z.string(), sourceUrl: z.string().nullable() }).strict();
+const QueueOut = z.object({ items: z.array(Item), staleCount: z.number(), replies: z.array(Reply), all: z.array(AllItem), gov: z.array(GovCard), vetted: z.array(VettedCard),
   elsewhere: z.array(z.object({ label: z.string(), url: z.string() }).strict()) }).strict();
 
-router.get('/api/board/queue', requireApprover, async (req, res) => {
+// v1.40.0: the gov team reads it too; a non-approver gets the gov half only (boardQueue.loadGovQueue).
+router.get('/api/board/queue', requireGovTeam, async (req, res) => {
   try { sendValidated(res, QueueOut, await loadQueue(req.board!), 'board_queue'); } catch (err) { fail(res, err, 'board_queue_failed'); }
+});
+
+/**
+ * GET /api/board/vetted/:id/brief (2026-12-02): a vetted bid's Brief, everything needed to decide whether to bid
+ * (services/board/boardDecisionBrief). The gov team (approvers, Ram, the gov lead). Reads saved vetting only, never calls a model.
+ *   200 { ...card, decision }   404 not a vetted bid right now (approved, hidden, closed, or a bad id)   500 logged
+ */
+const VettedBriefOut = VettedCard.extend({ decision: DecisionOut }).strict();
+router.get('/api/board/vetted/:id/brief', requireGovTeam, async (req, res) => {
+  const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).safeParse(req.params.id);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  try {
+    const { loadVettedBrief } = await import('../../services/board/boardDecisionBrief');
+    const brief = await loadVettedBrief(id.data);
+    if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
+    sendValidated(res, VettedBriefOut, brief, 'board_vetted_brief');
+  } catch (err) { fail(res, err, 'board_vetted_brief_failed'); }
 });
 
 router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(handleDecideToolRequest));

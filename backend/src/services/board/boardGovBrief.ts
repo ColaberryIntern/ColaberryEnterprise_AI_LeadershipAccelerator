@@ -43,6 +43,8 @@ export interface GovBrief {
   readiness: BriefReadiness | null;
   stories: BriefStories | null;
   ticketUrl: string | null;
+  /** Approvers and the gov team only: the bid decision (score, the case for and against, all the details). Never sent to an intern. */
+  decision?: import('./boardDecisionBrief').DecisionBrief;
 }
 
 const STAGE_LABEL: Record<string, string> = {
@@ -149,5 +151,12 @@ export async function loadGovBrief(who: BoardIdentity, projectId: string): Promi
     const { getTicket } = await import('./ticketStore');
     return (await getTicket('gov', projectId))?.url ?? null;
   });
-  return buildGovBrief({ line, allNeeds, visibleNeeds, isPricing, readiness, stories, ticketUrl });
+  const brief = buildGovBrief({ line, allNeeds, visibleNeeds, isPricing, readiness, stories, ticketUrl });
+  if (who.isApprover || who.govTeam) {
+    const { buildDecisionBrief, loadVettingView } = await import('./boardDecisionBrief');
+    const { qualifyUrl } = await import('../factory/opportunities/govPursuitEmail');
+    const openUrl = line.key.startsWith('gws:') ? qualifyUrl(line.key.slice(4), line.title, line.agency) : null;
+    brief.decision = buildDecisionBrief({ view: await loadVettingView(line.key), daysLeft: line.daysLeft, openUrl });
+  }
+  return brief;
 }
