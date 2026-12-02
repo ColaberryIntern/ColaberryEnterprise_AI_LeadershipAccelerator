@@ -121,3 +121,46 @@ and closed at 10:00 on a Saturday.
   file, so it grew by comments and a call rather than by a feature, but the ceiling is still
   breached and the split is still owed.
 - Nothing was sent, activated or switched on. No `GROWTH_JOURNEY_*` flag was touched.
+
+## Follow-up: the Test-file typecheck gate caught 6 errors the unit tests could not
+
+`CI / Test-file typecheck` failed on #4635 after the first push:
+
+```
+src/services/maya/__tests__/mayaEmailService.test.ts: NEW file with 6 type error(s).
+```
+
+"NEW file" is the ratchet's wording for a file absent from `scripts/testTypecheckBaseline`
+(`checkTestTypecheck.js`) — it carried zero debt before, so any error at all reads as new, and
+the ratchet refuses to let one be baselined.
+
+All six came from three lines of the footer block, two diagnostics each:
+
+```
+TS2532 Object is possibly 'undefined.'
+TS2493 Tuple type '[]' of length '0' has no element at index '0'.
+```
+
+The harness declares the transport stub as `jest.fn(async () => ({ outcome: 'sent', ... }))` —
+**no declared parameters** — so `send.mock.calls[0]` is typed as the empty tuple and
+`[0].body` does not compile. Jest did not care: at runtime the call is recorded with its real
+argument, so all three assertions passed while the types said the read was impossible. This is
+exactly the gap the test-file typecheck exists to close.
+
+The file already carried the right idiom one assertion earlier
+(`(h.send.mock.calls[0] as unknown as [{ recipient: string }])[0].recipient`). Three new call
+sites needed it, which is CLAUDE.md's rule of three, so it is a named helper rather than three
+inline casts:
+
+```ts
+function sentBody(send: jest.Mock): string {
+  return (send.mock.calls[0] as unknown as [{ body: string }])[0].body;
+}
+```
+
+**Verification:** the failing CI run is itself the control — it named all six diagnostics with
+line and column, proving the file is inside `tsconfig.test.json` and that the gate reads it.
+Re-run locally with the same invocation the CI script uses
+(`node --max-old-space-size=8192 node_modules/typescript/lib/tsc.js -p tsconfig.test.json`;
+the 8192 MB heap is not optional — below it tsc dies and reports zero problems). The four
+affected suites still pass: 4 suites, 74 tests.

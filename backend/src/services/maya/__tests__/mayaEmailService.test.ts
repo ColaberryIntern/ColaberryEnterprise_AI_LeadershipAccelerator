@@ -42,6 +42,18 @@ interface Row {
   providerMessageId?: string; detail?: string; deliveredAt?: string;
 }
 
+/**
+ * The body the transport was handed.
+ *
+ * The `send` stub is declared with no parameters, so `send.mock.calls[0]` is typed as an empty
+ * tuple and reading `[0].body` off it does not compile - the same reason the recipient
+ * assertion further down casts. Three call sites needed it, so it lives here once rather than
+ * three inline casts: see CLAUDE.md's rule of three.
+ */
+function sentBody(send: jest.Mock): string {
+  return (send.mock.calls[0] as unknown as [{ body: string }])[0].body;
+}
+
 const REQ = {
   purpose: 'explorer_welcome' as const,
   recipient: 'dana.reyes@gmail.com',
@@ -527,18 +539,18 @@ describe('every composed body carries the opt-out, in every mode', () => {
     const h = harness('live');
     await sendMayaEmailForPurpose(REQ, h.deps);
     const row = [...h.ledger.values()][0];
-    expect(h.send.mock.calls[0][0].body).toBe(row.body);
+    expect(sentBody(h.send)).toBe(row.body);
   });
 
   it('still carries the AI disclosure, which the footer must not displace', async () => {
     const h = harness('live');
     await sendMayaEmailForPurpose(REQ, h.deps);
-    expect(h.send.mock.calls[0][0].body).toContain(AI_DISCLOSURE);
+    expect(sentBody(h.send)).toContain(AI_DISCLOSURE);
   });
 
   it('stays plain text: wrapping it in the campaign HTML wrapper would be the regression', async () => {
     const h = harness('live');
     await sendMayaEmailForPurpose(REQ, h.deps);
-    expect(h.send.mock.calls[0][0].body).not.toMatch(/<[a-z!/]/i);
+    expect(sentBody(h.send)).not.toMatch(/<[a-z!/]/i);
   });
 });
