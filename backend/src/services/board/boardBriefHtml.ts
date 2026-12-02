@@ -27,6 +27,12 @@ const page = (title: string, body: string, asOf: string) => `<!doctype html><htm
 <title>${esc(title)}</title><style>${CSS}</style></head><body>${body}<p class="foot">Brief as of ${esc(asOf)} (Central). Posted from the Tab Board; the board keeps the live version.</p></body></html>`;
 
 const TURN: Record<AgentTrack['turn'], string> = { approver: 'Ali or Kes', requester: 'The intern', platform: 'The platform', nobody: 'Nobody' };
+/** A date-ish value (string, Date or null; Sequelize hands back Dates) as YYYY-MM-DD, or ''. */
+export function day(v: unknown): string {
+  if (v == null || v === '') return '';
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? String(v).slice(0, 10) : d.toISOString().slice(0, 10);
+}
 const kpi = (label: string, value: string) => `<div class="kpi"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
 const list = (items: readonly string[]) => (items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>None.</p>');
 
@@ -39,13 +45,13 @@ function requestPage(s: Extract<BriefSubject, { type: 'request' }>, asOf: string
   const t = s.track;
   const kind = t.kind === 'tool' ? 'Tool request' : 'Change request';
   const title = `${kind}: ${t.title}`;
-  const msgs = t.messages.slice(-8).map((m) => `<div class="msg"><div class="who">${esc(m.author)} · ${esc(m.at.slice(0, 10))}</div>${esc(m.body).slice(0, 1500)}</div>`).join('');
+  const msgs = t.messages.slice(-8).map((m) => `<div class="msg"><div class="who">${esc(m.author)} · ${esc(day(m.at))}</div>${esc(String(m.body ?? '').slice(0, 1500))}</div>`).join('');
   const tool = t.toolRequest ? `<h2>The tool</h2><pre style="white-space:pre-wrap;font:inherit">${esc(JSON.stringify(t.toolRequest, null, 2)).slice(0, 3000)}</pre>` : '';
   const body = `<h1>${esc(title)}</h1><p class="sub">${esc([t.domainKey && `agent domain ${t.domainKey}`, s.requesterName && `requested by ${s.requesterName}`].filter(Boolean).join(' · '))}</p>
 <div class="now"><b>Where it stands:</b> ${esc(t.whereItStands)}</div>
-<div class="kpis">${kpi('Status', t.status)}${kpi('Whose turn', TURN[t.turn])}${kpi('Requested', (t.requestedAt || '').slice(0, 10) || 'unknown')}${kpi('Messages', String(t.messages.length))}</div>
+<div class="kpis">${kpi('Status', t.status)}${kpi('Whose turn', TURN[t.turn])}${kpi('Requested', day(t.requestedAt) || 'unknown')}${kpi('Messages', String(t.messages.length))}</div>
 <h2>What was asked</h2><p>${esc(t.description || 'No description was written.')}</p>${tool}
-<h2>Decisions</h2>${list(t.decisions.map((d) => [d.verb, (d.decided_at || '').slice(0, 10), d.reason, d.missing_field && `missing: ${d.missing_field}`, d.assigned_tool_name && `tool: ${d.assigned_tool_name}`].filter(Boolean).map(String).join(' · ')))}
+<h2>Decisions</h2>${list(t.decisions.map((d) => [d.verb, day(d.decided_at), d.reason, d.missing_field && `missing: ${d.missing_field}`, d.assigned_tool_name && `tool: ${d.assigned_tool_name}`].filter(Boolean).map(String).join(' · ')))}
 <h2>Latest on the thread</h2>${msgs || '<p>No messages yet.</p>'}
 <h2>Scope</h2><p>This ticket is ONLY for this request; anything else gets its own request.</p>`;
   return { title, html: page(title, body, asOf), headline: t.whereItStands };
