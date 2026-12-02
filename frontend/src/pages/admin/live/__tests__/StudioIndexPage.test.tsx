@@ -17,7 +17,7 @@ import { listStudioSessions } from '../../../../services/studioSetupApi';
 import * as plans from '../../../../services/weeklyLivePlanApi';
 import StudioIndexPage from '../StudioIndexPage';
 import { POLL_MS } from '../plan/PlanTab';
-import { nextMonday } from '../plan/planModel';
+import { centralToday, nextMonday } from '../plan/planModel';
 
 const api = plans as jest.Mocked<typeof plans>;
 const weeks = Array.from({ length: 12 }, (_, i) => ({ week: i + 1, theme: `Theme ${i + 1}`, intensive: 'I', timesCovered: i === 1 ? 1 : 0, lastCovered: i === 1 ? '2026-11-23' : null, lastTitle: i === 1 ? 'Ep 1' : null, daysAgo: i === 1 ? 2 : null, coveredInLast4: i === 1, planned: i === 2 ? { date: '2026-11-30', title: 'Ep 2' } : null }));
@@ -87,6 +87,19 @@ describe('who sees the tabs', () => {
     expect(text).toContain('Not set up');
     expect(q('pipe-s2')!.textContent).toContain('No broadcast yet');
     expect(text).not.toMatch(/aired/i);
+  });
+  it('a Weekly Live airing today with no next event link says so; one with a link, or any other class, does not (WL9.3)', async () => {
+    const today = centralToday();
+    const row = (id: string, extra: object) => ({ id, title: id, session_date: today, start_time: '18:30', cohort_name: null, editorial_state: null, access_mode: null, ...extra });
+    (listStudioSessions as jest.Mock).mockResolvedValue([
+      row('wl', { is_weekly_live: true, has_next_event_link: false }),
+      row('wl-ok', { is_weekly_live: true, has_next_event_link: true }),
+      row('other', { is_weekly_live: false, has_next_event_link: false }),
+    ]);
+    await open('classes');
+    expect(q('link-missing-wl')!.textContent).toBe('Next event link missing');
+    expect(q('link-missing-wl-ok')).toBeNull();
+    expect(q('link-missing-other')).toBeNull();
   });
   it('a server error shows the tabs and says the planner could not be loaded', async () => {
     api.getPlanSetup.mockRejectedValue(refused(500));

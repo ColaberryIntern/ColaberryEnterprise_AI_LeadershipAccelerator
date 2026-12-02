@@ -91,6 +91,10 @@ export interface StudioSessionRow {
   /** Null when this class has no broadcast yet. */
   editorial_state: string | null;
   access_mode: string | null;
+  /** A Weekly Live class (planned in Studio, or given a curriculum week). WL9.3. */
+  is_weekly_live: boolean;
+  /** Whether its recap has a next event link stored yet. Always false for other classes. WL9.3. */
+  has_next_event_link: boolean;
 }
 
 /**
@@ -117,12 +121,16 @@ export async function listStudioSessions(): Promise<StudioSessionRow[]> {
             s.cohort_id,
             c.name AS cohort_name,
             o.editorial_state,
-            o.access_mode
+            o.access_mode,
+            (EXISTS (SELECT 1 FROM weekly_live_plans p WHERE p.live_session_id = s.id)
+              OR EXISTS (SELECT 1 FROM weekly_live_session_weeks w WHERE w.session_id = s.id)) AS is_weekly_live,
+            (wr.next_event_url IS NOT NULL) AS has_next_event_link
        FROM live_sessions s
        LEFT JOIN cohorts c ON c.id = s.cohort_id
        LEFT JOIN broadcast_source_refs r
               ON r.source_type = 'live_session' AND r.source_id = s.id::text
        LEFT JOIN broadcast_occurrences o ON o.id = r.occurrence_id
+       LEFT JOIN weekly_live_recaps wr ON wr.session_id = s.id
       WHERE s.session_date >= (CURRENT_DATE - INTERVAL '30 days')
         AND s.session_date <= (CURRENT_DATE + INTERVAL '120 days')
       ORDER BY s.session_date ASC, s.start_time ASC

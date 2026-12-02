@@ -11,6 +11,7 @@ import StudioRail from './StudioRail';
 import StudioTour from './StudioTour';
 import StudioRecapPanel from './StudioRecapPanel';
 import { indexTourSteps } from './studioTourSteps';
+import { linkMissingNow } from './nextEventLink';
 
 /**
  * The Studio setup index (D4, P4-01) — pick the class to configure.
@@ -41,6 +42,7 @@ function Pipeline({ row }: { row: StudioSessionRow }): React.ReactElement {
       <span className="clp-chip">Session made</span>
       <span className="clp-chip">{row.editorial_state ? 'Broadcast made' : 'No broadcast yet'}</span>
       {past && <span className="clp-chip">Date passed</span>}
+      {linkMissingNow(row, centralToday()) && <span className="clp-chip clp-chip-warn" data-testid={`link-missing-${row.id}`}>Next event link missing</span>}
     </span>
   );
 }

@@ -70,6 +70,28 @@ describe('admin recap routes', () => {
     });
 });
 
+describe('next event link at setup (WL9.3)', () => {
+  const put = (nextEventUrl: string) => request(app).put(`/api/admin/live/sessions/${SID}/recap`)
+    .set('Authorization', `Bearer ${jwt.sign({ sub: 'u1', email: 'u@example.com', role: 'admin' }, env.jwtSecret)}`)
+    .send({ nextEventUrl });
+  it('a full admin can save only the link, before the class, and it is stored', async () => {
+    const res = await put('https://www.eventbrite.com/e/ep3');
+    expect(res.status).toBe(200);
+    expect(m.upsertRecap).toHaveBeenCalledWith(SID, { summary: undefined, nextEventUrl: 'https://www.eventbrite.com/e/ep3' });
+  });
+  it('a link that is not Eventbrite is a 400 with one plain sentence, and nothing is stored', async () => {
+    const res = await put('https://www.meetup.com/e/ep3');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('The next event link must be an https link on eventbrite.com.');
+    expect(m.upsertRecap).not.toHaveBeenCalled();
+  });
+  it('an empty link clears it', async () => {
+    const res = await put('');
+    expect(res.status).toBe(200);
+    expect(m.upsertRecap).toHaveBeenCalledWith(SID, { summary: undefined, nextEventUrl: null });
+  });
+});
+
 describe('public recap route', () => {
   it('a valid personal token returns the overview and the chat', async () => {
     const res = await request(app).get(`/api/live/recap/${SID}`).query({ t: mintRecapToken(SID, 'g1') });
