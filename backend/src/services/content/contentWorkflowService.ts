@@ -5,6 +5,7 @@ import {
   transition,
   DEFAULT_INVALIDATION_POLICY,
   STATUS_AFTER_INVALIDATION,
+  STATUS_OWNERS,
   STATUSES_HOLDING_AN_APPROVAL,
   type ApprovalSnapshot,
   type InvalidationPolicy,
@@ -57,6 +58,8 @@ export interface Actor {
  * Throws a 409 for an illegal transition rather than returning it: the caller asked for
  * something the lifecycle does not permit, and that is a conflict with the item's current
  * state, not a validation error in the request body.
+ *
+ * Only for statuses with no action of their own. See STATUS_OWNERS.
  */
 export async function transitionContentItem(
   itemId: string,
@@ -65,6 +68,11 @@ export async function transitionContentItem(
   const item = await ContentItem.findByPk(itemId);
   if (!item) throw new WorkflowError('Content item not found', 404, 'NotFound');
   assertWritable(item);
+
+  const owner = STATUS_OWNERS[to];
+  if (owner) {
+    throw new WorkflowError(`"${to}" cannot be set directly. It is set by ${owner}.`, 409, 'StatusHasOwnAction');
+  }
 
   const result = transition(item.status, to);
   if (!result.ok) throw new WorkflowError(result.reason, 409, 'IllegalTransition');

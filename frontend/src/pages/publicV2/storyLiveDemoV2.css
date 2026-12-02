@@ -1,0 +1,66 @@
+/* ============================================================================
+   storyLiveDemoV2.css -- the live, navigable demo band on the Enterprise detail
+   surface. Owned and imported by StoryLiveDemo.tsx, the only component that
+   assigns a `cbv2-story-demo` class.
+
+   ONE BAND. A heading, an optional caption, the running demo in a bordered
+   16:9 frame (an <iframe> served SAME-ORIGIN from /api/public/demo/:token), and
+   a full-screen escape hatch. Everything sits under `.cbv2-story-demo`, so it
+   cannot reach the rest of the page.
+
+   V2 TOKENS ONLY, no raw colour, `cbv2-` selectors only, no `@import`. The frame
+   keeps a zero track floor and lets long words break, same rules the sibling
+   bands are held to.
+   ========================================================================== */
+
+.cbv2-story .cbv2-story-demo { padding-block: var(--space-16); }
+
+.cbv2-story-demo__body { display: grid; gap: var(--space-6); min-width: 0; }
+
+.cbv2-story-demo__head { display: grid; gap: var(--space-2); }
+
+.cbv2-story-demo__heading {
+  margin: 0;
+  font-size: var(--fs-h2);
+  line-height: var(--lh-tight);
+  color: var(--text-strong);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.cbv2-story-demo__note {
+  margin: 0;
+  max-width: 68ch;
+  font-size: var(--fs-body);
+  line-height: var(--lh-relaxed);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A 16:9 frame that never forces a horizontal scroll: it is as wide as its
+   column and as tall as that width implies, down to a zero floor on narrow
+   screens. The poster (when present) sits behind the iframe until it paints. */
+.cbv2-story-demo__frame {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-sunken);
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+
+.cbv2-story-demo__iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background-color: var(--surface-card);
+}
+
+.cbv2-story-demo__open { margin: 0; }

@@ -8,6 +8,7 @@ import { AgentSurfaceProvider } from './agent/agentSurface';
 import { GuideProvider } from './agent/guideContext';
 import AgentDock from './agent/AgentDock';
 import OpsSearchBox from './OpsSearchBox';
+import OpsTour from './tour/OpsTour';
 import ReportAProblem from '../marketing/bugReport/ReportAProblem';
 import './admissionsOps.css';
 
@@ -21,6 +22,7 @@ export const OPS_BUG_REPORT_ENDPOINT = '/api/admin/admissions-ops/bug-report';
  * (Student 360, the TFC audit, the Weekly Report) highlights the section it belongs to.
  * AO2.3: the agent dock sits under the bar on every screen except Ask AURA, and Approvals shows its open count.
  * AO4.1: the header search box is on every screen.
+ * AO11.2: so is Take the tour. The tour lives here, above the screens, so it stays open as they change.
  */
 function SectionLink({ s, active, badge }: { s: OpsScreen; active: boolean; badge?: number | null }): React.ReactElement {
   return (
@@ -58,7 +60,7 @@ export default function AdmissionsOpsLayout(): React.ReactElement {
           title="Admissions & Academic Ops"
           subtitle="One student. One profile. One workspace. All times are Central."
           icon="graduation-cap-line"
-          actions={<OpsSearchBox />}
+          actions={<OpsTour><OpsSearchBox /></OpsTour>}
         />
         <nav aria-label="Admissions and Ops sections" className="ops-section-bar mb-3">
           <ul className="nav ops-section-group">

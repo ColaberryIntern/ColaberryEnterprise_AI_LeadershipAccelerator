@@ -138,14 +138,19 @@ export const NAV_GROUPS: NavGroup[] = [
     { path: '/admin/campaigns', label: 'Campaigns', icon: 'megaphone-line' },
     { path: '/admin/communications', label: 'Communications', icon: 'chat-3-line' },
     { path: '/admin/visitors', label: 'Visitors', icon: 'eye-line' },
-    // Explorer Growth OS Command Center (spec §26). Deliberately in the
-    // Campaigns group: `section: 'campaigns'` is what the spec assigns the page,
-    // and it is the same section the BACKEND gate already classifies
-    // `/api/admin/explorer-growth` under (`mgmtSectionGate.ts`'s PATH_SECTION),
-    // so nav visibility and API access agree by construction rather than by
-    // luck. A link sitting in a group whose section the API does not recognise
-    // is a link that renders for someone the API will then 403.
-    { path: '/admin/explorer-growth', label: 'Explorer Growth', icon: 'radar-line' },
+    // Explorer Growth's own nav entry was REMOVED here (Ali, 2026-12-01: "Explorer
+    // growth and growth journey should be 1 and broken down by brand"). The two pages
+    // had already been merged - `/admin/explorer-growth` renders
+    // `ExplorerGrowthRedirect`, which forwards to this workspace whenever the master
+    // flag is on - so the entry was a second link onto the same page.
+    //
+    // THE ROUTE STAYS, and it is classified in UNLISTED_PATH_SECTIONS below rather
+    // than deleted outright. That is load-bearing: `sectionForPath` reads ALL_LINKS,
+    // so removing the link alone would return null for the path, and ProtectedRoute's
+    // `allowed = section ? canSection(section) : !isScopedRep` would then bounce every
+    // scoped identity following an old bookmark - off a path the API would have
+    // served, and away from the flag-off fallback to Explorer's own page.
+    //
     // Growth Journey OS workspace (Phase 6, T613). Same group, same section, and for
     // the same reason the row above gives: `campaigns` is what the BACKEND gate
     // classifies `/api/admin/growth-journey` under (`mgmtSectionGate.ts`), so nav
@@ -297,6 +302,13 @@ export const UNLISTED_PATH_SECTIONS: ReadonlyArray<readonly [string, string]> = 
   ['/admin/import', 'lead_ingestion'],
   // Tracking estate across the properties — the same section as Visitors.
   ['/admin/tracking-estate', 'campaigns'],
+  // Explorer Growth: off the menu since 2026-12-01, still a live route. It renders
+  // `ExplorerGrowthRedirect`, which forwards to /admin/growth-journey while the master flag
+  // is on and falls back to Explorer's own page when it is off. `campaigns` is not a choice
+  // here: it must match the backend's PATH_SECTION row for `/api/admin/explorer-growth`
+  // (mgmtSectionPaths.ts), or the two gates drift and a bookmark lands on a shell whose every
+  // call 403s. Same reason as the /admin/brands row below, which is also a redirect.
+  ['/admin/explorer-growth', 'campaigns'],
   // Executive summary — the Command Center's own job, so the landing section.
   ['/admin/executive-narrative', 'dashboard'],
   // Brand administration. The page lives at /admin/marketing/brands; this entry keeps the OLD

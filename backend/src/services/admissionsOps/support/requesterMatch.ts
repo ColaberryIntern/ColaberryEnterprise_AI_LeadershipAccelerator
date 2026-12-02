@@ -1,7 +1,7 @@
 /**
- * Requester-first matching for Zendesk (AO10.3c). Identity links (AO3.3) are made one STUDENT at a time, when someone
- * opens that student; Support starts from the other end, a ticket's requester, so no Zendesk requester was ever matched
- * (production, 2026-11-30: 0 of 17). After each Support read, this looks up each unlinked requester's email in the
+ * Requester-first matching for Zendesk (AO10.3c). Otherwise, identity matching (AO3.3) runs one STUDENT at a time, only
+ * when someone presses "Find in other systems" on that student's page (opening the page does not match). Support starts
+ * from a ticket's requester, so none had been matched (production, 2026-11-30: 0 of 17). After each Support read, this looks up each unlinked requester's email in the
  * platform and, when it finds EXACTLY ONE enrollment, runs the normal resolveIdentity for that student. Every link
  * still comes from resolveIdentity's own rules (exact email, the matcher, the review queue); nothing here writes a link.
  *

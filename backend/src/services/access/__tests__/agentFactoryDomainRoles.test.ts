@@ -100,7 +100,15 @@ describe('AF2.3 no existing role was widened', () => {
     support: ['students'],
     // Widened on purpose by CH1.1 (Communications Hub, Ali 2026-11-20): the organizer's job is that page.
     // It gained only the new key; nothing that existed when AF2.3 was written was added to it.
-    community_organizer: ['dashboard', 'comms_hub'],
+    //
+    // Gained 'comms_hub_registrants' on 2026-12-01 (AF12.29), and like curriculum's
+    // 'orchestration_health' above this is NOT a widening. The registrant list and its CSV were
+    // split OUT of 'comms_hub' so that `communications` — the role AF12.27 created for Megan
+    // Dimiyo-Mbenoun — could have the Hub without member contact details. Adding the key here
+    // keeps Jackie Chalk's EFFECTIVE reach byte-for-byte identical; omitting it would have
+    // silently taken the registrant list away from the one person whose job it is. The test
+    // below asserts that equivalence directly rather than trusting this comment.
+    community_organizer: ['dashboard', 'comms_hub', 'comms_hub_registrants'],
     mentor: ['dashboard', 'career_review'],
   };
 
@@ -127,6 +135,21 @@ describe('AF2.3 no existing role was widened', () => {
     }
     // And the department it was carved out of is untouched for them.
     expect(roleCanAccessSection('curriculum', 'program')).toBe(true);
+  });
+
+  it('the 2026-12-01 registrant split cost the community organizer nothing', () => {
+    // Same shape as the orchestration-health test above, and for the same reason: a role's section
+    // list is half the story, and what matters is whether the identity still reaches the surface.
+    // Jackie reached the registrant list through 'comms_hub' before the split and must still reach
+    // it through the new key. If the compensating grant were ever dropped from her definition this
+    // goes red and names what she just lost.
+    expect(roleCanAccessSection('community_organizer', 'comms_hub_registrants')).toBe(true);
+    expect(roleCanAccessSection('community_organizer', 'comms_hub')).toBe(true);
+
+    // And the role the split EXISTS for keeps the Hub and loses exactly the registrants. This is
+    // the whole change, so it is asserted here as well as in the route's own test.
+    expect(roleCanAccessSection('communications', 'comms_hub')).toBe(true);
+    expect(roleCanAccessSection('communications', 'comms_hub_registrants')).toBe(false);
   });
 
   it('owner still sees everything and admin still lacks exactly inbox_content', () => {

@@ -2,6 +2,7 @@ jest.mock('../../config/env', () => require('../../__tests__/testSupport/configM
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: jest.fn(), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: jest.fn() }));
+jest.mock('../../services/board/boardPresence', () => ({ liveCount: jest.fn(), checkIn: jest.fn(), reposFor: jest.fn() }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: jest.fn() }));
 
 import crypto from 'crypto';
@@ -11,7 +12,11 @@ import zlib from 'zlib';
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
-import { DOWNLOAD_DIR } from '../board/boardDownloadRoutes';
+import { DOWNLOAD_DIR, SITE_FILES } from '../board/boardDownloadRoutes';
+import { downloadPage } from '../board/boardDownloadPage';
+import { resolveBoardIdentity } from '../../services/board/boardIdentity';
+import { verifyBoardToken } from '../../services/board/boardSessionService';
+import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
 
 /**
  * TB5.1 + TB5.3 (CC-20261130-u0st): the committed intern .vsix is the one the manifest names, carries no Ali-only file and
@@ -128,5 +133,89 @@ describe('when the file is missing from the image', () => {
         expect(errSpy.mock.calls.map((c) => String(c[0])).join(' ')).toContain('board_download_file_missing'); // each route logs on its own
       }
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
+  it('has the download, the steps, the video, and what is live or coming next; no inline script', async () => {
+    const r = await request(app).get('/api/board/download');
+    for (const t of ['SYNAPSE', 'LIVE TODAY', 'COMING NEXT', 'Open my repo', 'synapse.mp4', 'captions.vtt', 'What other people can see']) expect(r.text).toContain(t);
+    expect(r.text.match(/<script/g)).toEqual(['<script']); expect(r.text).toContain('<script src="/api/board/download/synapse.js" defer></script>');
+    expect(r.text).not.toMatch(/ on[a-z]+="/); expect(r.text).not.toMatch(/ColaberryIntern|[a-z0-9._%+-]@colaberry|\bfree\b/i); // no real address; "@colaberry.com email" is allowed
+  });
+  it('leaves the video out when its files are missing, and escapes manifest values', () => {
+    expect(downloadPage({ version: '<b>', sha256: 'a', bytes: 1 }, false)).not.toContain('<video');
+    expect(downloadPage({ version: '<b>1', sha256: 'a', bytes: 1 })).toContain('&lt;b&gt;1');
+  });
+  it('serves each page file with its type, and video in ranges', async () => {
+    for (const [f, type] of Object.entries(SITE_FILES)) { const r = await request(app).get('/api/board/download/' + f); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, type]); }
+    const part = await request(app).get('/api/board/download/synapse.mp4').set('Range', 'bytes=0-99');
+    expect(part.status).toBe(206); expect(part.headers['content-range']).toMatch(/^bytes 0-99\//);
+    for (const f of ['constructor', '__proto__', 'site%2Fsynapse.js']) expect((await request(app).get('/api/board/download/' + f)).status).toBe(404);
+  });
+  it('every video, poster and captions link ends in "/", so nginx sends it to the backend, and each one works', async () => {
+    const html = (await request(app).get('/api/board/download')).text;
+    for (const f of ['synapse.mp4', 'poster.jpg', 'captions.vtt']) {
+      expect(html.match(new RegExp(`/${f.replace('.', '\.')}[^"]?"`, 'g'))).toEqual([`/${f}/"`]);
+      const r = await request(app).get(`/api/board/download/${f}/`); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, SITE_FILES[f]]);
+    }
+  });
+  it('the live count is only a number; an error is a 503, never a wrong number', async () => {
+    (liveCount as jest.Mock).mockResolvedValueOnce(4);
+    expect((await request(app).get('/api/board/download/live')).body).toEqual({ live: 4 });
+    (liveCount as jest.Mock).mockRejectedValueOnce(new Error('db'));
+    const r = await request(app).get('/api/board/download/live'); expect(r.status).toBe(503); expect(r.body.live).toBeUndefined();
+  });
+});
+
+describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-hn2n)', () => {
+  it('the page shows the four setup steps, read only, and links the guide; still one external script', async () => {
+    const r = await request(app).get('/api/board/download');
+    for (const t of ['Connect your tools', 'Customize</b>, then <b>Connectors', 'Basecamp</b> by 37signals', '<b>Plugins</b>', 'press <b>Add</b>', 'choose <b>read only</b>', 'an owner must turn it on first', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
+    expect(r.text.match(/<script/g)).toEqual(['<script']);
+  });
+  it('the setup section still shows when the video files are missing, and the page is the same every time it is built', () => {
+    const m = { version: '1.30.0', sha256: 'a'.repeat(64), bytes: 1000 };
+    const without = downloadPage(m, false);
+    expect(without).not.toContain('<video'); expect(without).toContain('Connect your tools'); expect(without).toContain('/api/board/download/guide/');
+    expect(downloadPage(m, true)).toBe(downloadPage(m, true)); expect(without).toBe(downloadPage(m, false));
+  });
+  it('serves the guide at guide/ as HTML, with no script and none of the identifiers the public build forbids', async () => {
+    const r = await request(app).get('/api/board/download/guide/');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).toContain('<b>Plugins</b>'); expect(r.text).not.toMatch(/<script/i);
+    // The same patterns as checkInternVsix.js FORBIDDEN_TEXT.
+    for (const bad of [/7463955/, /17454835/, /ali\.muwwakkil@/i, /alimuwwakkil@/i, /@gmail\.com/i, /ColaberryIntern\//i, /Services Upgrade/i]) expect([String(bad), bad.test(r.text)]).toEqual([String(bad), false]);
+  });
+});
+
+describe('live status and repos need a sign-in that Enterprise knows', () => {
+  const who = { email: 'bea@x.com', name: 'Bea', known: true, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: ['d'] };
+  const auth = (known = true) => {
+    (verifyBoardToken as jest.Mock).mockResolvedValue({ email: who.email, sessionId: 's1' }); (resolveBoardIdentity as jest.Mock).mockResolvedValue({ ...who, known });
+    setBoardReady(true); (checkIn as jest.Mock).mockReset().mockResolvedValue({ live: 0, people: [] }); (reposFor as jest.Mock).mockReset().mockResolvedValue([]);
+  };
+  const beat = (body: object = { active: true }) => request(app).post('/api/board/presence').set('Authorization', 'Bearer t').send(body);
+  it('refuses with no sign-in, or an email with no access, and reads nothing', async () => {
+    auth();
+    expect((await request(app).post('/api/board/presence').send({ active: true })).status).toBe(401);
+    expect((await request(app).get('/api/board/repos')).status).toBe(401);
+    auth(false);
+    expect((await beat()).status).toBe(404); expect((await request(app).get('/api/board/repos').set('Authorization', 'Bearer t')).status).toBe(404);
+    expect(checkIn).not.toHaveBeenCalled(); expect(reposFor).not.toHaveBeenCalled();
+  });
+  it('checks in as the signed-in person, whatever the body says, and refuses a bad body', async () => {
+    auth();
+    expect((await beat()).status).toBe(200);
+    expect((checkIn as jest.Mock).mock.calls[0]).toEqual([expect.objectContaining({ email: 'bea@x.com', sessionId: 's1', isApprover: false }), true]);
+    for (const bad of [{}, { active: 'yes' }, { active: true, email: 'ali@x.com' }]) expect((await beat(bad)).status).toBe(400);
+    expect(checkIn).toHaveBeenCalledTimes(1);
+  });
+  it('lists only the signed-in person\'s repos, and an error is a safe 500', async () => {
+    auth(); (reposFor as jest.Mock).mockResolvedValue([{ name: 'o/r', url: 'https://github.com/o/r.git' }]);
+    const r = await request(app).get('/api/board/repos?email=other@x.com').set('Authorization', 'Bearer t');
+    expect(r.body).toEqual({ repos: [{ name: 'o/r', url: 'https://github.com/o/r.git' }] }); expect(reposFor).toHaveBeenCalledWith('bea@x.com');
+    (checkIn as jest.Mock).mockRejectedValue(new Error('secret db detail'));
+    const e = await beat(); expect(e.status).toBe(500); expect(JSON.stringify(e.body)).not.toContain('secret');
   });
 });

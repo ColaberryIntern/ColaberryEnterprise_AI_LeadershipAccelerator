@@ -21,7 +21,7 @@ const everyStory: GeneratedStory[] = plans.flatMap((p) => [...p.stories]);
 
 describe('the generator produced real content, so a clean sweep means something', () => {
   it('covers all ten domains', () => {
-    expect(plans).toHaveLength(10);
+    expect(plans).toHaveLength(12);
     expect(plans.map((p) => p.domain_key).sort())
       .toEqual(AGENT_DOMAINS.map((d) => d.domain_key).sort());
   });
@@ -99,7 +99,7 @@ describe('story 4 creates project work and sends nothing', () => {
   const story4 = plans.map((p) => p.stories.find((s) => s.story_id.endsWith(`.${RESEARCH_PREFIXES[3]}`))!);
 
   it('exists for every domain', () => {
-    expect(story4.filter(Boolean)).toHaveLength(10);
+    expect(story4.filter(Boolean)).toHaveLength(12);
   });
 
   it('carries no scheduling link, invite or attendee list', () => {
@@ -261,7 +261,7 @@ describe('every implementation story traces to a capability, or justifies not do
     // since 2026-11-19 the current rung's `rung_gate`. The gate is untraced on purpose -- how many
     // capabilities a rung needs is fixed, WHICH ones satisfy it is the builder's choice -- and it
     // first shipped as `capability_ladder` with a null capability_id, which this suite caught.
-    expect(shared).toHaveLength(80);
+    expect(shared).toHaveLength(96);
     for (const s of shared) {
       expect(s.capability_id).toBeNull();
       expect(s.shared_foundation_reason).toBeTruthy();

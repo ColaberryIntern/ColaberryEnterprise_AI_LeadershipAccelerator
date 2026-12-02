@@ -76,7 +76,12 @@ describe('every legacy agent row is accounted for, by name', () => {
     expect(new Set(names).size).toBe(246);
   });
 
-  it('the ten domain files account for 225 and the tracked bucket for the other 21', () => {
+  // Still 225 and 21 after AF12.27: `recruiting` and `communications` both carry an EMPTY
+  // legacy_dispositions, because no legacy row belongs to either. The one row that names
+  // recruiting, Employer_Relationship_Agent, is already in the tracked bucket, and claiming it in
+  // recruiting.json as well is exactly what the "nothing is accounted for twice" assertion below
+  // caught on this change's first attempt.
+  it('the domain files account for 225 and the tracked bucket for the other 21', () => {
     const domained = [...loadAllMatrices().values()]
       .flatMap((m) => m.legacy_dispositions.map((d) => d.agent_name));
     const bucket = loadUnresolvedBucket().rows.map((r) => r.agent_name);
@@ -226,10 +231,13 @@ describe('the denied-capability list is the real one', () => {
 // ─────────────────────── the data, measured ───────────────────────
 
 describe('the capability data, measured rather than summarised', () => {
-  it('448 records across ten domains, each id unique', () => {
+  // 475 since AF12.27 (2026-12-01): 448 across the original ten, plus 13 for `recruiting` and 14
+  // for `communications`. The number is spelled out rather than read off the data, which would
+  // make the assertion vacuous and let a domain file silently lose records.
+  it('475 records across twelve domains, each id unique', () => {
     const caps = allCapabilities();
-    expect(caps).toHaveLength(448);
-    expect(new Set(caps.map((c) => c.capability_id)).size).toBe(448);
+    expect(caps).toHaveLength(475);
+    expect(new Set(caps.map((c) => c.capability_id)).size).toBe(475);
     expect(loadAllMatrices().size).toBe(AGENT_DOMAIN_KEYS.length);
   });
 

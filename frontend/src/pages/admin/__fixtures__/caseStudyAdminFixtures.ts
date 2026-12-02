@@ -347,6 +347,7 @@ export function projectionFixture(
       shape: null, payload: null, plain: null, reproduceCommand: null,
     }],
     walkthroughVideo: null,
+    liveDemo: null,
   visualStory: null,
   builder: null,
   decisions: [],

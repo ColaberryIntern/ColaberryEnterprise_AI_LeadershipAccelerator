@@ -149,7 +149,12 @@ export interface CommandOutcome {
   patch?: Partial<OccurrenceState>;
   /** True when the command was legal but changed nothing — a duplicate click. */
   noop?: boolean;
-  error_class?: 'Forbidden' | 'VersionConflict' | 'InvalidStateTransition' | 'ProviderNotReady' | 'ContentNotStarted';
+  /**
+   * `ValidationError` is about the REQUEST (a field is missing or unusable, so retrying with
+   * the same request cannot help). Every other class is about the ROW. That distinction is the
+   * whole point of having it, so it must not be collapsed back into VersionConflict.
+   */
+  error_class?: 'Forbidden' | 'ValidationError' | 'VersionConflict' | 'InvalidStateTransition' | 'ProviderNotReady' | 'ContentNotStarted';
   status?: number;
   reason?: string;
 }
@@ -176,6 +181,27 @@ export function applyProducerCommand(
 ): CommandOutcome {
   if (!ctx.isProducer) {
     return { ok: false, error_class: 'Forbidden', status: 403, reason: 'not_a_producer' };
+  }
+  /**
+   * A MISSING VERSION IS NOT A CONFLICT, AND SAYING SO COST A LIVE CLASS TIME.
+   *
+   * `expectedVersion` is typed `number` and required, which protects every TypeScript caller -
+   * but the operational callers are JavaScript (the scripts under `src/scripts/`, and anything
+   * loading the compiled `dist/`), where an omitted field arrives as `undefined` and the strict
+   * comparison below reported `VersionConflict: expected version undefined, found 9`. That
+   * reads as "somebody else moved this", so the correct response looks like "re-read and retry"
+   * when the actual fix is "send the field". During the 30 November test that refusal was
+   * diagnosed live, with an audience waiting.
+   *
+   * So the two are separated: a version that is absent or not a finite number is a
+   * ValidationError against the request, and only a version that is genuinely different is a
+   * conflict about the row. 400 rather than 409, because nothing about retrying can help.
+   */
+  if (typeof ctx.expectedVersion !== 'number' || !Number.isFinite(ctx.expectedVersion)) {
+    return {
+      ok: false, error_class: 'ValidationError', status: 400,
+      reason: 'expected_version_required',
+    };
   }
   // Version is checked BEFORE legality, so a loser in a race gets "someone else moved this"
   // rather than a confusing illegal-transition message about a state it never saw.

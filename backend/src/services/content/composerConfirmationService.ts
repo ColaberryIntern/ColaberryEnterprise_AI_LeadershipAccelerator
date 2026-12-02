@@ -64,6 +64,7 @@ export async function buildItemConfirmation(itemId: string): Promise<Confirmatio
     is_manually_edited: Boolean(r.is_manually_edited),
     stale: Boolean(r.metadata?.stale),
     link_url: r.link_url ?? null,
+    reviewed_account_id: r.channel_account_id ?? null,
   }));
 
   // Validation "ran" only if every variant carries a persisted verdict. A single 'pending'
@@ -75,7 +76,8 @@ export async function buildItemConfirmation(itemId: string): Promise<Confirmatio
   const validation: ConfirmationInput['validation'] = ran ? { ok: blockers.length === 0, blockers } : null;
 
   // The brand's connected accounts, newest first - the same order the scheduler resolves
-  // them in (channelAccountResolver), so the account named here is the one that would post.
+  // them in (channelAccountResolver), so the account named here is the one that
+  // would post, if it is the one that was reviewed.
   const connectedAccounts = item.brand_id
     ? (await listAccounts({ tenantIds: [item.tenant_id], brandId: item.brand_id }))
       .filter((a) => a.status === 'connected')

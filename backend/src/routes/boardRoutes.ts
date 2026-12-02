@@ -10,6 +10,7 @@ import { fail } from './board/boardRouteKit';
 import builderRoutes from './board/boardBuilderRoutes';
 import govWorkRoutes from './board/boardGovRoutes';
 import queueRoutes from './board/boardQueueRoutes';
+import presenceRoutes from './board/boardPresenceRoutes';
 import trackRoutes from './board/boardTrackRoutes';
 import downloadRoutes from './board/boardDownloadRoutes';
 
@@ -123,6 +124,7 @@ router.use(builderRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
+router.use(presenceRoutes);
 
 // A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.
 router.use('/api/board', (err: unknown, _req: Request, res: Response, _next: NextFunction) => { fail(res, err, 'board_handler_failed'); });

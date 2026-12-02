@@ -101,7 +101,17 @@ describe('the ADR describes the fourth project shape', () => {
     expect(adr).toMatch(/release_review. and .launch_ready. pass unconditionally/);
   });
 
-  it('the registry still holds ten domains, which is what 5.1b describes', () => {
-    expect(AGENT_DOMAINS).toHaveLength(10);
+  /**
+   * Twelve since AF12.27 (2026-12-01). The point of this assertion is that the ADR and the
+   * registry cannot disagree about the population, so the ADR was amended in the same change and
+   * this asserts BOTH halves: the count, and that §5.1b actually records the amendment. Bumping
+   * the number alone would have left the governing document saying ten with nothing failing.
+   */
+  it('the registry holds twelve domains, and 5.1b records the amendment that made it twelve', () => {
+    expect(AGENT_DOMAINS).toHaveLength(12);
+    expect(adr).toMatch(/Amended 2026-12-01/);
+    expect(adr).toMatch(/The count is now TWELVE, not ten/);
+    expect(adr).toContain('recruiting');
+    expect(adr).toContain('communications');
   });
 });

@@ -34,10 +34,20 @@ const openLabels = (f: HqFloor) => f.rooms.filter((r) => r.open).map((r) => r.la
 describe('the building is generated from adminNav.ts', () => {
   const hq = buildHq(() => true, true);
 
-  it('read the whole server role table (14 roles, owner = every section)', () => {
-    expect(Object.keys(ROLES)).toHaveLength(14);
+  // 16 since AF12.27 (2026-12-01), which added `recruiter` and `communications` for the recruiting
+  // and communications agent domains. This test is the FOURTH reader of that role table and the
+  // only one outside `mgmtRoleConstraintParity`, which compares the three copies in
+  // mgmtRoles.ts, server.ts and communityAdminApi.ts and knows nothing about this file. Parsing
+  // the backend source rather than copying it is what made the addition show up here at all, so
+  // the count is raised deliberately rather than derived from `Object.keys(ROLES).length`, which
+  // would pass for any number and defeat the guard.
+  it('read the whole server role table (16 roles, owner = every section)', () => {
+    expect(Object.keys(ROLES)).toHaveLength(16);
     expect(ROLES.owner).toContain('brands');
     expect(ROLES.mentor).toEqual(['dashboard', 'career_review']);
+    // The two new roles are narrow, and this file is where a later widening would show up first.
+    expect(ROLES.recruiter).toEqual(['dashboard', 'placement']);
+    expect(ROLES.communications).toEqual(['dashboard', 'comms_hub']);
   });
 
   it('has one floor per sidebar group plus the Executive Floor', () => {

@@ -300,7 +300,7 @@ describe('the plan covers all ten domains completely', () => {
     // 5 research + 1 legacy migration + 1 Command Center, per domain. The Command Center lands in
     // this set on purpose: it is Claude Code work with a real prompt, so the same floor applies to
     // it as to everything else here.
-    expect(research.length).toBe(70);
+    expect(research.length).toBe(84);
     for (const s of research) {
       expect(s.build).not.toBe(HUMAN_WORK_STATEMENT);
       expect(s.build.length).toBeGreaterThan(1500);

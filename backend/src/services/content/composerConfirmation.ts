@@ -2,6 +2,7 @@ import type { ContentItemStatus } from '../../models/ContentItem';
 import type { ContentApprovalStatus } from '../../models/ContentApprovalRequest';
 import { decidePublishMode, getProviderCapabilities, publishButtonFor, type ProviderKey } from '../publishing/providerCapabilities';
 import type { VariantProblem } from './composerValidation';
+import { isAccountUnreviewed } from './reviewedAccountRule';
 
 /**
  * composerConfirmation — the final confirmation (spec 8.1 step 10), built PURE.
@@ -102,6 +103,8 @@ export interface ConfirmationVariant {
   is_manually_edited: boolean;
   stale: boolean;
   link_url: string | null;
+  /** The account saved when the post was sent for review. Null if there was none. */
+  reviewed_account_id?: string | null;
 }
 
 export interface ConfirmationLink {
@@ -317,7 +320,15 @@ export function buildConfirmation(input: ConfirmationInput): ConfirmationSummary
   // letting the scheduler refuse it one click later.
   const unconnected = accounts.filter((a) => a.mode === 'direct' && a.account === null);
   for (const a of unconnected) reasons.push(`Connect a ${a.displayName} account for this brand before publishing.`);
-  const accountsReady = unconnected.length === 0;
+  // Once a post is in review or beyond, its account must be the one that was reviewed. Before
+  // that there is nothing to compare: sending for approval saves the current account.
+  const pastDraft = item.status === 'ready_for_review' || item.status === 'approved';
+  const unreviewed = !pastDraft ? [] : accounts.filter((a, i) =>
+    isAccountUnreviewed(variants[i].reviewed_account_id ?? null, a.account?.id ?? null, a.mode === 'direct'));
+  for (const a of unreviewed) {
+    reasons.push(`The connected ${a.displayName} account was not the one reviewed. Save as a draft, then send for approval again.`);
+  }
+  const accountsReady = unconnected.length === 0 && unreviewed.length === 0;
   const canSchedule = clean && isApproved && item.scheduled_for !== null && accountsReady;
   if (isApproved && item.scheduled_for === null) reasons.push('Set a time to schedule, or publish now.');
   const canPublishNow = clean && isApproved && accountsReady;

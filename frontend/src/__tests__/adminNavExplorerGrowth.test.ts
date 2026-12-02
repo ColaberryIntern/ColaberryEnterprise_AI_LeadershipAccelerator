@@ -1,27 +1,33 @@
-import { ALL_LINKS, NAV_GROUPS, sectionForPath } from '../components/Layout/adminNav';
+import { ALL_LINKS, NAV_GROUPS, UNLISTED_PATH_SECTIONS, sectionForPath } from '../components/Layout/adminNav';
 
 /**
- * The Command Center's nav entry, asserted specifically.
+ * Explorer Growth is OFF THE MENU but STILL REACHABLE, asserted together.
  *
- * ── WHY THIS FILE EXISTS SEPARATELY FROM adminNavRbac.test.ts ───────────────
+ * ── WHY THE ENTRY WENT ──────────────────────────────────────────────────────
  *
- * A plan audit caught the first version of this task crediting
- * `adminNavRbac.test.ts` with proving the entry is correctly scoped. It does
- * not. That suite asserts `sectionForPath`, group visibility for a sales rep,
- * and an `ALL_LINKS` invariant — and **every one of those assertions passes
- * with no Explorer entry present at all.** It proves the filtering mechanism
- * works; it says nothing about whether this link is subject to it.
+ * Ali, 2026-12-01: "Explorer growth and growth journey should be 1 and broken
+ * down by brand." They were already one page - `/admin/explorer-growth` renders
+ * `ExplorerGrowthRedirect`, which forwards to `/admin/growth-journey` whenever
+ * the master flag is on - so the nav was showing two links onto the same
+ * workspace. Only the link was removed.
  *
- * A criterion satisfied by the status quo is not a criterion. Every assertion
- * below fails if the nav entry is deleted.
+ * ── WHY THIS FILE DID NOT JUST GET DELETED WITH IT ──────────────────────────
  *
- * ── AND WHY THE SECTION MATTERS MORE THAN THE LINK ──────────────────────────
+ * Deleting the link is the easy half. The half that breaks production is
+ * silent: `sectionForPath` resolves against `ALL_LINKS`, so with the link gone
+ * and no replacement the path returns `null`, and ProtectedRoute computes
  *
- * `campaigns` is not an arbitrary grouping choice. It is the section the
- * BACKEND gate classifies `/api/admin/explorer-growth` under
- * (`mgmtSectionGate.ts`'s PATH_SECTION row). If the nav put this link in a
- * group whose section the API does not recognise, the link would render for
- * someone the API then 403s — a surface that half-works and looks fine.
+ *     allowed = section ? canSection(section) : !isScopedRep
+ *
+ * which BOUNCES every scoped identity following an old bookmark - off a path
+ * the API would have served, and away from the flag-off fallback to Explorer's
+ * own page. The `UNLISTED_PATH_SECTIONS` row is what prevents that, and a row
+ * nothing asserts is a row a future tidy-up deletes.
+ *
+ * So this suite now pins BOTH halves. Re-adding the nav entry fails the first
+ * describe; dropping the unlisted row fails the second. The original file's
+ * lesson still applies: a criterion satisfied by the status quo is not a
+ * criterion, so every assertion below fails on the change it guards.
  */
 
 const PATH = '/admin/explorer-growth';
@@ -36,51 +42,49 @@ const holding =
 const visibleLinks = (canSection: (s: string) => boolean) =>
   NAV_GROUPS.flatMap((g) => g.links.filter((l) => canSection(l.section ?? g.section)).map((l) => l.path));
 
-describe('the Explorer Growth nav entry exists', () => {
-  it('is registered in ALL_LINKS', () => {
-    // Fails the moment the entry is removed. The sibling suite would not.
-    expect(ALL_LINKS.map((l) => l.path)).toContain(PATH);
+/** Reproduces ProtectedRoute's rule verbatim, which is the thing that matters here. */
+const protectedRouteAllows = (pathname: string, canSection: (s: string) => boolean, isScopedRep: boolean) => {
+  const section = sectionForPath(pathname);
+  return section ? canSection(section) : !isScopedRep;
+};
+
+describe('the Explorer Growth nav entry is gone', () => {
+  it('is not in ALL_LINKS', () => {
+    expect(ALL_LINKS.map((l) => l.path)).not.toContain(PATH);
   });
 
-  it('carries a label and a RemixIcon name without the ri- prefix', () => {
-    const link = ALL_LINKS.find((l) => l.path === PATH);
-    expect(link?.label).toBe('Explorer Growth');
-    // The shell renders `ri-${icon}`, so a `bi-` name here would produce
-    // `ri-bi-...` and display nothing. Both icon fonts are loaded in this build;
-    // only RemixIcon names work through that prop.
-    expect(link?.icon).toBeTruthy();
-    expect(link?.icon).not.toMatch(/^(ri-|bi-|bi )/);
+  it('is not visible to anyone, including a full admin', () => {
+    // A full admin is the strongest case: if the link survived anywhere in
+    // NAV_GROUPS, this is the assertion that finds it.
+    expect(visibleLinks(() => true)).not.toContain(PATH);
+  });
+
+  it('leaves Growth Journey as the ONE entry for this workspace', () => {
+    // Across the whole nav, not one group: more than one group carries
+    // `section: 'campaigns'`, so finding "the campaigns group" picks the wrong
+    // one. Asking the entire nav is both stronger and immune to that.
+    const growthLinks = NAV_GROUPS.flatMap((g) => g.links)
+      .map((l) => l.path)
+      .filter((p) => /\/admin\/(explorer-)?growth/.test(p));
+    expect(growthLinks).toEqual(['/admin/growth-journey']);
   });
 });
 
-describe('it resolves to the section the backend gate uses', () => {
-  it('classifies as campaigns', () => {
-    // Must match `mgmtSectionGate.ts`'s PATH_SECTION row for
-    // `/api/admin/explorer-growth`. If these two ever disagree, the nav shows a
-    // link the API refuses.
+describe('but the route is still classified, so a bookmark still works', () => {
+  it('is listed in UNLISTED_PATH_SECTIONS as campaigns', () => {
+    // Must match `mgmtSectionPaths.ts`'s PATH_SECTION row for
+    // `/api/admin/explorer-growth`. If these two disagree, a bookmark lands on a
+    // shell whose every call 403s.
+    expect(UNLISTED_PATH_SECTIONS.find(([p]) => p === PATH)).toEqual([PATH, 'campaigns']);
+  });
+
+  it('still resolves to campaigns rather than null', () => {
+    // The whole point. `null` here is the bounce bug.
     expect(sectionForPath(PATH)).toBe('campaigns');
   });
 
-  it('sits inside the Campaigns group rather than overriding its section', () => {
-    const group = NAV_GROUPS.find((g) => g.links.some((l) => l.path === PATH));
-    expect(group?.section).toBe('campaigns');
-    // No per-link override: the group's section is the one that applies, which
-    // is what keeps it aligned with the backend without a second declaration.
-    expect(group?.links.find((l) => l.path === PATH)?.section).toBeUndefined();
-  });
-
-  it('does not let the prefix leak into a sibling route', () => {
-    expect(sectionForPath('/admin/explorer-growth-legacy')).not.toBe('campaigns');
-  });
-});
-
-describe('who can see it', () => {
-  it('is visible to an identity holding campaigns', () => {
-    expect(visibleLinks(holding('campaigns'))).toContain(PATH);
-  });
-
-  it('is visible to a full admin', () => {
-    expect(visibleLinks(() => true)).toContain(PATH);
+  it('admits an identity holding campaigns', () => {
+    expect(protectedRouteAllows(PATH, holding('campaigns'), true)).toBe(true);
   });
 
   it.each([
@@ -90,10 +94,15 @@ describe('who can see it', () => {
     ['support', ['students']],
     ['mentor', ['dashboard', 'career_review']],
     ['community_organizer', ['dashboard']],
-  ])('is hidden from the scoped role %s', (_role, sections) => {
-    // These six section sets are copied from the backend's `mgmtRoles.ts`. Not
-    // one of them holds `campaigns`, so the Command Center is an owner/admin
-    // surface — and this asserts the nav agrees with that rather than assuming it.
-    expect(visibleLinks(holding(...sections))).not.toContain(PATH);
+  ])('still refuses the scoped role %s', (_role, sections) => {
+    // Copied from the backend's `mgmtRoles.ts`. None holds `campaigns`, so this
+    // stays an owner/admin surface even though it no longer appears in the nav.
+    // Without the unlisted row these would all flip to ADMITTED, which is the
+    // exact disagreement UNLISTED_PATH_SECTIONS exists to close.
+    expect(protectedRouteAllows(PATH, holding(...sections), true)).toBe(false);
+  });
+
+  it('does not let the prefix leak into a sibling route', () => {
+    expect(sectionForPath('/admin/explorer-growth-legacy')).not.toBe('campaigns');
   });
 });

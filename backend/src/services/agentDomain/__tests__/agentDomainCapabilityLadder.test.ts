@@ -88,9 +88,9 @@ describe('a builder holds one capability\'s path, not a backlog', () => {
     // They are NOT deleted. The list of everything the agent could eventually do is real and
     // worth keeping -- it is simply not a list of assignments, and the story body says so.
     const candidates = everyStory.filter((s) => s.kind === 'implementation');
-    expect(candidates).toHaveLength(448);
+    expect(candidates).toHaveLength(475);
     const notInFlight = candidates.filter((s) => s.body.includes('CANDIDATE'));
-    expect(notInFlight).toHaveLength(438);
+    expect(notInFlight).toHaveLength(463);
     for (const s of notInFlight) {
       expect(s.body).toContain('not started, not assigned');
     }
@@ -175,7 +175,7 @@ describe('the steps ask only for things the product can actually do', () => {
     // If this route is ever renamed, this test fails and the story stops telling builders to walk
     // into a wall -- which is exactly how the previous shape failed, quietly, for a fortnight.
     const requests = ladder.filter((s) => s.story_id.endsWith(STEP_SUFFIX.tool_request));
-    expect(requests).toHaveLength(10);
+    expect(requests).toHaveLength(12);
     for (const s of requests) {
       expect(s.body).toContain('/api/admin/agent-domain-change-requests-mine');
       expect(s.body).toContain('/decide');

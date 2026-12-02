@@ -312,6 +312,31 @@ export function projectWalkthroughVideo(
   };
 }
 
+/**
+ * The live demo band, or null.
+ *
+ * `embedUrl` lands in an `<iframe src>` on enterprise and an `href` the hire site opens, so it is
+ * run through `safeHttpUrl` at the moment of publication exactly as the walkthrough's embed is: a
+ * snapshot is a JSON blob a bad import or a hand-edited override could have put a `javascript:`
+ * value into. A band with no usable URL, or no title, is dropped whole rather than rendered as an
+ * empty frame.
+ */
+export function projectLiveDemo(
+  content: CaseStudySnapshotContent,
+): PublicCaseStudyDetail['liveDemo'] {
+  const d = content?.liveDemo;
+  if (!d) return null;
+  const title = text(d.title);
+  const embedUrl = safeHttpUrl(d.embedUrl);
+  if (!title || !embedUrl) return null;
+  return {
+    embedUrl,
+    title,
+    posterUrl: safeHttpUrl(d.posterUrl),
+    caption: text(d.caption) || null,
+  };
+}
+
 export function projectArchitecture(
   content: CaseStudySnapshotContent,
 ): PublicCaseStudyArchitecture | null {

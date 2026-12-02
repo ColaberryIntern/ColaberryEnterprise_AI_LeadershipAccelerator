@@ -101,6 +101,59 @@ describe('authorization and concurrency', () => {
     expect(r.error_class).toBe('VersionConflict');
     expect(r.reason).toContain('expected version 3');
   });
+
+  /**
+   * A MISSING version and a STALE version need different answers. The type says this cannot
+   * happen, and for a TypeScript caller it cannot - but the operational callers are the
+   * JavaScript scripts and anything loading the compiled dist, where an omitted field arrives
+   * as `undefined`. That used to report `VersionConflict: expected version undefined, found 9`,
+   * which says "someone moved this, re-read and retry" when the real fix is "send the field".
+   * It was diagnosed during a live test with an audience waiting.
+   */
+  describe('a missing version is a bad request, not a conflict', () => {
+    it.each([
+      ['undefined', undefined],
+      ['null', null],
+      ['NaN', Number.NaN],
+      ['a string', '9'],
+      ['Infinity', Number.POSITIVE_INFINITY],
+    ])('rejects %s with ValidationError and 400', (_label, value) => {
+      const r = applyProducerCommand(
+        base({ editorial_state: 'live', version: 9 }),
+        'end',
+        ctx({ expectedVersion: value as unknown as number }),
+      );
+      expect(r).toMatchObject({
+        ok: false,
+        error_class: 'ValidationError',
+        status: 400,
+        reason: 'expected_version_required',
+      });
+    });
+
+    it('still conflicts on a version that is present and genuinely stale', () => {
+      const r = applyProducerCommand(base({ editorial_state: 'live', version: 9 }), 'end', ctx({ expectedVersion: 8 }));
+      expect(r.error_class).toBe('VersionConflict');
+      expect(r.status).toBe(409);
+    });
+
+    it('accepts version 0, which is a legal version and not a missing one', () => {
+      // `!ctx.expectedVersion` would have rejected this. Number.isFinite does not.
+      const r = applyProducerCommand(base({ editorial_state: 'live', version: 0 }), 'end', ctx({ expectedVersion: 0 }));
+      expect(r.ok).toBe(true);
+    });
+
+    it('is checked before the producer check cannot be reordered away', () => {
+      // Permission still comes first: a non-producer must not learn anything about the row,
+      // including whether its own request was well formed.
+      const r = applyProducerCommand(
+        base({ editorial_state: 'live', version: 9 }),
+        'end',
+        ctx({ expectedVersion: undefined as unknown as number, isProducer: false }),
+      );
+      expect(r.error_class).toBe('Forbidden');
+    });
+  });
 });
 
 describe('going live takes two keys', () => {

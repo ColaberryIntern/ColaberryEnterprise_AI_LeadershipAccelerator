@@ -7,6 +7,7 @@ import StoryHeroActions from './StoryHeroActions';
 import StoryContextStrip from './StoryContextStrip';
 import StoryInBrief from './StoryInBrief';
 import StoryVisualStory from './StoryVisualStory';
+import StoryLiveDemo from './StoryLiveDemo';
 import { StoryHeroFigure } from './StoryHeroFigure';
 import StorySectionList from './StorySectionList';
 import { storyIndicators } from './storyIndicatorModel';
@@ -224,6 +225,11 @@ export function StoryDetailArticle({
       {visual ? <StoryVisualStory story={visual} /> : null}
 
       <StorySectionList record={record} sections={sections} figures={figures} />
+
+      {/* The live demo band: after the reader has the story, let them click through
+          the running system. Enterprise frames it inline (same-origin); the hire
+          site renders its own launch affordance. Null projection => nothing here. */}
+      {record.liveDemo ? <StoryLiveDemo demo={record.liveDemo} /> : null}
 
       {sections.includes('cta') ? (
         <section className="cbv2-rv cbv2-section cbv2-section--inverse" data-section="cta">

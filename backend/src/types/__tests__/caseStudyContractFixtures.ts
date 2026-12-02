@@ -83,6 +83,8 @@ export const DETAIL_FIXTURE: PublicCaseStudyDetail = {
   heroMetrics: [HEADLINE_METRIC],
   // The ordinary record carries no walkthrough; null keeps the fixture a complete detail.
   walkthroughVideo: null,
+  // The ordinary record carries no live demo either.
+  liveDemo: null,
   visualStory: null,
   // The ordinary record carries no builder card and no decision cards either.
   builder: null,

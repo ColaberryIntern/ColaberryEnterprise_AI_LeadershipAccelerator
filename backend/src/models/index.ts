@@ -32,6 +32,7 @@ import ChatMessage from './ChatMessage';
 import OpportunityScore from './OpportunityScore';
 import ICPProfile from './ICPProfile';
 import LiveSession from './LiveSession';
+import BroadcastOccurrence from './BroadcastOccurrence';
 import AttendanceRecord from './AttendanceRecord';
 import AssignmentSubmission from './AssignmentSubmission';
 import CurriculumModule from './CurriculumModule';
@@ -1334,6 +1335,9 @@ export {
   OpportunityScore,
   ICPProfile,
   LiveSession, AttendanceRecord, AssignmentSubmission,
+  // Colaberry Live. Registered here so a consumer does not have to reach into
+  // dist/models/BroadcastOccurrence and unwrap `.default` to load it (10547711405).
+  BroadcastOccurrence,
   CurriculumModule, CurriculumLesson, LessonInstance,
   UserCurriculumProfile, SessionGate, MentorConversation,
   SessionChatMessage,

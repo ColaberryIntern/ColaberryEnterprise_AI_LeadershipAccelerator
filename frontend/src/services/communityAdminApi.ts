@@ -16,8 +16,9 @@ export type CommunityMemberRole = 'student' | 'mentor' | 'staff';
 // This list is what the role picker renders, so a role absent here is a role nobody can assign.
 export type MgmtRole = 'owner' | 'admin' | 'curriculum' | 'revenue' | 'admissions' | 'support'
   | 'community_organizer' | 'mentor'
-  | 'marketing' | 'platform' | 'executive' | 'lead_intake' | 'internship_review' | 'product_experience';
-export const MGMT_ROLES: MgmtRole[] = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience'];
+  | 'marketing' | 'platform' | 'executive' | 'lead_intake' | 'internship_review' | 'product_experience'
+  | 'recruiter' | 'communications';
+export const MGMT_ROLES: MgmtRole[] = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications'];
 export const MGMT_ROLE_LABEL: Record<MgmtRole, string> = {
   owner: 'Owner', admin: 'Admin', curriculum: 'Curriculum',
   revenue: 'Revenue', admissions: 'Admissions', support: 'Support',
@@ -26,6 +27,8 @@ export const MGMT_ROLE_LABEL: Record<MgmtRole, string> = {
   marketing: 'Marketing', platform: 'Platform', executive: 'Executive',
   lead_intake: 'Lead Intake', internship_review: 'Internship Review',
   product_experience: 'Product Experience',
+  // AF12.27: the recruiting and communications domains.
+  recruiter: 'Recruiter', communications: 'Communications',
 };
 
 export interface AdminCommunityMember {

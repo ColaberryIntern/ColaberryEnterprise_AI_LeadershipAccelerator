@@ -67,6 +67,11 @@ export type MayaModeReason =
   | 'promoted'
   | 'default_review'
   | 'default_live'
+  /**
+   * A capability name with no `DEFAULT_STATES` entry and no stored promotion: not a state anybody
+   * chose, but a programming error, and one that used to resolve `live`. See `resolveMayaMode`.
+   */
+  | 'unknown_capability'
   | `m29:${MayaEnablement['reason']}`;
 
 export interface MayaModeAnswer {
@@ -281,7 +286,38 @@ export async function resolveMayaMode(cap: MayaToolCapability, deps: MayaPromoti
     return answer('off', 'promotion_unreadable');
   }
   const stored = record.capabilities[cap];
-  const state: PromotionState = stored?.state ?? DEFAULT_STATES[cap];
+  /*
+   * `PromotionState | undefined`, not `PromotionState`, because the undefined case is REAL.
+   *
+   * `DEFAULT_STATES` is keyed by `PromotableCapability`; this parameter is the wider
+   * `MayaToolCapability`. TypeScript types the lookup as `PromotionState` and hands back
+   * `undefined` at runtime for any name that is not in the table, so the old annotation was a
+   * runtime lie. Measured 2026-12-01 against production: `resolveMayaMode('zzzNotARealCapability')`
+   * answered **`live / default_live`**, because `undefined` matched neither branch below and fell
+   * through to the `live` return, with the M29 gate skipped too (an unknown name is not an M29
+   * capability). That is the exact inverse of this module's own stated criterion, "EVERY CAPABILITY
+   * IS OFF UNTIL SOMEBODY TURNS IT ON", and no deploy was needed to trigger it: adding a capability
+   * and forgetting its default was enough.
+   *
+   * It was LATENT rather than live harm - all 16 real capabilities had entries - which is why this
+   * is a one-line guard and not an incident.
+   */
+  const state: PromotionState | undefined = stored?.state ?? DEFAULT_STATES[cap];
+
+  /*
+   * FAILS CLOSED, and `off` rather than `shadow` on purpose. `shadow` still invokes the handler and
+   * records what it would have done, which asserts we know what this capability IS. For a name
+   * nobody declared we do not, so the honest answer is "do not run it" plus a log somebody can act
+   * on. `parseRecord` already drops unknown keys, so `stored` cannot rescue this case either.
+   */
+  if (state === undefined) {
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'warn', service: 'maya',
+      event: 'maya_unknown_capability', outcome: 'failure', error_class: 'ContractViolation',
+      context: { capability: cap, message: 'no DEFAULT_STATES entry and not refused by name; resolved off' },
+    }));
+    return answer('off', 'unknown_capability');
+  }
   // `not_promoted` is kept as the reason for BOTH an absent record and a stored shadow, so a
   // reader asking "why is this silent" gets the same answer however it got there.
   if (state === 'shadow') return answer('shadow', 'not_promoted');

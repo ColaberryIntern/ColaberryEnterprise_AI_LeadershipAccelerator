@@ -49,7 +49,7 @@ describe('the names it would write', () => {
   it('uses the registry title for every one of the ten', async () => {
     asShipped();
     const plan = await planRenames();
-    expect(plan).toHaveLength(10);
+    expect(plan).toHaveLength(12);
     expect(plan.every((p) => p.action === 'renamed')).toBe(true);
     expect(plan.map((p) => p.to)).toEqual(AGENT_DOMAIN_KEYS.map((k) => domainProjectName(k)));
   });
@@ -82,7 +82,7 @@ describe('dry run is the default', () => {
   it('writes with --execute', async () => {
     asShipped();
     await main(['--execute']);
-    expect(updates).toHaveLength(10);
+    expect(updates).toHaveLength(12);
     expect(log.join('\n')).toContain('RENAMED');
   });
 
@@ -97,7 +97,7 @@ describe('running it twice', () => {
   it('is a no-op the second time', async () => {
     asShipped();
     await main(['--execute']);
-    expect(updates).toHaveLength(10);
+    expect(updates).toHaveLength(12);
 
     updates.length = 0;
     await main(['--execute']);
@@ -116,7 +116,7 @@ describe('a name somebody set on purpose', () => {
     expect(updates.find((u) => u.id === idOf('marketing'))).toBeUndefined();
     expect(log.join('\n')).toContain('SKIPPED (custom name, left alone)');
     // The other nine are still repaired, so one custom name does not stall the run.
-    expect(updates).toHaveLength(9);
+    expect(updates).toHaveLength(11);
   });
 
   it('treats a NULL name as custom rather than guessing', async () => {
@@ -133,7 +133,7 @@ describe('a domain with no project row', () => {
     rows.delete(idOf('executive'));
     await main(['--execute']);
     expect(log.join('\n')).toContain('MISSING (no project row)');
-    expect(updates).toHaveLength(9);
+    expect(updates).toHaveLength(11);
   });
 
   it('writes nothing at all when the table is empty', async () => {

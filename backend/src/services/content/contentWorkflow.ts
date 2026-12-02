@@ -51,6 +51,22 @@ export const TRANSITIONS: Record<ContentItemStatus, readonly ContentItemStatus[]
   archived: [],
 };
 
+/**
+ * Statuses that are only true if something else happened too, and the action that does it.
+ * `approved` needs a reviewer's decision, `scheduled` needs jobs, `published` needs the post
+ * to have gone out. Setting one directly would skip that, so `transitionContentItem` refuses.
+ */
+export const STATUS_OWNERS: Partial<Record<ContentItemStatus, string>> = {
+  ready_for_review: 'Send for approval',
+  approved: 'the approval decision',
+  changes_requested: 'the approval decision',
+  scheduled: 'Schedule or Publish now',
+  publishing: 'the publishing worker',
+  published: 'the publishing worker',
+  publish_failed: 'the publishing worker',
+  partially_published: 'the publishing worker',
+};
+
 export const TERMINAL_STATES: readonly ContentItemStatus[] = ['archived'];
 
 export function canTransition(from: ContentItemStatus, to: ContentItemStatus): boolean {
@@ -190,8 +206,14 @@ export function approvalInvalidatedBy(
  */
 export const STATUS_AFTER_INVALIDATION: ContentItemStatus = 'draft';
 
-/** Statuses in which an approval exists to be invalidated at all. */
-export const STATUSES_HOLDING_AN_APPROVAL: readonly ContentItemStatus[] = ['approved', 'scheduled'];
+/**
+ * Statuses in which an approval exists to be invalidated at all.
+ *
+ * Every status that can move to `scheduled` must be here. `publish_failed` can be retried
+ * without a new review, so without it here, a failed post could be edited and published
+ * with copy nobody reviewed.
+ */
+export const STATUSES_HOLDING_AN_APPROVAL: readonly ContentItemStatus[] = ['approved', 'scheduled', 'publish_failed'];
 
 /**
  * Imported history is read-only (spec 18 Stage B). A Loomly post that already went out is a

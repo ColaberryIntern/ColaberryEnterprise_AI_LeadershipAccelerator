@@ -19,14 +19,29 @@ jest.mock('../../../config/database', () => ({
   sequelize: { transaction: jest.fn(async (fn: any) => fn({})) },
 }));
 jest.mock('../../../utils/requestContext', () => ({ ensureTraceId: () => 'trace-0000' }));
+jest.mock('../broadcastPopulationService', () => ({ rollUpOccurrence: jest.fn() }));
+/**
+ * The Zoom push. Mocked rather than exercised: what belongs here is WHICH command moves the
+ * feed, not how the feed is driven — that is broadcastLivestreamControl.test.ts's job.
+ */
+jest.mock('../broadcastLivestreamControl', () => ({
+  startLivestreamForOccurrence: jest.fn(async () => ({ ok: true, started: true })),
+  stopLivestreamForOccurrence: jest.fn(async () => ({ ok: true, stopped: true })),
+}));
 
 import { runProducerCommand, runProviderEvent } from '../broadcastCommandService';
 import BroadcastOccurrence from '../../../models/BroadcastOccurrence';
 import { emitRoomEvent } from '../../communityRooms/roomOutboxService';
+import {
+  startLivestreamForOccurrence,
+  stopLivestreamForOccurrence,
+} from '../broadcastLivestreamControl';
 
 const findByPk = (BroadcastOccurrence as any).findByPk as jest.Mock;
 const update = (BroadcastOccurrence as any).update as jest.Mock;
 const emit = emitRoomEvent as jest.Mock;
+const startPush = startLivestreamForOccurrence as jest.Mock;
+const stopPush = stopLivestreamForOccurrence as jest.Mock;
 
 const NOW = Date.parse('2026-07-23T23:30:00.000Z');
 
@@ -145,6 +160,96 @@ describe('runProducerCommand', () => {
 
     await runProducerCommand({ occurrenceId: 'occ-1', command: 'end', expectedVersion: 4, isProducer: true });
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  /**
+   * THE FEED. Until this shipped, a person started and stopped the Zoom push by hand, and the
+   * 30 November recording ran 49 minutes past the producer's "end" because `end` was editorial
+   * only. These cases pin which command moves the feed and which does not.
+   */
+  describe('the Zoom push', () => {
+    it('starts on mark_content_started, because that is when the content begins', async () => {
+      findByPk.mockResolvedValueOnce(row({ content_started_at: null }))
+        .mockResolvedValueOnce(row({ version: 5 }));
+      update.mockResolvedValue([1]);
+
+      const r = await runProducerCommand({ occurrenceId: 'occ-1', command: 'mark_content_started', expectedVersion: 4, isProducer: true, nowMs: NOW });
+
+      expect(r.ok).toBe(true);
+      expect(startPush).toHaveBeenCalledTimes(1);
+      expect(startPush).toHaveBeenCalledWith('occ-1', { correlationId: 'trace-0000' });
+      expect(stopPush).not.toHaveBeenCalled();
+    });
+
+    it('does NOT start again on go_live — the feed is already running by then', async () => {
+      findByPk.mockResolvedValueOnce(row()).mockResolvedValueOnce(row({ editorial_state: 'live', version: 5 }));
+      update.mockResolvedValue([1]);
+
+      await runProducerCommand({ occurrenceId: 'occ-1', command: 'go_live', expectedVersion: 4, isProducer: true, nowMs: NOW });
+
+      expect(startPush).not.toHaveBeenCalled();
+      expect(stopPush).not.toHaveBeenCalled();
+    });
+
+    it('stops on end, which is what the 49-minute overrun was missing', async () => {
+      findByPk.mockResolvedValueOnce(row({ editorial_state: 'live' }))
+        .mockResolvedValueOnce(row({ editorial_state: 'ended', version: 5 }));
+      update.mockResolvedValue([1]);
+
+      await runProducerCommand({ occurrenceId: 'occ-1', command: 'end', expectedVersion: 4, isProducer: true });
+
+      expect(stopPush).toHaveBeenCalledTimes(1);
+      expect(stopPush).toHaveBeenCalledWith('occ-1', { correlationId: 'trace-0000' });
+      expect(startPush).not.toHaveBeenCalled();
+    });
+
+    it('stops on cancel too, so a cancelled show cannot keep pushing video', async () => {
+      findByPk.mockResolvedValueOnce(row({ editorial_state: 'backstage' }))
+        .mockResolvedValueOnce(row({ editorial_state: 'cancelled', version: 5 }));
+      update.mockResolvedValue([1]);
+
+      await runProducerCommand({ occurrenceId: 'occ-1', command: 'cancel', expectedVersion: 4, isProducer: true });
+
+      expect(stopPush).toHaveBeenCalledTimes(1);
+      expect(startPush).not.toHaveBeenCalled();
+    });
+
+    it('a duplicate mark_content_started does not start a second push', async () => {
+      // The anchor is already set, so the machine no-ops and nothing is committed.
+      findByPk.mockResolvedValue(row({ content_started_at: new Date(NOW) }));
+
+      const r = await runProducerCommand({ occurrenceId: 'occ-1', command: 'mark_content_started', expectedVersion: 4, isProducer: true, nowMs: NOW });
+
+      expect(r).toMatchObject({ ok: true, noop: true });
+      expect(update).not.toHaveBeenCalled();
+      expect(startPush).not.toHaveBeenCalled();
+    });
+
+    it('does not touch the feed when the write race was lost', async () => {
+      findByPk.mockResolvedValueOnce(row({ content_started_at: null }))
+        .mockResolvedValueOnce(row({ version: 5 }));
+      update.mockResolvedValue([0]);
+
+      await runProducerCommand({ occurrenceId: 'occ-1', command: 'mark_content_started', expectedVersion: 4, isProducer: true, nowMs: NOW });
+
+      expect(startPush).not.toHaveBeenCalled();
+    });
+
+    it("a failed push does not fail the producer's command", async () => {
+      // A producer standing in front of an audience must not get a 500 because Zoom did.
+      findByPk.mockResolvedValueOnce(row({ editorial_state: 'live' }))
+        .mockResolvedValueOnce(row({ editorial_state: 'ended', version: 5 }));
+      update.mockResolvedValue([1]);
+      stopPush.mockRejectedValueOnce(new Error('zoom exploded'));
+      const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      const r = await runProducerCommand({ occurrenceId: 'occ-1', command: 'end', expectedVersion: 4, isProducer: true });
+
+      expect(r).toMatchObject({ ok: true });
+      expect(errorSpy).toHaveBeenCalled();
+      expect(String(errorSpy.mock.calls[0][0])).toContain('livestream_stop_threw');
+      errorSpy.mockRestore();
+    });
   });
 
   it('a duplicate go_live writes nothing and emits nothing', async () => {
