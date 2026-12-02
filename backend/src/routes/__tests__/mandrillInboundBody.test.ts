@@ -1,12 +1,17 @@
 /**
- * RND-7: the Mandrill inbound webhook must accept a real-sized reply. Before the fix the route used
- * body-parser's 100 KB default, so a reply with a signature logo or a quoted HTML email threw
+ * RND-7 / RND-8: the Mandrill inbound webhook must accept a real-sized reply. Before RND-7 the route
+ * used body-parser's 100 KB default, so a reply with a signature logo or a quoted HTML email threw
  * PayloadTooLargeError and the route answered 500 (reproduced live 2026-12-02 with a ~300 KB reply).
- * Exercises the real parser over real HTTP (supertest), not a mock.
+ * RND-8 raised both nginx and this parser to 80 MB so replies with real attachments get through.
+ * Exercises the real parser over real HTTP (supertest), not a mock, and pins nginx to the parser.
  */
+import fs from 'fs';
+import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import { mandrillInboundBody, MANDRILL_INBOUND_BODY_LIMIT } from '../mandrillInboundBody';
+
+const NGINX = path.join(__dirname, '..', '..', '..', '..', 'nginx', 'nginx.conf');
 
 function app() {
   const a = express();
@@ -28,8 +33,18 @@ function mandrillBody(bytes: number) {
 }
 
 describe('mandrillInboundBody', () => {
-  it('matches the nginx edge cap for /api/ (1 MB)', () => {
-    expect(MANDRILL_INBOUND_BODY_LIMIT).toBe('1mb');
+  it('nginx raises exactly this path to the same limit as the parser (one limit, not two)', () => {
+    const conf = fs.readFileSync(NGINX, 'utf8');
+    const block = conf.match(/location\s*=\s*\/api\/webhook\/mandrill\/inbound\s*\{([^}]*)\}/);
+    expect(block).not.toBeNull();
+    const nginxLimit = (block![1].match(/client_max_body_size\s+(\d+)m\s*;/) || [])[1];
+    expect(nginxLimit).toBeDefined();
+    expect(`${nginxLimit}mb`).toBe(MANDRILL_INBOUND_BODY_LIMIT);
+    expect(block![1]).toMatch(/proxy_pass\s+http:\/\/accelerator-backend:3001\s*;/);
+  });
+
+  it('covers a max-size Mandrill message (25 MB, attachments twice in base64): at least 70 MB', () => {
+    expect(parseInt(MANDRILL_INBOUND_BODY_LIMIT, 10)).toBeGreaterThanOrEqual(70);
   });
 
   it('accepts a 300 KB reply, the size that was dropped in production', async () => {
@@ -38,15 +53,15 @@ describe('mandrillInboundBody', () => {
     expect(r.body).toEqual({ events: 1, size: 300 * 1024 });
   });
 
+  it('accepts a 5 MB reply (a real attachment), which nginx and the old parser both refused', async () => {
+    const r = await request(app()).post('/inbound').type('form').send(mandrillBody(5 * 1024 * 1024));
+    expect(r.status).toBe(200);
+    expect(r.body.size).toBe(5 * 1024 * 1024);
+  });
+
   it('still accepts a small plain-text reply', async () => {
     const r = await request(app()).post('/inbound').type('form').send(mandrillBody(200));
     expect(r.status).toBe(200);
-  });
-
-  it('rejects a body over 1 MB with 413 (named), not an opaque 500', async () => {
-    const r = await request(app()).post('/inbound').type('form').send(mandrillBody(1100 * 1024));
-    expect(r.status).toBe(413);
-    expect(r.body.type).toBe('entity.too.large');
   });
 
   it('the old default (100 KB) would have rejected the 300 KB reply: guards against a revert', async () => {
