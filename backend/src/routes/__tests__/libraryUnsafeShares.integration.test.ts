@@ -101,13 +101,17 @@ const shareOk = async (auth: Auth, s: object, itemId?: string) => {
 };
 const track = (auth: Auth, id: string) => client.call(auth, 'get', `/api/board/track/library/${id}`);
 type DecideExtra = { decisionKey?: string; sha256?: string; expectedLiveVersionId?: string | null; audience?: string; note?: string };
-async function decide(auth: Auth, versionId: string, decision: 'approve' | 'send_back' | 'reject', o: DecideExtra = {}) {
+async function decideBody(versionId: string, decision: 'approve' | 'send_back' | 'reject', o: DecideExtra = {}) {
   const t = (await track(who.ali, versionId)).body;
-  return client.call(auth, 'post', `/api/board/library/shares/${versionId}/decide`, {
+  return {
     decision, decisionKey: o.decisionKey ?? key('d'), sha256: o.sha256 ?? t.sha256,
     expectedLiveVersionId: o.expectedLiveVersionId !== undefined ? o.expectedLiveVersionId : t.expectedLiveVersionId,
     ...(decision === 'approve' ? { audience: o.audience ?? t.audienceDefault } : { note: o.note ?? 'Please add an example' }),
-  });
+  };
+}
+const decideWith = (auth: Auth, versionId: string, body: object) => client.call(auth, 'post', `/api/board/library/shares/${versionId}/decide`, body);
+async function decide(auth: Auth, versionId: string, decision: 'approve' | 'send_back' | 'reject', o: DecideExtra = {}) {
+  return decideWith(auth, versionId, await decideBody(versionId, decision, o));
 }
 const statusOf = async (versionId: string) => (await db.query<{ status: string; decisions: number }>(
   `SELECT v.status, (SELECT count(*)::int FROM library_events e WHERE e.version_id = v.id AND e.kind IN ('approved', 'sent_back', 'rejected')) AS decisions
@@ -358,13 +362,16 @@ describeIfDb('replaying every write creates no duplicates', () => {
     const out = await Promise.all(['approve', 'send_back', 'reject'].map(async () => shareOk(emp.auth, prompt(`rep ${key()}`))));
     const taken = await shareOk(emp.auth, prompt(`withdraw ${key()}`));
     const keys = ['approve', 'send_back', 'reject'].map(() => key('dk'));
-    const decided = await Promise.all((['approve', 'send_back', 'reject'] as const).map((d, i) => decide(who.ali, out[i].versionId, d, { decisionKey: keys[i] })));
+    // A retry after a lost response resends the SAME body. Re-reading the tracker after an approve would change
+    // expectedLiveVersionId (the version is now live), which is a different decision, so it is refused as IdempotencyConflict.
+    const bodies = await Promise.all((['approve', 'send_back', 'reject'] as const).map((d, i) => decideBody(out[i].versionId, d, { decisionKey: keys[i] })));
+    const decided = await Promise.all(bodies.map((b, i) => decideWith(who.ali, out[i].versionId, b)));
     const withdrawn = await client.call(emp.auth, 'post', `/api/board/library/shares/${taken.versionId}/withdraw`);
     expect([first.status, ...decided.map((r) => r.status), withdrawn.status, withdrawn.body.replayed]).toEqual([201, 200, 200, 200, 200, false]);
     const before = await counts();
     const again = await share(emp.auth, body);
     expect([again.status, again.body.replayed, again.body.versionId]).toEqual([200, true, first.body.versionId]);
-    const redecided = await Promise.all((['approve', 'send_back', 'reject'] as const).map((d, i) => decide(who.ali, out[i].versionId, d, { decisionKey: keys[i] })));
+    const redecided = await Promise.all(bodies.map((b, i) => decideWith(who.ali, out[i].versionId, b)));
     expect(redecided.map((r) => [r.status, r.body.replayed, r.body.status])).toEqual(decided.map((r) => [200, true, r.body.status]));
     expect((await client.call(emp.auth, 'post', `/api/board/library/shares/${taken.versionId}/withdraw`)).body).toMatchObject({ replayed: true });
     expect(refused(await share(emp.auth, { ...body, share: prompt('other text') }))).toEqual([409, 'IdempotencyConflict']);

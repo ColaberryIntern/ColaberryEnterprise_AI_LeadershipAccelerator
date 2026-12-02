@@ -26,7 +26,8 @@ import type { Sequelize } from 'sequelize';
  *      connection (it has its own BEGIN and COMMIT); ensurePlacementSchema(); ensureAdmissionsOpsIdentitySchema();
  *      ensureToolRequestMessageSchema() (ADDED under D8's rule: the queue's reply and request reads use
  *      agent_domain_tool_request_messages, which no loaded model creates; CI run 2 recorded 42P01);
- *      ensureGovProposalDocumentGapsSchema()
+ *      ensureGovProposalDocumentGapsSchema(); ensureGovOpportunityDismissalSchema() (ADDED under D8's rule after main's
+ *      gov dismissals: the gov queue reads gov_opportunity_dismissals, which no loaded model creates; CI recorded 42P01)
  *   5  startBoard(): the board's tables, then the Library's
  * It then confirms every table and column in REQUIRED exists, and fails naming each one that does not. Changing this
  * order, or adding a real model or schema function, follows D8's rule.
@@ -233,6 +234,9 @@ async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void)
   step('ensureGovProposalDocumentGapsSchema');
   const { ensureGovProposalDocumentGapsSchema } = await import('../../ensureGovProposalDocumentGapsSchema');
   await ensureGovProposalDocumentGapsSchema();
+  step('ensureGovOpportunityDismissalSchema');
+  const { ensureGovOpportunityDismissalSchema } = await import('../../ensureGovOpportunityDismissalSchema');
+  await ensureGovOpportunityDismissalSchema();
   step('startBoard');
   const { startBoard } = await import('../../../boot/boardBoot');
   await startBoard();
