@@ -187,8 +187,11 @@ describe('POST /api/board/builder/requests/:id/resubmit (Update & resubmit, 2026
   });
 
   it('invalid or unknown fields are a 400 and the service never runs', async () => {
-    for (const body of [{ title: 'x' }, { bogus: 1 }, { tool_request: { side_effects: 'x' } }, { tool_request: { needed_by: 'soon' } },
-      { tool_request: { tool_name: 'crm_read and gmail_send' } }, { tool_request: { reads: 'crm' } }]) {
+    // Shape and limits come from the FILING schema; content rules (task_key shape, capability, dates, one tool) are the
+    // filing gate's, applied in the service (requestResubmit.test.ts runs the real gate).
+    for (const body of [{ title: 'x' }, { bogus: 1 }, { tool_request: { agent_id: '11111111-2222-3333-4444-555555555555' } },
+      { tool_request: { tool_name: 'x'.repeat(121) } }, { tool_request: { reads: 'crm' } }, { tool_request: { writes: 'yes' } },
+      { tool_request: { run_frequency: 'hourly-ish' } }, { tool_request: { nope: 1 } }]) {
       const r = await request(app).post(url).set(as(BUILDER)).send(body);
       expect(r.status).toBe(400); expect(r.body.error_class).toBe('ValidationError');
     }
