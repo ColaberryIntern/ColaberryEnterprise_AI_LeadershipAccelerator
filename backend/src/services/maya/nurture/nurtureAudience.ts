@@ -86,6 +86,28 @@
 /** The cadence Ali asked for. Named because it is the convention, not an arbitrary number. */
 export const NURTURE_CADENCE_DAYS = 3;
 
+/**
+ * Where the sequence ENDS (Ali, 2026-12-02: "exit condition 20 emails which should take about 60
+ * days"). Both halves of that sentence are kept, because the second is a consequence of the first
+ * and the cadence, not an independent setting.
+ *
+ * This is what makes the programme BOUNDED. Without it the population only accumulates: forward-only
+ * arrivals at 3.63/day reach 442 emails a day by one year and keep climbing, because nobody ever
+ * leaves. With an exit at 20, a person is in the programme for 60 days and then done forever, so the
+ * population settles at `arrivals x 60` and the daily send settles at `arrivals x 20`. It stops
+ * growing instead of compounding.
+ */
+export const NURTURE_MAX_EMAILS = 20;
+
+/**
+ * How long the sequence takes, derived rather than typed: 20 emails, one every 3 days, is 60 days.
+ *
+ * Derived because Ali stated both numbers and they have to agree. Writing 60 as its own constant
+ * would let a cadence change to 7 silently turn "about 60 days" into 140 while the comment still
+ * said 60. A test asserts this equals 60 so the claim cannot drift from the arithmetic.
+ */
+export const NURTURE_SEQUENCE_DAYS = NURTURE_MAX_EMAILS * NURTURE_CADENCE_DAYS;
+
 /** Why this process is leaving somebody alone. Ordered as the checks run. */
 export type NurtureExclusion =
   | 'not_an_explorer'
@@ -94,6 +116,7 @@ export type NurtureExclusion =
   | 'consent_revoked'
   | 'paid'
   | 'in_any_campaign'
+  | 'sequence_complete'
   | 'contacted_recently';
 
 /** Every reason, in the order they are checked, for building a funnel or a legend. */
@@ -104,6 +127,7 @@ export const NURTURE_EXCLUSIONS: readonly NurtureExclusion[] = Object.freeze([
   'consent_revoked',
   'paid',
   'in_any_campaign',
+  'sequence_complete',
   'contacted_recently',
 ]);
 
@@ -132,6 +156,11 @@ export interface NurtureCandidate {
   hasActiveSubscription: boolean;
   /** ANY row in `campaign_leads`, whatever its status and whatever the campaign's. */
   inAnyCampaign: boolean;
+  /**
+   * How many nurture emails this person has already been sent, counted from the ledger. Not "emails
+   * from Colaberry": only this programme's, because the exit is this programme's.
+   */
+  nurtureEmailsSent: number;
   /** Last contact from any channel, as the journey profile records it. */
   lastContactedAt: Date | null;
 }
@@ -157,6 +186,7 @@ export function nurtureExclusion(
   c: NurtureCandidate,
   now: Date,
   cadenceDays: number = NURTURE_CADENCE_DAYS,
+  maxEmails: number = NURTURE_MAX_EMAILS,
 ): NurtureExclusion | null {
   if (!c.isExplorer) return 'not_an_explorer';
   if (!c.email || !c.email.trim()) return 'no_email';
@@ -164,6 +194,9 @@ export function nurtureExclusion(
   if (c.hasRevokedEmailConsent) return 'consent_revoked';
   if (c.hasPaidEnrollment || c.hasActiveSubscription) return 'paid';
   if (c.inAnyCampaign) return 'in_any_campaign';
+  // Finished, and finished is permanent for this programme, so it is checked before the
+  // this-week question of whether they were contacted recently.
+  if (c.nurtureEmailsSent >= maxEmails) return 'sequence_complete';
 
   const since = daysSinceContact(c, now);
   // Never contacted is eligible: `null` is not "0 days ago".
@@ -180,6 +213,7 @@ export function nurtureExclusions(
   c: NurtureCandidate,
   now: Date,
   cadenceDays: number = NURTURE_CADENCE_DAYS,
+  maxEmails: number = NURTURE_MAX_EMAILS,
 ): NurtureExclusion[] {
   const out: NurtureExclusion[] = [];
   if (!c.isExplorer) out.push('not_an_explorer');
@@ -188,6 +222,7 @@ export function nurtureExclusions(
   if (c.hasRevokedEmailConsent) out.push('consent_revoked');
   if (c.hasPaidEnrollment || c.hasActiveSubscription) out.push('paid');
   if (c.inAnyCampaign) out.push('in_any_campaign');
+  if (c.nurtureEmailsSent >= maxEmails) out.push('sequence_complete');
   const since = daysSinceContact(c, now);
   if (since !== null && since < cadenceDays) out.push('contacted_recently');
   return out;
@@ -198,8 +233,9 @@ export function isNurtureDue(
   c: NurtureCandidate,
   now: Date,
   cadenceDays: number = NURTURE_CADENCE_DAYS,
+  maxEmails: number = NURTURE_MAX_EMAILS,
 ): boolean {
-  return nurtureExclusion(c, now, cadenceDays) === null;
+  return nurtureExclusion(c, now, cadenceDays, maxEmails) === null;
 }
 
 export interface NurtureFunnel {
@@ -218,13 +254,14 @@ export function nurtureFunnel(
   people: readonly NurtureCandidate[],
   now: Date,
   cadenceDays: number = NURTURE_CADENCE_DAYS,
+  maxEmails: number = NURTURE_MAX_EMAILS,
 ): NurtureFunnel {
   const excluded = Object.fromEntries(
     NURTURE_EXCLUSIONS.map((r) => [r, 0]),
   ) as Record<NurtureExclusion, number>;
   let due = 0;
   for (const p of people) {
-    const reason = nurtureExclusion(p, now, cadenceDays);
+    const reason = nurtureExclusion(p, now, cadenceDays, maxEmails);
     if (reason === null) due += 1;
     else excluded[reason] += 1;
   }
