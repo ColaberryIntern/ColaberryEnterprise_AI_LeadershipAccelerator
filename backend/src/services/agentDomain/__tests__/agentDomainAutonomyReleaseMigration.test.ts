@@ -493,7 +493,7 @@ describe('rows written while story_id was varchar(60)', () => {
 });
 
 describe('every domain migrates, not just the one under test', () => {
-  it('plans cleanly for all ten', () => {
+  it('plans cleanly for all twelve domains', () => {
     for (const domainKey of AGENT_DOMAIN_KEYS) {
       const pre = preMigrationState(domainKey);
       const plan = planDomainMigration(domainKey, pre.lists, pre.stories);
@@ -527,7 +527,7 @@ describe('every domain migrates, not just the one under test', () => {
       inserted += plan.stories_to_insert.length;
       reparented += plan.stories_to_reparent.length;
     }
-    expect(inserted).toBe(80);
-    expect(reparented).toBe(518);
+    expect(inserted).toBe(96);
+    expect(reparented).toBe(559);
   });
 });

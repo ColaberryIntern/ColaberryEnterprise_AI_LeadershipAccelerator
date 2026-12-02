@@ -1,0 +1,150 @@
+/**
+ * Nothing is scheduled without a reviewer's decision on that content. Each test is a way that
+ * was possible: setting the status directly, editing after a failed publish, or relying on
+ * the flag left by an earlier approval.
+ */
+
+jest.mock('../../../models', () => {
+  const { makeFakeModelSet } = require('../../publishing/__tests__/fakeModels');
+  return makeFakeModelSet();
+});
+jest.mock('../../../models/BrandGovernanceRule', () => {
+  const models = require('../../../models');
+  return { __esModule: true, default: models.BrandGovernanceRule };
+});
+jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+
+import * as mockedModels from '../../../models';
+import { type FakeModelSet, resetAll } from '../../publishing/__tests__/fakeModels';
+import { generateItemVariants, validateItem } from '../composerService';
+import { publishNow, saveDraft, schedule, sendForApproval } from '../composerActionService';
+import { decideApproval } from '../contentApprovalService';
+import { updateItemDraft } from '../composerEdits';
+import { transitionContentItem } from '../contentWorkflowService';
+import { STATUS_OWNERS } from '../contentWorkflow';
+
+const models = mockedModels as unknown as FakeModelSet;
+const AUTHOR = { adminId: 'a-author', email: 'author@example.com' };
+const REVIEWER = { adminId: 'a-reviewer', email: 'reviewer@example.com' };
+const NOW = new Date('2026-12-01T12:00:00Z');
+const WHEN = new Date('2026-12-03T15:00:00Z');
+
+async function draftPost(): Promise<string> {
+  const brand = await models.Brand.create({ tenant_id: 't-1', slug: 'colaberry', name: 'Colaberry', status: 'active', timezone: 'America/Chicago' });
+  const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: brand.id, title: 'Post', canonical_body: 'Join us Thursday.', content_type: 'text', status: 'draft', revision: 1 });
+  await generateItemVariants(item.id, ['x'], AUTHOR);
+  expect((await validateItem(item.id)).ok).toBe(true);
+  return item.id;
+}
+
+const load = async (id: string) => (await models.ContentItem.findByPk(id))!;
+const jobsFor = (id: string) => models.PublishingJob.findAll({ where: { content_item_id: id } });
+
+beforeEach(() => {
+  resetAll(models);
+  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => { jest.restoreAllMocks(); });
+
+describe('setting the status directly', () => {
+  it('cannot approve a post in review: the status and the open request do not change', async () => {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await expect(transitionContentItem(id, 'approved')).rejects.toMatchObject({ status: 409, errorClass: 'StatusHasOwnAction' });
+    expect((await load(id)).status).toBe('ready_for_review');
+    expect((await models.ContentApprovalRequest.findOne({ where: { content_item_id: id } }))!.status).toBe('pending');
+  });
+
+  it.each([
+    ['draft', 'ready_for_review'],
+    ['ready_for_review', 'approved'],
+    ['ready_for_review', 'changes_requested'],
+    ['approved', 'scheduled'],
+    ['scheduled', 'publishing'],
+    ['publishing', 'published'],
+    ['publishing', 'publish_failed'],
+    ['publishing', 'partially_published'],
+  ] as const)('refuses %s -> %s, which is a legal move with its own action', async (from, to) => {
+    const id = await draftPost();
+    await (await load(id)).update({ status: from });
+    await expect(transitionContentItem(id, to)).rejects.toMatchObject({ status: 409, errorClass: 'StatusHasOwnAction' });
+    expect((await load(id)).status).toBe(from);
+  });
+
+  it('covers every owned status above', () => {
+    expect(Object.keys(STATUS_OWNERS).sort()).toEqual([
+      'approved', 'changes_requested', 'partially_published', 'publish_failed', 'published', 'publishing', 'ready_for_review', 'scheduled',
+    ]);
+  });
+
+  it('still allows moves that have no action of their own', async () => {
+    const id = await draftPost();
+    await (await load(id)).update({ status: 'scheduled' });
+    await transitionContentItem(id, 'cancelled');
+    await transitionContentItem(id, 'draft');
+    await transitionContentItem(id, 'archived');
+    expect((await load(id)).status).toBe('archived');
+  });
+});
+
+describe('scheduling needs a decision, not just a status', () => {
+  it('refuses a post already marked approved with no decision', async () => {
+    const id = await draftPost();
+    await (await load(id)).update({ status: 'approved' });
+    await expect(schedule(id, WHEN, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NotApproved' });
+    await expect(publishNow(id, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NotApproved' });
+    expect(await jobsFor(id)).toHaveLength(0);
+    expect((await load(id)).status).toBe('approved');
+  });
+
+  it('does not count an earlier approval once the post is sent for review again', async () => {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await decideApproval(id, 'approved', REVIEWER);
+    await saveDraft(id);
+    await updateItemDraft(id, { canonical_body: 'Different copy.' }, AUTHOR);
+    await generateItemVariants(id, ['x'], AUTHOR);
+    await sendForApproval(id, AUTHOR);
+    await (await load(id)).update({ status: 'approved' }); // as the old route allowed
+    await expect(schedule(id, WHEN, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NotApproved' });
+    expect(await jobsFor(id)).toHaveLength(0);
+  });
+
+  it('a normally approved post still schedules', async () => {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await decideApproval(id, 'approved', REVIEWER);
+    await schedule(id, WHEN, NOW);
+    expect(await jobsFor(id)).toHaveLength(1);
+    expect((await load(id)).status).toBe('scheduled');
+  });
+});
+
+describe('after a failed publish', () => {
+  async function failedPost(): Promise<string> {
+    const id = await draftPost();
+    await sendForApproval(id, AUTHOR);
+    await decideApproval(id, 'approved', REVIEWER);
+    await schedule(id, WHEN, NOW);
+    await (await load(id)).update({ status: 'publish_failed' });
+    for (const job of await jobsFor(id)) await job.update({ state: 'failed' });
+    return id;
+  }
+
+  it('changing the copy cancels the approval and needs a new review', async () => {
+    const id = await failedPost();
+    await updateItemDraft(id, { canonical_body: 'Copy nobody reviewed.' }, AUTHOR);
+    expect(await load(id)).toMatchObject({ status: 'draft', human_approved: false });
+    expect((await models.ContentApprovalRequest.findOne({ where: { content_item_id: id } }))!.status).toBe('invalidated');
+    await expect(schedule(id, new Date('2026-12-04T15:00:00Z'), NOW)).rejects.toMatchObject({ status: 409 });
+    expect(await jobsFor(id)).toHaveLength(1); // only the job that failed
+  });
+
+  it('retrying it unchanged needs no new review', async () => {
+    const id = await failedPost();
+    await schedule(id, new Date('2026-12-04T15:00:00Z'), NOW);
+    expect((await load(id)).status).toBe('scheduled');
+    expect(await jobsFor(id)).toHaveLength(2);
+  });
+});

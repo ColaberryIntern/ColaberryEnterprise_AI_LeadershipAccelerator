@@ -1,0 +1,178 @@
+const mockGet = jest.fn(), mockGetAll = jest.fn(), mockPost = jest.fn(), mockPut = jest.fn();
+jest.mock('../basecampClient', () => ({
+  bcGet: (...a: unknown[]) => mockGet(...a), bcGetAll: (...a: unknown[]) => mockGetAll(...a),
+  bcPost: (...a: unknown[]) => mockPost(...a), bcPut: (...a: unknown[]) => mockPut(...a),
+}));
+import { byName, contractListName, createContractList, dueOn, ensureList, findTicket, idIn, openTicket, openTicketIn, postComment, resetForTests, LIST_NAME } from '../internRequestTickets';
+import * as tickets from '../internRequestTickets';
+
+/** CC-20261201-4x3a: the Intern Requests list in the internship project, its two groups, tickets and followers. */
+const route = (lists: unknown[], groups: unknown[], todos: Record<string, unknown[]> = {}, people: unknown[] = []) => {
+  mockGet.mockResolvedValue({ dock: [{ name: 'message_board', id: 1 }, { name: 'todoset', id: 77 }] });
+  mockGetAll.mockImplementation(async (p: string) => {
+    if (p.includes('/todosets/77/todolists.json')) return lists;
+    if (p.endsWith('/groups.json')) return groups;
+    if (p.includes('/people.json')) return people;
+    const m = p.match(/todolists\/(\d+)\/todos\.json\?completed=(true|false)/);
+    return m ? (todos[`${m[1]}:${m[2]}`] || []) : [];
+  });
+};
+beforeEach(() => { jest.clearAllMocks(); resetForTests(); jest.spyOn(console, 'warn').mockImplementation(() => undefined); });
+
+describe('ensureList', () => {
+  it('reuses the list and both groups found by name, in the internship project, and creates nothing', async () => {
+    route([{ id: 5, name: 'Other' }, { id: 9, name: 'intern requests' }], [{ id: 11, name: 'Tools' }, { id: 12, name: 'Change Requests' }]);
+    expect(await ensureList()).toEqual({ listId: 9, groups: { tool: 11, change: 12 } });
+    expect(mockGet).toHaveBeenCalledWith('/projects/24865175.json');
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+  it('creates whatever is missing, once per process', async () => {
+    route([], []);
+    mockPost.mockImplementation(async (p: string, body: { name: string }) => ({ id: body.name === LIST_NAME ? 9 : body.name === 'Tools' ? 11 : 12, name: body.name }));
+    expect(await ensureList()).toEqual({ listId: 9, groups: { tool: 11, change: 12 } });
+    await ensureList();
+    expect(mockPost.mock.calls.map((c) => c[1].name)).toEqual([LIST_NAME, 'Tools', 'Change Requests']);
+  });
+  it('a project without a to-dos tool is an error, and the next call tries again', async () => {
+    mockGet.mockResolvedValueOnce({ dock: [] });
+    await expect(ensureList()).rejects.toThrow(/no to-dos tool/);
+    route([{ id: 9, name: LIST_NAME }], [{ id: 11, name: 'Tools' }, { id: 12, name: 'Change Requests' }]);
+    await expect(ensureList()).resolves.toMatchObject({ listId: 9 });
+  });
+});
+
+describe('tickets', () => {
+  const ready = (todos = {}, people: unknown[] = []) => route([{ id: 9, name: LIST_NAME }], [{ id: 11, name: 'Tools' }, { id: 12, name: 'Change Requests' }], todos, people);
+  it('findTicket searches only its own group, open then completed, by the request id in the description', async () => {
+    ready({ '12:true': [{ description: 'Change request id: cr-1', app_url: 'https://bc/done' }] });
+    expect(await findTicket('change', 'cr-1')).toBe('https://bc/done');
+    expect(await findTicket('tool', 'cr-1')).toBeNull();
+    expect(await findTicket('change', '')).toBeNull();
+  });
+  it('openTicket posts into the kind\'s group, assigned to Ali with a due date, and adds the requester as a follower', async () => {
+    ready({}, [{ id: 501, email_address: 'V@X.com' }]);
+    mockPost.mockResolvedValue({ id: 900, app_url: 'https://bc/t/900' });
+    const now = new Date('2026-12-02T12:00:00Z');
+    expect(await openTicket('change', { title: 'T', description: 'D', requesterEmail: 'v@x.com' }, now)).toEqual({ url: 'https://bc/t/900', todoId: '900', listId: '12', follower: true, missing: [] });
+    expect(mockPost).toHaveBeenCalledWith('/buckets/24865175/todolists/12/todos.json', { content: 'T', description: 'D', assignee_ids: [17454835], due_on: '2026-12-05' });
+    expect(mockPut).toHaveBeenCalledWith('/buckets/24865175/recordings/900/subscription.json', { subscriptions: [501] });
+    expect(dueOn(now)).toBe('2026-12-05');
+  });
+  it('an intern who is not in the project, or a failed subscribe, leaves the ticket standing with follower: false', async () => {
+    ready({}, []);
+    mockPost.mockResolvedValue({ id: 900, app_url: 'https://bc/t/900' });
+    expect((await openTicket('tool', { title: 'T', description: 'D', requesterEmail: 'nobody@x.com' })).follower).toBe(false);
+    expect(mockPut).not.toHaveBeenCalled();
+    ready({}, [{ id: 501, email_address: 'v@x.com' }]); mockPut.mockRejectedValue(new Error('403'));
+    expect(await openTicket('tool', { title: 'T', description: 'D', requesterEmail: 'v@x.com' })).toEqual({ url: 'https://bc/t/900', todoId: '900', listId: '11', follower: false, missing: [] });
+  });
+  it('a to-do Basecamp did not return is a failure, never a ticket without a link', async () => {
+    ready(); mockPost.mockResolvedValue({});
+    await expect(openTicket('tool', { title: 'T', description: 'D', requesterEmail: 'v@x.com' })).rejects.toThrow(/did not return/);
+  });
+  it('byName matches case-insensitively on name or title', () => {
+    expect(byName([{ id: 1, title: 'Tools ' }], 'tools')?.id).toBe(1);
+  });
+});
+
+/** T002 (2026-12-02): assignees by email, followers, the todo id returned, comments, completion, gov contract lists. */
+describe('openTicketIn: assignees and followers by email', () => {
+  const people = [{ id: 501, email_address: 'v@x.com' }, { id: 17454835, email_address: 'ali@colaberry.com' }, { id: 77, email_address: 'sharath@colaberry.com' }];
+  beforeEach(() => {
+    mockGetAll.mockImplementation(async (p: string) => (p.includes('/people.json') ? people : []));
+    mockPost.mockResolvedValue({ id: 900, app_url: 'https://bc/t/900' });
+    mockPut.mockReset(); mockPut.mockResolvedValue(null); // an earlier test leaves the subscribe set to fail
+  });
+
+  it('assigns the intern + the clicker by email, subscribes requester and followers, returns the todo id', async () => {
+    const out = await openTicketIn(55, { title: 'T', description: 'D', requesterEmail: 'V@x.com',
+      assigneeEmails: ['v@x.com', 'ALI@colaberry.com'], followerEmails: ['sharath@colaberry.com'] }, new Date('2026-12-02T12:00:00Z'));
+    expect(out).toEqual({ url: 'https://bc/t/900', todoId: '900', listId: '55', follower: true, missing: [] });
+    expect(mockPost).toHaveBeenCalledWith('/buckets/24865175/todolists/55/todos.json',
+      { content: 'T', description: 'D', assignee_ids: [501, 17454835], due_on: '2026-12-05' });
+    expect(mockPut).toHaveBeenCalledWith('/buckets/24865175/recordings/900/subscription.json', { subscriptions: [501, 77] });
+    expect(mockGetAll.mock.calls.filter((c) => String(c[0]).includes('/people.json'))).toHaveLength(1);
+  });
+
+  it('someone not in the project is reported in missing and the ticket still opens (assigned to whoever was found)', async () => {
+    const out = await openTicketIn(55, { title: 'T', description: 'D', requesterEmail: 'v@x.com', assigneeEmails: ['v@x.com', 'kes@colaberry.com'] });
+    expect(out.missing).toEqual(['kes@colaberry.com']);
+    expect(mockPost.mock.calls[0][1].assignee_ids).toEqual([501]);
+  });
+
+  it('nobody found: the default assignee (Ali) gets it, so a ticket is never unassigned', async () => {
+    const out = await openTicketIn(55, { title: 'T', description: 'D', assigneeEmails: ['ghost@x.com'] });
+    expect(mockPost.mock.calls[0][1].assignee_ids).toEqual([17454835]);
+    expect(out).toMatchObject({ follower: false, missing: ['ghost@x.com'] });
+    expect(mockPut).not.toHaveBeenCalled();
+  });
+
+  it('a people read that fails is logged; the ticket opens with the default assignee and everyone reported missing', async () => {
+    mockGetAll.mockRejectedValue(new Error('timeout'));
+    const out = await openTicketIn(55, { title: 'T', description: 'D', requesterEmail: 'v@x.com', assigneeEmails: ['v@x.com'] });
+    expect(out.missing).toEqual(['v@x.com']);
+    expect(mockPost.mock.calls[0][1].assignee_ids).toEqual([17454835]);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('intern_ticket_people_failed'));
+  });
+
+  it('a Basecamp error creating the to-do propagates (no ticket, no silent success)', async () => {
+    mockPost.mockRejectedValue(new Error('BC POST 500'));
+    await expect(openTicketIn(55, { title: 'T', description: 'D' })).rejects.toThrow('BC POST 500');
+  });
+
+  it('idIn ignores blanks and matches case-insensitively', () => {
+    expect(idIn(people, ' SHARATH@colaberry.com ')).toBe(77);
+    expect(idIn(people, '')).toBeNull();
+    expect(idIn([{ id: 1 }], 'x@y.com')).toBeNull();
+  });
+});
+
+describe('postComment / completeTodo', () => {
+  it('posts a comment on the to-do recording and returns its id', async () => {
+    mockPost.mockResolvedValue({ id: 4242 });
+    expect(await postComment('900', '<p>Approved by Ali</p>')).toEqual({ id: '4242' });
+    expect(mockPost).toHaveBeenCalledWith('/buckets/24865175/recordings/900/comments.json', { content: '<p>Approved by Ali</p>' });
+  });
+  it('a comment Basecamp did not return is a failure; an error propagates', async () => {
+    mockPost.mockResolvedValue({});
+    await expect(postComment('900', 'x')).rejects.toThrow(/did not return the new comment/);
+    mockPost.mockRejectedValue(new Error('429'));
+    await expect(postComment('900', 'x')).rejects.toThrow('429');
+  });
+  // BC_CLOSE_RULE_OVERRIDE: tests the decline-only completion Ali exempted from the two-PDF rule on 2026-12-02.
+  it('completes the to-do through the todo completion endpoint (204 is success); an error propagates', async () => {
+    mockPost.mockResolvedValue(null);
+    await expect(tickets.completeTodo('900')).resolves.toBeUndefined();
+    expect(mockPost).toHaveBeenCalledWith('/buckets/24865175/todos/900/completion.json', {});
+    mockPost.mockRejectedValue(new Error('403'));
+    await expect(tickets.completeTodo('900')).rejects.toThrow('403');
+  });
+});
+
+describe('createContractList', () => {
+  beforeEach(() => { mockGet.mockResolvedValue({ dock: [{ name: 'todoset', id: 77 }] }); });
+
+  it('reuses the contract list found by name and creates nothing (idempotent)', async () => {
+    mockGetAll.mockResolvedValue([{ id: 5, name: 'Gov: Fairfax Data Platform' }]);
+    expect(await createContractList('Fairfax  Data Platform')).toEqual({ listId: 5, name: 'Gov: Fairfax Data Platform' });
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('creates "Gov: <contract>" in the internship project when missing, with the title escaped in the description', async () => {
+    mockGetAll.mockResolvedValue([]);
+    mockPost.mockResolvedValue({ id: 6, name: 'Gov: A<b>' });
+    expect(await createContractList('A<b>')).toEqual({ listId: 6, name: 'Gov: A<b>' });
+    expect(mockPost).toHaveBeenCalledWith('/buckets/24865175/todosets/77/todolists.json', expect.objectContaining({ name: 'Gov: A<b>' }));
+    expect(mockPost.mock.calls[0][1].description).toContain('A&lt;b>');
+  });
+
+  it('a Basecamp error propagates', async () => {
+    mockGetAll.mockRejectedValue(new Error('BC GET 502'));
+    await expect(createContractList('X')).rejects.toThrow('BC GET 502');
+  });
+
+  it('contractListName trims whitespace and caps very long titles', () => {
+    expect(contractListName('  a   b ')).toBe('Gov: a b');
+    expect(contractListName('x'.repeat(200))).toHaveLength(5 + 120);
+  });
+});

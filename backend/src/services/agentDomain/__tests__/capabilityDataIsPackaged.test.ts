@@ -53,9 +53,11 @@ describe('the capability data is packaged, not just committed', () => {
 
   it('POSITIVE CONTROL: there really is data to package', () => {
     const files = fs.readdirSync(SOURCE_DIR).filter((f) => f.endsWith('.json'));
-    // Ten domain matrices plus the undomained-legacy bucket.
-    expect(files).toHaveLength(11);
-    expect(loadAllMatrices().size).toBe(10);
+    // Twelve domain matrices plus the undomained-legacy bucket (AF12.27 added recruiting and
+    // communications). This is a POSITIVE CONTROL, so the literal stays a literal: reading the
+    // count off the directory would make it pass with the directory empty.
+    expect(files).toHaveLength(13);
+    expect(loadAllMatrices().size).toBe(12);
     expect(loadUnresolvedBucket().rows.length).toBe(21);
   });
 

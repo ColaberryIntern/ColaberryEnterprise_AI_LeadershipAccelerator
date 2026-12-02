@@ -226,14 +226,20 @@ describe('what invalidation does NOT trip on', () => {
     expect(approvalInvalidatedBy(approved, { ...approved, disclosure: 'Paid partnership' }).invalidated).toBe(false);
   });
 
-  it('an invalidated item lands in draft, and only approved/scheduled items hold an approval', () => {
+  it('an invalidated item lands in draft, and only approved/scheduled/publish_failed items hold an approval', () => {
     expect(STATUS_AFTER_INVALIDATION).toBe('draft');
-    expect(STATUSES_HOLDING_AN_APPROVAL).toEqual(['approved', 'scheduled']);
-    // And the machine agrees: BOTH can legally return to draft. The earlier form of this
+    expect(STATUSES_HOLDING_AN_APPROVAL).toEqual(['approved', 'scheduled', 'publish_failed']);
+    // And the machine agrees: ALL of them can legally return to draft. The earlier form of this
     // assertion (`draft || approved`) passed for `scheduled` while recordEdit left a
     // scheduled item scheduled - the verifier's finding. Strict now.
     for (const s of STATUSES_HOLDING_AN_APPROVAL) {
       expect(canTransition(s, STATUS_AFTER_INVALIDATION)).toBe(true);
     }
+  });
+
+  it('every status that can move to scheduled holds an approval, so an edit there cannot skip review', () => {
+    const canBeScheduled = CONTENT_ITEM_STATUSES.filter((s) => canTransition(s, 'scheduled'));
+    expect(canBeScheduled).toEqual(['approved', 'publish_failed']);
+    for (const s of canBeScheduled) expect(STATUSES_HOLDING_AN_APPROVAL).toContain(s);
   });
 });

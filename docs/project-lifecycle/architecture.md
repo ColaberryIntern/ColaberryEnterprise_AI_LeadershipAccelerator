@@ -234,6 +234,30 @@ removal already settled that students get no say in the build.
 
 **Added 2026-10-08** · session CC-20261006-a4k7 · run `20261007-school-agent-factory`
 
+**Amended 2026-12-01** · session CC-20261201-h8m2 · AF12.27 · owner approval: Ali Muwwakkil, same
+day, in answer to a question that named the constraint change this required.
+
+> **The count is now TWELVE, not ten.** Two domains were added: `recruiting` (manager Vivek Kumar
+> Burra, builder Harpreet Kaur) and `communications` (manager Jackie Chalk, builder Megan
+> Dimiyo-Mbenoun). Every sentence below that says "ten" describes what was provisioned on
+> 2026-10-13 and is left alone on purpose, in the same spirit as this section's own record of its
+> two earlier corrections: the shape did not change, the population did.
+>
+> **The shape genuinely did not change, and that is why this is an amendment and not a new
+> section.** Both new domains are one project per domain, owned by the same `ai_staff` enrollment,
+> accountable to a human recorded as `org_members.id`, built later by an intern, received by nobody
+> outside Colaberry, and born at `discovery`. Neither has an `ai_agents` row yet, which the
+> registry records as `agent_id: null` rather than fabricating one.
+>
+> **What the amendment cost, recorded because the next person pays it too.** `ck_agent_domain_key`
+> hard-codes the permitted domain keys, and the helper that owns it
+> (`db/ensureAgentDomainProjectSchema.ts`) is additive-only by test — every statement is `CREATE
+> TABLE IF NOT EXISTS`, which is a no-op on an existing table. So widening the live constraint
+> could not ride in on the normal path and needed a separate, `--apply`-gated step
+> (`scripts/provisionRecruitingAndCommunications.js`). Adding a thirteenth domain will need the
+> same step, and the failure mode if it is skipped is silent in CI and loud in production: the
+> provisioner stops on a constraint violation.
+
 §5.1 and §5.1a between them describe three project shapes: **portal self-serve** (the student
 initiates and receives), **client delivery** (the owner approves what gets built for a client), and
 **staff-initiated student build** (staff initiate, a student receives, and the hold is the point).

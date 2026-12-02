@@ -468,6 +468,8 @@ const WATCHED_BUCKETS_FALLBACK = [
 
 // Projects whose engagement is over. The dispatcher must never answer in them,
 // even while the Basecamp project is still active (archiving it is a manual step).
+// BOTH scans must apply this: findNewMentionsByFeed (primary) checks each recording, and
+// findNewMentionsByWalk (fallback) gets its list from getWatchedBuckets().
 // 46699826 = LandJet Growth Engine, retired 2026-11-19 (Ali: client relationship ended).
 const RETIRED_BUCKETS = new Set([46699826]);
 
@@ -528,6 +530,9 @@ async function findNewMentionsByFeed(state, cutoffMs) {
   const seen = new Set();
   const consider = (rec, recId, key) => {
     if (seen.has(key) || state.processed[key]) return;
+    // The feed covers the whole account and never calls getWatchedBuckets(), so it needs
+    // its own retired-project check.
+    if (RETIRED_BUCKETS.has(Number(rec.bucket.id))) return;
     if (isOwnOutput(rec, ownComments, selfId)) return; // never answer our own output (self-reply loop guard)
     if (new Date(rec.created_at).getTime() < cutoffMs) return;
     if (!ALLOWED_REQUESTER_IDS.has(rec.creator?.id)) return;

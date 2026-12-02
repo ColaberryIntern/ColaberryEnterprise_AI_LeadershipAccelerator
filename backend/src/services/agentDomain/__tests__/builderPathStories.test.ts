@@ -48,25 +48,52 @@ const FIXTURE = JSON.parse(fs.readFileSync(
 const PLANS = planForAllDomains();
 const BY_DOMAIN = new Map(PLANS.map((p) => [p.domain_key, p.stories]));
 
+/**
+ * The domains the fixture actually captured, read from the fixture rather than from the registry.
+ *
+ * THIS USED TO BE `AGENT_DOMAIN_KEYS`, AND CHANGING IT IS THE WHOLE POINT. AF12.27 (2026-12-01)
+ * added `recruiting` and `communications`, and the obvious way to make this file green again was
+ * to add them to the fixture. That would have been wrong twice over: the fixture is a SNAPSHOT OF
+ * WHAT EXISTED BEFORE the builder-path change, so writing ids into it that never existed then
+ * makes it lie about its own provenance; and the guarantee it holds is Ali's "don't delete
+ * anything they already have", which is about boards with somebody's verified work on them.
+ * Nobody has touched the two new boards, so there is nothing of anyone's to lose there, and
+ * padding the fixture would have diluted the check for the ten boards that do carry work.
+ *
+ * So the fixture stays exactly as captured, and the registry is allowed to grow past it. What is
+ * asserted instead is that every key IN the fixture is still a real domain, which is the direction
+ * that matters: a domain disappearing from the registry while its ids sit in the fixture is the
+ * loss this file is here to catch.
+ */
+const FIXTURE_DOMAINS = Object.keys(FIXTURE.domains);
+
+/** Stories on the domains added after the fixture was captured. 13 capabilities for recruiting
+ *  and 14 for communications, plus each board's command centre, research, legacy-migration,
+ *  seven-rung path and gate stories. Measured, then pinned. */
+const NEW_DOMAIN_STORIES = 57;
+
 // ───────────────────────────── 1. additive, asserted by id ─────────────────────────────
 
 describe('every story id emitted before this change is still emitted', () => {
-  it('POSITIVE CONTROL: the fixture is real and covers all ten domains', () => {
+  it('POSITIVE CONTROL: the fixture is real and covers the ten domains it captured', () => {
     expect(FIXTURE.total).toBe(558);
-    expect(Object.keys(FIXTURE.domains).sort()).toEqual([...AGENT_DOMAIN_KEYS].sort());
+    expect(Object.keys(FIXTURE.domains).sort()).toEqual([...FIXTURE_DOMAINS].sort());
+    // Every domain in the fixture is still a real domain. The fixture may be a subset of the
+    // registry; it may never contain a key the registry has dropped.
+    for (const key of FIXTURE_DOMAINS) expect([...AGENT_DOMAIN_KEYS]).toContain(key);
     // The smallest board carries 36. The control's job is that no domain is empty, which is what
     // would make the per-domain assertions below pass over nothing.
     for (const ids of Object.values(FIXTURE.domains)) expect(ids.length).toBeGreaterThan(20);
     expect(Math.min(...Object.values(FIXTURE.domains).map((v) => v.length))).toBe(36);
   });
 
-  it.each([...AGENT_DOMAIN_KEYS])('%s loses nothing', (domainKey) => {
+  it.each([...FIXTURE_DOMAINS])('%s loses nothing', (domainKey) => {
     const now = new Set((BY_DOMAIN.get(domainKey) ?? []).map((s) => s.story_id));
     const missing = FIXTURE.domains[domainKey].filter((id) => !now.has(id));
     expect(missing).toEqual([]);
   });
 
-  it('loses nothing anywhere, counted across all ten at once', () => {
+  it('loses nothing anywhere, counted across the whole fixture at once', () => {
     const now = new Set(PLANS.flatMap((p) => p.stories).map((s) => s.story_id));
     const missing = Object.values(FIXTURE.domains).flat().filter((id) => !now.has(id));
     expect(missing).toEqual([]);
@@ -84,10 +111,22 @@ describe('every story id emitted before this change is still emitted', () => {
     ]);
   });
 
-  it('adds exactly 40 stories: 30 path and 10 gate', () => {
+  /**
+   * 40 across the fixture's ten, plus 57 for the two domains AF12.27 added, is 655.
+   *
+   * The two addends are stated separately on purpose. `FIXTURE.total + 40` is the claim this file
+   * exists to make, that the restructure ADDED to the ten existing boards and took nothing away.
+   * `NEW_DOMAIN_STORIES` is a different claim about two boards nobody has worked on yet. Summing
+   * them into one literal would let a loss on an existing board be hidden by a gain on a new one.
+   */
+  it('adds exactly 40 stories to the existing ten, and 57 for the two new domains', () => {
     const total = PLANS.reduce((n, p) => n + p.stories.length, 0);
-    expect(total).toBe(FIXTURE.total + 40);
-    expect(total).toBe(598);
+    const onFixtureDomains = PLANS
+      .filter((p) => FIXTURE_DOMAINS.includes(p.domain_key))
+      .reduce((n, p) => n + p.stories.length, 0);
+    expect(onFixtureDomains).toBe(FIXTURE.total + 40);
+    expect(total - onFixtureDomains).toBe(NEW_DOMAIN_STORIES);
+    expect(total).toBe(655);
   });
 });
 

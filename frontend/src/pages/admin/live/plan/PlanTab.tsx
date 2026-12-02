@@ -3,6 +3,7 @@ import { chooseTopic, getPlan, getPlanSetup, planFailure, regeneratePlan, startP
 import { DemandBars, SignalList } from './PlanParts';
 import { centralToday, STAGE_LABEL, STAGE_ORDER } from './planModel';
 import TopicCard from './TopicCard';
+import BuzzCheckPanel from './BuzzCheckPanel';
 
 /**
  * Plan next Weekly Live (WL3.5). A run takes a few minutes on the server, so the page polls it and can be
@@ -152,6 +153,8 @@ export default function PlanTab({ airDate, onAirDate, setup, setupError, onSetup
       {view && view.topics.length === 0 && view.plan.status === 'failed' && (
         <button type="button" className="cls-btn cls-btn-ghost" disabled={busy} onClick={again} data-testid="regenerate">Run it again</button>
       )}
+
+      <BuzzCheckPanel />
     </div>
   );
 }

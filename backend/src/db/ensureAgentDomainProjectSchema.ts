@@ -71,11 +71,23 @@ export const REQUIRED_INDEXES: ReadonlyArray<string> = [
   'idx_agent_domain_build_auth',
 ];
 
-/** The ten canonical domain keys, encoded as a database invariant. Set-compared against the
- *  registry's exported keys in both directions, so the two cannot disagree. */
+/** The canonical domain keys, encoded as a database invariant. Set-compared against the
+ *  registry's exported keys in both directions, so the two cannot disagree.
+ *
+ *  AF12.27 (2026-12-01): `recruiting` and `communications` join the original ten.
+ *
+ *  READ THIS BEFORE ADDING THE THIRTEENTH. This list only reaches a database that does not yet
+ *  have the table. Every statement below is `CREATE TABLE IF NOT EXISTS`, which is a no-op once
+ *  the table exists, and the `isAdditive` predicate in `ensureProjectLifecycleSchema.test.ts`
+ *  rejects any `ALTER` added to this file — correctly, since this helper runs on every boot. So
+ *  editing this array does NOT widen the constraint on an existing database: it keeps a FRESH one
+ *  in step. Widening a live one is a separate, deliberate, `--apply`-gated step, and it lives in
+ *  `scripts/provisionRecruitingAndCommunications.js`. Adding a key here and stopping leaves production
+ *  rejecting the new key with a constraint violation and nothing failing in CI to say so. */
 export const AGENT_DOMAIN_CHECK_KEYS: ReadonlyArray<string> = [
   'learner_success', 'curriculum', 'marketing', 'product_experience', 'admissions',
   'sales', 'internship', 'website', 'platform', 'executive',
+  'recruiting', 'communications',
 ];
 
 const CHECK_LIST = AGENT_DOMAIN_CHECK_KEYS.map((k) => `'${k}'`).join(',');

@@ -1,5 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockDomains = jest.fn(), mockOwnerIds = jest.fn(), mockCandidates = jest.fn();
+const mockLast = jest.fn();
 const mockStories = jest.fn(), mockFindRequest = jest.fn(), mockRecorded = jest.fn(), mockMine = jest.fn(), mockTrack = jest.fn(), seen: Array<{ name: string; admin: unknown }> = [];
 let nextErr: Error | null = null, rejectErr: Error | null = null;
 const fakeHandler = (name: string) => (req: any, res: any, next: any) => {
@@ -23,7 +24,10 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => {
   class ActorNotResolvedError extends Error {}
   return { ActorNotResolvedError, listMyChangeRequests: (...a: unknown[]) => mockMine(...a) };
 });
+jest.mock('../../services/board/boardReplies', () => ({ loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/board/boardTrack', () => ({ trackAgentRequest: (...a: unknown[]) => mockTrack(...a) }));
+const mockResubmit = jest.fn();
+jest.mock('../../services/board/requestResubmit', () => ({ resubmitRequest: (...a: unknown[]) => mockResubmit(...a) }));
 jest.mock('../../controllers/toolRequestDraftController', () => ({ handleDraftToolRequest: fakeHandler('draft') }));
 jest.mock('../../controllers/toolRequestConversationController', () => ({
   handleListToolRequestMessages: fakeHandler('messages'), handlePostToolRequestMessage: fakeHandler('post_message') }));
@@ -85,14 +89,30 @@ describe('requests go through the SAME admin controllers, as the signed-in perso
     expect(seen.map((s) => s.admin)).toEqual([{ email: 'builder@x.com' }, { email: 'builder@x.com' }]);
   });
   it('my requests: listMyChangeRequests as me, each with where it stands and whose turn (no messages in the list)', async () => {
-    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool' }]);
+    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' }]);
+    mockLast.mockResolvedValue(new Map([['r1', { by: 'team', at: '2026-12-01T10:00:00.000Z' }]]));
     const TRACK = { kind: 'tool', id: 'r1', title: 'CRM tool', domainKey: 'admissions', status: 'submitted', requestedAt: null,
       whereItStands: 'Waiting for a decision. Nobody has responded yet.', turn: 'approver', decisions: [], messages: [], buildEvents: [] };
     mockTrack.mockResolvedValue(TRACK);
     const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
     expect(r.body).toEqual({ requests: [TRACK] });
     expect(mockMine).toHaveBeenCalledWith(expect.anything(), 'builder@x.com');
-    expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool' }, { withMessages: false });
+    // One batch read for the "Ali replied" signal, handed to each row rather than read per row.
+    expect(mockLast).toHaveBeenCalledWith(new Map([['r1', 'builder@x.com']]));
+    expect(mockTrack).toHaveBeenCalledWith({ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' },
+      { withMessages: false, lastMessage: { by: 'team', at: '2026-12-01T10:00:00.000Z' } });
+  });
+  it('my requests when the reply signal cannot be read: the list still comes back, without the signal', async () => {
+    mockMine.mockResolvedValue([{ id: 'r1', kind: 'tool', requested_by_identity: 'builder@x.com' }]);
+    mockLast.mockRejectedValue(new Error('db down'));
+    mockTrack.mockResolvedValue({ kind: 'tool', id: 'r1', title: 'CRM tool', domainKey: 'admissions', status: 'submitted', requestedAt: null,
+      whereItStands: 'w', turn: 'approver', decisions: [], messages: [], buildEvents: [] });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await request(app).get('/api/board/builder/requests').set(as(BUILDER));
+    expect(r.status).toBe(200); expect(r.body.requests).toHaveLength(1);
+    expect(mockTrack).toHaveBeenCalledWith(expect.anything(), { withMessages: false, lastMessage: null });
+    expect(String(warn.mock.calls[0][0])).toContain('board_last_messages_failed');
+    warn.mockRestore();
   });
   it('my requests when my email is no recorded human: 403 with the service reason', async () => {
     const { ActorNotResolvedError } = jest.requireMock('../../services/agentDomain/agentChangeRequestService');
@@ -152,5 +172,50 @@ describe('messages and decisions: the requester of THAT row, or an approver (the
     mockFindRequest.mockRejectedValue(new Error('pg 10.1.1.1 down'));
     const r = await request(app).get(`/api/board/builder/requests/${RID}/messages`).set(as(BUILDER));
     expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.1.1.1');
+  });
+});
+
+describe('POST /api/board/builder/requests/:id/resubmit (Update & resubmit, 2026-12-02)', () => {
+  const url = `/api/board/builder/requests/${RID}/resubmit`;
+  beforeEach(() => { mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-builder' }); mockRecorded.mockResolvedValue(['om-builder']); });
+
+  it('the requester resubmits: 200 with what changed; the body reaches the service as validated', async () => {
+    mockResubmit.mockResolvedValue({ kind: 'resubmitted', changed: ['description', 'purpose'], parts: 1 });
+    const r = await request(app).post(url).set(as(BUILDER)).send({ description: '  new  ', tool_request: { purpose: 'Read the CRM', needed_by: '2026-12-20' } });
+    expect(r.status).toBe(200); expect(r.body).toEqual({ changed: ['description', 'purpose'], parts: 1, stage: 'you' });
+    expect(mockResubmit).toHaveBeenCalledWith(RID, 'builder@x.com', { description: 'new', tool_request: { purpose: 'Read the CRM', needed_by: '2026-12-20' } });
+  });
+
+  it('invalid or unknown fields are a 400 and the service never runs', async () => {
+    // Shape and limits come from the FILING schema; content rules (task_key shape, capability, dates, one tool) are the
+    // filing gate's, applied in the service (requestResubmit.test.ts runs the real gate).
+    for (const body of [{ title: 'x' }, { bogus: 1 }, { tool_request: { agent_id: '11111111-2222-3333-4444-555555555555' } },
+      { tool_request: { tool_name: 'x'.repeat(121) } }, { tool_request: { reads: 'crm' } }, { tool_request: { writes: 'yes' } },
+      { tool_request: { run_frequency: 'hourly-ish' } }, { tool_request: { nope: 1 } }]) {
+      const r = await request(app).post(url).set(as(BUILDER)).send(body);
+      expect(r.status).toBe(400); expect(r.body.error_class).toBe('ValidationError');
+    }
+    expect(mockResubmit).not.toHaveBeenCalled();
+  });
+
+  it('service refusals map to 404 / 403 / 409 / 400 with the reason', async () => {
+    for (const [kind, status] of [['not_found', 404], ['not_requester', 403], ['not_waiting', 409], ['nothing_changed', 400], ['invalid', 400]] as const) {
+      mockResubmit.mockResolvedValueOnce({ kind, message: 'because ' + kind });
+      const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
+      expect(r.status).toBe(status); expect(r.body).toEqual({ error: 'because ' + kind, error_class: 'ResubmitRefused' });
+    }
+  });
+
+  it('a request filed by someone else is 404 and the service never runs; signed out is 401', async () => {
+    mockFindRequest.mockResolvedValue({ id: RID, requested_by_identity: 'om-other' });
+    expect((await request(app).post(url).set(as(BUILDER)).send({ description: 'x' })).status).toBe(404);
+    expect((await request(app).post(url).send({ description: 'x' })).status).toBe(401);
+    expect(mockResubmit).not.toHaveBeenCalled();
+  });
+
+  it('a service that throws is a logged 500 that leaks nothing', async () => {
+    mockResubmit.mockRejectedValue(new Error('pg 10.9.9.9 deadlock'));
+    const r = await request(app).post(url).set(as(BUILDER)).send({ description: 'x' });
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('10.9.9.9');
   });
 });

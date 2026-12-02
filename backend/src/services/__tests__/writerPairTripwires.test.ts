@@ -142,6 +142,13 @@ const PAID_FILES: Record<string, string> = {
   'services/ops/schoolSignals.ts': 'READ. Count of paid actives.',
   'services/reporting/intelligenceMapsService.ts': 'READ. Count for the intelligence map.',
   'services/revenuePaymentsService.ts': 'READ. SQL WHERE over paid rows with an amount.',
+  'scripts/previewMayaNurture.ts':
+    'READ, shadow report only: SELECTs Maya nurture audience and prints a funnel, with no write '
+    + 'statement and no transport import in the file. The paid literal IS the exclusion that keeps '
+    + 'payers out of a nurture aimed at unpaid signups, and it has to be money rather than the '
+    + 'existence of an enrollment row: 1,520 of 1,672 enrollments sit at pending because PaySimple '
+    + 'does not write back, and all 1,306 Explorers hold an active enrollment while 29 have paid, '
+    + 'so keying on the row instead of the amount makes the audience exactly zero.',
   'services/schedulerService.ts': 'READ. Looks up a paid enrolment by email.',
   'services/subscriptionAnalyticsService.ts': 'READ. SQL WHERE in an analytics query.',
 

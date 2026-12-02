@@ -15,10 +15,14 @@ const fixture = (over: Record<string, unknown>): AgentDomain => ({
   ...over,
 } as AgentDomain);
 
-describe('the registry holds exactly ten domains', () => {
-  it('has ten entries and ten keys', () => {
-    expect(AGENT_DOMAINS).toHaveLength(10);
-    expect(AGENT_DOMAIN_KEYS).toHaveLength(10);
+// AF12.27 (2026-12-01): twelve, not ten. `recruiting` and `communications` were added with the
+// owner's approval, and the counts below were raised deliberately rather than loosened — a
+// `toHaveLength` that reads `AGENT_DOMAINS.length` would pass for any number and is the one thing
+// this block must not become.
+describe('the registry holds exactly twelve domains', () => {
+  it('has twelve entries and twelve keys', () => {
+    expect(AGENT_DOMAINS).toHaveLength(12);
+    expect(AGENT_DOMAIN_KEYS).toHaveLength(12);
   });
 
   it('key sets agree in BOTH directions, so neither list can drift', () => {
@@ -27,14 +31,38 @@ describe('the registry holds exactly ten domains', () => {
     expect(fromEntries).toEqual(fromKeys);
   });
 
-  it('POSITIVE CONTROL: an eleventh key breaks set-equality', () => {
-    const withExtra = [...AGENT_DOMAIN_KEYS, 'eleventh'].sort();
+  it('POSITIVE CONTROL: one more key breaks set-equality', () => {
+    const withExtra = [...AGENT_DOMAIN_KEYS, 'thirteenth'].sort();
     expect([...AGENT_DOMAINS.map((d) => d.domain_key)].sort()).not.toEqual(withExtra);
   });
 
-  it('domain keys are unique and seq runs 1..10 with no gap', () => {
-    expect(new Set(AGENT_DOMAINS.map((d) => d.domain_key)).size).toBe(10);
-    expect(AGENT_DOMAINS.map((d) => d.seq).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  it('domain keys are unique and seq runs 1..12 with no gap', () => {
+    expect(new Set(AGENT_DOMAINS.map((d) => d.domain_key)).size).toBe(12);
+    expect(AGENT_DOMAINS.map((d) => d.seq).sort((a, b) => a - b))
+      .toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('the two AF12.27 domains carry a builder, a manager and no agent', () => {
+    // Each of these four facts is load-bearing somewhere else, so they are pinned here:
+    //   intended_builder     — the ONLY join to the person, matched as a string
+    //   verified_active      — the only state that grants agent read access
+    //   manager_identity_id  — an org_members.id, which is what resolveOwnerIdentityIds matches
+    //   agent_id null        — neither agent is built yet, and a fabricated id would be worse
+    const recruiting = AGENT_DOMAINS.find((d) => d.domain_key === 'recruiting');
+    const communications = AGENT_DOMAINS.find((d) => d.domain_key === 'communications');
+    expect(recruiting).toBeDefined();
+    expect(communications).toBeDefined();
+
+    expect(recruiting!.intended_builder).toBe('Harpreet Kaur');
+    expect(recruiting!.intended_builder_state).toBe('verified_active');
+    expect(recruiting!.manager_identity_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(recruiting!.agent_id).toBeNull();
+
+    expect(communications!.intended_builder).toBe('Megan Dimiyo-Mbenoun');
+    expect(communications!.intended_builder_state).toBe('verified_active');
+    // Jackie Chalk's live org_members.id, measured 2026-12-01.
+    expect(communications!.manager_identity_id).toBe('a6db5276-2993-4e0b-ace9-0052ba841c80');
+    expect(communications!.agent_id).toBeNull();
   });
 
   it('getAgentDomain resolves a real key and refuses an invented one', () => {
@@ -160,8 +188,11 @@ describe('agent linkage is read-only and sparse by design', () => {
     expect(linked.map((d) => d.domain_key).sort()).toEqual(['curriculum', 'learner_success']);
   });
 
-  it('the other eight are null rather than fabricated', () => {
-    expect(AGENT_DOMAINS.filter((d) => d.agent_id === null)).toHaveLength(8);
+  // Ten since AF12.27, which added two domains whose agents do not exist yet. The count is raised
+  // rather than relaxed: `agent_id` being null is the honest state, and the day somebody builds
+  // the recruiting agent this should fail and be lowered on purpose.
+  it('the other ten are null rather than fabricated', () => {
+    expect(AGENT_DOMAINS.filter((d) => d.agent_id === null)).toHaveLength(10);
   });
 });
 

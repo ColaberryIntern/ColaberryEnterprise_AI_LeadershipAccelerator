@@ -4,7 +4,7 @@ jest.mock('../../config/env', () => require('../../__tests__/testSupport/configM
 
 import jwt from 'jsonwebtoken';
 import { mgmtSectionGate, pathToSection } from '../mgmtSectionGate';
-import { MGMT_ROLES, roleCanAccessSection, effectiveSections, normalizeExtraSections } from '../../services/access/mgmtRoles';
+import { MGMT_ROLES, roleCanAccessSection, effectiveSections, normalizeExtraSections, isCommunityModeratorRole } from '../../services/access/mgmtRoles';
 
 /**
  * CH1.1 Communications Hub access. Jackie holds community_organizer; Taiwo (prod, 2026-11-20: lead_intake
@@ -90,13 +90,39 @@ describe('CH1.1 who reaches the hub', () => {
     expect(gate({ role: 'admin', mgmt_role: 'admin' }, PROBE).passed).toBe(true);
   });
 
+  /**
+   * AF12.27 (2026-12-01) added `communications`, a SECOND scoped role that reaches the hub: Megan
+   * Dimiyo-Mbenoun builds the communications agent on this surface and needs the page Jackie uses.
+   *
+   * It is listed here rather than the filter being loosened, because the list IS the assertion. A
+   * third role appearing without this line being edited is what this test exists to catch, and it
+   * caught `communications` in CI the moment the role shipped.
+   *
+   * Megan deliberately did NOT get `community_organizer`, which would have been one line: that
+   * role also carries delete-any-post-or-comment in the Belong feed, enforced against mgmt_role in
+   * COMMUNITY_MODERATOR_ROLES rather than through this gate, so the moderation power would have
+   * arrived invisibly with the page. The separate test below asserts she is not a moderator.
+   */
+  const HUB_ROLES = ['owner', 'admin', 'community_organizer', 'communications'];
+
   it('no other scoped role reaches it (deny-by-default)', () => {
-    const others = MGMT_ROLES.filter((r) => !['owner', 'admin', 'community_organizer'].includes(r));
+    const others = MGMT_ROLES.filter((r) => !HUB_ROLES.includes(r));
     expect(others.length).toBeGreaterThan(5);
     for (const role of others) {
       expect(roleCanAccessSection(role, 'comms_hub')).toBe(false);
       expect(gate({ role: 'admin', mgmt_role: role }, PROBE).status).toBe(403);
     }
+  });
+
+  it('the communications role reaches the hub, and carries no moderation power with it', () => {
+    expect(roleCanAccessSection('communications', 'comms_hub')).toBe(true);
+    expect(gate({ role: 'admin', mgmt_role: 'communications' }, PROBE).passed).toBe(true);
+    // The whole reason it is its own role rather than community_organizer.
+    expect(isCommunityModeratorRole('communications')).toBe(false);
+    expect(isCommunityModeratorRole('community_organizer')).toBe(true);
+    // And it reaches the hub and nothing else: the same bar the organizer is held to below.
+    expect(roleCanAccessSection('communications', 'campaigns')).toBe(false);
+    expect(roleCanAccessSection('communications', 'program')).toBe(false);
   });
 
   it('the organizer gained the hub and nothing else: still 403 on program and campaigns', () => {

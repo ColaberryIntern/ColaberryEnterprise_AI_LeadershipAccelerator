@@ -138,9 +138,20 @@ export interface BrainSampleResult {
  * unchanged by this without being edited.
  */
 export async function getBrainControl(brandId: string | null = null): Promise<BrainControl> {
-  const { data } = await api.get<BrainControl>(`${BRAIN}/control`, {
-    params: params({ brand_id: brandId ?? undefined }),
-  });
+  // APPENDED to the URL, because `./queryParams`'s `params()` returns a query STRING.
+  //
+  // This file was extracted from `explorerGrowthApi.ts` on 2026-11-23 (#4369) and swapped
+  // that file's LOCAL `params()`, which returns `Record<string, string>`, for the shared
+  // one, which returns a string. The three call sites kept the object-shaped
+  // `{ params: params(...) }` form. Axios 1.13 does not coerce: a non-empty string in
+  // that option throws "target must be an object" before any request is made.
+  //
+  // So it failed only when the string was non-empty, which is only when a brand is
+  // selected. `/admin/explorer-growth` renders `<BrainTab />` with no brand and kept
+  // working, which is why this sat unnoticed for 8 days while
+  // `/admin/growth-journey?tab=brain` showed "The brain could not be read."
+  // `mayaBrainApi.test.ts` pins the URL; `queryParamsUsage.test.ts` pins the shape.
+  const { data } = await api.get<BrainControl>(`${BRAIN}/control${params({ brand_id: brandId ?? undefined })}`);
   return data;
 }
 
@@ -157,15 +168,14 @@ export async function saveBrainRules(
   brandId: string | null = null
 ): Promise<{ rules: MayaBrainRules; brand_id: string | null }> {
   const { data } = await api.put<{ rules: MayaBrainRules; brand_id: string | null }>(
-    `${BRAIN}/rules`,
-    rules,
-    { params: params({ brand_id: brandId ?? undefined }) }
+    `${BRAIN}/rules${params({ brand_id: brandId ?? undefined })}`,
+    rules
   );
   return { rules: data.rules, brand_id: data.brand_id ?? null };
 }
 
 export async function listBrainItems(q: { kind?: 'ai_fact' | 'build_prompt'; status?: string } = {}): Promise<BrainItemRow[]> {
-  const { data } = await api.get<{ items: BrainItemRow[] }>(`${BRAIN}/items`, { params: params(q) });
+  const { data } = await api.get<{ items: BrainItemRow[] }>(`${BRAIN}/items${params(q)}`);
   return data.items;
 }
 

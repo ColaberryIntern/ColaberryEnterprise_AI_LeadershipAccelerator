@@ -1,4 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockTicket = jest.fn();
+const mockReplies = jest.fn(), mockLast = jest.fn(), mockAllReqs = jest.fn();
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockAll = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockNamesFor = jest.fn();
 jest.mock('../../services/board/boardPeople', () => ({ requesterNames: async (ids: string[]) => { mockNamesFor(ids); return (id: string) => ({ 'om-b': 'Bea Builder' } as Record<string, string>)[id]; } }));
 const seen: Array<{ name: string; admin: unknown; params: unknown }> = [];
@@ -8,6 +10,11 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: j
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
 jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listAllChangeRequests: (...a: unknown[]) => mockAll(...a) }));
+jest.mock('../../services/board/requestTicket', () => ({ ensureRequestTicket: (...a: unknown[]) => mockTicket(...a) }));
+const mockTicketUrls = jest.fn();
+jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
+jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
+jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
 jest.mock('../../services/factory/proposal/collectProjectNeeds', () => ({ collectProjectNeeds: (...a: unknown[]) => mockNeeds(...a) }));
 jest.mock('../../controllers/agentChangeRequestController', () => ({
   handleDecideChangeRequest: fakeHandler('decide_change'), handleFileChangeRequest: fakeHandler('file'), handleListMyChangeRequests: fakeHandler('mine') }));
@@ -37,6 +44,7 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 let errSpy: jest.SpyInstance, warnSpy: jest.SpyInstance;
 beforeEach(() => {
   jest.clearAllMocks(); seen.length = 0; setBoardReady(true);
+  mockReplies.mockResolvedValue([]); mockLast.mockResolvedValue(new Map()); mockAllReqs.mockResolvedValue([]); mockTicketUrls.mockResolvedValue(new Map());
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => { errSpy.mockRestore(); warnSpy.mockRestore(); });
@@ -56,7 +64,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     mockAll.mockResolvedValue([
       { id: RID, kind: 'tool', title: 'Need a CRM read tool', domain_key: 'admissions', requested_by_identity: 'om-b', requested_at: new Date(Date.now() - 50 * 3_600_000).toISOString() },
       { id: 'c2', kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-c', requested_at: new Date().toISOString() }]);
-    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', deliveryProjectId: P1, updatedAt: null }] });
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
     mockNeeds.mockResolvedValue([
       { kind: 'approval', key: 'gold:go', ask: 'Go / no-go', why: '', usedIn: [], format: '', blocking: 'fatal' },
       { kind: 'fact', key: 'fact:pricing:rate', ask: 'Hourly rate', why: '', usedIn: [], format: '', blocking: 'score' },
@@ -67,13 +75,141 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.items.map((i: any) => i.kind)).toEqual(['tool', 'change', 'gov_need', 'gov_need']);
     // Who asked: named when on record (one lookup for everyone); a gov need comes from a contract, so it has no person.
     expect(mockNamesFor).toHaveBeenCalledTimes(1); expect(mockNamesFor).toHaveBeenCalledWith(['om-b', 'om-c']);
+    expect(r.body.replies).toEqual([]);
     expect(r.body.items.map((i: any) => i.fromName)).toEqual(['Bea Builder', undefined, undefined, undefined]);
     expect(r.body.items[0]).toMatchObject({ stale: true, decide: `/queue/tool/${RID}/decide` });
     expect(r.body.items.map((i: any) => i.title)).not.toContain('Staff count');
     expect(r.body.staleCount).toBe(1);
+    // Each live contract is its own card, priority at 5 days or fewer, with its stored list link read in one batch.
+    expect(r.body.gov).toEqual([{ projectId: P1, title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3,
+      priority: true, interns: ['Om'], ticketUrl: null }]);
+    expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
+  });
+  it('a failed gov link read costs only the links (logged); no contracts means no read at all', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockAll.mockResolvedValue([]); mockNeeds.mockResolvedValue([]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Far off', agency: null, stage: 'qualifying', closeDate: null, daysLeft: null, interns: [], deliveryProjectId: P1, updatedAt: null }] });
+    mockTicketUrls.mockImplementation(async (t: string) => { if (t === 'gov') throw new Error('db'); return new Map(); });
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov).toEqual([expect.objectContaining({ projectId: P1, priority: false, ticketUrl: null })]);
+    expect(warn.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_gov_tickets_failed');
+    warn.mockRestore(); mockTicketUrls.mockReset(); mockTicketUrls.mockResolvedValue(new Map());
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    expect((await request(app).get('/api/board/queue').set(as(ALI))).body.gov).toEqual([]);
+    expect(mockTicketUrls).not.toHaveBeenCalledWith('gov', expect.anything());
+  });
+  it('replies: a decided request the requester answered is listed with their name; a pending card carries who wrote last', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockLast.mockResolvedValue(new Map([[RID, { by: 'requester', at: hoursAgo(0) }]]));
+    mockReplies.mockResolvedValue([{ kind: 'change', id: 'd1', title: 'Sales list empty', from: 'om-b', context: 'agent domain sales', status: 'declined', repliedAt: hoursAgo(2) }]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(mockLast).toHaveBeenCalledWith(new Map([[RID, 'om-b']]));
+    expect(r.body.items[0].lastMessage).toEqual({ by: 'requester', at: hoursAgo(0) });
+    expect(r.body.replies).toEqual([{ kind: 'change', id: 'd1', title: 'Sales list empty', from: 'om-b', fromName: 'Bea Builder',
+      context: 'agent domain sales', status: 'declined', repliedAt: hoursAgo(2) }]);
+  });
+  it('all intern requests: every stage listed with the requester name and who wrote last; one name lookup for everyone', async () => {
+    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockAllReqs.mockResolvedValue([
+      { kind: 'tool', id: 'a1', title: 'CRM read', from: 'om-b', context: 'agent domain sales', status: 'approved', stage: 'build', requestedAt: hoursAgo(30), changedAt: hoursAgo(2) },
+      { kind: 'change', id: 'a2', title: 'Empty list', from: 'om-c', context: 'agent domain sales', status: 'declined', stage: 'closed', requestedAt: hoursAgo(9), changedAt: hoursAgo(1) }]);
+    mockLast.mockResolvedValue(new Map([['a1', { by: 'requester', at: hoursAgo(0) }]]));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(mockLast).toHaveBeenCalledWith(new Map([['a1', 'om-b'], ['a2', 'om-c']]));
+    expect(mockNamesFor).toHaveBeenCalledTimes(1);
+    expect(r.body.all).toEqual([
+      { kind: 'tool', id: 'a1', title: 'CRM read', from: 'om-b', fromName: 'Bea Builder', context: 'agent domain sales', status: 'approved', stage: 'build',
+        requestedAt: hoursAgo(30), changedAt: hoursAgo(2), lastMessage: { by: 'requester', at: hoursAgo(0) }, ticketUrl: null },
+      { kind: 'change', id: 'a2', title: 'Empty list', from: 'om-c', context: 'agent domain sales', status: 'declined', stage: 'closed',
+        requestedAt: hoursAgo(9), changedAt: hoursAgo(1), lastMessage: null, ticketUrl: null }]);
+  });
+  it('ticket links: each request with a stored ticket carries ticketUrl on its card and in the all list (one read)', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'tool', title: 'CRM', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockAllReqs.mockResolvedValue([{ kind: 'tool', id: RID, title: 'CRM', from: 'om-b', context: 'c', status: 'submitted', stage: 'you', requestedAt: hoursAgo(1), changedAt: hoursAgo(1) },
+      { kind: 'change', id: 'a2', title: 'X', from: 'om-c', context: 'c', status: 'approved', stage: 'build', requestedAt: hoursAgo(9), changedAt: hoursAgo(1) }]);
+    mockTicketUrls.mockResolvedValue(new Map([[RID, 'https://bc/t/9']]));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(mockTicketUrls).toHaveBeenCalledTimes(1); expect(mockTicketUrls).toHaveBeenCalledWith('request', [RID, 'a2']);
+    expect(r.body.items[0].ticketUrl).toBe('https://bc/t/9');
+    expect(r.body.all.map((a: any) => a.ticketUrl)).toEqual(['https://bc/t/9', null]);
+  });
+  it('a failed ticket read costs only the links: the queue still shows, logged as board_queue_tickets_failed', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'tool', title: 'CRM', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockTicketUrls.mockRejectedValue(new Error('relation "board_tickets" does not exist'));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200); expect(r.body.items[0].ticketUrl).toBeNull();
+    expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_tickets_failed');
+  });
+  it('a failed all-requests read costs only that list: the queue still shows, logged as board_queue_all_requests_failed', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockAllReqs.mockRejectedValue(new Error('db down'));
+    const r = await request(app).get('/api/board/queue').set(as(KES));
+    expect(r.status).toBe(200); expect(r.body.items).toHaveLength(1); expect(r.body.all).toEqual([]);
+    expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_all_requests_failed');
+  });
+  describe('request ticket (Intern Requests list, Tools / Change Requests groups)', () => {
+    const url = (kind: string, id = RID, path = 'ticket') => `/api/board/queue/${kind}/${id}/${path}`;
+    it('opens a tool or a change ticket as the approver who pressed it; 201 with the link, whether the intern follows, who is missing', async () => {
+      mockTicket.mockResolvedValueOnce({ kind: 'opened', url: 'https://bc/t/1', follower: true, missing: ['kes@colaberry.com'] });
+      const r1 = await request(app).post(url('tool')).set(as(ALI));
+      expect(r1.status).toBe(201); expect(r1.body).toEqual({ url: 'https://bc/t/1', already_open: false, follower: true, missing: ['kes@colaberry.com'] });
+      expect(mockTicket).toHaveBeenLastCalledWith('tool', RID, 'ali@colaberry.com');
+      mockTicket.mockResolvedValueOnce({ kind: 'opened', url: 'https://bc/t/2', follower: false, missing: [] });
+      const r2 = await request(app).post(url('change')).set(as(KES));
+      expect(r2.status).toBe(201); expect(r2.body.follower).toBe(false);
+      expect(mockTicket).toHaveBeenLastCalledWith('change', RID, 'kes@colaberry.com');
+    });
+    it('a second click returns the ticket already opened (200), never a second one', async () => {
+      mockTicket.mockResolvedValue({ kind: 'exists', url: 'https://bc/t/1', follower: null, missing: [] });
+      const r = await request(app).post(url('change')).set(as(ALI));
+      expect(r.status).toBe(200); expect(r.body).toEqual({ url: 'https://bc/t/1', already_open: true, follower: null, missing: [] });
+    });
+    it('the older build-ticket path (Tab Board 1.37-1.38) is the same handler', async () => {
+      mockTicket.mockResolvedValue({ kind: 'exists', url: 'https://bc/t/1', follower: null, missing: [] });
+      for (const k of ['tool', 'change']) {
+        const r = await request(app).post(url(k, RID, 'build-ticket')).set(as(KES));
+        expect(r.status).toBe(200); expect(mockTicket).toHaveBeenLastCalledWith(k, RID, 'kes@colaberry.com');
+      }
+    });
+    it('refusals map to 409 / 404 / 502 with the reason; a bad id is 404 before anything runs', async () => {
+      for (const [kind, status] of [['wrong_kind', 409], ['not_found', 404], ['failed', 502]] as const) {
+        mockTicket.mockResolvedValueOnce({ kind, message: 'because ' + kind });
+        const r = await request(app).post(url('tool')).set(as(ALI));
+        expect(r.status).toBe(status); expect(r.body.error).toBe('because ' + kind);
+      }
+      mockTicket.mockClear();
+      expect((await request(app).post(url('change', 'not-a-uuid')).set(as(ALI))).status).toBe(404);
+      expect(mockTicket).not.toHaveBeenCalled();
+    });
+    it('a builder or an owner who is not on the approver list gets 403 and nothing is opened', async () => {
+      for (const who of [BUILDER, OWNER_NOT_APPROVER]) for (const k of ['tool', 'change']) for (const p of ['ticket', 'build-ticket']) expect((await request(app).post(url(k, RID, p)).set(as(who))).status).toBe(403);
+      expect(mockTicket).not.toHaveBeenCalled();
+    });
+    it('a ticket flow that throws is a logged 500, never an unhandled crash', async () => {
+      mockTicket.mockRejectedValue(new Error('basecamp down'));
+      const r = await request(app).post(url('change')).set(as(ALI));
+      expect(r.status).toBe(500); expect(errSpy).toHaveBeenCalled();
+    });
+  });
+  it('a failed reply read costs only the signal: the queue still shows, logged as board_queue_replies_failed', async () => {
+    mockAll.mockResolvedValue([{ id: RID, kind: 'change', title: 'Rename', domain_key: 'sales', requested_by_identity: 'om-b', requested_at: hoursAgo(1) }]);
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] });
+    mockReplies.mockRejectedValue(new Error('db down'));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200); expect(r.body.items).toHaveLength(1); expect(r.body.replies).toEqual([]);
+    expect(r.body.items[0].lastMessage).toBeNull();
+    expect(warnSpy.mock.calls.map((c) => String(c[0])).join()).toContain('board_queue_replies_failed');
   });
   it('a gov project whose needs fail to load is logged and skipped; the rest of the queue still shows', async () => {
-    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', deliveryProjectId: P1, updatedAt: null }] });
+    mockAll.mockResolvedValue([]); mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'H', agency: null, stage: 'in_build', closeDate: null, daysLeft: null, interns: [], deliveryProjectId: P1, updatedAt: null }] });
     mockNeeds.mockRejectedValue(new Error('x'));
     const r = await request(app).get('/api/board/queue').set(as(KES));
     expect(r.status).toBe(200); expect(r.body.items).toEqual([]); expect(warnSpy).toHaveBeenCalled();

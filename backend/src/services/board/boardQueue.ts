@@ -1,4 +1,6 @@
 import type { BoardIdentity } from './boardIdentity';
+import type { LastMessage, ReplyWaiting } from './boardReplies';
+import type { AllRequest } from './boardAllRequests';
 // A static import ON PURPOSE: agentChangeRequestNoTrigger.test.ts scans static imports of the service, and this file is
 // on its allowlist as a LISTING caller. A dynamic import would hide from that pin.
 import { listAllChangeRequests } from '../agentDomain/agentChangeRequestService';
@@ -37,11 +39,41 @@ export interface QueueItem {
   stale: boolean;
   /** Where the decision is made: the board verb path, relative to /api/board. */
   decide: string;
+  /** Who wrote last on the request's thread (CC-20261201-4x3a). Absent for a gov need, which has no thread. */
+  lastMessage?: LastMessage | null;
+  /** The request's Basecamp ticket once opened (2026-12-02). Absent for a gov need. */
+  ticketUrl?: string | null;
+}
+
+/** A DECIDED request whose last word is the requester's: they answered after Ali or Kes decided (CC-20261201-4x3a). */
+export interface QueueReply extends ReplyWaiting { fromName?: string }
+
+/** One intern request of any stage, for the "All intern requests" strip on top of Work (CC-20261201-4x3a). */
+export interface QueueAllItem extends AllRequest { fromName?: string; lastMessage: LastMessage | null; ticketUrl?: string | null }
+
+/** One live gov contract, for its card in Needs you (2026-12-02). `projectId` is its delivery project id. */
+export interface QueueGovItem {
+  projectId: string;
+  title: string;
+  agency: string | null;
+  stage: string;
+  closeDate: string | null;
+  daysLeft: number | null;
+  /** 5 days or fewer to close (boardGovBrief.isPriority): shown at the BOTTOM of Needs you. */
+  priority: boolean;
+  interns: string[];
+  ticketUrl: string | null;
 }
 
 export interface QueueOut {
   items: QueueItem[];
+  /** Every live gov contract with a delivery project (approvers see all). Empty when the read failed. */
+  gov: QueueGovItem[];
   staleCount: number;
+  /** Every intern request still in motion, plus any changed in the last 30 days, newest change first. Empty when the read failed. */
+  all: QueueAllItem[];
+  /** Replies waiting on an approver for requests already decided, oldest first. Empty when the read failed. */
+  replies: QueueReply[];
   elsewhere: Array<{ label: string; url: string }>;
 }
 
@@ -56,27 +88,34 @@ export const ELSEWHERE: QueueOut['elsewhere'] = [
 ];
 
 /** Pure: merge, flag stale, sort stale-first then oldest-first (unknown age last). */
-export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number): QueueOut {
+export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>, now: number, replies: QueueReply[] = [], all: QueueAllItem[] = [], gov: QueueGovItem[] = []): QueueOut {
   const withAge = items.map((i) => {
     const t = i.waitingSince ? Date.parse(i.waitingSince) : NaN;
     const hours = Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 3_600_000)) : null;
     return { ...i, hoursWaiting: hours, stale: hours != null && hours >= STALE_HOURS };
   });
   withAge.sort((a, b) => (Number(b.stale) - Number(a.stale)) || ((b.hoursWaiting ?? -1) - (a.hoursWaiting ?? -1)) || a.id.localeCompare(b.id));
-  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, elsewhere: ELSEWHERE };
+  return { items: withAge, staleCount: withAge.filter((i) => i.stale).length, replies, all, gov, elsewhere: ELSEWHERE };
 }
 
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
 export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
   const { sequelize } = await import('../../config/database');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
+  const everyRequest = await loadAllOrNone();
+  const requesterOf = new Map<string, string>([...everyRequest.map((r): [string, string] => [r.id, r.from]),
+    ...rows.map((r): [string, string] => [String(r.id), r.requested_by_identity])]);
+  const { replies: waiting, last } = await loadReplySignals(requesterOf);
   const { requesterNames } = await import('./boardPeople');
-  const nameOf = await requesterNames(rows.map((r) => r.requested_by_identity));
+  const nameOf = await requesterNames([...rows.map((r) => r.requested_by_identity), ...waiting.map((w) => w.from), ...everyRequest.map((r) => r.from)]);
   const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.map((r) => ({
     kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity, fromName: nameOf(r.requested_by_identity),
     context: `agent domain ${r.domain_key}`, waitingSince: r.requested_at,
     decide: `/queue/${r.kind === 'tool' ? 'tool' : 'change'}/${r.id}/decide`,
+    lastMessage: last.get(String(r.id)) ?? null,
   }));
+  const tickets = await loadTicketUrls([...new Set([...rows.map((r) => String(r.id)), ...everyRequest.map((r) => r.id)])]);
+  for (const i of items) i.ticketUrl = tickets.get(i.id) ?? null;
 
   const { govContractsFor } = await import('./boardGovService');
   const { collectProjectNeeds } = await import('../factory/proposal/collectProjectNeeds');
@@ -93,5 +132,58 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
       console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_source_failed', error_class: (err as Error)?.name ?? 'UnknownError', context: { project: l.deliveryProjectId } }));
     }
   }
-  return buildQueue(items, now);
+  const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
+  const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
+  return buildQueue(items, now, replies, all, await govCards(lines));
+}
+
+/** The contract cards, each with its stored list link (board_tickets 'gov'). The link read fails on its own, logged. */
+async function govCards(lines: Array<import('./boardGovService').GovContractLine>): Promise<QueueGovItem[]> {
+  if (!lines.length) return [];
+  const { isPriority } = await import('./boardGovBrief');
+  let links = new Map<string, string>();
+  try {
+    const { ticketUrls } = await import('./ticketStore');
+    links = await ticketUrls('gov', lines.map((l) => l.deliveryProjectId!));
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_tickets_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+  }
+  return lines.map((l) => ({ projectId: l.deliveryProjectId!, title: l.title, agency: l.agency, stage: l.stage, closeDate: l.closeDate,
+    daysLeft: l.daysLeft, priority: isPriority(l.daysLeft), interns: l.interns.map((i) => i.name), ticketUrl: links.get(l.deliveryProjectId!) ?? null }));
+}
+
+/** The stored ticket links (board_tickets), read on their own: a failure costs the links and logs, never the queue. */
+async function loadTicketUrls(ids: string[]): Promise<Map<string, string>> {
+  try {
+    const { ticketUrls } = await import('./ticketStore');
+    return await ticketUrls('request', ids);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_tickets_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return new Map();
+  }
+}
+
+/** Every intern request, read on its own: a failure costs the overview and logs, never the queue. The next poll retries. */
+async function loadAllOrNone(): Promise<AllRequest[]> {
+  try {
+    const { loadAllRequests } = await import('./boardAllRequests');
+    return await loadAllRequests();
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_all_requests_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return [];
+  }
+}
+
+/**
+ * The reply signals, read on their own: a failure costs the signals and logs, never the queue (the same rule as the
+ * gov source above). The next poll is the retry.
+ */
+async function loadReplySignals(requesterOf: Map<string, string>): Promise<{ replies: ReplyWaiting[]; last: Map<string, LastMessage> }> {
+  try {
+    const { loadRepliesWaiting, loadLastMessages } = await import('./boardReplies');
+    return { replies: await loadRepliesWaiting(), last: await loadLastMessages(requesterOf) };
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_replies_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return { replies: [], last: new Map() };
+  }
 }

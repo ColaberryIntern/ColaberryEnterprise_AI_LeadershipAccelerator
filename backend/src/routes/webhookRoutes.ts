@@ -6,6 +6,7 @@ import { handleGhlSmsReply } from '../controllers/ghlWebhookController';
 import { handleSynthflowCallComplete } from '../controllers/synthflowWebhookController';
 import { handleApolloPhoneReveal } from '../controllers/apolloWebhookController';
 import { handleAdvisoryWebhook, handleAdvisoryWebhookHead } from '../controllers/advisorySyncController';
+import { mandrillInboundBody } from './mandrillInboundBody';
 
 const router = Router();
 
@@ -41,9 +42,10 @@ router.post('/api/webhook/zoom', express.raw({ type: () => true }), handleZoomWe
 router.head('/api/webhook/mandrill', handleMandrillWebhookHead);
 router.post('/api/webhook/mandrill', express.urlencoded({ extended: false }), handleMandrillWebhook);
 
-// Mandrill inbound email reply webhook — URL-encoded body
+// Mandrill inbound email reply webhook — URL-encoded body carrying the WHOLE raw message, so it
+// needs a limit above body-parser's 100 KB default (RND-7; see mandrillInboundBody.ts).
 router.head('/api/webhook/mandrill/inbound', handleMandrillWebhookHead);
-router.post('/api/webhook/mandrill/inbound', express.urlencoded({ extended: false }), handleMandrillInbound);
+router.post('/api/webhook/mandrill/inbound', mandrillInboundBody, handleMandrillInbound);
 
 // GHL SMS reply webhook — JSON body from GHL Workflow
 router.post('/api/webhook/ghl/sms-reply', express.json(), handleGhlSmsReply);

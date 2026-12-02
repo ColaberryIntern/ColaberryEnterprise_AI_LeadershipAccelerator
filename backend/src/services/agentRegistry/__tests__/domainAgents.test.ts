@@ -17,9 +17,12 @@ import { GROWTH_JOURNEY_AGENT_ENTRIES } from '../growthJourneyAgents';
 
 const NAMES = DOMAIN_AGENT_ENTRIES.map((e) => e.agent_name);
 
-describe('AF3.1 nine domain employees, for the nine domains that needed one', () => {
-  it('registers exactly nine', () => {
-    expect(DOMAIN_AGENT_ENTRIES).toHaveLength(9);
+describe('AF3.1 domain employees, one per provisioned domain that needed one', () => {
+  it('registers exactly eleven', () => {
+    // Was nine. Recruiting and communications were added 2026-12-01 for Harpreet and Megan
+    // (AF9.8). Curriculum still has no entry and never should -- Dara already is it -- so
+    // this is eleven entries for twelve domain keys, and the gap is the one asserted below.
+    expect(DOMAIN_AGENT_ENTRIES).toHaveLength(11);
   });
 
   it('does NOT register curriculum, because Dara already is it', () => {
@@ -32,10 +35,10 @@ describe('AF3.1 nine domain employees, for the nine domains that needed one', ()
 
   it('covers every provisioned domain, named consistently', () => {
     expect([...NAMES].sort()).toEqual([
-      'AdmissionsDomainAgent', 'ExecutiveDomainAgent',
+      'AdmissionsDomainAgent', 'CommunicationsDomainAgent', 'ExecutiveDomainAgent',
       'InternshipDomainAgent', 'LearnerSuccessDomainAgent', 'MarketingDomainAgent',
-      'PlatformDomainAgent', 'ProductExperienceDomainAgent', 'SalesDomainAgent',
-      'WebsiteDomainAgent',
+      'PlatformDomainAgent', 'ProductExperienceDomainAgent', 'RecruitingDomainAgent',
+      'SalesDomainAgent', 'WebsiteDomainAgent',
     ]);
   });
 

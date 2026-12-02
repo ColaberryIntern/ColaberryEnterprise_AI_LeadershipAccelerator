@@ -7,20 +7,40 @@
  * gets the equivalent sentence from its status.
  *
  * Whose turn ("ball in court"), the question View request answers first:
- *   submitted, nobody decided          -> approver (Ali or Kes)
- *   sent back for a missing field      -> requester
+ *   submitted, nobody decided          -> approver (Ali or Kes), unless the team wrote last on its thread -> requester
+ *   sent back for a missing field      -> requester, until the requester writes after it (an answer or Update & resubmit,
+ *                                         2026-12-02) -> approver again; the same rule as stageOf in boardAllRequests
  *   approved, build not handed over    -> platform (Ali's team builds it)
  *   approved and handed over / declined / withdrawn / assigned an existing tool -> nobody (closed)
  */
+import type { LastMessage, ToolSummary } from './boardReplies';
+
 export type Turn = 'approver' | 'requester' | 'platform' | 'nobody';
 
 export interface DecisionLike { verb: string; reason: string | null; missing_field: string | null; assigned_tool_name: string | null; decided_at: string }
 export interface BuildEventLike { event: string; occurred_at: string; note: string | null }
 
-/** Pure: the turn for an agent-domain request. */
-export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = []): Turn {
+/**
+ * Pure: did the requester answer a decision, i.e. is the LAST message on the thread theirs and newer than the latest
+ * decision? The same rule as stageOf in boardAllRequests (the team writing last keeps it with the requester). It reads the
+ * `lastMessage` both tracker paths carry (the single tracker computes it, the intern's list batch-loads it).
+ */
+export function requesterAnsweredLast(decisions: DecisionLike[], lastMessage: LastMessage | null): boolean {
   const last = decisions.length ? decisions[decisions.length - 1] : null;
-  if (status === 'submitted') return last?.verb === 'send_back' ? 'requester' : 'approver';
+  if (!last || !lastMessage || lastMessage.by !== 'requester') return false;
+  return Date.parse(lastMessage.at) > Date.parse(last.decided_at);
+}
+
+/**
+ * Pure: the turn for an agent-domain request. On a submitted request it follows the board's stageOf exactly: the team
+ * wrote last -> requester (how a change request is sent back); sent back and not answered -> requester; else approver.
+ */
+export function turnFor(status: string, decisions: DecisionLike[], buildEvents: BuildEventLike[] = [], requesterAnswered = false, teamWroteLast = false): Turn {
+  const last = decisions.length ? decisions[decisions.length - 1] : null;
+  if (status === 'submitted') {
+    if (teamWroteLast) return 'requester';
+    return last?.verb === 'send_back' && !requesterAnswered ? 'requester' : 'approver';
+  }
   if (status === 'approved') {
     if (last?.verb === 'assign_existing_tool') return 'nobody';
     const handed = buildEvents.some((e) => /hand(ed)?_?over|delivered/i.test(e.event));
@@ -49,12 +69,33 @@ export interface AgentTrack {
   decisions: DecisionLike[];
   messages: Array<{ author: string; body: string; at: string }>;
   buildEvents: BuildEventLike[];
+  /** What the requester wrote when they filed it (CC-20261201-4x3a). The board could not show the ask itself before. */
+  description: string | null;
+  /** A tool request's own answers (purpose, what it unblocks, how it is judged). `null` for a change request. */
+  toolRequest: ToolSummary | null;
+  /** Who wrote last on the thread and when. Drives "New reply" on both boards, and (2026-12-02) the turn on a submitted
+   *  request: the team writing last makes it the requester's; the requester answering a send-back makes it the approver's. */
+  lastMessage: LastMessage | null;
+  /** The request's Basecamp ticket (board_tickets), once one was opened. Null when none, or when the read failed. */
+  ticketUrl: string | null;
 }
 
-interface RowLike { id: string; kind: string; title: string; domain_key: string; status: string; requested_at: string | null; declined_reason: string | null }
+/** The stored ticket url, read on its own: a failure costs the link and logs, never the tracker. */
+async function ticketUrlOrNone(id: string): Promise<string | null> {
+  try {
+    const { getTicket } = await import('./ticketStore');
+    return (await getTicket('request', id))?.url ?? null;
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_track_ticket_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
+    return null;
+  }
+}
+
+interface RowLike { id: string; kind: string; title: string; domain_key: string; status: string; requested_at: string | null; declined_reason: string | null;
+  description?: string | null; requested_by_identity?: string }
 
 /** Loads the timeline for one agent-domain request row (already scope-checked by the caller). */
-export async function trackAgentRequest(row: RowLike, opts: { withMessages: boolean }): Promise<AgentTrack> {
+export async function trackAgentRequest(row: RowLike, opts: { withMessages: boolean; lastMessage?: LastMessage | null }): Promise<AgentTrack> {
   const isTool = row.kind === 'tool';
   const { loadDecisions } = await import('../agentDomain/toolRequestDecisionService');
   const { describeWhereItStands, listMessages } = await import('../agentDomain/toolRequestConversationService');
@@ -70,8 +111,13 @@ export async function trackAgentRequest(row: RowLike, opts: { withMessages: bool
   const messages = opts.withMessages
     ? (await listMessages(row.id)).map((m) => ({ author: m.author_identity, body: m.body, at: m.posted_at }))
     : [];
+  const { loadToolSummary, lastMessageOf } = await import('./boardReplies');
+  const toolRequest = isTool ? await loadToolSummary(row.id) : null;
+  // With the thread in hand the signal is computed from it; a list read passes the batch-loaded value instead.
+  const lastMessage = opts.withMessages ? lastMessageOf(messages, row.requested_by_identity ?? '') : (opts.lastMessage ?? null);
   return {
     kind: isTool ? 'tool' : 'change', id: row.id, title: row.title, domainKey: row.domain_key, status: row.status,
-    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents), decisions, messages, buildEvents,
+    requestedAt: row.requested_at, whereItStands, turn: turnFor(row.status, decisions, buildEvents, requesterAnsweredLast(decisions, lastMessage), lastMessage?.by === 'team'), decisions, messages, buildEvents,
+    description: row.description ?? null, toolRequest, lastMessage, ticketUrl: await ticketUrlOrNone(row.id),
   };
 }
