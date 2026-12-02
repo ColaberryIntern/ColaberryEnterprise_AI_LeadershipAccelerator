@@ -137,7 +137,8 @@ router.post(
     try {
       const outcome = await prepareToolBuildHandoff(
         { requestId: params.data.id, toolName: body.data.tool_name },
-        { ...requestDeps(), ...ticketDeps() },
+        // The requester follows the ticket (internship project, Tools group): read their identity from the request itself.
+        { ...requestDeps(), ...ticketDeps(String(((await AgentDomainChangeRequest.findByPk(params.data.id)) as unknown as { requested_by_identity?: string } | null)?.requested_by_identity ?? '')) },
       );
       switch (outcome.kind) {
         case 'opened':
