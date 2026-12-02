@@ -19,6 +19,23 @@ const AddBody = z.object({
 }).strict();
 const IdParam = z.string().uuid();
 
+// Outbound contract: every watch leaves in this shape. Dev and test fail loud; production logs and continues.
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const WatchOut = z.object({
+  id: z.string(), slot: z.enum(SLOTS), topic: z.string(), names: z.array(z.string()), queries: z.array(z.string()), post_on: Day,
+  last_checked_on: Day.nullable(), last_pass: z.boolean().nullable(), last_reason: z.string().nullable(), last_result: z.unknown(), alerted_on: Day.nullable(),
+}).strict();
+function checkedWatches<T>(watches: T[]): T[] {
+  for (const w of watches) {
+    const p = WatchOut.safeParse(w);
+    if (p.success) continue;
+    const where = p.error.issues[0].path.join('.');
+    if (process.env.NODE_ENV !== 'production') throw Object.assign(new Error(`buzz watch response does not match its type at ${where}`), { name: 'ContractViolation' });
+    log('response', 'failure', { error_class: 'ContractViolation', context: { path: where } });
+  }
+  return watches;
+}
+
 const log = (event: string, outcome: string, extra: Record<string, unknown> = {}) =>
   (outcome === 'success' ? console.log : console.error)(JSON.stringify({ level: outcome === 'success' ? 'info' : 'error', service: 'backend', event: `weekly_live.buzz_watch.${event}`, outcome, ...extra }));
 const fail = (res: Response, event: string, e: unknown) => {
@@ -27,7 +44,7 @@ const fail = (res: Response, event: string, e: unknown) => {
 };
 
 export async function handleListWatches(_req: Request, res: Response) {
-  try { return res.json({ enabled: enabled(), watches: await listWatches(centralDate(new Date())) }); } catch (e) { return fail(res, 'list', e); }
+  try { return res.json({ enabled: enabled(), watches: checkedWatches(await listWatches(centralDate(new Date()))) }); } catch (e) { return fail(res, 'list', e); }
 }
 
 export async function handleAddWatch(req: Request, res: Response) {
@@ -38,6 +55,7 @@ export async function handleAddWatch(req: Request, res: Response) {
   if (Number.isNaN(Date.parse(`${d.postOn}T12:00:00Z`)) || d.postOn < today) return res.status(400).json({ error: 'The post date must be today or later.' });
   try {
     const r = await addWatch({ slot: d.slot, topic: d.topic, names: d.names, queries: d.likeOursQueries, post_on: d.postOn, created_by: req.admin?.email ?? null }, today);
+    checkedWatches([r.watch]);
     log('add', 'success', { context: { created: r.created, slot: d.slot } });
     return res.status(r.created ? 201 : 200).json(r);
   } catch (e) {

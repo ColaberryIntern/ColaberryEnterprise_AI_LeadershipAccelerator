@@ -71,6 +71,12 @@ it('remove: 400 for a bad id, 404 when it is already gone', async () => {
   expect((await call('delete', `/api/admin/live/buzz-watches/${ID}`)).status).toBe(404);
 });
 
+it('a watch that leaves in the wrong shape fails loud outside production', async () => {
+  (listWatches as jest.Mock).mockResolvedValue([{ ...WATCH, post_on: new Date() }]);
+  const r = await call('get', '/api/admin/live/buzz-watches');
+  expect(r.status).toBe(500);
+});
+
 it('a database failure is a 500 with a plain message and no internals', async () => {
   (listWatches as jest.Mock).mockRejectedValue(Object.assign(new Error('password=SECRET'), { name: 'SequelizeConnectionError' }));
   const r = await call('get', '/api/admin/live/buzz-watches');
