@@ -13,6 +13,7 @@ import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
 import trackRoutes from './board/boardTrackRoutes';
 import downloadRoutes from './board/boardDownloadRoutes';
+import libraryRoutes from './board/boardLibraryRoutes';
 
 /**
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
@@ -125,6 +126,8 @@ router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
+// The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
+router.use(libraryRoutes);
 
 // A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.
 router.use('/api/board', (err: unknown, _req: Request, res: Response, _next: NextFunction) => { fail(res, err, 'board_handler_failed'); });
