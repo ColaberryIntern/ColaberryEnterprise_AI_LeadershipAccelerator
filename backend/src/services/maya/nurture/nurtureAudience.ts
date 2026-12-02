@@ -28,6 +28,35 @@
  * enrollment, **4 had paid**. A rule built on the enrollment record excludes the exact people this
  * programme exists to reach.
  *
+ * ── CONSENT IS `consent_records`, NOT `leads.consent_contact` ───────────────
+ *
+ * This exclusion was first written against `leads.consent_contact` and that was WRONG, in a way
+ * worth leaving on the record because the wrong version is the intuitive one.
+ *
+ * `consent_contact` is documented in `v1LeadSchema.ts` as being "about this inquiry: buying a
+ * course or asking a question", explicitly distinct from marketing consent. It is
+ * `NOT NULL DEFAULT FALSE` and the public lead route does not write it, so it reads false for
+ * almost everybody: 973 of 1,308 Explorers. Excluding on it cut the audience from 810 to 221 and
+ * was reported to Ali as a 3.7x correction. It was not a correction; it was a new defect.
+ *
+ * What `assertConsentForSend` actually enforces is `consent_records`, and for EMAIL the policy
+ * (consentService.ts) is:
+ *   - a current `revoked` record  -> BLOCK
+ *   - a `granted` record          -> allow
+ *   - NO record, US/CA/unknown    -> ALLOW, on the CAN-SPAM opt-out basis
+ *   - NO record, EU/UK            -> block
+ *
+ * So the absence of consent is not a block for email, which is exactly what Ali said when he
+ * pushed back: "we get consent from these people on our website to a very minimum email them.
+ * They are the ones that gave us their information."
+ *
+ * Measured 2026-12-02: **7 of 1,309** Explorers carry a revoked email record, not 973. The
+ * audience is 810, the number before the wrong exclusion was added.
+ *
+ * The lesson is narrow: a field named for consent is not the consent gate. Find what the SEND PATH
+ * reads and mirror that, because the audience rule's only job is to predict what the send path
+ * will do.
+ *
  * ── "IN A CAMPAIGN" MEANS ANY CAMPAIGN, BY ALI'S EXPLICIT CHOICE ────────────
  *
  * An earlier draft scoped this to a RUNNING campaign, because `campaign_leads` holds 22,093
@@ -62,6 +91,7 @@ export type NurtureExclusion =
   | 'not_an_explorer'
   | 'no_email'
   | 'unsubscribed'
+  | 'consent_revoked'
   | 'paid'
   | 'in_any_campaign'
   | 'contacted_recently';
@@ -71,6 +101,7 @@ export const NURTURE_EXCLUSIONS: readonly NurtureExclusion[] = Object.freeze([
   'not_an_explorer',
   'no_email',
   'unsubscribed',
+  'consent_revoked',
   'paid',
   'in_any_campaign',
   'contacted_recently',
@@ -86,6 +117,11 @@ export interface NurtureCandidate {
   leadStatus: string | null;
   /** A row in `unsubscribe_events`. Checked separately because the two can disagree. */
   hasUnsubscribeEvent: boolean;
+  /**
+   * A CURRENT `revoked` record in `consent_records` for the email channel. This, not
+   * `leads.consent_contact`, is what `assertConsentForSend` actually blocks on.
+   */
+  hasRevokedEmailConsent: boolean;
   /**
    * MONEY, not a signup: `amount_paid > 0` or `payment_status = 'paid'`.
    * Named `hasPaidEnrollment` rather than `hasEnrollment` so the distinction cannot be lost in a
@@ -125,6 +161,7 @@ export function nurtureExclusion(
   if (!c.isExplorer) return 'not_an_explorer';
   if (!c.email || !c.email.trim()) return 'no_email';
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) return 'unsubscribed';
+  if (c.hasRevokedEmailConsent) return 'consent_revoked';
   if (c.hasPaidEnrollment || c.hasActiveSubscription) return 'paid';
   if (c.inAnyCampaign) return 'in_any_campaign';
 
@@ -148,6 +185,7 @@ export function nurtureExclusions(
   if (!c.isExplorer) out.push('not_an_explorer');
   if (!c.email || !c.email.trim()) out.push('no_email');
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) out.push('unsubscribed');
+  if (c.hasRevokedEmailConsent) out.push('consent_revoked');
   if (c.hasPaidEnrollment || c.hasActiveSubscription) out.push('paid');
   if (c.inAnyCampaign) out.push('in_any_campaign');
   const since = daysSinceContact(c, now);
