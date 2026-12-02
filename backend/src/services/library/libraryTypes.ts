@@ -70,9 +70,13 @@ export interface VersionRow {
   created_at: string;
 }
 
-/** Errors a caller turns into an HTTP answer (C10: "not allowed" is 409 with an error class; missing or hidden is 404). */
+/** Errors a caller turns into an HTTP answer (C10: "not allowed" is 409 with an error class; missing or hidden is 404; malformed is 400). */
 export class LibraryConflict extends Error {
   constructor(public readonly errorClass: 'IdempotencyConflict' | 'NameTaken' | 'NotAllowed', message: string) { super(message); this.name = 'LibraryConflict'; }
+}
+/** Malformed input: the caller answers 400 (contract enforcement: malformed input never reaches business logic). */
+export class LibraryInvalid extends Error {
+  constructor(message: string) { super(message); this.name = 'LibraryInvalid'; }
 }
 export class LibraryNotFound extends Error {
   constructor(message = 'not found') { super(message); this.name = 'LibraryNotFound'; }

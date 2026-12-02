@@ -30,7 +30,7 @@ describe('libraryStore.submitShare', () => {
     ['a share the safety check blocked', { ...ok, checkResult: { blocked: true, findings: [] } }, 'a blocked share is never saved'],
   ])('%s is refused before the database is touched', async (_what, input, why) => {
     const { db, sql } = fakeDb();
-    await expect(submitShare(input as any, { db })).rejects.toMatchObject({ name: 'LibraryConflict', errorClass: 'NotAllowed', message: why });
+    await expect(submitShare(input as any, { db })).rejects.toMatchObject({ name: 'LibraryInvalid', message: why }); // a 400, not a 409
     expect(sql).toEqual([]);
   });
 

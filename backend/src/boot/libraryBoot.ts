@@ -26,9 +26,10 @@ export async function startLibrary(deps: { ensure?: () => Promise<void>; check?:
       console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'library_schema_not_ready',
         outcome: 'failure', error_class: 'SchemaNotReady', context: { problems: r.problems.slice(0, 20) } }));
     }
-  } catch (err: any) {
-    setLibraryReady(false, ['the Library could not start: ' + String(err?.message || '').slice(0, 160)]);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    setLibraryReady(false, ['the Library could not start: ' + message.slice(0, 160)]);
     console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'library_boot_failed',
-      outcome: 'failure', error_class: err?.name || 'UnknownError', context: { message: String(err?.message || '').slice(0, 200) } }));
+      outcome: 'failure', error_class: err instanceof Error ? err.name : 'UnknownError', context: { message: message.slice(0, 200) } }));
   }
 }

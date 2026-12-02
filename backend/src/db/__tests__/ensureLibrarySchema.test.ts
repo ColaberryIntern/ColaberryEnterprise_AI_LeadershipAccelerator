@@ -1,7 +1,7 @@
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 import {
-  LIBRARY_OBJECTS, LIBRARY_TABLES, libraryStatements, ensureLibrarySchema, normalizeDef, bodyHash, libraryProblems, libraryReadiness,
-  readLibraryCatalog, VERSION_GUARD_BODY, EVENTS_GUARD_BODY, type CatalogRows,
+  LIBRARY_OBJECTS, LIBRARY_TABLES, REQUIRED, libraryStatements, ensureLibrarySchema, normalizeDef, bodyHash, libraryProblems, libraryReadiness,
+  readLibraryCatalog, VERSION_GUARD_BODY, EVENTS_GUARD_BODY, NO_TRUNCATE_BODY, type CatalogRows,
 } from '../ensureLibrarySchema';
 
 // LB2.1 (C17, D5): the Library schema's statements and its readiness check, without a database. The real-Postgres proof
@@ -27,8 +27,15 @@ const PG: Record<string, string> = {
   library_versions_envelope_hash_check: "CHECK (((sha256)::text = encode(sha256(convert_to(envelope, 'UTF8'::name)), 'hex'::text)))",
   library_installs_change_check: 'CHECK ((last_change_number >= 0))',
   library_events_kind_check: "CHECK (((kind)::text = ANY ((ARRAY['submitted'::character varying, 'approved'::character varying, 'sent_back'::character varying, 'rejected'::character varying, 'withdrawn'::character varying, 'pulled'::character varying, 'install_change'::character varying])::text[])))",
-  library_versions_guard: 'CREATE TRIGGER library_versions_guard BEFORE UPDATE ON public.library_versions FOR EACH ROW EXECUTE FUNCTION library_versions_guard_fn()',
+  library_versions_item_fk: 'FOREIGN KEY (item_id) REFERENCES library_items(id)',
+  library_grants_version_fk: 'FOREIGN KEY (version_id) REFERENCES library_versions(id)',
+  library_installs_item_fk: 'FOREIGN KEY (item_id) REFERENCES library_items(id)',
+  library_installs_version_fk: 'FOREIGN KEY (version_id) REFERENCES library_versions(id)',
+  library_versions_guard: 'CREATE TRIGGER library_versions_guard BEFORE DELETE OR UPDATE ON public.library_versions FOR EACH ROW EXECUTE FUNCTION library_versions_guard_fn()',
   library_events_guard: 'CREATE TRIGGER library_events_guard BEFORE DELETE OR UPDATE ON public.library_events FOR EACH ROW EXECUTE FUNCTION library_events_guard_fn()',
+  library_items_no_truncate: 'CREATE TRIGGER library_items_no_truncate BEFORE TRUNCATE ON public.library_items FOR EACH STATEMENT EXECUTE FUNCTION library_no_truncate_fn()',
+  library_versions_no_truncate: 'CREATE TRIGGER library_versions_no_truncate BEFORE TRUNCATE ON public.library_versions FOR EACH STATEMENT EXECUTE FUNCTION library_no_truncate_fn()',
+  library_events_no_truncate: 'CREATE TRIGGER library_events_no_truncate BEFORE TRUNCATE ON public.library_events FOR EACH STATEMENT EXECUTE FUNCTION library_no_truncate_fn()',
 };
 
 /** A catalog exactly as a healthy Postgres 16 would return it. */
@@ -38,7 +45,9 @@ function healthy(): CatalogRows {
     tables: [...LIBRARY_TABLES],
     indexes: o('index').map((x) => ({ name: x.name, table: x.table, def: PG[x.name] })),
     checks: o('check').map((x) => ({ name: x.name, table: x.table, def: PG[x.name] })),
+    fks: o('fk').map((x) => ({ name: x.name, table: x.table, def: PG[x.name] })),
     triggers: o('trigger').map((x: any) => ({ name: x.name, table: x.table, enabled: 'O', def: PG[x.name], body: x.body })),
+    notNull: Object.entries(REQUIRED).flatMap(([t, cols]) => cols.map((c) => `${t}.${c}`)),
   };
 }
 
@@ -58,7 +67,8 @@ describe('ensureLibrarySchema: statements', () => {
     for (const o of LIBRARY_OBJECTS.filter((x) => x.kind === 'index')) expect(sql).toContain((o as any).sql);
     expect(sql.some((s) => s.includes('CREATE OR REPLACE FUNCTION library_versions_guard_fn()') && s.includes(VERSION_GUARD_BODY))).toBe(true);
     expect(sql.some((s) => s.includes('CREATE OR REPLACE FUNCTION library_events_guard_fn()') && s.includes(EVENTS_GUARD_BODY))).toBe(true);
-    for (const t of ['library_versions_guard', 'library_events_guard']) expect(sql.some((s) => s.includes(`IF NOT EXISTS (SELECT 1 FROM pg_trigger`) && s.includes(`t.tgname = '${t}'`))).toBe(true);
+    for (const t of ['library_versions_guard', 'library_events_guard', 'library_items_no_truncate', 'library_versions_no_truncate', 'library_events_no_truncate']) expect(sql.some((s) => s.includes(`IF NOT EXISTS (SELECT 1 FROM pg_trigger`) && s.includes(`t.tgname = '${t}'`))).toBe(true);
+    expect(sql.filter((s) => s.includes('CREATE OR REPLACE FUNCTION library_no_truncate_fn()') && s.includes(NO_TRUNCATE_BODY)).length).toBe(1); // one function, three triggers
   });
 
   test('every CHECK rule readiness checks is in a CREATE TABLE, with the same meaning', () => {
@@ -109,13 +119,26 @@ describe('ensureLibrarySchema: readiness compares meaning, not printed text (D5)
     ['a CHECK rule with a weaker operator', (c: CatalogRows) => { c.checks[2].def = c.checks[2].def.replace(' ~ ', ' ~* '); }, 'check library_versions_sha256_check is not the expected one'],
     ['a CHECK rule replaced by CHECK (true)', (c: CatalogRows) => { c.checks[5].def = 'CHECK (true)'; }, 'check library_versions_envelope_hash_check is not the expected one'],
     ['a missing trigger', (c: CatalogRows) => { c.triggers.shift(); }, 'trigger library_versions_guard is missing'],
-    ['a disabled trigger', (c: CatalogRows) => { c.triggers[0].enabled = 'D'; }, 'trigger library_versions_guard is disabled'],
+    ['a disabled trigger', (c: CatalogRows) => { c.triggers[0].enabled = 'D'; }, 'trigger library_versions_guard does not fire in normal sessions (enabled = D)'],
     ['a trigger whose function was changed', (c: CatalogRows) => { c.triggers[0].body = 'BEGIN RETURN NEW; END'; }, 'trigger library_versions_guard runs a changed function'],
     ['a trigger that no longer fires on DELETE', (c: CatalogRows) => { c.triggers[1].def = c.triggers[1].def.replace('DELETE OR ', ''); }, 'trigger library_events_guard is not the expected one'],
+    ['a trigger left to fire only during replication (ENABLE REPLICA)', (c: CatalogRows) => { c.triggers[0].enabled = 'R'; }, 'trigger library_versions_guard does not fire in normal sessions (enabled = R)'],
+    ['a truncate guard dropped', (c: CatalogRows) => { c.triggers = c.triggers.filter((t) => t.name !== 'library_events_no_truncate'); }, 'trigger library_events_no_truncate is missing'],
+    ['a CHECK rule weakened only by letter case', (c: CatalogRows) => { c.checks[2].def = c.checks[2].def.replace('[0-9a-f]', '[0-9A-f]'); }, 'check library_versions_sha256_check is not the expected one'],
+    ['a CHECK rule whose allowed values changed case', (c: CatalogRows) => { c.checks[3].def = c.checks[3].def.replace("'approved'", "'APPROVED'"); }, 'check library_versions_status_check is not the expected one'],
+    ['a missing foreign key', (c: CatalogRows) => { c.fks.shift(); }, 'foreign key library_versions_item_fk is missing'],
+    ['a foreign key to another column', (c: CatalogRows) => { c.fks[1].def = 'FOREIGN KEY (version_id) REFERENCES library_items(id)'; }, 'foreign key library_grants_version_fk is not the expected one'],
+    ['a column that lost NOT NULL', (c: CatalogRows) => { c.notNull = c.notNull.filter((x) => x !== 'library_versions.envelope'); }, 'column library_versions.envelope is no longer NOT NULL'],
   ])('%s is not ready, and the problem names it', (_what, change, problem) => {
     const cat = healthy();
     change(cat);
     expect(libraryProblems(cat)).toEqual([problem]);
+  });
+
+  test('quoted values keep their case and spacing; everything outside quotes ignores case, spacing, casts and brackets', () => {
+    expect(normalizeDef("CHECK (status IN ('A', 'b'))")).not.toBe(normalizeDef("status IN ('a', 'b')"));
+    expect(normalizeDef("CHECK (STATUS IN ('a', 'b'))")).toBe(normalizeDef("status in ('a','b')"));
+    expect(normalizeDef("x = 'a b'")).not.toBe(normalizeDef("x = 'ab'"));
   });
 
   test('the function body hash ignores spacing only', () => {
@@ -130,7 +153,9 @@ describe('ensureLibrarySchema: readiness compares meaning, not printed text (D5)
       seen.push([sql, r]);
       if (sql.includes('information_schema.tables')) return cat.tables.map((t) => t); // bare strings, as production returned them
       if (sql.includes('pg_index')) return cat.indexes;
-      if (sql.includes('pg_constraint')) return cat.checks;
+      if (sql.includes("contype = 'c'")) return cat.checks;
+      if (sql.includes("contype = 'f'")) return cat.fks;
+      if (sql.includes('information_schema.columns')) return cat.notNull;
       return cat.triggers;
     };
     expect(await libraryReadiness(query)).toEqual({ ready: true, problems: [] });

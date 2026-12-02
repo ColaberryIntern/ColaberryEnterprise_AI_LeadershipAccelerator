@@ -1,7 +1,7 @@
 import { QueryTypes, type Transaction } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { buildEnvelope, sha256Hex } from './libraryHash';
-import { LIBRARY_TYPES, LibraryConflict, LibraryNotFound, type SubmitShareInput, type SubmitShareResult, type VersionRow } from './libraryTypes';
+import { LIBRARY_TYPES, LibraryConflict, LibraryInvalid, LibraryNotFound, type SubmitShareInput, type SubmitShareResult, type VersionRow, type VersionStatus } from './libraryTypes';
 
 /**
  * The Library's typed store (LB2.1, CC-20261201-hn2n). Reads and the one write LB2.1 needs: a share, its version and its
@@ -14,6 +14,7 @@ import { LIBRARY_TYPES, LibraryConflict, LibraryNotFound, type SubmitShareInput,
  *     row (the unique index decides) and the loser is answered from it.
  *   - An item is one per owner, type and name, ignoring case: a second share with the same name is a new version of it.
  *   - There is no function here that changes a submitted version's content: decisions (LB2.5) change only status fields.
+ *   - Malformed input is a LibraryInvalid (400) before the database is touched; a blocked share is never saved.
  * Failure: any error inside the transaction rolls back everything it wrote; the error goes to the caller, classified.
  */
 
@@ -34,18 +35,24 @@ function invalid(input: SubmitShareInput): string {
   return '';
 }
 
-const isUnique = (e: any, index: string): boolean => (e?.name === 'SequelizeUniqueConstraintError' || e?.parent?.code === '23505' || e?.original?.code === '23505')
-  && JSON.stringify([e?.parent?.constraint, e?.original?.constraint, e?.parent?.detail, e?.message]).includes(index);
+type DriverError = { name?: string; message?: string; parent?: { code?: string; constraint?: string; detail?: string }; original?: { code?: string; constraint?: string } };
+/** A unique-index violation on this index, however Sequelize wraps it (the code and the index name are on parent or original). */
+function isUnique(err: unknown, index: string): boolean {
+  const e = (typeof err === 'object' && err !== null ? err : {}) as DriverError;
+  return (e.name === 'SequelizeUniqueConstraintError' || e.parent?.code === '23505' || e.original?.code === '23505')
+    && JSON.stringify([e.parent?.constraint, e.original?.constraint, e.parent?.detail, e.message]).includes(index);
+}
 
-async function byKey(db: typeof sequelize, submitter: string, key: string, t?: Transaction): Promise<{ id: string; item_id: string; sha256: string; status: any } | null> {
-  const rows = await db.query<{ id: string; item_id: string; sha256: string; status: any }>(
+type KeyRow = { id: string; item_id: string; sha256: string; status: VersionStatus };
+async function byKey(db: typeof sequelize, submitter: string, key: string, t?: Transaction): Promise<KeyRow | null> {
+  const rows = await db.query<KeyRow>(
     'SELECT id, item_id, sha256, status FROM library_versions WHERE submitter_email = :submitter AND idempotency_key = :key',
     { replacements: { submitter, key }, type: QueryTypes.SELECT, transaction: t });
   return rows[0] || null;
 }
 
 /** The first result for a key, or a 409 if that key was used with different content. */
-function replay(first: { id: string; item_id: string; sha256: string; status: any }, sha: string): SubmitShareResult {
+function replay(first: KeyRow, sha: string): SubmitShareResult {
   if (first.sha256 !== sha) throw new LibraryConflict('IdempotencyConflict', 'this key was already used for different content');
   return { itemId: first.item_id, versionId: first.id, sha256: first.sha256, status: first.status, replayed: true };
 }
@@ -53,7 +60,7 @@ function replay(first: { id: string; item_id: string; sha256: string; status: an
 export async function submitShare(input: SubmitShareInput, opts: Options = {}): Promise<SubmitShareResult> {
   const db = opts.db || sequelize;
   const bad = invalid(input);
-  if (bad) throw new LibraryConflict('NotAllowed', bad);
+  if (bad) throw new LibraryInvalid(bad);
   const submitter = input.submitterEmail.trim().toLowerCase();
   const share = { ...input.share, name: input.share.name.trim() };
   const envelope = buildEnvelope(share);
@@ -83,7 +90,7 @@ export async function submitShare(input: SubmitShareInput, opts: Options = {}): 
         }
       }
       if (opts.step) await opts.step('item');
-      const version = await db.query<{ id: string; status: any }>(
+      const version = await db.query<{ id: string; status: VersionStatus }>(
         `INSERT INTO library_versions (item_id, envelope, sha256, check_result, submitter_email, idempotency_key)
          VALUES (:itemId, :envelope, :sha, CAST(:check AS jsonb), :submitter, :key) RETURNING id, status`,
         { replacements: { itemId, envelope, sha, check: JSON.stringify(input.checkResult), submitter, key: input.idempotencyKey }, type: QueryTypes.SELECT, transaction: t });

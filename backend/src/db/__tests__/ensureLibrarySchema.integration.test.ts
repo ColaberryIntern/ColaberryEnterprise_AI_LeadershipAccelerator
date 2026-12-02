@@ -72,7 +72,7 @@ describeIfDb('Shared Library tables on a real Postgres (requires DATABASE_URL)',
     expect(boot.libraryReady()).toBe(true);
     const cat = await schema.readLibraryCatalog();
     expect(cat.tables.sort()).toEqual([...schema.LIBRARY_TABLES].sort());
-    expect(cat.indexes.length + cat.checks.length + cat.triggers.length).toBe(schema.LIBRARY_OBJECTS.length);
+    expect(cat.indexes.length + cat.checks.length + cat.fks.length + cat.triggers.length).toBe(schema.LIBRARY_OBJECTS.length);
   });
 
   // Each break, and how to put it back. After every break: Library readiness is false and names the object, the board's
@@ -112,6 +112,19 @@ describeIfDb('Shared Library tables on a real Postgres (requires DATABASE_URL)',
       ['DROP TRIGGER library_events_guard ON library_events']],
     ['library_events_guard', ['ALTER TABLE library_events DISABLE TRIGGER library_events_guard'], ['ALTER TABLE library_events ENABLE TRIGGER library_events_guard']],
     ['library_grants', ['DROP TABLE library_grants'], []],
+    // Attempt 2: a guard that fires only during replication, a rule weakened by letter case, a foreign key, a NOT NULL, a truncate guard.
+    ['library_versions_guard', ['ALTER TABLE library_versions ENABLE REPLICA TRIGGER library_versions_guard'], ['ALTER TABLE library_versions ENABLE TRIGGER library_versions_guard']],
+    ['library_events_guard', ['ALTER TABLE library_events ENABLE REPLICA TRIGGER library_events_guard'], ['ALTER TABLE library_events ENABLE TRIGGER library_events_guard']],
+    ['library_versions_sha256_check', ['ALTER TABLE library_versions DROP CONSTRAINT library_versions_sha256_check', "ALTER TABLE library_versions ADD CONSTRAINT library_versions_sha256_check CHECK (sha256 ~ '^[0-9A-f]{64}$')"],
+      ['ALTER TABLE library_versions DROP CONSTRAINT library_versions_sha256_check', "ALTER TABLE library_versions ADD CONSTRAINT library_versions_sha256_check CHECK (sha256 ~ '^[0-9a-f]{64}$')"]],
+    ['library_events_kind_check', ['ALTER TABLE library_events DROP CONSTRAINT library_events_kind_check', "ALTER TABLE library_events ADD CONSTRAINT library_events_kind_check CHECK (kind IN ('SUBMITTED', 'approved', 'sent_back', 'rejected', 'withdrawn', 'pulled', 'install_change'))"],
+      ['ALTER TABLE library_events DROP CONSTRAINT library_events_kind_check', "ALTER TABLE library_events ADD CONSTRAINT library_events_kind_check CHECK (kind IN ('submitted', 'approved', 'sent_back', 'rejected', 'withdrawn', 'pulled', 'install_change'))"]],
+    ['library_versions.envelope', ['ALTER TABLE library_versions ALTER COLUMN envelope DROP NOT NULL'], ['ALTER TABLE library_versions ALTER COLUMN envelope SET NOT NULL']],
+    ['library_versions_item_fk', ['ALTER TABLE library_versions DROP CONSTRAINT library_versions_item_fk'], ['ALTER TABLE library_versions ADD CONSTRAINT library_versions_item_fk FOREIGN KEY (item_id) REFERENCES library_items(id)']],
+    ['library_installs_version_fk', ['ALTER TABLE library_installs DROP CONSTRAINT library_installs_version_fk', 'ALTER TABLE library_installs ADD CONSTRAINT library_installs_version_fk FOREIGN KEY (version_id) REFERENCES library_items(id)'],
+      ['ALTER TABLE library_installs DROP CONSTRAINT library_installs_version_fk', 'ALTER TABLE library_installs ADD CONSTRAINT library_installs_version_fk FOREIGN KEY (version_id) REFERENCES library_versions(id)']],
+    ['library_events_no_truncate', ['DROP TRIGGER library_events_no_truncate ON library_events'], []],
+    ['library_versions_no_truncate', ['ALTER TABLE library_versions DISABLE TRIGGER library_versions_no_truncate'], ['ALTER TABLE library_versions ENABLE TRIGGER library_versions_no_truncate']],
   ];
   test.each(breaks.map((b, i) => [i, ...b]))('break %i (%s): Library readiness fails and names it, the board stays ready, and the repair restores it', async (_i, name, doBreak, repair) => {
     for (const sql of doBreak as string[]) await q(sql);
@@ -186,6 +199,10 @@ describeIfDb('Shared Library tables on a real Postgres (requires DATABASE_URL)',
     // The stored sha256 must be the sha256 of the stored envelope: a row that lies is refused on insert.
     expect(await attempt(`INSERT INTO library_versions (item_id, envelope, sha256, check_result, submitter_email, idempotency_key)
       VALUES (:item, 'text', :sha, '{}'::jsonb, :o, 'liar-key-0001')`, { item: v.itemId, sha: 'b'.repeat(64), o: owner })).toContain('library_versions_envelope_hash_check');
+    // A version is never deleted, and the Library's tables are never truncated.
+    expect(await attempt('DELETE FROM library_versions WHERE id = :id', { id: v.versionId })).toContain('library_versions_fixed');
+    for (const t of ['library_items', 'library_versions', 'library_events']) expect(await attempt(`TRUNCATE ${t} CASCADE`)).toContain('library_no_truncate');
+    expect(await store.getVersion(v.versionId)).toEqual(original);
     // Status fields may change (decisions are LB2.5): the trigger guards content only.
     expect(await attempt("UPDATE library_versions SET status = 'sent_back' WHERE id = :id", { id: v.versionId })).toBe('');
   });
