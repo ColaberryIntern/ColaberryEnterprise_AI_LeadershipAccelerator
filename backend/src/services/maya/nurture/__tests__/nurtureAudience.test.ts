@@ -1,5 +1,5 @@
 import {
-  NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, daysSinceContact, isNurtureDue,
+  NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, NURTURE_MAX_EMAILS, NURTURE_SEQUENCE_DAYS, daysSinceContact, isNurtureDue,
   nurtureExclusion, nurtureExclusions, nurtureFunnel, type NurtureCandidate,
 } from '../nurtureAudience';
 
@@ -27,6 +27,7 @@ const eligible = (over: Partial<NurtureCandidate> = {}): NurtureCandidate => ({
   leadStatus: 'new',
   hasUnsubscribeEvent: false,
   hasRevokedEmailConsent: false,
+  nurtureEmailsSent: 0,
   hasPaidEnrollment: false,
   hasActiveSubscription: false,
   inAnyCampaign: false,
@@ -58,6 +59,7 @@ describe('each exclusion, one at a time', () => {
     ['paid', { hasPaidEnrollment: true }],
     ['paid', { hasActiveSubscription: true }],
     ['in_any_campaign', { inAnyCampaign: true }],
+    ['sequence_complete', { nurtureEmailsSent: 20 }],
   ])('%s', (reason, over) => {
     expect(nurtureExclusion(eligible(over as Partial<NurtureCandidate>), NOW)).toBe(reason);
   });
@@ -133,7 +135,7 @@ describe('the order of the checks', () => {
     const everything = eligible({
       isExplorer: false, email: null, leadStatus: 'unsubscribed', hasUnsubscribeEvent: true,
       hasRevokedEmailConsent: true, hasPaidEnrollment: true, inAnyCampaign: true,
-      lastContactedAt: daysAgo(1),
+      nurtureEmailsSent: 20, lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusion(everything, NOW)).toBe('not_an_explorer');
   });
@@ -141,10 +143,11 @@ describe('the order of the checks', () => {
   it('but the order changes only the LABEL, never who is excluded', () => {
     const everything = eligible({
       leadStatus: 'unsubscribed', hasRevokedEmailConsent: true, hasPaidEnrollment: true,
-      inAnyCampaign: true, lastContactedAt: daysAgo(1),
+      inAnyCampaign: true, nurtureEmailsSent: 20, lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusions(everything, NOW)).toEqual([
-      'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign', 'contacted_recently',
+      'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign', 'sequence_complete',
+      'contacted_recently',
     ]);
     expect(isNurtureDue(everything, NOW)).toBe(false);
   });
@@ -152,8 +155,50 @@ describe('the order of the checks', () => {
   it('lists every reason the funnel can report', () => {
     expect([...NURTURE_EXCLUSIONS]).toEqual([
       'not_an_explorer', 'no_email', 'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign',
-      'contacted_recently',
+      'sequence_complete', 'contacted_recently',
     ]);
+  });
+});
+
+describe('the sequence ends, which is what bounds the programme', () => {
+  it('is 20 emails, and 20 at a 3-day cadence is 60 days', () => {
+    // Ali stated BOTH numbers: "exit condition 20 emails which should take about 60 days". The span
+    // is derived from the count and the cadence rather than typed, so this asserts the arithmetic
+    // matches the sentence. Change the cadence to 7 and this fails loudly instead of letting "about
+    // 60 days" quietly become 140.
+    expect(NURTURE_MAX_EMAILS).toBe(20);
+    expect(NURTURE_SEQUENCE_DAYS).toBe(60);
+    expect(NURTURE_MAX_EMAILS * NURTURE_CADENCE_DAYS).toBe(NURTURE_SEQUENCE_DAYS);
+  });
+
+  it('19 is still due, 20 is finished, and finished is permanent', () => {
+    expect(nurtureExclusion(eligible({ nurtureEmailsSent: 19 }), NOW)).toBeNull();
+    expect(nurtureExclusion(eligible({ nurtureEmailsSent: 20 }), NOW)).toBe('sequence_complete');
+    // Over the limit is still finished, not an error: a replay or a miscount must not reopen it.
+    expect(nurtureExclusion(eligible({ nurtureEmailsSent: 99 }), NOW)).toBe('sequence_complete');
+  });
+
+  it('finishing beats a recent contact, because finished is permanent and recency is this week', () => {
+    const done = eligible({ nurtureEmailsSent: 20, lastContactedAt: daysAgo(1) });
+    expect(nurtureExclusion(done, NOW)).toBe('sequence_complete');
+  });
+
+  it('honours a different limit when one is passed', () => {
+    const five = eligible({ nurtureEmailsSent: 5 });
+    expect(nurtureExclusion(five, NOW, NURTURE_CADENCE_DAYS, 5)).toBe('sequence_complete');
+    expect(nurtureExclusion(five, NOW, NURTURE_CADENCE_DAYS, 20)).toBeNull();
+  });
+
+  it('THE POINT OF IT: the daily send settles instead of compounding', () => {
+    // Without an exit, population = arrivals x days, so emails/day = arrivals x days / cadence and
+    // climbs forever: at 3.63 arrivals/day that is 442/day by one year. With an exit, a person is in
+    // for NURTURE_SEQUENCE_DAYS and then gone, so population settles at arrivals x 60 and the daily
+    // send settles at arrivals x 20. This asserts the relationship the constants encode.
+    const arrivalsPerDay = 3.63;
+    const steadyPopulation = arrivalsPerDay * NURTURE_SEQUENCE_DAYS;
+    const steadyPerDay = steadyPopulation / NURTURE_CADENCE_DAYS;
+    expect(Math.round(steadyPerDay)).toBe(Math.round(arrivalsPerDay * NURTURE_MAX_EMAILS));
+    expect(Math.round(steadyPerDay)).toBe(73);
   });
 });
 
@@ -165,6 +210,7 @@ describe('the funnel', () => {
     eligible({ leadId: 4, email: '' }),
     eligible({ leadId: 5, leadStatus: 'unsubscribed' }),
     eligible({ leadId: 10, hasRevokedEmailConsent: true }),
+    eligible({ leadId: 11, nurtureEmailsSent: 20 }),
     eligible({ leadId: 6, hasPaidEnrollment: true }),
     eligible({ leadId: 7, hasActiveSubscription: true }),
     eligible({ leadId: 8, inAnyCampaign: true }),
@@ -173,11 +219,11 @@ describe('the funnel', () => {
 
   it('counts each person exactly once', () => {
     expect(nurtureFunnel(population, NOW)).toEqual({
-      total: 10,
+      total: 11,
       due: 2,
       excluded: {
         not_an_explorer: 1, no_email: 1, unsubscribed: 1, consent_revoked: 1, paid: 2,
-        in_any_campaign: 1, contacted_recently: 1,
+        in_any_campaign: 1, sequence_complete: 1, contacted_recently: 1,
       },
     });
   });
@@ -196,7 +242,7 @@ describe('the funnel', () => {
       due: 0,
       excluded: {
         not_an_explorer: 0, no_email: 0, unsubscribed: 0, consent_revoked: 0, paid: 0,
-        in_any_campaign: 0, contacted_recently: 0,
+        in_any_campaign: 0, sequence_complete: 0, contacted_recently: 0,
       },
     });
   });
