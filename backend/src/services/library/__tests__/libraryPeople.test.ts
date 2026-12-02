@@ -156,3 +156,62 @@ describe('linkedPeople: unclear', () => {
     expect(r).toEqual({ clear: false, reason: 'too_many_records', detail: { link: 'leads.by_email' } });
   });
 });
+
+describe('linkedPeople: a missing record of each kind is unclear, naming the step that read it', () => {
+  test('a lead whose person_id names a missing person', async () => {
+    const r = await lookup({ leads: [{ id: 1, email: 'a@x', person_id: P1 }] }).linkedPeople('a@x');
+    expect(r).toEqual({ clear: false, reason: 'missing_record', detail: { link: 'persons.by_id', recordKind: 'person', recordId: P1 } });
+  });
+  test('an identity link that names a missing admin login', async () => {
+    const r = await lookup({ platform_identities: [{ id: PI, primary_email: 'a@x' }],
+      platform_identity_links: [{ id: 'l1', platform_identity_id: PI, link_type: 'admin_user', linked_entity_id: AD }] }).linkedPeople('a@x');
+    expect(r).toEqual({ clear: false, reason: 'missing_record', detail: { link: 'admin_users.by_id', recordKind: 'admin', recordId: AD } });
+  });
+  test('an org member whose platform_identity_id names a missing identity', async () => {
+    const r = await lookup({ org_members: [{ id: OM, email: 'a@x', platform_identity_id: PI }] }).linkedPeople('a@x');
+    expect(r).toEqual({ clear: false, reason: 'missing_record', detail: { link: 'platform_identities.by_id', recordKind: 'identity', recordId: PI } });
+  });
+  test('an org member found by email that is gone when its row is read', async () => {
+    const { db, linkedPeople } = lookup({ org_members: [{ id: OM, email: 'a@x' }] });
+    db.vanish.add('org_members.by_id');
+    expect(await linkedPeople('a@x')).toEqual({ clear: false, reason: 'missing_record', detail: { link: 'org_members.by_id', recordKind: 'member', recordId: OM } });
+  });
+  test('the same groups are clear when each record exists', async () => {
+    const { linkedPeople } = lookup({
+      leads: [{ id: 1, email: 'a@x', person_id: P1 }], persons: [{ id: P1, primary_email: 'a@x' }],
+      platform_identities: [{ id: PI, primary_email: 'b@x' }], admin_users: [{ id: AD, email: 'b@x' }],
+      platform_identity_links: [{ id: 'l1', platform_identity_id: PI, link_type: 'admin_user', linked_entity_id: AD }],
+      org_members: [{ id: OM, email: 'c@x', platform_identity_id: PI }],
+    });
+    expect(emailsOf(await linkedPeople('a@x'))).toEqual(['a@x']);
+    expect(emailsOf(await linkedPeople('c@x'))).toEqual(['b@x', 'c@x']);
+  });
+});
+
+describe('linkedPeople: link 7, each half of a verified inbox on its own', () => {
+  const inbox = (address: string, mailbox: string, verified: boolean): Partial<FakeTables> => ({
+    enrollments: [{ id: E1, email: 'a@x' }],
+    job_search_inboxes: [{ enrollment_id: E1, address, mailbox, verified_at: verified ? '2026-01-01' : null }],
+  });
+  test.each([
+    ['only the address', 'b@x', 'other@x'],
+    ['only the mailbox', 'other@x', 'b@x'],
+  ])('%s is the other email: joined from either side', async (_n, address, mailbox) => {
+    const { linkedPeople } = lookup(inbox(address, mailbox, true));
+    expect(emailsOf(await linkedPeople('a@x'))).toEqual(['a@x', 'b@x', 'other@x']);
+    expect(emailsOf(await linkedPeople('b@x'))).toEqual(['a@x', 'b@x', 'other@x']);
+  });
+  test.each([
+    ['only the address', 'b@x', 'other@x'],
+    ['only the mailbox', 'other@x', 'b@x'],
+  ])('%s is the other email, unverified: not joined from either side', async (_n, address, mailbox) => {
+    const { linkedPeople } = lookup(inbox(address, mailbox, false));
+    expect(emailsOf(await linkedPeople('a@x'))).toEqual(['a@x']);
+    expect(emailsOf(await linkedPeople('b@x'))).toEqual(['b@x']);
+  });
+});
+
+test('a person known only through an org_members row (as an agent-domain manager is) is a group of one', async () => {
+  const r = await lookup({ org_members: [{ id: OM, email: 'a@x' }] }).linkedPeople('A@X ');
+  expect(r).toEqual({ clear: true, emails: ['a@x'], records: { enrollment: [], admin: [], lead: [], identity: [], member: [OM], person: [], outside: [] } });
+});

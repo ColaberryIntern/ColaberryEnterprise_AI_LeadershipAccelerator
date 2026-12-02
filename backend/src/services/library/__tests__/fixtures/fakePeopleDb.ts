@@ -76,12 +76,16 @@ const TWINS: Record<string, Twin> = {
     .filter((r) => decided(r) && lt(r.system) !== 'app_colaberry' && v.includes(`${lt(r.system)}:${lt(r.system_id)}`)),
 };
 
-export interface FakeDb { query: PeopleQuery; tables: FakeTables; calls: string[]; failOn: Set<string> }
+export interface FakeDb { query: PeopleQuery; tables: FakeTables; calls: string[]; failOn: Set<string>; vanish: Set<string> }
 
-/** A query function over `tables`. `failOn` holds step links whose query throws like a driver error (code 42P01). */
+/**
+ * A query function over `tables`. `failOn` holds step links whose query throws like a driver error (code 42P01). `vanish`
+ * holds step links that return no rows, as when a record found by one read is deleted before the next read fetches it.
+ */
 export function fakePeopleDb(tables: FakeTables = emptyTables()): FakeDb {
   const calls: string[] = [];
   const failOn = new Set<string>();
+  const vanish = new Set<string>();
   const query = (async (sql: string, replacements: Record<string, unknown>) => {
     const step = STEPS.find((s) => sql === `${s.sql} LIMIT ${ROW_CAP}`);
     if (!step) throw new Error('fakePeopleDb: unknown SQL ' + sql.slice(0, 80));
@@ -89,7 +93,8 @@ export function fakePeopleDb(tables: FakeTables = emptyTables()): FakeDb {
     if (!twin) throw new Error('fakePeopleDb: no twin for ' + step.link);
     calls.push(step.link);
     if (failOn.has(step.link)) throw Object.assign(new Error('relation does not exist'), { parent: { code: '42P01' } });
+    if (vanish.has(step.link)) return [];
     return twin(tables, (replacements.v as string[]) ?? []);
   }) as PeopleQuery;
-  return { query, tables, calls, failOn };
+  return { query, tables, calls, failOn, vanish };
 }
