@@ -53,3 +53,63 @@ export function decodeUploadFilename(originalname: string | undefined | null): s
   if (!originalname) return originalname ?? undefined;
   return repairMojibake(originalname);
 }
+
+/**
+ * Decode the HTML entities a third-party title or description actually carries.
+ *
+ * ── WHY THIS LIVES HERE AND WHY IT IS NEEDED ────────────────────────────────
+ *
+ * Measured on production 2026-12-02: the Eventbrite-sourced event titles the brain reads come
+ * back entity-encoded, e.g. `My Boss Can&#39;t See That`. Nothing in the brain decoded them, and
+ * nothing had to while those titles only ever reached an HTML page, where the browser decodes
+ * them for free. They now reach Maya's PLAIN TEXT email bodies, where a browser never runs, so
+ * the entity would arrive at a real person verbatim.
+ *
+ * This is the same class of defect as `repairMojibake` above - text correct in one encoding and
+ * wrong in the surface it is finally rendered in - which is why it is a neighbour rather than a
+ * new module.
+ *
+ * ── SINGLE LEFT-TO-RIGHT PASS, ON PURPOSE ───────────────────────────────────
+ *
+ * One pass, so `&amp;#39;` decodes to the literal text `&#39;` rather than to an apostrophe. A
+ * repeated pass would "helpfully" decode text that was deliberately double-encoded, which is how
+ * an entity decoder becomes an injection vector. Unknown entities are left exactly as they are:
+ * mangling `&foo;` into something else would be inventing content.
+ *
+ * ── DASHES ARE NORMALISED, NOT DECODED ──────────────────────────────────────
+ *
+ * `&mdash;` and `&ndash;` decode to " - ", not to an em or en dash. Outbound copy in this repo may
+ * not contain either character, and the preflight that enforces that scans the body we compose -
+ * so a dash arriving from a third-party event title would fail the send rather than be caught
+ * here. Normalising at the decode boundary keeps that rule true for text we did not write.
+ */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = Object.freeze({
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"',
+  hellip: '...', mdash: ' - ', ndash: ' - ',
+});
+
+/** Code points that must never survive into outbound copy, mapped to what replaces them. */
+const CODEPOINT_OVERRIDES: Readonly<Record<number, string>> = Object.freeze({
+  0x2014: ' - ', 0x2013: ' - ', 0x00a0: ' ',
+});
+
+export function decodeHtmlEntities(s: string): string;
+export function decodeHtmlEntities(s: string | null | undefined): string | null | undefined;
+export function decodeHtmlEntities(s: string | null | undefined): string | null | undefined {
+  if (typeof s !== 'string' || !s) return s;
+  return s.replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/g, (whole, body: string) => {
+    if (body[0] !== '#') {
+      const named = NAMED_ENTITIES[body.toLowerCase()];
+      return named === undefined ? whole : named;
+    }
+    const hex = body[1] === 'x' || body[1] === 'X';
+    const code = hex ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+    if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff) return whole;
+    // Surrogate halves are not characters; emitting one produces a lone surrogate.
+    if (code >= 0xd800 && code <= 0xdfff) return whole;
+    const override = CODEPOINT_OVERRIDES[code];
+    if (override !== undefined) return override;
+    try { return String.fromCodePoint(code); } catch { return whole; }
+  });
+}

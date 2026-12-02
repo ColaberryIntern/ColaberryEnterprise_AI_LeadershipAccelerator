@@ -464,10 +464,27 @@ export interface BrainDeps {
   todayUrl: () => Promise<string>;
 }
 
+/**
+ * The live Events schedule, decoded.
+ *
+ * The decode is HERE, at the brain's edge, rather than in `publicEventsService`: that service also
+ * feeds the portal Events page, which renders HTML and therefore wants the entities left alone. The
+ * brain's output goes into a PLAIN TEXT email, where nothing decodes them for us. Measured on
+ * production 2026-12-02: `My Boss Can&#39;t See That` was on the real schedule and would have
+ * reached a person exactly like that.
+ *
+ * Both fields are decoded. The description already has its tags stripped downstream, but stripping
+ * `<b>` never touched `&amp;`, so a stripped description could still carry an entity.
+ */
 async function readUpcomingEvents(days: number): Promise<UpcomingEvent[]> {
   const { getUpcomingPublicEvents } = await import('./publicEventsService');
+  const { decodeHtmlEntities } = await import('../utils/textEncoding');
   const events = await getUpcomingPublicEvents(days);
-  return events.map((e) => ({ title: e.title, starts_at: new Date(e.starts_at), description: e.description ?? null }));
+  return events.map((e) => ({
+    title: decodeHtmlEntities(e.title),
+    starts_at: new Date(e.starts_at),
+    description: decodeHtmlEntities(e.description ?? null) ?? null,
+  }));
 }
 
 async function brainQuery<T extends object>(sql: string, replacements: Record<string, unknown>): Promise<T[]> {
