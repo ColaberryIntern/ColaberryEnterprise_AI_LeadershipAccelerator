@@ -37,6 +37,15 @@ export function requireBuilder(req: Request, res: Response, next: NextFunction):
   next();
 }
 
+/** v1.40.0: the gov team (approvers + BOARD_GOV_TEAM_EMAILS: Ali, Ram, Kes, the gov lead) sees every gov contract and vetted bid. */
+export function requireGovTeam(req: Request, res: Response, next: NextFunction): void {
+  if (!req.board!.isApprover && !req.board!.govTeam) {
+    res.status(403).json({ error: 'Only the gov team sees this.', error_class: 'NotOnGovTeam' });
+    return;
+  }
+  next();
+}
+
 /** Reproduces `requireAdmin` on decide routes, narrowed to the platform's ONE approver list (TOOL_GRANT_APPROVERS). */
 export function requireApprover(req: Request, res: Response, next: NextFunction): void {
   if (!req.board!.isApprover) {
