@@ -146,12 +146,21 @@ describe('linkDomainAgents', () => {
 
     const res = await linkDomainAgents(sequelize);
 
-    // Nine `no_anchor`, plus the three domains that never had an agent name to resolve:
-    // curriculum, and since AF12.27 recruiting and communications, whose agents are not built yet
-    // and whose registry entries therefore carry `agent_id: null` rather than a fabricated id.
+    // One `no_anchor` per registry entry, plus one row for every domain key with no entry at all.
+    // DERIVED, not a literal: this was `3` (curriculum, recruiting, communications) and became 1
+    // the moment AF9.8 registered the latter two on 2026-12-01. A hardcoded count here fails on
+    // every correct change to either registry, which teaches the next person to edit the number
+    // rather than read it.
+    const unregistered = AGENT_DOMAIN_KEYS.length - DOMAIN_AGENT_ENTRIES.length;
     expect(res.filter((r) => r.outcome === 'no_anchor')).toHaveLength(DOMAIN_AGENT_ENTRIES.length);
-    expect(res.filter((r) => r.outcome === 'no_registry_entry')).toHaveLength(3);
+    expect(res.filter((r) => r.outcome === 'no_registry_entry')).toHaveLength(unregistered);
     expect(res.every((r) => r.agent_id === null)).toBe(true);
+
+    // The assertion that actually means something: the ONLY domain without an agent entry is
+    // curriculum, because Dara already is it. A count alone would stay green if some other
+    // domain quietly lost its entry while curriculum gained one.
+    expect(res.filter((r) => r.outcome === 'no_registry_entry').map((r) => r.domain_key))
+      .toEqual(['curriculum']);
   });
 
   it('reports no_agent_row rather than inventing an id when the agent is not registered', async () => {
@@ -263,16 +272,18 @@ describe('linkDomainAgents', () => {
   });
 
   it('covers all TWELVE domains in one pass, with one row per domain', async () => {
-    // Twelve, not nine. The agent registry has nine entries and a report that covered only those
-    // would read as a complete sweep while leaving three domains unexamined. The gap widened with
-    // AF12.27 rather than closing, which is exactly why this is asserted two ways below: once
-    // against the registry of domains, and once against the registry of agents plus the shortfall.
+    // Twelve, driven by the domain registry and not by the agent registry. A report that covered
+    // only the domains with an agent entry would read as a complete sweep while leaving the rest
+    // unexamined. The shortfall was three until AF9.8 registered recruiting and communications on
+    // 2026-12-01 and is now one, so it is computed below rather than written down.
     const { sequelize } = fakeSequelize({ anchors: {}, agents: {} });
 
     const res = await linkDomainAgents(sequelize);
 
     expect(res).toHaveLength(AGENT_DOMAIN_KEYS.length);
-    expect(res).toHaveLength(DOMAIN_AGENT_ENTRIES.length + 3);
+    expect(res).toHaveLength(
+      DOMAIN_AGENT_ENTRIES.length + (AGENT_DOMAIN_KEYS.length - DOMAIN_AGENT_ENTRIES.length),
+    );
     expect(new Set(res.map((r) => r.domain_key)).size).toBe(res.length);
     expect(res.map((r) => r.domain_key)).toEqual([...AGENT_DOMAIN_KEYS]);
   });
