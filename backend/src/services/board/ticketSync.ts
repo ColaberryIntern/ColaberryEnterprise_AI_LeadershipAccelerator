@@ -1,0 +1,101 @@
+/**
+ * The board ticket sync job (CC-20261201-4x3a, T008, 2026-12-02). Ali: "Everything, every 15 min".
+ *
+ * Every 15 minutes (scheduling/boardTicketSyncCrons.ts, agent `BoardTicketSync`, pausable from Admin > Agents with no deploy):
+ * for each stored ticket (board_tickets), build its events (ticketSyncEvents, pure) and post each NEW key once, in order.
+ *
+ * Exactly once: before posting, the event key is CLAIMED (board_ticket_events, INSERT ... ON CONFLICT DO NOTHING); only the
+ * claimer posts. A failed post RELEASES the key and stops that ticket for this run, so order is kept and the next run is the
+ * retry. A rerun with nothing new posts nothing. A decline posts one note and then completes the to-do (Ali exempted that
+ * completion from the 2-PDF rule); the completion is its own key, so a failed completion is retried without a second note.
+ *
+ * Bounded: at most MAX_POSTS_PER_TICKET posts per ticket per run, so a busy ticket cannot flood its followers in one go.
+ *
+ * Failure: one ticket failing (snapshot read, post, completion) is logged as `board_ticket_sync_failed` with its
+ * error_class and the run continues with the next ticket. No retries inside a run. A subject that no longer exists (a
+ * deleted request, a contract no longer live) is skipped and counted, never an error.
+ *
+ * Not handled (known, accepted): a Basecamp POST that times out AFTER Basecamp created the comment is released and posted
+ * again next run (one duplicate comment, never a lost one); a process killed between claim and post loses that one event
+ * (the key stays claimed); a stage that returns to an earlier value is not announced again (key `stage:<stage>`); a to-do
+ * deleted by hand in Basecamp (each post 404s and is logged every run until the row is removed from board_tickets);
+ * comments are never edited or deleted once posted.
+ */
+import type { StoredTicket } from './ticketStore';
+import { govEvents, requestEvents, type GovSnapshot, type RequestSnapshot, type SyncEvent } from './ticketSyncEvents';
+
+export const MAX_POSTS_PER_TICKET = 10;
+
+export interface SyncDeps {
+  tickets: () => Promise<StoredTicket[]>;
+  requestSnapshot: (id: string) => Promise<RequestSnapshot | null>;
+  govSnapshot: (projectId: string) => Promise<GovSnapshot | null>;
+  nameOf: (ids: string[]) => Promise<(id: string) => string>;
+  isPricing: (n: { key: string; ask: string }) => boolean;
+  posted: (ticketId: string) => Promise<Set<string>>;
+  claim: (ticketId: string, key: string) => Promise<boolean>;
+  release: (ticketId: string, key: string) => Promise<void>;
+  post: (todoId: string, html: string) => Promise<void>;
+  complete: (todoId: string) => Promise<void>;
+}
+
+export interface SyncResult { tickets: number; posted: number; skipped: number; failed: number }
+
+async function eventsFor(t: StoredTicket, deps: SyncDeps, done: Set<string>): Promise<SyncEvent[] | null> {
+  if (t.subjectType === 'gov') {
+    const g = await deps.govSnapshot(t.subjectId);
+    return g ? govEvents(g, t.createdAt, [...done].some((k) => k.startsWith('stage:')), deps.isPricing) : null;
+  }
+  const r = await deps.requestSnapshot(t.subjectId);
+  if (!r) return null;
+  const ids = [...r.decisions.map((d) => d.by), ...r.messages.map((m) => m.author), r.decidedBy ?? ''].filter(Boolean);
+  return requestEvents(r, t.createdAt, await deps.nameOf(ids));
+}
+
+/** One ticket: post its new events in order. Returns how many were posted; throws on the first failure (key released). */
+export async function syncTicket(t: StoredTicket, deps: SyncDeps): Promise<number | null> {
+  const done = await deps.posted(t.id);
+  const events = await eventsFor(t, deps, done);
+  if (!events) return null;
+  let posted = 0;
+  for (const e of events) {
+    const keys = e.complete ? [e.key, `${e.key}:complete`] : [e.key];
+    for (const key of keys) {
+      if (done.has(key)) continue;
+      if (posted >= MAX_POSTS_PER_TICKET) return posted;
+      if (!(await deps.claim(t.id, key))) continue; // another run took it
+      try {
+        if (key.endsWith(':complete')) await deps.complete(t.todoId);
+        else if (e.html) { await deps.post(t.todoId, e.html); posted++; }
+      } catch (err) {
+        await deps.release(t.id, key);
+        throw err;
+      }
+    }
+  }
+  return posted;
+}
+
+/** The whole run. One ticket failing never stops the others. */
+export async function runTicketSyncWith(deps: SyncDeps): Promise<SyncResult> {
+  const out: SyncResult = { tickets: 0, posted: 0, skipped: 0, failed: 0 };
+  for (const t of await deps.tickets()) {
+    out.tickets++;
+    try {
+      const n = await syncTicket(t, deps);
+      if (n === null) out.skipped++; else out.posted += n;
+    } catch (err) {
+      out.failed++;
+      console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_ticket_sync_failed',
+        error_class: (err as Error)?.constructor?.name ?? 'UnknownError', context: { ticket: t.id, subject_type: t.subjectType, subject: t.subjectId } }));
+    }
+  }
+  console.log(JSON.stringify({ level: 'info', service: 'backend', event: 'board_ticket_sync_run', outcome: out.failed ? 'partial' : 'success', context: out }));
+  return out;
+}
+
+/** Production entry point (the cron). */
+export async function runTicketSync(): Promise<SyncResult> {
+  const { syncDeps } = await import('./ticketSyncIo');
+  return runTicketSyncWith(await syncDeps());
+}
