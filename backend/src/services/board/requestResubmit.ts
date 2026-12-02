@@ -29,6 +29,8 @@ export const RESUBMIT_TOOL_FIELDS = [
   'run_frequency', 'touches', 'environment', 'inputs', 'writes', 'side_effects', 'reversible', 'reversibility_note',
 ] as const;
 export type ResubmitToolField = typeof RESUBMIT_TOOL_FIELDS[number];
+/** Answers that only mean something for a tool that writes (gateToolRequest stores them as null otherwise). */
+const WRITE_ONLY_FIELDS = ['side_effects', 'reversible', 'reversibility_note'] as const;
 type FormValue = string | boolean | string[];
 
 export interface ResubmitInput {
@@ -117,8 +119,10 @@ export function waitingOnIntern(r: LockedRequest): boolean {
 /** Pure: the issues in `after` that `before` did not have (by rule), i.e. what the edit itself broke. */
 export function newIssues(before: GateVerdict, after: GateVerdict): Array<{ rule: string; detail: string }> {
   if (after.ok) return [];
-  const had = new Set(before.ok ? [] : before.issues.map((i) => i.rule));
-  return after.issues.filter((i) => !had.has(i.rule));
+  // Rule AND its text: editing a field the old form already broke to ANOTHER bad value changes the text, so it refuses.
+  const sig = (i: { rule: string; detail: string }) => `${i.rule}\u0000${i.detail}`;
+  const had = new Set(before.ok ? [] : before.issues.map(sig));
+  return after.issues.filter((i) => !had.has(sig(i)));
 }
 
 /** The flow with its I/O injected. */
@@ -157,6 +161,12 @@ export async function resubmitWith(id: string, actorEmail: string, input: Resubm
         const broke = newIssues(before, after);
         if (broke.length) return { kind: 'invalid', message: broke.map((i) => i.detail).join(' ') };
         for (const f of edited) detailFields[f] = after.ok && after.detail[f] !== undefined ? after.detail[f] : merged[f];
+        // A tool switched to read-only drops its side-effect answers, as filing stores them (null), recorded like any edit.
+        if (after.ok && after.detail.writes === false) {
+          for (const f of WRITE_ONLY_FIELDS) {
+            if (detail[f] != null && !edited.includes(f)) { detailFields[f] = null; changes.push({ field: f, was: detail[f], now: null }); }
+          }
+        }
       }
     }
     if (!changes.length) return { kind: 'nothing_changed', message: 'Nothing was changed. Edit the request, then resubmit.' };

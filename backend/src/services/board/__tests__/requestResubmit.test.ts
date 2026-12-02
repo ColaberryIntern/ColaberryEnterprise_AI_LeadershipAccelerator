@@ -98,6 +98,23 @@ describe('resubmitWith', () => {
     expect(committed.find((c) => c[0] === 'updateDetail')?.[1]).toEqual({ purpose: 'A clearer purpose for the feed reader tool.' });
   });
 
+  it('editing a field the old form already broke to ANOTHER bad value is refused (the old problem is no cover)', async () => {
+    const old = { ...FORM, acts_on_output: 'left@colaberry.com' };
+    expect((await realGate(old, 'marketing')).ok).toBe(false);
+    const { deps, committed } = world(SENT_BACK, old);
+    expect((await resubmitWith('r1', 'v@x.com', { tool_request: { acts_on_output: 'nobody@nowhere.example' } }, deps)).kind).toBe('invalid');
+    expect(committed).toEqual([]);
+  });
+
+  it('switching writes off clears the side-effect answers, as filing would, and records them', async () => {
+    const writing = { ...FORM, writes: true, side_effects: 'Posts a reply on Skool.', reversible: true, reversibility_note: 'Delete the reply.' };
+    expect((await realGate(writing, 'marketing')).ok).toBe(true);
+    const { deps, committed } = world(SENT_BACK, writing);
+    const out = await resubmitWith('r1', 'v@x.com', { tool_request: { writes: false } }, deps);
+    expect(out).toMatchObject({ kind: 'resubmitted', changed: ['writes', 'side_effects', 'reversible', 'reversibility_note'] });
+    expect(committed.find((c) => c[0] === 'updateDetail')?.[1]).toEqual({ writes: false, side_effects: null, reversible: null, reversibility_note: null });
+  });
+
   it('a change request edits its title / description only; a tool form on it is refused (nothing written)', async () => {
     const change = { ...SENT_BACK, kind: 'change', last_verb: null, team_wrote_last: true };
     const a = world(change);
