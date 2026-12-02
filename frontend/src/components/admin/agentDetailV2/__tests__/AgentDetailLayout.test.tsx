@@ -241,12 +241,38 @@ describe('AgentDetailLayout — relocated real controls (verbatim from AgentDeta
 });
 
 describe('AgentDetailLayout — new in Track A0', () => {
-  it('dark mode toggle flips the scoped .adv2-dark class and its own label', async () => {
+  /**
+   * R1, 2026-12-02 — these two replace a test that asserted the OPPOSITE: that a
+   * "Dark mode" button flipped a scoped `.adv2-dark` class on this page. R1 removed
+   * that feature, so the old test was pinning behaviour the product no longer has.
+   *
+   * It is replaced rather than deleted, because the reason needs to outlive the
+   * commit. The toggle was session-only with no persistence and was the only one in
+   * the product, which is part of why Ali said the page did not look like part of
+   * the platform. It could NOT simply be re-pointed at the platform's own
+   * [data-theme="dark"]: that palette never redefines --status-*-bg or --amber-50,
+   * so every soft pill would have stayed a pale chip on a near-black card. If a
+   * future change fills those steps in, this is the test to rewrite, and
+   * styles/__tests__/agentWorkspaceTokens.test.ts is the other half of the gate.
+   */
+  it('carries no dark-mode toggle and no scoped dark palette of its own', async () => {
     await render(baseProps());
-    expect(container.querySelector('.adv2-page.adv2-dark')).toBeNull();
-    await act(async () => { findButton(container, 'Dark mode').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(container.querySelector('.adv2-page.adv2-dark')).toBeTruthy();
-    expect(findButton(container, 'Light mode')).toBeTruthy();
+    const labels = Array.from(container.querySelectorAll('button')).map((b) => b.textContent?.trim());
+    expect(labels).not.toContain('Dark mode');
+    expect(labels).not.toContain('Light mode');
+    expect(container.querySelector('.adv2-dark')).toBeNull();
+  });
+
+  it('shows the platform brand mark, and does not carry a second product name', async () => {
+    await render(baseProps());
+    const brand = container.querySelector('.adv2-sidebar-brand');
+    expect(brand).toBeTruthy();
+    expect(brand!.textContent).toContain('Colaberry Admin');
+    expect(brand!.querySelector('img')?.getAttribute('src')).toBe('/colaberry-icon.png');
+    // The mark this replaced. A second product name one rail away from the
+    // platform's own is exactly what "it should look like it's part of this
+    // platform" was about.
+    expect(brand!.textContent).not.toMatch(/refactored/i);
   });
 
   it('"Back to Admin" is a real link to /admin/workforce', async () => {
