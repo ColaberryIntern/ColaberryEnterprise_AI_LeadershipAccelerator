@@ -41,6 +41,7 @@ let R: typeof import('../libraryRead');
 let Q: typeof import('../libraryQueue');
 let B: typeof import('./fixtures/boardPlatformSeed');
 let request: typeof import('supertest');
+let board: import('./fixtures/boardPlatformSeed').BoardSeed;
 let app: import('express').Express;
 const alerts: string[] = [];
 const ALL = ['employees', 'employees_and_interns'] as const;
@@ -57,7 +58,7 @@ if (HAS_DB) {
     fresh = people.fresh;
     seed = await people.makeSeed(db);
     B = await import('./fixtures/boardPlatformSeed');
-    await B.seedBoardPlatform(db);
+    board = await B.seedBoardPlatform(db);
     D = await import('../libraryDecide');
     S = await import('../librarySubmit');
     R = await import('../libraryRead');
@@ -175,6 +176,48 @@ describeIfDb('D1: a lead deleted after a clear result refuses every decision, fr
   });
 });
 
+describeIfDb('D1: submitters known only through a government project or an agent domain can still be decided', () => {
+  /** The agent-domain org the board's domain reader looks in (agentDomainProvisionedReader.AGENT_DOMAIN_ORG_ID, as the D8 seed uses). */
+  const AGENT_DOMAIN_ORG_ID = 'acdfa378-3613-4e6f-850f-1bbfb9d3e789';
+  /** A platform identity and an active delivery_project_members row on the seed's pursuit: nothing else. */
+  async function govOnly(email: string): Promise<void> {
+    const identity = await seed.identity(email);
+    const { default: DeliveryProjectMember } = await import('../../../models/DeliveryProjectMember');
+    await DeliveryProjectMember.create({ delivery_project_id: board.deliveryProjectId, platform_identity_id: identity, delivery_role: 'builder',
+      status: 'active', granted_at: new Date() } as never, { hooks: false });
+  }
+  /** An org_members row (email only) in the agent-domain org that an agent domain names as its manager: nothing else. */
+  async function domainOnly(email: string): Promise<void> {
+    const member = await seed.member(AGENT_DOMAIN_ORG_ID, email, {});
+    const owner = await seed.enrollment(`owner.${email}`); // the domain's project belongs to someone else, unlinked to this email
+    const base = await one<{ program_id: string; tenant_id: string }>("SELECT program_id::text AS program_id, tenant_id::text AS tenant_id FROM projects WHERE name = 'platform build'");
+    const { default: Project } = await import('../../../models/Project');
+    const project = await Project.create({ enrollment_id: owner, program_id: base.program_id, tenant_id: base.tenant_id, name: `sales build ${email}` } as never,
+      { hooks: false }) as unknown as { id: string };
+    await db.query(`INSERT INTO agent_domain_projects (id, tenant_id, student_project_id, domain_key, provisioned_by, manager_identity_id)
+                    VALUES (gen_random_uuid(), :tenant, :project, 'sales', 'test', :member)`, { replacements: { tenant: base.tenant_id, project: project.id, member } });
+  }
+  it.each([['a government member (platform identity + delivery project member)', 'gov'], ['an agent-domain manager', 'domain']])(
+    '%s: the board knows them, their group is clear, and the Library approver can approve, send back and reject their shares', async (_n, kind) => {
+      const email = `${fresh(kind)}@decide.test`;
+      if (kind === 'gov') await govOnly(email); else await domainOnly(email);
+      const { resolveBoardIdentity } = await import('../../board/boardIdentity');
+      const who = await resolveBoardIdentity(email);
+      expect(who).toMatchObject({ known: true, isApprover: false, sections: [] });
+      if (kind === 'gov') expect(who).toMatchObject({ govMember: true, govProjects: [board.deliveryProjectId], agentDomains: [] });
+      else expect(who).toMatchObject({ govMember: false, agentDomains: ['sales'] });
+      const { createLinkedPeople } = await import('../libraryPeople');
+      const { sequelizePeopleQuery } = await import('../libraryAccessService');
+      expect(await createLinkedPeople(sequelizePeopleQuery(db))(email)).toMatchObject({ clear: true, emails: [email] });
+      const expected = { approve: 'approved', send_back: 'sent_back', reject: 'rejected' } as const;
+      for (const d of EVERY) {
+        const s = await share(email);
+        await expect(decide(B.APPROVER, s, d)).resolves.toMatchObject({ status: expected[d], replayed: false });
+        expect((await stateOf(s)).decisions).toBe(1);
+      }
+    });
+});
+
 describeIfDb('C4: withdrawals, other versions going live, and the hash', () => {
   it('a share withdrawn while the decision waits for the version: NotWaiting, one withdrawn event, no decision', async () => {
     const { a } = pair('withdraw');
@@ -237,6 +280,27 @@ describeIfDb('C8 and C18: who sees a share and a version', () => {
     const open = await share(pair('foreveryone').a);
     await decide(B.APPROVER, open, 'approve', { audience: 'employees_and_interns' });
     expect((await R.readItem({ audiences: [...INTERN] }, open.itemId, { db, names })).versionId).toBe(open.versionId);
+  });
+  it('the queue lists waiting shares only: approved, sent back, rejected, withdrawn and pulled ones never appear', async () => {
+    const p = pair('queueonly');
+    const waiting = await share(p.a);
+    const approved = await share(p.a);
+    const sentBack = await share(p.a);
+    const rejected = await share(p.a);
+    const withdrawn = await share(p.b);
+    const pulled = await share(p.b);
+    await decide(B.APPROVER, approved, 'approve');
+    await decide(B.APPROVER, sentBack, 'send_back');
+    await decide(B.APPROVER, rejected, 'reject');
+    await R.withdrawShare(p.b, withdrawn.versionId, { db });
+    await decide(B.APPROVER, pulled, 'approve');
+    await db.query("UPDATE library_versions SET status = 'pulled', pulled_at = NOW() WHERE id = :id", { replacements: { id: pulled.versionId } });
+    const ids = (await Q.libraryQueueItems({ email: B.APPROVER, isApprover: true }, { db, env: process.env })).map((i) => i.id);
+    expect(ids).toContain(waiting.versionId);
+    for (const gone of [approved, sentBack, rejected, withdrawn, pulled]) expect(ids).not.toContain(gone.versionId);
+    const statuses = await db.query<{ status: string }>('SELECT status FROM library_versions WHERE id IN (:ids)',
+      { replacements: { ids: ids.slice() }, type: (await import('sequelize')).QueryTypes.SELECT });
+    expect(new Set(statuses.map((s) => s.status))).toEqual(new Set(['submitted']));
   });
   it('a sent-back note reaches the sender and the Library approver only', async () => {
     const { a } = pair('note');

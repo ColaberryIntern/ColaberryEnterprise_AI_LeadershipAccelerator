@@ -11,6 +11,10 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({ listA
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: async () => [] }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: async () => [], loadLastMessages: async () => new Map() }));
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: async () => new Map() }));
+// main (PR #4642): the queue carries vetted bids for approvers and the gov team. One fixed card, so the golden covers them.
+jest.mock('../../services/board/boardVettedBids', () => ({ vettedBids: async () => [{ id: 'bid-1', title: 'County data platform', agency: 'Test County',
+  closeDate: '2026-12-20', daysLeft: 18, priority: false, fitScore: 82, estimatedValue: 250000, valueBasis: 'estimated', category: 'IT services',
+  coveragePct: 70, reason: 'Strong fit', quote: null, openUrl: 'https://enterprise.colaberry.ai/admin/gov-qualification', sourceUrl: null }] }));
 jest.mock('../../services/library/libraryAccessService', () => ({ ...jest.requireActual('../../services/library/libraryAccessService'),
   libraryAccessFor: (...a: unknown[]) => mockAccess(...a) }));
 jest.mock('../../services/library/libraryPeople', () => ({ ...jest.requireActual('../../services/library/libraryPeople'),
@@ -48,6 +52,8 @@ const PEOPLE: Record<string, { id: object; access: object }> = {
   internWithMgmt: { id: who('ian@example.test', { sections: ['program'] }), access: { role: 'intern', canUse: true, audiences: INTERN_AUD, unclear: null } },
   unclear: { id: who('una@example.test'), access: { role: 'intern', canUse: true, audiences: INTERN_AUD, unclear: 'linked_people' } },
   unknown: { id: who('nobody@example.test', { known: false }), access: { role: 'unknown', canUse: false, audiences: [], unclear: null } },
+  // main (v1.40.0): on the gov team but not an approver. Reads the queue (its gov half), and must never get shares.
+  govTeamMember: { id: who('gina.gov@example.test', { govTeam: true, sections: ['gov_contracts'] }), access: { role: 'employee', canUse: true, audiences: ALL, unclear: null } },
 };
 const as = (kind: string) => {
   const p = PEOPLE[kind];
@@ -198,17 +204,23 @@ describe('until it is approved, only the sender and the Library approver can see
 });
 
 /**
- * The queue response the base commit (f6326d202, before LB2.5) gives for this exact fixture, recorded by running this test
- * against that commit's boardQueue.ts and boardQueueRoutes.ts. Without ?shares=1 the response must stay byte-for-byte this.
+ * The queue responses main gives for this exact fixture WITHOUT LB2.5: recorded by running this test against origin/main's
+ * (201eaff26, PR #4642) boardQueue.ts and boardQueueRoutes.ts. BASE_QUEUE is an approver's; BASE_GOV_QUEUE a gov-team member's
+ * who is not an approver (main's gov half). Without ?shares=1, and for anyone but the Library approver, the bytes stay these.
  */
-const BASE_QUEUE = '{"items":[{"kind":"tool","id":"55555555-5555-4555-8555-555555555555","title":"Need a CRM read tool","from":"om-b",'
-  + '"fromName":"Bea Builder","context":"agent domain admissions","waitingSince":"2026-12-01T12:00:00.000Z",'
-  + '"decide":"/queue/tool/55555555-5555-4555-8555-555555555555/decide","lastMessage":null,"ticketUrl":null,"hoursWaiting":30,"stale":false}],'
-  + '"staleCount":0,"replies":[],"all":[],"gov":[],"elsewhere":[{"label":"Capability confirmations","url":"https://enterprise.colaberry.ai/admin/capability-board"},'
+const VETTED_JSON = '"vetted":[{"id":"bid-1","title":"County data platform","agency":"Test County","closeDate":"2026-12-20","daysLeft":18,'
+  + '"priority":false,"fitScore":82,"estimatedValue":250000,"valueBasis":"estimated","category":"IT services","coveragePct":70,"reason":"Strong fit",'
+  + '"quote":null,"openUrl":"https://enterprise.colaberry.ai/admin/gov-qualification","sourceUrl":null}]';
+const ELSEWHERE_JSON = '"elsewhere":[{"label":"Capability confirmations","url":"https://enterprise.colaberry.ai/admin/capability-board"},'
   + '{"label":"Gov qualification approvals","url":"https://enterprise.colaberry.ai/admin/gov-qualification"},'
   + '{"label":"Company library facts pending approval","url":"https://enterprise.colaberry.ai/admin/gov-dossier"},'
   + '{"label":"Gov documents, evidence, Gold, mark submitted (per contract)","url":"https://enterprise.colaberry.ai/admin/internship"},'
-  + '{"label":"Case studies to publish","url":"https://enterprise.colaberry.ai/admin/case-studies"}]}';
+  + '{"label":"Case studies to publish","url":"https://enterprise.colaberry.ai/admin/case-studies"}]';
+const BASE_QUEUE = '{"items":[{"kind":"tool","id":"55555555-5555-4555-8555-555555555555","title":"Need a CRM read tool","from":"om-b",'
+  + '"fromName":"Bea Builder","context":"agent domain admissions","waitingSince":"2026-12-01T12:00:00.000Z",'
+  + '"decide":"/queue/tool/55555555-5555-4555-8555-555555555555/decide","lastMessage":null,"ticketUrl":null,"hoursWaiting":30,"stale":false}],'
+  + `"staleCount":0,"replies":[],"all":[],"gov":[],${VETTED_JSON},${ELSEWHERE_JSON}}`;
+const BASE_GOV_QUEUE = `{"items":[],"staleCount":0,"replies":[],"all":[],"gov":[],${VETTED_JSON},${ELSEWHERE_JSON}}`;
 
 describe('the queue (C3, T15)', () => {
   const queue = (kind: string, query = '') => request(app).get(`/api/board/queue${query}`).set(as(kind));
@@ -223,6 +235,20 @@ describe('the queue (C3, T15)', () => {
   });
   it('Kes with ?shares=1 gets no shares: the same bytes', async () => {
     expect((await queue('boardApprover', '?shares=1')).text).toBe(BASE_QUEUE);
+  });
+  it('a gov-team member who is not an approver never gets shares: ?shares=1 gives main\'s gov-half bytes, and no Library statement runs', async () => {
+    const plain = await queue('govTeamMember');
+    expect(plain.status).toBe(200);
+    expect(plain.text).toBe(BASE_GOV_QUEUE);
+    for (const query of ['?shares=1', '?shares=0']) {
+      const r = await queue('govTeamMember', query);
+      expect([r.status, r.text]).toEqual([200, BASE_GOV_QUEUE]);
+    }
+    expect(world.seen).toEqual([]);
+    // Even with the member on the Library approver list, the gov half has no shares (loadQueue returns before any source runs).
+    process.env.BOARD_LIBRARY_APPROVERS = `${ALI},gina.gov@example.test`;
+    try { expect((await queue('govTeamMember', '?shares=1')).text).toBe(BASE_GOV_QUEUE); } finally { process.env.BOARD_LIBRARY_APPROVERS = ALI; }
+    expect(world.seen).toEqual([]);
   });
   it('the Library approver with ?shares=1 gets the share with the sender\'s name and no email, after every other request', async () => {
     const r = await queue('libraryApprover', '?shares=1');

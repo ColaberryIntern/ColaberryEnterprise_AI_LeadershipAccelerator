@@ -45,6 +45,11 @@ describe('libraryQueueItems', () => {
     await expect(libraryQueueItems(ALI, { db: stub([QROW]), names, env, ready: () => false })).rejects.toMatchObject({ name: 'LibraryUnavailable' });
     expect(calls).toEqual([]);
   });
+  it('the query asks for waiting (submitted) shares only, and nothing else narrows or widens it', () => {
+    // The real filtering is proved on Postgres (libraryDecide.integration: a share in every status, only the waiting one listed).
+    const where = LIBRARY_QUEUE_SQL.replace(/\s+/g, ' ').match(/WHERE (.*?) ORDER BY/);
+    expect(where && where[1]).toBe("v.status = 'submitted'");
+  });
   it('no shares waiting is an empty list', async () => {
     expect(await libraryQueueItems(ALI, { db: stub([]), names, env, ready: () => true })).toEqual([]);
   });
