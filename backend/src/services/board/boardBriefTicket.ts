@@ -5,6 +5,10 @@
  *
  *   'initial'  posted ONCE per ticket, right after the ticket is opened or adopted (and by the backfill). Keyed
  *              `brief:initial` in board_ticket_events, so a second call is 'already' and posts nothing.
+ * 2026-12-02 (Ali: "The Post Brief should be the exact same thing you would get if you clicked on the Brief button"): the
+ * board sends the page its 📋 Brief button shows (`pageHtml`), and that page is what goes up (PDF rendered from it, plus
+ * the HTML). The server's own render (boardBriefHtml) is the fallback for a board that sends none, and the backfill.
+ *
  *   'manual'   the board's "Post Brief" button: a fresh copy each press, with a one-minute guard key
  *              (`brief:manual:<minute>`) so a double click posts once.
  *
@@ -35,7 +39,7 @@ const log = (level: 'info' | 'warn', event: string, extra: Record<string, unknow
   (level === 'warn' ? console.warn : console.log)(JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event, ...extra }));
 
 /** The flow with its I/O injected. */
-export async function postBriefWith(type: SubjectType, id: string, reason: BriefReason, by: string, deps: BriefDeps): Promise<BriefPostOutcome> {
+export async function postBriefWith(type: SubjectType, id: string, reason: BriefReason, by: string, deps: BriefDeps, pageHtml?: string): Promise<BriefPostOutcome> {
   const ticket = await deps.ticket(type, id);
   if (!ticket) return 'no_ticket';
   const now = deps.now();
@@ -44,7 +48,9 @@ export async function postBriefWith(type: SubjectType, id: string, reason: Brief
   try {
     const subject = await deps.load(type, id);
     if (!subject) { await deps.release(ticket.id, key); return 'not_found'; }
-    const { title, html, headline } = briefPage(subject, now);
+    const rendered = briefPage(subject, now);
+    const { title, headline } = rendered;
+    const html = pageHtml && pageHtml.trim() ? pageHtml : rendered.html;
     const stamp = now.toISOString().slice(0, 10);
     let pdf: Buffer | null = null;
     try { pdf = await deps.pdf(html); } catch (err) {
@@ -67,6 +73,15 @@ export async function postBriefWith(type: SubjectType, id: string, reason: Brief
 const TEAM_VIEW = { email: 'board-ticket@colaberry.com', name: 'Board', known: true, isApprover: false, sections: ['gov_contracts'],
   govMember: false, govProjects: [] as string[], agentDomains: [] as string[], govTeam: true };
 
+/** A contract's Brief as its Basecamp list may show it (interns follow it): the board renders its Post Brief page from this. */
+export async function loadTeamGovBrief(id: string): Promise<Omit<import('./boardGovBrief').GovBrief, 'decision'> | null> {
+  const { loadGovBrief } = await import('./boardGovBrief');
+  const b = await loadGovBrief(TEAM_VIEW, id);
+  if (!b) return null;
+  const { decision: _omit, ...brief } = b; // never on an intern-visible ticket
+  return brief;
+}
+
 export async function defaultBriefDeps(): Promise<BriefDeps> {
   const store = await import('./ticketStore');
   const ops = await import('../ops/internRequestTickets');
@@ -76,11 +91,8 @@ export async function defaultBriefDeps(): Promise<BriefDeps> {
     ticket: (type, id) => store.getTicket(type, id),
     load: async (type, id) => {
       if (type === 'gov') {
-        const { loadGovBrief } = await import('./boardGovBrief');
-        const b = await loadGovBrief(TEAM_VIEW, id);
-        if (!b) return null;
-        const { decision: _omit, ...brief } = b; // never on an intern-visible ticket
-        return { type: 'gov', brief };
+        const brief = await loadTeamGovBrief(id);
+        return brief ? { type: 'gov', brief } : null;
       }
       const { default: ChangeRequest } = await import('../../models/AgentDomainChangeRequest');
       const row = await ChangeRequest.findByPk(id);
@@ -101,8 +113,8 @@ export async function defaultBriefDeps(): Promise<BriefDeps> {
   };
 }
 
-export async function postBrief(type: SubjectType, id: string, reason: BriefReason, by: string): Promise<BriefPostOutcome> {
-  return postBriefWith(type, id, reason, by, await defaultBriefDeps());
+export async function postBrief(type: SubjectType, id: string, reason: BriefReason, by: string, pageHtml?: string): Promise<BriefPostOutcome> {
+  return postBriefWith(type, id, reason, by, await defaultBriefDeps(), pageHtml);
 }
 
 /** The ticket hook: the first Brief right after a ticket is opened or adopted. Never throws, never blocks the caller. */

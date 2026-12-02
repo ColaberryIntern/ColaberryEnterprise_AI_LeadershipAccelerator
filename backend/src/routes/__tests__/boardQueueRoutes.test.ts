@@ -165,10 +165,20 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     mockBriefPost.mockResolvedValue('posted');
     const r1 = await request(app).post(`/api/board/queue/change/${RID}/brief-post`).set(as(KES)).send({});
     expect(r1.status).toBe(201); expect(r1.body).toEqual({ posted: true });
-    expect(mockBriefPost).toHaveBeenLastCalledWith('request', RID, 'manual', 'kes@colaberry.com');
+    expect(mockBriefPost).toHaveBeenLastCalledWith('request', RID, 'manual', 'kes@colaberry.com', undefined);
     expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({})).status).toBe(201);
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(RAM)).send({})).status).toBe(201);
-    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'manual', 'ram@colaberry.com');
+    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'manual', 'ram@colaberry.com', undefined);
+    // The board's own Brief page, and the first post right after the ticket opens.
+    const PAGE = '<!doctype html><html><body>brief</body></html>';
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'initial' })).status).toBe(201);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'initial', 'ali@colaberry.com', PAGE);
+    const n = mockBriefPost.mock.calls.length;
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: '<script>x</script>' })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'later' })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, extra: 1 })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: '<!doctype html>' + 'x'.repeat(3_000_001) })).status).toBeGreaterThanOrEqual(400); // 413 here (test app limit), 400 in prod (5 MB limit, 3 MB cap)
+    expect(mockBriefPost.mock.calls.length).toBe(n);
     mockBriefPost.mockResolvedValue('already');
     const r2 = await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({});
     expect(r2.status).toBe(200); expect(r2.body).toEqual({ posted: false, reason: 'just_posted' });
