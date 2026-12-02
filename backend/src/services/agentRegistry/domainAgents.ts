@@ -186,4 +186,43 @@ export const DOMAIN_AGENT_ENTRIES: AgentSeedEntry[] = [
     description: describe('Website',
       'the public website surface and what it publishes.'),
   },
+  // The two domains added 2026-12-01 for Harpreet and Megan (AF9.8, owed since 17 Nov).
+  //
+  // Added here rather than by writing two `ai_agents` rows by hand, because everything
+  // downstream already keys off this list: `agentNameByDomainKey()` inverts `domainKeyOf` over
+  // it, `linkDomainAgents` fills `agent_domain_projects.agent_id` from that map, and
+  // `seedDomainAgentIdentities` reads each domain's `manager_identity_id` and passes it as
+  // `reportsToOrgMemberId`. Both managers were set when the domains were provisioned, so these
+  // two entries are the whole change: the rows, the link and the reporting line all follow.
+  //
+  // Until now both domains reported `no_registry_entry` from `linkDomainAgents`, which is the
+  // outcome that exists precisely so a missing entry is visible rather than silently skipped.
+  {
+    ...releaseZero(),
+    agent_name: 'RecruitingDomainAgent',
+    module: 'agentDomain',
+    source_file: 'backend/src/services/agentDomain/',
+    // No 'recruiting' member in the union. 'operations' follows the Sales precedent above:
+    // the honest existing value for a department agent, rather than a literal minted for
+    // tidiness. NOT 'partnerships', which means the employer relationship rather than the
+    // candidate submission this owns.
+    category: 'operations',
+    description: describe('Recruiting',
+      'putting Hire candidates in front of real roles: what is missing from a profile before '
+      + 'it can be submitted, which candidates fit an open role, and the employer follow-up '
+      + 'that goes with it.'),
+  },
+  {
+    ...releaseZero(),
+    agent_name: 'CommunicationsDomainAgent',
+    module: 'agentDomain',
+    source_file: 'backend/src/services/agentDomain/',
+    // Deliberately NOT 'outbound', for the reason stated at the top of this file: that category
+    // means the agent SENDS, and this one sends nothing. Borrowing it to inherit a kill switch
+    // would misdescribe the row, and `domainAgents.test.ts` fails if any entry here takes it.
+    category: 'operations',
+    description: describe('Communications',
+      'the Comms Hub surface: event publication readiness, delivery triage when a send fails '
+      + 'or part-sends, and the attendance read behind a broadcast.'),
+  },
 ];
