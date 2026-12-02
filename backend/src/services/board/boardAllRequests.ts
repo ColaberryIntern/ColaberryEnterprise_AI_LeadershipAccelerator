@@ -8,7 +8,10 @@
  *
  * Stage is DERIVED from rows the platform already keeps (status + the latest tool decision), never stored:
  *   you     submitted, nobody has sent it back          -> Ali or Kes owe a decision
- *   intern  submitted, last decision was send_back      -> the requester owes more detail
+ *   intern  submitted, and either the last decision was send_back, or the team (Ali, Kes) wrote last on its thread
+ *           -> the requester owes an answer. The second half is how a CHANGE request is sent back (Ali, 2026-12-01, option
+ *              A: the same verbs on both kinds): a change request has no send_back verb, so Send back on the board is a reply
+ *              from Brief, and the stage follows the thread. A requester's reply hands it back to the approver.
  *   build   approved to build                           -> the build ticket / build is next
  *   closed  declined, denied, withdrawn, or approved by pointing at an existing tool
  *
@@ -28,6 +31,8 @@ export interface AllRequestRow {
   requested_at: Date | string | null;
   updated_at: Date | string | null;
   last_verb: string | null;
+  /** True when the latest message on the thread is from someone other than the requester. */
+  team_wrote_last?: boolean | null;
 }
 
 export interface AllRequest {
@@ -48,8 +53,8 @@ export const RECENT_DAYS = 30;
 export const ALL_LIMIT = 200;
 
 /** Pure: the stage from a request's status and its latest tool decision verb. */
-export function stageOf(status: string, lastVerb: string | null): RequestStage {
-  if (status === 'submitted') return lastVerb === 'send_back' ? 'intern' : 'you';
+export function stageOf(status: string, lastVerb: string | null, teamWroteLast = false): RequestStage {
+  if (status === 'submitted') return lastVerb === 'send_back' || teamWroteLast ? 'intern' : 'you';
   if (status === 'approved') return lastVerb === 'assign_existing_tool' ? 'closed' : 'build';
   return 'closed';
 }
@@ -60,7 +65,7 @@ const iso = (v: Date | string | null): string | null => (v ? new Date(v).toISOSt
 export function toAllRequest(r: AllRequestRow): AllRequest {
   return {
     kind: r.kind === 'tool' ? 'tool' : 'change', id: String(r.id), title: r.title, from: r.requested_by_identity,
-    context: `agent domain ${r.domain_key}`, status: r.status, stage: stageOf(r.status, r.last_verb),
+    context: `agent domain ${r.domain_key}`, status: r.status, stage: stageOf(r.status, r.last_verb, !!r.team_wrote_last),
     requestedAt: iso(r.requested_at), changedAt: iso(r.updated_at),
   };
 }
@@ -71,7 +76,9 @@ export async function loadAllRequests(): Promise<AllRequest[]> {
   const rows = await sequelize.query<AllRequestRow>(
     `SELECT r.id, r.kind, r.title, r.domain_key, r.status, r.requested_by_identity, r.requested_at, r.updated_at,
             (SELECT d.verb FROM agent_domain_tool_request_decisions d
-              WHERE d.change_request_id = r.id ORDER BY d.decided_at DESC LIMIT 1) AS last_verb
+              WHERE d.change_request_id = r.id ORDER BY d.decided_at DESC LIMIT 1) AS last_verb,
+            (SELECT lower(m.author_identity) <> lower(r.requested_by_identity) FROM agent_domain_tool_request_messages m
+              WHERE m.change_request_id = r.id ORDER BY m.posted_at DESC LIMIT 1) AS team_wrote_last
        FROM agent_domain_change_requests r
       WHERE r.status = 'submitted'
          OR r.updated_at > now() - make_interval(days => :days)

@@ -6,6 +6,13 @@ describe('stageOf', () => {
     expect(stageOf('submitted', null)).toBe('you');
     expect(stageOf('submitted', 'send_back')).toBe('intern');
   });
+  it('a pending request where the team wrote last is the intern\'s (how a change request is sent back); their reply hands it back', () => {
+    expect(stageOf('submitted', null, true)).toBe('intern');
+    expect(stageOf('submitted', null, false)).toBe('you');
+    // A decided request is not reopened by a message: the decision decides its stage.
+    expect(stageOf('approved', 'approve_to_build', true)).toBe('build');
+    expect(stageOf('declined', null, true)).toBe('closed');
+  });
   it('approved to build is "build next"; approved by pointing at an existing tool is closed (nothing to build)', () => {
     expect(stageOf('approved', 'approve_to_build')).toBe('build');
     expect(stageOf('approved', null)).toBe('build'); // an approved CHANGE request: the change is still the team's to make
