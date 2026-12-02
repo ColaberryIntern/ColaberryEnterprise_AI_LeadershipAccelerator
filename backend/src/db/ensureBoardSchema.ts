@@ -38,9 +38,32 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_board_sessions_email ON board_sessions (email)`,
   // SYNAPSE live status: when this board's person last used VS Code. Nullable, and only live status reads it.
   `ALTER TABLE board_sessions ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
+  // Ticket store (2026-12-02): which Basecamp to-do belongs to which intern request or gov contract, and which events
+  // the sync job already posted to it. One ticket per subject (UNIQUE pair); one post per event key (UNIQUE pair), so a
+  // rerun posts nothing twice. See services/board/ticketStore.ts.
+  `CREATE TABLE IF NOT EXISTS board_tickets (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     subject_type VARCHAR(16) NOT NULL,
+     subject_id VARCHAR(128) NOT NULL,
+     kind VARCHAR(16),
+     bucket VARCHAR(32) NOT NULL,
+     todo_id VARCHAR(32) NOT NULL,
+     list_id VARCHAR(32),
+     url TEXT NOT NULL,
+     created_by VARCHAR(320) NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (subject_type, subject_id)
+   )`,
+  `CREATE TABLE IF NOT EXISTS board_ticket_events (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     ticket_id UUID NOT NULL REFERENCES board_tickets(id) ON DELETE CASCADE,
+     event_key VARCHAR(200) NOT NULL,
+     posted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (ticket_id, event_key)
+   )`,
 ];
 
-export const BOARD_TABLES = ['board_signin_codes', 'board_sessions'] as const;
+export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_tickets', 'board_ticket_events'] as const;
 
 export async function ensureBoardSchema(run: (sql: string) => Promise<unknown> = (sql) => sequelize.query(sql)): Promise<void> {
   for (const sql of STATEMENTS) {
