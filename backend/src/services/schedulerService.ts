@@ -3492,7 +3492,7 @@ export function startScheduler(): void {
       // (WEEKLY_LIVE_HANDOFF_ENABLED, off by default) and its own failure handling; it never blocks ingest.
       await import('./weeklyLive/handoff/handoffJob')
         .then((m) => m.runHandoff())
-        .catch((err: any) => console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'weekly_live.handoff.sweep_failed', outcome: 'failure', error_class: err?.name || 'Unknown' })));
+        .catch((err: unknown) => console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'weekly_live.handoff.sweep_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' })));
     }).catch((err: any) => {
       console.error('[Scheduler] Session recording ingest error:', err.message);
     });
