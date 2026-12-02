@@ -2,7 +2,15 @@ const create = jest.fn(); const emit = jest.fn().mockResolvedValue(undefined); c
 jest.mock('../../../openaiInstrumented', () => ({ getInstrumentedOpenAI: (_c: unknown, o: unknown) => { options.push(o); return { responses: { create } }; } }));
 jest.mock('../../../aiEventService', () => ({ emitAiEvent: (e: unknown) => emit(e) }));
 jest.mock('../researchBudget', () => ({ withBudget: async (_p: unknown, _n: unknown, _e: unknown, call: () => Promise<{ value: unknown }>) => (await call()).value }));
-import { MAX_CANDIDATES, searchGroup } from '../signalSearch';
+import { MAX_CANDIDATES, searchGroup, searchPrompt } from '../signalSearch';
+
+it('asks for pop-culture moments first, then AI and work (Ali, Dec 1: GTA 6 was invisible to the old search)', () => {
+  const p = searchPrompt([1, 6], { planId: 'p1', from: '2026-11-16', to: '2026-11-24', airDate: '2026-11-30' });
+  expect(p.indexOf('pop-culture moments')).toBeGreaterThan(-1);
+  expect(p.indexOf('pop-culture moments')).toBeLessThan(p.indexOf('news about AI and work'));
+  expect(p).toMatch(/games, film, TV, music, sport, memes/);
+  expect(p).toMatch(/at least 2 of them pop-culture moments/);
+});
 
 /** WL3.1: the one Responses API call records its cost, redacts user text, and never retries on one reservation. */
 const input = { planId: 'p1', from: '2026-11-16', to: '2026-11-24', airDate: '2026-11-30', forceNews: 'my card 4111 1111 1111 1111' };
