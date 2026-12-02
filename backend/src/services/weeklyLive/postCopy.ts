@@ -29,7 +29,7 @@ export interface PostCopy { platform: Platform; title?: string; description?: st
 export interface CopyCheckResult { ok: boolean; platform: Platform; problems: CopyProblem[] }
 
 const MESSAGES: Record<LintRule, string> = {
-  zero_price: 'Never say a class costs nothing ("free", "$0", "no cost", "no charge"). Remove these words.',
+  zero_price: 'Never say a class costs nothing. Remove the zero-price wording shown here.',
   partnership: 'This sounds like a partnership with Anthropic. We have none; reword it.',
   anthropic_logo: 'No Anthropic or Claude logos, in words or images.',
   on_screen_stat: 'No statistics on screen.',
