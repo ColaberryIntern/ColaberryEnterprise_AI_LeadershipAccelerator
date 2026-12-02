@@ -305,6 +305,33 @@ describeIfDb('D1: unclear, and the records it follows', () => {
 
 });
 
+describeIfDb('D1: a missing admin login, and each half of link 7', () => {
+  test('an identity link to a missing admin login is unclear, naming admin_users.by_id', async () => {
+    const { a } = pair('missingadmin');
+    const missing = '88888888-8888-4888-8888-888888888888';
+    await seed.identityLink(await seed.identity(a), 'admin_user', missing, null);
+    expect(await linkedPeople(a)).toEqual({ clear: false, reason: 'missing_record', detail: { link: 'admin_users.by_id', recordKind: 'admin', recordId: missing } });
+  });
+  test('link 7, each half on its own: a verified address or mailbox joins, an unverified one does not', async () => {
+    const half = async (label: string, verified: boolean, which: 'address' | 'mailbox') => {
+      const { a, b } = pair(label);
+      const other = `other.${b}`;
+      const enr = await seed.enrollment(a);
+      await ps.sequelize.query(`INSERT INTO job_search_inboxes (enrollment_id, address, mailbox, verified_at) VALUES (:e, :address, :mailbox, ${verified ? 'NOW()' : 'NULL'})`,
+        { replacements: { e: enr, address: which === 'address' ? b : other, mailbox: which === 'mailbox' ? b : other } });
+      return { a, b, other };
+    };
+    for (const which of ['address', 'mailbox'] as const) {
+      const v = await half(`inbox ${which}`, true, which);
+      expect((await group(v.a)).emails).toEqual([v.a, v.b, v.other].sort());
+      expect((await group(v.b)).emails).toEqual([v.a, v.b, v.other].sort());
+      const u = await half(`inbox unverified ${which}`, false, which);
+      expect((await group(u.a)).emails).toEqual([u.a]);
+      expect((await group(u.b)).emails).toEqual([u.b]);
+    }
+  });
+});
+
 describeIfDb('D1: repeat runs', () => {
   test('running the lookup twice gives the same answer and changes no row', async () => {
     const count = async () => JSON.stringify((await ps.sequelize.query(`SELECT
