@@ -172,5 +172,13 @@ export async function ensureRequestTicket(kind: TicketKind, id: string, actorEma
   if (running) return running;
   const p = (async () => ensureTicketWith(kind, id, actorEmail, await defaultDeps()))();
   inflight.set(key, p);
-  try { return await p; } finally { inflight.delete(key); }
+  try {
+    const out = await p;
+    // 2026-12-02 (Ali): the Brief goes on the ticket as soon as it exists (once: keyed brief:initial). Never blocks or fails this call.
+    if (out.kind === 'opened' || out.kind === 'exists') {
+      const { postInitialBriefSoon } = await import('./boardBriefTicket');
+      postInitialBriefSoon('request', id, actorEmail);
+    }
+    return out;
+  } finally { inflight.delete(key); }
 }

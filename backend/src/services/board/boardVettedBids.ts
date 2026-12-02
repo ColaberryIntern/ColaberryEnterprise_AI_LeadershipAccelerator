@@ -94,5 +94,10 @@ export async function vettedBids(now = Date.now()): Promise<QueueVettedItem[]> {
   return items;
 }
 
+/** A bid someone just passed on leaves the cached list at once (it is gone for everyone after the next read anyway). */
+export function forgetVetted(id: string): void {
+  if (cache) cache = { at: cache.at, items: cache.items.filter((b) => b.id !== id) };
+}
+
 /** Tests only. */
 export function resetVettedCache(): void { cache = null; }

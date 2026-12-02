@@ -15,6 +15,7 @@ import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRou
  *                                                                              send_back(missing_field) | deny)
  *   POST /api/board/queue/change/:id/decide     -> handleDecideChangeRequest
  *   GET  /api/board/vetted/:id/brief            a vetted bid's decision Brief
+ *   POST /api/board/vetted/:id/pass             pass on a vetted bid (team-wide, reversible hide)
  * Gov needs are answered at /api/board/gov/:projectId/needs/:key/resolve, which gives an approver canApprove.
  *
  * Gate: today's decide routes are requireAdmin; here it is the ONE approver list. The services keep their own rules on
@@ -64,6 +65,29 @@ router.get('/api/board/vetted/:id/brief', requireGovTeam, async (req, res) => {
     if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
     sendValidated(res, VettedBriefOut, brief, 'board_vetted_brief');
   } catch (err) { fail(res, err, 'board_vetted_brief_failed'); }
+});
+
+/**
+ * POST /api/board/vetted/:id/pass (2026-12-02, Ali: "a way to delete the bid from the list if I don't want to bid on it").
+ * The gov team. Body { reason?: string <= 500 }. Writes the discovery page's team-wide, reversible dismissal
+ * (services/board/boardVettedPass): gone from the board, the morning email and the discovery page; Restore lives on
+ * the discovery page's Hidden list.
+ *   200 { passed: true }   404 not a vetted bid right now (already passed, approved, closed, or a bad id: nothing written)
+ *   400 bad body   503 the gov workspace is not configured   500 logged
+ */
+const PassBody = z.object({ reason: z.string().max(500).optional() }).strict();
+router.post('/api/board/vetted/:id/pass', requireGovTeam, async (req, res) => {
+  const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).safeParse(req.params.id);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = PassBody.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'Send at most a reason (500 characters).', error_class: 'ValidationError' }); return; }
+  try {
+    const { passVettedBid } = await import('../../services/board/boardVettedPass');
+    const out = await passVettedBid(id.data, req.board!.email, body.data.reason ?? null);
+    if (out === 'not_found') { res.status(404).json({ error: 'That bid is no longer on the vetted list.' }); return; }
+    if (out === 'unconfigured') { res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
+    res.json({ passed: true });
+  } catch (err) { fail(res, err, 'board_vetted_pass_failed'); }
 });
 
 router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(handleDecideToolRequest));
