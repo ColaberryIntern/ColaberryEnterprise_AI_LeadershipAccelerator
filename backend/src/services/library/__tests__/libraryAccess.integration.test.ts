@@ -17,7 +17,7 @@
  *   C8  the database filter returns only live, approved versions whose audience the person may see, inside the query.
  *   Each permission-table person's role and gate, from the real identity, and checking twice changes nothing.
  */
-import type { PlatformSchema } from '../../../db/__tests__/helpers/libraryPlatformSchema';
+import { closeLibraryPlatformSchema, type PlatformSchema } from '../../../db/__tests__/helpers/libraryPlatformSchema';
 import type { LibraryAccessResult } from '../libraryAccessService';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -65,8 +65,9 @@ if (HAS_DB) {
       { db: ps.sequelize, env: { BOARD_LIBRARY_AUDIENCE: gate, BOARD_LIBRARY_APPROVERS: S.APPROVER }, log: () => undefined });
     ps.assertNoSqlErrors();
   });
-  afterEach(() => { ps.assertNoSqlErrors(); });
-  afterAll(async () => { await ps?.sequelize.close(); });
+  // Safe when the setup failed: no schema means no recorder to check, and close works whether or not setup finished.
+  afterEach(() => { if (ps) ps.assertNoSqlErrors(); });
+  afterAll(async () => { await closeLibraryPlatformSchema(); });
 }
 
 /** The real sign-in: a code from the service (its email sender replaced by a capture), then the real verify route. */
@@ -147,13 +148,15 @@ describeIfDb('D8: the SQL error recorder', () => {
   });
 
   test('the setup refuses a database that is not empty', async () => {
-    let other: { close: () => Promise<void> } | null = null;
+    // A fresh copy of the helper and of config/database: its own connection pool, on this (now full) database.
     await jest.isolateModulesAsync(async () => {
       const helper = await import('../../../db/__tests__/helpers/libraryPlatformSchema');
-      other = (await import('../../../config/database')).sequelize;
-      await expect(helper.setupLibraryPlatformSchema()).rejects.toThrow(/not empty/);
+      try {
+        await expect(helper.setupLibraryPlatformSchema()).rejects.toThrow(/refusing a database that is not empty/);
+      } finally {
+        await helper.closeLibraryPlatformSchema(); // already closed by the failed setup; calling it again is safe
+      }
     });
-    await (other as unknown as { close: () => Promise<void> }).close();
   });
 });
 

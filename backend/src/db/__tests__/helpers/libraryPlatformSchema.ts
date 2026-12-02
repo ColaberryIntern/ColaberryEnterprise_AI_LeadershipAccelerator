@@ -13,7 +13,15 @@ import type { Sequelize } from 'sequelize';
  *   1  models/index
  *   2  the models the queue imports only while it runs: GovQualification, GovAiVetting, GovProposalDocumentGap,
  *      GovProposalDocument, GovProposalDocumentVersion, GovProposalGateReview
- *   3  sequelize.sync(), ONCE (a second full sync on the same database hangs: resolveProjectForNewBuildRace.integration.test.ts)
+ *   3  every model's table, each model synced ONCE (syncModelsOnce.ts). Not `sequelize.sync()`: the model graph has
+ *      foreign-key cycles, so Sequelize syncs every model twice, and the second pass re-creates an index whose 64-character
+ *      name Postgres had cut to 63 (CI, 2026-12-02: 42P07). The two cycles are broken by creating brands and
+ *      openclaw_signals without their foreign keys, then adding those keys with changeColumn. Changing this order, or adding
+ *      a real model or schema function, follows D8's rule.
+ *
+ * Failure: any step that throws closes every connection at once and rejects with the step's name, the error class and
+ * SQL code; a setup that takes longer than SETUP_LIMIT_MS is stopped the same way. closeLibraryPlatformSchema() is safe
+ * to call whatever happened, so a failed setup never leaves an open pool that keeps jest running until CI's cap.
  *   4  ensureAgentDomainProjectSchema(); the whole migration seeds/migrations/20260905_add_person_identity.sql on ONE
  *      connection (it has its own BEGIN and COMMIT); ensurePlacementSchema(); ensureAdmissionsOpsIdentitySchema();
  *      ensureGrowthJourneySchema() (ADDED under D8's rule for a missed table: growth_journey_profiles and
@@ -102,25 +110,65 @@ export function wrapConnection(conn: PgConnection, record: (r: SqlErrorRecord) =
 }
 
 let once: Promise<PlatformSchema> | null = null;
+/** The connection handle, kept from the moment it is loaded, so it can be closed even when a setup step fails. */
+let handle: Sequelize | null = null;
+let closed = false;
+
+/** Longer than a healthy setup needs, and well under a test file's 300-second cap and its 240-second hook timeout. */
+export const SETUP_LIMIT_MS = 200_000;
 
 export function setupLibraryPlatformSchema(): Promise<PlatformSchema> {
-  if (!once) once = build();
+  if (!once) once = withTimeLimit(build(), SETUP_LIMIT_MS);
   return once;
+}
+
+function withTimeLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      closeLibraryPlatformSchema().catch(() => undefined)
+        .finally(() => reject(new Error(`libraryPlatformSchema: setup did not finish within ${ms / 1000} seconds; its connections were closed`)));
+    }, ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Closes the setup's connections. Safe to call when the setup failed, never ran, or was already closed: a test file's
+ * afterAll calls this instead of `ps.sequelize.close()`, so an open pool can never keep jest alive until CI's cap.
+ */
+export async function closeLibraryPlatformSchema(): Promise<void> {
+  if (!handle || closed) return;
+  closed = true;
+  await handle.close();
 }
 
 async function build(): Promise<PlatformSchema> {
   if (!process.env.DATABASE_URL) throw new Error('libraryPlatformSchema: DATABASE_URL is required (an empty integration database)');
   const { sequelize } = await import('../../../config/database');
+  handle = sequelize;
   let list: SqlErrorRecord[] = [];
-  installRecorder(sequelize, (r) => list.push(r));
-
-  await refuseNonEmpty(sequelize);
-  await runSetupSteps(sequelize);
-  const missing = await missingRequired(sequelize);
-  const setupErrors = list;
-  list = [];
-  console.log(JSON.stringify({ event: 'library_platform_schema_ready', setupErrors, missing }));
-  if (missing.length) throw new Error('libraryPlatformSchema: missing after setup: ' + missing.join(', '));
+  let step = 'adding the SQL error recorder';
+  let setupErrors: SqlErrorRecord[] = [];
+  try {
+    installRecorder(sequelize, (r) => list.push(r));
+    step = 'checking the database is empty';
+    await refuseNonEmpty(sequelize);
+    const sync = await runSetupSteps(sequelize, (s) => { step = s; });
+    step = 'checking every required table and column';
+    const missing = await missingRequired(sequelize);
+    setupErrors = list;
+    list = [];
+    console.log(JSON.stringify({ event: 'library_platform_schema_ready', setupErrors, missing, sync }));
+    if (missing.length) throw new Error('missing after setup: ' + missing.join(', '));
+  } catch (err) {
+    // Fail fast: close every connection now (an open pool kept jest running until CI's 300-second kill), and say which
+    // step failed with the error's class and SQL code only.
+    const e = (typeof err === 'object' && err !== null ? err : {}) as { name?: string; message?: string; parent?: { code?: string } };
+    const why = `${e.name ?? 'Error'}${e.parent?.code ? ` ${e.parent.code}` : ''}: ${String(e.message ?? err).slice(0, 300)}`;
+    await closeLibraryPlatformSchema().catch(() => undefined);
+    throw new Error(`libraryPlatformSchema: setup failed while ${step}. ${why}. Recorded SQL errors: ${JSON.stringify(list)}`);
+  }
 
   return {
     sequelize,
@@ -149,26 +197,39 @@ async function refuseNonEmpty(sequelize: Sequelize): Promise<void> {
   if (n !== 0) throw new Error(`libraryPlatformSchema: refusing a database that is not empty (${n} tables). It never drops anything.`);
 }
 
-async function runSetupSteps(sequelize: Sequelize): Promise<void> {
+async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void): Promise<{ deferred: string[]; foreignKeysNotAdded: string[] }> {
+  step('loading models/index and the gov models');
   await import('../../../models');
   await Promise.all([
     import('../../../models/GovQualification'), import('../../../models/GovAiVetting'), import('../../../models/GovProposalDocumentGap'),
     import('../../../models/GovProposalDocument'), import('../../../models/GovProposalDocumentVersion'), import('../../../models/GovProposalGateReview'),
   ]);
-  await sequelize.sync();
+  // Not sequelize.sync(): the model graph has foreign-key cycles, which make Sequelize sync every model twice and fail on a
+  // 64-character index name (syncModelsOnce.ts says why). This syncs each model once, with Sequelize's own Model.sync.
+  step('creating the model tables (each model synced once)');
+  const { syncModelsOnce } = await import('./syncModelsOnce');
+  const sync = await syncModelsOnce(sequelize);
+  step('ensureAgentDomainProjectSchema');
   const { ensureAgentDomainProjectSchema } = await import('../../ensureAgentDomainProjectSchema');
   await ensureAgentDomainProjectSchema();
+  step('running the person-identity migration');
   await runMigrationOnOneConnection(sequelize, path.join(__dirname, '..', '..', '..', 'seeds', 'migrations', '20260905_add_person_identity.sql'));
+  step('ensurePlacementSchema');
   const { ensurePlacementSchema } = await import('../../ensurePlacementSchema');
   await ensurePlacementSchema();
+  step('ensureAdmissionsOpsIdentitySchema');
   const { ensureAdmissionsOpsIdentitySchema } = await import('../../ensureAdmissionsOpsIdentitySchema');
   await ensureAdmissionsOpsIdentitySchema();
+  step('ensureGrowthJourneySchema');
   const { ensureGrowthJourneySchema } = await import('../../ensureGrowthJourneySchema');
   await ensureGrowthJourneySchema();
+  step('ensureGovProposalDocumentGapsSchema');
   const { ensureGovProposalDocumentGapsSchema } = await import('../../ensureGovProposalDocumentGapsSchema');
   await ensureGovProposalDocumentGapsSchema();
+  step('startBoard');
   const { startBoard } = await import('../../../boot/boardBoot');
   await startBoard();
+  return sync;
 }
 
 /** The migration has its own BEGIN and COMMIT, so it runs whole, on one connection, outside any other transaction. */

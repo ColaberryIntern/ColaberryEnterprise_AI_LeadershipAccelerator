@@ -18,7 +18,7 @@
  *     only, an identity only, and that running it twice changes nothing.
  * Every test fails if any SQL error was recorded that it did not cause on purpose (D8).
  */
-import type { PlatformSchema } from '../../../db/__tests__/helpers/libraryPlatformSchema';
+import { closeLibraryPlatformSchema, type PlatformSchema } from '../../../db/__tests__/helpers/libraryPlatformSchema';
 import type { LinkedPeople } from '../libraryPeople';
 import type { Seed } from './fixtures/peopleSeed';
 
@@ -100,8 +100,9 @@ if (HAS_DB) {
     };
     ps.assertNoSqlErrors();
   });
-  afterEach(() => { ps.assertNoSqlErrors(); });
-  afterAll(async () => { await ps?.sequelize.close(); });
+  // Safe when the setup failed: no schema means no recorder to check, and close works whether or not setup finished.
+  afterEach(() => { if (ps) ps.assertNoSqlErrors(); });
+  afterAll(async () => { await closeLibraryPlatformSchema(); });
 }
 
 describeIfDb('D1: link 1, and links 2 to 9 from either side (requires DATABASE_URL)', () => {
