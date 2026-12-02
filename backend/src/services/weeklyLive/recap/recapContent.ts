@@ -18,7 +18,19 @@ export const RecapSummarySchema = z.object({
 });
 export type RecapSummary = z.infer<typeof RecapSummarySchema>;
 
-export const NextEventUrlSchema = z.string().url().max(500).refine((u) => u.startsWith('https://'), 'must be an https link');
+/** The plain message an admin sees for a bad next event link (WL9.3). */
+export const NEXT_EVENT_URL_MESSAGE = 'The next event link must be an https link on eventbrite.com.';
+
+/** True for eventbrite.com itself or any subdomain (www., events.), never a look-alike such as eventbrite.com.evil.io. */
+export function isEventbriteHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === 'eventbrite.com' || h.endsWith('.eventbrite.com');
+}
+
+/** The next event is always an Eventbrite listing (WL9.3), so any other link is refused before it can reach an email. */
+export const NextEventUrlSchema = z.string().url().max(500).refine((u) => {
+  try { const p = new URL(u); return p.protocol === 'https:' && isEventbriteHost(p.hostname); } catch { return false; }
+}, NEXT_EVENT_URL_MESSAGE);
 
 /** A safe default when nothing was drafted yet: the class title and one idea to edit. */
 export function defaultSummary(title: string): RecapSummary {

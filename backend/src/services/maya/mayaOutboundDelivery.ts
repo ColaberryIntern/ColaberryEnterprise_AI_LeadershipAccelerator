@@ -33,6 +33,24 @@ export function isMayaReplyRow(row: Pick<MayaOutboundApproval, 'composed_by'>): 
   return String(row.composed_by || '').startsWith('maya_reply:');
 }
 
+/**
+ * A row composed by `mayaEmailService` (composed_by `maya_email:<purpose>`) - a message Maya
+ * SENDS, as opposed to `maya_reply:` which is her answer to an inbound one.
+ *
+ * These were the one Maya family delivered with NO reply-to, so every answer to one landed on
+ * `env.emailFrom` (`info@colaberry.com` in production), a mailbox nothing watches and which
+ * Maya's own memory never sees. A person replying to an email that opens "Hi, I'm Maya" was
+ * writing into a void. Fixed 2026-12-02 on Ali's instruction, before the nurture programme -
+ * which composes `maya_email:` rows - has any audience.
+ *
+ * Deliberately NOT a blanket "every row gets Maya's reply-to": `gov-proposal-studio-self-heal`
+ * and `send_document` also pass through this function and are not hers, so stamping Maya on
+ * them would put her name on mail she did not write.
+ */
+export function isMayaEmailRow(row: Pick<MayaOutboundApproval, 'composed_by'>): boolean {
+  return String(row.composed_by || '').startsWith('maya_email:');
+}
+
 /** Maya's reply-to address on the Mandrill inbound domain (reply.colaberry.ai in production). */
 export async function mayaReplyToAddress(): Promise<string> {
   // Lazy, like everything this module reaches beyond the provider: it keeps the containment graph of the
@@ -138,7 +156,11 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
         html: row.body,
         // OH1h: Maya's answer to an email reply threads back to her (Mandrill inbound domain).
         // OH1o: an Explorer email's replies come back to Maya the same way.
-        ...(isMayaReplyRow(row) || explorer ? { replyTo: await mayaReplyToAddress() } : {}),
+        // 2026-12-02: and so does a reply to a message Maya SENT (`maya_email:`), which until
+        // now went to the unwatched `info@` mailbox. See `isMayaEmailRow`.
+        ...(isMayaReplyRow(row) || isMayaEmailRow(row) || explorer
+          ? { replyTo: await mayaReplyToAddress() }
+          : {}),
       });
       return sent.ok
         ? { ok: true, messageId: sent.messageId }

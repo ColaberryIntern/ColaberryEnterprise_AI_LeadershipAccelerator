@@ -5,7 +5,10 @@
  *    agent_name for the agent dashboard.
  *  - A Maya campaign reply whose identity cannot be resolved falls back to the old sender with her
  *    reply-to; an agent reply with no identity is refused (no other sender exists for it).
- *  - Every other row is delivered exactly as before (no reply-to, no record).
+ *  - A message Maya SENT ('maya_email:') carries her reply-to too, as of 2026-12-02. It did not,
+ *    so answers to it went to the unwatched info@ mailbox.
+ *  - A row that is not Maya's ('send_document', 'gov-proposal-studio-self-heal') still carries no
+ *    reply-to and no record.
  */
 const mockSend = jest.fn();
 const mockAgentSend = jest.fn();
@@ -105,12 +108,43 @@ it('a recording failure never turns a delivered message into a failed one', asyn
   }
 });
 
-it('any other row is delivered exactly as before: no reply-to, nothing recorded', async () => {
+/**
+ * CHANGED 2026-12-02, and the old assertion is worth stating because it was deliberate.
+ *
+ * This test used to read "any other row is delivered exactly as before: no reply-to", and
+ * asserted that a `maya_email:` row got NO reply-to. That was a containment assertion written
+ * when reply-to was added for `maya_reply:` and Explorer rows: it froze everything else.
+ *
+ * The consequence was that a reply to a message Maya SENT went to `env.emailFrom`
+ * (`info@colaberry.com`), which nothing watches and which her memory never reads. So a person
+ * answering an email that opens "Hi, I'm Maya, an AI assistant on Colaberry's admissions team"
+ * was writing into a void. Ali asked for it fixed on 2026-12-02, before the nurture programme
+ * (which composes exactly these rows) has an audience.
+ */
+it('a message Maya SENT threads replies back to Maya, not to the unwatched info@ mailbox', async () => {
   const row = { ...base, composed_by: 'maya_email:explorer_welcome', recipient_ref: 'enr-1' } as any;
   await deliverOutboundRow(row);
-  expect(mockSend.mock.calls[0][0]).not.toHaveProperty('replyTo');
+  expect(mockSend.mock.calls[0][0].replyTo).toMatch(/maya@/);
+  // Nothing is RECORDED for these: recording is for her replies to inbound mail, which join a
+  // lead's conversation. This fix is about the envelope only.
   expect(mockAgentSend).not.toHaveBeenCalled();
   expect(mockLogComm).not.toHaveBeenCalled();
+});
+
+/**
+ * The other half of the same fix, and the reason it is a predicate rather than a blanket.
+ * `gov-proposal-studio-self-heal` and `send_document` rows also pass through
+ * `deliverOutboundRow` and are not Maya's. Stamping her reply-to on them would put her name on
+ * mail she did not write and route its answers to her memory.
+ */
+it('a row that is not Maya keeps no reply-to at all', async () => {
+  for (const composed_by of ['gov-proposal-studio-self-heal', 'send_document']) {
+    jest.clearAllMocks();
+    mockSend.mockResolvedValue({ ok: true, messageId: 'mid-1' });
+    const row = { ...base, id: `row-${composed_by}`, composed_by, recipient_ref: 'enr-1' } as any;
+    await deliverOutboundRow(row);
+    expect(mockSend.mock.calls[0][0]).not.toHaveProperty('replyTo');
+  }
 });
 
 it('a failed send records nothing and throws', async () => {

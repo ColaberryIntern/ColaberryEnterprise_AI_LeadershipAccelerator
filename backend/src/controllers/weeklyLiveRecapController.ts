@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import { RecapSummarySchema, NextEventUrlSchema } from '../services/weeklyLive/recap/recapContent';
+import { RecapSummarySchema, NextEventUrlSchema, NEXT_EVENT_URL_MESSAGE } from '../services/weeklyLive/recap/recapContent';
 import { draftSummary } from '../services/weeklyLive/recap/recapDraft';
 import { lintRecapSummary } from '../services/weeklyLive/recap/recapLint';
 import { RecapError, recapState, sendAll, sendTest, dryRun, classDate, previewEmail } from '../services/weeklyLive/recap/recapSendService';
@@ -39,7 +39,12 @@ export async function handlePutRecap(req: Request, res: Response) {
   const sid = SessionId.safeParse(req.params.id);
   if (!sid.success) return res.status(404).json({ error: 'Not found' });
   const body = PutBody.safeParse(req.body);
-  if (!body.success) return res.status(400).json({ error: 'Invalid recap', issues: body.error.issues.map((i) => i.path.join('.') + ': ' + i.message) });
+  if (!body.success) {
+    const issues = body.error.issues.map((i) => i.path.join('.') + ': ' + i.message);
+    // A bad link alone gets the one plain sentence the setup field shows as-is.
+    const onlyLink = body.error.issues.every((i) => i.path[0] === 'nextEventUrl');
+    return res.status(400).json({ error: onlyLink ? NEXT_EVENT_URL_MESSAGE : 'Invalid recap', issues });
+  }
   try {
     if (!(await store.getSession(sid.data))) return res.status(404).json({ error: 'Not found' });
     await store.upsertRecap(sid.data, { summary: body.data.summary, nextEventUrl: body.data.nextEventUrl === undefined ? undefined : (body.data.nextEventUrl || null) });

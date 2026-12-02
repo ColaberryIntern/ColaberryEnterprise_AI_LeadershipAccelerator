@@ -7,6 +7,8 @@ import {
 } from '../../../services/studioSetupApi';
 import './studioSetup.css';
 import StaffPicker from './StaffPicker';
+import { RecordingCard, ShowCard } from './SetupInfoCards';
+import NextEventLinkCard from './NextEventLinkCard';
 import StudioRail from './StudioRail';
 import StudioTour, { hasSeenTour } from './StudioTour';
 import { setupTourSteps } from './studioTourSteps';
@@ -263,17 +265,7 @@ export default function StudioSetupPage({ embedded = false }: { embedded?: boole
 
         <div className="cls-grid">
           <div>
-            <section className="cls-card" data-tour="show">
-              <h2 className="cls-card-title">The show</h2>
-              <div className="cls-field">
-                <label className="cls-label" htmlFor="cls-title-input">Title</label>
-                <input id="cls-title-input" className="cls-input" value={session.title} disabled readOnly />
-              </div>
-              <p className="cls-sub">
-                Series selection is not available yet, so this class is not part of a recurring
-                show. Artwork is not available yet either.
-              </p>
-            </section>
+            <ShowCard title={session.title} />
 
             <section className="cls-card" data-tour="people">
               <h2 className="cls-card-title">People</h2>
@@ -379,30 +371,8 @@ export default function StudioSetupPage({ embedded = false }: { embedded?: boole
               )}
             </section>
 
-            <section className="cls-card" data-tour="recording">
-              <h2 className="cls-card-title">Recording</h2>
-              <label className="cls-check" htmlFor="cls-rec">
-                <input
-                  id="cls-rec" type="checkbox" checked={recordingConfirmed}
-                  onChange={(e) => setRecordingConfirmed(e.target.checked)}
-                />
-                <span>
-                  Zoom cloud recording with transcription is switched on for this class.
-                </span>
-              </label>
-              <p className="cls-sub">
-                This is a Zoom setting, outside this product. A local-only recording produces no
-                transcript, and the transcript has to be switched on before the class rather than
-                after.
-              </p>
-              <p className="cls-note cls-note-warn">
-                A class with no broadcast leaves every phone in the room on
-                {' '}
-                &quot;this class has not started yet&quot; for the whole session. The follow-along
-                screen reads the broadcast state, so recording the class without airing it means
-                the room gets no poll and no follow-along.
-              </p>
-            </section>
+            <RecordingCard confirmed={recordingConfirmed} onChange={setRecordingConfirmed} />
+            {sessionId && <NextEventLinkCard sessionId={sessionId} />}
           </div>
 
           <aside className="cls-card cls-summary" data-tour="summary">
