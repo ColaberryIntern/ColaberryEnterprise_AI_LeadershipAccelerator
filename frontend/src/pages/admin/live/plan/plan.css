@@ -88,3 +88,5 @@
 .clp-buzz-h { margin: 0 0 4px; font-size: 16px; color: var(--text-strong); }
 .clp-buzz-video { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .clp-buzz-video a { text-decoration: underline; }
+/* Post copy check (WL9.1): each problem on its own line, long pasted words wrap instead of overflowing. */
+.clp-copy-problem { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
