@@ -22,6 +22,9 @@ const RULES: MayaBrainRules = {
   rotation: [],
   brainPickMinHours: 72,
   weekAhead: true,
+  // Required, and typed as the literal `true`: the Open House hold is not an
+  // operator-tunable rule, so the type refuses a fixture that switches it off.
+  openHouseHold: true,
 };
 
 beforeEach(() => {

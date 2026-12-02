@@ -75,3 +75,43 @@ takes whatever is on top. Comparing against another commit should use a second w
   untouched and still red. Not this change's.
 - Maya's **send path** was never affected: `loadBrainRules` works and the 72-hour cadence is in force.
   Only the tab that reads the rules was broken.
+
+## The local frontend typecheck is not the CI gate, and it fails SILENTLY
+
+CI caught a real error in the new test fixture that the local run had reported clean:
+
+```
+src/services/__tests__/mayaBrainApi.test.ts(19,7): error TS2741:
+Property 'openHouseHold' is missing ... but required in type 'MayaBrainRules'
+```
+
+`MayaBrainRules.openHouseHold` is typed as the literal `true` and is **required**, so the
+fixture would not compile. Fixed by adding it.
+
+**Why the local run hid it, which is the part worth keeping.** `frontend/package.json`
+declares `typescript: ^5.7.3`, but `frontend/node_modules` does not exist on this machine -
+dependencies hoist to the repo root, and the root carries **TypeScript 4.9.5**. So
+`npx tsc --noEmit` inside `frontend/` runs the 4.9 compiler, which cannot parse the TS 5.0
+`const` type parameters in `@types/d3-dispatch`, and **tsc skips every semantic diagnostic
+when syntactic ones exist**. The output is nine tidy parse errors in a `node_modules` file,
+exit 2, and not one word about the project's own code. It looks like unrelated dependency
+noise. It is a compiler that never typechecked anything.
+
+CI runs `npm install` inside `frontend/` first, so it gets TS 5.7 and reaches semantics.
+
+**How to actually run this gate locally** without `npm install` in a worktree (which prunes
+the main `node_modules`):
+
+```bash
+cd frontend && NODE_OPTIONS=--max-old-space-size=6144 \
+  npx --yes -p typescript@5.7.3 tsc --noEmit
+```
+
+That writes only to the npx cache. It leaves one error that is **not** a code break:
+`@twilio/voice-sdk` is declared at an exact version in `frontend/package.json` and simply
+absent from the hoisted root, so CI installs it and never sees this. Confirmed by CI itself,
+where the TS2741 was the only failure.
+
+**Mutation-tested two ways** rather than trusted: `brainPickMinHours: 72` -> `"seventy-two"`
+produced TS2322 on the right line, proving the invocation reads the file; removing
+`openHouseHold` again reproduced CI's TS2741 verbatim, proving the fix is what cleared it.
