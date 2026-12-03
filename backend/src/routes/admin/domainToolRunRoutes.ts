@@ -15,7 +15,7 @@ import {
  *   GET  /api/admin/agents/:id/domain-tools                       the tools built for this agent, runnable or why not
  *   POST /api/admin/agents/:id/domain-tools/:tool/runs            run it, as the signed-in PERSON
  *   GET  /api/admin/agents/:id/domain-tools/:tool/runs            recent runs, each marked person or machine
- *   POST /api/admin/agents/:id/domain-tools/runs/:runId/review    "does this match?" once per run
+ *   POST /api/admin/agents/:id/domain-tools/runs/:runId/review    sign-off, once per run, APPROVERS ONLY (403 otherwise)
  *
  * ## Who may, and why this has its own gate
  *
@@ -47,7 +47,7 @@ const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).opti
 
 const STATUS: Record<DomainToolRunErrorClass, number> = {
   AgentNotFound: 404, RunNotFound: 404, ToolNotRegistered: 404,
-  ToolNotGranted: 409, AgentDisabled: 409, AlreadyReviewed: 409, ValidationError: 400,
+  ToolNotGranted: 409, AgentDisabled: 409, AlreadyReviewed: 409, ValidationError: 400, NotApprover: 403,
 };
 
 /** Super admin, manager, or verified domain builder of THIS agent. Fails closed and logs. */
@@ -83,7 +83,7 @@ function fail(res: Response, err: unknown, event: string): void {
 router.get('/api/admin/agents/:id/domain-tools', requireAgentToolRunner(), async (req, res) => {
   const p = params.safeParse(req.params);
   if (!p.success) { res.status(400).json({ error: 'Invalid agent id' }); return; }
-  try { res.json({ tools: await domainToolsFor(p.data.id) }); } catch (e) { fail(res, e, 'domain_tools_list_failed'); }
+  try { res.json({ tools: await domainToolsFor(p.data.id, req.admin!.email) }); } catch (e) { fail(res, e, 'domain_tools_list_failed'); }
 });
 
 router.post('/api/admin/agents/:id/domain-tools/:tool/runs', requireAgentToolRunner(), async (req, res) => {

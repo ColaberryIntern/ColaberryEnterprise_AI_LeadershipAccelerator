@@ -131,6 +131,19 @@ describe('review', () => {
     expect((await request(app()).post(`${BASE}/runs/${RUN}/review`).send({ verdict: 'matches', reviewer: 'kes@example.com' })).status).toBe(400);
     expect((await request(app()).post(`${BASE}/runs/${RUN}/review`).send({ verdict: 'maybe' })).status).toBe(400);
   });
+
+  it('a person who is not an approver gets 403 NotApprover, with the reason', async () => {
+    mockReview.mockRejectedValue(new (DomainToolRunError as any)('NotApprover', 'Only ali@colaberry.com or kes@colaberry.com can sign off a run.'));
+    const r = await request(app()).post(`${BASE}/runs/${RUN}/review`).send({ verdict: 'matches' });
+    expect(r.status).toBe(403);
+    expect(r.body).toEqual({ error: 'Only ali@colaberry.com or kes@colaberry.com can sign off a run.', error_class: 'NotApprover' });
+  });
+
+  it('the tools list is asked for as the signed-in person, so it can say whether they may sign off', async () => {
+    mockTools.mockResolvedValue([]);
+    expect((await request(app()).get(BASE)).status).toBe(200);
+    expect(mockTools).toHaveBeenCalledWith(AGENT, 'builder@example.com');
+  });
 });
 
 describe('roster', () => {

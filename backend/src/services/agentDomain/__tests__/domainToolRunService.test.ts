@@ -18,7 +18,7 @@ jest.mock('../scaffold/read_curriculum_health_snapshots/read_curriculum_health_s
 }));
 
 import {
-  DOMAIN_TOOL_EXECUTORS, domainToolsFor, listDomainToolRuns, machineRunner, reviewDomainToolRun, runDomainTool, runnerLabel,
+  DOMAIN_TOOL_EXECUTORS, domainToolsFor, isRunApprover, listDomainToolRuns, machineRunner, reviewDomainToolRun, runDomainTool, runnerLabel,
 } from '../domainToolRunService';
 import { allDomainAgentToolNames } from '../domainAgentTools';
 
@@ -26,6 +26,11 @@ const AGENT = '6283ca70-bb55-40d3-847e-cb164ee03157';
 const TOOL = 'read_curriculum_health_snapshots';
 const agent = (o: Record<string, unknown> = {}) => ({ id: AGENT, agent_name: 'PlatformDomainAgent', enabled: true, tools_granted: [TOOL], ...o });
 const quincy = { kind: 'human' as const, identity: 'builder@example.com' };
+
+// The approver list these tests run under (prod sets TOOL_GRANT_APPROVERS to Ali and Kes).
+const ENV_BEFORE = process.env.TOOL_GRANT_APPROVERS;
+beforeAll(() => { process.env.TOOL_GRANT_APPROVERS = 'builder@example.com,kes@example.com'; });
+afterAll(() => { if (ENV_BEFORE === undefined) delete process.env.TOOL_GRANT_APPROVERS; else process.env.TOOL_GRANT_APPROVERS = ENV_BEFORE; });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -95,6 +100,14 @@ describe('domainToolsFor', () => {
     expect((await domainToolsFor(AGENT))[0]).toEqual(expect.objectContaining({ runnable: true, why_not: null }));
   });
 
+  it('tells the caller whether THEY can sign off, and who can', async () => {
+    const [mine] = await domainToolsFor(AGENT, 'KES@example.com');
+    expect(mine).toEqual(expect.objectContaining({ can_sign_off: true, sign_off_by: ['builder@example.com', 'kes@example.com'] }));
+    const [theirs] = await domainToolsFor(AGENT, 'quincy@example.com');
+    expect(theirs.can_sign_off).toBe(false);
+    expect((await domainToolsFor(AGENT))[0].can_sign_off).toBe(false);
+  });
+
   it('an agent with no built tools lists none', async () => {
     mockFindByPk.mockResolvedValue(agent({ agent_name: 'Reese' }));
     expect(await domainToolsFor(AGENT)).toEqual([]);
@@ -127,9 +140,28 @@ describe('reviewDomainToolRun', () => {
     await expect(reviewDomainToolRun({ agentId: AGENT, runId: 'run-1', verdict: 'does_not_match', reviewer: 'builder@example.com' })).rejects.toMatchObject({ errorClass: 'AlreadyReviewed' });
   });
 
+  it('only an approver can sign off: anyone else is refused before the run is read or written', async () => {
+    await expect(reviewDomainToolRun({ agentId: AGENT, runId: 'run-1', verdict: 'matches', reviewer: 'quincy@example.com' }))
+      .rejects.toMatchObject({ errorClass: 'NotApprover', message: 'Only builder@example.com or kes@example.com can sign off a run.' });
+    expect(mockFindOne).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
   it('a run on another agent is not found', async () => {
     mockFindOne.mockResolvedValue(null);
-    await expect(reviewDomainToolRun({ agentId: AGENT, runId: 'run-x', verdict: 'matches', reviewer: 'a@b.c' })).rejects.toMatchObject({ errorClass: 'RunNotFound' });
+    await expect(reviewDomainToolRun({ agentId: AGENT, runId: 'run-x', verdict: 'matches', reviewer: 'kes@example.com' })).rejects.toMatchObject({ errorClass: 'RunNotFound' });
+  });
+});
+
+describe('isRunApprover', () => {
+  it('matches the approver list case-insensitively, never a blank, and falls back to Ali when unset', () => {
+    const env = { TOOL_GRANT_APPROVERS: 'ali@colaberry.com, kes@colaberry.com' } as NodeJS.ProcessEnv;
+    expect(isRunApprover(' Kes@Colaberry.com ', env)).toBe(true);
+    expect(isRunApprover('quincy@colaberry.com', env)).toBe(false);
+    expect(isRunApprover('', env)).toBe(false);
+    expect(isRunApprover(null, env)).toBe(false);
+    expect(isRunApprover('ali@colaberry.com', {} as NodeJS.ProcessEnv)).toBe(true);
+    expect(isRunApprover('kes@colaberry.com', {} as NodeJS.ProcessEnv)).toBe(false);
   });
 });
 
