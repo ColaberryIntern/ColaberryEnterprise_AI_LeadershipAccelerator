@@ -405,7 +405,7 @@ describe('brand voice v1 style rules', () => {
     });
   });
 
-  describe('voiceStyleIssues: refused, because the rewrite is a judgement', () => {
+  describe('voiceStyleIssues: refused, because the rewrite is a judgment', () => {
     it('refuses a colon-separated label', () => {
       const issues = voiceStyleIssues("A builder's story: Quincy Nkwain Ninying");
       expect(issues).toHaveLength(1);

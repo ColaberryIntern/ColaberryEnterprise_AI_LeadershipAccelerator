@@ -590,7 +590,7 @@ export async function renderDecisionDraft(
     ...bannedCopyIssues(body),
     ...emailLinkIssues(body, baseUrl),
     // The voice's other objective rule. Refused rather than repaired, because which side of a
-    // colon to keep is a judgement; at 3 of 72 subjects the refusal costs almost nothing.
+    // colon to keep is a judgment; at 3 of 72 subjects the refusal costs almost nothing.
     ...voiceStyleIssues(screen.subject),
     // OH1j: Maya never sells to an Explorer. The prompt says so; this is the wall behind it.
     ...salesPushIssues(body),
@@ -621,7 +621,7 @@ export async function renderDecisionDraft(
   }
   // A relative link is REPAIRED, not refused: there is exactly one correct absolute form and
   // guessing is not involved. A banned word is refused, because the compliant rewrite is a
-  // judgement about meaning that no function should make silently.
+  // judgment about meaning that no function should make silently.
   const autoFixed = [
     ...verdict.autoFixed,
     ...(linkFixed.rewritten > 0
