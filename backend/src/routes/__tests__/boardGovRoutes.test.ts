@@ -24,6 +24,8 @@ jest.mock('../../services/board/boardGovDecision', () => ({ ...jest.requireActua
   decidedSet: (...a: unknown[]) => mockDecided(...a), setGovDecision: (...a: unknown[]) => mockSetDecision(...a) }));
 jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../../services/board/bidRubric'),
   loadRubric: (...a: unknown[]) => mockLoadRubric(...a), saveRubric: (...a: unknown[]) => mockSaveRubric(...a) }));
+const mockPass = jest.fn();
+jest.mock('../../services/board/boardGovPass', () => ({ passGovContract: (...a: unknown[]) => mockPass(...a) }));
 const mockVettingView = jest.fn();
 jest.mock('../../services/board/boardDecisionBrief', () => ({ ...jest.requireActual('../../services/board/boardDecisionBrief'), loadVettingView: (...a: unknown[]) => mockVettingView(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
@@ -295,6 +297,29 @@ describe('deciding gov contracts: the rubric Brief until Ali or Kes presses "We\
     expect(mockSetDecision).not.toHaveBeenCalled();
     mockSetDecision.mockRejectedValue(new Error('db password=hunter2'));
     const boom = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'bid' });
+    expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
+  });
+
+  // CC-20261203-462d: "Not bidding" (the cancel pathway).
+  it('POST /decision pass: approvers only, a reason is required, the outcome is relayed, and a retry works after it left the board', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [] }); // already off the board: a retry must still reach the service
+    mockPass.mockResolvedValue({ kind: 'passed', already: false, internsStoodDown: 1, ticket: 'completed', notDone: [] });
+    const ok = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: ' Product buy. ' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ passed: true, already: false, internsStoodDown: 1, ticket: 'completed', notDone: [] });
+    expect(mockPass).toHaveBeenCalledWith(P1, ALI.email, 'Product buy.');
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass' })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: '   ' })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(RAM)).send({ decision: 'pass', reason: 'x' })).status).toBe(403);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(INTERN)).send({ decision: 'pass', reason: 'x' })).status).toBe(403);
+    expect(mockPass).toHaveBeenCalledTimes(1);
+    mockPass.mockResolvedValue({ kind: 'not_found' });
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: 'x' })).status).toBe(404);
+    mockPass.mockResolvedValue({ kind: 'no_identity' });
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: 'x' })).status).toBe(409);
+    mockPass.mockRejectedValue(new Error('db password=hunter2'));
+    const boom = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'pass', reason: 'x' });
     expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
   });
 
