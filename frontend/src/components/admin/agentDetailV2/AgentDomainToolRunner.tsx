@@ -23,12 +23,12 @@ function isHealth(r: unknown): r is HealthSnapshotsResult {
   return !!r && typeof r === 'object' && (r as { status?: unknown }).status === 'ok' && 'latest' in (r as object) && 'freshness' in (r as object);
 }
 
-/** Who ran it, as words plus a badge: "Person" or "Machine". */
+/** Who ran it: the word "Person" or "Machine" on a pill whose tone differs, so it never rests on colour alone. No emoji (house style). */
 export function RunnerBadge({ run }: { run: ToolRunView }) {
   const human = run.run_by.kind === 'human';
   return (
     <span className={`adv2-pill ${human ? 'adv2-ok' : 'adv2-warn'}`} title={run.run_by.identity} data-runner={run.run_by.kind}>
-      <span aria-hidden="true">{human ? '👤' : '⚙'}</span> {human ? 'Person' : 'Machine'}: {run.run_by.identity}
+      {human ? 'Person' : 'Machine'}: {run.run_by.identity}
     </span>
   );
 }
