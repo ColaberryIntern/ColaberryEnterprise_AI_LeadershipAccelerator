@@ -205,6 +205,21 @@ jobs:
         working-directory: backend
         run: npx jest -c jest.ci.config.ts --ci
 
+  gov-assign-tests:
+    name: Gov assign engine tests
+    runs-on: ubuntu-latest
+    # The gov-bid assign engine (scripts/gov/*) is plain node:test with no deps, no DB,
+    # and no ssh (assignBid.test.js exercises the transport bundle via vm, it never runs ssh).
+    # It powers both the CLI (scripts/gov/assignBid.js) and the Synapse Assign button, so a
+    # regression here breaks every gov case-study assignment. Keep it fast and standalone.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test scripts/gov/__tests__/
+        run: node --test scripts/gov/__tests__/
+
   guards:
     # DO NOT RENAME. This job also runs the Explorer copy lint now, so the name
     # reads short — but "Secret scan + route-auth lint" is a REQUIRED status
