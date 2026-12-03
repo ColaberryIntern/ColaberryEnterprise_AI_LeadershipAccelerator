@@ -221,4 +221,40 @@ export async function bcUploadAttachment(name: string, bytes: Buffer, contentTyp
   return sgid;
 }
 
+/**
+ * Upload a LARGE file (a class video, hundreds of MB) as a Basecamp attachment without holding it
+ * in memory: the bytes stream from `open()` straight to Basecamp. The backend heap is capped, so
+ * bcUploadAttachment's Buffer cannot carry a recording (WL9.4).
+ *
+ * `open` is called once per attempt, so a token refresh after a 401 re-opens the source. Size must
+ * be exact (Basecamp needs Content-Length). Like every POST here, a timeout is never retried: the
+ * caller's own once-only logic decides. Default timeout 15 minutes, explicit and bounded.
+ */
+export async function bcUploadAttachmentStream(
+  name: string,
+  sizeBytes: number,
+  contentType: string,
+  open: () => Promise<ReadableStream<Uint8Array>>,
+  timeoutMs = 15 * 60 * 1000,
+): Promise<string> {
+  const u = `${BC_API}/attachments.json?name=${encodeURIComponent(name)}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const body = await open();
+    const r = await fetch(u, {
+      method: 'POST',
+      headers: bcHeaders(getBcToken(), { 'Content-Type': contentType, 'Content-Length': String(sizeBytes) }),
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+      // Node's fetch needs this for a streamed request body.
+      duplex: 'half',
+    } as RequestInit & { duplex: 'half' });
+    if (attempt === 0 && isAuthError(r.status)) { await body.cancel().catch(() => undefined); await refreshBcToken(); continue; }
+    if (!r.ok) await failNonOk('POST', u, r);
+    const sgid = ((await r.json()) as { attachable_sgid?: string }).attachable_sgid;
+    if (!sgid) throw new Error(`BC POST ${u} -> no attachable_sgid`);
+    return sgid;
+  }
+  throw new Error(`BC POST ${u} -> still unauthorized after a token refresh`);
+}
+
 export const BC_BASE_URL = BC_API;
