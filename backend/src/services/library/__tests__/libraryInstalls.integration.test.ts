@@ -77,12 +77,14 @@ async function makeLive(item: string, name: string, key: string, number: number)
   return v;
 }
 const dl = (email: string, item: string, v: string, o: { audiences?: readonly string[]; device?: string } = {}) =>
+  // any: tests pass audience lists as plain strings (including ones a caller should never hold); the service re-checks them.
   I.downloadVersion({ email, audiences: (o.audiences || ALL) as any, itemId: item, versionId: v, deviceId: o.device || DEV }, { db });
 const report = (email: string, item: string, changes: Array<{ changeId: string; number: number; versionId: string | null }>, device = DEV) =>
   I.reportState({ email, itemId: item, deviceId: device, changes }, { db });
 const row = (email: string, item: string, device = DEV) =>
   one<{ version_id: string | null; last_change_number: number }>('SELECT version_id, last_change_number FROM library_installs WHERE person_email = :email AND item_id = :item AND device_id = :device', { email, item, device });
 const grants = (email: string) => count('SELECT count(*) AS n FROM library_grants WHERE person_email = :email', { email });
+// any: the readonly test tuple stands in for the session's audience list type.
 const usedBy = async (item: string) => (await R.listGlobal({ email: 'viewer@install.test', audiences: ALL as any }, { type: null, page: 1 }, { db, names: async () => () => undefined }))
   .items.find((i) => i.id === item)?.usedBy;
 

@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 
@@ -48,8 +49,25 @@ export function committedDownload(): { manifest: Manifest; vsix: Buffer; files: 
 /** The one skill the public download may carry (written for interns; package.py BUNDLED_SKILLS). */
 export const ALLOWED_SKILL = 'extension/skills/brief-me/SKILL.md';
 
-/** The Library page and everything only it uses: full build only until LB4 passes. The same list as checkInternVsix.js. */
-export const LIBRARY_PAGE = /^extension\/lib(wire|view|prompts|ui|read|paths|matter|lock|use|share|shareprep|shareview|review|reviewpage|diff|decide|global|globalview)\.js$/;
+/**
+ * The Library page and everything only it uses: full build only until LB4 passes. Character for character the same
+ * pattern as LIBRARY_PAGE in the board's checkInternVsix.js: boardDownloadRoutes.test.ts reads the board's file (when
+ * this machine has the board) and fails when the two differ. edit: 1.45.0; add*, install*, record, globalprompts, compare: LB4.1.
+ */
+export const LIBRARY_PAGE = /^extension\/lib(wire|view|prompts|ui|read|paths|matter|lock|use|share|shareprep|shareview|review|reviewpage|diff|decide|global|globalview|edit|add|addview|addchoices|install|installstate|installfs|installrecover|record|globalprompts|compare)\.js$/;
+
+/** Where the board's checkInternVsix.js is: TAB_BOARD_DIR, else the installed board under ~/.claude. null when absent (CI). */
+export function boardInternCheckPath(): string | null {
+  const dir = process.env.TAB_BOARD_DIR || path.join(os.homedir(), '.claude', 'tab-board');
+  const p = path.join(dir, 'checkInternVsix.js');
+  return fs.existsSync(p) ? p : null;
+}
+
+/** The LIBRARY_PAGE regex literal from checkInternVsix.js's source, or null when the file declares none. */
+export function boardLibraryPagePattern(source: string): string | null {
+  const m = /^const LIBRARY_PAGE = (\/.+\/[a-z]*);/m.exec(source);
+  return m ? m[1] : null;
+}
 
 /** A path that would hold Library or Global content: a Library or Global folder, a team- item, or the board's own Library files. */
 const GLOBAL_PATH = /(^|\/)(library|global)(\/|$)|(^|\/)team-[^/]*(\/|$)|(^|\/)(prompts\.json|shares-pending\.json)$/i;
