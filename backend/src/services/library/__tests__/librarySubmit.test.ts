@@ -162,3 +162,16 @@ describe('inTransaction and sharesToday', () => {
     expect(db.query.mock.calls[0][1].replacements.me).toBe('sam@x.test');
   });
 });
+
+describe('the share contract runs before the database (tool-standard G1, G4)', () => {
+  test.each([
+    ['a missing required field', { ...PROMPT, fields: { description: 'Summarize the week' } }, 'FieldsMissing'],
+    ['a prompt name with a line break', { ...PROMPT, name: 'Weekly\nsummary' }, 'NameInvalid'],
+  ])('%s is refused and no transaction is opened', async (_what, share, errorClass) => {
+    const { db, steps } = fakeDb();
+    await expect(submitLibraryShare({ ...base, share: share as typeof PROMPT }, { db, now: NOW })).rejects.toMatchObject({ errorClass });
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+  });
+});
+

@@ -4,6 +4,7 @@ import { liveAudienceFilter } from './libraryAccess';
 import { checkShare } from './libraryCheck';
 import { buildEnvelope, sha256Hex } from './libraryHash';
 import { LibraryRefused } from './libraryRead';
+import { assertShareContract } from './libraryShareContract';
 import { submitShare } from './libraryStore';
 import { LibraryConflict, LibraryNotFound, type Audience, type CheckResult, type ShareInput, type SubmitShareResult } from './libraryTypes';
 
@@ -13,6 +14,8 @@ import { LibraryConflict, LibraryNotFound, type Audience, type CheckResult, type
  * Order, all in ONE transaction that holds a per-person database lock (pg_advisory_xact_lock on the sign-in email):
  *   1  the server's own safety check (checkShare), whatever the board says it found. A blocked share is refused before
  *      the database is touched, and the refusal names files, lines and rule codes only.
+ *   1b the share contract (libraryShareContract.ts): the fields the board requires, and a prompt name of one line and 1 to 80
+ *      characters. 400 FieldsMissing / NameInvalid, before the database is touched.
  *   2  the lock: two shares from one person never interleave, so the limit holds when six are sent at once.
  *   3  the idempotency key, BEFORE the limit: a retry of an accepted share returns the first result and never uses up the
  *      limit. The same key with different content (any form field, even with the same files) is 409 (C9).
@@ -112,6 +115,9 @@ export async function submitLibraryShare(req: SubmitRequest, opts: SubmitOptions
   // 1. The server's own check, on exactly what would be stored. The board's result is never read.
   const check = checkShare(share);
   if (check.blocked) throw new LibraryRefused('ShareBlocked', 'The safety check found something that cannot be shared.', { findings: check.findings });
+  // 1b. The share contract (tool-standard G1, G4): the board's required fields, and one measure for a prompt's name.
+  // Pure and before the transaction, so a refusal touches nothing and uses none of the daily limit.
+  assertShareContract(share);
   const sha = sha256Hex(buildEnvelope(share));
 
   return db.transaction(async (t) => {
