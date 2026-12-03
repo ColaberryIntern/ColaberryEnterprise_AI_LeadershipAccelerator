@@ -95,7 +95,10 @@ describe('who may ask for a paid build', () => {
   // door; govPlatformBuild.ts is the admin-triggered gov case-study rebuild (CLI-invoked, not a route, not a
   // student-facing service). Both pass setupMode: 'platform' straight to queuePlatformBuild, so ALL of its gating
   // (master switch, daily cap, one live run, three-failure ceiling) still applies. No route or student service may.
-  it('only the two sanctioned doors name platform mode; no route or student service does', () => {
+  // Third door (RND-20, Dec 3 2026, Ali's Open House request): openHouseLiveBuild/liveBuildRunner.ts, reached ONLY
+  // through the requireAdmin control route (the presenter presses Approve and build), never a public or student
+  // route. It also checks the master switch and daily cap itself before spending, then goes through the same queue.
+  it('only the sanctioned doors name platform mode; no route or student service does', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const src = path.resolve(__dirname, '../../..');
@@ -109,6 +112,6 @@ describe('who may ask for a paid build', () => {
       }
     };
     walk(src);
-    expect(hits.sort()).toEqual(['services/factory/govPlatformBuild.ts', 'services/sbp/clientDemo.ts']);
+    expect(hits.sort()).toEqual(['services/factory/govPlatformBuild.ts', 'services/openHouseLiveBuild/liveBuildRunner.ts', 'services/sbp/clientDemo.ts']);
   });
 });
