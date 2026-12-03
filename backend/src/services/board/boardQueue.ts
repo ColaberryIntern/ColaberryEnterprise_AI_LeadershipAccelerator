@@ -61,6 +61,9 @@ export interface QueueAllItem extends AllRequest { fromName?: string; lastMessag
 export interface QueueGovItem {
   /** 2026-12-03: true until Ali or Kes decides to bid (boardGovDecision); the card says DECIDING and the Brief leads with the rubric. */
   deciding: boolean;
+  /** 2026-12-03: the vetted bid this contract came from (its gws:<discovery uuid> key), or null. The board hands that bid's tab
+   *  to the contract, so one task carries on from vetting to the proposal (Ali: "it should only be one task"). */
+  bidId: string | null;
   projectId: string;
   title: string;
   agency: string | null;
@@ -197,7 +200,13 @@ async function govCards(lines: Array<import('./boardGovService').GovContractLine
   const decided = await decidedSet(lines.map((l) => l.deliveryProjectId!));
   return lines.map((l) => ({ projectId: l.deliveryProjectId!, title: l.title, agency: l.agency, stage: l.stage, closeDate: l.closeDate,
     daysLeft: l.daysLeft, priority: isPriority(l.daysLeft), interns: l.interns.map((i) => i.name), ticketUrl: links.get(l.deliveryProjectId!) ?? null,
-    deciding: decided ? isDeciding(l.stage, decided.get(l.deliveryProjectId!)) : l.stage === 'qualifying' }));
+    deciding: decided ? isDeciding(l.stage, decided.get(l.deliveryProjectId!)) : l.stage === 'qualifying', bidId: bidIdOf(l.key) }));
+}
+
+/** PURE. The discovery id of the vetted bid a contract came from: only a decoupled gws:<uuid> key has one (govPipeline assignedOpportunityUuids). */
+export function bidIdOf(key: string | null | undefined): string | null {
+  const m = /^gws:([0-9a-f-]{36})$/i.exec(String(key ?? ''));
+  return m ? m[1] : null;
 }
 
 /** The stored ticket links (board_tickets), read on their own: a failure costs the links and logs, never the queue. */
