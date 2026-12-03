@@ -2,6 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import { listRecentPayments, getCustomerById } from './paysimpleService';
+import { reconcileSince, skipForPaysimpleBlock } from './paysimpleBlockGuard';
 import { isCollected, normalizeStatus } from './paymentSyncService';
 import { activateByRef } from './subscriptionService';
 
@@ -291,6 +292,9 @@ export async function reconcileAppPayments(opts?: { dryRun?: boolean }): Promise
     return { ...s, skipped: true, reason: 'missing_credentials' };
   }
 
+  // Never knock on PaySimple during a Cloudflare block cooldown (paysimpleBlockGuard).
+  if (skipForPaysimpleBlock('app-payment-reconcile')) return { ...s, skipped: true, reason: 'paysimple_blocked' };
+
   const candidates = await loadCandidates();
   s.candidates = candidates.length;
   if (candidates.length === 0) return s;
@@ -319,8 +323,8 @@ export async function reconcileAppPayments(opts?: { dryRun?: boolean }): Promise
     )) as Array<{ pid: string }>).map((r) => r.pid)
   );
 
-  // Live membership charges since the reconcile epoch, unlinked, most recent first.
-  const since = new Date(env.paysimpleReconcileStart);
+  // Live membership charges in the reconcile window, unlinked, most recent first.
+  const since = reconcileSince(env.paysimpleReconcileStart, env.paysimpleReconcileLookbackDays);
   const payments = await listRecentPayments({ since });
   const liveByCid = selectLinkableMembershipPayments(payments as RawPayment[], ourCids);
 

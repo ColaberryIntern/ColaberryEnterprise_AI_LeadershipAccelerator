@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { env } from '../config/env';
 import { redactForLogs } from '../utils/piiRedaction';
+import { recordPaysimpleResponse } from './paysimpleBlockGuard';
 
 /* ------------------------------------------------------------------ */
 /*  PaySimple API Service                                              */
@@ -34,34 +35,9 @@ const isTestMode = (): boolean => env.paymentMode === 'test';
  *  it stopped. 30s is generous for this API and still bounded. */
 const PAYSIMPLE_TIMEOUT_MS = 30_000;
 
-export type PaySimpleErrorClass =
-  | 'TimeoutError' | 'RateLimitError' | 'AuthError'
-  | 'UpstreamUnavailable' | 'ValidationError' | 'UpstreamError'
-  // A 2xx whose body is not the JSON we were promised. Distinct from
-  // UpstreamError (which is the gateway reporting its own failure): here the
-  // call succeeded and the contract did not hold, so retrying will not help.
-  | 'ContractViolation';
-
-/** A stable error_class beats a bare Error: "PaySimple API error" in a log tells
- *  you nothing about whether to retry, re-auth, or fix the payload. */
-export class PaySimpleError extends Error {
-  readonly errorClass: PaySimpleErrorClass;
-  readonly status?: number;
-  constructor(message: string, errorClass: PaySimpleErrorClass, status?: number) {
-    super(message);
-    this.name = 'PaySimpleError';
-    this.errorClass = errorClass;
-    this.status = status;
-  }
-}
-
-function classifyStatus(status: number): PaySimpleErrorClass {
-  if (status === 401 || status === 403) return 'AuthError';
-  if (status === 429) return 'RateLimitError';
-  if (status >= 500) return 'UpstreamUnavailable';
-  if (status >= 400) return 'ValidationError';
-  return 'UpstreamError';
-}
+export { PaySimpleError } from './paysimpleErrors';
+export type { PaySimpleErrorClass } from './paysimpleErrors';
+import { PaySimpleError, classifyStatus } from './paysimpleErrors';
 
 export async function apiRequest<T>(
   method: string,
@@ -96,7 +72,8 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const errorBody = await response.text();
-    console.error(`[PaySimple] API error ${response.status}: ${errorBody}`);
+    recordPaysimpleResponse(response.status, errorBody);
+    console.error(`[PaySimple] API error ${response.status}: ${errorBody.slice(0, 500)}`);
     throw new PaySimpleError(
       `PaySimple API error ${response.status}: ${errorBody}`,
       classifyStatus(response.status),
@@ -118,6 +95,7 @@ export async function apiRequest<T>(
   // Found 2026-09-01 suspending Victor Chukwukere's schedule 4511896 on a
   // deferral: the gateway returned Suspended, our code returned
   // { suspended: false }.
+  recordPaysimpleResponse(response.status, '');
   const raw = await response.text();
   // Widened deliberately. Every caller that reads a body calls an endpoint that
   // returns one; the endpoints that return nothing (suspend) are called for their

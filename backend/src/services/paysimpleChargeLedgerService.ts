@@ -3,6 +3,7 @@ import { sequelize } from '../config/database';
 import { getPayment, listRecentPayments, PaySimplePayment } from './paysimpleService';
 import { ChargeLink, LedgerPayment, isPaymentId, normalizeScheduleId, planLedger } from './paysimpleChargeRules';
 import { ensurePaysimpleChargeSchema } from '../db/ensurePaysimpleChargeSchema';
+import { skipForPaysimpleBlock } from './paysimpleBlockGuard';
 
 /* ------------------------------------------------------------------ */
 /*  PaySimple charge ledger sync                                        */
@@ -105,6 +106,11 @@ const UPSERT_SQL = `
 
 export async function syncPaysimpleCharges(): Promise<ChargeSyncSummary> {
   const started = Date.now();
+  // During a PaySimple block cooldown, fail without calling: the digest then shows the
+  // ledger as stale, by design, instead of this run knocking on a blocked gateway.
+  if (skipForPaysimpleBlock('paysimple-charge-ledger')) {
+    throw Object.assign(new Error('PaySimple block cooldown open; sync skipped'), { name: 'UpstreamUnavailable' });
+  }
   // The table is created here, not at boot, so server.ts stays untouched. Idempotent.
   await ensurePaysimpleChargeSchema();
   const links = await loadLinks();
