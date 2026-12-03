@@ -53,9 +53,9 @@ export const ALLOWED_SKILL = 'extension/skills/brief-me/SKILL.md';
  * The Library page and everything only it uses: full build only until LB4 passes. Character for character the same
  * pattern as LIBRARY_PAGE in the board's checkInternVsix.js: boardDownloadRoutes.test.ts reads the board's file (when
  * this machine has the board) and fails when the two differ. edit: 1.45.0; add*, install*, record, globalprompts, compare: LB4.1;
- * update, updateview: LB4.2 (Tab Board 1.47.0).
+ * pullwarn: LB4.1 attempt 2 (the local pull warning, 1.46.1); update, updateview: LB4.2 (Tab Board 1.47.0).
  */
-export const LIBRARY_PAGE = /^extension\/lib(wire|view|prompts|ui|read|paths|matter|lock|use|share|shareprep|shareview|review|reviewpage|diff|decide|global|globalview|edit|add|addview|addchoices|install|installstate|installfs|installrecover|record|globalprompts|compare|update|updateview)\.js$/;
+export const LIBRARY_PAGE = /^extension\/lib(wire|view|prompts|ui|read|paths|matter|lock|use|share|shareprep|shareview|review|reviewpage|diff|decide|global|globalview|edit|add|addview|addchoices|install|installstate|installfs|installrecover|record|globalprompts|compare|pullwarn|update|updateview)\.js$/;
 
 /** Where the board's checkInternVsix.js is: TAB_BOARD_DIR, else the installed board under ~/.claude. null when absent (CI). */
 export function boardInternCheckPath(): string | null {

@@ -11,8 +11,13 @@ export async function renderBriefPdf(html: string): Promise<Buffer> {
   let timer: NodeJS.Timeout | undefined;
   try {
     const work = (async () => {
-      const page = await browser.newPage({ viewport: { width: 1000, height: 1300 } });
+      const page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+      // The Brief is self-contained (its own CSP is default-src 'none'): refuse every request so a page can never reach
+      // anything from inside the backend. data: URIs are not requests.
+      await page.route('**/*', (route) => route.abort());
+      await page.emulateMedia({ media: 'screen' }); // as the Brief button shows it
       await page.setContent(html, { waitUntil: 'load', timeout: PDF_TIMEOUT_MS });
+      await page.waitForTimeout(300); // the page draws its charts from its own script
       return Buffer.from(await page.pdf({ format: 'Letter', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } }));
     })();
     const limit = new Promise<never>((_, reject) => {

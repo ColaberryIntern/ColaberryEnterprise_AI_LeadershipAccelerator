@@ -19,6 +19,7 @@ import { sequelize } from '../config/database';
  *  - weekly_live_spend: one row per paid research call, reserved before the call (the monthly cap).
  *  - weekly_live_question_answers: which private guest questions were answered from the Live tab.
  *  - weekly_live_buzz_watches: a trend Short's buzz check, re-run nightly until it posts (WL9.2).
+ *  - weekly_live_handoffs: the same-night class video + transcript post to the team, one per class (WL9.4).
  */
 export const WEEKLY_LIVE_TABLES = [
   'weekly_live_plans',
@@ -35,6 +36,7 @@ export const WEEKLY_LIVE_TABLES = [
   'weekly_live_session_checks',
   'weekly_live_question_answers',
   'weekly_live_buzz_watches',
+  'weekly_live_handoffs',
 ] as const;
 
 export const PLAN_STATUSES = ['draft', 'researching', 'ready', 'chosen', 'failed'] as const;
@@ -235,6 +237,20 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      created_at TIMESTAMPTZ DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS weekly_live_buzz_watches_key ON weekly_live_buzz_watches (slot, topic, post_on)`,
+  // One row per class: session_id is the idempotency key, so a class is handed off once whatever runs.
+  `CREATE TABLE IF NOT EXISTS weekly_live_handoffs (
+     session_id UUID PRIMARY KEY REFERENCES live_sessions(id) ON DELETE CASCADE,
+     recording_uuid VARCHAR(200),
+     status VARCHAR(20) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','posting','sent','failed')),
+     video_mode VARCHAR(10) CHECK (video_mode IN ('attached','link')),
+     attempts INTEGER NOT NULL DEFAULT 0,
+     todo_id BIGINT,
+     comment_id BIGINT,
+     last_error TEXT,
+     sent_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ DEFAULT NOW(),
+     updated_at TIMESTAMPTZ DEFAULT NOW()
+   )`,
 ];
 
 /** Run every statement in order. Throws on the first failure: a half-made schema must not boot quietly. */

@@ -80,8 +80,10 @@ const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.
 
 router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
   try {
-    const { loadGovBrief } = await import('../../services/board/boardGovBrief');
-    const brief = await loadGovBrief(req.board!, String(req.params.projectId));
+    // 2026-12-02: ?view=team is the Brief as the contract's Basecamp list may show it (the board posts it there; interns follow).
+    const brief = req.query.view === 'team'
+      ? await (await import('../../services/board/boardBriefTicket')).loadTeamGovBrief(String(req.params.projectId))
+      : await (await import('../../services/board/boardGovBrief')).loadGovBrief(req.board!, String(req.params.projectId));
     if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
     sendValidated(res, BriefOut, brief, 'board_gov_brief');
   } catch (err) { fail(res, err, 'board_gov_brief_failed'); }
