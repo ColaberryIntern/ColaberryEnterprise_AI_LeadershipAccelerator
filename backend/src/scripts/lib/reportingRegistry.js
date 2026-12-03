@@ -71,19 +71,14 @@ const REPORTS = [
     sendHourUTC: 18,  // 1 PM CT
     description: 'Client project. Per-list cards with DRAFTED BY CB pattern.',
   },
-  {
-    name: 'ShipCES (Autonomous Brokerage)',
-    scriptPath: 'backend/src/scripts/dailyClientProjectsReport.js',
-    args: ['--only=ShipCES', '--cc-add=karun@colaberry.com', '--with-contextual'],
-    projectId: 47126345,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com', 'karun@colaberry.com'] },
-    cbRunnerState: 'tmp/cb-ai-runner-state-47126345.json',
-    skipFlag: '--skip-clients',
-    cadence: 'daily',
-    sendHourUTC: 19,  // 2 PM CT
-    description: 'Client project. Per-list cards with DRAFTED BY CB pattern. Karun on CC (added 2026-06-01).',
-  },
+  // ---- ShipCES daily client report: RETIRED 2026-12-03 ----
+  // Ali, after Karun wrote "We are still getting these emails" on 2026-12-03.
+  // The report had stopped describing live work: all 67 open todos were overdue,
+  // the newest due date was 2026-07-29, and it still mailed ali + ram + karun
+  // every weekday at 19 UTC. Entry removed rather than skip-flagged, because its
+  // skipFlag --skip-clients is shared with AI Pathway, which still fires.
+  // Reversal: restore this entry; nothing else was changed.
+  // Guarded by lib/__tests__/reportingRegistry.test.js (session CC-20261202-r1ws).
   // ---- LandJet daily client report: RETIRED 2026-11-19 ----
   // Ali: client relationship ended, everything LandJet is shut down
   // (session CC-20261119-lj4r). Entry removed, not skip-flagged, because its
