@@ -15,8 +15,11 @@ const GovHideControl: React.FC<{ projectId: string }> = ({ projectId }) => {
 
   useEffect(() => {
     let live = true;
-    fetchGovVisibility(projectId)
-      .then((r) => { if (live) setVis({ k: 'ready', hidden: r.hidden }); })
+    // Started inside a promise chain so a call that throws or returns no promise (e.g. an automocked API in a host
+    // page's test) lands in .catch as "unavailable" instead of crashing the panel it sits in.
+    Promise.resolve()
+      .then(() => fetchGovVisibility(projectId))
+      .then((r) => { if (live) setVis(typeof r?.hidden === 'boolean' ? { k: 'ready', hidden: r.hidden } : { k: 'unavailable' }); })
       .catch(() => { if (live) setVis({ k: 'unavailable' }); });
     return () => { live = false; };
   }, [projectId]);
