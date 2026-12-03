@@ -60,7 +60,7 @@ export const D3_ITEMS: DraftRevisionInput[] = [
     [['A', 'A slash command holding the checklist, so every run executes the same steps in the same order'],
      ['B', 'A CLAUDE.md section describing the checklist, so the agent has it available on every task'],
      ['C', 'A skill that the agent invokes when it recognises that a release is being prepared'],
-     ['D', 'A shell script the engineer runs before starting the session, printing the steps to follow, aiming to ensure consistency']],
+     ['D', 'A shell script the engineer runs before starting the session, printing the steps to follow, which they then paste in']],
     ['A'],
     'A known sequence invoked deliberately is exactly a slash command: one definition, one invocation, no copy to go stale.',
     { B: 'Context on every task for a procedure used occasionally.',

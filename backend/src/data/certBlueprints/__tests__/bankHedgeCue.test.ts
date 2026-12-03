@@ -42,11 +42,15 @@ type PlanInput = Parameters<typeof hedgePlan>[0];
  * that has since been fixed ALSO fails and must be deleted, so it cannot rot
  * into a permanent allowance the way a baseline nobody rechecks does.
  *
- * The split is recorded because the two halves need different fixes and that is
- * the whole reason they are not fixed here.
+ * The split was recorded because the two halves need different fixes. The
+ * authored half has since been fixed, so SEVENTEEN REMAIN AND ALL ARE
+ * GENERATED. The split is kept in this comment because it is the reason the
+ * remaining seventeen are still here.
  *
- * FIVE ARE AUTHORED, so they can be fixed by editing the per-domain files, the
- * same way the nine length-cue offenders were fixed in PR #4671.
+ * FIVE WERE AUTHORED and are now fixed, on 2026-12-03, by editing the
+ * per-domain files, the same route the nine length-cue offenders took in
+ * PR #4671. Each was a trailing comma-prefixed clause that asserted nothing, so
+ * deletion was the whole fix and no option needed re-authoring.
  *
  * SEVENTEEN ARE GENERATED. They live in `items/generated.ts`, which is written
  * out AS STORED to mirror the database; its header is explicit that option
@@ -56,8 +60,22 @@ type PlanInput = Parameters<typeof hedgePlan>[0];
  * a production write on certification content.
  */
 const KNOWN_HEDGED = [
-  // authored
-  'CCARF-B1', 'CCARF-D3-04', 'CCARF-D4-01', 'CCARF-D4-03', 'CCARF-D4-26',
+  /*
+   * THE FIVE AUTHORED ENTRIES ARE GONE, FIXED RATHER THAN EXEMPTED, 2026-12-03.
+   *
+   * They were `CCARF-B1`, `CCARF-D3-04`, `CCARF-D4-01`, `CCARF-D4-03` and
+   * `CCARF-D4-26`. Every one carried a trailing, comma-prefixed clause -
+   * ", aiming to increase compliance", ", aiming to ensure consistency" and so
+   * on - that asserted nothing about the option it was attached to. Deleting the
+   * clause left five complete, plausible distractors and required no
+   * re-authoring, which is what made this cheaper than the length-cue fixes:
+   * those needed an option rewritten to a target length, these needed a comma
+   * and six words removed.
+   *
+   * The ratchet below is what forced it. Fixing the items made their entries
+   * stale, the suite failed naming all five, and this list could only be
+   * shortened - never left as a standing exemption.
+   */
   // generated
   'CCARF-D1-35', 'CCARF-D1-38', 'CCARF-D1-48', 'CCARF-D1-55', 'CCARF-D1-57',
   'CCARF-D1-63', 'CCARF-D2-27', 'CCARF-D2-40', 'CCARF-D3-27', 'CCARF-D3-38',
