@@ -7,6 +7,7 @@ import { env } from '../../config/env';
 import { getSetting } from '../../services/settingsService';
 import { buildHtmlBody, buildPlainTextBody, buildSubject } from '../../services/marketing/bugReportEmail';
 import { markBugReportDelivered, markBugReportFailed, recordBugReport } from '../../services/marketing/bugReportStore';
+import { fileReportChangeRequest } from '../../services/agentDomain/reportChangeRequest';
 
 /**
  * `POST /api/admin/marketing/bug-report` — the Marketing section's "Report a problem" button.
@@ -198,6 +199,13 @@ router.post('/api/admin/marketing/bug-report', requireAdmin, async (req: Request
       hasScreenshot: Boolean(shot),
       reporterEmail: input.reporterEmail,
       recipients: to,
+    });
+    // AO11.4: every report also files a change request for an approver to decide. It never throws and never
+    // blocks the report (reportChangeRequest.ts).
+    await fileReportChangeRequest({
+      surface: 'marketing', reporterEmail: req.admin?.email, summary: parsed.data.summary, whatHappened: parsed.data.whatHappened,
+      whatExpected: parsed.data.whatExpected, stepsToReproduce: parsed.data.stepsToReproduce, pageUrl: parsed.data.pageUrl,
+      routePath: parsed.data.routePath, reportId: reportId, hasScreenshot: Boolean(shot),
     });
 
     // `from` IS NOT OPTIONAL. Without it the relay accepts the message, answers 250, and

@@ -16,6 +16,10 @@ jest.mock('../../../services/marketing/bugReportStore', () => ({
   markBugReportFailed: (...a: unknown[]) => mockFailed(...a),
 }));
 
+// AO11.4: the change request filing is its own module with its own tests; here only the call is checked.
+const mockFileReport = jest.fn();
+jest.mock('../../../services/agentDomain/reportChangeRequest', () => ({ fileReportChangeRequest: (...a: unknown[]) => mockFileReport(...a) }));
+
 import jwt from 'jsonwebtoken';
 import router from '../admissionsOpsBugReportRoutes';
 
@@ -96,12 +100,14 @@ describe('a report', () => {
     expect(mail.subject).toBe('[Admissions Ops bug] Payments check spins — /admin/admissions-ops/payments');
     expect(mail.from).toBe('Colaberry <info@colaberry.com>');
     expect(mockDelivered).toHaveBeenCalledWith('report-1');
+    expect(mockFileReport).toHaveBeenCalledWith(expect.objectContaining({ surface: 'admissions_ops', reporterEmail: 'taiwo@colaberry.com', reportId: 'report-1', summary: REPORT.summary }));
   });
   it('is emailed ONCE when sent twice inside the store window', async () => {
     expect((await call()).statusCode).toBe(201);
     mockRecord.mockResolvedValueOnce({ id: 'report-1', duplicate: true });
     const again = await call();
     expect([again.statusCode, again.body]).toEqual([200, { sent: false, duplicate: true }]);
+    expect(mockFileReport).toHaveBeenCalledTimes(1);
     expect(mockSend).toHaveBeenCalledTimes(1);
   });
 });

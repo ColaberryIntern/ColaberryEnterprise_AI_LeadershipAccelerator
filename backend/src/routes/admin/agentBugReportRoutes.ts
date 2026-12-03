@@ -36,6 +36,7 @@ import { readSendOutcome } from '../../services/email/sendOutcome';
 import { env } from '../../config/env';
 import { buildHtmlBody, buildPlainTextBody, buildSubject } from '../../services/marketing/bugReportEmail';
 import { markBugReportDelivered, markBugReportFailed, recordBugReport } from '../../services/marketing/bugReportStore';
+import { fileReportChangeRequest } from '../../services/agentDomain/reportChangeRequest';
 import { BugReportSchema, decodeScreenshot, recipients } from './marketingBugReportRoutes';
 
 const SERVICE = 'agent-domain-bug-report';
@@ -94,6 +95,13 @@ router.post('/api/admin/agent-domain/bug-report', requireAdmin, async (req: Requ
       hasScreenshot: Boolean(shot),
       reporterEmail: input.reporterEmail,
       recipients: to,
+    });
+    // AO11.4: every report also files a change request for an approver to decide. It never throws and never
+    // blocks the report (reportChangeRequest.ts).
+    await fileReportChangeRequest({
+      surface: 'agent', reporterEmail: req.admin?.email, summary: parsed.data.summary, whatHappened: parsed.data.whatHappened,
+      whatExpected: parsed.data.whatExpected, stepsToReproduce: parsed.data.stepsToReproduce, pageUrl: parsed.data.pageUrl,
+      routePath: parsed.data.routePath, reportId: reportId, domainHint: parsed.data.brandLabel, hasScreenshot: Boolean(shot),
     });
 
     // `from` is not optional: without it the relay answers 250 and drops the message.
