@@ -17,6 +17,7 @@ import * as InstallRoutes from '../../../routes/board/boardLibraryInstallRoutes'
 import { LIBRARY_OBJECTS, LIBRARY_TABLES, libraryStatements, REQUIRED } from '../../../db/ensureLibrarySchema';
 import { decideShare, DECISIONS, SQL as DECIDE_SQL, type DecideInput } from '../libraryDecide';
 import type { LinkedPeople } from '../libraryPeople';
+import { PULL_SQL } from '../libraryPull';
 import { AUDIENCES, EVENT_KINDS, LIBRARY_TYPES, VERSION_STATUSES } from '../libraryTypes';
 import { fakeDecideDb, resetDecideDb, state } from './fixtures/fakeDecideDb';
 
@@ -152,6 +153,7 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
       'POST /api/board/library/shares',
       'POST /api/board/library/shares/:id/decide',
       'POST /api/board/library/shares/:id/withdraw',
+      'POST /api/board/library/versions/:id/pull', // LB4.4: the Library approver's pull; it writes no grant or install (below)
     ]);
     expect(boardRoutes().filter((r) => REACH.test(r))).toEqual([]);
   });
@@ -160,7 +162,8 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
     const all = [...schemasOf(LibrarySchemas), ...schemasOf(DecisionRoutes), ...schemasOf(InstallRoutes)];
     // Every schema the routes validate with is here (a new one exported from these modules joins automatically).
     expect(all.map(([n]) => n).sort()).toEqual(['DecideBody', 'DecideOut', 'DownloadBody', 'DownloadOut', 'ErrorOut', 'ItemOut', 'ItemsOut', 'ItemsQuery',
-      'LibraryMeOut', 'LibraryTrackOut', 'MySharesOut', 'ShareBody', 'StateBody', 'StateOut', 'StatusOut', 'StatusQuery', 'SubmitOut', 'WithdrawOut']);
+      'LibraryMeOut', 'LibraryTrackOut', 'MySharesOut', 'PullBody', 'PullOut', 'ShareBody', 'StateBody', 'StateOut', 'StatusOut', 'StatusQuery', 'SubmitOut',
+      'WithdrawOut']); // PullBody, PullOut: LB4.4
     for (const [name, schema] of all) {
       const w = zodWords(schema);
       for (const k of w.kinds) expect(`${name}: ${k}`).toBe(`${name}: ${KNOWN_KINDS.has(k) ? k : 'a kind this walk does not read'}`);
@@ -274,6 +277,8 @@ describe('M0 Q2 = C: approving adds nothing for anyone', () => {
     expect(callers.sort()).toEqual(['downloadVersion in router.post `${BASE}/download`', 'reportState in router.post `${BASE}/state`']);
     // And nothing that starts by itself (boot, schedulers, cron jobs) imports any Library module that writes.
     const selfStarting = all.filter((f) => /^(boot|jobs|cron|workers|schedulers?)\//.test(f) || /Scheduler|Cron|Worker/.test(f));
-    expect(selfStarting.filter((f) => /libraryInstalls|libraryDecide/.test(read(f)))).toEqual([]);
+    expect(selfStarting.filter((f) => /libraryInstalls|libraryDecide|libraryPull/.test(read(f)))).toEqual([]);
+    // LB4.4: a pull writes no grant, install or install change for anyone, and names no replacement on anyone's computer.
+    expect(Object.values(PULL_SQL).filter((s) => INSTALL_TABLES.test(s))).toEqual([]);
   });
 });

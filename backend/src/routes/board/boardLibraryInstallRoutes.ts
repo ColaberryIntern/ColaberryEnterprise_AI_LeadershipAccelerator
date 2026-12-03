@@ -1,9 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { libraryAccessFor } from '../../services/library/libraryAccessService';
-import { DEVICE_ID, downloadVersion, MAX_CHANGES, MAX_STATUS_IDS, pullStatus, reportState } from '../../services/library/libraryInstalls';
+import { DEVICE_ID, downloadVersion, MAX_CHANGES, MAX_STATUS_IDS, pullReplacements, pullStatus, reportState } from '../../services/library/libraryInstalls';
 import { LibraryRefused } from '../../services/library/libraryRead';
-import { LibraryInvalid, LIBRARY_TYPES } from '../../services/library/libraryTypes';
+import { LibraryInvalid, LIBRARY_TYPES, type Audience } from '../../services/library/libraryTypes';
 import { sendValidated } from '../campusRoutes';
 import { handle, libraryContext, libraryLog } from './boardLibraryRoutes';
 
@@ -18,7 +18,8 @@ import { handle, libraryContext, libraryLog } from './boardLibraryRoutes';
  *   POST /api/board/library/installs/state      what is installed now on one device: up to 100 changes (sign-in only;
  *                                                a pull or loss of access never blocks a report, and no content is sent)
  *   GET  /api/board/library/installs/status     ?device=&versions=a,b (up to 100): pulled / not_pulled / unknown, only for
- *                                                versions granted to this person and device (sign-in only)
+ *                                                versions granted to this person and device (sign-in only); LB4.4: and
+ *                                                for a pulled one, the version live now, only if they may see it (C8)
  *
  * After sign-in nothing here is 401 or 403 (C10): not allowed is 409 with an error class, hidden or missing is 404.
  * Logs: one JSON line per request with ids and counts, never item text, an email or the device id (safety rule 12).
@@ -41,7 +42,22 @@ export const StateBody = z.object({
 export const StateOut = z.object({ received: z.number().int().min(0) }).strict();
 
 export const StatusQuery = z.object({ device: Device, versions: z.string().max(MAX_STATUS_IDS * 37) }).strict();
-export const StatusOut = z.object({ versions: z.record(z.string(), z.enum(['pulled', 'not_pulled', 'unknown'])) }).strict();
+/** LB4.4: `replacements` names, for a pulled version only, the version live in its item now, if this person may see it. */
+export const StatusOut = z.object({
+  versions: z.record(z.string(), z.enum(['pulled', 'not_pulled', 'unknown'])),
+  replacements: z.record(z.string(), z.object({ versionId: z.string(), versionNumber: z.number().nullable() }).strict()),
+}).strict();
+
+/** The audiences this person may see now, for the replacement only. A failed lookup names no replacement (and is logged). */
+async function seeNow(who: NonNullable<Request['board']>, cid: string): Promise<Audience[]> {
+  try {
+    const access = await libraryAccessFor(who);
+    return access.canUse ? access.audiences : [];
+  } catch (err) {
+    libraryLog('warn', 'board_library_install_status_access', cid, Date.now(), 'failure', {}, err instanceof Error ? err.name : 'UnknownError');
+    return [];
+  }
+}
 
 router.post(`${BASE}/download`, libraryContext, handle('board_library_download', async (req, res, ctx) => {
   const body = DownloadBody.safeParse(req.body);
@@ -67,9 +83,12 @@ router.get(`${BASE}/status`, libraryContext, handle('board_library_install_statu
   const ids = q.data.versions.split(',').map((s) => s.trim()).filter(Boolean);
   if (ids.length > MAX_STATUS_IDS || !ids.every((s) => Id.safeParse(s).success)) throw new LibraryInvalid('status versions');
   const versions = await pullStatus({ email: req.board!.email, deviceId: q.data.device, versionIds: ids });
+  const pulled = Object.keys(versions).filter((v) => versions[v] === 'pulled');
+  // LB4.4 (D11, C8, D2): only for versions pulled AND granted to this person and device, and only one they may see now.
+  const replacements = pulled.length ? await pullReplacements(pulled, await seeNow(req.board!, ctx.cid)) : {};
   libraryLog('info', 'board_library_install_status', ctx.cid, ctx.started, 'success', { versions: ids.length,
-    pulled: Object.values(versions).filter((v) => v === 'pulled').length });
-  sendValidated(res, StatusOut, { versions }, 'board_library_install_status');
+    pulled: pulled.length, replacements: Object.keys(replacements).length });
+  sendValidated(res, StatusOut, { versions, replacements }, 'board_library_install_status');
 }));
 
 export default router;
