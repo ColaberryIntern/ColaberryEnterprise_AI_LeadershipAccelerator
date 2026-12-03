@@ -11,8 +11,11 @@
  *         it (OwnShare); with no link B can
  *   D1    a lead deleted after a clear result (link 3, enrollments, both growth tables): every decision is refused with
  *         IdentityUnclear from BOTH emails, nothing changes, and the alert has no email; the diagnosis script names the record;
- *         then the handoff's repair (libraryIdentityRepair.ts, LB4.5): dry run changes nothing, --apply makes both sides clear
- *         and the decision goes through, a second --apply changes nothing, and a lead that exists is refused
+ *         then the handoff's repair (libraryIdentityRepair.ts, LB4.5; read-only since Ali removed --apply on 2026-12-03): the
+ *         diagnosis changes nothing (row counts and md5 of every table it reads) and gives the same output twice; the test
+ *         itself then runs the proposed statements as Ali's approved repair, both sides become clear and the decision goes
+ *         through, the diagnosis then proposes nothing, and a lead that exists is refused. A write planted inside the
+ *         diagnosis's transaction is refused by Postgres (READ ONLY, 25006)
  *   C4    a share withdrawn while the decision waits; a decision holding the lock while a withdrawal waits; an update after
  *         another version went live (LiveVersionChanged, then approved against the new live version); the wrong hash
  *   C8    only an approved version, for the right audience, is read from Global; the sender and the Library approver see a
@@ -103,6 +106,13 @@ const stateOf = async (s: Shared): Promise<State> => {
      FROM library_versions v JOIN library_items i ON i.id = v.item_id WHERE v.id = :id`, { id: s.versionId });
   return { ...r, decisions: Number(r.decisions) };
 };
+/** Row count and md5 of every table the repair diagnosis reads, to prove it wrote nothing. */
+const REPAIR_TABLES = ['leads', 'enrollments', 'growth_journey_profiles', 'growth_journey_enrollments', 'platform_identity_links'] as const;
+const snapshot = async () => {
+  const out: Record<string, { rows: string; md5: string | null }> = {};
+  for (const t of REPAIR_TABLES) out[t] = await one(`SELECT count(*)::text AS rows, md5(string_agg(x::text, '|' ORDER BY x::text)) AS md5 FROM ${t} x`);
+  return out;
+};
 const WAITING: State = { status: 'submitted', version_number: null, approved_audience: null, live_version_id: null, decisions: 0 };
 const EVERY = ['approve', 'send_back', 'reject'] as const;
 
@@ -171,21 +181,43 @@ describeIfDb('D1: a lead deleted after a clear result refuses every decision, fr
     expect(diag.lines).toEqual([expect.objectContaining({ side: 'submitter', clear: false, reason: 'missing_record', link: 'leads.by_id', recordKind: 'lead',
       recordId: String(lead) }), expect.objectContaining({ side: 'decider', clear: true, emails: 1 })]);
     expect(JSON.stringify(diag)).not.toMatch(/@/);
-    // The handoff's repair (LB4.5): a dry run changes nothing, the approved --apply clears the link, and again changes nothing.
-    const { repairMissingLead } = await import('../../../scripts/libraryIdentityRepair');
+    // The handoff's repair (LB4.5): the read-only diagnosis proposes the statements and changes nothing; Ali approves them and
+    // they run as a separate change, played here by the test itself.
+    const { diagnoseMissingLead } = await import('../../../scripts/libraryIdentityRepair');
     const before = await stateOf(fromA);
-    const dry = await repairMissingLead(db, { leadId: lead, apply: false });
-    expect(dry).toMatchObject({ applied: false, refused: null });
-    expect(Object.values(dry.references).reduce((x, y) => x + y, 0)).toBe(1); // this case's one dangling reference
+    const tablesBefore = await snapshot();
+    const plan = await diagnoseMissingLead(db, { leadId: lead });
+    expect(plan).toMatchObject({ leadId: lead, refused: null });
+    expect(Object.values(plan.references).reduce((x, y) => x + y, 0)).toBe(1); // this case's one dangling reference
+    expect(plan.proposedStatements).toHaveLength(1);
+    expect(plan.proposedStatements[0]).toMatchObject({ references: 1, params: { id: lead, text: String(lead) } });
+    expect(plan.proposedStatements[0].statement).toContain(String(lead));
+    expect(await diagnoseMissingLead(db, { leadId: lead })).toEqual(plan); // idempotent
+    expect(await snapshot()).toEqual(tablesBefore); // the diagnosis wrote nothing
     expect((await diagnose(db, { versionId: fromA.versionId })).lines[0]).toMatchObject({ clear: false, recordId: String(lead) });
-    expect(await repairMissingLead(db, { leadId: lead, apply: true })).toMatchObject({ applied: true, references: dry.references });
+    for (const p of plan.proposedStatements) await db.query(p.sql, { replacements: { ...p.params } }); // Ali's approved repair
     expect((await diagnose(db, { versionId: fromA.versionId, deciderEmail: b })).lines.map((l) => l.clear)).toEqual([true, true]);
     expect(await stateOf(fromA)).toEqual(before); // the repair touches no Library row
     await expect(decide(b, fromA, 'send_back', { approvers: [a, b] })).resolves.toMatchObject({ status: 'sent_back' }); // the link is gone
-    const again = await repairMissingLead(db, { leadId: lead, apply: true });
+    const again = await diagnoseMissingLead(db, { leadId: lead });
     expect(Object.values(again.references).every((n) => n === 0)).toBe(true);
+    expect(again.proposedStatements).toEqual([]);
     const kept = Number((await one<{ id: string }>('SELECT id::text AS id FROM leads ORDER BY id LIMIT 1', {})).id); // a lead that exists
-    expect(await repairMissingLead(db, { leadId: kept, apply: true })).toMatchObject({ applied: false, refused: 'lead_exists' });
+    expect(await diagnoseMissingLead(db, { leadId: kept })).toMatchObject({ refused: 'lead_exists', proposedStatements: [] });
+  });
+  it('the diagnosis runs READ ONLY: a write planted inside its transaction is refused by Postgres, and nothing changes', async () => {
+    const { diagnoseMissingLead } = await import('../../../scripts/libraryIdentityRepair');
+    const tablesBefore = await snapshot();
+    const planting = Object.create(db) as import('sequelize').Sequelize;
+    planting.transaction = db.transaction.bind(db) as never;
+    planting.query = (async (sql: string, o: { transaction?: unknown }) => {
+      const out = await db.query(sql, o as never);
+      if (/FROM enrollments WHERE lead_id/.test(sql)) await db.query('UPDATE enrollments SET lead_id = NULL WHERE lead_id = -1', { transaction: o.transaction } as never);
+      return out;
+    }) as never;
+    await expect(diagnoseMissingLead(planting, { leadId: 999999999 })).rejects.toMatchObject({ parent: expect.objectContaining({ code: '25006' }) });
+    expect(ps.takeSqlErrors().map((e) => e.code)).toEqual(['25006']); // caused on purpose
+    expect(await snapshot()).toEqual(tablesBefore);
   });
   it('a submitter with no links is clear, so the share can still be decided', async () => {
     const s = await share(pair('alone').a);
