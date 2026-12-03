@@ -13,6 +13,8 @@ import {
   adminShellKind, isRailed, readRailPrefs, showsPageChrome, showsSidebar, toggleRail,
   RAIL_STORAGE_KEY, type RailPrefs,
 } from './adminNavRail';
+import { backTitle, canGoBack } from './adminBackNav';
+import { fallbackNotice } from '../../contexts/adminSectionAccess';
 
 const COLLAPSE_KEY = 'admin.nav.collapsed.v1';
 
@@ -97,7 +99,7 @@ function NavItem(
 }
 
 function AdminLayout() {
-  const { logout, canSection, hasPortalAccount, adminRole, mgmtRole, meLoaded } = useAuth();
+  const { logout, canSection, hasPortalAccount, adminRole, mgmtRole, meLoaded, meFallback, retryMe } = useAuth();
   const fullAdminLinks = isFullAdmin({ adminRole, mgmtRole, meLoaded }) ? FULL_ADMIN_LINKS : [];
   const navigate = useNavigate();
   const location = useLocation();
@@ -117,6 +119,11 @@ function AdminLayout() {
     try { return readRailPrefs(localStorage.getItem(RAIL_STORAGE_KEY)); } catch { return readRailPrefs(null); }
   });
   const railed = isRailed(railPrefs, shellKind);
+
+  // Read during render rather than held in state: useLocation already re-renders this
+  // component on every navigation, and window.history.state is only meaningful after
+  // the router has pushed, so a snapshot taken once in an effect would go stale.
+  const backAvailable = canGoBack(typeof window === 'undefined' ? null : window.history.state);
 
   const isActive = (path: string) =>
     location.pathname === path || location.pathname.startsWith(path + '/');
@@ -238,6 +245,22 @@ function AdminLayout() {
               R1 removed from this page. Suppressing it here rather than editing the agent page
               keeps that page byte-identical to what R1 through R3 shipped. */}
           <div className="admin-sidebar-brand">
+            {/* Ali, 2026-12-03: "there should be a back button so you can go back to the page
+                you came from." Icon-only at BOTH widths, unlike the nav links: the brand row
+                already carries a mark, a wordmark and the rail toggle at 248px, and a fourth
+                labelled control crowds it. The accessible name comes from aria-label instead.
+                Disabled rather than hidden at the first history entry, where navigate(-1)
+                would leave the admin console altogether. */}
+            <button
+              type="button"
+              className="admin-back-btn"
+              onClick={() => navigate(-1)}
+              disabled={!backAvailable}
+              aria-label={backTitle(backAvailable)}
+              title={backTitle(backAvailable)}
+            >
+              <i className="ri-arrow-left-line" aria-hidden="true" />
+            </button>
             {shellKind !== 'workspace' && (
               <img src="/colaberry-icon.png" alt="" width="30" height="30" className="logo-light" />
             )}
@@ -291,6 +314,31 @@ function AdminLayout() {
               />
             </div>
           )}
+
+          {/* Never degrade quietly. When /me could not be resolved the menu on screen is a
+              guess - either every link, or the last confirmed one - and saying which is the
+              difference between a fallback and the silent deny-all this replaced. Railed,
+              there is no room for the sentence, so the glyph expands the rail to show it. */}
+          {meFallback && (railed ? (
+            <div className="admin-nav-fallback admin-nav-fallback--rail">
+              <button
+                type="button"
+                className="admin-nav-fallback__glyph"
+                onClick={toggleRailed}
+                aria-label="Permissions unconfirmed. Expand navigation for details."
+                title="Permissions unconfirmed"
+              >
+                <i className="ri-error-warning-line" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="admin-nav-fallback" role="status">
+              <span className="admin-nav-fallback__text">{fallbackNotice(meFallback)}</span>
+              <button type="button" className="admin-nav-fallback__retry" onClick={retryMe}>
+                Retry
+              </button>
+            </div>
+          ))}
 
           <nav className="admin-nav-section">
             {/* Railed: the PINNED links only, as glyphs. Deliberately not every link - there are

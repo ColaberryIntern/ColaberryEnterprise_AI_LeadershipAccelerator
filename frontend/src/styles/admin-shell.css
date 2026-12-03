@@ -397,3 +397,114 @@
   display: inline-flex;
   align-items: center;
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Back control + the unconfirmed-permissions notice (2026-12-03)
+
+   Both sit on the sidebar's real background, #201a1b from `.admin-sidebar`
+   above. NOT the navy in global.css: that file also declares `.admin-sidebar`,
+   this one loads second and wins, so global.css's colour has been dead for a
+   long time and contrast reasoned from it would be wrong.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* Matches .admin-rail-toggle rather than inventing a second icon-button look.
+   Unlike the toggle this is NOT hidden under 992px: inside the off-canvas
+   drawer, going back is as useful on a phone as anywhere. */
+.admin-back-btn {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0.25rem;
+  border-radius: var(--radius-sm, 8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-back-btn:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.admin-back-btn:focus-visible {
+  outline: 2px solid var(--red-400);
+  outline-offset: 2px;
+}
+
+/* Disabled at the first history entry. Dimmed and not clickable, but still
+   drawn, so the control does not appear and vanish between pages. */
+.admin-back-btn:disabled {
+  color: rgba(255, 255, 255, 0.26);
+  cursor: default;
+}
+
+.admin-nav-fallback {
+  margin: 0 0.6rem 0.5rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid rgba(242, 181, 68, 0.38);
+  border-left: 3px solid #f2b544;
+  border-radius: var(--radius-sm, 8px);
+  background: rgba(242, 181, 68, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.admin-nav-fallback__text {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.admin-nav-fallback__retry {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.92);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  cursor: pointer;
+}
+
+.admin-nav-fallback__retry:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.admin-nav-fallback__retry:focus-visible,
+.admin-nav-fallback__glyph:focus-visible {
+  outline: 2px solid var(--red-400);
+  outline-offset: 2px;
+}
+
+.admin-nav-fallback__glyph {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(242, 181, 68, 0.12);
+  border: 1px solid rgba(242, 181, 68, 0.42);
+  color: #f2b544;
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+}
+
+/* Desktop rail only. Below 992px the sidebar is a full-width off-canvas drawer
+   and never a 56px column, so none of this may apply there. */
+@media (min-width: 992px) {
+  .admin-sidebar--rail .admin-back-btn {
+    margin-left: 0;
+  }
+
+  .admin-nav-fallback--rail {
+    margin: 0 0 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    align-items: center;
+  }
+}
