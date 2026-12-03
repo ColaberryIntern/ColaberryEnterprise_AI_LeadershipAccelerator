@@ -19,6 +19,11 @@ jest.mock('../../models/ContractTrack', () => ({ __esModule: true, default: { fi
 const mockView = jest.fn(), mockGetTicket = jest.fn(), mockGovTicket = jest.fn();
 jest.mock('../../services/board/govTicket', () => ({ ensureGovTicket: (...a: unknown[]) => mockGovTicket(...a) }));
 jest.mock('../../services/factory/govProjectProjection', () => ({ getStudentGovProjectView: (...a: unknown[]) => mockView(...a) }));
+const mockDecided = jest.fn(), mockSetDecision = jest.fn(), mockLoadRubric = jest.fn(), mockSaveRubric = jest.fn();
+jest.mock('../../services/board/boardGovDecision', () => ({ ...jest.requireActual('../../services/board/boardGovDecision'),
+  decidedSet: (...a: unknown[]) => mockDecided(...a), setGovDecision: (...a: unknown[]) => mockSetDecision(...a) }));
+jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../../services/board/bidRubric'),
+  loadRubric: (...a: unknown[]) => mockLoadRubric(...a), saveRubric: (...a: unknown[]) => mockSaveRubric(...a) }));
 const mockVettingView = jest.fn();
 jest.mock('../../services/board/boardDecisionBrief', () => ({ ...jest.requireActual('../../services/board/boardDecisionBrief'), loadVettingView: (...a: unknown[]) => mockVettingView(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
@@ -49,6 +54,8 @@ beforeEach(() => {
   jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true);
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockNeeds.mockResolvedValue(NEEDS); mockResume.mockResolvedValue(undefined);
+  mockDecided.mockResolvedValue(new Map()); mockLoadRubric.mockResolvedValue(null); mockSetDecision.mockResolvedValue(undefined);
+  mockSaveRubric.mockResolvedValue('2026-12-03T12:00:00.000Z');
 });
 afterEach(() => errSpy.mockRestore());
 
@@ -231,6 +238,84 @@ describe('POST /api/board/gov/:projectId/ticket: the contract list, gov team onl
     expect(bad.status).toBe(502); expect(bad.body.error_class).toBe('UpstreamUnavailable');
     mockGovTicket.mockRejectedValue(new Error('db password=hunter2'));
     const boom = await request(app).post(`/api/board/gov/${P1}/ticket`).set(as(ALI));
+    expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
+  });
+});
+
+// 2026-12-03, Ali: "These aren't in build - We are still trying to decide on them. I'm expecting the brief update you just made for those."
+describe('deciding gov contracts: the rubric Brief until Ali or Kes presses "We\'re bidding"', () => {
+  const debtbook = require('../../services/board/__tests__/fixtures/debtbookRubric.json');
+  const CONTRACT = { key: 'a', title: 'DebtBook', agency: 'TxDOT', stage: 'in_build', closeDate: '2026-12-10', daysLeft: 7,
+    deliveryProjectId: P1, interns: [], priority: false };
+  const stored = { ...debtbook, writtenBy: 'ali@colaberry.com', writtenAt: '2026-12-03T12:00:00.000Z' };
+
+  it('the gov team Brief says deciding and carries the contract rubric (its own key); once decided it does not', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    mockLoadRubric.mockResolvedValue(stored);
+    const r = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.deciding).toBe(true);
+    expect(r.body.rubric).toMatchObject({ call: 'pass', writtenBy: 'ali@colaberry.com' });
+    expect(mockLoadRubric).toHaveBeenCalledWith(`proj:${P1}`);
+    mockDecided.mockResolvedValue(new Map([[P1, { by: 'ali@colaberry.com', at: 'x' }]]));
+    expect((await request(app).get(`/api/board/gov/${P1}/brief`).set(as(ALI))).body.deciding).toBe(false);
+  });
+  it('an intern (member) and the posted team view never see the decision or the rubric', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    mockLoadRubric.mockResolvedValue(stored);
+    const team = await request(app).get(`/api/board/gov/${P1}/brief?view=team`).set(as(ALI));
+    expect(team.status).toBe(200);
+    expect(team.body.rubric).toBeUndefined(); expect(team.body.deciding).toBeUndefined();
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [CONTRACT] });
+    const intern = await request(app).get(`/api/board/gov/${P1}/brief`).set(as(INTERN));
+    expect(intern.status).toBe(200);
+    expect(intern.body.rubric).toBeUndefined(); expect(intern.body.deciding).toBeUndefined();
+  });
+
+  it('POST /decision: an approver decides (idempotent: twice is the same answer) and can undo', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    for (let i = 0; i < 2; i++) {
+      const r = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'bid' });
+      expect(r.status).toBe(200); expect(r.body).toEqual({ deciding: false });
+    }
+    expect(mockSetDecision).toHaveBeenCalledWith(P1, 'bid', 'ali@colaberry.com');
+    const back = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'deciding' });
+    expect(back.body).toEqual({ deciding: true });
+    expect(mockSetDecision).toHaveBeenLastCalledWith(P1, 'deciding', 'ali@colaberry.com');
+  });
+  it('POST /decision: not an approver 403, no auth 401, bad body 400, not live 404, store error 500 with nothing leaked', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(RAM)).send({ decision: 'bid' })).status).toBe(403);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(INTERN)).send({ decision: 'bid' })).status).toBe(403);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).send({ decision: 'bid' })).status).toBe(401);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'maybe' })).status).toBe(400);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({})).status).toBe(400);
+    expect((await request(app).post('/api/board/gov/not-a-uuid/decision').set(as(ALI)).send({ decision: 'bid' })).status).toBe(404);
+    expect((await request(app).post(`/api/board/gov/${P2}/decision`).set(as(ALI)).send({ decision: 'bid' })).status).toBe(404);
+    expect(mockSetDecision).not.toHaveBeenCalled();
+    mockSetDecision.mockRejectedValue(new Error('db password=hunter2'));
+    const boom = await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'bid' });
+    expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
+  });
+
+  it('POST /rubric: the gov team saves it under the contract key; a resave replaces it', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    for (const who of [RAM, ALI]) {
+      const r = await request(app).post(`/api/board/gov/${P1}/rubric`).set(as(who)).send(debtbook);
+      expect(r.status).toBe(200); expect(r.body).toEqual({ saved: true, writtenAt: '2026-12-03T12:00:00.000Z' });
+    }
+    expect(mockSaveRubric).toHaveBeenCalledTimes(2);
+    expect(mockSaveRubric).toHaveBeenLastCalledWith(`proj:${P1}`, expect.objectContaining({ call: 'pass' }), 'ali@colaberry.com');
+  });
+  it('POST /rubric: an intern 403, a bad shape 400 naming where, not live 404, store error 500', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
+    expect((await request(app).post(`/api/board/gov/${P1}/rubric`).set(as(INTERN)).send(debtbook)).status).toBe(403);
+    const bad = await request(app).post(`/api/board/gov/${P1}/rubric`).set(as(ALI)).send({ ...debtbook, call: 'maybe' });
+    expect(bad.status).toBe(400); expect(bad.body.problems.join(' ')).toMatch(/call/);
+    expect((await request(app).post(`/api/board/gov/${P2}/rubric`).set(as(ALI)).send(debtbook)).status).toBe(404);
+    expect(mockSaveRubric).not.toHaveBeenCalled();
+    mockSaveRubric.mockRejectedValue(new Error('db password=hunter2'));
+    const boom = await request(app).post(`/api/board/gov/${P1}/rubric`).set(as(ALI)).send(debtbook);
     expect(boom.status).toBe(500); expect(JSON.stringify(boom.body)).not.toContain('hunter2');
   });
 });

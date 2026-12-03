@@ -59,6 +59,8 @@ export interface QueueAllItem extends AllRequest { fromName?: string; lastMessag
 
 /** One live gov contract, for its card in Needs you (2026-12-02). `projectId` is its delivery project id. */
 export interface QueueGovItem {
+  /** 2026-12-03: true until Ali or Kes decides to bid (boardGovDecision); the card says DECIDING and the Brief leads with the rubric. */
+  deciding: boolean;
   projectId: string;
   title: string;
   agency: string | null;
@@ -190,8 +192,12 @@ async function govCards(lines: Array<import('./boardGovService').GovContractLine
   } catch (err) {
     console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_tickets_failed', error_class: (err as Error)?.name ?? 'UnknownError' }));
   }
+  // 2026-12-03: deciding until Ali or Kes decides to bid; if that read fails, only a qualifying contract shows as deciding (as before).
+  const { decidedSet, isDeciding } = await import('./boardGovDecision');
+  const decided = await decidedSet(lines.map((l) => l.deliveryProjectId!));
   return lines.map((l) => ({ projectId: l.deliveryProjectId!, title: l.title, agency: l.agency, stage: l.stage, closeDate: l.closeDate,
-    daysLeft: l.daysLeft, priority: isPriority(l.daysLeft), interns: l.interns.map((i) => i.name), ticketUrl: links.get(l.deliveryProjectId!) ?? null }));
+    daysLeft: l.daysLeft, priority: isPriority(l.daysLeft), interns: l.interns.map((i) => i.name), ticketUrl: links.get(l.deliveryProjectId!) ?? null,
+    deciding: decided ? isDeciding(l.stage, decided.get(l.deliveryProjectId!)) : l.stage === 'qualifying' }));
 }
 
 /** The stored ticket links (board_tickets), read on their own: a failure costs the links and logs, never the queue. */

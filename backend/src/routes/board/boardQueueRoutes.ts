@@ -7,7 +7,7 @@ import { libraryQueueItems } from '../../services/library/libraryQueue';
 import { sendValidated } from '../campusRoutes';
 import { DecisionOut, LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRouteKit';
-import { BidRubricIn, rubricProblems } from '../../services/board/bidRubric';
+import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -41,7 +41,8 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
   changedAt: z.string().nullable(), lastMessage: LastMessageOut.nullable(), ticketUrl: z.string().nullable().optional() }).strict();
 // 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
-  daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable() }).strict();
+  daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable(),
+  deciding: z.boolean() }).strict(); // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
 // 2026-12-02: the morning report's vetted bids (no project yet): a card each, its tab decides whether to pursue.
 const VettedCard = z.object({ id: z.string(), title: z.string(), agency: z.string().nullable(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   priority: z.boolean(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueBasis: z.string().nullable(), category: z.string().nullable(),
@@ -70,7 +71,6 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
  *   200 { ...card, decision }   404 not a vetted bid right now (approved, hidden, closed, or a bad id)   500 logged
  */
 // 2026-12-03: plus the bid's rubric (services/board/bidRubric), null until its tab writes one.
-const RubricOut = BidRubricIn.extend({ writtenBy: z.string(), writtenAt: z.string() }).strict();
 const VettedBriefOut = VettedCard.extend({ decision: DecisionOut, rubric: RubricOut.nullable() }).strict();
 router.get('/api/board/vetted/:id/brief', requireGovTeam, async (req, res) => {
   const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).safeParse(req.params.id);

@@ -51,6 +51,10 @@ export const BidRubricIn = z.object({
 }).strict();
 
 export type BidRubric = z.infer<typeof BidRubricIn>;
+/** The stored rubric as the Brief routes send it. */
+export const RubricOut = BidRubricIn.extend({ writtenBy: z.string(), writtenAt: z.string() }).strict();
+/** The store key for a gov contract's rubric (a vetted bid's key is its discovery id). */
+export const contractRubricKey = (projectId: string) => `proj:${projectId}`;
 export interface StoredRubric extends BidRubric { writtenBy: string; writtenAt: string }
 
 /** The first few problems, in words the bid tab can fix ("gates.0.rows.2.tone: Invalid enum value ..."). */

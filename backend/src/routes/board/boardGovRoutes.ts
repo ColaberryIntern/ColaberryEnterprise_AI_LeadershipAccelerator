@@ -5,7 +5,8 @@ import { govContractsFor } from '../../services/board/boardGovService';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
-import { fail, requireGovTeam } from './boardRouteKit';
+import { fail, requireApprover, requireGovTeam } from './boardRouteKit';
+import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { DecisionOut } from './boardSchemas';
 
 /**
@@ -76,7 +77,8 @@ const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.
   nextSteps: z.array(z.string()), needs: z.array(BriefNeed).nullable(),
   readiness: z.object({ pct: z.number(), passing: z.number(), total: z.number() }).strict().nullable(),
   stories: z.object({ total: z.number(), verified: z.number(), turn: z.string().nullable() }).strict().nullable(),
-  ticketUrl: z.string().nullable(), decision: DecisionOut.optional() }).strict();
+  ticketUrl: z.string().nullable(), decision: DecisionOut.optional(),
+  deciding: z.boolean().optional(), rubric: RubricOut.nullable().optional() }).strict();
 
 router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
   try {
@@ -87,6 +89,49 @@ router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res
     if (!brief) { res.status(404).json({ error: 'Not found' }); return; }
     sendValidated(res, BriefOut, brief, 'board_gov_brief');
   } catch (err) { fail(res, err, 'board_gov_brief_failed'); }
+});
+
+/** True when :projectId is a live contract this person's board shows (the same list the queue and the Brief read). */
+async function isLiveContract(req: Request, projectId: string): Promise<boolean> {
+  return (await govContractsFor(req.board!)).contracts.some((c) => c.deliveryProjectId === projectId);
+}
+
+/**
+ * POST /api/board/gov/:projectId/rubric (2026-12-03, Ali: contracts still being decided get the rubric Brief too). The gov team.
+ * Body: the rubric (services/board/bidRubric BidRubricIn, strict), written by the contract's Claude tab from the solicitation.
+ * Stored under the contract's own key; a newer one replaces it. Shown only to the gov team, never posted to the intern list.
+ *   200 { saved: true, writtenAt }   400 { error, problems[] }   404 not a live contract   500 logged
+ */
+router.post('/api/board/gov/:projectId/rubric', requireGovTeam, async (req, res) => {
+  const id = ProjectId.safeParse(req.params.projectId);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = BidRubricIn.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'The rubric is not in the expected shape.', error_class: 'ValidationError', problems: rubricProblems(body.error) }); return; }
+  try {
+    if (!(await isLiveContract(req, id.data))) { res.status(404).json({ error: 'That is not a live gov contract.' }); return; }
+    const { saveRubric, contractRubricKey } = await import('../../services/board/bidRubric');
+    res.json({ saved: true, writtenAt: await saveRubric(contractRubricKey(id.data), body.data, req.board!.email) });
+  } catch (err) { fail(res, err, 'board_gov_rubric_failed'); }
+});
+
+/**
+ * POST /api/board/gov/:projectId/decision (2026-12-03, Ali: "These aren't in build - We are still trying to decide on them").
+ * Approvers (Ali, Kes). Body { decision: 'bid' | 'deciding' }: 'bid' = "We're bidding" (the Brief then shows the proposal as
+ * now); 'deciding' undoes it. Idempotent: deciding twice changes nothing.
+ *   200 { deciding }   400 bad body   404 not a live contract   500 logged
+ */
+const DecisionBody = z.object({ decision: z.enum(['bid', 'deciding']) }).strict();
+router.post('/api/board/gov/:projectId/decision', requireApprover, async (req, res) => {
+  const id = ProjectId.safeParse(req.params.projectId);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = DecisionBody.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: "Send { decision: 'bid' | 'deciding' }.", error_class: 'ValidationError' }); return; }
+  try {
+    if (!(await isLiveContract(req, id.data))) { res.status(404).json({ error: 'That is not a live gov contract.' }); return; }
+    const { setGovDecision } = await import('../../services/board/boardGovDecision');
+    await setGovDecision(id.data, body.data.decision, req.board!.email);
+    res.json({ deciding: body.data.decision === 'deciding' });
+  } catch (err) { fail(res, err, 'board_gov_decision_failed'); }
 });
 
 /**

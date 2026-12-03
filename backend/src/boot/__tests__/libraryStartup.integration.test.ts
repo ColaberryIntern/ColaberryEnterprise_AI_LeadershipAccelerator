@@ -44,7 +44,8 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: m
 jest.setTimeout(120_000);
 
 // board_bid_rubrics: added on main 2026-12-03 (#4657, the bid rubric on the decision Brief), created by ensureBoardSchema.
-const BOARD = ['board_bid_rubrics', 'board_sessions', 'board_signin_codes', 'board_ticket_events', 'board_tickets'];
+// board_gov_decisions: added 2026-12-03 (#4668, a gov contract is deciding until Ali or Kes presses "We're bidding"), created by ensureBoardSchema.
+const BOARD = ['board_bid_rubrics', 'board_gov_decisions', 'board_sessions', 'board_signin_codes', 'board_ticket_events', 'board_tickets'];
 const LIBRARY = ['library_events', 'library_grants', 'library_installs', 'library_items', 'library_versions'];
 const ORIGINAL_URL = process.env.DATABASE_URL || '';
 
@@ -246,6 +247,7 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
 async function seedBoardRows(db: Sequelize): Promise<void> {
   await db.query("INSERT INTO board_bid_rubrics (bid_id, rubric, written_by) VALUES ('bid-1', CAST(:rubric AS JSONB), 'main@startup.test')",
     { replacements: { rubric: '{"test":true}' } });
+  await db.query("INSERT INTO board_gov_decisions (project_id, decided_by) VALUES ('proj-1', 'main@startup.test')");
   await db.query("INSERT INTO board_signin_codes (email, state, code_hash, expires_at) VALUES ('main@startup.test', :state, :hash, NOW() + interval '10 minutes')",
     { replacements: { state: 'a'.repeat(32), hash: 'b'.repeat(64) } });
   await db.query("INSERT INTO board_sessions (email, expires_at) VALUES ('main@startup.test', NOW() + interval '30 days')");
