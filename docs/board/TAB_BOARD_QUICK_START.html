@@ -13,6 +13,7 @@ h2{font-size:16px;margin:14px 0 6px}
 .loop{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0 0 10px}.b{border:1px solid #1f4e8c;background:#eef3fa;border-radius:6px;padding:6px 8px;text-align:center;flex:1}.a{color:#1f4e8c;font-weight:700}
 table{border-collapse:collapse;width:100%;font-size:12.5px}td{border-top:1px solid #e3e8ef;padding:5px 6px;vertical-align:top}td:first-child{font-weight:600;width:34%}
 .foot{margin-top:12px;font-size:11px;color:#5a6678}
+.note{font-size:12.5px;margin:0 0 6px;background:#fff7e6;border-left:3px solid #c98a00;padding:5px 8px}
 </style></head><body>
 <h1>Tab Board: quick start</h1>
 <div class="sub">Your Claude Code tabs, your Enterprise stories and your requests, in one VS Code side panel.</div>
@@ -32,6 +33,17 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}td{border-top:1px sol
 <tr><td>Where is my request?</td><td>Press <b>View request</b>. It shows who has the ball, the steps and every reply. <b>Continue in Claude Code</b> briefs you and helps with your part.</td></tr>
 <tr><td>A question on a gov contract</td><td>Press <b>Answer a need</b> on the contract. Facts you add go to Ali or Kes to approve; Sharath gets his as one form.</td></tr>
 <tr><td>Something was sent back</td><td>View request names the missing field. Reply there; do not email.</td></tr>
+</table>
+
+<h2>The Library: share a skill or prompt with the team (board 1.48.0)</h2>
+<p class="note">For now only the board approvers can open it. Others get it after the M1 review. <b>Interns do not get the Library page yet</b>, and their download does not include it.</p>
+<table>
+<tr><td>Share</td><td>Press <b>Library</b>, then <b>Share</b> next to your skill, command or prompt. Fill in the form, check the <b>Preview</b>, then press <b>Send for approval</b>. Your shares are listed under <b>My shares</b>, with any note sent back to you. <b>Take back</b> withdraws one.</td></tr>
+<tr><td>Review (Library approver)</td><td>Waiting shares show in your queue. Open one to read exactly what was sent, then press <b>Approve</b> (choose employees, or employees and interns), <b>Send back</b> with a note, or <b>Reject</b>. Nobody can decide on their own share.</td></tr>
+<tr><td>Browse and add</td><td>Open <b>Global</b> and <b>Refresh</b> to see what was approved for you. <b>Add to mine</b> copies it into your Claude folder. Nothing is added unless you click it. <b>Use</b> types its <code>/name</code> into Claude Code, but you still press Enter.</td></tr>
+<tr><td>Update</td><td>When a newer version is approved, the board offers it. Press <b>Compare</b> to see what changed, then <b>Update</b>. If you edited your copy, the board asks before it replaces anything.</td></tr>
+<tr><td>Restore</td><td><b>Restore previous</b> puts back the copy you had before the last update.</td></tr>
+<tr><td>Pull (Library approver)</td><td>On a bad version, press <b>Pull this version...</b> and give a reason. It leaves Global. The last good version goes back to Global only when it is safe, and otherwise nothing does. Everyone who added the pulled version gets a warning, and their copy is never deleted.</td></tr>
 </table>
 
 <div class="foot">Needs VS Code 1.94+ and the Claude Code extension. Works on Windows, Mac and Linux (on Mac and Linux the story prompt is filled in and you press Enter). Nothing on the board sends email or changes Enterprise without your click.</div>

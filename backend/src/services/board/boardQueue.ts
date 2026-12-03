@@ -23,7 +23,8 @@ import { listAllChangeRequests } from '../agentDomain/agentChangeRequestService'
  */
 export const STALE_HOURS = 48;
 
-export type QueueKind = 'tool' | 'change' | 'gov_need';
+/** `library` (LB2.5): a waiting Library share, only when the board asks for shares (`?shares=1`, C3). */
+export type QueueKind = 'tool' | 'change' | 'gov_need' | 'library';
 
 export interface QueueItem {
   kind: QueueKind;
@@ -43,7 +44,12 @@ export interface QueueItem {
   lastMessage?: LastMessage | null;
   /** The request's Basecamp ticket once opened (2026-12-02). Absent for a gov need. */
   ticketUrl?: string | null;
+  /** A Library share only (LB2.5): its item, type, whether it updates a live item, and how many warnings its check found. */
+  library?: { itemId: string; type: 'skill' | 'prompt'; update: boolean; warnings: number };
 }
+
+/** An extra source of queue items (LB2.5: Library shares). It fails on its own: logged, and every other request still loads. */
+export type QueueSource = (who: BoardIdentity) => Promise<Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>>;
 
 /** A DECIDED request whose last word is the requester's: they answered after Ali or Kes decided (CC-20261201-4x3a). */
 export interface QueueReply extends ReplyWaiting { fromName?: string }
@@ -106,8 +112,8 @@ export function buildQueue(items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'
 }
 
 /** Loads the live items. Each source fails on its own: a gov read that throws is logged and that source is skipped. */
-export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<QueueOut> {
-  if (!who.isApprover) return loadGovQueue(who, now);
+export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: QueueSource): Promise<QueueOut> {
+  if (!who.isApprover) return loadGovQueue(who, now); // the gov team (not approvers): the gov half only, never shares
   const { sequelize } = await import('../../config/database');
   const rows = await listAllChangeRequests(sequelize, 'submitted');
   const everyRequest = await loadAllOrNone();
@@ -140,6 +146,7 @@ export async function loadQueue(who: BoardIdentity, now = Date.now()): Promise<Q
       console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_gov_source_failed', error_class: (err as Error)?.name ?? 'UnknownError', context: { project: l.deliveryProjectId } }));
     }
   }
+  if (library) items.push(...await libraryOrNone(library, who));
   const replies: QueueReply[] = waiting.map((w) => ({ ...w, fromName: nameOf(w.from) }));
   const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
   const { vettedBids } = await import('./boardVettedBids');
@@ -155,6 +162,21 @@ export async function loadGovQueue(who: BoardIdentity, now = Date.now()): Promis
   const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId);
   const { vettedBids } = await import('./boardVettedBids');
   return buildQueue([], now, [], [], await govCards(lines), await vettedBids(now));
+}
+
+/**
+ * Library shares (LB2.5), read on their own: a failure (a missing Library table, a database error) costs the shares and logs
+ * its class and SQL code, never the queue. The next poll retries.
+ */
+async function libraryOrNone(source: QueueSource, who: BoardIdentity): Promise<Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>>> {
+  try {
+    return await source(who);
+  } catch (err) {
+    const e = (typeof err === 'object' && err !== null ? err : {}) as { name?: unknown; parent?: { code?: unknown } };
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'board_queue_library_failed', outcome: 'partial',
+      error_class: typeof e.name === 'string' ? e.name : 'UnknownError', context: { sql_code: String(e.parent?.code ?? '').slice(0, 8) || null } }));
+    return [];
+  }
 }
 
 /** The contract cards, each with its stored list link (board_tickets 'gov'). The link read fails on its own, logged. */
