@@ -12,9 +12,10 @@
  * each repair is a separate change Ali approves; nothing is repaired automatically). If the two emails are known to be ONE
  * person, restore the lead row instead (from a backup), which keeps the link; handoff.md says how to choose.
  *
- * Run (inside the backend container, with the deployed database settings):
- *   npx ts-node --transpile-only src/scripts/libraryIdentityRepair.ts --lead <id>            dry run: counts only, changes nothing
- *   npx ts-node --transpile-only src/scripts/libraryIdentityRepair.ts --lead <id> --apply    the approved repair
+ * Run inside the production backend container, which holds the compiled dist/ (not src/), with the deployed database settings:
+ *   node dist/scripts/libraryIdentityRepair.js --lead <id>            dry run: counts only, changes nothing
+ *   node dist/scripts/libraryIdentityRepair.js --lead <id> --apply    the approved repair
+ * Locally, from backend/: npx ts-node --transpile-only src/scripts/libraryIdentityRepair.ts --lead <id> [--apply]
  *
  * Safety and failure modes:
  *   - one transaction with a statement time limit; a dry run is READ ONLY and ends in a rollback
