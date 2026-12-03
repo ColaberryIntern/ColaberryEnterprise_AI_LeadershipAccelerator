@@ -241,6 +241,11 @@ describe('the boot registration is WRAPPED, because its assert throws', () => {
       'ensureAgentDomainProjectSchema.ts',
       'ensureAgentDomainToolDuplicateCheckSchema.ts',
       'ensureAgentDomainToolRequestSchema.ts',
+      // CC-20261203-q7dn. Every run of a domain agent's tool, and whether a PERSON or a MACHINE
+      // ran it. Its CHECKs pin the two runner kinds and a whole review (verdict, who, when), so
+      // the post-condition throws when they are missing rather than letting a half-made table
+      // record runs nobody can attribute.
+      'ensureAgentDomainToolRunSchema.ts',
       'ensureAgentToolGrantSchema.ts',
       'ensureBroadcastTelemetrySchema.ts',
       'ensureCapabilityConfirmationSchema.ts',

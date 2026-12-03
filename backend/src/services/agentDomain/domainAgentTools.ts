@@ -1,0 +1,35 @@
+/**
+ * domainAgentTools: the compiled tool list for the Agent Factory domain agents (CC-20261203-q7dn).
+ *
+ * Reese has REESE_TOOLS and Dara has DARA_TOOLS. The ten domain agents (agentRegistry/domainAgents.ts)
+ * had nothing, because no tool had ever been built for one: every approved request stopped at
+ * "register the schema on the agent's tool list by hand" with no list to register it on. This is
+ * that list. The first entry is read_curriculum_health_snapshots for PlatformDomainAgent.
+ *
+ * Registration stays compile-time, on purpose (docs/AGENT_TOOL_REQUEST_HANDOFF.md): a name gets
+ * here by a reviewed code change, never by a row. Being listed means "this backend implements it
+ * for this agent". It is NOT a grant: the agent still needs the tool in tools_granted (the review
+ * console's grant), and it stays unusable while the agent is disabled.
+ *
+ * Pure data with schema-only imports, so registeredTools.ts and agentEffectiveAccessService.ts can
+ * read it without pulling the models or the handlers into their boot graph.
+ */
+import type OpenAI from 'openai';
+import { readCurriculumHealthSnapshotsSchema } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.schema';
+
+export const DOMAIN_AGENT_TOOLS: Readonly<Record<string, ReadonlyArray<OpenAI.Chat.ChatCompletionTool>>> = Object.freeze({
+  PlatformDomainAgent: [readCurriculumHealthSnapshotsSchema],
+});
+
+const nameOf = (t: OpenAI.Chat.ChatCompletionTool): string | null => (t.type === 'function' ? t.function.name : null);
+
+/** The tool names this backend implements for one domain agent, by its exact agent_name. Empty for any other. */
+export function domainAgentToolNames(agentName: string): string[] {
+  const tools = Object.prototype.hasOwnProperty.call(DOMAIN_AGENT_TOOLS, agentName) ? DOMAIN_AGENT_TOOLS[agentName] : [];
+  return tools.map(nameOf).filter((n): n is string => n !== null);
+}
+
+/** Every domain agent tool name, for the grant gate's "is this a real tool" list. */
+export function allDomainAgentToolNames(): string[] {
+  return Object.keys(DOMAIN_AGENT_TOOLS).flatMap(domainAgentToolNames);
+}

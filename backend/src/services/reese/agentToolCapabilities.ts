@@ -330,6 +330,11 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
     // govern her — verified by reading the handler, not assumed from the tool's name.
     produces: ['An AdmissionsActionLog row with status `pending` for the human admissions team'],
   },
+  // PlatformDomainAgent (domainAgentTools.ts), CC-20261203-q7dn. Read only; produces nothing persisted.
+  read_curriculum_health_snapshots: {
+    reads: ['orchestration_health: the recent Curriculum Health scans (score, status, component scores, findings, scan time)'],
+    produces: [],
+  },
 };
 
 /** One tool's own reads/produces, plus whether it has a dictionary entry at

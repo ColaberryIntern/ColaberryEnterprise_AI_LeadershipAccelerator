@@ -292,7 +292,8 @@ describe('EVERY candidate names the field that matched, because a number cannot 
 describe('a zero says WHICH zero it is', () => {
   it('reports the catalog size on every result, so an answer carries the set it saw', () => {
     expect(check(NOVEL_PAYROLL).catalog_size).toBe(CATALOG.length);
-    expect(check(NOVEL_PAYROLL).catalog_size).toBe(57);
+    // 58 since 2026-12-03: + read_curriculum_health_snapshots (CC-20261203-q7dn).
+    expect(check(NOVEL_PAYROLL).catalog_size).toBe(58);
   });
 
   it('flags an EMPTY catalog rather than reporting a clean result', () => {

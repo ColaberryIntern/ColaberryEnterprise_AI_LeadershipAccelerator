@@ -10,6 +10,7 @@ import { toolColors, toolLastUsed } from './agentDetailV2Correlation';
 import AgentToolRequests from './AgentToolRequests';
 import AgentGovernedCapabilities from './AgentGovernedCapabilities';
 import { showsGovernedOutbound } from './governedOutboundAgents';
+import AgentDomainToolRunner from './AgentDomainToolRunner';
 
 // Agent Tools section, Phase 1 (2026-11-11) — Ali: "I would like to add a tools section to the
 // Agent dashboard which will facilitate the request, approval and access to the tools... when I
@@ -80,7 +81,7 @@ function CapabilityLine({ row }: { row: ToolGovernanceRow }) {
   );
 }
 
-export default function AgentToolsTab({ detail }: Props) {
+function AgentToolsGovernance({ detail }: Props) {
   const agentId = detail.agent.id;
   const [report, setReport] = useState<AgentToolGovernanceReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -231,3 +232,17 @@ export default function AgentToolsTab({ detail }: Props) {
   );
 }
 
+/**
+ * CC-20261203-q7dn: the tools BUILT for a domain agent, each with a Run button, sit above the governance
+ * report. Separate on purpose: a domain builder may run their agent's tool while the governance report
+ * is a manager's read that can refuse them, and one must never hide the other. The runner renders
+ * nothing for an agent with no built tools.
+ */
+export default function AgentToolsTab({ detail }: Props) {
+  return (
+    <>
+      <AgentDomainToolRunner agentId={detail.agent.id} />
+      <AgentToolsGovernance detail={detail} />
+    </>
+  );
+}

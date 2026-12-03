@@ -117,6 +117,7 @@ import agentReportSubscriptionRoutes from './admin/agentReportSubscriptionRoutes
 import agentMemoryProposalRoutes from './admin/agentMemoryProposalRoutes';
 import agentExplainabilityRoutes from './admin/agentExplainabilityRoutes';
 import agentBuilderAgreementsRoutes from './admin/agentBuilderAgreementsRoutes';
+import domainToolRunRoutes from './admin/domainToolRunRoutes';
 import generatorRoutes from './admin/generatorRoutes';
 import autonomousIngestRoutes from './admin/autonomousRoutes';
 import automatedReportsRoutes from './admin/automatedReportsRoutes';
@@ -407,6 +408,8 @@ router.use(agentReportSubscriptionRoutes);
 router.use(agentMemoryProposalRoutes);
 router.use(agentExplainabilityRoutes);
 router.use(agentBuilderAgreementsRoutes);
+// CC-20261203-q7dn: run a domain agent's tool from its page; records person vs machine.
+router.use(domainToolRunRoutes);
 router.use(generatorRoutes);
 router.use(autonomousIngestRoutes);
 router.use(automatedReportsRoutes);

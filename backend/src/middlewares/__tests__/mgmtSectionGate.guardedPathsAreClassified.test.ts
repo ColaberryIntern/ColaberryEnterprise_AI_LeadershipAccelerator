@@ -186,7 +186,10 @@ describe('mgmtSectionGate classifies every path whose route guard names a sectio
       for (const m of src.matchAll(/router\.(?:get|post|put|patch|delete)\(\s*['"`](\/api\/admin\/agents[^'"`]*)['"`]([\s\S]{0,300}?)\)\s*;/g)) {
         const routePath = m[1] as string;
         const rest = m[2] as string;
-        const guarded = /require(Admin|Section|AgentManagerOrAdmin|AgentManagerOrDomainBuilder)/.test(rest);
+        // 2026-12-03 (CC-20261203-q7dn): `AgentToolRunner` joined. It wraps `requireAdmin` first, like its
+        // siblings, then admits a super admin, the verified domain builder, or the manager chain, on the four
+        // domain-tool routes only (domainToolRunRoutes.test.ts pins that set).
+        const guarded = /require(Admin|Section|AgentManagerOrAdmin|AgentManagerOrDomainBuilder|AgentToolRunner)/.test(rest);
         if (!guarded) unguarded.push(`${routePath} (${rel})`);
       }
     }
