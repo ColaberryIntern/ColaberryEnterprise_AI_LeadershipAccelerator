@@ -96,7 +96,18 @@ describeIfDb('CH10.4 WhatsApp claim and sending state, on a scratch Postgres', (
   it('Resume early (clearing the breaker) releases the WhatsApp deliveries it held; nothing else is touched', async () => {
     const [held, other] = await pending('whatsapp', 2);
     const [inApp] = await pending('in_app', 1);
-    const until = await state.openBreaker(T0, 'rate_limited');
+    // Opened on the REAL clock, deliberately, where every other test in this file uses the fixed
+    // `T0`. "Resume early" is only meaningful while the breaker is still in force, and
+    // `clearBreaker` releases a row only `WHERE next_attempt_at > now()`. A breaker opened at `T0`
+    // (2026-12-01T18:00Z) ends at 2026-12-03T18:00Z, so from that instant the held row's park time
+    // was no longer in the future, nothing matched, and `released` fell to 0. That is the time bomb
+    // the comment below warns about, one assertion earlier than the one it hardened, and it went off
+    // on main at 18:00Z on 2026-12-03 - from the wall clock moving, with nothing in the code
+    // changing. Anchoring the OPEN to the real clock puts both sides of this assertion on the same
+    // clock, so it cannot rot. Whole seconds, because the `was` equality below round-trips through
+    // Postgres and the other passing assertions in this file all sit on whole-second instants.
+    const openedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+    const until = await state.openBreaker(openedAt, 'rate_limited');
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: whatsapp_paused_by_whatsapp' WHERE id = $1 RETURNING id", [held, until]);
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: whatsapp_window' WHERE id = $1 RETURNING id", [other, at(3600_000)]);
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: quiet_hours' WHERE id = $1 RETURNING id", [inApp, at(7200_000)]);
@@ -121,7 +132,7 @@ describeIfDb('CH10.4 WhatsApp claim and sending state, on a scratch Postgres', (
     const nextAttempt = Object.fromEntries(rows.map((r) => [r.id, new Date(r.next_attempt_at).getTime()]));
     // Released: `clearBreaker` moves it to the real clock, so it is due the moment this runs. Both
     // sides of this comparison are the real clock, which is why it cannot rot. Comparing it to
-    // `until` instead would be a fresh time bomb: true only until 2026-12-03T18:00Z.
+    // `until` instead would be a fresh time bomb, true only while the breaker had not yet expired.
     expect(nextAttempt[held]).toBeLessThanOrEqual(Date.now());
     // Untouched: still EXACTLY the instants set above. Fixed on both sides, so never time-dependent.
     expect({ other: nextAttempt[other], inApp: nextAttempt[inApp] })
