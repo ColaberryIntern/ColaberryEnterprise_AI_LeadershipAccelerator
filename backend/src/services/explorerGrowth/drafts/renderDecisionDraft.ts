@@ -592,6 +592,24 @@ export async function renderDecisionDraft(
   const verdictIssues = allowBrainDates(allowBrainLinks(verdict.issues, brainPick.allowedLinks), brainPick.block);
   const verdictValid = verdict.valid || (verdict.issues.length > 0 && verdictIssues.length === 0);
   const issues = [...verdictIssues, ...copyIssues];
+  // THE OTHER HALF OF A LOG LINE THAT HAS ALREADY MISLED A READER (2026-12-02).
+  //
+  // `messageValidatorService` warns `[Validator] N issue(s) found: ...` with its RAW list, before
+  // this filter runs. When the shelf legitimately permits one - a builder's case study link, the
+  // live event's own date - the row then records `issues: []`, correctly. Reading only the log, a
+  // reviewer sees a complaint and a clean row and concludes the gate laundered it. That conclusion
+  // was drawn, written up and filed as a defect before the row's `allowed_links` disproved it.
+  //
+  // So the allow decision is stated too, naming WHICH issue was permitted and on whose authority.
+  // A log that records only refusals cannot be read as a record of what the gate decided.
+  const allowedByBrain = verdict.issues.filter((i) => !verdictIssues.includes(i));
+  if (allowedByBrain.length > 0) {
+    console.log(
+      `[ExplorerDraft] ${allowedByBrain.length} validator issue(s) ALLOWED by the ` +
+        `${brainPick.piece} shelf (${brainPick.allowedLinks.length} allowed link(s)): ` +
+        `${allowedByBrain.join(' | ')}`,
+    );
+  }
   // A relative link is REPAIRED, not refused: there is exactly one correct absolute form and
   // guessing is not involved. A banned word is refused, because the compliant rewrite is a
   // judgement about meaning that no function should make silently.

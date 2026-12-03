@@ -2,6 +2,9 @@ import {
   NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, NURTURE_MAX_EMAILS, NURTURE_SEQUENCE_DAYS, daysSinceContact, isNurtureDue,
   nurtureExclusion, nurtureExclusions, nurtureFunnel, type NurtureCandidate,
 } from '../nurtureAudience';
+// The rule takes `isSyntheticEmail` as a given, so the test asserts against the SAME helper every
+// other roster in the repo uses. Importing it here is what makes the two unable to drift apart.
+import { isSyntheticContactEmail } from '../../../leads/syntheticContacts';
 
 /**
  * The audience rule for Maya's 3-day nurture (Ali, 2026-12-01).
@@ -23,6 +26,7 @@ const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
 const eligible = (over: Partial<NurtureCandidate> = {}): NurtureCandidate => ({
   leadId: 1,
   email: 'someone@example.com',
+  isSyntheticEmail: false,
   isExplorer: true,
   leadStatus: 'new',
   hasUnsubscribeEvent: false,
@@ -53,6 +57,7 @@ describe('each exclusion, one at a time', () => {
     ['not_an_explorer', { isExplorer: false }],
     ['no_email', { email: null }],
     ['no_email', { email: '   ' }],
+    ['synthetic', { isSyntheticEmail: true }],
     ['unsubscribed', { leadStatus: 'unsubscribed' }],
     ['unsubscribed', { hasUnsubscribeEvent: true }],
     ['consent_revoked', { hasRevokedEmailConsent: true }],
@@ -142,10 +147,12 @@ describe('the order of the checks', () => {
 
   it('but the order changes only the LABEL, never who is excluded', () => {
     const everything = eligible({
+      isSyntheticEmail: true,
       leadStatus: 'unsubscribed', hasRevokedEmailConsent: true, hasPaidEnrollment: true,
       inAnyCampaign: true, nurtureEmailsSent: 20, lastContactedAt: daysAgo(1),
     });
     expect(nurtureExclusions(everything, NOW)).toEqual([
+      'synthetic',
       'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign', 'sequence_complete',
       'contacted_recently',
     ]);
@@ -154,8 +161,8 @@ describe('the order of the checks', () => {
 
   it('lists every reason the funnel can report', () => {
     expect([...NURTURE_EXCLUSIONS]).toEqual([
-      'not_an_explorer', 'no_email', 'unsubscribed', 'consent_revoked', 'paid', 'in_any_campaign',
-      'sequence_complete', 'contacted_recently',
+      'not_an_explorer', 'no_email', 'synthetic', 'unsubscribed', 'consent_revoked', 'paid',
+      'in_any_campaign', 'sequence_complete', 'contacted_recently',
     ]);
   });
 });
@@ -222,8 +229,8 @@ describe('the funnel', () => {
       total: 11,
       due: 2,
       excluded: {
-        not_an_explorer: 1, no_email: 1, unsubscribed: 1, consent_revoked: 1, paid: 2,
-        in_any_campaign: 1, sequence_complete: 1, contacted_recently: 1,
+        not_an_explorer: 1, no_email: 1, synthetic: 0, unsubscribed: 1, consent_revoked: 1,
+        paid: 2, in_any_campaign: 1, sequence_complete: 1, contacted_recently: 1,
       },
     });
   });
@@ -241,9 +248,50 @@ describe('the funnel', () => {
       total: 0,
       due: 0,
       excluded: {
-        not_an_explorer: 0, no_email: 0, unsubscribed: 0, consent_revoked: 0, paid: 0,
-        in_any_campaign: 0, sequence_complete: 0, contacted_recently: 0,
+        not_an_explorer: 0, no_email: 0, synthetic: 0, unsubscribed: 0, consent_revoked: 0,
+        paid: 0, in_any_campaign: 0, sequence_complete: 0, contacted_recently: 0,
       },
     });
+  });
+});
+
+describe('test fixtures are not people', () => {
+  // WHY THIS EXISTS. The e2e suite signs up real `free_signup` leads in PRODUCTION, so 56 of the
+  // 1,321 Explorer profiles were fixtures when this was written (2026-12-02). This rule had no
+  // check for them at all, and its own report counted them as contactable.
+
+  it('excludes a fixture before any consent question is reached', () => {
+    // Ordered ahead of consent on purpose: a fixture must never be recorded as an unsubscribe or a
+    // revocation, because those are claims about a person's wishes and there is no person here.
+    const fixture = eligible({ isSyntheticEmail: true, email: 'e2e-points-123@colaberry-test.local' });
+    expect(nurtureExclusion(fixture, NOW)).toBe('synthetic');
+    expect(isNurtureDue(fixture, NOW)).toBe(false);
+  });
+
+  it('agrees with the shared helper, so the rule and the roster cannot drift', () => {
+    // The field is passed in, which means a caller could compute it any way it liked. These are the
+    // two conventions `isSyntheticContactEmail` actually matches; if that helper changes, this
+    // fails and the rule gets looked at rather than quietly disagreeing with every other roster.
+    for (const address of ['e2e-points-1792589402578@colaberry-test.local', 'anything@colaberry-test.local', 'e2e-signup-1@gmail.com']) {
+      expect(isSyntheticContactEmail(address)).toBe(true);
+      expect(nurtureExclusion(eligible({ email: address, isSyntheticEmail: isSyntheticContactEmail(address) }), NOW)).toBe('synthetic');
+    }
+  });
+
+  it('does NOT exclude a real person whose address merely looks testish', () => {
+    // The false positive is the same class of harm as the bug: silently withholding a real person.
+    // `testaccount@gmail.com` and `protester@example.org` are real address shapes.
+    for (const address of ['testaccount@gmail.com', 'protester@example.org', 'tester@colaberry.com']) {
+      expect(isSyntheticContactEmail(address)).toBe(false);
+      expect(nurtureExclusion(eligible({ email: address, isSyntheticEmail: isSyntheticContactEmail(address) }), NOW)).toBeNull();
+    }
+  });
+
+  it('counts fixtures in the funnel under their own reason', () => {
+    const f = nurtureFunnel(
+      [eligible({ leadId: 1 }), eligible({ leadId: 2, isSyntheticEmail: true }), eligible({ leadId: 3, isSyntheticEmail: true })],
+      NOW,
+    );
+    expect({ due: f.due, synthetic: f.excluded.synthetic }).toEqual({ due: 1, synthetic: 2 });
   });
 });

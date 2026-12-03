@@ -46,6 +46,7 @@
 
 import { QueryTypes } from 'sequelize';
 import { connectDatabase, sequelize } from '../config/database';
+import { isSyntheticContactEmail } from '../services/leads/syntheticContacts';
 import {
   NURTURE_CADENCE_DAYS, NURTURE_EXCLUSIONS, NURTURE_MAX_EMAILS, NURTURE_SEQUENCE_DAYS, daysSinceContact, nurtureExclusion, nurtureFunnel,
   type NurtureCandidate, type NurtureExclusion,
@@ -119,6 +120,7 @@ function argInt(flag: string, fallback: number): number {
 const LABELS: Record<NurtureExclusion, string> = {
   not_an_explorer: 'not an Explorer',
   no_email: 'no email address',
+  synthetic: 'e2e test fixture, not a person',
   unsubscribed: 'unsubscribed',
   consent_revoked: 'email consent REVOKED (consent_records)',
   paid: 'has PAID (money, not a signup)',
@@ -153,6 +155,10 @@ async function run(): Promise<void> {
   const people: NurtureCandidate[] = rows.map((r) => ({
     leadId: r.lead_id,
     email: r.email,
+    // The e2e suite signs up real leads in PRODUCTION, so this population genuinely contains test
+    // fixtures: 56 of 1,321 Explorer profiles on 2026-12-02. Resolved in TS rather than in the SQL
+    // above so this script and the rule agree by sharing one implementation.
+    isSyntheticEmail: isSyntheticContactEmail(r.email),
     // Every row comes from `explorer_journey_profiles`, so this is true by construction. It is
     // still carried rather than hardcoded, because the rule owns the base population and a future
     // query that widens it must be caught by the rule, not by a reader noticing.
