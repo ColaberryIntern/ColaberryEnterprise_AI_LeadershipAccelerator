@@ -269,3 +269,30 @@ describe('reconcileAppPayments — path A origin guard', () => {
     expect(summary.linkedByCustomerId).toBe(0);
   });
 });
+
+describe('reconcileAppPayments during a PaySimple block (2026-12-03)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const guard = require('../paysimpleBlockGuard');
+  afterEach(() => guard.resetPaysimpleBlockGuard());
+
+  it('skips without calling PaySimple while the block cooldown is open', async () => {
+    jest.clearAllMocks();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    guard.recordPaysimpleResponse(403, 'Sorry, you have been blocked | Cloudflare');
+    const summary = await reconcileAppPayments({});
+    expect(summary).toMatchObject({ skipped: true, reason: 'paysimple_blocked' });
+    expect(listRecentPayments).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('asks PaySimple only for the recent window, not everything since the epoch', async () => {
+    jest.clearAllMocks();
+    wireDb({ payments: [] });
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    await reconcileAppPayments({});
+    const since: Date = (listRecentPayments as jest.Mock).mock.calls[0][0].since;
+    expect(since.getTime()).toBeGreaterThan(Date.now() - 31 * 86_400_000);
+  });
+});
