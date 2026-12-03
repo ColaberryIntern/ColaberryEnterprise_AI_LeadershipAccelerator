@@ -26,7 +26,7 @@ jest.mock('../../shell/trust', () => ({ timeAgo: () => 'just now' }));
 import AgentDomainToolRunner from '../AgentDomainToolRunner';
 
 const TOOL = 'read_curriculum_health_snapshots';
-const tool = (o = {}) => ({ tool_name: TOOL, description: 'Is the curriculum content healthy?', granted: true, agent_enabled: true, runnable: true, why_not: null, ...o });
+const tool = (o = {}) => ({ tool_name: TOOL, description: 'Is the curriculum content healthy?', granted: true, agent_enabled: true, runnable: true, why_not: null, can_sign_off: true, sign_off_by: ['ali@colaberry.com', 'kes@colaberry.com'], ...o });
 const health = (o: Record<string, unknown> = {}) => ({
   status: 'ok', checked_at: '2026-12-03T20:14:00Z',
   latest: { scanned_at: '2026-12-03T20:11:00Z', health_score: 72, status: 'degraded', component_scores: {}, findings: [{ severity: 'warning', category: 'agents', message: '2 agents missed their last run' }], findings_total: 1 },
@@ -102,7 +102,18 @@ it('Yes records a match; No stays disabled until a note says what was different'
   expect(no.disabled).toBe(true);
   await click('Yes');
   expect(mockReview).toHaveBeenCalledWith('agent-1', 'r1', 'matches', undefined);
-  expect(host.textContent).toContain('Reviewed by builder@example.com: matches the Health tab');
+  expect(host.textContent).toContain('Signed off by builder@example.com: matches the Health tab');
+});
+
+it('someone who is not an approver sees who the run is waiting for, and no Yes / No', async () => {
+  mockList.mockResolvedValue([tool({ can_sign_off: false })]);
+  mockRuns.mockResolvedValue([run(), run({ id: 'r0', review: { verdict: 'matches', note: null, by: 'kes@colaberry.com', at: '2026-12-03T20:15:00Z' } })]);
+  await mount();
+  expect(host.querySelector('[data-testid="awaiting-sign-off"]')?.textContent).toBe('Waiting for sign-off from Ali or Kes.');
+  const labels = Array.from(host.querySelectorAll('button')).map((b) => b.textContent);
+  expect(labels).not.toContain('Yes');
+  expect(labels).not.toContain('No');
+  expect(host.textContent).toContain('signed off by kes@colaberry.com');
 });
 
 it('renders nothing for an agent with no built tools, or when the caller may not see them', async () => {
