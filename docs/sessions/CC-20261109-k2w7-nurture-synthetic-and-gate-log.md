@@ -172,8 +172,39 @@ catastrophe, and the number is the reason rather than the instinct.
   URL (tag interiors are never rewritten), a `!!!` run, nullish input, and a clock-time subject
   (`9:00 AM CT`) which must not be read as a label.
 
+### It shipped on a SECOND PR, and the reason matters
+
+This was written as "on the same PR (#4651), deliberately". That is no longer true, and the
+correction is worth recording because the diagnosis was wrong for about half an hour.
+
+**#4651 was merged and closed at 5:27 AM Central on 2026-12-03** (merge commit `e571bdebf`),
+at `9d5264ab6`, the commit Ali approved. The style-rule commits were pushed to the branch
+*after* that merge. A closed PR does not track new pushes, so those commits had no open PR,
+and **GitHub therefore never ran CI on them**: `.github/workflows/ci.yml` triggers on
+`pull_request` and on `push` to `main` only, so a workstream branch's CI depends entirely on
+a PR event.
+
+The symptom read as "PR head stuck at `9d5264ab6` while the branch is at `61dc83bc5`", and it
+was diagnosed as a GitHub sync lag. A watcher was left polling for a sync that could never
+happen, and an empty commit was pushed to nudge it. Both were wasted: the PR was not lagging,
+it was finished. **The state field, not the head field, was the one carrying the answer.**
+Querying `.merged` ended it in one call.
+
+The style rules now sit on **PR #4658**, base current main (`6dd31a4b9`), 5 files,
+306 insertions, 8 deletions, no conflicts. Opening it fired all 11 checks within seconds,
+which is itself the proof of the diagnosis.
+
 ### Not verified
 
-**Production.** The code is committed and green in CI but not merged or deployed, so no real
-render has exercised it. The before/after on live rows can only be measured after the merge,
-which is Ali's click.
+- **CI, at the time the lines above were first written.** They claimed the code was "green in
+  CI". It was not: CI had never run on it. The only evidence then was local. That claim was
+  wrong when written and is corrected here rather than quietly edited away.
+- **Production.** Not merged, not deployed, so no real render has exercised the guards. The
+  before and after on live rows can only be measured after the merge, which is Ali's click.
+
+Local evidence that did stand: `tsc` clean with a planted `TS2322` control; 3 suites and 161
+tests passing; three mutations all caught; secret scan, route-auth lint and explorer-copy lint
+all passing; the test-file typecheck matching the frozen 399-error baseline in both directions.
+The two frontend gates could not be run in this worktree, because it has no
+`frontend/node_modules` and installing in a worktree prunes the main one. The change touches
+zero frontend files.
