@@ -36,6 +36,7 @@ import { REESE_TOOLS } from '../reese/reeseTools';
 import { DARA_TOOLS } from '../curriculum/daraTools';
 import { allGrantTableToolNames } from '../agents/tools/agentToolRegistry';
 import { MAYA_TOOL_GOVERNANCE } from '../maya/mayaToolGovernance';
+import { allDomainAgentToolNames } from './domainAgentTools';
 
 /**
  * Tools with a compiled handler that appear in none of the dictionaries.
@@ -83,6 +84,9 @@ export function registeredToolNames(): string[] {
     // `mayaActionService` instead would drag the models barrel, the mailer and the consent
     // service into the boot graph of everything that asks "is this a real tool".
     ...Object.keys(MAYA_TOOL_GOVERNANCE),
+    // The Agent Factory domain agents' compiled tools (CC-20261203-q7dn). Schema-only data, so
+    // importing it pulls no handler or model into this list's boot graph.
+    ...allDomainAgentToolNames(),
   ]);
   return [...names].filter((n) => n.trim().length > 0).sort();
 }

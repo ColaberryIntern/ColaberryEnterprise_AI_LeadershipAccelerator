@@ -85,9 +85,11 @@ describe('the three sources, each one proved to be load-bearing', () => {
     // number in a comment is how the ticket came to say 47.
     mockQuery.mockResolvedValue(granted('assignHandoff', 'materializeHandoffs', 'rankQueue'));
     const { tools } = await loadToolCatalogForMatching();
-    expect(Object.keys(TOOL_CAPABILITIES).length).toBe(53);
-    // 57 measured 2026-11-04 + next_open_strategy_slots, admissions_knowledge (VS3.1) and transfer_to_human (VS3.2), all voice.
-    expect(tools.length).toBe(60);
+    // 54: + read_curriculum_health_snapshots (2026-12-03, CC-20261203-q7dn), the first domain agent tool.
+    expect(Object.keys(TOOL_CAPABILITIES).length).toBe(54);
+    // 57 measured 2026-11-04 + next_open_strategy_slots, admissions_knowledge (VS3.1) and transfer_to_human (VS3.2), all voice;
+    // + read_curriculum_health_snapshots (2026-12-03).
+    expect(tools.length).toBe(61);
   });
 });
 

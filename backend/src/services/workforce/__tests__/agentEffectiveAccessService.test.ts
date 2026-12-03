@@ -642,3 +642,34 @@ describe('resolveEffectiveAccess', () => {
     });
   });
 });
+
+// CC-20261203-q7dn: the first tool built for a domain agent. domainAgentTools.ts runs for real
+// (schema-only imports). Listing must make it REGISTERED and nothing more: only tools_granted grants.
+describe('resolveEffectiveAccess: domain agent tools (PlatformDomainAgent)', () => {
+  const TOOL = 'read_curriculum_health_snapshots';
+  const platform = (o: Record<string, unknown>) => ({ id: 'agent-platform', agent_name: 'PlatformDomainAgent', tools_granted: [], enabled: false, ...o });
+
+  it('listed but not granted (today, Release Zero): registered, NOT granted, NOT usable, documented', async () => {
+    mockAiAgentFindByPk.mockResolvedValue(platform({}));
+    const t = (await resolveEffectiveAccess('agent-platform'))!.tools.find((x) => x.toolName === TOOL);
+    expect(t).toEqual(expect.objectContaining({ registered: true, grantedVia: [], usable: false, documented: true }));
+  });
+
+  it('granted but the agent is still disabled: not usable', async () => {
+    mockAiAgentFindByPk.mockResolvedValue(platform({ tools_granted: [TOOL] }));
+    const t = (await resolveEffectiveAccess('agent-platform'))!.tools.find((x) => x.toolName === TOOL);
+    expect(t).toEqual(expect.objectContaining({ registered: true, grantedVia: ['tools_granted'], usable: false }));
+  });
+
+  it('granted AND enabled: usable (the ticket\'s definition of done)', async () => {
+    mockAiAgentFindByPk.mockResolvedValue(platform({ tools_granted: [TOOL], enabled: true }));
+    const t = (await resolveEffectiveAccess('agent-platform'))!.tools.find((x) => x.toolName === TOOL);
+    expect(t).toEqual(expect.objectContaining({ registered: true, usable: true, mismatches: [] }));
+  });
+
+  it('another domain agent does not inherit it', async () => {
+    mockAiAgentFindByPk.mockResolvedValue(platform({ agent_name: 'SalesDomainAgent' }));
+    const r = await resolveEffectiveAccess('agent-platform');
+    expect(r!.tools.find((x) => x.toolName === TOOL)).toBeUndefined();
+  });
+});

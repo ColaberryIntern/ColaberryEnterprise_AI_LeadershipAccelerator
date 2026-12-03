@@ -34,6 +34,11 @@ describe('registeredToolNames', () => {
     expect(registeredToolNames()).toContain('send_email');
   });
 
+  it('includes the domain agents\' compiled tools (domainAgentTools.ts), so the grant gate accepts them', () => {
+    // CC-20261203-q7dn: without this, granting Ellis read_curriculum_health_snapshots refuses tool_not_registered.
+    expect(registeredToolNames()).toContain('read_curriculum_health_snapshots');
+  });
+
   it('is sorted and free of duplicates, so two sources naming one tool give one entry', () => {
     const names = registeredToolNames();
     expect(names).toEqual([...new Set(names)]);

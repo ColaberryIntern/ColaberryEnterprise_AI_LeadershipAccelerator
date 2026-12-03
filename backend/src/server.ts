@@ -256,6 +256,7 @@ import { ensureToolRequestDecisionSchemaGuarded } from './db/ensureToolRequestDe
 import { ensureToolRequestMessageSchemaGuarded } from './db/ensureToolRequestMessageSchema';
 import { ensureToolRequestPackageSchemaGuarded } from './db/ensureToolRequestPackageSchema';
 import { ensureToolRequestBuildEventSchemaGuarded } from './db/ensureToolRequestBuildEventSchema';
+import { ensureAgentDomainToolRunSchemaGuarded } from './db/ensureAgentDomainToolRunSchema';
 import { ensureAgentToolGrantSchemaGuarded } from './db/ensureAgentToolGrantSchema';
 import { ensureCapabilityInstructionSchemaGuarded } from './db/ensureCapabilityInstructionSchema';
 import { ensureMayaOutboundApprovalSchemaGuarded } from './db/ensureMayaOutboundApprovalSchema';
@@ -3501,6 +3502,9 @@ async function start(): Promise<void> {
   // Agent Tools Phase 3. What happened AFTER approval: started building, handed over. Kept out
   // of the parent's status column, which governs approval and has existing readers.
   await ensureToolRequestBuildEventSchemaGuarded();
+  // CC-20261203-q7dn. Every run of a domain agent's tool and who ran it, a person or a machine.
+  // Needs ai_agents (FK); cannot reject, and a missing table costs only the Run button (503).
+  await ensureAgentDomainToolRunSchemaGuarded();
   // AF3.5. The ledger behind `ai_agents.tools_granted`.
   //
   // ORDERING MATTERS AND IS SATISFIED HERE, but not by the name you would expect:

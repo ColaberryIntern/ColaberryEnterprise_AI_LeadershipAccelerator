@@ -32,6 +32,7 @@ import { listAgentTools } from '../agents/tools/agentToolRegistry';
 import type { AgentKey } from '../agents/tools/types';
 import { REESE_TOOLS } from '../reese/reeseTools';
 import { DARA_TOOLS } from '../curriculum/daraTools';
+import { domainAgentToolNames } from '../agentDomain/domainAgentTools';
 import { getAgentPermission, type PermissionTier } from '../agentPermissionService';
 import { TOOL_CAPABILITIES } from '../reese/agentToolCapabilities';
 import { CAPABILITY_REGISTRY } from '../workGraph/capabilityRegistry';
@@ -246,10 +247,14 @@ export async function resolveEffectiveAccess(agentId: string): Promise<AgentEffe
   const agentKey = toAgentKey(agent.agent_name);
   const grantsTools: string[] = agentKey ? listAgentTools(agentKey) : [];
   const registeredTools = registeredHandlerToolNames(agent.agent_name);
+  // CC-20261203-q7dn: a domain agent's compiled tools (domainAgentTools.ts) make a tool REGISTERED
+  // only. Unlike REESE_TOOLS/DARA_TOOLS they never count toward grantedVia: for these agents the
+  // review console's grant (tools_granted) is the only grant, so listed-but-ungranted is unusable.
+  const domainTools = domainAgentToolNames(agent.agent_name);
   const toolsGranted: string[] = agent.tools_granted ?? [];
   const permissionTier = getAgentPermission(agent.agent_name).tier;
 
-  const allToolNames = new Set<string>([...grantsTools, ...registeredTools, ...toolsGranted]);
+  const allToolNames = new Set<string>([...grantsTools, ...registeredTools, ...domainTools, ...toolsGranted]);
 
   const globalMode = await getAbacMode();
   const effectiveMode = resolveEffectiveMode(globalMode, agent.abac_mode_override);
@@ -273,7 +278,7 @@ export async function resolveEffectiveAccess(agentId: string): Promise<AgentEffe
         mismatches.push('granted/registered but has no TOOL_CAPABILITIES entry (undocumented)');
       }
 
-      const registered = grantsTools.includes(toolName) || registeredTools.includes(toolName);
+      const registered = grantsTools.includes(toolName) || registeredTools.includes(toolName) || domainTools.includes(toolName);
 
       return {
         toolName,
