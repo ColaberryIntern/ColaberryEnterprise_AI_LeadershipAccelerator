@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import AgentEmailTab from '../AgentEmailTab';
+import AgentEmailTab, { orderDraftsForDisplay, splitDraftsByWhy } from '../AgentEmailTab';
 import type { AgentEmailInbox } from '../../../../services/agentEmailApi';
 
 /**
@@ -232,5 +232,140 @@ describe('AgentEmailTab: agent comms', () => {
     await flush();
     expect(emailApi.rejectAgentReply).toHaveBeenCalledWith('r-1', expect.any(String));
     expect(container.querySelector('[data-testid="pending-reply"]')).toBeNull();
+  });
+});
+
+// ===========================================================================
+// Agent workspace R3, shape (2026-12-03)
+//
+// The two GROUP NAMES already existed: every row has carried a "Needs a
+// decision" / "Needs configuration" badge since this tab shipped, and the
+// file's own header comment explains why that distinction is the important
+// one. What did not exist was any ORDER. Rows arrived in whatever order the
+// API returned them, so the rows a human can actually clear by approving sat
+// intermixed with rows that approving will never fix.
+//
+// The heading guard is the part worth pinning. A heading is emitted only when
+// BOTH groups have rows, which is why the two existing single-group tests
+// above still pass unchanged - in particular the one that asserts the words
+// "Needs a decision" appear NOWHERE when nothing needs a decision.
+// ===========================================================================
+
+const DECISION_REASON = 'autonomy_insufficient:observe';
+const CONFIG_REASON = 'transport_not_wired';
+
+function draftWith(id: string, draftReason: string | null) {
+  return { ...DRAFT, id, toEmail: `${id}@example.com`, subject: `Subject ${id}`, draftReason };
+}
+
+describe('AgentEmailTab: splitDraftsByWhy', () => {
+  it('puts only autonomy blocks in decisions; everything else needs configuration', () => {
+    const split = splitDraftsByWhy([
+      draftWith('cfg', CONFIG_REASON),
+      draftWith('dec', DECISION_REASON),
+      draftWith('none', null),
+    ] as never);
+    expect(split.decisions.map((d) => d.id)).toEqual(['dec']);
+    expect(split.configuration.map((d) => d.id)).toEqual(['cfg', 'none']);
+  });
+
+  it('keeps the order the server sent, within each group', () => {
+    const split = splitDraftsByWhy([
+      draftWith('c1', CONFIG_REASON), draftWith('d1', DECISION_REASON),
+      draftWith('c2', CONFIG_REASON), draftWith('d2', DECISION_REASON),
+    ] as never);
+    expect(split.decisions.map((d) => d.id)).toEqual(['d1', 'd2']);
+    expect(split.configuration.map((d) => d.id)).toEqual(['c1', 'c2']);
+  });
+});
+
+describe('AgentEmailTab: orderDraftsForDisplay', () => {
+  const marks = (rows: ReturnType<typeof orderDraftsForDisplay>) =>
+    rows.map((r) => ('heading' in r ? `[${r.heading} ${r.count}]` : r.id));
+
+  it('a mixed queue leads with the group a human can actually clear', () => {
+    const rows = orderDraftsForDisplay([
+      draftWith('c1', CONFIG_REASON), draftWith('d1', DECISION_REASON),
+    ] as never);
+    expect(marks(rows)).toEqual(['[Needs a decision 1]', 'd1', '[Needs configuration 1]', 'c1']);
+  });
+
+  it('the approvable row is first even when configuration rows arrived ahead of it', () => {
+    const rows = orderDraftsForDisplay([
+      draftWith('c1', CONFIG_REASON), draftWith('c2', CONFIG_REASON),
+      draftWith('c3', CONFIG_REASON), draftWith('d1', DECISION_REASON),
+    ] as never);
+    expect(marks(rows).slice(0, 2)).toEqual(['[Needs a decision 1]', 'd1']);
+  });
+
+  it('emits NO heading when every row is in the same group', () => {
+    const configOnly = orderDraftsForDisplay([
+      draftWith('c1', CONFIG_REASON), draftWith('c2', CONFIG_REASON),
+    ] as never);
+    expect(marks(configOnly)).toEqual(['c1', 'c2']);
+
+    const decisionOnly = orderDraftsForDisplay([
+      draftWith('d1', DECISION_REASON),
+    ] as never);
+    expect(marks(decisionOnly)).toEqual(['d1']);
+  });
+
+  it('never loses, duplicates or mutates a row', () => {
+    const input = [
+      draftWith('d1', DECISION_REASON), draftWith('c1', CONFIG_REASON),
+      draftWith('d2', DECISION_REASON),
+    ] as never[];
+    const idsBefore = input.map((d: { id: string }) => d.id);
+    const rows = orderDraftsForDisplay(input);
+    expect(rows.filter((r) => !('heading' in r))).toHaveLength(3);
+    expect(input.map((d: { id: string }) => d.id)).toEqual(idsBefore);
+  });
+
+  it('counts on each heading are the real group sizes', () => {
+    const rows = orderDraftsForDisplay([
+      draftWith('d1', DECISION_REASON), draftWith('d2', DECISION_REASON),
+      draftWith('c1', CONFIG_REASON),
+    ] as never);
+    expect(marks(rows)).toEqual([
+      '[Needs a decision 2]', 'd1', 'd2', '[Needs configuration 1]', 'c1',
+    ]);
+  });
+});
+
+describe('AgentEmailTab: the rendered draft table', () => {
+  it('shows both group headings and the decision rows first', async () => {
+    emailApi.getAgentEmailInbox.mockResolvedValue(inbox({
+      drafts: [draftWith('cfg', CONFIG_REASON), draftWith('dec', DECISION_REASON)] as never,
+    }));
+    await render();
+
+    const text = container.textContent ?? '';
+    expect(text).toContain('Needs a decision (1)');
+    expect(text).toContain('Needs configuration (1)');
+
+    // The decision row must come before the configuration row in the DOM, not
+    // merely be present somewhere on the page.
+    const rows = Array.from(container.querySelectorAll('tbody tr'))
+      .map((tr) => tr.textContent ?? '');
+    const decisionRow = rows.findIndex((t) => t.includes('dec@example.com'));
+    const configRow = rows.findIndex((t) => t.includes('cfg@example.com'));
+    expect(decisionRow).toBeGreaterThanOrEqual(0);
+    expect(configRow).toBeGreaterThanOrEqual(0);
+    expect(decisionRow).toBeLessThan(configRow);
+  });
+
+  it('renders no group heading at all when every draft is in one group', async () => {
+    emailApi.getAgentEmailInbox.mockResolvedValue(inbox({
+      drafts: [draftWith('c1', CONFIG_REASON), draftWith('c2', CONFIG_REASON)] as never,
+    }));
+    await render();
+
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('Needs a decision');
+    expect(text).not.toContain('Needs configuration (');
+    // the rows themselves are still there, each with its own badge
+    expect(text).toContain('c1@example.com');
+    expect(text).toContain('c2@example.com');
+    expect(text).toContain('Needs configuration');
   });
 });

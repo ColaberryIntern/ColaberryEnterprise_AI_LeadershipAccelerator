@@ -54,6 +54,59 @@ function isDecisionReason(reason: string | null): boolean {
   return Boolean(reason && reason.startsWith('autonomy_insufficient'));
 }
 
+/**
+ * Split the draft queue into the two groups the "why" column already names per row.
+ *
+ * Agent workspace R3 (2026-12-03). The two NAMES already existed - every row has carried a
+ * "Needs a decision" / "Needs configuration" badge since this tab shipped. What did not exist
+ * was any ORDER: the rows arrive in whatever order the API returns and intermix, so the rows a
+ * human can actually clear by approving sit among rows that approving will never fix. Same
+ * correction as R2 made to the work list: the actionable thing goes first.
+ *
+ * Stable within each group - `filter` preserves the server's order among equals, so this adds an
+ * order where there was none and never reshuffles one the server meant.
+ */
+export function splitDraftsByWhy(drafts: AgentEmailDraft[]): {
+  decisions: AgentEmailDraft[];
+  configuration: AgentEmailDraft[];
+} {
+  return {
+    decisions: drafts.filter((d) => isDecisionReason(d.draftReason)),
+    configuration: drafts.filter((d) => !isDecisionReason(d.draftReason)),
+  };
+}
+
+export type DraftGroupHeading = { heading: string; count: number };
+
+/**
+ * The draft rows in display order, with a group heading before each group.
+ *
+ * A pure function and not inline in the table, so the rule below is testable without a DOM:
+ * this working copy has no react-dom, and a rule this easy to get wrong should not be provable
+ * only in CI.
+ *
+ * A heading is emitted ONLY when both groups have rows. With one group the table already reads
+ * as that group - every row carries its own badge - and a lone heading would add a word without
+ * adding information. Worse, a "Needs a decision" heading above a queue where nothing needs a
+ * decision is the exact class of lie R1 and R2 were spent removing from this page.
+ * AgentEmailTab.test.tsx already pins it: its configuration-only case asserts that the words
+ * 'Needs a decision' appear NOWHERE on the screen.
+ */
+export function orderDraftsForDisplay(
+  drafts: AgentEmailDraft[],
+): Array<AgentEmailDraft | DraftGroupHeading> {
+  const { decisions, configuration } = splitDraftsByWhy(drafts);
+  if (decisions.length === 0 || configuration.length === 0) {
+    return [...decisions, ...configuration];
+  }
+  return [
+    { heading: 'Needs a decision', count: decisions.length },
+    ...decisions,
+    { heading: 'Needs configuration', count: configuration.length },
+    ...configuration,
+  ];
+}
+
 function reasonText(reason: string | null): string {
   if (!reason) return 'Unknown';
   if (reason.startsWith('autonomy_insufficient:')) {
@@ -198,6 +251,11 @@ function DraftTable({ title, drafts, busyId, onAct, readOnly }: {
   onAct: (id: string, action: 'approve' | 'discard') => void;
   readOnly?: boolean;
 }) {
+  // Agent workspace R3 (2026-12-03) - the rows a human can clear by approving go first.
+  // The rule itself lives in orderDraftsForDisplay above, where it is unit-testable.
+  const ordered = orderDraftsForDisplay(drafts);
+  const cols = readOnly ? 4 : 5;
+
   return (
     <div className="card border-0 shadow-sm mb-4">
       <div className="card-header bg-white fw-semibold">{title}</div>
@@ -217,7 +275,13 @@ function DraftTable({ title, drafts, busyId, onAct, readOnly }: {
                 </tr>
               </thead>
               <tbody>
-                {drafts.map((d) => (
+                {ordered.map((d) => ('heading' in d ? (
+                  <tr key={`group-${d.heading}`} className="table-light">
+                    <th colSpan={cols} className="small fw-semibold py-1" style={{ color: 'var(--text-muted)' }}>
+                      {d.heading} ({d.count})
+                    </th>
+                  </tr>
+                ) : (
                   <tr key={d.id}>
                     <td>{d.toEmail}</td>
                     <td>
@@ -250,7 +314,7 @@ function DraftTable({ title, drafts, busyId, onAct, readOnly }: {
                       </td>
                     )}
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </div>
