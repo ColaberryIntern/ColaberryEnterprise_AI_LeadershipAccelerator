@@ -62,8 +62,8 @@ type Answer = { status: number; errorClass: LibraryErrorClass; error: string; ex
 export function answerFor(err: unknown): Answer {
   if (err instanceof LibraryRefused) {
     const status = err.errorClass === 'ShareBlocked' ? 400 : err.errorClass === 'DailyLimit' ? 429 : 409;
-    const d = err.detail as { findings?: z.infer<typeof ErrorOut>['findings']; limit?: number; resetsAt?: string };
-    return { status, errorClass: err.errorClass, error: err.message, extra: { findings: d.findings, limit: d.limit, resetsAt: d.resetsAt } };
+    const d = err.detail as { findings?: z.infer<typeof ErrorOut>['findings']; limit?: number; resetsAt?: string; lastChangeNumber?: number };
+    return { status, errorClass: err.errorClass, error: err.message, extra: { findings: d.findings, limit: d.limit, resetsAt: d.resetsAt, lastChangeNumber: d.lastChangeNumber } };
   }
   if (err instanceof LibraryConflict) return { status: 409, errorClass: err.errorClass, error: err.message };
   if (err instanceof LibraryInvalid) return { status: 400, errorClass: 'Invalid', error: 'That share is not complete or not valid.' };

@@ -48,6 +48,8 @@ export const ErrorOut = z.object({
   findings: z.array(Finding).optional(),
   limit: z.number().optional(),
   resetsAt: z.string().optional(),
+  /** LB4.1 InstallConflict (D11): the highest change number in the person's own install row, and nothing else. */
+  lastChangeNumber: z.number().int().min(0).optional(),
 }).strict();
 
 export const SubmitOut = z.object({

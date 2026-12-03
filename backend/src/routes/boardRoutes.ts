@@ -16,6 +16,7 @@ import downloadRoutes from './board/boardDownloadRoutes';
 import briefRoutes from './board/boardBriefRoutes';
 import libraryRoutes from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
+import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
 
 /**
  * The Tab Board API (/api/board/*): the VS Code extension staff, interns and Ali install. Mounted in server.ts ABOVE
@@ -132,6 +133,7 @@ router.use(briefRoutes);
 // The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
 // Decisions (LB2.5) come first, because the Library router ends with the Library's own 404.
 router.use(libraryDecisionRoutes);
+router.use(libraryInstallRoutes); // LB4.1: Add to mine (download, install-state reports, pull status)
 router.use(libraryRoutes);
 
 // A handler that threw (or called next(err)) ends here: logged, one safe sentence, nothing leaked.

@@ -29,6 +29,8 @@ export const LIBRARY_ERROR_CLASSES = [
   'IdempotencyConflict', 'NameTaken', 'NotWaiting', 'DailyLimit', 'LibraryUnavailable', 'LibraryBusy', 'LibraryFailed',
   // LB2.5 (C4): a decision whose sha256 is not the version's, or whose expected live version is no longer live.
   'ContentChanged', 'LiveVersionChanged',
+  // LB4.1 (D11): an install report whose change number is already used by a different change id.
+  'InstallConflict',
 ] as const;
 export type LibraryErrorClass = (typeof LIBRARY_ERROR_CLASSES)[number];
 
