@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { guardedSendMail } from '../emailService';
+import { fileReportChangeRequest } from '../agentDomain/reportChangeRequest';
 import { readSendOutcome } from '../email/sendOutcome';
 import { env } from '../../config/env';
 import { getSetting } from '../settingsService';
@@ -123,6 +124,14 @@ export async function handleGovStudioBugReport(
     failedRequests: parsed.data.failedRequests,
     hasScreenshot: Boolean(shot),
   };
+
+  // AO11.4: every report also files a change request for an approver to decide. It never throws and never
+  // blocks the report (reportChangeRequest.ts).
+  await fileReportChangeRequest({
+    surface: 'gov_studio', reporterEmail: reporterEmail, summary: parsed.data.summary, whatHappened: parsed.data.whatHappened,
+    whatExpected: parsed.data.whatExpected, stepsToReproduce: parsed.data.stepsToReproduce, pageUrl: parsed.data.pageUrl,
+    routePath: parsed.data.routePath, reportId: null, hasScreenshot: Boolean(shot),
+  });
 
   // Same missing `from` as the Marketing route had, same silent drop. See emailService.
   const info = await guardedSendMail({

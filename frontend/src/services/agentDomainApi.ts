@@ -222,7 +222,7 @@ export type ToolRequestSubmission = Partial<Omit<ToolRequestDetail, 'domain_key'
 export interface ChangeRequest {
   id: string;
   /** AF7.1. A request asks either for a change or for a tool. */
-  kind: 'change' | 'tool';
+  kind: 'change' | 'tool' | 'report';
   domain_key: string;
   title: string;
   description: string | null;

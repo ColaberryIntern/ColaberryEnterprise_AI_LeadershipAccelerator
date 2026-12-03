@@ -71,8 +71,12 @@ export const REQUIRED_COLUMNS: ReadonlyArray<string> = [
  *
  * The default is `change`, so every row written before this column existed keeps its original
  * meaning without a backfill.
+ *
+ * AO11.4 adds `report`: a problem sent with Report a problem anywhere in the platform. It is filed only by
+ * services/agentDomain/reportChangeRequest.ts (the inbound API still accepts only `change` and `tool`) and is decided
+ * only by an approver. The column has no CHECK, so no DDL changes.
  */
-export const CHANGE_REQUEST_KINDS = ['change', 'tool'] as const;
+export const CHANGE_REQUEST_KINDS = ['change', 'tool', 'report'] as const;
 export type ChangeRequestKind = typeof CHANGE_REQUEST_KINDS[number];
 
 export const REQUIRED_INDEXES: ReadonlyArray<string> = [

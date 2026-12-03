@@ -33,6 +33,7 @@ import { readSendOutcome } from '../../services/email/sendOutcome';
 import { env } from '../../config/env';
 import { buildHtmlBody, buildPlainTextBody, buildSubject } from '../../services/marketing/bugReportEmail';
 import { markBugReportDelivered, markBugReportFailed, recordBugReportDetailed } from '../../services/marketing/bugReportStore';
+import { fileReportChangeRequest } from '../../services/agentDomain/reportChangeRequest';
 import { logActivity } from '../../services/commsHub/activityLog';
 import { BugReportSchema, decodeScreenshot, recipients } from './marketingBugReportRoutes';
 import { actorOf } from './commsHubEventRoutes';
@@ -101,6 +102,13 @@ export async function postHubBugReport(req: Request, res: Response): Promise<voi
       res.status(200).json({ sent: false, duplicate: true });
       return;
     }
+    // AO11.4: every report also files a change request for an approver to decide. It never throws and never
+    // blocks the report (reportChangeRequest.ts).
+    await fileReportChangeRequest({
+      surface: 'comms_hub', reporterEmail: req.admin?.email, summary: parsed.data.summary, whatHappened: parsed.data.whatHappened,
+      whatExpected: parsed.data.whatExpected, stepsToReproduce: parsed.data.stepsToReproduce, pageUrl: parsed.data.pageUrl,
+      routePath: parsed.data.routePath, reportId: reportId, hasScreenshot: Boolean(shot),
+    });
 
     const info = await guardedSendMail({
       from: env.emailFrom,

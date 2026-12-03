@@ -1,7 +1,7 @@
 import { sequelize } from '../config/database';
 
 /**
- * Tab Board (the VS Code extension staff, interns and Ali install): its four tables. Additive and idempotent, created at
+ * Tab Board (the VS Code extension staff, interns and Ali install): its four required tables, plus the optional bid rubrics. Additive and idempotent, created at
  * boot (no global sequelize.sync), the ensure*Schema pattern.
  *
  *   board_tickets        (2026-12-02) one Basecamp to-do per intern request or gov contract (services/board/ticketStore.ts)
@@ -63,6 +63,15 @@ const STATEMENTS = [
      event_key VARCHAR(200) NOT NULL,
      posted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      UNIQUE (ticket_id, event_key)
+   )`,
+  // Bid rubric (2026-12-03): one per vetted bid, written by the bid's Claude tab from the solicitation documents and shown
+  // first in its Brief until the bid is assigned (services/board/bidRubric.ts). Optional: deliberately not in BOARD_TABLES,
+  // so a missing table only means "no rubric yet" and never takes the board down.
+  `CREATE TABLE IF NOT EXISTS board_bid_rubrics (
+     bid_id VARCHAR(80) PRIMARY KEY,
+     rubric JSONB NOT NULL,
+     written_by VARCHAR(320) NOT NULL,
+     written_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
 ];
 

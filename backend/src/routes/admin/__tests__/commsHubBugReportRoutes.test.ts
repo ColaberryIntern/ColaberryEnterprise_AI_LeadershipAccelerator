@@ -19,6 +19,10 @@ jest.mock('../../../services/marketing/bugReportStore', () => ({
 }));
 jest.mock('../../../services/commsHub/activityLog', () => ({ logActivity: (...a: unknown[]) => mockActivity(...a) }));
 
+// AO11.4: the change request filing is its own module with its own tests; here only the call is checked.
+const mockFileReport = jest.fn();
+jest.mock('../../../services/agentDomain/reportChangeRequest', () => ({ fileReportChangeRequest: (...a: unknown[]) => mockFileReport(...a) }));
+
 import jwt from 'jsonwebtoken';
 import router from '../commsHubBugReportRoutes';
 
@@ -106,6 +110,8 @@ describe('a report', () => {
     const again = await call();
     expect(again.statusCode).toBe(200);
     expect(again.body).toEqual({ sent: false, duplicate: true });
+    expect(mockFileReport).toHaveBeenCalledTimes(1);
+    expect(mockFileReport).toHaveBeenCalledWith(expect.objectContaining({ surface: 'comms_hub', reporterEmail: 'jackie@colaberry.com', reportId: 'report-1' }));
     expect(mockSend).toHaveBeenCalledTimes(1);
     expect(mockActivity).toHaveBeenCalledTimes(1);
   });
