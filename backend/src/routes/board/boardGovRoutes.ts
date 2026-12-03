@@ -120,17 +120,40 @@ router.post('/api/board/gov/:projectId/rubric', requireGovTeam, async (req, res)
  * now); 'deciding' undoes it. Idempotent: deciding twice changes nothing.
  *   200 { deciding }   400 bad body   404 not a live contract   500 logged
  */
-const DecisionBody = z.object({ decision: z.enum(['bid', 'deciding']) }).strict();
+/*
+ * CC-20261203-462d (Ali: "create a cancel pathway ... Also stand the intern down"): { decision: 'pass', reason } = "Not bidding".
+ * It records no-bid, stands the intern down and closes the contract's Basecamp to-do (services/board/boardGovPass.ts). It does
+ * NOT require the contract to still be live, so a call that left steps in `notDone` can simply be repeated; boardGovPass 404s
+ * anything that is not a gov contract's delivery project.
+ *   200 { passed: true, already, internsStoodDown, ticket: 'completed'|'none'|'failed', notDone[] }   409 no platform identity
+ */
+const DecisionBody = z.union([
+  z.object({ decision: z.enum(['bid', 'deciding']) }).strict(),
+  z.object({ decision: z.literal('pass'), reason: z.string().trim().min(1).max(1000) }).strict(),
+]);
+const PassOut = z.object({ passed: z.literal(true), already: z.boolean(), internsStoodDown: z.number(),
+  ticket: z.enum(['completed', 'none', 'failed']), notDone: z.array(z.string()) }).strict();
 router.post('/api/board/gov/:projectId/decision', requireApprover, async (req, res) => {
   const id = ProjectId.safeParse(req.params.projectId);
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
   const body = DecisionBody.safeParse(req.body ?? {});
-  if (!body.success) { res.status(400).json({ error: "Send { decision: 'bid' | 'deciding' }.", error_class: 'ValidationError' }); return; }
+  if (!body.success) { res.status(400).json({ error: "Send { decision: 'bid' | 'deciding' } or { decision: 'pass', reason }.", error_class: 'ValidationError' }); return; }
+  const data = body.data;
+  if (data.decision === 'pass') {
+    try {
+      const { passGovContract } = await import('../../services/board/boardGovPass');
+      const out = await passGovContract(id.data, req.board!.email, data.reason);
+      if (out.kind === 'not_found') { res.status(404).json({ error: 'That is not a gov contract.', error_class: 'NotFound' }); return; }
+      if (out.kind === 'no_identity') { res.status(409).json({ error: 'Your email has no platform identity, so the no-bid cannot be recorded in your name.', error_class: 'ContractViolation' }); return; }
+      sendValidated(res, PassOut, { passed: true, already: out.already, internsStoodDown: out.internsStoodDown, ticket: out.ticket, notDone: out.notDone }, 'board_gov_pass');
+    } catch (err) { fail(res, err, 'board_gov_pass_failed'); }
+    return;
+  }
   try {
     if (!(await isLiveContract(req, id.data))) { res.status(404).json({ error: 'That is not a live gov contract.' }); return; }
     const { setGovDecision } = await import('../../services/board/boardGovDecision');
-    await setGovDecision(id.data, body.data.decision, req.board!.email);
-    res.json({ deciding: body.data.decision === 'deciding' });
+    await setGovDecision(id.data, data.decision, req.board!.email);
+    res.json({ deciding: data.decision === 'deciding' });
   } catch (err) { fail(res, err, 'board_gov_decision_failed'); }
 });
 
