@@ -6,7 +6,8 @@ const HEAD: QualHead = { canonicalOpportunityId: 'gws:18c1b2dc', biddingEntity: 
 const TICKET: StoredTicket = { id: 't1', subjectType: 'gov', subjectId: PID, kind: 'gov', bucket: '24865175', todoId: '10572722813', listId: null,
   url: 'https://app.basecamp.com/x', createdBy: 'ali@colaberry.com', createdAt: '2026-12-01T00:00:00.000Z' };
 
-function deps(over: Partial<PassDeps> = {}) {
+type MockDeps = { [K in keyof PassDeps]: jest.Mock } & PassDeps;
+function deps(over: Partial<Record<keyof PassDeps, jest.Mock>> = {}): MockDeps {
   const claimed = new Set<string>();
   const d = {
     head: jest.fn().mockResolvedValue(HEAD),
@@ -21,7 +22,7 @@ function deps(over: Partial<PassDeps> = {}) {
     completeTodo: jest.fn().mockResolvedValue(undefined),
     ...over,
   };
-  return d as typeof d & PassDeps;
+  return d as MockDeps;
 }
 
 let logSpy: jest.SpyInstance, warnSpy: jest.SpyInstance;
