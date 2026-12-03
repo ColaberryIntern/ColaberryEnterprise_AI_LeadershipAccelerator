@@ -3,6 +3,7 @@ import {
   fetchGovManagement, markGovSubmitted, adminAssembleGovPackage, errorMessage,
   type GovManagementView,
 } from '../../services/adminGovContractsApi';
+import GovHideControl from './GovHideControl';
 
 /**
  * GovManagementPanel (M5) - Ali's live management window for ONE gov proposal, rendered on the ADMIN cockpit page
@@ -163,6 +164,7 @@ const GovManagementPanel: React.FC<{ projectId: string }> = ({ projectId }) => {
             </button>
           </div>
           {!v.exportReady && <span className="text-muted small">Export the package before recording a submission.</span>}
+          <GovHideControl projectId={projectId} />
         </div>
       </div>
     </div>
