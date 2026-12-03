@@ -57,13 +57,38 @@ const NOT_FOUND_HTML = [
 function publicHeaders(res: Response, nonce?: string): void {
   res.set('Content-Type', 'text/html; charset=utf-8');
   /*
-   * OVERRIDES Helmet's app-wide policy for this response, deliberately.
+   * Replaces Helmet's app-wide policy for this response, deliberately.
    *
    * Helmet sends `script-src 'self'`. The engine is inline, inline is not `'self'`, so the
    * browser blocked it and the public demo served a banner above a permanent
    * "Loading the demo..." while returning 200 with correct bytes. A nonce is the narrow fix:
    * `'unsafe-inline'` would also unblock any script an attacker got into the page, and this page
    * renders student-authored strings.
+   *
+   * THE BROWSER STILL RECEIVES TWO CSP HEADERS, AND HELMET IS NOT THE SECOND ONE.
+   *
+   * `res.set` REPLACES, so Helmet's header never survives this call. The duplicate comes from
+   * nginx: `nginx/security-headers.conf` is included at server level in `nginx/nginx.conf`, there
+   * is no `location` for `/api/public/demo/`, so this route inherits it, and `add_header ... always`
+   * APPENDS rather than replaces. Measured on the live route 2026-12-03: two
+   * `Content-Security-Policy` headers, against one `X-Robots-Tag` as a control, and the second one
+   * carries `connect.facebook.net`, which only `security-headers.conf` has. An earlier reading of
+   * this comment blamed Helmet and a defect was filed against the wrong component, so the
+   * mechanism is spelled out rather than implied.
+   *
+   * A browser given two CSP headers enforces the INTERSECTION. One consequence has already
+   * landed: `frame-ancestors` below names the two case-study origins so a published case study can
+   * embed a running demo, nginx sends `frame-ancestors 'self'`, and the effective value is
+   * therefore `'self'` - so the hire-site embed cannot work today. The other is still ahead:
+   * nginx currently allows `'unsafe-inline'`, which is the only reason the inline engine runs at
+   * all. Remove it there as a hardening step and every published demo link goes blank for every
+   * client holding one, with the cause two headers away from the change that caused it.
+   *
+   * Fixing it means giving this route its own nginx location that does not include
+   * `security-headers.conf`. That edits production web-server config and the security posture of
+   * an unauthenticated public route, so it is a decision rather than a tidy-up, and it is not
+   * made here. `bankHedgeCue`-style ratchet: `demoPublicCsp.test.ts` asserts that no such
+   * location exists yet, so the day one lands this comment is forced to be rewritten.
    *
    * Everything else is tighter than the app default, because this is the one route in the
    * product that answers an unauthenticated stranger: no objects, no framing, no form posts, no
