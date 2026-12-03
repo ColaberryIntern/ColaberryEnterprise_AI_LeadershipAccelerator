@@ -950,3 +950,86 @@ describe('the copy rule the model is told', () => {
     expect(h.generatedWith[0].ai_instructions).toContain(bannedCopyInstruction());
   });
 });
+
+describe('brand voice v1 style rules are WIRED, not merely written', () => {
+  // The unit tests in draftCopyGuards.test.ts prove the two functions work. These prove the
+  // renderer actually calls them, which is the different and more important claim: this
+  // subsystem has shipped three guards that could not fire, and a guard nobody invoked would
+  // pass every unit test it has.
+
+  it('repairs an exclamation mark in the PERSISTED body', async () => {
+    const h = harness({
+      generate: async () => ({
+        subject: 'Your next lesson is window functions',
+        body: '<p>You finished the join lesson!</p>',
+        tokens_used: 1, model: 'm', copy_flags: [],
+      }),
+    });
+    await renderDecisionDraft(decision(), h.deps);
+    expect(h.committed).toHaveLength(1);
+    expect(h.committed[0].input.body).toContain('You finished the join lesson.');
+    expect(h.committed[0].input.body).not.toContain('!');
+  });
+
+  it('records the repair in auto_fixed, so it is never silent', async () => {
+    // A repair nobody can see is indistinguishable from the model having complied, and the
+    // difference is exactly what this whole guard exists to make visible.
+    const h = harness({
+      generate: async () => ({
+        subject: 'Your next lesson is window functions',
+        body: '<p>Nice work! Keep going!</p>',
+        tokens_used: 1, model: 'm', copy_flags: [],
+      }),
+    });
+    await renderDecisionDraft(decision(), h.deps);
+    const gate = h.committed[0].input.metadata.quality_gate as { auto_fixed: string[] };
+    expect(gate.auto_fixed.join(' ')).toContain('exclamation mark');
+    expect(gate.auto_fixed.join(' ')).toContain('brand voice v1');
+  });
+
+  it('a repaired draft still PASSES, because repair is not refusal', async () => {
+    // The 90% case. If this ever flips to rejected, the drafting pipeline has an outage.
+    const h = harness({
+      generate: async () => ({
+        subject: 'Your next lesson is window functions',
+        body: '<p>Great progress!</p>',
+        tokens_used: 1, model: 'm', copy_flags: [],
+      }),
+    });
+    await renderDecisionDraft(decision(), h.deps);
+    const gate = h.committed[0].input.metadata.quality_gate as { valid: boolean };
+    expect(gate.valid).toBe(true);
+  });
+
+  it('REFUSES a colon-label subject, and says why on the row', async () => {
+    const h = harness({
+      generate: async () => ({
+        subject: "A builder's story: Quincy Nkwain Ninying",
+        body: '<p>Clean body with no punctuation problem.</p>',
+        tokens_used: 1, model: 'm', copy_flags: [],
+      }),
+    });
+    await renderDecisionDraft(decision(), h.deps);
+    const gate = h.committed[0].input.metadata.quality_gate as {
+      valid: boolean; copy_issues: string[];
+    };
+    expect(gate.valid).toBe(false);
+    expect(gate.copy_issues.join(' ')).toContain('colon-separated label');
+  });
+
+  it('leaves compliant copy alone and records no repair', async () => {
+    const h = harness({
+      generate: async () => ({
+        subject: 'Your next lesson is window functions',
+        body: '<p>You finished the join lesson. Window functions are next.</p>',
+        tokens_used: 1, model: 'm', copy_flags: [],
+      }),
+    });
+    await renderDecisionDraft(decision(), h.deps);
+    const gate = h.committed[0].input.metadata.quality_gate as {
+      valid: boolean; auto_fixed: string[];
+    };
+    expect(gate.valid).toBe(true);
+    expect(gate.auto_fixed.join(' ')).not.toContain('exclamation');
+  });
+});

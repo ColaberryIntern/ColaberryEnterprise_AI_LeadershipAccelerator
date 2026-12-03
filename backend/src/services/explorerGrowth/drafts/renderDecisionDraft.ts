@@ -23,6 +23,8 @@ import {
   bannedCopyIssues,
   emailLinkIssues,
   isSafeToAdvertise,
+  repairExclamations,
+  voiceStyleIssues,
 } from './draftCopyGuards';
 import { draftSkipReason, selectStepIndex } from './draftEligibility';
 import {
@@ -578,11 +580,18 @@ export async function renderDecisionDraft(
     extraNeverSay: rules.neverSay,
     soften: true,
   });
-  const body = screen.body;
+  // The published brand voice forbids exclamation marks, and the model keeps writing them (65 of
+  // 72 drafts). Repaired, not refused: refusing would reject nine drafts in ten. Runs AFTER the
+  // screen so the compliant text is what every check below reads and what gets persisted.
+  const styleFixed = repairExclamations(screen.body);
+  const body = styleFixed.html;
   const copyIssues = [
     ...screen.problems,
     ...bannedCopyIssues(body),
     ...emailLinkIssues(body, baseUrl),
+    // The voice's other objective rule. Refused rather than repaired, because which side of a
+    // colon to keep is a judgement; at 3 of 72 subjects the refusal costs almost nothing.
+    ...voiceStyleIssues(screen.subject),
     // OH1j: Maya never sells to an Explorer. The prompt says so; this is the wall behind it.
     ...salesPushIssues(body),
   ];
@@ -613,13 +622,17 @@ export async function renderDecisionDraft(
   // A relative link is REPAIRED, not refused: there is exactly one correct absolute form and
   // guessing is not involved. A banned word is refused, because the compliant rewrite is a
   // judgement about meaning that no function should make silently.
-  const autoFixed =
-    linkFixed.rewritten > 0
-      ? [
-          ...verdict.autoFixed,
-          `absolutised ${linkFixed.rewritten} relative link(s) against ${baseUrl}`,
-        ]
-      : verdict.autoFixed;
+  const autoFixed = [
+    ...verdict.autoFixed,
+    ...(linkFixed.rewritten > 0
+      ? [`absolutised ${linkFixed.rewritten} relative link(s) against ${baseUrl}`]
+      : []),
+    // Recorded, never silent. A repair nobody can see is indistinguishable from the model having
+    // complied, and the whole reason this guard exists is that the difference turned out to matter.
+    ...(styleFixed.repaired > 0
+      ? [`replaced ${styleFixed.repaired} exclamation mark(s) with a period (brand voice v1)`]
+      : []),
+  ];
   const valid = verdictValid && copyIssues.length === 0;
 
   const status = valid ? EXPLORER_DRAFT_STATUS : EXPLORER_DRAFT_REJECTED_STATUS;
