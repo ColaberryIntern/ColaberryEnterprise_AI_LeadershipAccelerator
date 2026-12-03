@@ -39,6 +39,7 @@ import AIXceleratorLandingPage from './pages/AIXceleratorLandingPage';
 import AIPilotLandingPage from './pages/AIPilotLandingPage';
 import AIPilotVerticalPage from './pages/AIPilotVerticalPage';
 import PublicPortfolioPage from './pages/PublicPortfolioPage';
+import OpenHouseLiveBuildPage from './pages/openHouseLive/OpenHouseLiveBuildPage';
 import ManagementPreviewPage from './pages/ManagementPreviewPage';
 import OpenHouseSignupPage from './pages/OpenHouseSignupPage';
 import OpenHouseLeadPage from './pages/OpenHouseLeadPage';
@@ -61,6 +62,8 @@ function App() {
           <Route path="/ai-pilot/construction" element={<AIPilotVerticalPage variantKey="construction" />} />
           <Route path="/ai-pilot/care" element={<AIPilotVerticalPage variantKey="care" />} />
           <Route path="/portfolio/share/:token" element={<PublicPortfolioPage />} />
+          {/* Open House live build: the audience votes, the platform builds it. Public and embeddable. */}
+          <Route path="/open-house/live/:sessionId" element={<OpenHouseLiveBuildPage />} />
           <Route path="/try" element={<ManagementPreviewPage />} />
           {/*
               OH-3: where the Open House ads land. Standalone, like the landing pages above
