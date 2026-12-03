@@ -3,6 +3,7 @@ import type { CompanionState, PulseState } from '../../services/onboardingApi';
 import { LinkState, linkStateAfterFailure } from './classroomLinkState';
 import { LIVE_PULSES } from '../../components/portal/livePulse';
 import { FollowCard, GetClaudeHelp, PopOutButton, claudePromptUrl, CBFA_CSS } from './CheckinFollowAlong';
+import CheckinSurveyAnswer from './CheckinSurveyAnswer';
 import CheckinRunHere, { CBRUN_CSS, CBRUN_LAST_CSS, LastResult, type RunFn, type RunTurn, type SavedRun } from './CheckinRunHere';
 
 /**
@@ -20,6 +21,8 @@ export interface LiveClient {
   pulse: (state: PulseState) => Promise<void>;
   ask: (text: string) => Promise<void>;
   vote: (pollKey: string, choice: number) => Promise<void>;
+  /** Class survey answer (guest pass only, WL5.6). Absent: the view says to answer on the check-in page. */
+  answer?: (pollKey: string, text: string) => Promise<void>;
   /** Runs the slide's prompt on this page (guest pass only). Absent: Copy / Open in Claude only. */
   run?: RunFn;
 }
@@ -57,7 +60,8 @@ function loadHistory(key?: string): RunHistory {
  * (frontendTypographyLint) holds new files to no emoji and no em dashes in product copy,
  * and this file is new — the copy it inherited from ClassCheckinPage was cleaned on the move.
  */
-function kindLabel(kind: 'prediction' | 'poll' | 'trivia'): string {
+function kindLabel(kind: 'prediction' | 'poll' | 'trivia' | 'survey'): string {
+  if (kind === 'survey') return 'Class survey';
   if (kind === 'trivia') return 'Trivia';
   if (kind === 'prediction') return 'Make your prediction';
   return 'Live poll';
@@ -232,7 +236,9 @@ const CheckinLiveController: React.FC<Props> = ({ title, meta, eyebrow, client, 
       )}
 
       {/* ── LIVE QUESTION — appears automatically when the instructor is on a question slide ── */}
-      {companion?.phase === 'question' && companion.question ? (
+      {companion?.phase === 'question' && companion.question?.kind === 'survey' ? (
+        <CheckinSurveyAnswer key={companion.question.key} question={companion.question} answer={client.answer} />
+      ) : companion?.phase === 'question' && companion.question ? (
         <div className="cbck-controller">
           {companion.question.theater && (
             <p className={`cbck-theater-badge${companion.question.theater.state !== 'voting' ? ' is-locked' : ''}`}>

@@ -9,7 +9,7 @@ import { FOLLOW_LIMITS } from '../../liveFollowAlong';
  * Every field is required in the AI's strict JSON schema (the API cannot leave a key out); a field that
  * does not apply is an empty string, an empty list or null. Lengths and ranges are Zod's job.
  */
-export const SLIDE_KINDS = ['title', 'lobby', 'agenda', 'story', 'statement', 'teach', 'handson', 'poll', 'mistake', 'chain', 'hotseat', 'recap', 'next'] as const;
+export const SLIDE_KINDS = ['title', 'lobby', 'agenda', 'story', 'statement', 'teach', 'handson', 'poll', 'survey', 'mistake', 'chain', 'hotseat', 'recap', 'next'] as const;
 export type SlideKind = (typeof SLIDE_KINDS)[number];
 export const POLL_KINDS = ['poll', 'trivia', 'prediction'] as const;
 
@@ -25,6 +25,8 @@ const PollSchema = z.object({
   key: z.string().regex(/^[a-z0-9-]{2,40}$/), kind: z.enum(POLL_KINDS), q: line(200),
   options: z.array(line(90)).min(2).max(5), answer: z.number().int().min(0).nullable(), reveal: text(300),
 }).strict();
+/** WL5.6: an open question the whole class answers in 5 words or less; `ask` is what the class prompt does with the answers. */
+const SurveySchema = z.object({ key: z.string().regex(/^[a-z0-9-]{2,40}$/), q: line(200), ask: text(300) }).strict();
 const StepSchema = z.object({ icon: text(8), label: line(40), text: line(120) }).strict();
 
 export const SlideSchema = z.object({
@@ -43,6 +45,8 @@ export const SlideSchema = z.object({
   follow: FollowSchema,
   prompt: PromptSchema.nullable(),
   poll: PollSchema.nullable(),
+  /** Optional so blueprints stored before WL5.6 still parse; the writer's JSON schema always sends it. */
+  survey: SurveySchema.nullable().optional(),
   pair: z.object({ no: line(160), yes: line(200) }).strict().nullable(),
   steps: z.array(StepSchema).max(3),
 }).strict();
@@ -72,6 +76,7 @@ export const BLUEPRINT_JSON_SCHEMA: Json = obj({
     follow: obj({ step: str, icon: str, heading: str, body: str, bullets: arr(str) }),
     prompt: orNull(obj({ label: str, text: str, expect: str })),
     poll: orNull(obj({ key: str, kind: { type: 'string', enum: [...POLL_KINDS] }, q: str, options: arr(str), answer: orNull(int), reveal: str })),
+    survey: orNull(obj({ key: str, q: str, ask: str })),
     pair: orNull(obj({ no: str, yes: str })),
     steps: arr(obj({ icon: str, label: str, text: str })),
   })),

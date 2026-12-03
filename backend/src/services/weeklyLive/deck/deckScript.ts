@@ -1,3 +1,5 @@
+import { deckSurveyScript } from './deckSurveyScript';
+
 /**
  * The in-deck browser script for generated Weekly Live decks (WL4.2), generated from the hand-built
  * Session 3 deck (backend/src/scripts/session-decks/nov2026-session3-followalong/deck-script.html)
@@ -52,7 +54,9 @@ export function deckScript(): string {
       '<div class="pright"></div>';
   });
 
+${deckSurveyScript()}
   function question(s){
+    if (s.dataset.survey) return surveyQuestion(s);
     if (!s.dataset.poll) return null;
     var st = pstate[s.dataset.poll] || 'voting';
     return { key: s.dataset.poll, kind: s.dataset.kind || 'poll', q: s.dataset.q, options: JSON.parse(s.dataset.options),
@@ -64,7 +68,7 @@ export function deckScript(): string {
     if (!LIVE) return;
     var s = slides[i], d = DATA[i], q = question(s);
     var body = {
-      slide_index: i, slide_id: s.dataset.poll || ('wl-' + i), title: d.title || '', segment_label: 'Weekly Live',
+      slide_index: i, slide_id: s.dataset.poll || s.dataset.survey || ('wl-' + i), title: d.title || '', segment_label: 'Weekly Live',
       phase: q ? 'question' : d.prompt ? 'prompt' : 'status', question: q,
       prompt: d.prompt ? { label: d.prompt.label, prompt: d.prompt.text, pasteWhere: 'Claude', expectedResult: d.prompt.expect || undefined } : null,
       follow: d.follow || null,
@@ -95,6 +99,7 @@ export function deckScript(): string {
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){ if (d) { live = d; render(); renderPresenter(); } })
       .catch(function(){});
+    fetchSurvey();
   }
   function bump(el){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); setTimeout(function(){ el.classList.remove('bump'); }, 220); }
   function render(){
@@ -102,6 +107,7 @@ export function deckScript(): string {
     var present = (live && live.present) || 0;
     document.querySelectorAll('[data-present]').forEach(function(el){ if (String(present) !== el.textContent) { el.textContent = present; if (present > lastPresent && lastPresent >= 0) bump(el); } });
     lastPresent = present;
+    if (s.dataset.survey) { renderSurvey(s); return; }
     if (!s.dataset.poll) return;
     var key = s.dataset.poll, st = pstate[key] || 'voting';
     var p = live && live.poll && live.poll.key === key ? live.poll : null;
@@ -138,7 +144,7 @@ export function deckScript(): string {
     }
   }
   function pollAct(act){
-    var s = slides[i], key = s.dataset.poll; if (!key) return;
+    var s = slides[i], key = s.dataset.poll || s.dataset.survey; if (!key) return;
     pstate[key] = act === 'lock' ? 'locked' : act === 'reveal' ? 'revealed' : 'voting';
     if (act === 'reveal') confetti();
     broadcast(); render(); renderPresenter(); setTimeout(poll, 400);
@@ -185,6 +191,7 @@ export function deckScript(): string {
     var li = e.target.closest('[data-say]');
     if (li) { var k = Number(li.getAttribute('data-say')); checked[i] = checked[i] || {}; checked[i][k] = !checked[i][k]; renderPresenter(); return; }
     var a = e.target.closest('[data-pact]'); if (a) { pollAct(a.getAttribute('data-pact')); return; }
+    var sa = e.target.closest('[data-psact]'); if (sa) { surveyAct(sa.getAttribute('data-psact')); return; }
     var c = e.target.closest('[data-copylink]'); if (c && K.checkinUrl) copyText(K.checkinUrl, c);
   }
   function clockClass(used, budget){ return used <= budget ? 'ok' : used <= budget * 1.3 ? 'warn' : 'over'; }
@@ -211,6 +218,7 @@ export function deckScript(): string {
         (d.reveal ? '<div>Reveal line: ' + esc(d.reveal) + '</div>' : '') +
         '<div class="btns">' + (st === 'voting' ? '<button data-pact="lock">🔒 Lock</button>' : '') + (st === 'locked' ? '<button class="pri" data-pact="reveal">🎉 Reveal</button><button data-pact="reopen">↩ Reopen</button>' : '') + '</div></div>';
     }
+    if (s.dataset.survey) h += surveyPresenterBox(s);
     if (K.checkinUrl && (i <= 2 || d.prompt)) h += '<div class="box link"><div class="lab">Link for the Zoom chat</div>' + esc(K.checkinUrl) + '<div style="margin-top:8px"><button data-copylink>Copy link</button></div></div>';
     h += '<div class="next">Next: <b>' + esc(i + 1 < DATA.length ? DATA[i + 1].title : 'End of the show') + '</b></div>';
     if (LIVE) h += '<div class="next">Press M to mark a moment for the clips.</div>';
@@ -223,6 +231,8 @@ export function deckScript(): string {
   document.addEventListener('click', function(e){
     var b = e.target.closest('[data-act]');
     if (b) { e.stopPropagation(); pollAct(b.dataset.act); return; }
+    var sb = e.target.closest('[data-sact]');
+    if (sb) { e.stopPropagation(); surveyAct(sb.dataset.sact); return; }
     var cp = e.target.closest('[data-copy]');
     if (cp) { e.stopPropagation(); var d = DATA[i]; if (d.prompt) copyText(d.prompt.text, cp); return; }
     if (e.target.closest('a,button,.pcard')) return;

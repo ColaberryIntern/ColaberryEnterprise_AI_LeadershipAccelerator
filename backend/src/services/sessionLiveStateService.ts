@@ -58,9 +58,12 @@ export type TheaterState = 'voting' | 'locked' | 'revealed';
 
 export interface BroadcastQuestion {
   key: string;               // stable per interaction slide (poll grouping key)
-  kind: 'prediction' | 'poll' | 'trivia';
+  /** 'survey' (WL5.6) is an open question answered in 5 words or less: no options, no tally, no answer. */
+  kind: 'prediction' | 'poll' | 'trivia' | 'survey';
   q: string;
   options: string[];
+  /** Survey only: what the class prompt should do with the answers. */
+  ask?: string;
   answer?: number | null;    // trivia correct index (only meaningful once revealed)
   revealed: boolean;
   /** Present only for "Live Decision Theater" full-screen moments. When set,

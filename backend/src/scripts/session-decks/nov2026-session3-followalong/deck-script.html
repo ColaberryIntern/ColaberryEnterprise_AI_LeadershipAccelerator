@@ -5,6 +5,7 @@
  * broadcast + live-state endpoints from window.__KITLIVE__), plus:
  *   - every broadcast carries the slide's follow-along card, and a prompt slide
  *     broadcasts phase 'prompt' so phones get Copy + Open in Claude;
+ *   - class survey slides (WL5.6): a live word chart, KPIs and a prompt built from the answers;
  *   - the presenter window: a narrow popup (1/5 of the screen) re-rendered on every
  *     slide with do / say / read / clip / prompt / poll / next and two clocks.
  * Plain ES5 on purpose: it runs in whatever browser Ali presents from.
@@ -55,7 +56,101 @@
       '<div class="pright"></div>';
   });
 
+
+  /* ================= live class survey (WL5.6) ================= */
+  var SV = {}; // key -> latest results from the server
+  var SCOL = ["#FB2832","#367895","#5BA63C","#E8920C","#7B4FA0","#0F7C8A","#B5306B","#556B2F"];
+  slides.forEach(function(s){
+    if (!s.dataset.survey) return;
+    s.innerHTML =
+      '<div class="pollhead"><div class="wordmark white"></div><span class="plabel">● Class survey</span><span class="pstate">Answers open</span>' + (LIVE ? '' : '<span class="pnolive">rehearsal · live answers off</span>') +
+      '<span class="spacer"></span><div class="qrmini"><div class="q">' + (K.qrSvg || '') + '</div><span>scan to<br>answer</span></div></div>' +
+      '<div class="pq">' + esc(s.dataset.q) + '</div>' +
+      '<div class="pvoted"><b data-answered>0</b> answered · 5 words or less, on your phone or computer</div>' +
+      '<div class="wchart" data-wchart><div class="wempty">The first answers will appear here.</div></div>' +
+      '<div class="skpis" data-skpis></div>' +
+      '<div class="pctrl"><button class="pbtn" data-act="lock">🔒 Close answers</button><button class="pbtn" data-act="reopen" style="display:none">↩ Reopen</button><button class="pbtn primary" data-sact="prompt">✨ Build the prompt</button></div>' +
+      '<div class="pcard sprompt" data-sprompt style="display:none"><div class="ph"><span>Prompt built from the answers on screen</span></div><pre data-sptext></pre>' +
+      '<div class="pf"><a class="runbtn" data-sclaude target="_blank" rel="noopener">▶ Open in Claude</a><button class="runbtn ghost" data-sact="copy">Copy</button></div></div>';
+  });
+  function surveyQuestion(s){
+    var st = pstate[s.dataset.survey] || 'voting';
+    return { key: s.dataset.survey, kind: 'survey', q: s.dataset.q, ask: s.dataset.ask || '', options: [], answer: null, revealed: false, theater: { state: st } };
+  }
+  function fetchSurvey(){
+    var s = slides[i]; if (!LIVE || !K.surveyUrl || !s.dataset.survey) return;
+    var key = s.dataset.survey;
+    fetch(K.surveyUrl + '/' + encodeURIComponent(key) + '?t=' + encodeURIComponent(K.token), { headers: { Accept: 'application/json' } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ if (d && d.key === key) { SV[key] = d; renderSurvey(s); renderPresenter(); } })
+      .catch(function(){});
+  }
+  function pct(n){ return n == null ? '-' : n + '%'; }
+  function renderSurvey(s){
+    var key = s.dataset.survey, st = pstate[key] || 'voting', d = SV[key];
+    var badge = s.querySelector('.pstate');
+    badge.className = 'pstate ' + st; badge.textContent = st === 'voting' ? 'Answers open' : '🔒 Answers closed';
+    s.querySelector('[data-act="lock"]').style.display = st === 'voting' ? '' : 'none';
+    s.querySelector('[data-act="reopen"]').style.display = st === 'voting' ? 'none' : '';
+    var box = s.querySelector('[data-sprompt]');
+    if (box.style.display !== 'none' && st === 'voting') { box.style.display = 'none'; s.classList.remove('prompting'); }
+    if (!d) return;
+    var a = s.querySelector('[data-answered]'); if (a.textContent !== String(d.kpis.answered)) { a.textContent = d.kpis.answered; bump(a); }
+    var chart = s.querySelector('[data-wchart]'), words = d.words || [];
+    var max = words.length ? words[0].count : 1, keep = {};
+    var empty = chart.querySelector('.wempty'); if (empty) empty.style.display = words.length ? 'none' : '';
+    words.forEach(function(w, n){
+      var el = chart.querySelector('[data-w="' + CSS.escape(w.text) + '"]');
+      if (!el) { el = document.createElement('span'); el.className = 'w'; el.setAttribute('data-w', w.text); el.textContent = w.text; el.style.fontSize = '1vh'; chart.appendChild(el); void el.offsetWidth; }
+      el.style.fontSize = (2.4 + 6.2 * Math.sqrt(w.count / max)).toFixed(2) + 'vh';
+      el.style.color = SCOL[w.order % SCOL.length];
+      el.style.order = n;
+      el.title = w.count + (w.count === 1 ? ' person' : ' people');
+      keep[w.text] = 1;
+    });
+    [].slice.call(chart.querySelectorAll('.w')).forEach(function(el){ if (!keep[el.getAttribute('data-w')]) el.parentNode.removeChild(el); });
+    var k = d.kpis;
+    s.querySelector('[data-skpis]').innerHTML =
+      '<div><b>' + k.answered + ' of ' + k.checkedIn + '</b><span>answered</span></div>' +
+      '<div><b>' + pct(k.responseRate) + '</b><span>response rate</span></div>' +
+      '<div><b>' + (k.perMinute == null ? '-' : k.perMinute) + '</b><span>answers a minute</span></div>' +
+      '<div><b>' + k.distinct + '</b><span>different answers</span></div>' +
+      '<div><b>' + pct(k.topShare) + '</b><span>gave the top answer</span></div>' +
+      '<div><b>' + (k.medianSeconds == null ? '-' : k.medianSeconds + 's') + '</b><span>median time to answer</span></div>' +
+      '<div><b>' + k.changed + '</b><span>changed their answer</span></div>';
+  }
+  function showSurveyPrompt(s){
+    var d = SV[s.dataset.survey], box = s.querySelector('[data-sprompt]');
+    var text = d && d.prompt ? d.prompt : '';
+    s.querySelector('[data-sptext]').textContent = text || 'No answers yet: wait for the first answers, then build the prompt.';
+    s.querySelector('[data-sclaude]').style.display = text ? '' : 'none';
+    if (text) s.querySelector('[data-sclaude]').href = CLAUDE + encodeURIComponent(text);
+    box.style.display = 'block'; s.classList.add('prompting');
+  }
+  function surveyAct(act){
+    var s = slides[i]; if (!s.dataset.survey) return;
+    if (act === 'prompt') {
+      // Close answers first, so the prompt matches the words that stay on screen.
+      if ((pstate[s.dataset.survey] || 'voting') === 'voting') { pstate[s.dataset.survey] = 'locked'; broadcast(); }
+      var done = function(){ renderSurvey(s); showSurveyPrompt(s); renderPresenter(); };
+      if (LIVE && K.surveyUrl) {
+        fetch(K.surveyUrl + '/' + encodeURIComponent(s.dataset.survey) + '?t=' + encodeURIComponent(K.token), { headers: { Accept: 'application/json' } })
+          .then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ if (d) SV[s.dataset.survey] = d; done(); }).catch(done);
+      } else done();
+    } else if (act === 'copy') {
+      var d = SV[s.dataset.survey]; if (d && d.prompt) copyText(d.prompt, s.querySelector('[data-sact="copy"]'));
+    }
+  }
+  function surveyPresenterBox(s){
+    var st = pstate[s.dataset.survey] || 'voting', d = SV[s.dataset.survey];
+    var top = d && d.words.length ? d.words.slice(0, 3).map(function(w){ return esc(w.text) + ' (' + w.count + ')'; }).join(', ') : 'no answers yet';
+    return '<div class="box pollb"><div class="lab">Class survey · ' + (d ? d.kpis.answered + ' of ' + d.kpis.checkedIn : 0) + ' answered · ' + (st === 'voting' ? 'open' : 'closed') + '</div>' +
+      '<div>Top: ' + top + '</div>' +
+      '<div class="btns">' + (st === 'voting' ? '<button data-pact="lock">🔒 Close</button>' : '<button data-pact="reopen">↩ Reopen</button>') + '<button class="pri" data-psact="prompt">✨ Build the prompt</button></div></div>';
+  }
+
   function question(s){
+    if (s.dataset.survey) return surveyQuestion(s);
     if (!s.dataset.poll) return null;
     var st = pstate[s.dataset.poll] || 'voting';
     return { key: s.dataset.poll, kind: s.dataset.kind || 'poll', q: s.dataset.q, options: JSON.parse(s.dataset.options),
@@ -67,7 +162,7 @@
     if (!LIVE) return;
     var s = slides[i], d = DATA[i], q = question(s);
     var body = {
-      slide_index: i, slide_id: s.dataset.poll || ('s3fa-' + i), title: d.title || '', segment_label: 'Weekly Live',
+      slide_index: i, slide_id: s.dataset.poll || s.dataset.survey || ('s3fa-' + i), title: d.title || '', segment_label: 'Weekly Live',
       phase: q ? 'question' : d.prompt ? 'prompt' : 'status', question: q,
       prompt: d.prompt ? { label: d.prompt.label, prompt: d.prompt.text, pasteWhere: 'Claude', expectedResult: d.prompt.expect || undefined } : null,
       follow: d.follow || null,
@@ -98,6 +193,7 @@
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){ if (d) { live = d; render(); renderPresenter(); } })
       .catch(function(){});
+    fetchSurvey();
   }
   function bump(el){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); setTimeout(function(){ el.classList.remove('bump'); }, 220); }
   function render(){
@@ -105,6 +201,7 @@
     var present = (live && live.present) || 0;
     document.querySelectorAll('[data-present]').forEach(function(el){ if (String(present) !== el.textContent) { el.textContent = present; if (present > lastPresent && lastPresent >= 0) bump(el); } });
     lastPresent = present;
+    if (s.dataset.survey) { renderSurvey(s); return; }
     if (!s.dataset.poll) return;
     var key = s.dataset.poll, st = pstate[key] || 'voting';
     var p = live && live.poll && live.poll.key === key ? live.poll : null;
@@ -141,7 +238,7 @@
     }
   }
   function pollAct(act){
-    var s = slides[i], key = s.dataset.poll; if (!key) return;
+    var s = slides[i], key = s.dataset.poll || s.dataset.survey; if (!key) return;
     pstate[key] = act === 'lock' ? 'locked' : act === 'reveal' ? 'revealed' : 'voting';
     if (act === 'reveal') confetti();
     broadcast(); render(); renderPresenter(); setTimeout(poll, 400);
@@ -188,6 +285,7 @@
     var li = e.target.closest('[data-say]');
     if (li) { var k = Number(li.getAttribute('data-say')); checked[i] = checked[i] || {}; checked[i][k] = !checked[i][k]; renderPresenter(); return; }
     var a = e.target.closest('[data-pact]'); if (a) { pollAct(a.getAttribute('data-pact')); return; }
+    var sa = e.target.closest('[data-psact]'); if (sa) { surveyAct(sa.getAttribute('data-psact')); return; }
     var c = e.target.closest('[data-copylink]'); if (c && K.checkinUrl) copyText(K.checkinUrl, c);
   }
   function clockClass(used, budget){ return used <= budget ? 'ok' : used <= budget * 1.3 ? 'warn' : 'over'; }
@@ -214,6 +312,7 @@
         (d.reveal ? '<div>Reveal line: ' + esc(d.reveal) + '</div>' : '') +
         '<div class="btns">' + (st === 'voting' ? '<button data-pact="lock">🔒 Lock</button>' : '') + (st === 'locked' ? '<button class="pri" data-pact="reveal">🎉 Reveal</button><button data-pact="reopen">↩ Reopen</button>' : '') + '</div></div>';
     }
+    if (s.dataset.survey) h += surveyPresenterBox(s);
     if (K.checkinUrl && (i <= 2 || d.prompt)) h += '<div class="box link"><div class="lab">Link for the Zoom chat</div>' + esc(K.checkinUrl) + '<div style="margin-top:8px"><button data-copylink>Copy link</button></div></div>';
     h += '<div class="next">Next: <b>' + esc(i + 1 < DATA.length ? DATA[i + 1].title : 'End of the show') + '</b></div>';
     if (LIVE) h += '<div class="next">Press M to mark a moment for the clips.</div>';
@@ -226,6 +325,8 @@
   document.addEventListener('click', function(e){
     var b = e.target.closest('[data-act]');
     if (b) { e.stopPropagation(); pollAct(b.dataset.act); return; }
+    var sb = e.target.closest('[data-sact]');
+    if (sb) { e.stopPropagation(); surveyAct(sb.dataset.sact); return; }
     var cp = e.target.closest('[data-copy]');
     if (cp) { e.stopPropagation(); var d = DATA[i]; if (d.prompt) copyText(d.prompt.text, cp); return; }
     if (e.target.closest('a,button,.pcard')) return;

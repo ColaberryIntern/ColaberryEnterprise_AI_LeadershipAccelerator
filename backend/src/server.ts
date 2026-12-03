@@ -142,6 +142,7 @@ import { ensureWeeklyLiveRecapSchema } from './db/ensureWeeklyLiveRecapSchema';
 import { ensureWeeklyLiveSchema } from './db/ensureWeeklyLiveSchema';
 import weeklyLiveRecapRoutes from './routes/weeklyLiveRecapRoutes';
 import weeklyLivePlanRoutes from './routes/weeklyLivePlanRoutes';
+import weeklyLiveSurveyRoutes from './routes/weeklyLiveSurveyRoutes';
 import { failInterruptedRuns } from './services/weeklyLive/plans/planStore';
 import { ensureBroadcastReplayIndexSchema } from './db/ensureBroadcastReplayIndexSchema';
 import { ensureFactoryTaskSchema } from './db/ensureFactoryTaskSchema';
@@ -418,6 +419,8 @@ app.use(publicRoomJoinRoutes);
 // Weekly Live recap (Basecamp WL1): admin recap panel + the public recap page data and opt-out.
 app.use(weeklyLiveRecapRoutes);
 app.use(weeklyLivePlanRoutes);
+// Weekly Live class survey (WL5.6): the public guest answer (guest pass) and the deck's word chart (kit token).
+app.use(weeklyLiveSurveyRoutes);
 // Tab Board API (/api/board/*): its own board-token guard, so it MUST stay above adminRoutes (below, it would inherit
 // adminRoutes' stray requireAdmin guards and 401 every board call).
 app.use(boardRoutes);

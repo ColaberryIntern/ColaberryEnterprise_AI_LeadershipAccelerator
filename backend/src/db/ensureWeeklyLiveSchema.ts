@@ -20,6 +20,8 @@ import { sequelize } from '../config/database';
  *  - weekly_live_question_answers: which private guest questions were answered from the Live tab.
  *  - weekly_live_buzz_watches: a trend Short's buzz check, re-run nightly until it posts (WL9.2).
  *  - weekly_live_handoffs: the same-night class video + transcript post to the team, one per class (WL9.4).
+ *  - weekly_live_surveys / weekly_live_survey_answers: the live class survey, when it opened and the
+ *    anonymous 5-word answers, one per guest per question (WL5.6).
  */
 export const WEEKLY_LIVE_TABLES = [
   'weekly_live_plans',
@@ -37,6 +39,8 @@ export const WEEKLY_LIVE_TABLES = [
   'weekly_live_question_answers',
   'weekly_live_buzz_watches',
   'weekly_live_handoffs',
+  'weekly_live_surveys',
+  'weekly_live_survey_answers',
 ] as const;
 
 export const PLAN_STATUSES = ['draft', 'researching', 'ready', 'chosen', 'failed'] as const;
@@ -250,6 +254,29 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      sent_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ DEFAULT NOW(),
      updated_at TIMESTAMPTZ DEFAULT NOW()
+   )`,
+  // WL5.6: when a survey question first went on screen (the KPI clock). The key is the claim, so every
+  // later broadcast of the same slide changes nothing.
+  `CREATE TABLE IF NOT EXISTS weekly_live_surveys (
+     session_id UUID NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
+     poll_key VARCHAR(40) NOT NULL,
+     question VARCHAR(200) NOT NULL DEFAULT '',
+     ask VARCHAR(300) NOT NULL DEFAULT '',
+     opened_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     PRIMARY KEY (session_id, poll_key)
+   )`,
+  // WL5.6: one answer per guest per question, editable (upsert). changes counts edits that changed the
+  // grouping key. No foreign key to session_guests: that table belongs to ensureLiveSessionSchema.
+  `CREATE TABLE IF NOT EXISTS weekly_live_survey_answers (
+     session_id UUID NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
+     poll_key VARCHAR(40) NOT NULL,
+     guest_id UUID NOT NULL,
+     answer_text VARCHAR(60) NOT NULL,
+     answer_norm VARCHAR(60) NOT NULL,
+     changes INTEGER NOT NULL DEFAULT 0,
+     first_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     PRIMARY KEY (session_id, poll_key, guest_id)
    )`,
 ];
 

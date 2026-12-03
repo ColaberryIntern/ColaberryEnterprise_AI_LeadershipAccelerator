@@ -63,17 +63,21 @@ export async function handleSetBroadcast(req: Request, res: Response, next: Next
     let question: BroadcastState['question'] = null;
     if (b.phase === 'question') {
       const q = b.question;
-      if (!q || typeof q.key !== 'string' || !q.key || !Array.isArray(q.options) || !q.options.length) {
+      // A survey (WL5.6) is answered in words, so it is the one question kind with no options.
+      const survey = q?.kind === 'survey';
+      if (!q || typeof q.key !== 'string' || !q.key || !Array.isArray(q.options) || (!survey && !q.options.length)) {
         return res.status(400).json({ error: 'a question phase requires question.key and question.options[]' });
       }
+      if (survey && !/^[a-z0-9-]{2,40}$/.test(q.key)) return res.status(400).json({ error: 'a survey key is 2 to 40 lowercase letters, digits or hyphens' });
       const theaterState = q.theater && q.theater.state;
       question = {
         key: q.key,
-        kind: q.kind === 'trivia' || q.kind === 'prediction' ? q.kind : 'poll',
+        kind: survey ? 'survey' : q.kind === 'trivia' || q.kind === 'prediction' ? q.kind : 'poll',
         q: String(q.q || ''),
-        options: q.options.map((o) => String(o)),
-        answer: typeof q.answer === 'number' ? q.answer : null,
-        revealed: !!q.revealed,
+        options: survey ? [] : q.options.map((o) => String(o)),
+        ...(survey ? { ask: String(q.ask || '').slice(0, 300) } : {}),
+        answer: survey ? null : typeof q.answer === 'number' ? q.answer : null,
+        revealed: survey ? false : !!q.revealed,
         theater: theaterState === 'voting' || theaterState === 'locked' || theaterState === 'revealed'
           ? { state: theaterState } : undefined,
       };
@@ -122,6 +126,14 @@ export async function handleSetBroadcast(req: Request, res: Response, next: Next
     };
     const sessionId = req.params.id as string;
     await setBroadcast(sessionId, state);
+    // WL5.6: the first broadcast of a survey records its question and starts its KPI clock. Not awaited,
+    // for the same reason as the clip marker below; a failure only leaves the timing KPIs blank.
+    if (question?.kind === 'survey') {
+      const { key, q, ask } = question;
+      import('../services/weeklyLive/survey/surveyStore')
+        .then((m) => m.markOpened(sessionId, key, q, ask || ''))
+        .catch((err: unknown) => console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'weekly_live.survey.open_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown', context: { session_id: sessionId } })));
+    }
 
     /**
      * L7.3 - mark where this moment starts in the recording.
