@@ -54,6 +54,11 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({
   ToolRequestRefusedError,
 }));
 jest.mock('../../config/database', () => ({ sequelize: { fake: true } }));
+// AO11.4: the approver-only rule for problem reports. Undefined (the default) means allowed.
+const mockGate = jest.fn();
+jest.mock('../../services/agentDomain/reportChangeRequest', () => ({
+  mayDecideChangeRequest: async (...a: unknown[]) => (await mockGate(...a)) ?? { ok: true },
+}));
 
 import type { Request, Response } from 'express';
 import {
@@ -168,6 +173,16 @@ describe('filing', () => {
 });
 
 describe('deciding', () => {
+  it('AO11.4: 403 when someone who is not an approver decides a problem report, before the service is called', async () => {
+    mockGate.mockResolvedValueOnce({ ok: false, error: 'Only an approver decides a problem report.' });
+    const r = res();
+    await handleDecideChangeRequest(req({ params: { id: ID }, body: { decision: 'approved' } }), r);
+    expect(statusOf(r)).toBe(403);
+    expect(r.json).toHaveBeenCalledWith({ error: 'Only an approver decides a problem report.', error_class: 'NotAnApprover' });
+    expect(mockGate).toHaveBeenCalledWith(ID, 'ali@colaberry.com');
+    expect(mockDecide).not.toHaveBeenCalled();
+  });
+
   it('200 on success', async () => {
     mockDecide.mockResolvedValue({ id: 'cr-1', status: 'approved' });
     const r = res();

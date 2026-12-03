@@ -31,6 +31,7 @@ jest.mock('../../../services/agentDomain/agentChangeRequestService', () => ({
   ChangeRequestRefusedError: class extends Error {},
 }));
 jest.mock('../../../config/database', () => ({ sequelize: { fake: true } }));
+jest.mock('../../../services/agentDomain/reportChangeRequest', () => ({ mayDecideChangeRequest: async () => ({ ok: true }) }));
 
 import express, { type Express } from 'express';
 import jwt from 'jsonwebtoken';

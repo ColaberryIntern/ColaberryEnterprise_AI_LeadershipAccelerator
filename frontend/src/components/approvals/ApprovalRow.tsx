@@ -84,7 +84,7 @@ export default function ApprovalRow({
           className={`badge text-uppercase ${request.kind === 'tool' ? 'bg-primary-subtle text-primary-emphasis' : 'bg-success-subtle text-success-emphasis'}`}
           style={{ fontSize: '10.5px', letterSpacing: '.04em' }}
         >
-          {request.kind === 'tool' ? 'Tool grant' : 'Change request'}
+          {request.kind === 'tool' ? 'Tool grant' : request.kind === 'report' ? 'Problem report' : 'Change request'}
         </span>
         <span className="fw-semibold flex-grow-1 text-truncate">{request.title}</span>
         <span className="text-muted small d-none d-md-inline text-nowrap">

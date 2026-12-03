@@ -255,7 +255,7 @@ describe('idempotency and blast radius, asserted on the SQL itself', () => {
     // No backfill, no migration window. A row that predates the column reads as `change`, which
     // is exactly what it was.
     expect(source).toMatch(/ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'change'/);
-    expect(CHANGE_REQUEST_KINDS).toEqual(['change', 'tool']);
+    expect(CHANGE_REQUEST_KINDS).toEqual(['change', 'tool', 'report']);
   });
 
   it('asserts the new column and its index, so a half-applied ALTER is caught', async () => {

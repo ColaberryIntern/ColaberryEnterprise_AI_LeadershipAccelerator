@@ -17,6 +17,7 @@ import {
   listMyChangeRequests,
 } from '../services/agentDomain/agentChangeRequestService';
 import type { AgentChangeRequestStatus } from '../services/agentDomain/agentChangeRequest';
+import { mayDecideChangeRequest } from '../services/agentDomain/reportChangeRequest';
 
 /**
  * AF4.2 — filing a change request, and deciding one.
@@ -188,6 +189,13 @@ export async function handleDecideChangeRequest(req: Request, res: Response): Pr
   try {
     const { id } = IdParamSchema.parse(req.params);
     const body = DecideChangeRequestSchema.parse(req.body);
+    // AO11.4: a problem report is decided only by an approver. The admin page and the Tab Board both land here.
+    const gate = await mayDecideChangeRequest(id, actorEmail);
+    if (!gate.ok) {
+      log({ level: 'warn', outcome: 'failure', duration_ms: Date.now() - startedAt, actor_email: actorEmail, error_class: 'NotAnApprover', context: { action: 'decide', change_request_id: id } });
+      res.status(403).json({ error: gate.error, error_class: 'NotAnApprover' });
+      return;
+    }
     const decided = await decideChangeRequest({
       sequelize,
       email: actorEmail,
