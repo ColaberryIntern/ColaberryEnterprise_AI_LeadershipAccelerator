@@ -31,6 +31,10 @@ import { fakeDecideDb, resetDecideDb, state } from './fixtures/fakeDecideDb';
  *      never touches library_grants or library_installs, and the only module that writes them (libraryInstalls.ts) is
  *      reached only from the board's own install routes, which a person's click calls (the board half is libnoautotest.js).
  *
+ * Attempt 2: banned words alone let an innocent name through (all_staff, allStaff), so the columns (LIBRARY_COLUMNS) and every
+ * schema's fields (SCHEMA_FIELDS) are now EXACT lists, and the "only the install routes reach it" check lists every source
+ * file that names the install module or its writers, whatever the import syntax (INSTALL_MODULE_USERS).
+ *
  * REACH is deliberately wide ("everyone", "reach", "auto", "broadcast", "push to"). The one allowed hit is the Library GATE
  * value 'everyone' in libraryAccess.ts (who may OPEN the Library, LB2.3, M0 Q6), which is a setting read from the
  * environment, never a column, route or schema field, and never decides that anything is added: see ALLOWED below.
@@ -47,6 +51,86 @@ const REACH = { test: reaches };
 const SRC = path.resolve(__dirname, '../../..');
 const rel = (p: string): string => path.relative(SRC, p).split(path.sep).join('/');
 const read = (p: string): string => fs.readFileSync(path.join(SRC, p), 'utf8');
+
+/**
+ * LIBRARY_COLUMNS: the EXACT columns of each Library table, in the order the migration (ensureLibrarySchema.ts) creates them.
+ * A column that is not here fails, whatever its name, so a reach column with an innocent name (all_staff) cannot slip in.
+ * TO EXTEND (e.g. LB4.4's pull fields): add the column to its table here, with a one-line reason beside it.
+ */
+const LIBRARY_COLUMNS: Record<string, string[]> = {
+  library_items: ['id', 'type', 'name', 'owner_email', 'live_version_id', 'created_at'],
+  library_versions: ['id', 'item_id', 'version_number', 'envelope', 'sha256', 'check_result', 'submitter_email', 'idempotency_key', 'status',
+    'approved_audience', 'decided_by_email', 'decided_at', 'decision_note', 'pulled_at', 'created_at'],
+  library_grants: ['id', 'person_email', 'version_id', 'device_id', 'created_at'],
+  library_installs: ['id', 'person_email', 'item_id', 'device_id', 'version_id', 'last_change_number', 'updated_at'],
+  library_events: ['id', 'kind', 'item_id', 'version_id', 'actor_email', 'person_email', 'device_id', 'change_id', 'change_number', 'detail', 'created_at'],
+};
+
+/** { table: [columns] } from the CREATE TABLE statements, split at top-level commas (so two columns on one line are both seen). */
+function tableColumns(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const s of libraryStatements().filter((x) => /^\s*CREATE TABLE/.test(x))) {
+    const table = (s.match(/CREATE TABLE IF NOT EXISTS (\w+)/) || [])[1] || '?';
+    const body = s.slice(s.indexOf('(') + 1, s.lastIndexOf(')'));
+    const parts: string[] = [];
+    let depth = 0, cur = '';
+    for (const ch of body) {
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch;
+    }
+    parts.push(cur);
+    out[table] = parts.map((p) => p.trim().split(/\s+/)[0]).filter((w) => w && w.toUpperCase() !== 'CONSTRAINT');
+  }
+  return out;
+}
+
+/**
+ * SCHEMA_FIELDS: the EXACT field names (every level) of each request and response schema the Library routes validate with.
+ * TO EXTEND (e.g. LB4.4's replacement version and "used by"): add the field to its schema here, with a one-line reason.
+ */
+const FINDING = ['file', 'level', 'line', 'rule']; // a safety check finding (LB2.2), inside check / findings
+const SCHEMA_FIELDS: Record<string, string[]> = Object.fromEntries(Object.entries({
+  DecideBody: ['audience', 'decision', 'decisionKey', 'expectedLiveVersionId', 'note', 'sha256'],
+  DecideOut: ['audience', 'itemId', 'liveVersionId', 'replayed', 'status', 'versionId', 'versionNumber'],
+  DownloadBody: ['deviceId', 'itemId', 'versionId'],
+  DownloadOut: ['envelope', 'itemId', 'name', 'sha256', 'type', 'versionId', 'versionNumber'],
+  ErrorOut: ['correlationId', 'error', 'error_class', 'findings', 'lastChangeNumber', 'limit', 'resetsAt', ...FINDING],
+  ItemOut: ['approvedAt', 'audience', 'author', 'fields', 'files', 'id', 'name', 'path', 'sha256', 'text', 'type', 'usedBy', 'versionId', 'versionNumber'],
+  ItemsOut: ['approvedAt', 'audience', 'author', 'description', 'id', 'items', 'mine', 'name', 'page', 'pageSize', 'pages', 'total', 'type', 'usedBy',
+    'versionId', 'versionNumber'],
+  ItemsQuery: ['page', 'type'],
+  LibraryMeOut: ['audiences', 'canUse', 'dailyLimit', 'resetsAt', 'role', 'sharesToday'],
+  LibraryTrackOut: ['audience', 'audienceDefault', 'blocked', 'check', 'decidedAt', 'expectedLiveVersionId', 'fields', 'files', 'findings', 'fromName',
+    'id', 'itemId', 'kind', 'live', 'name', 'note', 'path', 'sha256', 'status', 'submittedAt', 'text', 'type', 'update', 'versionId', 'versionNumber', ...FINDING],
+  MySharesOut: ['blocked', 'check', 'decidedAt', 'findings', 'id', 'itemId', 'name', 'reason', 'shares', 'status', 'submittedAt', 'type', 'versionNumber', ...FINDING],
+  // LB4.4: the approver's Pull. The body is the exact version (sha256), a required reason and a replay key; the answer is
+  // what became live (the newest earlier approved version, or none) and the audience it was approved for. Nobody's name.
+  PullBody: ['pullKey', 'reason', 'sha256'],
+  PullOut: ['audience', 'itemId', 'liveVersionId', 'outcome', 'replacement', 'replayed', 'status', 'versionId', 'versionNumber'],
+  ShareBody: ['boardCheck', 'fields', 'files', 'idempotencyKey', 'itemId', 'name', 'path', 'share', 'text', 'type'],
+  StateBody: ['changeId', 'changes', 'deviceId', 'itemId', 'number', 'versionId'],
+  StateOut: ['received'],
+  // LB4.4: replacements names, for a pulled version only, the version live in its item now if this person may see it (C8),
+  // so the board can offer it. The record's keys are version ids (data, not fields).
+  StatusOut: ['replacements', 'versionId', 'versionNumber', 'versions'],
+  StatusQuery: ['device', 'versions'],
+  SubmitOut: ['blocked', 'check', 'dailyLimit', 'findings', 'itemId', 'replayed', 'resetsAt', 'sha256', 'sharesToday', 'status', 'versionId', ...FINDING],
+  WithdrawOut: ['id', 'replayed', 'status'],
+}).map(([k, v]) => [k, [...v].sort()]));
+
+/** Every .ts and .js source file in src (tests, fixtures and type declarations left out), sorted. */
+function allCode(): string[] {
+  const out: string[] = [];
+  (function walk(d: string): void {
+    for (const n of fs.readdirSync(d)) {
+      const p = path.join(d, n);
+      if (fs.statSync(p).isDirectory()) { if (n !== '__tests__' && n !== 'node_modules') walk(p); }
+      else if (/\.(ts|js|cjs|mjs)$/.test(n) && !n.endsWith('.d.ts') && !/\.test\.(ts|js)$/.test(n)) out.push(rel(p));
+    }
+  })(SRC);
+  return out.sort();
+}
 
 /** Every .ts file under a folder of src, tests and fixtures left out. */
 function sources(dir: string): string[] {
@@ -127,11 +211,10 @@ function codeWords(file: string): Array<{ word: string; line: number; kind: 'nam
 const ALLOWED: Array<{ file: string; word: string }> = [{ file: 'services/library/libraryAccess.ts', word: 'everyone' }];
 
 describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10)', () => {
-  it('no Library table, column, CHECK value, index or trigger has one', () => {
+  it('every Library table has exactly the listed columns (LIBRARY_COLUMNS), and none has one', () => {
     const sql = libraryStatements().join('\n');
-    const columns = libraryStatements().filter((s) => /^\s*CREATE TABLE/.test(s)).flatMap((s) =>
-      s.slice(s.indexOf('(') + 1).split('\n').map((l) => l.trim().split(/\s+/)[0]).filter((w) => /^[a-z_]+$/.test(w) && w !== 'CONSTRAINT'));
-    expect(columns).toEqual(expect.arrayContaining(['approved_audience', 'version_id', 'last_change_number'])); // the parse really found columns
+    expect(tableColumns()).toEqual(LIBRARY_COLUMNS);
+    const columns = Object.values(tableColumns()).flat();
     expect(columns.filter((c) => REACH.test(c))).toEqual([]);
     expect(sql.split(/[^A-Za-z0-9_]+/).filter((w) => REACH.test(w))).toEqual([]);
     expect(LIBRARY_OBJECTS.filter((o) => REACH.test(JSON.stringify(o)))).toEqual([]);
@@ -164,6 +247,8 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
     expect(all.map(([n]) => n).sort()).toEqual(['DecideBody', 'DecideOut', 'DownloadBody', 'DownloadOut', 'ErrorOut', 'ItemOut', 'ItemsOut', 'ItemsQuery',
       'LibraryMeOut', 'LibraryTrackOut', 'MySharesOut', 'PullBody', 'PullOut', 'ShareBody', 'StateBody', 'StateOut', 'StatusOut', 'StatusQuery', 'SubmitOut',
       'WithdrawOut']); // PullBody, PullOut: LB4.4
+    // Every field of every schema, however deep, is on the exact list: a field with an innocent name (allStaff) fails too.
+    expect(Object.fromEntries(all.map(([n, s]) => [n, [...new Set(zodWords(s).names)].sort()]))).toEqual(SCHEMA_FIELDS);
     for (const [name, schema] of all) {
       const w = zodWords(schema);
       for (const k of w.kinds) expect(`${name}: ${k}`).toBe(`${name}: ${KNOWN_KINDS.has(k) ? k : 'a kind this walk does not read'}`);
@@ -259,8 +344,19 @@ describe('M0 Q2 = C: approving adds nothing for anyone', () => {
     const all = sources('.');
     const WRITE = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+library_(grants|installs)\b/i;
     expect(all.filter((f) => WRITE.test(read(f)))).toEqual(['services/library/libraryInstalls.ts']);
-    const importers = all.filter((f) => /from\s+'[./]*(services\/library\/|\.\/)libraryInstalls'/.test(read(f)) && f !== 'services/library/libraryInstalls.ts');
-    expect(importers).toEqual(['routes/board/boardLibraryInstallRoutes.ts']);
+    // Whatever the syntax (import "…", import '…', require(…), import(…), a re-export), a file that loads the install module
+    // names it. So EVERY backend source file (.ts and .js, tests aside) that mentions it, or one of its writers, is listed here.
+    // INSTALL_MODULE_USERS: the exact list. TO EXTEND: add the file with the reason a person's click (not a timer, a boot step or
+    // a decision) is what reaches it.
+    const code = allCode();
+    expect(code.length).toBeGreaterThan(500); // the walk really covers the backend
+    const INSTALL_MODULE_USERS = ['routes/board/boardLibraryInstallRoutes.ts']; // the three install routes the board calls on a click
+    expect(code.filter((f) => /libraryInstalls/.test(read(f)) && f !== 'services/library/libraryInstalls.ts')).toEqual(INSTALL_MODULE_USERS);
+    expect(code.filter((f) => /\b(downloadVersion|reportState|pullStatus)\b/.test(read(f))))
+      .toEqual(['routes/board/boardLibraryInstallRoutes.ts', 'services/library/libraryInstalls.ts']);
+    // The same for the install tables: only the schema, the install module and the "used by" count read or write them.
+    expect(code.filter((f) => /\blibrary_(grants|installs)\b/.test(read(f))))
+      .toEqual(['db/ensureLibrarySchema.ts', 'services/library/libraryInstalls.ts', 'services/library/libraryRead.ts']);
     // In that file, the functions that write are called only inside request handlers (router.post), never at load or on a timer.
     const routes = read('routes/board/boardLibraryInstallRoutes.ts');
     expect(routes).not.toMatch(/setInterval|setTimeout|cron|schedule/i);
