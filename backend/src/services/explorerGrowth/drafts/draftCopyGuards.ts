@@ -173,3 +173,76 @@ export function emailLinkIssues(html: string, baseUrl: string): string[] {
       + 'An email has no page to be relative to, so every href must be absolute.',
   );
 }
+
+/**
+ * VOICE STYLE: the enforcement arm of Colaberry Training's published brand voice (Ali, 2026-12-02).
+ *
+ * ## Why these exist at all
+ *
+ * The brand voice was published as rule set v1 and it genuinely reaches the model: the Explorer
+ * system prompt measures 3,309 characters with it against 1,167 without, tone and guidance
+ * verbatim. The model then followed it PARTLY. All three drafts rendered under v1 ended on an
+ * exclamation mark and one used a colon-separated subject label, both forbidden by name in the
+ * guidance it had just been given.
+ *
+ * That is what an instruction gets. This repo already draws the line: banned words, the selling
+ * ban, unresolved facts and allowed links are SCREENED, and a draft that breaks them does not
+ * ship. The voice's style rules were not in any screen, so they were advice. These two are the
+ * objective ones, and objective is the whole test for belonging here: "no exclamation mark" and
+ * "no colon label" need no judgement. Padding and flattery are also forbidden by the voice and
+ * are deliberately NOT here, because no function can decide them.
+ *
+ * ## Repair or refuse, decided by measurement rather than taste
+ *
+ * Measured over all 72 Explorer drafts in production on 2026-12-03:
+ *
+ *   - 65 of 72 bodies contain an exclamation mark (90%).
+ *   -  3 of 72 subjects contain a colon (4%).
+ *   - and 2,157 of the 2,222 emails SENT in the last 30 days contain one, which is why this
+ *     lives here and not in the shared `screenMayaCopy` that campaign and countdown copy pass.
+ *
+ * So refusing on exclamation marks would reject nine drafts in ten: not a guard, an outage of
+ * the drafting pipeline. It is REPAIRED instead, and the repair is legitimate for the same
+ * reason the relative-link repair is: there is exactly one compliant form of a sentence that
+ * ends in "!" and no guessing is involved in reaching it.
+ *
+ * A colon label is REFUSED, because which side of the colon to keep is a judgement about
+ * meaning, and at 4% a refusal costs almost nothing. That asymmetry is the point.
+ */
+
+/** A colon that separates a label from its subject. A clock time is not one. */
+const SUBJECT_LABEL_COLON = /(?<!\d):(?!\d)/;
+
+/**
+ * Sentence-ending "!" becomes ".", leaving tag interiors untouched.
+ *
+ * TAGS ARE SKIPPED ON PURPOSE. An "!" can legitimately sit inside an href or an attribute, and
+ * rewriting it there would corrupt a URL to fix a style rule. Runs of "!!" collapse to a single
+ * ".", because "..?" is not a compliant form either.
+ */
+export function repairExclamations(html: string): { html: string; repaired: number } {
+  let repaired = 0;
+  const out = String(html ?? '').replace(/<[^>]*>|!+/g, (match) => {
+    if (match.startsWith('<')) return match;
+    repaired += 1;
+    return '.';
+  });
+  return { html: out, repaired };
+}
+
+/**
+ * Issue strings for the style rules that are refused rather than repaired.
+ *
+ * Takes the subject only. The body's one objective rule is repairable, so it never reaches here;
+ * returning a body issue as well would refuse the 90% this is specifically designed not to.
+ */
+export function voiceStyleIssues(subject: string): string[] {
+  const s = String(subject ?? '');
+  if (!SUBJECT_LABEL_COLON.test(s)) return [];
+  return [
+    `Explorer subject uses a colon-separated label: "${s}". `
+    + 'The published brand voice (v1) asks for four to seven words naming the thing itself. '
+    + 'Which side of the colon to keep is a judgement about meaning, so this is refused rather '
+    + 'than rewritten.',
+  ];
+}

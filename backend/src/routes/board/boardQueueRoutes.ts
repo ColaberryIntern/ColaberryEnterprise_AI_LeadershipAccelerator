@@ -7,6 +7,7 @@ import { libraryQueueItems } from '../../services/library/libraryQueue';
 import { sendValidated } from '../campusRoutes';
 import { DecisionOut, LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRouteKit';
+import { BidRubricIn, rubricProblems } from '../../services/board/bidRubric';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -17,6 +18,7 @@ import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRou
  *   POST /api/board/queue/change/:id/decide     -> handleDecideChangeRequest
  *   GET  /api/board/vetted/:id/brief            a vetted bid's decision Brief
  *   POST /api/board/vetted/:id/pass             pass on a vetted bid (team-wide, reversible hide)
+ *   POST /api/board/vetted/:id/rubric           save the bid's rubric (written by its Claude tab from the solicitation)
  * Gov needs are answered at /api/board/gov/:projectId/needs/:key/resolve, which gives an approver canApprove.
  *
  * Gate: today's decide routes are requireAdmin; here it is the ONE approver list. The services keep their own rules on
@@ -67,7 +69,9 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
  * (services/board/boardDecisionBrief). The gov team (approvers, Ram, the gov lead). Reads saved vetting only, never calls a model.
  *   200 { ...card, decision }   404 not a vetted bid right now (approved, hidden, closed, or a bad id)   500 logged
  */
-const VettedBriefOut = VettedCard.extend({ decision: DecisionOut }).strict();
+// 2026-12-03: plus the bid's rubric (services/board/bidRubric), null until its tab writes one.
+const RubricOut = BidRubricIn.extend({ writtenBy: z.string(), writtenAt: z.string() }).strict();
+const VettedBriefOut = VettedCard.extend({ decision: DecisionOut, rubric: RubricOut.nullable() }).strict();
 router.get('/api/board/vetted/:id/brief', requireGovTeam, async (req, res) => {
   const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).safeParse(req.params.id);
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
@@ -100,6 +104,26 @@ router.post('/api/board/vetted/:id/pass', requireGovTeam, async (req, res) => {
     if (out === 'unconfigured') { res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
     res.json({ passed: true });
   } catch (err) { fail(res, err, 'board_vetted_pass_failed'); }
+});
+
+/**
+ * POST /api/board/vetted/:id/rubric (2026-12-03, Ali: the Brief before a bid is assigned should show "a more detailed result
+ * based on a rubric"). The gov team. Body: the rubric (services/board/bidRubric BidRubricIn, strict). The bid's Claude tab
+ * writes it from the solicitation documents and the board sends it; a newer one replaces the old (idempotent upsert).
+ *   200 { saved: true, writtenAt }   400 { error, problems[] } the shape is wrong (fixable by the tab)
+ *   404 not a vetted bid right now (nothing written)   500 logged
+ */
+router.post('/api/board/vetted/:id/rubric', requireGovTeam, async (req, res) => {
+  const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).safeParse(req.params.id);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = BidRubricIn.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'The rubric is not in the expected shape.', error_class: 'ValidationError', problems: rubricProblems(body.error) }); return; }
+  try {
+    const { vettedBids } = await import('../../services/board/boardVettedBids');
+    if (!(await vettedBids()).some((b) => b.id === id.data)) { res.status(404).json({ error: 'That bid is no longer on the vetted list.' }); return; }
+    const { saveRubric } = await import('../../services/board/bidRubric');
+    res.json({ saved: true, writtenAt: await saveRubric(id.data, body.data, req.board!.email) });
+  } catch (err) { fail(res, err, 'board_vetted_rubric_failed'); }
 });
 
 router.post('/api/board/queue/tool/:id/decide', requireApprover, asBoardPerson(handleDecideToolRequest));

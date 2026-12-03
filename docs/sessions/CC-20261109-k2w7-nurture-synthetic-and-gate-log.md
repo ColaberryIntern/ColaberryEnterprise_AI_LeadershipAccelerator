@@ -126,3 +126,85 @@ No flag set, no programme activated, nothing sent to a learner. All four `journe
 model-spend cap of 3; `explorer_drafts_sent` in the last 12 hours measured at 0.
 
 One sample email was sent to Ali only (`A1CD41005082`), carrying the three drafts verbatim.
+
+---
+
+## Follow-on, same session: the voice's two objective style rules are now enforced
+
+- Date: 2026-12-03
+- Approved by: Ali, "word", answering the offer to screen them
+- On the same PR (#4651), deliberately: it was unapproved, it touches the same file, and a
+  separate branch would have meant either a stacked PR or a guaranteed conflict.
+
+Publishing the voice was not enough. It reaches the model verbatim, and the model still broke two
+rules the guidance forbids **by name**. Those two are now screened; padding and flattery are not,
+because no function can decide them.
+
+### Repair vs refuse, decided by measurement
+
+Measured over all 72 Explorer drafts in production, 2026-12-03:
+
+| rule | drafts affected | decision |
+|---|---|---|
+| exclamation mark in body | **65 of 72 (90%)** | **repair** — refusing would be a pipeline outage |
+| colon-label subject | **3 of 72 (4%)** | **refuse** — which side to keep is a judgement |
+
+The repair stands on the same ground as the existing relative-link repair: exactly one compliant
+form, no guessing. It is recorded in `auto_fixed`, because a repair nobody can see is
+indistinguishable from the model having complied.
+
+**Also measured: 2,157 of the 2,222 emails sent in the last 30 days contain an exclamation mark.**
+That is why this lives in the Explorer-local `draftCopyGuards` and **not** in the shared
+`screenMayaCopy` that campaign and countdown copy also pass. Putting it there would have been a
+catastrophe, and the number is the reason rather than the instinct.
+
+### Verification
+
+- `tsc --noEmit` clean; **6 suites / 221 tests pass**; 18 tests added.
+- The 5 render-level wiring tests confirmed present **by name** in `--verbose` output.
+- **Three mutations, all caught**, run after committing:
+  1. `repairExclamations` made a no-op → 6 tests failed.
+  2. `voiceStyleIssues` always clean → 3 tests failed.
+  3. **the renderer stops calling both guards** → 3 tests failed.
+  Mutation 3 is the one that matters: this subsystem has shipped three guards that could not
+  fire, so a unit test proving a function works is not proof the renderer uses it.
+- Edge cases covered because they would make a naive implementation dangerous: an `!` inside a
+  URL (tag interiors are never rewritten), a `!!!` run, nullish input, and a clock-time subject
+  (`9:00 AM CT`) which must not be read as a label.
+
+### It shipped on a SECOND PR, and the reason matters
+
+This was written as "on the same PR (#4651), deliberately". That is no longer true, and the
+correction is worth recording because the diagnosis was wrong for about half an hour.
+
+**#4651 was merged and closed at 5:27 AM Central on 2026-12-03** (merge commit `e571bdebf`),
+at `9d5264ab6`, the commit Ali approved. The style-rule commits were pushed to the branch
+*after* that merge. A closed PR does not track new pushes, so those commits had no open PR,
+and **GitHub therefore never ran CI on them**: `.github/workflows/ci.yml` triggers on
+`pull_request` and on `push` to `main` only, so a workstream branch's CI depends entirely on
+a PR event.
+
+The symptom read as "PR head stuck at `9d5264ab6` while the branch is at `61dc83bc5`", and it
+was diagnosed as a GitHub sync lag. A watcher was left polling for a sync that could never
+happen, and an empty commit was pushed to nudge it. Both were wasted: the PR was not lagging,
+it was finished. **The state field, not the head field, was the one carrying the answer.**
+Querying `.merged` ended it in one call.
+
+The style rules now sit on **PR #4658**, base current main (`6dd31a4b9`), 5 files,
+306 insertions, 8 deletions, no conflicts. Opening it fired all 11 checks within seconds,
+which is itself the proof of the diagnosis.
+
+### Not verified
+
+- **CI, at the time the lines above were first written.** They claimed the code was "green in
+  CI". It was not: CI had never run on it. The only evidence then was local. That claim was
+  wrong when written and is corrected here rather than quietly edited away.
+- **Production.** Not merged, not deployed, so no real render has exercised the guards. The
+  before and after on live rows can only be measured after the merge, which is Ali's click.
+
+Local evidence that did stand: `tsc` clean with a planted `TS2322` control; 3 suites and 161
+tests passing; three mutations all caught; secret scan, route-auth lint and explorer-copy lint
+all passing; the test-file typecheck matching the frozen 399-error baseline in both directions.
+The two frontend gates could not be run in this worktree, because it has no
+`frontend/node_modules` and installing in a worktree prunes the main one. The change touches
+zero frontend files.

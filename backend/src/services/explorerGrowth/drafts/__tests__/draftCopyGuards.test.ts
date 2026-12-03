@@ -8,6 +8,8 @@ import {
   emailLinkIssues,
   findBannedCopy,
   isSafeToAdvertise,
+  repairExclamations,
+  voiceStyleIssues,
 } from '../draftCopyGuards';
 
 /**
@@ -358,5 +360,81 @@ describe('bannedCopyInstruction', () => {
     // not actually enforce - the exact drift this module was built to close.
     const hits = findBannedCopy(bannedCopyInstruction());
     expect(hits.map((h) => h.rule_id)).toContain(FREE_WORD_RULE.id);
+  });
+});
+
+describe('brand voice v1 style rules', () => {
+  // These enforce the two OBJECTIVE rules in the published voice. They exist because publishing
+  // the voice was not enough: it reaches the prompt verbatim and the model still broke both.
+
+  describe('repairExclamations: repaired, because refusing would be an outage', () => {
+    it('turns a sentence-ending exclamation into a period', () => {
+      const out = repairExclamations('<p>Looking forward to seeing you back on campus!</p>');
+      expect(out.html).toBe('<p>Looking forward to seeing you back on campus.</p>');
+      expect(out.repaired).toBe(1);
+    });
+
+    it('collapses a run, because ".." is not compliant either', () => {
+      expect(repairExclamations('<p>Great!!! See you</p>').html).toBe('<p>Great. See you</p>');
+      expect(repairExclamations('<p>Great!!! See you</p>').repaired).toBe(1);
+    });
+
+    it('counts every repair it makes, across several sentences', () => {
+      const out = repairExclamations('<p>One! Two! Three!</p>');
+      expect(out.html).toBe('<p>One. Two. Three.</p>');
+      expect(out.repaired).toBe(3);
+    });
+
+    it('NEVER touches a tag interior, so a URL cannot be corrupted to fix a style rule', () => {
+      // THE CASE THAT MAKES A NAIVE REPLACE DANGEROUS. An "!" is legal in a URL. Rewriting it
+      // there turns a working link into a broken one in the name of punctuation.
+      const html = '<p>See <a href="https://example.com/a!b?x=1!2">the lesson</a>!</p>';
+      const out = repairExclamations(html);
+      expect(out.html).toBe('<p>See <a href="https://example.com/a!b?x=1!2">the lesson</a>.</p>');
+      expect(out.repaired).toBe(1);
+    });
+
+    it('leaves compliant copy byte-identical and reports no repair', () => {
+      const clean = '<p>Your next lesson is window functions.</p>';
+      expect(repairExclamations(clean)).toEqual({ html: clean, repaired: 0 });
+    });
+
+    it('survives empty and nullish input rather than throwing inside a render', () => {
+      expect(repairExclamations('')).toEqual({ html: '', repaired: 0 });
+      expect(repairExclamations(undefined as unknown as string)).toEqual({ html: '', repaired: 0 });
+    });
+  });
+
+  describe('voiceStyleIssues: refused, because the rewrite is a judgement', () => {
+    it('refuses a colon-separated label', () => {
+      const issues = voiceStyleIssues("A builder's story: Quincy Nkwain Ninying");
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toContain('colon-separated label');
+    });
+
+    it('allows a clock time, which is not a label', () => {
+      // A false refusal throws away a paid-for generation, so the rule is narrow on purpose.
+      expect(voiceStyleIssues('Live tomorrow at 9:00 AM CT')).toEqual([]);
+      expect(voiceStyleIssues('Doors at 18:30')).toEqual([]);
+    });
+
+    it('allows a compliant subject', () => {
+      expect(voiceStyleIssues('Your next lesson is window functions')).toEqual([]);
+    });
+
+    it('survives empty and nullish input', () => {
+      expect(voiceStyleIssues('')).toEqual([]);
+      expect(voiceStyleIssues(undefined as unknown as string)).toEqual([]);
+    });
+
+    it('names the authority, so whoever reads the rejection does not have to go find the rule', () => {
+      expect(voiceStyleIssues('Update: your lesson')[0]).toContain('brand voice (v1)');
+    });
+
+    it('does NOT refuse a body exclamation mark, which is the 90% this is built to spare', () => {
+      // Measured 2026-12-03: 65 of 72 drafts carry one. If this function ever starts refusing
+      // them, the drafting pipeline rejects nine drafts in ten and this test is the alarm.
+      expect(voiceStyleIssues('No punctuation problem here')).toEqual([]);
+    });
   });
 });

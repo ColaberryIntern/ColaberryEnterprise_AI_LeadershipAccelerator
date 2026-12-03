@@ -34,6 +34,14 @@ export interface SendDeps {
   createTodo: (body: Record<string, unknown>) => Promise<Todo>;
 }
 
+/**
+ * How the brief prints (WL9.5). Letter at 8mm side margins leaves about 756 CSS px, but the page is laid
+ * out for 1040 px plus padding. Printed at scale 1 the two thumbnail columns were squeezed to about 360 px
+ * while their text kept its size, so the frames cut off and the red accent wrapped. At 0.7 Chromium lays
+ * the page out at about 1080 px, the same layout as the screen, and shrinks it onto the paper.
+ */
+export const PDF_OPTIONS = { format: 'Letter', printBackground: true, scale: 0.7, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } } as const;
+
 async function renderPdf(html: string): Promise<Buffer> {
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -42,7 +50,7 @@ async function renderPdf(html: string): Promise<Buffer> {
     const work = (async () => {
       const page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
       await page.setContent(html, { waitUntil: 'networkidle', timeout: PDF_TIMEOUT_MS });
-      return Buffer.from(await page.pdf({ format: 'Letter', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '8mm', right: '8mm' } }));
+      return Buffer.from(await page.pdf({ ...PDF_OPTIONS, margin: { ...PDF_OPTIONS.margin } }));
     })();
     const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('The brief PDF took too long to render.'), { name: 'TimeoutError' })), PDF_TIMEOUT_MS); });
     return await Promise.race([work, limit]);
