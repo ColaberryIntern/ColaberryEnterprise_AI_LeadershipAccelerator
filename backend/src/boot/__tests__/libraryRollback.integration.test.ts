@@ -48,7 +48,7 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: j
 jest.setTimeout(280_000);
 
 /** `git merge-base origin/main HEAD` on feat/shared-library at LB4.5. */
-const BASE_COMMIT = '7fe7d57b3648c8fc15ed2671bdcc57b487b6a0d5';
+const BASE_COMMIT = 'c347512daaef6c6723bcf1a516e74ae60bb34de5';
 const BACKEND = path.resolve(__dirname, '..', '..', '..');
 const LIBRARY_TABLES = ['library_items', 'library_versions', 'library_grants', 'library_installs', 'library_events'];
 const BOARD_TABLES = ['board_sessions', 'board_signin_codes', 'board_tickets', 'board_ticket_events'];
