@@ -2628,6 +2628,16 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
     description: 'Evening executive awareness digest.',
   },
   {
+    agent_name: 'PaySimpleChargeLedgerSync',
+    agent_type: 'scheduled_processor',
+    module: 'schedulerService',
+    source_file: 'backend/src/services/paysimpleChargeLedgerService.ts',
+    trigger_type: 'cron',
+    schedule: '15 0,6,12,18 * * *',
+    category: 'reporting',
+    description: 'Refreshes the PaySimple charge ledger (read-only) that the admin digest sums for cash and paying members.',
+  },
+  {
     agent_name: 'StrategicMetricCapture',
     agent_type: 'strategic_intelligence',
     module: 'aiOpsScheduler',

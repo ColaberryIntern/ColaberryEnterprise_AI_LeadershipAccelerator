@@ -137,6 +137,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 50, kind: "cron", schedule: "20 4 * * *", reportsAs: "GrowthJourneyShadowDecisions" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 71, kind: "cron", schedule: "*/15 14-22 * * 1-5", reportsAs: "GrowthJourneyExecutor" },
   { file: "backend/src/services/scheduling/growthJourneyCrons.ts", line: 92, kind: "cron", schedule: null, reportsAs: null },
+  { file: "backend/src/services/scheduling/paysimpleChargeLedgerSchedule.ts", line: 13, kind: "cron", schedule: null, reportsAs: "PaySimpleChargeLedgerSync" },
   { file: "backend/src/services/scheduling/planRepoSyncCrons.ts", line: 42, kind: "cron", schedule: "41 */6 * * *", reportsAs: "AgentDomainPlanRepoSync" },
   { file: "backend/src/services/scheduling/visitorGeoCrons.ts", line: 170, kind: "cron", schedule: null, reportsAs: "VisitorGeoEnrichment" },
   { file: "backend/src/services/scheduling/weeklyLiveBuzzWatchCrons.ts", line: 22, kind: "cron", schedule: "0 2 * * *", reportsAs: "WeeklyLiveBuzzWatch" },
