@@ -25,6 +25,26 @@ export interface MiniMapProps {
 
 const HUB = { x: 500, y: 400 };
 
+/** Room around the outermost blocks in the side map, in map units (the icon under a block needs about 34). */
+export const SIDE_PAD = 40;
+
+/**
+ * PURE: the side map's frame, fitted to the buildings it is drawing.
+ *
+ * Ali, 2026-12-03: "The campus map does not match the buildings." It drew every building, but through a FIXED crop
+ * ('70 120 880 560') sliced into a near-square box, so whatever sat near the edges (My Progress, Cert Prep Center, the
+ * Staff Office / Career Center, half the Game Room) fell off the picture, while the list under it named them all. The frame
+ * now comes from the buildings themselves, so a building added to campusMap.ts is on the map the day it ships.
+ */
+export function sideViewBox(blocks: Pick<CampusBuilding, 'pos'>[]): { x: number; y: number; w: number; h: number } {
+  if (!blocks.length) return { x: 70, y: 120, w: 880, h: 560 };
+  const left = Math.min(...blocks.map((b) => b.pos.x - b.pos.w / 2)) - SIDE_PAD;
+  const right = Math.max(...blocks.map((b) => b.pos.x + b.pos.w / 2)) + SIDE_PAD;
+  const top = Math.min(...blocks.map((b) => b.pos.y - b.pos.h)) - SIDE_PAD;
+  const bottom = Math.max(...blocks.map((b) => b.pos.y)) + SIDE_PAD;
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
 export default function CampusMiniMap({ buildings, here, variant, accessOf, workplaceNames = false, reduceMotion = false, onPick }: MiniMapProps): React.ReactElement {
   const side = variant === 'side';
   const blocks = buildings.filter((b) => b.kind !== 'gate');
@@ -34,13 +54,16 @@ export default function CampusMiniMap({ buildings, here, variant, accessOf, work
     if (!side) return art('mini-block');
     return accessOf?.(b) === 'locked' ? art('dot') : `color-mix(in srgb, ${art(b.id)} 40%, ${art('white')})`;
   };
+  const vb = side ? sideViewBox(blocks) : null;
   return (
-    <svg className={`cm-mini is-${variant}${reduceMotion ? ' is-reduced' : ''}`} viewBox={side ? '70 120 880 560' : '60 110 880 560'} preserveAspectRatio="xMidYMid slice"
+    <svg className={`cm-mini is-${variant}${reduceMotion ? ' is-reduced' : ''}`}
+      viewBox={vb ? `${vb.x} ${vb.y} ${vb.w} ${vb.h}` : '60 110 880 560'} preserveAspectRatio={side ? 'xMidYMid meet' : 'xMidYMid slice'}
+      style={vb ? { aspectRatio: `${vb.w} / ${vb.h}` } : undefined}
       aria-hidden="true" focusable="false" data-testid={`cm-mini-${variant}`}>
-      <rect x={0} y={0} width={1000} height={700} fill={art(workplaceNames ? 'paving' : 'ground')} />
+      <rect x={-200} y={-200} width={1400} height={1100} fill={art(workplaceNames ? 'paving' : 'ground')} />
       {side ? <ellipse cx={HUB.x} cy={395} rx={175} ry={95} fill={art(workplaceNames ? 'paving-line' : 'lawn')} /> : <circle cx={HUB.x} cy={HUB.y} r={40} fill={art('mini-hub')} />}
       {blocks.filter((b) => b.zone === 'up').map((b) => <line key={'l' + b.id} x1={HUB.x} y1={HUB.y} x2={b.pos.x} y2={b.pos.y} stroke={art('path')} strokeWidth={side ? 12 : 14} />)}
-      <line x1={100} y1={AVE} x2={900} y2={AVE} stroke={art('path')} strokeWidth={side ? 14 : 16} />
+      <line x1={vb ? vb.x : 100} y1={AVE} x2={vb ? vb.x + vb.w : 900} y2={AVE} stroke={art('path')} strokeWidth={side ? 14 : 16} />
       {side && <line x1={HUB.x} y1={HUB.y} x2={HUB.x} y2={660} stroke={art('path')} strokeWidth={14} />}
       {blocks.map((b) => (
         <g key={b.id} className="cm-mini-b" data-building={b.id} onClick={onPick ? () => onPick(b.id) : undefined}>

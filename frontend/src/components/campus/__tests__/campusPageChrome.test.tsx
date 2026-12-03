@@ -65,7 +65,7 @@ beforeEach(() => { mockFlag = true; });
 afterEach(() => { act(() => root.unmount()); container.remove(); window.localStorage.clear(); });
 
 describe('the location bar and its coach mark (C16, round 3 2.4)', () => {
-  it('is the light location bar: Campus map, the trail with the building color, Step outside, Where to, you; no Next button', async () => {
+  it('is the light location bar: Campus map, the trail with the building color, Step outside, Where to; no Next button, no second avatar', async () => {
     await mount('/portal/rooms');
     const bar = q('[data-testid="cm-locbar"]')!;
     expect(bar.querySelector('[data-testid="cm-locbar-map"]')!.textContent).toContain('Campus map');
@@ -73,7 +73,9 @@ describe('the location bar and its coach mark (C16, round 3 2.4)', () => {
     expect(q('.cm-lb-crumbs .cm-crumb-home')).not.toBeNull();
     expect(bar.querySelector('[data-testid="cm-step-out"]')).not.toBeNull();
     expect(bar.querySelector('[data-testid="cm-whereto"]')).not.toBeNull();
-    expect(bar.querySelector('[data-testid="cm-banner-me"]')).not.toBeNull();
+    // Ali 2026-12-03: one picture of you per page. The header avatar opens the Me panel; the bar carries none.
+    expect(bar.querySelector('[data-testid="cm-banner-me"]')).toBeNull();
+    expect(bar.querySelector('img')).toBeNull();
     expect(q('[data-testid="cm-next"]')).toBeNull();
     expect(q('[data-testid="cm-page-hint"]')).toBeNull(); // replaced by the coach mark
   });

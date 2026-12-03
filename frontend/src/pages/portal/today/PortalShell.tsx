@@ -457,9 +457,18 @@ const PortalShell: React.FC<PortalShellProps> = ({ children, todayBadge, condens
           <Link to="/portal/settings" className={`te-iconbtn${active.startsWith('/portal/settings') ? ' active' : ''}`} title="Settings" aria-label="Settings">
             <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" /><path d="M19.4 13a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 7.5 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 13a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 6.5a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 2.6h.09A1.65 1.65 0 0 0 11 1.09V1a2 2 0 0 1 4 0v.09A1.65 1.65 0 0 0 16.5 4.6l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 21.4 11H21a2 2 0 0 1 0 4z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
           </Link>
-          <Link to="/portal/settings" className="te-avatar" title={me.email || 'Settings'}>
-            {avatar ? <img src={avatar} alt="Your profile" /> : me.initials}
-          </Link>
+          {/* Ali, 2026-12-03: ONE picture of you. On the campus this avatar opens the Me panel (look, photo, campus settings);
+              the location bar used to carry a second copy of it. Settings keeps its own gear button just left of here. */}
+          {campus.active ? (
+            <button type="button" className="te-avatar" onClick={campus.openMe} title={me.email || 'You'}
+              aria-label="You: your look, photo and campus settings" data-testid="cm-banner-me">
+              {avatar ? <img src={avatar} alt="" /> : me.initials}
+            </button>
+          ) : (
+            <Link to="/portal/settings" className="te-avatar" title={me.email || 'Settings'}>
+              {avatar ? <img src={avatar} alt="Your profile" /> : me.initials}
+            </Link>
+          )}
         </div>
       </header>
 

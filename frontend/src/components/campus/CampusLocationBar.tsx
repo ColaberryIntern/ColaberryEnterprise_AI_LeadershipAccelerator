@@ -6,8 +6,6 @@ import { useCampus } from './CampusContext';
 import { useCampusView } from './useCampusView';
 import { trailFor } from './campusTrail';
 import { shouldStepOutside } from './campusEsc';
-import { useMyPhoto } from './home/useMyPhoto';
-import { readParticipant } from '../../pages/portal/today/shellUtils';
 import type { BuildingId } from './campusMap';
 import './campusLocbar.css';
 
@@ -16,7 +14,8 @@ import './campusLocbar.css';
  * ONE light bar, 56 px, the full width of the page under the portal header, on the page's own columns.
  *  - left: "Campus map" (the round mini map + label) opens the map at this building;
  *  - middle: ⌂ Campus › ■ <Building> (steps back into the room) › <room>, an ellipsis when it does not fit;
- *  - right: ← Step outside, 🔍 Where to? /, and you (the Me panel, WP-7).
+ *  - right: ← Step outside and 🔍 Where to? /. (Ali, 2026-12-03: "you" left the bar; the header avatar opens the Me panel, so
+ *    there is one picture of you on the page, not two.)
  * Every control is 36 px, 13.5 px, and never wraps (labels sit in an ellipsis span). No "Next" button: Up next is in the rail.
  * It sticks to the top once the header scrolls away (a soft shadow when scrolled). Esc steps outside (campusEsc guards it).
  * A coach mark, once per browser session, 800 ms after the first page, explains Step outside and Campus map; it hides after 4.2 s.
@@ -55,10 +54,9 @@ function useScrolled(): boolean {
 }
 
 export default function CampusLocationBar({ next = null }: { next?: React.ReactNode } = {}): React.ReactElement | null {
-  const { active, settings, layer, openMap, stepOutside, openMe } = useCampus();
+  const { active, settings, layer, openMap, stepOutside } = useCampus();
   const { buildings } = useCampusView();
   const { pathname } = useLocation();
-  const photo = useMyPhoto(active, false); // PortalShell already reads it once
   const coach = useCoachMark();
   const scrolled = useScrolled();
   const crumbs = trailFor(pathname, buildings, settings.workplaceNames);
@@ -96,9 +94,6 @@ export default function CampusLocationBar({ next = null }: { next?: React.ReactN
       <div className="cm-lb-acts">
         <button type="button" className="cm-lb-btn" onClick={() => stepOutside(here)} data-testid="cm-step-out"><span aria-hidden="true" className="cm-lb-ic">←</span><span className="cm-lb-t">Step outside</span></button>
         <div className="cm-lb-where"><WhereTo placeholder="Where to?" /></div>
-        <button type="button" className="cm-lb-me" onClick={openMe} aria-label="You: your look, photo and campus settings" data-testid="cm-banner-me">
-          {photo ? <img src={photo} alt="" /> : readParticipant().initials}
-        </button>
       </div>
       {coach && (
         <div className="cm-coach" role="status" data-testid="cm-coach">
