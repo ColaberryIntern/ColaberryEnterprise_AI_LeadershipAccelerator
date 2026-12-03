@@ -61,6 +61,9 @@ if (HAS_DB) {
     process.env.TOOL_GRANT_APPROVERS = 'approver@lib.test,kes@lib.test';
     process.env.BOARD_LIBRARY_APPROVERS = 'approver@lib.test';
     process.env.BOARD_LIBRARY_AUDIENCE = 'everyone';
+    // G7: the per-minute Library limit is per board session; this suite sends far more than 120 from one session (the
+    // threat list alone is 240 shares), and the limit itself is proven in boardLibraryRateLimit.test.ts.
+    process.env.BOARD_LIBRARY_RATE_LIMIT = '100000';
     const { setupLibraryPlatformSchema } = await import('../../db/__tests__/helpers/libraryPlatformSchema');
     ps = await setupLibraryPlatformSchema();
     db = ps.sequelize;

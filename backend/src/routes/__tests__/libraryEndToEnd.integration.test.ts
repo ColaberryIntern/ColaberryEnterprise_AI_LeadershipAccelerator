@@ -92,6 +92,9 @@ if (HAS_DB) {
     process.env.TOOL_GRANT_APPROVERS = 'approver@lib.test,kes@lib.test';
     process.env.BOARD_LIBRARY_APPROVERS = 'approver@lib.test';
     process.env.BOARD_LIBRARY_AUDIENCE = 'everyone';
+    // G7: the per-minute Library limit is per board session. Raised here so this flow suite never depends on a hand count
+    // of its requests per session; the limit itself is proven in boardLibraryRateLimit.test.ts.
+    process.env.BOARD_LIBRARY_RATE_LIMIT = '100000';
     const { setupLibraryPlatformSchema } = await import('../../db/__tests__/helpers/libraryPlatformSchema');
     ps = await setupLibraryPlatformSchema();
     db = ps.sequelize;
