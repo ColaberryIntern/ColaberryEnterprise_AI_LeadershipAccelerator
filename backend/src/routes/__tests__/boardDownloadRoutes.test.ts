@@ -228,6 +228,31 @@ describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-
   });
 });
 
+describe('the staff onboarding page (CC-20261201-4x3a)', () => {
+  it('serves staff/ as HTML with the three steps, the download, and no script', async () => {
+    const r = await request(app).get('/api/board/download/staff/');
+    expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
+    for (const t of ['Install SYNAPSE', '@colaberry.com', 'Connect your tools', 'href="/api/board/download/tab-board-intern.vsix"', 'Ask for a tool or a change', 'shows green']) expect(r.text).toContain(t);
+    expect(r.text).not.toMatch(/<script/i); expect(r.text).not.toMatch(/ on[a-z]+="/);
+  });
+  it('names nobody and carries none of the identifiers the public build forbids; never the word free', async () => {
+    const r = await request(app).get('/api/board/download/staff/');
+    for (const bad of [/7463955/, /17454835/, /ali\.muwwakkil@/i, /alimuwwakkil@/i, /@gmail\.com/i, /ColaberryIntern\//i, /Services Upgrade/i, /[a-z0-9._%+-]@colaberry/i, /\bfree\b/i,
+      /\bSai\b/, /Sohail/, /Aleem/, /\bKes\b/, /Swati/, /Taiwo/, /Jackie/, /Farhat/, /Vivek/, /Roselen/, /\bBala/, /Dhee/]) expect([String(bad), bad.test(r.text)]).toEqual([String(bad), false]);
+  });
+  it('every video, poster and captions link ends in "/" and each one is served with its type', async () => {
+    const html = (await request(app).get('/api/board/download/staff/')).text;
+    for (const f of ['staff.mp4', 'staff-poster.jpg', 'staff-captions.vtt']) {
+      expect(html.match(new RegExp(`/${f.replace(/[.-]/g, (c) => '\\' + c)}[^"]?"`, 'g'))).toEqual([`/${f}/"`]);
+      const r = await request(app).get(`/api/board/download/${f}/`); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, SITE_FILES[f]]);
+    }
+    const part = await request(app).get('/api/board/download/staff.mp4').set('Range', 'bytes=0-99'); expect(part.status).toBe(206);
+  });
+  it('the main download page links the staff page', async () => {
+    expect((await request(app).get('/api/board/download')).text).toContain('href="/api/board/download/staff/"');
+  });
+});
+
 describe('live status and repos need a sign-in that Enterprise knows', () => {
   const who = { email: 'bea@x.com', name: 'Bea', known: true, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: ['d'] };
   const auth = (known = true) => {
