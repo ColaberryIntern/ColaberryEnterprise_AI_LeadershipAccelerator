@@ -92,7 +92,8 @@ interface GuestStateWire {
   question: null | {
     key: string; q: string; options: string[]; my_choice: number | null;
     locked: boolean; revealed: boolean; answer: number | null;
-    kind?: 'prediction' | 'poll' | 'trivia';
+    kind?: 'prediction' | 'poll' | 'trivia' | 'survey';
+    my_text?: string | null;
     theater?: { state: 'voting' | 'locked' | 'revealed' };
   };
   prompt?: CompanionState['prompt'];
@@ -112,7 +113,7 @@ export async function getGuestCompanionState(sessionId: string, pass: string): P
     title: data.title,
     question: q ? {
       key: q.key, kind: q.kind || 'poll', q: q.q, options: q.options, answer: q.answer,
-      revealed: q.revealed, my_choice: q.my_choice,
+      revealed: q.revealed, my_choice: q.my_choice, my_text: q.my_text ?? null,
       theater: q.theater || (q.locked && !q.revealed ? { state: 'locked' } : undefined),
     } : null,
     prompt: data.prompt ?? null,
@@ -124,6 +125,11 @@ export async function getGuestCompanionState(sessionId: string, pass: string): P
 
 export async function guestVote(sessionId: string, pass: string, pollKey: string, choice: number): Promise<void> {
   await guestApi.post(`/api/portal/sessions/${sessionId}/guest-vote`, { poll_key: pollKey, choice }, { headers: { 'X-Guest-Pass': pass } });
+}
+
+/** Class survey (WL5.6): one answer of 5 words or less. A refusal carries its plain message in response.data.error. */
+export async function guestAnswer(sessionId: string, pass: string, pollKey: string, text: string): Promise<void> {
+  await guestApi.post(`/api/portal/sessions/${sessionId}/guest-answer`, { poll_key: pollKey, text }, { headers: { 'X-Guest-Pass': pass } });
 }
 
 export async function guestPulse(sessionId: string, pass: string, state: PulseState): Promise<void> {

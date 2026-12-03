@@ -220,5 +220,17 @@ export function deckCss(asset: (sitePath: string) => string): string {
   .tagline{display:inline-block;margin-top:1.6vh;font-size:12px;font-weight:800;letter-spacing:2px;color:#a59c96;text-transform:uppercase}
   #pnbtn{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:56;background:#1a202c;color:#fff;border:none;border-radius:999px;padding:8px 16px;font-weight:800;font-size:12px;letter-spacing:1px;cursor:pointer;opacity:.85}
   #pnbtn.hide{display:none}
+  /* WL5.6 class survey: live word chart, KPI strip, prompt card */
+  .slide.survey .pq{margin-bottom:1.2vh}
+  .wchart{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;align-items:baseline;gap:.6vh 2vw;height:34vh;overflow:hidden;margin-top:1.4vh;padding:1vh 2vw;border-radius:18px;background:rgba(255,255,255,.04)}
+  .wchart .w{font-weight:900;line-height:1.05;letter-spacing:-.5px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:font-size .6s ease,color .6s ease}
+  .wchart .wempty{color:#7f93ab;font-weight:700;font-size:clamp(14px,1.3vw,19px)}
+  .skpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1vw;margin-top:1.6vh}
+  .skpis div{background:#16233a;border-radius:12px;padding:1vh .8vw;min-width:0}
+  .skpis b{display:block;font-size:clamp(16px,1.9vw,30px);font-weight:900;color:#fff;white-space:nowrap}
+  .skpis span{display:block;font-size:clamp(10px,.85vw,13px);color:#9fb3c8;font-weight:700;letter-spacing:.5px;line-height:1.2}
+  .sprompt{margin-top:1.6vh;max-height:30vh}
+  .slide.survey.prompting .wchart{height:16vh}
+  .slide.survey.prompting .pvoted{display:none}
 `;
 }

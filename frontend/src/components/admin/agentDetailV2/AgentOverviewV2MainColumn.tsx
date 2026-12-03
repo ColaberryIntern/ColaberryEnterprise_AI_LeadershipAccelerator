@@ -63,6 +63,15 @@ export default function AgentOverviewV2MainColumn({ detail, onNavigate }: Props)
   return (
     <div className="adv2-col">
 
+      {/* Agent workspace R3 (2026-12-03) - group labels only. No card moved, no
+          card merged, nothing hidden and nothing dropped: the two columns held 10
+          reference cards in one flat stack, and now the same 10 cards sit under 5
+          named groups (2 here, 3 in the sidebar). See AgentOverviewV2.tsx's header
+          for why the plan's "11 blocks" was really 15, and
+          docs/sessions/CC-20261202-r1ws.md for the other two planned items, which
+          the code already satisfied. */}
+      <h3 className="adv2-group-label">Trust and evidence</h3>
+
       <section className="adv2-card">
         <h2>Trust Contract <span className="adv2-hint">Grounded in the Trust Before Intelligence framework</span></h2>
         <div className="adv2-body">
@@ -134,6 +143,8 @@ export default function AgentOverviewV2MainColumn({ detail, onNavigate }: Props)
           section." Relocated to AgentOverviewV2.tsx's own new
           .adv2-needs-row, paired with Needs Ali — this section no longer
           renders here. */}
+
+      <h3 className="adv2-group-label">Work this agent owns</h3>
 
       <section className="adv2-card">
         <h2>Scheduled work <span className="adv2-hint">{related_tasks.length} task{related_tasks.length === 1 ? '' : 's'}</span></h2>

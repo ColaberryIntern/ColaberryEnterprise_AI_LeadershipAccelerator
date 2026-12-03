@@ -388,12 +388,15 @@ export interface CompanionState {
   title: string;
   question: {
     key: string;
-    kind: 'prediction' | 'poll' | 'trivia';
+    /** 'survey' (WL5.6): an open question answered in 5 words or less; options is empty. */
+    kind: 'prediction' | 'poll' | 'trivia' | 'survey';
     q: string;
     options: string[];
     answer: number | null;
     revealed: boolean;
     my_choice: number | null;
+    /** Survey only: this attendee's own typed answer. */
+    my_text?: string | null;
     /** Present only for "Live Decision Theater" full-screen moments — the phone
      * must not let a student vote (or re-vote) once the instructor has locked it. */
     theater?: { state: 'voting' | 'locked' | 'revealed' };

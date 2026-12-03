@@ -58,7 +58,7 @@ export function agendaRows(slides: DeckSlide[]): SlideContext['agenda'] {
   let last: DeckSlide['kind'] | null = null;
   for (const s of slides) {
     if (s.kind === 'title' || s.kind === 'lobby' || s.kind === 'agenda') continue;
-    const kind: DeckSlide['kind'] | null = s.kind === 'poll' ? last : s.kind;
+    const kind: DeckSlide['kind'] | null = s.kind === 'poll' || s.kind === 'survey' ? last : s.kind;
     const prev = rows[rows.length - 1];
     if (prev && kind === last) { prev.min += s.min; continue; }
     rows.push({ title: s.title, sub: s.kicker, min: s.min, hot: s.kind === 'handson' || s.kind === 'hotseat' });
@@ -133,14 +133,15 @@ function renderGuide(input: RenderInput): string {
   let clock = 0;
   const rows = s.map((x, k) => {
     const at = clock; clock += x.min;
-    return `<section class="row${x.poll ? ' poll' : ''}${x.prompt ? ' prompt' : ''}"><div class="when">${at}:00<span>~${x.min} min</span></div><div class="b">
-    <div class="tag">Slide ${k + 1}${x.poll ? ` · ${x.poll.kind.toUpperCase()}` : ''}${x.prompt ? ' · HANDS-ON' : ''}</div><h2>${esc(x.title)}</h2>
+    return `<section class="row${x.poll || x.survey ? ' poll' : ''}${x.prompt ? ' prompt' : ''}"><div class="when">${at}:00<span>~${x.min} min</span></div><div class="b">
+    <div class="tag">Slide ${k + 1}${x.poll ? ` · ${x.poll.kind.toUpperCase()}` : ''}${x.survey ? ' · CLASS SURVEY' : ''}${x.prompt ? ' · HANDS-ON' : ''}</div><h2>${esc(x.title)}</h2>
     ${x.do ? `<p class="do"><b>Do:</b> ${esc(x.do)}</p>` : ''}
     <ul>${x.say.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     ${x.read ? `<p class="read"><b>Read:</b> ${esc(x.read)}</p>` : ''}
     ${x.clip ? `<p class="clip"><b>🎬 Clip line:</b> “${esc(x.clip)}”</p>` : ''}
     ${x.prompt ? `<pre>${esc(x.prompt.text)}</pre>` : ''}
     ${x.poll ? `<p><b>On their phones:</b> ${esc(x.poll.q)}</p><ol type="A">${x.poll.options.map((o, j) => `<li${j === x.poll!.answer ? ' class="right"' : ''}>${esc(o)}</li>`).join('')}</ol>${x.poll.reveal ? `<p class="read"><b>Reveal:</b> ${esc(x.poll.reveal)}</p>` : ''}` : ''}
+    ${x.survey ? `<p><b>On their phones (5 words or less):</b> ${esc(x.survey.q)}</p><p>Close answers, then press Build the prompt and run it in Claude on screen.${x.survey.ask ? ` The prompt will: ${esc(x.survey.ask)}` : ''}</p>` : ''}
     <p class="ph"><b>Their screen says:</b> ${esc(x.follow.heading)}</p>
   </div></section>`;
   }).join('\n');

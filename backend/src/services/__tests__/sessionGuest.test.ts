@@ -31,6 +31,8 @@ const mockRecordAttendance = jest.fn();
 jest.mock('../liveSessionAttendanceService', () => ({
   recordAttendanceRow: (...a: unknown[]) => mockRecordAttendance(...a),
 }));
+const mockMyAnswer = jest.fn();
+jest.mock('../weeklyLive/survey/surveyStore', () => ({ myAnswer: (...a: unknown[]) => mockMyAnswer(...a) }));
 jest.mock('../sessionPresenceService', () => ({
   formatDisplayName: (n: string) => { const [f, l] = n.split(' '); return l ? `${f} ${l[0]}.` : f; },
 }));
@@ -170,6 +172,19 @@ describe('getGuestState', () => {
     expect(s.phase).toBe('prompt');
     expect(s.prompt?.prompt).toBe('Create SKILL.md');
     expect(s.my_pulse).toBe('stuck');
+  });
+  it('a class survey (WL5.6) carries the own typed answer of the guest, never a choice', async () => {
+    mockBroadcast.mockResolvedValue({ phase: 'question', title: 'Survey', question: { key: 'eats-your-week', kind: 'survey', q: 'What eats your week?', options: [], revealed: false, theater: { state: 'voting' } } });
+    mockMyAnswer.mockResolvedValue('email triage');
+    const s = await getGuestState(S1, mintGuestPass(S1, 'g1'));
+    expect(s.question).toMatchObject({ kind: 'survey', my_text: 'email triage', my_choice: null, options: [] });
+    expect(mockMyAnswer).toHaveBeenCalledWith(S1, 'eats-your-week', expect.any(String));
+    expect(store.getGuestChoice).not.toHaveBeenCalled();
+  });
+  it('a vote on a survey is refused: it has no options', async () => {
+    mockBroadcast.mockResolvedValue({ phase: 'question', question: { key: 'eats-your-week', kind: 'survey', q: 'Q', options: [], revealed: false, theater: { state: 'voting' } } });
+    await expect(castGuestVote(S1, mintGuestPass(S1, 'g1'), 'eats-your-week', 0)).rejects.toMatchObject({ status: 400 });
+    expect(store.recordGuestVote).not.toHaveBeenCalled();
   });
   it('carries the question kind and theater lock for the phone', async () => {
     mockBroadcast.mockResolvedValue(question('locked'));
