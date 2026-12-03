@@ -1,8 +1,8 @@
 {
   "file": "tab-board-intern.vsix",
-  "version": "1.42.0",
-  "sha256": "d51ec107c6bca1fba8f0b5a3e6de308ab667bfb4c325735c2725e5a8ccaf976a",
-  "bytes": 155708,
-  "builtBy": "python package.py --intern (C:/Users/ali_m/.claude/tab-board), checked by checkInternVsix.js",
-  "session": "CC-20261201-4x3a"
+  "version": "1.44.0",
+  "sha256": "1bad865bf6bb6485229a0054281a1edbf5d0d704773ad2249e978489521bfbac",
+  "bytes": 158772,
+  "builtBy": "python package.py --intern (scratch copy of C:/Users/ali_m/.claude/tab-board 1.44.0), checked by checkInternVsix.js",
+  "session": "CC-20261201-hn2n"
 }

@@ -1,0 +1,19 @@
+{
+  "why": "LB3.4 deviation: the intern download (backend/public/board/tab-board-intern.vsix) carries no Library page, share, review or browse module until LB4 passes (Ali, 2026-12-02), so libraryEndToEnd.integration.test.ts cannot load them from it. These are byte-for-byte copies of only the modules that flow needs, from the live Tab Board. enterprise.js, libcheck.js and librules.json are also in the intern download, and the test checks they are identical to it. No .vsix and no personal id is committed here.",
+  "board": "tab-board",
+  "boardVersion": "1.44.0",
+  "copiedFrom": "~/.claude/tab-board/extension (not in git)",
+  "session": "CC-20261201-hn2n",
+  "files": {
+    "enterprise.js": "053f0de2def798e9cd3fa01defabac3983ca868f0e54fa3176dd14cf5b2522e8",
+    "libcheck.js": "24ffb4dccf18ead57839326c0f24d4c58b89a48026dc0b30552a27241fefda91",
+    "libdecide.js": "bd57950af618c61ac14edd2d5c65d5faaadf57780f576d66cd9fde9b5d5dff98",
+    "libdiff.js": "08e2fdb9ca9248b94d933739e54cc7e72c142854479835b503f38bcca837fc73",
+    "libglobal.js": "5108821e6ec8c63aa37fedefdd31f8d97a39056e11cc2cc437587e56c30b27b7",
+    "libreview.js": "6b581d6e07dd004263c490f6309b93907d6a22459df372f224fb9faa69dda947",
+    "libreviewpage.js": "0718c39f671f2bced3556d43b5e8f18af33318eef685adea46ce11cb581faa2b",
+    "librules.json": "f6b8925dfa0325f8ca5c69a4ef7d77d17f235452935d3572d7014f51c0c822db",
+    "libshare.js": "f81cae7ffe544c24094dca458adddd02e028d0a8bc268df83ad0c4292d54efd1",
+    "libshareprep.js": "6b3195390c1e83292dffc606ddf666f01dd1fde8c4b21b4265070c260b83724b"
+  }
+}
