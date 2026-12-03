@@ -175,7 +175,27 @@ export function validateGeneratedMessage(
     console.log(`[Validator] Auto-fixed ${autoFixed.length} issue(s): ${autoFixed.join(', ')}`);
   }
   if (issues.length > 0) {
-    console.warn(`[Validator] ${issues.length} issue(s) found: ${issues.join(', ')}`);
+    /*
+     * RAW AND PRE-FILTER, and the wording now says so, because the old wording
+     * has already cost a day.
+     *
+     * This function does not know what its caller will accept. The Explorer
+     * draft renderer legitimately allows two classes of issue through after
+     * this returns: a link that is on the piece's own allowed list, and a date
+     * the piece itself supplied. It then persists the FILTERED result.
+     *
+     * On 2026-12-02 this line was read beside a persisted row recording
+     * `issues: []` and written up as the quality gate laundering an unapproved
+     * link. It had not: the link was on that shelf's allowed list, the row was
+     * correct, and this log was simply earlier in the pipeline. The defect was
+     * filed, investigated and withdrawn. A log line that reads as a verdict
+     * when it is an intermediate is a defect in the log, not in the reader.
+     */
+    console.warn(
+      `[Validator] ${issues.length} raw issue(s) BEFORE any caller allow-filter: `
+      + `${issues.join(', ')}. The caller's persisted record is the post-filter `
+      + 'result and may legitimately be empty.',
+    );
   }
 
   return { valid, content: cleaned, issues, autoFixed };
