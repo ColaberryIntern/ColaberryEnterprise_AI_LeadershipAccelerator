@@ -168,6 +168,8 @@ describe('reportState (b): what is installed now (D11)', () => {
     expect(changesProblem([{ changeId: 'x', number: 1, versionId: null }])).toBe('malformed change');
     expect(changesProblem([{ changeId: uuid(1), number: 0, versionId: null }])).toBe('malformed change');
     expect(changesProblem([{ changeId: uuid(1), number: 1, versionId: 'bad' }])).toBe('malformed version id');
+    // One change id twice in one report, even with different numbers (and in another letter case), is refused.
+    expect(changesProblem([{ changeId: uuid(7), number: 1, versionId: null }, { changeId: uuid(7).toUpperCase(), number: 2, versionId: null }])).toBe('repeated change id');
   });
   it('a version with no grant for this person and device is recorded as none, with no version id saved; then one with a grant counts', async () => {
     const w = world(); const { item, v } = await granted(w);
