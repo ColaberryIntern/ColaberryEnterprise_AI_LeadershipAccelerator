@@ -22,6 +22,18 @@ import type { TabKey } from './AgentDetailV2Header';
 // ("View all") — not duplicated here, keeping this card's own action
 // surface to the one real decision path ("Review & decide" = approve) a
 // manager most commonly takes from an at-a-glance summary.
+//
+// Agent workspace R2 (2026-12-02) — this card's empty state used to read
+// "Nothing needs your attention right now", a claim far wider than the one
+// thing it actually measures. It reads ProposedAgentAction rows and nothing
+// else, so it printed that line while a commitment was weeks overdue.
+//
+// Fixed by narrowing the sentence to what the card checks, NOT by widening
+// what it loads: Ali's own Slice 1 decision above ("Needs Ali" is
+// ProposedAgentAction only) still stands, and folding tickets in here would
+// overturn it. Overdue commitments instead surface where the page already has
+// the data and the derivation for them, in Attention Required
+// (utils/agentAttentionRequired.ts).
 
 interface Props {
   agentId: string;
@@ -89,7 +101,7 @@ export default function AgentOverviewV2NeedsAli({ agentId, inboxItems, inboxLoad
       )}
       {decisionError && <div className="px-3 pt-3 small text-danger">{decisionError}</div>}
       {!inboxLoading && inboxItems.length === 0 && (
-        <p className="text-muted small text-center py-4 mb-0">Nothing needs your attention right now.</p>
+        <p className="text-muted small text-center py-4 mb-0">No proposals are waiting for your review.</p>
       )}
       {!inboxLoading && inboxItems.length > 0 && (
         <>

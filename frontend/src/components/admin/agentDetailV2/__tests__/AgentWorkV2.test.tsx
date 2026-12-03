@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
-import AgentWorkV2 from '../AgentWorkV2';
+import AgentWorkV2, { compareByUrgency } from '../AgentWorkV2';
 import { AgentDetail, AgentDetailTicket } from '../../../../services/agentDetailApi';
 
 jest.mock('../../../../services/ticketSummaryApi', () => ({ getTicketSummary: jest.fn() }));
@@ -445,5 +445,89 @@ describe('AgentWorkV2', () => {
 
     expect(container.textContent).not.toContain('Waiting on');
     expect(container.textContent).not.toContain('Assign an outcome');
+  });
+
+  // Agent workspace R2 (2026-12-02) — the three contradictions release.
+  //
+  // This component applied NO sort of its own: detail.tickets arrives
+  // created_at DESC capped at 50 (agentDetailService.ts) and the first 10 of
+  // that were rendered. So the NEWEST ticket was auto-selected into the detail
+  // panel and a long-overdue case created months ago sat below the fold behind
+  // "Show N older tickets". Recency is not urgency.
+  describe('ordering: the most urgent case first, never the newest', () => {
+    it('puts an overdue case above newer non-overdue ones, and auto-selects it', async () => {
+      await renderTab([
+        ticket({ id: 't-new', title: 'Filed this morning', status_bucket: 'open', created_at: '2026-12-02T09:00:00Z' }),
+        ticket({ id: 't-verify', title: 'Finished, needs a check', status_bucket: 'ready_to_verify', created_at: '2026-12-01T09:00:00Z' }),
+        ticket({ id: 't-stalled', title: 'Stalled since October', status_bucket: 'overdue', due_date: '2026-10-05', created_at: '2026-09-01T09:00:00Z' }),
+      ]);
+
+      const rows = Array.from(container.querySelectorAll('.adv2-case-row')).map((r) => r.textContent || '');
+      expect(rows[0]).toContain('Stalled since October');
+      // The detail panel follows the list, so the stalled case is what opens.
+      expect(container.querySelector('.adv2-case-row')!.className).toContain('adv2-active');
+    });
+
+    it('within the overdue bucket the MOST overdue comes first, not the most recent', async () => {
+      await renderTab([
+        ticket({ id: 't-recent', title: 'Late by a day', status_bucket: 'overdue', due_date: '2026-12-01' }),
+        ticket({ id: 't-ancient', title: 'Late by two months', status_bucket: 'overdue', due_date: '2026-10-05' }),
+        ticket({ id: 't-mid', title: 'Late by three weeks', status_bucket: 'overdue', due_date: '2026-11-10' }),
+      ]);
+
+      const rows = Array.from(container.querySelectorAll('.adv2-case-row')).map((r) => r.textContent || '');
+      expect(rows[0]).toContain('Late by two months');
+      expect(rows[1]).toContain('Late by three weeks');
+      expect(rows[2]).toContain('Late by a day');
+    });
+
+    it('a stalled case is reachable without paging: it is in the first 10 of 14', async () => {
+      // 13 newer, undated open tickets plus one old overdue one LAST in the
+      // payload — exactly the shape that used to hide it behind a click.
+      const noise = Array.from({ length: 13 }, (_, i) => ticket({ id: `t-n${i}`, title: `Noise ${i}`, status_bucket: 'open' }));
+      await renderTab([...noise, ticket({ id: 't-buried', title: 'Buried overdue case', status_bucket: 'overdue', due_date: '2026-10-05' })]);
+
+      expect(container.textContent).toContain('Buried overdue case');
+      expect(Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('older ticket'))).toBe(true);
+    });
+
+    it('ranks the four real buckets by what is actually blocked, not by the filter row order', () => {
+      const of = (bucket: AgentDetailTicket['status_bucket']) => ticket({ status_bucket: bucket });
+      // needs_reply outranks ready_to_verify: work waiting on a human reply is
+      // blocked, work waiting to be verified is already finished.
+      expect(compareByUrgency(of('overdue'), of('needs_reply'))).toBeLessThan(0);
+      expect(compareByUrgency(of('needs_reply'), of('ready_to_verify'))).toBeLessThan(0);
+      expect(compareByUrgency(of('ready_to_verify'), of('open'))).toBeLessThan(0);
+    });
+
+    it('a ticket with no due date sorts after a dated one in the same bucket, never ahead of it', () => {
+      const dated = ticket({ id: 'd', status_bucket: 'open', due_date: '2026-12-20' });
+      const undated = ticket({ id: 'u', status_bucket: 'open', due_date: null });
+      expect(compareByUrgency(undated, dated)).toBeGreaterThan(0);
+      expect(compareByUrgency(dated, undated)).toBeLessThan(0);
+    });
+
+    it('an unparseable due date is treated as missing, not as the epoch', () => {
+      const broken = ticket({ id: 'b', status_bucket: 'open', due_date: 'not-a-date' });
+      const dated = ticket({ id: 'd', status_bucket: 'open', due_date: '2026-12-20' });
+      // The epoch would make a broken date sort FIRST, which would be a new
+      // and worse version of the bug this release fixes.
+      expect(compareByUrgency(broken, dated)).toBeGreaterThan(0);
+    });
+
+    it('is a stable tie-break: equal tickets keep the order the server sent', () => {
+      const same = Array.from({ length: 5 }, (_, i) => ticket({ id: `s-${i}`, title: `S${i}`, status_bucket: 'open', due_date: null }));
+      const sorted = [...same].sort(compareByUrgency);
+      expect(sorted.map((t) => t.id)).toEqual(['s-0', 's-1', 's-2', 's-3', 's-4']);
+    });
+
+    it('never mutates the order the rest of the page reads from detail.tickets', async () => {
+      const tickets = [
+        ticket({ id: 't-open', title: 'Open one', status_bucket: 'open' }),
+        ticket({ id: 't-od', title: 'Overdue one', status_bucket: 'overdue', due_date: '2026-10-05' }),
+      ];
+      await renderTab(tickets);
+      expect(tickets.map((t) => t.id)).toEqual(['t-open', 't-od']);
+    });
   });
 });

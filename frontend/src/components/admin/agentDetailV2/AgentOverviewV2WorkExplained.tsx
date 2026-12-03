@@ -22,6 +22,43 @@ interface TimelineEntry {
   detail: string;
 }
 
+/** A run of consecutive entries that say exactly the same thing, collapsed to
+ * one row. `count` is 1 for an ordinary single entry, so every row is a group
+ * and there are no two shapes to render. */
+interface TimelineGroup extends TimelineEntry {
+  count: number;
+  /** The oldest entry in the run — the run's start, since the list is
+   * most-recent-first. Equal to `createdAt` when count is 1. */
+  oldestCreatedAt: string;
+}
+
+/** Agent workspace R2 (2026-12-02) — an agent that runs the same authorization
+ * check repeatedly produced a row per check, so this six-row preview could be
+ * three identical "ALLOWED — Authorization check — ok" lines and show almost
+ * nothing about what the agent actually did.
+ *
+ * Collapses only CONSECUTIVE runs of an identical (label, detail) pair, never
+ * all matches across the whole list: a real alternation (allowed, blocked,
+ * allowed) still reads as three rows in the order it happened, and no row ever
+ * moves in time. A collapsed run counts as ONE entry against PREVIEW_COUNT,
+ * which is the point — otherwise the repeats still eat the preview.
+ *
+ * No data is dropped. The count and the run's time span are both rendered, and
+ * "View full decision journal" still reaches every individual row. */
+export function groupConsecutive(entries: TimelineEntry[]): TimelineGroup[] {
+  const groups: TimelineGroup[] = [];
+  for (const entry of entries) {
+    const last = groups.length > 0 ? groups[groups.length - 1] : null;
+    if (last !== null && last.label === entry.label && last.detail === entry.detail) {
+      last.count += 1;
+      last.oldestCreatedAt = entry.createdAt;
+      continue;
+    }
+    groups.push({ ...entry, count: 1, oldestCreatedAt: entry.createdAt });
+  }
+  return groups;
+}
+
 // Agent Detail polish round 5 (2026-09-30) — Ali, live: "We need more of a
 // story narrative because right now the work explained leaves small
 // comments that don't give much detail." The real data has no subject/
@@ -98,12 +135,12 @@ export default function AgentOverviewV2WorkExplained({ agentId, onNavigate }: Pr
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  const entries = data ? toTimelineEntries(data).slice(0, PREVIEW_COUNT) : [];
+  const entries = data ? groupConsecutive(toTimelineEntries(data)).slice(0, PREVIEW_COUNT) : [];
 
   return (
     <section className="adv2-card">
       <h2>
-        Work, explained <span className="adv2-hint">Real recorded decisions, most recent first</span>
+        Work, explained <span className="adv2-hint">Real recorded decisions, most recent first. Repeats of the same check are grouped with a count.</span>
       </h2>
       {loading && (
         <div style={{ padding: '16px 18px' }} className="adv2-muted">
@@ -132,6 +169,15 @@ export default function AgentOverviewV2WorkExplained({ agentId, onNavigate }: Pr
               <div style={{ minWidth: 0 }}>
                 <span className="text-muted small" style={{ fontFamily: 'monospace', fontSize: '0.72rem' }}>{timeAgo(entry.createdAt)}</span>
                 <span className="ms-2 small fw-semibold" style={{ letterSpacing: '0.02em' }}>{entry.label}</span>
+                {entry.count > 1 && (
+                  <span
+                    className="ms-2 small text-muted"
+                    style={{ fontVariantNumeric: 'tabular-nums' }}
+                    title={`${entry.count} identical entries, oldest ${timeAgo(entry.oldestCreatedAt)}`}
+                  >
+                    &times;{entry.count}
+                  </span>
+                )}
                 <span className="ms-2 small text-muted">{entry.detail}</span>
               </div>
             </li>

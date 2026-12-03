@@ -114,9 +114,14 @@ describe('AgentOverviewV2WorkExplained', () => {
     expect(container.textContent).toContain('partial_unmapped');
   });
 
+  // Agent workspace R2 (2026-12-02) — this fixture used to be 10 BYTE-IDENTICAL
+  // llm.call events, which now collapse into a single grouped row, so it would
+  // have measured grouping rather than the cap it is named for. The events are
+  // distinguishable now; the cap is still what is under test. Grouping gets its
+  // own tests below.
   it('caps the preview at 6 entries even when more are real', async () => {
     const events = Array.from({ length: 10 }, (_, i) => ({
-      eventType: 'llm.call', outcome: 'success', model: null, costUsd: null, durationMs: null,
+      eventType: `llm.call.step${i}`, outcome: 'success', model: null, costUsd: null, durationMs: null,
       createdAt: `2026-09-2${i}T00:00:00Z`, authorization: null,
     }));
     getAgentExplainability.mockResolvedValue({ agentId: 'agent-1', agentName: 'Reese', events, proposedActions: [] } as AgentExplainability);
@@ -124,6 +129,127 @@ describe('AgentOverviewV2WorkExplained', () => {
     await renderCard();
 
     expect(container.querySelectorAll('li').length).toBe(6);
+  });
+
+  // Agent workspace R2 (2026-12-02) — the three contradictions release. An
+  // agent running the same authorization check repeatedly filled this six-row
+  // preview with identical "ALLOWED — Authorization check — ok" lines, so the
+  // card showed almost nothing about what the agent did.
+  describe('repeated identical entries are grouped', () => {
+    const authEvent = (createdAt: string, reason = 'ok') => ({
+      eventType: 'agent.authorization', outcome: 'success', model: null, costUsd: null, durationMs: null,
+      createdAt, authorization: { verdict: 'allow', reason, mode: 'enforce', enforced: true },
+    });
+
+    it('collapses a run of identical checks into ONE row carrying the real count', async () => {
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1',
+        agentName: 'Reese',
+        events: [authEvent('2026-09-20T10:00:00Z'), authEvent('2026-09-20T09:00:00Z'), authEvent('2026-09-20T08:00:00Z')],
+        proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      expect(container.querySelectorAll('li').length).toBe(1);
+      expect(container.textContent).toContain('ALLOWED');
+      expect(container.textContent).toContain('\u00d73');
+    });
+
+    it('frees the preview for real work instead of spending it on repeats', async () => {
+      // 5 identical checks then 3 genuinely different events. Ungrouped, the
+      // repeats would occupy 5 of the 6 slots and the older events would never
+      // be seen at all.
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1',
+        agentName: 'Reese',
+        events: [
+          authEvent('2026-09-20T20:00:00Z'), authEvent('2026-09-20T19:00:00Z'), authEvent('2026-09-20T18:00:00Z'),
+          authEvent('2026-09-20T17:00:00Z'), authEvent('2026-09-20T16:00:00Z'),
+          { eventType: 'send.email', outcome: 'success', model: null, costUsd: null, durationMs: null, createdAt: '2026-09-20T15:00:00Z', authorization: null },
+          { eventType: 'db.write', outcome: 'failure', model: null, costUsd: null, durationMs: null, createdAt: '2026-09-20T14:00:00Z', authorization: null },
+          { eventType: 'llm.call', outcome: 'success', model: null, costUsd: null, durationMs: null, createdAt: '2026-09-20T13:00:00Z', authorization: null },
+        ],
+        proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      expect(container.querySelectorAll('li').length).toBe(4);
+      expect(container.textContent).toContain('send.email');
+      expect(container.textContent).toContain('db.write');
+      expect(container.textContent).toContain('llm.call');
+    });
+
+    it('groups only CONSECUTIVE runs, so a real alternation still reads as separate rows in order', async () => {
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1',
+        agentName: 'Reese',
+        events: [
+          authEvent('2026-09-20T12:00:00Z'),
+          {
+            eventType: 'agent.authorization', outcome: 'success', model: null, costUsd: null, durationMs: null,
+            createdAt: '2026-09-20T11:00:00Z',
+            authorization: { verdict: 'block', reason: 'kill_switch_active', mode: 'enforce', enforced: true },
+          },
+          authEvent('2026-09-20T10:00:00Z'),
+        ],
+        proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      const items = Array.from(container.querySelectorAll('li')).map((li) => li.textContent || '');
+      expect(items.length).toBe(3);
+      expect(items[0]).toContain('ALLOWED');
+      expect(items[1]).toContain('BLOCKED');
+      expect(items[2]).toContain('ALLOWED');
+      // Nothing was merged, so nothing carries a count.
+      expect(container.textContent).not.toContain('\u00d72');
+    });
+
+    it('a run of two different reasons is NOT merged — the detail text is part of what makes a row identical', async () => {
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1',
+        agentName: 'Reese',
+        events: [authEvent('2026-09-20T10:00:00Z', 'within_rate_limit'), authEvent('2026-09-20T09:00:00Z', 'owner_is_admin')],
+        proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      expect(container.querySelectorAll('li').length).toBe(2);
+      expect(container.textContent).toContain('within_rate_limit');
+      expect(container.textContent).toContain('owner_is_admin');
+    });
+
+    it('a single entry renders with no count badge at all', async () => {
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1', agentName: 'Reese', events: [authEvent('2026-09-20T10:00:00Z')], proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      expect(container.querySelectorAll('li').length).toBe(1);
+      // No "x1" badge on an ungrouped row, and nothing claiming identical entries.
+      expect(container.textContent).not.toContain('\u00d71');
+      expect(container.querySelector('[title*="identical entries"]')).toBeNull();
+    });
+
+    it('a grouped row exposes the run span in its title, so the count is inspectable', async () => {
+      getAgentExplainability.mockResolvedValue({
+        agentId: 'agent-1',
+        agentName: 'Reese',
+        events: [authEvent('2026-09-20T10:00:00Z'), authEvent('2026-09-20T09:00:00Z')],
+        proposedActions: [],
+      } as AgentExplainability);
+
+      await renderCard();
+
+      const badge = container.querySelector('[title*="identical entries"]');
+      expect(badge).toBeTruthy();
+      expect(badge!.getAttribute('title')).toContain('2 identical entries');
+    });
   });
 
   it('"View full decision journal" calls onNavigate with the real decisions tab key', async () => {
