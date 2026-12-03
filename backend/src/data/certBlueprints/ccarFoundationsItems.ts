@@ -98,7 +98,7 @@ export const CCAR_F_SAMPLE_ITEMS: DraftRevisionInput[] = [
     [['A', 'A typed status field, so the orchestrator can degrade deliberately and say which source is absent'],
      ['B', 'A retry policy, so a subagent that times out is re-run before the orchestrator proceeds'],
      ['C', 'A longer timeout for the corpus search, so the failure stops occurring in the first place'],
-     ['D', 'An error log entry, so the failure can be traced afterwards by whoever investigates the report']],
+     ['D', 'An error log entry, so the failure can be traced afterwards by whoever investigates the report, with the subagent id recorded']],
     ['A'],
     'Failure is data. A typed status field lets the orchestrator degrade deliberately — synthesise from eleven of twelve and say so. The decision belongs at the level that can see the whole picture.',
     { B: 'Helps, and a failed retry lands in the same silent hole. The strongest distractor.',

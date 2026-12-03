@@ -97,7 +97,7 @@ export const D5_ITEMS: DraftRevisionInput[] = [
     [['A', 'Record the clause as unresolved, with the categories considered and why each was rejected'],
      ['B', 'Leave the field empty and continue, so no incorrect classification enters the record'],
      ['C', 'Pick the nearest category and attach a low confidence score for downstream filtering'],
-     ['D', 'Retry the classification at a higher temperature until one category is clearly preferred']],
+     ['D', 'Retry the classification at a higher temperature until one category is clearly preferred, raising the temperature each attempt']],
     ['A'],
     'Ambiguity is information. Recording it, with what was considered, turns an unresolved case into a review queue instead of a wrong answer or a hole.',
     { B: 'Makes it indistinguishable from a clause that was absent.',

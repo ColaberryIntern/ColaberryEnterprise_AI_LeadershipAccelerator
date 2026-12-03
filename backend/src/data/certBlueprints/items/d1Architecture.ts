@@ -261,7 +261,7 @@ export const D1_ITEMS: DraftRevisionInput[] = [
     [['A', 'Enforcing conditions that must hold regardless of what the model decided, such as authorisation'],
      ['B', 'Improving the arguments the model produced when they look as though they contain a mistake'],
      ['C', 'Caching tool results so that repeated calls within one run do not re-execute the same query'],
-     ['D', 'Rewriting the model\'s reasoning before it reaches the tool so that the call is better formed']],
+     ['D', 'Rewriting the model\'s reasoning before it reaches the tool so that the call is better formed, using the transcript that preceded it']],
     ['A'],
     'A hook is a deterministic checkpoint. Its value is that it holds whatever the model decided, which makes it right for invariants and wrong for judgment.',
     { B: 'Puts judgment in a place with no context to judge with. The strongest distractor, because it is tempting and often works.',

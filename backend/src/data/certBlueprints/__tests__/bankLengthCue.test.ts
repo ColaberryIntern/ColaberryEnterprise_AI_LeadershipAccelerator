@@ -51,20 +51,24 @@ import {
 type PlanInput = Parameters<typeof lengthPlan>[0];
 
 /**
- * Items whose key is the longest option WITHOUT the hash blessing it, as of
- * 2026-12-03. This list may only shrink. See the ratchet note above.
+ * Items whose key is the longest option WITHOUT the hash blessing it. This list
+ * may only shrink. See the ratchet note above.
+ *
+ * Opened at eleven on 2026-12-03 and cut to two the same day. The nine authored
+ * ones were fixed by extending the longest distractor; the ratchet's own
+ * "baseline only shrinks" assertion is what forced them out of this list rather
+ * than leaving them as a standing exemption.
+ *
+ * THE TWO THAT REMAIN ARE NOT AUTHORED. Both live in `items/generated.ts`, which
+ * is written out AS STORED to mirror the database — its header is explicit that
+ * option order is "the order a student was approved to be served" and that
+ * re-deriving it "would register as drift against the database it came from."
+ * So they cannot be fixed in the repo alone. The sanctioned path is
+ * `balanceCertOptionLengths` minting new revisions, which is a production write
+ * on certification content and needs a decision, not a test edit.
  */
 const KNOWN_UNFIXED = [
-  'CCARF-A5',
-  'CCARF-D1-19',
-  'CCARF-D2-03',
-  'CCARF-D2-07',
-  'CCARF-D2-13',
-  'CCARF-D3-20',
-  'CCARF-D4-21',
-  'CCARF-D4-24',
   'CCARF-D4-54',
-  'CCARF-D5-07',
   'CCARF-D5-36',
 ].sort();
 
