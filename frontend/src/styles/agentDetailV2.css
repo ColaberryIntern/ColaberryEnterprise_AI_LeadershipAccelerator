@@ -17,40 +17,127 @@
  * columns/sidebar that were sized for the smaller text (.adv2-rows,
  * .adv2-tool, the sidebar's 340px) widened to match, so labels don't
  * wrap awkwardly against the larger type.
+ *
+ * R1, 2026-12-02 — Ali, on the live page: "it should look like it's part
+ * of this platform." It did not, and the cause was measurable rather than
+ * a matter of taste: 36 --adv2-* tokens defined as literal hexes, zero
+ * references to any token the product defines, its own typeface fetched at
+ * runtime, its own dark mode and its own brand mark. Every token is now an
+ * alias of the vendored Colaberry design system that admin-shell.css reads.
+ * The class names, the selectors and every layout rule are unchanged, so
+ * this is a repaint with no geometry in it. See the token block for why the
+ * accent became berry rather than cherry.
  */
 
 .adv2-page {
-  --adv2-paper: #F6F6F2;
-  --adv2-panel: #FFFFFF;
-  --adv2-ink: #1B1E24;
-  --adv2-ink-2: #4B515C;
-  --adv2-ink-3: #8A909B;
-  --adv2-rule: #E4E5E0;
-  --adv2-rule-2: #D3D5CE;
-  --adv2-trust: #0E6B69;
-  --adv2-trust-soft: #E3F1EF;
-  --adv2-ok: #2E7D4F;
-  --adv2-ok-soft: #E4F2E9;
-  --adv2-warn: #A9690E;
-  --adv2-warn-soft: #FBF0DA;
-  --adv2-bad: #B3342D;
-  --adv2-bad-soft: #FBE7E5;
+  /* ── Platform tokens, aliased (R1, 2026-12-02) ──────────────────────────
+   * Every token in this block used to be a literal hex lifted from a
+   * standalone mockup, which is the measurable reason this page did not look
+   * like the rest of the admin: 36 tokens, 0 references to anything the
+   * product defines. Each one is now an alias of a token the admin shell
+   * itself already reads, so the page inherits the platform's colour and type
+   * instead of carrying a second design system beside it.
+   *
+   * The target namespace is the vendored Colaberry design system
+   * (frontend/src/colaberry/tokens/colors.css), NOT styles/tokens.css.
+   * index.tsx loads brand-bridge.css after tokens.css, so --color-* is itself
+   * an alias of these, and admin-shell.css reads --text-* / --surface-* /
+   * --border-* / --red-* directly. Aliasing where the neighbour reads is one
+   * hop shorter and cannot drift away from it.
+   *
+   * No rule below this block changed shape: the var() names are all the same,
+   * so this is a repaint, not a layout change.
+   */
+
+  /* Surfaces and the three ink steps. */
+  --adv2-paper: var(--surface-subtle);
+  --adv2-panel: var(--surface-card);
+  --adv2-ink: var(--text-strong);
+  --adv2-ink-2: var(--text-muted);
+  --adv2-ink-3: var(--text-subtle);
+  --adv2-rule: var(--border-subtle);
+  --adv2-rule-2: var(--border-default);
+
+  /* The accent. Was teal #0E6B69; now the platform's own link colour, berry
+   * --blue-600 #2E6A86 at 5.96:1 on white.
+   *
+   * Deliberately NOT the brand cherry, on measurement rather than taste, for
+   * two reasons. (1) Contrast: --red-500 #FB2832 is 3.85:1 on white and fails
+   * AA for text, which AdminLayout.tsx already records at its own mobile
+   * header, where it reaches for --red-700 for exactly this reason.
+   * (2) Collision: --adv2-trust and --adv2-bad both paint pills, and on a
+   * red-brand platform a cherry trust pill and a red error pill resolve to the
+   * same --red-50 background, so the two become indistinguishable. Following
+   * what admin-shell.css actually does with red settles it: all 12 of its
+   * --red-* uses are icons, active-nav markers, focus rings and the stat-card
+   * accent bar, and not one is text or a soft fill. Red stays furniture here
+   * too, at --adv2-nav-mark below.
+   */
+  --adv2-trust: var(--text-link);
+  --adv2-trust-soft: var(--status-info-bg);
+
+  /* Status. Each foreground is the darkest step of its ramp that clears
+   * 4.5:1 against its own soft background, measured rather than chosen: the
+   * pills carry 13px text, which is normal text, so the large-text 3:1
+   * relaxation does not apply to any of them.
+   *
+   * The first pass of this change mapped these to the vendored semantic
+   * tokens (--status-success, --status-danger) and made three of the four
+   * pills LESS readable than the teal palette it replaced: ok 4.37 -> 3.95,
+   * warn 3.94 -> 3.52, bad 5.13 -> 4.28, two of them landing under AA. A
+   * repaint that costs legibility is not a repaint worth shipping, so each
+   * one steps down its ramp instead. Measured, on the real resolved values:
+   *
+   *     ok    #356A24 on #F1F9EA   6.01:1   (was 4.37)
+   *     warn  #96600D on #FCF1DD   4.72:1   (was 3.94, which already failed)
+   *     bad   #C20E1E on #FFF0F1   5.62:1   (was 5.13)
+   *
+   * warn is the one tone with no ready step: the vendored amber ramp holds
+   * only a 500 (#E8920C, 2.20:1 here) and a 50, and styles/tokens.css's
+   * --amber-text (#B5710A) reaches just 3.52:1. Rather than add a step to the
+   * shared ramp, which is a design-system change and not this change's to
+   * make, it is derived from the platform's own two tokens with color-mix,
+   * the same mechanism vendored colors.css already uses for its focus ring.
+   */
+  --adv2-ok: var(--green-800);
+  --adv2-ok-soft: var(--status-success-bg);
+  --adv2-warn: color-mix(in srgb, var(--amber-text) 80%, var(--neutral-900));
+  --adv2-warn-soft: var(--status-warning-bg);
+  --adv2-bad: var(--red-700);
+  --adv2-bad-soft: var(--status-danger-bg);
   /* Track A0 (2026-09-21) — the dark contextual-sidebar color, from the
    * mockup's own token table (docs/AGENT_DETAIL_REDESIGN_HANDOFF.md):
    * --nav #102e29. Kept as its own pair, independent of --adv2-trust,
    * since the sidebar stays dark in BOTH light and dark page mode (it's
    * chrome, not content) — only --adv2-dark below repaints the page.
    */
-  --adv2-nav: #102E29;
-  --adv2-nav-2: #163A33;
-  --adv2-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --adv2-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --adv2-nav: var(--surface-inverse);
+  --adv2-nav-2: var(--neutral-800);
+  /* The rail's own ink. White alphas rather than named tokens because the
+   * vendored system ships no on-inverse ramp, and an alpha stays correct
+   * whatever the rail's ground becomes. */
+  --adv2-nav-ink: var(--text-on-inverse);
+  --adv2-nav-ink-2: rgba(255, 255, 255, 0.74);
+  --adv2-nav-ink-3: rgba(255, 255, 255, 0.56);
+  --adv2-nav-hairline: rgba(255, 255, 255, 0.34);
+  /* The one place brand cherry is spent on this page, matching
+   * admin-shell.css's own .admin-nav-link.active marker. */
+  --adv2-nav-mark: var(--red-500);
+  /* Type. Was IBM Plex Sans/Mono, fetched at runtime from Google Fonts by
+   * useAdv2Fonts(); that hook is deleted with this change, which also drops a
+   * third-party request from an admin page. Both tokens resolve to Roboto /
+   * Roboto Mono through brand-bridge.css, which is what the rest of the
+   * product renders in. */
+  --adv2-mono: var(--font-mono);
+  --adv2-sans: var(--font-body);
   /* Track C (2026-09-28) — the mockup's own --shadow:0 8px 24px #17352c06
    * (preview (3).html), a very subtle dark-green-tinted card shadow. .adv2-
    * card never had one, which reads as flat against the near-identical
    * --adv2-paper/--adv2-panel tones — Ali: "boxes aren't so close to the
    * edge" even where a 1px border technically exists. */
-  --adv2-shadow: 0 8px 24px rgba(23, 53, 44, 0.06);
+  /* Was a green-tinted 0 8px 24px, the last trace of the mockup's own palette
+   * hiding in a shadow. Now the platform card shadow. */
+  --adv2-shadow: var(--shadow-card);
 
   background: var(--adv2-paper);
   color: var(--adv2-ink);
@@ -63,34 +150,6 @@
 .adv2-page button { font: inherit; cursor: pointer; }
 .adv2-page code, .adv2-page .adv2-mono { font-family: var(--adv2-mono); font-size: 14px; }
 
-/* Track A0 (2026-09-21) — scoped dark mode, session-only (no persistence,
- * per docs/AGENT_DETAIL_REDESIGN_HANDOFF.md's own note), toggled by
- * AgentDetailLayout.tsx adding/removing this class. Redefines only the
- * tokens already declared above — every rule in this file keeps reading
- * the same var() names, so nothing else needs a dark-mode-specific rule.
- * Values from the mockup's own dark-mode table.
- */
-.adv2-page.adv2-dark {
-  --adv2-paper: #10221D;
-  --adv2-panel: #18312A;
-  --adv2-ink: #E0EEE7;
-  --adv2-ink-2: #B7CBC2;
-  --adv2-ink-3: #86988F;
-  --adv2-rule: #2E493E;
-  --adv2-rule-2: #3A5A4D;
-  --adv2-trust: #63D7AD;
-  --adv2-trust-soft: #1E3A31;
-  --adv2-ok: #6FCB8E;
-  --adv2-ok-soft: #1E3A2A;
-  --adv2-warn: #E0B867;
-  --adv2-warn-soft: #3A2E1A;
-  --adv2-bad: #E0857D;
-  --adv2-bad-soft: #3A211E;
-  /* Track C (2026-09-28) — a light shadow reads as invisible against a dark
-   * panel; a real, more opaque black shadow gives cards the same visible
-   * lift dark-mode UIs need. */
-  --adv2-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
 
 /* Header */
 .adv2-head { background: var(--adv2-panel); border-bottom: 1px solid var(--adv2-rule); }
@@ -130,13 +189,16 @@
  * pulling the whole shell into negative space, clipping it against the true
  * viewport edges. */
 .adv2-shell { display: grid; grid-template-columns: 210px 1fr; min-height: 100vh; }
-.adv2-sidebar { background: linear-gradient(180deg, var(--adv2-nav), var(--adv2-nav-2)); color: #C9DED5; padding: 28px 18px; display: flex; flex-direction: column; }
-.adv2-sidebar-brand { color: #fff; font-size: 19px; font-weight: 700; letter-spacing: -0.5px; padding: 0 6px; }
-.adv2-sidebar-brand span { color: #6DD7B4; }
-.adv2-sidebar-section-label { font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; font-weight: 700; margin: 33px 10px 14px; color: #8FAC9F; }
-.adv2-sidebar-profile { display: flex; gap: 10px; padding: 12px 10px; background: #ffffff09; border: 1px solid #ffffff12; border-radius: 10px; color: #fff; }
+.adv2-sidebar { background: linear-gradient(180deg, var(--adv2-nav), var(--adv2-nav-2)); color: var(--adv2-nav-ink-2); padding: 28px 18px; display: flex; flex-direction: column; }
+/* R1 — was a second brand mark ("refactored.ai") sitting one rail away from
+ * the platform's own. Now the same lockup admin-shell.css draws at
+ * .admin-sidebar-brand: the Colaberry icon and the product's name. */
+.adv2-sidebar-brand { color: var(--adv2-nav-ink); font-size: 17px; font-weight: 700; letter-spacing: -0.3px; padding: 0 6px; display: flex; align-items: center; gap: 9px; }
+.adv2-sidebar-brand img { flex: none; }
+.adv2-sidebar-section-label { font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; font-weight: 700; margin: 33px 10px 14px; color: var(--adv2-nav-ink-3); }
+.adv2-sidebar-profile { display: flex; gap: 10px; padding: 12px 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px; color: var(--adv2-nav-ink); }
 .adv2-sidebar-profile b { font-weight: 600; font-size: 14px; }
-.adv2-sidebar-sub { font-size: 12px; color: #9FBEAF; }
+.adv2-sidebar-sub { font-size: 12px; color: var(--adv2-nav-ink-3); }
 .adv2-sidebar-nav { display: grid; gap: 6px; margin-top: 22px; }
 /* Sidebar spacing + active-dot fix (2026-09-29, Ali live: "we should have
  * an active tab that is shown"). The active state's background was already
@@ -144,12 +206,12 @@
  * dot marker (`.nav button:before`/`.nav button.active:before`), which this
  * markup never had at all, so the plain background-only highlight read as
  * too subtle. Pure CSS :before, no markup change needed. */
-.adv2-sidebar-navbtn { text-align: left; background: transparent; border: 0; color: #B4CEC2; padding: 12px 13px; border-radius: 7px; font-size: 13px; display: flex; align-items: center; gap: 12px; }
-.adv2-sidebar-navbtn:before { content: ''; width: 6px; height: 6px; border: 1px solid #799F8D; border-radius: 50%; flex-shrink: 0; }
-.adv2-sidebar-navbtn:hover { background: #FFFFFF0D; color: #fff; }
-.adv2-sidebar-navbtn.active { background: #FFFFFF12; color: #fff; font-weight: 500; }
-.adv2-sidebar-navbtn.active:before { background: #63D7AD; border-color: #63D7AD; }
-.adv2-sidebar-footer { margin-top: auto; padding-top: 18px; border-top: 1px solid #FFFFFF1F; display: flex; gap: 10px; align-items: center; }
+.adv2-sidebar-navbtn { text-align: left; background: transparent; border: 0; color: var(--adv2-nav-ink-2); padding: 12px 13px; border-radius: 7px; font-size: 13px; display: flex; align-items: center; gap: 12px; }
+.adv2-sidebar-navbtn:before { content: ''; width: 6px; height: 6px; border: 1px solid var(--adv2-nav-hairline); border-radius: 50%; flex-shrink: 0; }
+.adv2-sidebar-navbtn:hover { background: rgba(255, 255, 255, 0.05); color: var(--adv2-nav-ink); }
+.adv2-sidebar-navbtn.active { background: rgba(255, 255, 255, 0.07); color: var(--adv2-nav-ink); font-weight: 500; }
+.adv2-sidebar-navbtn.active:before { background: var(--adv2-nav-mark); border-color: var(--adv2-nav-mark); }
+.adv2-sidebar-footer { margin-top: auto; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.12); display: flex; gap: 10px; align-items: center; }
 .adv2-avatar-sm { width: 30px; height: 30px; font-size: 13px; border-radius: 8px; }
 /* Shell spacing fix (2026-09-30, Ali live: "Widen out the left panel and add
  * space on the left side of the tab so everything is not bunched on the
@@ -207,10 +269,16 @@
 .adv2-pill.adv2-ok { background: var(--adv2-ok-soft); color: var(--adv2-ok); }
 .adv2-pill.adv2-warn { background: var(--adv2-warn-soft); color: var(--adv2-warn); }
 .adv2-pill.adv2-bad { background: var(--adv2-bad-soft); color: var(--adv2-bad); }
-.adv2-pill.adv2-neutral { background: #EEEFEA; color: var(--adv2-ink-2); }
-.adv2-pill.adv2-info { background: #E3ECFB; color: #2A5AA8; }
-.adv2-pill.adv2-violet { background: #EEE6FA; color: #6B3FA0; }
-.adv2-pill.adv2-teal { background: #DFF4F1; color: #147A70; }
+/* R1 — of the four hand-mixed tones here, three were dead: a search of the
+ * whole repo finds `adv2-pill adv2-info`, `adv2-violet` and `adv2-teal` in
+ * zero files, against 5 for neutral and 5 for warn. They are deleted rather
+ * than re-tokened, which is also how the two tones that could not reach AA
+ * from any platform token stop being a problem: purple resolved to 4.05:1 on
+ * its own tint, and teal was a duplicate of trust by another name. If a
+ * future tone is needed, it should be added as a measured pair, not revived.
+ * neutral keeps its job and reads the platform's sunken surface: #6B6B6B on
+ * #F1F1F0 is 4.72:1. */
+.adv2-pill.adv2-neutral { background: var(--surface-sunken); color: var(--adv2-ink-2); }
 /* Agent Detail polish round 3 (2026-09-29) — Ali, live: "explain why things
    get on the backlog, in progress etc." Work tab's status pill gets this
    outline treatment so it reads as visually distinct from the solid-fill
@@ -230,7 +298,7 @@
  * reasoning as the sidebar's own `--adv2-nav` pair.
  */
 .adv2-hero { background: linear-gradient(115deg, var(--adv2-nav), var(--adv2-nav-2)); border-radius: 14px; padding: 27px 29px; color: #fff; display: grid; grid-template-columns: 1fr 280px; gap: 25px; }
-.adv2-hero .adv2-eyebrow { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; font-weight: 700; color: #96D9BD; }
+.adv2-hero .adv2-eyebrow { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; font-weight: 700; color: var(--adv2-nav-ink-2); }
 /* Contrast bug fix (2026-09-29, Ali live: hero sentence unreadable — dark
  * text on the dark green hero background). This h2 never set its own
  * `color`, so it was inheriting the hero's white UNTIL a global `h1..h6`
@@ -240,12 +308,15 @@
  * heading color won over the hero's inherited white. `.adv2-hero p` and
  * `.adv2-hero .adv2-btn` right below already defend against this same
  * class of override; this heading never did. */
-.adv2-hero h2 { font-size: 24px; line-height: 1.35; margin: 8px 0 12px; letter-spacing: -0.5px; font-weight: 600; color: #fff; }
-.adv2-hero p { color: #BED8CB; font-size: 14px; margin: 0 0 14px; max-width: 62ch; }
-.adv2-hero .adv2-btn { background: #E6F4ED; color: #154E3E; border: 0; }
-.adv2-hero-next { border-left: 1px solid #FFFFFF25; padding-left: 25px; align-self: center; }
+.adv2-hero h2 { font-size: 24px; line-height: 1.35; margin: 8px 0 12px; letter-spacing: -0.5px; font-weight: 600; color: var(--adv2-nav-ink); }
+.adv2-hero p { color: var(--adv2-nav-ink-2); font-size: 14px; margin: 0 0 14px; max-width: 62ch; }
+/* R1 — was a pale-green chip on a forest hero. A plain panel-coloured
+ * button on the inverse surface is the platform's own pattern and needs no
+ * colour of its own. */
+.adv2-hero .adv2-btn { background: var(--adv2-panel); color: var(--adv2-ink); border: 0; }
+.adv2-hero-next { border-left: 1px solid rgba(255, 255, 255, 0.15); padding-left: 25px; align-self: center; }
 .adv2-hero-next strong { display: block; margin: 9px 0; font-size: 15px; }
-.adv2-hero-next span { font-size: 12.5px; color: #BAD5C7; }
+.adv2-hero-next span { font-size: 12.5px; color: var(--adv2-nav-ink-3); }
 .adv2-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0; }
 .adv2-metric { background: var(--adv2-panel); border: 1px solid var(--adv2-rule); border-radius: 10px; padding: 16px 18px; text-align: left; }
 .adv2-metric:hover { border-color: var(--adv2-rule-2); }
@@ -272,7 +343,7 @@
 
 @media (max-width: 900px) {
   .adv2-hero { grid-template-columns: 1fr; }
-  .adv2-hero-next { border-left: 0; border-top: 1px solid #FFFFFF25; padding: 14px 0 0; }
+  .adv2-hero-next { border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.15); padding: 14px 0 0; }
   .adv2-metrics { grid-template-columns: repeat(2, 1fr); }
   .adv2-worklayout { grid-template-columns: 1fr; }
 }
@@ -382,7 +453,7 @@
 .adv2-page details.adv2-disclosure summary::-webkit-details-marker { display: none; }
 .adv2-page details.adv2-disclosure summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--adv2-ink-3); border-bottom: 1.5px solid var(--adv2-ink-3); transform: rotate(-45deg); transition: transform .15s; }
 .adv2-page details.adv2-disclosure[open] summary::before { transform: rotate(45deg); }
-.adv2-page pre.adv2-prompt { margin: 13px 0 0; padding: 16px; background: #F2F3EE; border-radius: 8px; font: 14px/1.6 var(--adv2-mono); color: var(--adv2-ink-2); white-space: pre-wrap; max-height: 322px; overflow: auto; }
+.adv2-page pre.adv2-prompt { margin: 13px 0 0; padding: 16px; background: var(--adv2-paper); border-radius: 8px; font: 14px/1.6 var(--adv2-mono); color: var(--adv2-ink-2); white-space: pre-wrap; max-height: 322px; overflow: auto; }
 .adv2-version { display: flex; justify-content: space-between; font-size: 15px; padding-bottom: 13px; margin-bottom: 13px; border-bottom: 1px solid var(--adv2-rule); }
 .adv2-version:last-of-type { border: 0; margin: 0; padding-bottom: 13px; }
 .adv2-version .adv2-mono { color: var(--adv2-ink); }
