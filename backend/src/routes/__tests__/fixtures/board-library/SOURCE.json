@@ -1,9 +1,9 @@
 {
   "why": "LB3.4 deviation, kept in LB4.5: the intern download (backend/public/board/tab-board-intern.vsix) carries no Library page, share, review, browse, add, update or pull module (Ali, 2026-12-02: interns do not get the Library page yet), so libraryEndToEnd.integration.test.ts cannot load them from it. These are byte-for-byte copies of the live Tab Board's Library controller (libwire.js) and every module it loads, plus the approver's review and decision modules. enterprise.js, libcheck.js and librules.json are also in the intern download, and the test checks they are identical to it. No .vsix and no personal id is committed here.",
   "board": "tab-board",
-  "boardVersion": "1.49.0",
+  "boardVersion": "1.57.0",
   "copiedFrom": "~/.claude/tab-board/extension (not in git)",
-  "session": "CC-20261201-hn2n",
+  "session": "CC-20261201-4x3a",
   "files": {
     "enterprise.js": "925da2ef7bdb5d98960889c8bc19e7276fc7573bfe3d6888599c29d377131fe2",
     "libadd.js": "004215a96eac9087c31f4559ea5dda9f67bae37ea289d099b7f6688b22642de6",
@@ -34,7 +34,12 @@
     "libshareprep.js": "fb6d50757fee4b55075a490a890eb6f7d335fd74a9f6d29122841acd21589f25",
     "libupdate.js": "16ade2f04877d0c82565e30cb3b272aa7bae2830e15fd1c2c25b892e018fa0d7",
     "libuse.js": "955aa96a528b073f3eef3dd5678bf84a60f3667c640fa4058d3a642d272088b2",
-    "libwire.js": "23f2861470d0659429b3f15056e3b8d42b91d44b9295f35130f56e592314a93c",
+    "libwire.js": "62e10025f134db2f10cace9e5bb8132e89fd97b3085096c99c31cebaa8b0cede",
     "tabqueue.js": "b87607d1b4b843904193c9666d5b929086d764f079bab5eec85373f845f938b9"
+  },
+  "heldBack": {
+    "libshare.js": "1.49.0 bytes",
+    "libshareprep.js": "1.49.0 bytes",
+    "why": "On 2026-12-03 the live 1.57.0 copies of these two were mid-change in another session (its own libsharetest C10 was failing), so the flow test keeps the last finished copies. Neither is in the staff download. Re-copy them when that work lands."
   }
 }
