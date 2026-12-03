@@ -199,8 +199,8 @@ which is itself the proof of the diagnosis.
 - **CI, at the time the lines above were first written.** They claimed the code was "green in
   CI". It was not: CI had never run on it. The only evidence then was local. That claim was
   wrong when written and is corrected here rather than quietly edited away.
-- **Production.** Not merged, not deployed, so no real render has exercised the guards. The
-  before and after on live rows can only be measured after the merge, which is Ali's click.
+- ~~**Production.** Not merged, not deployed, so no real render has exercised the guards.~~
+  **Superseded on 2026-12-03. Production is now verified; see the section below.**
 
 Local evidence that did stand: `tsc` clean with a planted `TS2322` control; 3 suites and 161
 tests passing; three mutations all caught; secret scan, route-auth lint and explorer-copy lint
@@ -208,3 +208,66 @@ all passing; the test-file typecheck matching the frozen 399-error baseline in b
 The two frontend gates could not be run in this worktree, because it has no
 `frontend/node_modules` and installing in a worktree prunes the main one. The change touches
 zero frontend files.
+
+---
+
+## Production verification, 2026-12-03
+
+Merged as `8bcbddc48` (PR #4658), deployed on `78408ad6f` through `scripts/deploy-prod.sh`.
+Backend answered after 25s. The guards were read back out of the **running container's
+`dist`**, not from the repo, with a control string returning 0.
+
+The deploy took two attempts, and the first failure was the system working. Main advanced to
+`78408ad6f` between the merge and the deploy, so the published image no longer matched the
+tree and the script refused rather than shipping something unverified. It released the lock
+and touched no containers. Waiting for the new image and re-running was the whole fix; the
+`ALLOW_DETACHED_HEAD` escape hatch was deliberately not used.
+
+### Both guards fired on real model output
+
+A capped render over 2026-12-03 decisions: 20 attempted, 3 model calls, 2 drafted, 1 rejected,
+0 failed.
+
+| Draft | Outcome | Recorded where a reviewer sees it |
+|---|---|---|
+| "Your next lesson is MCP server" | drafted | `replaced 1 exclamation mark(s) with a period (brand voice v1)` |
+| "Check out Quincy's success story" | drafted | same |
+| "Next Step: Deep Dive on Software Development" | **rejected** | the colon-label refusal, verbatim, in `copy_issues` |
+
+All three rendered at `brand_voice.rules_version = 1`. Zero exclamation marks remain in any of
+the three bodies, against a baseline of **65 of 72** drafts carrying one. Across all 75 drafts
+exactly 2 record an exclamation repair, and both are from this run, which is what a guard that
+did not exist until today should look like.
+
+### A false zero, and why the control did not catch it
+
+The first check reported **0 drafts with an auto_fix** and read as a failure of the repair.
+The query was wrong, not the code: `auto_fixed` is persisted at
+`metadata.quality_gate.auto_fixed`, and the query read `metadata.auto_fixed`.
+
+The control string did not save it, because **the control was aimed at the same wrong path**.
+A control only discriminates when it is pointed somewhere the real data could actually be;
+pointed at a path that holds nothing, it returns 0 for the true case and the false case alike
+and silently agrees with the mistake. Resolved by reading the persistence code rather than
+guessing the shape of the JSON.
+
+### The allow-decision log also works in production
+
+The run logged `[ExplorerDraft] 2 validator issue(s) ALLOWED by the builder_spotlight shelf`.
+That is the second change from the same PR. It also **independently re-confirms the RND-13
+withdrawal**: the `hire.refactored.ai` URL was allowed by the shelf, which is why the gate
+correctly recorded clean. Production now says so on its own, without relying on the earlier
+reasoning.
+
+### Nothing sent
+
+0 emails sent that day, `maya_outbound_approvals` 0 and unchanged, all four `journey_programs`
+still `status='draft'`. No flag set, no programme activated. Before deploying, in-flight jobs
+were checked: the newest row in a non-terminal status anywhere was 15 hours old and one was 121
+days old, so the `running` rows are stale leftovers rather than live work. **Those stale rows
+are a real hygiene problem (819 in `automated_report_runs`) and were not touched here.**
+
+### Where it is visible
+
+`/admin/growth-journey?tab=decisions`, then open a decision. `DecisionWhyModal` renders the
+repair as "Auto-corrected before saving: ..." and marks a refused draft as refused.
