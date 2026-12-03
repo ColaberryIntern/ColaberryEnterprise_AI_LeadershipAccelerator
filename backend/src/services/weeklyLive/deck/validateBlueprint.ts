@@ -46,7 +46,9 @@ export function validateBlueprint(bp: SessionBlueprint, ctx: LintContext = {}): 
   if (!s.some((x) => x.kind === 'hotseat')) bad.push('no hot seat slide');
   const polls = s.filter((x) => x.poll);
   if (polls.length < 2) bad.push(`${polls.length} live votes, at least 2 needed`);
-  const keys = polls.map((x) => x.poll!.key);
+  const surveys = s.filter((x) => x.survey);
+  if (surveys.length > 2) bad.push(`${surveys.length} class surveys, at most 2`);
+  const keys = [...polls.map((x) => x.poll!.key), ...surveys.map((x) => x.survey!.key)];
   if (new Set(keys).size !== keys.length) bad.push('two polls share a key');
   if (s.filter((x) => x.clip).length < 3) bad.push('fewer than 3 clip lines for the Shorts');
 
@@ -60,6 +62,8 @@ export function validateBlueprint(bp: SessionBlueprint, ctx: LintContext = {}): 
     if ((x.kind === 'handson' || x.kind === 'hotseat') && !x.prompt) bad.push(`${at(k)}: needs a prompt to run`);
     if (x.kind !== 'handson' && x.kind !== 'hotseat' && x.prompt) bad.push(`${at(k)}: only hands-on and hot seat slides carry a prompt`);
     if ((x.kind === 'poll') !== Boolean(x.poll)) bad.push(`${at(k)}: ${x.kind === 'poll' ? 'a poll slide needs its poll' : 'only a poll slide carries a poll'}`);
+    if ((x.kind === 'survey') !== Boolean(x.survey)) bad.push(`${at(k)}: ${x.kind === 'survey' ? 'a survey slide needs its question' : 'only a survey slide carries a survey'}`);
+    if (x.survey && words(x.survey.q) > 20) bad.push(`${at(k)}: the survey question is ${words(x.survey.q)} words, at most 20`);
     if (x.poll) {
       const { answer, options, kind } = x.poll;
       if (kind === 'trivia' && answer === null) bad.push(`${at(k)}: trivia needs the right answer`);

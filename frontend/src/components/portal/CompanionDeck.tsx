@@ -57,10 +57,11 @@ const POLL_MS = 2500;
  */
 const PULSES = LIVE_PULSES;
 
-const KIND_LABEL: Record<'prediction' | 'poll' | 'trivia', string> = {
+const KIND_LABEL: Record<'prediction' | 'poll' | 'trivia' | 'survey', string> = {
   prediction: '🔮 Make your prediction',
   poll: '📊 Live poll',
   trivia: '🧠 Trivia',
+  survey: 'Class survey',
 };
 
 export default function CompanionDeck({
@@ -130,6 +131,7 @@ export default function CompanionDeck({
         <div className="cdeck-card" data-testid="companion-poll">
           <p className="cdeck-label">{KIND_LABEL[question.kind]}</p>
           <p className="cdeck-q">{question.q}</p>
+          {question.kind === 'survey' && <p className="cdeck-label">Answer this one on the class check-in page.</p>}
           <div className="cdeck-opts">
             {question.options.map((opt, index) => {
               const mine = choice === index;

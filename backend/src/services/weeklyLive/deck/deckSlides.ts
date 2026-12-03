@@ -71,6 +71,11 @@ export function section(s: DeckSlide, k: number, c: SlideContext): string {
     const p = s.poll;
     return `<section class="slide poll" data-idx="${k}" data-poll="${esc(p.key)}" data-kind="${esc(p.kind)}" data-q="${esc(p.q)}" data-options='${esc(JSON.stringify(p.options)).replace(/'/g, '&#39;')}'${p.answer !== null ? ` data-answer="${p.answer}"` : ''}${p.reveal ? ` data-reveal="${esc(p.reveal)}"` : ''}></section>`;
   }
+  if (s.kind === 'survey' && s.survey) {
+    // WL5.6: drawn by the in-deck survey script (deckSurveyScript.ts) from these attributes.
+    const v = s.survey;
+    return `<section class="slide poll survey" data-idx="${k}" data-survey="${esc(v.key)}" data-q="${esc(v.q)}" data-ask="${esc(v.ask)}"></section>`;
+  }
   const cls = s.kind === 'statement' ? 'slide statement wm' : 'slide wm';
   return `<section class="${cls}" data-idx="${k}"${s.kind === 'lobby' ? ' data-oh="lobby"' : ''}>${body(s, c)}</section>`;
 }

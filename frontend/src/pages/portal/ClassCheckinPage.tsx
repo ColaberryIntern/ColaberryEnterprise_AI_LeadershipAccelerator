@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  ClassWindow, SavedGuest, CheckinInfo, getCheckinInfo, guestCheckin, getGuestCompanionState, guestVote, guestPulse, guestAsk, guestRun, guestChatList, guestChatPost,
+  ClassWindow, SavedGuest, CheckinInfo, getCheckinInfo, guestCheckin, getGuestCompanionState, guestVote, guestAnswer, guestPulse, guestAsk, guestRun, guestChatList, guestChatPost,
   loadSavedGuest, saveGuest, forgetGuest,
 } from '../../services/guestCheckinApi';
 import { CBCK_CSS } from './classCheckinStyles';
@@ -140,6 +140,7 @@ const ClassCheckinPage: React.FC = () => {
     ask: (t) => guestAsk(sessionId, guestPass, t),
     run: (m) => guestRun(sessionId, guestPass, m),
     vote: (k, c) => guestVote(sessionId, guestPass, k, c),
+    answer: (k, t) => guestAnswer(sessionId, guestPass, k, t),
   }), [sessionId, guestPass]);
   const chatLoad = useCallback(() => guestChatList(sessionId, guestPass), [sessionId, guestPass]);
   const chatSend = useCallback((t: string) => guestChatPost(sessionId, guestPass, t), [sessionId, guestPass]);

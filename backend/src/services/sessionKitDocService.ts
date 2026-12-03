@@ -103,6 +103,7 @@ export async function renderSessionKitDoc(sessionId: string, mode: KitDocMode = 
       raffleDrawUrl: live ? `${base}/api/portal/sessions/${sessionId}/raffle-draw` : undefined,
       raffleWinnersUrl: live ? `${base}/api/portal/sessions/${sessionId}/raffle-winners` : undefined,
       momentsUrl: live ? `${base}/api/portal/sessions/${sessionId}/moments` : undefined,
+      surveyUrl: live ? `${base}/api/portal/sessions/${sessionId}/survey` : undefined,
       token: live ? mintKitToken(sessionId) : undefined,
       checkinUrl: guests ? joinUrl : kit.checkin_url,
       qrSvg: guests ? await QRCode.toString(joinUrl, { type: 'svg', margin: 1, width: 280 }) : kit.qr_svg,

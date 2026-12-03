@@ -26,6 +26,7 @@ import { env } from '../config/env';
 import LiveSession from '../models/LiveSession';
 import { getBroadcast, PollLockedError, isValidPulseState, PulseState, BroadcastPrompt } from './sessionLiveStateService';
 import type { FollowAlong } from './liveFollowAlong';
+import { myAnswer } from './weeklyLive/survey/surveyStore';
 import {
   findGuest, getGuestChoice, recordGuestVote, upsertGuest, setGuestPulse, getGuestPulse, addGuestQuestion,
 } from './sessionGuestStore';
@@ -191,7 +192,9 @@ export interface GuestState {
   phase: 'status' | 'question' | 'broadcast' | 'prompt';
   question: null | {
     key: string; q: string; options: string[]; my_choice: number | null; locked: boolean; revealed: boolean; answer: number | null;
-    kind: 'prediction' | 'poll' | 'trivia';
+    kind: 'prediction' | 'poll' | 'trivia' | 'survey';
+    /** Survey only (WL5.6): this guest's own typed answer, so the box shows it after a reload. */
+    my_text?: string | null;
     theater?: { state: 'voting' | 'locked' | 'revealed' };
   };
   prompt?: BroadcastPrompt | null;
@@ -220,7 +223,8 @@ export async function getGuestState(sessionId: string, pass: string | undefined)
       kind: q.kind,
       theater: q.theater ? { state: q.theater.state } : undefined,
       key: q.key, q: q.q, options: q.options,
-      my_choice: await getGuestChoice(sessionId, guest.id, q.key),
+      my_choice: q.kind === 'survey' ? null : await getGuestChoice(sessionId, guest.id, q.key),
+      ...(q.kind === 'survey' ? { my_text: await myAnswer(sessionId, q.key, guest.id) } : {}),
       locked: st === 'locked' || st === 'revealed',
       revealed: !!q.revealed,
       // The answer reaches the phone only after the instructor reveals it.

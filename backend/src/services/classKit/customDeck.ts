@@ -19,6 +19,8 @@ export interface CustomDeckLive {
   raffleWinnersUrl?: string;
   /** Weekly Live Studio: the presenter window's M key saves a moment here (WL5.2). */
   momentsUrl?: string;
+  /** Weekly Live class survey: the deck reads `${surveyUrl}/${key}` for the live word chart (WL5.6). */
+  surveyUrl?: string;
   token?: string;
   checkinUrl: string;
   qrSvg: string;
