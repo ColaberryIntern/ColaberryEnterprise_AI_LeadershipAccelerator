@@ -83,7 +83,7 @@ export default function OpenHouseLiveBuildPage() {
         </div>
         {error && <div className="alert alert-warning py-2">{error}</div>}
 
-        {snap.phase === 'lobby' && (
+        {snap.phase === 'lobby' && !screen && (
           <div style={{ display: 'flex', gap: 32, alignItems: 'center', flexWrap: 'wrap' }}>
             {screen && <img src={`/api/public/live-build/${sessionId}/qr.svg`} alt="QR code to vote" width={260} height={260} />}
             <div style={{ fontSize: screen ? 26 : 18 }}>
@@ -112,16 +112,16 @@ export default function OpenHouseLiveBuildPage() {
           </div>
         )}
 
-        {(snap.phase === 'review' || snap.phase === 'building') && (
+        {(snap.phase === 'review' || snap.phase === 'building' || (screen && snap.phase === 'lobby')) && (
           <div>
-            <h2 style={{ fontSize: screen ? 30 : 22, fontWeight: 700 }}>{snap.phase === 'review' ? "The room's answers" : 'What we built'}</h2>
+            <h2 style={{ fontSize: screen ? 30 : 22, fontWeight: 700 }}>{snap.phase === 'building' ? 'What we built' : "The room's answers"}</h2>
             <table className="table" style={{ fontSize: screen ? 17 : 15 }}>
               <tbody>
                 {snap.questions.map((qq, i) => (
                   <tr key={qq.key}>
                     <td style={{ color: MUTED, width: '24%' }}>{i + 1}. {qq.short}</td>
                     <td>
-                      {isAdmin && snap.phase === 'review' ? (
+                      {isAdmin && snap.phase !== 'building' && snap.phase !== 'voting' ? (
                         <select className="form-select" value={chosenFor(i)} onChange={(e) => setOverride((o) => ({ ...o, [i]: Number(e.target.value) }))}>
                           {qq.options.map((o, k) => <option key={k} value={k}>{o} ({snap.tallies[i][k]} votes)</option>)}
                         </select>
@@ -155,17 +155,15 @@ export default function OpenHouseLiveBuildPage() {
 
         {isAdmin && (
           <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px dashed #dde1e7' }}>
-            {snap.phase === 'lobby' && btn('Show the answers', () => control('review'), true)}
-            {snap.phase === 'lobby' && btn('Vote on this page instead', () => control('start'))}
             {snap.phase === 'voting' && snap.current_q > 0 && btn('Back', () => control('goto', { question: snap.current_q - 1 }))}
             {snap.phase === 'voting' && snap.current_q < snap.questions.length - 1 && btn('Next question', () => control('goto', { question: snap.current_q + 1 }), true)}
             {snap.phase === 'voting' && snap.current_q === snap.questions.length - 1 && btn('Show the answers', () => control('review'), true)}
-            {snap.phase === 'review' && btn('Approve and build', async () => {
+            {(snap.phase === 'review' || snap.phase === 'lobby') && btn('Approve and build', async () => {
               const chosen = snap.questions.map((_, i) => chosenFor(i));
               await control('approve', { chosen });
               await control('build');
             }, true)}
-            {snap.phase === 'review' && btn('Back to voting', () => control('goto', { question: snap.questions.length - 1 }))}
+            
             {btn('Reset (rehearsal)', () => { if (window.confirm('Clear every vote and start over?')) control('reset'); })}
           </div>
         )}
