@@ -1,3 +1,4 @@
+import { TIGHT_AGENDA_CSS } from './deckCockpit';
 /**
  * The Weekly Live deck's styles (WL4.2): the Open House template's <style> plus the Session 3
  * follow-along additions, generated from backend/src/scripts/session-decks/ so the generated decks
@@ -232,5 +233,6 @@ export function deckCss(asset: (sitePath: string) => string): string {
   .sprompt{margin-top:1.6vh;max-height:30vh}
   .slide.survey.prompting .wchart{height:16vh}
   .slide.survey.prompting .pvoted{display:none}
+  ${TIGHT_AGENDA_CSS}
 `;
 }

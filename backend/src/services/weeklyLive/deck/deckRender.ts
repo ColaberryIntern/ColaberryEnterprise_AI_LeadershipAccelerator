@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import type { DeckSlide, SessionBlueprint } from './deckBlueprint';
+import { COPY_LINK_SCRIPT, withCockpit } from './deckCockpit';
 import { deckScript } from './deckScript';
 import { esc, PHOTO_KINDS, section, type SlideContext } from './deckSlides';
 import { deckCss } from './deckStyles';
@@ -79,10 +80,11 @@ export function renderDeck(input: RenderInput): RenderedDeck {
   const agenda = agendaRows(bp.slides);
   let n = 0;
   const sections = bp.slides.map((s, k) => {
-    const p = photos[k];
+    const p = k === 0 && bp.graphic ? { path: '', alt: bp.graphic.alt } : photos[k];
+    const src = k === 0 && bp.graphic ? `data:image/svg+xml;base64,${Buffer.from(bp.graphic.svg).toString('base64')}` : p ? asset(p.path) : '';
     return section(s, k, {
       dateLabel: input.dateLabel, episode: input.episode, agenda, nextWeek: bp.nextWeek,
-      photo: p ? { src: asset(p.path), alt: p.alt } : null,
+      photo: p ? { src, alt: p.alt } : null,
       handsOn: s.kind === 'handson' ? { n: ++n, of: handsOnTotal } : null,
     });
   });
@@ -111,10 +113,12 @@ export function renderDeck(input: RenderInput): RenderedDeck {
 ${sections.join('\n')}
 <script type="application/json" id="deckdata">${safeJson(data)}</script>
 ${deckScript()}
+${COPY_LINK_SCRIPT}
 </body>
 </html>
 `;
-  return { html, guideHtml: renderGuide(input), photos: used };
+  // WL9.6: the presenter cockpit, so every Studio deck has it after a rebuild (see deckCockpit.ts for why it is a transform).
+  return { html: withCockpit(html), guideHtml: renderGuide(input), photos: used };
 }
 
 const GUIDE_CSS = `body{font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#1a202c;max-width:980px;margin:0 auto;padding:28px 18px 60px;background:#faf7f5}

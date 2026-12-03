@@ -2,10 +2,11 @@ import fs from 'fs';
 import path from 'path';
 import { parseBlueprint, type SessionBlueprint } from '../deckBlueprint';
 import { BlueprintRejected, writeBlueprint } from '../deckJob';
-import { deckWriterPrompt } from '../deckPrompts';
+import { DECK_WRITER_SYSTEM, deckWriterPrompt } from '../deckPrompts';
 import { agendaRows, assignPhotos, HOST_PHOTO, PHOTO_SET, renderDeck } from '../deckRender';
 import { deckScript } from '../deckScript';
 import { deckCss } from '../deckStyles';
+import { TIGHT_AGENDA_CSS, withCockpit } from '../deckCockpit';
 import { validateBlueprint } from '../validateBlueprint';
 import { sampleBlueprint } from './sampleBlueprint';
 
@@ -199,5 +200,40 @@ describe('generated modules match the hand-built deck', () => {
     const tpl = /<style>([\s\S]*?)<\/style>/.exec(read('openhouse-nov2026-deck/template.html'))![1].replace(/\{\{IMG:[^}]+\}\}/g, 'X');
     expect(css.startsWith(tpl)).toBe(true);
     expect(css).toContain('.pcard{');
+  });
+});
+
+describe('WL9.6: the Ep 2 and Ep 3 hand patches are now part of every deck', () => {
+  const html = render().html;
+
+  it('the presenter cockpit: notes, class chat, attendee view and the Live tab, opened full width', () => {
+    expect(count(html, /function wireCockpit/g)).toBe(1);
+    for (const id of ['cbChat', 'cbView', 'cbLive']) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain("var w = sw;");
+    expect(html).not.toContain('Math.round(sw / 5)');
+    expect(html).toContain('wireCockpit();');
+    expect(html).toContain("/admin/live/studio/' + K.sessionId");
+  });
+
+  it('adding the cockpit twice changes nothing, and a deck missing an anchor fails loudly', () => {
+    expect(withCockpit(html)).toBe(html);
+    expect(() => withCockpit('<html>no deck script</html>')).toThrow(/deck cockpit: expected 1/);
+  });
+
+  it('the lobby link copies instead of advancing the deck', () => {
+    expect(count(html, /data-copycheckin/g)).toBeGreaterThanOrEqual(3);
+    expect(html).toContain('Copy link for the Zoom chat');
+    expect(html).toContain('e.stopImmediatePropagation()');
+  });
+
+  it('the hot seat is the whole room, and the agenda fits a laptop', () => {
+    expect(html).toContain('🗳️ Everyone');
+    expect(html).not.toMatch(/stepbadge">[^<]*Volunteer/i);
+    expect(deckCss((p) => p).trimEnd().endsWith(TIGHT_AGENDA_CSS)).toBe(true);
+    expect(html).toContain(TIGHT_AGENDA_CSS);
+  });
+
+  it('the writer is told the hot seat is everyone, not volunteers', () => {
+    expect(DECK_WRITER_SYSTEM).toMatch(/shown to the room as "Everyone"[\s\S]*Do not ask for volunteers/);
   });
 });

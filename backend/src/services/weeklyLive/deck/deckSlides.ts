@@ -1,3 +1,4 @@
+import { COPY_LINK_MARKUP } from './deckCockpit';
 import type { DeckSlide } from './deckBlueprint';
 
 /**
@@ -36,7 +37,7 @@ const HOWTO = '<div class="howto"><div><b>1</b>Copy it on your phone, or click O
 const LOBBY = `<div class="ways">
         <div class="way"><div class="big">📱</div><h3>On your phone</h3><div class="bigqr" data-qr style="width:min(26vh,250px);height:min(26vh,250px)"></div>
           <ol><li>Point your camera at the code</li><li>Type your name and email</li><li>Keep the page open all class</li></ol></div>
-        <div class="way"><div class="big">💻</div><h3>On your computer</h3><div class="url" data-checkin></div>
+        <div class="way"><div class="big">💻</div><h3>On your computer</h3>${COPY_LINK_MARKUP}
           <ol><li>Click the link in the Zoom chat</li><li>Type your name and email</li><li>Click <b>Open as a side window</b> so the class keeps the rest of your screen</li></ol>
           <div class="counter-row"><span>In the room</span><div class="count" data-present>0</div></div></div>
       </div>`;
@@ -58,7 +59,7 @@ function body(s: DeckSlide, c: SlideContext): string {
     case 'mistake': return `${brand(s.title)}${kicker(s)}${head(s)}${s.pair ? `<div class="vs"><div class="desc no"><small>❌ Not this</small><p>${esc(s.pair.no)}</p></div><div class="desc yes"><small>✅ This</small><p>${esc(s.pair.yes)}</p></div></div>` : ''}${sub(s.body)}`;
     case 'chain': return `${brand(s.title)}${kicker(s)}${head(s)}<div class="chain">${s.steps
       .map((x, k) => `<div class="link" style="background:${CHAIN_COLORS[k % 3]}"><div class="ic">${esc(x.icon)}</div><b>${esc(x.label)}</b><span>${esc(x.text)}</span></div>`).join('<div class="arrow">→</div>')}</div>`;
-    case 'hotseat': return `${brand('Your turn')}<div class="split"><div class="hstack"><div><div class="stepbadge">🙋 Hot seat</div>${head(s)}${sub(s.body)}</div>${photoBox(c, 'auto')}</div>${promptCard(s)}</div>`;
+    case 'hotseat': return `${brand('Your turn')}<div class="split"><div class="hstack"><div><div class="stepbadge">🗳️ Everyone</div>${head(s)}${sub(s.body)}</div>${photoBox(c, 'auto')}</div>${promptCard(s)}</div>`;
     case 'recap': return `${brand('Recap')}${kicker(s)}<h2>${esc(s.headline)}</h2><div class="three">${s.bullets.map((b, k) => `<div><div class="n">${k + 1}</div><p>${esc(b)}</p></div>`).join('')}</div>`;
     case 'next': return `${brand('Next Monday')}${split(`<div class="kicker">Next Monday · 6:30 PM Central</div><h2>${esc(c.nextWeek.question)}</h2><p class="sub">${esc(c.nextWeek.promise)}</p><ul class="points"><li>Questions now? <b>Type them on your phone or computer</b>, they show up here</li></ul>`, c)}`;
     default: return '';
