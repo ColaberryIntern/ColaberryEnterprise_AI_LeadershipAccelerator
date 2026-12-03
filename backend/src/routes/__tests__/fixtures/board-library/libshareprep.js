@@ -218,11 +218,19 @@ function errorText(e) {
 const outcomeKnown = (e) => !!(e && (e.status ? e.serverClass || (e.status >= 400 && e.status < 500)
   : e.errorClass === 'AuthError' || e.errorClass === 'ValidationError')); // no status: refused on this computer, so nothing left it
 
-/** The share in "My shares" that a pending send made, or null. Matched by type and name, sent at or after the send. */
+/**
+ * The share in "My shares" that a pending send made, or null. My shares carries neither the key nor the hash, so it is
+ * matched by type and name, sent no earlier than 2 minutes before the send (the server's clock may differ from this
+ * computer's), newest first. 1.45.0: a share that cannot be this send is left out, so a look-up never settles a send on
+ * an older share: one taken back (withdrawn) that was sent before this send began, and one decided before it began (a
+ * share this send made cannot be decided before it was sent). A share left out only keeps the send pending; Try again
+ * reuses its key, so it can never make two shares.
+ */
 function findSent(mine, p) {
-  const from = Number(p.at) - 2 * 60e3;
-  return (mine || []).filter((s) => s.type === p.type && s.name === p.name && Date.parse(s.submittedAt || '') >= from)
-    .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))[0] || null;
+  const at = Number(p.at), from = at - 2 * 60e3, t = (x) => Date.parse(x || '');
+  const older = (s) => (s.status === 'withdrawn' && t(s.submittedAt) < at) || (s.decidedAt && t(s.decidedAt) < at);
+  return (mine || []).filter((s) => s.type === p.type && s.name === p.name && t(s.submittedAt) >= from && !older(s))
+    .sort((a, b) => t(b.submittedAt) - t(a.submittedAt))[0] || null;
 }
 
 module.exports = { buildEnvelope, sha256Hex, shareType, cannotShare, prepareCopy, formFields, findingText, errorText, outcomeKnown, findSent, LABELS };
