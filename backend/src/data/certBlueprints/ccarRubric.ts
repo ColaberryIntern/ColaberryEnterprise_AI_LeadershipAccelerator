@@ -177,7 +177,7 @@ export const RUBRIC: readonly DimensionSpec[] = [
     id: 'scenario_framing',
     label: 'Opens with an observed situation',
     reference: 'All 12 reference items open with a production symptom.',
-    why: 'The exam tests judgement about situations, not recall of definitions. A '
+    why: 'The exam tests judgment about situations, not recall of definitions. A '
       + 'student drilled on definitional items has practised a different skill.',
   },
   {

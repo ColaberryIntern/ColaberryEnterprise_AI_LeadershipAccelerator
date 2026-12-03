@@ -5,7 +5,7 @@
  * items at all, D2 had one, and half the published objectives had no question
  * against them. Nothing failed, because nothing checked. These tests are that
  * check, and they are deliberately about COVERAGE rather than content — whether
- * an item is any good is a human's judgement, but whether an objective has one
+ * an item is any good is a human's judgment, but whether an objective has one
  * is arithmetic and should never have been left to inspection.
  */
 import { CCAR_F_ALL_ITEMS, MOCK_DEMAND, assertBankShape } from '../items';

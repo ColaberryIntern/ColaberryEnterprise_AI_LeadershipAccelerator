@@ -41,7 +41,7 @@ import { item } from './items/itemFactory';
  * so these three will always score `absent` on the rubric's option_count
  * dimension and can never reach all six. That is a declared residual, not an
  * oversight: twelve samples cannot prove the exam contains no multi-select item,
- * and converting a "which two" judgement into a single-select one to make a
+ * and converting a "which two" judgment into a single-select one to make a
  * metric go green would be reshaping the question to fit the ruler.
  */
 
@@ -125,9 +125,9 @@ export const CCAR_F_SAMPLE_ITEMS: DraftRevisionInput[] = [
      ['D', 'Judging whether a retrieved document is relevant enough to read in full']],
     ['A'],
     'Known inputs, fixed rules, one right answer. Deterministic code is cheaper, testable and cannot hallucinate a reference. The general rule: if you can write the rules down, write the rules down.',
-    { B: 'A judgement call between defensible positions.',
+    { B: 'A judgment call between defensible positions.',
       C: 'Depends on what the results turn out to say. The strongest distractor, because it looks procedural.',
-      D: 'Relevance is a judgement about meaning.' }),
+      D: 'Relevance is a judgment about meaning.' }),
 
   item('CCARF-B1', 'D2', 'D2.1', 'S1', 'medium',
     'Reviewers report that a support agent issued a $180 refund despite the system prompt stating a $50 limit in plain terms. The customer had argued the case over several turns, and the agent agreed the circumstances were exceptional. Where does the cap belong?',
@@ -160,7 +160,7 @@ export const CCAR_F_SAMPLE_ITEMS: DraftRevisionInput[] = [
      ['C', 'A larger context window, so the agent can hold the full history of what it has already tried'],
      ['D', 'A stronger model, which is less likely to repeat a diagnostic step that has already failed']],
     ['A', 'B'],
-    'A is the hard backstop every agentic loop needs — a bound that does not depend on the model\'s judgement. B is the graceful path: most looping happens because no legitimate action remains and the agent has nowhere to go.',
+    'A is the hard backstop every agentic loop needs — a bound that does not depend on the model\'s judgment. B is the graceful path: most looping happens because no legitimate action remains and the agent has nowhere to go.',
     { C: 'Lets it remember forty failed turns rather than stopping at three. The strongest distractor.',
       D: 'Reduces the rate and leaves the loop unbounded.' }),
 
@@ -268,7 +268,7 @@ export const CCAR_F_SAMPLE_ITEMS: DraftRevisionInput[] = [
      ['D', 'Composing the review comment from the findings so it reads clearly for the pull request author']],
     ['A', 'B'],
     'A is a deterministic boundary check on tool arguments, which holds regardless of what the model attempts. B is deterministic side-effect work that should not depend on the model remembering to do it.',
-    { C: 'A judgement about the change that only the model can make.',
+    { C: 'A judgment about the change that only the model can make.',
       D: 'Language work, which is the model\'s job. The strongest distractor, because it looks mechanical.' }),
 
   item('CCARF-D4', 'D3', 'D3.6', 'S5', 'medium',

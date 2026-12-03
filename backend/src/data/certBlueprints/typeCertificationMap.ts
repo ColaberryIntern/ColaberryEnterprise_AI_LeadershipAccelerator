@@ -4,7 +4,7 @@
  *
  * `curriculum_type_definitions.certification_mapping` is a jsonb column that
  * has been empty on all 53 active types. Filling it is the third of the four
- * classroom phases, and it is the one that needs judgement rather than typing,
+ * classroom phases, and it is the one that needs judgment rather than typing,
  * because a wrong mapping does not fail loudly. It reads as progress.
  *
  * THE FINDING THAT SHAPED THIS FILE. Most types cannot honestly be mapped at
