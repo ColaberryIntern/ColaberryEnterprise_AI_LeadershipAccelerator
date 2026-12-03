@@ -253,7 +253,7 @@ export const D3_ITEMS: DraftRevisionInput[] = [
   item('CCARF-D3-20', 'D3', 'D3.5', 'S2', 'medium',
     'Reviewers report that refinement keeps running past the point of usefulness, and that one module went through nine rounds before somebody stopped it. They want a rule for when to stop. What is the most reliable stopping condition?',
     [['A', 'The code meets the stated requirements and passes its tests, with no specific defect outstanding'],
-     ['B', 'A fixed number of refinement rounds agreed in advance, after which the result is accepted'],
+     ['B', 'A fixed number of refinement rounds agreed in advance, after which the result is accepted, the same number for every module'],
      ['C', 'The reviewer can no longer find anything they would personally have written differently'],
      ['D', 'The most recent round produced a smaller improvement than the round that came before it']],
     ['A'],
