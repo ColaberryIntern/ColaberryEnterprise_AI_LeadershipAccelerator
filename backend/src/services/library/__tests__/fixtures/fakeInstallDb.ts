@@ -8,7 +8,7 @@
  */
 import { liveAudienceFilter } from '../../libraryAccess';
 import {
-  downloadSql, ENSURE_ROW_SQL, EVENT_SQL, GRANT_SQL, GRANTED_SQL, KNOWN_ITEM_SQL, LOCK_ROW_SQL, MOVE_ROW_SQL, SEEN_SQL, STATUS_SQL,
+  downloadSql, ENSURE_ROW_SQL, EVENT_SQL, GRANT_SQL, GRANTED_SQL, KNOWN_ITEM_SQL, LOCK_ROW_SQL, MOVE_ROW_SQL, replacementSql, SEEN_SQL, STATUS_SQL,
 } from '../../libraryInstalls';
 
 export interface FItem { id: string; type: 'skill' | 'prompt'; name: string; live: string | null }
@@ -71,6 +71,13 @@ export function fakeInstallDb() {
       return [];
     }
     if (sql === MOVE_ROW_SQL) { const x = s.installs.find((i) => i.id === r.id)!; x.version = r.versionId; x.last = r.number; return []; }
+    if (filters().some((f) => sql === replacementSql(f))) { // LB4.4: the live version of a pulled version's item, if visible
+      return s.versions.filter((pv) => r.pulled.includes(pv.id) && pv.status === 'pulled').flatMap((pv) => {
+        const i = s.items.find((x) => x.id === pv.item);
+        const v = i && visible(r.libraryAudiences)(i) ? s.versions.find((x) => x.id === i.live) : undefined;
+        return v ? [{ pulled_id: pv.id, version_id: v.id, version_number: v.number }] : [];
+      });
+    }
     if (sql === STATUS_SQL) {
       return s.grants.filter((g) => g.me === r.me && g.device === r.device && r.versions.includes(g.version))
         .map((g) => ({ version_id: g.version, status: s.versions.find((v) => v.id === g.version)!.status }));

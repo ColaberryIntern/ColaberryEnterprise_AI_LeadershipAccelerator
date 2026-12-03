@@ -23,6 +23,7 @@ import { LibraryInvalid, LibraryNotFound, type Audience, type LibraryType } from
  *                    Access and pulls are not checked: neither blocks a report, and a report never returns content.
  *   pullStatus       for up to 100 version ids: 'pulled' or 'not_pulled' for each one with a grant for this person AND
  *                    device; every other id is 'unknown', exactly as if it did not exist.
+ *   pullReplacements LB4.4: for those pulled versions, the item's live version now, only if this person may see it (C8)
  *
  * Emails are the sign-in email, trimmed and lower-cased. Nothing here logs; the routes log ids and counts only.
  * Failure: database errors are thrown unchanged to the route (which answers 503 or 500 and logs only the class and SQL
@@ -185,5 +186,33 @@ export async function pullStatus(input: { email: string; deviceId: string; versi
     const id = String(r.version_id).toLowerCase();
     if (id in out) out[id] = r.status === 'pulled' ? 'pulled' : 'not_pulled';
   }
+  return out;
+}
+
+// ---- (d) The replacement for a pulled version (LB4.4, D11; C8 and D2) ----
+
+export interface Replacement { versionId: string; versionNumber: number | null }
+
+/** The item's live version, for pulled versions only, through the SAME audience filter as every list and read (C8). */
+export function replacementSql(filterSql: string): string {
+  return `SELECT pv.id::text AS pulled_id, v.id::text AS version_id, v.version_number
+            FROM library_versions pv JOIN library_items i ON i.id = pv.item_id JOIN library_versions v ON v.id = i.live_version_id
+           WHERE pv.id::text IN (:pulled) AND pv.status = 'pulled' AND ${filterSql}`;
+}
+
+/**
+ * For the pulled versions pullStatus already answered for this person and device (so only versions granted to them),
+ * the version live in their item now, ONLY when they may see it now (`audiences` from libraryAccessFor: empty when they
+ * may not use the Library, so nothing is named). A version they may not see is left out, exactly as if there were none.
+ * Never content: an id and a number.
+ */
+export async function pullReplacements(pulledIds: readonly string[], audiences: readonly Audience[], opts: InstallOptions = {}): Promise<Record<string, Replacement>> {
+  const ids = pulledIds.map((x) => String(x).toLowerCase()).filter(isLibraryId).slice(0, MAX_STATUS_IDS);
+  const filter = liveAudienceFilter(audiences);
+  if (!ids.length || !filter.replacements.libraryAudiences) return {};
+  const rows = await select<{ pulled_id: string; version_id: string; version_number: number | null }>(opts.db || sequelize, replacementSql(filter.sql),
+    { ...filter.replacements, pulled: ids });
+  const out: Record<string, Replacement> = {};
+  for (const r of rows) out[String(r.pulled_id).toLowerCase()] = { versionId: String(r.version_id).toLowerCase(), versionNumber: r.version_number ?? null };
   return out;
 }

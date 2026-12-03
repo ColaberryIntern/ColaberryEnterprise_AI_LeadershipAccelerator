@@ -78,6 +78,19 @@ export const ItemOut = z.object({
   files: z.array(z.object({ path: z.string(), text: z.string() }).strict()),
 }).strict();
 
+/** LB4.4 (M0 Q3 = B): pull one version. The reason is required; the sha256 is the one the approver read. */
+export const PullBody = z.object({
+  pullKey: z.string().regex(/^[A-Za-z0-9._:-]{8,64}$/),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  reason: z.string().trim().min(1).max(2000),
+}).strict();
+export const PULL_OUTCOME_VALUES = ['restored', 'not_live', 'no_earlier', 'own_version', 'own_replacement', 'lookup_unclear'] as const;
+export const PullOut = z.object({
+  versionId: z.string(), itemId: z.string(), status: z.literal('pulled'), liveVersionId: z.string().nullable(),
+  replacement: z.object({ versionId: z.string(), versionNumber: z.number().nullable(), audience: z.enum(AUDIENCES).nullable() }).strict().nullable(),
+  outcome: z.enum(PULL_OUTCOME_VALUES), replayed: z.boolean(),
+}).strict();
+
 export const LibraryMeOut = z.object({
   role: z.enum(LIBRARY_ROLES), canUse: z.boolean(), audiences: z.array(z.enum(AUDIENCES)),
   dailyLimit: z.number(), sharesToday: z.number(), resetsAt: z.string(),

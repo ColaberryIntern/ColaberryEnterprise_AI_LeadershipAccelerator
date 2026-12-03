@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { librarySettings } from '../../services/library/libraryAccessService';
 import { decideShare, DECISIONS, NOTE_MAX } from '../../services/library/libraryDecide';
+import { pullVersion } from '../../services/library/libraryPull';
+import { PullBody, PullOut } from './boardLibrarySchemas';
 import { trackShare } from '../../services/library/libraryQueue';
 import { AUDIENCES, LibraryInvalid, LIBRARY_TYPES, VERSION_STATUSES } from '../../services/library/libraryTypes';
 import { sendValidated } from '../campusRoutes';
@@ -14,6 +16,8 @@ import { handle, libraryContext, libraryLog } from './boardLibraryRoutes';
  *
  *   POST /api/board/library/shares/:id/decide    approve (with the audience the approver confirmed), send back (a note) or
  *                                                 reject (a reason); with the sha256 read and the expected live version (C4)
+ *   POST /api/board/library/versions/:id/pull    LB4.4: pull an approved version, with a reason and the sha256 read; the
+ *                                                 newest earlier approved version goes live when C16 and D2 allow it
  *   GET  /api/board/track/library/:versionId     the request panel for one share (registered by boardTrackRoutes.ts):
  *                                                 every field and file, the check result, and the live version for an update
  *
@@ -63,6 +67,19 @@ router.post('/api/board/library/shares/:id/decide', libraryContext, handle('boar
   libraryLog('info', 'board_library_decided', ctx.cid, ctx.started, 'success', { version_id: out.versionId, item_id: out.itemId,
     decision: body.data.decision, status: out.status, version_number: out.versionNumber, replayed: out.replayed });
   sendValidated(res, DecideOut, out, 'board_library_decide');
+}));
+
+// LB4.4 (M0 Q3 = B, C16, D2): pull one approved version. Only the Library approver (409 NotAllowed for everyone else,
+// never 401 or 403 after sign-in). Logs ids, the outcome and the reason's LENGTH, never its text or an email.
+router.post('/api/board/library/versions/:id/pull', libraryContext, handle('board_library_pull', async (req, res, ctx) => {
+  const body = PullBody.safeParse(req.body);
+  if (!body.success) throw new LibraryInvalid('pull body');
+  const who = req.board!;
+  const out = await pullVersion({ puller: { email: who.email, isApprover: who.isApprover }, libraryApprovers: librarySettings().libraryApprovers,
+    versionId: String(req.params.id), pullKey: body.data.pullKey, sha256: body.data.sha256, reason: body.data.reason }, { correlationId: ctx.cid });
+  libraryLog('info', 'board_library_pulled', ctx.cid, ctx.started, 'success', { version_id: out.versionId, item_id: out.itemId, outcome: out.outcome,
+    live_version_id: out.liveVersionId, reason_length: body.data.reason.length, replayed: out.replayed });
+  sendValidated(res, PullOut, out, 'board_library_pull');
 }));
 
 /** The Library tracker's handlers, for boardTrackRoutes.ts: context (cid, readiness), then the Library approver's view. */

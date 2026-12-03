@@ -31,6 +31,8 @@ export const LIBRARY_ERROR_CLASSES = [
   'ContentChanged', 'LiveVersionChanged',
   // LB4.1 (D11): an install report whose change number is already used by a different change id.
   'InstallConflict',
+  // LB4.4 (M0 Q3 = B): a pull of a version that is not approved now (already pulled by another pull, or never approved).
+  'NotPullable',
 ] as const;
 export type LibraryErrorClass = (typeof LIBRARY_ERROR_CLASSES)[number];
 

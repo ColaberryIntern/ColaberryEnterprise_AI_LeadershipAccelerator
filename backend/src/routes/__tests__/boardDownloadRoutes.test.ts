@@ -109,7 +109,8 @@ describe('the public download check (Global content, skills)', () => {
   it('refuses the Library page modules that share, review, browse Global, edit, add and update', () => {
     for (const m of ['libglobal', 'libglobalview', 'libshare', 'libshareprep', 'libreview', 'libdecide', 'libwire', 'libview', 'libedit',
       'libadd', 'libaddview', 'libaddchoices', 'libinstall', 'libinstallstate', 'libinstallfs', 'libinstallrecover', 'librecord', 'libglobalprompts', 'libcompare', 'libpullwarn', // LB4.1
-      'libupdate', 'libupdateview']) { // LB4.2
+      'libupdate', 'libupdateview', // LB4.2
+      'libpull', 'libpullview']) { // LB4.4: the approver's Pull
       const name = `extension/${m}.js`;
       expect(publicDownloadProblems(plus(name))).toEqual([`${name}: a Library page module`]);
     }

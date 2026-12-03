@@ -130,9 +130,60 @@ describe('install routes (LB4.1)', () => {
     expect([r.status, r.body]).toEqual([200, { received: 1 }]);
     expect(f.s.installs[0]).toMatchObject({ version: v, last: 1 });
     const s = await status(`${v},${cid(9)}`);
-    expect([s.status, s.body]).toEqual([200, { versions: { [v]: 'pulled', [cid(9)]: 'unknown' } }]);
-    expect(mockAccess).toHaveBeenCalledTimes(1); // only the download asked for access
+    expect([s.status, s.body]).toEqual([200, { versions: { [v]: 'pulled', [cid(9)]: 'unknown' }, replacements: {} }]);
+    // The download asked for access, and (LB4.4) the status asked once more, only because a version was pulled.
+    expect(mockAccess).toHaveBeenCalledTimes(2);
     expectClean();
+  });
+});
+
+// Its own block (not nested above) so neither callback passes the 100-line function limit; the hooks above are file-wide.
+describe('install routes (LB4.1)', () => {
+  describe('LB4.4: the replacement for a pulled version (D11, C8, D2)', () => {
+    /** v (employees) was live; v2 is pulled after the person added it, and v is live again. */
+    async function pulledV2(audience = 'employees'): Promise<string> {
+      const v2 = f.id();
+      f.s.versions.push({ ...f.s.versions[0], id: v2, number: 2, audience: 'employees_and_interns' });
+      f.s.items[0].live = v2;
+      await download({ itemId: item, versionId: v2, deviceId: DEV });
+      f.s.versions.find((x) => x.id === v2)!.status = 'pulled';
+      f.s.versions[0].audience = audience;
+      f.s.items[0].live = v;
+      return v2;
+    }
+    it('names the version live now, for a pulled version the person may see; nothing for one not pulled', async () => {
+      const v2 = await pulledV2();
+      await download(); // v is live again, and granted too
+      const r = await status(`${v2},${v}`);
+      expect([r.status, r.body]).toEqual([200, { versions: { [v2]: 'pulled', [v]: 'not_pulled' }, replacements: { [v2]: { versionId: v, versionNumber: 1 } } }]);
+      expectClean();
+    });
+    it('an intern who added the version for employees and interns is told it was pulled, but v1 (employees only) is NOT named (C8)', async () => {
+      const v2 = await pulledV2('employees');
+      access({ role: 'intern', audiences: ['employees_and_interns'] });
+      const r = await status(v2);
+      expect(r.body).toEqual({ versions: { [v2]: 'pulled' }, replacements: {} });
+    });
+    it('someone who can no longer use the Library still gets the pull status, and no replacement', async () => {
+      const v2 = await pulledV2();
+      // canUse is what decides: the audiences an access answer still lists are not used once the Library is closed.
+      access({ canUse: false, audiences: ['employees', 'employees_and_interns'], role: 'employee' });
+      expect((await status(v2)).body).toEqual({ versions: { [v2]: 'pulled' }, replacements: {} });
+    });
+    it('a failed access lookup still answers the status, names no replacement, and logs only the error class', async () => {
+      const v2 = await pulledV2();
+      mockAccess.mockRejectedValue(Object.assign(new Error(`lookup for ${EMAIL} failed`), { name: 'SequelizeConnectionError' }));
+      const r = await status(v2);
+      expect([r.status, r.body]).toEqual([200, { versions: { [v2]: 'pulled' }, replacements: {} }]);
+      expect(lines.some((l) => /board_library_install_status_access/.test(l) && /SequelizeConnectionError/.test(l))).toBe(true);
+      expectClean();
+    });
+    it('nothing pulled: the access lookup is not even made', async () => {
+      await download();
+      jest.clearAllMocks();
+      expect((await status(v)).body).toEqual({ versions: { [v]: 'not_pulled' }, replacements: {} });
+      expect(mockAccess).not.toHaveBeenCalled();
+    });
   });
 
   it('a conflict is 409 InstallConflict with only the highest number; a missing item is the normal success', async () => {
