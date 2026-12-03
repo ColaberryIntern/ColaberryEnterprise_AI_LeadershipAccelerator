@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Router, type NextFunction, type Request, type Response } from 'express';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import type { z } from 'zod';
 import { libraryReady } from '../../boot/libraryBoot';
 import { libraryAccessFor, type LibraryAccessResult } from '../../services/library/libraryAccessService';
@@ -106,14 +107,45 @@ async function openFor(req: Request): Promise<LibraryAccessResult> {
   return access;
 }
 
+/** The board's X-Correlation-ID when it is a UUID, else a new one; kept on res.locals and sent back in the header. */
+function assignCorrelationId(req: Request, res: Response): string {
+  const sent = req.get('X-Correlation-ID');
+  res.locals.libraryCid = sent && UUID.test(sent) ? sent.toLowerCase() : crypto.randomUUID();
+  res.set('X-Correlation-ID', res.locals.libraryCid);
+  return res.locals.libraryCid;
+}
+
+/** Tool-standard G7: the per-minute ceiling for one board session. BOARD_LIBRARY_RATE_LIMIT overrides it (read per request). */
+export const LIBRARY_RATE_LIMIT = 120;
+export const libraryRateLimitMax = (): number => {
+  const set = Number(process.env.BOARD_LIBRARY_RATE_LIMIT);
+  return Number.isInteger(set) && set > 0 ? set : LIBRARY_RATE_LIMIT;
+};
+/**
+ * Tool-standard G7: at most libraryRateLimitMax() Library requests a minute per board session (the tracker included).
+ * Mounted in boardRoutes.ts after requireBoard, so req.board is set; an unsigned request (never reaches here) would fall
+ * back to the address. It runs BEFORE libraryContext, so it assigns the correlation id itself. Memory store: one
+ * backend container, so the count is per process and restarts at zero on a deploy (accepted: it is a brake, not a quota).
+ */
+export const libraryRateLimit = rateLimit({
+  windowMs: 60_000,
+  limit: () => libraryRateLimitMax(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.board?.sessionId ? `board:${req.board.sessionId}` : `ip:${ipKeyGenerator(req.ip ?? '')}`),
+  handler: (req, res) => {
+    const cid = assignCorrelationId(req, res);
+    libraryLog('warn', 'board_library_too_fast', cid, Date.now(), 'failure', { path: req.path.slice(0, 80), limit: libraryRateLimitMax() }, 'TooFast');
+    refuse(res, 429, 'TooFast', 'Too many Library requests in one minute. Wait a minute and try again.');
+  },
+});
+
 /**
  * Every Library request: a correlation id, then readiness (503 when a Library object is missing), before anything else.
  * Exported for the LB2.5 routes outside this router (decisions and the Library tracker), which apply it per route.
  */
 export function libraryContext(req: Request, res: Response, next: NextFunction): void {
-  const sent = req.get('X-Correlation-ID');
-  res.locals.libraryCid = sent && UUID.test(sent) ? sent.toLowerCase() : crypto.randomUUID();
-  res.set('X-Correlation-ID', res.locals.libraryCid);
+  assignCorrelationId(req, res);
   if (!libraryReady()) {
     libraryLog('warn', 'board_library_unavailable', res.locals.libraryCid, Date.now(), 'failure', { path: req.path.slice(0, 80) }, 'LibraryUnavailable');
     refuse(res, 503, 'LibraryUnavailable', 'The Library is not available just now. The rest of the board still works.');

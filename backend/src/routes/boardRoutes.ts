@@ -14,7 +14,7 @@ import presenceRoutes from './board/boardPresenceRoutes';
 import trackRoutes from './board/boardTrackRoutes';
 import downloadRoutes from './board/boardDownloadRoutes';
 import briefRoutes from './board/boardBriefRoutes';
-import libraryRoutes from './board/boardLibraryRoutes';
+import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
 
@@ -124,6 +124,9 @@ router.get('/api/board/gov', async (req, res) => {
   try { sendValidated(res, GovOut, await govContractsFor(req.board!), 'board_gov'); } catch (err) { fail(res, err, 'board_gov_failed'); }
 });
 
+// Tool-standard G7: the per-minute Library limit, per board session, on the Library AND its tracker. It must come before
+// trackRoutes (which serves /api/board/track/library/:versionId) and after requireBoard (it keys on req.board.sessionId).
+router.use(['/api/board/library', '/api/board/track/library'], libraryRateLimit);
 router.use(builderRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);

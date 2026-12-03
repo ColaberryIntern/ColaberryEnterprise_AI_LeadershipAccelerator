@@ -23,6 +23,7 @@ jest.mock('../../services/library/libraryPeople', () => ({ ...jest.requireActual
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
+import { libraryRateLimit } from '../board/boardLibraryRoutes';
 import { setLibraryReady } from '../../boot/libraryBoot';
 import { sequelize } from '../../config/database';
 import { state } from '../../services/library/__tests__/fixtures/fakeDecideDb';
@@ -71,6 +72,8 @@ const NOW = Date.parse('2026-12-02T18:00:00.000Z');
 const CHANGE = { id: '55555555-5555-4555-8555-555555555555', kind: 'tool', title: 'Need a CRM read tool', domain_key: 'admissions',
   requested_by_identity: 'om-b', requested_at: '2026-12-01T12:00:00.000Z' };
 beforeEach(() => {
+  // Every test here signs in as session s1; the per-minute Library limit (G7) counts per test, not per file.
+  libraryRateLimit.resetKey('board:s1');
   jest.clearAllMocks(); setBoardReady(true); setLibraryReady(true);
   sha = resetWorld(SENDER, SHARE);
   spies = (['log', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));

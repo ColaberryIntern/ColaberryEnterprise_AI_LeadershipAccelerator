@@ -13,6 +13,7 @@ import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
+import { libraryRateLimit } from '../board/boardLibraryRoutes';
 import { setLibraryReady } from '../../boot/libraryBoot';
 import { buildEnvelope, sha256Hex } from '../../services/library/libraryHash';
 import { sequelize } from '../../config/database';
@@ -76,6 +77,8 @@ const contentReads = () => fake.calls.filter((c) => readsContent(c.sql));
 
 let spies: jest.SpyInstance[] = [];
 beforeEach(() => {
+  // Every test here signs in as session s1; the per-minute Library limit (G7) counts per test, not per file.
+  libraryRateLimit.resetKey('board:s1');
   jest.clearAllMocks(); resetFake(); setBoardReady(true); setLibraryReady(true);
   spies = (['log', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
   // The real Sequelize object (the models need it), with its two entry points answered by the recording fake.
