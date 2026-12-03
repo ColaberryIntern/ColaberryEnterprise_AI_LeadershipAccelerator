@@ -35,7 +35,8 @@ function errorFor(status, msg, data) {
   const findings = Array.isArray(d.findings) ? d.findings.slice(0, 200).filter((f) => f && typeof f.file === 'string' && typeof f.rule === 'string')
     .map((f) => ({ file: f.file.slice(0, 200), line: Number(f.line) || 0, rule: f.rule.slice(0, 60), level: f.level === 'warn' ? 'warn' : 'block' })) : undefined;
   e.detail = { ...(findings ? { findings } : {}), ...(Number.isFinite(d.limit) ? { limit: d.limit } : {}), ...(typeof d.resetsAt === 'string' ? { resetsAt: d.resetsAt.slice(0, 40) } : {}),
-    ...(Number.isInteger(d.lastChangeNumber) && d.lastChangeNumber >= 0 ? { lastChangeNumber: d.lastChangeNumber } : {}) }; // LB4.1 InstallConflict (D11)
+    ...(Number.isInteger(d.lastChangeNumber) && d.lastChangeNumber >= 0 ? { lastChangeNumber: d.lastChangeNumber } : {}), // LB4.1 InstallConflict (D11)
+    ...(Array.isArray(d.problems) ? { problems: d.problems.filter((x) => typeof x === 'string').slice(0, 8).map((x) => x.slice(0, 300)) } : {}) }; // the bid rubric's shape problems (2026-12-03)
   return e;
 }
 /** Errors that are answers, not trouble on the way: never retried. */
