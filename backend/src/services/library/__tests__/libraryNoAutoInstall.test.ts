@@ -34,6 +34,9 @@ import { fakeDecideDb, resetDecideDb, state } from './fixtures/fakeDecideDb';
  * Attempt 2: banned words alone let an innocent name through (all_staff, allStaff), so the columns (LIBRARY_COLUMNS) and every
  * schema's fields (SCHEMA_FIELDS) are now EXACT lists, and the "only the install routes reach it" check lists every source
  * file that names the install module or its writers, whatever the import syntax (INSTALL_MODULE_USERS).
+ * LB4.4 (carry-overs from LB4.3's regrade): a column added by ALTER TABLE counts as a column (N2); every schema's enum values
+ * and literals are an exact list too (SCHEMA_VALUES, N5); and a Library route never builds, extends or merges a schema
+ * inside a handler: it validates only with the exported schemas these lists cover (N6).
  *
  * REACH is deliberately wide ("everyone", "reach", "auto", "broadcast", "push to"). The one allowed hit is the Library GATE
  * value 'everyone' in libraryAccess.ts (who may OPEN the Library, LB2.3, M0 Q6), which is a setting read from the
@@ -82,7 +85,33 @@ function tableColumns(): Record<string, string[]> {
     parts.push(cur);
     out[table] = parts.map((p) => p.trim().split(/\s+/)[0]).filter((w) => w && w.toUpperCase() !== 'CONSTRAINT');
   }
+  // LB4.3 carry-over (N2): a column can also arrive by ALTER TABLE, as its own statement or inside a DO block or a function.
+  // ADD [COLUMN] [IF NOT EXISTS] c joins its table's list (so it must be on LIBRARY_COLUMNS too); any other change to a
+  // Library table (DROP, RENAME, ALTER COLUMN, ADD CONSTRAINT...) is listed as "ALTER: <clause>", which no list allows.
+  for (const s of libraryStatements()) {
+    for (const [, table, rest] of s.matchAll(/ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?"?(\w+)"?\s+([^;]*)/gi)) {
+      if (!/^library_/i.test(table)) continue;
+      const key = table.toLowerCase();
+      for (const clause of topLevelParts(rest)) {
+        const add = clause.match(/^ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/i);
+        const col = add && !/^(CONSTRAINT|PRIMARY|UNIQUE|CHECK|FOREIGN|EXCLUDE)$/i.test(add[1]) ? add[1] : null;
+        (out[key] = out[key] || []).push(col || `ALTER: ${clause.replace(/\s+/g, ' ').slice(0, 80)}`);
+      }
+    }
+  }
   return out;
+}
+/** Split SQL at commas outside parentheses, trimmed, empty parts left out. */
+function topLevelParts(sql: string): string[] {
+  const parts: string[] = [];
+  let depth = 0, cur = '';
+  for (const ch of sql) {
+    if (ch === '(') depth++;
+    if (ch === ')') depth--;
+    if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch;
+  }
+  parts.push(cur);
+  return parts.map((p) => p.trim()).filter(Boolean);
 }
 
 /**
@@ -118,6 +147,33 @@ const SCHEMA_FIELDS: Record<string, string[]> = Object.fromEntries(Object.entrie
   SubmitOut: ['blocked', 'check', 'dailyLimit', 'findings', 'itemId', 'replayed', 'resetsAt', 'sha256', 'sharesToday', 'status', 'versionId', ...FINDING],
   WithdrawOut: ['id', 'replayed', 'status'],
 }).map(([k, v]) => [k, [...v].sort()]));
+
+/**
+ * SCHEMA_VALUES (LB4.3 carry-over N5): the EXACT enum values and literals (every level) of each schema above. A new value
+ * with an innocent name ('approve_all' on a decision) fails, not only a banned word.
+ * TO EXTEND: add the value to its schema here, with a one-line reason.
+ */
+const AUD = ['employees', 'employees_and_interns']; // who an approved version is for (C8)
+const TYPE = ['prompt', 'skill']; // the two Library item types
+const STATUS = ['approved', 'pulled', 'rejected', 'sent_back', 'submitted', 'withdrawn']; // a version's status (VERSION_STATUSES)
+const LEVEL = ['block', 'warn']; // a safety check finding's level (LB2.2)
+const SCHEMA_VALUES: Record<string, string[]> = Object.fromEntries(Object.entries({
+  DecideBody: ['approve', 'reject', 'send_back', ...AUD], // the three decisions (DECISIONS) and the audience
+  DecideOut: [...STATUS, ...AUD],
+  DownloadBody: [], DownloadOut: TYPE,
+  ErrorOut: ['ContentChanged', 'DailyLimit', 'IdempotencyConflict', 'IdentityUnclear', 'InstallConflict', 'Invalid', 'LibraryBusy', 'LibraryClosed',
+    'LibraryFailed', 'LibraryUnavailable', 'LiveVersionChanged', 'NameTaken', 'NotAllowed', 'NotFound', 'NotPullable', 'NotWaiting', 'OwnShare',
+    'ShareBlocked', 'TooLarge', ...LEVEL], // LIBRARY_ERROR_CLASSES (C10; NotPullable: LB4.4) and the findings a refusal carries
+  ItemOut: [...AUD, ...TYPE], ItemsOut: [...AUD, ...TYPE], ItemsQuery: TYPE,
+  LibraryMeOut: ['boardApprover', 'employee', 'intern', 'libraryApprover', 'unknown', ...AUD], // LIBRARY_ROLES and the audiences they see
+  LibraryTrackOut: ['library', ...STATUS, ...AUD, ...TYPE, ...LEVEL], // kind: 'library' (the tracker's row kind)
+  MySharesOut: [...STATUS, ...TYPE, ...LEVEL],
+  PullBody: [], // LB4.4: no enum: the version is in the path, the body is its sha256, a reason and a replay key
+  PullOut: ['lookup_unclear', 'no_earlier', 'not_live', 'own_replacement', 'own_version', 'restored', 'pulled', ...AUD], // LB4.4: PULL_OUTCOME_VALUES, status 'pulled'
+  ShareBody: TYPE, StateBody: [], StateOut: [], StatusQuery: [],
+  StatusOut: ['not_pulled', 'pulled', 'unknown'], // a version's pull state on the board (LB4.1)
+  SubmitOut: [...STATUS, ...LEVEL], WithdrawOut: ['withdrawn'],
+}).map(([k, v]) => [k, [...new Set(v)].sort()]));
 
 /** Every .ts and .js source file in src (tests, fixtures and type declarations left out), sorted. */
 function allCode(): string[] {
@@ -220,8 +276,45 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
     expect(LIBRARY_OBJECTS.filter((o) => REACH.test(JSON.stringify(o)))).toEqual([]);
     expect(Object.entries(REQUIRED).flatMap(([t, cs]) => [t, ...cs]).filter((w) => REACH.test(w))).toEqual([]);
     expect([...LIBRARY_TABLES]).toEqual(['library_items', 'library_versions', 'library_grants', 'library_installs', 'library_events']);
+    // No other source file changes a Library table: ensureLibrarySchema.ts (read above, ALTERs included) is the only place.
+    expect(allCode().filter((f) => f !== 'db/ensureLibrarySchema.ts' && /ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(ONLY\s+)?"?library_/i.test(read(f)))).toEqual([]);
   });
+});
 
+describe('M0 Q2 = C: the Library routes validate only with the listed schemas (T10)', () => {
+  it('every Library route validates with an exported schema above: none is built, extended or merged inside a function (N6)', () => {
+    const exported = new Set([...schemasOf(LibrarySchemas), ...schemasOf(DecisionRoutes), ...schemasOf(InstallRoutes)].map(([n]) => n));
+    const files = sources('routes/board').filter((f) => /Library/.test(f));
+    expect(files).toEqual(['routes/board/boardLibraryDecisionRoutes.ts', 'routes/board/boardLibraryInstallRoutes.ts',
+      'routes/board/boardLibraryRoutes.ts', 'routes/board/boardLibrarySchemas.ts']);
+    // A schema helper a top-level schema calls (its result is walked as part of that schema). TO EXTEND: add "<file> <name>".
+    const HELPERS = ['routes/board/boardLibrarySchemas.ts Text'];
+    // Validated with something that is not an exported schema. Id: a version id (a uuid string), no field or value.
+    const PARSE_OK = ['routes/board/boardLibraryInstallRoutes.ts Id'];
+    const CHANGE = /^(extend|safeExtend|merge|pick|omit|partial|required|passthrough|strip|catchall|and|or|transform|refine|superRefine|pipe|array|nullable|optional)$/;
+    const built: string[] = [], parsed: string[] = [];
+    for (const f of files) {
+      const sf = ts.createSourceFile(f, read(f), ts.ScriptTarget.ES2022, true);
+      (function visit(n: ts.Node, fn: string | null): void {
+        let here = fn;
+        if (ts.isFunctionLike(n)) here = ts.isVariableDeclaration(n.parent) && ts.isVariableStatement(n.parent.parent.parent) && n.parent.parent.parent.parent === sf
+          ? `${f} ${n.parent.name.getText(sf)}` : `${f} <function>`;
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
+          const name = n.expression.name.text, recv = n.expression.expression.getText(sf);
+          if (here && !HELPERS.includes(here) && (recv === 'z' || CHANGE.test(name))) built.push(`${f}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} ${n.getText(sf).slice(0, 70)}`);
+          if (/^(safe)?[pP]arse(Async)?$/.test(name)) parsed.push(`${f} ${recv}`);
+        }
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'sendValidated' && n.arguments[1]) parsed.push(`${f} ${n.arguments[1].getText(sf)}`);
+        ts.forEachChild(n, (c) => visit(c, here));
+      })(sf, null);
+    }
+    expect(built).toEqual([]);
+    expect(parsed.length).toBeGreaterThan(15); // the walk really sees the routes' validation
+    expect([...new Set(parsed.filter((p) => !exported.has(p.split(' ')[1]) && !PARSE_OK.includes(p)))]).toEqual([]);
+  });
+});
+
+describe('M0 Q2 = C: no route, schema field or value for reaching everyone (T10)', () => {
   it('no Library route has one, and the Library routes are exactly the known ones', () => {
     const lib = boardRoutes().filter((r) => /library/i.test(r)).sort();
     expect(lib).toEqual([
@@ -249,6 +342,8 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
       'WithdrawOut']); // PullBody, PullOut: LB4.4
     // Every field of every schema, however deep, is on the exact list: a field with an innocent name (allStaff) fails too.
     expect(Object.fromEntries(all.map(([n, s]) => [n, [...new Set(zodWords(s).names)].sort()]))).toEqual(SCHEMA_FIELDS);
+    // And every enum value and literal (N5): an exact list per schema, so an innocent new value fails too.
+    expect(Object.fromEntries(all.map(([n, s]) => [n, [...new Set(zodWords(s).values)].sort()]))).toEqual(SCHEMA_VALUES);
     for (const [name, schema] of all) {
       const w = zodWords(schema);
       for (const k of w.kinds) expect(`${name}: ${k}`).toBe(`${name}: ${KNOWN_KINDS.has(k) ? k : 'a kind this walk does not read'}`);
