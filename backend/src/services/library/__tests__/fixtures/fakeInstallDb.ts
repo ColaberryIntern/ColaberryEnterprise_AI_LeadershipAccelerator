@@ -15,6 +15,7 @@ export interface FItem { id: string; type: 'skill' | 'prompt'; name: string; liv
 export interface FVersion { id: string; item: string; status: string; audience: string | null; envelope: string; sha256: string; number: number | null }
 export interface FInstall { id: string; me: string; item: string; device: string; version: string | null; last: number }
 export interface FEvent { me: string; item: string; device: string; changeId: string; number: number; version: string | null; detail: string }
+// any: the replacements of every statement the fake answers; each branch reads only the named keys its statement uses.
 type R = Record<string, any>;
 
 export function fakeInstallDb() {
@@ -98,5 +99,6 @@ export function fakeInstallDb() {
       return run;
     },
   };
+  // any: stands in for a Sequelize instance, of which it implements only query() and transaction() as the services call them.
   return { s, db: db as any, id };
 }

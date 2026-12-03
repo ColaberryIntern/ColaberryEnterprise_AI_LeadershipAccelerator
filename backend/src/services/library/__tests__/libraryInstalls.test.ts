@@ -99,6 +99,19 @@ describe('downloadVersion (a): one live, approved version, the grant first (C8, 
     expect((await err(w.dl(item, v, { audiences: INTERN }))).name).toBe('LibraryNotFound');
     expect(w.f.s.grants).toEqual([]);
   });
+  it('the code-level status re-check refuses on its own: a row the query let through that is pulled or not approved', async () => {
+    for (const status of ['pulled', 'submitted', 'rejected']) {
+      const w = world(); const { item, v } = w.add();
+      const real = w.f.db.query;
+      // any: the wrapper forwards whatever query options the service passes; it only changes the status on the download row.
+      w.f.db.query = async (sql: string, o: any) => {
+        const rows = await real(sql, o);
+        return /FOR SHARE/.test(sql) ? (rows as Array<Record<string, unknown>>).map((r) => ({ ...r, status })) : rows;
+      };
+      expect([status, (await err(w.dl(item, v))).name]).toEqual([status, 'LibraryNotFound']);
+      expect(w.f.s.grants).toEqual([]);
+    }
+  });
   it('a bad device id is Invalid before any query', async () => {
     const w = world(); const { item, v } = w.add();
     // any: the readonly test tuple stands in for the session's audience list type.
