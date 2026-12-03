@@ -22,10 +22,13 @@ import { ErrorOut, ItemOut, ItemsOut, ItemsQuery, LIBRARY_BODY_LIMIT, LibraryMeO
  *
  * Answers (C10: after sign-in, never 401 or 403, because the board signs people out on a 403):
  *   400 Invalid / ShareBlocked    malformed input; the server's safety check blocked the share (files, lines, rule codes only)
+ *   400 FieldsMissing / NameInvalid  a required field is empty; a prompt name is not one line of 1 to 80 characters
+ *   409 NameTaken / NameChanged   a name another item you can see lists (at send or approval); an update renamed its item
  *   404 NotFound                  hidden or missing, one identical body
  *   409 <error_class>             not allowed: LibraryClosed, NotWaiting, IdempotencyConflict, NotAllowed, ...
  *   413 TooLarge                  the body is over LIBRARY_BODY_LIMIT, refused from its Content-Length
  *   429 DailyLimit                the sixth share in one Central day
+ *   429 TooFast                   more than the per-minute limit of Library requests for one board session
  *   503 LibraryUnavailable        a Library table, index, rule or trigger is missing (libraryBoot readiness); the rest of
  *                                 the board keeps working
  *   503 LibraryBusy               a lock or statement timed out, or no database connection was free
@@ -57,11 +60,14 @@ export const NOT_FOUND = 'Not found. It may have been removed, or it is not shar
 const SQL_UNAVAILABLE = new Set(['42P01', '42703', '42883', '42704']);
 const SQL_BUSY = new Set(['55P03', '57014', '40001', '40P01', '53300']);
 
+/** Refusals that are the sender's input (400) and the two limits (429); every other refusal is 409. */
+const BAD_REQUEST = new Set<LibraryErrorClass>(['ShareBlocked', 'FieldsMissing', 'NameInvalid']);
+const TOO_MANY = new Set<LibraryErrorClass>(['DailyLimit', 'TooFast']);
 type Answer = { status: number; errorClass: LibraryErrorClass; error: string; extra?: Partial<z.infer<typeof ErrorOut>>; sqlCode?: string; name?: string };
 /** Turns anything thrown into one answer. Reads only classes, codes and fixed fields: never an error message. */
 export function answerFor(err: unknown): Answer {
   if (err instanceof LibraryRefused) {
-    const status = err.errorClass === 'ShareBlocked' ? 400 : err.errorClass === 'DailyLimit' ? 429 : 409;
+    const status = BAD_REQUEST.has(err.errorClass) ? 400 : TOO_MANY.has(err.errorClass) ? 429 : 409;
     const d = err.detail as { findings?: z.infer<typeof ErrorOut>['findings']; limit?: number; resetsAt?: string; lastChangeNumber?: number };
     return { status, errorClass: err.errorClass, error: err.message, extra: { findings: d.findings, limit: d.limit, resetsAt: d.resetsAt, lastChangeNumber: d.lastChangeNumber } };
   }

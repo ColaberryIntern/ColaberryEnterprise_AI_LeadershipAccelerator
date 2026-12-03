@@ -33,6 +33,10 @@ export const LIBRARY_ERROR_CLASSES = [
   'InstallConflict',
   // LB4.4 (M0 Q3 = B): a pull of a version that is not approved now (already pulled by another pull, or never approved).
   'NotPullable',
+  // SYNAPSE Tool Standard gaps (2026-12-03, CC-20261201-hn2n): a share missing a required field (G1); a prompt name that
+  // is not one line of 1 to 80 characters (G4); an update whose name is not its item's (G3); more than the per-minute
+  // limit of Library requests (G7). A name clash at send (G2) reuses NameTaken.
+  'FieldsMissing', 'NameInvalid', 'NameChanged', 'TooFast',
 ] as const;
 export type LibraryErrorClass = (typeof LIBRARY_ERROR_CLASSES)[number];
 

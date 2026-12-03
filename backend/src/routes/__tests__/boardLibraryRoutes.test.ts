@@ -287,3 +287,18 @@ describe('readiness and failures', () => {
     expect(made.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
+
+describe('answerFor: the tool-standard refusals (2026-12-03, CC-20261201-hn2n)', () => {
+  // Imported here so this block reads on its own; the router above already loaded the module.
+  const { answerFor } = require('../board/boardLibraryRoutes') as typeof import('../board/boardLibraryRoutes');
+  const { LibraryRefused, LIBRARY_ERROR_CLASSES } = require('../../services/library/libraryRead') as typeof import('../../services/library/libraryRead');
+  it.each([['FieldsMissing', 400], ['NameInvalid', 400], ['NameChanged', 409], ['NameTaken', 409], ['TooFast', 429], ['DailyLimit', 429], ['ShareBlocked', 400]] as const)(
+    '%s is answered with %i and its own class', (cls, status) => {
+      const a = answerFor(new LibraryRefused(cls, 'x'));
+      expect([a.status, a.errorClass]).toEqual([status, cls]);
+    });
+  it('the fixed class list has 23 entries, the four new ones included', () => {
+    expect(LIBRARY_ERROR_CLASSES).toHaveLength(23);
+    expect(LIBRARY_ERROR_CLASSES).toEqual(expect.arrayContaining(['FieldsMissing', 'NameInvalid', 'NameChanged', 'TooFast']));
+  });
+});
