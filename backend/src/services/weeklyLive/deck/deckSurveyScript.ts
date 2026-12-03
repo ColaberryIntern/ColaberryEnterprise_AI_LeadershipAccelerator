@@ -41,7 +41,7 @@ export function deckSurveyScript(): string {
       .then(function(d){ if (d && d.key === key) { SV[key] = d; renderSurvey(s); renderPresenter(); } })
       .catch(function(){});
   }
-  function pct(n){ return n == null ? '–' : n + '%'; }
+  function pct(n){ return n == null ? '-' : n + '%'; }
   function renderSurvey(s){
     var key = s.dataset.survey, st = pstate[key] || 'voting', d = SV[key];
     var badge = s.querySelector('.pstate');
@@ -69,10 +69,10 @@ export function deckSurveyScript(): string {
     s.querySelector('[data-skpis]').innerHTML =
       '<div><b>' + k.answered + ' of ' + k.checkedIn + '</b><span>answered</span></div>' +
       '<div><b>' + pct(k.responseRate) + '</b><span>response rate</span></div>' +
-      '<div><b>' + (k.perMinute == null ? '–' : k.perMinute) + '</b><span>answers a minute</span></div>' +
+      '<div><b>' + (k.perMinute == null ? '-' : k.perMinute) + '</b><span>answers a minute</span></div>' +
       '<div><b>' + k.distinct + '</b><span>different answers</span></div>' +
       '<div><b>' + pct(k.topShare) + '</b><span>gave the top answer</span></div>' +
-      '<div><b>' + (k.medianSeconds == null ? '–' : k.medianSeconds + 's') + '</b><span>median time to answer</span></div>' +
+      '<div><b>' + (k.medianSeconds == null ? '-' : k.medianSeconds + 's') + '</b><span>median time to answer</span></div>' +
       '<div><b>' + k.changed + '</b><span>changed their answer</span></div>';
   }
   function showSurveyPrompt(s){
