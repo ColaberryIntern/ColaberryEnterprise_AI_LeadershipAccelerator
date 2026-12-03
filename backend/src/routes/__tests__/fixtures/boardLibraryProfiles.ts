@@ -1,0 +1,165 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import http from 'http';
+import path from 'path';
+
+/**
+ * Board profiles for libraryEndToEnd.integration.test.ts (LB3.4, CC-20261201-hn2n). Each profile is its own folder with
+ * its own copy of the Tab Board's Library modules (fixtures/board-library, byte-identical to board 1.44.0, SOURCE.json)
+ * and a fake `vscode` module beside them, so two profiles never share module state, exactly as two VS Code installs.
+ * The modules run as the board runs them: enterprise.js (sign-in and every call), libshare.js (Share, Preview, Send for
+ * approval, My shares, Take back), libreview.js and libdecide.js (the approver's queue, panel and decision) and
+ * libglobal.js (browse Global, Read, Copy). Only their VS Code surface is fake: the secret store, and the boxes a
+ * person answers (a pick, a note, a confirmation), which answer the way a person clicking through would.
+ *
+ * Deviation (recorded in the LB3.4 report): the contract unzips these from the committed intern download, but that
+ * download no longer carries the Library page (Ali, 2026-12-02: full build only until LB4 passes), so the copies are
+ * committed here instead, pinned by sha256.
+ *
+ * Nothing here opens a database connection. The HTTP client is node's own http module (no global fetch is assumed), and
+ * a profile can lose the answer to its next matching call (the request reaches the server, the board sees no answer).
+ */
+
+export const SOURCE_DIR = path.join(__dirname, 'board-library');
+type Source = { boardVersion: string; files: Record<string, string> };
+export const SOURCE = JSON.parse(fs.readFileSync(path.join(SOURCE_DIR, 'SOURCE.json'), 'utf8')) as Source;
+
+/** Files whose bytes differ from SOURCE.json, and files in the folder that SOURCE.json does not name. [] when it is right. */
+export function sourceProblems(): string[] {
+  const out: string[] = [];
+  for (const [f, sha] of Object.entries(SOURCE.files)) {
+    const got = crypto.createHash('sha256').update(fs.readFileSync(path.join(SOURCE_DIR, f))).digest('hex');
+    if (got !== sha) out.push(`${f}: sha256 ${got.slice(0, 12)} is not ${sha.slice(0, 12)}`);
+  }
+  for (const f of fs.readdirSync(SOURCE_DIR)) if (f !== 'SOURCE.json' && !SOURCE.files[f]) out.push(`${f}: not in SOURCE.json`);
+  return out;
+}
+
+// ---- The board's own types, as far as the test uses them ----
+export interface BoardError extends Error { errorClass: string; serverClass?: string; status: number }
+export interface Ent { get(p: string): Promise<any>; post(p: string, body: unknown): Promise<any>; beginSignIn(email: string): Promise<{ state: string }>; finishSignIn(state: string, code: string): Promise<any>; signedIn(): Promise<boolean> }
+export interface LocalItem { key: string; type: 'skill' | 'command' | 'prompt'; name: string; source: string; text?: string; fillName?: string; description?: string; files?: Array<{ path: string; text: string }> }
+type Handler = { handle(m: Record<string, unknown>): Promise<void> };
+export interface Shares extends Handler { read(force?: boolean): Promise<void>; view(): any; standing(): unknown }
+export interface Global extends Handler { view(): any }
+export interface Review { sync(q: unknown): Promise<void>; fetch(id: string): Promise<any>; model(id: string): any; panel(m: Record<string, unknown>, h: Record<string, () => Promise<void>>): Promise<void>; queuePath: string }
+
+/** The answers a person gives in VS Code's boxes, and everything the board showed them. */
+export class FakeUi {
+  warnings: string[] = []; status: string[] = []; copied: string[] = []; note = 'Please add an example';
+  showWarningMessage = async (m: string) => { this.warnings.push(m); return undefined; };
+  warn = (m: string) => { this.warnings.push(m); };
+  setStatusBarMessage = (m: string) => { this.status.push(m); return { dispose() { /* nothing */ } }; };
+  /** libdecide puts Cancel first; a person who means it picks the line that goes ahead. */
+  showQuickPick = async (items: Array<{ go?: boolean }>) => items.find((i) => i.go);
+  showInputBox = async (o: { validateInput?: (x: string) => string | null }) => (o.validateInput && o.validateInput(this.note) ? undefined : this.note);
+  confirm = async () => true;
+  copy = async (t: string) => { this.copied.push(t); };
+}
+
+/** A fetch for enterprise.js over node's http module, from this profile's own address. `drop` loses one answer. */
+function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>) {
+  return (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => new Promise<any>((resolve, reject) => {
+    const u = new URL(url), method = init.method;
+    const lose = drops.findIndex((d) => d.method === method && d.re.test(u.pathname));
+    const req = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, timeout: 20_000,
+      headers: { ...init.headers, 'X-Forwarded-For': ip, ...(init.body ? { 'Content-Length': Buffer.byteLength(init.body) } : {}) } }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => {
+        if (lose >= 0) { drops.splice(lose, 1); reject(new TypeError('fetch failed')); return; } // it arrived; the answer is lost
+        const text = Buffer.concat(chunks).toString('utf8'), status = res.statusCode || 0;
+        resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(text) });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    if (init.body) req.write(init.body);
+    req.end();
+  });
+}
+
+export interface Profile {
+  label: string; dir: string; ui: FakeUi; ent: Ent; shares: Shares; global: Global; review: Review; items: LocalItem[];
+  /** Every share key libshare made, in order (a replay test resends one). */
+  keys: string[];
+  /** The next call with this method and path gets no answer (the server still received it). */
+  loseNextAnswer(method: 'GET' | 'POST', re: RegExp): void;
+  signIn(email: string): Promise<void>;
+  /** Share one local item through Share, Preview and Send for approval; returns the draft as the page sees it. */
+  share(itemKey: string, form: { name?: string; fields: Record<string, string> }): Promise<any>;
+  /** The approver's whole decision: queue, panel (every part shown), audience, then the decision. */
+  decide(versionId: string, decision: 'approve' | 'send_back' | 'reject', o?: { audience?: string; note?: string }): Promise<void>;
+  /** Try again on a decision that got no answer (libdecide resends the identical body). */
+  retryDecision(versionId: string): Promise<void>;
+  mine(): Promise<Array<{ id: string; name: string; status: string; reason: string | null }>>;
+}
+
+const PANEL_VERB = { approve: 'approve', send_back: 'sendback', reject: 'reject' } as const;
+const NOOP = { repaint: async () => undefined, rerender: async () => undefined, openAsTab: async () => undefined };
+
+/** A new profile under `root`: its own module copies, fake vscode, secret store and local items. */
+export function makeProfile(root: string, label: string, o: { baseUrl: string; ip: string; codes: Map<string, string> }): Profile {
+  const dir = path.join(root, label), ext = path.join(dir, 'ext'), fakeVscode = path.join(dir, 'node_modules', 'vscode');
+  fs.mkdirSync(ext, { recursive: true }); fs.mkdirSync(fakeVscode, { recursive: true });
+  for (const f of Object.keys(SOURCE.files)) fs.copyFileSync(path.join(SOURCE_DIR, f), path.join(ext, f));
+  // libreview.js requires vscode at load; every box it opens is handed in as `ui`, so window must never be used.
+  fs.writeFileSync(path.join(fakeVscode, 'index.js'),
+    "module.exports = { window: new Proxy({}, { get(_t, k) { throw new Error('fake vscode: window.' + String(k) + ' was used; pass ui'); } }) };\n");
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const load = (f: string) => require(path.join(ext, f));
+  const secrets = new Map<string, string>(), drops: Array<{ method: string; re: RegExp }> = [], ui = new FakeUi(), items: LocalItem[] = [];
+  const store = { get: async (k: string) => secrets.get(k), store: async (k: string, v: string) => { secrets.set(k, v); }, delete: async (k: string) => { secrets.delete(k); } };
+  const ent: Ent = new (load('enterprise.js').Enterprise)({ secrets: store, baseUrl: () => o.baseUrl, fetchFn: httpFetch(o.ip, drops) });
+  const keys: string[] = [];
+  const newKey = () => { const k = `lb34-${label}-${keys.length + 1}-${crypto.randomBytes(4).toString('hex')}`; keys.push(k); return k; };
+  const shares: Shares = load('libshare.js').createShares({ home: path.join(dir, 'claude'), ent, items: () => items,
+    readFiles: async (i: LocalItem) => (i.files || []).map((f) => ({ ...f })), ui, newKey });
+  const global: Global = load('libglobal.js').createGlobal({ ent, standing: () => shares.standing(), recheck: () => shares.read(true), ui });
+  const review: Review = load('libreview.js').createReview({ ent, ui, reload: async () => undefined, idle: async () => undefined, repaint: async () => undefined });
+
+  async function share(itemKey: string, form: { name?: string; fields: Record<string, string> }) {
+    await shares.read(true);
+    await shares.handle({ type: 'lshare', key: itemKey });
+    const d = shares.view().draft;
+    if (!d || d.step !== 'form') throw new Error(`${label}: Share did not open a form (${d ? d.step + ' ' + d.message : 'no draft'})`);
+    await shares.handle({ type: 'lsprev', key: d.id, name: form.name ?? d.name, fields: form.fields });
+    const p = shares.view().draft;
+    if (p.step !== 'preview' || p.blocked) throw new Error(`${label}: no sendable preview (${p.step} ${p.error || p.message})`);
+    await shares.handle({ type: 'lssend', key: d.id, sha256: p.sha256 });
+    await shares.read(true);
+    return shares.view().draft;
+  }
+
+  async function open(versionId: string) {
+    const queue = await ent.get(review.queuePath);
+    await review.sync(queue);
+    await review.fetch(versionId); // C9: the envelope rebuilt here must hash to the server's sha256, or this throws
+    const m = review.model(versionId);
+    await review.panel({ type: 'seen', id: versionId, key: m.key, parts: m.plan.required }, NOOP);
+    return m;
+  }
+
+  return {
+    label, dir, ui, ent, shares, global, review, items, keys, share,
+    loseNextAnswer: (method, re) => { drops.push({ method, re }); },
+    async signIn(email) {
+      o.codes.delete(email);
+      const { state } = await ent.beginSignIn(email);
+      const code = o.codes.get(email);
+      if (!code) throw new Error(`${label}: no sign-in code was mailed`);
+      await ent.finishSignIn(state, code);
+    },
+    async decide(versionId, decision, x = {}) {
+      const m = await open(versionId);
+      if (x.audience) await review.panel({ type: 'aud', id: versionId, key: m.key, audience: x.audience }, NOOP);
+      if (x.note) ui.note = x.note;
+      await review.panel({ type: PANEL_VERB[decision], id: versionId, key: m.key }, NOOP);
+    },
+    async retryDecision(versionId) {
+      const m = review.model(versionId);
+      await review.panel({ type: 'retry', id: versionId, key: m.key }, NOOP);
+    },
+    async mine() { await shares.read(true); return shares.view().mine || []; },
+  };
+}

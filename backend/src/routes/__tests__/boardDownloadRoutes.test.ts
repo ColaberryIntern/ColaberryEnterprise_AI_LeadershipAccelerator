@@ -8,7 +8,6 @@ jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: jest
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import zlib from 'zlib';
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
@@ -17,6 +16,7 @@ import { downloadPage } from '../board/boardDownloadPage';
 import { resolveBoardIdentity } from '../../services/board/boardIdentity';
 import { verifyBoardToken } from '../../services/board/boardSessionService';
 import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
+import { ALLOWED_SKILL, DOWNLOAD_DIR as FIXTURE_DOWNLOAD_DIR, entries, publicDownloadProblems, type ZipEntry } from './fixtures/vsixZip';
 
 /**
  * TB5.1 + TB5.3 (CC-20261130-u0st): the committed intern .vsix is the one the manifest names, carries no Ali-only file and
@@ -29,25 +29,6 @@ app.use((_req, res) => { res.status(418).json({ error: 'fell through' }); });
 
 const manifest = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'manifest.json'), 'utf8'));
 const vsix = fs.readFileSync(path.join(DOWNLOAD_DIR, manifest.file));
-
-/** Minimal zip reader (central directory; stored or deflated). */
-function entries(buf: Buffer): Array<{ name: string; data: Buffer }> {
-  let eocd = buf.length - 22;
-  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;
-  const count = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  const out: Array<{ name: string; data: Buffer }> = [];
-  for (let i = 0; i < count; i++) {
-    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20);
-    const nlen = buf.readUInt16LE(p + 28), xlen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
-    const name = buf.toString('utf8', p + 46, p + 46 + nlen);
-    const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28);
-    const raw = buf.subarray(start, start + csize);
-    out.push({ name, data: method === 8 ? zlib.inflateRawSync(raw) : raw });
-    p += 46 + nlen + xlen + clen;
-  }
-  return out;
-}
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => { setBoardReady(false); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -98,6 +79,51 @@ describe('the committed intern build', () => {
       const text = f.data.toString('utf8');
       expect([f.name, /7463955|17454835|@gmail\.com|@hotmail\.com|@outlook\.com|ali\.muwwakkil@|alimuwwakkil@/i.test(text)]).toEqual([f.name, false]);
     }
+  });
+});
+
+/**
+ * LB3.4 (CC-20261201-hn2n, threat T12): the public download check refuses Global content and any skill except brief-me.
+ * The download is public, so it must never carry a Library item, the board's Library files, or the Library page that
+ * shares, reviews and browses Global (full build only until LB4 passes). checkInternVsix.js is the build-time gate in
+ * the board; this is the same rule, re-checked in CI on the file that is committed and served.
+ */
+describe('the public download check (Global content, skills)', () => {
+  const files = entries(vsix);
+  const plus = (name: string, text = 'x'): ZipEntry[] => [...files, { name, data: Buffer.from(text) }];
+  const ENVELOPE = JSON.stringify({ v: 1, type: 'prompt', name: 'Prompt weekly', fields: {}, files: [{ path: 'prompt.md', text: 'Summarize the week' }] });
+
+  it('passes the committed download, which is the manifest version, and reads the same folder the route serves', () => {
+    expect(FIXTURE_DOWNLOAD_DIR).toBe(DOWNLOAD_DIR);
+    expect(publicDownloadProblems(files)).toEqual([]);
+    expect(files.filter((f) => /SKILL\.md$/i.test(f.name)).map((f) => f.name)).toEqual([ALLOWED_SKILL]);
+  });
+
+  it('refuses any skill or command except brief-me, wherever it is in the zip', () => {
+    for (const name of ['extension/skills/team-notes/SKILL.md', 'extension/skills/brief-me/extra.md', 'extension/skills/deploy/SKILL.md',
+      'extension/commands/go.md', 'skills/x/SKILL.md', 'extension/media/SKILL.md']) {
+      expect([name, publicDownloadProblems(plus(name)).length > 0]).toEqual([name, true]);
+    }
+  });
+
+  it('refuses the Library page modules that share, review and browse Global', () => {
+    for (const m of ['libglobal', 'libglobalview', 'libshare', 'libshareprep', 'libreview', 'libdecide', 'libwire', 'libview']) {
+      const name = `extension/${m}.js`;
+      expect(publicDownloadProblems(plus(name))).toEqual([`${name}: a Library page module`]);
+    }
+  });
+
+  it('refuses Global content: a Library or Global folder, a team- item, saved prompts, or Library text in any file', () => {
+    for (const name of ['extension/library/items.json', 'extension/global/cache.json', 'extension/team-notes/prompt.md', 'extension/prompts.json', 'extension/shares-pending.json']) {
+      expect([name, publicDownloadProblems(plus(name)).some((p) => p.endsWith('a Library or Global path'))]).toEqual([name, true]);
+    }
+    expect(publicDownloadProblems(plus('extension/media/cache.json', ENVELOPE))).toEqual(['extension/media/cache.json: holds a Library share envelope']);
+    expect(publicDownloadProblems(plus('extension/notes.md', '---\nname: team-notes\n---\nbody'))).toEqual(['extension/notes.md: holds a team- skill (a Library item)']);
+    expect(publicDownloadProblems(plus('extension/cache.json', '{"id":"a","approvedAt":"2026-12-01T10:00:00.000Z"}'))).toEqual(['extension/cache.json: holds an approved Library item']);
+  });
+
+  it('still allows the share safety check (libcheck.js and librules.json), which ships in both builds', () => {
+    expect(files.map((f) => f.name)).toEqual(expect.arrayContaining(['extension/libcheck.js', 'extension/librules.json']));
   });
 });
 

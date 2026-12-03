@@ -111,6 +111,11 @@ function expand(v: unknown): unknown {
   return v;
 }
 
+/** Every example, blocked or not, with its fake secrets joined. LB3.4's parity test runs both checkers on each. */
+export function allExamples(): Array<{ id: string; share: unknown; links?: string[]; blocked: boolean }> {
+  return DATA.examples.map((e) => ({ id: e.id, share: expand(e.share), ...(e.links ? { links: e.links } : {}), blocked: e.expect.blocked }));
+}
+
 /** Every blocked example. `boardOnly` marks one blocked only by a link the board found while reading (L14): the server
  * never receives that list, so the board refuses it before sending (LB4.1 checks again before writing). */
 export function unsafeExamples(): Array<[string, unknown, boolean]> {
