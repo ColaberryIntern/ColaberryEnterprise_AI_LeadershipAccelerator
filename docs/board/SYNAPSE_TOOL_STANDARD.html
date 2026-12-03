@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNAPSE Tool Standard: how a skill or prompt is added</title>
+<style>
+  :root { --ink:#1a2233; --muted:#4b5a78; --line:#d0d7de; --bg:#f5f7fb; --blue:#1d4ed8; --green:#15803d; --amber:#b45309; --red:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 30px 0 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 14px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .take { background: #fff; border-left: 5px solid var(--blue); border-radius: 6px; padding: 14px 18px; font-size: 16px; }
+  .flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 16px 0; }
+  .step { background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--blue); border-radius: 8px; padding: 10px; font-size: 13px; }
+  .step b { display: block; font-size: 14px; margin-bottom: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #eef2f8; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px; color: #fff; white-space: nowrap; }
+  .enf { background: var(--green); } .std { background: var(--blue); } .gap { background: var(--amber); }
+  code { background: #eef2f8; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+  .src { color: var(--muted); font-size: 12px; }
+  ul { margin: 6px 0 0 20px; padding: 0; } li { margin: 3px 0; }
+  .legend span { margin-right: 14px; }
+  td, li, p { overflow-wrap: anywhere; }
+  @media (max-width: 760px) { .flow { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } pre { white-space: pre-wrap; } table { font-size: 12px; } th, td { padding: 6px; } .tag { white-space: normal; } }
+  @media print { body { background: #fff; } .wrap { padding: 0; } h2 { break-after: avoid; } table, .card { break-inside: avoid; } }
+</style>
+</head>
+<body><div class="wrap">
+
+<h1>SYNAPSE Tool Standard</h1>
+<p class="sub">How a skill or prompt is added to the shared Library on the Tab Board. Version 1, 3 December 2026. Written from the code that runs it (board 1.49.0, backend at main) so every rule matches what the system actually does.</p>
+
+<div class="take"><b>The rule in one line:</b> a tool enters SYNAPSE only one way. Its owner shares it from the board, it passes the same safety check twice, an approver who is not the owner reads every part and approves it for an audience, and each person adds it with their own click.</div>
+
+<p class="legend" style="margin-top:12px"><span><span class="tag enf">ENFORCED</span> the code refuses anything else</span><span><span class="tag std">STANDARD</span> the agreed way; approvers check it</span><span><span class="tag gap">GAP</span> the code and the rule do not fully agree yet</span></p>
+
+<div class="flow">
+  <div class="step"><b>1. Prepare</b>One skill folder or one prompt. Text files only.</div>
+  <div class="step"><b>2. Fill in</b>Name and the four fields, written to this standard.</div>
+  <div class="step"><b>3. Preview and check</b>See every file and the safety check. Nothing is sent yet.</div>
+  <div class="step"><b>4. Send for approval</b>The server checks it again and saves it, unchanged.</div>
+  <div class="step"><b>5. Approve</b>Someone other than the owner reads it all and picks the audience.</div>
+  <div class="step"><b>6. Add to mine</b>Each person adds it themselves. Never automatic.</div>
+</div>
+<p class="src">Most common mistake: stopping at step 3. "Preview and check" sends nothing. Only "Send for approval" does.</p>
+
+<h2>1. What can be a tool</h2>
+<table>
+<tr><th style="width:22%">Rule</th><th>What it means</th><th style="width:13%">Type</th></tr>
+<tr><td>Two kinds only</td><td>A <b>skill</b> (a folder with one <code>SKILL.md</code>) or a <b>prompt</b> (one piece of text, sent as <code>prompt.md</code>). A slash command is shared as a prompt: its text only.<div class="src">libraryTypes.ts:14; libshareprep.js:36-37, 104-132</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>Text files only</td><td>A skill may contain only <code>.md</code>, <code>.txt</code> and <code>.json</code> files: at most 20 files, 256 KB in total, with exactly one <code>SKILL.md</code> at the top. No scripts (<code>.py</code>, <code>.js</code>, <code>.sh</code>, <code>.ps1</code> and so on), no images, no links, no hidden files, nothing starting with <code>#!</code>.<div class="src">librules.json:4, 6; libraryCheck.ts:141-148, 246-258; libread.js:16</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>No configuration</td><td>These are refused because they change how Claude Code runs, not what it knows: <code>settings.json</code>, <code>hooks.json</code>, <code>plugin.json</code>, <code>mcp.json</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>, and folders named <code>agents</code>, <code>commands</code>, <code>hooks</code>, <code>rules</code>, <code>plugins</code>, <code>bin</code>, <code>skills</code>.<div class="src">librules.json:12-13</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>Where it is read from</td><td>Project skills (<code>.claude/skills</code> in the workspace and each parent folder up to the repository root), project commands, your own <code>skills</code> and <code>commands</code> folders, and your saved prompts. Plugin, company and claude.ai skills are not offered.<div class="src">libpaths.js:107-140; execution contract C20</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>One job per tool</td><td>A tool does one recognizable job that someone else on the team would repeat. Personal notes, one-off fixes and anything tied to one person's machine are not tools.</td><td><span class="tag std">STANDARD</span></td></tr>
+<tr><td>Manual only</td><td>A shared skill always runs only when someone asks for it: the board sets <code>disable-model-invocation: true</code> in the shared copy. Your own files are never changed.<div class="src">libshareprep.js:5-12, 69-121</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+</table>
+
+<h2>2. Naming</h2>
+<div class="grid2">
+<div class="card"><h3>Skills <span class="tag enf">ENFORCED</span></h3>
+<ul>
+<li>The shared name is always <code>team-</code> plus the folder name. The board adds <code>team-</code> for you.</li>
+<li>Lower-case letters, digits and single dashes. No <code>--</code>, no dash at the end. 6 to 64 characters in all.</li>
+<li>The <code>name:</code> line in <code>SKILL.md</code> must match.</li>
+<li>Reserved: <code>synced</code>, <code>anthropic-skills</code>, <code>ship</code>, <code>ship-local</code>, <code>steward</code>, and Windows device words (<code>con</code>, <code>nul</code>, <code>com1</code> ...).</li>
+</ul><div class="src">librules.json:8-10; libraryCheck.ts:174, 193-196</div></div>
+<div class="card"><h3>Prompts <span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></h3>
+<ul>
+<li>Enforced: 1 to 80 characters, trimmed.</li>
+<li>Standard: a verb and an object, in plain words, so it reads well in Global: "Summarize a client call", not "call stuff v2".</li>
+<li>Standard for both: name the job, not the person or the project. A name another team can understand.</li>
+</ul><div class="src">librules.json:4; libraryCheck.ts:189-191</div></div>
+</div>
+<p><span class="tag gap">GAP</span> A name already used by someone else is caught only when the approver approves (409 <code>NameTaken</code>), so the sharer gets no warning. The approver sends it back asking for a new name. <span class="src">libraryDecide.ts:173-174</span></p>
+
+<h2>3. The four fields: what to write</h2>
+<p>The code enforces only that the fields exist (on the board) and their size (16 KB each). It does not say what goes in them. <b>This section is the standard for their content.</b> Approvers send back a share that does not meet it.</p>
+<table>
+<tr><th style="width:17%">Field</th><th style="width:13%">Required</th><th>What to write (standard)</th><th style="width:27%">Good example</th></tr>
+<tr><td><b>Description</b></td><td>Skill and prompt</td><td>One or two sentences: <b>what it does</b> and <b>when to use it</b>. Put the important part in the first 300 characters, because Global shows only those. For a skill, the <code>description:</code> line in <code>SKILL.md</code> must also be 300 characters or fewer.</td><td>"Turns a long Claude Code session into a 5-line brief: status, done, problem, need, next. Use at the end of any task before you report."</td></tr>
+<tr><td><b>How to use it</b></td><td>Skill</td><td>The exact steps: the <code>/name</code> to type, what to give it, and anything to have open first. Numbered steps, one action each.</td><td>"1. Open the tab doing the work. 2. Type /team-brief-me. 3. Press Enter yourself."</td></tr>
+<tr><td><b>Example</b></td><td>Skill (prompts: optional)</td><td>One real input and the output it gave, shortened. Real but harmless: no names, emails, ids or numbers from live systems (the safety check warns on these).</td><td>"Input: a 40-message deploy session. Output: Status: deployed. Done: backend live..."</td></tr>
+<tr><td><b>Why you use it</b></td><td>Skill and prompt</td><td>The result it gives the team: time saved, a mistake it prevents, or a step it makes the same every time. One or two sentences.</td><td>"Every tab reports the same way, so a manager can read 5 tabs in a minute."</td></tr>
+<tr><td><b>Expected output</b></td><td>Prompt (optional)</td><td>What a good answer looks like: its shape and length, so the person can tell when it went wrong.</td><td>"A table with one row per risk and three columns."</td></tr>
+</table>
+<p class="src">Fields and which are required: libshareprep.js:20-21; size: librules.json:4. <span class="tag gap">GAP</span> The server does not require any field; only the board does (libraryCheck.ts:224-225). A share sent another way could arrive empty.</p>
+
+<h2>4. The safety check</h2>
+<div class="grid2">
+<div class="card"><h3>Refused <span class="tag enf">ENFORCED</span></h3>
+<ul>
+<li>Secrets of any kind: keys, tokens, passwords, private keys, credentials in URLs, webhook links.</li>
+<li>Things that run commands or pull in files: <code>!</code> with a backtick, fenced blocks starting with <code>!</code>, <code>@file</code> references, <code>${CLAUDE_...}</code> variables.</li>
+<li>Hidden or control characters and binary bytes.</li>
+<li>In a prompt: <code>/name</code> mentions, which could start another skill.</li>
+<li>In <code>SKILL.md</code> settings: anything other than <code>name</code>, <code>description</code> and <code>disable-model-invocation: true</code>.</li>
+</ul></div>
+<div class="card"><h3>Warned: the approver decides <span class="tag enf">ENFORCED</span></h3>
+<ul>
+<li>Email addresses, personal paths (<code>C:\Users\name</code>), IP addresses.</li>
+<li>Links to GitHub, GitLab or Bitbucket, and Basecamp ids.</li>
+<li><code>$ARGUMENTS</code> placeholders and <code>/skill</code> mentions inside a skill.</li>
+</ul>
+<p><b>Standard:</b> remove every warning you can before sending. An approver sends back a share with a warning that has no reason in "How to use it".</p></div>
+</div>
+<p class="src">The same rules file runs on the board and on the server; they are byte-identical and the release refuses to build if they differ (libraryCheck.ts:5-9). The server's answer is the one that counts. Passing means "nothing known was found", not "safe" (libraryCheck.ts:18).</p>
+
+<h2>5. Approving</h2>
+<table>
+<tr><th style="width:22%">Rule</th><th>What it means</th><th style="width:13%">Type</th></tr>
+<tr><td>Who approves</td><td>The Library approver (Ali by default). A board approver who is not the Library approver cannot decide shares.<div class="src">libraryDecide.ts:82-85, 203; libraryAccess.ts:52-61</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>Never your own</td><td>Nobody approves, sends back or rejects a share from themselves or a linked account. If the system cannot tell, it refuses.<div class="src">libraryDecide.ts:148-156</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>Read every part</td><td>Approve stays off until every part has been on screen. For an update, only the changed parts.<div class="src">libreviewpage.js:17; libdiff.js:4-19</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
+<tr><td>Audience</td><td><b>Employees</b>, or <b>employees and interns</b>. Fixed once approved. Standard: start with employees; widen to interns only when the tool is something an intern should run unsupervised.<div class="src">libraryTypes.ts:20; ensureLibrarySchema.ts:102-103</div></td><td><span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></td></tr>
+<tr><td>Send back, not reject</td><td>A note is required (up to 2,000 characters). Standard: send back anything fixable with one clear change ("Description is over 300 characters"); reject only a tool that should not exist.<div class="src">libraryDecide.ts:39, 98-100</div></td><td><span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></td></tr>
+</table>
+<h3>Approver checklist <span class="tag std">STANDARD</span></h3>
+<ul>
+<li>Does it do one job that others on the team would repeat?</li>
+<li>Does the name say the job in plain words?</li>
+<li>Does Description say what and when, inside 300 characters?</li>
+<li>Could a new employee follow "How to use it" without asking?</li>
+<li>Is the Example real but harmless?</li>
+<li>Is every safety warning removed or explained?</li>
+<li>Is the audience as narrow as it can be?</li>
+</ul>
+
+<h2>6. After approval: versions, adding and pulling</h2>
+<div class="grid2">
+<div class="card"><h3>Changing a tool <span class="tag enf">ENFORCED</span></h3>
+<ul>
+<li>Share again with the same name: it becomes a new version of your own item and goes through approval again.</li>
+<li>Each person sees "Update" and must press Compare first. Restore previous brings the old copy back.</li>
+<li>Limit: 5 shares per person per day (Central time).</li>
+</ul><div class="src">libraryStore.ts:83-92; libupdate.js:5-24; librarySubmit.ts:32-33</div></div>
+<div class="card"><h3>Pulling a bad version <span class="tag enf">ENFORCED</span></h3>
+<ul>
+<li>Only the Library approver can pull, with a reason.</li>
+<li>The newest earlier approved version goes back to Global when it is safe; otherwise nothing of the item is live.</li>
+<li>Everyone who added it gets a warning. Their copy is never deleted.</li>
+</ul><div class="src">libraryPull.ts:25-37, 79-86; libpullwarn.js:2-20</div></div>
+</div>
+
+<h2>7. Who can use SYNAPSE today</h2>
+<p>Only approvers, until Ali opens it at milestone M1. The switch is <code>BOARD_LIBRARY_AUDIENCE</code> (<code>approvers</code>, <code>employees</code>, <code>everyone</code>; anything else means approvers). Interns' board has no SYNAPSE page yet. <span class="src">libraryAccess.ts:46-50, 121-126; extension.js:26-27</span></p>
+
+<h2>8. Known gaps to fix in a later build</h2>
+<table>
+<tr><th style="width:5%">#</th><th>Gap</th><th style="width:30%">Suggested fix</th></tr>
+<tr><td>1</td><td>The server requires no field; only the board does.</td><td>Require the same fields on the server.</td></tr>
+<tr><td>2</td><td>A name clash is found only at approval.</td><td>Tell the sharer when they send.</td></tr>
+<tr><td>3</td><td>A new version can carry a different name than the item it updates.</td><td>Refuse a name change inside an update.</td></tr>
+<tr><td>4</td><td>The 80-character prompt name is measured three different ways, and the server accepts tabs and newlines in it.</td><td>One measure, one line, on both sides.</td></tr>
+<tr><td>5</td><td>Two different "description" limits (16 KB field, 300 shown).</td><td>Warn at 300 on the form.</td></tr>
+<tr><td>6</td><td>An update starts from the live version's audience, not "employees".</td><td>Decide which is right and write it in the contract.</td></tr>
+<tr><td>7</td><td>There is no per-minute rate limit on SYNAPSE routes (the daily limit applies).</td><td>Add the sign-in limiter to them.</td></tr>
+<tr><td>8</td><td>The quick start names 1.48.0 and does not explain naming, fields or limits.</td><td>Link this standard from it.</td></tr>
+</table>
+<p class="src">Gaps found by reading the code on 2026-12-03; none is a safety hole, because the server's safety check and the approver still stand between a share and anyone using it.</p>
+
+<h2>9. Fill-in template</h2>
+<p>Copy this into a note, fill it in, then paste each part into the share form.</p>
+<pre>TYPE:            skill | prompt
+NAME:            team-&lt;job-in-plain-words&gt;      (prompt: "Verb an object", max 80)
+ONE JOB:         &lt;the single job it does&gt;
+DESCRIPTION:     &lt;what it does&gt;. Use it when &lt;situation&gt;.   (first 300 characters matter)
+HOW TO USE IT:   1. &lt;first action&gt;
+                 2. Type /team-&lt;name&gt;
+                 3. &lt;what to give it&gt;, then press Enter yourself.
+EXAMPLE:         Input: &lt;real but harmless input&gt;
+                 Output: &lt;the shortened output&gt;
+WHY YOU USE IT:  &lt;time saved | mistake prevented | step made the same every time&gt;
+EXPECTED OUTPUT: &lt;prompts only: shape and length of a good answer&gt;
+AUDIENCE ASKED:  employees | employees and interns, because &lt;reason&gt;
+FILES:           SKILL.md (+ any .md / .txt / .json, max 20 files, 256 KB)
+WARNINGS:        none | &lt;each warning and why it stays&gt;</pre>
+
+<p class="src" style="margin-top:24px">Sources: board extension 1.49.0 (<code>libshare*.js</code>, <code>libcheck.js</code>, <code>librules.json</code>, <code>libdecide.js</code>, <code>libinstall.js</code>, <code>libpull*.js</code>), backend <code>services/library/*</code>, <code>routes/board/boardLibrary*</code>, <code>db/ensureLibrarySchema.ts</code>, and the Shared Library execution contract. Session CC-20261201-hn2n.</p>
+</div></body>
+</html>

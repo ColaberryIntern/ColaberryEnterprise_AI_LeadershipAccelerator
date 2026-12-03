@@ -8,6 +8,7 @@ import AgentOverviewV2Metrics from './AgentOverviewV2Metrics';
 import AgentOverviewV2NeedsAli from './AgentOverviewV2NeedsAli';
 import AgentOverviewV2WorkExplained from './AgentOverviewV2WorkExplained';
 import AgentOverviewV2OperationalState from './AgentOverviewV2OperationalState';
+import AgentOverviewV2BuilderAgreements from './AgentOverviewV2BuilderAgreements';
 import type { TabKey } from './AgentDetailV2Header';
 
 // Agent Detail V2, Overview (2026-09-11) — Ali pasted a full mockup and
@@ -48,6 +49,20 @@ import type { TabKey } from './AgentDetailV2Header';
 // cards would mean deciding what a manager no longer sees by default, which is
 // a product call, not a shape change, and is not this release's to make.
 //
+// Agent workspace R4, the builder strip (2026-12-03) - a SIXTH decision block above the
+// grid. R3 left the five there untouched and said so; this one is added deliberately.
+//
+// The accepted plan wanted three answers here: is the builder present, is a repo attached,
+// and has anything been agreed. Re-derived against main, all three claims were wrong. The
+// first two are NOT reads of endpoints that already exist: both board endpoints are scoped
+// to the signed-in board itself (one is a POST that checks the caller in), and neither can
+// be asked about another person. Both need the same missing thing, and it is not an
+// endpoint: they are keyed by EMAIL, and a domain's builder is stored as a plain NAME that
+// the registry says nothing may follow to a person automatically. Ali's call on 2026-12-03
+// was to ship the half that needs no person key, so this strip answers the third question
+// only. The third claim was wrong the other way: the record was said to have nowhere to
+// live and it has three homes, one of which already carries real rows.
+//
 // Agent Detail polish round 2 (2026-09-29) — "At a Glance"/"Live Status"
 // retired from the nav (AgentDetailV2Header.tsx); Live Status's 2 real
 // pieces with no other home (Operational state + reason, the evidenced
@@ -77,6 +92,7 @@ export default function AgentOverviewV2({ detail, inboxItems, inboxLoading, inbo
         <AgentOverviewV2WorkExplained agentId={detail.agent.id} onNavigate={onNavigate} />
       </div>
       <AgentOverviewV2OperationalState detail={detail} inboxItems={inboxItems} inboxLoading={inboxLoading} inboxError={inboxError} />
+      <AgentOverviewV2BuilderAgreements agentId={detail.agent.id} />
       <div className="adv2-grid">
         <AgentOverviewV2MainColumn detail={detail} onNavigate={onNavigate} />
         <AgentOverviewV2Sidebar detail={detail} agentId={detail.agent.id} agentDisplayName={agentDisplayName} onReportsToChanged={onReportsToChanged} />
