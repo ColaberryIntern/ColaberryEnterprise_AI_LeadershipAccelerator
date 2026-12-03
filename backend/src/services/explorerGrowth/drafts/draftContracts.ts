@@ -137,7 +137,7 @@ export type DraftVersion = DraftMessage & {
  * `SHOW_IN_APP_NUDGE` and `CREATE_HUMAN_TASK` are absent because they are not
  * email — `CREATE_HUMAN_TASK` carries `channel: 'none'`.
  *
- * `SEND_ALI_OUTREACH` is absent on purpose, and this one IS a judgement rather
+ * `SEND_ALI_OUTREACH` is absent on purpose, and this one IS a judgment rather
  * than a fact: it is email, but it is personal correspondence from Ali's own
  * campaign identity, and drafting it under the generic Colaberry persona would
  * put words in a named human's mouth. It gets its own treatment or none.

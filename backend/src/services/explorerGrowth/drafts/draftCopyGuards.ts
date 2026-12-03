@@ -189,7 +189,7 @@ export function emailLinkIssues(html: string, baseUrl: string): string[] {
  * ban, unresolved facts and allowed links are SCREENED, and a draft that breaks them does not
  * ship. The voice's style rules were not in any screen, so they were advice. These two are the
  * objective ones, and objective is the whole test for belonging here: "no exclamation mark" and
- * "no colon label" need no judgement. Padding and flattery are also forbidden by the voice and
+ * "no colon label" need no judgment. Padding and flattery are also forbidden by the voice and
  * are deliberately NOT here, because no function can decide them.
  *
  * ## Repair or refuse, decided by measurement rather than taste
@@ -206,7 +206,7 @@ export function emailLinkIssues(html: string, baseUrl: string): string[] {
  * reason the relative-link repair is: there is exactly one compliant form of a sentence that
  * ends in "!" and no guessing is involved in reaching it.
  *
- * A colon label is REFUSED, because which side of the colon to keep is a judgement about
+ * A colon label is REFUSED, because which side of the colon to keep is a judgment about
  * meaning, and at 4% a refusal costs almost nothing. That asymmetry is the point.
  */
 
@@ -242,7 +242,7 @@ export function voiceStyleIssues(subject: string): string[] {
   return [
     `Explorer subject uses a colon-separated label: "${s}". `
     + 'The published brand voice (v1) asks for four to seven words naming the thing itself. '
-    + 'Which side of the colon to keep is a judgement about meaning, so this is refused rather '
+    + 'Which side of the colon to keep is a judgment about meaning, so this is refused rather '
     + 'than rewritten.',
   ];
 }

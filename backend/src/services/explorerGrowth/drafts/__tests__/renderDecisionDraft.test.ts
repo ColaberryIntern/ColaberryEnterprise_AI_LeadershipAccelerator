@@ -821,7 +821,7 @@ describe('the copy guards on the generated body', () => {
   });
 
   it('REPAIRS a relative link rather than refusing it, and records the repair', async () => {
-    // One correct absolute form exists and no judgement is involved, so this is fixed.
+    // One correct absolute form exists and no judgment is involved, so this is fixed.
     const h = harness(generating('<p><a href="/portal/runtime/abc">Lesson</a></p>'));
 
     const out = await renderDecisionDraft(decision(), h.deps);
