@@ -72,7 +72,7 @@ export function promotionSlots(today: string, airDate: string): PromoSlot[] {
   if (runway >= 1) out.push(slot('tomorrow', addDays(airDate, -1), label(addDays(airDate, -1)), '"Tomorrow" reminder with thumbnail 3.'));
   out.push(slot('noon', airDate, `${label(airDate)} · noon`, '"Tonight at 6:30 PM CT" reminder.'));
   out.push(slot('hour', airDate, `${label(airDate)} · 5:30 PM`, '"Starting in one hour" reminder with the Zoom link.'));
-  out.push(slot('live', airDate, `${label(airDate)} · 6:30 PM CT`, 'Live session. Piyush gets the video the next day.', 'Ali'));
+  out.push(slot('live', airDate, `${label(airDate)} · 6:30 PM CT`, 'Live session. Piyush gets the video the same night.', 'Ali'));
   if (runway === 0) out.unshift(slot('announce', today, label(today), 'Create the Eventbrite event now; same-day class, reminders only.'));
   return out;
 }
