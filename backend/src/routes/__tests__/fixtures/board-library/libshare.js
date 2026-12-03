@@ -156,7 +156,9 @@ function createShares({ home, ent, items, readFiles, onChange = () => {}, ui, no
   return {
     read, canUse,
     /** LB3.3: the person's Library standing for Global, from memory (no file read): known = /library/me has answered. */
-    standing: () => ({ signedIn: st.signedIn, known: !!st.me, open: canUse(), error: st.readError }),
+    // LB4.4: approver = the server says this person is the Library approver now (M0 Q3 = B). It only shows the Pull form;
+    // the server decides every pull again.
+    standing: () => ({ signedIn: st.signedIn, known: !!st.me, open: canUse(), error: st.readError, approver: !!(canUse() && st.me.role === 'libraryApprover') }),
     /** '' when an item may be shared, the reason when it cannot, or null when sharing is not open to this person. */
     shareable: (item) => (canUse() ? prep.cannotShare(item) : null),
     view: () => viewOf({ ...st, pending: store.list() }),

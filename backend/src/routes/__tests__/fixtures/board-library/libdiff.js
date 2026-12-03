@@ -13,6 +13,7 @@
 //              each file the changed lines (removed and added), with up to 2 unchanged lines around them for context
 //              (context is shown but not required). An unchanged field or file needs nothing; the full version is a link.
 //
+// changedLines (LB4.2) is the Update comparison's line diff, with its own line limit (below).
 // Pure: no I/O, no vscode. Failure modes: a diff too large to compute line by line (over MAX_CELLS) is shown as the whole
 // old text removed and the whole new text added, so it can only ever require MORE reading, never less.
 const MAX = 600;
@@ -122,4 +123,15 @@ function plan(track, labels = {}) {
 /** Progress belongs to this exact content: the share's hash, and for an update the live version it is compared with. */
 const progressKey = (track) => [track.id, track.sha256, track.expectedLiveVersionId || '-', (track.live && track.live.sha256) || '-'].join('|');
 
-module.exports = { ranges, diffLines, plan, progressKey, MAX };
+// LB4.2: the line limit for the Update comparison on the person's computer. Two texts with more lines than this together
+// are not compared line by line; the caller shows both in full instead. It also bounds the work: at most
+// (LINE_LIMIT / 2)^2 = 1,000,000 cells, a few milliseconds, so the board stays responsive.
+const LINE_LIMIT = 2000;
+
+/** The removed and added lines of a -> b, without line breaks, or null when the two are over the line limit. */
+function changedLines(a, b, limit = LINE_LIMIT) {
+  if (lines(lf(a)).length + lines(lf(b)).length > limit) return null;
+  return diffLines(a, b).filter((d) => d.op !== 'same').map((d) => ({ op: d.op, text: d.line.replace(/\n$/, '') }));
+}
+
+module.exports = { ranges, diffLines, changedLines, plan, progressKey, MAX, LINE_LIMIT };

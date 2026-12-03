@@ -22,6 +22,8 @@
 //     A changed type filter that cannot load goes back to the previous one, with its list.
 // Idempotency: "Show more" names the page it wants, so a double click loads it once. Read of the open item does nothing.
 // A Read that finishes after a newer Read, a Close, a type change or a sign-out is dropped.
+// LB4.4: each row and the open item carry "used by" (a count of people, never a name). The open item's sha256 stays on
+// the host for the approver's Pull (libpull.js reads it through pullTarget()); reload() loads Global again after a pull.
 const { checkShare } = require('./libcheck');
 const { findingText, LABELS } = require('./libshareprep');
 
@@ -36,6 +38,11 @@ const isStr = (v, max) => typeof v === 'string' && v.length <= max;
 const intOrNull = (v) => v === null || (Number.isInteger(v) && v >= 0);
 /** approvedAt: null (no date to show), or an ISO time the board can read. Anything else is an answer it cannot read. */
 const isDate = (v) => v === null || (isStr(v, 40) && /^\d{4}-\d\d-\d\dT/.test(v) && Number.isFinite(Date.parse(v)));
+/**
+ * LB4.4 "used by": how many people have the item installed now, a count and never a name (the server counts distinct
+ * people; no email reaches the board). Missing (an older server) is null and shows nothing; anything else is unreadable.
+ */
+const usedByOf = (v) => { if (v === undefined || v === null) return null; if (Number.isInteger(v) && v >= 0) return v; throw new BadAnswer('a count'); };
 
 /** One list row, checked: the fields the page shows and nothing else. */
 function listItem(x) {
@@ -43,7 +50,7 @@ function listItem(x) {
     || !isStr(x.description, 2000) || !isStr(x.versionId, 64) || !intOrNull(x.versionNumber) || !AUDIENCES.includes(x.audience)
     || !(x.author === null || isStr(x.author, 200)) || typeof x.mine !== 'boolean' || !isDate(x.approvedAt)) throw new BadAnswer('a list');
   return { id: x.id.toLowerCase(), type: x.type, name: x.name, description: x.description, versionId: x.versionId, versionNumber: x.versionNumber,
-    audience: x.audience, author: x.author, mine: x.mine, approvedAt: x.approvedAt };
+    audience: x.audience, author: x.author, mine: x.mine, approvedAt: x.approvedAt, usedBy: usedByOf(x.usedBy) };
 }
 /** One page of the list (ItemsOut), checked. */
 function listPage(d) {
@@ -56,8 +63,10 @@ function readOne(d, id) {
     || !isStr(d.versionId, 64) || !intOrNull(d.versionNumber) || !(d.author === null || isStr(d.author, 200)) || !isDate(d.approvedAt)
     || !d.fields || typeof d.fields !== 'object' || Array.isArray(d.fields) || !Object.values(d.fields).every((v) => isStr(v, 65536))
     || !Array.isArray(d.files) || d.files.length > 200 || !d.files.every((f) => f && isStr(f.path, 400) && isStr(f.text, 1 << 21))) throw new BadAnswer('an item');
+  // LB4.4: the sha256 of the version read is kept on the host only (the Pull names exactly the version the approver read).
+  const sha256 = typeof d.sha256 === 'string' && /^[0-9a-f]{64}$/.test(d.sha256) ? d.sha256 : null;
   return { id, type: d.type, name: d.name, versionId: d.versionId, versionNumber: d.versionNumber, author: d.author, approvedAt: d.approvedAt,
-    fields: { ...d.fields }, files: d.files.map((f) => ({ path: f.path, text: f.text })) };
+    usedBy: usedByOf(d.usedBy), sha256, fields: { ...d.fields }, files: d.files.map((f) => ({ path: f.path, text: f.text })) };
 }
 
 /** C6b: Copy only for a prompt that passes the share check (P1 to P5 among it). { ok, reasons }, or null for a skill. */
@@ -189,12 +198,17 @@ function createReader(st, { ent, failed, onChange, ui }) {
     if (!o) return null;
     const i = o.item;
     return { id: o.id, name: o.name, loading: o.loading, problem: o.problem, ...(i ? {
-      type: i.type, author: i.author, approvedAt: i.approvedAt, versionId: i.versionId, versionNumber: i.versionNumber, copy: o.copy,
+      type: i.type, author: i.author, approvedAt: i.approvedAt, versionId: i.versionId, versionNumber: i.versionNumber, usedBy: i.usedBy, copy: o.copy,
       fields: Object.entries(i.fields).map(([k, text]) => ({ label: LABELS[k] || k, text })),
       files: i.files.map((f) => ({ path: f.path, size: Buffer.byteLength(f.text), text: o.showing.has(f.path) ? f.text : undefined })),
     } : {}) };
   }
-  return { read, copy, view };
+  /** LB4.4: the open item's live version, as read (with its sha256), for the approver's Pull; null if nothing is open. */
+  function target() {
+    const o = st.open, i = o && o.item;
+    return i && i.sha256 ? { id: o.id, name: i.name, versionId: String(i.versionId).toLowerCase(), versionNumber: i.versionNumber, sha256: i.sha256 } : null;
+  }
+  return { read, copy, view, target };
 }
 
 /**
@@ -232,6 +246,12 @@ function createGlobal({ ent, standing, recheck = () => {}, ui, onChange = () => 
         at: L ? L.at : 0, total: L ? L.total : 0, more: !!L && L.loaded < L.pages, next: L ? L.loaded + 1 : 1, notice: a === 'open' ? st.notice : '',
         items: L ? L.items.map((i) => ({ ...i })) : null, open: a === 'open' ? reader.view() : null };
     },
+    /** LB4.4: the open item's version to pull (libpull.js), only while Global is open to this person. */
+    pullTarget() { sync(); return access() === 'open' ? reader.target() : null; },
+    /** LB4.4: after a pull, load the list and the open item again (a pulled version leaves both). */
+    reload() { return mayAsk() ? lister.check() : Promise.resolve(false); },
+    /** LB4.4: a note at the top of Global (what a pull did), shown until the next one replaces it. */
+    tell(text) { st.notice = String(text); onChange(); },
     /** Each board update: drop what may no longer be shown; check again once the last check is old enough. */
     tick() {
       sync();
