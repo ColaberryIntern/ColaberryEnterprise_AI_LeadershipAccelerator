@@ -24,6 +24,8 @@ jest.mock('../../emailService', () => ({
   }),
 }));
 jest.mock('../../settingsService', () => ({ getSetting: jest.fn() }));
+const mockFileReport = jest.fn();
+jest.mock('../../agentDomain/reportChangeRequest', () => ({ fileReportChangeRequest: (...a: unknown[]) => mockFileReport(...a) }));
 jest.mock('../../../routes/admin/marketingBugReportRoutes', () => ({
   decodeScreenshot: () => null,
   parseRecipients: (v: unknown) => (Array.isArray(v) ? (v as string[]) : String(v ?? '').split(/[,;\s]+/).map((s) => s.trim()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s))),
@@ -55,6 +57,13 @@ describe('buildGovStudioSubject', () => {
 });
 
 describe('handleGovStudioBugReport', () => {
+  it('AO11.4: files one change request per report as the reporter, and none for a deduped repeat', async () => {
+    await handleGovStudioBugReport('p1', 'ali@colaberry.com', validBody());
+    await handleGovStudioBugReport('p1', 'ali@colaberry.com', validBody());
+    expect(mockFileReport).toHaveBeenCalledTimes(1);
+    expect(mockFileReport).toHaveBeenCalledWith(expect.objectContaining({ surface: 'gov_studio', reporterEmail: 'ali@colaberry.com', reportId: null, summary: 'Needs-you chip shows 0' }));
+  });
+
   it('rejects an invalid body with 400 and never emails', async () => {
     const r = await handleGovStudioBugReport('p1', 'ali@colaberry.com', { summary: 'no' });
     expect(r.status).toBe(400);

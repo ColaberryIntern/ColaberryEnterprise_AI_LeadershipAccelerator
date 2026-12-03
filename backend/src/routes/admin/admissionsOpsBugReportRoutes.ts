@@ -23,6 +23,7 @@ import { readSendOutcome } from '../../services/email/sendOutcome';
 import { env } from '../../config/env';
 import { buildHtmlBody, buildPlainTextBody, buildSubject } from '../../services/marketing/bugReportEmail';
 import { markBugReportDelivered, markBugReportFailed, recordBugReportDetailed } from '../../services/marketing/bugReportStore';
+import { fileReportChangeRequest } from '../../services/agentDomain/reportChangeRequest';
 import { BugReportSchema, decodeScreenshot, recipients } from './marketingBugReportRoutes';
 import { callerOf } from './admissionsOpsAgentRoutes';
 
@@ -66,6 +67,13 @@ export async function postOpsBugReport(req: Request, res: Response): Promise<voi
       res.status(200).json({ sent: false, duplicate: true });
       return;
     }
+    // AO11.4: every report also files a change request for an approver to decide. It never throws and never
+    // blocks the report (reportChangeRequest.ts).
+    await fileReportChangeRequest({
+      surface: 'admissions_ops', reporterEmail: req.admin?.email, summary: parsed.data.summary, whatHappened: parsed.data.whatHappened,
+      whatExpected: parsed.data.whatExpected, stepsToReproduce: parsed.data.stepsToReproduce, pageUrl: parsed.data.pageUrl,
+      routePath: parsed.data.routePath, reportId: reportId, hasScreenshot: Boolean(shot),
+    });
     const info = await guardedSendMail({
       from: env.emailFrom, to: to.join(','), subject: buildSubject(input, { tag: OPS_BUG_TAG }),
       text: buildPlainTextBody(input), html: buildHtmlBody(input), attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
