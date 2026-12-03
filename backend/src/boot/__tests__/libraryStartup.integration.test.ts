@@ -43,7 +43,8 @@ jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: m
 
 jest.setTimeout(120_000);
 
-const BOARD = ['board_sessions', 'board_signin_codes', 'board_ticket_events', 'board_tickets'];
+// board_bid_rubrics: added on main 2026-12-03 (#4657, the bid rubric on the decision Brief), created by ensureBoardSchema.
+const BOARD = ['board_bid_rubrics', 'board_sessions', 'board_signin_codes', 'board_ticket_events', 'board_tickets'];
 const LIBRARY = ['library_events', 'library_grants', 'library_installs', 'library_items', 'library_versions'];
 const ORIGINAL_URL = process.env.DATABASE_URL || '';
 
