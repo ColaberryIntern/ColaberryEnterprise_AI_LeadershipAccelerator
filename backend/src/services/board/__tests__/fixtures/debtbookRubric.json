@@ -1,0 +1,101 @@
+{
+ "call": "pass",
+ "callLabel": "Do not bid",
+ "headline": "TxDOT is buying a finished debt-management SaaS product, and only a vendor that already sells one can qualify.",
+ "summary": "\"Or equal\" products are allowed, so DebtBook is not a lock. But the SOW requires the vendor's primary commercial offering to include municipal debt administration. We have no such product and can't build one in 12 days.",
+ "aiNote": "The AI vetting scored this 72 \"Go for it\" because it read the bid as a custom build. The documents show a license purchase with implementation and support.",
+ "facts": [
+  {
+   "label": "Response due",
+   "value": "Tue 15 Dec, 3:00 PM CT",
+   "tone": null
+  },
+  {
+   "label": "Questions deadline",
+   "value": "2 Dec (passed)",
+   "tone": "bad"
+  },
+  {
+   "label": "Term",
+   "value": "2 yrs + 3x1-yr renewals",
+   "tone": null
+  },
+  {
+   "label": "Value on record",
+   "value": "$300K (unverified)",
+   "tone": null
+  }
+ ],
+ "hardStops": [
+  "Product eligibility",
+  "Nothing to build",
+  "No time to field a product",
+  "SOC 1/SOC 2 Type 2 on a financial-control system"
+ ],
+ "gates": [
+  {
+   "title": "Gate 1: Can we legally offer something?",
+   "rows": [
+    {
+     "test": "Is \"DebtBook\" a brand lock?",
+     "result": "NO: or-equal allowed",
+     "tone": "pass",
+     "evidence": "Solicitation Terms §II.02 Brands and Manufacturers. Brand names are \"descriptive only\" unless the purchase is advertised as proprietary.",
+     "quote": "Responses offering brands of like nature and quality will be considered unless the purchase is a Proprietary Purchase."
+    },
+    {
+     "test": "Can a non-debt-software company qualify?",
+     "result": "NO",
+     "tone": "fail",
+     "evidence": "SOW §1.6.7 Specialized Debt Portfolio Management.",
+     "quote": "require vendors primary commercial offering to include municipal debt administration as a core function."
+    },
+    {
+     "test": "Is it an existing product, not a build?",
+     "result": "PRODUCT BUY",
+     "tone": "fail",
+     "evidence": "SOW §1: \"provisioning of software licenses\". §1.6.1: \"production-ready SaaS platform\".",
+     "quote": null
+    }
+   ]
+  },
+  {
+   "title": "Gate 2: Could we deliver and win?",
+   "rows": [
+    {
+     "test": "Something for us to build",
+     "result": "NONE",
+     "tone": "fail",
+     "evidence": "The work is to configure, migrate data into, and support an existing SaaS product.",
+     "quote": null
+    },
+    {
+     "test": "Pass/fail: CPA vendor performance rating A/B/C",
+     "result": "UNKNOWN",
+     "tone": "unknown",
+     "evidence": "RFO §14.1.2. Not checked. It doesn't change the call.",
+     "quote": null
+    },
+    {
+     "test": "Reseller of an existing product",
+     "result": "ONLY PATH",
+     "tone": "warn",
+     "evidence": "Security Requirements §4.9 anticipates resellers; not realistic in 12 days.",
+     "quote": null
+    }
+   ]
+  }
+ ],
+ "triggers": [
+  {
+   "trigger": "A debt-management SaaS vendor that's bidding asks us to subcontract training or data migration",
+   "action": "Join as a subcontractor, not as prime."
+  }
+ ],
+ "actions": [
+  "Record a No-bid in the qualification workspace.",
+  "No buyer email. The question window is closed."
+ ],
+ "sources": "The solicitation ZIP (8 files: RFO, SOW, Security & AI requirements, Form of Contract, price and other schedules) and the board's decision brief.",
+ "notRead": "The live qualification workspace record and the Bonfire page."
+}

@@ -178,10 +178,12 @@ export async function loadVettingView(qualificationKey: string): Promise<SavedJs
 }
 
 /** A vetted bid's Brief: its queue card plus the decision. Null when the id is not a vetted bid right now. */
-export async function loadVettedBrief(id: string): Promise<(import('./boardVettedBids').QueueVettedItem & { decision: DecisionBrief }) | null> {
+export async function loadVettedBrief(id: string): Promise<(import('./boardVettedBids').QueueVettedItem & { decision: DecisionBrief; rubric: import('./bidRubric').StoredRubric | null }) | null> {
   const { vettedBids } = await import('./boardVettedBids');
   const item = (await vettedBids()).find((b) => b.id === id);
   if (!item) return null;
   const view = await loadVettingView(`gws:${id}`);
-  return { ...item, decision: buildDecisionBrief({ view, opportunity: { sourceUrl: item.sourceUrl, fitScore: item.fitScore, estimatedValue: item.estimatedValue, valueBasis: item.valueBasis, category: item.category }, daysLeft: item.daysLeft, openUrl: item.openUrl }) };
+  // 2026-12-03: the rubric the bid's tab wrote from the solicitation, when there is one (null otherwise; never throws).
+  const { loadRubric } = await import('./bidRubric');
+  return { ...item, rubric: await loadRubric(id), decision: buildDecisionBrief({ view, opportunity: { sourceUrl: item.sourceUrl, fitScore: item.fitScore, estimatedValue: item.estimatedValue, valueBasis: item.valueBasis, category: item.category }, daysLeft: item.daysLeft, openUrl: item.openUrl }) };
 }

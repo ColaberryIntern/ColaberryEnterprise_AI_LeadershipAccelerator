@@ -18,6 +18,8 @@ jest.mock('../../services/board/boardDecisionBrief', () => ({ loadVettedBrief: (
 const mockPass = jest.fn(), mockBriefPost = jest.fn();
 jest.mock('../../services/board/boardBriefTicket', () => ({ postBrief: (...a: unknown[]) => mockBriefPost(...a) }));
 jest.mock('../../services/board/boardVettedPass', () => ({ passVettedBid: (...a: unknown[]) => mockPass(...a) }));
+const mockSaveRubric = jest.fn();
+jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../../services/board/bidRubric'), saveRubric: (...a: unknown[]) => mockSaveRubric(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
@@ -120,10 +122,19 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
       whatWedBuild: 'An LMS', counts: { have: 3, partial: 1, new: 0 }, capabilities: [], risks: [], questions: [], requirementsCount: 200, hasVetting: true,
       nextSteps: [], openUrl: null, sourceUrl: null };
     mockVettedBrief.mockResolvedValue({ id: 'abc-123', title: 'Dallas LMS', agency: null, closeDate: null, daysLeft: null, priority: false, fitScore: 80,
-      estimatedValue: null, valueBasis: null, category: null, coveragePct: 100, reason: null, quote: null, openUrl: 'https://x', sourceUrl: null, decision });
+      estimatedValue: null, valueBasis: null, category: null, coveragePct: 100, reason: null, quote: null, openUrl: 'https://x', sourceUrl: null, decision, rubric: null });
     const r = await request(app).get('/api/board/vetted/abc-123/brief').set(as(KES));
     expect(r.status).toBe(200);
     expect(r.body.decision.bidScore.score).toBe(82);
+    expect(r.body.rubric).toBeNull();
+    // 2026-12-03: with the rubric its tab wrote, the Brief carries it whole.
+    const rubric = { ...require('../../services/board/bidRubric').BidRubricIn.parse(require('../../services/board/__tests__/fixtures/debtbookRubric.json')), writtenBy: 'ali@colaberry.com', writtenAt: '2026-12-03T12:00:00.000Z' };
+    mockVettedBrief.mockResolvedValue({ id: 'abc-123', title: 'Dallas LMS', agency: null, closeDate: null, daysLeft: null, priority: false, fitScore: 80,
+      estimatedValue: null, valueBasis: null, category: null, coveragePct: 100, reason: null, quote: null, openUrl: 'https://x', sourceUrl: null, decision, rubric });
+    const r2 = await request(app).get('/api/board/vetted/abc-123/brief').set(as(KES));
+    expect(r2.status).toBe(200);
+    expect(r2.body.rubric).toMatchObject({ call: 'pass', callLabel: 'Do not bid', writtenBy: 'ali@colaberry.com' });
+    expect(r2.body.rubric.gates[1].rows[1].tone).toBe('unknown');
     expect(mockVettedBrief).toHaveBeenCalledWith('abc-123');
   });
   it('the gov team (Ram): the gov half only (contracts with an intern + vetted bids), never intern requests or gov needs; vetted Briefs open', async () => {
@@ -160,6 +171,31 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect((await request(app).post('/api/board/vetted/abc-123/pass').set(as(BUILDER)).send({})).status).toBe(403);
     expect((await request(app).post('/api/board/vetted/abc-123/pass').send({})).status).toBe(401);
     expect(mockPass).not.toHaveBeenCalled();
+  });
+  it('POST /api/board/vetted/:id/rubric: the gov team saves a valid rubric for a vetted bid; 400 names the problems; 404; 500; 403 others; 401 signed out', async () => {
+    const rubric = require('../../services/board/__tests__/fixtures/debtbookRubric.json');
+    mockVetted.mockResolvedValue([{ id: 'abc-123' }]);
+    mockSaveRubric.mockResolvedValue('2026-12-03T12:00:00.000Z');
+    const ok = await request(app).post('/api/board/vetted/abc-123/rubric').set(as(ALI)).send(rubric);
+    expect(ok.status).toBe(200); expect(ok.body).toEqual({ saved: true, writtenAt: '2026-12-03T12:00:00.000Z' });
+    expect(mockSaveRubric).toHaveBeenCalledWith('abc-123', expect.objectContaining({ call: 'pass', headline: expect.stringMatching(/^TxDOT/) }), 'ali@colaberry.com');
+    expect((await request(app).post('/api/board/vetted/abc-123/rubric').set(as(RAM)).send(rubric)).status).toBe(200);
+    expect(mockSaveRubric).toHaveBeenLastCalledWith('abc-123', expect.anything(), 'ram@colaberry.com');
+    mockSaveRubric.mockClear();
+    const bad = await request(app).post('/api/board/vetted/abc-123/rubric').set(as(ALI)).send({ ...rubric, call: 'maybe', price: 5 });
+    expect(bad.status).toBe(400); expect(bad.body.problems.join(' ')).toMatch(/call/);
+    expect((await request(app).post('/api/board/vetted/gone/rubric').set(as(ALI)).send(rubric)).status).toBe(404); // not on the vetted list
+    expect((await request(app).post('/api/board/vetted/a%20b/rubric').set(as(ALI)).send(rubric)).status).toBe(404);
+    expect((await request(app).post('/api/board/vetted/abc-123/rubric').set(as(BUILDER)).send(rubric)).status).toBe(403);
+    expect((await request(app).post('/api/board/vetted/abc-123/rubric').send(rubric)).status).toBe(401);
+    expect(mockSaveRubric).not.toHaveBeenCalled();
+    mockSaveRubric.mockRejectedValue(new Error('db down'));
+    expect((await request(app).post('/api/board/vetted/abc-123/rubric').set(as(ALI)).send(rubric)).status).toBe(500);
+    // Same rubric twice: two upserts of the same bid, same end state (the store replaces, never duplicates).
+    mockSaveRubric.mockResolvedValue('2026-12-03T12:00:00.000Z'); mockSaveRubric.mockClear();
+    await request(app).post('/api/board/vetted/abc-123/rubric').set(as(ALI)).send(rubric);
+    await request(app).post('/api/board/vetted/abc-123/rubric').set(as(ALI)).send(rubric);
+    expect(mockSaveRubric.mock.calls[0]).toEqual(mockSaveRubric.mock.calls[1]);
   });
   it('Post Brief: approvers on intern requests, the gov team on contracts; 201 posted, 200 just posted, 409 no ticket, 404, 500; others 403', async () => {
     mockBriefPost.mockResolvedValue('posted');
