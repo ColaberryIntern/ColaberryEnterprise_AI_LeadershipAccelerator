@@ -141,7 +141,7 @@
 <li>Share again with the same name: it becomes a new version of your own item and goes through approval again.</li>
 <li>Each person sees "Update" and must press Compare first. Restore previous brings the old copy back.</li>
 <li>Limits: 5 shares per person per day (Central time), and 120 SYNAPSE requests a minute per board sign-in (429 <code>TooFast</code>; wait a minute).</li>
-</ul><div class="src">libraryStore.ts:83-92; libupdate.js:5-24; librarySubmit.ts:32-33</div></div>
+</ul><div class="src">libraryStore.ts:83-92; libupdate.js:5-24; librarySubmit.ts:37, 151 (daily); boardLibraryRoutes.ts (libraryRateLimit, per minute)</div></div>
 <div class="card"><h3>Pulling a bad version <span class="tag enf">ENFORCED</span></h3>
 <ul>
 <li>Only the Library approver can pull, with a reason.</li>
