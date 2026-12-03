@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { AgentDetail } from '../../../services/agentDetailApi';
 import { AutonomyLevel, AUTONOMY_LEVELS, AUTONOMY_LEVEL_DESCRIPTIONS } from '../../../services/workforceOrgChartApi';
 import { timeAgo } from '../shell/trust';
-import { TabKey, STATUS_LABEL, LEVEL_PILL_CLASS, useAdv2Fonts, tabsFor } from './AgentDetailV2Header';
+import { TabKey, STATUS_LABEL, LEVEL_PILL_CLASS, tabsFor } from './AgentDetailV2Header';
 
 // Agent Detail redesign, Track A0 (2026-09-21) — Ali: "revamp the entire
 // thing... every employee that has an employee assigned to them will have
@@ -50,13 +50,18 @@ export default function AgentDetailLayout({
   refreshing, onRefresh, reactivating, reactivationMessage, selectedAutonomyLevel, onSelectAutonomyLevel, onReactivate,
   children,
 }: Props) {
-  useAdv2Fonts();
+  // R1, 2026-12-02 — useAdv2Fonts() is gone with the IBM Plex it loaded; the
+  // page now renders in the product's own type through --adv2-sans.
+  //
+  // The session-only dark-mode toggle is gone too. It was the only one in the
+  // product, which is part of why this page did not read as part of it, and
+  // it could not simply be re-pointed at the platform's own
+  // [data-theme="dark"]: the vendored dark palette never redefines
+  // --status-*-bg or --amber-50, so every soft pill would have stayed a pale
+  // chip on a near-black card. Filling those steps in is a change to the
+  // shared design system rather than a repaint of this page.
   const [descExpanded, setDescExpanded] = useState(false);
   const [overrideOpen, setOverrideOpen] = useState(false);
-  // Dark mode: local, session-only state, no persistence — matches the
-  // existing handoff doc's own explicit "toggle, no persistence" note for
-  // this exact feature (docs/AGENT_DETAIL_REDESIGN_HANDOFF.md).
-  const [dark, setDark] = useState(false);
   const { agent, trust_contract, autonomy_explanation, reports_to } = detail;
 
   const autonomyNeverDeliberatelySet = !agent.autonomy_level_set_at;
@@ -69,9 +74,12 @@ export default function AgentDetailLayout({
   const shownDescription = !descIsLong || descExpanded ? description : `${description.slice(0, 140)}…`;
 
   return (
-    <div className={`adv2-page adv2-shell${dark ? ' adv2-dark' : ''}`}>
+    <div className="adv2-page adv2-shell">
       <aside className="adv2-sidebar">
-        <div className="adv2-sidebar-brand">refactored<span>.ai</span></div>
+        <div className="adv2-sidebar-brand">
+          <img src="/colaberry-icon.png" alt="" width="26" height="26" />
+          <span>Colaberry Admin</span>
+        </div>
         <div className="adv2-sidebar-section-label">Employee workspace</div>
         <div className="adv2-sidebar-profile">
           <div className="adv2-avatar" aria-hidden="true">{displayName.charAt(0).toUpperCase()}</div>
@@ -118,9 +126,6 @@ export default function AgentDetailLayout({
             <Link to="/admin/dashboard">Admin</Link> / <Link to="/admin/workforce">Agents</Link> / {displayName}
           </div>
           <div className="adv2-topbar-actions">
-            <button className="adv2-btn" onClick={() => setDark((v) => !v)} aria-pressed={dark}>
-              {dark ? 'Light mode' : 'Dark mode'}
-            </button>
             {/* Agent Detail polish round 2 (2026-09-29) — the topbar's own
                 "Talk to {displayName}" button was removed here: the sidebar
                 nav's new "Talk to Reese" label (matching the mockup) now

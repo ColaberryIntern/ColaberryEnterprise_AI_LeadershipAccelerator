@@ -150,3 +150,39 @@ export function contrastOver(vars: Vars, fg: string, bg: string, base: string): 
 
 /** Rounded to two places, which is the precision a pinned inventory can actually hold steady. */
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * As `resolveVar`, but also resolves `color-mix(in srgb, A P%, B)` down to a hex.
+ *
+ * Added 2026-12-02 (R1 of the agent-workspace redesign). `resolveVar` stops at the
+ * first non-`var()` value and `parseColor` throws on anything that is not a hex or
+ * an rgb/rgba, so a token defined as a mix was simply unmeasurable: the gate that
+ * exists to stop contrast failures being invisible could not see it. The vendored
+ * design system already defines five `:root` values with `color-mix` (its focus
+ * ring and its dark surfaces), so those were unmeasurable too.
+ *
+ * Deliberately a NEW function rather than a change to `resolveVar`: every existing
+ * caller keeps its exact behaviour, and this can only turn a throw into a value.
+ * Only the `in srgb` two-colour form is handled, which is the only form this
+ * codebase uses; anything else is left for `parseColor` to reject loudly rather
+ * than quietly approximated.
+ */
+export function resolveColor(value: string, vars: Vars, depth = 0): string {
+  if (depth > 20) throw new Error(`color() loop at ${value}`);
+  const plain = resolveVar(value, vars, 0);
+  const m = plain.match(
+    /^color-mix\(\s*in\s+srgb\s*,\s*(.+?)\s+([\d.]+)%\s*,\s*(.+?)\s*\)$/i
+  );
+  if (!m) return plain;
+  const pct = parseFloat(m[2]) / 100;
+  if (!(pct >= 0 && pct <= 1)) throw new Error(`bad mix percentage in ${plain}`);
+  const a = parseColor(resolveColor(m[1], vars, depth + 1));
+  const b = parseColor(resolveColor(m[3], vars, depth + 1));
+  const mixed = [0, 1, 2].map((i) => Math.round(a[i] * pct + b[i] * (1 - pct)));
+  const hex = mixed.map((n) => n.toString(16).padStart(2, '0')).join('');
+  return `#${hex.toUpperCase()}`;
+}
+
+/** Ratio between two values that may be tokens, literals, or `color-mix` of either. */
+export const ratioOfResolved = (fg: string, bg: string, vars: Vars): number =>
+  ratioOf(resolveColor(fg, vars), resolveColor(bg, vars));

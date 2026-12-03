@@ -104,7 +104,7 @@ const digestFixture = {
     totalRevenue: 125000, totalEnrollments: 20, paidEnrollments: 14, payingEnrollments: 12,
     pendingInvoice: 6, seatsRemaining: 5, upcomingCohorts: 2,
   },
-  cash: { netCollected: 4321, payingToday: 9, mrr: 765 },
+  cash: { netCollected: 4321, payingToday: 9, mrr: 765, asOf: '2026-10-06T06:15:00.000Z' },
   leads: {
     total: 300, thisMonth: 42, highIntent: 9, conversionRate: '7.1%',
     byStatus: { new: 12, contacted: 20, qualified: 10 },

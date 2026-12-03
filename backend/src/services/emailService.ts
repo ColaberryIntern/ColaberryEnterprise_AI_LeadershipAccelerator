@@ -1670,9 +1670,9 @@ function buildDigestHtml(data: DigestData): string {
   <h2>Revenue &amp; Enrollments</h2>
   <div class="kpi-grid">
     <div class="kpi-box">
-      <div class="kpi-label">Cash Collected (Est.)</div>
+      <div class="kpi-label">Cash Collected</div>
       <div class="kpi-value" style="color:#38a169;">${data.cash ? fmtCurrency(data.cash.netCollected) : 'Unavailable'}</div>
-      ${data.cash ? `<div class="kpi-sub">To date, after refunds. ${fmtCurrency(data.cash.mrr)} monthly recurring</div>` : ''}
+      ${data.cash ? `<div class="kpi-sub">To date, after refunds (PaySimple). ${fmtCurrency(data.cash.mrr)} monthly recurring</div>` : ''}
     </div>
     <div class="kpi-box">
       <div class="kpi-label">Paying Members</div>

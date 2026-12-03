@@ -10,17 +10,25 @@ import type { SubjectType } from '../../services/board/ticketStore';
  * unless someone presses it; the first Brief goes on its own when the ticket opens (services/board/boardBriefTicket).
  *
  *   POST /api/board/queue/tool/:id/brief-post     POST /api/board/queue/change/:id/brief-post     POST /api/board/gov/:projectId/brief-post
+ * Body (optional): { html: the page the board's 📋 Brief shows, reason: 'initial' | 'manual' }. 'initial' posts once per ticket.
  *   201 { posted: true }   200 { posted: false, reason: 'just_posted' } (pressed twice in a minute)
  *   409 no ticket yet (open it first)   404 unknown item / bad id   500 logged (Basecamp or render failed; press again)
  */
 const router = Router();
 
+/** The board's own Brief page (what 📋 Brief shows; capped well under the 5 MB body limit) and why it is being posted. */
+const Body = z.object({ html: z.string().max(3_000_000).optional(), reason: z.enum(['initial', 'manual']).optional() }).strict();
+
 const handler = (type: SubjectType, param: string) => async (req: Request, res: Response) => {
   const id = z.string().uuid().safeParse(req.params[param]);
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
+  const body = Body.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'Send the Brief page (at most 3 MB) and, optionally, why.', error_class: 'ValidationError' }); return; }
+  const html = body.data.html;
+  if (html !== undefined && !/^\s*<!doctype html>/i.test(html)) { res.status(400).json({ error: 'That is not a Brief page.', error_class: 'ValidationError' }); return; }
   try {
     const { postBrief } = await import('../../services/board/boardBriefTicket');
-    const out = await postBrief(type, id.data, 'manual', req.board!.email);
+    const out = await postBrief(type, id.data, body.data.reason ?? 'manual', req.board!.email, html);
     if (out === 'posted') { res.status(201).json({ posted: true }); return; }
     if (out === 'already') { res.json({ posted: false, reason: 'just_posted' }); return; }
     if (out === 'no_ticket') { res.status(409).json({ error: 'It has no Basecamp ticket yet. Open its ticket first.', error_class: 'NoTicket' }); return; }

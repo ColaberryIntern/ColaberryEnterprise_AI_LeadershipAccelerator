@@ -3488,6 +3488,11 @@ export function startScheduler(): void {
           console.error(`[Scheduler] Recording ingest failed for room ${room.id}:`, err.message);
         }
       }
+      // WL9.4: same-night Weekly Live handoff (video + transcript to the team). Its own flag
+      // (WEEKLY_LIVE_HANDOFF_ENABLED, off by default) and its own failure handling; it never blocks ingest.
+      await import('./weeklyLive/handoff/handoffJob')
+        .then((m) => m.runHandoff())
+        .catch((err: unknown) => console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'weekly_live.handoff.sweep_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' })));
     }).catch((err: any) => {
       console.error('[Scheduler] Session recording ingest error:', err.message);
     });
@@ -4146,6 +4151,8 @@ export function startScheduler(): void {
     });
   });
   console.log('[Scheduler] Community digest: daily at 08:00 UTC');
+  // Last on purpose: a line added here shifts no other timer's line in timerScan.ts.
+  void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
 }
 
 // ---------------------------------------------------------------------------

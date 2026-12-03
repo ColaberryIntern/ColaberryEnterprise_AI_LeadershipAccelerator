@@ -8,6 +8,7 @@ import { kitTokenOrFullAdmin } from '../middlewares/kitTokenGuards';
 import { handleChoose, handleGetPlan, handlePlanSetup, handleRegenerate, handleStartPlan } from '../controllers/weeklyLivePlanController';
 import { handleBuzzCheck, handleStoryProof } from '../controllers/weeklyLiveBuzzController';
 import { handleCopyCheck } from '../controllers/weeklyLiveCopyController';
+import { handleGetHandoff } from '../controllers/weeklyLiveHandoffController';
 import { handleAddWatch, handleListWatches, handleRemoveWatch } from '../controllers/weeklyLiveBuzzWatchController';
 
 /** Weekly Live plans (WL3.4) their decks (WL4.2) Jackie's briefs (WL4.4) the class workspace (WL4.3) and its Live tab (WL5). Mounted above adminRoutes, so the section gate never runs: requireFullAdmin is the guard. */
@@ -33,6 +34,7 @@ router.get('/api/admin/live/sessions/:id/moments', requireFullAdmin, handleListM
 router.post('/api/admin/live/sessions/:id/moments', requireFullAdmin, handleMarkMoment);
 router.post('/api/admin/live/sessions/:id/questions/:qid/answer', requireFullAdmin, handleAnswerQuestion);
 router.post('/api/admin/live/sessions/:id/escalations/:eid/answer', requireFullAdmin, handleAnswerEscalation);
+router.get('/api/admin/live/sessions/:id/handoff', requireFullAdmin, handleGetHandoff);
 // The presenter window's M key: the deck's kit token travels as ?t= (kitTokenGuards.ts).
 router.post('/api/portal/sessions/:id/moments', kitTokenOrFullAdmin, handleMarkMoment);
 // WL9.2: buzz watches, re-checked nightly until each Short posts.
