@@ -31,6 +31,23 @@ import type { TabKey } from './AgentDetailV2Header';
 // this run only touched the top-of-page composition and appended one new
 // static explainer card at the end of MainColumn.
 //
+// Agent workspace R3, shape (2026-12-03) — the page's reference cards are
+// grouped under 5 named labels. The accepted plan said "Overview 11 blocks to
+// 5"; counted against this file, the real number was 15, not 11 (5 decision
+// blocks above the grid: hero, metrics, Needs Ali, Work explained, Attention
+// Required; then 5 cards in MainColumn and 5 in the Sidebar). The "11" traces
+// to the stale 2026-09-21 comment below, which described the state BEFORE that
+// run and before Capabilities was relocated to the Settings tab.
+//
+// So the 5 is applied where it is true and useful: the 10 REFERENCE cards in
+// the grid now sit under 5 named groups. The 5 decision blocks above the grid
+// are left exactly as they are - they are what a manager lands on, and R1 and
+// R2 just finished making them tell the truth.
+//
+// Nothing is hidden, collapsed, merged or moved. Grouping by consolidating
+// cards would mean deciding what a manager no longer sees by default, which is
+// a product call, not a shape change, and is not this release's to make.
+//
 // Agent Detail polish round 2 (2026-09-29) — "At a Glance"/"Live Status"
 // retired from the nav (AgentDetailV2Header.tsx); Live Status's 2 real
 // pieces with no other home (Operational state + reason, the evidenced

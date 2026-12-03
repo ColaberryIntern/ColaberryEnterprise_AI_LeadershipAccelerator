@@ -92,6 +92,13 @@ export default function AgentOverviewV2Sidebar({ detail, agentId, agentDisplayNa
   return (
     <div className="adv2-col">
 
+      {/* Agent workspace R3 (2026-12-03) - group labels only; see
+          AgentOverviewV2MainColumn.tsx. The 3 groups here are placed so that NO
+          card changes position: Identity + Role charter, then Reports to on its
+          own, then Employee facts + Persona. Grouping by moving cards would have
+          been a bigger claim than this release is making. */}
+      <h3 className="adv2-group-label">Identity and charter</h3>
+
       <section className="adv2-card">
         <h2>Identity</h2>
         <div className="adv2-body">
@@ -157,6 +164,8 @@ export default function AgentOverviewV2Sidebar({ detail, agentId, agentDisplayNa
         </div>
       </section>
 
+      <h3 className="adv2-group-label">Chain of accountability</h3>
+
       <section className="adv2-card">
         <h2>Reports to</h2>
         <div className="adv2-body">
@@ -198,6 +207,8 @@ export default function AgentOverviewV2Sidebar({ detail, agentId, agentDisplayNa
           />
         </div>
       </section>
+
+      <h3 className="adv2-group-label">Record and prompt</h3>
 
       <AgentOverviewV2EmployeeFacts detail={detail} agentId={agentId} />
 

@@ -207,3 +207,55 @@ describe('AgentOverviewV2Sidebar — Reports-to editor', () => {
     expect(findButton('Change manager…')).toBeTruthy();
   });
 });
+
+// ===========================================================================
+// Agent workspace R3, shape (2026-12-03). The sidebar's 5 reference cards now
+// sit under 3 named group labels. The point of these tests is what the change
+// must NOT do: no card may be dropped, and no card may change position. The
+// labels were placed to fit the existing order precisely so that grouping cost
+// nothing, and a future edit that reorders cards to suit a label should fail
+// here rather than quietly rearrange a page someone has learned.
+// ===========================================================================
+describe('AgentOverviewV2Sidebar: R3 group labels', () => {
+  beforeEach(() => {
+    getAgentRoleCharter.mockResolvedValue({ agentId: 'agent-1', charter: null });
+  });
+
+  it('renders exactly the 3 group labels, in order', async () => {
+    await render(buildDetail());
+    const labels = Array.from(container.querySelectorAll('.adv2-group-label'))
+      .map((el) => el.textContent);
+    expect(labels).toEqual(['Identity and charter', 'Chain of accountability', 'Record and prompt']);
+  });
+
+  it('drops no card: every original section is still on the page', async () => {
+    await render(buildDetail());
+    const text = container.textContent ?? '';
+    for (const heading of ['Identity', 'Role charter', 'Reports to', 'Persona and prompt']) {
+      expect(text).toContain(heading);
+    }
+  });
+
+  it('moves no card: the section order is the order it has always been', async () => {
+    await render(buildDetail());
+    const headings = Array.from(container.querySelectorAll('.adv2-card > h2'))
+      .map((el) => (el.textContent ?? '').trim())
+      .filter((t) => t.length > 0);
+    const identity = headings.findIndex((t) => t.startsWith('Identity'));
+    const charter = headings.findIndex((t) => t.startsWith('Role charter'));
+    const reports = headings.findIndex((t) => t.startsWith('Reports to'));
+    const persona = headings.findIndex((t) => t.startsWith('Persona and prompt'));
+    expect(identity).toBeLessThan(charter);
+    expect(charter).toBeLessThan(reports);
+    expect(reports).toBeLessThan(persona);
+  });
+
+  it('labels are headings, so the page is navigable by structure and not by colour alone', async () => {
+    await render(buildDetail());
+    const labels = Array.from(container.querySelectorAll('.adv2-group-label'));
+    expect(labels).toHaveLength(3);
+    for (const el of labels) {
+      expect(el.tagName).toBe('H3');
+    }
+  });
+});

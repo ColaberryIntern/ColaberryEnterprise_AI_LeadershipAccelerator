@@ -258,6 +258,21 @@
 .adv2-needs-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; margin-bottom: 20px; }
 @media (max-width: 900px) { .adv2-needs-row { grid-template-columns: 1fr; } }
 .adv2-col { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+
+/* Overview grouping (agent workspace R3, 2026-12-03). The grid's 10 reference
+   cards read as 5 named areas instead of one undifferentiated stack of cards.
+   Implemented as a LABEL between cards rather than a wrapper element around
+   them, so not one card moves and no JSX needed re-indenting: the whole change
+   is 5 inserted lines, which a reviewer can actually check.
+   Colour: --adv2-ink-2 (--text-muted, #6B6B6B, 5.33:1 on --surface-card) and
+   deliberately NOT --adv2-ink-3, which resolves to --text-subtle (#8C8C8C,
+   3.36:1) and is below WCAG AA for text at this size. That token is used
+   product-wide for hint text and is a known open problem; this release does
+   not fix it, but it does not add to it either.
+   Spacing: 10px of extra margin above the label, on top of .adv2-col's own
+   22px gap, so a new group reads as a break and the label binds downward to
+   the cards it names. No negative margins. */
+.adv2-group-label { font-family: var(--adv2-sans); font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; font-weight: 700; color: var(--adv2-ink-2); margin: 10px 0 0; }
 .adv2-card { background: var(--adv2-panel); border: 1px solid var(--adv2-rule); border-radius: 10px; box-shadow: var(--adv2-shadow); }
 .adv2-evidence { background: var(--adv2-paper); padding: 14px; border-radius: 8px; }
 .adv2-card > h2 { font-size: 17px; font-weight: 600; margin: 0; padding: 16px 19px; border-bottom: 1px solid var(--adv2-rule); display: flex; align-items: baseline; gap: 10px; font-family: var(--adv2-sans); color: var(--adv2-ink); }
