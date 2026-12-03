@@ -47,6 +47,7 @@ import buildArtifactRoutes from './routes/buildArtifactRoutes';
 import buildLogDraftRoutes from './routes/buildLogDraftRoutes';
 import publicPortfolioRoutes from './routes/publicPortfolioRoutes';
 import demoRoutes from './routes/demoRoutes';
+import openHouseLiveBuildRoutes from './routes/openHouseLiveBuildRoutes';
 import platformBuildRoutes from './routes/platformBuildRoutes';
 import publicCareerPortfolioRoutes from './routes/publicCareerPortfolioRoutes';
 import internVideoStreamRoutes from './routes/internVideoStreamRoutes';
@@ -336,6 +337,8 @@ app.use(buildLogDraftRoutes);
 app.use(publicPortfolioRoutes);
 // The public Connected Demo. Unauthenticated, gated on demo_share_enabled, which defaults false.
 app.use(demoRoutes);
+// Open House live build: public audience voting + admin presenter controls (requireAdmin per route).
+app.use(openHouseLiveBuildRoutes);
 // L13.1: the platform build runner's calls (GitHub OIDC) and the hosted Command Center / Demo (signed link).
 app.use(platformBuildRoutes);
 app.use(advisorRoutes);
