@@ -112,6 +112,7 @@ export const NURTURE_SEQUENCE_DAYS = NURTURE_MAX_EMAILS * NURTURE_CADENCE_DAYS;
 export type NurtureExclusion =
   | 'not_an_explorer'
   | 'no_email'
+  | 'synthetic'
   | 'unsubscribed'
   | 'consent_revoked'
   | 'paid'
@@ -123,6 +124,7 @@ export type NurtureExclusion =
 export const NURTURE_EXCLUSIONS: readonly NurtureExclusion[] = Object.freeze([
   'not_an_explorer',
   'no_email',
+  'synthetic',
   'unsubscribed',
   'consent_revoked',
   'paid',
@@ -135,6 +137,21 @@ export const NURTURE_EXCLUSIONS: readonly NurtureExclusion[] = Object.freeze([
 export interface NurtureCandidate {
   leadId: number;
   email: string | null;
+  /**
+   * A test fixture rather than a person, per `isSyntheticContactEmail`.
+   *
+   * PASSED IN, NOT COMPUTED HERE. That helper reads `CAMPAIGN_TEST_EMAIL_DOMAIN` from config, and
+   * this module imports nothing on purpose - every other field on this type is likewise a fact the
+   * caller has already established. Required rather than optional so adding a caller cannot skip
+   * the question and silently inherit `undefined`, which would read as "is a person".
+   *
+   * WHY IT IS HERE AT ALL. The e2e suite signs up real `free_signup` leads in PRODUCTION, so 56 of
+   * the 1,321 Explorer profiles are fixtures (measured 2026-12-02). The Governor already refuses
+   * them - all 112 fixture decisions ever recorded selected WAIT and not one produced an email -
+   * but this module is a separate audience rule with its own consumers, and it had no such check.
+   * Fixing it before a sender is built on it is cheaper than fixing it after.
+   */
+  isSyntheticEmail: boolean;
   /** A row in `explorer_journey_profiles`. The programme is Explorers only. */
   isExplorer: boolean;
   /** `leads.status`; 'unsubscribed' is authoritative on its own. */
@@ -190,6 +207,9 @@ export function nurtureExclusion(
 ): NurtureExclusion | null {
   if (!c.isExplorer) return 'not_an_explorer';
   if (!c.email || !c.email.trim()) return 'no_email';
+  // Checked beside `no_email` because both answer the same question - there is no person at this
+  // address - and before consent, so a fixture is never counted as an unsubscribe or a revocation.
+  if (c.isSyntheticEmail) return 'synthetic';
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) return 'unsubscribed';
   if (c.hasRevokedEmailConsent) return 'consent_revoked';
   if (c.hasPaidEnrollment || c.hasActiveSubscription) return 'paid';
@@ -218,6 +238,7 @@ export function nurtureExclusions(
   const out: NurtureExclusion[] = [];
   if (!c.isExplorer) out.push('not_an_explorer');
   if (!c.email || !c.email.trim()) out.push('no_email');
+  if (c.isSyntheticEmail) out.push('synthetic');
   if (c.leadStatus === 'unsubscribed' || c.hasUnsubscribeEvent) out.push('unsubscribed');
   if (c.hasRevokedEmailConsent) out.push('consent_revoked');
   if (c.hasPaidEnrollment || c.hasActiveSubscription) out.push('paid');

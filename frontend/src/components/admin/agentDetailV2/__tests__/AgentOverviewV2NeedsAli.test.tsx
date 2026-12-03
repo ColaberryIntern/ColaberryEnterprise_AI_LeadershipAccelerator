@@ -67,9 +67,16 @@ afterEach(() => {
 });
 
 describe('AgentOverviewV2NeedsAli', () => {
-  it('honest empty state when there are no pending items', async () => {
+  // Agent workspace R2 (2026-12-02) — the empty state no longer claims
+  // "Nothing needs your attention right now", which was far wider than the
+  // ProposedAgentAction rows this card actually reads, and printed while a
+  // commitment was weeks overdue. It now says only what it checked.
+  it('honest empty state when there are no pending items, scoped to what this card actually reads', async () => {
     await renderCard([]);
-    expect(container.textContent).toContain('Nothing needs your attention right now.');
+    expect(container.textContent).toContain('No proposals are waiting for your review.');
+    // The card must not make the wider claim: overdue work it never loads is
+    // reported by Attention Required, not silently covered by this sentence.
+    expect(container.textContent).not.toContain('Nothing needs your attention right now.');
   });
 
   it('happy path: shows real pending items with real reason/actionType/confidence', async () => {
@@ -91,7 +98,7 @@ describe('AgentOverviewV2NeedsAli', () => {
 
   it('shows a loading state, not a premature empty state, while inboxLoading is true', async () => {
     await renderCard([], true);
-    expect(container.textContent).not.toContain('Nothing needs your attention right now.');
+    expect(container.textContent).not.toContain('No proposals are waiting for your review.');
     expect(container.textContent).toContain('Loading');
   });
 

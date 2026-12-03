@@ -122,6 +122,112 @@ describe('deriveAttentionItems', () => {
     expect(items.some((i) => /shadow|enforc/i.test(i.title))).toBe(false);
   });
 
+  // Agent workspace R2 (2026-12-02) — overdue commitments were missing from
+  // this list entirely, so with no approvals and no error state it returned
+  // its severity:'none' all-clear while the Work tab counted weeks-late
+  // tickets. `now` is injected rather than faked, so the day count is exact.
+  describe('overdue commitments', () => {
+    const NOW = new Date('2026-12-02T00:00:00.000Z');
+
+    it('surfaces overdue tickets as high severity, naming the worst one and the real day count', () => {
+      const detail = makeDetail({
+        tickets: [
+          makeTicket({ id: 't1', title: 'Send the October report', status: 'todo', status_bucket: 'overdue', due_date: '2026-11-05T00:00:00.000Z' }),
+        ],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      const overdue = items.find((i) => i.title.includes('overdue'));
+      expect(overdue?.severity).toBe('high');
+      expect(overdue?.title).toBe('1 overdue commitment');
+      expect(overdue?.body).toBe('"Send the October report" is 27 days overdue.');
+    });
+
+    it('names the OLDEST overdue commitment, not an arbitrary one, and counts the rest', () => {
+      const detail = makeDetail({
+        tickets: [
+          makeTicket({ id: 't1', title: 'Recent miss', status: 'todo', status_bucket: 'overdue', due_date: '2026-12-01T00:00:00.000Z' }),
+          makeTicket({ id: 't2', title: 'The real problem', status: 'todo', status_bucket: 'overdue', due_date: '2026-10-05T00:00:00.000Z' }),
+          makeTicket({ id: 't3', title: 'Middling miss', status: 'todo', status_bucket: 'overdue', due_date: '2026-11-20T00:00:00.000Z' }),
+        ],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      const overdue = items.find((i) => i.title.includes('overdue'));
+      expect(overdue?.title).toBe('3 overdue commitments');
+      expect(overdue?.body).toContain('"The real problem" is 58 days overdue.');
+      expect(overdue?.body).toContain('2 others are also overdue.');
+    });
+
+    it('cites the real row set as evidence, never a bare number', () => {
+      const detail = makeDetail({
+        tickets: [makeTicket({ id: 't1', status: 'todo', status_bucket: 'overdue', due_date: '2026-11-05T00:00:00.000Z' })],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      const overdue = items.find((i) => i.title.includes('overdue'));
+      expect(overdue?.evidence).toContain("status_bucket='overdue'");
+      expect(overdue?.evidence).toContain('computeStatusBucket');
+    });
+
+    it('reads only the real server-derived bucket — a closed or open ticket with a past date is never counted', () => {
+      const detail = makeDetail({
+        tickets: [
+          // Terminal: status_bucket is null even though the date has passed.
+          makeTicket({ id: 't1', title: 'Done late', status: 'done', status_bucket: null, due_date: '2026-10-01T00:00:00.000Z' }),
+          makeTicket({ id: 't2', title: 'Just open', status: 'todo', status_bucket: 'open', due_date: '2027-01-01T00:00:00.000Z' }),
+        ],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      expect(items.find((i) => i.title.includes('overdue'))).toBeUndefined();
+      expect(items).toHaveLength(1);
+      expect(items[0].severity).toBe('none');
+    });
+
+    it('stops the all-clear from firing while something is overdue', () => {
+      const detail = makeDetail({
+        tickets: [makeTicket({ id: 't1', title: 'Late thing', status: 'todo', status_bucket: 'overdue', due_date: '2026-11-05T00:00:00.000Z' })],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      expect(items.some((i) => i.severity === 'none')).toBe(false);
+      expect(items.some((i) => i.title === 'No manager action required right now')).toBe(false);
+    });
+
+    it('the all-clear says it checked overdue work, so it does not reassure by omission', () => {
+      const items = deriveAttentionItems(makeDetail(), [], NOW);
+      expect(items[0].severity).toBe('none');
+      expect(items[0].body).toContain('Nothing is overdue');
+      expect(items[0].evidence).toContain('overdue tickets in detail.tickets');
+    });
+
+    it('leads with the two high-severity items, above the medium approval queue', () => {
+      const detail = makeDetail({
+        tickets: [makeTicket({ id: 't1', title: 'Late thing', status: 'todo', status_bucket: 'overdue', due_date: '2026-11-05T00:00:00.000Z' })],
+        trust_contract: { ...makeDetail().trust_contract, status: 'error', last_error: 'OpenAI timeout' },
+      });
+      const items = deriveAttentionItems(detail, [makeInboxItem()], NOW);
+      expect(items.map((i) => i.severity).slice(0, 2)).toEqual(['high', 'high']);
+      expect(items.findIndex((i) => i.title.includes('overdue')))
+        .toBeLessThan(items.findIndex((i) => i.title.includes('approval')));
+    });
+
+    it('reports the count honestly when no date in the bucket can be read, rather than a bogus day figure', () => {
+      const detail = makeDetail({
+        tickets: [makeTicket({ id: 't1', title: 'Odd row', status: 'todo', status_bucket: 'overdue', due_date: null })],
+      });
+      const items = deriveAttentionItems(detail, [], NOW);
+      const overdue = items.find((i) => i.title.includes('overdue'));
+      expect(overdue?.severity).toBe('high');
+      expect(overdue?.body).toContain('could not be read');
+      expect(overdue?.body).not.toContain('NaN');
+    });
+
+    it('defaults `now` to the real clock, so existing callers need no change', () => {
+      const detail = makeDetail({
+        tickets: [makeTicket({ id: 't1', title: 'Late thing', status: 'todo', status_bucket: 'overdue', due_date: '2020-01-01T00:00:00.000Z' })],
+      });
+      const items = deriveAttentionItems(detail, []);
+      expect(items.find((i) => i.title.includes('overdue'))?.severity).toBe('high');
+    });
+  });
+
   it('surfaces partial enforcement distinctly from full shadow mode', () => {
     const detail = makeDetail({ authorization_summary: { window_days: 30, total: 10, allow: 10, approval: 0, block: 0, enforced_count: 4 } });
     const items = deriveAttentionItems(detail, []);

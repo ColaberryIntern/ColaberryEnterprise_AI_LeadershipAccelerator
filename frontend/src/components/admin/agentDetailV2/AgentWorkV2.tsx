@@ -49,6 +49,56 @@ export const EMPTY_STATE_LABEL: Record<WorkBucketKey, string> = {
   open: 'No open tickets right now.',
 };
 
+/** Agent workspace R2 (2026-12-02) — the order a manager reads this list in.
+ *
+ * The bug: this component applied NO sort of its own. `detail.tickets` arrives
+ * ordered `created_at DESC` and capped at 50 (agentDetailService.ts), and the
+ * list then renders the first 10 of that with a "Show N older tickets" control
+ * underneath. So on the default "All" view a long-overdue case created months
+ * ago sat below the fold behind a click, and `filtered[0]` auto-selected the
+ * NEWEST ticket into the detail panel rather than the one most in trouble.
+ * Recency is not urgency.
+ *
+ * Deliberately a separate constant from BUCKETS above, not a reuse of its
+ * array order: that order is the filter row's reading order, and it puts
+ * "Ready to verify" before "Needs a reply". As an urgency claim that is wrong
+ * — work waiting on a human reply is blocked, work waiting to be verified is
+ * finished. Tying the sort to the pill layout would silently couple the two. */
+const BUCKET_URGENCY: Record<AgentDetailTicketStatusBucket, number> = {
+  overdue: 0,
+  needs_reply: 1,
+  ready_to_verify: 2,
+  open: 3,
+};
+
+/**
+ * Most urgent first: by bucket, then by nearest due date inside a bucket —
+ * which for the overdue bucket means MOST overdue first, the case most likely
+ * to have stalled. One rule covers both directions, so there is no special
+ * case to drift.
+ *
+ * A ticket with no due date has no deadline slipping, so it sorts after every
+ * dated ticket in its bucket rather than ahead of them. Returns 0 for a
+ * genuine tie and relies on Array.prototype.sort being stable (guaranteed
+ * since ES2019), which preserves the server's own `created_at DESC` order
+ * among equals — so an all-same-bucket, all-undated list reads exactly as it
+ * did before this change.
+ */
+export function compareByUrgency(a: AgentDetailTicket, b: AgentDetailTicket): number {
+  const aBucket = BUCKET_URGENCY[a.status_bucket as AgentDetailTicketStatusBucket];
+  const bBucket = BUCKET_URGENCY[b.status_bucket as AgentDetailTicketStatusBucket];
+  if (aBucket !== bBucket) return aBucket - bBucket;
+
+  const aTime = a.due_date === null ? NaN : new Date(a.due_date).getTime();
+  const bTime = b.due_date === null ? NaN : new Date(b.due_date).getTime();
+  const aMissing = Number.isNaN(aTime);
+  const bMissing = Number.isNaN(bTime);
+  if (aMissing && bMissing) return 0;
+  if (aMissing) return 1;
+  if (bMissing) return -1;
+  return aTime - bTime;
+}
+
 const PAGE_SIZE = 10;
 
 export default function AgentWorkV2({ detail, onNavigate, onDraftTalk }: Props) {
@@ -66,7 +116,12 @@ export default function AgentWorkV2({ detail, onNavigate, onDraftTalk }: Props) 
   // the 4 real action buckets and is excluded from this action-focused
   // view entirely, rather than mislabeled as "open" or any other bucket —
   // same real derivation AgentWorkTab.tsx already established.
-  const actionable = useMemo(() => detail.tickets.filter((t) => t.status_bucket !== null), [detail.tickets]);
+  // .filter() already returns a fresh array, so sorting it in place never
+  // mutates detail.tickets or the order any other tab reads.
+  const actionable = useMemo(
+    () => detail.tickets.filter((t) => t.status_bucket !== null).sort(compareByUrgency),
+    [detail.tickets],
+  );
 
   const counts = useMemo(() => {
     const c: Record<WorkBucketKey, number> = { all: actionable.length, overdue: 0, ready_to_verify: 0, needs_reply: 0, open: 0 };
@@ -90,7 +145,7 @@ export default function AgentWorkV2({ detail, onNavigate, onDraftTalk }: Props) 
     <div className="adv2-card">
       <h2>
         Work & commitments
-        <span className="adv2-hint">Real tickets this agent owns or was assigned, filtered by what actually needs attention. The filled pill shows why it needs attention now; the outlined pill shows where it really is in its workflow.</span>
+        <span className="adv2-hint">Real tickets this agent owns or was assigned, filtered by what actually needs attention and ordered most urgent first: overdue soonest-due at the top, never newest first. The filled pill shows why it needs attention now; the outlined pill shows where it really is in its workflow.</span>
       </h2>
       <div style={{ padding: '13px 19px 0', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {BUCKETS.map((b) => (
