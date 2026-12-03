@@ -52,7 +52,9 @@ export function applyEdits(bp: SessionBlueprint, edits: Edit[]): SessionBlueprin
       at = at && typeof at === 'object' && Object.prototype.hasOwnProperty.call(at, p) ? (at as Record<string | number, unknown>)[p] : undefined;
     }
     const holder = at as Record<string | number, unknown> | undefined;
-    const cur = holder && typeof holder === 'object' ? holder[last] : undefined;
+    // Only a field the plan really has: an own key, and in a list only a numeric index (never "length").
+    const owns = holder && typeof holder === 'object' && Object.prototype.hasOwnProperty.call(holder, last) && (!Array.isArray(holder) || typeof last === 'number');
+    const cur = owns ? holder[last] : undefined;
     if (cur === undefined || (typeof cur !== 'string' && typeof cur !== 'number')) throw new EditError(`"${e.path}" is not a field that can be edited.`);
     if (typeof e.value !== typeof cur) throw new EditError(`"${e.path}" needs ${typeof cur === 'number' ? 'a number' : 'text'}.`);
     holder![last] = typeof e.value === 'string' ? e.value.trim() : e.value;

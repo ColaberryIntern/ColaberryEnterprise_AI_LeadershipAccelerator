@@ -20,6 +20,10 @@ describe('editing a plan', () => {
     expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.3.min', value: '5' }])).toThrow(/needs a number/);
     expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.3.kind', value: 'poll' }])).toThrow(/cannot be edited/);
     expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.3.follow', value: 'x' }])).toThrow(EditError);
+    // A list's length is not a field: editing it would cut the list (verifier finding, 2026-12-03).
+    expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.3.bullets.length', value: 1 }])).toThrow(/not a field/);
+    expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.length', value: 8 }])).toThrow(/not a field/);
+    expect(() => applyEdits(sampleBlueprint(), [{ path: 'slides.3.title.length', value: 1 }])).toThrow(/not a field/);
   });
 
   it('an edit that breaks a deck rule is refused with the rule', () => {
