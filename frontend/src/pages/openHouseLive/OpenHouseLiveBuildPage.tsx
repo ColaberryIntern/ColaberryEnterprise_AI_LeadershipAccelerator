@@ -88,6 +88,11 @@ export default function OpenHouseLiveBuildPage() {
             {screen && <img src={`/api/public/live-build/${sessionId}/qr.svg`} alt="QR code to vote" width={260} height={260} />}
             <div style={{ fontSize: screen ? 26 : 18 }}>
               <p>You answer ten questions. The room&apos;s choice wins. Then the platform builds it, live.</p>
+              {screen && snap.tallies.some((t) => t.some((n) => n > 0)) && (
+                <p style={{ fontWeight: 700, color: '#067647' }}>
+                  The room has voted on {snap.tallies.filter((t) => t.some((n) => n > 0)).length} of {snap.questions.length} questions.
+                </p>
+              )}
               {screen && <p style={{ fontWeight: 700 }}>Scan to vote, or go to <span style={{ color: RED }}>{voteUrl.replace(/^https?:\/\//, '')}</span></p>}
               {!screen && <p style={{ color: MUTED }}>Keep this page open. The first question appears here in a moment.</p>}
             </div>
@@ -150,7 +155,8 @@ export default function OpenHouseLiveBuildPage() {
 
         {isAdmin && (
           <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px dashed #dde1e7' }}>
-            {snap.phase === 'lobby' && btn('Start voting', () => control('start'), true)}
+            {snap.phase === 'lobby' && btn('Show the answers', () => control('review'), true)}
+            {snap.phase === 'lobby' && btn('Vote on this page instead', () => control('start'))}
             {snap.phase === 'voting' && snap.current_q > 0 && btn('Back', () => control('goto', { question: snap.current_q - 1 }))}
             {snap.phase === 'voting' && snap.current_q < snap.questions.length - 1 && btn('Next question', () => control('goto', { question: snap.current_q + 1 }), true)}
             {snap.phase === 'voting' && snap.current_q === snap.questions.length - 1 && btn('Show the answers', () => control('review'), true)}

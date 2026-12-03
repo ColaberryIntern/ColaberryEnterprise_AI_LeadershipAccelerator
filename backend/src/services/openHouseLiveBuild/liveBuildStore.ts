@@ -80,12 +80,28 @@ export async function recordVote(sessionId: string, questionIdx: number, voterId
   );
 }
 
-/** Tallies for every question: tallies[q][option]. */
+/**
+ * Tallies for every question: tallies[q][option].
+ *
+ * Counts three sources together, so the room can vote wherever it already is:
+ *   - this page's own votes (open_house_live_build_votes);
+ *   - the deck's survey polls, keyed `oh-lb-q1`..`oh-lb-q10`, from signed-in guests
+ *     (session_guest_poll_responses) and members (session_poll_responses). Those tables are
+ *     idempotent per voter already (ON CONFLICT on session, voter, poll_key), so nobody counts twice
+ *     within a source. sessionId is a validated uuid (routes), so the cast cannot fail on input.
+ */
 export async function getTallies(sessionId: string): Promise<Tally[]> {
   await ensureTables();
   const rows = await sequelize.query<{ q: number; o: number; n: number }>(
-    `SELECT question_idx q, option_idx o, count(*)::int n FROM open_house_live_build_votes
-     WHERE session_id = :s GROUP BY 1, 2`,
+    `SELECT q, o, count(*)::int n FROM (
+       SELECT question_idx q, option_idx o FROM open_house_live_build_votes WHERE session_id = :s
+       UNION ALL
+       SELECT substring(poll_key from 8)::int - 1, choice FROM session_guest_poll_responses
+        WHERE session_id = CAST(:s AS uuid) AND poll_key ~ '^oh-lb-q([1-9]|10)$'
+       UNION ALL
+       SELECT substring(poll_key from 8)::int - 1, choice FROM session_poll_responses
+        WHERE session_id = CAST(:s AS uuid) AND poll_key ~ '^oh-lb-q([1-9]|10)$'
+     ) v GROUP BY 1, 2`,
     { type: QueryTypes.SELECT, replacements: { s: sessionId } },
   );
   const out: Tally[] = Array.from({ length: QUESTION_COUNT }, () => [0, 0, 0, 0] as Tally);
