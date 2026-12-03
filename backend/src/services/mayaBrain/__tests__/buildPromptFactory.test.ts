@@ -64,6 +64,17 @@ describe('structuralCheck (the test-build gate in front of a person)', () => {
     expect(structuralCheck({ ...STRONG, prompt: STRONG.prompt + 'x'.repeat(7000) }).join(' ')).toMatch(/too long/);
     expect(structuralCheck(null).length).toBeGreaterThan(3);
   });
+  // A real 2026-12-03 factory run produced this acceptance test, and it was the only thing
+  // standing between an otherwise complete prompt and the shelf. The gate is right: "check that
+  // it works" names no expected result. The instruction is what had to change, so this pins both
+  // halves, the wording that must fail and the wording that must pass.
+  it('rejects the vague acceptance test a live draft produced, and accepts it reworded', () => {
+    const vague = 'Run the command `python main.py` and check that the application starts without errors.';
+    expect(structuralCheck({ ...STRONG, acceptance_test: vague }))
+      .toContain('acceptance test is not runnable (needs a command and an expected result)');
+    const reworded = 'Run `python main.py`: the server should start on port 8000 and the page should load.';
+    expect(structuralCheck({ ...STRONG, acceptance_test: reworded })).toEqual([]);
+  });
 });
 
 describe('parseDraft and sourceLabel', () => {
@@ -79,6 +90,20 @@ describe('parseDraft and sourceLabel', () => {
     const s = factorySystemPrompt();
     for (const l of ['1. Plan first:', '2. Build:', '3. Make it solid:', '4. Prove it:']) expect(s).toContain(l);
     expect(s).toContain('COPY COMPLIANCE');
+  });
+  // structuralCheck anchors each section on "\n<digit>. <Label>:", so a heading the model
+  // decorates with bold or a hash reads as a missing section. Showing the skeleton as plain
+  // text at the start of a line is what stops that, and this asserts the skeleton is still
+  // shaped that way rather than described in prose.
+  it('shows the four headings as plain text at the start of a line, and states the proof contract', () => {
+    const s = factorySystemPrompt();
+    for (const l of ['1. Plan first:', '2. Build:', '3. Make it solid:', '4. Prove it:']) {
+      expect(s).toMatch(new RegExp(`\\n${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+    }
+    expect(s).toContain('backticks');
+    expect(s).toContain('should');
+    // Each of these was a live rejection reason before the instruction stated it outright.
+    expect(s).toContain('Wait for my OK');
   });
 });
 
