@@ -75,7 +75,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     mockAll.mockResolvedValue([
       { id: RID, kind: 'tool', title: 'Need a CRM read tool', domain_key: 'admissions', requested_by_identity: 'om-b', requested_at: new Date(Date.now() - 50 * 3_600_000).toISOString() },
       { id: 'c2', kind: 'change', title: 'Rename a field', domain_key: 'sales', requested_by_identity: 'om-c', requested_at: new Date().toISOString() }]);
-    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [{ key: 'gws:18c1b2dc-a26d-4011-9734-0ad39c075166', title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3, interns: [{ name: 'Om' }], deliveryProjectId: P1, updatedAt: null }] });
     mockNeeds.mockResolvedValue([
       { kind: 'approval', key: 'gold:go', ask: 'Go / no-go', why: '', usedIn: [], format: '', blocking: 'fatal' },
       { kind: 'fact', key: 'fact:pricing:rate', ask: 'Hourly rate', why: '', usedIn: [], format: '', blocking: 'score' },
@@ -93,7 +93,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.staleCount).toBe(1);
     // Each live contract is its own card, priority at 5 days or fewer, with its stored list link read in one batch.
     expect(r.body.gov).toEqual([{ projectId: P1, title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3,
-      priority: true, interns: ['Om'], ticketUrl: null, deciding: true }]);
+      priority: true, interns: ['Om'], ticketUrl: null, deciding: true, bidId: '18c1b2dc-a26d-4011-9734-0ad39c075166' }]);
     expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
     // 2026-12-03: once Ali or Kes decides to bid it is no longer deciding; if the decision read fails, the platform stage shows (in_build = not deciding).
     mockDecided.mockResolvedValueOnce(new Map([[P1, { by: 'ali@colaberry.com', at: 'x' }]]) as any);

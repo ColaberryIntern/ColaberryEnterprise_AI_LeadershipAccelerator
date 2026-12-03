@@ -42,7 +42,7 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
 // 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
   daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable(),
-  deciding: z.boolean() }).strict(); // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
+  deciding: z.boolean(), bidId: z.string().nullable() }).strict(); // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
 // 2026-12-02: the morning report's vetted bids (no project yet): a card each, its tab decides whether to pursue.
 const VettedCard = z.object({ id: z.string(), title: z.string(), agency: z.string().nullable(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   priority: z.boolean(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueBasis: z.string().nullable(), category: z.string().nullable(),
