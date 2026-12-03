@@ -1,6 +1,6 @@
 /**
- * Open House live build: the ten guided-outline questions the audience votes on, each with two sensible
- * answers and two joke answers. The winning answers are composed into the same labelled "idea" block the
+ * Open House live build: the ten guided-outline questions the audience votes on, each with two serious
+ * business answers and two playful ones that still make a real business. The winning answers are composed into the same labelled "idea" block the
  * portal's guided outline sends (frontend outlineModel.composeIdea), so the build spine sees exactly what a
  * student build would. Pure: no I/O, fully unit tested.
  */
@@ -22,8 +22,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "An AI back office that runs ordering, staffing and payroll for 10,000 independent restaurants, paid monthly by the owners",
       "An AI claims company that settles a car accident claim in 10 minutes instead of 30 days, sold to insurance carriers",
-      "A dating app for dogs that quietly matches their owners too, paid for by very lonely golden retrievers",
-      "An AI that negotiates with my teenagers so I never have to, sold to every exhausted parent in America",
+      "A fleet of AI-dispatched drones delivering tacos from every food truck in Texas in under 15 minutes",
+      "An AI talent agency that finds, books and pays local influencers for 50,000 small businesses",
     ],
   },
   {
@@ -32,8 +32,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Busy owners and managers who live on their phones and will never write a prompt",
       "Operations teams and claims adjusters who live in spreadsheets today",
-      "Toddlers with iPads, who are frankly better at tech than all of us",
-      "Every grandma in Texas, who will call the support line just to say thank you",
+      "Teenagers running side hustles from their phones",
+      "Retirees starting a business who refuse to learn one more app",
     ],
   },
   {
@@ -42,8 +42,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "A customer event: a new order, claim or request arrives (thousands a day)",
       "The clock: every morning at 6 AM it plans the day for every customer",
-      "A celebrity tweets about it",
-      "Someone says \"Hey AI, make me rich\" out loud",
+      "A customer posts a bad review online",
+      "A customer texts the word \"help\"",
     ],
   },
   {
@@ -52,8 +52,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Shopify, Stripe, QuickBooks and Gmail",
       "Salesforce, Slack, Google Sheets and the company database",
-      "A crystal ball and a Magic 8 Ball",
-      "The group chat where every business decision is made by emoji",
+      "TikTok, Instagram and a shared Google Calendar",
+      "Text messages and WhatsApp, because that is where the customers really are",
     ],
   },
   {
@@ -62,8 +62,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Which customers are about to leave, and which offer keeps them",
       "Which orders or claims look like fraud, and which get approved in seconds",
-      "Who gets the corner office, decided purely by vibes",
-      "Whether we should pivot to crypto (every Monday)",
+      "Which posts will go viral, and the best minute to post them",
+      "Which customers deserve a surprise thank you gift this week",
     ],
   },
   {
@@ -72,8 +72,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Any refund, credit or payout over $500",
       "Anything that promises a customer a price or a delivery date",
-      "Every meme it posts on the company account",
-      "Anything that mentions my ex",
+      "Every social post before it goes on the company account",
+      "Any message to a customer who is already upset",
     ],
   },
   {
@@ -82,8 +82,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Hand it to a person, with its reasoning attached",
       "Make its best guess, show how confident it is, and log it for review",
-      "Ask the audience, like a game show",
-      "Phone a friend",
+      "Text the owner and wait for a thumbs up",
+      "Ask the customer one plain question to clear it up",
     ],
   },
   {
@@ -92,8 +92,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "A daily report of every decision it made, in plain words",
       "Two weeks running side by side with the team, matching their calls",
-      "A pinky promise",
-      "A signed note from its mother",
+      "100 real customers handled without a single complaint",
+      "A thumbs up from our three most demanding customers",
     ],
   },
   {
@@ -102,8 +102,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Every customer saves 20 hours a week and renews every year",
       "Revenue hits $1 million in the first year",
-      "We ring the bell at the New York Stock Exchange",
-      "My coworkers start calling me a wizard",
+      "A billion dollar valuation by year five",
+      "The owner takes a real vacation and the business runs fine",
     ],
   },
   {
@@ -112,8 +112,8 @@ export const LIVE_BUILD_QUESTIONS: LiveBuildQuestion[] = [
     options: [
       "Standout: it explains every decision in one sentence. Cut: the mobile app for now",
       "Standout: it gets smarter from every correction. Cut: custom reports",
-      "Standout: it talks like a pirate. Cut: everything else",
-      "Standout: confetti on every sale. Cut: the confetti budget",
+      "Standout: it texts customers like a friendly human. Cut: the website for now",
+      "Standout: customers can just talk to it by voice. Cut: everything outside the first workflow",
     ],
   },
 ];
@@ -156,7 +156,7 @@ export function composeLiveBuildIdea(chosen: number[]): string {
     return `${q.label}: ${q.options[c]}`;
   });
   return [
-    'Built live by the audience at the Colaberry Open House: a big, ambitious business idea. Build it as a real product with a working first workflow at its core. Keep it playful where the room chose a joke answer.',
+    'Built live by the audience at the Colaberry Open House: a big, ambitious business idea. Build it as a real product with a working first workflow at its core. Treat every answer as a real business requirement.',
     ...lines,
   ].join('\n');
 }
