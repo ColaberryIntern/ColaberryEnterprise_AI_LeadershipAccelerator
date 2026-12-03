@@ -83,9 +83,11 @@ export async function loadHealthAgentView(now: Date = new Date()): Promise<Healt
   const last = snapshots[snapshots.length - 1];
 
   return {
-    agent: agent ? agent.get({ plain: true }) : null,
-    activity: activity.map((a) => a.get({ plain: true })),
-    recent_errors: errors.map((e) => e.get({ plain: true })),
+    // Spread into plain object literals: the models' attribute interfaces have no index
+    // signature, so they are not directly assignable to Record<string, unknown>.
+    agent: agent ? { ...agent.get({ plain: true }) } : null,
+    activity: activity.map((a) => ({ ...a.get({ plain: true }) })),
+    recent_errors: errors.map((e) => ({ ...e.get({ plain: true }) })),
     latest_component_scores: last?.component_scores ?? {},
     history: summarizeHealthHistory(points, now, HISTORY_WINDOW_HOURS),
     series: points.map((p) => ({

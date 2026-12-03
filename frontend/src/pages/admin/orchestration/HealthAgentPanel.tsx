@@ -50,7 +50,7 @@ const REGISTRY_ROWS: Array<[string, string]> = [
 ];
 
 function cell(key: string, v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
+  if (v === null || v === undefined || v === '') return 'None';
   if (key.endsWith('_at')) return fmtTime(String(v));
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (typeof v === 'number') return v.toLocaleString('en-US');
@@ -126,7 +126,7 @@ export function HealthAgentPanelView({ data }: { data: HealthAgentViewData }): R
           <table className="table mb-0" style={{ fontSize: 13 }}>
             <thead><tr><th>When</th><th>Action</th><th>Reason</th></tr></thead>
             <tbody>
-              {data.recent_errors.map((e) => <tr key={e.id}><td>{fmtTime(e.created_at)}</td><td>{e.action}</td><td>{e.reason || '—'}</td></tr>)}
+              {data.recent_errors.map((e) => <tr key={e.id}><td>{fmtTime(e.created_at)}</td><td>{e.action}</td><td>{e.reason || 'None'}</td></tr>)}
             </tbody>
           </table>
         )}
@@ -141,7 +141,7 @@ export function HealthAgentPanelView({ data }: { data: HealthAgentViewData }): R
                 <tr key={a.id}>
                   <td>{fmtTime(a.created_at)}</td><td>{a.action}</td>
                   <td><StatusBadge status={a.result === 'success' ? 'healthy' : a.result === 'failed' ? 'critical' : 'degraded'} label={a.result} size="sm" /></td>
-                  <td>{a.duration_ms != null ? `${a.duration_ms} ms` : '—'}</td>
+                  <td>{a.duration_ms != null ? `${a.duration_ms} ms` : 'None'}</td>
                 </tr>
               ))}
             </tbody>
