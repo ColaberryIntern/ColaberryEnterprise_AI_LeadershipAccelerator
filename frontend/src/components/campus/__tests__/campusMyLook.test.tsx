@@ -62,7 +62,8 @@ function Capture(): null {
 }
 function Gated(): React.ReactElement | null {
   const c = useCampus();
-  return c.active ? <><CampusLocationBar /><CampusNav active="/portal/library" /><CampusLayers /><CampusMeHost /></> : null;
+  // the header avatar (PortalShell) is what opens the Me panel since 2026-12-03; this stands in for it outside the shell
+  return c.active ? <><button type="button" data-testid="cm-banner-me" onClick={c.openMe}>me</button><CampusLocationBar /><CampusNav active="/portal/library" /><CampusLayers /><CampusMeHost /></> : null;
 }
 const campus = () => (window as unknown as { __campus: ReturnType<typeof useCampus> }).__campus;
 
