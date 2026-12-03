@@ -11,6 +11,7 @@ import builderRoutes from './board/boardBuilderRoutes';
 import govWorkRoutes from './board/boardGovRoutes';
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
+import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
 import trackRoutes from './board/boardTrackRoutes';
 import downloadRoutes from './board/boardDownloadRoutes';
 import briefRoutes from './board/boardBriefRoutes';
@@ -132,6 +133,7 @@ router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
+router.use(onboardingRoutes);
 router.use(briefRoutes);
 // The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
 // Decisions (LB2.5) come first, because the Library router ends with the Library's own 404.

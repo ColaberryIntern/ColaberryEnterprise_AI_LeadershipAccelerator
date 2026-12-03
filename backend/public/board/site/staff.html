@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  SYNAPSE for Colaberry staff (CC-20261201-4x3a, 2026-12-03). Served PUBLIC at /api/board/download/staff/ (boardDownloadRoutes
+  SITE_FILES). Names nobody and carries no addresses: the route test scans it with the same patterns as checkInternVsix.
+  No script. Every video, poster and captions link ends in "/" so nginx sends it to the backend.
+  The video is built by scripts/synapseStaffVideo/build.js.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYNAPSE for the Colaberry team</title>
+<style>
+:root{--bg:#060a18;--card:#101b3d;--line:#2a3a70;--ink:#f1f6ff;--dim:#b4c2e4;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80;--or:#fbab5b}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:17px/1.5 "Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(900px 480px at 85% -5%,#2a1a66,transparent 60%),radial-gradient(800px 460px at 0 5%,#06355a,transparent 60%),var(--bg)}
+.w{max-width:960px;margin:0 auto;padding:0 18px 48px}h1,h2,h3,p{margin:0}a{color:var(--cy)}
+header{text-align:center;padding:40px 0 20px}.eye{letter-spacing:.3em;color:var(--cy);font-weight:700;font-size:12px}
+h1{font-size:clamp(34px,7vw,60px);line-height:1.05;font-weight:800;margin:8px 0;background:linear-gradient(90deg,var(--cy),#fff 50%,var(--vi));-webkit-background-clip:text;background-clip:text;color:transparent}
+header p:last-child{font-size:clamp(17px,2.4vw,21px);color:var(--dim)}
+video{display:block;width:100%;border-radius:16px;border:1px solid var(--line);background:#000;margin-top:8px}
+section{margin-top:34px}h2{font-size:clamp(23px,3.4vw,30px);margin-bottom:14px}h2 small{display:block;font-size:16px;font-weight:400;color:var(--dim);margin-top:2px}
+.steps{display:grid;gap:14px;counter-reset:s}
+.st{display:grid;grid-template-columns:46px 1fr;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.st::before{counter-increment:s;content:counter(s);width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--cy),var(--vi));color:#06101f;font-weight:800;font-size:20px;display:grid;place-items:center}
+.st h3{font-size:19px;margin-bottom:4px}.st p{color:var(--dim)}.st p b{color:var(--ink)}
+kbd{font-family:Consolas,Menlo,monospace;border:1px solid #7cc4ff;border-radius:6px;padding:1px 7px;color:var(--ink);background:#0a1330;font-size:15px}
+.dl{display:inline-block;margin-top:10px;background:var(--cy);color:#06101f;font-weight:800;border-radius:10px;padding:10px 18px;text-decoration:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}.box h3{font-size:18px;margin-bottom:6px}.box p{color:var(--dim)}
+.done{text-align:center;margin-top:36px;background:linear-gradient(90deg,#0c3a55,#33235f);border-radius:20px;padding:26px 18px}
+.done strong{font-size:clamp(22px,3.4vw,30px);display:block;margin-bottom:6px}.done p{color:var(--dim)}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;background:var(--gr);box-shadow:0 0 10px var(--gr);vertical-align:middle;margin-right:8px}
+.note{font-size:15px;color:var(--dim);margin-top:10px}
+@media(max-width:720px){.two{grid-template-columns:1fr}}
+</style></head>
+<body><div class="w">
+<header><p class="eye">SYNAPSE</p><h1>For the Colaberry team</h1><p>Your Claude tabs, Enterprise work, email, Basecamp, and team, in one VS Code panel.</p></header>
+
+<video controls preload="metadata" poster="/api/board/download/staff-poster.jpg/">
+  <source src="/api/board/download/staff.mp4/" type="video/mp4">
+  <track kind="captions" src="/api/board/download/staff-captions.vtt/" srclang="en" label="English" default>
+</video>
+
+<section aria-labelledby="h-before"><h2 id="h-before">Before you start<small>Two things on your computer.</small></h2>
+<div class="two">
+  <div class="box"><h3>VS Code</h3><p>From <a href="https://code.visualstudio.com/">https://code.visualstudio.com/</a></p></div>
+  <div class="box"><h3>Claude Code</h3><p>The Claude Code extension in VS Code, signed in with <b>your own Claude account</b>.</p></div>
+</div></section>
+
+<section aria-labelledby="h-steps"><h2 id="h-steps">Three steps<small>About five minutes.</small></h2>
+<div class="steps">
+  <div class="st"><div><h3>Install SYNAPSE</h3>
+    <p>Download the file and keep it as it is. Don&#39;t unzip or double-click it. It is called &quot;tab-board&quot;. That is SYNAPSE.</p>
+    <a class="dl" href="/api/board/download/tab-board-intern.vsix" download>Download SYNAPSE</a>
+    <p class="note">In VS Code press <kbd>Ctrl+Shift+P</kbd> (on a Mac, <kbd>Cmd+Shift+P</kbd>), type <b>Install from VSIX</b>, choose it, and pick the file. Reload VS Code if it asks.</p></div></div>
+  <div class="st"><div><h3>Sign in with your @colaberry.com email</h3>
+    <p>Click the <b>SYNAPSE</b> icon on the left, open <b>Enterprise</b>, and press <b>Sign in</b>. Use your <b>@colaberry.com</b> email, then type the 6-digit code from your newest email.</p></div></div>
+  <div class="st"><div><h3>Connect your tools</h3>
+    <p>On <a href="https://claude.ai/">https://claude.ai/</a>, open <b>Customize</b>. Under <b>Connectors</b>, connect <b>Gmail</b> with your Colaberry Google account. Under <b>Plugins</b>, find <b>Basecamp</b> by 37signals, press <b>Add</b>, then Connect and choose <b>read only</b>. Reload VS Code.</p>
+    <p class="note">Gmail needs a Pro, Max, Team or Enterprise plan. On Team and Enterprise, an owner must turn it on first.</p></div></div>
+</div></section>
+
+<section aria-labelledby="h-get"><h2 id="h-get">What you get</h2>
+<div class="two">
+  <div class="box"><h3>Work</h3><p>Every Claude Code tab you have open, grouped into <b>Needs you</b>, <b>Moving</b> and <b>Done</b>, so you see at a glance which tab is waiting on you.</p></div>
+  <div class="box"><h3>Enterprise</h3><p>Your Enterprise work in one place, plus <b>Check my email</b> and <b>My Basecamp to-dos</b>, both read only.</p></div>
+  <div class="box"><h3>Live now</h3><p>Who on the team is working right now. Green means on.</p></div>
+  <div class="box"><h3>Own an agent?</h3><p>Press <b>Ask for a tool or a change</b> in Enterprise. Your request goes straight to Ali, and you follow it there.</p></div>
+</div></section>
+
+<div class="done"><strong><span class="dot"></span>You&#39;re done when your name shows green</strong>
+<p>Under <b>Live now</b>, in SYNAPSE. Stuck on a step? Reply to the email that sent you here, and say which step.</p></div>
+
+<p class="note" style="text-align:center;margin-top:22px">Want the whole build loop on one page? <a href="/api/board/download/guide/">See how SYNAPSE works</a>.</p>
+</div></body></html>

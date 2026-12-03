@@ -98,3 +98,19 @@ describe('syncPaysimpleCharges', () => {
     expect(upserts().map((c) => c[1].replacements)).toEqual(first);
   });
 });
+
+describe('syncPaysimpleCharges during a PaySimple block (2026-12-03)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const guard = require('../paysimpleBlockGuard');
+  afterEach(() => guard.resetPaysimpleBlockGuard());
+
+  it('fails without calling PaySimple or writing while the block cooldown is open', async () => {
+    jest.resetAllMocks();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    guard.recordPaysimpleResponse(403, 'Sorry, you have been blocked | Cloudflare');
+    await expect(syncPaysimpleCharges()).rejects.toMatchObject({ name: 'UpstreamUnavailable' });
+    expect(mockList).not.toHaveBeenCalled();
+    expect(mockQuery).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

@@ -45,6 +45,8 @@ export const env = {
   paysimpleAppReconcileEnabled: process.env.PAYSIMPLE_APP_RECONCILE_ENABLED === 'true',
   // Only look at payments on/after this date (membership program launch).
   paysimpleReconcileStart: process.env.PAYSIMPLE_RECONCILE_START || '2026-06-01',
+  // ...and only the last N days of it (default 30). See reconcileSince.
+  paysimpleReconcileLookbackDays: Number(process.env.PAYSIMPLE_RECONCILE_LOOKBACK_DAYS) || 30,
   // Daily renewal reminders: mail a student a checkout link before their
   // subscription period ends, because nothing on this platform charges them
   // automatically (docs/RECURRING_BILLING_EXPOSURE.md). OFF by default so it

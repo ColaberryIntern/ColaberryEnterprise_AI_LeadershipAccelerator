@@ -1,0 +1,112 @@
+<!doctype html>
+<!--
+  SYNAPSE staff onboarding video: the scenes (CC-20261201-4x3a, 2026-12-03). build.js opens this page once per scene
+  (?scene=N) at 1280x720 and screenshots it; nothing here is served to anyone. Same look as the intern video
+  (backend/public/board/site/synapse.mp4): dark navy, constellation dots, cyan-to-violet title, step pills, glass cards.
+  Names nobody: the staff page and video are public.
+-->
+<html lang="en"><head><meta charset="utf-8"><title>SYNAPSE staff video scenes</title>
+<style>
+:root{--bg:#060a18;--card:#0f1a3a;--line:#2a3a70;--ink:#f1f6ff;--dim:#b4c2e4;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80}
+*{box-sizing:border-box}html,body{margin:0;width:1280px;height:720px;overflow:hidden}
+body{color:var(--ink);font:24px/1.4 "Segoe UI",system-ui,Arial,sans-serif;background:radial-gradient(760px 420px at 88% 100%,#2a1a66,transparent 62%),radial-gradient(700px 420px at 0 0,#06355a,transparent 60%),var(--bg);position:relative}
+#dots{position:absolute;inset:0}#dots i{position:absolute;width:4px;height:4px;border-radius:50%;background:#38e1ff;box-shadow:0 0 8px #38e1ff}
+#dots b{position:absolute;height:1px;background:linear-gradient(90deg,#38e1ff55,#a78bfa33);transform-origin:0 0}
+.s{position:absolute;inset:0;display:none;padding:0 90px}.s.on{display:flex}
+.center{flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.split{align-items:center;gap:60px}.split>div:first-child{flex:1.05}.split>div:last-child{flex:.95}
+h1{font-size:118px;letter-spacing:.12em;margin:0;font-weight:800;background:linear-gradient(90deg,#38e1ff,#7cc4ff 50%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px #38e1ff55)}
+h2{font-size:52px;margin:0 0 14px;line-height:1.12}h2 em{font-style:normal;color:var(--cy)}
+p{margin:0;color:var(--dim)}p b{color:var(--cy);font-weight:600}
+.pill{display:inline-block;font-size:20px;font-weight:800;letter-spacing:.14em;color:#06101f;background:linear-gradient(90deg,#38e1ff,#a78bfa);border-radius:99px;padding:5px 18px;margin-bottom:18px}
+.chips{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin:26px 0}
+.chip{border:1.5px solid var(--line);background:#0f1a3acc;border-radius:14px;padding:16px 22px;font-size:23px;font-weight:600;box-shadow:inset 0 0 0 1px #38e1ff22}
+.card{background:#0d1733e6;border:1.5px solid #38e1ff55;border-radius:16px;padding:22px;box-shadow:0 0 40px #38e1ff22}
+.card .lab{font-size:15px;letter-spacing:.16em;color:var(--cy);font-weight:700;margin-bottom:12px}
+.row{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;font-size:20px;color:var(--ink);background:#0a1330}
+.row.hi{border-color:var(--cy);background:#11305acc}.row small{display:block;color:var(--dim);font-size:15px}
+.keys{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:20px;color:var(--dim)}
+.k{border:1.5px solid #7cc4ff;border-radius:8px;padding:6px 14px;color:var(--ink);font-weight:700;background:#0f1a3a}
+.btn{display:inline-block;background:var(--cy);color:#06101f;font-weight:800;border-radius:9px;padding:9px 16px;font-size:19px;margin-top:12px}
+.dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--gr);box-shadow:0 0 10px var(--gr);margin-right:10px}
+.tabs{display:flex;gap:8px;margin-bottom:6px}.tabs span{font-size:15px;padding:4px 10px;border-radius:7px;color:var(--dim);border:1px solid var(--line)}.tabs span.on{background:var(--cy);color:#06101f;font-weight:700;border-color:var(--cy)}
+.need{border-left:4px solid #fbab5b}.move{border-left:4px solid #60a5fa}.done{border-left:4px solid var(--gr)}
+.big{font-size:64px;font-weight:800;margin:0 0 10px}
+</style></head><body>
+<div id="dots"></div>
+
+<!-- 1. What it is -->
+<section class="s center" data-n="1">
+  <h1>SYNAPSE</h1>
+  <p style="font-size:30px;margin-top:14px;color:var(--ink)">For the Colaberry team</p>
+  <div class="chips"><span class="chip">Claude Code tabs</span><span class="chip">Enterprise</span><span class="chip">Email</span><span class="chip">Basecamp</span><span class="chip">Your team</span></div>
+  <p style="font-size:26px">All in <b>one VS Code panel</b>.</p>
+</section>
+
+<!-- 2. Before you start -->
+<section class="s split" data-n="2">
+  <div><span class="pill">BEFORE YOU START</span><h2>Two things on your computer</h2>
+    <p>VS Code, and the <b>Claude Code</b> extension, signed in with <b>your own Claude account</b>.</p></div>
+  <div class="card"><div class="lab">YOU NEED</div>
+    <div class="row hi">VS Code<small>code.visualstudio.com</small></div>
+    <div class="row hi">Claude Code extension<small>Signed in with your Claude account</small></div></div>
+</section>
+
+<!-- 3. Install -->
+<section class="s split" data-n="3">
+  <div><span class="pill">STEP 1</span><h2>Install SYNAPSE</h2>
+    <p style="margin-bottom:14px">Download it from the <b>staff page</b>. Then in VS Code:</p>
+    <div class="keys"><span class="k">Ctrl</span>+<span class="k">Shift</span>+<span class="k">P</span></div>
+    <div class="keys"><span class="k">Cmd</span>+<span class="k">Shift</span>+<span class="k">P</span> on a Mac</div></div>
+  <div class="card"><div class="lab">COMMAND PALETTE</div>
+    <div class="row">&gt;Install from VSIX</div>
+    <div class="row hi">Extensions: Install from VSIX...<small>Then pick the file you downloaded</small></div></div>
+</section>
+
+<!-- 4. Sign in -->
+<section class="s split" data-n="4">
+  <div><span class="pill">STEP 2</span><h2>Sign in with your <em>@colaberry.com</em> email</h2>
+    <p>Click the <b>SYNAPSE</b> icon, open <b>Enterprise</b>, press <b>Sign in</b>, then type the 6-digit code we email you.</p></div>
+  <div class="card"><div class="lab">SYNAPSE</div>
+    <div class="tabs"><span>Work</span><span class="on">Enterprise</span></div>
+    <div class="row">you@colaberry.com</div>
+    <div class="row hi">Code: 4 8 2 &middot; 9 1 7<small>From your newest email</small></div>
+    <span class="btn">Sign in</span></div>
+</section>
+
+<!-- 5. Connect your tools -->
+<section class="s split" data-n="5">
+  <div><span class="pill">STEP 3</span><h2>Connect your tools</h2>
+    <p>On <b>claude.ai</b>, open <b>Customize</b>. Connect <b>Gmail</b>, and add <b>Basecamp</b> read only. Then reload VS Code.</p></div>
+  <div class="card"><div class="lab">CLAUDE.AI &rsaquo; CUSTOMIZE</div>
+    <div class="row hi">Connectors &rsaquo; Gmail<small>Connect, with your Colaberry Google account</small></div>
+    <div class="row hi">Plugins &rsaquo; Basecamp by 37signals<small>Add, Connect, choose read only</small></div></div>
+</section>
+
+<!-- 6. Use it -->
+<section class="s split" data-n="6">
+  <div><span class="pill">USE IT</span><h2>Every Claude tab, and which ones <em>need you</em></h2>
+    <p>Own an agent? <b>Ask for a tool or a change</b> goes straight to Ali.</p></div>
+  <div class="card"><div class="lab">WORK</div>
+    <div class="row need">Needs you<small>Example: a tab waiting on your answer</small></div>
+    <div class="row move">Moving<small>Example: Claude is working</small></div>
+    <div class="row done">Done<small>Example: finished today</small></div></div>
+</section>
+
+<!-- 7. Live -->
+<section class="s center" data-n="7">
+  <div class="card" style="min-width:460px;text-align:left;margin-bottom:34px"><div class="lab">LIVE NOW (EXAMPLE)</div>
+    <div class="row"><span class="dot"></span>Team member, active</div>
+    <div class="row"><span class="dot"></span>You, active</div></div>
+  <p class="big" style="color:var(--ink)">Green means you're on.</p>
+  <p style="font-size:30px"><b>Plug in. Build together.</b></p>
+</section>
+
+<script>
+// Deterministic constellation (the same dots on every scene, so the cuts feel like one place).
+(function(){let x=7;const r=()=>(x=(x*16807)%2147483647)/2147483647;const d=document.getElementById('dots');const pts=[];
+for(let i=0;i<46;i++){const p={x:r()*1280,y:r()*720};pts.push(p);const e=document.createElement('i');e.style.left=p.x+'px';e.style.top=p.y+'px';e.style.opacity=(.35+r()*.6).toFixed(2);d.append(e)}
+for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const a=pts[i],b=pts[j],dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy);if(L<150){const l=document.createElement('b');l.style.left=a.x+'px';l.style.top=a.y+'px';l.style.width=L+'px';l.style.transform='rotate('+Math.atan2(dy,dx)+'rad)';d.append(l)}}
+const n=new URLSearchParams(location.search).get('scene')||'1';document.querySelector('.s[data-n="'+n+'"]').classList.add('on')})();
+</script>
+</body></html>
