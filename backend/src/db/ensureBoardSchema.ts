@@ -67,6 +67,13 @@ const STATEMENTS = [
   // Bid rubric (2026-12-03): one per vetted bid, written by the bid's Claude tab from the solicitation documents and shown
   // first in its Brief until the bid is assigned (services/board/bidRubric.ts). Optional: deliberately not in BOARD_TABLES,
   // so a missing table only means "no rubric yet" and never takes the board down.
+  // Ali's bid decision on a gov contract (2026-12-03): row present = "We're bidding"; none = still deciding
+  // (services/board/boardGovDecision.ts). Optional like the rubrics: a missing table only means the platform stage shows.
+  `CREATE TABLE IF NOT EXISTS board_gov_decisions (
+     project_id VARCHAR(80) PRIMARY KEY,
+     decided_by VARCHAR(320) NOT NULL,
+     decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
   `CREATE TABLE IF NOT EXISTS board_bid_rubrics (
      bid_id VARCHAR(80) PRIMARY KEY,
      rubric JSONB NOT NULL,

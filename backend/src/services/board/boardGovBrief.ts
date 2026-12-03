@@ -45,6 +45,9 @@ export interface GovBrief {
   ticketUrl: string | null;
   /** Approvers and the gov team only: the bid decision (score, the case for and against, all the details). Never sent to an intern. */
   decision?: import('./boardDecisionBrief').DecisionBrief;
+  /** 2026-12-03, the gov team only: still deciding whether to bid (boardGovDecision), and the rubric its tab wrote. */
+  deciding?: boolean;
+  rubric?: import('./bidRubric').StoredRubric | null;
 }
 
 const STAGE_LABEL: Record<string, string> = {
@@ -157,6 +160,11 @@ export async function loadGovBrief(who: BoardIdentity, projectId: string): Promi
     const { qualifyUrl } = await import('../factory/opportunities/govPursuitEmail');
     const openUrl = line.key.startsWith('gws:') ? qualifyUrl(line.key.slice(4), line.title, line.agency) : null;
     brief.decision = buildDecisionBrief({ view: await loadVettingView(line.key), daysLeft: line.daysLeft, openUrl });
+    const { decidedSet, isDeciding } = await import('./boardGovDecision');
+    const { loadRubric, contractRubricKey } = await import('./bidRubric');
+    const decided = await decidedSet([projectId]);
+    brief.deciding = decided ? isDeciding(line.stage, decided.get(projectId)) : line.stage === 'qualifying';
+    brief.rubric = await loadRubric(contractRubricKey(projectId));
   }
   return brief;
 }

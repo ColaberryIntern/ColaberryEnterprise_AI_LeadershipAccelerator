@@ -74,11 +74,11 @@ const TEAM_VIEW = { email: 'board-ticket@colaberry.com', name: 'Board', known: t
   govMember: false, govProjects: [] as string[], agentDomains: [] as string[], govTeam: true };
 
 /** A contract's Brief as its Basecamp list may show it (interns follow it): the board renders its Post Brief page from this. */
-export async function loadTeamGovBrief(id: string): Promise<Omit<import('./boardGovBrief').GovBrief, 'decision'> | null> {
+export async function loadTeamGovBrief(id: string): Promise<Omit<import('./boardGovBrief').GovBrief, 'decision' | 'rubric' | 'deciding'> | null> {
   const { loadGovBrief } = await import('./boardGovBrief');
   const b = await loadGovBrief(TEAM_VIEW, id);
   if (!b) return null;
-  const { decision: _omit, ...brief } = b; // never on an intern-visible ticket
+  const { decision: _omit, rubric: _rubric, deciding: _deciding, ...brief } = b; // never on an intern-visible ticket (the rubric holds the bid call)
   return brief;
 }
 

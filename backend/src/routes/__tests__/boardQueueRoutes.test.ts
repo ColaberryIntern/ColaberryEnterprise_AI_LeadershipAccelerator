@@ -18,6 +18,8 @@ jest.mock('../../services/board/boardDecisionBrief', () => ({ loadVettedBrief: (
 const mockPass = jest.fn(), mockBriefPost = jest.fn();
 jest.mock('../../services/board/boardBriefTicket', () => ({ postBrief: (...a: unknown[]) => mockBriefPost(...a) }));
 jest.mock('../../services/board/boardVettedPass', () => ({ passVettedBid: (...a: unknown[]) => mockPass(...a) }));
+const mockDecided = jest.fn(async () => new Map());
+jest.mock('../../services/board/boardGovDecision', () => ({ ...jest.requireActual('../../services/board/boardGovDecision'), decidedSet: (...a: unknown[]) => (mockDecided as any)(...a) }));
 const mockSaveRubric = jest.fn();
 jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../../services/board/bidRubric'), saveRubric: (...a: unknown[]) => mockSaveRubric(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
@@ -91,8 +93,13 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.staleCount).toBe(1);
     // Each live contract is its own card, priority at 5 days or fewer, with its stored list link read in one batch.
     expect(r.body.gov).toEqual([{ projectId: P1, title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3,
-      priority: true, interns: ['Om'], ticketUrl: null }]);
+      priority: true, interns: ['Om'], ticketUrl: null, deciding: true }]);
     expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
+    // 2026-12-03: once Ali or Kes decides to bid it is no longer deciding; if the decision read fails, the platform stage shows (in_build = not deciding).
+    mockDecided.mockResolvedValueOnce(new Map([[P1, { by: 'ali@colaberry.com', at: 'x' }]]) as any);
+    expect((await request(app).get('/api/board/queue').set(as(ALI))).body.gov[0].deciding).toBe(false);
+    mockDecided.mockResolvedValueOnce(null as any);
+    expect((await request(app).get('/api/board/queue').set(as(ALI))).body.gov[0].deciding).toBe(false);
   });
   it('gov cards: only contracts with an intern; vetted bids from the morning report come as their own list', async () => {
     mockAll.mockResolvedValue([]); mockNeeds.mockResolvedValue([]);
