@@ -280,7 +280,7 @@ export const D3_ITEMS: DraftRevisionInput[] = [
     [['A', 'False positives would block correct changes, and the team would route around the check within a week'],
      ['B', 'The step adds several minutes to every pipeline run, which compounds across a busy day'],
      ['C', 'The agent may miss real defects, which gives the team unwarranted confidence in the check, potentially leading to overlooked issues'],
-     ['D', 'Reviewers may defer to the agent\'s judgement rather than reading the change themselves']],
+     ['D', 'Reviewers may defer to the agent\'s judgment rather than reading the change themselves']],
     ['A'],
     'A blocking check with a thirty-two-in-forty-one false positive rate teaches people to bypass it, and a bypassed check is worse than none because it looks like coverage.',
     { B: 'A cost that does not argue for non-blocking specifically.',

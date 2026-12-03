@@ -19,7 +19,7 @@ import { item } from './itemFactory';
  * with something that HAPPENED and offers four articulated approaches rather
  * than four labels.
  *
- * That distinction is not cosmetic. The exam tests judgement about situations;
+ * That distinction is not cosmetic. The exam tests judgment about situations;
  * a definitional question tests recall. A student drilled on "what is missing
  * from this loop?" has practised a different skill from one asked "production
  * shows this loop running for hundreds of turns — what change fixes it?", and
@@ -128,7 +128,7 @@ export const D1_ITEMS: DraftRevisionInput[] = [
      ['C', 'Fetching the order history for the account so that the reply can reference recent purchases'],
      ['D', 'Formatting the final reply into the house tone and structure before it is sent to the customer']],
     ['B'],
-    'Escalation is a judgement over the whole interaction. It needs the full picture, which is the coordinator\'s and not any subagent\'s — a subagent that sees one retrieval cannot know the customer has asked three times.',
+    'Escalation is a judgment over the whole interaction. It needs the full picture, which is the coordinator\'s and not any subagent\'s — a subagent that sees one retrieval cannot know the customer has asked three times.',
     { A: 'A bounded retrieval, ideal for delegation.',
       C: 'The same: a well-defined fetch with a clear contract.',
       D: 'Mechanical, and needs no view of the conversation.' }),
@@ -190,7 +190,7 @@ export const D1_ITEMS: DraftRevisionInput[] = [
      ['D', 'Maintaining the running record of what the developer has asked for across the whole session']],
     ['B'],
     'A good subagent task is bounded, has a checkable output, and needs no view of the wider conversation. Summarising one CI run is all three.',
-    { A: 'A judgement over the whole codebase and roadmap.',
+    { A: 'A judgment over the whole codebase and roadmap.',
       C: 'Requires the standards, the history and the conversation.',
       D: 'Session state belongs to the coordinator by definition.' }),
 
@@ -263,8 +263,8 @@ export const D1_ITEMS: DraftRevisionInput[] = [
      ['C', 'Caching tool results so that repeated calls within one run do not re-execute the same query'],
      ['D', 'Rewriting the model\'s reasoning before it reaches the tool so that the call is better formed']],
     ['A'],
-    'A hook is a deterministic checkpoint. Its value is that it holds whatever the model decided, which makes it right for invariants and wrong for judgement.',
-    { B: 'Puts judgement in a place with no context to judge with. The strongest distractor, because it is tempting and often works.',
+    'A hook is a deterministic checkpoint. Its value is that it holds whatever the model decided, which makes it right for invariants and wrong for judgment.',
+    { B: 'Puts judgment in a place with no context to judge with. The strongest distractor, because it is tempting and often works.',
       C: 'Legitimate but incidental, and not what the interception point is for.',
       D: 'The hook sees a call, not reasoning.' }),
 

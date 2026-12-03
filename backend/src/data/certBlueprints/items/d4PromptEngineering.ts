@@ -53,7 +53,7 @@ export const D4_ITEMS: DraftRevisionInput[] = [
     'A support agent must decide whether a customer message is a refund request. Reviewers report it flags messages asking about the refund policy as if they were requests, and roughly one flagged message in four is a policy question. Which instruction most improves precision?',
     [['A', 'State that a refund request asks for money back on a specific order, and that a policy question is not one'],
      ['B', 'Instruct the agent to consider the customer\'s intent carefully before classifying the message either way'],
-     ['C', 'Require the agent to explain its reasoning before giving the classification, so the judgement is visible'],
+     ['C', 'Require the agent to explain its reasoning before giving the classification, so the judgment is visible'],
      ['D', 'Lower the sensitivity of the classifier so it only flags messages containing the word "refund" explicitly, aiming to reduce false positives']],
     ['A'],
     'Precision comes from a boundary the model can apply, and the near-miss case stated explicitly does as much work as the definition itself. This is the exact confusion being reported.',

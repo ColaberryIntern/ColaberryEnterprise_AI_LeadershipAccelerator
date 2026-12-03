@@ -249,7 +249,7 @@ export const D5_ITEMS: DraftRevisionInput[] = [
     ['A'],
     'A disagreement is a finding. Averaging invents a number nobody reported, and silently picking one hides a conflict the reader needed to see.',
     { B: 'Produces 5.5 billion, which no source supports — and is what appears to have happened.',
-      C: 'Defensible if the judgement is shown; as described it hides the conflict. The strongest distractor.',
+      C: 'Defensible if the judgment is shown; as described it hides the conflict. The strongest distractor.',
       D: 'Discards two real data points.' }),
 
   item('CCARF-D5-20', 'D5', 'D5.6', 'S3', 'medium',

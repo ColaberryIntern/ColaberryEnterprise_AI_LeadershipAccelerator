@@ -175,7 +175,7 @@ export const D2_ITEMS: DraftRevisionInput[] = [
      ['C', 'When the tool is expensive, so that forcing it makes the cost of each conversation predictable'],
      ['D', 'When there is only one sensible tool for the situation and choosing is therefore wasted effort']],
     ['A'],
-    'Forcing removes the model\'s judgement, which is right exactly where judgement is not wanted: a mandatory step with a real consequence. Elsewhere it makes the agent brittle.',
+    'Forcing removes the model\'s judgment, which is right exactly where judgment is not wanted: a mandatory step with a real consequence. Elsewhere it makes the agent brittle.',
     { B: 'Selection accuracy is a description problem first. The strongest distractor, because forcing does fix the symptom.',
       C: 'Forcing an expensive tool makes cost predictable and higher.',
       D: 'If there is one sensible tool, the model will pick it.' }),
