@@ -1,6 +1,6 @@
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn(), transaction: jest.fn() } }));
 import { buildEnvelope, sha256Hex } from '../libraryHash';
-import { centralDay, COUNT_SQL, DAILY_SHARE_LIMIT, inTransaction, KEY_SQL, sharesToday, submitLibraryShare } from '../librarySubmit';
+import { centralDay, clashSql, COUNT_SQL, DAILY_SHARE_LIMIT, inTransaction, KEY_SQL, NAME_CHANGED, NAME_TAKEN, sharesToday, submitLibraryShare } from '../librarySubmit';
 
 /**
  * LB2.4 (CC-20261201-hn2n): the submit flow's decisions and their ORDER, against a recording fake database. The real
@@ -16,7 +16,7 @@ const base = { email: 'Sam.Sender@Example.test', audiences: ['employees', 'emplo
 
 type Row = Record<string, unknown>;
 /** Answers each statement by its text; `answers` overrides by a distinctive fragment. Records every statement in order. */
-function fakeDb(answers: { key?: Row | null; count?: number; visible?: boolean } = {}) {
+function fakeDb(answers: { key?: Row | null; count?: number; visible?: boolean; itemName?: string; clash?: boolean } = {}) {
   const steps: string[] = [];
   const calls: Array<{ sql: string; options: any }> = [];
   const T = { id: 'outer' };
@@ -27,7 +27,8 @@ function fakeDb(answers: { key?: Row | null; count?: number; visible?: boolean }
       if (sql.includes('pg_advisory_xact_lock')) { steps.push('lock'); return []; }
       if (sql === KEY_SQL) { steps.push('key'); return answers.key ? [answers.key] : []; }
       if (sql === COUNT_SQL) { steps.push('limit'); return [{ n: String(answers.count ?? 0) }]; }
-      if (sql.includes('LEFT JOIN library_versions')) { steps.push('visible'); return answers.visible ? [{ id: ITEM }] : []; }
+      if (sql.includes('lower(i.name) = lower(:name)')) { steps.push('clash'); return answers.clash ? [{ id: 'other-item' }] : []; }
+      if (sql.includes('LEFT JOIN library_versions')) { steps.push('visible'); return answers.visible ? [{ id: ITEM, name: answers.itemName ?? PROMPT.name }] : []; }
       if (sql.includes('FROM library_versions WHERE submitter_email = :submitter')) { steps.push('store-key'); return []; }
       if (sql.includes('FROM library_items WHERE id = :id FOR UPDATE')) { steps.push('item-lock'); return [{ id: ITEM, type: 'prompt' }]; }
       if (sql.includes('INSERT INTO library_items')) { steps.push('insert-item'); return [{ id: ITEM }]; }
@@ -72,7 +73,7 @@ describe('submitLibraryShare', () => {
   test('happy path: check, lock, key, limit, then the insert, all in one transaction', async () => {
     const { db, steps, calls, T } = fakeDb({ count: 2 });
     const out = await submitLibraryShare(base, { db, now: NOW });
-    expect(steps).toEqual(['timeout', 'timeout', 'lock', 'key', 'limit', 'store-key', 'insert-item', 'insert-version', 'insert-event']);
+    expect(steps).toEqual(['timeout', 'timeout', 'lock', 'key', 'limit', 'clash', 'store-key', 'insert-item', 'insert-version', 'insert-event']);
     expect(out).toMatchObject({ itemId: ITEM, versionId: 'v-new', sha256: SHA, replayed: false, sharesToday: 3, resetsAt: '2026-12-03T06:00:00.000Z' });
     // The lock and the key are for the lower-cased sign-in email; every statement ran in our transaction or its savepoint.
     expect(calls.find((c) => c.sql.includes('pg_advisory'))!.options.replacements.lockKey).toBe('library_submit:sam.sender@example.test');
@@ -160,5 +161,57 @@ describe('inTransaction and sharesToday', () => {
     const db: any = { query: jest.fn(async () => [{ n: '4' }]) };
     expect(await sharesToday(' Sam@X.test ', { db, now: NOW })).toEqual({ count: 4, resetsAt: '2026-12-03T06:00:00.000Z' });
     expect(db.query.mock.calls[0][1].replacements.me).toBe('sam@x.test');
+  });
+});
+
+describe('the share contract runs before the database (tool-standard G1, G4)', () => {
+  test.each([
+    ['a missing required field', { ...PROMPT, fields: { description: 'Summarize the week' } }, 'FieldsMissing'],
+    ['a prompt name with a line break', { ...PROMPT, name: 'Weekly\nsummary' }, 'NameInvalid'],
+  ])('%s is refused and no transaction is opened', async (_what, share, errorClass) => {
+    const { db, steps } = fakeDb();
+    await expect(submitLibraryShare({ ...base, share: share as typeof PROMPT }, { db, now: NOW })).rejects.toMatchObject({ errorClass });
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(steps).toEqual([]);
+  });
+});
+
+
+describe('names at send (tool-standard G2, G3)', () => {
+  const inserts = (steps: string[]) => steps.filter((s) => s.startsWith('insert') || s === 'store-key');
+  test('an update under a different name is 409 NameChanged and nothing is inserted', async () => {
+    const { db, steps } = fakeDb({ visible: true, itemName: 'Monday summary' });
+    await expect(submitLibraryShare({ ...base, itemId: ITEM }, { db, now: NOW })).rejects.toMatchObject({ errorClass: 'NameChanged', message: NAME_CHANGED });
+    expect(inserts(steps)).toEqual([]);
+  });
+  test('an update under the item\'s exact name is never checked for a clash (it IS that item)', async () => {
+    const { db, steps } = fakeDb({ visible: true, clash: true });
+    await submitLibraryShare({ ...base, itemId: ITEM }, { db, now: NOW });
+    expect(steps).not.toContain('clash');
+  });
+  test('the name is compared after trimming, the way it is stored', async () => {
+    const { db } = fakeDb({ visible: true });
+    await expect(submitLibraryShare({ ...base, itemId: ITEM, share: { ...PROMPT, name: '  Weekly summary ' } }, { db, now: NOW })).resolves.toBeDefined();
+  });
+  test('a new item whose name another person\'s visible item uses is 409 NameTaken and nothing is inserted', async () => {
+    const { db, steps } = fakeDb({ clash: true });
+    await expect(submitLibraryShare(base, { db, now: NOW })).rejects.toMatchObject({ errorClass: 'NameTaken', message: NAME_TAKEN });
+    expect(inserts(steps)).toEqual([]);
+  });
+  test('the clash query carries the audience filter, the type, the trimmed name and excludes the sharer\'s own items', async () => {
+    const { db, calls } = fakeDb();
+    await submitLibraryShare({ ...base, share: { ...PROMPT, name: ' Weekly summary ' } }, { db, now: NOW });
+    const q = calls.find((c) => c.sql.includes('lower(i.name) = lower(:name)'))!;
+    expect(q.sql).toContain('i.owner_email <> :me');
+    expect(q.options.replacements).toMatchObject({ type: 'prompt', name: 'Weekly summary', me: 'sam.sender@example.test' });
+    expect(q.options.transaction).toEqual({ id: 'outer' });
+  });
+  test('clashSql embeds the filter it is given', () => {
+    expect(clashSql('(FILTER_X)')).toContain('AND (FILTER_X) LIMIT 1');
+  });
+  test('a replay is answered from its key even when a clash exists now', async () => {
+    const { db, steps } = fakeDb({ key: { id: 'v-1', item_id: ITEM, sha256: SHA, status: 'submitted' }, clash: true });
+    await expect(submitLibraryShare(base, { db, now: NOW })).resolves.toMatchObject({ replayed: true, versionId: 'v-1' });
+    expect(steps).not.toContain('clash');
   });
 });

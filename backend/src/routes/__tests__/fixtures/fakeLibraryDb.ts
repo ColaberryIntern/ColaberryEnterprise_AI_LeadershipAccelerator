@@ -32,8 +32,13 @@ function answer(sql: string, r: Record<string, any>): unknown[] {
   if (sql.startsWith('SET LOCAL') || sql.includes('pg_advisory_xact_lock') || sql.startsWith('UPDATE') || sql.includes('INSERT INTO library_events')) return [];
   if (sql === KEY_SQL) return fake.versions.filter((v) => v.submitter === me && v.key === r.key).map((v) => ({ id: v.id, item_id: v.item_id, sha256: v.sha256, status: v.status }));
   if (sql === COUNT_SQL) return [{ n: String(fake.count) }];
+  // Tool-standard G2: a listed item, same type and name, someone else's, that this person can see.
+  if (sql.includes('lower(i.name) = lower(:name)')) {
+    return fake.items.filter((i) => i.type === r.type && i.name.toLowerCase() === String(r.name).toLowerCase() && i.owner !== me
+      && visibleTo(i, r.libraryAudiences)).slice(0, 1).map((i) => ({ id: i.id }));
+  }
   if (sql.includes('LEFT JOIN library_versions')) {
-    return fake.items.filter((i) => i.id === String(r.itemId).toLowerCase() && (i.owner === me || visibleTo(i, r.libraryAudiences))).map((i) => ({ id: i.id }));
+    return fake.items.filter((i) => i.id === String(r.itemId).toLowerCase() && (i.owner === me || visibleTo(i, r.libraryAudiences))).map((i) => ({ id: i.id, name: i.name }));
   }
   if (sql.includes('WHERE submitter_email = :submitter AND idempotency_key')) return [];
   if (sql.includes('FROM library_items WHERE id = :id FOR UPDATE')) return fake.items.filter((i) => i.id === r.id).map((i) => ({ id: i.id, type: i.type }));

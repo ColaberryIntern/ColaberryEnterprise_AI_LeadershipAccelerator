@@ -13,6 +13,7 @@ import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
+import { libraryRateLimit } from '../board/boardLibraryRoutes';
 import { setLibraryReady } from '../../boot/libraryBoot';
 import { buildEnvelope, sha256Hex } from '../../services/library/libraryHash';
 import { sequelize } from '../../config/database';
@@ -76,6 +77,8 @@ const contentReads = () => fake.calls.filter((c) => readsContent(c.sql));
 
 let spies: jest.SpyInstance[] = [];
 beforeEach(() => {
+  // Every test here signs in as session s1; the per-minute Library limit (G7) counts per test, not per file.
+  libraryRateLimit.resetKey('board:s1');
   jest.clearAllMocks(); resetFake(); setBoardReady(true); setLibraryReady(true);
   spies = (['log', 'warn', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
   // The real Sequelize object (the models need it), with its two entry points answered by the recording fake.
@@ -185,8 +188,24 @@ describe('wrong person and wrong audience', () => {
     const hidden = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, itemId: ITEM_EMP });
     expect([hidden.status, hidden.body.error_class]).toEqual([404, 'NotFound']);
     expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
-    const seen = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, idempotencyKey: 'key-00000002', itemId: ITEM_ALL });
+    const seen = await request(app).post('/api/board/library/shares').set(as('intern')).send({ idempotencyKey: 'key-00000002', itemId: ITEM_ALL, share: { ...PROMPT, name: 'For all' } });
     expect([seen.status, seen.body.itemId]).toEqual([201, ITEM_ALL]);
+  });
+
+  it('an update under a new name is 409 NameChanged (G3), and nothing is inserted', async () => {
+    const r = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, itemId: ITEM_ALL });
+    expect([r.status, r.body.error_class]).toEqual([409, 'NameChanged']);
+    expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
+  });
+
+  it('a new item named like another person\'s item (G2) is 409 NameTaken only when the sharer can see that item (C8)', async () => {
+    const named = (key: string, name: string) => ({ idempotencyKey: key, share: { ...PROMPT, name } });
+    const employee = await request(app).post('/api/board/library/shares').set(as('employee')).send(named('key-00000003', 'STAFF ONLY'));
+    expect([employee.status, employee.body.error_class]).toEqual([409, 'NameTaken']);
+    expect(JSON.stringify(employee.body)).not.toContain(ITEM_EMP);
+    expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
+    const intern = await request(app).post('/api/board/library/shares').set(as('intern')).send(named('key-00000004', 'Staff only'));
+    expect(intern.status).toBe(201);
   });
 });
 
@@ -285,5 +304,20 @@ describe('readiness and failures', () => {
     expect([r.status, r.body.error_class, r.body.correlationId, r.headers['x-correlation-id']]).toEqual([404, 'NotFound', cid, cid]);
     const made = await request(app).get('/api/board/library/me').set({ ...as('employee'), 'X-Correlation-ID': 'not a uuid' });
     expect(made.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('answerFor: the tool-standard refusals (2026-12-03, CC-20261201-hn2n)', () => {
+  // Imported here so this block reads on its own; the router above already loaded the module.
+  const { answerFor } = require('../board/boardLibraryRoutes') as typeof import('../board/boardLibraryRoutes');
+  const { LibraryRefused, LIBRARY_ERROR_CLASSES } = require('../../services/library/libraryRead') as typeof import('../../services/library/libraryRead');
+  it.each([['FieldsMissing', 400], ['NameInvalid', 400], ['NameChanged', 409], ['NameTaken', 409], ['TooFast', 429], ['DailyLimit', 429], ['ShareBlocked', 400]] as const)(
+    '%s is answered with %i and its own class', (cls, status) => {
+      const a = answerFor(new LibraryRefused(cls, 'x'));
+      expect([a.status, a.errorClass]).toEqual([status, cls]);
+    });
+  it('the fixed class list has 23 entries, the four new ones included', () => {
+    expect(LIBRARY_ERROR_CLASSES).toHaveLength(23);
+    expect(LIBRARY_ERROR_CLASSES).toEqual(expect.arrayContaining(['FieldsMissing', 'NameInvalid', 'NameChanged', 'TooFast']));
   });
 });

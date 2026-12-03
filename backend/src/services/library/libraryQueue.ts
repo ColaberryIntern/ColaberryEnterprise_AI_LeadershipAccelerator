@@ -87,7 +87,10 @@ export interface ShareTrack {
   update: boolean;
   /** Send this back with the decision (C4). */
   expectedLiveVersionId: string | null;
-  /** Where the approver's audience choice starts (C8); the approver must confirm it. */
+  /**
+   * Where the approver's audience choice starts (C8); the approver must confirm it. An update starts from the live version's
+   * audience; a new item from 'employees'. SYNAPSE Tool Standard gap 6 (2026-12-03): kept as the rule, pinned by a test.
+   */
   audienceDefault: Audience;
   live: LiveView | null;
 }

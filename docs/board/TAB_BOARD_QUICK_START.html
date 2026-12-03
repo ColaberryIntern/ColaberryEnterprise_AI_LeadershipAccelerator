@@ -5,7 +5,8 @@
 @page{size:Letter;margin:0.5in}
 body{font-family:Segoe UI,Arial,sans-serif;color:#1a2433;margin:0;padding:24px;max-width:760px}
 h1{font-size:26px;margin:0}.sub{color:#5a6678;margin:2px 0 16px}
-.steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:0 0 14px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0 0 14px}.step{min-width:0;overflow-wrap:anywhere}
+table{max-width:100%}td,th{overflow-wrap:anywhere}
 .step{border:1px solid #d5dbe4;border-radius:10px;padding:12px}.n{display:inline-block;width:26px;height:26px;border-radius:13px;background:#1f4e8c;color:#fff;text-align:center;line-height:26px;font-weight:700;margin-bottom:6px}
 .step h3{margin:0 0 4px;font-size:15px}.step p{margin:0;font-size:12.5px;line-height:1.45}
 code{background:#eef3fa;padding:1px 4px;border-radius:3px;font-size:12px}
@@ -35,8 +36,9 @@ table{border-collapse:collapse;width:100%;font-size:12.5px}td{border-top:1px sol
 <tr><td>Something was sent back</td><td>View request names the missing field. Reply there; do not email.</td></tr>
 </table>
 
-<h2>The Library: share a skill or prompt with the team (board 1.48.0)</h2>
+<h2>The Library: share a skill or prompt with the team</h2>
 <p class="note">For now only the board approvers can open it. Others get it after the M1 review. <b>Interns do not get the Library page yet</b>, and their download does not include it.</p>
+<p class="note">Before you share, read the <a href="SYNAPSE_TOOL_STANDARD.html">SYNAPSE Tool Standard</a>: how to name a tool, what to write in each field, what the safety check refuses, and the limits (5 shares a day, a prompt name of one line and at most 80 characters).</p>
 <table>
 <tr><td>Share</td><td>Press <b>Library</b>, then <b>Share</b> next to your skill, command or prompt. Fill in the form, check the <b>Preview</b>, then press <b>Send for approval</b>. Your shares are listed under <b>My shares</b>, with any note sent back to you. <b>Take back</b> withdraws one.</td></tr>
 <tr><td>Review (Library approver)</td><td>Waiting shares show in your queue. Open one to read exactly what was sent, then press <b>Approve</b> (choose employees, or employees and interns), <b>Send back</b> with a note, or <b>Reject</b>. Nobody can decide on their own share.</td></tr>

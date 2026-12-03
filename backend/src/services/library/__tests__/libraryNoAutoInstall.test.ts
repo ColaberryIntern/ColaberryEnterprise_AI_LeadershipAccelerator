@@ -163,7 +163,7 @@ const SCHEMA_VALUES: Record<string, string[]> = Object.fromEntries(Object.entrie
   DownloadBody: [], DownloadOut: TYPE,
   ErrorOut: ['ContentChanged', 'DailyLimit', 'IdempotencyConflict', 'IdentityUnclear', 'InstallConflict', 'Invalid', 'LibraryBusy', 'LibraryClosed',
     'LibraryFailed', 'LibraryUnavailable', 'LiveVersionChanged', 'NameTaken', 'NotAllowed', 'NotFound', 'NotPullable', 'NotWaiting', 'OwnShare',
-    'ShareBlocked', 'TooLarge', ...LEVEL], // LIBRARY_ERROR_CLASSES (C10; NotPullable: LB4.4) and the findings a refusal carries
+    'ShareBlocked', 'TooLarge', 'FieldsMissing', 'NameInvalid', 'NameChanged', 'TooFast', ...LEVEL], // LIBRARY_ERROR_CLASSES (C10; NotPullable: LB4.4; the last four: tool-standard gaps) and the findings a refusal carries
   ItemOut: [...AUD, ...TYPE], ItemsOut: [...AUD, ...TYPE], ItemsQuery: TYPE,
   LibraryMeOut: ['boardApprover', 'employee', 'intern', 'libraryApprover', 'unknown', ...AUD], // LIBRARY_ROLES and the audiences they see
   LibraryTrackOut: ['library', ...STATUS, ...AUD, ...TYPE, ...LEVEL], // kind: 'library' (the tracker's row kind)

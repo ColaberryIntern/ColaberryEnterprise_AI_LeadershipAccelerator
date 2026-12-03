@@ -41,7 +41,7 @@
 
 <div class="take"><b>The rule in one line:</b> a tool enters SYNAPSE only one way. Its owner shares it from the board, it passes the same safety check twice, an approver who is not the owner reads every part and approves it for an audience, and each person adds it with their own click.</div>
 
-<p class="legend" style="margin-top:12px"><span><span class="tag enf">ENFORCED</span> the code refuses anything else</span><span><span class="tag std">STANDARD</span> the agreed way; approvers check it</span><span><span class="tag gap">GAP</span> the code and the rule do not fully agree yet</span></p>
+<p class="legend" style="margin-top:12px"><span><span class="tag enf">ENFORCED</span> the code refuses anything else</span><span><span class="tag std">STANDARD</span> the agreed way; approvers check it</span></p>
 
 <div class="flow">
   <div class="step"><b>1. Prepare</b>One skill folder or one prompt. Text files only.</div>
@@ -75,24 +75,24 @@
 </ul><div class="src">librules.json:8-10; libraryCheck.ts:174, 193-196</div></div>
 <div class="card"><h3>Prompts <span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></h3>
 <ul>
-<li>Enforced: 1 to 80 characters, trimmed.</li>
+<li>Enforced: trimmed, then 1 to 80 characters (an emoji counts once), on one line: no tabs or line breaks. The board and the server measure it the same way.</li>
 <li>Standard: a verb and an object, in plain words, so it reads well in Global: "Summarize a client call", not "call stuff v2".</li>
 <li>Standard for both: name the job, not the person or the project. A name another team can understand.</li>
-</ul><div class="src">librules.json:4; libraryCheck.ts:189-191</div></div>
+</ul><div class="src">librules.json:4; libraryShareContract.ts (promptNameProblem); libshareprep.js (nameProblem)</div></div>
 </div>
-<p><span class="tag gap">GAP</span> A name already used by someone else is caught only when the approver approves (409 <code>NameTaken</code>), so the sharer gets no warning. The approver sends it back asking for a new name. <span class="src">libraryDecide.ts:173-174</span></p>
+<p><span class="tag enf">ENFORCED</span> A new item cannot take the name of a listed item someone else owns that you can see: Send refuses it (409 <code>NameTaken</code>) and asks you to rename it. An update keeps its item's name (409 <code>NameChanged</code>); to use a new name, share it as a new item. Approval still checks every item's name. <span class="src">librarySubmit.ts step 5; libraryDecide.ts:173-174</span></p>
 
 <h2>3. The four fields: what to write</h2>
 <p>The code enforces only that the fields exist (on the board) and their size (16 KB each). It does not say what goes in them. <b>This section is the standard for their content.</b> Approvers send back a share that does not meet it.</p>
 <table>
 <tr><th style="width:17%">Field</th><th style="width:13%">Required</th><th>What to write (standard)</th><th style="width:27%">Good example</th></tr>
-<tr><td><b>Description</b></td><td>Skill and prompt</td><td>One or two sentences: <b>what it does</b> and <b>when to use it</b>. Put the important part in the first 300 characters, because Global shows only those. For a skill, the <code>description:</code> line in <code>SKILL.md</code> must also be 300 characters or fewer.</td><td>"Turns a long Claude Code session into a 5-line brief: status, done, problem, need, next. Use at the end of any task before you report."</td></tr>
+<tr><td><b>Description</b></td><td>Skill and prompt</td><td>One or two sentences: <b>what it does</b> and <b>when to use it</b>. Put the important part in the first 300 characters, because Global shows only those. The form counts the characters and warns past 300. For a skill, the <code>description:</code> line in <code>SKILL.md</code> must also be 300 characters or fewer.</td><td>"Turns a long Claude Code session into a 5-line brief: status, done, problem, need, next. Use at the end of any task before you report."</td></tr>
 <tr><td><b>How to use it</b></td><td>Skill</td><td>The exact steps: the <code>/name</code> to type, what to give it, and anything to have open first. Numbered steps, one action each.</td><td>"1. Open the tab doing the work. 2. Type /team-brief-me. 3. Press Enter yourself."</td></tr>
 <tr><td><b>Example</b></td><td>Skill (prompts: optional)</td><td>One real input and the output it gave, shortened. Real but harmless: no names, emails, ids or numbers from live systems (the safety check warns on these).</td><td>"Input: a 40-message deploy session. Output: Status: deployed. Done: backend live..."</td></tr>
 <tr><td><b>Why you use it</b></td><td>Skill and prompt</td><td>The result it gives the team: time saved, a mistake it prevents, or a step it makes the same every time. One or two sentences.</td><td>"Every tab reports the same way, so a manager can read 5 tabs in a minute."</td></tr>
 <tr><td><b>Expected output</b></td><td>Prompt (optional)</td><td>What a good answer looks like: its shape and length, so the person can tell when it went wrong.</td><td>"A table with one row per risk and three columns."</td></tr>
 </table>
-<p class="src">Fields and which are required: libshareprep.js:20-21; size: librules.json:4. <span class="tag gap">GAP</span> The server does not require any field; only the board does (libraryCheck.ts:224-225). A share sent another way could arrive empty.</p>
+<p class="src">Fields and which are required: libshareprep.js:20-21; size: librules.json:4. <span class="tag enf">ENFORCED</span> The server requires the same fields as the board (400 <code>FieldsMissing</code>), so a share sent another way cannot arrive empty: libraryShareContract.ts.</p>
 
 <h2>4. The safety check</h2>
 <div class="grid2">
@@ -120,7 +120,7 @@
 <tr><td>Who approves</td><td>The Library approver (Ali by default). A board approver who is not the Library approver cannot decide shares.<div class="src">libraryDecide.ts:82-85, 203; libraryAccess.ts:52-61</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
 <tr><td>Never your own</td><td>Nobody approves, sends back or rejects a share from themselves or a linked account. If the system cannot tell, it refuses.<div class="src">libraryDecide.ts:148-156</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
 <tr><td>Read every part</td><td>Approve stays off until every part has been on screen. For an update, only the changed parts.<div class="src">libreviewpage.js:17; libdiff.js:4-19</div></td><td><span class="tag enf">ENFORCED</span></td></tr>
-<tr><td>Audience</td><td><b>Employees</b>, or <b>employees and interns</b>. Fixed once approved. Standard: start with employees; widen to interns only when the tool is something an intern should run unsupervised.<div class="src">libraryTypes.ts:20; ensureLibrarySchema.ts:102-103</div></td><td><span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></td></tr>
+<tr><td>Audience</td><td><b>Employees</b>, or <b>employees and interns</b>. Fixed once approved. The choice starts at <b>employees</b> for a new item, and at <b>the live version's audience</b> for an update; the approver confirms it either way. Standard: start with employees; widen to interns only when the tool is something an intern should run unsupervised.<div class="src">libraryTypes.ts:20; ensureLibrarySchema.ts:102-103; libraryQueue.ts (audienceDefault)</div></td><td><span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></td></tr>
 <tr><td>Send back, not reject</td><td>A note is required (up to 2,000 characters). Standard: send back anything fixable with one clear change ("Description is over 300 characters"); reject only a tool that should not exist.<div class="src">libraryDecide.ts:39, 98-100</div></td><td><span class="tag enf">ENFORCED</span> + <span class="tag std">STANDARD</span></td></tr>
 </table>
 <h3>Approver checklist <span class="tag std">STANDARD</span></h3>
@@ -140,8 +140,8 @@
 <ul>
 <li>Share again with the same name: it becomes a new version of your own item and goes through approval again.</li>
 <li>Each person sees "Update" and must press Compare first. Restore previous brings the old copy back.</li>
-<li>Limit: 5 shares per person per day (Central time).</li>
-</ul><div class="src">libraryStore.ts:83-92; libupdate.js:5-24; librarySubmit.ts:32-33</div></div>
+<li>Limits: 5 shares per person per day (Central time), and 120 SYNAPSE requests a minute per board sign-in (429 <code>TooFast</code>; wait a minute).</li>
+</ul><div class="src">libraryStore.ts:83-92; libupdate.js:5-24; librarySubmit.ts:37, 151 (daily); boardLibraryRoutes.ts (libraryRateLimit, per minute)</div></div>
 <div class="card"><h3>Pulling a bad version <span class="tag enf">ENFORCED</span></h3>
 <ul>
 <li>Only the Library approver can pull, with a reason.</li>
@@ -153,19 +153,19 @@
 <h2>7. Who can use SYNAPSE today</h2>
 <p>Only approvers, until Ali opens it at milestone M1. The switch is <code>BOARD_LIBRARY_AUDIENCE</code> (<code>approvers</code>, <code>employees</code>, <code>everyone</code>; anything else means approvers). Interns' board has no SYNAPSE page yet. <span class="src">libraryAccess.ts:46-50, 121-126; extension.js:26-27</span></p>
 
-<h2>8. Known gaps to fix in a later build</h2>
+<h2>8. Gaps closed (2026-12-03, board 1.55.0)</h2>
 <table>
-<tr><th style="width:5%">#</th><th>Gap</th><th style="width:30%">Suggested fix</th></tr>
-<tr><td>1</td><td>The server requires no field; only the board does.</td><td>Require the same fields on the server.</td></tr>
-<tr><td>2</td><td>A name clash is found only at approval.</td><td>Tell the sharer when they send.</td></tr>
-<tr><td>3</td><td>A new version can carry a different name than the item it updates.</td><td>Refuse a name change inside an update.</td></tr>
-<tr><td>4</td><td>The 80-character prompt name is measured three different ways, and the server accepts tabs and newlines in it.</td><td>One measure, one line, on both sides.</td></tr>
-<tr><td>5</td><td>Two different "description" limits (16 KB field, 300 shown).</td><td>Warn at 300 on the form.</td></tr>
-<tr><td>6</td><td>An update starts from the live version's audience, not "employees".</td><td>Decide which is right and write it in the contract.</td></tr>
-<tr><td>7</td><td>There is no per-minute rate limit on SYNAPSE routes (the daily limit applies).</td><td>Add the sign-in limiter to them.</td></tr>
-<tr><td>8</td><td>The quick start names 1.48.0 and does not explain naming, fields or limits.</td><td>Link this standard from it.</td></tr>
+<tr><th style="width:5%">#</th><th>Was</th><th>Now</th><th style="width:24%">Where</th></tr>
+<tr><td>1</td><td>The server required no field; only the board did.</td><td>The server requires the same fields (400 <code>FieldsMissing</code>).</td><td><span class="src">libraryShareContract.ts</span></td></tr>
+<tr><td>2</td><td>A name clash was found only at approval.</td><td>Send refuses it for any listed item you can see (409 <code>NameTaken</code>).</td><td><span class="src">librarySubmit.ts</span></td></tr>
+<tr><td>3</td><td>An update could carry a different name.</td><td>Refused (409 <code>NameChanged</code>).</td><td><span class="src">librarySubmit.ts</span></td></tr>
+<tr><td>4</td><td>The prompt name was measured three ways and allowed tabs and line breaks.</td><td>One measure on both sides: trimmed, 1 to 80 characters, one line (400 <code>NameInvalid</code>).</td><td><span class="src">libraryShareContract.ts; libshareprep.js</span></td></tr>
+<tr><td>5</td><td>Two different description limits (16 KB field, 300 shown).</td><td>The form counts and warns past 300; the 16 KB limit stands.</td><td><span class="src">libshareview.js</span></td></tr>
+<tr><td>6</td><td>An update started from the live audience; was that right?</td><td>Decided: yes. Written in section 5 and pinned by a test.</td><td><span class="src">libraryQueue.ts</span></td></tr>
+<tr><td>7</td><td>No per-minute limit on SYNAPSE routes.</td><td>120 requests a minute per board sign-in (429 <code>TooFast</code>).</td><td><span class="src">boardLibraryRoutes.ts; boardRoutes.ts</span></td></tr>
+<tr><td>8</td><td>The quick start named 1.48.0 and did not explain naming, fields or limits.</td><td>The quick start links this standard and names no version.</td><td><span class="src">TAB_BOARD_QUICK_START.html</span></td></tr>
 </table>
-<p class="src">Gaps found by reading the code on 2026-12-03; none is a safety hole, because the server's safety check and the approver still stand between a share and anyone using it.</p>
+<p class="src">All eight were found by reading the code on 2026-12-03 and closed the same day. None was a safety hole: the server's safety check and the approver always stood between a share and anyone using it.</p>
 
 <h2>9. Fill-in template</h2>
 <p>Copy this into a note, fill it in, then paste each part into the share form.</p>

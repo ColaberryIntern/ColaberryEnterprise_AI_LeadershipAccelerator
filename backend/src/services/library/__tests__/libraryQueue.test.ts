@@ -86,6 +86,13 @@ describe('trackShare (the request panel, C18)', () => {
     expect(t).toMatchObject({ update: true, expectedLiveVersionId: LIVE, audienceDefault: 'employees_and_interns',
       live: { versionId: LIVE, versionNumber: 3, audience: 'employees_and_interns', sha256: 'b'.repeat(64), fields: live.fields, files: live.files } });
   });
+  // SYNAPSE Tool Standard gap 6 (2026-12-03, Ali's decision): an update starts from the LIVE version's audience, whichever it
+  // is, never from the new-item default. Pinned for both audiences so a change to the default cannot pass unnoticed.
+  it.each(['employees', 'employees_and_interns'] as const)('gap 6: an update whose live audience is %s starts there', async (aud) => {
+    const t = await trackShare(ALI, V, { db: stub([{ ...TROW, live_version_id: LIVE, live_envelope: buildEnvelope(live), live_sha256: 'b'.repeat(64),
+      live_number: 2, live_audience: aud }]), names, env });
+    expect([t.update, t.audienceDefault, t.live?.audience]).toEqual([true, aud, aud]);
+  });
   it.each([['sent_back', 'Add an example'], ['rejected', 'Not for us'], ['approved', null], ['withdrawn', null]])(
     'status %s shows the note only when it was sent back or rejected', async (status, note) => {
       const t = await trackShare(ALI, V, { db: stub([{ ...TROW, status, decision_note: note ?? 'kept from everyone' }]), names, env });

@@ -84,12 +84,12 @@ if (HAS_DB) {
 let k = 0;
 const key = () => `key-${++k}-${Date.now() % 100000}`;
 const pair = (label: string) => { const p = fresh(label); return { a: `${p}-a@decide.test`, b: `${p}-b@decide.test` }; };
-const prompt = (label: string) => ({ type: 'prompt' as const, name: `Prompt ${label}`,
+const prompt = (label: string, text = label) => ({ type: 'prompt' as const, name: `Prompt ${label}`,
   fields: { description: 'Summarize the week', expectedOutput: 'A short list', example: 'Five bullets', whyYouUseIt: 'Saves time' },
-  files: [{ path: 'prompt.md', text: `Summarize ${label} in five bullets.` }] });
+  files: [{ path: 'prompt.md', text: `Summarize ${text} in five bullets.` }] });
 type Shared = { versionId: string; itemId: string; sha256: string };
-const share = (email: string, label = fresh('share'), itemId: string | null = null): Promise<Shared> =>
-  S.submitLibraryShare({ email, audiences: [...ALL], idempotencyKey: key(), itemId, share: prompt(label) }, { db });
+const share = (email: string, label = fresh('share'), itemId: string | null = null, text = label): Promise<Shared> =>
+  S.submitLibraryShare({ email, audiences: [...ALL], idempotencyKey: key(), itemId, share: prompt(label, text) }, { db });
 type Extra = { approvers?: string[]; key?: string; sha?: string; expected?: string | null; audience?: DecideInput['audience']; step?: (s: string) => Promise<void>;
   db?: import('sequelize').Sequelize };
 const decide = (decider: string, s: Shared, decision: DecideInput['decision'], o: Extra = {}) => D.decideShare({
@@ -285,10 +285,12 @@ describeIfDb('C4: withdrawals, other versions going live, and the hash', () => {
   });
   it('an update after another version went live: refused, then approved against the new live version, with its audience', async () => {
     const p = pair('update');
-    const v1 = await share(p.a, fresh('upd'));
+    const label = fresh('upd');
+    const v1 = await share(p.a, label);
     await decide(B.APPROVER, v1, 'approve', { audience: 'employees_and_interns' });
-    const v2 = await share(p.b, 'ignored name', v1.itemId);
-    const v3 = await share(`c.${p.b}`, 'other name', v1.itemId);
+    // An update keeps its item's name (tool-standard G3); its text is what changes.
+    const v2 = await share(p.b, label, v1.itemId, 'second text');
+    const v3 = await share(`c.${p.b}`, label, v1.itemId, 'third text');
     const read = await Q.trackShare({ email: B.APPROVER, isApprover: true }, v2.versionId, { db, env: process.env });
     expect(read).toMatchObject({ update: true, expectedLiveVersionId: v1.versionId, audienceDefault: 'employees_and_interns' });
     await decide(B.APPROVER, v3, 'approve', { expected: v1.versionId, audience: 'employees' });
