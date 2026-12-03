@@ -65,30 +65,31 @@ function publicHeaders(res: Response, nonce?: string): void {
    * `'unsafe-inline'` would also unblock any script an attacker got into the page, and this page
    * renders student-authored strings.
    *
-   * THE BROWSER STILL RECEIVES TWO CSP HEADERS, AND HELMET IS NOT THE SECOND ONE.
+   * ONE CSP REACHES THE BROWSER, AND IT TOOK AN NGINX CHANGE TO GET THERE.
    *
-   * `res.set` REPLACES, so Helmet's header never survives this call. The duplicate comes from
-   * nginx: `nginx/security-headers.conf` is included at server level in `nginx/nginx.conf`, there
-   * is no `location` for `/api/public/demo/`, so this route inherits it, and `add_header ... always`
-   * APPENDS rather than replaces. Measured on the live route 2026-12-03: two
-   * `Content-Security-Policy` headers, against one `X-Robots-Tag` as a control, and the second one
-   * carries `connect.facebook.net`, which only `security-headers.conf` has. An earlier reading of
-   * this comment blamed Helmet and a defect was filed against the wrong component, so the
-   * mechanism is spelled out rather than implied.
+   * `res.set` REPLACES, so Helmet's header never survived this call and Helmet was never the
+   * duplicate. The second header came from nginx: `security-headers.conf` is included at server
+   * level, there was no `location` for `/api/public/demo/`, so this route inherited it, and
+   * `add_header ... always` APPENDS. Measured on the live route 2026-12-03, before the fix: two
+   * `Content-Security-Policy` headers against one `X-Robots-Tag` as a control, the second
+   * carrying `connect.facebook.net`, which only `security-headers.conf` has. An earlier reading
+   * of this comment blamed Helmet and a defect was filed against the wrong component, which is
+   * why the mechanism is spelled out rather than implied.
    *
-   * A browser given two CSP headers enforces the INTERSECTION. One consequence has already
-   * landed: `frame-ancestors` below names the two case-study origins so a published case study can
-   * embed a running demo, nginx sends `frame-ancestors 'self'`, and the effective value is
-   * therefore `'self'` - so the hire-site embed cannot work today. The other is still ahead:
-   * nginx currently allows `'unsafe-inline'`, which is the only reason the inline engine runs at
-   * all. Remove it there as a hardening step and every published demo link goes blank for every
-   * client holding one, with the cause two headers away from the change that caused it.
+   * A browser given two CSP headers enforces the INTERSECTION, so `frame-ancestors` below was
+   * being reduced to `'self'` and the hire-site case-study embed could not work at all.
+   * `nginx.conf` now gives this route its own `location` that does not include
+   * `security-headers.conf`, so only this policy is sent.
    *
-   * Fixing it means giving this route its own nginx location that does not include
-   * `security-headers.conf`. That edits production web-server config and the security posture of
-   * an unauthenticated public route, so it is a decision rather than a tidy-up, and it is not
-   * made here. `bankHedgeCue`-style ratchet: `demoPublicCsp.test.ts` asserts that no such
-   * location exists yet, so the day one lands this comment is forced to be rewritten.
+   * X-FRAME-OPTIONS IS WHY THE NGINX CHANGE ALONE WAS NOT ENOUGH.
+   *
+   * Helmet sets `X-Frame-Options: SAMEORIGIN`, and this route never set that header, so `res.set`
+   * never displaced it. nginx added a second copy. SAMEORIGIN forbids cross-origin framing on its
+   * own, independently of CSP: a browser that honors it would have kept blocking the embed even
+   * with one clean CSP. A spec-compliant browser ignores XFO when `frame-ancestors` is present,
+   * but shipping two contradicting headers and relying on that is a bet, not a fix. nginx's copy
+   * is gone with the include; Helmet's has to be removed here, because `res.set` can only
+   * overwrite a header, not unset one.
    *
    * Everything else is tighter than the app default, because this is the one route in the
    * product that answers an unauthenticated stranger: no objects, no framing, no form posts, no
@@ -132,6 +133,13 @@ function publicHeaders(res: Response, nonce?: string): void {
       "frame-ancestors 'self' https://enterprise.colaberry.ai https://hire.refactored.ai",
     ].join('; '),
   );
+  /*
+   * Unset, not overwritten. Helmet wrote `X-Frame-Options: SAMEORIGIN` before this handler ran,
+   * and that single header is enough to block the cross-origin framing `frame-ancestors` above
+   * exists to permit. There is no value of XFO that means "defer to CSP", so the header has to
+   * go rather than be set to something else. Guarded by `demoPublicCsp.test.ts`.
+   */
+  res.removeHeader('X-Frame-Options');
   // The token is unguessable, but a link pasted into a public place would otherwise be indexed,
   // and an indexed demo is one a search engine keeps serving after it is revoked.
   res.set('X-Robots-Tag', 'noindex, nofollow');

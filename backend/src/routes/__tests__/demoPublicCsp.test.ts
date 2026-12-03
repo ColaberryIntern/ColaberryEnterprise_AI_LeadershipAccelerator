@@ -86,6 +86,32 @@ describe('the application sends exactly one CSP, so Helmet is not the duplicate'
     expect(res.headers['referrer-policy']).toBe('no-referrer');
   });
 
+  it('sends NO X-Frame-Options, because Helmet set one and it blocks the embed', async () => {
+    /*
+     * `helmet()` is mounted ahead of the router in this app, exactly as in
+     * `server.ts`, and it sets `X-Frame-Options: SAMEORIGIN`. This route never set
+     * that header, so `res.set` never displaced it: it was going out alongside a
+     * `frame-ancestors` list that names two other origins, and SAMEORIGIN forbids
+     * cross-origin framing on its own. There is no value of XFO meaning "defer to
+     * CSP", so `publicHeaders` removes it outright.
+     *
+     * If this assertion ever fails, the published case-study embed is broken again
+     * and the CSP will look perfectly correct while it happens.
+     */
+    const res = await request(app()).get(`/api/public/demo/${BAD_TOKEN}`);
+    expect(res.headers['x-frame-options']).toBeUndefined();
+  });
+
+  it('CONTROL: Helmet really is mounted, so the test above removed something real', async () => {
+    // Without this, the assertion above would pass just as well against an app
+    // where Helmet had never run and nothing needed removing.
+    const bare = express();
+    bare.use(helmet());
+    bare.get('/probe', (_req, res) => res.send('ok'));
+    const res = await request(bare).get('/probe');
+    expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+  });
+
   it('names all three frame-ancestors origins', async () => {
     const res = await request(app()).get(`/api/public/demo/${BAD_TOKEN}`);
     const header = String(res.headers['content-security-policy']);
@@ -103,7 +129,25 @@ describe('the application sends exactly one CSP, so Helmet is not the duplicate'
   });
 });
 
-describe('the nginx precondition, pinned so the comment cannot go stale', () => {
+/**
+ * The demo's own nginx location, extracted by brace matching.
+ *
+ * Split on /\r?\n/ rather than '\n'. On a Windows checkout with
+ * core.autocrlf=true every line ends with a carriage return, and four unrelated
+ * suites in this repo fail locally for exactly that reason while passing in CI.
+ * A guard that only works on one operating system is a guard people learn to
+ * ignore.
+ */
+function demoLocationBlock(conf: string): string | null {
+  const lines = conf.split(/\r?\n/);
+  const start = lines.findIndex((l) => /^\s*location\s+\^~\s+\/api\/public\/demo\/\s*\{/.test(l));
+  if (start === -1) return null;
+  const end = lines.findIndex((l, i) => i > start && /^\s*\}\s*$/.test(l));
+  if (end === -1) return null;
+  return lines.slice(start, end + 1).join('\n');
+}
+
+describe('the demo route has its own nginx location, and it is the right shape', () => {
   const conf = fs.readFileSync(NGINX_CONF, 'utf8');
 
   it('CONTROL: the config was actually read', () => {
@@ -113,26 +157,62 @@ describe('the nginx precondition, pinned so the comment cannot go stale', () => 
     expect(conf).toContain('location /api/');
   });
 
-  it('has no location for the public demo route, so it still inherits the server CSP', () => {
+  it('declares a location for the public demo route', () => {
     /*
-     * THIS IS THE RATCHET. While it passes, the route inherits
-     * `security-headers.conf` from the server block and production sends two CSP
-     * headers, which is what the comment in `demoRoutes.ts` describes.
-     *
-     * When the escalated fix lands it adds `location ^~ /api/public/demo/` to
-     * this file and this assertion FAILS. That is deliberate: the comment then
-     * claims a live breakage that has been fixed, and a failing test is the only
-     * thing that reliably makes someone go and correct it.
-     *
-     * The earlier version of this guard asserted strings inside
-     * `security-headers.conf` instead. That file is shared with
-     * `nginx/hire-refactored.conf` and keeps those strings for ever, so the
-     * assertion would have survived its own fix and pinned a stale premise.
+     * This assertion is the inverse of the one it replaces. Until 2026-12-03 this
+     * file asserted that NO such location existed, which was true and was the
+     * reason production sent two CSP headers. That guard was built to fail the day
+     * the fix landed, so that this comment and the one in `demoRoutes.ts` could not
+     * keep describing a world that had changed. It did its job; this is the
+     * rewrite it forced.
      */
-    expect(conf).not.toMatch(/location[^\n]*\/api\/public\/demo/);
+    expect(demoLocationBlock(conf)).not.toBeNull();
   });
 
-  it('still includes the shared security headers at server level', () => {
+  it('does NOT include the shared security headers, which is the whole fix', () => {
+    const block = demoLocationBlock(conf)!;
+    expect(block).not.toContain('security-headers.conf');
+  });
+
+  it('declares its own add_header, or it would inherit the CSP it is trying to avoid', () => {
+    /*
+     * THE TRAP THIS PINS. nginx drops inherited add_header directives ONLY in a
+     * block that declares at least one of its own. An empty location block would
+     * therefore still inherit every server-level header, including the policy this
+     * change exists to stop, while looking exactly like a fix. Someone tidying
+     * "redundant" headers out of this block would silently restore the bug.
+     */
+    const block = demoLocationBlock(conf)!;
+    expect(block).toMatch(/add_header\s+\S+/);
+  });
+
+  it('omits the three headers the route owns or must not carry', () => {
+    const block = demoLocationBlock(conf)!;
+    // The route sets its own, per response, with a nonce.
+    expect(block).not.toMatch(/add_header\s+Content-Security-Policy/i);
+    // The route sets no-referrer; the server value is weaker and, being last, won.
+    expect(block).not.toMatch(/add_header\s+Referrer-Policy/i);
+    // SAMEORIGIN forbids the cross-origin framing frame-ancestors exists to allow.
+    expect(block).not.toMatch(/add_header\s+X-Frame-Options/i);
+  });
+
+  it('CONTROL: it does keep the headers that are not in conflict', () => {
+    // Without this, the assertions above would also pass against a block that
+    // declared no add_header at all, or against an empty string.
+    const block = demoLocationBlock(conf)!;
+    expect(block).toMatch(/add_header\s+X-Content-Type-Options/i);
+    expect(block).toMatch(/add_header\s+Strict-Transport-Security/i);
+  });
+
+  it('still proxies to the backend, since a location does not inherit proxy settings', () => {
+    // A location that omits proxy_pass does not fall back to the one in
+    // `location /api/`. It stops serving, which is a 502 rather than a subtle bug.
+    const block = demoLocationBlock(conf)!;
+    expect(block).toContain('proxy_pass http://accelerator-backend:3001;');
+    expect(block).toMatch(/proxy_set_header\s+Host/);
+  });
+
+  it('still includes the shared security headers at server level for everything else', () => {
     expect(conf).toContain('include /etc/nginx/security-headers.conf;');
   });
 });
