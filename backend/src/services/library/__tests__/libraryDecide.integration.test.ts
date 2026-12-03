@@ -10,7 +10,9 @@
  *   D1    for each of links 2 to 9, with no other link: A shares, and B (a Library approver) cannot approve, send back or reject
  *         it (OwnShare); with no link B can
  *   D1    a lead deleted after a clear result (link 3, enrollments, both growth tables): every decision is refused with
- *         IdentityUnclear from BOTH emails, nothing changes, and the alert has no email; the diagnosis script names the record
+ *         IdentityUnclear from BOTH emails, nothing changes, and the alert has no email; the diagnosis script names the record;
+ *         then the handoff's repair (libraryIdentityRepair.ts, LB4.5): dry run changes nothing, --apply makes both sides clear
+ *         and the decision goes through, a second --apply changes nothing, and a lead that exists is refused
  *   C4    a share withdrawn while the decision waits; a decision holding the lock while a withdrawal waits; an update after
  *         another version went live (LiveVersionChanged, then approved against the new live version); the wrong hash
  *   C8    only an approved version, for the right audience, is read from Global; the sender and the Library approver see a
@@ -169,6 +171,21 @@ describeIfDb('D1: a lead deleted after a clear result refuses every decision, fr
     expect(diag.lines).toEqual([expect.objectContaining({ side: 'submitter', clear: false, reason: 'missing_record', link: 'leads.by_id', recordKind: 'lead',
       recordId: String(lead) }), expect.objectContaining({ side: 'decider', clear: true, emails: 1 })]);
     expect(JSON.stringify(diag)).not.toMatch(/@/);
+    // The handoff's repair (LB4.5): a dry run changes nothing, the approved --apply clears the link, and again changes nothing.
+    const { repairMissingLead } = await import('../../../scripts/libraryIdentityRepair');
+    const before = await stateOf(fromA);
+    const dry = await repairMissingLead(db, { leadId: lead, apply: false });
+    expect(dry).toMatchObject({ applied: false, refused: null });
+    expect(Object.values(dry.references).reduce((x, y) => x + y, 0)).toBe(1); // this case's one dangling reference
+    expect((await diagnose(db, { versionId: fromA.versionId })).lines[0]).toMatchObject({ clear: false, recordId: String(lead) });
+    expect(await repairMissingLead(db, { leadId: lead, apply: true })).toMatchObject({ applied: true, references: dry.references });
+    expect((await diagnose(db, { versionId: fromA.versionId, deciderEmail: b })).lines.map((l) => l.clear)).toEqual([true, true]);
+    expect(await stateOf(fromA)).toEqual(before); // the repair touches no Library row
+    await expect(decide(b, fromA, 'send_back', { approvers: [a, b] })).resolves.toMatchObject({ status: 'sent_back' }); // the link is gone
+    const again = await repairMissingLead(db, { leadId: lead, apply: true });
+    expect(Object.values(again.references).every((n) => n === 0)).toBe(true);
+    const kept = Number((await one<{ id: string }>('SELECT id::text AS id FROM leads ORDER BY id LIMIT 1', {})).id); // a lead that exists
+    expect(await repairMissingLead(db, { leadId: kept, apply: true })).toMatchObject({ applied: false, refused: 'lead_exists' });
   });
   it('a submitter with no links is clear, so the share can still be decided', async () => {
     const s = await share(pair('alone').a);
