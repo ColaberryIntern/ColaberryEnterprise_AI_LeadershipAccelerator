@@ -15,6 +15,10 @@
 // answer is known. After a timeout, no connection, or a reload, the board looks in My shares for it. It sends again
 // only when the person presses Try again, and then with the SAME key, so the server answers with the first share. A
 // share prepared again with the same content (same hash) reuses a pending key, so a reload cannot make two shares.
+// 1.45.0: the record also keeps what the person typed into the hash (`retry`: the name and form fields; never file text,
+// which is read again). After a reload, the "Unfinished send" card's Try again rebuilds the share from the item's
+// current files and that text, and sends it with the same key ONLY when the rebuilt hash equals the saved one. A record
+// from 1.44.0 or earlier has no `retry`, so its card offers no Try again and says how to send it with the same key.
 // Failure: every Enterprise error shows its own message (libshareprep.errorText). Only a 401 signs the person out
 // (enterprise.js, C10). Library reads are one 10-second try; a failed read keeps the last good list and says why.
 // Drafts live in memory only: closing VS Code loses a form that was not sent, by design.
@@ -28,6 +32,13 @@ const { checkShare } = require('./libcheck');
 const prep = require('./libshareprep');
 
 const READ_EVERY_MS = 120e3, RETRY_READ_MS = 60e3, MINE = '/api/board/library/shares/mine', ME = '/api/board/library/me';
+const NOT_ARRIVED = 'It has not arrived. Try again sends it once, with the same key, so it cannot be shared twice.';
+const NOT_ARRIVED_NO_RETRY = 'It has not arrived. To send it, share it again with the same content: the board then uses the same key, so it cannot be shared twice.';
+/** A pending record's saved typed text, when it is well formed: { nameFixed, name, fields } or null. */
+const retryOf = (p) => {
+  const r = p && p.retry;
+  return r && typeof r.name === 'string' && typeof r.nameFixed === 'boolean' && r.fields && typeof r.fields === 'object' && !Array.isArray(r.fields) ? r : null;
+};
 
 /** The pending-send file: [{ key, sha256, type, name, itemKey, itemId, at }]. Read again before every change. */
 function pendingStore(home) {
@@ -91,7 +102,7 @@ function createShares({ home, ent, items, readFiles, onChange = () => {}, ui, no
   /** A pending send against the My shares list just read: found means its answer is known. */
   function settle(p) {
     const got = prep.findSent(st.mine, p);
-    if (!got) { st.looked.set(p.key, { state: 'notfound', message: 'It has not arrived. Try again sends it once, with the same key, so it cannot be shared twice.' }); return; }
+    if (!got) { st.looked.set(p.key, { state: 'notfound', message: retryOf(p) ? NOT_ARRIVED : NOT_ARRIVED_NO_RETRY }); return; }
     store.remove(p.key); st.looked.delete(p.key);
     if (st.draft && st.draft.sendKey === p.key) Object.assign(st.draft, { step: 'sent', status: got.status, message: '' });
   }
@@ -175,8 +186,8 @@ function createSender(st, { ent, store, ui, items, now, newKey, onChange, build,
       if (b.sha256 !== d.built.sha256 || b.check.blocked) {
         return Object.assign(d, { step: 'preview', built: b, message: 'Something changed after the preview, so nothing was sent. Check the preview again, then send.' });
       }
-      const reuse = store.list().find((p) => p.itemKey === d.itemKey && p.sha256 === b.sha256);
-      const p = reuse || { key: newKey(), sha256: b.sha256, type: b.share.type, name: b.share.name, itemKey: d.itemKey, itemId: d.itemId || null, at: now() };
+      const reuse = store.list().find((p) => p.itemKey === d.itemKey && p.sha256 === b.sha256), retry = { nameFixed: !!d.nameFixed, name: String(d.name), fields: { ...d.fields } };
+      const p = reuse ? { ...reuse, retry } : { key: newKey(), sha256: b.sha256, type: b.share.type, name: b.share.name, itemKey: d.itemKey, itemId: d.itemId || null, at: now(), retry };
       try { store.add(p); } catch (e) { return Object.assign(d, { step: 'preview', message: 'Nothing was sent: the board could not save its record of this send (' + (e.code || e.name) + ').' }); }
       d.sendKey = p.key;
       await post(d, p, b);
@@ -239,15 +250,39 @@ function createSender(st, { ent, store, ui, items, now, newKey, onChange, build,
     store.remove(key); st.looked.delete(key); onChange();
   }
 
+  const again = createPendingRetry(st, { store, build, post, onChange, ui });
   return {
     async handle(m) {
       const t = m.type, str = (x) => typeof x === 'string';
       if (t === 'lssend' && str(m.sha256)) await send(m);
+      else if (t === 'lsretry' && str(m.key) && !(st.draft && m.key === st.draft.id)) await again(m.key); // an Unfinished send card
       else if (t === 'lsretry') await retry(m);
       else if (t === 'lsforget' && str(m.key)) await forget(m.key);
       else if (t === 'lswithdraw' && str(m.id)) await withdraw(m.id);
       else if (t === 'lsfix' && str(m.id)) await fix(m.id);
     },
+  };
+}
+
+/**
+ * Try again from an "Unfinished send" card (after a reload, or once its form was closed; 1.45.0). The share is rebuilt
+ * from the item's files as they are now and the typed text kept in the record, and sent with the record's key only when
+ * the rebuilt hash is the one saved and the check does not block it. One at a time (st.busy); a send whose form is still
+ * on screen uses that form's own Try again. Failure: the outcome is shown on the card (or, for a refusal, in a warning).
+ */
+function createPendingRetry(st, { store, build, post, onChange, ui }) {
+  return async function again(key) {
+    const p = store.list().find((x) => x.key === key), r = retryOf(p);
+    if (!p || !r || st.busy || (st.draft && st.draft.sendKey === key)) return;
+    st.busy = true; st.looked.set(key, { state: 'looking', message: 'Sending it again, with the same key...' }); onChange();
+    try {
+      const b = await build({ itemKey: p.itemKey, nameFixed: r.nameFixed, name: r.name, fields: r.fields });
+      if (b.stop || b.sha256 !== p.sha256) return st.looked.set(key, { state: 'changed', message: 'It changed since it was sent, so it was not sent again. Look it up first; if it has not arrived, share it again.' });
+      if (b.check.blocked) return st.looked.set(key, { state: 'changed', message: 'The safety check now blocks it, so it was not sent again.' });
+      const d = {}; // this record's outcome: no form is on screen for it
+      await post(d, p, b);
+      if (d.step === 'preview') ui.warn(`"${p.name}" was not sent: ${d.message}`);
+    } finally { st.busy = false; onChange(); }
   };
 }
 
@@ -269,7 +304,7 @@ function viewOf({ signedIn, me, mine, readError, draft, busy, pending, looked })
     today: me ? { count: me.sharesToday, limit: me.dailyLimit, resetsAt: me.resetsAt } : null,
     mine: mine && mine.map((s) => ({ id: s.id, type: s.type, name: s.name, status: s.status, submittedAt: s.submittedAt, decidedAt: s.decidedAt, reason: s.reason,
       warnings: ((s.check && s.check.findings) || []).filter((f) => f.level === 'warn').length })),
-    pending: pending.filter((p) => !draft || draft.sendKey !== p.key).map((p) => ({ key: p.key, name: p.name, type: p.type, at: p.at, ...(looked.get(p.key) || { state: '', message: '' }) })),
+    pending: pending.filter((p) => !draft || draft.sendKey !== p.key).map((p) => ({ key: p.key, name: p.name, type: p.type, at: p.at, canRetry: !!retryOf(p), ...(looked.get(p.key) || { state: '', message: '' }) })),
     draft: d,
   };
 }

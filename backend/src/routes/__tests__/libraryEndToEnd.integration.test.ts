@@ -6,7 +6,7 @@
  * Requires DATABASE_URL; the CI integration tier gives this file its own empty database. Never point it at a real
  * database. Every test fails if any SQL error was recorded that it did not cause on purpose (D8).
  *
- * The board modules: fixtures/board-library, byte-identical copies of board 1.44.0 (SOURCE.json), loaded fresh into each
+ * The board modules: fixtures/board-library, byte-identical copies of the board version in SOURCE.json (1.45.0), loaded fresh into each
  * profile with a fake vscode (fixtures/boardLibraryProfiles.ts). DEVIATION from the contract, which unzips them from the
  * committed intern download: that download no longer carries the Library page (Ali, 2026-12-02, full build only until
  * LB4 passes). Where the download does carry a module (enterprise.js, libcheck.js, librules.json), the copy must be
@@ -153,10 +153,10 @@ async function globalList(p: Profile) {
 }
 
 describe('the board modules this flow drives (no database)', () => {
-  it('are byte-identical to SOURCE.json (board 1.44.0), and the ones the download carries are identical to it', () => {
-    expect(SOURCE.boardVersion).toBe('1.44.0');
+  it('are byte-identical to SOURCE.json, from the same board version as the download, and identical to it where it has them', () => {
+    const { files, manifest } = committedDownload();
+    expect(SOURCE.boardVersion).toBe(manifest.version);
     expect(sourceProblems()).toEqual([]);
-    const { files } = committedDownload();
     for (const f of ['enterprise.js', 'libcheck.js', 'librules.json']) {
       const zipped = files.find((e) => e.name === `extension/${f}`);
       expect([f, zipped ? zipped.data.equals(fs.readFileSync(path.join(SOURCE_DIR, f))) : 'not in the download']).toEqual([f, true]);

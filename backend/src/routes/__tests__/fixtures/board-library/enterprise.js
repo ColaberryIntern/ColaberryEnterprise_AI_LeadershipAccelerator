@@ -14,7 +14,7 @@
 //
 // C10 (LB3.1, CC-20261201-hn2n): every error keeps the HTTP status (`status`) and the server's own error_class
 // (`serverClass`, when the answer had one), plus the Library's refusal details (`detail`: findings, limit, resetsAt).
-// Only a 401 clears the sign-in. Before 1.40.x a 403 did too, which signed a person out of the whole board for a
+// Only a 401 clears the sign-in. Up to and including 1.41.0 a 403 did too (fixed in 1.42.0), which signed a person out of the whole board for a
 // refusal such as "only an approver decides this" (requireApprover, requireBuilder, requireGovTeam); requireBoard, the
 // only sign-in check, answers 401. Library reads (/api/board/library/... GETs) get one try of 10 seconds, so a slow
 // Library never holds the board for 50 seconds; every other call keeps its timeout and retries.

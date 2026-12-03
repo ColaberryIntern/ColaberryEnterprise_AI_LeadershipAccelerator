@@ -5,7 +5,7 @@ import path from 'path';
 
 /**
  * Board profiles for libraryEndToEnd.integration.test.ts (LB3.4, CC-20261201-hn2n). Each profile is its own folder with
- * its own copy of the Tab Board's Library modules (fixtures/board-library, byte-identical to board 1.44.0, SOURCE.json)
+ * its own copy of the Tab Board's Library modules (fixtures/board-library, byte-identical to the board version in SOURCE.json)
  * and a fake `vscode` module beside them, so two profiles never share module state, exactly as two VS Code installs.
  * The modules run as the board runs them: enterprise.js (sign-in and every call), libshare.js (Share, Preview, Send for
  * approval, My shares, Take back), libreview.js and libdecide.js (the approver's queue, panel and decision) and
