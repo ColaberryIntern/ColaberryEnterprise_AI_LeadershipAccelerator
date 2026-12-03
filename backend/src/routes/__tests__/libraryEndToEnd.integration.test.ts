@@ -70,6 +70,16 @@ async function profile(label: string, email: string): Promise<Profile> {
   await p.signIn(email);
   return p;
 }
+/**
+ * A new employee with their own board profile. The server allows 5 shares per person per Central day (DailyLimit), and
+ * a refused share is not a failure of the test's subject, so every test that shares gets its own sharer; the shared
+ * `emp` makes 2 shares (the flow tests) and is otherwise only read.
+ */
+async function employee(label: string): Promise<Profile> {
+  const email = `${label}.${tag()}@e2e.test`;
+  await seed.staff(email);
+  return profile(`employee-${label}-${made + 1}`, email);
+}
 /** The intern's one board profile: signed in once (the server sends at most 3 codes to one email in 10 minutes). */
 let internP: Promise<Profile> | null = null;
 const intern = () => (internP ??= profile('intern', B.INTERN));
@@ -210,6 +220,7 @@ describeIfDb('the whole flow: share, queue, read, approve, browse Global', () =>
 
 describeIfDb('send back, reject and withdraw', () => {
   it('the sender reads the note in My shares; a withdrawn share leaves the queue; none of them reaches Global', async () => {
+    const emp = await employee('notes');
     const back = await sharePrompt(emp, `back ${tag()}`), no = await sharePrompt(emp, `no ${tag()}`), taken = await sharePrompt(emp, `taken ${tag()}`);
     expect(await queueIds(approver)).toEqual(expect.arrayContaining([back.id, no.id, taken.id]));
     await approver.decide(back.id, 'send_back', { note: 'Add an example of the output' });
@@ -239,6 +250,7 @@ describeIfDb('refused: no token, and people without access', () => {
   });
 
   it('nobody decides their own share; another employee and an intern cannot decide; nothing changes', async () => {
+    const emp = await employee('refuse');
     const s = await sharePrompt(emp, `refuse ${tag()}`); // first, so the approver's queue has a share and libreview reads My shares
     const own = await sharePrompt(approver, `own ${tag()}`);
     await approver.decide(own.id, 'approve', { audience: 'employees' }); // libreview: the approver's own share sends nothing
@@ -248,9 +260,7 @@ describeIfDb('refused: no token, and people without access', () => {
       return { decision: 'approve', decisionKey: `lb34-refuse-${tag()}`, sha256: t.sha256, expectedLiveVersionId: t.expectedLiveVersionId, audience: 'employees' };
     };
     expect(await refused(approver.ent.post(`/api/board/library/shares/${own.id}/decide`, await bodyFor(own.id)))).toEqual(['ValidationError', 'OwnShare']);
-    const otherEmail = `other.${tag()}@e2e.test`;
-    await seed.staff(otherEmail);
-    const other = await profile('other-employee', otherEmail), ivy = await intern();
+    const other = await employee('other'), ivy = await intern();
     const body = await bodyFor(s.id);
     for (const who of [other, ivy]) {
       expect([who.label, ...(await refused(who.ent.post(`/api/board/library/shares/${s.id}/decide`, body)))]).toEqual([who.label, 'ValidationError', 'NotAllowed']);
@@ -261,6 +271,7 @@ describeIfDb('refused: no token, and people without access', () => {
   });
 
   it('an intern does not see an employees-only item; with the gate closed an employee can neither share nor load Global', async () => {
+    const emp = await employee('gate');
     const staff = await sharePrompt(emp, `staff ${tag()}`);
     await approver.decide(staff.id, 'approve', { audience: 'employees' });
     const ivy = await intern();
@@ -283,6 +294,7 @@ describeIfDb('refused: no token, and people without access', () => {
 
 describeIfDb('idempotency: lost answers, replays and a second start add nothing', () => {
   it('a share whose answer is lost is found in My shares, not sent twice; replaying its key adds no row', async () => {
+    const emp = await employee('lost');
     const before = await libraryCounts(db);
     const it = savedPrompt(emp, `lost ${tag()}`);
     emp.loseNextAnswer('POST', /^\/api\/board\/library\/shares$/);
@@ -299,6 +311,7 @@ describeIfDb('idempotency: lost answers, replays and a second start add nothing'
   });
 
   it('a decision whose answer is lost is resent with the same body and counts once; Take back twice is one', async () => {
+    const emp = await employee('lostdecide');
     const s = await sharePrompt(emp, `lostdecide ${tag()}`);
     approver.loseNextAnswer('POST', /\/decide$/);
     await approver.decide(s.id, 'approve', { audience: 'employees' });
@@ -333,6 +346,7 @@ describeIfDb('idempotency: lost answers, replays and a second start add nothing'
 
 describeIfDb('boards 1.28.4 and 1.28.5: the queue without ?shares is unchanged', () => {
   it('while shares wait, the queue they ask for is the one they got before any share existed, and /me still answers', async () => {
+    const emp = await employee('waiting');
     // hoursWaiting is the only value that moves with the clock between the two reads (minutes apart), so the comparison
     // with the first read leaves it out; the read just before this share is compared whole.
     const still = (q: { items: Array<Record<string, unknown>> }) => ({ ...q, items: q.items.map(({ hoursWaiting: _h, ...rest }) => rest) });

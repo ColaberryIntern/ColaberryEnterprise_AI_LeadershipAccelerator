@@ -58,7 +58,8 @@ export class FakeUi {
 }
 
 /** A fetch for enterprise.js over node's http module, from this profile's own address. `drop` loses one answer. */
-function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>) {
+export interface Refusal { method: string; path: string; status: number; errorClass: string | null }
+function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>, refusals: Refusal[]) {
   return (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => new Promise<any>((resolve, reject) => {
     const u = new URL(url), method = init.method;
     const lose = drops.findIndex((d) => d.method === method && d.re.test(u.pathname));
@@ -69,6 +70,11 @@ function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>) {
       res.on('end', () => {
         if (lose >= 0) { drops.splice(lose, 1); reject(new TypeError('fetch failed')); return; } // it arrived; the answer is lost
         const text = Buffer.concat(chunks).toString('utf8'), status = res.statusCode || 0;
+        if (status >= 400) {
+          let errorClass: string | null = null;
+          try { errorClass = JSON.parse(text).error_class ?? null; } catch { /* not JSON: the status is still recorded */ }
+          refusals.push({ method, path: u.pathname, status, errorClass });
+        }
         resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(text) });
       });
     });
@@ -83,6 +89,8 @@ export interface Profile {
   label: string; dir: string; ui: FakeUi; ent: Ent; shares: Shares; global: Global; review: Review; items: LocalItem[];
   /** Every share key libshare made, in order (a replay test resends one). */
   keys: string[];
+  /** Every answer of 400 or more this profile got, with the server's error_class (why a share did not send). */
+  refusals: Refusal[];
   /** The next call with this method and path gets no answer (the server still received it). */
   loseNextAnswer(method: 'GET' | 'POST', re: RegExp): void;
   signIn(email: string): Promise<void>;
@@ -109,8 +117,9 @@ export function makeProfile(root: string, label: string, o: { baseUrl: string; i
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const load = (f: string) => require(path.join(ext, f));
   const secrets = new Map<string, string>(), drops: Array<{ method: string; re: RegExp }> = [], ui = new FakeUi(), items: LocalItem[] = [];
+  const refusals: Refusal[] = [];
   const store = { get: async (k: string) => secrets.get(k), store: async (k: string, v: string) => { secrets.set(k, v); }, delete: async (k: string) => { secrets.delete(k); } };
-  const ent: Ent = new (load('enterprise.js').Enterprise)({ secrets: store, baseUrl: () => o.baseUrl, fetchFn: httpFetch(o.ip, drops) });
+  const ent: Ent = new (load('enterprise.js').Enterprise)({ secrets: store, baseUrl: () => o.baseUrl, fetchFn: httpFetch(o.ip, drops, refusals) });
   const keys: string[] = [];
   const newKey = () => { const k = `lb34-${label}-${keys.length + 1}-${crypto.randomBytes(4).toString('hex')}`; keys.push(k); return k; };
   const shares: Shares = load('libshare.js').createShares({ home: path.join(dir, 'claude'), ent, items: () => items,
@@ -126,9 +135,16 @@ export function makeProfile(root: string, label: string, o: { baseUrl: string; i
     await shares.handle({ type: 'lsprev', key: d.id, name: form.name ?? d.name, fields: form.fields });
     const p = shares.view().draft;
     if (p.step !== 'preview' || p.blocked) throw new Error(`${label}: no sendable preview (${p.step} ${p.error || p.message})`);
+    const from = refusals.length;
     await shares.handle({ type: 'lssend', key: d.id, sha256: p.sha256 });
     await shares.read(true);
-    return shares.view().draft;
+    const sent = shares.view().draft;
+    if (sent.step !== 'sent') {
+      // Say why: the server's own answer to the send (e.g. 429 DailyLimit), not only the board's sentence.
+      const why = refusals.slice(from).find((r) => r.method === 'POST' && r.path === '/api/board/library/shares');
+      throw new Error(`${label}: the share was not sent (board step ${sent.step}: ${sent.message || 'no message'}; server ${why ? `${why.status} ${why.errorClass}` : 'refused nothing'})`);
+    }
+    return sent;
   }
 
   async function open(versionId: string) {
@@ -141,7 +157,7 @@ export function makeProfile(root: string, label: string, o: { baseUrl: string; i
   }
 
   return {
-    label, dir, ui, ent, shares, global, review, items, keys, share,
+    label, dir, ui, ent, shares, global, review, items, keys, refusals, share,
     loseNextAnswer: (method, re) => { drops.push({ method, re }); },
     async signIn(email) {
       o.codes.delete(email);
