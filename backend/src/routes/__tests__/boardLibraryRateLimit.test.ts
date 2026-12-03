@@ -35,7 +35,7 @@ const signedIn = () => {
 };
 const LIB = '/api/board/library/me';
 const TRACK = '/api/board/track/library/44444444-4444-4444-8444-444444444444';
-const burst = async (url: string, n: number, auth: object) => {
+const burst = async (url: string, n: number, auth: Record<string, string>) => {
   const out: number[] = [];
   for (let i = 0; i < n; i++) out.push((await request(app).get(url).set(auth)).status);
   return out;
