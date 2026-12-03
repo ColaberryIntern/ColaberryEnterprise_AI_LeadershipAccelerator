@@ -122,6 +122,15 @@ describeIfDb('pulling on Postgres (LB4.4)', () => {
     expect(await list(ALL, single.item)).toBeUndefined();
   });
 
+  it('three approved versions: pulling v3 makes v2 live (the newest earlier one, not v1); pulling v2 then brings back v1', async () => {
+    const approver = email('ali');
+    const { item: it, v } = await item([{ by: email('ann'), audience: 'employees' }, { by: email('bo'), audience: 'employees' }, { by: email('cy'), audience: 'employees' }]);
+    expect(await pull(approver, v[2])).toMatchObject({ status: 'pulled', liveVersionId: v[1].id, outcome: 'restored', replacement: { versionId: v[1].id, versionNumber: 2 } });
+    expect([(await stateOf(it, v[2])).status, (await stateOf(it, v[1])).live, (await stateOf(it, v[0])).status]).toEqual(['pulled', v[1].id, 'approved']);
+    expect(await pull(approver, v[1])).toMatchObject({ status: 'pulled', liveVersionId: v[0].id, outcome: 'restored', replacement: { versionId: v[0].id, versionNumber: 1 } });
+    expect([(await stateOf(it, v[1])).status, (await stateOf(it, v[0])).live, (await stateOf(it, v[0])).status]).toEqual(['pulled', v[0].id, 'approved']);
+  });
+
   it('D12.1: after a pull, list, read and download never return that version, even to a board that had it open', async () => {
     const approver = email('ali'), emma = email('emma');
     const { item: it, v } = await item([{ by: email('dana'), audience: 'employees' }, { by: email('sam'), audience: 'employees' }]);
