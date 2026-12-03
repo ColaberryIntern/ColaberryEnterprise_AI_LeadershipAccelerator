@@ -72,3 +72,57 @@ so every brand resolves at `rules_version: 0` and Maya writes in her default reg
 - 12 `sent` emails exist to fixture addresses from some other path (the Explorer decision side
   shows `scheduled_email_id IS NULL` for every fixture). Not chased here.
 - No flag was set, no programme activated, nothing sent. Maya's `sendEmail` remains at `review`.
+
+---
+
+## Production change, same session: Colaberry Training brand voice v1 published
+
+- Date: 2026-12-02 (published 2026-12-03 03:0x UTC)
+- Approved by: Ali, in Claude Code, "Q1: A — publish as written"
+- Mechanism: `publishRules(tenantId, brandId, { voice }, 'ali@colaberry.com', note)`
+- Brand: Colaberry Training, `10ebfb01-dc51-450d-bbef-a2c10e42efa8`
+- **Not** a code change. `brand_governance_rules` was empty; this is its first row.
+
+Published through `resolveExplorerBrandContext()` rather than a hardcoded id, so the voice went
+to exactly the brand `explorerBrandVoice.ts` reads. The script refused to proceed if the resolved
+brand name was not `Colaberry Training`, and refused to clobber any existing version.
+
+**Voice only.** Every other array in the rule set is empty: Ali approved a tone and guidance, and
+populating `prohibitedClaims` or `requiredDisclosures` would have made `checkContentForBrand`
+start enforcing rules he never saw.
+
+### Two claims, verified separately
+
+1. **The record changed.** Before/after on real rows: 6 drafts at `rules_version 0, published
+   false` (23:09), 3 drafts at `rules_version 1, published true` (03:07). Read back through
+   `resolveExplorerBrandVoice`, the function the draft render calls, not through the table just
+   written. Control: an unpublished brand still reads version 0 with an empty tone.
+2. **The prompt carries it.** A row recording v1 proves only that the *resolver* ran. So the real
+   Explorer system prompt was built in production and measured: **3,309 chars with the voice
+   against 1,167 without**, a 2,142 delta matching tone (178) + guidance (1,873) + heading. Tone
+   and guidance both appear verbatim; the same call at version 0 contains no `BRAND VOICE` block;
+   an impossible marker string was absent, so the check discriminates.
+
+### The finding that matters: the voice is instruction, not enforcement
+
+The three drafts rendered under v1 only partly follow it:
+
+- all three end on an exclamation mark, which the guidance forbids;
+- draft 3's subject is a colon-separated label, which the guidance forbids by name;
+- "an inspiring story", "a great example of the potential you can unlock" is the padding and
+  flattery the tone rules out.
+
+This is not a plumbing failure, and that was checked before saying so. The repo already draws this
+line: hard rules (banned words, the selling ban, unresolved facts, allowed links) are **screened**
+and a draft breaking them is refused; the voice's style rules are not in that screen. The
+objective ones ("no exclamation mark in the body", "no colon-label subject") are mechanical and
+could be screened the same way. **Not done** — it changes what gets refused and is Ali's call.
+
+### Scope held
+
+No flag set, no programme activated, nothing sent to a learner. All four `journey_programs` remain
+`status='draft'`, both execution flags unset, `sendEmail` still `review`, and
+`maya_outbound_approvals` measured at 0 rows after the render. Three drafts rendered with a
+model-spend cap of 3; `explorer_drafts_sent` in the last 12 hours measured at 0.
+
+One sample email was sent to Ali only (`A1CD41005082`), carrying the three drafts verbatim.
