@@ -70,6 +70,26 @@ export function editedBlueprint(bp: SessionBlueprint, edits: Edit[]): SessionBlu
   return parsed;
 }
 
+/**
+ * The edits that turn `before` into `after`: every text or number field of `after` whose value differs from
+ * the same path in `before` (fixed keys skipped). Used once to lock hand edits made before WL9.6 existed
+ * (the Ep 3 fix of 2026-12-01). Deterministic order: the order fields appear in `after`.
+ */
+export function differingFields(before: SessionBlueprint, after: SessionBlueprint): Edit[] {
+  const out: Edit[] = [];
+  const at = (root: unknown, ps: (string | number)[]) => ps.reduce<unknown>((v, p) => (v && typeof v === 'object' ? (v as Record<string | number, unknown>)[p] : undefined), root);
+  const walk = (v: unknown, ps: (string | number)[]) => {
+    if (typeof v === 'string' || typeof v === 'number') {
+      if (!FIXED.has(String(ps[ps.length - 1])) && at(before, ps) !== v) out.push({ path: ps.join('.'), value: v });
+      return;
+    }
+    if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...ps, i]));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (k !== 'graphic') walk(x, [...ps, k]);
+  };
+  walk(after, []);
+  return out;
+}
+
 /** The locks to store for these edits: each keeps its value and, for a slide field, the slide's kind. */
 export function locksFor(bp: SessionBlueprint, edits: Edit[]): Locks {
   const out: Locks = {};

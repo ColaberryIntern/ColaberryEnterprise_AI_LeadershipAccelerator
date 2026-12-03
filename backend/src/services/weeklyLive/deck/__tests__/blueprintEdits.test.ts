@@ -1,4 +1,4 @@
-import { applyEdits, applyLocks, checkGraphic, editedBlueprint, EditError, locksFor } from '../blueprintEdits';
+import { applyEdits, applyLocks, checkGraphic, differingFields, editedBlueprint, EditError, locksFor } from '../blueprintEdits';
 import { renderDeck } from '../deckRender';
 import { validateBlueprint } from '../validateBlueprint';
 import { sampleBlueprint } from './sampleBlueprint';
@@ -59,6 +59,26 @@ describe('the topic graphic', () => {
     const bp = { ...sampleBlueprint(), graphic: { svg: '<svg><text>Saves 40% — every night</text></svg>', alt: 'A wall of sticky notes' } };
     expect(validateBlueprint(bp)).toEqual([]);
     expect(validateBlueprint({ ...bp, graphic: { svg: SVG, alt: 'Join for $0' } }).join('\n')).toMatch(/graphic/);
+  });
+});
+
+describe('locking hand edits made before WL9.6 (differingFields)', () => {
+  it('finds exactly the changed text and numbers, never the fixed keys, and nothing when equal', () => {
+    const before = sampleBlueprint(); const after = sampleBlueprint();
+    after.slides[3].headline = 'The note nobody reads.'; after.slides[4].bullets[0] = 'Changed'; after.promise = 'A new promise for the class.';
+    after.slides[5].poll!.key = 'other-key';
+    expect(differingFields(before, after)).toEqual([
+      { path: 'promise', value: 'A new promise for the class.' },
+      { path: 'slides.3.headline', value: 'The note nobody reads.' },
+      { path: 'slides.4.bullets.0', value: 'Changed' },
+    ]);
+    expect(differingFields(before, sampleBlueprint())).toEqual([]);
+  });
+
+  it('the found edits re-applied to the old plan give the new one', () => {
+    const before = sampleBlueprint(); const after = sampleBlueprint();
+    after.slides[3].headline = 'The note nobody reads.'; after.slides[7].min = after.slides[7].min + 1; after.slides[8].min = after.slides[8].min - 1;
+    expect(editedBlueprint(before, differingFields(before, after))).toEqual(editedBlueprint(after, []));
   });
 });
 
