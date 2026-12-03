@@ -236,10 +236,11 @@ describeIfDb('happy path and real decisions through the real routes', () => {
     expect(mine).toEqual(expect.arrayContaining([expect.objectContaining({ id: back.versionId, reason: 'Add an example' }),
       expect.objectContaining({ id: no.versionId, reason: 'Not for the Library' })]));
     expect((await client.call(who.kes, 'get', '/api/board/library/shares/mine')).body.shares).toEqual([]);
-    const v1 = await shareOk(emp.auth, prompt(`v1 ${key()}`));
+    const v1Label = `v1 ${key()}`;
+    const v1 = await shareOk(emp.auth, prompt(v1Label));
     await decide(who.ali, v1.versionId, 'approve', { audience: 'employees' });
     const other = await employee('update');
-    const v2 = await shareOk(other.auth, prompt('v2 text'), v1.itemId);
+    const v2 = await shareOk(other.auth, prompt(v1Label, 'v2 text'), v1.itemId); // an update keeps its item's name (G3)
     const t = await track(who.ali, v2.versionId);
     expect([t.body.update, t.body.expectedLiveVersionId]).toEqual([true, v1.versionId]);
     expect((await decide(who.ali, v2.versionId, 'approve')).body).toMatchObject({ versionNumber: 2, liveVersionId: v2.versionId });

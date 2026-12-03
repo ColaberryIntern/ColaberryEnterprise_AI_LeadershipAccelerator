@@ -185,8 +185,24 @@ describe('wrong person and wrong audience', () => {
     const hidden = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, itemId: ITEM_EMP });
     expect([hidden.status, hidden.body.error_class]).toEqual([404, 'NotFound']);
     expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
-    const seen = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, idempotencyKey: 'key-00000002', itemId: ITEM_ALL });
+    const seen = await request(app).post('/api/board/library/shares').set(as('intern')).send({ idempotencyKey: 'key-00000002', itemId: ITEM_ALL, share: { ...PROMPT, name: 'For all' } });
     expect([seen.status, seen.body.itemId]).toEqual([201, ITEM_ALL]);
+  });
+
+  it('an update under a new name is 409 NameChanged (G3), and nothing is inserted', async () => {
+    const r = await request(app).post('/api/board/library/shares').set(as('intern')).send({ ...SUBMIT, itemId: ITEM_ALL });
+    expect([r.status, r.body.error_class]).toEqual([409, 'NameChanged']);
+    expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
+  });
+
+  it('a new item named like another person\'s item (G2) is 409 NameTaken only when the sharer can see that item (C8)', async () => {
+    const named = (key: string, name: string) => ({ idempotencyKey: key, share: { ...PROMPT, name } });
+    const employee = await request(app).post('/api/board/library/shares').set(as('employee')).send(named('key-00000003', 'STAFF ONLY'));
+    expect([employee.status, employee.body.error_class]).toEqual([409, 'NameTaken']);
+    expect(JSON.stringify(employee.body)).not.toContain(ITEM_EMP);
+    expect(fake.calls.some((c) => c.sql.includes('INSERT'))).toBe(false);
+    const intern = await request(app).post('/api/board/library/shares').set(as('intern')).send(named('key-00000004', 'Staff only'));
+    expect(intern.status).toBe(201);
   });
 });
 

@@ -69,8 +69,7 @@ async function versionAt(email: string, key: string, at: string): Promise<void> 
 }
 
 /** A live, approved item for Global, with its own audience on the version (C8). */
-async function liveItem(type: 'skill' | 'prompt', name: string, audience: string): Promise<string> {
-  const owner = 'owner@submit.test';
+async function liveItem(type: 'skill' | 'prompt', name: string, audience: string, owner = 'owner@submit.test'): Promise<string> {
   const item = await one<{ id: string }>('INSERT INTO library_items (type, name, owner_email) VALUES (:type, :name, :owner) RETURNING id', { type, name, owner });
   const envelope = H.buildEnvelope({ type, name, fields: { description: `about ${name}` }, files: [{ path: 'x.md', text: `text of ${name}` }] });
   const v = await one<{ id: string }>(`INSERT INTO library_versions (item_id, envelope, sha256, check_result, submitter_email, idempotency_key, status)
@@ -139,12 +138,43 @@ describeIfDb('the Central day across daylight-saving changes', () => {
 describeIfDb('items people can see (C5), Global pages (C8) and withdraw', () => {
   it('a new version of a visible item; an employee-only item named by an intern is NotFound and nothing is saved', async () => {
     const staff = await liveItem('prompt', `Staff only ${n}`, 'employees');
-    const open = await liveItem('prompt', `Open to all ${n}`, 'employees_and_interns');
+    const openName = `Open to all ${n}`;
+    const open = await liveItem('prompt', openName, 'employees_and_interns');
     const intern = person('c5');
     await expect(submit(intern, 'c5-key-0001', undefined, { itemId: staff, audiences: INTERN })).rejects.toMatchObject({ name: 'LibraryNotFound' });
     expect(await versionsOf(intern)).toBe(0);
-    const out = await submit(intern, 'c5-key-0002', undefined, { itemId: open, audiences: INTERN });
+    const out = await submit(intern, 'c5-key-0002', { ...prompt('c5-key-0002'), name: openName }, { itemId: open, audiences: INTERN });
     expect(out.itemId).toBe(open);
+  });
+
+  it('G3: an update under another name is NameChanged and nothing is saved', async () => {
+    const name = `Keeps its name ${n}`;
+    const item = await liveItem('prompt', name, 'employees_and_interns');
+    const who = person('g3');
+    await expect(submit(who, 'g3-key-0001', prompt('g3-renamed'), { itemId: item })).rejects.toMatchObject({ errorClass: 'NameChanged' });
+    expect(await versionsOf(who)).toBe(0);
+    await expect(submit(who, 'g3-key-0002', { ...prompt('g3-same'), name: ` ${name} ` }, { itemId: item })).resolves.toMatchObject({ itemId: item });
+  });
+
+  it('G2: a new item named like a listed item is NameTaken for someone who can see it, case ignored; an intern who cannot is not told', async () => {
+    const name = `Staff tool ${n}`;
+    await liveItem('prompt', name, 'employees');
+    const staff = person('g2s');
+    await expect(submit(staff, 'g2-key-0001', { ...prompt('g2-a'), name: name.toUpperCase() })).rejects.toMatchObject({ errorClass: 'NameTaken' });
+    expect(await versionsOf(staff)).toBe(0);
+    const intern = person('g2i');
+    await expect(submit(intern, 'g2-key-0002', { ...prompt('g2-b'), name }, { audiences: INTERN })).resolves.toMatchObject({ replayed: false });
+  });
+
+  it('G2: a share not yet live is not a clash, and the owner of a listed item is not refused for its own name', async () => {
+    const owner = person('g2o');
+    const name = `Owned ${n}`;
+    await liveItem('prompt', name, 'employees_and_interns', owner);
+    await expect(submit(owner, `g2-own-${n}`, { ...prompt(`g2-own-${n}`), name })).resolves.toMatchObject({ replayed: false });
+    const a = person('g2w');
+    const waiting = `Waiting ${n}`;
+    await submit(a, 'g2-key-0004', { ...prompt('g2-w1'), name: waiting });
+    await expect(submit(person('g2x'), 'g2-key-0005', { ...prompt('g2-w2'), name: waiting })).resolves.toMatchObject({ replayed: false });
   });
 
   it('Global: the first, a middle and the last page; past the end is empty; an intern sees only their audience', async () => {
