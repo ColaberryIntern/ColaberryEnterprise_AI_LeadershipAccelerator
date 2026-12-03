@@ -215,7 +215,7 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
       const main = await snapshot(b.sequelize);
       record('main_board_tables', 'before start 1', main);
       expect(main.tables).toEqual(BOARD);
-      expect(Object.values(main.rows).map((r) => r.n)).toEqual([1, 1, 1, 1]);
+      expect(Object.values(main.rows).map((r) => r.n)).toEqual(BOARD.map(() => 1));
       expect(await boardAnswers(b)).toEqual([503, 503]);
 
       await startAndCheck(b);
@@ -242,8 +242,10 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
   });
 });
 
-/** One row in each of main's four board tables (test values only). */
+/** One row in each of main's board tables (test values only). */
 async function seedBoardRows(db: Sequelize): Promise<void> {
+  await db.query("INSERT INTO board_bid_rubrics (bid_id, rubric, written_by) VALUES ('bid-1', CAST(:rubric AS JSONB), 'main@startup.test')",
+    { replacements: { rubric: '{"test":true}' } });
   await db.query("INSERT INTO board_signin_codes (email, state, code_hash, expires_at) VALUES ('main@startup.test', :state, :hash, NOW() + interval '10 minutes')",
     { replacements: { state: 'a'.repeat(32), hash: 'b'.repeat(64) } });
   await db.query("INSERT INTO board_sessions (email, expires_at) VALUES ('main@startup.test', NOW() + interval '30 days')");
