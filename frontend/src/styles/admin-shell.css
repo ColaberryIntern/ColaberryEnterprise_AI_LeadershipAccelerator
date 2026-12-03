@@ -207,10 +207,10 @@
    ============================================================ */
 .admin-sidebar {
   background: linear-gradient(180deg, #201a1b 0%, #141011 100%);
-  width: 248px;
+  width: var(--admin-nav-w, 248px);
   border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
-.admin-content { margin-left: 248px; background: var(--surface-subtle, #f8f8f7); }
+.admin-content { margin-left: var(--admin-nav-w, 248px); background: var(--surface-subtle, #f8f8f7); }
 
 .admin-sidebar-brand { gap: 0.6rem; }
 .admin-sidebar-brand__name {
@@ -279,6 +279,85 @@
 
 @media (max-width: 991.98px) {
   .admin-content { margin-left: 0; }
+}
+
+/* ============================================================
+   Admin nav rail (2026-12-03)
+
+   Ali: "i would like to make it easier to navigate back to admin. It can show
+   collapses on the left side, but with the ability to expand out."
+
+   One width variable drives both the fixed sidebar and the content's left
+   offset, so the two can never disagree. It carries a 248px fallback on
+   purpose: an undefined custom property renders as UNSET, not as the previous
+   value, so `width: var(--admin-nav-w)` alone would collapse the sidebar to
+   nothing on any page that somehow lost the `.admin-shell` class.
+
+   DESKTOP ONLY, and that is the load-bearing constraint. Under 992px the
+   sidebar is an off-canvas drawer (responsive.css translates it out of view and
+   forces `.admin-content` to `margin-left: 0 !important`) driven by the
+   hamburger. A 56px rail there would give a 56px drawer and a toggle competing
+   with the hamburger for the same job, so `--admin-nav-w` is only ever
+   overridden inside the min-width query and stays 248px below it.
+   ============================================================ */
+.admin-shell { --admin-nav-w: 248px; }
+
+.admin-rail-toggle {
+  margin-left: auto; background: transparent; border: 0; cursor: pointer;
+  /* rgba(255,255,255,0.62) on the #201a1b sidebar measures 7.25:1, the same ink
+     the nav links already use. Not the 0.4 the group headers use (3.81:1): this
+     is an icon-only control, so the glyph is the whole accessible affordance. */
+  color: rgba(255, 255, 255, 0.62); font-size: 1.05rem; line-height: 1;
+  padding: 0.25rem; border-radius: var(--radius-sm, 8px);
+  display: flex; align-items: center; justify-content: center;
+}
+.admin-rail-toggle:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.admin-rail-toggle:focus-visible { outline: 2px solid var(--red-400); outline-offset: 2px; }
+
+@media (max-width: 991.98px) {
+  /* The hamburger owns this job on small screens. */
+  .admin-rail-toggle { display: none; }
+}
+
+@media (min-width: 992px) {
+  .admin-shell--railed { --admin-nav-w: 56px; }
+
+  .admin-sidebar--rail { overflow-x: hidden; }
+
+  /* Logo over toggle, both centred: at 56px they cannot sit side by side. */
+  .admin-sidebar--rail .admin-sidebar-brand {
+    flex-direction: column; align-items: center; gap: 0.4rem;
+    padding: 0.9rem 0 0.7rem;
+  }
+  .admin-sidebar--rail .admin-rail-toggle { margin-left: 0; }
+
+  /* Search becomes a button that expands the rail. The expanded layout pins the
+     magnifier absolutely inside the input (left: 1.5rem, pointer-events: none),
+     which would strand the glyph outside the button and make it unclickable, so
+     every one of those properties is undone here rather than inherited. */
+  .admin-nav-search--rail { padding: 0.4rem 0 0.5rem; display: flex; justify-content: center; }
+  .admin-nav-search--rail i {
+    position: static; left: auto; top: auto; transform: none;
+    pointer-events: auto; color: inherit; font-size: 0.95rem;
+  }
+  .admin-rail-search-btn {
+    width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.62); border-radius: var(--radius-sm, 8px); cursor: pointer;
+  }
+  .admin-rail-search-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+  .admin-rail-search-btn:focus-visible { outline: 2px solid var(--red-400); outline-offset: 2px; }
+
+  /* Glyph-only links. The label is still in the DOM under `.visually-hidden`, so
+     `gap: 0` closes the space the text used to occupy without removing the name.
+     Full opacity because the glyph is now the only label: 5.14:1 at the inherited
+     0.8, 7.25:1 at 1. The transparent 3px left border stays so the active
+     link's red marker lands in the same place as it does expanded. */
+  .admin-sidebar--rail .admin-nav-link { justify-content: center; padding: 0.6rem 0; gap: 0; }
+  .admin-sidebar--rail .admin-nav-ricon { opacity: 1; font-size: 1.15rem; width: auto; }
+
+  .admin-sidebar--rail .admin-sidebar-footer { padding: 0.75rem 0.4rem; }
+  .admin-sidebar--rail .admin-sidebar-logout { padding: 0.45rem 0; gap: 0; }
 }
 
 /*

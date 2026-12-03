@@ -9,6 +9,10 @@ import { useAdminGovContractsNav } from './useAdminGovContractsNav';
 import { useAdminAgentsNav } from './useAdminAgentsNav';
 import { FULL_ADMIN_LINKS, isFullAdmin } from './fullAdminNav';
 import { subNavEntries, type NavSubCards } from './adminSubNav';
+import {
+  adminShellKind, isRailed, readRailPrefs, showsPageChrome, showsSidebar, toggleRail,
+  RAIL_STORAGE_KEY, type RailPrefs,
+} from './adminNavRail';
 
 const COLLAPSE_KEY = 'admin.nav.collapsed.v1';
 
@@ -49,13 +53,22 @@ function NavSubLink(
   );
 }
 
-function NavItem({ link, active, onNavigate }: { link: NavLinkT; active: boolean; onNavigate: () => void }) {
+function NavItem(
+  { link, active, onNavigate, railed }:
+  { link: NavLinkT; active: boolean; onNavigate: () => void; railed?: boolean },
+) {
+  // Railed, the glyph is the only thing on screen, so the label has to survive in the
+  // accessibility tree or the link loses its accessible name entirely. `visually-hidden`
+  // (clip-path, defined in admin-shell.css) keeps it readable to assistive technology while
+  // taking no space; `title` gives a sighted user the same word on hover. `display:none` or
+  // dropping the span would have made 8 icons with no names, which is worse than no rail.
   const inner = (
     <>
       <i className={`ri-${link.icon} admin-nav-ricon`} aria-hidden="true" />
-      <span>{link.label}</span>
+      <span className={railed ? 'visually-hidden' : undefined}>{link.label}</span>
     </>
   );
+  const title = railed ? link.label : undefined;
   // External destinations / bridge-landing pages open in a new tab so the
   // current admin session stays put (mirrors the portal sidebar's Management
   // Portal link).
@@ -64,7 +77,7 @@ function NavItem({ link, active, onNavigate }: { link: NavLinkT; active: boolean
       /* The visually-hidden suffix is not decoration. A sighted user sees the link move them to
          a new tab; a screen-reader user is given no warning at all unless the accessible name
          says so, and arrives somewhere with no way back. WCAG 3.2.5. */
-      <a href={link.path} className="admin-nav-link" target="_blank" rel="noopener noreferrer" onClick={onNavigate}>
+      <a href={link.path} className="admin-nav-link" target="_blank" rel="noopener noreferrer" onClick={onNavigate} title={title}>
         {inner}
         <span className="visually-hidden"> (opens in a new tab)</span>
       </a>
@@ -76,6 +89,7 @@ function NavItem({ link, active, onNavigate }: { link: NavLinkT; active: boolean
       className={`admin-nav-link${active ? ' active' : ''}`}
       onClick={onNavigate}
       aria-current={active ? 'page' : undefined}
+      title={title}
     >
       {inner}
     </Link>
@@ -90,6 +104,19 @@ function AdminLayout() {
   useAdminCampusPresence(location.pathname, hasPortalAccount); // Campus HQ: online + on this page's floor
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [query, setQuery] = useState('');
+
+  // Which shell this route gets, and whether its sidebar is a rail right now. The rules live in
+  // adminNavRail.ts so they can be tested without a DOM; this component only wires them up.
+  //
+  // `sidebarOpen` above is a different thing and stays untouched: it is the MOBILE off-canvas
+  // drawer (responsive.css translates the sidebar off screen under 992px). The rail is a
+  // desktop-only width change, so the two never both apply - see the @media in admin-shell.css.
+  const shellKind = adminShellKind(location.pathname);
+  const [railPrefs, setRailPrefs] = useState<RailPrefs>(() => {
+    // localStorage itself can throw, not just hold a bad value (Safari private mode).
+    try { return readRailPrefs(localStorage.getItem(RAIL_STORAGE_KEY)); } catch { return readRailPrefs(null); }
+  });
+  const railed = isRailed(railPrefs, shellKind);
 
   const isActive = (path: string) =>
     location.pathname === path || location.pathname.startsWith(path + '/');
@@ -122,8 +149,15 @@ function AdminLayout() {
     try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed)); } catch { /* ignore */ }
   }, [collapsed]);
 
+  useEffect(() => {
+    try { localStorage.setItem(RAIL_STORAGE_KEY, JSON.stringify(railPrefs)); } catch { /* ignore */ }
+  }, [railPrefs]);
+
   const toggleGroup = (label: string) =>
     setCollapsed((c) => ({ ...c, [label]: !c[label] }));
+
+  /** Expand the rail, or collapse the sidebar back to it, for THIS shell only. */
+  const toggleRailed = () => setRailPrefs((p) => toggleRail(p, shellKind));
 
   const handleLogout = () => { logout(); navigate('/admin/login'); };
   const closeMobile = () => setSidebarOpen(false);
@@ -170,44 +204,112 @@ function AdminLayout() {
       ), ...fullAdminLinks.filter((l) => l.label.toLowerCase().includes(q))]
     : null;
 
-  // Intelligence OS page gets full-screen treatment (no sidebar, no padding).
-  // Agent Detail redesign, Track A0 (2026-09-21) — Reese's (and every other
-  // agent's) own page gets the same treatment: it renders its own
-  // contextual sidebar (AgentDetailLayout.tsx) instead of this one. Additive
-  // (`||`) — /admin/intelligence keeps matching exactly as before.
-  const isImmersive = location.pathname === '/admin/intelligence' || location.pathname.startsWith('/admin/agents/');
+  // Admin nav rail (2026-12-03): this replaces the single `isImmersive` flag that used to
+  // decide both of these at once. The flag's two routes wanted different things:
+  //
+  //   /admin/intelligence  still gets no sidebar and no chrome. Unchanged.
+  //   /admin/agents/*      now DOES get the sidebar back, railed, beside the agent page's own
+  //                        contextual sidebar - but still no container padding, because the
+  //                        agent shell draws itself to the viewport edges.
+  //
+  // Hiding the sidebar on the agent pages is what Ali was hitting: a deep page whose only way
+  // back to admin was one small breadcrumb in its own topbar.
+  const hasSidebar = showsSidebar(shellKind);
+  const pageChrome = showsPageChrome(shellKind);
 
   return (
-    <div className="d-flex min-vh-100">
-      {sidebarOpen && !isImmersive && (
+    <div className={`d-flex min-vh-100 admin-shell${railed ? ' admin-shell--railed' : ''}`}>
+      {sidebarOpen && hasSidebar && (
         <div className="admin-sidebar-backdrop" onClick={closeMobile} />
       )}
 
-      {!isImmersive && (
+      {hasSidebar && (
         <aside
-          className={`admin-sidebar${sidebarOpen ? ' open' : ''}`}
+          id="admin-sidebar"
+          className={`admin-sidebar${sidebarOpen ? ' open' : ''}${railed ? ' admin-sidebar--rail' : ''}`}
           role="navigation"
           aria-label="Admin navigation"
         >
+          {/* No brand mark on the workspace shell, at either width. The agent page's own
+              sidebar already draws this exact lockup (AgentDetailLayout's `.adv2-sidebar-brand`,
+              which R1 deliberately changed TO the admin lockup back when the admin sidebar was
+              not rendered on that route at all). With the sidebar restored beside it, drawing
+              it here too would put two Colaberry marks a rail apart, which is the doubled brand
+              R1 removed from this page. Suppressing it here rather than editing the agent page
+              keeps that page byte-identical to what R1 through R3 shipped. */}
           <div className="admin-sidebar-brand">
-            <img src="/colaberry-icon.png" alt="" width="30" height="30" className="logo-light" />
-            <span className="admin-sidebar-brand__name">Colaberry Admin</span>
+            {shellKind !== 'workspace' && (
+              <img src="/colaberry-icon.png" alt="" width="30" height="30" className="logo-light" />
+            )}
+            {!railed && shellKind !== 'workspace' && (
+              <span className="admin-sidebar-brand__name">Colaberry Admin</span>
+            )}
+            {/* The rail's expand/collapse control. In the brand row rather than floating on the
+                page edge so it sits in the same place at both widths and never overlaps content.
+                `aria-expanded` + `aria-controls` because this is a disclosure for the nav region,
+                and the accessible name has to say which way it goes - an unlabelled chevron is
+                the usual failure here. Hidden under 992px, where the sidebar is an off-canvas
+                drawer driven by the hamburger instead (see admin-shell.css). */}
+            <button
+              type="button"
+              className="admin-rail-toggle"
+              onClick={toggleRailed}
+              aria-expanded={!railed}
+              aria-controls="admin-sidebar"
+              aria-label={railed ? 'Expand navigation' : 'Collapse navigation'}
+              title={railed ? 'Expand navigation' : 'Collapse navigation'}
+            >
+              <i className={railed ? 'ri-menu-unfold-line' : 'ri-menu-fold-line'} aria-hidden="true" />
+            </button>
           </div>
 
-          <div className="admin-nav-search">
-            <i className="ri-search-line" aria-hidden="true" />
-            <input
-              type="search"
-              className="admin-nav-search__input"
-              placeholder="Jump to…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search navigation"
-            />
-          </div>
+          {railed ? (
+            /* Railed, the search BOX cannot fit, but search is the fast path to all 37 links,
+               so the icon stays as a button that expands the sidebar. Dropping search entirely
+               would have made the rail a dead end for anything outside the 8 pinned links. */
+            <div className="admin-nav-search admin-nav-search--rail">
+              <button
+                type="button"
+                className="admin-rail-search-btn"
+                onClick={toggleRailed}
+                aria-label="Expand navigation to search"
+                title="Search navigation"
+              >
+                <i className="ri-search-line" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="admin-nav-search">
+              <i className="ri-search-line" aria-hidden="true" />
+              <input
+                type="search"
+                className="admin-nav-search__input"
+                placeholder="Jump to…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search navigation"
+              />
+            </div>
+          )}
 
           <nav className="admin-nav-section">
-            {searchResults ? (
+            {/* Railed: the PINNED links only, as glyphs. Deliberately not every link - there are
+                37 across 10 groups, and a 56px column of 37 icons scrolls and reads as noise,
+                which is how icon rails usually fail. The pinned row is already the most-used
+                set and it contains Dashboard, so "back to admin" from the agent workspace is
+                one click, which was the whole ask. Group labels are text with no glyphs of
+                their own, so they cannot be railed at all without inventing 10 icons; they come
+                back the moment the rail expands, along with search. */}
+            {railed ? (
+              <div className="admin-nav-group admin-nav-group--pinned">
+                {pinned.map((link) => (
+                  <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} railed />
+                ))}
+                {fullAdminLinks.map((link) => (
+                  <NavItem key={link.path} link={link} active={isActive(link.path)} onNavigate={closeMobile} railed />
+                ))}
+              </div>
+            ) : searchResults ? (
               <div className="admin-nav-group">
                 {searchResults.length === 0 && (
                   <div className="admin-nav-empty">No matches</div>
@@ -280,22 +382,46 @@ function AdminLayout() {
             )}
           </nav>
 
+          {/* Railed, both footer controls keep their words in the accessibility tree via
+              `visually-hidden` and gain a `title`, the same treatment as the nav links. Logout
+              in particular must never become an unlabelled icon. */}
           <div className="admin-sidebar-footer">
-            <Link to="/admin/change-password" className="admin-sidebar-logout" onClick={closeMobile}>
-              <i className="ri-key-2-line" aria-hidden="true" /> Change password
+            <Link
+              to="/admin/change-password"
+              className="admin-sidebar-logout"
+              onClick={closeMobile}
+              title={railed ? 'Change password' : undefined}
+            >
+              <i className="ri-key-2-line" aria-hidden="true" />
+              <span className={railed ? 'visually-hidden' : undefined}>Change password</span>
             </Link>
-            <button type="button" className="admin-sidebar-logout" onClick={handleLogout}>
-              <i className="ri-logout-box-r-line" aria-hidden="true" /> Logout
+            <button
+              type="button"
+              className="admin-sidebar-logout"
+              onClick={handleLogout}
+              title={railed ? 'Logout' : undefined}
+            >
+              <i className="ri-logout-box-r-line" aria-hidden="true" />
+              <span className={railed ? 'visually-hidden' : undefined}>Logout</span>
             </button>
           </div>
         </aside>
       )}
 
+      {/* `admin-content` carries the left offset that clears the fixed sidebar, and it is now
+          what gives the agent workspace that offset too. It also sets exactly the min-height
+          and surface-subtle background the workspace used to set inline, so moving the
+          workspace onto the class changes nothing about how it looks - it only stops the agent
+          shell from sitting underneath the rail. The fullscreen route keeps the inline style,
+          because it has no sidebar to clear. */}
       <div
-        className={`${isImmersive ? '' : 'admin-content'} flex-grow-1`}
-        style={isImmersive ? { minHeight: '100vh', background: 'var(--surface-subtle)' } : undefined}
+        className={`${hasSidebar ? 'admin-content' : ''} flex-grow-1`}
+        style={hasSidebar ? undefined : { minHeight: '100vh', background: 'var(--surface-subtle)' }}
       >
-        {!isImmersive && (
+        {/* The hamburger is the only way to the nav under 992px, where the sidebar is off-canvas
+            and the rail does not apply. The workspace renders it now for that reason: before
+            this change those pages had no nav on a phone at all. */}
+        {hasSidebar && (
           <div className="admin-mobile-header">
             <button
               className="btn btn-sm btn-outline-secondary admin-sidebar-toggle"
@@ -309,9 +435,9 @@ function AdminLayout() {
           </div>
         )}
 
-        {!isImmersive && <SafeModeBanner />}
+        {pageChrome && <SafeModeBanner />}
 
-        <div className={isImmersive ? '' : 'container-fluid px-4 py-4'}>
+        <div className={pageChrome ? 'container-fluid px-4 py-4' : ''}>
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
