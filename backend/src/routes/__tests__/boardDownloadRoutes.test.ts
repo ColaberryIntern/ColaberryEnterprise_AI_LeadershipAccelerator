@@ -232,7 +232,7 @@ describe('the staff onboarding page (CC-20261201-4x3a)', () => {
   it('serves staff/ as HTML with the three steps, the download, and no script', async () => {
     const r = await request(app).get('/api/board/download/staff/');
     expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
-    for (const t of ['Install SYNAPSE', '@colaberry.com', 'Connect your tools', 'href="/api/board/download/tab-board-intern.vsix"', 'Ask for a tool or a change', 'shows green']) expect(r.text).toContain(t);
+    for (const t of ['Install SYNAPSE', '@colaberry.com', 'Connect your tools', 'href="/api/board/download/tab-board-intern.vsix"', 'Ask for a tool or a change', 'shows green', 'What is SYNAPSE?', 'which ones are waiting on you', 'read only']) expect(r.text).toContain(t);
     expect(r.text).not.toMatch(/<script/i); expect(r.text).not.toMatch(/ on[a-z]+="/);
   });
   it('names nobody and carries none of the identifiers the public build forbids; never the word free', async () => {
