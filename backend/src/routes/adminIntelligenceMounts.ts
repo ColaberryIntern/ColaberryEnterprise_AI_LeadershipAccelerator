@@ -17,6 +17,7 @@ import enterpriseClientPortalBillingRoutes from './admin/enterpriseClientPortalB
 import enterpriseClientPortalTrainingRoutes from './admin/enterpriseClientPortalTrainingRoutes';
 import kbRoutes from './admin/kbRoutes';
 import orchestrationRoutes from './admin/orchestrationRoutes';
+import orchestrationHealthAgentRoutes from './admin/orchestrationHealthAgentRoutes';
 import timelineAdminRoutes from './admin/timelineAdminRoutes';
 import componentRoutes from './admin/componentRoutes';
 import presentationStudioRoutes from './admin/presentationStudioRoutes';
@@ -78,6 +79,8 @@ router.use(enterpriseClientPortalBillingRoutes);
 // EP3.2: the staff side of client AI training seats (same guards).
 router.use(enterpriseClientPortalTrainingRoutes);
 router.use(kbRoutes);
+// Change request 64c609ba: the read-only Orchestration Health agent view (one GET).
+router.use(orchestrationHealthAgentRoutes);
 router.use(orchestrationRoutes);
 router.use(timelineAdminRoutes);
 router.use(componentRoutes);
