@@ -174,6 +174,15 @@ describe('GET /api/board/gov/:projectId/brief: the live proposal dashboard (T006
     expect(mockVettingView).toHaveBeenCalledWith('a');
     expect(r.body.decision).toMatchObject({ verdict: 'pursue', coveragePct: 90, bidScore: { band: 'go' }, counts: { have: 1, partial: 0, new: 0 } });
   });
+  it('?view=team (what the board posts on the contract Basecamp list, interns follow it): no bid decision, no pricing or approvals, even for Ali', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'all', contracts: [LINE] });
+    const r = await request(app).get(`/api/board/gov/${P1}/brief?view=team`).set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.title).toBe('Herriman Work Orders');
+    expect(r.body.decision).toBeUndefined();
+    expect(JSON.stringify(r.body)).not.toMatch(/pricing|hourly_rate|go_no_go/);
+    expect(mockVettingView).toHaveBeenCalled(); // read for the team identity, then dropped before it leaves
+  });
   it('a failing source is null and logged; the rest of the Brief still shows', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     mockView.mockRejectedValue(new Error('x')); mockGetTicket.mockRejectedValue(new Error('y'));

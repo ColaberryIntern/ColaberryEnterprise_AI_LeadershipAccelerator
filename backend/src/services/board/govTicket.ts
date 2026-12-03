@@ -142,13 +142,5 @@ export async function ensureGovTicket(who: BoardIdentity, projectId: string): Pr
   if (running) return running;
   const p = (async () => ensureGovTicketWith(projectId, who.email, await defaultGovDeps(who)))();
   inflight.set(projectId, p);
-  try {
-    const out = await p;
-    // 2026-12-02 (Ali): the Brief goes on the ticket as soon as it exists (once: keyed brief:initial). Never blocks or fails this call.
-    if (out.kind === 'opened' || out.kind === 'exists') {
-      const { postInitialBriefSoon } = await import('./boardBriefTicket');
-      postInitialBriefSoon('gov', projectId, who.email);
-    }
-    return out;
-  } finally { inflight.delete(projectId); }
+  try { return await p; } finally { inflight.delete(projectId); }
 }

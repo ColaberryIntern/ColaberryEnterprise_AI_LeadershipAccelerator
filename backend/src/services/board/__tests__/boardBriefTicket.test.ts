@@ -59,6 +59,15 @@ describe('postBriefWith', () => {
     expect(calls.comments[0][1]).toMatch(/📋 Updated Brief<\/strong>, posted by kes@colaberry.com/);
   });
 
+  it('the board sends its own Brief page: that exact page is what goes up (PDF from it, plus the HTML)', async () => {
+    const pdfOf: string[] = [];
+    const uploaded: Buffer[] = [];
+    const { d } = rig({ pdf: async (h) => { pdfOf.push(h); return Buffer.from('%PDF'); }, upload: async (_n, b) => { uploaded.push(b); return 's' + uploaded.length; } });
+    const PAGE = '<!doctype html><html><body>the Brief button page</body></html>';
+    expect(await postBriefWith('request', 'r1', 'manual', 'ali@colaberry.com', d, PAGE)).toBe('posted');
+    expect(pdfOf).toEqual([PAGE]); expect(uploaded[1].toString('utf8')).toBe(PAGE);
+  });
+
   it('no ticket yet: nothing claimed, nothing posted', async () => {
     const { d, calls, claimed } = rig({ ticket: async () => null });
     expect(await postBriefWith('gov', 'p1', 'manual', 'a', d)).toBe('no_ticket');
