@@ -16,7 +16,7 @@ import { downloadPage } from '../board/boardDownloadPage';
 import { resolveBoardIdentity } from '../../services/board/boardIdentity';
 import { verifyBoardToken } from '../../services/board/boardSessionService';
 import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
-import { ALLOWED_SKILL, DOWNLOAD_DIR as FIXTURE_DOWNLOAD_DIR, entries, publicDownloadProblems, type ZipEntry } from './fixtures/vsixZip';
+import { ALLOWED_SKILL, DOWNLOAD_DIR as FIXTURE_DOWNLOAD_DIR, LIBRARY_PAGE, boardInternCheckPath, boardLibraryPagePattern, entries, publicDownloadProblems, type ZipEntry } from './fixtures/vsixZip';
 
 /**
  * TB5.1 + TB5.3 (CC-20261130-u0st): the committed intern .vsix is the one the manifest names, carries no Ali-only file and
@@ -106,11 +106,22 @@ describe('the public download check (Global content, skills)', () => {
     }
   });
 
-  it('refuses the Library page modules that share, review and browse Global', () => {
-    for (const m of ['libglobal', 'libglobalview', 'libshare', 'libshareprep', 'libreview', 'libdecide', 'libwire', 'libview']) {
+  it('refuses the Library page modules that share, review, browse Global, edit and add', () => {
+    for (const m of ['libglobal', 'libglobalview', 'libshare', 'libshareprep', 'libreview', 'libdecide', 'libwire', 'libview', 'libedit',
+      'libadd', 'libaddview', 'libaddchoices', 'libinstall', 'libinstallstate', 'libinstallfs', 'libinstallrecover', 'librecord', 'libglobalprompts', 'libcompare']) { // LB4.1
       const name = `extension/${m}.js`;
       expect(publicDownloadProblems(plus(name))).toEqual([`${name}: a Library page module`]);
     }
+    expect(publicDownloadProblems(plus('extension/libcheck.js'))).toEqual([]); // the one lib file interns get
+  });
+
+  it('LIBRARY_PAGE is character for character the board\'s checkInternVsix.js list, so the two cannot drift', () => {
+    expect(boardLibraryPagePattern('x\nconst LIBRARY_PAGE = /^a(b|c)\\.js$/; // note\n')).toBe('/^a(b|c)\\.js$/');
+    expect(boardLibraryPagePattern('const OTHER = /x/;')).toBeNull();
+    const p = boardInternCheckPath();
+    // CI has no board checkout: the board's own libinterngatetest.js reads this file and makes the same check from that side.
+    if (!p) { console.warn('checkInternVsix.js not found (set TAB_BOARD_DIR): the board-side test covers this check'); return; }
+    expect(boardLibraryPagePattern(fs.readFileSync(p, 'utf8'))).toBe(LIBRARY_PAGE.toString());
   });
 
   it('refuses Global content: a Library or Global folder, a team- item, saved prompts, or Library text in any file', () => {

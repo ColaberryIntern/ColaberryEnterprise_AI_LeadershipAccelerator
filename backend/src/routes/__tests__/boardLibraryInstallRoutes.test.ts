@@ -49,7 +49,9 @@ beforeEach(() => {
   const keep = (...a: unknown[]) => { lines.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x) ?? String(x))).join(' ')); };
   spies = [
     ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => jest.spyOn(console, m).mockImplementation(keep)),
+    // any: sequelize.query/transaction have many overloads; the in-memory fake implements only the call shapes the route uses.
     jest.spyOn(sequelize, 'query').mockImplementation(f.db.query as any),
+    // any: as above, for transaction's overloads.
     jest.spyOn(sequelize, 'transaction').mockImplementation(f.db.transaction as any),
   ];
   mockVerifyBoard.mockResolvedValue({ email: EMAIL, sessionId: 's1' });

@@ -37,11 +37,15 @@ export function sourceProblems(): string[] {
 
 // ---- The board's own types, as far as the test uses them ----
 export interface BoardError extends Error { errorClass: string; serverClass?: string; status: number }
+// any: enterprise.js (plain JS) returns each route's parsed JSON; the shapes differ by route and each test narrows what it reads.
 export interface Ent { get(p: string): Promise<any>; post(p: string, body: unknown): Promise<any>; beginSignIn(email: string): Promise<{ state: string }>; finishSignIn(state: string, code: string): Promise<any>; signedIn(): Promise<boolean> }
 export interface LocalItem { key: string; type: 'skill' | 'command' | 'prompt'; name: string; source: string; text?: string; fillName?: string; description?: string; files?: Array<{ path: string; text: string }> }
 type Handler = { handle(m: Record<string, unknown>): Promise<void> };
+// any: view() is the board's page model from plain JS (libshare.js); the tests read only the fields they assert on.
 export interface Shares extends Handler { read(force?: boolean): Promise<void>; view(): any; standing(): unknown }
+// any: libglobal.js's page model, plain JS, read field by field by the tests.
 export interface Global extends Handler { view(): any }
+// any: fetch() and model() return libreview.js's plain-JS share data; the tests read only the fields they assert on.
 export interface Review { sync(q: unknown): Promise<void>; fetch(id: string): Promise<any>; model(id: string): any; panel(m: Record<string, unknown>, h: Record<string, () => Promise<void>>): Promise<void>; queuePath: string }
 
 /** The answers a person gives in VS Code's boxes, and everything the board showed them. */
@@ -60,6 +64,7 @@ export class FakeUi {
 /** A fetch for enterprise.js over node's http module, from this profile's own address. `drop` loses one answer. */
 export interface Refusal { method: string; path: string; status: number; errorClass: string | null }
 function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>, refusals: Refusal[]) {
+  // any: a stand-in for fetch's Response; enterprise.js reads only ok, status and json(), which this object has.
   return (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => new Promise<any>((resolve, reject) => {
     const u = new URL(url), method = init.method;
     const lose = drops.findIndex((d) => d.method === method && d.re.test(u.pathname));
@@ -95,6 +100,7 @@ export interface Profile {
   loseNextAnswer(method: 'GET' | 'POST', re: RegExp): void;
   signIn(email: string): Promise<void>;
   /** Share one local item through Share, Preview and Send for approval; returns the draft as the page sees it. */
+  // any: the draft is libshare.js's plain-JS page model; the tests read only the fields they assert on.
   share(itemKey: string, form: { name?: string; fields: Record<string, string> }): Promise<any>;
   /** The approver's whole decision: queue, panel (every part shown), audience, then the decision. */
   decide(versionId: string, decision: 'approve' | 'send_back' | 'reject', o?: { audience?: string; note?: string }): Promise<void>;

@@ -34,6 +34,7 @@ function world() {
     return v;
   };
   const dl = (item: string, v: string, o: { email?: string; device?: string; audiences?: readonly string[] } = {}) =>
+    // any: tests pass audience lists as plain strings (including ones a caller should never hold); the service re-checks them.
     downloadVersion({ email: o.email || ME, audiences: (o.audiences || ALL) as any, itemId: item, versionId: v, deviceId: o.device || DEV }, { db: f.db });
   const report = (item: string, changes: InstallChange[], o: { email?: string; device?: string } = {}) =>
     reportState({ email: o.email || ME, itemId: item, deviceId: o.device || DEV, changes }, { db: f.db });
@@ -64,6 +65,7 @@ describe('downloadVersion (a): one live, approved version, the grant first (C8, 
     expect(w.f.s.grants.length).toBe(2);
   });
   it('never returns a pulled, unapproved, hidden or missing version: the same NotFound, and no grant', async () => {
+    // any: a version with no approved audience is deliberately outside the fake's typed row shape.
     for (const o of [{ status: 'pulled' }, { status: 'submitted' }, { status: 'rejected' }, { audience: null as any }]) {
       const w = world(); const { item, v } = w.add(o);
       expect((await err(w.dl(item, v))).name).toBe('LibraryNotFound');
@@ -91,6 +93,7 @@ describe('downloadVersion (a): one live, approved version, the grant first (C8, 
   it('the code repeats the audience and status check even if the query let a row through', async () => {
     const w = world(); const { item, v } = w.add({ audience: 'employees' });
     const real = w.f.db.query;
+    // any: the wrapper forwards whatever query options the service passes; it only rewrites replacements on one query.
     w.f.db.query = async (sql: string, o: any) => (/FOR SHARE/.test(sql) ? (await real(sql, { replacements: { ...o.replacements, libraryAudiences: ALL } }))
       : real(sql, o));
     expect((await err(w.dl(item, v, { audiences: INTERN }))).name).toBe('LibraryNotFound');
@@ -98,6 +101,7 @@ describe('downloadVersion (a): one live, approved version, the grant first (C8, 
   });
   it('a bad device id is Invalid before any query', async () => {
     const w = world(); const { item, v } = w.add();
+    // any: the readonly test tuple stands in for the session's audience list type.
     expect((await err(downloadVersion({ email: ME, audiences: ALL as any, itemId: item, versionId: v, deviceId: 'short' }, { db: w.f.db }))).name).toBe('LibraryInvalid');
     expect(w.f.s.calls).toEqual([]);
   });
