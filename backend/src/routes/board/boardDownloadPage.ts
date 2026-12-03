@@ -92,6 +92,7 @@ ${card('next', 'Skills that level everyone up', 'When one of us builds something
 <details><summary>Someone I know is missing from the live list</summary><p>They need this version, a sign-in, and VS Code open. It can take about 30 seconds for someone to appear, and up to 2 minutes for them to drop off after they close VS Code.</p></details>
 </section>
 <p class="sub" style="text-align:center">Want the whole process on one page? <a href="${BASE}/guide/">See how SYNAPSE works</a>.</p>
+<p class="sub" style="text-align:center">On the Colaberry staff? <a href="${BASE}/staff/">Start with the staff setup</a>.</p>
 <section style="text-align:center"><h2>Plug in. Build together.</h2><p class="sub">Your spot in the network is ready.</p><a class="btn" href="${file}" download>Download SYNAPSE</a>
 <p class="small" style="margin-top:22px">Version ${v}. To check your download, compare its SHA-256: ${esc(m.sha256)}</p></section>
 </div></main><script src="${BASE}/synapse.js" defer></script></body></html>`;

@@ -12,7 +12,8 @@ import { downloadPage } from './boardDownloadPage';
  *
  *   GET /api/board/download                          the SYNAPSE page: download, video, steps (boardDownloadPage.ts)
  *   GET /api/board/download/live                     {live}: how many people are live right now, never who
- *   GET /api/board/download/<site file>              the page's script, video, poster, captions, and the intern guide at guide/ (SITE_FILES only)
+ *   GET /api/board/download/<site file>              the page's script, video, poster, captions, the intern guide at guide/,
+ *                                                    and the staff onboarding page at staff/ with its video (SITE_FILES only)
  *   GET /api/board/download/tab-board-intern.vsix    the file, with its SHA-256 in a header
  *
  * Under /api/ on purpose: nginx's existing `location /api/` already proxies it, so no nginx change ships. The files sit in
@@ -34,8 +35,11 @@ function readManifest(dir = DOWNLOAD_DIR): ManifestT | null {
 const missing = (res: Response) => res.status(503).json({ error: 'The download is not available right now. Ask Ali or Kes.', error_class: 'DownloadMissing' });
 
 /** The page's own files, in public/board/site. Only these names are served. */
-export const SITE_FILES: Record<string, string> = { 'synapse.js': 'text/javascript; charset=utf-8', 'synapse.mp4': 'video/mp4', 'poster.jpg': 'image/jpeg', 'captions.vtt': 'text/vtt; charset=utf-8', guide: 'text/html; charset=utf-8' };
-const sitePath = (name: string) => path.join(DOWNLOAD_DIR, 'site', name === 'guide' ? 'guide.html' : name);
+export const SITE_FILES: Record<string, string> = { 'synapse.js': 'text/javascript; charset=utf-8', 'synapse.mp4': 'video/mp4', 'poster.jpg': 'image/jpeg', 'captions.vtt': 'text/vtt; charset=utf-8', guide: 'text/html; charset=utf-8',
+  // The staff onboarding page and its video (CC-20261201-4x3a): /api/board/download/staff/, built by scripts/synapseStaffVideo.
+  staff: 'text/html; charset=utf-8', 'staff.mp4': 'video/mp4', 'staff-poster.jpg': 'image/jpeg', 'staff-captions.vtt': 'text/vtt; charset=utf-8' };
+const PAGES: Record<string, string> = { guide: 'guide.html', staff: 'staff.html' };
+const sitePath = (name: string) => path.join(DOWNLOAD_DIR, 'site', Object.prototype.hasOwnProperty.call(PAGES, name) ? PAGES[name] : name);
 const hasVideo = () => ['synapse.mp4', 'poster.jpg', 'captions.vtt'].every((f) => fs.existsSync(sitePath(f)));
 
 router.get('/api/board/download', (_req, res) => {
