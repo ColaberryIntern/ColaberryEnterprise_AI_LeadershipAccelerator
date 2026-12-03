@@ -1,4 +1,4 @@
-import { LIVE_BUILD_QUESTIONS, QUESTION_COUNT, composeLiveBuildIdea, offerEndsAt, winnerOf } from '../liveBuildQuestions';
+import { LIVE_BUILD_QUESTIONS, QUESTION_COUNT, composeLiveBuildIdea, liveBuildIntakeFields, offerEndsAt, winnerOf } from '../liveBuildQuestions';
 
 describe('liveBuildQuestions', () => {
   it('has ten questions with four options each and no banned words', () => {
@@ -36,5 +36,13 @@ describe('liveBuildQuestions', () => {
   it('offerEndsAt is 11:59:59 PM Central in winter (CST, UTC-6) and summer (CDT, UTC-5)', () => {
     expect(offerEndsAt('2026-12-03')).toBe('2026-12-04T05:59:59.000Z');
     expect(offerEndsAt('2026-07-01')).toBe('2026-07-02T04:59:59.000Z');
+  });
+
+  it('liveBuildIntakeFields takes users, tools and success from q2, q4 and q9, falling back to option 0', () => {
+    const f = liveBuildIntakeFields([0, 2, 0, 1, 0, 0, 0, 0, 3]);
+    expect(f.users).toBe(LIVE_BUILD_QUESTIONS[1].options[2]);
+    expect(f.dataSources).toBe(LIVE_BUILD_QUESTIONS[3].options[1]);
+    expect(f.doneDefinition).toBe(LIVE_BUILD_QUESTIONS[8].options[3]);
+    expect(liveBuildIntakeFields([]).doneDefinition).toBe(LIVE_BUILD_QUESTIONS[8].options[0]);
   });
 });

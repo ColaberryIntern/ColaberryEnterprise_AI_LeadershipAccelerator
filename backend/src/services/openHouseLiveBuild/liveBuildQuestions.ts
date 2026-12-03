@@ -137,6 +137,19 @@ export function winnerOf(tally: Tally): number {
  * The idea text for the build: one labelled line per question, in the outline's own format.
  * `chosen[i]` is the chosen option index for question i (0..3); out-of-range or missing falls back to 0.
  */
+/**
+ * The intake fields the spine shows on its own (the Command Center's "Success looks like", the users, the
+ * systems), taken from the room's answers to q2 (who uses it), q4 (tools) and q9 (how we'll measure it).
+ * Without these the hero reads "No definition recorded in the project intake yet" (seen in the 5 PM rehearsal).
+ */
+export function liveBuildIntakeFields(chosen: number[]): { users: string; dataSources: string; doneDefinition: string } {
+  const pick = (i: number) => {
+    const c = Number.isInteger(chosen[i]) && chosen[i] >= 0 && chosen[i] < 4 ? chosen[i] : 0;
+    return LIVE_BUILD_QUESTIONS[i].options[c];
+  };
+  return { users: pick(1), dataSources: pick(3), doneDefinition: pick(8) };
+}
+
 export function composeLiveBuildIdea(chosen: number[]): string {
   const lines = LIVE_BUILD_QUESTIONS.map((q, i) => {
     const c = Number.isInteger(chosen[i]) && chosen[i] >= 0 && chosen[i] < 4 ? chosen[i] : 0;

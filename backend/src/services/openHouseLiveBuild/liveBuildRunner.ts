@@ -13,7 +13,7 @@ import { createDetachedProjectForEnrollment } from '../projectService';
 import { startBuild } from '../sbp/sbpOrchestrator';
 import { platformBuildOn, runsInLastDay } from '../sbp/platformBuild/queue';
 import { platformBuildForPortal } from '../sbp/platformBuild/portalView';
-import { composeLiveBuildIdea } from './liveBuildQuestions';
+import { composeLiveBuildIdea, liveBuildIntakeFields } from './liveBuildQuestions';
 import { getState, saveState } from './liveBuildStore';
 
 export type LiveBuildStart =
@@ -53,6 +53,7 @@ async function start(sessionId: string): Promise<LiveBuildStart> {
       projectId: project.id,
       enrollmentId: env.platformBuildClientEnrollment,
       idea: composeLiveBuildIdea(state.chosen),
+      ...liveBuildIntakeFields(state.chosen),
       name: 'Open House live build',
       size: 'workflow',
       setupMode: 'platform',
