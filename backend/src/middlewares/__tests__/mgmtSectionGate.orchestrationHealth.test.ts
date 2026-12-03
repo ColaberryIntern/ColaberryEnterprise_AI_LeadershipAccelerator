@@ -40,11 +40,13 @@ import { roleCanAccessSection, MGMT_ROLE_DEFS } from '../../services/access/mgmt
  * that line.
  */
 
-/** Exactly what HealthDashboardTab calls, and nothing else. */
+/** Exactly what the read-only Orchestration Health page calls, and nothing else. */
 const HEALTH_READS = [
   '/api/admin/orchestration/health-report',
   '/api/admin/orchestration/health-snapshots/latest',
   '/api/admin/orchestration/monitoring/agents',
+  // Change request 64c609ba: the agent's registry row, runs, errors and snapshot history (GET only).
+  '/api/admin/orchestration/health-agent',
 ];
 
 /** Siblings under the same prefix that must KEEP requiring `program`. */

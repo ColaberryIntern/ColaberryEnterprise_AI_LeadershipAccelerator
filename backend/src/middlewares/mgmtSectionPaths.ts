@@ -134,6 +134,11 @@ export const PATH_SECTION: Array<[string, SectionKey]> = [
   ['/api/admin/orchestration/health-report', 'orchestration_health'],
   ['/api/admin/orchestration/health-snapshots/latest', 'orchestration_health'],
   ['/api/admin/orchestration/monitoring/agents', 'orchestration_health'],
+  // Change request 64c609ba (Quincy, approved 2026-11-23): the Orchestration Health agent's
+  // registry row, last run, recent errors, activity log and 24h snapshot history, in ONE GET-only
+  // route (orchestrationHealthAgentRoutes.ts). A new leaf rather than granting `/health-snapshots`
+  // or `/api/admin/ai-ops`, both of which sit beside run, stop and edit actions.
+  ['/api/admin/orchestration/health-agent', 'orchestration_health'],
   ['/api/admin/accelerator', 'program'], ['/api/admin/community', 'program'], ['/api/admin/orchestration', 'program'],
   ['/api/admin/workforce', 'program'], ['/api/admin/brain', 'program'], ['/api/admin/projects', 'program'],
   // AI Project Factory Command Center (Phase 3): a delivery contract is program-domain work, the
