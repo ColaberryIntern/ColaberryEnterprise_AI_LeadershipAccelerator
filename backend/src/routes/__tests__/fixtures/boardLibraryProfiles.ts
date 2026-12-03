@@ -16,6 +16,9 @@ import path from 'path';
  * download no longer carries the Library page (Ali, 2026-12-02: full build only until LB4 passes), so the copies are
  * committed here instead, pinned by sha256.
  *
+ * LB4.5: `lib()` adds the board's whole Library controller (libwire.js createLib: Add, Update, Restore, Remove, the
+ * approver's Pull and the pull warnings) on the profile's Claude folder, with a clock the test moves, and `setOffline()`.
+ *
  * Nothing here opens a database connection. The HTTP client is node's own http module (no global fetch is assumed), and
  * a profile can lose the answer to its next matching call (the request reaches the server, the board sees no answer).
  */
@@ -63,9 +66,10 @@ export class FakeUi {
 
 /** A fetch for enterprise.js over node's http module, from this profile's own address. `drop` loses one answer. */
 export interface Refusal { method: string; path: string; status: number; errorClass: string | null }
-function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>, refusals: Refusal[]) {
+function httpFetch(ip: string, drops: Array<{ method: string; re: RegExp }>, refusals: Refusal[], net: { offline: boolean }) {
   // any: a stand-in for fetch's Response; enterprise.js reads only ok, status and json(), which this object has.
   return (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => new Promise<any>((resolve, reject) => {
+    if (net.offline) { reject(new TypeError('fetch failed')); return; } // LB4.5: an offline board, nothing reaches the server
     const u = new URL(url), method = init.method;
     const lose = drops.findIndex((d) => d.method === method && d.re.test(u.pathname));
     const req = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method, timeout: 20_000,
@@ -107,6 +111,30 @@ export interface Profile {
   /** Try again on a decision that got no answer (libdecide resends the identical body). */
   retryDecision(versionId: string): Promise<void>;
   mine(): Promise<Array<{ id: string; name: string; status: string; reason: string | null }>>;
+  /**
+   * LB4.5: the board's whole Library controller (libwire.js createLib, with libadd, libupdate, libpull and libpullwarn),
+   * on this profile's Claude folder and sign-in, made on first use. Its clock is `clock.t`; tick() moves it past every
+   * check interval and runs one check (recovery, reports, pull warnings, update offers), as the board's timer does.
+   * lib(true) is a restart: a new controller on the same Claude folder, with nothing kept in memory.
+   */
+  lib(restart?: boolean): Lib;
+  clock: { t: number };
+  /** Every confirmation the Library controller asked; each is answered yes. */
+  confirms: string[];
+  /** The Claude folder this profile's Library writes to. */
+  home: string;
+  /** Offline: every call fails before it leaves, as with no network. */
+  setOffline(on: boolean): void;
+}
+
+/** The parts of libwire.js's controller the tests use. */
+export interface Lib {
+  handle(m: Record<string, unknown>): Promise<void>;
+  // any: libwire.js's plain-JS page model; the tests read only the fields they assert on.
+  view(): any;
+  // any: libadd.js's adder (plain JS): tick(), reporter.send(), pulls.view() and view() are read by the tests.
+  adder: any;
+  tick(): Promise<void>;
 }
 
 const PANEL_VERB = { approve: 'approve', send_back: 'sendback', reject: 'reject' } as const;
@@ -124,8 +152,9 @@ export function makeProfile(root: string, label: string, o: { baseUrl: string; i
   const load = (f: string) => require(path.join(ext, f));
   const secrets = new Map<string, string>(), drops: Array<{ method: string; re: RegExp }> = [], ui = new FakeUi(), items: LocalItem[] = [];
   const refusals: Refusal[] = [];
+  const net = { offline: false };
   const store = { get: async (k: string) => secrets.get(k), store: async (k: string, v: string) => { secrets.set(k, v); }, delete: async (k: string) => { secrets.delete(k); } };
-  const ent: Ent = new (load('enterprise.js').Enterprise)({ secrets: store, baseUrl: () => o.baseUrl, fetchFn: httpFetch(o.ip, drops, refusals) });
+  const ent: Ent = new (load('enterprise.js').Enterprise)({ secrets: store, baseUrl: () => o.baseUrl, fetchFn: httpFetch(o.ip, drops, refusals, net) });
   const keys: string[] = [];
   const newKey = () => { const k = `lb34-${label}-${keys.length + 1}-${crypto.randomBytes(4).toString('hex')}`; keys.push(k); return k; };
   const shares: Shares = load('libshare.js').createShares({ home: path.join(dir, 'claude'), ent, items: () => items,
@@ -162,8 +191,25 @@ export function makeProfile(root: string, label: string, o: { baseUrl: string; i
     return m;
   }
 
+  const home = path.join(dir, 'claude'), clock = { t: Date.now() }, confirms: string[] = [];
+  let lib: Lib | null = null;
+  /** LB4.5: libwire.js's createLib, as extension.js makes it, with only VS Code's boxes, tabs and the folder reader faked. */
+  function makeLib(): Lib {
+    fs.mkdirSync(path.join(home, 'skills'), { recursive: true });
+    const libUi = { confirm: async (t: string) => { confirms.push(t); return true; }, warn: async (t: string) => { ui.warnings.push(t); return undefined; },
+      info: (t: string) => { ui.status.push(t); }, copy: async (t: string) => { ui.copied.push(t); }, ask: async () => undefined };
+    const tabs = { rows: () => [], fill: async () => ({ listed: true }), send: async () => '' };
+    const reader = { readMine: async () => ({ items: [], folders: [], more: false, complete: true }), readFiles: async () => [] };
+    const c = load('libwire.js').createLib({ folder: null, home, reader, ui: libUi, tabs, prompts: load('libprompts.js').createPrompts({ claudeDir: home }), ent, now: () => clock.t });
+    return { handle: (m) => c.handle(m), view: () => c.view(), adder: c.adder,
+      // reporter.send() again: the board sends reports in the background, so the test waits for them (a repeat sends nothing new).
+      async tick() { clock.t += 11 * 60e3; await c.adder.tick(); await c.adder.reporter.send().catch(() => undefined); } };
+  }
+
   return {
-    label, dir, ui, ent, shares, global, review, items, keys, refusals, share,
+    label, dir, ui, ent, shares, global, review, items, keys, refusals, share, clock, confirms, home,
+    lib: (restart = false) => (restart || !lib ? (lib = makeLib()) : lib),
+    setOffline: (on) => { net.offline = on; },
     loseNextAnswer: (method, re) => { drops.push({ method, re }); },
     async signIn(email) {
       o.codes.delete(email);

@@ -199,6 +199,8 @@ function errorText(e) {
     LibraryBusy: 'The Library is busy. Nothing was saved. Try again in a minute.',
     LibraryFailed: 'The Library could not do that just now. Nothing was saved. Try again in a minute.',
     ContentChanged: 'The content changed, so nothing was decided.', LiveVersionChanged: 'Another version went live, so nothing was decided.',
+    InstallConflict: 'Enterprise already has a different change with that number. Tab Board numbers it again at the next check.', // LB4.1 (D11)
+    NotPullable: 'That version is not one that can be pulled now (it is not approved, or it was already pulled). Nothing changed.', // LB4.4
   };
   if (e && e.serverClass && byClass[e.serverClass]) return byClass[e.serverClass];
   const cls = e && e.errorClass;

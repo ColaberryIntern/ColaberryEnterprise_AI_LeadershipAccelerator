@@ -6,7 +6,7 @@
  * Requires DATABASE_URL; the CI integration tier gives this file its own empty database. Never point it at a real
  * database. Every test fails if any SQL error was recorded that it did not cause on purpose (D8).
  *
- * The board modules: fixtures/board-library, byte-identical copies of the board version in SOURCE.json (1.45.0), loaded fresh into each
+ * The board modules: fixtures/board-library, byte-identical copies of the board version in SOURCE.json (1.48.0), loaded fresh into each
  * profile with a fake vscode (fixtures/boardLibraryProfiles.ts). DEVIATION from the contract, which unzips them from the
  * committed intern download: that download no longer carries the Library page (Ali, 2026-12-02, full build only until
  * LB4 passes). Where the download does carry a module (enterprise.js, libcheck.js, librules.json), the copy must be
@@ -24,6 +24,11 @@
  *                whose answer was lost is resent with the same body and counts once; Take back twice is one; starting the
  *                board again creates no table and no row
  *   1.28.x       the queue without ?shares (what boards 1.28.4 and 1.28.5 send) is unchanged while shares wait
+ * LB4.5 adds (plan LB4.5 "Acceptance" and "Tests"), through the board's whole Library controller (libwire.js):
+ *   flow         two profiles: share, approve, add, edit, a second version, update (compare, confirm), restore and pull, each
+ *                step a click (M0 Q2 = C), and each one repeated: no second copy, grant, decision, event or count
+ *   failure      an offline board, a lost download answer, own work in the way, a pull warning after an offline restart
+ *   boundary     an older view of Global (a pulled version), every person in the permission table, the gate at each value
  */
 import fs from 'fs';
 import os from 'os';
@@ -37,6 +42,7 @@ import type { Seed } from '../../services/library/__tests__/fixtures/peopleSeed'
 import { libraryCounts } from './fixtures/libraryRouteHarness';
 import { makeProfile, SOURCE, SOURCE_DIR, sourceProblems, type BoardError, type Profile } from './fixtures/boardLibraryProfiles';
 import { committedDownload } from './fixtures/vsixZip';
+import * as F from './fixtures/libraryFlowSteps';
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
@@ -57,11 +63,8 @@ let seed: Seed;
 let B: typeof import('../../services/library/__tests__/fixtures/boardPlatformSeed');
 let app: import('express').Express;
 let server: Server;
-let root = '';
-let emp: Profile, approver: Profile;
-let empEmail = '';
-let queueBefore: unknown;
-let made = 0;
+let root = '', empEmail = '', made = 0;
+let emp: Profile, approver: Profile, queueBefore: unknown;
 
 /** A new board profile, signed in as `email`, from its own address (the sign-in limit is per address). */
 async function profile(label: string, email: string): Promise<Profile> {
@@ -121,36 +124,9 @@ if (HAS_DB) {
 // ---- Helpers ----
 let n = 0;
 const tag = () => `${++n}x${Date.now() % 100000}`;
-/** A saved prompt on the employee's computer. */
-function savedPrompt(p: Profile, label: string, text = `Summarize ${label} in five bullets.`) {
-  const key = `saved:${label}`;
-  p.items.push({ key, type: 'prompt', source: 'saved', name: `Prompt ${label}`, text });
-  return { key, name: `Prompt ${label}`, text };
-}
-const PROMPT_FIELDS = { description: 'Summarize the week', whyYouUseIt: 'Saves time every Friday' };
-async function sharePrompt(p: Profile, label: string) {
-  const it = savedPrompt(p, label);
-  const draft = await p.share(it.key, { fields: PROMPT_FIELDS });
-  expect([draft.step, draft.status]).toEqual(['sent', 'submitted']);
-  const s = (await p.mine()).find((x) => x.name === it.name);
-  if (!s) throw new Error(`${it.name} is not in My shares`);
-  return { ...it, id: s.id };
-}
-const version = async (id: string) => (await db.query<{ status: string; decided_at: Date | null; decisions: number }>(
-  `SELECT v.status, v.decided_at, (SELECT count(*)::int FROM library_events e WHERE e.version_id = v.id AND e.kind IN ('approved', 'sent_back', 'rejected')) AS decisions
-     FROM library_versions v WHERE v.id = :id`, { replacements: { id }, type: QueryTypes.SELECT }))[0];
-const queueIds = async (p: Profile) => ((await p.ent.get('/api/board/queue?shares=1')).items as Array<{ kind: string; id: string }>)
-  .filter((i) => i.kind === 'library').map((i) => i.id);
-async function refused(work: Promise<unknown>): Promise<[string, string | undefined]> {
-  try { await work; } catch (e) { const b = e as BoardError; return [b.errorClass, b.serverClass]; }
-  throw new Error('expected the board call to be refused');
-}
-/** Global as the person sees it after Open (or Refresh). */
-async function globalList(p: Profile) {
-  await p.shares.read(true);
-  await p.global.handle({ type: p.global.view().opened ? 'lgrefresh' : 'lgopen' });
-  return p.global.view();
-}
+// LB4.5: the LB3.4 helpers moved, unchanged, to fixtures/libraryFlowSteps.ts (this file stays under 500 lines).
+const { savedPrompt, sharePrompt, queueIds, globalList, PROMPT_FIELDS } = F;
+const refused = F.refusedBy, version = (id: string) => F.decisionsOf(db, id);
 
 describe('the board modules this flow drives (no database)', () => {
   it('are byte-identical to SOURCE.json, from the same board version as the download, and identical to it where it has them', () => {
@@ -359,5 +335,165 @@ describeIfDb('boards 1.28.4 and 1.28.5: the queue without ?shares is unchanged',
     expect(JSON.stringify(q)).not.toContain(s.id);
     expect((q.items as Array<{ kind: string }>).some((i) => i.kind === 'library')).toBe(false);
     for (const p of [emp, approver]) expect((await p.ent.get('/api/board/me')).known).toBe(true);
+  });
+});
+
+// ---- LB4.5: the rest of the flow, on two profiles (the author's and the person who adds), each step then repeated ----
+describeIfDb('add, edit, update, restore and pull, from start to finish (M0 Q2 = C: every step is a click)', () => {
+  it('two profiles: share, approve, add, edit, update, restore and pull; repeating each step adds no copy, decision or count', async () => {
+    const amy = await employee('author'), ben = await employee('adder'), name = `flow${tag()}`, team = `team-${name}`;
+    const file = F.skillPath(ben, team), lib = ben.lib();
+    // share and approve
+    const v1 = await F.shareSkill(amy, name, 'Read the notes and write a short summary.\n');
+    await approver.decide(v1, 'approve', { audience: 'employees' });
+    // add: the exact approved text lands in one new folder; the grant and the install report are saved
+    const row = await F.add(ben, v1);
+    expect(lib.view().add).toMatchObject({ problem: '', notice: expect.stringContaining(`"${team}" is in your skills folder`) });
+    await ben.lib().tick();
+    await lib.handle({ type: 'lgread', id: row.id });
+    const v1Text = lib.view().global.open.files.find((f: { path: string }) => f.path === 'SKILL.md').text;
+    expect([F.read(file), F.skillFolders(ben), await F.installsOf(db, row.id)]).toEqual([v1Text, [team], [v1]]);
+    let fixed = await F.state(db);
+    await F.add(ben, v1); // Add again: no second copy, the same grant row, nothing new
+    await ben.lib().tick();
+    expect([lib.view().add.problem, F.skillFolders(ben), await F.state(db)]).toEqual([expect.stringContaining('already in your skills folder'), [team], fixed]);
+    // edit on Ben's computer, then a second version from Amy
+    const edited = v1Text + 'My own line.\n';
+    fs.writeFileSync(file, edited);
+    const v2 = await F.shareSkill(amy, name, 'Read the notes and write a three-line summary.\n');
+    await approver.decide(v2, 'approve', { audience: 'employees' });
+    expect([(await F.versionOf(db, v2)).live, (await F.versionOf(db, v1)).status]).toEqual([v2, 'approved']);
+    // update: offered at the next check, compared three ways (his copy was changed), then updated after a confirmation
+    await ben.lib().tick();
+    const up = () => lib.view().add.updates.items[row.id];
+    expect(up().offer).toMatchObject({ versionId: v2, versionNumber: 2, older: false });
+    await lib.handle({ type: 'lupcompare', id: row.id });
+    expect(up().compare).toMatchObject({ versionId: v2, changed: true, complete: true });
+    await lib.handle({ type: 'lupdo', id: row.id, versionId: v2 });
+    expect([up().problem, up().notice]).toEqual(['', expect.stringMatching(/^Updated to version 2\. The copy that was there is in backups: /)]);
+    expect(ben.confirms.pop()).toMatch(/You changed ".*"\. Update it anyway\?/);
+    await ben.lib().tick();
+    const v2Text = F.read(file);
+    expect([v2Text === edited, v2Text?.includes('three-line summary'), await F.installsOf(db, row.id)]).toEqual([false, true, [v2]]);
+    fixed = await F.state(db);
+    await lib.handle({ type: 'lupdo', id: row.id, versionId: v2 }); // Update again: refused, nothing changes
+    await ben.lib().tick();
+    expect([up().problem, F.read(file), await F.state(db)]).toEqual([expect.stringContaining('Press Compare first'), v2Text, fixed]);
+    // restore: his changed copy comes back; version 2 goes to backups
+    const bid = up().restore.bid;
+    expect(up().restore.label).toMatch(/^your changed copy, kept /);
+    await lib.handle({ type: 'luprestore', id: row.id, bid });
+    await ben.lib().tick();
+    expect([F.read(file), await F.installsOf(db, row.id)]).toEqual([edited, [v1]]); // an edited copy still counts as its version (D11)
+    fixed = await F.state(db);
+    await lib.handle({ type: 'luprestore', id: row.id, bid }); // the same Restore again
+    await ben.lib().tick();
+    expect([up().notice, F.read(file), F.skillFolders(ben), await F.state(db)]).toEqual([expect.stringContaining('already back'), edited, [team], fixed]);
+    // pull: the approver pulls version 2 with a reason; version 1 is live again; Ben's copy is untouched and warned
+    const pullBy = approver.lib();
+    await F.openGlobal(approver);
+    await pullBy.handle({ type: 'lgread', id: row.id });
+    await pullBy.handle({ type: 'lgpull', id: row.id, versionId: v2, reason: 'The three-line summary drops decisions' });
+    expect(approver.confirms.pop()).toMatch(/^Pull version 2 of ".*" from Global\?/);
+    expect(pullBy.view().global.notice).toBe('Pulled version 2. Version 1 is the one in Global now.');
+    expect([await F.versionOf(db, v2), (await F.versionOf(db, v1)).status]).toEqual([expect.objectContaining({ status: 'pulled', live: v1 }), 'approved']);
+    await ben.lib().tick();
+    const warned = lib.view().add.pulls.warnings;
+    expect([warned.length, warned[0].itemId, F.read(file)]).toEqual([1, row.id, edited]);
+    expect((await F.openGlobal(ben)).items.find((i: { id: string }) => i.id === row.id)).toMatchObject({ versionId: v1, usedBy: 1 });
+    fixed = await F.state(db);
+    await pullBy.handle({ type: 'lgpull', id: row.id, versionId: v2, reason: 'The three-line summary drops decisions' }); // Pull again
+    expect(pullBy.view().global.open.pull.problem).toMatch(/not the one you chose\. Nothing was sent/); // version 1 is open now
+    const sha = (await F.versionOf(db, v2)).sha256; // and the server refuses a second pull sent anyway, writing nothing
+    expect(await F.refusedBy(approver.ent.post(`/api/board/library/versions/${v2}/pull`, { pullKey: `lb45-again-${tag()}`, sha256: sha, reason: 'Again' })))
+      .toEqual(['ValidationError', 'NotPullable']);
+    await ben.lib().tick();
+    expect([await F.state(db), (await F.versionOf(db, v1)).live]).toEqual([fixed, v1]);
+  });
+});
+
+describeIfDb('failure and boundary: an offline board, a failed install, a lost answer and an older view change nothing', () => {
+  it('offline writes nothing; a lost download answer then Add gives one copy; own work in the way is kept; a pull warning survives a restart offline', async () => {
+    const amy = await employee('fauthor'), cara = await employee('offline'), dana = await employee('ownwork');
+    const name = `fail${tag()}`, team = `team-${name}`;
+    const v1 = await F.shareSkill(amy, name, 'Write the summary.\n');
+    await approver.decide(v1, 'approve', { audience: 'employees' });
+    const row = (await F.openGlobal(cara)).items.find((i: { versionId: string }) => i.versionId === v1);
+    const before = await F.state(db);
+    cara.setOffline(true); // offline board: Add says why, writes no file and saves nothing on the server
+    await cara.lib().handle({ type: 'lgadd', id: row.id, versionId: v1 });
+    expect([cara.lib().view().add.problem, F.skillFolders(cara), await F.state(db)]).toEqual([expect.stringContaining('could not be reached. Nothing was written'), [], before]);
+    cara.setOffline(false); cara.loseNextAnswer('POST', /\/installs\/download$/); // the server saves the grant, the board never sees the answer
+    await cara.lib().handle({ type: 'lgadd', id: row.id, versionId: v1 });
+    expect([F.skillFolders(cara), (await F.state(db)).library_grants]).toEqual([[], before.library_grants + 1]);
+    await F.add(cara, v1); // Add again: one copy, and the same grant row
+    await cara.lib().tick();
+    expect([F.skillFolders(cara), (await F.state(db)).library_grants, await F.installsOf(db, row.id)]).toEqual([[team], before.library_grants + 1, [v1]]);
+    // a failed install: Dana's own work already has the name; Add offers choices and leaves her folder exactly as it was
+    const own = path.join(dana.home, 'skills', team, 'SKILL.md'), mine = '---\nname: mine\ndescription: my own work\n---\nMine.\n';
+    fs.mkdirSync(path.dirname(own), { recursive: true }); fs.writeFileSync(own, mine);
+    await F.add(dana, v1);
+    expect([dana.lib().view().add.pending, F.read(own), await F.installsOf(db, row.id)]).toEqual([expect.objectContaining({ id: row.id, name: team }), mine, [v1]]);
+    // the approver pulls version 1 (no earlier version: nothing of the item is live); Cara's board learns it at its check
+    await F.openGlobal(approver);
+    await approver.lib().handle({ type: 'lgread', id: row.id });
+    await approver.lib().handle({ type: 'lgpull', id: row.id, versionId: v1, reason: 'Wrong steps' });
+    expect([approver.lib().view().global.notice, (await F.versionOf(db, v1)).live]).toEqual(['Pulled version 1. There is no earlier approved version, so nothing of this item is in Global now.', null]);
+    await cara.lib().tick();
+    expect(cara.lib().view().add.pulls.warnings.map((w: { itemId: string }) => w.itemId)).toEqual([row.id]);
+    cara.setOffline(true); // a restart while offline: the warning is read from this computer, with no network
+    expect(cara.lib(true).view().add.pulls.warnings.map((w: { itemId: string }) => w.itemId)).toEqual([row.id]);
+    // an older view: Dana's page still shows version 1; Add now is refused by the server and writes nothing
+    cara.setOffline(false); const was = await F.state(db);
+    await dana.lib().handle({ type: 'lgadd', id: row.id, versionId: v1 });
+    expect([dana.lib().view().add.problem, F.read(own), await F.state(db)]).toEqual([expect.stringContaining('no longer in Global'), mine, was]);
+  });
+});
+
+describeIfDb('every kind of person in the permission table, through the board and the real routes', () => {
+  it('who sees, adds and pulls each audience; the gate; pull status for items already downloaded; an unknown email cannot sign in', async () => {
+    const author = await employee('permauthor'), emp = await employee('perm'), ivy = await intern();
+    const E = await F.shareSkill(author, `staff${tag()}`, 'For staff.\n'), EI = await F.shareSkill(author, `all${tag()}`, 'For everyone.\n');
+    await approver.decide(E, 'approve', { audience: 'employees' });
+    await approver.decide(EI, 'approve', { audience: 'employees_and_interns' });
+    const special = async (label: string, make: (email: string) => Promise<void>) => { const e = `${label}.${tag()}@e2e.test`; await make(e); return profile(label, e); };
+    const mgmtIntern = await special('mgmtintern', async (e) => { await seed.application(await seed.staff(e), 'accepted'); });
+    const unclear = await special('unclear', async (e) => { await seed.staff(e); const lead = await seed.lead(e); await seed.enrollment(e, { lead_id: lead }); await seed.deleteLead(lead); });
+    const kes = await profile('kes', B.KES);
+    const [iE, iEI] = [(await F.versionOf(db, E)).item, (await F.versionOf(db, EI)).item];
+    const sees = async (p: Profile) => ((await p.ent.get('/api/board/library/items')).items as Array<{ versionId: string }>).map((i) => i.versionId).filter((v) => v === E || v === EI).sort();
+    const device = (p: Profile) => `perm-${p.label}-device-01`; // 16 to 64 letters, digits, - or _
+    const dl = async (p: Profile, itemId: string, versionId: string) => {
+      try { await p.ent.post('/api/board/library/installs/download', { itemId, versionId, deviceId: device(p) }); return 'added'; } catch (e) { return (e as BoardError).serverClass; }
+    };
+    const pull = (p: Profile, v: string) => F.refusedBy(p.ent.post(`/api/board/library/versions/${v}/pull`, { pullKey: `lb45-perm-${tag()}`, sha256: 'a'.repeat(64), reason: 'test' }));
+    const table: Array<[Profile, string[], string, string]> = [
+      [approver, [E, EI].sort(), 'added', 'added'], [kes, [E, EI].sort(), 'added', 'added'], [emp, [E, EI].sort(), 'added', 'added'],
+      [ivy, [EI], 'NotFound', 'added'], [mgmtIntern, [EI], 'NotFound', 'added'], [unclear, [EI], 'NotFound', 'added']];
+    for (const [p, seen, addE, addEI] of table) {
+      expect([p.label, await sees(p), await dl(p, iE, E), await dl(p, iEI, EI)]).toEqual([p.label, seen, addE, addEI]);
+      if (p !== approver) expect([p.label, ...(await pull(p, E))]).toEqual([p.label, 'ValidationError', 'NotAllowed']);
+    }
+    // The gate: employees (an intern is refused), then approvers (only the two board approvers pass); pull status needs sign-in only.
+    process.env.BOARD_LIBRARY_AUDIENCE = 'employees';
+    try {
+      expect([await F.refusedBy(ivy.ent.get('/api/board/library/items')), (await sees(emp)).length]).toEqual([['ValidationError', 'LibraryClosed'], 2]);
+      process.env.BOARD_LIBRARY_AUDIENCE = 'approvers';
+      expect([await F.refusedBy(emp.ent.get('/api/board/library/items')), await dl(emp, iEI, EI), (await sees(kes)).length, (await sees(approver)).length])
+        .toEqual([['ValidationError', 'LibraryClosed'], 'LibraryClosed', 2, 2]);
+      for (const p of [emp, ivy]) {
+        const st = await p.ent.get(`/api/board/library/installs/status?device=${device(p)}&versions=${EI}`);
+        expect([p.label, st.versions]).toEqual([p.label, { [EI]: 'not_pulled' }]);
+      }
+    } finally { process.env.BOARD_LIBRARY_AUDIENCE = 'everyone'; }
+    // Only the Library approver pulls; afterwards a person who downloaded it learns it was pulled, never its content.
+    const sha = (await F.versionOf(db, E)).sha256;
+    expect((await approver.ent.post(`/api/board/library/versions/${E}/pull`, { pullKey: `lb45-perm-${tag()}`, sha256: sha, reason: 'test' })).outcome).toBe('no_earlier');
+    const st = await emp.ent.get(`/api/board/library/installs/status?device=${device(emp)}&versions=${E}`);
+    expect([st.versions, JSON.stringify(st).includes('For staff')]).toEqual([{ [E]: 'pulled' }, false]);
+    // An unknown email: the sign-in sends no code, so the board never gets a token.
+    const stranger = makeProfile(root, 'stranger', { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ip: '10.34.251.1', codes: mockCodes });
+    await expect(stranger.signIn(`nobody.${tag()}@e2e.test`)).rejects.toThrow(/no sign-in code was mailed/);
+    expect(await F.refusedBy(stranger.ent.get('/api/board/library/me'))).toEqual(['AuthError', undefined]);
   });
 });
