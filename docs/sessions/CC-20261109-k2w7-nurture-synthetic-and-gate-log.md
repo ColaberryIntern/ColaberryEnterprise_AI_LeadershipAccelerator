@@ -126,3 +126,54 @@ No flag set, no programme activated, nothing sent to a learner. All four `journe
 model-spend cap of 3; `explorer_drafts_sent` in the last 12 hours measured at 0.
 
 One sample email was sent to Ali only (`A1CD41005082`), carrying the three drafts verbatim.
+
+---
+
+## Follow-on, same session: the voice's two objective style rules are now enforced
+
+- Date: 2026-12-03
+- Approved by: Ali, "word", answering the offer to screen them
+- On the same PR (#4651), deliberately: it was unapproved, it touches the same file, and a
+  separate branch would have meant either a stacked PR or a guaranteed conflict.
+
+Publishing the voice was not enough. It reaches the model verbatim, and the model still broke two
+rules the guidance forbids **by name**. Those two are now screened; padding and flattery are not,
+because no function can decide them.
+
+### Repair vs refuse, decided by measurement
+
+Measured over all 72 Explorer drafts in production, 2026-12-03:
+
+| rule | drafts affected | decision |
+|---|---|---|
+| exclamation mark in body | **65 of 72 (90%)** | **repair** — refusing would be a pipeline outage |
+| colon-label subject | **3 of 72 (4%)** | **refuse** — which side to keep is a judgement |
+
+The repair stands on the same ground as the existing relative-link repair: exactly one compliant
+form, no guessing. It is recorded in `auto_fixed`, because a repair nobody can see is
+indistinguishable from the model having complied.
+
+**Also measured: 2,157 of the 2,222 emails sent in the last 30 days contain an exclamation mark.**
+That is why this lives in the Explorer-local `draftCopyGuards` and **not** in the shared
+`screenMayaCopy` that campaign and countdown copy also pass. Putting it there would have been a
+catastrophe, and the number is the reason rather than the instinct.
+
+### Verification
+
+- `tsc --noEmit` clean; **6 suites / 221 tests pass**; 18 tests added.
+- The 5 render-level wiring tests confirmed present **by name** in `--verbose` output.
+- **Three mutations, all caught**, run after committing:
+  1. `repairExclamations` made a no-op → 6 tests failed.
+  2. `voiceStyleIssues` always clean → 3 tests failed.
+  3. **the renderer stops calling both guards** → 3 tests failed.
+  Mutation 3 is the one that matters: this subsystem has shipped three guards that could not
+  fire, so a unit test proving a function works is not proof the renderer uses it.
+- Edge cases covered because they would make a naive implementation dangerous: an `!` inside a
+  URL (tag interiors are never rewritten), a `!!!` run, nullish input, and a clock-time subject
+  (`9:00 AM CT`) which must not be read as a label.
+
+### Not verified
+
+**Production.** The code is committed and green in CI but not merged or deployed, so no real
+render has exercised it. The before/after on live rows can only be measured after the merge,
+which is Ali's click.
