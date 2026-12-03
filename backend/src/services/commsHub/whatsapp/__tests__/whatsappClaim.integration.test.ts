@@ -96,7 +96,12 @@ describeIfDb('CH10.4 WhatsApp claim and sending state, on a scratch Postgres', (
   it('Resume early (clearing the breaker) releases the WhatsApp deliveries it held; nothing else is touched', async () => {
     const [held, other] = await pending('whatsapp', 2);
     const [inApp] = await pending('in_app', 1);
-    const until = await state.openBreaker(T0, 'rate_limited');
+    // Open the breaker relative to REAL now, not the fixed T0: clearBreaker only releases rows whose
+    // next attempt is still in the future (a row already past is due and gets claimed anyway), so the
+    // held row below must be parked at a future `until` for the release to be observable. `new Date()`
+    // keeps `until` ~48h ahead of whenever this runs, so `released: 1` can never rot the way a fixed
+    // `T0 + 48h` did once the wall clock passed 2026-12-03T18:00Z.
+    const until = await state.openBreaker(new Date(), 'rate_limited');
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: whatsapp_paused_by_whatsapp' WHERE id = $1 RETURNING id", [held, until]);
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: whatsapp_window' WHERE id = $1 RETURNING id", [other, at(3600_000)]);
     await q("UPDATE comms_hub_deliveries SET next_attempt_at = $2, error = 'held: quiet_hours' WHERE id = $1 RETURNING id", [inApp, at(7200_000)]);
@@ -119,9 +124,9 @@ describeIfDb('CH10.4 WhatsApp claim and sending state, on a scratch Postgres', (
      */
     const rows = await q<{ id: string; next_attempt_at: Date }>('SELECT id, next_attempt_at FROM comms_hub_deliveries WHERE id = ANY($1::uuid[])', [[held, other, inApp]]);
     const nextAttempt = Object.fromEntries(rows.map((r) => [r.id, new Date(r.next_attempt_at).getTime()]));
-    // Released: `clearBreaker` moves it to the real clock, so it is due the moment this runs. Both
-    // sides of this comparison are the real clock, which is why it cannot rot. Comparing it to
-    // `until` instead would be a fresh time bomb: true only until 2026-12-03T18:00Z.
+    // Released: `clearBreaker` moves it to the real clock (now()), so it is due the moment this runs.
+    // Both sides of this comparison are the real clock, which is why it cannot rot - we assert it was
+    // pulled to <= now, never that it equals `until` (it no longer does, which is the whole point).
     expect(nextAttempt[held]).toBeLessThanOrEqual(Date.now());
     // Untouched: still EXACTLY the instants set above. Fixed on both sides, so never time-dependent.
     expect({ other: nextAttempt[other], inApp: nextAttempt[inApp] })
