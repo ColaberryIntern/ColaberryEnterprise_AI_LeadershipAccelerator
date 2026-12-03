@@ -134,7 +134,7 @@ export const CCAR_F_SAMPLE_ITEMS: DraftRevisionInput[] = [
     [['A', 'Inside the refund tool, which validates its own input and returns an error the agent must handle'],
      ['B', 'In the system prompt, restated more forcefully and repeated at the end of the instructions'],
      ['C', 'In a post-hoc audit that flags any refund over $50 for a supervisor to review the next day'],
-     ['D', 'In a confirmation step that asks the customer to acknowledge the limit before the refund runs, aiming to increase compliance']],
+     ['D', 'In a confirmation step that asks the customer to acknowledge the limit before the refund runs, and logs the acknowledgement']],
     ['A'],
     'A business rule with money attached is enforced where it cannot be talked around. The tool validates its own input and returns an error the agent must handle. Prompts express intent; tools enforce it.',
     { B: 'A stronger version of the instruction that just failed.',
