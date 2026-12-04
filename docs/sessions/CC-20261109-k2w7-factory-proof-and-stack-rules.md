@@ -36,8 +36,10 @@ Instruction (`factorySystemPrompt`), three additions:
    audio but cannot record it, a detector is not a segmenter.
 3. **THE LEARNER MUST BE ABLE TO RUN IT WITH NO ACCOUNT ANYWHERE.** Replaces the old
    "never require a paid service or an API key the learner would have to buy", which
-   banned only *paid* access and so allowed every free-but-gated credential. Offers the
-   fixture-plus-swap-in-later pattern for ideas that only make sense against a service.
+   banned only *paid* access and so allowed every credential that costs nothing and still
+   gates the learner: an OAuth client, a service account, a reviewed developer token.
+   Offers the fixture-plus-swap-in-later pattern for ideas that only make sense against
+   a service.
 
 Checker (`structuralCheck`), two new rules, both lexically decidable:
 
@@ -87,3 +89,23 @@ pinned as a case that must be REJECTED.
 - Both new rules will reject some prompts that would have survived a test-build, because
   they raise the bar on the *proof* rather than on the idea. The Trust Layer and Control
   Room prompts, both of which passed, would now be sent back for a real proof step.
+
+## What the outbound-copy scan actually reads, checked rather than assumed
+
+The first push of this branch failed `bannedWordOutboundCopy.test.ts`, because the
+instruction text used a four-letter word for "costs nothing" that 40 TAC 807.172(d)
+forbids us to advertise. Rewording it fixed the build.
+
+The commit that fixed it claimed the scan reads comments as well as strings. That was
+wrong and had not been checked. Three controls were then run on this file:
+
+| Where the banned word was planted | Suite result |
+|---|---|
+| Inside a string literal in the instruction | 1 failed, 16 passed |
+| Inside a `//` line comment | 17 passed |
+| Inside a `/* */` block comment | 17 passed |
+
+So the scan reads **string literals only**. The real cause was the instruction text, not
+the comment above it. The code comment now states the verified behavior, and the wording
+is kept consistent in the comment as well, so nobody copies the banned word out of a
+comment and into a string.
