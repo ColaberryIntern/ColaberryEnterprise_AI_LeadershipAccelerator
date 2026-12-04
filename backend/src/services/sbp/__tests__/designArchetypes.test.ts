@@ -112,10 +112,26 @@ describe('every room is legible, measured rather than claimed', () => {
     }
   });
 
-  it('computes a ratio the same way WCAG does, on the two cases with known answers', () => {
+  it('computes a ratio the same way WCAG does, on the cases with known answers', () => {
     // Without this, the contrast test above could pass because the function is wrong.
     expect(Math.round(contrastRatio('#000000', '#FFFFFF') * 100) / 100).toBe(21);
     expect(contrastRatio('#FFFFFF', '#FFFFFF')).toBe(1);
+  });
+
+  it('weights the channels by perceived brightness, which grey cases cannot prove', () => {
+    /*
+     * Found by mutation: replacing WCAG's 0.2126 / 0.7152 / 0.0722 coefficients with a flat
+     * average of the three channels passed all thirty palette assertions AND both known-answer
+     * cases above, because black, white and grey have equal channels and so cannot tell the two
+     * formulas apart. A palette could then have been tuned against a contrast function that
+     * weighted blue nine times too heavily, and nothing here would have said so.
+     *
+     * The three primaries on white are the cases that separate them. These ratios are the
+     * published WCAG values; under a flat average all three would read 2.74.
+     */
+    expect(contrastRatio('#FF0000', '#FFFFFF')).toBeCloseTo(4.0, 1);
+    expect(contrastRatio('#00FF00', '#FFFFFF')).toBeCloseTo(1.37, 1);
+    expect(contrastRatio('#0000FF', '#FFFFFF')).toBeCloseTo(8.59, 1);
   });
 
   it('is symmetric, so pair order cannot hide a failure', () => {
