@@ -20,9 +20,9 @@ Every Basecamp to-do this system or a Claude Code session creates must be readab
 ## 3. Steps
 
 ### Creating a ticket
-1. Write the body with the six required sections: **What**, **Why**, **Inputs** (links to the exact records, pages and files), **Facts** (optional: who does it, due rules, source), **Done when** (checkable items), **How this closes** (who closes it and that two PDFs come first). Signal: `missingSections(body)` returns `[]`.
+1. Write the body with the five required sections, **What**, **Why**, **Inputs** (links to the exact records, pages and files), **Done when** (checkable items) and **How this closes** (who closes it and that two PDFs come first), plus **Facts** when there are any (who does it, due rules, source). Signal: `missingSections(body)` returns `[]`.
 2. Strip anything that must not be in Basecamp: signed links and tokens (`stripSignedLinks`), whole emails (subject, sender, date and a summary only), internal pricing for client-visible projects. Signal: the unit tests in `backend/src/services/enterpriseIntake/__tests__/enterpriseIntakeTicketBodies.test.ts` pass.
-3. Create it through `createTicket`. A Claude Code build list is created with the `kit-to-ladder` skill, which writes the same sections. Signal: the to-do's description shows every section heading.
+3. Create it through `createTicket`. A Claude Code build list is created with the `kit-to-ladder` skill, which writes its own complete shape (AI tickets: what, why, inputs, facts, acceptance criteria and the close-out; milestone tickets: what, why and how it closes); that shape is the standard for session-built lists. Signal: the to-do's description shows every section heading.
 
 ### Closing a ticket
 1. Write two HTML pages: the visual (must render to exactly one page) and the document.
@@ -36,10 +36,11 @@ To-dos with full descriptions; two PDFs on every closed to-do; for Enterprise In
 ## 5. Verification
 - `node scripts/lint-bc-close.js` prints `0 new direct closes`; `node scripts/lint-bc-close.js --self-test` passes.
 - `cd backend && node ../node_modules/jest/bin/jest.js -c jest.config.ts src/services/ops src/services/enterpriseIntake` passes.
-- On a live list: every to-do has a description with the six sections; every completed to-do carries two PDF attachments.
+- On a live list: every to-do the service created has a description with the five required sections; every completed to-do carries two PDF attachments.
 
 ## 6. Edge cases / failure modes
-- **PDF render times out or runs over one page (visual):** the Enterprise Intake step stays open, a marker comment says why, and the sweep retries at 15 then 30 minutes, three attempts in all, then posts one dead-letter comment and stops. Fix the cause, delete the markers, and the next sweep retries.
+- **PDF render times out or runs over one page (visual):** the Enterprise Intake step stays open, a marker comment says why, and the sweep retries at 15 then 30 minutes, three attempts in all, then posts one dead-letter comment and stops. To recover: fix the cause, trash the [bt-close-failed] and [bt-close-gave-up] comments on the to-do, and the step's next tick tries again as attempt 1 (the 5-minute sweep for the form, interview and research steps; the admin action on the Enterprise client page for the others).
+- **The marker comment itself cannot be posted (Basecamp down at that moment):** the step stays open with no marker. The form step is re-driven by the sweep anyway; interview and research are re-driven because their tick is only recorded on a close; any other step closes on its next admin action, or through `.claude/skills/kit-to-ladder/scripts/closeout.js` with its two PDFs.
 - **The gate refuses (rule 1, 2 or 3):** same as a render failure; it is never routed around.
 - **A to-do already closed without PDFs (before 2026-12-04):** `backend/src/scripts/backfillIntakeTicketDetails.ts` attaches the two PDFs and leaves it closed (Ali, M0 Q2 A).
 - **A new direct close in code:** CI fails with `file:line`. Move the close onto `closeTicket`, or, for a real exemption, add the file to the lint's allowlist with the reason and get Ali's sign-off in the PR.
@@ -48,5 +49,5 @@ To-dos with full descriptions; two PDFs on every closed to-do; for Enterprise In
 ## 7. Safety constraints
 - Every Basecamp write is made as Ali (person 17454835) through the server-side token; never as another real person.
 - Attach and close are idempotent: a PDF already on the to-do is not attached again, and closing a closed to-do is a no-op.
-- Every Basecamp call has a timeout (15 s default, `BC_TIMEOUT_MS`) and at most 5 retries on 429, 5xx or timeout (`backend/src/services/ops/basecampClient.ts`); a PDF render has its own 30 s limit.
+- Every Basecamp call has a timeout (15 s default, `BC_TIMEOUT_MS`). A 429 or 503 is retried up to 5 times with backoff, and so is a timed-out GET or PUT; a POST (create, comment, attach, close) is never retried after a timeout, because Basecamp may already have made it (`backend/src/services/ops/basecampClient.ts`, `backend/src/services/ops/bcRetry.ts`). A PDF render has its own 30 s limit.
 - No secrets, signed links or whole emails in a ticket body or a PDF.

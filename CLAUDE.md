@@ -740,7 +740,7 @@ Quick reference: capture script at `scripts/captureProductionScreenshots.js`, ou
 
 Ali, 2026-12-04: "You can't close tickets without 2 visual html's converted to pdf's ... These tickets don't have any details. They should be detailed so the AI connecting to it can understand everything that's going on."
 
-- **Create:** every to-do carries What, Why, Inputs (links), Facts, Done when, and How this closes. Build lists from a session use the `kit-to-ladder` skill; code uses `createTicket` in `backend/src/services/ops/basecampTickets.ts`, which refuses a body missing a section.
+- **Create:** every to-do carries What, Why, Inputs (links), Done when and How this closes (plus Facts when there are any). Build lists from a session use the `kit-to-ladder` skill; code uses `createTicket` in `backend/src/services/ops/basecampTickets.ts`, which refuses a body missing a section.
 - **Close:** only after two PDFs rendered from HTML (a one-page visual and a document) are attached, and only through the gate: `closeTicket` in code, `scripts/artifacts/closeTicket.js` or the skill's `.claude/skills/kit-to-ladder/scripts/closeout.js` from a session. Never call the completion endpoint directly. The hook `~/.claude/hooks/bc-close-gate.js` blocks it in a session and `scripts/lint-bc-close.js` fails CI on it.
 - If the gate refuses, the ticket stays open: fix the artifacts, never route around it.
 

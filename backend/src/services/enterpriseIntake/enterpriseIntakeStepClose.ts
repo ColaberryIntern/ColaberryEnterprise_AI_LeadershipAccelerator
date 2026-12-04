@@ -13,8 +13,9 @@
  * "[bt-close-gave-up:<step>]" comment (the dead letter) and never retries that step again. The markers are the
  * durable attempt counter, so no schema change was needed.
  * NOT HANDLED: if Basecamp is down when the marker itself would be posted, that step has no marker and only the FORM
- * step is re-driven without one (it is always due once the list exists). Any other such step is closed by re-running
- * backend/src/scripts/backfillIntakeTicketDetails.ts.
+ * step is re-driven without one (it is always due once the list exists); interview and research are re-driven because
+ * their tick is stamped only on a close; any other step closes on its next admin action, or by hand with closeout.js.
+ * See directives/create-and-close-basecamp-tickets.md.
  */
 import { Op } from 'sequelize';
 import EnterpriseIntake from '../../models/EnterpriseIntake';
@@ -120,7 +121,7 @@ export async function closeStep(project: string, listId: string, key: string, no
     if (d === 'done') return 'gave_up';
     if (d === 'give_up') {
       await bcPost(`/buckets/${project}/recordings/${todo.id}/comments.json`, {
-        content: `<div><strong>Gave up closing this step after ${MAX_CLOSE_ATTEMPTS} attempts.</strong> ${esc(gaveUpMark(key))}</div><div>Fix the reason in the comments above, then run backend/src/scripts/backfillIntakeTicketDetails.ts (it attaches the PDFs), and close it through the ticket gate.</div>`,
+        content: `<div><strong>Gave up closing this step after ${MAX_CLOSE_ATTEMPTS} attempts.</strong> ${esc(gaveUpMark(key))}</div><div>To recover: fix the cause, trash the [bt-close-failed] and [bt-close-gave-up] comments on the to-do, and the step's next tick tries again as attempt 1 (the 5-minute sweep for the form, interview and research steps; the admin action on the Enterprise client page for the others).</div>`,
       });
       log('enterprise_intake_step_close_gave_up', 'partial', { list_id: listId, step: key });
       return 'gave_up';

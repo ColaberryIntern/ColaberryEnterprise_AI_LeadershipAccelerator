@@ -8,7 +8,7 @@
  * The close rule already bound Claude Code sessions (~/.claude/hooks/bc-close-gate.js), but a backend service never
  * passes through a Claude hook, so services closed to-dos with no PDFs and created one-line to-dos. This module is the
  * runtime half of the rule; scripts/lint-bc-close.js fails CI on any completion call outside it, and
- * directives/basecamp_ticket_standard.md writes it down.
+ * directives/create-and-close-basecamp-tickets.md writes it down.
  *
  * CREATE: createTicket refuses a body missing What, Why, Inputs, Done when or How this closes (Facts is optional).
  * CLOSE: closeTicket refuses unless (1) at least two distinct PDFs are on the to-do, (2) no PDF is on it twice,
