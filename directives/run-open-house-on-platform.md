@@ -29,6 +29,11 @@ Run a 60-minute, interactive Open House that converts attendees into annual memb
 3. **Build:** `node build.js C:/Users/ali_m/Downloads/open-house-screenshots <outDir>`.
    - Success signal: `BUILD OK slides=29 questions=11 minutes=60`.
    - Lint failures (a banned word, a missing question cadence, minutes ≠ 60) stop the build.
+   - **If the deck has the EVERYBODY draw** (`data-everybody` on a raffle slide), patch it before saving:
+     `node backend/src/scripts/lib/openHouseEverybodyPatch.js deck.html deck.html`.
+     - Success signal: `"outcome":"success"`. `"already":true` means it was patched before; that is fine.
+     - An `AnchorMissing` error means the deck's script changed. Do not ship it unpatched: fix the patch's anchors first.
+     - Why: on Dec 3 2026 the 50% offer only switched on from a second Draw press, which was skipped, so the offer never went on. After the patch, showing the EVERYBODY slide switches it on, and the slide says in green or red whether it worked.
 4. **Point `save.js` at the new session.** `SID` is currently hard-coded to the Oct 29 session `bc01abe2-d05c-4b63-89b8-09393f22c006`; change it to the new session's id. (Taking the id as an argument is an open follow-up.)
 5. **Copy the files to prod and dry-run:**
    - `scp` `deck.html`, `guide.html` and `save.js` to `/tmp` on the VPS.
@@ -79,11 +84,13 @@ Run a 60-minute, interactive Open House that converts attendees into annual memb
 - Guest join: `GET /api/portal/sessions/<sid>/join` returns the phone page (200) for an Open House title. The voting endpoints refuse non-Open-House sessions.
 - Draws: after the show, `raffle-winners` returns 6 rows: `oh-raffle-books` #1–3 and `oh-raffle-scholar` #1–3. Without a kit token or admin login it returns 401.
 - Credits: on a winner's Subscription view, `credit_cents_by_plan.annual = 89400` and `monthly = 0`. A grant re-run ends `granted=0 already=<n>`.
+- EVERYBODY offer: before saving, the deck contains `oh-everybody-patch v1`. During the show, the EVERYBODY slide reads "✅ 50% off the year is ON … for N people". Confirm in the database: `SELECT kit_config_json->'flashDiscount' FROM live_sessions WHERE id = '<sid>'` is not null.
 
 ## 6. Edge cases / failure modes
 - **"No entrants left to draw":** nobody tapped "I'm in", or everyone who did has already won. Ask the room to tap in, then draw again.
 - **Draw refused with 409:** the giveaway question isn't the one on screen. Go back to the giveaway slide and draw from there.
 - **Draw attempted in Rehearse:** this is by design; draws only run in live Present.
+- **EVERYBODY slide shows red "NOT on yet":** read the reason on the slide, fix it (for example, the session title must contain "Open House"), then press **F** on that slide to try again. The server call is idempotent, so retrying never widens who qualifies.
 - **Backend deploy during the show:** the container restarts in about 60–90 seconds. Draws already made are in the database and reappear when the deck reopens. Avoid deploying in the hour of an Open House.
 - **Winners not recorded** (an event run on a deck saved before 2026-10-31, which kept winners in the browser): recover them from the Zoom cloud recording (support@colaberry.com), checking the transcript, screen frames and guest list. Insert them shaped like a guest draw. This was done for Oct 29.
 - **The deck shows the default class slides instead of the custom deck:** the title doesn't contain "Open House", or `customDeck` is null. Fix the title, or re-run step 6.

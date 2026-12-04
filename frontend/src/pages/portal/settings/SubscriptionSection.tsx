@@ -91,8 +91,8 @@ const SubscriptionSection: React.FC<{ onToast?: (m: string) => void }> = ({ onTo
       const code = err?.response?.data?.error;
       flash(code === 'billing_unconfigured'
         ? 'Payments aren’t enabled in this environment yet.'
-        : code === 'already_subscribed'
-          ? (err?.response?.data?.message || 'You already have an active membership.')
+        : code === 'already_subscribed' || code === 'payments_unavailable'
+          ? (err?.response?.data?.message || 'Our payment system is not responding right now. Please email taiwo@colaberry.com for a payment link.')
           : 'Could not start checkout right now. Please try again.');
     } finally { setBusy(false); }
   };

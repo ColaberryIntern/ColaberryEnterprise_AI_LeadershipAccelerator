@@ -17,7 +17,20 @@ const fs = require('fs');
 const KIT = '/tmp/ali-signature';
 const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director / Forward Deployed AI Engineer', 'Colaberry Inc.', '', '200 Chisholm Place, Suite 200, Plano, TX 75075', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Design Your AI Organization: https://advisor.colaberry.ai/advisory'].join('\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const linkify = (s) => s.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" style="color:#3a8fb5;text-decoration:none;">${u}</a>`);
+// 4 Dec 2026 (Ali: "You are sending out fake links. Prevent that from happening"). Two faults, both fixed here:
+//  1. Sentence punctuation after a URL became part of the link: "...open-house." pointed at /open-house. (a dead page).
+//     Trailing . , ; : ! ? ) ] } ' " now stay outside the link.
+//  2. No X-MC-Track header, so Mandrill rewrote every href to an http://track.colaberry.com redirect: the reader saw one
+//     address and the click went to another, which is exactly what a phishing link looks like. Sends now set
+//     X-MC-Track: none (MAIL_HEADERS), and renderedGuards refuses any link whose target is not the text shown.
+const TRAILING_PUNCT = /[.,;:!?)\]}'"]+$/;
+const linkify = (s) => s.replace(/https?:\/\/[^\s<]+/g, (raw) => {
+  const tail = (raw.match(TRAILING_PUNCT) || [''])[0];
+  const u = raw.slice(0, raw.length - tail.length);
+  return `<a href="${u}" style="color:#3a8fb5;text-decoration:none;">${u}</a>${tail}`;
+});
+/** Mandrill: no open or click tracking, so every link reaches the reader exactly as written. */
+const MAIL_HEADERS = { 'X-MC-Track': 'none' };
 
 // Real HTML tag names only, so plain text such as "x < 5" or an address written as <someone@example.com> is not refused.
 const HTML_TAG = /<\s*\/?\s*(p|a|br|div|span|b|i|u|s|strong|em|small|font|ul|ol|li|table|thead|tbody|tr|td|th|h[1-6]|img|hr|blockquote|pre|code|section|header|footer|html|head|body|style|script|meta|link|center|sup|sub)\b[^<>]*>/i;
@@ -59,6 +72,13 @@ function renderedGuards(bodyHtml) {
   for (const m of bodyHtml.matchAll(/href="([^"]*)"/gi)) {
     if (/[<>\s]/.test(m[1]) || /&quot;|&lt;|&gt;/.test(m[1])) { fails.push(`a link is malformed: ${m[1].slice(0, 60)}`); break; }
   }
+  // A link must go exactly where it says it goes, and never end in sentence punctuation.
+  for (const m of bodyHtml.matchAll(/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const shown = m[2].replace(/<[^>]+>/g, '').trim();
+    if (shown !== m[1]) fails.push(`a link shows ${shown.slice(0, 60)} but points somewhere else`);
+    if (TRAILING_PUNCT.test(m[1])) fails.push(`a link ends in punctuation and would not open: ${m[1].slice(0, 60)}`);
+    if (/track\.colaberry\.com|mandrillapp\.com\/track/i.test(m[1])) fails.push('a link points at a click tracker');
+  }
   return fails;
 }
 
@@ -85,16 +105,17 @@ async function main() {
   }
   const attachments = [{ filename: 'colaberry-logo.png', path: `${KIT}/ali_signature_logo.png`, cid, contentDisposition: 'inline' }, ...(j.attachments || []).map((a) => ({ filename: a.filename, path: a.path }))];
   const bcc = [j.bcc, 'ali@colaberry.com'].filter(Boolean).join(', ');
-  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, html_signature: /alt="Colaberry"/.test(html), logo_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
+  const links = [...paragraphs.matchAll(/href="([^"]*)"/gi)].map((m) => m[1]);
+  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, click_tracking: 'off', links, html_signature: /alt="Colaberry"/.test(html), logo_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
   if (j.dry) { console.log(JSON.stringify({ dry: true, ...summary })); console.log('\n' + text); process.exit(0); }
   const nodemailer = require('nodemailer');
   const t = nodemailer.createTransport({ host: 'smtp.mandrillapp.com', port: 587, secure: false, auth: { user: 'apikey', pass: process.env.MANDRILL_API_KEY } });
-  const info = await t.sendMail({ from: '"Ali Muwwakkil" <ali@colaberry.com>', to: j.to, cc: j.cc, bcc, subject: j.subject, text, html, attachments, ...headers });
+  const info = await t.sendMail({ from: '"Ali Muwwakkil" <ali@colaberry.com>', to: j.to, cc: j.cc, bcc, subject: j.subject, text, html, attachments, headers: MAIL_HEADERS, ...headers });
   console.log(JSON.stringify({ sent: true, accepted: info.accepted, rejected: info.rejected, response: String(info.response).slice(0, 40), ...summary }));
   process.exit(0);
 }
 
-module.exports = { bodyGuards, renderBody, renderedGuards };
+module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS };
 
 if (process.env.SEND_JSON) {
   main().catch((e) => { console.log(JSON.stringify({ error: e.message.slice(0, 300) })); process.exit(1); });

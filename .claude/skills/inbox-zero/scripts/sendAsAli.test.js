@@ -65,6 +65,32 @@ test('the second lock catches escaped tags and broken links in finished HTML', (
   assert.ok(renderedGuards('<p><a href="https://x.example/&lt;a">x</a></p>').some((f) => /malformed/.test(f)));
 });
 
+// 4 Dec 2026: Opeyemi's email showed https://enterprise.colaberry.ai/open-house. with the period inside the link, and
+// every link went through an http://track.colaberry.com redirect instead of the address shown.
+test('sentence punctuation after a URL stays outside the link', () => {
+  const html = renderBody('Find the next date at https://enterprise.colaberry.ai/open-house.');
+  assert.match(html, /<a href="https:\/\/enterprise\.colaberry\.ai\/open-house"[^>]*>https:\/\/enterprise\.colaberry\.ai\/open-house<\/a>\./);
+  assert.deepStrictEqual(renderedGuards(html), []);
+  for (const [body, url] of [['(see https://x.example/a)', 'https://x.example/a'], ['Go to https://x.example/b, then sign in.', 'https://x.example/b'], ['Is it https://x.example/c?', 'https://x.example/c'], ['"https://x.example/d"', 'https://x.example/d']]) {
+    assert.ok(renderBody(body).includes(`href="${url}"`), body);
+  }
+});
+
+test('a URL that does not end in punctuation is unchanged (Zoom pwd links keep their dots inside)', () => {
+  assert.match(renderBody('Join https://colaberry.zoom.us/j/1?pwd=a.b.1 now'), /href="https:\/\/colaberry\.zoom\.us\/j\/1\?pwd=a\.b\.1"/);
+});
+
+test('refuses a link whose target is not the text shown, a tracker link, or a link ending in punctuation', () => {
+  assert.ok(renderedGuards('<p><a href="http://track.colaberry.com/track/click/1">https://enterprise.colaberry.ai/open-house</a></p>').some((f) => /points somewhere else/.test(f)));
+  assert.ok(renderedGuards('<p><a href="http://track.colaberry.com/x">http://track.colaberry.com/x</a></p>').some((f) => /click tracker/.test(f)));
+  assert.ok(renderedGuards('<p><a href="https://x.example/a.">https://x.example/a.</a></p>').some((f) => /ends in punctuation/.test(f)));
+});
+
+test('every send turns Mandrill click and open tracking off', () => {
+  const { MAIL_HEADERS } = require('./sendAsAli');
+  assert.strictEqual(MAIL_HEADERS['X-MC-Track'], 'none');
+});
+
 test('keeps the existing guards', () => {
   assert.ok(bodyGuards('Hi\n\nA dash — here', META).some((f) => /dash/.test(f)));
   assert.ok(bodyGuards('Hi\n\nOk.\n\nThanks,\nAli', META).some((f) => /sign-off/.test(f)));
