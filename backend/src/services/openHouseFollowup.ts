@@ -24,8 +24,12 @@
  *
  * Failure modes handled: no campaign / not active / session missing or not ended (nothing
  * booked, reason returned); a per-person failure is counted and logged and the rest continue.
- * Not handled: attendance outside the platform (Zoom-direct joiners look "missed"; the missed
- * copy is written to be true either way).
+ * Zoom (Dec 4 fix): people matched from the Zoom participant report (openHouseZoomAttendance.ts,
+ * stored in open_house_zoom_attendance) count as attended too. Someone already booked as missed
+ * and then matched is moved to the attended track (their missed rows are marked reclassified,
+ * which this module ignores when checking for an existing booking).
+ * Not handled: a Zoom joiner whose Zoom email and name match no registrant or lead (they stay
+ * "missed"; the missed copy is written to be true either way).
  */
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
@@ -35,6 +39,7 @@ import {
   followupStepCopy, firstNameOf, screenFollowupCopy, FollowupTrack, FollowupCopyKey, NextOpenHouse, OPEN_HOUSE_SIGNUP_URL, PORTAL_PLANS_URL,
 } from './openHouseFollowupCopy';
 import type { SequenceStep } from '../models/FollowUpSequence';
+import { ZOOM_ATTENDANCE_TABLE, ensureZoomAttendanceTable } from './openHouseZoomAttendanceStore';
 
 export const OPEN_HOUSE_FOLLOWUP_KEY = 'open_house_followup';
 
@@ -78,6 +83,8 @@ WITH here AS (
     UNION
     SELECT LOWER(e.email) FROM session_pulse sp JOIN enrollments e ON e.id = sp.enrollment_id
      WHERE sp.session_id = :sid AND e.email IS NOT NULL
+    UNION
+    SELECT z.email_lower FROM ${ZOOM_ATTENDANCE_TABLE} z WHERE z.session_id = CAST(:sid AS uuid)
   ) h WHERE email NOT LIKE '%@colaberry.com'
 ), reg AS (
   SELECT DISTINCT r.email_lower AS email FROM open_house_registrations r
@@ -94,7 +101,8 @@ SELECT p.email, p.track, l.id AS lead_id, l.name
  WHERE l.id IS NULL OR (
    NOT EXISTS (SELECT 1 FROM campaign_leads cl WHERE cl.campaign_id = :campaignId AND cl.lead_id = l.id AND cl.status = 'removed')
    AND NOT EXISTS (SELECT 1 FROM scheduled_emails se WHERE se.campaign_id = :campaignId AND se.lead_id = l.id
-                   AND se.metadata->>'event_session_id' = CAST(:sid AS text)))
+                   AND se.metadata->>'event_session_id' = CAST(:sid AS text)
+                   AND COALESCE(se.metadata->>'reclassified', '') <> 'true'))
  ORDER BY p.track, p.email`;
 
 interface SessionRow { id: string; title: string; session_date: string; start_time: string; end_time: string | null; status: string; open_house_event_id: string | null }
@@ -206,7 +214,7 @@ export function followupAiNotes(input: {
   const lines = [
     `OPEN HOUSE FOLLOW-UP. The Colaberry Open House was on ${input.eventDate}.`,
     input.track === 'attended'
-      ? 'This person CHECKED IN on the platform during the Open House. Thank them for coming.'
+      ? 'This person ATTENDED the Open House (checked in on the platform or joined the Zoom room). Thank them for coming.'
       : 'This person registered but did NOT check in on the platform. They may still have joined on Zoom directly, so never say they were absent or that we missed them: say we did not see them check in, thank them if they did join, and make it easy to catch up.',
   ];
   const allowed: string[] = [];
@@ -272,6 +280,8 @@ export async function bookOpenHouseFollowups(sessionId: string, opts: { now?: Da
   if (!s) return empty('no_session');
   if (!s.open_house_event_id || s.status === 'cancelled') return empty('not_open_house');
   if (now.getTime() < sessionEnd(s).getTime() + FOLLOWUP_GRACE_MINUTES * 60_000) return empty('not_ended');
+  // FOLLOWUP_PEOPLE_SQL reads the Zoom attendance table; it must exist even before any import.
+  await ensureZoomAttendanceTable();
 
   const [seq] = await sequelize.query<{ steps: SequenceStep[] }>(
     `SELECT steps FROM follow_up_sequences WHERE id = :id`, { replacements: { id: campaign.sequence_id }, type: QueryTypes.SELECT },

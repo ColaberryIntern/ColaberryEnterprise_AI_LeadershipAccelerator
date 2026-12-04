@@ -267,7 +267,7 @@ describe('OH1w: stepsForTrack and followupAiNotes', () => {
   it('attended: only the Today page', () => {
     const n = followupAiNotes({ ...base, track: 'attended', next: null });
     expect(n.allowed).toEqual([PORTAL_TODAY_URL]);
-    expect(n.notes).toMatch(/CHECKED IN/);
+    expect(n.notes).toContain('ATTENDED the Open House (checked in on the platform or joined the Zoom room)');
   });
   it('missed: never "we missed you", recording only when set, sign-up only when not registered', () => {
     const plain = followupAiNotes({ ...base, track: 'missed', next: { when_label: 'Dec 17', registered: false } });
