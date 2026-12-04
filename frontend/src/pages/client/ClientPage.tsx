@@ -166,8 +166,14 @@ const ClientPage: React.FC = () => {
         <div style={grid}>
           <section style={card} aria-labelledby="cp-team">
             <h2 id="cp-team" style={h2}>Your team</h2>
-            <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>Invite colleagues so they can follow the pilot and take the AI training too.</p>
-            <InviteForm />
+            {o.canInvite ? (
+              <>
+                <p style={{ ...muted, marginBottom: 'var(--space-4)' }}>Invite colleagues so they can follow the pilot and take the AI training too.</p>
+                <InviteForm />
+              </>
+            ) : (
+              <p data-testid="client-invite-ask" style={muted}>You were invited to follow this pilot. To add more colleagues, ask {client.name}.</p>
+            )}
           </section>
           <section style={card} aria-labelledby="cp-train">
             <h2 id="cp-train" style={h2}>Your AI training</h2>

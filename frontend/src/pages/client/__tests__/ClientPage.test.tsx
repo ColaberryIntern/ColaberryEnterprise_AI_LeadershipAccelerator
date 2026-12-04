@@ -40,6 +40,7 @@ const OVERVIEW = {
   ],
   meeting: { start: '2026-12-02T16:00:00Z', link: 'https://meet.example/abc' },
   demo: { state: 'ready', message: 'Your Command Center and demo are ready.', commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: null },
+  canInvite: true,
 };
 const hrefs = () => [...container.querySelectorAll('a')].map((a) => [a.textContent?.trim(), a.getAttribute('href')]);
 
@@ -80,6 +81,15 @@ describe('ClientPage', () => {
     for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
     expect(mockInvite).toHaveBeenCalledWith({ emails: ['pat@acme.test'] });
     expect(container.textContent).toContain('Invite sent to pat@acme.test.');
+  });
+
+  it('EP5.2: an invited colleague sees the whole page, but no invite form; it names who can add people', async () => {
+    mockGet.mockResolvedValue({ ...OVERVIEW, canInvite: false });
+    await render();
+    expect(container.textContent).toContain('Brightline Freight');
+    expect(hrefs()).toEqual(expect.arrayContaining([['Open Command Center', 'https://x/cc/']]));
+    expect(container.querySelector('[data-testid="client-invite"]')).toBeNull();
+    expect(container.querySelector('[data-testid="client-invite-ask"]')!.textContent).toContain('ask Dana Reyes');
   });
 
   it('ready: company, both buttons, the meeting in Central time, what they told us, and the way to training', async () => {
