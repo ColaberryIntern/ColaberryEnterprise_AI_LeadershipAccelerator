@@ -57,11 +57,21 @@ one (info, "engagement not scored").
 - `frontend` jest, `--testPathPattern=agentDetailV2`: **23 suites, 258 tests, all passed**,
   including the two new suites and the amended outbound-tab case.
 - `backend` `tsc --noEmit`: **exit 0**.
-- `frontend` `tsc --noEmit`: exit 2, **9 errors, 0 of them in `src/`**. All nine are parse errors
-  inside `node_modules/@types/d3-dispatch/index.d.ts`, which uses `const` type parameters
-  (TypeScript 5.0+) while the frontend pins TypeScript 4.9.5. Local dependency drift in this
-  worktree's root `node_modules`; unrelated to this diff, which touches no d3 and no types
-  package. CI installs from the lockfile and is the authority.
+- `frontend` `tsc --noEmit`: **not verified locally.** Corrected after first being written up here
+  as dependency drift, which it was not.
+
+  The run exited 2 with 9 parse errors inside `node_modules/@types/d3-dispatch/index.d.ts`, all on
+  `const` type parameters (TypeScript 5.0+). The cause was the compiler, not the package:
+  `frontend/node_modules` does not exist in this worktree, and must not (installing there prunes
+  the main tree), so `npx tsc` resolved the **root** TypeScript 4.9.5 and read declarations written
+  for 5.x. `frontend/package.json` pins `typescript: ^5.7.3`, and both lockfiles pin
+  `@types/d3-dispatch` at the same 3.0.7 that is installed, so there is no drift to blame.
+
+  The honest statement is that this gate has no local evidence. CI's Frontend typecheck job, which
+  installs frontend dependencies and therefore runs 5.7.3, is the only authority for it.
+
+  Worth keeping: a worktree with no `frontend/node_modules` silently typechecks the frontend with
+  the backend's compiler, and reports version-skew parse errors that look like a broken dependency.
 
 ## Not done here
 
