@@ -77,7 +77,7 @@ const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional() }).strict();
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), staff: z.boolean().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
   key: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   buildPct: z.number().nullable(), verified: z.number().nullable(), total: z.number().nullable(),

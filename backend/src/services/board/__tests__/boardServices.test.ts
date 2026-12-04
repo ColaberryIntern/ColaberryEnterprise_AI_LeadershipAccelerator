@@ -45,7 +45,7 @@ describe('identity: matched by email, sections from the platform, approvers from
     govMemberProjects: async () => [], agentDomains: async () => [], enrolledName: async () => null, ...over,
   });
   it('an unknown email is known:false with no sections; case and spaces do not matter', async () => {
-    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], govTeam: false });
+    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], govTeam: false, staff: false });
   });
   it('v1.40.0 gov team: Ram and the gov lead are known, on the gov team, see every contract (gov_contracts) and are not approvers', async () => {
     for (const email of ['Ram@Colaberry.com', 'sharath@colaberry.com']) {
@@ -58,6 +58,25 @@ describe('identity: matched by email, sections from the platform, approvers from
     expect(isGovTeam('nobody@x.com', true)).toBe(true);
     expect(govTeamEmails({ BOARD_GOV_TEAM_EMAILS: ' A@x.com, junk ,b@x.com' } as never)).toEqual(['a@x.com', 'b@x.com', 'sharath@colaberry.com']);
     expect(govTeamEmails({} as never)).toEqual(['ali@colaberry.com', 'ram@colaberry.com', 'kes@colaberry.com', 'sharath@colaberry.com']);
+  });
+  it('staff flag: only a Colaberry employee on the staff roster; interns and outside emails never; a roster error fails closed', async () => {
+    const grant = async () => ({ role: 'admin', extras: [], name: 'Farhat' });
+    expect((await resolveBoardIdentity('Farhat@Colaberry.com', deps({ staffGrant: grant }))).staff).toBe(true);
+    // An intern with management sections through a staff grant on a non-company email is not staff.
+    const outside = await resolveBoardIdentity('intern@gmail.com', deps({ staffGrant: grant }));
+    expect(outside.sections.length).toBeGreaterThan(0);
+    expect(outside.staff).toBe(false);
+    // A gov intern or agent builder on a company email without a staff grant is not staff.
+    expect((await resolveBoardIdentity('obi@colaberry.com', deps({ govMemberProjects: async () => ['p1'], agentDomains: async () => ['sales'] }))).staff).toBe(false);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const boom = await resolveBoardIdentity('farhat@colaberry.com', deps({ staffGrant: async () => { throw new TypeError('db down'); } }));
+    expect(boom.staff).toBe(false);
+    expect(warn.mock.calls.map((c) => String(c[0])).join(' ')).toContain('board_identity_staff_lookup_failed');
+    warn.mockRestore();
+    const { isStaff } = await import('../boardIdentity');
+    expect(await isStaff('farhat@colaberry.com', deps({ staffGrant: grant }))).toBe(true);
+    expect(await isStaff('farhat@gmail.com', deps({ staffGrant: grant }))).toBe(false);
+    expect(await isStaff('nobody@colaberry.com', deps())).toBe(false);
   });
   it('a gov intern is known through membership alone, with no management sections', async () => {
     const who = await resolveBoardIdentity('omolola@gmail.com', deps({ govMemberProjects: async () => ['p1'], enrolledName: async () => 'Omolola' }));
