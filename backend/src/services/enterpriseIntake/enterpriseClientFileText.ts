@@ -7,6 +7,10 @@
  * emails, calls) are cut first and the cut is said in words. Pure.
  */
 import { isUnavailable, type ClientFile, type Section } from './enterpriseClientFile';
+import { stripSignedLinks } from './enterpriseIntakeText';
+
+/** Signed links never leave the server in this text: one guard for the whole intake service (enterpriseIntakeText). */
+export { stripSignedLinks };
 
 export const TEXT_CAP = 150_000;
 const TZ = 'America/Chicago';
@@ -18,8 +22,6 @@ const when = (v: unknown): string => {
   return `${new Intl.DateTimeFormat('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d)} CT`;
 };
 
-/** Signed links never leave the server in this text, even if one slipped into a field. */
-export const stripSignedLinks = (s: string): string => s.replace(/https?:\/\/\S*(?:token|sig|signature|expires)=\S*/gi, '[link removed]');
 
 /** The same guard over every string in a value (the JSON file E-Intake returns). Dates and numbers are kept as they are. */
 export function stripSignedLinksDeep<T>(v: T): T {

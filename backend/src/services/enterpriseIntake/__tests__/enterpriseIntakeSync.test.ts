@@ -126,6 +126,12 @@ describe('a touch on the list', () => {
     expect(comments[0][1].content).toContain('Dana asked for the logistics case study.');
     const todos = mockBcPost.mock.calls.filter(([u]) => u.endsWith('todos.json'));
     expect(todos[0][1]).toMatchObject({ content: 'Next: Send the case study', assignee_ids: [17454835], notify: false });
+    // BT1.3: the to-do says where it came from, what it said, what done looks like and how it closes.
+    const d = todos[0][1].description as string;
+    for (const h of ['What', 'Why', 'Inputs', 'Done when', 'How this closes']) expect(d).toContain(h);
+    expect(d).toContain('Dana asked for the logistics case study.');
+    expect(d).toMatch(/Source: Email .*subject &quot;Re: pilot 1&quot;/);
+    expect(d).toContain('/admin/enterprise-clients/i-1');
     expect(mockStaticUpdate.mock.calls[0]).toEqual([
       { comms_email_synced_through: EMAIL(1).synced_at },
       { where: { id: 'i-1', comms_email_synced_through: null } },

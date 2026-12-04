@@ -32,6 +32,8 @@ import { chatJson } from '../runtime/runtimeAi';
 import { env } from '../../config/env';
 import { ascii, dueOn, esc, intakeBasecampEnabled, listName } from './enterpriseIntakeBasecamp';
 import { FREE_MAIL } from './enterpriseIntakeResearch';
+import { createTicket } from '../ops/basecampTickets';
+import { nextTodoBody } from './enterpriseIntakeTicketBodies';
 
 export type Stage = 'Form' | 'Interviewed' | 'Options drafted' | 'Options sent' | 'Proposal sent' | 'Signed' | 'Lost';
 
@@ -189,12 +191,12 @@ async function postOne(i: EnterpriseIntake, t: Touch): Promise<void> {
   if (!s.next_step) return;
   const owner = Number(env.enterpriseIntakeBcOwnerId);
   try {
-    await bcPost(`/buckets/${project}/todolists/${i.bc_todolist_id}/todos.json`, {
-      content: ascii(`Next: ${s.next_step}`).slice(0, 250),
-      assignee_ids: owner ? [owner] : [],
-      due_on: dueOn(new Date(), s.due_in_days),
-      notify: false,
+    // BT1.3: the to-do carries where it came from, the summary, what done looks like and how it closes.
+    const r = await createTicket({
+      project, listId: i.bc_todolist_id as string, title: ascii(`Next: ${s.next_step}`).slice(0, 250),
+      body: nextTodoBody(i, t, s), assigneeIds: owner ? [owner] : [], dueOn: dueOn(new Date(), s.due_in_days),
     });
+    if (!r.ok) logFailure('enterprise_intake_next_todo_refused', i.id, new Error(`missing ${r.missing.join(', ')}`));
   } catch (err) {
     // The comment (which names the next step) is on the list; never repost it for a to-do.
     logFailure('enterprise_intake_next_todo_failed', i.id, err);

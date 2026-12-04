@@ -116,6 +116,98 @@ export interface MayaOutboundDetail extends MayaOutboundSummary {
    * who never enrolled, and `org_member:` / `visitor:` refs have no account at all.
    */
   enrollment_id?: string | null;
+  /** The composed confidence percentage and every input behind it, when any input was recorded. */
+  confidence?: MayaOutboundConfidence;
+  /**
+   * Whether the pacing rules would let this message leave right now.
+   *
+   * ADVISORY ON THIS SCREEN. It is measured again at the moment of the click, inside
+   * `approveOutbound`, and that measurement is the one that decides. A screen may never be the
+   * gate: this value can be seconds stale, and its only job is to stop a reviewer being surprised
+   * by a refusal they could have been told about.
+   */
+  pacing?: MayaOutboundPacing;
+}
+
+/** One measured input behind the confidence percentage. */
+export interface MayaConfidenceInput {
+  key: string;
+  label: string;
+  why: string;
+  weight: number;
+  measured: string;
+  /** 0..1, or null when nothing was recorded. Never a zero standing in for "unknown". */
+  normalized: number | null;
+  recorded: boolean;
+}
+
+export interface MayaOutboundConfidence {
+  /** 0..100, or null when not one input was recorded. A null is "no score", not "zero". */
+  percent: number | null;
+  /** Share of the total weight that was actually recorded. Low means a thin score. */
+  coverage: number;
+  inputs: MayaConfidenceInput[];
+  caveats: string[];
+}
+
+export interface MayaPacingCheck {
+  rule: string;
+  passed: boolean;
+  detail: string;
+  exempt?: boolean;
+}
+
+export interface MayaOutboundPacing {
+  allowed: boolean;
+  refusal?: string;
+  message?: string;
+  checks: MayaPacingCheck[];
+}
+
+/** One decided message, as the history list carries it. No body: clicking fetches the detail. */
+export interface MayaOutboundHistoryRow {
+  id: string;
+  recipient_ref: string;
+  recipient_masked: string;
+  recipient_display: string | null;
+  channel: string;
+  subject: string | null;
+  composed_by: string;
+  capability: string;
+  correlation_id: string;
+  status: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  /** Whether a person decided it, the automation did, or nobody has. */
+  decided_by_kind: 'human' | 'automation' | 'nobody';
+  decision_note: string | null;
+  delivered_at: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  /** Null means "not measured on this page", never "sent instantly". */
+  gap_minutes_since_previous_send: number | null;
+}
+
+export interface MayaOutboundHistoryTotals {
+  sent: number;
+  rejected: number;
+  failed: number;
+  expired: number;
+  pending: number;
+  decided_by_human: number;
+  decided_by_automation: number;
+}
+
+/** One automation control, and the honest truth about whether it does anything yet. */
+export interface MayaAutomationControl {
+  key: string;
+  label: string;
+  what_it_does: string;
+  state: 'enforced' | 'on' | 'off' | 'not_built' | 'unreadable';
+  value: string | null;
+  /** True only when a person can change it today. Everything is false in this build. */
+  settable: boolean;
+  blocked_until: string | null;
 }
 
 /** One action the Governor weighed. `chosen` marks the one it took; exactly one can be true. */
@@ -236,6 +328,86 @@ export async function approveOutboundMessage(id: string, note?: string): Promise
 export async function rejectOutboundMessage(id: string, note: string): Promise<MayaOutboundDecision> {
   const res = await api.post<MayaOutboundDecision>(
     `/api/admin/maya/outbound/${id}/reject`, { decision_note: note },
+  );
+  return res.data;
+}
+
+/**
+ * What was already decided, newest first.
+ *
+ * Note the path: `outbound-history`, not `outbound/history`. The latter would be captured by the
+ * single-message read `GET /api/admin/maya/outbound/:id` depending on router mount order, and
+ * answer "a queued message id must be a uuid".
+ */
+export async function listOutboundHistory(
+  params: { limit?: number; status?: string } = {},
+): Promise<{ history: MayaOutboundHistoryRow[]; count: number; totals: MayaOutboundHistoryTotals }> {
+  const res = await api.get<{ history: MayaOutboundHistoryRow[]; count: number; totals: MayaOutboundHistoryTotals }>(
+    '/api/admin/maya/outbound-history',
+    Object.keys(params).length ? { params } : undefined,
+  );
+  return res.data;
+}
+
+/**
+ * The pacing rules and the state of every automation control.
+ *
+ * There is deliberately no setter alongside this. Nothing reads an auto-approve threshold yet, and
+ * a client that could post one would be the first half of a mechanism whose second half sends mail
+ * without a person.
+ */
+export async function getOutboundAutomation(): Promise<{
+  rules: Record<string, unknown>;
+  controls: MayaAutomationControl[];
+}> {
+  const res = await api.get<{ rules: Record<string, unknown>; controls: MayaAutomationControl[] }>(
+    '/api/admin/maya/outbound-automation',
+  );
+  return res.data;
+}
+
+export type MayaUpcomingStage = 'ready_to_queue' | 'copy_refused';
+
+export interface MayaUpcomingRow {
+  id: string;
+  stage: MayaUpcomingStage;
+  subject: string;
+  recipient_masked: string;
+  drafted_at: string;
+  age_days: number;
+  decision_date: string | null;
+  decision_id: string | null;
+  refusal_reasons: string[];
+  brain_snapshot_present: boolean;
+}
+
+export interface MayaUpcomingNotDrafted {
+  count: number;
+  window_days: number;
+  by_date: Array<{ decision_date: string; decided: number; drafted: number }>;
+}
+
+export interface MayaOutboundUpcoming {
+  ready_to_queue: MayaUpcomingRow[];
+  copy_refused: MayaUpcomingRow[];
+  not_drafted: MayaUpcomingNotDrafted;
+  promotion: { automatic: boolean; explanation: string };
+  totals: { ready_to_queue: number; copy_refused: number; oldest_age_days: number | null };
+}
+
+/**
+ * What the brain has prepared that has not reached the approval queue.
+ *
+ * Read-only, and there is deliberately no companion that promotes a row into the queue. A message
+ * arrives there through the render path, which has a gate on it; a client that could enqueue one
+ * from this screen would route around that gate.
+ */
+export async function listOutboundUpcoming(
+  params: { limit?: number; window_days?: number } = {},
+): Promise<MayaOutboundUpcoming> {
+  const res = await api.get<MayaOutboundUpcoming>(
+    '/api/admin/maya/outbound-upcoming',
+    Object.keys(params).length ? { params } : undefined,
   );
   return res.data;
 }

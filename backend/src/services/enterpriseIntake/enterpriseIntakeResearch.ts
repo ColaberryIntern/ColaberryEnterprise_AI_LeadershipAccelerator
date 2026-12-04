@@ -283,7 +283,7 @@ export async function postResearchToList(intakeId: string): Promise<'posted' | '
   if (intake.bc_research_posted_at) {
     // Posted already. The tick is its own step, retried until it lands (as the interview's is).
     if (intake.bc_research_ticked_at || !intake.bc_todolist_id) return 'done';
-    if (!(await tickStep(env.enterpriseIntakeBcProjectId, intake.bc_todolist_id, 'research'))) return 'not_ready';
+    if ((await tickStep(env.enterpriseIntakeBcProjectId, intake.bc_todolist_id, 'research')) !== 'closed') return 'not_ready';
     await intake.update({ bc_research_ticked_at: new Date() });
     return 'ticked';
   }
@@ -301,7 +301,7 @@ export async function postResearchToList(intakeId: string): Promise<'posted' | '
     throw err;
   }
   try {
-    if (await tickStep(project, intake.bc_todolist_id, 'research')) await intake.update({ bc_research_ticked_at: new Date() });
+    if ((await tickStep(project, intake.bc_todolist_id, 'research')) === 'closed') await intake.update({ bc_research_ticked_at: new Date() });
   } catch {
     /* the sweep retries the tick: bc_research_ticked_at is still null */
   }

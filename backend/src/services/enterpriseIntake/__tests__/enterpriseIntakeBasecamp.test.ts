@@ -10,6 +10,8 @@ const mockFindByPk = jest.fn();
 const mockFindAll = jest.fn();
 const mockStaticUpdate = jest.fn();
 const mockRecordFind = jest.fn();
+const mockCloseStep = jest.fn();
+const mockRetry = jest.fn();
 
 jest.mock('../../../config/env', () => ({ env: mockEnv }));
 jest.mock('../../ops/basecampClient', () => ({
@@ -24,6 +26,11 @@ jest.mock('../../../models/EnterpriseIntake', () => ({
     findAll: (...a: any[]) => mockFindAll(...a),
     update: (...a: any[]) => mockStaticUpdate(...a),
   },
+}));
+// BT1.4: closing a step (render, attach two PDFs, gate) is enterpriseIntakeStepClose's job, tested there.
+jest.mock('../enterpriseIntakeStepClose', () => ({
+  closeStep: (...a: any[]) => mockCloseStep(...a),
+  retryFailedStepCloses: (...a: any[]) => mockRetry(...a),
 }));
 jest.mock('../../../models/ProjectUnderstandingRecord', () => ({
   __esModule: true,
@@ -95,6 +102,8 @@ beforeEach(() => {
   mockBcGet.mockResolvedValue({ dock: [{ name: 'message_board', id: 1 }, { name: 'todoset', id: 555 }] });
   mockBcPost.mockImplementation(async () => ({ id: (n += 1), app_url: 'https://app.basecamp.com/x' }));
   mockBcGetAll.mockResolvedValue([]);
+  mockCloseStep.mockResolvedValue('closed');
+  mockRetry.mockResolvedValue({ retried: 0, closed: 0, gaveUp: 0 });
 });
 
 describe('the checklist', () => {
@@ -161,10 +170,15 @@ describe('the form opens the client list', () => {
       expect(t.assignee_ids).toEqual([17454835]);
       expect(t.due_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(t.notify).toBe(false);
+      // BT1.3: every to-do is detailed enough for anyone (or any AI) opening it.
+      for (const h of ['What', 'Why', 'Inputs', 'Done when', 'How this closes']) expect(t.description).toContain(h);
+      expect(t.description).toContain('https://enterprise.colaberry.ai/admin/enterprise-clients/i-1');
     }
     expect(todos[0]).toMatchObject({ content: 'AI: Form answers and lead link on this list', due_on: '2026-11-20' });
-    const done = mockBcPost.mock.calls.filter(([u]) => /completion\.json$/.test(u));
-    expect(done).toEqual([['/buckets/49670056/todos/102/completion.json', {}]]);
+    // BT1.4: the form step closes only through the two-PDF path, never by a direct completion.
+    expect(mockBcPost.mock.calls.some(([u]) => /completion/.test(u))).toBe(false);
+    expect(mockCloseStep).toHaveBeenCalledWith('49670056', '101', 'form');
+    expect(mockCloseStep.mock.invocationCallOrder[0]).toBeGreaterThan(mockBcPost.mock.invocationCallOrder[9]);
     expect(intake.update).toHaveBeenLastCalledWith({ bc_checklist_ready_at: expect.any(Date) });
   });
 
@@ -180,8 +194,8 @@ describe('the form opens the client list', () => {
     expect(mockBcPost.mock.calls.some(([u]) => u.endsWith('todolists.json'))).toBe(false);
     const made = mockBcPost.mock.calls.filter(([u]) => u === LIST_TODOS).map(([, b]) => b.content);
     expect(made).toEqual(ALL_TITLES.slice(3));
-    // The form step was already ticked; it is not ticked again.
-    expect(mockBcPost.mock.calls.some(([u]) => /completion\.json$/.test(u))).toBe(false);
+    // The form step was already ticked: closeStep answers 'closed' for a done step, and nothing closes directly.
+    expect(mockBcPost.mock.calls.some(([u]) => /completion/.test(u))).toBe(false);
     expect(intake.update).toHaveBeenCalledWith({ bc_checklist_ready_at: expect.any(Date) });
   });
 
@@ -270,8 +284,18 @@ describe('the interview lands on the list', () => {
     expect(body.content).toContain('AI interview done (typed).');
     expect(body.content).toContain('<li>McLeod TMS.</li>');
     expect(body.content).toContain('<div>Them: Hello</div>');
-    expect(mockBcPost).toHaveBeenLastCalledWith('/buckets/49670056/todos/302/completion.json', {});
+    expect(mockCloseStep).toHaveBeenCalledWith('49670056', '101', 'interview');
     expect(intake.update).toHaveBeenCalledWith({ bc_interview_ticked_at: expect.any(Date) });
+  });
+
+  it('BT1.4: a close that failed (no PDFs yet) is not recorded as ticked, so the sweep comes back', async () => {
+    const intake = interviewed({ bc_writeup_posted_at: new Date() });
+    mockFindByPk.mockResolvedValue(intake);
+    for (const r of ['failed', 'waiting', 'gave_up', 'busy']) {
+      mockCloseStep.mockResolvedValueOnce(r);
+      expect(await postInterviewToList('i-1')).toBe('not_ready');
+    }
+    expect(intake.update).not.toHaveBeenCalled();
   });
 
   it('posts at most once when two callers arrive together (in process)', async () => {
@@ -298,7 +322,7 @@ describe('the interview lands on the list', () => {
   it('keeps the tick open for the sweep when the interview to-do is not on the list yet', async () => {
     const intake = interviewed({ bc_writeup_posted_at: new Date() });
     mockFindByPk.mockResolvedValue(intake);
-    mockBcGetAll.mockResolvedValue([]);
+    mockCloseStep.mockResolvedValue('not_on_list');
     expect(await postInterviewToList('i-1')).toBe('not_ready');
     expect(intake.update).not.toHaveBeenCalled();
   });
@@ -337,6 +361,14 @@ describe('the sweep', () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     jest.spyOn(console, 'log').mockImplementation(() => {});
     expect(await syncEnterpriseIntakesToBasecamp()).toEqual({ opened: 1, posted: 1, failed: 1 });
+    expect(mockRetry).toHaveBeenCalledWith(20); // BT1.4: failed closes are retried, capped, every sweep
+  });
+
+  it('a failure in the close-retry pass is counted and logged, never thrown', async () => {
+    mockFindAll.mockResolvedValue([]);
+    mockRetry.mockRejectedValue(new Error('BC GET -> 500'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await syncEnterpriseIntakesToBasecamp()).toEqual({ opened: 0, posted: 0, failed: 1 });
   });
 
   it('is a no-op without the project', async () => {

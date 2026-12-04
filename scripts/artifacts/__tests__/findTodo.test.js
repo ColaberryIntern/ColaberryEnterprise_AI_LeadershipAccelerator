@@ -32,7 +32,12 @@ test('both listings are read for every group, and an id seen twice counts once',
   const { list, calls } = fakeList({ groups: [{ id: 1 }, { id: 2 }], open: { 2: [t] }, done: { 2: [t] } });
   const all = await listTicketTodos(list);
   assert.deepEqual(all.map((x) => x.id), [33]);
-  assert.equal(calls.filter((p) => p.includes('/todos.json')).length, 4);
+  assert.equal(calls.filter((p) => p.includes('/todos.json')).length, 6); // the list itself + 2 groups, open and done
+});
+
+test('a to-do added straight onto a GROUPED list still resolves (EI2.1, 2026-12-04: it matched 0)', async () => {
+  const { list } = fakeList({ groups: [{ id: 1 }], open: { 10406233777: [{ id: 55, title: 'EI2.1 x' }] } });
+  assert.equal(await resolveTicket({ ticketCode: 'EI2.1' }, list), 55);
 });
 
 test('a list with no groups falls back to the list itself, open and completed', async () => {

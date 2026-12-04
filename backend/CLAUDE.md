@@ -28,6 +28,7 @@
 - **No `any` without a written justification comment.** Reviewer enforces.
 - **No `console.log` of unstructured strings.** Use the structured-log pattern (see root CLAUDE.md > Observability Framework): JSON line with `event`, `service`, `correlation_id`, `outcome`.
 - **Every external call (Mandrill, Basecamp, OpenAI, Apollo, Skool, CCPP, Postgres) has an explicit timeout, a documented retry policy, and an `error_class` tag.** Never swallow exceptions.
+- **Basecamp to-dos are created and closed only through `services/ops/basecampTickets.ts`.** `createTicket` refuses a body missing a required section; `closeTicket` refuses unless two PDFs (a one-page visual and a document, via `services/ops/ticketPdf.ts`) are attached. Never call the completion endpoint anywhere else; `scripts/lint-bc-close.js` fails CI on it. See `directives/create-and-close-basecamp-tickets.md`.
 - **Identity resolution lives in services, not controllers.** If a controller needs to link a visitor to a lead by email, it calls `resolveIdentity()` in `services/visitorTrackingService.ts`, not duplicates the lookup.
 
 ## Forbidden
