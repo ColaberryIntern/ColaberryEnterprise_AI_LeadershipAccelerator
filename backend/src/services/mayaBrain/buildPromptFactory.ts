@@ -77,9 +77,15 @@ const LIVENESS_RE = /\b(is running|should start|starts|should load|loads|should 
  *
  * The old rule banned only a service they would have to BUY, which let through every
  * credential that costs nothing and still gates you: a Google Cloud project with an OAuth
- * consent screen, a reviewed Google Ads developer token, a Slack app token. (The obvious
- * one-word adjective for "costs nothing" is itself banned copy under TAC 807.172(d), and
- * the outbound-copy scan reads comments too, so the long phrasing here is deliberate.)
+ * consent screen, a reviewed Google Ads developer token, a Slack app token.
+ *
+ * The long phrasing is deliberate. The obvious one-word adjective for "costs nothing" is
+ * banned copy under 40 TAC 807.172(d), and the outbound-copy baseline scan reads STRING
+ * LITERALS, so the instruction text below cannot use it. Checked rather than assumed:
+ * appending that word in a string literal fails the scan, while appending it in a line
+ * comment or a block comment does not. Comments are therefore safe, but the wording is
+ * kept consistent in both places so nobody copies the banned word from here into a string.
+ *
  * Those are the single largest
  * cause of a drafted prompt failing its test-build, because the prompt reads as
  * complete and then cannot be run by anyone who does not already hold the account.
