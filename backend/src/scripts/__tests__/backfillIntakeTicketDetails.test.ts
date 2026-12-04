@@ -16,14 +16,16 @@ const mockFindAll = jest.fn();
 
 jest.mock('../../config/env', () => ({ env: mockEnv }));
 jest.mock('../../config/database', () => ({ sequelize: { close: jest.fn(async () => undefined) } }));
-jest.mock('../../models/EnterpriseIntake', () => ({ __esModule: true, default: { findAll: (...a: any[]) => mockFindAll(...a) } }));
+jest.mock('../../models/EnterpriseIntake', () => ({ __esModule: true, default: { findAll: (...a: any[]) => mockFindAll(...a), findOne: (...a: any[]) => mockFindOne(...a) } }));
 jest.mock('../../services/ops/basecampClient', () => ({ bcGet: (...a: any[]) => mockGet(...a), bcPut: (...a: any[]) => mockPut(...a) }));
 jest.mock('../../services/ops/basecampTickets', () => ({ ...jest.requireActual('../../services/ops/basecampTickets'), pdfsOnTodo: (...a: any[]) => mockPdfsOnTodo(...a) }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeChecklist', () => ({ ...jest.requireActual('../../services/enterpriseIntake/enterpriseIntakeChecklist'), listTodos: (...a: any[]) => mockListTodos(...a) }));
-jest.mock('../../services/enterpriseIntake/enterpriseIntakeStepClose', () => ({ attachStepArtifacts: (...a: any[]) => mockAttach(...a) }));
+const mockCloseStep = jest.fn();
+const mockFindOne = jest.fn();
+jest.mock('../../services/enterpriseIntake/enterpriseIntakeStepClose', () => ({ attachStepArtifacts: (...a: any[]) => mockAttach(...a), closeStep: (...a: any[]) => mockCloseStep(...a) }));
 
 import { CHECKLIST, checklistTitle } from '../../services/enterpriseIntake/enterpriseIntakeChecklist';
-import { ALI, planForList, run, undo } from '../backfillIntakeTicketDetails';
+import { ALI, closeOneStep, planForList, run, undo } from '../backfillIntakeTicketDetails';
 
 const intake = { id: 'i-nw', company: 'Northwind Millwork Test', full_name: 'Test Person', email: 'ali+nw@colaberry.com', lead_id: 9, bc_todolist_id: '500' };
 const T = (k: string) => checklistTitle(CHECKLIST.find((s) => s.key === k)!);
@@ -124,6 +126,25 @@ describe('run', () => {
     mockAttach.mockRejectedValueOnce(Object.assign(new Error('render timed out'), { error_class: 'TimeoutError' }));
     const r = await run({ dry: false, ledger, intakeId: null });
     expect(r).toEqual({ describe: 3, attach: 1, written: 3, failed: 1 });
+  });
+});
+
+describe('--close-step (recovery for one stuck step)', () => {
+  const ID = '0b6c2f0e-1d2a-4c3b-9e8f-123456789abc';
+  it('runs the service closeStep on that intake\'s list, after the guards', async () => {
+    mockFindOne.mockResolvedValue(intake);
+    mockCloseStep.mockResolvedValue('closed');
+    expect(await closeOneStep(`${ID}:options`)).toBe('closed');
+    expect(mockCloseStep).toHaveBeenCalledWith('49670056', '500', 'options');
+  });
+  it('refuses a malformed spec, an unknown step, an intake with no list, and the wrong identity', async () => {
+    await expect(closeOneStep('nope')).rejects.toThrow('--close-step');
+    await expect(closeOneStep(`${ID}:bogus`)).rejects.toThrow('--close-step');
+    mockFindOne.mockResolvedValue({ ...intake, bc_todolist_id: null });
+    await expect(closeOneStep(`${ID}:follow`)).rejects.toThrow('no Basecamp list');
+    mockGet.mockResolvedValueOnce({ id: 123 });
+    await expect(closeOneStep(`${ID}:follow`)).rejects.toThrow('not Ali');
+    expect(mockCloseStep).not.toHaveBeenCalled();
   });
 });
 

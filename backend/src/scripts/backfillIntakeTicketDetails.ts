@@ -4,6 +4,12 @@
  *   node dist/scripts/backfillIntakeTicketDetails.js --dry [--intake <id>]
  *   node dist/scripts/backfillIntakeTicketDetails.js --ledger /app/bt-backfill.jsonl [--intake <id>]
  *   node dist/scripts/backfillIntakeTicketDetails.js --undo /app/bt-backfill.jsonl
+ *   node dist/scripts/backfillIntakeTicketDetails.js --close-step <intake id>:<step key>
+ *
+ * --close-step is the recovery path for one stuck checklist step (see directives/create-and-close-basecamp-tickets.md):
+ * after the [bt-close-failed]/[bt-close-gave-up] comments are trashed it runs the service's own closeStep (render the two
+ * PDFs, attach, close through the gate). Needed because options, meeting, proposal, approve and follow have no second
+ * admin action that re-ticks them.
  *
  * Two kinds of write, on project 49670056 (Colaberry Enterprise Intake) only, acting as Ali (17454835) only:
  *   describe: an OPEN to-do with an empty description gets the full body (checklist step -> checklistBody; anything
@@ -26,7 +32,7 @@ import { bcGet, bcPut } from '../services/ops/basecampClient';
 import { pdfsOnTodo, renderTicketBody, type TicketBody } from '../services/ops/basecampTickets';
 import { CHECKLIST, checklistTitle, listTodos, type ListTodo } from '../services/enterpriseIntake/enterpriseIntakeChecklist';
 import { checklistBody, legacyTodoBody } from '../services/enterpriseIntake/enterpriseIntakeTicketBodies';
-import { attachStepArtifacts } from '../services/enterpriseIntake/enterpriseIntakeStepClose';
+import { attachStepArtifacts, closeStep, type TickResult } from '../services/enterpriseIntake/enterpriseIntakeStepClose';
 
 export const PROJECT = '49670056';
 export const ALI = 17454835;
@@ -146,9 +152,25 @@ export async function undo(ledgerPath: string): Promise<{ cleared: number; trash
   return r;
 }
 
+/** Recovery for one stuck step: the service's own closeStep, after the operator has trashed its marker comments. */
+export async function closeOneStep(spec: string): Promise<TickResult> {
+  await assertSafeTarget();
+  const m = /^([0-9a-f-]{36}):([a-z]+)$/i.exec(String(spec || ''));
+  if (!m || !CHECKLIST.some((s) => s.key === m[2])) throw Object.assign(new Error(`--close-step wants <intake uuid>:<step>, step one of ${CHECKLIST.map((s) => s.key).join(', ')}`), { error_class: 'ValidationError' });
+  const intake = await EnterpriseIntake.findOne({ where: { id: m[1] } });
+  if (!intake?.bc_todolist_id) throw Object.assign(new Error(`intake ${m[1]} has no Basecamp list`), { error_class: 'ValidationError' });
+  return closeStep(PROJECT, String(intake.bc_todolist_id), m[2]);
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] ?? null : null; };
+  if (argv.includes('--close-step')) {
+    const r = await closeOneStep(arg('--close-step') as string);
+    console.log(JSON.stringify({ event: 'bt_close_step', result: r }));
+    if (r !== 'closed') process.exitCode = 1;
+    return;
+  }
   if (argv.includes('--undo')) {
     const r = await undo(arg('--undo') as string);
     console.log(JSON.stringify({ event: 'bt_backfill_undo', ...r }));
