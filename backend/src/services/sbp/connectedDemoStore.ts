@@ -324,11 +324,11 @@ export async function persistConnectedDemoSpec(
    * Checked here rather than in Zod for the same reason the two claim validators are: the schema
    * can say "a map of string to string" and cannot say "a name the engine defines, holding a value
    * that is safe to write into a stylesheet". That second sentence is the whole point. A custom
-   * property is substituted wherever `var()` appears, so an unchecked value is not a bad colour,
+   * property is substituted wherever `var()` appears, so an unchecked value is not a bad color,
    * it is an injection point.
    *
    * Refused with the offending token named. Never dropped: dropping a design field quietly is
-   * exactly what happened to `accent` for months, and it is why a published demo had no colour of
+   * exactly what happened to `accent` for months, and it is why a published demo had no color of
    * its own while three different places were busy setting one.
    */
   const designProblems = validateDesign(parsed.app.design);

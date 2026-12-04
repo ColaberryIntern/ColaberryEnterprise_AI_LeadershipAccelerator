@@ -1,5 +1,6 @@
 import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoSpec/contract';
 import { resolveDesign } from './demoShape/designTokens';
+import { designForAttention } from './demoShape/designArchetypes';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -44,9 +45,9 @@ export const DEMO_TITLE_SLOT = '<title>Connected demo</title>';
  *
  * After both light `:root` blocks, so a stated token beats the engine's default. Before the
  * `prefers-color-scheme: dark` block, so dark mode keeps the engine's own coherent dark theme
- * rather than being handed a light surface colour by a spec that only thought about one mode. The
+ * rather than being handed a light surface color by a spec that only thought about one mode. The
  * eight tokens dark does not override, the accent family and the two typefaces, therefore apply in
- * both modes, which is the right answer: a brand colour is not a lighting condition.
+ * both modes, which is the right answer: a brand color is not a lighting condition.
  */
 export const DEMO_DESIGN_SLOT = [
   "/* The business's own design, or nothing at all. Why it sits HERE: DEMO_DESIGN_SLOT, demoRender.ts. */",
@@ -218,7 +219,7 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
    * The design, as a `:root` block, or nothing at all.
    *
    * Nothing untrusted reaches the stylesheet. `resolveDesign` only emits the 28 property names the
-   * engine defines, colours have already been matched against a hex pattern, and a typeface is
+   * engine defines, colors have already been matched against a hex pattern, and a typeface is
    * looked up BY NAME in this repo's own table, so the font stack written here is ours and never
    * the spec's text. That is why there is no escaping step: there is nothing to escape, and a
    * value that would have needed escaping was refused at `persistConnectedDemoSpec`.
@@ -227,7 +228,19 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
    * by the scaffold all along keeps working, and an explicit `design.accent` wins over it.
    */
   if (html.includes(DEMO_DESIGN_SLOT)) {
+    /*
+     * Precedence: a stated design, then the room this spec's attention claim has EARNED, then the
+     * engine's own look.
+     *
+     * The archetype is a default and never an override. A business that states its own colors has
+     * said something; an archetype is the engine's inference from a claim, and an inference must
+     * not beat a statement. An attention model with no room yet returns null and the spec renders
+     * exactly as it always has, which is a real answer rather than a gap: a half-applied theme
+     * would be worse than the look every demo already has.
+     */
+    const earned = parsed.app.design ? null : designForAttention(parsed.app.attention_model?.kind);
     const tokens = resolveDesign({
+      ...(earned || {}),
       ...(parsed.app.accent ? { accent: parsed.app.accent } : {}),
       ...(parsed.app.design || {}),
     });
