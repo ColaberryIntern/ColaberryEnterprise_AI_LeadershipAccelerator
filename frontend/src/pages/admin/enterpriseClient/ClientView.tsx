@@ -79,7 +79,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
       <div className="row g-3">
         <div className="col-lg-5">
           <EnterpriseClientMeetingCard plan={c.plan} interviewed={Boolean(c.interviewedAt)} />
-          <EnterpriseClientDemoCard demo={c.demo} businessAccount={c.businessAccount} />
+          <EnterpriseClientDemoCard demo={c.demo} businessAccount={c.businessAccount} clientId={c.id} />
           <ClientFacts c={c} />
         </div>
 

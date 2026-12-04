@@ -56,6 +56,14 @@ describe('EnterpriseClientDemoCard', () => {
     expect(h).not.toContain('/admin/business-accounts');
   });
 
+  it('EI2.1: "See their screen" sits beside a linked business account, and only there', () => {
+    const acct: ClientBusinessAccount = { id: 'o1', name: 'Middlesex Glass', status: 'active', members: 2, adminUrl: '/admin/orgs/o1' };
+    const page = (props: Record<string, unknown>) => renderToStaticMarkup(<MemoryRouter><EnterpriseClientDemoCard demo={base} {...props} /></MemoryRouter>);
+    expect(page({ businessAccount: acct, clientId: 'c1' })).toContain('See their screen');
+    expect(page({ businessAccount: null, clientId: 'c1' })).not.toContain('See their screen');
+    expect(page({ businessAccount: acct })).not.toContain('See their screen');
+  });
+
   it('renders nothing without demo data', () => {
     expect(renderToStaticMarkup(<EnterpriseClientDemoCard demo={null} />)).toBe('');
   });

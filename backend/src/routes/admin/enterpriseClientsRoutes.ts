@@ -63,6 +63,26 @@ router.get(`${BASE}/:id`, requireAdmin, async (req: Request, res: Response, next
   }
 });
 
+/**
+ * EI2.1: see the client's screen, read only (the student "View as" token, for the company's owner login).
+ * POST because it mints a token; 409 with a sentence when there is no account or owner yet. Never cached.
+ */
+router.post(`${BASE}/:id/view-as`, requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!UUID.test(String(req.params.id))) return res.status(404).json({ error: 'No such client' });
+    const i = await EnterpriseIntake.findByPk(String(req.params.id));
+    if (!i) return res.status(404).json({ error: 'No such client' });
+    const { clientViewAsUrl } = await import('../../services/enterpriseIntake/enterpriseClientViewAs');
+    const admin = req.admin as { email?: string; sub?: string } | undefined;
+    const v = await clientViewAsUrl(i, String(admin?.email || admin?.sub || 'admin'));
+    res.set('Cache-Control', 'no-store');
+    if (!v.ok) return res.status(409).json({ error: v.message, reason: v.reason });
+    res.json({ url: v.url });
+  } catch (err) {
+    next(err);
+  }
+});
+
 const messageSchema = z.object({ subject: z.string().trim().min(1).max(255), body: z.string().trim().min(1).max(10000) });
 const lostSchema = z.object({ reason: z.string().trim().max(500).default('') });
 

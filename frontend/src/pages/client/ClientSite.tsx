@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { getPortalStatus, type PortalStatus } from '../../services/clientPortalApi';
 import ClientPage from './ClientPage';
+import ClientViewAsBanner from './ClientViewAsBanner';
 
 /**
  * EP1.2 /ai-project chooses its page. While the company's per-client switch is off (every client until
@@ -17,6 +18,7 @@ export default function ClientSite(): React.ReactElement | null {
     return () => { live = false; };
   }, []);
   if (status === null) return null;
-  if (!status.enabled) return <ClientPage />;
-  return <Suspense fallback={null}><ClientPortalShell role={status.role} company={status.company ?? null} /></Suspense>;
+  // EI2.1: staff seeing a client's screen read-only get a banner above either page; a client never does.
+  if (!status.enabled) return <><ClientViewAsBanner /><ClientPage /></>;
+  return <><ClientViewAsBanner /><Suspense fallback={null}><ClientPortalShell role={status.role} company={status.company ?? null} /></Suspense></>;
 }
