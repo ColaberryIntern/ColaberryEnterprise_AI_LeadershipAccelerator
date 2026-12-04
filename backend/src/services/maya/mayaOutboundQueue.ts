@@ -5,6 +5,7 @@ import MayaOutboundApproval, { type MayaOutboundStatus } from '../../models/Maya
 import { resolveRecordedHumans } from '../agentDomain/recordedHumans';
 import { classifyError } from '../../utils/errorClassifier';
 import { deliverOutboundRow, type OutboundDelivery } from './mayaOutboundDelivery';
+import { evaluatePacing, type PacingRefusal, type PacingVerdict } from './outboundPacing';
 
 /**
  * The queue where every message Maya composes for a real person waits for Ali's decision.
@@ -64,14 +65,22 @@ export interface OutboundEnqueueResult {
   deduped: boolean;
 }
 
-/** Why a decision was refused. Every one is a sentence the console shows, not a 500. */
+/**
+ * Why a decision was refused. Every one is a sentence the console shows, not a 500.
+ *
+ * The four pacing refusals are a different KIND of no from the five above them, and the
+ * difference matters to the reader: the ones above mean "this message cannot be sent", and the
+ * pacing ones mean "this message cannot be sent YET". A pacing refusal leaves the row untouched
+ * and still awaiting the same decision, so the same click works later.
+ */
 export type OutboundRefusal =
   | 'row_not_found'
   | 'approver_missing'
   | 'approver_is_non_human'
   | 'approver_not_a_recorded_human'
   | 'body_changed_since_review'
-  | 'not_awaiting_approval';
+  | 'not_awaiting_approval'
+  | PacingRefusal;
 
 export interface OutboundDecisionResult {
   ok: boolean;
@@ -85,6 +94,8 @@ export interface MayaOutboundQueueDeps {
   /** Positive lookup against records we keep. A denylist cannot establish humanity. */
   recordedHumans: (email: string) => Promise<string[]>;
   deliver: (row: MayaOutboundApproval) => Promise<OutboundDelivery>;
+  /** How fast, how often and when a message may leave. Read-only; it cannot send anything. */
+  pacing: (row: MayaOutboundApproval) => Promise<PacingVerdict>;
   now: () => Date;
 }
 
@@ -92,6 +103,7 @@ function defaultDeps(): MayaOutboundQueueDeps {
   return {
     recordedHumans: (email) => resolveRecordedHumans(sequelize, email),
     deliver: deliverOutboundRow,
+    pacing: (row) => evaluatePacing(row),
     now: () => new Date(),
   };
 }
@@ -192,8 +204,9 @@ async function approverProblem(
  * Approve one message and deliver it. One id, one decision, one delivery.
  *
  * The order matters and is not arbitrary: the approver is established, then the body is
- * re-hashed against what was reviewed, and only then is the row claimed. A row is never moved
- * out of `pending_approval` by a call that was going to be refused anyway.
+ * re-hashed against what was reviewed, then the pacing rules are measured, and only then is the
+ * row claimed. A row is never moved out of `pending_approval` by a call that was going to be
+ * refused anyway.
  */
 export async function approveOutbound(
   id: string, approver: string, note?: string, deps: MayaOutboundQueueDeps = defaultDeps(),
@@ -213,6 +226,25 @@ export async function approveOutbound(
   if (computeBodyHash(row.body) !== row.body_hash) {
     return refuse(id, row.status, 'body_changed_since_review',
       'This message changed after it was composed. It was not sent. Compose it again.');
+  }
+
+  // PACING, AND IT IS CHECKED HERE RATHER THAN ANYWHERE LATER.
+  //
+  // Before the claim, deliberately. A pacing refusal must leave the row exactly as it was -
+  // `pending_approval`, undecided - so that the same click works once the clock allows it. A
+  // check after the claim would park the row in `sending`, which this module never recovers from
+  // on its own, and a too-early click would cost the message rather than delaying it.
+  //
+  // It refuses; it never defers. See `outboundPacing.ts` for why a thing that sends later without
+  // a person clicking at that moment is the mechanism that replayed 851 DMs.
+  const paced = await deps.pacing(row);
+  if (!paced.allowed && paced.refusal) {
+    log('maya_outbound_pacing_refused', 'failure', {
+      correlation_id: row.correlation_id,
+      error_class: 'PacingRefusal',
+      context: { id, refusal: paced.refusal, checks: paced.checks },
+    });
+    return refuse(id, row.status, paced.refusal, paced.message ?? `Refused: ${paced.refusal}`);
   }
 
   const at = deps.now();

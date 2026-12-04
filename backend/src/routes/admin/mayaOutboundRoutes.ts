@@ -8,6 +8,7 @@ import {
   approveOutbound, listPendingOutbound, rejectOutbound,
   type OutboundDecisionResult, type OutboundRefusal,
 } from '../../services/maya/mayaOutboundQueue';
+import type { ExplorerDecisionContext } from '../../services/explorerGrowth/drafts/explorerDecisionContext';
 
 /**
  * The review surface over `maya_outbound_approvals`: the queue where every message Maya composed
@@ -57,7 +58,14 @@ const ApproveBody = z.object({ decision_note: z.string().trim().max(500).optiona
 const RejectBody = z.object({ decision_note: z.string().trim().min(3).max(500) });
 const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
 
-/** How a refusal from the queue is answered. Every one is a sentence, never a 500. */
+/**
+ * How a refusal from the queue is answered. Every one is a sentence, never a 500.
+ *
+ * The four pacing refusals answer 429, which is the only code that means what they mean: the
+ * request was well formed and permitted, and it was refused because of RATE. A 409 would say the
+ * row is in the wrong state, and it is not - it is still `pending_approval` and the identical
+ * click will succeed later, which is exactly what a 429 tells a caller.
+ */
 const REFUSAL_STATUS: Readonly<Record<OutboundRefusal, number>> = Object.freeze({
   row_not_found: 404,
   approver_missing: 403,
@@ -65,6 +73,10 @@ const REFUSAL_STATUS: Readonly<Record<OutboundRefusal, number>> = Object.freeze(
   approver_not_a_recorded_human: 403,
   body_changed_since_review: 409,
   not_awaiting_approval: 409,
+  sending_too_soon: 429,
+  person_contacted_too_recently: 429,
+  daily_ceiling_reached: 429,
+  outside_send_window: 429,
 });
 
 function badRequest(res: Response, message: string, issues?: z.ZodIssue[]): void {
@@ -145,7 +157,7 @@ router.get('/api/admin/maya/outbound/:id', requireAdmin, async (req: Request, re
     let explorerSnapshot: Record<string, unknown> | null = null;
     // ...and the Governor decision that chose this person and this action, so the reviewer can see
     // WHY the message exists and what was passed over, not only what it says.
-    let explorerDecision: Record<string, unknown> | null = null;
+    let explorerDecision: ExplorerDecisionContext | null = null;
     if (String(row.composed_by || '').startsWith('explorer_growth:')) {
       const { loadExplorerSnapshot } = await import('../../services/explorerGrowth/drafts/explorerApproval');
       const { loadExplorerDecisionContext } = await import('../../services/explorerGrowth/drafts/explorerDecisionContext');
@@ -154,7 +166,7 @@ router.get('/api/admin/maya/outbound/:id', requireAdmin, async (req: Request, re
       // state, and neither may turn a readable queued message into a 500.
       [explorerSnapshot, explorerDecision] = await Promise.all([
         loadExplorerSnapshot(row.correlation_id).catch(() => null),
-        loadExplorerDecisionContext(row.composed_by).catch(() => null) as Promise<Record<string, unknown> | null>,
+        loadExplorerDecisionContext(row.composed_by).catch(() => null),
       ]);
     }
     // The enrollment an admin could open READ-ONLY for this recipient, or null when there
@@ -163,11 +175,28 @@ router.get('/api/admin/maya/outbound/:id', requireAdmin, async (req: Request, re
     // Settled with its own catch for the same reason as the two above: a lookup failure
     // must not turn a readable queued message into a 500.
     const { resolveRecipientEnrollment } = await import('../../services/maya/recipientEnrollment');
-    const recipientEnrollment = await resolveRecipientEnrollment(row.recipient_ref).catch(() => null);
+    const { composeConfidence } = await import('../../services/maya/outboundConfidence');
+    const { evaluatePacing } = await import('../../services/maya/outboundPacing');
+
+    // Three independent reads, each settled on its own for the same reason the two above are: a
+    // failure in any of them is a missing panel on the screen, never a 500 on a message that can
+    // be read perfectly well without it.
+    //
+    // The pacing verdict is computed on the READ so the reviewer can see whether this click will
+    // work before they make it, rather than learning it from a refusal. It is advisory here and
+    // authoritative in `approveOutbound`: this one is a snapshot that may be seconds stale, and
+    // the decision is re-measured at the moment of the click. A screen may never be the gate.
+    const [recipientEnrollment, confidence, pacing] = await Promise.all([
+      resolveRecipientEnrollment(row.recipient_ref).catch(() => null),
+      composeConfidence(row, explorerDecision).catch(() => null),
+      evaluatePacing(row).catch(() => null),
+    ]);
 
     res.json({
       ...projectDetail(row),
       enrollment_id: recipientEnrollment?.enrollment_id ?? null,
+      ...(confidence ? { confidence } : {}),
+      ...(pacing ? { pacing } : {}),
       ...(explorerSnapshot ? { explorer_snapshot: explorerSnapshot } : {}),
       ...(explorerDecision ? { explorer_decision: explorerDecision } : {}),
     });
