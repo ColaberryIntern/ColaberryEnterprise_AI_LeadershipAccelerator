@@ -235,3 +235,24 @@ test assert that nothing promoting, approving or sending is even imported.
   `src/services/explorerGrowth`: **301 suites passed**, 5,196 tests, 35 skipped, 2 suites skipped.
   Read from the `Test Suites:` line.
 - **frontend: not verifiable in this worktree**, as before. CI is the authority.
+
+## CI caught four things my local run could not, and all four were mine
+
+The local run passed 301 suites, which was true and insufficient: it covered four subtrees, not the
+whole backend, and the frontend is not checkable in this worktree at all. CI on `4565ae226` failed
+four gates.
+
+| Gate | What it caught | Why local could not |
+|---|---|---|
+| Frontend typecheck | `mayaErrorMessage(err)` takes two arguments, not one. | No `frontend/node_modules`, and there must not be one. |
+| Frontend typecheck | `firstQueueButton()` returned `Element \| undefined` where the click helper takes `Element \| null`. | Same. |
+| Backend unit tests | The **typography lint**: an em dash in product copy at `AgentOutboundTab.tsx:385`, `" — decided by X"`. It was introduced by this PR's FIRST commit and had never been reported, because that commit's backend suite was still pending when I last looked. Now `", decided by X"`, which is house style. | I ran four subtrees; this lint lives in `src/services/content`. |
+| Test-file typecheck | `UpcomingRow as Record<string, unknown>` is a cast TypeScript is right to reject, in the test asserting there is no `body`. Cast through `unknown`. | I ran `tsc -p tsconfig.json`, not `tsconfig.test.json`; test files are a separate frozen-baseline gate. |
+
+Re-verified after the fixes: typography lint **passes**, both new suites pass (69 tests), the real
+test-file gate reports **"baseline matched exactly, in both directions"** so the new file is no
+longer carrying an error, and backend `tsc --noEmit` is exit 0.
+
+The lesson worth keeping is the second row of that table: **"301 suites passed" is not "the suite
+passed"** when the command named four directories. The honest local claim is the one with the
+scope in it.

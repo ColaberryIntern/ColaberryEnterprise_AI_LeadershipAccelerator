@@ -129,7 +129,7 @@ export default function OutboundUpcomingPanel() {
     try {
       setData(await listOutboundUpcoming());
     } catch (err) {
-      setError(mayaErrorMessage(err));
+      setError(mayaErrorMessage(err, 'Could not read what is prepared.'));
     } finally {
       setLoading(false);
     }

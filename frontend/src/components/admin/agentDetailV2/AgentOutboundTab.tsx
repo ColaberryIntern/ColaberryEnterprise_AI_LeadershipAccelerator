@@ -382,7 +382,7 @@ export default function AgentOutboundTab(): React.ReactElement {
             <div className="d-flex gap-2 mt-3 align-items-center">
               <span className="small text-muted">
                 This message is {open.status.replace(/_/g, ' ')}
-                {open.decided_by ? ` — decided by ${open.decided_by}` : ''}
+                {open.decided_by ? `, decided by ${open.decided_by}` : ''}
                 . There is nothing left to decide.
               </span>
               <button type="button" className="btn btn-link btn-sm ms-auto" onClick={() => setOpen(null)}>

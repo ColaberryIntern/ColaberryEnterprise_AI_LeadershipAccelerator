@@ -137,7 +137,7 @@ const queueRowButtons = () => [
  * it would have silently started clicking a different panel's button the day the order changed.
  * Scoped now, so a reordering breaks loudly or not at all.
  */
-const firstQueueButton = () => queueRowButtons()[0] as Element | undefined;
+const firstQueueButton = (): Element | null => queueRowButtons()[0] ?? null;
 
 beforeEach(() => {
   mockList.mockReset().mockResolvedValue({ pending: [SUMMARY, { ...SUMMARY, id: 'msg-2' }], count: 2 });

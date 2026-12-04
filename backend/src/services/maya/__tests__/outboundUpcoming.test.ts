@@ -74,7 +74,9 @@ describe('listOutboundUpcoming', () => {
     const res = await listOutboundUpcoming({}, deps({ query: queryFor([raw()]) }));
     expect(res.ready_to_queue[0].recipient_masked).toBe('l***@example.com');
     expect(JSON.stringify(res)).not.toContain('learner@example.com');
-    expect((res.ready_to_queue[0] as Record<string, unknown>).body).toBeUndefined();
+    // Through `unknown`: `UpcomingRow` has no `body`, which is the point being asserted, so a
+    // direct cast is the error TypeScript is right to raise.
+    expect((res.ready_to_queue[0] as unknown as Record<string, unknown>).body).toBeUndefined();
   });
 
   /**
