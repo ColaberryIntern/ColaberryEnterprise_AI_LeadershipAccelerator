@@ -27,6 +27,7 @@
  */
 import { z } from 'zod';
 import { OPERATING_MODELS } from '../demoShape/operatingModel';
+import { ATTENTION_MODELS, ATTENTION_SIGNALS } from '../demoShape/attentionModel';
 import { LEADS, archetypeSupported, type ShapeEntity, type ShapeKind } from '../demoScaffold/shapeToScreens';
 
 /** The seven states an action can be in. `done` is deliberately NOT one of them. */
@@ -135,6 +136,32 @@ export const DemoSpecSchema = z.object({
         evidence: z
           .array(z.object({ entity: z.string().min(1), field: z.string().min(1).optional() }))
           .min(1),
+      })
+      .optional(),
+    /**
+     * HOW THE PEOPLE HERE WATCH THE AGENTS, and what makes that checkable.
+     *
+     * Additive and optional, like every field added after v2 shipped: a spec without it renders
+     * exactly as it always has. What it buys is a second axis the design can follow, because
+     * `operating_model` says what shape the WORK is and this says what shape the WATCHING is, and
+     * only the second one answers the question a demo exists to answer.
+     *
+     * The evidence is a closed set of SIGNALS rather than paths into the spec, and the reason is
+     * worth stating. A path can only be checked for existence. These claims are about behavior, so
+     * `validateAttentionModel` RECOMPUTES each signal from this spec's own events and refuses a
+     * claim that cites one which is not true. Spelling `approvals_present` correctly proves
+     * nothing; having events that actually wait on a person does.
+     *
+     * From the EVENTS, and from nothing else, because this object is closed and strips what it does
+     * not declare. There is no `agents` key here, so an agent roster never survives a parse and a
+     * validator reading one would be reading a field the store has already thrown away. See
+     * `kit_version` below for the same trap caught the same way.
+     */
+    attention_model: z
+      .object({
+        kind: z.enum(ATTENTION_MODELS),
+        why: z.string().min(1),
+        evidence: z.array(z.enum(ATTENTION_SIGNALS)).min(1),
       })
       .optional(),
   }),

@@ -5,6 +5,7 @@ import type { BuildPlan } from './planContract';
 import { buildConnectedDemoSpec, ConnectedDemoDataModelMissing } from './connectedDemoSpec';
 import { DemoSpecSchema, validateDemoSpecShape, type DemoSpec } from './demoSpec/contract';
 import { validateOperatingModel, type SpecEntitiesView } from './demoShape/operatingModel';
+import { validateAttentionModel, type SpecAttentionView } from './demoShape/attentionModel';
 import {
   checkDemoSpecContent,
   RESTRICTED_PROJECT_FIELDS,
@@ -269,6 +270,41 @@ export async function persistConnectedDemoSpec(
         'ConnectedDemoClaimUnproven',
         `spec claims a shape its own data does not support: ${claimProblems.map((p) => p.message).join('; ')}`,
         claimProblems,
+      );
+    }
+  }
+
+  /*
+   * AND THE SAME FOR THE CLAIM ABOUT HOW ITS PEOPLE WATCH IT.
+   *
+   * `attention_model` will decide the design the way `operating_model` decides the screens, so it
+   * is held to the same bar at the same boundary: a claim the spec cannot pay for never becomes
+   * public.
+   *
+   * It is checked harder than its sibling, deliberately. The operating-model evidence is a set of
+   * PATHS, and the question there is whether they resolve. These are SIGNALS about behavior, and
+   * the question is whether they are true, so the validator recomputes each one from the events
+   * and the agents rather than trusting the claim. A spec cannot say its people approve work
+   * before it happens unless events in it actually wait on somebody.
+   */
+  const attention = parsed.app.attention_model;
+  if (attention) {
+    /*
+     * The PARSED spec's events, and nothing else.
+     *
+     * An earlier draft also passed `parsed.agents`. There is no such thing: `DemoSpecSchema` is a
+     * closed object with no `agents` key, so the parse strips it and the compiler says so. Had the
+     * cast silenced it, `agents_stop` would have been permanently false here and every `gate` and
+     * `sentinel` claim would have been refused with a message blaming the business.
+     */
+    const attentionProblems = validateAttentionModel(attention, {
+      events: parsed.events as SpecAttentionView['events'],
+    });
+    if (attentionProblems.length) {
+      throw new ConnectedDemoStoreError(
+        'ConnectedDemoClaimUnproven',
+        `spec claims a way of watching that its own events do not show: ${attentionProblems.map((p) => p.message).join('; ')}`,
+        attentionProblems,
       );
     }
   }
