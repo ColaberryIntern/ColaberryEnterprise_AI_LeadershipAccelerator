@@ -81,7 +81,7 @@ export function clientStatus(i: EnterpriseIntake): ClientStatus {
     { label: 'Your AI interview', done: Boolean(i.interviewed_at), at: i.interviewed_at },
     { label: 'We researched your company and drafted pilot options', done: Boolean(i.researched_at), at: i.researched_at },
     ...(i.meeting_start
-      ? [{ label: `Your meeting with Ali, ${meetingWhen(new Date(i.meeting_start))}`, done: new Date(i.meeting_start).getTime() < Date.now(), at: i.meeting_start }]
+      ? [{ label: `Your meeting with Business Development / Forward Deployed Engineer, ${meetingWhen(new Date(i.meeting_start))}`, done: new Date(i.meeting_start).getTime() < Date.now(), at: i.meeting_start }]
       : []),
     { label: 'Your pilot options were sent to you', done: Boolean(i.options_email_sent_at), at: i.options_email_sent_at },
     { label: 'Your proposal was sent to you', done: Boolean(i.proposal_sent_at), at: i.proposal_sent_at },

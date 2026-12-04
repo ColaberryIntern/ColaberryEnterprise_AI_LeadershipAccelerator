@@ -53,7 +53,7 @@ demo: PortalClientDemo, now: Date): ClientStep[] {
     { key: 'booked', label: 'Demo pilot booked', state: 'done', at: iso(i.createdAt) },
     { key: 'interview', label: 'Your 10-minute AI interview', state: interviewed ? 'done' : 'current', at: iso(i.interviewed_at) },
     { key: 'build', label: 'Your Command Center and demo', state: demo.state === 'ready' ? 'done' : interviewed ? 'current' : 'next', at: null },
-    { key: 'meeting', label: 'Your meeting with Ali', state: meetingAt ? (meetingAt.getTime() <= now.getTime() ? 'done' : 'current') : 'next', at: iso(meetingAt) },
+    { key: 'meeting', label: 'Your meeting with Business Development / Forward Deployed Engineer', state: meetingAt ? (meetingAt.getTime() <= now.getTime() ? 'done' : 'current') : 'next', at: iso(meetingAt) },
     { key: 'options', label: 'Pilot options for your team', state: i.options_email_sent_at ? 'done' : 'next', at: iso(i.options_email_sent_at) },
     { key: 'proposal', label: i.signed_at ? 'Pilot signed' : 'Your proposal', state: i.signed_at || i.proposal_sent_at ? 'done' : 'next', at: iso(i.signed_at || i.proposal_sent_at) },
   ];

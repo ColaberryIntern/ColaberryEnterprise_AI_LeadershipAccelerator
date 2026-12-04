@@ -117,7 +117,7 @@ const ClientPage: React.FC = () => {
         <header>
           <div style={{ ...sub, color: 'var(--brand-accent)' }}>Your AI project</div>
           <h1 style={{ ...h2, fontSize: 'var(--fs-h2)', fontWeight: 900 }}>{client.company}</h1>
-          <p style={muted}>Everything about your demo pilot in one place: where it stands, what we are building, and your meeting with Ali.</p>
+          <p style={muted}>Everything about your demo pilot in one place: where it stands, what we are building, and your meeting with Business Development / Forward Deployed Engineer.</p>
         </header>
 
         <div style={grid}>
@@ -133,7 +133,7 @@ const ClientPage: React.FC = () => {
           </section>
 
           <section data-testid="client-meeting" style={card} aria-labelledby="cp-meet">
-            <h2 id="cp-meet" style={h2}>Your meeting with Ali</h2>
+            <h2 id="cp-meet" style={h2}>Your meeting with Business Development / Forward Deployed Engineer</h2>
             {meeting ? (
               <>
                 <p style={{ fontWeight: 700, margin: '0 0 var(--space-3)' }}>{fmtWhen(meeting.start)}</p>

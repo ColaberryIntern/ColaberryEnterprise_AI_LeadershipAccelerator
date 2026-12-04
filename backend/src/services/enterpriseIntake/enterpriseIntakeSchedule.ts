@@ -216,7 +216,7 @@ export async function setInterviewPlan(intake: EnterpriseIntake, plan: Interview
   if (intake.meeting_start) {
     const anchor = at || now;
     if (new Date(intake.meeting_start).getTime() < earliestMeetingStart(anchor).getTime()) {
-      throw new ScheduleRefused('meeting_too_soon', 'Your meeting with Ali is booked before that. Pick an earlier time for the AI interview.');
+      throw new ScheduleRefused('meeting_too_soon', 'Your meeting with Business Development / Forward Deployed Engineer is booked before that. Pick an earlier time for the AI interview.');
     }
   }
   const via: 'chat' | 'call' = plan.via === 'call' && voiceConfigured() && callable(intake) ? 'call' : 'chat';
@@ -258,7 +258,7 @@ export function inviteText(i: Pick<EnterpriseIntake, 'company' | 'full_name'>): 
   return {
     summary: `Colaberry demo pilot: ${i.company || i.full_name}`.slice(0, 200),
     description: [
-      `Your demo pilot meeting with Ali Muwwakkil, Colaberry.`,
+      `Your demo pilot meeting with Colaberry Business Development / Forward Deployed Engineer.`,
       '',
       'We will walk through the pilot options we drafted from your AI interview and our research,',
       'ranked by what each could return, and agree on the one to run first.',
