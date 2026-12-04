@@ -47,6 +47,41 @@ export const SECTION_LABELS = ['Plan first', 'Build', 'Make it solid', 'Prove it
 const VAGUE_STACK = /^(any|anything|your choice|whatever|a framework|a database|a language|some library|tbd|n\/a)$/i;
 const COMMAND_RE = /(`[^`]{3,}`|\b(npm|npx|pnpm|yarn|node|python3?|pytest|pip|uv|go test|go run|cargo|docker|make|curl|deno|bun)\b)/i;
 const EXPECT_RE = /\b(expect|expected|should|must|passes|returns|shows|prints)\b/i;
+
+/**
+ * Words that name a result the FEATURE produced: data, a record, a value, a file.
+ *
+ * Presence words are deliberately absent. "the server is running", "the page loads",
+ * "it displays the interface" are all satisfied by a process merely being up, which is
+ * not evidence that the thing it was built to do works. Two prompts that passed their
+ * human test-build in December 2026 had exactly that proof step, and in both cases the
+ * controls that actually tested the feature had to be written by the reviewer rather
+ * than the prompt. A proof step that cannot fail on a broken build is not a proof.
+ */
+const RESULT_RE = /\b(store|stores|stored|save|saves|saved|write|writes|written|logged|recorded|returns?|contains?|output|outputs|row|rows|record|records|equal|equals|match|matches|exit code|status code|file|files|download|downloads|downloaded|count|value|values)\b/i;
+
+/**
+ * Expectations that a build whose feature does nothing would still satisfy.
+ *
+ * This is only half the rule. On its own a positive vocabulary cannot be complete: the
+ * first version of RESULT_RE rejected the suite's own strong fixture, whose proof is
+ * "the download should be an animated GIF under 10 MB", a perfectly good result that
+ * happened to use words the list did not hold. So the check fires only where a liveness
+ * claim is present AND no result claim is, which is exactly the shape of the two weak
+ * proof steps seen in production, and leaves an unfamiliar but genuine proof alone.
+ */
+const LIVENESS_RE = /\b(is running|should start|starts|should load|loads|should open|opens|is up|no errors?|without errors?|should show the (?:interface|page|ui|screen|form|app|dashboard))\b/i;
+
+/**
+ * Credentials a learner would have to go and obtain before the acceptance test can run.
+ *
+ * The old rule banned only a service they would have to BUY, which let through every
+ * free-but-gated credential: a Google Cloud project with an OAuth consent screen, a
+ * reviewed Google Ads developer token, a Slack app token. Those are the single largest
+ * cause of a drafted prompt failing its test-build, because the prompt reads as
+ * complete and then cannot be run by anyone who does not already hold the account.
+ */
+const CREDENTIAL_RE = /\b(api key|api token|access token|auth token|oauth|client secret|client id|developer token|service account|credentials?|sign ?up for|register an? (?:app|account)|app (?:review|approval))\b/i;
 const MIN_PROMPT_CHARS = 500;
 const MAX_PROMPT_CHARS = 6000;
 
@@ -85,6 +120,18 @@ export function structuralCheck(d: Partial<DraftedPrompt> | null | undefined): s
     problems.push('acceptance test is not runnable (needs a command and an expected result)');
   }
   if (proveText && !COMMAND_RE.test(proveText)) problems.push('"Prove it" gives no command to run');
+
+  // The proof must exercise the feature, not just show the program is up.
+  if (accept && LIVENESS_RE.test(accept) && !RESULT_RE.test(accept)) {
+    problems.push('acceptance test only proves the program starts; it must name a result the feature produces (a row stored, a value returned, a file written, a count, an exit code)');
+  }
+
+  // A proof nobody can run is not a proof. Checked across the whole prompt, because the
+  // credential is usually introduced in "Plan first" and then relied on in "Prove it".
+  const credential = CREDENTIAL_RE.exec(`${prompt}\n${accept}`);
+  if (credential) {
+    problems.push(`needs a credential the learner would have to obtain ("${credential[0]}"); use local or open data so the acceptance test runs for anyone`);
+  }
 
   const hits = findBannedCopy(`${title}\n${prompt}`, BANNED_COPY_RULES);
   if (hits.length) problems.push(`banned word: ${hits.map((h) => h.text).join(', ')}`);
@@ -129,8 +176,22 @@ export function factorySystemPrompt(): string {
     'Explain each decision in one sentence as you go.',
     '',
     'Name a concrete stack (real libraries and frameworks), and name each one in the prompt text as well as in the',
-    'stack field. Never require a paid service or an API key the learner would have to buy; prefer local or',
-    'open-source tools. American spelling.',
+    'stack field. American spelling.',
+    '',
+    'EVERY LIBRARY YOU NAME MUST ITSELF DO THE JOB YOU GIVE IT. Before you name one for a step, say to yourself',
+    'what its actual entry point for that step is called. If you cannot name the function, you do not know that it',
+    'can do it, and you must name a different library or drop the step. The failure this prevents is naming the',
+    'library that is merely nearby: OpenCV writes video but cannot capture a screen, so it needs mss or ffmpeg',
+    'beside it; PyDub edits audio but cannot record it, so it needs sounddevice; a detector is not a segmenter.',
+    'A prompt that hands a step to a library with no entry point for it is discarded, because the learner follows',
+    'the plan, reaches that step and finds there is nothing to call.',
+    '',
+    'THE LEARNER MUST BE ABLE TO RUN IT WITH NO ACCOUNT ANYWHERE. Never require a credential they would have to go',
+    'and obtain: not a paid service, and equally not a free-but-gated one such as an API key, an OAuth client, a',
+    'service account, a reviewed developer token or an app that needs approval. Prefer local or open-source tools,',
+    'local files, and data the learner already has. Where the idea only makes sense against a hosted service, have',
+    'the prompt ship a small recorded fixture of that service\'s responses and let the learner swap in their own',
+    'account later, so the acceptance test runs for anyone on day one.',
     '',
     'Section 1 must contain the words "Wait for my OK" before any building happens. A plan that starts building',
     'without them is discarded.',
@@ -138,6 +199,17 @@ export function factorySystemPrompt(): string {
     'Both "4. Prove it:" and the acceptance_test field must carry at least one runnable command in backticks, for',
     'example `npm run dev` or `pytest -q`. The acceptance_test must also say what that command should show, in the',
     'word "should": "check that it works" is not an acceptance test, and a prompt without one is discarded.',
+    '',
+    'THE PROOF MUST EXERCISE THE FEATURE, NOT JUST START THE PROGRAM. Write the proof step so that it FAILS if the',
+    'feature is broken. "the server should start", "the page should load", "it should show the interface" are all',
+    'true of a build whose actual feature does nothing, so none of them counts. Name a result the feature produced',
+    'and say what it should be: a row stored and read back, a value returned, a file written, a count, an exit code,',
+    'a specific error refused. The shape to aim for is "do X, then check Y, which should be Z".',
+    '',
+    'Good:  "Run `python app.py`, POST one invoice, then `SELECT * FROM invoices;` should return exactly that row."',
+    'Bad:   "Run `python app.py`, which should show a message saying the server is running."',
+    '',
+    'An acceptance_test whose only expectation is that something starts, runs, loads or displays is discarded.',
     '',
     bannedCopyInstruction(BANNED_COPY_RULES, 'a prompt that breaks one is discarded'),
     '',
