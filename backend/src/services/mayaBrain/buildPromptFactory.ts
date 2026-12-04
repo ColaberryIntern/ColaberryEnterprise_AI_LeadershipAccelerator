@@ -21,6 +21,7 @@ import { findBannedCopy, bannedCopyInstruction } from '../content/bannedCopyMatc
 import { BANNED_COPY_RULES } from '../content/bannedCopyRule';
 import { viralityScore, isBuildSignal } from './viralSignals';
 import { createDraft, defaultQuery, type BrainItem, type Query } from './mayaBrainItems';
+import { findHostedServiceDependency, findUnnamedRemoteDependency } from './hostedServiceLexicon';
 
 export interface FactorySignal {
   id: string;
@@ -142,6 +143,18 @@ export function structuralCheck(d: Partial<DraftedPrompt> | null | undefined): s
     problems.push(`needs a credential the learner would have to obtain ("${credential[0]}"); use local or open data so the acceptance test runs for anyone`);
   }
 
+  // The other way a prompt becomes unrunnable: it leans on something remote without saying
+  // the learner needs an account, so no credential word appears and the credential rule
+  // above never fires. Both of these clear the moment the prompt ships a fixture.
+  const hosted = findHostedServiceDependency(`${prompt}\n${accept}`);
+  if (hosted) {
+    problems.push(`depends on ${hosted.service} ("${hosted.matched}"), which nobody can call without an account; ship a small recorded fixture of its responses, or name a local tool instead`);
+  }
+  const unnamed = findUnnamedRemoteDependency(`${prompt}\n${accept}`);
+  if (unnamed) {
+    problems.push(`leans on ${unnamed.service} ("${unnamed.matched}"); the learner reaches that step with nothing to call, so name the exact service and ship a fixture for it`);
+  }
+
   const hits = findBannedCopy(`${title}\n${prompt}`, BANNED_COPY_RULES);
   if (hits.length) problems.push(`banned word: ${hits.map((h) => h.text).join(', ')}`);
   return problems;
@@ -202,6 +215,13 @@ export function factorySystemPrompt(): string {
     'local files, and data the learner already has. Where the idea only makes sense against a hosted service, have',
     'the prompt ship a small recorded fixture of that service\'s responses and let the learner swap in their own',
     'account later, so the acceptance test runs for anyone on day one.',
+    '',
+    'NAMING A HOSTED SERVICE WITHOUT A FIXTURE IS THE SAME MISTAKE WEARING A DIFFERENT HAT. Google Ads, Slack,',
+    'the YouTube Data API, Stripe, OpenAI and their kind all refuse anonymous callers, so a prompt that calls one',
+    'and ships no recorded responses cannot be run by the learner, whether or not the words "API key" appear.',
+    'And NEVER leave the service unnamed: "various cloud provider APIs" is worse than naming one, because the',
+    'learner reaches that step with nothing at all to call and no sign-up page to go to. Name the exact service,',
+    'and ship the fixture beside it.',
     '',
     'Section 1 must contain the words "Wait for my OK" before any building happens. A plan that starts building',
     'without them is discarded.',
