@@ -24,6 +24,8 @@ jest.mock('../../../models/ProjectUnderstandingRecord', () => ({ __esModule: tru
 const mockDemoView = jest.fn();
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeDemo', () => ({ clientDemoView: (...a: any[]) => mockDemoView(...a) }));
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeSync', () => ({ stageOf: () => 'Interviewed' }));
+const mockViewAs = jest.fn();
+jest.mock('../../../services/enterpriseIntake/enterpriseClientViewAs', () => ({ clientViewAsUrl: (...a: any[]) => mockViewAs(...a) }));
 const mockBusinessAccount = jest.fn();
 jest.mock('../../../services/enterpriseIntake/enterpriseClientBusinessAccount', () => ({ businessAccountFor: (...a: any[]) => mockBusinessAccount(...a) }));
 jest.mock('../../../services/enterpriseIntake/enterpriseIntakeActions', () => {
@@ -83,6 +85,7 @@ describe('every route is admin-only', () => {
     ['post', `${BASE}/${ID}/proposal/send`],
     ['post', `${BASE}/${ID}/signed`],
     ['post', `${BASE}/${ID}/lost`],
+    ['post', `${BASE}/${ID}/view-as`],
   ];
 
   it('the router has exactly these routes, each behind requireAdmin', () => {
@@ -220,5 +223,35 @@ describe('Ali only (Ali, 2026-11-20: "proposals Ali only")', () => {
   it('other admins keep every other step (draft the proposal, options email, lost)', async () => {
     mockDraft.mockResolvedValue({ subject: 's', body: 'b' });
     expect((await request(app()).post(`${BASE}/${ID}/proposal/draft`).set('Authorization', admin()).send({})).status).toBe(200);
+  });
+});
+
+describe('EI2.1: see the client screen, read only', () => {
+  const VIEW = 'https://enterprise.colaberry.ai/portal/view-as#t=RO.TOKEN.X&next=%2Fportal%2Fclient';
+  it('an admin gets the read-only view link for this client, attributed to them, uncached', async () => {
+    mockViewAs.mockResolvedValue({ ok: true, url: VIEW });
+    const res = await request(app()).post(`${BASE}/${ID}/view-as`).set('Authorization', admin());
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ url: VIEW });
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(mockViewAs).toHaveBeenCalledWith(ROW, 'admin@example.test');
+  });
+  it('no business account yet: 409 with the sentence, no link', async () => {
+    mockViewAs.mockResolvedValue({ ok: false, reason: 'no_account', message: 'This client has no business account yet, so there is no screen to see.' });
+    const res = await request(app()).post(`${BASE}/${ID}/view-as`).set('Authorization', ali());
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'This client has no business account yet, so there is no screen to see.', reason: 'no_account' });
+  });
+  it.each([['not-a-uuid', false], [ID, true]])('unknown or malformed id (%s) is a 404 and mints nothing', async (id, known) => {
+    if (known) mockFindByPk.mockResolvedValue(null);
+    const res = await request(app()).post(`${BASE}/${id}/view-as`).set('Authorization', admin());
+    expect(res.status).toBe(404);
+    expect(mockViewAs).not.toHaveBeenCalled();
+  });
+  it('a database error goes to the error handler, not a link', async () => {
+    mockViewAs.mockRejectedValue(new Error('db down'));
+    const res = await request(app()).post(`${BASE}/${ID}/view-as`).set('Authorization', admin());
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('view-as#t=');
   });
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { SectionCard, StatusBadge } from '../../components/admin/shell';
 import type { Tone } from '../../components/admin/shell/StatusBadge';
+import SeeClientScreenButton from './enterpriseClient/SeeClientScreenButton';
 
 /**
  * EnterpriseClientDemoCard - the client's Command Center and demo, for us to show on the call
@@ -36,7 +37,7 @@ const BADGE: Record<ClientDemo['state'], { label: string; tone: Tone }> = {
   unknown: { label: 'Unknown', tone: 'warning' },
 };
 
-export function EnterpriseClientDemoCard({ demo, businessAccount }: { demo?: ClientDemo | null; businessAccount?: ClientBusinessAccount | null }): React.ReactElement | null {
+export function EnterpriseClientDemoCard({ demo, businessAccount, clientId }: { demo?: ClientDemo | null; businessAccount?: ClientBusinessAccount | null; clientId?: string }): React.ReactElement | null {
   if (!demo) return null;
   const badge = BADGE[demo.state] || BADGE.unknown;
   return (
@@ -76,6 +77,8 @@ export function EnterpriseClientDemoCard({ demo, businessAccount }: { demo?: Cli
               <span className="text-muted ms-2">
                 {businessAccount.name} &middot; {businessAccount.members} {businessAccount.members === 1 ? 'person' : 'people'} &middot; {businessAccount.status}
               </span>
+              {/* EI2.1: their own Enterprise site as they see it, read only (like a student's screen). */}
+              {clientId ? <div className="mt-2"><SeeClientScreenButton clientId={clientId} /></div> : null}
             </>
           ) : (
             <span className="text-muted">No business account linked. One is made when the form arrives and retried for 7 days; older clients predate this.</span>
