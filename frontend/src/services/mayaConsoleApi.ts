@@ -110,6 +110,12 @@ export interface MayaOutboundDetail extends MayaOutboundSummary {
   explorer_snapshot?: import('./explorerGrowthApi').BrainSnapshot;
   /** The Governor decision that chose this person and this action, when the message has one. */
   explorer_decision?: ExplorerDecisionContext;
+  /**
+   * The enrollment an admin could open read-only for this recipient, resolved server-side
+   * from `recipient_ref`. NULL is the common and correct answer: most Explorers are leads
+   * who never enrolled, and `org_member:` / `visitor:` refs have no account at all.
+   */
+  enrollment_id?: string | null;
 }
 
 /** One action the Governor weighed. `chosen` marks the one it took; exactly one can be true. */
