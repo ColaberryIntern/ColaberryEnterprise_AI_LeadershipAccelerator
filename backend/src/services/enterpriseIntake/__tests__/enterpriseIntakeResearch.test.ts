@@ -70,7 +70,7 @@ beforeEach(() => {
   mockFetchPage.mockResolvedValue({ url: 'https://acme.test/', title: 'Acme', description: 'Freight', text: 'We move freight.' });
   mockChat.mockResolvedValue({ parsed: GOOD });
   mockNews.mockResolvedValue({ company: [], industry: [], industryQuery: 'freight artificial intelligence' });
-  mockTick.mockResolvedValue(true);
+  mockTick.mockResolvedValue('closed'); // BT1.4: tickStep answers 'closed' once the step closed with its two PDFs
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -263,6 +263,17 @@ describe('the research on the list', () => {
     expect(await postResearchToList('i-1')).toBe('ticked');
     expect(mockBcPost).not.toHaveBeenCalled();
     expect(intake.update).toHaveBeenCalledWith({ bc_research_ticked_at: expect.any(Date) });
+  });
+
+  it('BT1.4: a step that could not close with its PDFs (failed, waiting, gave up) is never recorded as ticked', async () => {
+    const intake = researched();
+    intake.bc_research_posted_at = new Date();
+    mockFindByPk.mockResolvedValue(intake);
+    for (const r of ['failed', 'waiting', 'gave_up', 'not_on_list']) {
+      mockTick.mockResolvedValueOnce(r);
+      expect(await postResearchToList('i-1')).toBe('not_ready');
+    }
+    expect(intake.update).not.toHaveBeenCalledWith({ bc_research_ticked_at: expect.any(Date) });
   });
 
   it('posts nothing when another caller already claimed it', async () => {

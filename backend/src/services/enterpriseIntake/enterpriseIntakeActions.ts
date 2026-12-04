@@ -65,7 +65,7 @@ async function note(i: EnterpriseIntake, html: string): Promise<void> {
 
 async function tick(i: EnterpriseIntake, key: string): Promise<void> {
   if (!intakeBasecampEnabled() || !i.bc_todolist_id) return;
-  await tickStep(env.enterpriseIntakeBcProjectId, i.bc_todolist_id, key).catch(() => false);
+  await tickStep(env.enterpriseIntakeBcProjectId, i.bc_todolist_id, key).catch(() => 'failed' as const);
 }
 
 /** Basecamp side effects after the fact: logged, never undo the action itself. */

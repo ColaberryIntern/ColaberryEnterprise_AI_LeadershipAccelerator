@@ -20,51 +20,19 @@ import { Op } from 'sequelize';
 import EnterpriseIntake from '../../models/EnterpriseIntake';
 import ProjectUnderstandingRecord from '../../models/ProjectUnderstandingRecord';
 import { bcGet, bcGetAll, bcPost } from '../ops/basecampClient';
+import { createTicket } from '../ops/basecampTickets';
 import { env } from '../../config/env';
+import { CHECKLIST, checklistTitle, listTodos } from './enterpriseIntakeChecklist';
+import { ascii, esc } from './enterpriseIntakeText';
+import { checklistBody } from './enterpriseIntakeTicketBodies';
+import { closeStep, retryFailedStepCloses, type TickResult } from './enterpriseIntakeStepClose';
 
-/** One checklist step. `days` is the due date, counted from the day the form arrived. */
-export interface ChecklistStep {
-  key: string;
-  title: string;
-  who: 'AI' | 'Team' | 'Ali';
-  days: number;
-}
-
-/**
- * The checklist from the plan (2026-11-20). Every to-do is assigned to Ali (Q4 A) and has a due
- * date. `who` says who actually does the work, so the list reads like the plan: AI steps are the
- * ones Claude Code ticks off itself.
- */
-export const CHECKLIST: readonly ChecklistStep[] = [
-  { key: 'form', title: 'Form answers and lead link on this list', who: 'AI', days: 0 },
-  { key: 'interview', title: 'AI interview done: write-up and transcript on this list', who: 'AI', days: 0 },
-  { key: 'research', title: 'Company research brief (site, size, news, systems)', who: 'AI', days: 1 },
-  { key: 'options', title: 'Assess fit (build, guide or train) and draft 2-3 pilot options', who: 'Team', days: 2 },
-  { key: 'meeting', title: 'Book the scoping meeting', who: 'Team', days: 3 },
-  { key: 'proposal', title: 'Draft the proposal from the write-up and meeting notes', who: 'AI', days: 5 },
-  { key: 'approve', title: 'Approve and send the proposal', who: 'Ali', days: 7 },
-  { key: 'follow', title: 'Follow up every week until yes or no', who: 'Team', days: 14 },
-  { key: 'signed', title: 'Signed: create the client project and portal login', who: 'AI', days: 30 },
-];
-
-export const checklistTitle = (s: ChecklistStep): string => `${s.who}: ${s.title}`;
+// Moved out (BT1.3/BT1.4) and re-exported so every existing caller keeps its import.
+export { CHECKLIST, checklistTitle, listTodos, type ChecklistStep } from './enterpriseIntakeChecklist';
+export { ascii, esc } from './enterpriseIntakeText';
+export type { TickResult } from './enterpriseIntakeStepClose';
 
 export const intakeBasecampEnabled = (): boolean => Boolean(env.enterpriseIntakeBcProjectId);
-
-/** Basecamp rule for this repo: ASCII only. Accents are folded, anything else dropped. */
-export function ascii(v: unknown): string {
-  return String(v ?? '')
-    .normalize('NFKD')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, '-')
-    .replace(/[^\x09\x0A\x0D\x20-\x7E]/g, '');
-}
-
-/** ASCII, then HTML-escaped, for Basecamp rich text. */
-export function esc(v: unknown): string {
-  return ascii(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 /** YYYY-MM-DD in Central time, `days` after `from`. Ali works in Central. */
 export function dueOn(from: Date, days: number): string {
@@ -168,27 +136,14 @@ async function release(intakeId: string, column: ClaimColumn): Promise<void> {
   await EnterpriseIntake.update({ [column]: null } as Partial<EnterpriseIntake>, { where: { id: intakeId } });
 }
 
-interface ListTodo { id: number; content: string; completed: boolean }
-
-/** Every to-do on the list, open and done. Basecamp lists the two separately. */
-export async function listTodos(project: string, listId: string): Promise<ListTodo[]> {
-  const path = `/buckets/${project}/todolists/${listId}/todos.json`;
-  const open = await bcGetAll<{ id: number; content: string }>(path);
-  const done = await bcGetAll<{ id: number; content: string }>(`${path}?completed=true`);
-  return [...open.map((t) => ({ ...t, completed: false })), ...done.map((t) => ({ ...t, completed: true }))];
-}
-
 /**
- * Tick one checklist step. True once the step is done (now or before); false when the step is
- * not on the list yet (the checklist is still being built), so the caller can try again later.
+ * Tick one checklist step: it closes ONLY after its visual and document PDFs are on it (BT1.4, Ali M0 Q1 A).
+ * 'closed' once the step is done (now or before); 'not_on_list' when the checklist is still being built, so the
+ * caller can try again later; 'failed' when a render, upload or the close gate refused (the step stays open with a
+ * marker comment and retryFailedStepCloses retries it); 'busy' when another tick of the same step is in flight.
  */
-export async function tickStep(project: string, listId: string, key: string): Promise<boolean> {
-  const step = CHECKLIST.find((s) => s.key === key);
-  if (!step) throw new Error(`unknown checklist step ${key}`);
-  const todo = (await listTodos(project, listId)).find((t) => t.content === checklistTitle(step));
-  if (!todo) return false;
-  if (!todo.completed) await bcPost(`/buckets/${project}/todos/${todo.id}/completion.json`, {});
-  return true;
+export async function tickStep(project: string, listId: string, key: string): Promise<TickResult> {
+  return closeStep(project, listId, key);
 }
 
 /**
@@ -235,22 +190,17 @@ export async function openClientList(
     const opened = intake.createdAt || new Date();
     const owner = Number(env.enterpriseIntakeBcOwnerId);
     for (const step of CHECKLIST) {
-      const existing = have.find((t) => t.content === checklistTitle(step));
-      let id = existing?.id;
-      if (!existing) {
-        const todo = await bcPost<{ id: number }>(`/buckets/${project}/todolists/${listId}/todos.json`, {
-          content: checklistTitle(step),
-          assignee_ids: owner ? [owner] : [],
-          due_on: dueOn(opened, step.days),
-          notify: false,
-        });
-        id = todo.id;
-      }
-      // The form step is done the moment the list exists: the answers are its description.
-      if (step.key === 'form' && !existing?.completed) {
-        await bcPost(`/buckets/${project}/todos/${id}/completion.json`, {});
-      }
+      if (have.some((t) => t.content === checklistTitle(step))) continue;
+      // Every to-do carries its full description (BT1.3): what, why, inputs, done when, how it closes.
+      const r = await createTicket({
+        project, listId, title: checklistTitle(step), body: checklistBody(intake, step),
+        assigneeIds: owner ? [owner] : [], dueOn: dueOn(opened, step.days),
+      });
+      if (!r.ok) throw new Error(`checklist to-do ${step.key} refused: missing ${r.missing.join(', ')}`);
     }
+    // The form step is done the moment the list exists (the answers are its description), but like every step it
+    // closes only with its two PDFs. A failure leaves it open with a marker; retryFailedStepCloses re-drives it.
+    await closeStep(project, listId, 'form');
     await intake.update({ bc_checklist_ready_at: new Date() });
     log('enterprise_intake_list_opened', 'success', { intake_id: intake.id, todolist_id: listId, created });
     return created ? 'opened' : 'repaired';
@@ -318,7 +268,7 @@ export async function postInterviewToList(
       }
     }
 
-    if (!intake.bc_interview_ticked_at && (await tickStep(project, intake.bc_todolist_id, 'interview'))) {
+    if (!intake.bc_interview_ticked_at && (await tickStep(project, intake.bc_todolist_id, 'interview')) === 'closed') {
       await intake.update({ bc_interview_ticked_at: new Date() });
       return posted ? 'posted' : 'ticked';
     }
@@ -378,6 +328,15 @@ export async function syncEnterpriseIntakesToBasecamp(limit = 20): Promise<{ ope
       out.failed += 1;
       log('enterprise_intake_interview_post_failed', 'failure', { intake_id: i.id, via: 'sweep' }, err);
     }
+  }
+
+  // BT1.4: steps whose close failed (no PDFs yet) are retried here, capped at 3 attempts with backoff.
+  try {
+    const r = await retryFailedStepCloses(limit);
+    if (r.retried || r.gaveUp) log('enterprise_intake_step_close_retries', r.gaveUp ? 'partial' : 'success', r);
+  } catch (err) {
+    out.failed += 1;
+    log('enterprise_intake_step_close_retries_failed', 'failure', {}, err);
   }
   return out;
 }
