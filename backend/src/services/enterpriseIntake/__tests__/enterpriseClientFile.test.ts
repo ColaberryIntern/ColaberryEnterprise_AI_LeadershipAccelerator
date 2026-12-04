@@ -149,6 +149,13 @@ describe('renderClientFileText', () => {
     expect(stripSignedLinks('see https://x.test/cc?token=abc and https://ok.test/page')).toBe('see [link removed] and https://ok.test/page');
   });
 
+  it('a signed link inside the research never reaches the Claude tab text', async () => {
+    mockDetail.mockResolvedValue({ ...DETAIL, research: { summary: 'Demo at https://enterprise.colaberry.ai/cc/demo?token=SECRET123' } });
+    const text = renderClientFileText(await clientFileFor(intake(), FRONT));
+    expect(text).not.toContain('SECRET123');
+    expect(text).toContain('[link removed]');
+  });
+
   it('boundary: a 300 KB transcript is cut and the file stays under the cap, head first', async () => {
     mockDetail.mockResolvedValue({ ...DETAIL, transcript: 'x'.repeat(300_000) });
     const text = renderClientFileText(await clientFileFor(intake(), FRONT));
