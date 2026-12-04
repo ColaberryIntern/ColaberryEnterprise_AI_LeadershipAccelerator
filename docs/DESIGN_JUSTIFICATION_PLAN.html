@@ -76,7 +76,7 @@
 
 <div class="stat">
   <div><span class="num">28</span><span>design tokens in the engine</span></div>
-  <div><span class="num">1</span><span>of them varies per business: <code>--accent</code></span></div>
+  <div><span class="num">0</span><span>of them varied per business on a <b>published</b> demo</span></div>
   <div><span class="num">2</span><span>typefaces, hardcoded for every demo ever built</span></div>
 </div>
 
@@ -86,6 +86,17 @@
   <code>index.html:2375</code>, and nothing else about the look can move. Space Grotesk and Inter
   are written into the stylesheet, so a dental practice, a loan book and a dispatch operation are
   set in the same two typefaces at the same scale on the same surface with the same rhythm.</p>
+  <p style="margin:10px 0 0"><b>Corrected 2026-12-04, and it is worse than one lever.</b> That one
+  lever never reached a published demo. <code>app.accent</code> was written by the scaffold,
+  instructed by the platform build prompt and read by the engine's <code>boot()</code>, but it was
+  never declared in <code>DemoSpecSchema</code>, which is a closed object. Zod stripped it and the
+  store persisted the parsed spec, so the colour was correct in the student's own folder and in
+  <code>standalone.html</code>, both of which read the spec off disk and never meet the contract,
+  and it was the engine default on every link anyone actually shared. Three places produced an
+  accent, one consumed it, and the contract in between had never been told the field exists. So the
+  honest measurement of the route that matters is <b>28 tokens and zero variance</b>. Proven by a
+  test, not by reading: <code>demoSpecAccentReachesThePage.test.ts</code> failed with
+  <code>Received: undefined</code> before the field was declared.</p>
 </div>
 
 <p>The recent work made the <b>screens</b> follow the business: a coverage business opens on a
@@ -321,7 +332,8 @@ and how its people watch it.</p>
 <div class="foot">
   Written 2026-12-04 &middot; Diagnosis measured against the shipped engine at
   <code>backend/src/services/sbp/demoKitAssets/index.html</code> and
-  <code>DEMO_SPEC_CONTRACT.md</code> &middot; 28 tokens, 1 variable, 2 hardcoded typefaces.
+  <code>DEMO_SPEC_CONTRACT.md</code> &middot; 28 tokens, 2 hardcoded typefaces, and zero variance
+  on a published demo until the accent was declared.
 </div>
 
 </div>

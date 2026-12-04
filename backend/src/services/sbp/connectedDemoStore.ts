@@ -6,6 +6,7 @@ import { buildConnectedDemoSpec, ConnectedDemoDataModelMissing } from './connect
 import { DemoSpecSchema, validateDemoSpecShape, type DemoSpec } from './demoSpec/contract';
 import { validateOperatingModel, type SpecEntitiesView } from './demoShape/operatingModel';
 import { validateAttentionModel, type SpecAttentionView } from './demoShape/attentionModel';
+import { validateDesign } from './demoShape/designTokens';
 import {
   checkDemoSpecContent,
   RESTRICTED_PROJECT_FIELDS,
@@ -39,6 +40,13 @@ export type ConnectedDemoRefusal =
   | 'ConnectedDemoSpecInvalid'
   | 'ConnectedDemoContentRefused'
   | 'ConnectedDemoClaimUnproven'
+  /*
+   * A design that names a token this engine does not define, or states a value outside that
+   * token's grammar. Its own class rather than `SpecInvalid`, because the two want different
+   * reactions: a shape error means the generator emitted the wrong structure, and this means a
+   * value would have been written into a stylesheet unchecked.
+   */
+  | 'ConnectedDemoDesignRefused'
   | 'ConnectedDemoProjectMissing';
 
 export class ConnectedDemoStoreError extends Error {
@@ -283,9 +291,9 @@ export async function persistConnectedDemoSpec(
    *
    * It is checked harder than its sibling, deliberately. The operating-model evidence is a set of
    * PATHS, and the question there is whether they resolve. These are SIGNALS about behavior, and
-   * the question is whether they are true, so the validator recomputes each one from the events
-   * and the agents rather than trusting the claim. A spec cannot say its people approve work
-   * before it happens unless events in it actually wait on somebody.
+   * the question is whether they are true, so the validator recomputes each one from this spec's
+   * own events rather than trusting the claim. A spec cannot say its people approve work before it
+   * happens unless events in it actually wait on somebody.
    */
   const attention = parsed.app.attention_model;
   if (attention) {
@@ -307,6 +315,29 @@ export async function persistConnectedDemoSpec(
         attentionProblems,
       );
     }
+  }
+
+
+  /*
+   * AND THE DESIGN ITSELF, which is the layer the claim above finally reaches.
+   *
+   * Checked here rather than in Zod for the same reason the two claim validators are: the schema
+   * can say "a map of string to string" and cannot say "a name the engine defines, holding a value
+   * that is safe to write into a stylesheet". That second sentence is the whole point. A custom
+   * property is substituted wherever `var()` appears, so an unchecked value is not a bad colour,
+   * it is an injection point.
+   *
+   * Refused with the offending token named. Never dropped: dropping a design field quietly is
+   * exactly what happened to `accent` for months, and it is why a published demo had no colour of
+   * its own while three different places were busy setting one.
+   */
+  const designProblems = validateDesign(parsed.app.design);
+  if (designProblems.length) {
+    throw new ConnectedDemoStoreError(
+      'ConnectedDemoDesignRefused',
+      `spec asks for a design this engine cannot safely draw: ${designProblems.map((p) => p.message).join('; ')}`,
+      designProblems,
+    );
   }
 
   /*

@@ -112,6 +112,43 @@ export const DemoSpecSchema = z.object({
     descriptor: z.string(),
     persona: z.object({ name: z.string(), role: z.string() }),
     /**
+     * The accent, DECLARED, because for months it was not.
+     *
+     * The scaffold writes one, `platformBuild/prompts.ts` instructs the agent to set one, and the
+     * engine's `boot()` reads `SPEC.app.accent` and sets `--accent` from it. Three producers and
+     * one consumer, and this closed object in between that had never been told the field exists,
+     * so Zod stripped it and the store persisted the parsed spec without it. The colour was right
+     * in the student's folder and in `standalone.html`, which read the spec off disk and never meet
+     * this contract, and it was the engine default on every link anyone shared. The measured claim
+     * "28 tokens, exactly one of which varies per business" was therefore too generous about the
+     * route that matters: on a published demo, zero of them varied.
+     *
+     * Optional, because a spec that states no colour should get the engine's own, which is the
+     * behaviour every existing demo already has.
+     */
+    accent: z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/).optional(),
+    /**
+     * THE DESIGN, as the tokens the engine already defines.
+     *
+     * Additive and optional on purpose: a spec with no `design` renders byte for byte what it
+     * renders today, which is the property that makes a change to every published demo's
+     * appearance safe to ship. A spec WITH one gets a measurably different room.
+     *
+     * Both halves are closed. The name must be one of the 28 custom properties the stylesheet
+     * actually defines, and the value must match that token's grammar: a plain hex colour, or the
+     * NAME of one of the typeface stacks the engine carries. Neither is cosmetic strictness. These
+     * values end up in CSS custom properties, which are substituted wherever `var()` appears, so an
+     * open map of name to string would be a stylesheet injection point with a feature's name on it.
+     * See `demoShape/designTokens.ts`; `validateDesign` runs at `persistConnectedDemoSpec` beside
+     * the two claim validators, and refuses with the offending token named rather than dropping it.
+     *
+     * A typeface is chosen by NAME from a closed list, never given as a font stack. Embedding or
+     * self-hosting a face is a decision Ali owns and has not made; every stack in that list is
+     * built from faces already on the machines these demos are read on, so a choice adds no
+     * network request, no font bytes and no licence.
+     */
+    design: z.record(z.string(), z.string()).optional(),
+    /**
      * How this business actually runs, and the proof.
      *
      * ADDITIVE AND OPTIONAL, like every field added to this contract after v2 shipped: a spec

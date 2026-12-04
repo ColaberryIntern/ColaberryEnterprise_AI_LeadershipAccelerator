@@ -398,6 +398,8 @@ dl.facts dd { margin: 0; min-width: 0; }
   --chart-ink: var(--ink);
   --chart-muted: var(--muted);
 }
+/* The business's own design, or nothing at all. Why it sits HERE: DEMO_DESIGN_SLOT, demoRender.ts. */
+/* __DEMO_DESIGN__ */
 .chart { padding: 16px 18px 14px; }
 .chart-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 10px; }
 .chart-head h3 { font: 600 15px/1.3 var(--display); margin: 0; letter-spacing: -.01em; }
@@ -409,10 +411,10 @@ dl.facts dd { margin: 0; min-width: 0; }
 
 /* timeline */
 /* The lane's own line: its name, the span in words, and what it amounts to at the right end. */
-.lane-label { font: 12.5px Inter, system-ui, sans-serif; fill: var(--chart-ink); }
+.lane-label { font: 12.5px var(--body); fill: var(--chart-ink); }
 .lane-name { font-weight: 600; }
 .lane-sub { fill: var(--chart-muted); font-weight: 400; }
-.lane-note { font: 11.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.lane-note { font: 11.5px var(--body); fill: var(--chart-muted); }
 /* A filled bar with its own outline, not a rod: an outline gives the ends a position even where
  * the fill is pale, which is what lets two bars of different lengths be compared at a glance. */
 .lane .bar { fill: var(--series); fill-opacity: .3; stroke: var(--series); stroke-width: 1.5; }
@@ -431,18 +433,18 @@ dl.facts dd { margin: 0; min-width: 0; }
 .mk.human circle { fill: var(--series); stroke: var(--series); }
 .mk.bad circle { stroke: var(--bad-ink); stroke-width: 2.5; }
 .mk.human text { fill: var(--surface); }
-.mk text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--chart-ink); text-anchor: middle; }
+.mk text { font: 600 10px var(--body); fill: var(--chart-ink); text-anchor: middle; }
 /* The waiting period: solid while it still ran, dashed for the part that is past. */
 .win line { stroke: var(--chart-muted); stroke-width: 4; stroke-linecap: round; }
 .win .rest { stroke-dasharray: 2 6; }
-.win text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.win text { font: 10.5px var(--body); fill: var(--chart-muted); }
 .lg-win { width: 22px; height: 4px; border-radius: 2px; background: var(--chart-muted); }
 .flag line { stroke: var(--chart-ink); stroke-width: 1.5; }
 .flag path { fill: var(--chart-ink); }
-.flag text { font: 10.5px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.flag text { font: 10.5px var(--body); fill: var(--chart-muted); }
 .tick line { stroke: var(--grid); stroke-width: 1; }
 .tick.minor line { stroke-dasharray: 2 5; }
-.tick text { font: 10px Inter, system-ui, sans-serif; fill: var(--chart-muted); }
+.tick text { font: 10px var(--body); fill: var(--chart-muted); }
 /* The legend names every glyph the chart drew, and only those. */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 2px 0; font-size: 11.5px; color: var(--chart-muted); }
 .lg { display: inline-flex; align-items: center; gap: 7px; }
@@ -453,7 +455,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .lg-mk.bad { border-color: var(--bad-ink); }
 .lg-flag { width: 0; height: 0; border-left: 7px solid var(--chart-ink); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 .nowline line { stroke: var(--now); stroke-width: 1.5; }
-.nowline text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--now); }
+.nowline text { font: 600 10px var(--body); fill: var(--now); }
 
 /* a value against its target */
 /* 120, not 150: two meters in one table were 60px of the overflow, and the bar is still
@@ -495,7 +497,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 
 /* path of steps */
 .steps-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; }
-.steps-key { font: 600 11px Inter, system-ui, sans-serif; color: var(--chart-muted); min-width: 56px; padding-top: 7px; }
+.steps-key { font: 600 11px var(--body); color: var(--chart-muted); min-width: 56px; padding-top: 7px; }
 /*
  * WRAPS, it does not scroll. A work item with nine steps ran about 3,000px inside a 1,122px
  * card, so two thirds of the path was off the right edge behind a scrollbar nobody drags. The
@@ -534,7 +536,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
 .tierbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; margin-bottom: 10px; }
 .tierbar .seg { display: flex; align-items: center; justify-content: center; background: var(--series); opacity: .9; }
 .tierbar .seg + .seg { margin-left: 2px; }
-.tierbar .seg b { font: 600 10px Inter, system-ui, sans-serif; color: #fff; }
+.tierbar .seg b { font: 600 10px var(--body); color: #fff; }
 .tierbar .tA0 { opacity: .35; } .tierbar .tA1 { opacity: .5; } .tierbar .tA2 { opacity: .68; }
 .tierbar .tA3 { opacity: .84; } .tierbar .tA4 { opacity: 1; }
 .actors { display: grid; gap: 6px; }
