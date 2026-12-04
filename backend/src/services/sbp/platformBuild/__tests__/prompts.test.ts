@@ -2,6 +2,7 @@ jest.mock('../../commandCenterStory', () => ({ commandCenterPrompt: jest.fn(() =
 jest.mock('../../connectedDemoStory', () => ({ connectedDemoPrompt: jest.fn(() => 'STUDENT DEMO BRIEF') }));
 
 import { platformCommandCenterPrompt, platformDemoPrompt, PLATFORM_BUILD_DONE } from '../prompts';
+import { PLATFORM_BUILD_MAX_DEMO_BYTES } from '../uploadContract';
 
 const plan = { project_name: 'x', releases: [], stories: [], requirements: [] } as any;
 
@@ -34,6 +35,13 @@ describe('platform build prompts', () => {
     expect(d).toContain('no account');
     // And the old instruction is gone, not merely contradicted later in the same brief.
     expect(d).not.toContain('`../index.html`');
+  });
+
+  it('names the demo spec size limit, the same number the upload enforces (Middlesex lost its demo at 204,601 bytes)', () => {
+    const d = platformDemoPrompt(plan);
+    expect(d).toContain(`over ${PLATFORM_BUILD_MAX_DEMO_BYTES.toLocaleString('en-US')} bytes`);
+    expect(d).toMatch(/under 180 KB/);
+    expect(d.indexOf('under 180 KB')).toBeLessThan(d.indexOf('STUDENT DEMO BRIEF'));
   });
 
   it('paints a platform build in the ENTERPRISE accent, not the student training brand', () => {

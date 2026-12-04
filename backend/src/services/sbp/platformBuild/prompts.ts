@@ -27,7 +27,7 @@ import type { BuildPlan } from '../planContract';
 import type { Schedule } from '../buildSchedule';
 import { commandCenterPrompt } from '../commandCenterStory';
 import { connectedDemoPrompt } from '../connectedDemoStory';
-import { PLATFORM_BUILD_MAX_CC_BYTES } from './uploadContract';
+import { PLATFORM_BUILD_MAX_CC_BYTES, PLATFORM_BUILD_MAX_DEMO_BYTES } from './uploadContract';
 
 /** The agent's last line when it believes it is finished. The runner checks for it. */
 export const PLATFORM_BUILD_DONE = 'PLATFORM_BUILD_DONE';
@@ -94,6 +94,15 @@ export function platformDemoPrompt(plan: BuildPlan, opts: { setupRetired?: boole
     '- Your only output is `demo/demo-spec.json`. Start from the scaffold the brief names '
       + '(`node docs/demo-kit/scaffold-demo-spec.mjs --repo .`) and refine it as the brief describes. '
       + 'It must satisfy `docs/demo-kit/DEMO_SPEC_CONTRACT.md`.',
+    /*
+     * The size limit, said out loud (2026-12-04). Middlesex's demo was refused at upload at
+     * 204,601 bytes against this 200,000 limit, after a $1.59 run, because this brief never
+     * named the number. The limit stays (it keeps the whole upload under nginx's 1 MB body);
+     * the builder now aims under it and checks the file before finishing.
+     */
+    `- Keep \`demo/demo-spec.json\` under ${Math.floor(PLATFORM_BUILD_MAX_DEMO_BYTES / 1000) - 20} KB. The platform refuses a demo spec over `
+      + `${PLATFORM_BUILD_MAX_DEMO_BYTES.toLocaleString('en-US')} bytes and the demo is lost. Check the file size before you finish; `
+      + 'if it is over, shorten sample rows and repeated text, never drop a screen.',
     '- Do not write `demo/index.html` or `demo/standalone.html`, and do not run the standalone '
       + 'builder. The platform serves its own copy of the engine around your spec.',
     /*
