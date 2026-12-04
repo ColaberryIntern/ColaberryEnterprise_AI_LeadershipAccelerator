@@ -147,7 +147,7 @@ export interface PdfFile { name: string; bytes: Buffer; caption: string }
  * Put PDFs on a to-do, each at most once: a file whose name is already on the to-do is skipped, so a retry after a
  * partial upload attaches only what is missing. One comment carries everything new.
  */
-export async function attachPdfs(project: string, todoId: number | string, files: PdfFile[]): Promise<{ attached: string[]; skipped: string[] }> {
+export async function attachPdfs(project: string, todoId: number | string, files: PdfFile[]): Promise<{ attached: string[]; skipped: string[]; commentId?: number }> {
   const { pdfs } = await pdfsOnTodo(project, todoId);
   const have = new Set(pdfs.map((p) => p.filename.trim().toLowerCase()));
   const todo = files.filter((f) => !have.has(f.name.trim().toLowerCase()));
@@ -158,8 +158,8 @@ export async function attachPdfs(project: string, todoId: number | string, files
     const sgid = await bcUploadAttachment(f.name, f.bytes, 'application/pdf');
     parts.push(`<div><strong>${esc(f.caption)}</strong></div><bc-attachment sgid="${esc(sgid)}"></bc-attachment>`);
   }
-  await bcPost(`/buckets/${project}/recordings/${todoId}/comments.json`, { content: parts.join('<br>') });
-  return { attached: todo.map((f) => f.name), skipped };
+  const c = await bcPost<{ id?: number } | null>(`/buckets/${project}/recordings/${todoId}/comments.json`, { content: parts.join('<br>') });
+  return { attached: todo.map((f) => f.name), skipped, ...(c?.id ? { commentId: c.id } : {}) };
 }
 
 /* ------------------------------------------------------------------ close */

@@ -92,7 +92,7 @@ describe('attachPdfs', () => {
   it('uploads each PDF and posts one comment embedding both', async () => {
     fake({ 5: { comments: [] } });
     mockUpload.mockResolvedValueOnce('S1').mockResolvedValueOnce('S2');
-    expect(await attachPdfs(P, 5, files)).toEqual({ attached: ['mx-form-visual.pdf', 'mx-form-document.pdf'], skipped: [] });
+    expect(await attachPdfs(P, 5, files)).toEqual({ attached: ['mx-form-visual.pdf', 'mx-form-document.pdf'], skipped: [], commentId: 7 });
     const [url, { content }] = mockPost.mock.calls[0];
     expect(url).toBe(`/buckets/${P}/recordings/5/comments.json`);
     expect(content).toContain('sgid="S1"');
@@ -102,7 +102,7 @@ describe('attachPdfs', () => {
   it('a retry after a partial upload attaches only what is missing; a full retry posts nothing', async () => {
     fake({ 5: { comments: [att('MX-form-visual.pdf')] } });
     mockUpload.mockResolvedValue('S2');
-    expect(await attachPdfs(P, 5, files)).toEqual({ attached: ['mx-form-document.pdf'], skipped: ['mx-form-visual.pdf'] });
+    expect(await attachPdfs(P, 5, files)).toEqual({ attached: ['mx-form-document.pdf'], skipped: ['mx-form-visual.pdf'], commentId: 7 });
     expect(mockUpload).toHaveBeenCalledTimes(1);
     jest.clearAllMocks();
     fake({ 5: { comments: [att('mx-form-visual.pdf'), att('mx-form-document.pdf')] } });

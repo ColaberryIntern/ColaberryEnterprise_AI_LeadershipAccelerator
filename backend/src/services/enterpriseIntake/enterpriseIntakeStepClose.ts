@@ -51,8 +51,8 @@ async function writeupItems(i: EnterpriseIntake): Promise<WriteupItem[]> {
   return ((rec?.items as WriteupItem[]) || []).map((x) => ({ dimension: x.dimension, value: x.value }));
 }
 
-/** Render a step's two pages and put them on its to-do (once each). Used by closeStep and by the backfill. */
-export async function attachStepArtifacts(project: string, todoId: number, intake: EnterpriseIntake, key: string): Promise<string[]> {
+/** Render a step's two pages and put them on its to-do (once each). Used by closeStep and by the backfill (which records commentId for --undo). */
+export async function attachStepArtifacts(project: string, todoId: number, intake: EnterpriseIntake, key: string): Promise<{ attached: string[]; commentId?: number }> {
   const a = stepArtifacts(intake, key, await writeupItems(intake));
   const visual = await renderTicketPdf(a.visual.html, { maxPages: 1 });
   const document = await renderTicketPdf(a.document.html);
@@ -60,7 +60,7 @@ export async function attachStepArtifacts(project: string, todoId: number, intak
     { name: a.visual.name, bytes: visual, caption: `${checklistTitle(CHECKLIST.find((s) => s.key === key)!)}: visual` },
     { name: a.document.name, bytes: document, caption: 'Document: the full record' },
   ]);
-  return r.attached;
+  return { attached: r.attached, ...(r.commentId ? { commentId: r.commentId } : {}) };
 }
 
 async function postFailure(project: string, todoId: number, key: string, attempt: number, err: unknown): Promise<void> {

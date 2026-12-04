@@ -75,6 +75,30 @@ export interface TouchFacts { kind: 'email' | 'call'; at: Date; who: string; sub
 const central = (d: Date) =>
   new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d) + ' CT';
 
+/**
+ * The body for a to-do made before tickets carried details (BT1.6 backfill): a "Next:" to-do from an email or call, or
+ * one added by hand. Its source was never stored on the to-do, so the body says where to find it (the list's comments
+ * around its creation time) instead of guessing.
+ */
+export function legacyTodoBody(i: IntakeRef, title: string, createdAt: Date | null): TicketBody {
+  const isNext = /^Next:\s*/i.test(title);
+  const step = clean(title.replace(/^Next:\s*/i, ''), 250) || 'the step named in this to-do\'s title';
+  const when = createdAt ? central(createdAt) : 'an unknown time';
+  return {
+    what: step,
+    why: isNext
+      ? 'A client email or call implied this next step. It was created before tickets carried full details, so its source is in this list\'s comments, not copied here.'
+      : 'This step was added to the client\'s intake list before tickets carried full details.',
+    inputs: [
+      isNext ? `Source: the comment on this list posted just before this to-do (around ${when}) holds the email or call and its AI summary` : `Created ${when}; the list's comments around then explain it`,
+      ...clientInputs(i),
+    ],
+    facts: [`Created ${when}`, 'Details added on 2026-12-04 by the ticket-standard backfill'],
+    doneWhen: [`The step is done: ${step}`, 'A comment here says what was done and when'],
+    howCloses: 'A person closes it once done, through the Basecamp ticket gate: two PDFs (a one-page visual of what was done, and a document) attached first. Claude Code: closeout.js.',
+  };
+}
+
 /** A "Next:" to-do made from one email or call: where it came from, what it said, what done looks like. */
 export function nextTodoBody(i: IntakeRef, t: TouchFacts, s: { summary: string; next_step: string }): TicketBody {
   const source = t.kind === 'email'
