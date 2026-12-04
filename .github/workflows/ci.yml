@@ -238,6 +238,14 @@ jobs:
         run: node scripts/secret-scan.js
       - name: Admin route-auth lint
         run: node scripts/lint-route-auth.js
+      # Basecamp close lint (BT1.2, Ali 2026-12-04): a to-do closes only through
+      # basecampTickets.closeTicket, which refuses without two PDFs attached. Any
+      # other file calling the completion endpoint fails here. Self-test first,
+      # same reason as the Explorer copy lint below: the matcher is what is trusted.
+      - name: Basecamp close lint self-test
+        run: node scripts/lint-bc-close.js --self-test
+      - name: Basecamp close lint
+        run: node scripts/lint-bc-close.js
       # Explorer copy lint (plan §11.4, the April-14 rule). The self-test runs
       # FIRST and as its own step: the lint's patterns are the thing being
       # trusted here, and a matcher that has silently stopped matching reports
