@@ -47,6 +47,10 @@ beforeEach(() => {
     dossier: { tenantId: null, factCount: 0, referenceCount: 0, personnelCount: 0 },
     openNeedCount: 0, exportReady: false,
   });
+  // GovHideControl, inside that panel, fetches the contract's visibility on mount for the same reason.
+  // Without this stub the auto-mock returns undefined and the effect throws on `.then`, failing all three
+  // tests here with an error that names GovHideControl rather than anything this file is testing.
+  (adminGovContractsApi.fetchGovVisibility as jest.Mock).mockResolvedValue({ hidden: false });
 });
 afterEach(() => { act(() => { root.unmount(); }); container.remove(); jest.clearAllMocks(); });
 

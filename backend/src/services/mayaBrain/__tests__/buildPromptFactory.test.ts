@@ -72,7 +72,16 @@ describe('structuralCheck (the test-build gate in front of a person)', () => {
     const vague = 'Run the command `python main.py` and check that the application starts without errors.';
     expect(structuralCheck({ ...STRONG, acceptance_test: vague }))
       .toContain('acceptance test is not runnable (needs a command and an expected result)');
-    const reworded = 'Run `python main.py`: the server should start on port 8000 and the page should load.';
+    // This example USED to read "the server should start on port 8000 and the page should
+    // load", and the suite asserted it passed. That is liveness-only: it is true of a build
+    // whose feature does nothing, so the old example encoded the very weak standard the
+    // proof rule now forbids, and the new rule correctly fails it. Corrected to a proof
+    // that would break if the feature broke.
+    const stillVague = 'Run `python main.py`: the server should start on port 8000 and the page should load.';
+    expect(structuralCheck({ ...STRONG, acceptance_test: stillVague }))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/only proves the program starts/)]));
+
+    const reworded = 'Run `python main.py`, POST one invoice, then `SELECT * FROM invoices;` should return exactly that row.';
     expect(structuralCheck({ ...STRONG, acceptance_test: reworded })).toEqual([]);
   });
 });
@@ -104,6 +113,81 @@ describe('parseDraft and sourceLabel', () => {
     expect(s).toContain('should');
     // Each of these was a live rejection reason before the instruction stated it outright.
     expect(s).toContain('Wait for my OK');
+  });
+
+  it('states the proof-exercises-the-feature rule and the library-entry-point rule', () => {
+    const s = factorySystemPrompt();
+    expect(s).toContain('THE PROOF MUST EXERCISE THE FEATURE, NOT JUST START THE PROGRAM');
+    expect(s).toContain('FAILS if the');
+    expect(s).toContain('EVERY LIBRARY YOU NAME MUST ITSELF DO THE JOB YOU GIVE IT');
+    expect(s).toContain('THE LEARNER MUST BE ABLE TO RUN IT WITH NO ACCOUNT ANYWHERE');
+    // The old wording banned only a service the learner would have to BUY, which let
+    // every free-but-gated credential through. It must no longer say that.
+    expect(s).not.toContain('an API key the learner would have to buy');
+  });
+});
+
+/**
+ * These cases are the exact text the live factory produced in December 2026, so each one
+ * is a regression test against a real failure rather than an invented example.
+ */
+describe('the proof step must exercise the feature (real drafts)', () => {
+  it('rejects the liveness-only proof the Trust Layer draft shipped, and accepts it reworded', () => {
+    const liveness = 'Use the command `npm start` to run the React app, which should show the '
+      + 'interface for adding agents and viewing logs, and `python app.py` to run the Flask '
+      + 'server, which should show a message indicating the server is running.';
+    expect(structuralCheck({ ...STRONG, acceptance_test: liveness }))
+      .toContain('acceptance test only proves the program starts; it must name a result the feature produces (a row stored, a value returned, a file written, a count, an exit code)');
+
+    const reworded = 'Run `python app.py`, log one action for an agent, then `SELECT * FROM '
+      + 'actions;` should return exactly that row with outcome "allowed".';
+    expect(structuralCheck({ ...STRONG, acceptance_test: reworded })).toEqual([]);
+  });
+
+  it('rejects the liveness-only proof the Control Room draft shipped', () => {
+    const liveness = 'Run the server using `node server.js`, and open the browser to '
+      + 'http://localhost:3000 to check that the control room UI loads and displays the chat '
+      + 'and task list correctly.';
+    expect(structuralCheck({ ...STRONG, acceptance_test: liveness }))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/only proves the program starts/)]));
+  });
+
+  it('leaves a proof that names a real result alone, including unfamiliar wording', () => {
+    // CONTROL. A positive word list can never be complete, so the rule must not fire on
+    // a genuine result it does not recognise. The first of these is the suite's own
+    // fixture, which an earlier version of this rule wrongly rejected.
+    for (const good of [
+      STRONG.acceptance_test,
+      'Run `python evaluate_prs.py` and it should output a report scoring each merged PR.',
+      'Run `flask run`, schedule a post, then `SELECT * FROM posts;` should confirm it is stored.',
+    ]) {
+      expect(structuralCheck({ ...STRONG, acceptance_test: good })).toEqual([]);
+    }
+  });
+});
+
+describe('the learner must be able to run it with no account (real drafts)', () => {
+  it('rejects the credential the YouTube draft required', () => {
+    const gated = `${STRONG.prompt}\nSet up Google API credentials for YouTube Data API access.`;
+    expect(structuralCheck({ ...STRONG, prompt: gated }))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/needs a credential the learner would have to obtain \("credentials"\)/)]));
+  });
+
+  it('rejects free-but-gated credentials, which the old paid-only rule allowed', () => {
+    for (const phrase of [
+      'You will need an API key from the provider.',
+      'Create an OAuth client in the Google Cloud console.',
+      'Request a developer token before running this.',
+      'Add a service account and download its JSON.',
+    ]) {
+      expect(structuralCheck({ ...STRONG, prompt: `${STRONG.prompt}\n${phrase}` }))
+        .toEqual(expect.arrayContaining([expect.stringMatching(/needs a credential/)]));
+    }
+  });
+
+  it('does not fire on a prompt that stays local', () => {
+    // CONTROL: the strong fixture names ffmpeg.wasm and local files only.
+    expect(structuralCheck(STRONG)).toEqual([]);
   });
 });
 
