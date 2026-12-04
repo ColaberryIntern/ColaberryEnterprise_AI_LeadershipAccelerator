@@ -118,11 +118,14 @@ async function uploadBlob(filePath, filename) {
  * `?completed=true`. Before this, a ticket that was already closed could not be resolved by code,
  * so attaching its close-out artifacts failed with "matched 0 tickets" (the Career Prep PDF
  * backfill on 2026-11-17 had to patch a throwaway copy). A to-do id seen in both listings counts once.
+ *
+ * The list itself is always read too, not only its groups: a to-do added straight onto a grouped list (EI2.1 on the
+ * SYNAPSE E-Intake list, 2026-12-04) sits outside every group and otherwise "matched 0 tickets".
  */
 async function listTicketTodos(list = listAll) {
   const groups = await list(`/buckets/${BUCKET}/todolists/${LIST}/groups.json`);
   const byId = new Map();
-  for (const g of (groups.length ? groups : [{ id: LIST }])) {
+  for (const g of [{ id: LIST }, ...groups]) {
     for (const q of ['', '?completed=true']) {
       for (const t of await list(`/buckets/${BUCKET}/todolists/${g.id}/todos.json${q}`)) byId.set(t.id, t);
     }
