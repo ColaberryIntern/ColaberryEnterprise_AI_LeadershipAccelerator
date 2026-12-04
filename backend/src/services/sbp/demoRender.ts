@@ -1,4 +1,5 @@
 import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoSpec/contract';
+import { resolveDesign } from './demoShape/designTokens';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -26,6 +27,32 @@ export const DEMO_SPEC_SLOT = '<script type="application/json" id="demo-spec">{}
 
 /** The engine's shipped title, replaced with the app's name at render time. */
 export const DEMO_TITLE_SLOT = '<title>Connected demo</title>';
+
+/**
+ * Where the business's own design goes, inside the engine's stylesheet.
+ *
+ * ## Why the slot is the whole comment and not just the marker
+ *
+ * The safety property for this change is that a spec stating no design renders what it rendered
+ * before the design layer existed. "Renders the same" is easy to assert and easy to be wrong
+ * about, so this is built to be byte exact instead: the slot is BOTH comment lines and the newline
+ * after them, and when there is no design the whole thing is removed. Nothing new is left behind,
+ * not even an explanatory comment or a blank line, so the output is the bytes that shipped before.
+ * That is checkable by reconstructing the old engine from the new one, which is what the test does.
+ *
+ * ## Why it sits where it sits in the file
+ *
+ * After both light `:root` blocks, so a stated token beats the engine's default. Before the
+ * `prefers-color-scheme: dark` block, so dark mode keeps the engine's own coherent dark theme
+ * rather than being handed a light surface colour by a spec that only thought about one mode. The
+ * eight tokens dark does not override, the accent family and the two typefaces, therefore apply in
+ * both modes, which is the right answer: a brand colour is not a lighting condition.
+ */
+export const DEMO_DESIGN_SLOT = [
+  "/* The business's own design, or nothing at all. Why it sits HERE: DEMO_DESIGN_SLOT, demoRender.ts. */",
+  '/* __DEMO_DESIGN__ */',
+  '',
+].join('\n');
 
 export class DemoRenderError extends Error {
   readonly name = 'DemoRenderError';
@@ -186,6 +213,28 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
     // replacement patterns, silently corrupting the JSON.
     () => `<script${nonceAttr} type="application/json" id="demo-spec">${json}</script>`,
   );
+
+  /*
+   * The design, as a `:root` block, or nothing at all.
+   *
+   * Nothing untrusted reaches the stylesheet. `resolveDesign` only emits the 28 property names the
+   * engine defines, colours have already been matched against a hex pattern, and a typeface is
+   * looked up BY NAME in this repo's own table, so the font stack written here is ours and never
+   * the spec's text. That is why there is no escaping step: there is nothing to escape, and a
+   * value that would have needed escaping was refused at `persistConnectedDemoSpec`.
+   *
+   * `app.accent` is treated as shorthand for the accent token so the field that has been written
+   * by the scaffold all along keeps working, and an explicit `design.accent` wins over it.
+   */
+  if (html.includes(DEMO_DESIGN_SLOT)) {
+    const tokens = resolveDesign({
+      ...(parsed.app.accent ? { accent: parsed.app.accent } : {}),
+      ...(parsed.app.design || {}),
+    });
+    const declarations = tokens.map((t) => `  ${t.property}: ${t.value};`).join('\n');
+    const block = tokens.length ? `:root {\n${declarations}\n}\n` : '';
+    html = html.replace(DEMO_DESIGN_SLOT, () => block);
+  }
 
   if (html.includes(DEMO_TITLE_SLOT)) {
     html = html.replace(

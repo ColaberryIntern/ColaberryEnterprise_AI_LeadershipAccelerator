@@ -746,3 +746,69 @@ describe('a claim about how the people here watch the work is paid for too', () 
     expect(writes()).toHaveLength(0);
   });
 });
+
+describe('a design this engine cannot safely draw never becomes public', () => {
+  const spec = (app: Record<string, unknown> = {}): Loose => ({
+    schema_version: 2,
+    environment: 'demo',
+    app: {
+      name: 'Coverage',
+      descriptor: 'Fills open shifts.',
+      persona: { name: 'Dana', role: 'Operator' },
+      ...app,
+    },
+    entities: {},
+    screens: {},
+    nav: [],
+    events: [],
+  });
+
+  const persist = async (app: Record<string, unknown> = {}) => {
+    sequelize.query.mockReset();
+    sequelize.query.mockImplementation((sql: string) => (/^\s*SELECT/i.test(sql)
+      ? Promise.resolve([cleanRow()])
+      : Promise.resolve([{ demo_share_token: 'tok', demo_share_enabled: false }])));
+    return persistConnectedDemoSpec('p1', spec(app) as never, {});
+  };
+  const writes = () => sequelize.query.mock.calls.filter((c: unknown[]) => /^\s*UPDATE/i.test(String(c[0])));
+
+  it('writes a spec whose design names real tokens and states safe values', async () => {
+    await expect(persist({ design: { accent: '#C20E1E', body: 'corbel' } })).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('writes a spec that states no design, exactly as before', async () => {
+    await expect(persist()).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('REFUSES a value that would close the declaration and write its own rule', async () => {
+    /*
+     * The reason this check is at the boundary and not in Zod. The schema can say "a map of string
+     * to string"; it cannot say "a value that is safe to write into a stylesheet". A custom
+     * property is substituted wherever `var()` appears, so this is the difference between a bad
+     * colour and an injection point.
+     */
+    await expect(persist({ design: { accent: 'red; } html { display: none' } })).rejects.toMatchObject({
+      error_class: 'ConnectedDemoDesignRefused',
+    });
+  });
+
+  it('REFUSES a token the engine does not define, rather than dropping it quietly', async () => {
+    // Dropping a design field quietly is precisely what happened to `accent` for months.
+    await expect(persist({ design: { 'brand-gradient': '#ffffff' } })).rejects.toMatchObject({
+      error_class: 'ConnectedDemoDesignRefused',
+    });
+  });
+
+  it('refuses BEFORE the write, so an already-published demo keeps working', async () => {
+    await expect(persist({ design: { ink: 'url(javascript:alert(1))' } })).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('keeps the accent on the written spec, which is the whole defect this closes', async () => {
+    await persist({ accent: '#C20E1E' });
+    const written = JSON.parse(String((writes()[0] as unknown[])[1] ? (writes()[0] as [string, { replacements?: { spec?: string } }])[1].replacements?.spec : '{}'));
+    expect(written.app.accent).toBe('#C20E1E');
+  });
+});
