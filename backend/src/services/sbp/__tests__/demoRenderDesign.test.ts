@@ -41,7 +41,7 @@ describe('the slot is really in the engine, and in the right place', () => {
      * The position is the whole mechanism. After the light blocks, a stated token beats the
      * engine's default. Before the dark block, dark mode keeps its own coherent theme instead of
      * being handed a light surface by a spec that only thought about one mode. If a later edit
-     * moves the slot past the dark block, a business that states a surface colour silently breaks
+     * moves the slot past the dark block, a business that states a surface color silently breaks
      * dark mode for every reader, and nothing else in the suite would notice.
      */
     const slotAt = ENGINE.indexOf(DEMO_DESIGN_SLOT);
@@ -80,7 +80,7 @@ describe('a spec that states no design renders the bytes that shipped before', (
      * design. That assumption was true when it was written and is now deliberately false: D3 gives
      * a proven attention claim a room. The old wording would have failed as "a regression" while
      * describing the feature, so it is narrowed to the claim that is still true, and the new
-     * behaviour is covered below.
+     * behavior is covered below.
      */
     const rich = spec({
       operating_model: { kind: 'dispatch', why: 'Shifts move.', evidence: [{ entity: 'shift' }] },

@@ -4,7 +4,7 @@
  * Two things get proven here that prose cannot. The first is DISTINCTNESS: every demo this
  * pipeline produced looked alike for months, and the reason nobody noticed is that nothing ever
  * compared two of them. The second is CONTRAST, computed from the hex values rather than asserted
- * beside them, because "this palette is legible" written next to a colour nobody measured is how a
+ * beside them, because "this palette is legible" written next to a color nobody measured is how a
  * palette ends up illegible.
  */
 import {
@@ -118,11 +118,11 @@ describe('every room is legible, measured rather than claimed', () => {
     expect(contrastRatio('#FFFFFF', '#FFFFFF')).toBe(1);
   });
 
-  it('weights the channels by perceived brightness, which grey cases cannot prove', () => {
+  it('weights the channels by perceived brightness, which gray cases cannot prove', () => {
     /*
      * Found by mutation: replacing WCAG's 0.2126 / 0.7152 / 0.0722 coefficients with a flat
      * average of the three channels passed all thirty palette assertions AND both known-answer
-     * cases above, because black, white and grey have equal channels and so cannot tell the two
+     * cases above, because black, white and gray have equal channels and so cannot tell the two
      * formulas apart. A palette could then have been tuned against a contrast function that
      * weighted blue nine times too heavily, and nothing here would have said so.
      *
@@ -151,7 +151,7 @@ describe('a way of watching with no room falls back, and says which those are', 
   it('returns null for a model with no room yet, rather than the nearest one', () => {
     /*
      * The assertion that keeps this honest. Dressing a ledger as a wallboard because wallboard is
-     * the closest match is exactly the behaviour this ladder exists to end: it would produce a
+     * the closest match is exactly the behavior this ladder exists to end: it would produce a
      * demo that looks decided when it was guessed.
      */
     for (const kind of UNHOUSED_KINDS) {

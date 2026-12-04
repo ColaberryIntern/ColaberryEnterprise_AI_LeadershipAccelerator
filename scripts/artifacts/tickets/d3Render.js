@@ -74,7 +74,7 @@ const MUTATIONS = [
   'Dresses an unhoused way of watching in the nearest room instead of none',
   'Claims every way of watching has a room, hiding the three that do not',
   'Lets the inferred room overwrite the design the business stated',
-  'Lets the inferred accent overwrite the brand colour the spec stated',
+  'Lets the inferred accent overwrite the brand color the spec stated',
   'Blends a stated design into the earned room instead of replacing it',
 ];
 
@@ -146,14 +146,14 @@ function buildVisual() {
   const body = `
   <h1>Three ways of watching, three rooms</h1>
   <p class="sub">The engine now CHOOSES a design from the attention claim the spec already has to
-  prove. D3, 4 Dec 2026. The rooms below are drawn in the colours the engine actually writes.</p>
+  prove. D3, 4 Dec 2026. The rooms below are drawn in the colors the engine actually writes.</p>
 
   <div class="hdr"><b>The complaint this answers.</b> Ten demos, ten different businesses, one room.
   D2 made the engine able to wear a design but it could not yet decide on one, so a spec that stated
   nothing still came out in the engine's single look. These three rooms differ from each other in
   <b>all six token groups</b>, and the difference is counted in GROUPS rather than tokens because a
   palette nudged by one shade would score high on a token count while reading as the same room.
-  <b>Each card below is set in its own room's typefaces and colours</b>, so the difference is shown
+  <b>Each card below is set in its own room's typefaces and colors</b>, so the difference is shown
   rather than described.</div>
 
   <div class="grid3">${cards}</div>
@@ -179,7 +179,7 @@ function buildVisual() {
       <tr><td>Mutation check</td><td class="ok">18 of 18 caught</td></tr>
       </table>
       <p style="font-size:9px;margin:7px 0 0;color:${TOKENS.MUTED}">Contrast is COMPUTED from the hex
-      values on the ten pairs the engine puts side by side, not asserted beside a colour nobody
+      values on the ten pairs the engine puts side by side, not asserted beside a color nobody
       measured.</p>
     </div>
     <div>
@@ -189,7 +189,7 @@ function buildVisual() {
       <tr><td>Flat average of three channels</td><td class="bad">2.74</td></tr>
       <tr><td colspan="2" style="padding-top:5px">Swapping WCAG's weights for a flat average
       <b class="bad">passed all 38 tests</b>, both known-answer cases included, because black, white
-      and grey have equal channels and cannot tell the formulas apart. Every legibility claim on this
+      and gray have equal channels and cannot tell the formulas apart. Every legibility claim on this
       page rests on that one function. Closed by asserting the three primaries on white.</td></tr>
       </table>
     </div>
@@ -225,7 +225,7 @@ function buildDocument() {
 
   <h2>Precedence, and why an archetype is a default and never an override</h2>
   <p>A stated design, then a stated accent, then the room the claim earned, then the engine. A
-  business that states its own colours has SAID something; an archetype is the engine's inference
+  business that states its own colors has SAID something; an archetype is the engine's inference
   from a claim, and an inference must not beat a statement. A spec that states any design drops the
   earned room whole rather than blending with it, because half an archetype is a room nobody
   designed. A stated accent is the one exception that layers rather than replaces, so a brand mark
@@ -249,7 +249,7 @@ function buildDocument() {
   <h2>The mutation finding, which is the part worth reading</h2>
   <p>Replacing WCAG's <code>0.2126 / 0.7152 / 0.0722</code> channel coefficients with a flat average
   of the three channels PASSED ALL 38 TESTS, including both known-answer cases, because black, white
-  and grey have equal channels and so cannot tell the two formulas apart.</p>
+  and gray have equal channels and so cannot tell the two formulas apart.</p>
   <p>That mattered. Every legibility claim in the three palettes rests on that one function, so the
   palettes could have been tuned against a contrast measure that weighted blue nine times too
   heavily and nothing in the suite would have said so. Fixed by asserting the three primaries on

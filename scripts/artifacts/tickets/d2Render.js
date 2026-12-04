@@ -21,8 +21,8 @@ const GROUPS = [
 ];
 
 const MUTATIONS = [
-  'Lets any colour string through instead of a hex literal',
-  'Widens the colour grammar so a function slips in',
+  'Lets any color string through instead of a hex literal',
+  'Widens the color grammar so a function slips in',
   'Takes a typeface stack from the spec instead of looking the name up',
   'Stops checking that a token name is one the engine defines',
   'Writes the raw value for a typeface rather than the resolved stack',
@@ -86,7 +86,7 @@ function buildVisual() {
   <b class="bad">zero</b> varied. <code>app.accent</code> was written by the scaffold, instructed by
   the build prompt and read by the engine's own boot, but was never declared in the closed
   <code>DemoSpecSchema</code>, so Zod stripped it and the store persisted a spec without it. The
-  colour was right in the student's folder and wrong on every link anyone shared. Proven by a test
+  color was right in the student's folder and wrong on every link anyone shared. Proven by a test
   that failed with <code>Received: undefined</code>, not by reading the code.</div>
 
   <div class="grid3">${cards}</div>
@@ -121,7 +121,7 @@ function buildVisual() {
       <tr><td>After both light <code>:root</code> blocks</td><td>A stated token beats the engine default</td></tr>
       <tr><td>Before <code>prefers-color-scheme: dark</code></td><td>Dark mode keeps its own coherent theme instead of being handed a light surface by a spec that only thought about one mode</td></tr>
       <tr><td colspan="2" style="padding-top:5px">The 8 tokens dark does not override, the accent
-      family and both typefaces, therefore apply in both modes. A brand colour is
+      family and both typefaces, therefore apply in both modes. A brand color is
       <b>not a lighting condition</b>.</td></tr>
       </table>
       <p style="font-size:9px;margin:6px 0 0;color:${TOKENS.MUTED}">A test asserts the ordering, so
@@ -182,7 +182,7 @@ function buildDocument() {
   <h2>What this changes for demos that already exist</h2>
   <p>Declaring the field means every already-published demo will now render in its intended accent
   instead of the engine default. That is a visible change to live demos, flagged in the PR rather
-  than discovered later. It is the correct change: the colour the student chose is the colour the
+  than discovered later. It is the correct change: the color the student chose is the color the
   spec has been carrying all along.</p>
 
   <h2>Byte-exactness, and why it had to be built</h2>

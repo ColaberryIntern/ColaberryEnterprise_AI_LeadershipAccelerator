@@ -18,7 +18,7 @@
  * ## Why a derived design is a DEFAULT, never an override
  *
  * Precedence is: an explicit `app.design` first, then the archetype this spec's attention claim
- * earns, then the engine. A business that states its own colours has said something; an archetype
+ * earns, then the engine. A business that states its own colors has said something; an archetype
  * is only the engine's best inference from a claim. Inference must never beat a statement.
  *
  * ## What is deliberately not here
@@ -57,9 +57,9 @@ const WALLBOARD: DesignArchetype = {
     brand: 'A saturated blue at full strength. This is the one surface where the accent is doing '
       + 'work at distance rather than decorating a header. Rejected: a muted brand tint, which '
       + 'disappears under room lighting.',
-    surface: 'Cool grey ground with white cards, so each tile reads as a separate object from four '
-      + 'metres. Rejected: a flat single surface, which merges into one grey rectangle at distance.',
-    text: 'Near-black ink and a deliberately dark muted, because grey secondary text is the first '
+    surface: 'Cool gray ground with white cards, so each tile reads as a separate object from four '
+      + 'metres. Rejected: a flat single surface, which merges into one gray rectangle at distance.',
+    text: 'Near-black ink and a deliberately dark muted, because gray secondary text is the first '
       + 'thing to fail at distance. Rejected: the softer muted the other rooms use.',
     status: 'Strong, separated status tones: the entire job of this screen is that a problem is '
       + 'visible without reading a word. Rejected: subtle tinted backgrounds.',
@@ -165,7 +165,7 @@ const CHRONICLE: DesignArchetype = {
     brand: 'A sienna drawn from print rather than from a UI palette, used sparingly. The accent is '
       + 'a mark on a page here, not a control. Rejected: a saturated blue, which reads as a link '
       + 'and makes every heading look clickable.',
-    surface: 'A warm paper ground and an off-white page. Rejected: the cool grey the other rooms '
+    surface: 'A warm paper ground and an off-white page. Rejected: the cool gray the other rooms '
       + 'use, which is correct for a console and wrong for something read at length.',
     text: 'Warm near-black with a warm muted, so the text sits on the paper rather than on top of '
       + 'it. Rejected: the cool near-black, which fights the warm ground.',
@@ -222,7 +222,7 @@ export const UNHOUSED_KINDS: ReadonlyArray<AttentionModelKind> = ATTENTION_MODEL
  *
  * Null is a FALLBACK and not a failure: the caller renders the engine's own look, which is what
  * every demo has always looked like. The alternative, picking the nearest archetype, would dress a
- * ledger as a wallboard on the strength of a guess, which is the behaviour this whole ladder exists
+ * ledger as a wallboard on the strength of a guess, which is the behavior this whole ladder exists
  * to end.
  */
 export function designForAttention(kind: unknown): Readonly<Record<string, string>> | null {
@@ -248,11 +248,11 @@ function luminance(hex: string): number {
 }
 
 /**
- * The contrast ratio between two hex colours.
+ * The contrast ratio between two hex colors.
  *
  * Here rather than in a comment because a stated ratio is a number somebody made up. The
  * archetypes' tests compute this and fail on it, so "this palette is legible" is checkable instead
- * of being a claim in prose next to a colour nobody measured.
+ * of being a claim in prose next to a color nobody measured.
  */
 export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);

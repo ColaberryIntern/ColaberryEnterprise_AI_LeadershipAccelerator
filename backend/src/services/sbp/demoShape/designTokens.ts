@@ -11,7 +11,7 @@
  * route exactly zero of them varied per business. Not one, zero. `app.accent` was written by the
  * scaffold, instructed by the platform build prompt, and read by the engine's `boot()`, but it was
  * never declared in `DemoSpecSchema`, which is a closed object, so Zod stripped it before the store
- * persisted the parsed spec. The colour worked in the student's local folder and in
+ * persisted the parsed spec. The color worked in the student's local folder and in
  * `standalone.html`, both of which read the spec off disk and never meet the contract, and it was
  * silently the engine default on every link anyone actually shared. Three producers, one consumer,
  * and a closed schema in between that nobody had told about the field.
@@ -73,7 +73,7 @@ export const DESIGN_TOKENS = [
 ] as const;
 export type DesignToken = (typeof DESIGN_TOKENS)[number];
 
-/** The two tokens whose value is a typeface stack. Every other token is a colour. */
+/** The two tokens whose value is a typeface stack. Every other token is a color. */
 export const TYPE_TOKENS: ReadonlyArray<DesignToken> = ['display', 'body'];
 
 /**
@@ -107,11 +107,11 @@ export const FONT_STACKS: Readonly<Record<string, string>> = {
 export type FontStackName = keyof typeof FONT_STACKS;
 
 /**
- * A colour, as a plain hex literal and nothing else.
+ * A color, as a plain hex literal and nothing else.
  *
  * The engine's own defaults use `color-mix()`, and a spec may NOT: a function in a value is a
  * second grammar to validate, and `var()` or `url()` inside one is how a custom property stops
- * being inert. A spec states colours; the stylesheet keeps the mixing.
+ * being inert. A spec states colors; the stylesheet keeps the mixing.
  */
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -166,7 +166,7 @@ export function validateDesign(design: unknown): DesignProblem[] {
       path: at,
       message: TYPE_TOKENS.includes(token)
         ? `"${String(value)}" is not one of the typeface stacks this engine carries (${Object.keys(FONT_STACKS).join(', ')})`
-        : `"${String(value)}" is not a plain hex colour; a spec states colours and the stylesheet does the mixing`,
+        : `"${String(value)}" is not a plain hex color; a spec states colors and the stylesheet does the mixing`,
     });
   }
 
