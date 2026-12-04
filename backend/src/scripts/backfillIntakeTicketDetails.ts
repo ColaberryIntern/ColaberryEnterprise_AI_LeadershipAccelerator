@@ -15,8 +15,8 @@
  *
  * IDEMPOTENT: a to-do with a description, or a closed step with two PDFs, is skipped, so a second run writes 0.
  * LEDGER: one JSON line per write, appended right after it lands (a crash keeps every write made so far).
- * UNDO: --undo <ledger> clears each description it wrote (only if the description is still exactly what it wrote;
- *       an edited one is left and reported) and trashes each attachment comment it posted. Undo is idempotent too.
+ * UNDO: --undo <ledger> clears each description it wrote (only if its text still reads exactly as written: Basecamp
+ *       rewrites stored HTML, adding dir="auto" to every div, so markup is not compared; an edited one is left and reported) and trashes each attachment comment it posted. Undo is idempotent too.
  * FAILURE: each to-do is its own try/catch; a failure is logged with error_class and the run continues. Basecamp calls
  *       carry basecampClient's timeout and capped retries. Exit code 1 when any write failed.
  */
@@ -123,6 +123,19 @@ export async function run(opts: { dry: boolean; ledger: string | null; intakeId:
   return tally;
 }
 
+/**
+ * The text a person reads in a description, for "has anyone edited this since we wrote it". Basecamp rewrites the HTML
+ * it stores (it adds dir="auto" to every div, found in production 2026-12-04), so the markup itself cannot be compared.
+ */
+export function readableText(html: string): string {
+  return String(html || '')
+    .replace(/<br\s*\/?>|<\/(div|p|li|h[1-6])>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Reverse a ledger. A description someone has since edited is left alone and reported. */
 export async function undo(ledgerPath: string): Promise<{ cleared: number; trashed: number; skipped: number; failed: number }> {
   await assertSafeTarget();
@@ -132,7 +145,7 @@ export async function undo(ledgerPath: string): Promise<{ cleared: number; trash
     try {
       if (e.kind === 'describe') {
         const t = await bcGet<TodoFull>(`/buckets/${PROJECT}/todos/${e.todo_id}.json`);
-        if (String(t.description || '') !== e.description) { r.skipped++; log('bt_backfill_undo_skipped', 'success', { todo_id: e.todo_id, why: 'description changed since the backfill (or already cleared)' }); continue; }
+        if (!String(t.description || '').trim() || readableText(t.description || '') !== readableText(e.description)) { r.skipped++; log('bt_backfill_undo_skipped', 'success', { todo_id: e.todo_id, why: 'description changed since the backfill (or already cleared)' }); continue; }
         await setDescription(e.todo_id, '');
         r.cleared++;
       } else if (e.comment_id) {
