@@ -71,7 +71,8 @@
       "required_tools": [
         "sandbox_postgres_read",
         "sandbox_postgres_write",
-        "read_visitor_analytics"
+        "read_visitor_analytics",
+        "admissions_visitor_signals_reader"
       ],
       "permissions_by_environment": {
         "sandbox": {

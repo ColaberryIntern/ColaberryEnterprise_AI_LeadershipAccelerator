@@ -41,10 +41,12 @@ import AgentDomainToolRun, { type ToolRunByKind, type ToolRunReviewVerdict } fro
 import { DOMAIN_AGENT_TOOLS, domainAgentToolNames } from './domainAgentTools';
 import { configuredApprovers } from './approverConfiguration';
 import { readCurriculumHealthSnapshots } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.handler';
+import { admissionsVisitorSignalsReader } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.handler';
 
 /** The compiled executors, by tool name. Every name on DOMAIN_AGENT_TOOLS must have one (tested). */
 export const DOMAIN_TOOL_EXECUTORS: Readonly<Record<string, (args: Record<string, unknown>) => Promise<string>>> = Object.freeze({
   read_curriculum_health_snapshots: (args: Record<string, unknown>) => readCurriculumHealthSnapshots(args),
+  admissions_visitor_signals_reader: (args: Record<string, unknown>) => admissionsVisitorSignalsReader(args),
 });
 
 export interface ToolRunner { kind: ToolRunByKind; identity: string }
