@@ -20,7 +20,9 @@
  * Each primitive takes injectable Basecamp fns so it can be unit-tested without
  * the network. All are no-ops under `dryRun` (they record intent and return).
  */
+const path = require('path');
 const ops = require('../launchPmoOps');
+const { checkClose, closeWithGate } = require(path.resolve(__dirname, '../../../../../scripts/lib/bcCloseGate'));
 const { ataSignoffHtml, stripEmDashes } = require('./signoff');
 
 function escapeHtml(s) {
@@ -47,17 +49,21 @@ async function postComment(a) {
 }
 
 /**
- * Mark a todo complete (optionally posting a closure note first). Completion is
- * POST .../completion.json with an empty body (Basecamp 3). Gated: the
- * entrypoint only calls this behind --allow-complete; default runs never
- * auto-complete a human's todo.
+ * Mark a todo complete (optionally posting a closure note first), only through the
+ * two-PDF close gate (Ali, 2026-12-04). Returns the gate's verdict:
+ * { ok: true, already } or { ok: false, rule, reason } with the to-do left open.
+ * The gate is checked before the note, so a refused close leaves no "closing" note.
+ * Gated twice: the entrypoint only calls this behind --allow-complete.
  */
 async function completeTodo(a) {
   const { projectId, todoId, closureNote, runId, dryRun } = a;
   const bcPost = a.bcPost || ops.bcPost;
   if (dryRun) return { dryRun: true, action: 'completeTodo', projectId, todoId, closureNote };
+  const api = { get: a.bcGet || ops.bcGet, getAll: a.bcGetAll || ops.bcGetAll, post: bcPost };
+  const pre = await checkClose(api, projectId, todoId);
+  if (!pre.ok || pre.already) return pre;
   if (closureNote) await postComment({ projectId, todoId, html: closureNote, runId, bcPost });
-  return bcPost(`/buckets/${projectId}/todos/${todoId}/completion.json`, {});
+  return closeWithGate(api, projectId, todoId);
 }
 
 /**

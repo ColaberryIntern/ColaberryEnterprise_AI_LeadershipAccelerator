@@ -127,16 +127,27 @@ export function pdfIdentity(p: PdfOnTodo): string | null {
 
 interface TodoJson { id: number; completed: boolean; description?: string; comments_count?: number; parent?: { id: number } }
 
+/**
+ * The Basecamp calls the gate makes. Default: this backend's basecampClient. A script that holds its own token (for
+ * example a skill script run in the container) passes its own, so the rules are the same whoever closes.
+ */
+export interface BcGateApi {
+  get<T>(path: string): Promise<T>;
+  getAll<T>(path: string): Promise<T[]>;
+  post<T>(path: string, body: unknown): Promise<T | null>;
+}
+const defaultApi: BcGateApi = { get: bcGet, getAll: bcGetAll, post: bcPost };
+
 /** The to-do and every PDF on it (its description and all its comments). */
-export async function pdfsOnTodo(project: string, todoId: number | string): Promise<{ todo: TodoJson; pdfs: PdfOnTodo[] }> {
-  const todo = await bcGet<TodoJson>(`/buckets/${project}/todos/${todoId}.json`);
-  return { todo, pdfs: await pdfsIn(project, todo) };
+export async function pdfsOnTodo(project: string, todoId: number | string, api: BcGateApi = defaultApi): Promise<{ todo: TodoJson; pdfs: PdfOnTodo[] }> {
+  const todo = await api.get<TodoJson>(`/buckets/${project}/todos/${todoId}.json`);
+  return { todo, pdfs: await pdfsIn(project, todo, api) };
 }
 
-async function pdfsIn(project: string, todo: TodoJson): Promise<PdfOnTodo[]> {
+async function pdfsIn(project: string, todo: TodoJson, api: BcGateApi = defaultApi): Promise<PdfOnTodo[]> {
   const found = extractPdfAttachments(todo.description);
   if (todo.comments_count === 0) return found; // nothing more to read
-  const comments = await bcGetAll<{ content?: string }>(`/buckets/${project}/recordings/${todo.id}/comments.json`);
+  const comments = await api.getAll<{ content?: string }>(`/buckets/${project}/recordings/${todo.id}/comments.json`);
   for (const c of comments) found.push(...extractPdfAttachments(c.content));
   return found;
 }
@@ -169,9 +180,12 @@ export type CloseTicketResult = { ok: true; already: boolean } | CloseRefusal;
 
 const refuse = (rule: CloseRefusal['rule'], reason: string): CloseRefusal => ({ ok: false, rule, reason });
 
-/** Close a to-do only if the three rules hold. Already closed = success with `already: true`. */
-export async function closeTicket(project: string, todoId: number | string): Promise<CloseTicketResult> {
-  const { todo, pdfs } = await pdfsOnTodo(project, todoId);
+/**
+ * The three rules, without closing: { ok: true, already } when the to-do may close (or already is), else the refusal.
+ * Lets a caller check before it posts anything that says "closing this".
+ */
+export async function checkClose(project: string, todoId: number | string, api: BcGateApi = defaultApi): Promise<CloseTicketResult> {
+  const { todo, pdfs } = await pdfsOnTodo(project, todoId, api);
   if (todo.completed) return { ok: true, already: true };
   if (pdfs.length < MIN_PDFS_PER_TASK) {
     return refuse(1, `A to-do needs at least ${MIN_PDFS_PER_TASK} visual PDFs to close; this one has ${pdfs.length}.`);
@@ -189,13 +203,13 @@ export async function closeTicket(project: string, todoId: number | string): Pro
   const listId = todo.parent?.id;
   if (!listId) return refuse('no_list', 'Could not tell which list this to-do is on, so rule 3 cannot be checked.');
   const base = `/buckets/${project}/todolists/${listId}/todos.json`;
-  const siblings = [...(await bcGetAll<TodoJson>(base)), ...(await bcGetAll<TodoJson>(`${base}?completed=true`))];
+  const siblings = [...(await api.getAll<TodoJson>(base)), ...(await api.getAll<TodoJson>(`${base}?completed=true`))];
   const usage = new Map([...perTask.keys()].map((h) => [h, 0]));
   const seen = new Set<number>();
   for (const s of siblings) {
     if (seen.has(s.id)) continue;
     seen.add(s.id);
-    for (const p of await pdfsIn(project, s)) {
+    for (const p of await pdfsIn(project, s, api)) {
       const h = pdfIdentity(p);
       if (h && usage.has(h)) usage.set(h, (usage.get(h) || 0) + 1);
     }
@@ -203,6 +217,13 @@ export async function closeTicket(project: string, todoId: number | string): Pro
   const over = [...usage].filter(([, n]) => n > MAX_USES_PER_LIST);
   if (over.length) return refuse(3, `A PDF may be used at most ${MAX_USES_PER_LIST} times across one list. Over: ${over.map(([h, n]) => `${h} used ${n}`).join(', ')}.`);
 
-  await bcPost(`/buckets/${project}/todos/${todoId}/completion.json`, {});
+  return { ok: true, already: false };
+}
+
+/** Close a to-do only if the three rules hold (checkClose). Already closed = success with `already: true`. */
+export async function closeTicket(project: string, todoId: number | string, api: BcGateApi = defaultApi): Promise<CloseTicketResult> {
+  const verdict = await checkClose(project, todoId, api);
+  if (!verdict.ok || verdict.already) return verdict;
+  await api.post(`/buckets/${project}/todos/${todoId}/completion.json`, {});
   return { ok: true, already: false };
 }

@@ -394,7 +394,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'complete_todo',
-      description: 'Mark a Basecamp todo as complete (close the ticket). Default closes the current todo (the one this @CB mention is on). Pass a different todo_id to close a related ticket in the same project. Use when the requester says "close this", "mark done", "complete", "close out", or has explicitly resolved the work described in the ticket. Posts a closure-note comment before flipping the completion flag so the close is auditable in the thread.',
+      description: 'Mark a Basecamp todo as complete (close the ticket). Default closes the current todo (the one this @CB mention is on). Pass a different todo_id to close a related ticket in the same project. Use when the requester says "close this", "mark done", "complete", "close out", or has explicitly resolved the work described in the ticket. Posts a closure-note comment before flipping the completion flag so the close is auditable in the thread. A to-do closes only when it carries two different PDFs (a one-page visual and a document); if it does not, this returns ok: false with the reason, so create both with create_pdf first.',
       parameters: {
         type: 'object',
         properties: {
@@ -498,14 +498,12 @@ function buildToolImpls({ bcGet, bcPost, bucketId, recId, mention, requesterRef,
   async function complete_todo({ todo_id, closure_note }) {
     const targetId = todo_id || recId;
     try {
-      if (closure_note) {
-        const noteHtml = `<div>${mention(requesterRef)} closing this todo. <em>${stripEmDashes(closure_note)}</em></div>`;
-        await bcPost(`/buckets/${bucketId}/recordings/${targetId}/comments.json`, { content: noteHtml });
-      }
-      // Completion endpoint takes empty body. bcPost serializes {} which BC accepts.
-      await bcPost(`/buckets/${bucketId}/todos/${targetId}/completion.json`, {});
-      sideEffects.completedTodoId = targetId;
-      return { ok: true, todo_id: targetId };
+      // Only through the two-PDF close gate (Ali, 2026-12-04). A refusal comes back to the model with what to fix.
+      const { closeTodoWithGate } = require('./cb-close-todo');
+      const noteHtml = closure_note ? `<div>${mention(requesterRef)} closing this todo. <em>${stripEmDashes(closure_note)}</em></div>` : '';
+      const r = await closeTodoWithGate({ bcGet, bcPost, bucketId, todoId: targetId, noteHtml });
+      if (r.ok) sideEffects.completedTodoId = targetId;
+      return r;
     } catch (e) {
       return { ok: false, error: e.message };
     }

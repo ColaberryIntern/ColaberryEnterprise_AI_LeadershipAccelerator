@@ -23,6 +23,9 @@ jest.mock('../../inbox/graphMailService', () => ({
 
 const mockBcPost = jest.fn(async () => ({ id: 555, created_at: '2026-07-31T00:00:00Z' }));
 const mockBcPut = jest.fn(async () => null);
+const mockCloseTicket = jest.fn();
+jest.mock('../../ops/basecampTickets', () => ({ closeTicket: (...args: any[]) => mockCloseTicket(...args) }));
+
 jest.mock('../../ops/basecampClient', () => ({
   bcPost: (...args: any[]) => mockBcPost(...args),
   bcPut: (...args: any[]) => mockBcPut(...args),
@@ -33,6 +36,7 @@ import {
   executeEmailLabel,
   executeEmailArchive,
   executeBasecampComment,
+  executeBasecampCompleteTodo,
   executeInternalAction,
   ClassifiedExecutionError,
 } from '../caseActionExecutors';
@@ -185,6 +189,38 @@ describe('executeBasecampComment', () => {
     await expect(executeBasecampComment(makeAction({ action_type: 'BASECAMP_COMMENT', target_id: null, payload: {} }), null)).rejects.toThrow(
       ClassifiedExecutionError
     );
+  });
+});
+
+describe('executeBasecampCompleteTodo (two-PDF close gate)', () => {
+  const action = () => makeAction({ action_type: 'BASECAMP_COMPLETE_TODO', payload: { project_id: '49670056' }, target_id: '42' });
+
+  it('closes through the gate and never calls the completion endpoint itself', async () => {
+    mockCloseTicket.mockResolvedValueOnce({ ok: true, already: false });
+    await expect(executeBasecampCompleteTodo(action(), null)).resolves.toEqual({ todo_id: '42', completed: true, already: false });
+    expect(mockCloseTicket).toHaveBeenCalledWith('49670056', '42');
+    expect(mockBcPut).not.toHaveBeenCalled();
+    expect(mockBcPost).not.toHaveBeenCalled();
+  });
+
+  it('a gate refusal fails the action as a ContractViolation and leaves the to-do open', async () => {
+    mockCloseTicket.mockResolvedValueOnce({ ok: false, rule: 1, reason: 'A to-do needs at least 2 visual PDFs to close; this one has 0.' });
+    const err = await executeBasecampCompleteTodo(action(), null).catch((e) => e);
+    expect(err).toBeInstanceOf(ClassifiedExecutionError);
+    expect(err.error_class).toBe('ContractViolation');
+    expect(err.message).toContain('at least 2 visual PDFs');
+  });
+
+  it('already closed is a success, so a replay is idempotent', async () => {
+    mockCloseTicket.mockResolvedValueOnce({ ok: true, already: true });
+    await expect(executeBasecampCompleteTodo(action(), null)).resolves.toMatchObject({ completed: true, already: true });
+  });
+
+  it('missing ids are a validation error before any Basecamp call', async () => {
+    mockCloseTicket.mockClear();
+    const err = await executeBasecampCompleteTodo(makeAction({ action_type: 'BASECAMP_COMPLETE_TODO', payload: {}, target_id: null }), makeItem({ source_id: null, snapshot: {} })).catch((e) => e);
+    expect(err.error_class).toBe('ValidationError');
+    expect(mockCloseTicket).not.toHaveBeenCalled();
   });
 });
 
