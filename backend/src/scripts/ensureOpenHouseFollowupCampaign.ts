@@ -154,6 +154,9 @@ async function main(): Promise<void> {
 
   const session = arg('--session');
   if (session) {
+    // FOLLOWUP_PEOPLE_SQL reads the Zoom attendance table (Dec 4); make sure it exists first.
+    const { ensureZoomAttendanceTable } = await import('../services/openHouseZoomAttendanceStore');
+    await ensureZoomAttendanceTable();
     const people = await sequelize.query<{ email: string; track: string; lead_id: number | null }>(
       FOLLOWUP_PEOPLE_SQL, { replacements: { sid: session, campaignId: (await findFollowupCampaign())?.id ?? '00000000-0000-0000-0000-000000000000' }, type: QueryTypes.SELECT });
     const count = (t: string) => people.filter((p) => p.track === t).length;

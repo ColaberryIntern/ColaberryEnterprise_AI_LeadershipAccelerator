@@ -938,22 +938,11 @@ async function processScheduledActions(): Promise<void> {
       // openHouseBrain.spacingProblems), so the exemption no longer lets it touch twice in a day.
       // And the Open House takes PRECEDENCE (Ali, 2026-11-18): any other campaign's touch that
       // would land within 24 hours of a countdown touch, sent or due, waits until 24 hours after it.
+      // The rule lives in openHousePrecedence.ts; a follow-up of the SAME Open House is exempt
+      // from that Open House's own countdown (Dec 4 fix: the thank-yous were held 5 hours).
       if (!action.metadata?.event_countdown) {
-        const near = await sequelize.query<{ at: Date }>(
-          `SELECT COALESCE(sent_at, scheduled_for) AS at FROM scheduled_emails
-            WHERE lead_id = :leadId AND (metadata->>'event_countdown') = 'true'
-              AND status IN ('pending', 'processing', 'sent')
-              AND COALESCE(sent_at, scheduled_for) BETWEEN NOW() - INTERVAL '24 hours' AND NOW() + INTERVAL '24 hours'`,
-          { replacements: { leadId: action.lead_id }, type: QueryTypes.SELECT },
-        ).catch((err: any) => {
-          console.warn(`[Scheduler] Open House precedence read failed for lead ${action.lead_id}: ${err?.message}`);
-          return null;
-        });
-        const { countdownYieldUntil } = await import('./openHouseBrain');
-        // Fail closed: an unreadable answer is not permission to send. Try again in an hour.
-        const until = near === null
-          ? new Date(Date.now() + 60 * 60 * 1000)
-          : countdownYieldUntil(near.map((r) => new Date(r.at)));
+        const { openHousePrecedenceUntil } = await import('./openHousePrecedence');
+        const until = await openHousePrecedenceUntil(action as any);
         if (until) {
           await action.update({ status: 'pending', scheduled_for: until, processing_started_at: null, processor_id: null } as any);
           console.log(`[Scheduler] Open House precedence: lead ${action.lead_id} has a countdown touch within 24h, action ${action.id} deferred to ${until.toISOString()}`);
@@ -2235,10 +2224,18 @@ export function startScheduler(): void {
     instrumentCronJob('OpenHouseSessionSync', async () => {
       const { syncOpenHouseCountdown } = await import('./openHouseSessionSync');
       await syncOpenHouseCountdown();
+      // Dec 4: read who was in the Zoom room and count them as attended (moving anyone already
+      // booked as missed to the attended track). Before the booking, so a first booking uses it.
+      const { importRecentZoomAttendance } = await import('./openHouseZoomAttendance');
+      await importRecentZoomAttendance();
       // OH1u: after an Open House ends, book Maya's attended / missed follow-up (one per person
       // per event). Books nothing while the follow-up campaign is not active. Never throws.
       const { bookRecentOpenHouseFollowups } = await import('./openHouseFollowup');
       await bookRecentOpenHouseFollowups();
+      // Dec 4: people who missed an earlier Open House and are not registered for the next one get
+      // one invite about a week before it (at most 2 ever). Never throws.
+      const { runCarryForwardInvites } = await import('./openHouseCarryForward');
+      await runCarryForwardInvites();
     }).catch((err) => {
       console.error('[Scheduler] Open House session sync error:', err);
     });
