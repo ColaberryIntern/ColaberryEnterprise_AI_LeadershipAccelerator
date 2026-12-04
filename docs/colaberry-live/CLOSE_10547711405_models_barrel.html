@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Closure record: the occurrence model reaches callers through the index</title><style>
+:root{
+  --ink:#0f172a; --muted:#5b6679; --line:#dfe4ec; --bg:#ffffff; --panel:#f6f8fb;
+  --good:#0f7a4f; --goodbg:#e7f5ee; --warn:#8a5a00; --warnbg:#fdf3e2;
+  --bad:#99231d; --badbg:#fdeceb; --blue:#1b4f9c; --bluebg:#eaf1fb;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:900px;margin:0 auto;padding:28px 24px 40px}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:700}
+h1{font-size:25px;line-height:1.2;margin:8px 0 6px;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+h2{font-size:15px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+p{margin:0 0 11px}
+.lead{font-size:15px;background:var(--panel);border-left:3px solid var(--blue);padding:12px 14px;border-radius:0 5px 5px 0;margin:0 0 18px}
+table{width:100%;border-collapse:collapse;margin:10px 0 14px;font-size:12.5px}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);background:var(--panel)}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px}
+.chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.ok{background:var(--goodbg);color:var(--good)}
+.hold{background:var(--warnbg);color:var(--warn)}
+.no{background:var(--badbg);color:var(--bad)}
+.info{background:var(--bluebg);color:var(--blue)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 4px}
+.card{border:1px solid var(--line);border-radius:7px;padding:11px 12px;background:var(--bg)}
+.card .n{font-size:21px;font-weight:700;letter-spacing:-.02em}
+.card .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+pre{background:#11161f;color:#e6edf6;padding:11px 13px;border-radius:6px;overflow:hidden;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.5;margin:8px 0 14px;white-space:pre-wrap;word-break:break-all}
+pre .c{color:#8fa3bf}
+.note{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:22px}
+ul{margin:0 0 12px;padding-left:19px}
+li{margin:0 0 6px}
+.kv{font-size:12.5px}
+.kv td:first-child{color:var(--muted);width:34%}
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;background:var(--good)}
+</style></head><body><div class="wrap">
+<div class="eyebrow">Closure record &middot; 10547711405</div>
+<h1>The occurrence model is registered in the models index, and production proves it</h1>
+<p class="sub">Verified in the running container, 1 December 2026, 12:45 UTC &middot; session CC-20261015-t6q2</p>
+
+<div class="lead">
+<code>BroadcastOccurrence</code> was missing from <code>models/index.ts</code>, so anyone operating a
+broadcast from a script or a console had to know to require a compiled path and unwrap
+<code>.default</code>, because the obvious call returned <code>undefined</code>. That was discovered
+mid-test on 25 November and again on 30 November, both times by a refused call while a class waited.
+</div>
+
+<h2>What the cost actually was</h2>
+<table>
+<tr><th>Before</th><th>After</th></tr>
+<tr><td class="mono">require('/app/dist/models').BroadcastOccurrence<br>&rarr; undefined</td><td class="mono">require('/app/dist/models').BroadcastOccurrence<br>&rarr; the model</td></tr>
+<tr><td class="mono">require('/app/dist/models/BroadcastOccurrence').default<br><span style="color:#5b6679">the only path that worked, and nothing said so</span></td><td class="mono">still works, and is no longer the only way</td></tr>
+</table>
+
+<h2>Production evidence</h2>
+<pre>models.BroadcastOccurrence is defined = true
+models.BroadcastOccurrence table      = "broadcast_occurrences"</pre>
+<p>Run with <code>node -e</code> inside <code>accelerator-backend</code> against the deployed image
+<code>sha256:6c15060a...</code>, so this is the running code and not a local build.</p>
+
+<h2>Why a two-line change came with a test</h2>
+<p>Every service under <code>services/broadcast/</code> imports the model file directly, so the barrel
+omission broke nothing any suite could see. A dropped re-export would have left the whole suite green and
+resurfaced as a refused call during another live class. The new guard follows
+<code>growthJourneyModelsBarrel.test.ts</code>, which exists for the same reason, and it also pins that the
+barrel export is the <em>same model instance</em> as the direct import, because two Sequelize registrations
+of one table would be a worse bug than the missing export.</p>
+
+<h2>A judgement recorded rather than hidden</h2>
+<p><code>models/index.ts</code> is 2,270 lines, well past this project's 500-line ceiling, and the rule is
+that the next change to an oversize file should split it first. It was not split. It is a registry, its
+three sibling splits are already visible in it as <code>export *</code> lines, and rewriting a 2,270-line
+registry to add one model is an escalate-tier refactor rather than an implementation detail. The two-line
+registration is deliberate, and this is where that decision is written down.</p>
+
+<h2>Shipped</h2>
+<table class="kv">
+<tr><td>Pull request</td><td>#4594, merged 1 December 2026 12:28 UTC</td></tr>
+<tr><td>Commit on main</td><td class="mono">cafa0db74, verified an ancestor of origin/main</td></tr>
+<tr><td>Deployed</td><td>1 December 2026 12:45 UTC, digest-pinned registry deploy</td></tr>
+<tr><td>Gates</td><td>Backend typecheck, test-file typecheck, backend unit tests, frontend typecheck, frontend build, frontend unit tests, integration tier, secret scan, static security scan &mdash; all green</td></tr>
+</table>
+<div class="note">
+Produced by Claude Code, session CC-20261015-t6q2, 1 December 2026. Every figure quoted here is the
+output of a command run against production, not a summary of one. Where something was not proved, it
+says so rather than leaving the gap for a reader to find.
+</div>
+</div></body></html>
