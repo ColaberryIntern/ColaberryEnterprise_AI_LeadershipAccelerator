@@ -22,7 +22,7 @@ jest.mock('../../../models/EnterpriseIntake', () => ({
 }));
 jest.mock('../../ops/basecampClient', () => ({ bcPost: (...a: any[]) => mockBcPost(...a), bcPut: (...a: any[]) => mockBcPut(...a), bcGet: jest.fn(), bcGetAll: jest.fn() }));
 jest.mock('../../runtime/runtimeAi', () => ({ chatJson: (...a: any[]) => mockChat(...a) }));
-jest.mock('../enterpriseIntakeResearch', () => ({ FREE_MAIL: new Set(['gmail.com']) }));
+jest.mock('../enterpriseIntakeResearch', () => ({ isCompanyDomain: (d: string) => !!d && !['gmail.com', 'colaberry.com'].includes(d) }));
 jest.mock('../../../models/ProjectUnderstandingRecord', () => ({ __esModule: true, default: {} }));
 
 /* eslint-disable import/first */
@@ -88,6 +88,14 @@ describe('which emails', () => {
     expect(sql).toContain('m.cc_addresses');
     expect(sql).not.toMatch(/LIKE/i);
     expect(opts.replacements).toMatchObject({ since: OPENED, email: 'dana@acme.test', domain: 'acme.test', opened: OPENED });
+  });
+
+  it('never matches our own domain: an ali+ test intake sees only its own address, not every Colaberry email', async () => {
+    await emailTouches(row({ email: 'ali+northwind@colaberry.com' }), OPENED);
+    const [sql, opts] = mockQuery.mock.calls[0];
+    expect(sql).not.toContain(':domain');
+    expect(sql).toContain('= :email');
+    expect(opts.replacements).toMatchObject({ email: 'ali+northwind@colaberry.com' });
   });
 
   it('never matches a whole webmail domain', async () => {

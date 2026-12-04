@@ -81,6 +81,12 @@ describe('which site we read', () => {
     expect(siteFor({ website: '', email: 'dana@acme.test' })).toBe('acme.test');
     expect(siteFor({ website: '', email: 'dana@gmail.com' })).toBeNull();
   });
+
+  it('never reads our own site for a client sent from a Colaberry address', () => {
+    expect(siteFor({ website: '', email: 'ali+northwind@colaberry.com' })).toBeNull();
+    expect(siteFor({ website: '', email: 'x@Colaberry.AI' })).toBeNull();
+    expect(siteFor({ website: 'northwind.test', email: 'ali+northwind@colaberry.com' })).toBe('northwind.test');
+  });
 });
 
 describe('the homework', () => {
