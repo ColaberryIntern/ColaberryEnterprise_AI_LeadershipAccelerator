@@ -5,16 +5,12 @@ import {
   approveOutboundMessage, getOutboundMessage, listOutboundQueue, mayaErrorMessage,
   rejectOutboundMessage, type MayaOutboundDetail, type MayaOutboundSummary,
 } from '../../../services/mayaConsoleApi';
-import { SnapshotDetails } from '../../explorerGrowth/BrainTab';
-import OutboundBodyView from './OutboundBodyView';
-import ExplorerDecisionPanel from './ExplorerDecisionPanel';
-import RecipientLinks from './RecipientLinks';
-import ConfidencePanel from './ConfidencePanel';
-import PacingNotice from './PacingNotice';
+import OutboundDecisionPanel from './OutboundDecisionPanel';
 import OutboundHistoryPanel from './OutboundHistoryPanel';
 import OutboundUpcomingPanel from './OutboundUpcomingPanel';
 import AutomationControlsPanel from './AutomationControlsPanel';
 import { recipientPersonPath } from './recipientRef';
+import { daysLeft, when } from './outboundTime';
 
 /**
  * "Outbound approvals". Every message the agent composed for a real person, waiting on a
@@ -80,17 +76,20 @@ import { recipientPersonPath } from './recipientRef';
  * Four things, each with its own sentence shown verbatim: the body changed since it was composed,
  * the message is no longer awaiting a decision, the decider is not a person we hold a record of,
  * and the provider would not take it. The last one is NOT retried, here or anywhere.
+ *
+ * ## THE OPENED MESSAGE EXPANDS IN PLACE  (2026-12-04)
+ *
+ * The detail used to render after the whole table, so opening row eight scrolled row eight off
+ * the screen. Ali: "when clicking open it should open right below it - I dont want to have to
+ * scroll down to find it and when a message is approved, it should collapse. Only one open at a
+ * time." It now renders in an expanded row directly beneath the row that was clicked, in BOTH
+ * tables - the queue here and the history below - and the markup itself lives in
+ * `OutboundDecisionPanel.tsx`.
+ *
+ * "Only one open at a time" is structural rather than enforced: `open` is a single detail, not a
+ * set, and a row expands only when its own id matches, so a second row cannot be open without
+ * the first one closing. Open is a toggle, so the same button closes what it opened.
  */
-
-function when(iso: string | null): string {
-  if (!iso) return '-';
-  return `${new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT`;
-}
-
-/** Days from now, floored. Negative means it already expired and is no longer sendable. */
-function daysLeft(iso: string): number {
-  return Math.floor((new Date(iso).getTime() - Date.now()) / 86400000);
-}
 
 export default function AgentOutboundTab(): React.ReactElement {
   const [queue, setQueue] = useState<MayaOutboundSummary[]>([]);
@@ -132,6 +131,24 @@ export default function AgentOutboundTab(): React.ReactElement {
   }, []);
 
   /**
+   * The row control is a toggle: clicking Open on the row that is already expanded closes it
+   * without a second read of the message.
+   *
+   * It is also what makes "only one open at a time" cost nothing to maintain. `open` holds one
+   * detail, every row tests `open?.id === row.id` before expanding, so opening a second row
+   * replaces the first rather than adding to it. There is no collection of open rows to keep
+   * consistent and so no way for two to be open at once.
+   */
+  const toggleOne = useCallback(async (id: string) => {
+    if (open?.id === id) {
+      setOpen(null);
+      setNote('');
+      return;
+    }
+    await openOne(id);
+  }, [open, openOne]);
+
+  /**
    * One decision, on the one message on screen. The id comes from the opened message rather than
    * from a row, so there is no path on this tab that decides something the reader did not read.
    */
@@ -161,14 +178,21 @@ export default function AgentOutboundTab(): React.ReactElement {
   }, [open, note, load]);
 
   /**
-   * Only a message still awaiting a decision gets decision controls.
-   *
-   * The history panel below opens decided messages through the SAME detail read, which is the
-   * point of reusing it, and the server refuses any decision on a row that is not
-   * `pending_approval`. Rendering Approve and Reject on a sent message would offer two buttons
-   * guaranteed to answer 409, which is a worse answer than not offering them.
+   * The opened message, drawn wherever its own row is. Both tables call this, and only the one
+   * holding the matching row ever renders it, so the panel exists once on the screen.
    */
-  const awaitingDecision = open?.status === 'pending_approval';
+  const renderOpen = useCallback((): React.ReactNode => (
+    open && (
+      <OutboundDecisionPanel
+        detail={open}
+        note={note}
+        busy={busy}
+        onNoteChange={setNote}
+        onDecide={(verb) => void decide(verb)}
+        onClose={() => setOpen(null)}
+      />
+    )
+  ), [open, note, busy, decide]);
 
   return (
     <div>
@@ -225,8 +249,10 @@ export default function AgentOutboundTab(): React.ReactElement {
               <tbody>
                 {queue.map((row) => {
                   const left = daysLeft(row.expires_at);
+                  const expanded = open?.id === row.id;
                   return (
-                    <tr key={row.id}>
+                    <React.Fragment key={row.id}>
+                    <tr className={expanded ? 'table-active' : undefined}>
                       <td>
                         {/* Ali's standing rule (2026-09-09): a person's name in the admin app
                             links to their 360. recipientPersonPath returns null for the ref
@@ -260,17 +286,34 @@ export default function AgentOutboundTab(): React.ReactElement {
                       </td>
                       <td className="text-end">
                         {/* The ONLY control on a queue row. No checkbox, no approve, no reject:
-                            a decision requires opening the message and reading it. */}
+                            a decision requires opening the message and reading it. It toggles,
+                            so this is still one control on the row once the row is expanded
+                            rather than an Open beside a Close. */}
                         <button
                           type="button"
                           className="btn btn-outline-primary btn-sm"
-                          onClick={() => void openOne(row.id)}
+                          onClick={() => void toggleOne(row.id)}
                           disabled={opening}
+                          aria-expanded={expanded}
                         >
-                          Open
+                          {expanded ? 'Close' : 'Open'}
                         </button>
                       </td>
                     </tr>
+                    {/* Directly beneath the row it belongs to, which is the whole point: the
+                        reviewer keeps his place in the queue while reading the message. */}
+                    {expanded && (
+                      /* The test id carries the assertion that this row sits where it does.
+                         "The panel exists somewhere on the screen" was true of the old layout
+                         too, and that layout is the bug; the tests check that the expanded row
+                         is the clicked row's next sibling. */
+                      <tr className="table-active" data-testid="outbound-open-row">
+                        <td colSpan={6} className="p-0">
+                          {renderOpen()}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -279,127 +322,21 @@ export default function AgentOutboundTab(): React.ReactElement {
         )}
       </SectionCard>
 
-      {open && (
-        <SectionCard
-          // A message opened from the history below is already decided, so the heading must not
-          // call it a decision. Same panel, same reasoning, different question being answered.
-          title={awaitingDecision ? 'One message, for your decision' : 'One message, already decided'}
-          icon="draft-line"
-          className="mt-4"
-          actions={<StatusBadge label={open.status.replace(/_/g, ' ')} tone={awaitingDecision ? 'warning' : undefined} />}
-        >
-          <dl className="row small mb-3">
-            <dt className="col-sm-3">To</dt>
-            <dd className="col-sm-9">
-              {open.recipient_display ? `${open.recipient_display} ` : ''}
-              <span className="font-monospace">{open.recipient_masked}</span>
-              <span className="text-muted ms-2">({open.recipient_ref})</span>
-              {/* Their 360, and their own portal account read-only, without leaving the
-                  decision. Both can be absent, and say so rather than offering a dead control. */}
-              <RecipientLinks
-                recipientRef={open.recipient_ref}
-                enrollmentId={open.enrollment_id ?? null}
-              />
-            </dd>
-            <dt className="col-sm-3">Channel</dt>
-            <dd className="col-sm-9">{open.channel}</dd>
-            <dt className="col-sm-3">Subject</dt>
-            <dd className="col-sm-9">{open.subject || <span className="text-muted">no subject</span>}</dd>
-            <dt className="col-sm-3">Composed by</dt>
-            <dd className="col-sm-9">
-              <span className="font-monospace">{open.composed_by}</span>
-              <span className="text-muted ms-2">capability {open.capability}</span>
-            </dd>
-            <dt className="col-sm-3">Composed at</dt>
-            <dd className="col-sm-9">{when(open.created_at)}</dd>
-            <dt className="col-sm-3">Trace</dt>
-            <dd className="col-sm-9 font-monospace text-muted">{open.correlation_id}</dd>
-          </dl>
-
-          <OutboundBodyView body={open.body} bodyHash={open.body_hash} channel={open.channel} />
-
-          {/* Whether this click will work right now, and the whole schedule behind that answer.
-              Shown only while a decision is still possible: on a sent message the pacing verdict
-              is a measurement of the present, which says nothing about a send that already
-              happened. Advisory here; re-measured at the click, and that one decides. */}
-          {awaitingDecision && open.pacing && <PacingNotice pacing={open.pacing} />}
-
-          {/* The composed confidence, with its inputs. Shown for a decided message too, because
-              "what did the system think when it sent this" is the question the history exists to
-              answer. */}
-          {open.confidence && <ConfidencePanel confidence={open.confidence} />}
-
-          {/* The Governor decision that chose this person and this action: state, scores, overlays,
-              what it weighed and what it passed over. Shown ABOVE the brain snapshot because "why
-              this person" is the question a reviewer has first, and the snapshot answers "what did
-              it write with" second. */}
-          {open.explorer_decision && <ExplorerDecisionPanel decision={open.explorer_decision} />}
-
-          {/* OH1o: an Explorer Growth email shows what the brain passed (profile, content piece, memory,
-              screen result, overlap), recorded on its draft when it was written. */}
-          {open.explorer_snapshot && (
-            <div className="border rounded p-3 mt-2">
-              <div className="small fw-semibold mb-1">What the brain passed (Explorer Growth)</div>
-              <SnapshotDetails s={open.explorer_snapshot} />
-            </div>
-          )}
-
-          {awaitingDecision ? (
-            <>
-              <label className="form-label small fw-medium mt-3" htmlFor="maya-decision-note">
-                Note (required to reject)
-              </label>
-              <textarea
-                id="maya-decision-note"
-                className="form-control form-control-sm"
-                rows={2}
-                maxLength={500}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-
-              <div className="d-flex gap-2 mt-3">
-                {/* NOT disabled by the pacing verdict above, deliberately. The verdict can be
-                    seconds stale, and a disabled button reads as "this message is broken" rather
-                    than "this message is early". The server refuses and says when it will work. */}
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => void decide('approve')} disabled={busy}>
-                  {busy ? 'Working...' : 'Approve and send this message'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-danger btn-sm"
-                  onClick={() => void decide('reject')}
-                  disabled={busy || note.trim().length < 3}
-                >
-                  Reject
-                </button>
-                <button type="button" className="btn btn-link btn-sm ms-auto" onClick={() => setOpen(null)} disabled={busy}>
-                  Close without deciding
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="d-flex gap-2 mt-3 align-items-center">
-              <span className="small text-muted">
-                This message is {open.status.replace(/_/g, ' ')}
-                {open.decided_by ? `, decided by ${open.decided_by}` : ''}
-                . There is nothing left to decide.
-              </span>
-              <button type="button" className="btn btn-link btn-sm ms-auto" onClick={() => setOpen(null)}>
-                Close
-              </button>
-            </div>
-          )}
-        </SectionCard>
-      )}
-
       {/* What already happened, and what the rules are. Both read-only, both below the queue,
           because the question "what is waiting for me" comes before "what did she already do". */}
       {/* Order is the reading order Ali asked for: what is waiting on him (the queue above), then
           what is coming, then what already happened, then the controls. "What is coming" sits
           above the history because it is the only one of the three that is about the future. */}
       <OutboundUpcomingPanel />
-      <OutboundHistoryPanel onOpen={(id) => void openOne(id)} />
+      {/* A decided message expands under its own history row for the same reason a pending one
+          expands under its queue row. `openId` is how that panel knows which of its rows is the
+          one, and it is the same single `open` value, so opening a history row closes a queue
+          row and the reverse. */}
+      <OutboundHistoryPanel
+        onOpen={(id) => void toggleOne(id)}
+        openId={open?.id ?? null}
+        renderOpen={renderOpen}
+      />
       <AutomationControlsPanel />
     </div>
   );

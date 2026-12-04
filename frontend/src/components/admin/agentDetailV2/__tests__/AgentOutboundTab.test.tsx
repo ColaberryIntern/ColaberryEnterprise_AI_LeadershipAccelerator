@@ -139,9 +139,30 @@ const queueRowButtons = () => [
  */
 const firstQueueButton = (): Element | null => queueRowButtons()[0] ?? null;
 
+/**
+ * The expanded rows holding the opened message. Plural on purpose: "only one open at a time" is
+ * asserted by counting these, so the helper must be able to return two and fail.
+ */
+const openRows = () => [...container.querySelectorAll('[data-testid="outbound-open-row"]')];
+
+/**
+ * The QUEUE table's data rows, with the expanded panel row left out.
+ *
+ * This exists because the panel moved INSIDE the table (2026-12-04). A raw count of buttons in
+ * the queue body now includes Approve and Reject while a message is open, so the old
+ * "exactly one control per row" count would read 5 and prove nothing. The property it was
+ * defending is unchanged and still the one that matters: a DATA row never carries a decision.
+ */
+const queueDataRows = () => [
+  ...container.querySelectorAll('[data-testid="outbound-queue-table"] tbody tr'),
+].filter((tr) => tr.getAttribute('data-testid') !== 'outbound-open-row');
+
 beforeEach(() => {
   mockList.mockReset().mockResolvedValue({ pending: [SUMMARY, { ...SUMMARY, id: 'msg-2' }], count: 2 });
-  mockGet.mockReset().mockResolvedValue(DETAIL);
+  // Echoes the id it was asked for, as the real read does. A fixed id would have hidden a real
+  // bug: both tables decide which row to expand by matching the OPENED message's own id, so a
+  // mock that always answers 'msg-1' would have reported "nothing expands" for every other row.
+  mockGet.mockReset().mockImplementation((id: string) => Promise.resolve({ ...DETAIL, id }));
   mockApprove.mockReset().mockResolvedValue({ ok: true, id: 'msg-1', status: 'sent' });
   mockReject.mockReset().mockResolvedValue({ ok: true, id: 'msg-1', status: 'rejected' });
   mockHistory.mockReset().mockResolvedValue({
@@ -266,6 +287,99 @@ describe('the list cannot decide anything', () => {
   });
 });
 
+/**
+ * ADDED 2026-12-04. Ali: "when clicking open it should open right below it - I dont want to have
+ * to scroll down to find it and when a message is approved, it should collapse. Only one open at
+ * a time."
+ *
+ * Every assertion here is about WHERE the panel is, not whether it exists. The old layout, which
+ * rendered the detail after the whole table, satisfied every "the message is on the screen"
+ * assertion in this file and is exactly the thing being fixed, so a test that only looks for the
+ * body would have passed against the bug.
+ */
+describe('the opened message expands in place', () => {
+  it('renders in the row immediately below the one that was clicked', async () => {
+    await render();
+    const clicked = queueDataRows()[0];
+    await click(clicked.querySelector('button'));
+
+    expect(openRows()).toHaveLength(1);
+    // The whole complaint, in one assertion: not "somewhere on the page", the NEXT row.
+    expect(clicked.nextElementSibling).toBe(openRows()[0]);
+    // And inside the queue table, so it cannot have been appended after it.
+    expect(
+      container.querySelector('[data-testid="outbound-queue-table"]')!.contains(openRows()[0]),
+    ).toBe(true);
+  });
+
+  it('puts the decision controls inside that row, not after the table', async () => {
+    await render();
+    await click(firstQueueButton());
+    const approve = buttons().find((b) => (b.textContent || '').toLowerCase().includes('approve'));
+    expect(approve).toBeDefined();
+    // CONTROL: the row really is a container that can fail this, not a truthy no-op.
+    expect(openRows()[0].contains(approve!)).toBe(true);
+    expect(openRows()[0].contains(firstQueueButton())).toBe(false);
+  });
+
+  it('opens the second row by closing the first, so only one is ever open', async () => {
+    await render();
+    await click(queueDataRows()[0].querySelector('button'));
+    expect(openRows()).toHaveLength(1);
+
+    const second = queueDataRows()[1];
+    await click(second.querySelector('button'));
+
+    // One, under the second row. Two would mean `open` had become a collection.
+    expect(openRows()).toHaveLength(1);
+    expect(second.nextElementSibling).toBe(openRows()[0]);
+    expect(mockGet).toHaveBeenLastCalledWith('msg-2');
+  });
+
+  it('toggles, so the control that opened a row also closes it', async () => {
+    await render();
+    await click(firstQueueButton());
+    expect(openRows()).toHaveLength(1);
+    expect((firstQueueButton()!.textContent || '').trim()).toBe('Close');
+
+    await click(firstQueueButton());
+    expect(openRows()).toHaveLength(0);
+    expect((firstQueueButton()!.textContent || '').trim()).toBe('Open');
+    // Closing is local state, so it must not cost another read of the message.
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('still puts no decision control on a data row, even while a message is open', async () => {
+    await render();
+    await click(firstQueueButton());
+
+    // CONTROL: two data rows, so the loop below is not iterating nothing.
+    expect(queueDataRows()).toHaveLength(2);
+    for (const row of queueDataRows()) {
+      const rowButtons = [...row.querySelectorAll('button')];
+      expect(rowButtons).toHaveLength(1);
+      expect(['Open', 'Close']).toContain((rowButtons[0].textContent || '').trim());
+    }
+  });
+
+  it('expands under its own history row when the message is a decided one', async () => {
+    mockGet.mockImplementation((id: string) => Promise.resolve({
+      ...DETAIL, id, status: 'sent', decided_by: 'ali@colaberry.com',
+    }));
+    await render();
+    const historyRow = container.querySelector('[data-testid="outbound-history-table"] tbody tr');
+    await click(historyRow!.querySelector('button'));
+
+    expect(mockGet).toHaveBeenLastCalledWith('msg-old');
+    expect(openRows()).toHaveLength(1);
+    expect(historyRow!.nextElementSibling).toBe(openRows()[0]);
+    // Not in the queue table: the two tables share one open message between them.
+    expect(
+      container.querySelector('[data-testid="outbound-queue-table"]')!.contains(openRows()[0]),
+    ).toBe(false);
+  });
+});
+
 describe('a decision is made on one opened message', () => {
   /**
    * AMENDED 2026-12-04. This used to assert that the body is only ever shown as source. It now
@@ -351,6 +465,10 @@ describe('a decision is made on one opened message', () => {
     // And the panel is gone, so a second click cannot re-decide what was just decided.
     expect(container.querySelector('pre')).toBeNull();
     expect(labels().some((l) => l.includes('approve'))).toBe(false);
+    // Ali's second ask, 2026-12-04: "when a message is approved, it should collapse." Asserted
+    // on the expanded row rather than on the absence of an approve button, because a panel that
+    // stayed open showing "there is nothing left to decide" would also have no approve button.
+    expect(openRows()).toHaveLength(0);
   });
 
   it('never shows an unmasked address, because the API does not carry one', async () => {

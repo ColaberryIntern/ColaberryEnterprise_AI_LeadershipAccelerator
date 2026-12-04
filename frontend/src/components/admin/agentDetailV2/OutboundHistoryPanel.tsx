@@ -6,6 +6,8 @@ import {
   type MayaOutboundHistoryRow, type MayaOutboundHistoryTotals,
 } from '../../../services/mayaConsoleApi';
 import { recipientPersonPath } from './recipientRef';
+// One Central-time formatter for every outbound surface; see outboundTime.ts.
+import { when } from './outboundTime';
 
 /**
  * What already happened: every decided message, clickable, with the gap between sends.
@@ -32,11 +34,6 @@ import { recipientPersonPath } from './recipientRef';
  * screen rather than subtracting timestamps by eye.
  */
 
-function when(iso: string | null): string {
-  if (!iso) return '-';
-  return `${new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT`;
-}
-
 function statusTone(status: string): 'success' | 'danger' | 'warning' | 'neutral' {
   if (status === 'sent') return 'success';
   if (status === 'failed') return 'danger';
@@ -57,10 +54,18 @@ function gapLabel(minutes: number | null): React.ReactElement {
 }
 
 export default function OutboundHistoryPanel({
-  onOpen,
+  onOpen, openId, renderOpen,
 }: {
-  /** Opens the one message, through the same detail read the pending queue uses. */
+  /** Toggles the one message, through the same detail read the pending queue uses. */
   onOpen: (id: string) => void;
+  /**
+   * The id of the message the parent currently holds open, or null. This panel does not own that
+   * state: one value is shared with the pending queue above, which is what makes "only one open
+   * at a time" true across both tables rather than true within each one.
+   */
+  openId: string | null;
+  /** The parent's rendered detail panel, drawn in an expanded row under the matching row. */
+  renderOpen: () => React.ReactNode;
 }): React.ReactElement {
   const [rows, setRows] = useState<MayaOutboundHistoryRow[]>([]);
   const [totals, setTotals] = useState<MayaOutboundHistoryTotals | null>(null);
@@ -155,7 +160,8 @@ export default function OutboundHistoryPanel({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.id}>
+                <React.Fragment key={row.id}>
+                <tr className={openId === row.id ? 'table-active' : undefined}>
                   <td>
                     {recipientPersonPath(row.recipient_ref) ? (
                       <Link className="fw-semibold" to={recipientPersonPath(row.recipient_ref) as string}>
@@ -191,12 +197,26 @@ export default function OutboundHistoryPanel({
                   <td className="small">{gapLabel(row.gap_minutes_since_previous_send)}</td>
                   <td className="text-end">
                     {/* The only control on a history row, and it decides nothing: it opens the
-                        same detail read the pending queue uses. */}
-                    <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => onOpen(row.id)}>
-                      Open
+                        same detail read the pending queue uses. A toggle, so it stays one
+                        control once the row is expanded. */}
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary btn-sm"
+                      onClick={() => onOpen(row.id)}
+                      aria-expanded={openId === row.id}
+                    >
+                      {openId === row.id ? 'Close' : 'Open'}
                     </button>
                   </td>
                 </tr>
+                {openId === row.id && (
+                  <tr className="table-active" data-testid="outbound-open-row">
+                    <td colSpan={7} className="p-0">
+                      {renderOpen()}
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
               ))}
             </tbody>
           </table>

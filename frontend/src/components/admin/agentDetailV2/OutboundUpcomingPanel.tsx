@@ -4,6 +4,8 @@ import {
   listOutboundUpcoming, mayaErrorMessage,
   type MayaOutboundUpcoming, type MayaUpcomingRow,
 } from '../../../services/mayaConsoleApi';
+// One Central-time formatter for every outbound surface; see outboundTime.ts.
+import { when } from './outboundTime';
 
 /**
  * What is coming: everything the brain has prepared that has NOT reached the approval queue.
@@ -42,11 +44,6 @@ import {
  * sentences inline instead, which is the information a reviewer actually needs: those need the
  * copy fixed or the rule changed, not an approval.
  */
-
-function when(iso: string | null): string {
-  if (!iso) return '-';
-  return `${new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago' })} CT`;
-}
 
 /** A fortnight: past that, the draft describes a situation that has moved on. */
 const STALE_DAYS = 14;
