@@ -157,8 +157,17 @@ router.get('/api/admin/maya/outbound/:id', requireAdmin, async (req: Request, re
         loadExplorerDecisionContext(row.composed_by).catch(() => null) as Promise<Record<string, unknown> | null>,
       ]);
     }
+    // The enrollment an admin could open READ-ONLY for this recipient, or null when there
+    // is none to open. Most Explorers are leads who never enrolled, so null is the common
+    // and correct answer; the screen renders plain text rather than a button that 404s.
+    // Settled with its own catch for the same reason as the two above: a lookup failure
+    // must not turn a readable queued message into a 500.
+    const { resolveRecipientEnrollment } = await import('../../services/maya/recipientEnrollment');
+    const recipientEnrollment = await resolveRecipientEnrollment(row.recipient_ref).catch(() => null);
+
     res.json({
       ...projectDetail(row),
+      enrollment_id: recipientEnrollment?.enrollment_id ?? null,
       ...(explorerSnapshot ? { explorer_snapshot: explorerSnapshot } : {}),
       ...(explorerDecision ? { explorer_decision: explorerDecision } : {}),
     });

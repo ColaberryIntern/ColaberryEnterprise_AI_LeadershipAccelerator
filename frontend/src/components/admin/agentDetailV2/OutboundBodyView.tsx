@@ -38,11 +38,48 @@ export interface OutboundBodyViewProps {
 
 type Mode = 'preview' | 'source';
 
+/**
+ * Does this body actually carry markup?
+ *
+ * FIXED 2026-12-04. The preview used to drop every email body into the frame as HTML,
+ * on the assumption that `channel === 'email'` meant HTML. It does not: the
+ * `maya_email:explorer_welcome` path composes PLAIN TEXT. HTML collapses newlines into
+ * spaces, so that message rendered as one run-on paragraph with the signature and the
+ * unsubscribe URL swept inline (Ali, 2026-12-04, looking at exactly that). The preview
+ * was misrepresenting what the recipient would receive, which is the one thing this
+ * pane exists not to do.
+ */
+function looksLikeHtml(body: string): boolean {
+  return /<\s*(?:html|body|div|p|br|table|tr|td|a|span|img|h[1-6]|ul|ol|li)\b[^>]*>/i.test(body);
+}
+
+/**
+ * Wrap plain text in a minimal document that preserves its line breaks.
+ *
+ * Escaped first, and that is not optional: a plain-text body containing `<` would
+ * otherwise become live markup on its way into the frame, turning the fix for a display
+ * bug into a way to inject markup. The sandbox would still contain it, but the reviewer
+ * would again be shown something other than the bytes.
+ */
+function plainTextDocument(text: string): string {
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return '<!DOCTYPE html><html><body style="margin:0;padding:12px;background:#ffffff">'
+    + '<pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0;'
+    + 'font:14px/1.6 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#2d3748">'
+    + escaped
+    + '</pre></body></html>';
+}
+
 export default function OutboundBodyView({ body, bodyHash, channel }: OutboundBodyViewProps): React.ReactElement {
   // A non-email channel (SMS, a webhook payload) has no meaningful rendering, so it opens on the
   // bytes and the toggle is not offered. Defaulting those to "preview" would show a blank frame.
   const renderable = String(channel || '').toLowerCase() === 'email';
   const [mode, setMode] = useState<Mode>(renderable ? 'preview' : 'source');
+  // An email body is not necessarily HTML; see looksLikeHtml above.
+  const isHtml = looksLikeHtml(body);
 
   return (
     <div className="mb-3">
@@ -78,12 +115,15 @@ export default function OutboundBodyView({ body, bodyHash, channel }: OutboundBo
         <>
           <iframe
             title="The message as the recipient will see it"
-            srcDoc={body}
+            srcDoc={isHtml ? body : plainTextDocument(body)}
             sandbox=""
             className="border rounded w-100"
             style={{ height: '32rem', background: '#ffffff' }}
           />
           <p className="small text-muted mt-1 mb-0">
+            {!isHtml && (
+              <>This message is <strong>plain text</strong>, shown with its line breaks kept. </>
+            )}
             Rendered in a sandbox with scripts and navigation switched off, so links here are
             inert. Switch to <strong>Exact bytes</strong> to read the source that will be sent.
           </p>

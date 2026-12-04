@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { EmptyState, SectionCard, StatusBadge } from '../shell';
 import {
   approveOutboundMessage, getOutboundMessage, listOutboundQueue, mayaErrorMessage,
@@ -7,6 +8,8 @@ import {
 import { SnapshotDetails } from '../../explorerGrowth/BrainTab';
 import OutboundBodyView from './OutboundBodyView';
 import ExplorerDecisionPanel from './ExplorerDecisionPanel';
+import RecipientLinks from './RecipientLinks';
+import { recipientPersonPath } from './recipientRef';
 
 /**
  * "Outbound approvals". Every message the agent composed for a real person, waiting on a
@@ -206,7 +209,20 @@ export default function AgentOutboundTab(): React.ReactElement {
                   return (
                     <tr key={row.id}>
                       <td>
-                        <div className="fw-semibold">{row.recipient_display || row.recipient_masked}</div>
+                        {/* Ali's standing rule (2026-09-09): a person's name in the admin app
+                            links to their 360. recipientPersonPath returns null for the ref
+                            shapes that have no profile, and then this stays plain text rather
+                            than becoming a link that 404s. */}
+                        {recipientPersonPath(row.recipient_ref) ? (
+                          <Link
+                            className="fw-semibold"
+                            to={recipientPersonPath(row.recipient_ref) as string}
+                          >
+                            {row.recipient_display || row.recipient_masked}
+                          </Link>
+                        ) : (
+                          <div className="fw-semibold">{row.recipient_display || row.recipient_masked}</div>
+                        )}
                         <div className="small text-muted font-monospace">{row.recipient_ref}</div>
                       </td>
                       <td>
@@ -257,6 +273,12 @@ export default function AgentOutboundTab(): React.ReactElement {
               {open.recipient_display ? `${open.recipient_display} ` : ''}
               <span className="font-monospace">{open.recipient_masked}</span>
               <span className="text-muted ms-2">({open.recipient_ref})</span>
+              {/* Their 360, and their own portal account read-only, without leaving the
+                  decision. Both can be absent, and say so rather than offering a dead control. */}
+              <RecipientLinks
+                recipientRef={open.recipient_ref}
+                enrollmentId={open.enrollment_id ?? null}
+              />
             </dd>
             <dt className="col-sm-3">Channel</dt>
             <dd className="col-sm-9">{open.channel}</dd>
