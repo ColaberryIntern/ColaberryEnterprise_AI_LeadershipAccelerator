@@ -65,6 +65,21 @@ export function signReadOnlyParticipantJwt(
  * an open redirect with our branding on it. An unsafe or absent value simply
  * yields a plain link to the default landing page (never an error).
  */
+/**
+ * EP5.1: the Enterprise Client company for this login, or null. Lazy (a static import would open the
+ * database at module load) and never throws: any failure sends today's training sign-in email instead
+ * of failing the sign-in request, and is logged with its class.
+ */
+async function enterpriseCompanyForLink(enrollmentId: string): Promise<string | null> {
+  try {
+    return await (await import('./enterpriseIntake/enterpriseClientMembership')).enterpriseClientCompanyOf(enrollmentId);
+  } catch (err) {
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'magic_link_enterprise_lookup_failed',
+      outcome: 'partial', error_class: (err as Error)?.name || 'UnknownError', context: { enrollment_id: enrollmentId } }));
+    return null;
+  }
+}
+
 export async function requestMagicLink(
   email: string,
   next?: unknown,
@@ -169,12 +184,16 @@ export async function requestMagicLink(
     },
   }));
 
+  // EP5.1: someone in an Enterprise Client company (and not a paying student) gets their AI project's
+  // sign-in email, landing on it unless they asked for a page. A student keeps the training email.
+  const enterpriseOrgName = (enrollment as { tier?: string }).tier === 'member' ? null : await enterpriseCompanyForLink(enrollment.id);
   await sendPortalMagicLink({
     to: enrollment.email,
     fullName: enrollment.full_name,
     token,
     cohortName: (await (await import("../models")).Cohort.findByPk(enrollment.cohort_id))?.name || "Accelerator Program",
-    next: safeNextPath(next) ?? undefined,
+    next: safeNextPath(next) ?? (enterpriseOrgName ? '/portal/client' : undefined),
+    enterpriseOrgName,
   });
 
   return { success: true, message: 'If an active enrollment exists for this email, a link has been sent.' };

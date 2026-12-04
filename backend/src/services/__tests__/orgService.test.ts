@@ -134,6 +134,30 @@ describe('orgService', () => {
       expect((createFreeAccount as jest.Mock).mock.calls.at(-1)[0].quiet).toBeUndefined();
     });
 
+    it('EP5.1: an Enterprise Client colleague gets the AI project invite, by the inviter\'s name; others the training invite', async () => {
+      (Enrollment.findByPk as jest.Mock).mockImplementation(async (id: string) => ({
+        id, full_name: id === 'enr-mgr' ? 'Dana Reyes' : 'Teammate', update: jest.fn(),
+      }));
+      mockIsClient.mockResolvedValueOnce(true);
+      await inviteMembers('org-client', 'enr-mgr', { emails: ['q@a.com'], team: null });
+      expect((sendOrgInviteEmail as jest.Mock).mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ enterprise: true, inviterName: 'Dana Reyes' }));
+      mockIsClient.mockResolvedValueOnce(false);
+      await inviteMembers('org-try', 'enr-mgr', { emails: ['r@a.com'], team: null });
+      const trainingCall = (sendOrgInviteEmail as jest.Mock).mock.calls.at(-1)[0];
+      expect(trainingCall.enterprise).toBeUndefined();
+      expect(trainingCall.inviterName).toBeUndefined();
+    });
+
+    it('EP5.1: an unreadable inviter still sends the invite ("A colleague"), never fails it', async () => {
+      (Enrollment.findByPk as jest.Mock).mockImplementation(async (id: string) => {
+        if (id === 'enr-mgr') throw new TypeError('db down');
+        return { id, full_name: 'Teammate', update: jest.fn() };
+      });
+      mockIsClient.mockResolvedValueOnce(true);
+      await inviteMembers('org-client', 'enr-mgr', { emails: ['s@a.com'], team: null });
+      expect((sendOrgInviteEmail as jest.Mock).mock.calls.at(-1)[0]).toEqual(expect.objectContaining({ enterprise: true, inviterName: null }));
+    });
+
     it('de-dupes a batch and never sends real email inline', async () => {
       const out = await inviteMembers('org-1', 'enr-mgr', { emails: ['x@a.com', 'X@a.com', 'y@a.com'], team: null });
       expect(out).toHaveLength(2);                        // x@a.com + y@a.com
