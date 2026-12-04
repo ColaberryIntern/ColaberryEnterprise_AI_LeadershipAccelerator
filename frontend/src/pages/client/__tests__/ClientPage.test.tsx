@@ -54,6 +54,20 @@ describe('ClientPage', () => {
     for (const portalItem of ['Classroom', 'Community', 'Schedule']) expect(container.textContent).not.toContain(portalItem);
   });
 
+  it('EP5.1: the client site wears the Enterprise brand (lockup and berry blue), not the training red', async () => {
+    mockGet.mockResolvedValue(OVERVIEW);
+    await render();
+    const site = container.querySelector('[data-testid="client-site"]') as HTMLElement;
+    expect(site.getAttribute('data-brand')).toBe('enterprise');
+    expect(site.style.getPropertyValue('--brand-accent')).toBe('var(--blue-600, #2E6A86)');
+    const header = container.querySelector('header')!;
+    expect(header.querySelector('[data-enterprise-mark]')).not.toBeNull();
+    expect(header.querySelector('.cbv2-lockup__tag')!.textContent).toBe('Enterprise');
+    // The lockup's styles ship with the frame and are scoped to it, never global.
+    const css = container.querySelector('style')!.textContent!;
+    for (const rule of css.split('}').map((r) => r.trim()).filter(Boolean)) expect(rule.startsWith('[data-testid="client-site"]')).toBe(true);
+  });
+
   it('W48: inviting a colleague happens on the client site', async () => {
     mockGet.mockResolvedValue(OVERVIEW);
     mockInvite.mockResolvedValue([{ email: 'pat@acme.test' }]);

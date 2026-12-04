@@ -42,6 +42,17 @@ const sent = () => mockSendMail.mock.calls[mockSendMail.mock.calls.length - 1][0
 /** Training copy that must never reach an Enterprise Client (each was in the old emails). */
 const TRAINING = ['$0', 'builder account', 'Builder learning track', 'Hands-on labs', 'readiness', 'Session schedule', 'Assignment submissions', '[Accelerator]', 'Activate My Account'];
 const noTraining = (s: string) => { for (const t of TRAINING) expect(s).not.toContain(t); };
+/** The words a reader sees: tags stripped, whitespace collapsed (the headline's accent phrase is its own span). */
+const txt = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+/** Enterprise brand, not the training portal's (Ali, 2026-12-04: "this is enterprise branding for this website"). */
+const enterpriseBrand = (h: string) => {
+  expect(h).toContain('https://enterprise.colaberry.ai/colaberry-enterprise-lockup.png');
+  expect(h).toContain('alt="Colaberry Enterprise"');
+  expect(h).toContain('#2E6A86');
+  expect(h).not.toContain('colaberry-horizontal.png');
+  expect(h).not.toContain('#C20E1E');
+  expect(h).not.toContain('#FB2832');
+};
 
 beforeEach(() => {
   mockSendMail.mockReset();
@@ -56,7 +67,8 @@ describe('welcome (account made at /demo-pilot)', () => {
   it('welcomes them to their AI project and opens it', async () => {
     await sendOrgWelcomeEmail(d);
     expect(sent().subject).toBe('Acme Builders: welcome to your AI project');
-    expect(sent().html).toContain('Dana, welcome to your AI project.');
+    expect(txt(sent().html)).toContain('Dana, welcome to your AI project.');
+    enterpriseBrand(sent().html);
     expect(sent().html).toContain('One place for the Acme Builders demo pilot with Colaberry');
     expect(sent().html).toContain('Open your AI project');
     expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-1&next=%2Fportal%2Fclient');
@@ -87,6 +99,8 @@ describe('colleague invite', () => {
     expect(sent().html).toContain('Dana Reyes added you so you can follow the Acme Builders demo pilot');
     expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-2&next=%2Fportal%2Fclient');
     expect(sent().html).toContain('Open the AI project');
+    expect(txt(sent().html)).toContain('You&#39;re invited to the Acme Builders AI project.');
+    enterpriseBrand(sent().html);
     noTraining(sent().html);
   });
 
@@ -116,7 +130,8 @@ describe('sign-in link', () => {
     await sendPortalMagicLink({ ...d, next: '/portal/client', enterpriseOrgName: 'Acme Builders' });
     expect(sent().subject).toBe('Your sign-in link for the Acme Builders AI project');
     expect(sent().html).toContain('It opens the Acme Builders AI project with Colaberry.');
-    expect(sent().html).toContain('Dana, here is your sign-in link.');
+    expect(txt(sent().html)).toContain('Dana, here is your sign-in link.');
+    enterpriseBrand(sent().html);
     expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-3&next=%2Fportal%2Fclient');
     noTraining(sent().html);
     expect(sent().html).not.toContain('Free Access');
@@ -146,7 +161,7 @@ describe('the pure builders: boundaries', () => {
   });
 
   it('a blank name greets "there"', () => {
-    expect(buildEnterpriseWelcomeHtml({ fullName: '  ', orgName: 'Acme', hasRealCompanyName: true }, 'https://e/x')).toContain('there, welcome to your AI project.');
+    expect(buildEnterpriseWelcomeHtml({ fullName: '  ', orgName: 'Acme', hasRealCompanyName: true }, 'https://e/x').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('there, welcome to your AI project.');
   });
 
   it('the same input renders the same email (pure)', () => {
