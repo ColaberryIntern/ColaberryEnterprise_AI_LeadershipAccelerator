@@ -56,3 +56,18 @@
   .clw-table td { border: 0; padding: 2px 0; }
   .clw-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
 }
+/* WL9.6 plan editor (Deck card > Edit the plan) */
+.clw-editor { margin-top: 14px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
+.clw-locks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.clw-chip { display: inline-flex; gap: 6px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--border-subtle); font-size: 13px; color: var(--text-strong); }
+.clw-chip .cls-btn { padding: 2px 10px; font-size: 12px; min-height: 0; }
+.clw-lock { color: var(--text-muted); font-weight: 400; }
+.clw-graphic { border: 1px solid var(--border-default); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
+.clw-graphic legend { float: none; width: auto; font-size: 14px; font-weight: 700; padding: 0 4px; margin: 0; }
+.clw-graphic label { display: block; font-size: 13px; color: var(--text-muted); margin: 8px 0 2px; }
+.clw-graphic-img { display: block; max-width: 220px; max-height: 160px; border: 1px solid var(--border-subtle); border-radius: 8px; background: #fff; }
+.clw-slide { border-bottom: 1px solid var(--border-subtle); padding: 6px 0; }
+.clw-slide summary { cursor: pointer; font-weight: 600; font-size: 14px; min-height: 32px; }
+.clw-field { margin: 6px 0; }
+.clw-field label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 2px; }
+.clw-editor-save { position: sticky; bottom: 0; background: var(--surface-card); padding: 10px 0 4px; align-items: center; }

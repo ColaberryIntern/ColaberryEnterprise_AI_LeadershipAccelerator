@@ -15,6 +15,7 @@ jest.mock('../../../../utils/api', () => ({ __esModule: true, default: { get: je
 jest.mock('../../../../services/weeklyLiveWorkspaceApi', () => ({
   ...jest.requireActual('../../../../services/weeklyLiveWorkspaceApi'),
   getWorkspace: jest.fn(), setProofReady: jest.fn(), getCohortSessions: jest.fn(), getDeck: jest.fn(), startDeck: jest.fn(), getBrief: jest.fn(), startBrief: jest.fn(), approveBrief: jest.fn(),
+  getBlueprint: jest.fn(), editBlueprint: jest.fn(), unlockBlueprint: jest.fn(),
 }));
 jest.mock('../../../../components/admin/ClassKitModal', () => ({ __esModule: true, default: ({ sessionId }: { sessionId: string }) => <div data-testid="class-kit-modal">{sessionId}</div> }));
 jest.mock('../StudioSetupPage', () => ({ __esModule: true, default: ({ embedded }: { embedded?: boolean }) => <div data-testid="setup-form">{embedded ? 'embedded' : 'page'}</div> }));
@@ -165,7 +166,7 @@ describe('the workspace', () => {
 
 describe('deck and brief for a class Studio planned', () => {
   const created = () => ws({ plan: { id: 'p1', status: 'chosen', origin: 'created', topic: { title: 'Stop Doing It Nightly', week: 8, score: 90 } }, deck: { saved: false, studio: false, slides: [] } });
-  const deckStatus = (over: Partial<wsApi.DeckStatus> = {}): wsApi.DeckStatus => ({ status: 'none', error: null, problems: [], saved: false, slides: 0, sessionId: SID, ...over });
+  const deckStatus = (over: Partial<wsApi.DeckStatus> = {}): wsApi.DeckStatus => ({ status: 'none', error: null, problems: [], saved: false, slides: 0, sessionId: SID, locked: 0, notPlaced: [], ...over });
   const briefView = (over: Partial<wsApi.BriefView> = {}): wsApi.BriefView => ({ status: 'none', error: null, problems: [], html: null, approved: false, sending: false, sendError: null, todoUrl: null, ...over });
   beforeEach(() => { api.getWorkspace.mockResolvedValue(created()); api.getDeck.mockResolvedValue(deckStatus()); api.getBrief.mockResolvedValue(briefView()); });
 
@@ -181,6 +182,37 @@ describe('deck and brief for a class Studio planned', () => {
     await open();
     expect(q('ws-deck')!.textContent).toContain('no hot seat slide');
     expect(button('Write it again')).toBeDefined();
+  });
+
+  it('WL9.6: a new plan over reviewed edits asks first, then keeps them', async () => {
+    api.getDeck.mockResolvedValue(deckStatus({ status: 'ready', saved: true, slides: 15, locked: 2 }));
+    api.startDeck.mockRejectedValueOnce({ response: { status: 409, data: { error: 'You edited 2 fields on this plan. Confirm to write it.', code: 'has_edits' } } });
+    await open();
+    expect(q('ws-deck-kept')!.textContent).toBe('2 reviewed edits are kept on a new plan.');
+    await press('Write a new plan');
+    expect(api.startDeck).toHaveBeenLastCalledWith('p1', true, false);
+    expect(q('ws-deck-confirm')!.textContent).toContain('You edited 2 fields');
+    expect(q('ws-deck')!.querySelector('[role="alert"]')).toBeNull();
+    api.startDeck.mockResolvedValue(deckStatus({ status: 'writing' }));
+    await press('Write it, keep my edits');
+    expect(api.startDeck).toHaveBeenLastCalledWith('p1', true, true);
+    expect(q('ws-deck-confirm')).toBeNull();
+  });
+
+  it('WL9.6: edits a new plan could not place are named', async () => {
+    api.getDeck.mockResolvedValue(deckStatus({ status: 'ready', saved: true, slides: 15, locked: 1, notPlaced: ['slides.3.headline'] }));
+    await open();
+    expect(q('ws-deck')!.textContent).toContain('no matching slide for: Slide 4 headline');
+  });
+
+  it('WL9.6: Edit the plan opens the editor', async () => {
+    api.getDeck.mockResolvedValue(deckStatus({ status: 'ready', saved: true, slides: 15 }));
+    api.getBlueprint.mockResolvedValue({ blueprint: { promise: 'One job that runs while you sleep.', slides: [] }, locked: [], notPlaced: [] });
+    await open();
+    expect(q('deck-editor')).toBeNull();
+    await press('Edit the plan');
+    expect(api.getBlueprint).toHaveBeenCalledWith('p1');
+    expect(q('deck-editor')).not.toBeNull();
   });
 
   it('approving the brief asks first, then sends once', async () => {

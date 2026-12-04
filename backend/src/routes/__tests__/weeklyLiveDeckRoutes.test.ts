@@ -14,7 +14,7 @@ const app = express(); app.use(express.json()); app.use(router);
 const bearer = (claims: Record<string, unknown> = {}) => `Bearer ${jwt.sign({ sub: 'u', email: 'a@example.com', role: 'admin', ...claims }, env.jwtSecret)}`;
 const go = (m: 'get' | 'post', p: string, body: object = {}, auth: string | null = bearer()) => { let r = request(app)[m](p); if (auth) r = r.set('Authorization', auth); return m === 'post' ? r.send(body) : r; };
 const URL = `/api/admin/live/plans/${PID}/deck`;
-const status = (over: object = {}) => ({ status: 'writing', error: null, problems: [], saved: false, slides: 0, sessionId: SID, ...over });
+const status = (over: object = {}) => ({ status: 'writing', error: null, problems: [], saved: false, slides: 0, sessionId: SID, locked: 0, notPlaced: [], ...over });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -32,11 +32,19 @@ it.each(['get', 'post'] as const)('%s: 401 without a login, 403 for every scoped
 
 it('starts writing with 202, builds with 200, and passes rewrite through', async () => {
   expect((await go('post', URL)).status).toBe(202);
-  expect(startDeck).toHaveBeenLastCalledWith(PID, false);
+  expect(startDeck).toHaveBeenLastCalledWith(PID, false, undefined, false);
   (startDeck as jest.Mock).mockResolvedValue(status({ status: 'ready', saved: true, slides: 15 }));
   const r = await go('post', URL, { rewrite: true });
   expect([r.status, r.body.saved]).toEqual([200, true]);
-  expect(startDeck).toHaveBeenLastCalledWith(PID, true);
+  expect(startDeck).toHaveBeenLastCalledWith(PID, true, undefined, false);
+  await go('post', URL, { rewrite: true, confirmEdits: true });
+  expect(startDeck).toHaveBeenLastCalledWith(PID, true, undefined, true);
+});
+
+it('WL9.6: a new plan over reviewed edits is refused until confirmed (409 has_edits)', async () => {
+  (startDeck as jest.Mock).mockRejectedValue(new DeckError(409, 'You edited 3 fields on this plan.', 'has_edits'));
+  const r = await go('post', URL, { rewrite: true });
+  expect([r.status, r.body.code]).toEqual([409, 'has_edits']);
 });
 
 it('refuses a bad id or body before doing anything', async () => {

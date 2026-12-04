@@ -20,7 +20,7 @@ Slides, in order:
 6. At least 2 "handson" slides. Each carries prompt {label, text, expect}: a complete prompt a beginner pastes into a new Claude chat, with its own made-up practice data inside it, and what they should see. Put any safety rule in body.
 7. At least 2 "poll" slides (poll.kind poll, trivia or prediction; trivia needs answer = the index of the right option; reveal = the line Ali reads after the vote; poll.key = short lowercase words joined by hyphens, unique).
 7b. Optionally one "survey" slide, where the whole class types an answer of 5 words or less instead of picking an option: survey.q = one short open question about their own work (at most 20 words), survey.key = short lowercase words joined by hyphens (unique among polls and surveys), survey.ask = what Ali's prompt should do with the class's top answers (one sentence, or empty).
-8. One "hotseat" slide: two volunteers describe a task from their own job; everyone else runs the prompt (prompt is required).
+8. One "hotseat" slide, shown to the room as "Everyone": the whole class takes a task from their own job and runs the prompt on it (prompt is required). Do not ask for volunteers.
 9. kind "recap": headline "What you can do now.", bullets = exactly 3 things to remember.
 10. Last, kind "next": the question and promise go in nextWeek; the slide's own headline repeats the question.
 

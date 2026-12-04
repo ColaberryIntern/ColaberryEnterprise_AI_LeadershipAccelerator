@@ -119,4 +119,57 @@ describeIfDb('the deck service against Postgres', () => {
     expect((await svc.deckStatus(pid)).problems.join(' ')).toMatch(/no hot seat/);
     expect(await deckOf(sid)).toBeNull();
   });
+
+  /* ---- WL9.6: reviewed edits are saved, locked, kept through a new plan, and can be unlocked ---- */
+  const EDIT = [{ path: 'slides.3.headline', value: 'The note nobody reads.' }];
+
+  it('an edit is saved, locked and rebuilt into the deck; the same edit twice is the same deck', async () => {
+    const { sid, pid, tid } = await chosen();
+    await ready(pid, tid);
+    const v = await svc.editDeck(pid, EDIT);
+    expect(v.locked).toEqual(['slides.3.headline']);
+    expect(v.blueprint.slides[3].headline).toBe('The note nobody reads.');
+    const first = await deckOf(sid);
+    expect(first).toContain('The note nobody reads.');
+    await svc.editDeck(pid, EDIT);
+    expect(await deckOf(sid)).toBe(first);
+    expect((await svc.deckStatus(pid)).locked).toBe(1);
+  });
+
+  it('an edit that breaks a rule changes nothing', async () => {
+    const { sid, pid, tid } = await chosen();
+    await ready(pid, tid);
+    await expect(svc.editDeck(pid, [{ path: 'slides.3.min', value: 25 }])).rejects.toMatchObject({ status: 400, code: 'bad_edit' });
+    expect((await store.getBlueprint(pid, tid))!.locked).toEqual({});
+    expect(await deckOf(sid)).toBeNull();
+  });
+
+  it('a new plan over edits needs confirming, keeps the edits, and a failed one loses nothing', async () => {
+    const { sid, pid, tid } = await chosen();
+    await ready(pid, tid);
+    await svc.editDeck(pid, EDIT);
+    const run = jest.fn();
+    await expect(svc.startDeck(pid, true, run)).rejects.toMatchObject({ status: 409, code: 'has_edits' });
+    expect(run).not.toHaveBeenCalled();
+    await svc.startDeck(pid, true, run, true);
+    expect(run).toHaveBeenCalledTimes(1);
+    const attempt = (await one<{ attempts: number }>(`SELECT attempts FROM weekly_live_blueprints WHERE plan_id = '${pid}'`)).attempts;
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await svc.runDeck({ planId: pid, topicId: tid, sessionId: sid, inputs: { week: 'auto' } }, attempt, jest.fn().mockRejectedValue(new Error('upstream down')));
+    expect(Object.keys((await store.getBlueprint(pid, tid))!.locked)).toEqual(['slides.3.headline']);
+    const again = await store.claimWriter(pid, tid, 'm', false);
+    await svc.runDeck({ planId: pid, topicId: tid, sessionId: sid, inputs: { week: 'auto' } }, again!, jest.fn().mockResolvedValue(sample.sampleBlueprint()));
+    expect(await svc.deckStatus(pid)).toMatchObject({ status: 'ready', saved: true, locked: 1, notPlaced: [] });
+    expect(await deckOf(sid)).toContain('The note nobody reads.');
+  });
+
+  it('unlock stops keeping an edit but leaves its text', async () => {
+    const { pid, tid } = await chosen();
+    await ready(pid, tid);
+    await svc.editDeck(pid, EDIT);
+    const v = await svc.unlockEdits(pid, ['slides.3.headline']);
+    expect(v.locked).toEqual([]);
+    expect(v.blueprint.slides[3].headline).toBe('The note nobody reads.');
+    expect((await svc.unlockEdits(pid, ['slides.3.headline'])).locked).toEqual([]);
+  });
 });

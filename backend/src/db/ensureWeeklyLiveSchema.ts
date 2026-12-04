@@ -184,6 +184,11 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      created_at TIMESTAMPTZ DEFAULT NOW(),
      UNIQUE (plan_id, topic_id)
    )`,
+  // WL9.6: Ali's reviewed edits, kept beside the blueprint (path -> {value, slideKind}) so a rebuild renders them,
+  // a failed rewrite cannot erase them, and Write a new plan puts them back. locks_not_placed lists the locks the
+  // last new plan had no matching slide for. Additive.
+  `ALTER TABLE weekly_live_blueprints ADD COLUMN IF NOT EXISTS locked JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  `ALTER TABLE weekly_live_blueprints ADD COLUMN IF NOT EXISTS locks_not_placed JSONB NOT NULL DEFAULT '[]'::jsonb`,
   // WL4.4: Jackie's event brief, one per plan. The copy is written in the background (claimed like the
   // blueprint); approving sends one Basecamp to-do, claimed by send_attempt and recorded by its id.
   `CREATE TABLE IF NOT EXISTS weekly_live_briefs (

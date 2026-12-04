@@ -57,6 +57,11 @@ export const BlueprintSchema = z.object({
   slides: z.array(SlideSchema).min(8).max(24),
   soundBites: z.array(z.object({ text: line(200), slide: z.number().int().min(0) }).strict()).min(10).max(20),
   nextWeek: z.object({ question: line(160), promise: line(200) }).strict(),
+  /**
+   * WL9.6: the topic graphic slide 1 shows instead of Ali's photo. Set by Ali as a reviewed edit (the writer
+   * never sends it, so it is not in BLUEPRINT_JSON_SCHEMA); checked by blueprintEdits.checkGraphic.
+   */
+  graphic: z.object({ svg: z.string().max(200_000), alt: line(160) }).strict().nullable().optional(),
 }).strict();
 export type SessionBlueprint = z.infer<typeof BlueprintSchema>;
 

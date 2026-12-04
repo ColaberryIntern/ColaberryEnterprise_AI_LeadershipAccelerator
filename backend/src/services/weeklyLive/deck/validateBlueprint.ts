@@ -20,6 +20,7 @@ const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
 /** What each field is for the content lint: projected and streamed text is public on-screen copy. */
 function kindOf(path: string): FieldKind | null {
+  if (path === 'graphic.svg') return null; // a drawing's markup, not copy; its description (graphic.alt) is linted as on-screen text
   if (/\.(do|prompt\.text|prompt\.expect)$/.test(path) || /\.poll\.(key|kind)$/.test(path) || /\.kind$/.test(path)) return 'asset';
   if (/\.(say\[\d+\]|read|clip)$/.test(path) || /^soundBites/.test(path)) return 'voiceover';
   return 'onScreen';
