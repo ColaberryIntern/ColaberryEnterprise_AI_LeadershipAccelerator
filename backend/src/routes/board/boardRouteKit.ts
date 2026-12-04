@@ -54,3 +54,22 @@ export function requireApprover(req: Request, res: Response, next: NextFunction)
   }
   next();
 }
+
+/**
+ * EI1.2 (Ali, 2026-12-04: E-Intake is "only me"). Admits only the emails in E_INTAKE_VIEWERS (comma separated,
+ * trimmed, lower-cased), and ali@colaberry.com when it is unset or empty. Deliberately NOT the approver list, which
+ * also admits Kes. 403 for everyone else; SYNAPSE keeps the person signed in on a 403.
+ */
+export function eIntakeViewers(raw: string | undefined = process.env.E_INTAKE_VIEWERS): string[] {
+  const list = (raw || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.length ? list : ['ali@colaberry.com'];
+}
+
+export function requireEIntakeViewer(req: Request, res: Response, next: NextFunction): void {
+  const email = (req.board?.email || '').trim().toLowerCase();
+  if (!email || !eIntakeViewers().includes(email)) {
+    res.status(403).json({ error: 'E-Intake is Ali\'s only.', error_class: 'NotAnEIntakeViewer' });
+    return;
+  }
+  next();
+}

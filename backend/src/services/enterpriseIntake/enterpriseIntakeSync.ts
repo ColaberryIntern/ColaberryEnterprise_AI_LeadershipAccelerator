@@ -115,8 +115,10 @@ export const EMAIL_LIMIT = 50;
 /**
  * The client's emails in the work mailbox stored after `since`, oldest first. Matching is exact:
  * the whole address, or the whole domain after the @ (split_part), never a LIKE pattern.
+ * `newest`: the LATEST `limit` emails by received date, still returned oldest first (E-Intake's
+ * customer file reads these; the sync keeps its oldest-first watermark page).
  */
-export async function emailTouches(i: EnterpriseIntake, since: Date, limit = EMAIL_LIMIT): Promise<Touch[]> {
+export async function emailTouches(i: EnterpriseIntake, since: Date, limit = EMAIL_LIMIT, newest = false): Promise<Touch[]> {
   const email = i.email.toLowerCase().trim();
   const domain = email.split('@')[1] || '';
   const byDomain = Boolean(domain) && !FREE_MAIL.has(domain);
@@ -129,15 +131,15 @@ export async function emailTouches(i: EnterpriseIntake, since: Date, limit = EMA
         AND m.received_at >= :opened
         AND (${match('lower(m.from_address)')}
              OR EXISTS (SELECT 1 FROM (${ADDRESSES('m.to_addresses')} UNION ALL ${ADDRESSES('m.cc_addresses')}) x WHERE ${match('x.a')}))
-      ORDER BY m.synced_at ASC
+      ORDER BY ${newest ? 'm.received_at DESC' : 'm.synced_at ASC'}
       LIMIT :limit`,
     { type: QueryTypes.SELECT, replacements: { since, opened: i.createdAt || since, email, domain, limit } },
   )) as Array<{ from_address: string; from_name: string | null; subject: string; body_text: string | null; received_at: Date; synced_at: Date }>;
 
   // A batch can share one synced_at. If the limit cut through such a group, leave the whole
   // group for the next run (the watermark is strict), unless the page is nothing but that group.
-  let page = rows;
-  if (rows.length === limit) {
+  let page = newest ? [...rows].reverse() : rows;
+  if (!newest && rows.length === limit) {
     const last = new Date(rows[rows.length - 1].synced_at).getTime();
     const trimmed = rows.filter((r) => new Date(r.synced_at).getTime() !== last);
     if (trimmed.length) page = trimmed;

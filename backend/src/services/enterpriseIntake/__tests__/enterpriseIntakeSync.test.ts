@@ -100,6 +100,20 @@ describe('which emails', () => {
     emails = [EMAIL(1), { ...EMAIL(2), synced_at: tie }, { ...EMAIL(3), synced_at: tie }];
     expect((await emailTouches(row(), OPENED, 3)).map((t) => t.subject)).toEqual(['Re: pilot 1']);
   });
+
+  it('newest: asks for the LATEST by received date, keeps a tied group whole, and returns them oldest first (EI1.1)', async () => {
+    const tie = at(50);
+    emails = [{ ...EMAIL(3), synced_at: tie }, { ...EMAIL(2), synced_at: tie }, EMAIL(1)]; // the database's newest-first page
+    const out = await emailTouches(row(), new Date(0), 3, true);
+    expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY m.received_at DESC');
+    expect(mockQuery.mock.calls[0][1].replacements.limit).toBe(3);
+    expect(out.map((t) => t.subject)).toEqual(['Re: pilot 1', 'Re: pilot 2', 'Re: pilot 3']);
+  });
+
+  it('the sync page is unchanged: oldest first by synced_at', async () => {
+    await emailTouches(row(), OPENED);
+    expect(mockQuery.mock.calls[0][0]).toContain('ORDER BY m.synced_at ASC');
+  });
 });
 
 describe('a touch on the list', () => {
