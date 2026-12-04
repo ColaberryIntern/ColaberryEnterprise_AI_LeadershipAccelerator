@@ -4,7 +4,9 @@ import {
   grantFreeAccess, revokeFreeAccess, activeCompEnrollmentIds,
 } from '../subscriptionService';
 import { Enrollment, Cohort, Subscription, AccountCredit } from '../../models';
-import { findOrCreateCustomer, createPaymentLink, getCustomerById } from '../paysimpleService';
+import { findOrCreateCustomer, createPaymentLink, getCustomerByIdStrict } from '../paysimpleService';
+import { PaySimpleError } from '../paysimpleErrors';
+import { noteCheckoutOutage } from '../billing/checkoutOutage';
 import { retireRedundantExplorerAccounts } from '../enrollmentService';
 import { env } from '../../config/env';
 
@@ -15,7 +17,9 @@ jest.mock('../../models', () => ({
   Subscription: { findAll: jest.fn(), findOne: jest.fn(), create: jest.fn() },
   AccountCredit: { findAll: jest.fn(), update: jest.fn() },
 }));
-jest.mock('../paysimpleService', () => ({ findOrCreateCustomer: jest.fn(), createPaymentLink: jest.fn(), getCustomerById: jest.fn() }));
+jest.mock('../paysimpleService', () => ({ findOrCreateCustomer: jest.fn(), createPaymentLink: jest.fn(), getCustomerByIdStrict: jest.fn() }));
+// The alert writes system_settings and sends email; its own suite covers that. Classification stays real.
+jest.mock('../billing/checkoutOutage', () => ({ ...jest.requireActual('../billing/checkoutOutage'), noteCheckoutOutage: jest.fn().mockResolvedValue('sent') }));
 jest.mock('../openHouseService', () => ({ isDemoCohortName: (n: string) => /demo|test|sandbox/i.test(n || '') }));
 jest.mock('../enrollmentService', () => ({ retireRedundantExplorerAccounts: jest.fn() }));
 // The real one calls PaySimple and writes SQL. Mocked here so the supersede tests can
@@ -421,7 +425,7 @@ describe('subscriptionService', () => {
     it('reuses the customer id already on the enrollment instead of minting another', async () => {
       const update = jest.fn();
       (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', paysimple_customer_id: '777', update });
-      (getCustomerById as jest.Mock).mockResolvedValue({ Id: 777, Email: 'ada@x.io' }); // verified hers
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue({ Id: 777, Email: 'ada@x.io' }); // verified hers
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
       (Subscription.create as jest.Mock).mockResolvedValue({});
 
@@ -437,7 +441,7 @@ describe('subscriptionService', () => {
       const update = jest.fn();
       (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update });
       (Subscription.findOne as jest.Mock).mockResolvedValue({ paysimple_customer_id: '888' });
-      (getCustomerById as jest.Mock).mockResolvedValue({ Id: 888, Email: 'ada@x.io' }); // verified hers
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue({ Id: 888, Email: 'ada@x.io' }); // verified hers
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
       (Subscription.create as jest.Mock).mockResolvedValue({});
 
@@ -460,7 +464,7 @@ describe('subscriptionService', () => {
     it('refuses a stored enrollment customer id that belongs to somebody else', async () => {
       const update = jest.fn();
       (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Shefat Rahman', email: 'shefatrahman03@gmail.com', company: 'X', paysimple_customer_id: '7095991', update });
-      (getCustomerById as jest.Mock).mockResolvedValue({ Id: 7095991, Email: 'voragwu@gmail.com' }); // a stranger
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue({ Id: 7095991, Email: 'voragwu@gmail.com' }); // a stranger
       (Subscription.findOne as jest.Mock).mockResolvedValue(null);
       (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 43540425 });
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
@@ -478,7 +482,7 @@ describe('subscriptionService', () => {
       const update = jest.fn();
       (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ikenna Nzeribe', email: 'nzeribeikenna@gmail.com', company: 'X', update });
       (Subscription.findOne as jest.Mock).mockResolvedValue({ paysimple_customer_id: '7095991' });
-      (getCustomerById as jest.Mock).mockResolvedValue({ Id: 7095991, Email: 'voragwu@gmail.com' });
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue({ Id: 7095991, Email: 'voragwu@gmail.com' });
       (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 43540415 });
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
       (Subscription.create as jest.Mock).mockResolvedValue({});
@@ -494,7 +498,7 @@ describe('subscriptionService', () => {
     it('mints a fresh customer when the stored id cannot be verified against PaySimple', async () => {
       const update = jest.fn();
       (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', paysimple_customer_id: '777', update });
-      (getCustomerById as jest.Mock).mockResolvedValue(null); // lookup failed
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue(null); // PaySimple: no such customer (404)
       (Subscription.findOne as jest.Mock).mockResolvedValue(null);
       (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
       (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
@@ -545,6 +549,91 @@ describe('subscriptionService', () => {
       const r = await startCheckout('e1', 'monthly', NOW);
 
       expect(r).toMatchObject({ ok: true });
+      expect((Subscription.create as jest.Mock).mock.calls[0][0].paysimple_customer_id).toBe('42');
+    });
+
+    /*
+     * 2026-12-03 Open House: PaySimple's Cloudflare blocked our server during the
+     * offer window. A lookup failure used to read as "not this person's customer",
+     * so every retry minted a duplicate, and the raw PaySimple body went to the browser.
+     */
+    describe('when PaySimple is unreachable', () => {
+      const cfBlock = () => new PaySimpleError('PaySimple API error 403: <title>Attention Required! | Cloudflare</title> Sorry, you have been blocked', 'AuthError', 403);
+
+      it('does not mint a customer when the stored-id check hits an outage, and says so plainly', async () => {
+        const update = jest.fn();
+        (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', paysimple_customer_id: '777', update });
+        (getCustomerByIdStrict as jest.Mock).mockRejectedValue(cfBlock());
+
+        const r = await startCheckout('e1', 'monthly', NOW);
+
+        expect(r).toMatchObject({ ok: false, reason: 'payments_unavailable' });
+        expect((r as any).message).toMatch(/taiwo@colaberry.com/);
+        expect((r as any).message).not.toMatch(/Cloudflare|403|blocked/i);
+        expect(findOrCreateCustomer).not.toHaveBeenCalled();
+        expect(createPaymentLink).not.toHaveBeenCalled();
+        expect(noteCheckoutOutage).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not mint when the prior-subscription check hits an outage (the old non-fatal path)', async () => {
+        const update = jest.fn();
+        (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update });
+        (Subscription.findOne as jest.Mock).mockResolvedValue({ paysimple_customer_id: '888' });
+        (getCustomerByIdStrict as jest.Mock).mockRejectedValue(new PaySimpleError('PaySimple GET timed out', 'TimeoutError'));
+
+        const r = await startCheckout('e1', 'monthly', NOW);
+
+        expect(r).toMatchObject({ ok: false, reason: 'payments_unavailable' });
+        expect(findOrCreateCustomer).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+      });
+
+      it('reports payments_unavailable when the payment-link call itself is blocked', async () => {
+        (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update: jest.fn() });
+        (Subscription.findOne as jest.Mock).mockResolvedValue(null);
+        (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+        (createPaymentLink as jest.Mock).mockRejectedValue(cfBlock());
+
+        const r = await startCheckout('e1', 'annual', NOW);
+
+        expect(r).toMatchObject({ ok: false, reason: 'payments_unavailable' });
+        expect(Subscription.create).not.toHaveBeenCalled();
+      });
+    });
+
+    it('never returns the upstream error body on an ordinary checkout failure', async () => {
+      (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update: jest.fn() });
+      (Subscription.findOne as jest.Mock).mockResolvedValue(null);
+      (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+      (createPaymentLink as jest.Mock).mockRejectedValue(new PaySimpleError('PaySimple API error 400: {"Meta":{"Errors":{"ErrorMessages":[{"Message":"secret-ish detail"}]}}}', 'ValidationError', 400));
+
+      const r = await startCheckout('e1', 'annual', NOW);
+
+      expect(r).toMatchObject({ ok: false, reason: 'checkout_failed' });
+      expect((r as any).message).not.toMatch(/secret-ish|Meta|400/);
+      expect(noteCheckoutOutage).not.toHaveBeenCalled();
+    });
+
+    it('saves a freshly minted customer id BEFORE the payment link, so a retry reuses it', async () => {
+      // A mutable enrollment row: update() really changes it, like the database would.
+      const row: any = { id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X' };
+      row.update = jest.fn(async (patch: any) => Object.assign(row, patch));
+      (Enrollment.findByPk as jest.Mock).mockResolvedValue(row);
+      (Subscription.findOne as jest.Mock).mockResolvedValue(null);
+      (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+      (createPaymentLink as jest.Mock).mockRejectedValueOnce(new Error('socket hang up'));
+
+      const first = await startCheckout('e1', 'monthly', NOW);
+      expect(first.ok).toBe(false);
+      expect(row.paysimple_customer_id).toBe('42'); // persisted although the link failed
+
+      (getCustomerByIdStrict as jest.Mock).mockResolvedValue({ Id: 42, Email: 'ada@x.io' });
+      (createPaymentLink as jest.Mock).mockResolvedValue({ id: 'pl_1', payment_link: 'https://pay.example/abc' });
+      (Subscription.create as jest.Mock).mockResolvedValue({});
+      const second = await startCheckout('e1', 'monthly', NOW + 1000);
+
+      expect(second).toMatchObject({ ok: true });
+      expect(findOrCreateCustomer).toHaveBeenCalledTimes(1); // one customer across both attempts
       expect((Subscription.create as jest.Mock).mock.calls[0][0].paysimple_customer_id).toBe('42');
     });
   });

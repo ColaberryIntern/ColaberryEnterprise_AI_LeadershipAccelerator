@@ -8,7 +8,6 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import OfferCountdown from './OfferCountdown';
 import { ControlAction, LiveBuildSnapshot, absolute, controlLiveBuild, readLiveBuild, voteLiveBuild, voterId } from './liveBuildApi';
 
 const RED = '#e8212e';
@@ -79,7 +78,7 @@ export default function OpenHouseLiveBuildPage() {
             <div style={{ color: RED, fontWeight: 800, letterSpacing: 2, fontSize: 13 }}>LIVE · THE ROOM BUILDS IT</div>
             <h1 style={{ fontSize: screen ? 40 : 26, fontWeight: 800, margin: '4px 0 0' }}>Let&apos;s build a business, together.</h1>
           </div>
-          <OfferCountdown endsAt={snap.offer_ends_at} big={screen} />
+          {/* No offer countdown on this page (removed 2026-12-04): the presenter deck owns the offer moment. */}
         </div>
         {error && <div className="alert alert-warning py-2">{error}</div>}
 

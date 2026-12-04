@@ -1,7 +1,9 @@
 import { Op } from 'sequelize';
 import { Enrollment, Cohort, Subscription } from '../models';
 import { env } from '../config/env';
-import { findOrCreateCustomer, createPaymentLink, getCustomerById } from './paysimpleService';
+import { createPaymentLink } from './paysimpleService';
+import { resolveCheckoutCustomerId } from './billing/checkoutCustomer';
+import { isPaymentsOutage, noteCheckoutOutage, PAYMENTS_UNAVAILABLE_MESSAGE, CHECKOUT_FAILED_MESSAGE } from './billing/checkoutOutage';
 import { isDemoCohortName } from './openHouseService';
 import {
   availableCreditRows, getAvailableCreditCents, selectCreditsUpTo, creditApplyTarget,
@@ -287,76 +289,8 @@ export async function getSubscription(enrollmentId: string, nowMs: number = Date
 
 export type CheckoutResult =
   | { ok: true; payment_link: string; plan: SubscriptionPlan; amount: number; full_amount: number; applied_credit: number }
-  | { ok: false; reason: 'unknown_plan' | 'enrollment_not_found' | 'billing_unconfigured' | 'checkout_failed'; message?: string }
+  | { ok: false; reason: 'unknown_plan' | 'enrollment_not_found' | 'billing_unconfigured' | 'checkout_failed' | 'payments_unavailable'; message?: string }
   | { ok: false; reason: 'already_subscribed'; message: string; renews_on: string | null };
-
-/**
- * The PaySimple customer to bill this checkout against, reusing one we already
- * created for this person before minting another.
- *
- * PaySimple's `GET /v4/customer?email=` filter is not honored server-side — it returns
- * page 1 of the whole merchant account — so findCustomerByEmail's correctness guard
- * (added after a shared customer id leaked across people) rejects every result and
- * reports "not found". That is right, but it turns findOrCreateCustomer into
- * create-every-time: Arinze Ohagwu's four checkout attempts on 2026-08-10 minted four
- * duplicate customers. Checking what WE already stored fixes the repeat-attempt case
- * without depending on a broken upstream filter.
- *
- * But a stored id is only a cache, and this cache was poisoned. Before the guard landed,
- * findCustomerByEmail returned page-1-row-0 of the whole account for every lookup, so
- * customer 7095991 (Victor Oragwu, a 2016 bootcamp customer) was written onto four
- * different people's subscription rows and three enrollments. Reading that cache back
- * unchecked would re-serve a stranger's customer id into a live checkout forever - the
- * upstream fix alone does not drain contamination that is already stored. So every
- * cached id is verified against PaySimple and rejected unless the customer record it
- * points at carries this enrollment's email. Unverifiable id => mint a fresh customer;
- * billing the wrong person is far worse than creating a duplicate.
- */
-async function ownedByEnrollment(customerId: string, enrollment: Enrollment): Promise<boolean> {
-  const want = (enrollment.email || '').trim().toLowerCase();
-  if (!want) return false;
-  const customer = await getCustomerById(customerId);
-  // A lookup failure is not proof of ownership. Fail closed.
-  if (!customer) return false;
-  return (customer.Email || '').trim().toLowerCase() === want;
-}
-
-async function resolveCheckoutCustomerId(enrollment: Enrollment): Promise<string> {
-  if (enrollment.paysimple_customer_id) {
-    const stored = String(enrollment.paysimple_customer_id);
-    if (await ownedByEnrollment(stored, enrollment)) return stored;
-    console.warn(
-      `[Subscription] enrollment ${enrollment.id} carries paysimple_customer_id ${stored} that does not belong to it - ignoring and minting a fresh customer`
-    );
-  }
-
-  // Best-effort: a failed lookup just means we mint a fresh customer, never that the
-  // student can't check out.
-  try {
-    const prior = await Subscription.findOne({
-      where: { enrollment_id: enrollment.id, paysimple_customer_id: { [Op.ne]: null } },
-      order: [['created_at', 'DESC']],
-      attributes: ['paysimple_customer_id'],
-    });
-    if (prior?.paysimple_customer_id) {
-      const priorId = String(prior.paysimple_customer_id);
-      if (await ownedByEnrollment(priorId, enrollment)) return priorId;
-      console.warn(
-        `[Subscription] prior subscription for enrollment ${enrollment.id} carries paysimple_customer_id ${priorId} that does not belong to it - ignoring`
-      );
-    }
-  } catch (err: any) {
-    console.error('[Subscription] prior customer lookup failed (non-fatal):', err?.message);
-  }
-
-  const customer = await findOrCreateCustomer({
-    fullName: enrollment.full_name || 'Student',
-    email: enrollment.email,
-    company: enrollment.company || 'Individual',
-    phone: enrollment.phone || undefined,
-  });
-  return String(customer.Id);
-}
 
 /** Start a hosted checkout for a plan. Creates a pending subscription keyed on
  *  the PaySimple external_id and returns the payment link to redirect to. */
@@ -423,23 +357,18 @@ export async function startCheckout(enrollmentId: string, plan: SubscriptionPlan
       updated_at: new Date(nowMs),
     });
 
-    // Mirror the customer id onto the enrollment. The missed-webhook reconciler keys
-    // its candidate scan off enrollments; writing it only to the subscription row left
-    // 62 of 86 pending checkouts invisible to that safety net (found live 2026-08-12).
-    // Best-effort by design: the payment link is already valid and the subscription row
-    // already carries the id, so this bookkeeping must never fail a live checkout.
-    if (!enrollment.paysimple_customer_id) {
-      try {
-        await enrollment.update({ paysimple_customer_id: customerId });
-      } catch (err: any) {
-        console.error('[Subscription] enrollment customer-id mirror failed (non-fatal):', err?.message);
-      }
-    }
-
+    // The customer id is already saved on the enrollment by resolveCheckoutCustomerId
+    // (before the payment link), which is what the missed-webhook reconciler scans.
     return { ok: true, payment_link: link.payment_link, plan, amount: chargeAmount, full_amount: cfg.price, applied_credit: round2(appliedCents / 100) };
   } catch (err: any) {
-    console.error('[Subscription] checkout failed:', err?.message);
-    return { ok: false, reason: 'checkout_failed', message: err?.message };
+    if (isPaymentsOutage(err)) {
+      console.error('[Subscription] checkout failed: payments unavailable:', String(err?.message || '').slice(0, 200));
+      await noteCheckoutOutage(nowMs);
+      return { ok: false, reason: 'payments_unavailable', message: PAYMENTS_UNAVAILABLE_MESSAGE };
+    }
+    console.error('[Subscription] checkout failed:', String(err?.message || '').slice(0, 200));
+    // Never hand the upstream error body to the browser.
+    return { ok: false, reason: 'checkout_failed', message: CHECKOUT_FAILED_MESSAGE };
   }
 }
 

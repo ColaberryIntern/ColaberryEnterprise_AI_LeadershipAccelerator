@@ -323,12 +323,19 @@ export async function listRecentPayments(params: {
 }
 
 /** Fetch a customer by id (to resolve the payer email for a payment). Null on error. */
-export async function getCustomerById(customerId: string | number): Promise<PaySimpleCustomer | null> {
+/** Like getCustomerById, but only "not found" (404) returns null; any other failure
+ *  (outage, auth) throws, so a caller can tell "not this person's" from "can't tell". */
+export async function getCustomerByIdStrict(customerId: string | number): Promise<PaySimpleCustomer | null> {
   try {
     return await apiRequest<PaySimpleCustomer>('GET', `/v4/customer/${customerId}`);
-  } catch {
-    return null;
+  } catch (err: any) {
+    if (err?.status === 404) return null;
+    throw err;
   }
+}
+
+export async function getCustomerById(customerId: string | number): Promise<PaySimpleCustomer | null> {
+  try { return await getCustomerByIdStrict(customerId); } catch { return null; }
 }
 
 /** True while the payment can still be voided (full reversal, no fee). PaySimple
