@@ -348,3 +348,15 @@ export async function markGovSubmitted(projectId: string, externalRef: string): 
   const { data } = await api.post<{ ok: boolean; management: GovManagementView }>(`${adminBase(projectId)}/management/mark-submitted`, { externalRef });
   return data.management;
 }
+
+/** Whether a contract is hidden from the management lists (sidebar, Campus HQ, pipeline board). */
+export async function fetchGovVisibility(projectId: string): Promise<{ hidden: boolean }> {
+  const { data } = await api.get<{ hidden: boolean }>(`${adminBase(projectId)}/visibility`);
+  return data;
+}
+
+/** Hide a contract from management (hidden=true) or show it again (false). Full admin only; idempotent. */
+export async function setGovVisibility(projectId: string, hidden: boolean): Promise<{ hidden: boolean; changed: boolean }> {
+  const { data } = await api.post<{ hidden: boolean; changed: boolean }>(`${adminBase(projectId)}/visibility`, { hidden });
+  return data;
+}

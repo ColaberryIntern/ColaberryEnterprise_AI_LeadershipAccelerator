@@ -13,6 +13,10 @@ export interface DomainToolStatus {
   agent_enabled: boolean;
   runnable: boolean;
   why_not: string | null;
+  /** Whether the signed-in person may sign off a run (only Ali or Kes, per Ali on 2026-12-03). */
+  can_sign_off: boolean;
+  /** Who may sign off a run. */
+  sign_off_by: string[];
 }
 
 export interface ToolRunView {

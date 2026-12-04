@@ -81,22 +81,35 @@ function RunAnswer({ run }: { run: ToolRunView }) {
   return <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(run.result, null, 2)}</pre>;
 }
 
-function ReviewControls({ run, onReview }: { run: ToolRunView; onReview: (v: ToolRunReviewVerdict, note?: string) => Promise<void> }) {
+/** "ali@colaberry.com" -> "Ali": how the approvers read in a sentence. */
+export const approverNames = (emails: string[]) =>
+  emails.map((e) => { const n = e.split('@')[0]; return n.charAt(0).toUpperCase() + n.slice(1); }).join(' or ') || 'an approver';
+
+/**
+ * Sign-off. Ali, 2026-12-03: "Approver for each Step 4 run of the curriculum health scan: Kes or me.
+ * Either of us can sign off a run." Only an approver sees Yes / No; everyone else sees who the run
+ * is waiting for. The server enforces the same rule (403 NotApprover); this only avoids offering a
+ * button that would be refused.
+ */
+function ReviewControls({ run, tool, onReview }: { run: ToolRunView; tool: DomainToolStatus; onReview: (v: ToolRunReviewVerdict, note?: string) => Promise<void> }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   if (run.review) {
     return (
       <p className="adv2-muted" style={{ margin: '8px 0 0' }}>
-        Reviewed by {run.review.by}: <strong>{run.review.verdict === 'matches' ? 'matches the Health tab' : 'does not match'}</strong>
+        Signed off by {run.review.by}: <strong>{run.review.verdict === 'matches' ? 'matches the Health tab' : 'does not match'}</strong>
         {run.review.note && <> · “{run.review.note}”</>}
       </p>
     );
   }
-  if (!run.id) return <p className="adv2-gap" style={{ margin: '8px 0 0' }}>This run could not be recorded, so it cannot be reviewed.</p>;
+  if (!run.id) return <p className="adv2-gap" style={{ margin: '8px 0 0' }}>This run could not be recorded, so it cannot be signed off.</p>;
+  if (!tool.can_sign_off) {
+    return <p className="adv2-muted" style={{ margin: '8px 0 0' }} data-testid="awaiting-sign-off">Waiting for sign-off from {approverNames(tool.sign_off_by)}.</p>;
+  }
   const send = async (v: ToolRunReviewVerdict) => { setBusy(true); try { await onReview(v, note.trim() || undefined); } finally { setBusy(false); } };
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 10 }}>
-      <span>Does this match the Health tab?</span>
+      <span>Sign off: does this match the Health tab?</span>
       <button type="button" className="adv2-btn" disabled={busy} onClick={() => send('matches')}>Yes</button>
       <input aria-label="What was different" placeholder="If not, what was different?" value={note} onChange={(e) => setNote(e.target.value)} style={{ minWidth: 200 }} />
       <button type="button" className="adv2-btn" disabled={busy || !note.trim()} onClick={() => send('does_not_match')}>No</button>
@@ -146,7 +159,7 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
             {!latest.recorded && <span className="adv2-pill adv2-bad">not recorded</span>}
           </div>
           <RunAnswer run={latest} />
-          <ReviewControls run={latest} onReview={(v, n) => review(latest.id as string, v, n)} />
+          <ReviewControls run={latest} tool={tool} onReview={(v, n) => review(latest.id as string, v, n)} />
           <button type="button" className="adv2-btn" style={{ marginTop: 8, fontSize: 12 }} onClick={() => setShowRaw((x) => !x)} aria-expanded={showRaw}>
             {showRaw ? 'Hide raw answer' : 'Show raw answer'}
           </button>
@@ -163,7 +176,7 @@ function ToolRunnerCard({ agentId, tool }: { agentId: string; tool: DomainToolSt
                 <span className="adv2-muted">{fmtTime(r.created_at)}</span>
                 <RunnerBadge run={r} />
                 <span>{isHealth(r.result) ? `${r.result.latest.status}, ${r.result.latest.health_score}/100${r.result.freshness.overdue ? ', overdue' : ''}` : r.ok ? 'answered' : 'failed'}</span>
-                <span className="adv2-muted">{r.review ? (r.review.verdict === 'matches' ? '✓ matched' : '✕ did not match') : 'not reviewed'}</span>
+                <span className="adv2-muted">{r.review ? `${r.review.verdict === 'matches' ? '✓ signed off' : '✕ signed off as not matching'} by ${r.review.by}` : 'awaiting sign-off'}</span>
               </li>
             ))}
           </ul>
@@ -194,7 +207,7 @@ export default function AgentDomainToolRunner({ agentId }: { agentId: string }) 
   if (!tools || tools.length === 0) return null;
   return (
     <section className="adv2-card">
-      <h2>Run a tool <span className="adv2-hint">built for this agent · every run records who ran it, a person or a machine</span></h2>
+      <h2>Run a tool <span className="adv2-hint">built for this agent · every run records who ran it, a person or a machine, and who signed it off</span></h2>
       {tools.map((t) => <ToolRunnerCard key={t.tool_name} agentId={agentId} tool={t} />)}
     </section>
   );

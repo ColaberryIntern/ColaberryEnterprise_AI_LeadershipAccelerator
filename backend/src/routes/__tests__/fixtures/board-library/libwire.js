@@ -69,6 +69,28 @@ function timedConfirm(ui, answerMs) {
  * filled-in name in one turn of the tab queue, so no other action can type in that tab (D13). fresh(list) stores the
  * fresh list. Throws only what the caller reports as "Use did not finish".
  */
+/**
+ * Ali 2026-12-03 (CC-20261201-4x3a): "they should not be run on a brand new tab. We should have the option to choose the
+ * tab ... don't try to guess the tab." Every Use asks which Claude tab, with nothing chosen for him; "A new Claude tab"
+ * is the last choice. Returns a tab id, 'new', or undefined (cancelled). A ui without pickUseTab (older test rigs) keeps
+ * the new-tab behavior; the real ui (libui.js) always has it.
+ */
+async function pickTarget(one, ui, tabs) {
+  if (typeof ui.pickUseTab !== 'function') return 'new';
+  const rows = (tabs.rows() || []).filter((r) => r && r.id && !r.unlisted);
+  const got = await ui.pickUseTab(rows, one.type === 'prompt' ? one.name : '/' + (one.fillName || one.name));
+  return got === 'new' || rows.some((r) => r.id === got) ? got : undefined;
+}
+
+/** Sends text into the tab Ali picked (tabs.push: the board's checked paste-and-Enter); says what happened. */
+async function sendToTab(target, text, what, { ui, tabs }) {
+  const row = (tabs.rows() || []).find((r) => r.id === target), title = row ? row.title : 'that tab';
+  const why = await tabs.push(target, text);
+  if (why === 'silent') return; // opening the tab already explained why it could not
+  if (why) ui.warn('Use ' + what + ' in "' + title + '": ' + why + '.');
+  else ui.info('Sent ' + what + ' to "' + title + '".');
+}
+
 async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, adder }) {
   // LB4.4 (D12 rule 7): a version known to be pulled asks first. From the saved pull record only: no network.
   const pulled = () => pulledAsk(one, adder && adder.pulls ? adder.pulls.view().warnings : []);
@@ -78,10 +100,16 @@ async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, add
     if (ask && !(await answer(ask, 'Use anyway'))) return;
     const stop = promptStart(one.text);
     if (stop) { if (await ui.warn(stop, 'Copy') === 'Copy') await ui.copy(one.text); return; }
+    const target = await pickTarget(one, ui, tabs);
+    if (target === undefined) return;
+    if (target !== 'new') return sendToTab(target, one.text, '"' + one.name + '"', { ui, tabs });
     const sent = await tabs.send(one.text);
     if (sent) ui.warn('Use "' + one.name + '": ' + sent + '.');
     return;
   }
+  const target = await pickTarget(one, ui, tabs);
+  if (target === undefined) return;
+  let ask2 = null; // a picked tab is typed into after this turn ends: the push takes its own turn
   await queue.turn('Use /' + (one.fillName || one.name), async () => {
     let list;
     try { list = await readList(); } catch (e) { return ui.warn('The list could not be read again (' + why(e) + '), so nothing was filled in.'); }
@@ -90,14 +118,23 @@ async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, add
     if (!c.ok) return ui.warn(c.why);
     const ask = pulled();
     if (ask && !(await answer(ask, 'Use anyway'))) return;
+    if (target !== 'new') {
+      const row = (tabs.rows() || []).find((r) => r.id === target);
+      const confirm = [`Use ${c.text} in "${row ? row.title : 'the tab you picked'}"? The board sends that tab: Use the ${c.text} ${one.type === 'command' ? 'command' : 'skill'}.`, ...c.confirm.split('\n\n').slice(1)].join('\n\n');
+      if (await answer(confirm, 'Use ' + c.text)) ask2 = c.text;
+      return;
+    }
     if (!(await answer(c.confirm, 'Fill in ' + c.text))) return;
     const got = await tabs.fill(c.text);
     ui.info(`${c.text} is filled in a new Claude tab. Check what is highlighted in its menu, then press Enter.` + (got && got.listed === false ? ' The new tab has not appeared yet: other tabs will not be typed in until it does.' : ''));
   });
+  // In a tab that exists the name goes in a plain sentence, never as a typed /name, so no menu can pick something else.
+  if (ask2) await sendToTab(target, `Use the ${ask2} ${one.type === 'command' ? 'command' : 'skill'}.`, ask2, { ui, tabs });
 }
 
 /** ui: { confirm(text, yes), info(text), warn(text, ...actions), copy(text), pickTab(rows), pickMessage(texts) }.
- *  tabs: { rows(), findFile(id), readFile(path), fill(text), send(text) }. prompts: from libprompts.createPrompts. */
+ *  pickUseTab(rows, name) -> tab id | 'new' | undefined.
+ *  tabs: { rows(), findFile(id), readFile(path), fill(text), send(text), push(id, text) }. prompts: from libprompts.createPrompts. */
 function createLib({ folder, home, onChange = () => {}, now = Date.now, reader = { readMine, readFiles }, prompts = null, ui = null, tabs = null, queue = shared, answerMs = ANSWER_MS, undoMs = UNDO_MS, ent = null, sharesOpts = {}, addOpts = {} }) {
   let mine = null, at = 0, error = '', running = null, open = null, seq = 0, saved = [], damaged = false, using = false;
   const shares = ent ? createShares({ home, ent, items: () => all(), readFiles: (one) => reader.readFiles(one, folder, home), onChange: () => onChange(), ui, now, ...sharesOpts }) : null;

@@ -79,7 +79,8 @@
         "read_prompt_templates",
         "read_skill_definitions",
         "read_enrollment_pipeline_counts",
-        "read_activity_log"
+        "read_activity_log",
+        "read_curriculum_health_snapshots"
       ],
       "permissions_by_environment": {
         "sandbox": {

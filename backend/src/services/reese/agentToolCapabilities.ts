@@ -335,6 +335,18 @@ export const TOOL_CAPABILITIES: Record<string, ToolCapability> = {
     reads: ['orchestration_health: the recent Curriculum Health scans (score, status, component scores, findings, scan time)'],
     produces: [],
   },
+  // AdmissionsDomainAgent (domainAgentTools.ts), CC-20261202-r1ws. Read only; produces nothing
+  // persisted. The reads line names the anonymised slice and nothing wider, because what this
+  // tool may NOT see is the governed part: admissionsSignalsReader's header is the written record
+  // of the excluded columns (ip_address, user_agent, fingerprint, lead_id, email, name, page_url,
+  // event_data, questions_asked, conversation_summaries, personality_notes).
+  admissions_visitor_signals_reader: {
+    reads: [
+      'admissions_memory: one visitor\'s saved interest tags and visitor_type, reached by an anonymous keyed id rather than by visitor id',
+      'page_events: that visitor\'s recent events (event_type, page_path, page_title, timestamp), capped at 20 per call',
+    ],
+    produces: [],
+  },
 };
 
 /** One tool's own reads/produces, plus whether it has a dictionary entry at

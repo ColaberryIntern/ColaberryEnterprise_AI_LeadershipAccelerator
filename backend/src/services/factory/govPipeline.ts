@@ -25,6 +25,7 @@
  * breaking the list.
  */
 import { evaluateRequirements } from './govQualification';
+import { isHiddenFromManagement } from './govContractVisibility';
 
 export type GovPipelineStage = 'qualifying' | 'ready_to_assign' | 'in_build' | 'passed';
 
@@ -332,6 +333,9 @@ export async function listGovPipeline(tenantId: string): Promise<GovPipelineCard
   const cards: GovPipelineCard[] = [];
   for (const row of rows) {
     const rec = row && row.get ? row.get() : row;
+    // Hidden from management (govContractVisibility): skipped before any build or roster read, so it drops out of the
+    // sidebar, Campus HQ and the pipeline board together. The record itself is untouched.
+    if (isHiddenFromManagement(rec && rec.requirements_json)) continue;
     const decision = String((rec && rec.decision) ?? 'pending_review');
     const deliveryProjectId = rec && rec.delivery_project_id ? String(rec.delivery_project_id) : null;
     const approved = decision === 'approved_bid_pursuit' || decision === 'rfi_response';

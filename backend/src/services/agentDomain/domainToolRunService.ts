@@ -27,6 +27,11 @@
  * - The run row cannot be written: the answer is still returned (the tool only read), with
  *   `recorded: false`, and the failure is logged with its class. Nothing retries the write: a
  *   second insert of the same run would be a duplicate record of one run.
+ * - Sign-off (the review): ONLY an approver may record one. Ali, 2026-12-03, on BC 10572424454:
+ *   "Approver for each Step 4 run of the curriculum health scan: Kes or me. Either of us can sign
+ *   off a run." The list is the platform's one approver list, configuredApprovers()
+ *   (TOOL_GRANT_APPROVERS; prod = Ali, Kes), not a second list that could drift from it. Anyone
+ *   else is refused (NotApprover) before the run is even read. Compared case-insensitively.
  * - Review: once per run. The same verdict from the same reviewer again returns the run unchanged
  *   (idempotent); a different one is refused (AlreadyReviewed), so a verdict is never silently
  *   overwritten.
@@ -34,11 +39,14 @@
 import AiAgent from '../../models/AiAgent';
 import AgentDomainToolRun, { type ToolRunByKind, type ToolRunReviewVerdict } from '../../models/AgentDomainToolRun';
 import { DOMAIN_AGENT_TOOLS, domainAgentToolNames } from './domainAgentTools';
+import { configuredApprovers } from './approverConfiguration';
 import { readCurriculumHealthSnapshots } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.handler';
+import { admissionsVisitorSignalsReader } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.handler';
 
 /** The compiled executors, by tool name. Every name on DOMAIN_AGENT_TOOLS must have one (tested). */
 export const DOMAIN_TOOL_EXECUTORS: Readonly<Record<string, (args: Record<string, unknown>) => Promise<string>>> = Object.freeze({
   read_curriculum_health_snapshots: (args: Record<string, unknown>) => readCurriculumHealthSnapshots(args),
+  admissions_visitor_signals_reader: (args: Record<string, unknown>) => admissionsVisitorSignalsReader(args),
 });
 
 export interface ToolRunner { kind: ToolRunByKind; identity: string }
@@ -49,7 +57,7 @@ export const machineRunner = (agentName: string, software = 'agent_runtime'): To
 
 export type DomainToolRunErrorClass =
   | 'AgentNotFound' | 'ToolNotRegistered' | 'ToolNotGranted' | 'AgentDisabled'
-  | 'ValidationError' | 'RunNotFound' | 'AlreadyReviewed';
+  | 'ValidationError' | 'RunNotFound' | 'AlreadyReviewed' | 'NotApprover';
 
 export class DomainToolRunError extends Error {
   constructor(readonly errorClass: DomainToolRunErrorClass, message: string) { super(message); this.name = errorClass; }
@@ -76,6 +84,16 @@ export interface DomainToolStatus {
   runnable: boolean;
   /** Plain words for the button's disabled state; null when runnable. */
   why_not: string | null;
+  /** Whether the CALLER may sign off a run of this tool. */
+  can_sign_off: boolean;
+  /** Who may sign off a run (the approver list), so everyone else can see who they are waiting for. */
+  sign_off_by: string[];
+}
+
+/** Pure. May this person sign off a run? Only an approver (configuredApprovers), case-insensitive. */
+export function isRunApprover(email: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  const who = String(email ?? '').trim().toLowerCase();
+  return who.length > 0 && configuredApprovers(env).includes(who);
 }
 
 /** Pure. How a run's runner reads on screen. */
@@ -121,8 +139,10 @@ async function loadAgent(agentId: string): Promise<AgentRow> {
 }
 
 /** The tools built for this agent, each with whether it can run now and, if not, why. */
-export async function domainToolsFor(agentId: string): Promise<DomainToolStatus[]> {
+export async function domainToolsFor(agentId: string, caller?: string): Promise<DomainToolStatus[]> {
   const agent = await loadAgent(agentId);
+  const signOffBy = configuredApprovers();
+  const canSignOff = isRunApprover(caller);
   const tools = Object.prototype.hasOwnProperty.call(DOMAIN_AGENT_TOOLS, agent.agent_name) ? DOMAIN_AGENT_TOOLS[agent.agent_name] : [];
   return tools.filter((t) => t.type === 'function').map((t) => {
     const name = (t as { function: { name: string; description?: string } }).function.name;
@@ -134,6 +154,8 @@ export async function domainToolsFor(agentId: string): Promise<DomainToolStatus[
       agent_enabled: !!agent.enabled,
       runnable: refusal === null,
       why_not: refusal ? refusal.message : null,
+      can_sign_off: canSignOff,
+      sign_off_by: signOffBy,
     };
   });
 }
@@ -188,6 +210,9 @@ export async function reviewDomainToolRun(input: {
 }): Promise<ToolRunView> {
   const reviewer = String(input.reviewer ?? '').trim();
   if (!reviewer) throw new DomainToolRunError('ValidationError', 'A review needs a reviewer.');
+  if (!isRunApprover(reviewer)) {
+    throw new DomainToolRunError('NotApprover', `Only ${configuredApprovers().join(' or ')} can sign off a run.`);
+  }
   const run = await AgentDomainToolRun.findOne({ where: { id: input.runId, agent_id: input.agentId } });
   if (!run) throw new DomainToolRunError('RunNotFound', 'No such run on this agent.');
   const settled = (r: AgentDomainToolRun): ToolRunView => {

@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { PageHeader } from '../../components/admin/shell';
 import ErrorBoundary from '../../components/ui/ErrorBoundary';
 import HealthDashboardTab from './orchestration/HealthDashboardTab';
+import HealthAgentPanel from './orchestration/HealthAgentPanel';
 import '../../styles/orchestration.css';
 
 const API = process.env.REACT_APP_API_URL || '';
@@ -30,7 +31,7 @@ const API = process.env.REACT_APP_API_URL || '';
  * READ-ONLY IS A PROPERTY OF THE THREE ENDPOINTS, NOT OF THIS FILE. HealthDashboardTab calls
  * GET health-report, GET health-snapshots/latest and GET monitoring/agents, and its only
  * control is a Refresh button that re-issues two of them. The guarantee is enforced in
- * mgmtSectionGate's PATH_SECTION rows, which grant those three paths and deliberately not the
+ * mgmtSectionGate's PATH_SECTION rows, which grant those paths (plus GET health-agent, which HealthAgentPanel calls) and deliberately not the
  * /monitoring prefix that would have carried POST /monitoring/scan with it.
  */
 export default function OrchestrationHealthPage(): React.ReactElement {
@@ -40,10 +41,15 @@ export default function OrchestrationHealthPage(): React.ReactElement {
     <div className="orchestration-page">
       <PageHeader
         title="Orchestration Health"
-        subtitle="The latest curriculum content health snapshot, its findings and component scores. Read-only."
+        subtitle="The latest curriculum content health snapshot, its findings, history and the Orchestration Health agent. Read-only."
       />
       <ErrorBoundary>
         <HealthDashboardTab token={token || ''} apiUrl={API} />
+      </ErrorBoundary>
+      {/* Change request 64c609ba: the agent's registry row, runs, errors, activity log and the
+          24h history checks (freshness, gaps, last status change). One GET; view only. */}
+      <ErrorBoundary>
+        <HealthAgentPanel />
       </ErrorBoundary>
     </div>
   );

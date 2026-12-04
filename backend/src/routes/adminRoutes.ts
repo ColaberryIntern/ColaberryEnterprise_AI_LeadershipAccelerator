@@ -149,6 +149,7 @@ import serviceEvidenceSummaryRoutes from './admin/serviceEvidenceSummaryRoutes';
 import factoryDownstreamRoutes from './admin/factoryDownstreamRoutes';
 import govQualificationRoutes from './admin/govQualificationRoutes';
 import govContractsRoutes from './admin/govContractsRoutes';
+import govContractVisibilityRoutes from './admin/govContractVisibilityRoutes';
 import placementRoutes from './admin/placementRoutes';
 import careerDeskRoutes from './admin/careerDeskRoutes';
 import commsHubRoutes from './admin/commsHubRoutes';
@@ -452,6 +453,7 @@ router.use(govQualificationRoutes);
 // Gov Contracts tab (M1): its own router gated 'gov_contracts' (NOT the factory→program prefix),
 // so the Interns-hub tab's data agrees with its section gate. mgmtSectionGate maps the prefix.
 router.use(govContractsRoutes);
+router.use(govContractVisibilityRoutes); // hide a contract from management lists, or show it again
 // Career Prep v27 (CP1.5): staff read of a student's prep, gated 'placement'; mgmtSectionGate maps the prefix.
 router.use(placementRoutes);
 router.use(careerDeskRoutes); // Career Prep v27 (CP11.1): the staff interview desk under /api/admin/placement/desk, gated 'placement' per route
