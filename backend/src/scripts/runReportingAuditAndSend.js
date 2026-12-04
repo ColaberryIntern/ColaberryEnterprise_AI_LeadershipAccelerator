@@ -61,83 +61,12 @@ const ALL_HOURS = process.argv.includes('--all-hours') || FORCE_ALL; // Ignore s
 const CT_NOW = process.argv.includes('--ct-now');
 const REPO = path.resolve(__dirname, '../../..');
 
-// ---------------- Report registry (LEGACY inline copy - now driven by lib/reportingRegistry.js) ----------------
-// Kept here for reference; the active list is REGISTRY imported above.
-const REPORTS_LEGACY_UNUSED = [
-  {
-    name: 'Launch PMO',
-    scriptPath: 'backend/src/scripts/runLaunchPmoDailyUpdate.js',
-    args: [],
-    projectId: 47502609,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: 'tmp/launch-pmo-ai-runner-state.json',
-    skipFlag: '--skip-launch-pmo',
-  },
-  {
-    name: 'Gov Contracts',
-    scriptPath: 'backend/src/scripts/dailyGovContractsAnalysis.js',
-    args: [],
-    projectId: 47346103,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: null,
-    skipFlag: '--skip-gov',
-  },
-  {
-    name: 'AI Pathway',
-    scriptPath: 'backend/src/scripts/dailyClientProjectsReport.js',
-    args: ['--only=AI Pathway'],
-    projectId: 46697389,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: 'tmp/cb-ai-runner-state-46697389.json',
-    skipFlag: '--skip-clients',
-  },
-  {
-    name: 'ShipCES (Autonomous Brokerage)',
-    scriptPath: 'backend/src/scripts/dailyClientProjectsReport.js',
-    args: ['--only=ShipCES'],
-    projectId: 47126345,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: 'tmp/cb-ai-runner-state-47126345.json',
-    skipFlag: '--skip-clients',
-  },
-  // LandJet: RETIRED 2026-11-19 (client relationship ended, CC-20261119-lj4r).
-  {
-    name: 'Anthropic Partner Network',
-    scriptPath: 'backend/src/scripts/dailyAnthropicPartnerCountdown.js',
-    args: [],
-    projectId: 47477101,
-    needsOpenai: false,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: null,
-    skipFlag: '--skip-anthropic',
-  },
-  {
-    name: 'Intern Daily Nudges (BLACK/RED/ORANGE digest)',
-    scriptPath: 'backend/src/scripts/dailyInternNudges.js',
-    args: [],
-    projectId: 24865175, // Internship / Apprenticeship Projects
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: null,
-    skipFlag: '--skip-intern',
-  },
-  {
-    name: 'Intern Weekly Report (last 10 days activity)',
-    scriptPath: 'backend/src/scripts/weeklyInternReport.js',
-    args: [],
-    projectId: 24865175,
-    needsOpenai: true,
-    recipients: { to: 'ali@colaberry.com', cc: ['ram@colaberry.com'] },
-    cbRunnerState: null,
-    skipFlag: '--skip-intern',
-    // Weekly cadence: only run on Mondays unless --force-intern-weekly passed
-    onlyOnDayOfWeek: 1,
-  },
-];
+// The inline copy of the report registry that used to sit here was deleted on
+// 2026-12-03 (session CC-20261202-r1ws). It was already named
+// REPORTS_LEGACY_UNUSED and referenced nowhere, but it stayed readable and in
+// sync-looking shape, so it kept being mistaken for the live list: a reader
+// editing it to change a report's recipients would have changed nothing at all.
+// The single source of truth is lib/reportingRegistry.js, imported above.
 
 // ---------------- Helpers ----------------
 function statusBadge(status) {
