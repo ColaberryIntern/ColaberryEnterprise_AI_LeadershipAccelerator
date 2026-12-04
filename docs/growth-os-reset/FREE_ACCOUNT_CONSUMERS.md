@@ -57,7 +57,7 @@ Two refinements the first scan needed, both recorded because they changed the an
    consumer into the reporting bucket, where it would never have been given a behaviour test. A
    rule was added for that form and the file is now row 29. Branching: 31 → 28 → **29**.
 
-## BRANCHING — 38 files
+## BRANCHING — 39 files
 
 **Row 17 is retired, and why is worth recording.** It was `services/freeSignupService.ts`, which
 used to decide `tier: 'guest'` itself. T202b made it delegate to the canonical service, so it no
@@ -109,6 +109,7 @@ any row does not.
 | 37 | `services/mayaIdentitySeed.ts` | writes `'standard'` | unchanged | unchanged | **Added 2026-10-27, when Maya was given a real staff identity.** Seeds her `Enrollment` as `'standard'` with `portal_enabled: false`, so she is not a learner. Same reasoning as rows 25 to 27 and 36: an agent identity is not a free account and neither population moves. Unlike row 36's ten domain agents, whose addresses are derived from the domain key at runtime, hers is a string literal in the seed file, so it is pinned by name in `AGENT_IDENTITY_EMAILS` rather than relying on the `staff_email` term alone. (The address itself is deliberately not written here: `verifyGrowthOsResetCitations.js` forbids email addresses in these docs, and it was right to reject the first version of this row.) Finding that out exposed a real gap: the drift guard that is supposed to re-derive that list scans a **hardcoded** list of seed paths, so a brand-new seed file is invisible to it. `mayaIdentitySeed.ts` was added to that list; globbing it would close the class and is left as its own change. |
 | 38 | `services/maya/mayaWelcomeService.ts` | `e.enrollment_type !== 'explorer'` | **CHANGES** | unchanged | **Added by M32 (2026-11-09).** Maya's in-app welcome considers ONLY Explorer enrollments, so population A, which gains `enrollment_type: 'explorer'`, becomes eligible for it and population B already was. It is shadow by default: an eligible person gets one ledger row and NO message until Ali promotes `sendInAppWelcome` and turns on the M29 flags. It never reads `tier`. Behavior test: `services/maya/__tests__/mayaWelcomeService.test.ts` ("not an Explorer -> nothing"). |
 | 39 | `services/commsHub/connectors/teamIdentity.ts` | writes `'standard'` | unchanged | unchanged | **Added by the Communications Hub (CH7.1, 2026-11-20).** Find-or-creates the one "Colaberry Team" `Enrollment` that authors hub posts and in-app announcements, as `'standard'` with `tier: 'member'`, `portal_enabled: false`, `cohort_id` null and `payment_mode: 'test'`. A program identity, not a person and not a free account, so neither population moves. It is outside the T207 backfill population by its tier (that backfill selects `'standard'` with `tier = 'guest'`), and its address is on the hub's program domain, which `IS_STAFF_SQL` counts as staff, so it is out of revenue and funnel numbers. Missed at CH7.1 and caught by this file's test at the CH7.6 checkpoint. |
+| 40 | `services/participantService.ts` | `tier === 'member'` (sign-in email choice) | unchanged | unchanged | **Added by EP5.1 (2026-12-04).** `requestMagicLink` picks which sign-in EMAIL to send: a person in an Enterprise Client company gets their AI project's sign-in mail, but a paying student (`tier === 'member'`) keeps the training one, so a student whose employer is also a client still lands on the training. It reads `tier` only to make that copy choice. It writes nothing, and it does not gate access, the session, or which enrollment signs in (that is still `pickBestEnrollment`). Population A is `'guest'` and population B is not in an Enterprise Client company unless an intake links it, so neither moves. Behavior test: `__tests__/services/participantService.magicLink.test.ts` ("a paying student in that company keeps the training email"). |
 
 **Row 31 was `services/appPaymentReconcileService.ts` and is gone, C10.17 Phase 2.** It was in
 this table because it assigned `enrollment_type = 'standard'` in raw SQL beside the paid flag.
@@ -137,8 +138,8 @@ asserts them from the parsed cells so they cannot drift again:
 | Changes for population A | **15** | `grep -cE '^\| [0-9]+ \| ` + "`[^`]+`" + ` \| [^\|]*\| \*\*CHANGES\*\* \|'` |
 | Changes for population B | **3** (rows 1, 13 and 32) | `grep -cE '\| — \| \*\*CHANGES\*\* \|'` |
 | Writers | **5** | `grep -c "\| writer \| writer \|"` |
-| Unchanged, with a stated reason | **15** | `grep -c "\| unchanged \| unchanged \|"` |
-| **Total** | **38** | matches the generator's `BRANCHING` count |
+| Unchanged, with a stated reason | **16** | `grep -c "\| unchanged \| unchanged \|"` |
+| **Total** | **39** | matches the generator's `BRANCHING` count |
 
 ## REPORTING — 20 files
 
