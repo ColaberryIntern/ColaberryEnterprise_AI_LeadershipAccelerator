@@ -16,9 +16,15 @@
  */
 import type OpenAI from 'openai';
 import { readCurriculumHealthSnapshotsSchema } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.schema';
+import { admissionsVisitorSignalsReaderSchema } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.schema';
 
 export const DOMAIN_AGENT_TOOLS: Readonly<Record<string, ReadonlyArray<OpenAI.Chat.ChatCompletionTool>>> = Object.freeze({
   PlatformDomainAgent: [readCurriculumHealthSnapshotsSchema],
+  // The second tool ever built for a domain agent (CC-20261202-r1ws), from Kalkidan Bezabeh's
+  // approved request caa93019-39d3-4a4a-ab63-4ecdfa17eec4. Listed here is NOT granted: the
+  // agent still needs it in tools_granted, and AdmissionsDomainAgent is disabled today, so
+  // `usable` stays false until somebody grants it and switches the agent on.
+  AdmissionsDomainAgent: [admissionsVisitorSignalsReaderSchema],
 });
 
 const nameOf = (t: OpenAI.Chat.ChatCompletionTool): string | null => (t.type === 'function' ? t.function.name : null);
