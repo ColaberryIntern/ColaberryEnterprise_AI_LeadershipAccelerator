@@ -210,6 +210,13 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
     }
     expect(pageNav('staff')).toContain('<a href="/api/board/download/staff/" aria-current="page">Staff setup</a>');
   });
+  it('the install steps give the View menu route when the keyboard shortcut does nothing (Dhee, 2026-12-04)', async () => {
+    for (const url of ['/api/board/download', '/api/board/download/staff/']) {
+      const t = (await request(app).get(url)).text;
+      expect([url, /<b>View<\/b> menu and choose <b>Command Palette<\/b>/.test(t)]).toEqual([url, true]);
+    }
+    expect((await request(app).get('/api/board/download')).text).toContain('<summary>Ctrl+Shift+P does nothing, or VS Code closes</summary>');
+  });
   it('the live count is only a number; an error is a 503, never a wrong number', async () => {
     (liveCount as jest.Mock).mockResolvedValueOnce(4);
     expect((await request(app).get('/api/board/download/live')).body).toEqual({ live: 4 });
