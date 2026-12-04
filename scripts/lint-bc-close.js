@@ -5,7 +5,7 @@
  *     "You can't close tickets without 2 visual html's converted to pdf's."
  *
  * The rule lives in three layers: the Claude Code hook (~/.claude/hooks/bc-close-gate.js), CLAUDE.md and
- * directives/basecamp_ticket_standard.md, and code. In code there is ONE place allowed to close a to-do:
+ * directives/create-and-close-basecamp-tickets.md, and code. In code there is ONE place allowed to close a to-do:
  * backend/src/services/ops/basecampTickets.ts closeTicket(), which refuses unless two distinct PDFs are attached.
  * This lint fails CI when any other file calls the Basecamp completion endpoint, so a new direct close cannot ship.
  *
@@ -148,7 +148,7 @@ function main() {
   for (const f of stale) console.warn(`[bc-close-lint] stale allowlist entry (no close found, remove it): ${f}`);
   if (findings.length) {
     console.error('[bc-close-lint] Basecamp to-dos may only be closed through basecampTickets.closeTicket (two PDFs first).');
-    console.error('  See directives/basecamp_ticket_standard.md. Direct closes found:');
+    console.error('  See directives/create-and-close-basecamp-tickets.md. Direct closes found:');
     for (const f of findings) console.error(`  ${f.file}:${f.line}  ${f.text}`);
     process.exit(1);
   }
