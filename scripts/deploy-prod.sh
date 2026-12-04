@@ -157,7 +157,8 @@ EXPECT_IN="${EXPECT_IN:-}"
 # become a deploy with no check.
 EXPECT_DIGEST_SET="${EXPECT_DIGEST+x}"
 EXPECT_DIGEST="${EXPECT_DIGEST:-}"
-# Print the plan after every guard has passed, then stop before touching Docker.
+# Print the plan after the host and git guards pass, then stop. Registry mode does not
+# check published images in a dry run. Restart mode still reads (only) from Docker.
 DRY_RUN="${DRY_RUN:-0}"
 
 SERVICES=("$@")
@@ -178,39 +179,66 @@ image_digest() {
   printf '%s' "$d"
 }
 
-# Print the ID of the image a service is running, or nothing. Always returns 0.
+# Print the ID of the image a service is running. Prints nothing and returns 0 if it
+# has no running container. Returns 1 if Docker could not say: that is NOT the same.
 running_image() {
-  local cid
-  cid="$(docker compose $COMPOSE_ARGS ps -q "$1" 2>/dev/null)" || cid=""
+  local cid id
+  cid="$(timeout 10 docker compose $COMPOSE_ARGS ps -q "$1" 2>/dev/null)" || return 1
   [ -n "$cid" ] || return 0
-  docker inspect -f '{{.Image}}' "$cid" 2>/dev/null || true
+  id="$(timeout 10 docker inspect -f '{{.Image}}' "$cid" 2>/dev/null)" || return 1
+  [ -n "$id" ] || return 1
+  printf '%s' "$id"
 }
 
-# Registry mode: say what every service is running, and put the local tag back for any
-# service still on its old image. Returns 1 unless every one runs its verified image.
-# Another process can move a local tag just before the recreate, and no lock stops
-# that. A deploy that fails while tagging, or later, runs this too, because it may
-# already have replaced a container.
+# keep_tag <service> <running image ID>: make sure the service's local :main points to
+# the image it is running. Otherwise that image may have only a digest record. The
+# nightly cleanup does not protect that record for a running container, and restart
+# mode (the emergency stop) needs the image.
+keep_tag() {
+  local ref="${REGISTRY_PREFIX}$1:main" id
+  id="$(timeout 10 docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null)" || id=""
+  [ "$id" = "$2" ] || timeout 10 docker tag "$2" "$ref"
+}
+
+# Registry mode: say what every service is running, and keep its local tag on that
+# image when it is the old or verified one. Returns 1 unless every service is on its
+# verified image. Deploys that fail while tagging or later run this too, because a
+# container may already have been replaced. Another process can move a tag just
+# before the recreate, and no lock stops that.
+#
+# If the running image or its tag cannot be confirmed, say so and give the risk. Never
+# guess and tag OLD_IDS: the container may already have been replaced.
 report_images() {
-  local n now rc=0
+  local n try now svc rc=0
+  local risk="TAG NOT CONFIRMED: the local tag may not point to the running image, so the nightly cleanup could remove that image, and an emergency restart needs it. Check it and tell the owner today."
   for n in "${!SERVICES[@]}"; do
-    now="$(running_image "${SERVICES[$n]}")"
-    if [ -n "$now" ] && [ "$now" = "${NEW_IDS[$n]}" ]; then
-      log "${SERVICES[$n]}: running the verified image"
-    elif [ -z "$now" ]; then
-      log "${SERVICES[$n]}: cannot read which image it is running"; rc=1
+    svc="${SERVICES[$n]}"
+    now=""
+    for try in 1 2 3; do
+      # Docker may be restarting, or the container may be between states.
+      now="$(running_image "$svc")" || now=""
+      [ -z "$now" ] || break
+      [ "$try" -eq 3 ] || sleep 5
+    done
+    if [ -z "$now" ]; then
+      log "$svc: cannot confirm which image it is running (no running container, or Docker did not answer). Its local tag was NOT put back and may point to the new image."
+      log "$svc: $risk"
+      rc=1
+    elif [ "$now" = "${NEW_IDS[$n]}" ]; then
+      log "$svc: running the verified image"
+      keep_tag "$svc" "$now" || log "$svc: $risk"
     elif [ "$now" = "${OLD_IDS[$n]}" ]; then
-      # Put :main back on it. Otherwise only a digest record may be left. The nightly
-      # cleanup does not protect that record for a running container, and restart
-      # mode (the emergency stop) needs the image to still be here.
-      if docker tag "$now" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
-        log "${SERVICES[$n]}: still on the image from before this deploy; its local tag points to that image again"
+      log "$svc: still on the image from before this deploy"
+      if keep_tag "$svc" "$now"; then
+        log "$svc: its local tag now points to that image"
       else
-        log "${SERVICES[$n]}: still on the image from before this deploy, but its local tag could NOT be put back. Tell the owner today: the nightly cleanup could remove that image, and an emergency restart needs it."
+        log "$svc: $risk"
       fi
       rc=1
     else
-      log "${SERVICES[$n]}: on an UNEXPECTED image. UNREVIEWED CODE MAY BE LIVE. Do not retry; tell the owner."; rc=1
+      log "$svc: on an UNEXPECTED image. UNREVIEWED CODE MAY BE LIVE. Do not retry; tell the owner."
+      log "$svc: $risk"
+      rc=1
     fi
   done
   return "$rc"
@@ -399,8 +427,9 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
   # `docker system prune -af --filter until=24h` (03:00 UTC, checked 2026-12-01)
   # should remove it: -a covers every record, and Docker 29.2.1's source counts the
   # 24 hours from when the local record was made, not the build. Keep the -a.
-  # If this script is killed after tagging but before the recreate, the running
-  # image may have only such a record. Deploy again before the next cleanup.
+  # If this script is killed after tagging but before the recreate, or prints TAG NOT
+  # CONFIRMED, the running image may have only such a record. The owner must decide
+  # what to do before the next cleanup.
   # Do NOT add `docker rmi` here: on this image store, removing a digest record
   # also removes the repo's other tags for that image, including the new `:main`.
   # -------------------------------------------------------------------------
@@ -416,11 +445,15 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
   done
   # What each service runs now, so a failure below can say what is running after it.
   OLD_IDS=()
-  for svc in "${SERVICES[@]}"; do OLD_IDS+=("$(running_image "$svc")"); done
+  # A service with no running container (such as a first deploy) is allowed.
+  for svc in "${SERVICES[@]}"; do
+    ID="$(running_image "$svc")" || fail "cannot read which image $svc is running. No tag or container was changed."
+    OLD_IDS+=("$ID")
+  done
   for n in "${!SERVICES[@]}"; do
     if ! docker tag "${NEW_IDS[$n]}" "${REGISTRY_PREFIX}${SERVICES[$n]}:main"; then
       report_images || true
-      fail "cannot tag the verified image for ${SERVICES[$n]}. This script replaced no container. The lines above say whether each local tag was put back."
+      fail "cannot tag the verified image for ${SERVICES[$n]}. This script replaced no container. Check every line above: a service marked TAG NOT CONFIRMED may have its tag on the new image."
     fi
   done
 
@@ -493,7 +526,7 @@ if [ "$DEPLOY_MODE" = "registry" ]; then report_images || IMAGES_OK=0; fi
 
 log "all requested services are running"
 
-[ "$IMAGES_OK" -eq 1 ] || fail "cannot confirm that every service is running its verified image (see above). Do not retry; tell the owner."
+[ "$IMAGES_OK" -eq 1 ] || fail "cannot confirm that every service is running its verified image. Read every line above, and tell the owner before retrying."
 
 if [ "$DEPLOY_MODE" = "restart" ]; then
   for n in "${!SERVICES[@]}"; do
