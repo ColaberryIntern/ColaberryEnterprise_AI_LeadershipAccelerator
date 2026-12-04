@@ -17,6 +17,7 @@ import downloadRoutes from './board/boardDownloadRoutes';
 import briefRoutes from './board/boardBriefRoutes';
 import eIntakeRoutes from './board/boardEIntakeRoutes'; // EI1.2: SYNAPSE E-Intake, Ali only
 import gmailRoutes from './board/boardGmailRoutes'; // 2026-12-04: Gmail sign-in for shared Claude accounts
+import basecampMineRoutes from './board/boardBasecampMineRoutes'; // CC-20261201-4x3a: staff Basecamp page (staff only)
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
@@ -139,6 +140,7 @@ router.use(onboardingRoutes);
 router.use(briefRoutes);
 router.use(eIntakeRoutes);
 router.use(gmailRoutes);
+router.use(basecampMineRoutes);
 // The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
 // Decisions (LB2.5) come first, because the Library router ends with the Library's own 404.
 router.use(libraryDecisionRoutes);

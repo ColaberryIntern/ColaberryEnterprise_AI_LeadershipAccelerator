@@ -73,6 +73,8 @@ describe('identity: matched by email, sections from the platform, approvers from
     expect(boom.staff).toBe(false);
     expect(warn.mock.calls.map((c) => String(c[0])).join(' ')).toContain('board_identity_staff_lookup_failed');
     warn.mockRestore();
+    const { likeExact } = await import('../boardIdentity');
+    expect(likeExact('a_b%c\\d@colaberry.com')).toBe('a\\_b\\%c\\\\d@colaberry.com');
     const { isStaff } = await import('../boardIdentity');
     expect(await isStaff('farhat@colaberry.com', deps({ staffGrant: grant }))).toBe(true);
     expect(await isStaff('farhat@gmail.com', deps({ staffGrant: grant }))).toBe(false);

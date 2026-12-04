@@ -59,6 +59,8 @@ export interface IdentityDeps {
 
 export const normalize = (email: unknown): string => String(email ?? '').trim().toLowerCase();
 const COMPANY = /^[^@\s]+@colaberry\.com$/;
+/** An ILIKE pattern that matches exactly this text, case-insensitively (backslash, % and _ escaped). */
+export const likeExact = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /**
  * The staff lookup fails CLOSED: if the roster read errors, the person is treated as not staff (no staff Inbox or Basecamp
@@ -112,7 +114,8 @@ export const sqlIdentityDeps: IdentityDeps = {
   async staffGrant(email) {
     const { default: Enrollment } = await import('../../models/Enrollment');
     const { default: CommunityMember } = await import('../../models/CommunityMember');
-    const enrollments: any[] = await Enrollment.findAll({ where: { email: { [Op.iLike]: email } }, attributes: ['id', 'full_name'] });
+    // iLike with % and _ escaped: the staff flag gates access, so an address must match itself, never a wildcard.
+    const enrollments: any[] = await Enrollment.findAll({ where: { email: { [Op.iLike]: likeExact(email) } }, attributes: ['id', 'full_name'] });
     if (!enrollments.length) return null;
     const member: any = await CommunityMember.findOne({
       where: { enrollment_id: enrollments.map((e) => e.id), role: 'staff' }, attributes: ['enrollment_id', 'mgmt_role', 'mgmt_extra_sections'],
