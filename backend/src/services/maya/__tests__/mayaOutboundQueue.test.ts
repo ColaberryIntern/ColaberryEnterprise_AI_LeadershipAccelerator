@@ -89,6 +89,10 @@ function deps(over: Partial<MayaOutboundQueueDeps> = {}): MayaOutboundQueueDeps 
   return {
     recordedHumans: async (email: string) => (email === 'ali@colaberry.com' ? [email] : []),
     deliver: deliver as unknown as MayaOutboundQueueDeps['deliver'],
+    // Permissive by default so the cases below keep testing what they were written to test. The
+    // pacing rules get their own refusal cases at the end of this file; a default that refused
+    // would turn every existing assertion into an assertion about pacing instead.
+    pacing: async () => ({ allowed: true, checks: [] }),
     now: () => NOW,
     ...over,
   };
@@ -330,5 +334,98 @@ describe('T7 the sweep can only let a message expire', () => {
     const [values] = (MayaOutboundApproval.update as jest.Mock).mock.calls.at(-1)!;
     expect(Object.keys(values).sort()).toEqual(['status', 'updated_at']);
     expect(values.status).toBe('expired');
+  });
+});
+
+/**
+ * PACING. Ali, 2026-12-04: "I don't want her sending out messages less than 5 minutes a part. No
+ * jumbo sending".
+ *
+ * These cases are about the ONE property that makes a pacing refusal safe rather than
+ * destructive: the row must come out of a refusal exactly as it went in, still awaiting the same
+ * decision, so the identical click works later. A pacing check that ran after the claim would
+ * park the message in `sending` forever, which is strictly worse than sending it early.
+ */
+describe('pacing refuses, and leaves the message exactly where it was', () => {
+  async function queued(): Promise<string> {
+    return (await enqueueOutbound(input(), deps())).id;
+  }
+
+  const refusing = (refusal: string) => async () => ({
+    allowed: false,
+    refusal,
+    message: 'Not sent: too soon. Nothing changed.',
+    checks: [],
+  });
+
+  it('CONTROL - with pacing permissive, this exact message DOES send', async () => {
+    // Without this, every assertion below would pass against a queue that never sends anything.
+    const id = await queued();
+    expect(await approveOutbound(id, 'ali@colaberry.com', undefined, deps()))
+      .toMatchObject({ ok: true, status: 'sent' });
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'sending_too_soon',
+    'person_contacted_too_recently',
+    'daily_ceiling_reached',
+    'outside_send_window',
+  ])('%s: refuses, delivers nothing, and the row is untouched', async (refusal) => {
+    const id = await queued();
+    const res = await approveOutbound(
+      id, 'ali@colaberry.com', undefined,
+      deps({ pacing: refusing(refusal) as unknown as MayaOutboundQueueDeps['pacing'] }),
+    );
+
+    expect(res).toMatchObject({ ok: false, refusal });
+    expect(deliver).not.toHaveBeenCalled();
+    // THE POINT. Still awaiting the same decision: not `sending`, not `failed`, not decided.
+    expect(store[0].status).toBe('pending_approval');
+    expect(store[0].decided_by ?? null).toBeNull();
+    expect(store[0].decided_at ?? null).toBeNull();
+  });
+
+  it('the same click works once pacing allows it, on the same row', async () => {
+    const id = await queued();
+    await approveOutbound(
+      id, 'ali@colaberry.com', undefined,
+      deps({ pacing: refusing('sending_too_soon') as unknown as MayaOutboundQueueDeps['pacing'] }),
+    );
+    expect(store[0].status).toBe('pending_approval');
+
+    const second = await approveOutbound(id, 'ali@colaberry.com', undefined, deps());
+    expect(second).toMatchObject({ ok: true, status: 'sent' });
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('is checked AFTER the approver and the body hash, so a refusal names the real reason', async () => {
+    // A stranger whose message is also too soon must be told they may not approve, not that they
+    // should try again in five minutes: the first answer is true and the second is misleading.
+    const id = await queued();
+    const res = await approveOutbound(
+      id, 'stranger@example.com', undefined,
+      deps({ pacing: refusing('sending_too_soon') as unknown as MayaOutboundQueueDeps['pacing'] }),
+    );
+    expect(res.refusal).toBe('approver_not_a_recorded_human');
+  });
+
+  it('does not consult pacing at all for a message it was going to refuse anyway', async () => {
+    const pacing = jest.fn(async () => ({ allowed: true, checks: [] }));
+    const id = await queued();
+    await approveOutbound(
+      id, 'unknown', undefined,
+      deps({ pacing: pacing as unknown as MayaOutboundQueueDeps['pacing'] }),
+    );
+    expect(pacing).not.toHaveBeenCalled();
+  });
+
+  it('rejecting is never paced, because stopping a message is not a send', async () => {
+    const id = await queued();
+    const res = await rejectOutbound(
+      id, 'ali@colaberry.com', 'wrong person',
+      deps({ pacing: refusing('sending_too_soon') as unknown as MayaOutboundQueueDeps['pacing'] }),
+    );
+    expect(res).toMatchObject({ ok: true, status: 'rejected' });
   });
 });

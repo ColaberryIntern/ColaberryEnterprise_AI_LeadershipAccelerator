@@ -1,0 +1,313 @@
+import { Op, fn, col, where as sqlWhere } from 'sequelize';
+import MayaOutboundApproval from '../../models/MayaOutboundApproval';
+import { centralClock, centralDayBounds, formatCentral } from './centralTime';
+
+/**
+ * The pacing rules: how fast, how often, and when a message Maya composed may actually leave.
+ *
+ * ── WHY THIS EXISTS, WITH THE MEASUREMENT ───────────────────────────────────────────────────
+ *
+ * Ali, 2026-12-04, watching the first real sends: *"I would like to know the schedule of how she
+ * sends out her messages. I don't want her sending out messages less than 5 minutes a part. No
+ * jumbo sending"*, and then *"The velocity of the queue based on an email every 3 days which
+ * makes a rule that can't send out 1 person an email 3 days apart unless it's a response."*
+ *
+ * He was right from the evidence. The four sends that had happened by then left at 17:40:43,
+ * 17:45:07, 17:45:39 and 17:46:22 UTC: gaps of 4m24s, 32s and 44s. Three of the three gaps were
+ * under five minutes. Nothing in the system had an opinion about that, because approval was the
+ * only gate and a reviewer clicking through a queue paces at the speed of reading, not sending.
+ *
+ * ── IT REFUSES. IT NEVER DEFERS, AND IT MAY NEVER LEARN TO ──────────────────────────────────
+ *
+ * The obvious design is to hold a too-early message and release it when the gap has passed. That
+ * design is forbidden here and the ban is the point of this comment: a thing that sends a message
+ * later, without a person clicking at that moment, is a timer that sends mail. That is exactly
+ * `approvalRequestTimeoutJob.ts`, which approved every expired pending row on a fifteen-minute
+ * cron and replayed 851 DMs to 52 students between 7 Oct and 12 Nov 2026, one student 37 times.
+ *
+ * So a refusal here leaves the row exactly where it was - `pending_approval`, undecided, nothing
+ * claimed and nothing sent - and tells the reviewer the clock time at which the same click will
+ * work. The decision stays a human click. There is no queue, no scheduler and no release.
+ *
+ * ── THIS APPLIES TO ALI'S OWN CLICKS TOO ────────────────────────────────────────────────────
+ *
+ * Deliberately. The 32-second gap above was a human clicking Approve, not a machine. A floor that
+ * only governed an automated sender would not have prevented a single one of the four sends that
+ * prompted the rule. When his click is refused the screen says when the next one is allowed.
+ *
+ * ── READ ONLY ───────────────────────────────────────────────────────────────────────────────
+ *
+ * Nothing in this module writes. It counts what has already been delivered and answers yes or no.
+ */
+
+/** No two messages leave closer together than this. Ali, 2026-12-04, from measured gaps. */
+export const MIN_GAP_MINUTES = 5;
+
+/** One person hears from Maya at most once in this many days, unless they wrote to us. */
+export const PER_PERSON_COOLDOWN_DAYS = 3;
+
+/**
+ * The most messages that may leave in one Central calendar day.
+ *
+ * An assumption, logged as one: Ali set the gap and the per-person cadence by number and did not
+ * set this. 25 is the ceiling a 5-minute floor allows across a ten-hour window with room to
+ * spare, so it binds only when something has gone wrong rather than during normal use. Reversible
+ * and local; change it here.
+ */
+export const DAILY_CEILING = 25;
+
+/**
+ * The hours, Central, during which a message may leave. 8:00 AM through 6:59 PM.
+ *
+ * Also an assumption. The nightly render cron runs at 1:20 AM Central, so without a window the
+ * first approval of the morning could put a learner's phone on the nightstand at 1:30 AM. The
+ * window is on the SEND, not on the compose, so drafting overnight stays fine.
+ */
+export const SEND_WINDOW_START_HOUR = 8;
+export const SEND_WINDOW_END_HOUR = 19;
+
+/** Why a send was refused on pacing grounds. Each is a sentence the screen shows. */
+export type PacingRefusal =
+  | 'sending_too_soon'
+  | 'person_contacted_too_recently'
+  | 'daily_ceiling_reached'
+  | 'outside_send_window';
+
+export interface PacingVerdict {
+  allowed: boolean;
+  refusal?: PacingRefusal;
+  /** What the reviewer is told, verbatim. Says what happened and what to do next. */
+  message?: string;
+  /** Every rule that was checked and what it measured, for the screen and for the log. */
+  checks: PacingCheck[];
+}
+
+export interface PacingCheck {
+  rule: PacingRefusal;
+  /** True when this rule is satisfied. False is the rule that refused. */
+  passed: boolean;
+  /** Human-readable measurement, for example "last send 44s ago, floor is 5m". */
+  detail: string;
+  /** Present and true when the rule did not apply to this message at all. */
+  exempt?: boolean;
+}
+
+export interface PacingDeps {
+  now: () => Date;
+}
+
+function defaultDeps(): PacingDeps {
+  return { now: () => new Date() };
+}
+
+/**
+ * Is this message a reply to something the person sent us?
+ *
+ * The exemption Ali named is specifically for a response, and it is specifically from the
+ * per-person cadence: somebody who writes in gets an answer, cadence or no cadence. It is NOT a
+ * general exemption from pacing - a reply is still subject to the gap, the ceiling and the
+ * window - because the rules those enforce are about the shape of our sending, not about whose
+ * turn it is to speak.
+ *
+ * Both shapes are matched because both exist in this repo: `agentEmailReply` is the capability
+ * the inbox reply drafter queues under (`agentReplyDraftService.ts`), and `maya_reply:<leadId>`
+ * is the composer prefix the Maya reply drafter writes (`mayaReplyDraftService.ts`).
+ */
+export function isReplyToThem(row: Pick<MayaOutboundApproval, 'capability' | 'composed_by'>): boolean {
+  const cap = String(row.capability || '').trim();
+  const by = String(row.composed_by || '').trim();
+  return cap === 'agentEmailReply' || by.startsWith('maya_reply:');
+}
+
+/** The address, lowercased: the key that identifies one human across ref shapes. */
+function personKey(address: string): string {
+  return String(address || '').trim().toLowerCase();
+}
+
+/**
+ * Minutes from `past` up to `now`, floored at zero.
+ *
+ * NOT `Math.abs`, and the difference is a hole this had. With an absolute value, a `delivered_at`
+ * in the FUTURE - a skewed clock on the host, a bad backfill, a row written by a process whose
+ * time was wrong - reads as an enormous gap and sails through the five-minute floor. The floor
+ * would silently stop existing for as long as that row was the most recent one.
+ *
+ * Clamping to zero fails in the safe direction instead: a future timestamp reads as "sent just
+ * now", so the gap refuses and a person is told to wait. `CLAUDE.md`'s Failure-First list names
+ * "process clock skewed" as a condition every feature must be broken against; this is that case.
+ */
+function minutesSince(past: Date, now: Date): number {
+  return Math.max(0, now.getTime() - past.getTime()) / 60000;
+}
+
+function humanGap(minutes: number): string {
+  if (minutes < 1) return `${Math.round(minutes * 60)}s`;
+  if (minutes < 60) return `${Math.round(minutes)}m`;
+  const h = Math.floor(minutes / 60);
+  return `${h}h ${Math.round(minutes - h * 60)}m`;
+}
+
+/**
+ * The most recent delivery, across every recipient.
+ *
+ * Keyed on `delivered_at` rather than `decided_at` on purpose: the rule is about the spacing of
+ * what the outside world receives, and a decision that failed at the provider sent nothing and
+ * must not push the next legitimate send five minutes into the future.
+ */
+async function lastDeliveredAt(): Promise<Date | null> {
+  const row = await MayaOutboundApproval.findOne({
+    where: { status: 'sent', delivered_at: { [Op.ne]: null } },
+    order: [['delivered_at', 'DESC']],
+    attributes: ['delivered_at'],
+  });
+  const at = row?.delivered_at ?? null;
+  return at ? new Date(at) : null;
+}
+
+/** The most recent delivery to this one person, by address. */
+async function lastDeliveredToPerson(address: string): Promise<Date | null> {
+  const key = personKey(address);
+  if (!key) return null;
+  const row = await MayaOutboundApproval.findOne({
+    where: {
+      status: 'sent',
+      delivered_at: { [Op.ne]: null },
+      // `lower(recipient_address) = :key` rather than `iLike`: `_` is a LIKE wildcard and an
+      // ordinary character in a real address, so an iLike comparison would treat `a_b@x.com` and
+      // `axb@x.com` as the same person and suppress a message that should have gone.
+      [Op.and]: [sqlWhere(fn('lower', col('recipient_address')), key)],
+    },
+    order: [['delivered_at', 'DESC']],
+    attributes: ['delivered_at'],
+  });
+  const at = row?.delivered_at ?? null;
+  return at ? new Date(at) : null;
+}
+
+/** How many messages have been delivered so far in the Central day containing `at`. */
+async function deliveredTodayCount(at: Date): Promise<number> {
+  const { start, end } = centralDayBounds(at);
+  return MayaOutboundApproval.count({
+    where: { status: 'sent', delivered_at: { [Op.gte]: start, [Op.lt]: end } },
+  });
+}
+
+/**
+ * May this message leave right now?
+ *
+ * Every rule is measured and reported whether or not it refused, because the screen shows the
+ * reviewer the whole schedule rather than only the first thing that said no. The verdict refuses
+ * on the FIRST failing rule in the order below, which is the order of how surprising a refusal
+ * is: the gap is the one a reviewer hits by clicking quickly, the window is the one they hit at
+ * 7 AM, and reporting the most specific cause first is what makes the sentence useful.
+ */
+export async function evaluatePacing(
+  row: Pick<MayaOutboundApproval, 'capability' | 'composed_by' | 'recipient_address'>,
+  deps: PacingDeps = defaultDeps(),
+): Promise<PacingVerdict> {
+  const now = deps.now();
+  const reply = isReplyToThem(row);
+
+  const [lastAny, lastToThem, todayCount] = await Promise.all([
+    lastDeliveredAt(),
+    reply ? Promise.resolve(null) : lastDeliveredToPerson(row.recipient_address),
+    deliveredTodayCount(now),
+  ]);
+
+  const checks: PacingCheck[] = [];
+
+  // 1. The gap between any two sends.
+  const gapMinutes = lastAny ? minutesSince(lastAny, now) : Infinity;
+  const gapOk = gapMinutes >= MIN_GAP_MINUTES;
+  checks.push({
+    rule: 'sending_too_soon',
+    passed: gapOk,
+    detail: lastAny
+      ? `last send ${humanGap(gapMinutes)} ago, floor is ${MIN_GAP_MINUTES}m`
+      : `nothing has been sent yet, floor is ${MIN_GAP_MINUTES}m`,
+  });
+
+  // 2. This person's own cadence.
+  const cooldownMs = PER_PERSON_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+  const personOk = reply || !lastToThem || now.getTime() - lastToThem.getTime() >= cooldownMs;
+  checks.push({
+    rule: 'person_contacted_too_recently',
+    passed: personOk,
+    exempt: reply || undefined,
+    detail: reply
+      ? 'this is a reply to them, so the 3-day cadence does not apply'
+      : lastToThem
+        ? `they last heard from us ${humanGap(minutesSince(lastToThem, now))} ago, cadence is ${PER_PERSON_COOLDOWN_DAYS} days`
+        : `they have never been sent anything, cadence is ${PER_PERSON_COOLDOWN_DAYS} days`,
+  });
+
+  // 3. The day's ceiling.
+  const ceilingOk = todayCount < DAILY_CEILING;
+  checks.push({
+    rule: 'daily_ceiling_reached',
+    passed: ceilingOk,
+    detail: `${todayCount} sent today, ceiling is ${DAILY_CEILING}`,
+  });
+
+  // 4. The hours.
+  const hour = centralClock(now).hour;
+  const windowOk = hour >= SEND_WINDOW_START_HOUR && hour < SEND_WINDOW_END_HOUR;
+  checks.push({
+    rule: 'outside_send_window',
+    passed: windowOk,
+    detail: `it is ${formatCentral(now)}, window is ${SEND_WINDOW_START_HOUR}:00 to ${SEND_WINDOW_END_HOUR}:00 Central`,
+  });
+
+  if (!gapOk) {
+    const readyAt = new Date((lastAny as Date).getTime() + MIN_GAP_MINUTES * 60000);
+    return {
+      allowed: false,
+      refusal: 'sending_too_soon',
+      message: `Not sent: the last message left ${humanGap(gapMinutes)} ago and messages go out at least `
+        + `${MIN_GAP_MINUTES} minutes apart. Nothing changed. The same click will work at ${formatCentral(readyAt)}.`,
+      checks,
+    };
+  }
+  if (!personOk) {
+    const readyAt = new Date((lastToThem as Date).getTime() + cooldownMs);
+    return {
+      allowed: false,
+      refusal: 'person_contacted_too_recently',
+      message: `Not sent: this person already heard from us within the last ${PER_PERSON_COOLDOWN_DAYS} days. `
+        + `Nothing changed. They can be contacted again from ${formatCentral(readyAt)}, and a reply to something `
+        + 'they send is exempt from this rule.',
+      checks,
+    };
+  }
+  if (!ceilingOk) {
+    return {
+      allowed: false,
+      refusal: 'daily_ceiling_reached',
+      message: `Not sent: ${todayCount} messages have already gone out today and the ceiling is ${DAILY_CEILING}. `
+        + 'Nothing changed. This can be sent tomorrow.',
+      checks,
+    };
+  }
+  if (!windowOk) {
+    return {
+      allowed: false,
+      refusal: 'outside_send_window',
+      message: `Not sent: it is ${formatCentral(now)} and messages go out between ${SEND_WINDOW_START_HOUR}:00 `
+        + `and ${SEND_WINDOW_END_HOUR}:00 Central. Nothing changed. This can be sent inside those hours.`,
+      checks,
+    };
+  }
+
+  return { allowed: true, checks };
+}
+
+/** The rules as stated, for a screen that shows them without having to evaluate anything. */
+export function pacingRules(): Record<string, unknown> {
+  return {
+    min_gap_minutes: MIN_GAP_MINUTES,
+    per_person_cooldown_days: PER_PERSON_COOLDOWN_DAYS,
+    daily_ceiling: DAILY_CEILING,
+    send_window_central: `${SEND_WINDOW_START_HOUR}:00 to ${SEND_WINDOW_END_HOUR}:00`,
+    reply_exempt_from: ['person_contacted_too_recently'],
+  };
+}

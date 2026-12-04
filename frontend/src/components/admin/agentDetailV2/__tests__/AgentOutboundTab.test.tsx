@@ -30,11 +30,18 @@ const mockList = jest.fn();
 const mockGet = jest.fn();
 const mockApprove = jest.fn();
 const mockReject = jest.fn();
+const mockHistory = jest.fn();
+const mockAutomation = jest.fn();
 jest.mock('../../../../services/mayaConsoleApi', () => ({
   listOutboundQueue: (...a: unknown[]) => mockList(...a),
   getOutboundMessage: (...a: unknown[]) => mockGet(...a),
   approveOutboundMessage: (...a: unknown[]) => mockApprove(...a),
   rejectOutboundMessage: (...a: unknown[]) => mockReject(...a),
+  // The history and the controls panels are part of this tab now. Mocked here rather than left
+  // undefined, because an undefined export would throw inside an effect and every assertion in
+  // this file would then be about a crashed render.
+  listOutboundHistory: (...a: unknown[]) => mockHistory(...a),
+  getOutboundAutomation: (...a: unknown[]) => mockAutomation(...a),
   // Mirrors the real one, so the "the server's own sentence" assertion is not vacuous.
   mayaErrorMessage: (e: unknown, fallback: string) => (
     (e as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback
@@ -86,14 +93,63 @@ const DETAIL = {
   decided_by: null, decided_at: null, decision_note: null, delivered_at: null, failure_reason: null,
 };
 
+/** One decided message, so the history panel renders a real row rather than an empty state. */
+const HISTORY_ROW = {
+  id: 'msg-old',
+  recipient_ref: 'lead:xyz',
+  recipient_masked: 'o***@example.com',
+  recipient_display: 'An Alum',
+  channel: 'email',
+  subject: 'Your last lesson',
+  composed_by: 'explorer_growth:d1',
+  capability: 'sendEmail',
+  correlation_id: 'corr-old',
+  status: 'sent',
+  decided_by: 'ali@colaberry.com',
+  decided_at: '2026-12-04T17:40:00Z',
+  decided_by_kind: 'human',
+  decision_note: null,
+  delivered_at: '2026-12-04T17:40:43Z',
+  failure_reason: null,
+  created_at: '2026-12-04T09:00:00Z',
+  gap_minutes_since_previous_send: 0.7,
+};
+
 const buttons = () => [...container.querySelectorAll('button')];
 const labels = () => buttons().map((b) => (b.textContent || '').trim().toLowerCase());
+/**
+ * Scoped to the QUEUE table on purpose.
+ *
+ * There are two tables on this screen now. A `tbody button` count across both would pass while an
+ * approve button sat on a queue row, as long as the totals happened to line up, and that is the
+ * exact property these tests exist to defend.
+ */
+const queueRowButtons = () => [
+  ...container.querySelectorAll('[data-testid="outbound-queue-table"] tbody button'),
+];
 
 beforeEach(() => {
   mockList.mockReset().mockResolvedValue({ pending: [SUMMARY, { ...SUMMARY, id: 'msg-2' }], count: 2 });
   mockGet.mockReset().mockResolvedValue(DETAIL);
   mockApprove.mockReset().mockResolvedValue({ ok: true, id: 'msg-1', status: 'sent' });
   mockReject.mockReset().mockResolvedValue({ ok: true, id: 'msg-1', status: 'rejected' });
+  mockHistory.mockReset().mockResolvedValue({
+    history: [HISTORY_ROW],
+    count: 1,
+    totals: { sent: 4, rejected: 1, failed: 0, expired: 0, pending: 2, decided_by_human: 5, decided_by_automation: 0 },
+  });
+  mockAutomation.mockReset().mockResolvedValue({
+    rules: { min_gap_minutes: 5, per_person_cooldown_days: 3 },
+    controls: [
+      {
+        key: 'auto_approve_confidence',
+        label: 'Send without approval above a confidence score',
+        what_it_does: 'Would let a message above a chosen confidence percentage go out without a click.',
+        state: 'not_built', value: 'off, no threshold', settable: false,
+        blocked_until: 'Nothing reads a threshold yet.',
+      },
+    ],
+  });
 });
 afterEach(() => {
   if (root) act(() => root!.unmount());
@@ -104,15 +160,25 @@ afterEach(() => {
 describe('the list cannot decide anything', () => {
   it('CONTROL - the queue really did render two rows, so the counts below mean something', async () => {
     await render();
-    expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-testid="outbound-queue-table"] tbody tr')).toHaveLength(2);
   });
 
   it('offers exactly one control per row, and it is Open', async () => {
     await render();
-    // Two rows, two buttons in the table body, both Open. A third per row would be an approve.
-    const rowButtons = [...container.querySelectorAll('tbody button')];
+    // Two rows, two buttons in the queue body, both Open. A third per row would be an approve.
+    const rowButtons = queueRowButtons();
     expect(rowButtons).toHaveLength(2);
     for (const b of rowButtons) expect((b.textContent || '').trim()).toBe('Open');
+  });
+
+  it('and neither can the history table, which is the other list on this screen', async () => {
+    await render();
+    const historyRowButtons = [
+      ...container.querySelectorAll('[data-testid="outbound-history-table"] tbody button'),
+    ];
+    // CONTROL: the history really did render, so this is not a count of nothing.
+    expect(historyRowButtons).toHaveLength(1);
+    for (const b of historyRowButtons) expect((b.textContent || '').trim()).toBe('Open');
   });
 
   it('renders no approve or reject control before a message is opened', async () => {

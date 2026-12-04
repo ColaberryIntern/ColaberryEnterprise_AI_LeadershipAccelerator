@@ -33,6 +33,7 @@ import growthJourneyRoutes from './admin/growthJourneyRoutes';
 import admissionsRoutes from './admin/admissionsRoutes';
 import mayaCapabilityRoutes from './admin/mayaCapabilityRoutes';
 import mayaOutboundRoutes from './admin/mayaOutboundRoutes';
+import mayaOutboundHistoryRoutes from './admin/mayaOutboundHistoryRoutes';
 import mayaGoLiveRoutes from './admin/mayaGoLiveRoutes';
 import growthJourneyContentApprovalRoutes from './admin/growthJourneyContentApprovalRoutes';
 import agentDomainRoutes from './admin/agentDomainRoutes';
@@ -275,6 +276,10 @@ router.use(mayaCapabilityRoutes); // M37: Maya shadow-to-live switch
 // and the one payload the /admin/maya go-live console reads. Both below router.use(mgmtSectionGate)
 // with the rest, because a sub-router mounted above it escapes section scoping.
 router.use(mayaOutboundRoutes);
+// What was already decided, and the state of every automation control. Read-only, both of them.
+// Its paths are `outbound-history` and `outbound-automation`, NOT children of `/outbound/`, so
+// they cannot be captured by `/outbound/:id` above whichever order these two end up in.
+router.use(mayaOutboundHistoryRoutes);
 router.use(mayaGoLiveRoutes);
 router.use(growthJourneyContentApprovalRoutes); // R2: content approval from the admin Content tab
 // The ten AI employee domain projects. Read-only; every route carries its own
