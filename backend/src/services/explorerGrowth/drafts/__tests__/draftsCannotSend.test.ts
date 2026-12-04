@@ -113,6 +113,13 @@ describe('the extractor works, so the assertions below mean something', () => {
       // while explorer_growth_send_enabled is on. It never sends: the send happens only on approval, in
       // mayaOutboundDelivery, behind explorerSendGuards. The import ban below covers it unchanged.
       'explorerApproval.ts',
+      // Added 2026-12-04 (CC-20261109-k2w7). READS ONLY. Loads the Governor decision behind an
+      // already-queued row and projects it to the fields the approval screen renders, so a
+      // reviewer can see why this person was chosen before approving the send. It writes nothing,
+      // queues nothing, and imports no send path; the import ban and the 'pending' ban below
+      // cover it unchanged. It cannot make a message sendable because it only reads rows that
+      // already exist and returns them to an admin response.
+      'explorerDecisionContext.ts',
       'renderDecisionDraft.ts',
       'runDraftRender.ts',
     ]);

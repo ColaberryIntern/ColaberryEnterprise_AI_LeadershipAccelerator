@@ -5,6 +5,8 @@ import {
   rejectOutboundMessage, type MayaOutboundDetail, type MayaOutboundSummary,
 } from '../../../services/mayaConsoleApi';
 import { SnapshotDetails } from '../../explorerGrowth/BrainTab';
+import OutboundBodyView from './OutboundBodyView';
+import ExplorerDecisionPanel from './ExplorerDecisionPanel';
 
 /**
  * "Outbound approvals". Every message the agent composed for a real person, waiting on a
@@ -47,13 +49,23 @@ import { SnapshotDetails } from '../../explorerGrowth/BrainTab';
  * that cost: 851 replayed DMs to 52 students between 7 Oct and 12 Nov 2026, one student 37 times.
  * A bulk button is the same decision made by a human in one click instead of by a timer.
  *
- * ## WHY THE BODY IS SHOWN AS SOURCE AND NOT RENDERED
+ * ## HOW THE BODY IS SHOWN  (amended 2026-12-04)
  *
- * `body` holds the exact bytes the provider will receive, and for email that is HTML. It is
- * displayed as text in a `<pre>`, not injected with `dangerouslySetInnerHTML`, for two reasons:
- * the review has to be of the bytes that will actually leave - the server re-hashes them before
- * transmitting and refuses if anything moved - and content the agent composed should not become
- * live markup inside the admin app. Reading the source is the stricter review, not the weaker one.
+ * This section used to say the body is shown as source and never rendered, on two grounds: the
+ * review has to be of the bytes that will actually leave, and content the agent composed should
+ * not become live markup inside the admin app.
+ *
+ * The second ground still holds and is still enforced. The first did not survive contact with a
+ * real review: Ali, reading five queued Explorer emails, "I need a format that shows me what it
+ * will actually look like." Approving HTML nobody has seen rendered is not a stricter review than
+ * approving a rendered one, it is a less informed one, and the reviewer is the last gate before a
+ * real learner receives this.
+ *
+ * So `OutboundBodyView` now offers both, defaulting to the render for email. The render goes into
+ * an iframe with `sandbox=""` and `srcDoc` - never `dangerouslySetInnerHTML` - so agent-composed
+ * markup cannot run scripts, reach this document, read the admin session, submit a form or
+ * navigate. The bytes view and the body hash stay one click away, so the source review that was
+ * always possible is still possible.
  *
  * ## WHAT THE SERVER STILL REFUSES AFTER A CLICK HERE
  *
@@ -261,17 +273,13 @@ export default function AgentOutboundTab(): React.ReactElement {
             <dd className="col-sm-9 font-monospace text-muted">{open.correlation_id}</dd>
           </dl>
 
-          <p className="small text-muted">
-            These are the exact bytes that would be sent, shown as source. The server re-checks
-            them against this hash before transmitting and refuses if anything changed.
-            <span className="font-monospace ms-1">{open.body_hash.slice(0, 16)}</span>
-          </p>
-          <pre
-            className="border rounded p-3 small"
-            style={{ maxHeight: '22rem', overflow: 'auto', whiteSpace: 'pre-wrap', background: 'var(--color-bg-alt)' }}
-          >
-            {open.body}
-          </pre>
+          <OutboundBodyView body={open.body} bodyHash={open.body_hash} channel={open.channel} />
+
+          {/* The Governor decision that chose this person and this action: state, scores, overlays,
+              what it weighed and what it passed over. Shown ABOVE the brain snapshot because "why
+              this person" is the question a reviewer has first, and the snapshot answers "what did
+              it write with" second. */}
+          {open.explorer_decision && <ExplorerDecisionPanel decision={open.explorer_decision} />}
 
           {/* OH1o: an Explorer Growth email shows what the brain passed (profile, content piece, memory,
               screen result, overlap), recorded on its draft when it was written. */}
