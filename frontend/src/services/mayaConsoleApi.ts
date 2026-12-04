@@ -108,6 +108,57 @@ export interface MayaOutboundDetail extends MayaOutboundSummary {
   failure_reason: string | null;
   /** OH1o: an Explorer Growth email's brain snapshot (what the brain passed), when it has one. */
   explorer_snapshot?: import('./explorerGrowthApi').BrainSnapshot;
+  /** The Governor decision that chose this person and this action, when the message has one. */
+  explorer_decision?: ExplorerDecisionContext;
+}
+
+/** One action the Governor weighed. `chosen` marks the one it took; exactly one can be true. */
+export interface DecisionCandidate {
+  action_type: string;
+  campaign_key: string | null;
+  priority_tier: number | null;
+  intra_tier_score: number | null;
+  rationale: string[];
+  chosen: boolean;
+}
+
+/** An action that was available and deliberately not taken. */
+export interface DecisionSuppressed {
+  action_type: string;
+  campaign_key: string | null;
+  reason: string;
+}
+
+/** A library asset the decision attached. */
+export interface DecisionAsset {
+  title: string | null;
+  asset_type: string | null;
+  url: string | null;
+}
+
+/**
+ * Why this message exists, as the Governor recorded it. Mirrors
+ * `backend/src/services/explorerGrowth/drafts/explorerDecisionContext.ts`; the two move together.
+ */
+export interface ExplorerDecisionContext {
+  decision_id: string;
+  decision_date: string;
+  /** 'shadow' means the decision was recorded without being marked executed. */
+  mode: string;
+  primary_state: string | null;
+  overlays: string[];
+  e_score: number | null;
+  i_score: number | null;
+  f_score: number | null;
+  selected_action: string | null;
+  reason: string;
+  candidates: DecisionCandidate[];
+  suppressed: DecisionSuppressed[];
+  assets: DecisionAsset[];
+  ai_involved: boolean;
+  ai_rationale: string | null;
+  ruleset_version: string;
+  executed: boolean;
 }
 
 export interface MayaOutboundDecision {

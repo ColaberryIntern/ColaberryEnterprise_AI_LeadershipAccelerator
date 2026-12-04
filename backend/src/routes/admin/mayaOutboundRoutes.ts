@@ -143,11 +143,25 @@ router.get('/api/admin/maya/outbound/:id', requireAdmin, async (req: Request, re
     if (!row) { res.status(404).json({ error: 'No such queued message', error_class: 'NotFound' }); return; }
     // OH1o: an Explorer Growth email shows what the brain passed (profile, content piece, memory, screen).
     let explorerSnapshot: Record<string, unknown> | null = null;
+    // ...and the Governor decision that chose this person and this action, so the reviewer can see
+    // WHY the message exists and what was passed over, not only what it says.
+    let explorerDecision: Record<string, unknown> | null = null;
     if (String(row.composed_by || '').startsWith('explorer_growth:')) {
       const { loadExplorerSnapshot } = await import('../../services/explorerGrowth/drafts/explorerApproval');
-      explorerSnapshot = await loadExplorerSnapshot(row.correlation_id).catch(() => null);
+      const { loadExplorerDecisionContext } = await import('../../services/explorerGrowth/drafts/explorerDecisionContext');
+      // Settled independently: a missing decision must not cost the reviewer the snapshot, and a
+      // missing snapshot must not cost them the decision. Either absence is a normal, renderable
+      // state, and neither may turn a readable queued message into a 500.
+      [explorerSnapshot, explorerDecision] = await Promise.all([
+        loadExplorerSnapshot(row.correlation_id).catch(() => null),
+        loadExplorerDecisionContext(row.composed_by).catch(() => null) as Promise<Record<string, unknown> | null>,
+      ]);
     }
-    res.json({ ...projectDetail(row), ...(explorerSnapshot ? { explorer_snapshot: explorerSnapshot } : {}) });
+    res.json({
+      ...projectDetail(row),
+      ...(explorerSnapshot ? { explorer_snapshot: explorerSnapshot } : {}),
+      ...(explorerDecision ? { explorer_decision: explorerDecision } : {}),
+    });
   } catch (err) {
     fail(res, 'maya_outbound_read_failed', err);
   }

@@ -132,10 +132,35 @@ describe('the list cannot decide anything', () => {
 });
 
 describe('a decision is made on one opened message', () => {
-  it('shows the exact bytes as source rather than rendering them', async () => {
+  /**
+   * AMENDED 2026-12-04. This used to assert that the body is only ever shown as source. It now
+   * asserts the property that assertion was really protecting: the composed HTML must never
+   * become live markup in the admin document, and the exact bytes must stay reachable.
+   *
+   * The default view changed to the render because a reviewer who cannot see the message cannot
+   * judge it (Ali, 2026-12-04: "I need a format that shows me what it will actually look like").
+   * The render is sandboxed; `OutboundBodyView.test.tsx` pins that sandbox.
+   */
+  it('renders the message without letting it become live markup here', async () => {
     await render();
     await click(container.querySelector('tbody button'));
     expect(mockGet).toHaveBeenCalledWith('msg-1');
+
+    const frame = container.querySelector('iframe');
+    expect(frame).not.toBeNull();
+    expect(frame!.getAttribute('sandbox')).toBe('');
+    expect(frame!.getAttribute('srcdoc')).toContain('<p>Hello from Maya, an AI assistant.</p>');
+    // Injected rather than framed, this paragraph would be a real node in this document.
+    expect(container.querySelector('p')?.textContent).not.toBe('Hello from Maya, an AI assistant.');
+  });
+
+  it('still offers the exact bytes, as text', async () => {
+    await render();
+    await click(container.querySelector('tbody button'));
+    const toBytes = buttons().find((b) => /exact bytes/i.test(b.textContent || ''));
+    expect(toBytes).toBeDefined();
+    await click(toBytes!);
+
     const pre = container.querySelector('pre');
     expect(pre).not.toBeNull();
     // The HTML is TEXT. If it had been injected, the <p> would be an element and this would be
