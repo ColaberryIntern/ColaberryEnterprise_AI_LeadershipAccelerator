@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten covers, ten businesses, no two alike</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#0c100f;color:#e8eeec;
+       font:16px/1.6 "Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .page{max-width:1180px;margin:0 auto;padding:0 22px 110px}
+  header.top{padding:66px 22px 40px;max-width:1180px;margin:0 auto}
+  .kick{font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#64c6ac;margin:0 0 16px}
+  header.top h1{font:600 clamp(28px,4.4vw,46px)/1.1 Constantia,Cambria,Georgia,serif;margin:0 0 16px;letter-spacing:-.01em}
+  header.top p{margin:0 0 10px;max-width:72ch;color:#9fb0ab;font-size:17px}
+  .rule{height:1px;background:linear-gradient(90deg,#2a3а33,#223029 40%,transparent);margin:34px 0 10px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+  .meta span{font:600 11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.1em;text-transform:uppercase;
+             padding:7px 10px;border:1px solid #27322e;border-radius:999px;color:#86a09a}
+
+  .slot{margin:46px 0 0}
+  .slotbar{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:0 0 12px}
+  .slotbar .n{font:700 13px/1 ui-monospace,Consolas,monospace;color:#4d5f59;letter-spacing:.1em}
+  .slotbar .t{font:600 15px/1 ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:#cfe0da}
+  .slotbar .s{color:#6f837d;font-size:13.5px}
+
+  .cover{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:16/9.6;min-height:400px;
+         display:block;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  @media (max-width:760px){.cover{aspect-ratio:auto;min-height:0;padding-bottom:0}}
+
+  .why{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:12px 0 0}
+  .why div{background:#141a18;border:1px solid #222c28;border-left:3px solid #3f5149;border-radius:9px;
+           padding:11px 13px;font-size:13.2px;line-height:1.5;color:#a9bab4}
+  .why b{color:#dce8e3;font-weight:600;display:block;margin-bottom:2px;font-size:12.5px}
+  .why i{font-style:normal;color:#c2706a}
+
+  /* ---------- 1. WALLBOARD x LOGISTICS ---------- */
+  .c1{background:radial-gradient(120% 140% at 12% 0%,#16262b 0%,#0a1114 60%,#070c0e 100%);
+      font-family:Bahnschrift,"DIN Alternate","Segoe UI",sans-serif;padding:38px 44px}
+  .c1 .top{display:flex;justify-content:space-between;align-items:baseline;color:#5f7f86;
+           font-size:13px;letter-spacing:.16em;text-transform:uppercase}
+  .c1 .big{display:flex;gap:54px;margin:26px 0 8px;align-items:flex-end}
+  .c1 .big b{display:block;font-size:104px;line-height:.86;font-weight:600;letter-spacing:-.03em;color:#eaf4f3}
+  .c1 .big .amb b{color:#ffb545}
+  .c1 .big span{display:block;font-size:13px;letter-spacing:.17em;text-transform:uppercase;color:#6d8c93;margin-top:10px}
+  .c1 .lanes{margin-top:22px;border-top:1px solid #1d3036;padding-top:16px}
+  .c1 .ln{display:flex;align-items:center;gap:12px;height:26px}
+  .c1 .ln em{font-style:normal;width:92px;font-size:12.5px;color:#7e9aa0;letter-spacing:.06em}
+  .c1 .bar{height:9px;border-radius:2px}
+  .c1 .tick{position:absolute;right:44px;bottom:34px;font-size:12px;color:#4e6a70;letter-spacing:.14em;text-transform:uppercase}
+  .c1 .now{position:absolute;top:150px;bottom:58px;width:2px;background:#fff;left:52%;opacity:.85}
+
+  /* ---------- 2. GATE x CLINICAL ---------- */
+  .c2{background:linear-gradient(170deg,#f7fbfa 0%,#eef5f3 100%);color:#13211e;
+      font-family:Corbel,Candara,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;padding:40px}
+  .c2 .card{background:#fff;border:1px solid #dfe9e6;border-radius:18px;padding:36px 40px;max-width:560px;width:100%;
+            box-shadow:0 18px 44px rgba(16,40,36,.09)}
+  .c2 .eyebrow{font:600 11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:#0f6b5c;margin:0 0 16px}
+  .c2 h2{font:300 34px/1.2 Corbel,Candara,sans-serif;margin:0 0 10px;letter-spacing:-.01em;color:#10201d}
+  .c2 p{margin:0 0 22px;color:#53635f;font-size:15.5px;max-width:46ch}
+  .c2 .reason{border-left:3px solid #d7e5e1;padding:8px 0 8px 14px;margin:0 0 22px;color:#44544f;font-size:14.5px}
+  .c2 .btn{display:inline-block;background:#0f6b5c;color:#fff;border-radius:10px;padding:13px 26px;font-size:15px;font-weight:600}
+  .c2 .alt{display:inline-block;margin-left:14px;color:#6c7b77;font-size:14.5px}
+  .c2 .count{position:absolute;top:34px;right:40px;font:600 13px/1 ui-monospace,Consolas,monospace;color:#9fb3ae;letter-spacing:.12em}
+
+  /* ---------- 3. LEDGER x LEGAL ---------- */
+  .c3{background:#f6f1e4;color:#20201a;font-family:Constantia,Cambria,Georgia,serif;padding:0;display:flex}
+  .c3 .margin{width:92px;border-right:2px solid #c8544a;background:#f2ead8;flex:0 0 92px;
+              display:flex;flex-direction:column;align-items:center;padding-top:30px;gap:17px}
+  .c3 .margin i{font-style:normal;font:11px/1 ui-monospace,Consolas,monospace;color:#9a9484}
+  .c3 .body{flex:1;padding:34px 40px 30px}
+  .c3 .hd{font:11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#8a8372;margin:0 0 18px}
+  .c3 h2{font:600 36px/1.16 Constantia,Cambria,serif;margin:0 0 6px;letter-spacing:-.01em}
+  .c3 .sub{color:#6b655a;font-size:15.5px;margin:0 0 22px;font-style:italic}
+  .c3 .row{display:flex;justify-content:space-between;border-bottom:1px solid #ddd5c2;padding:7px 0;font-size:14px}
+  .c3 .row b{font-weight:600}
+  .c3 .row span{font:12.5px/1 ui-monospace,Consolas,monospace;color:#8c8575;padding-top:3px}
+  .c3 .stamp{position:absolute;right:46px;bottom:34px;transform:rotate(-9deg);border:3px double #c8544a;color:#c8544a;
+             padding:9px 16px;font:700 13px/1 ui-monospace,Consolas,monospace;letter-spacing:.16em;opacity:.88;border-radius:4px}
+
+  /* ---------- 4. COMPANION x FINANCIAL ---------- */
+  .c4{display:flex;font-family:Sitka Text,Cambria,Georgia,serif;background:#fbf7f1}
+  .c4 .human{flex:1.05;padding:34px 32px;background:#fbf7f1;color:#241f1a}
+  .c4 .agent{flex:1;padding:34px 30px;background:#101a24;color:#cfe0ee;
+             font-family:ui-monospace,Consolas,monospace;font-size:13.4px;line-height:1.72}
+  .c4 .lbl{font:11px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;margin:0 0 20px}
+  .c4 .human .lbl{color:#9a8b78}
+  .c4 .agent .lbl{color:#5d87ab}
+  .c4 h2{font:600 30px/1.2 Sitka Text,Cambria,serif;margin:0 0 12px}
+  .c4 .human p{font-size:15.5px;color:#4b433a;margin:0 0 16px;max-width:34ch}
+  .c4 .turn{border-left:2px solid #24405a;padding-left:13px;margin:0 0 15px}
+  .c4 .turn b{color:#7fc4e8;font-weight:400;display:block;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+  .c4 .amt{font:600 40px/1 Sitka Text,Cambria,serif;letter-spacing:-.02em;margin:18px 0 4px;color:#1d4f3f}
+  .c4 .amt small{font-size:15px;color:#8a7f70;font-weight:400;display:block;letter-spacing:0;margin-top:6px}
+
+  /* ---------- 5. SENTINEL x INDUSTRIAL ---------- */
+  .c5{background:#07090a;font-family:Bahnschrift,"Segoe UI",sans-serif;display:flex;flex-direction:column;
+      justify-content:space-between;padding:36px 44px}
+  .c5 .hd{font:12px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#39474a}
+  .c5 .mid{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;text-align:center}
+  .c5 .mid h2{font:300 52px/1.1 Bahnschrift,"Segoe UI",sans-serif;color:#dbe6e4;margin:0 0 12px;letter-spacing:-.01em}
+  .c5 .mid p{color:#4d5f62;font-size:15px;margin:0;letter-spacing:.04em}
+  .c5 .dot{width:9px;height:9px;border-radius:50%;background:#2fbf71;margin:0 0 26px;box-shadow:0 0 0 7px rgba(47,191,113,.12)}
+  .c5 .foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #16201f;padding-top:16px;
+            font:12px/1 ui-monospace,Consolas,monospace;color:#3b4b4e;letter-spacing:.1em}
+  .c5 .amber{color:#ffb545}
+
+  /* ---------- 6. CHRONICLE x CIVIC ---------- */
+  .c6{background:#f3f4f1;color:#1b2220;font-family:Cambria,Constantia,Georgia,serif;display:flex;padding:0}
+  .c6 .spine{flex:0 0 150px;border-right:1px solid #d6dbd6;padding:34px 20px;background:#edefea}
+  .c6 .spine .ev{position:relative;padding:0 0 20px 16px;font-size:12.3px;color:#6a736e;line-height:1.5}
+  .c6 .spine .ev:before{content:"";position:absolute;left:0;top:6px;width:7px;height:7px;border-radius:50%;background:#7d8c84}
+  .c6 .spine .ev:after{content:"";position:absolute;left:3px;top:13px;bottom:0;width:1px;background:#cdd4ce}
+  .c6 .spine .ev:last-child:after{display:none}
+  .c6 .spine .ev b{display:block;color:#2d3733;font-weight:600;font-size:12.6px}
+  .c6 .body{flex:1;padding:34px 46px 30px;max-width:720px}
+  .c6 .hd{font:11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#7b857f;margin:0 0 16px}
+  .c6 h2{font:600 40px/1.12 Cambria,Constantia,serif;margin:0 0 14px;letter-spacing:-.015em;max-width:17ch}
+  .c6 .drop{float:left;font:600 62px/.82 Cambria,serif;margin:6px 11px 0 0;color:#2f6b57}
+  .c6 .body p{font-size:15.6px;color:#3d4845;max-width:54ch;margin:0 0 12px}
+  .c6 .pull{border-top:2px solid #2f6b57;border-bottom:1px solid #d6dbd6;padding:12px 0;margin:16px 0 0;
+            font-style:italic;color:#2f6b57;font-size:16px;max-width:48ch}
+
+  /* ---------- 7. WALLBOARD x HOSPITALITY ---------- */
+  .c7{background:linear-gradient(155deg,#fff3dd 0%,#ffe6c0 55%,#ffd9a3 100%);color:#3a2714;
+      font-family:"Trebuchet MS",Verdana,sans-serif;padding:34px 40px}
+  .c7 .hd{display:flex;justify-content:space-between;align-items:baseline}
+  .c7 .hd b{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:#9c6a28}
+  .c7 h2{font-size:46px;line-height:1.04;margin:16px 0 4px;font-weight:700;letter-spacing:-.02em;max-width:16ch}
+  .c7 .sub{color:#8a6330;font-size:15px;margin:0 0 20px}
+  .c7 .grid{display:grid;grid-template-columns:repeat(9,1fr);gap:7px;max-width:560px}
+  .c7 .rm{aspect-ratio:1;border-radius:7px;display:flex;align-items:center;justify-content:center;
+          font:600 12px/1 "Trebuchet MS",sans-serif;color:#5a3c16}
+  .c7 .done{background:#f0b45f}.c7 .late{background:#d2503c;color:#fff}.c7 .wait{background:#ffffff8c;color:#9c7a4a}
+  .c7 .key{display:flex;gap:16px;margin-top:18px;font-size:12.5px;color:#8a6330;align-items:center}
+  .c7 .key i{width:11px;height:11px;border-radius:3px;display:inline-block;margin-right:6px;vertical-align:-1px;font-style:normal}
+
+  /* ---------- 8. GATE x FIELD / SCIENTIFIC ---------- */
+  .c8{background:
+      linear-gradient(#eef2f4 0 0) padding-box,
+      repeating-linear-gradient(0deg,#dde5e9 0 1px,transparent 1px 22px),
+      repeating-linear-gradient(90deg,#dde5e9 0 1px,transparent 1px 22px),#eef2f4;
+      color:#15232b;font-family:ui-monospace,Consolas,monospace;padding:34px 40px;display:flex;gap:36px;align-items:center}
+  .c8 .left{flex:1}
+  .c8 .hd{font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:#6c8694;margin:0 0 18px}
+  .c8 h2{font:600 32px/1.18 "Segoe UI",sans-serif;margin:0 0 12px;letter-spacing:-.01em;max-width:18ch}
+  .c8 .read{font-size:13px;color:#4d6775;line-height:1.75;margin:0 0 18px}
+  .c8 .read b{color:#b03a2e}
+  .c8 .act{display:flex;gap:10px}
+  .c8 .act span{border:1.5px solid #15232b;border-radius:6px;padding:9px 16px;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase}
+  .c8 .act .go{background:#15232b;color:#eef2f4}
+  .c8 .gauge{flex:0 0 232px}
+
+  /* ---------- 9. LEDGER x FINANCIAL ---------- */
+  .c9{background:#fcfbf7;color:#1a1a17;font-family:Cambria,Constantia,Georgia,serif;padding:32px 40px}
+  .c9 .hd{display:flex;justify-content:space-between;font:11.5px/1 ui-monospace,Consolas,monospace;
+          letter-spacing:.18em;text-transform:uppercase;color:#8e8a7d;border-bottom:2px solid #1a1a17;padding-bottom:12px}
+  .c9 h2{font:600 34px/1.14 Cambria,serif;margin:18px 0 18px;letter-spacing:-.015em;max-width:21ch}
+  .c9 h2 u{text-decoration:none;color:#a3302a}
+  .c9 table{width:100%;border-collapse:collapse;font-size:13.4px}
+  .c9 td,.c9 th{padding:6px 0;border-bottom:1px solid #e6e2d6;text-align:left}
+  .c9 th{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#96917f}
+  .c9 .r{text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+  .c9 .off{color:#a3302a}
+  .c9 .ok{color:#1d6b4f}
+  .c9 .sum{display:flex;gap:30px;margin-top:20px;border-top:2px solid #1a1a17;padding-top:14px}
+  .c9 .sum b{display:block;font:600 27px/1 ui-monospace,Consolas,monospace;letter-spacing:-.02em}
+  .c9 .sum span{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:#8e8a7d;display:block;margin-top:6px}
+
+  /* ---------- 10. CHRONICLE x CLINICAL ---------- */
+  .c10{background:linear-gradient(145deg,#2b3a44 0%,#38505a 46%,#5c7b72 100%);color:#f2f6f4;
+       font-family:Sitka Text,Cambria,Georgia,serif;padding:40px 46px;display:flex;flex-direction:column;justify-content:flex-end}
+  .c10 .hd{position:absolute;top:34px;left:46px;right:46px;display:flex;justify-content:space-between;
+           font:11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.2em;text-transform:uppercase;color:#a8c0bb}
+  .c10 h2{font:600 44px/1.1 Sitka Text,Cambria,serif;margin:0 0 14px;letter-spacing:-.015em;max-width:19ch;text-wrap:balance}
+  .c10 p{max-width:52ch;color:#cfdedb;font-size:16px;margin:0 0 20px}
+  .c10 .chapters{display:flex;gap:0;border-top:1px solid #ffffff33;padding-top:14px}
+  .c10 .ch{flex:1;padding-right:16px;border-right:1px solid #ffffff1f;margin-right:16px}
+  .c10 .ch:last-child{border-right:0}
+  .c10 .ch b{display:block;font:600 11.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.14em;
+             text-transform:uppercase;color:#9fc3b8;margin-bottom:5px}
+  .c10 .ch span{font-size:13.6px;color:#dfeae7}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <p class="kick">Ten covers &middot; drawn at random, no two alike</p>
+  <h1>The same engine, ten businesses, ten first impressions.</h1>
+  <p>Each cover is one pairing of <b>attention model</b> (how the person stays in tune with the
+  agents) and <b>register</b> (the world the business lives in). The pairing was drawn, not chosen
+  for prettiness, and every pairing below is distinct. Nothing here is a color swap: the typeface,
+  the scale, the surface, the density, the layout grammar and the motif all move.</p>
+  <p>Under each one are three of its reasons, in the shape the system would have to produce:
+  a decision, the evidence behind it, and <i style="color:#c2706a;font-style:normal">the alternative
+  it rejected</i>. Three is the per-component floor. Twenty five is the floor for a whole page.</p>
+  <div class="meta">
+    <span>6 attention models</span><span>8 registers</span><span>4 tempos</span>
+    <span>3 stakes levels</span><span>576 combinations</span>
+  </div>
+</header>
+
+<div class="page">
+
+<!-- 1 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">01</span><span class="t">Wallboard &middot; Logistics</span>
+    <span class="s">read across a dispatch office &middot; tempo: minutes &middot; stakes: consequential</span></div>
+  <div class="cover c1">
+    <div class="top"><span>Shift coverage &middot; live</span><span>Tuesday 04:12</span></div>
+    <div class="big">
+      <div><b>11</b><span>filled overnight</span></div>
+      <div class="amb"><b>3</b><span>still open</span></div>
+      <div><b>40<small style="font-size:34px">m</small></b><span>until the earliest starts</span></div>
+    </div>
+    <div class="lanes">
+      <div class="ln"><em>Riverside</em><div class="bar" style="width:34%;background:#ffb545"></div></div>
+      <div class="ln"><em>Oakfield</em><div class="bar" style="width:62%;background:#2b7d6b"></div></div>
+      <div class="ln"><em>Hillcrest</em><div class="bar" style="width:48%;background:#2b7d6b"></div></div>
+      <div class="ln"><em>East End</em><div class="bar" style="width:22%;background:#ffb545"></div></div>
+      <div class="ln"><em>Lakeview</em><div class="bar" style="width:71%;background:#2b7d6b"></div></div>
+      <div class="ln"><em>Old Town</em><div class="bar" style="width:19%;background:#ffb545"></div></div>
+    </div>
+    <div class="now"></div>
+    <div class="tick">Offer agent &middot; acting now</div>
+  </div>
+  <div class="why">
+    <div><b>Numerals at 104px</b>These are read from the far wall, not from a desk. <i>Rejected: a 32px tile, which is a desk-reading size.</i></div>
+    <div><b>Amber only on uncovered</b>It is the one state that starts a phone call. <i>Rejected: a brand accent on headings, which teaches the eye to ignore color.</i></div>
+    <div><b>No approvals panel</b>No agent in this plan stops for a person. <i>Rejected: the standard approvals block, permanently empty.</i></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">02</span><span class="t">Gate &middot; Clinical</span>
+    <span class="s">one decision at a time &middot; tempo: hours &middot; stakes: irreversible</span></div>
+  <div class="cover c2">
+    <div class="count">1 OF 3</div>
+    <div class="card">
+      <p class="eyebrow">Waiting on you</p>
+      <h2>Offer Saturday's late shift to Ana Flores?</h2>
+      <p>She has worked four of the last six Saturdays. The agent has drafted the message but will
+      not send it without you.</p>
+      <div class="reason">It stopped because the rota would put her over the consecutive-weekend
+      limit the practice set.</div>
+      <span class="btn">Approve and send</span><span class="alt">Decline &middot; Ask someone else</span>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>One card, nothing else</b>Every item here is a person-sized decision with a consequence. <i>Rejected: a queue list, which invites skimming past the reason.</i></div>
+    <div><b>The reason sits above the button</b>The guardrail is what makes the decision answerable. <i>Rejected: the reason in a tooltip, which is optional reading.</i></div>
+    <div><b>Only the action is colored</b>Nothing competes with the thing the person came to do. <i>Rejected: a colored header band, which splits attention at the top of the page.</i></div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">03</span><span class="t">Ledger &middot; Legal</span>
+    <span class="s">audited after the fact &middot; tempo: days &middot; stakes: reversible</span></div>
+  <div class="cover c3">
+    <div class="margin"><i>MON</i><i>TUE</i><i>WED</i><i>THU</i><i>FRI</i><i>SAT</i></div>
+    <div class="body">
+      <p class="hd">Record of agent actions &middot; week ending 29 Nov</p>
+      <h2>Ninety-one actions. Every one of them reversible.</h2>
+      <p class="sub">Four were reversed, each within the hour, each by a named person.</p>
+      <div class="row"><b>Served notice to Hartley &amp; Co</b><span>REVERSED 11:04 &middot; M. Okafor</span></div>
+      <div class="row"><b>Filed the amended schedule</b><span>STANDS &middot; policy 4.2</span></div>
+      <div class="row"><b>Requested an extension</b><span>STANDS &middot; policy 4.2</span></div>
+      <div class="row"><b>Closed matter 2211-B</b><span>REVERSED 16:40 &middot; M. Okafor</span></div>
+      <div class="row"><b>Issued the costs summary</b><span>STANDS &middot; policy 7.1</span></div>
+    </div>
+    <div class="stamp">ON RECORD</div>
+  </div>
+  <div class="why">
+    <div><b>Paper, not glass</b>This is read the way a file is read, and often printed. <i>Rejected: the dark console surface, which cannot be printed or initialed.</i></div>
+    <div><b>A ruled margin</b>The reader annotates; the margin is where that goes. <i>Rejected: edge-to-edge content, which leaves nowhere to write.</i></div>
+    <div><b>Reversal stated per row</b>Every action carries <code>reversible</code> and a recovery path. <i>Rejected: a summary count, which hides who reversed what.</i></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">04</span><span class="t">Companion &middot; Financial</span>
+    <span class="s">turn by turn with the agent &middot; tempo: minutes &middot; stakes: consequential</span></div>
+  <div class="cover c4">
+    <div class="human">
+      <p class="lbl">You</p>
+      <h2>Nine payments will not match.</h2>
+      <p>You and the reconciler have been working the November file for forty minutes. It has
+      cleared four hundred and three of them.</p>
+      <div class="amt">&pound;11,480.22<small>still unexplained, down from &pound;214,906.10</small></div>
+    </div>
+    <div class="agent">
+      <p class="lbl">Reconciler</p>
+      <div class="turn"><b>14:02 &middot; matched</b>388 payments on reference alone.</div>
+      <div class="turn"><b>14:19 &middot; asked you</b>Three references are off by one digit. Same amount, same day. Treat as typos?</div>
+      <div class="turn"><b>14:21 &middot; you said</b>Yes, for these three only.</div>
+      <div class="turn"><b>14:33 &middot; stopped</b>Two payments match no invoice at all. I will not guess.</div>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>Two columns, two voices</b>Human and agent events sit on the same work item minutes apart. <i>Rejected: one merged feed, which makes it unclear who decided what.</i></div>
+    <div><b>The agent speaks in mono</b>Its voice must never be mistaken for the firm's own. <i>Rejected: a shared typeface, which blurs who is talking.</i></div>
+    <div><b>The number falls as you work</b>Progress is the point of pairing. <i>Rejected: a static total, which hides the thing being achieved together.</i></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">05</span><span class="t">Sentinel &middot; Industrial</span>
+    <span class="s">silence is the good outcome &middot; tempo: seconds &middot; stakes: irreversible</span></div>
+  <div class="cover c5">
+    <div class="hd" style="display:flex;justify-content:space-between">
+      <span>Line 4 &middot; thermal watch</span><span>since 06:00 &middot; 0 interruptions</span></div>
+    <div class="mid">
+      <div class="dot"></div>
+      <h2>Nothing to report.</h2>
+      <p>That is the whole screen, and it is the point.</p>
+    </div>
+    <div class="foot">
+      <span>Last breach <span class="amber">11 days ago</span> &middot; cleared in 90 seconds</span>
+      <span>Watcher agent &middot; running alone</span>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>An almost empty page</b>The agent escalates rather than reports; a full screen would mean something is wrong. <i>Rejected: a metrics grid, which looks identical whether or not anything is happening.</i></div>
+    <div><b>Amber appears nowhere else</b>So that when it appears, it means one thing. <i>Rejected: amber as a general highlight, which spends the alarm before it is needed.</i></div>
+    <div><b>Days since last breach is pinned</b>It is the only number that makes the silence trustworthy. <i>Rejected: an uptime percentage, which reads the same at 99.9 and 99.0.</i></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">06</span><span class="t">Chronicle &middot; Civic</span>
+    <span class="s">read once a day &middot; tempo: days &middot; stakes: consequential</span></div>
+  <div class="cover c6">
+    <div class="spine">
+      <div class="ev"><b>17:40</b>Office closed</div>
+      <div class="ev"><b>18:05</b>31 applications pulled</div>
+      <div class="ev"><b>21:17</b>4 flagged, held</div>
+      <div class="ev"><b>23:50</b>27 ready</div>
+      <div class="ev"><b>07:55</b>You arrive</div>
+    </div>
+    <div class="body">
+      <p class="hd">The overnight &middot; Thursday</p>
+      <h2>What happened while the office was closed</h2>
+      <p><span class="drop">T</span>hirty one applications came in after five. The caseworker agent
+      read all of them, checked each against the eligibility rules the council published in March,
+      and prepared twenty seven for approval.</p>
+      <p>Four it would not touch. Three are missing proof of address, and one claims a hardship
+      exemption the rules do not describe, so it stopped rather than guess.</p>
+      <p class="pull">"The exemption claimed is not in the published schedule. A person should read
+      this one."</p>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>Prose before numbers</b>This is read once, cold, by someone who was not here. <i>Rejected: opening on counts, which assumes the reader already knows the story.</i></div>
+    <div><b>A timeline spine</b>The gap between 17:40 and 07:55 is the thing being explained. <i>Rejected: a relative feed, which hides that it all happened overnight.</i></div>
+    <div><b>The agent is quoted, not paraphrased</b>Its stated reason is the most useful sentence on the page. <i>Rejected: a status chip reading "held", which throws the reason away.</i></div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">07</span><span class="t">Wallboard &middot; Hospitality</span>
+    <span class="s">read at a front desk &middot; tempo: minutes &middot; stakes: reversible</span></div>
+  <div class="cover c7">
+    <div class="hd"><b>Housekeeping &middot; floor 1 to 3</b><b>11:40</b></div>
+    <h2>Fourteen turned. Two running late.</h2>
+    <p class="sub">Check-in opens in eighty minutes. The agent has already moved three to the front of the list.</p>
+    <div class="grid">
+      <div class="rm done">101</div><div class="rm done">102</div><div class="rm done">103</div>
+      <div class="rm late">104</div><div class="rm done">105</div><div class="rm wait">106</div>
+      <div class="rm done">107</div><div class="rm done">108</div><div class="rm wait">109</div>
+      <div class="rm done">201</div><div class="rm done">202</div><div class="rm wait">203</div>
+      <div class="rm done">204</div><div class="rm late">205</div><div class="rm done">206</div>
+      <div class="rm done">207</div><div class="rm wait">208</div><div class="rm done">209</div>
+    </div>
+    <div class="key"><span><i class="done" style="background:#f0b45f"></i>turned</span>
+      <span><i class="late" style="background:#d2503c"></i>late</span>
+      <span><i class="wait" style="background:#fff"></i>not started</span></div>
+  </div>
+  <div class="why">
+    <div><b>Rooms as a plan, not a list</b>The reader thinks in floors and corridors. <i>Rejected: a sortable table, which destroys the spatial grouping they already hold in their head.</i></div>
+    <div><b>Warm, bright surface</b>It hangs behind a desk in a lit lobby, not in an ops room. <i>Rejected: the dark wallboard, which looks like an outage screen to a passing guest.</i></div>
+    <div><b>Countdown to check-in, not clock time</b>Every decision here is measured against that one deadline. <i>Rejected: the time of day, which the reader must subtract from.</i></div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">08</span><span class="t">Gate &middot; Field and scientific</span>
+    <span class="s">instrument discipline &middot; tempo: hours &middot; stakes: irreversible</span></div>
+  <div class="cover c8">
+    <div class="left">
+      <p class="hd">Sample 44-C &middot; awaiting release</p>
+      <h2>One reading sits outside tolerance.</h2>
+      <p class="read">pH 7.02 &nbsp;&middot;&nbsp; conductivity 412 &micro;S &nbsp;&middot;&nbsp;
+        turbidity <b>4.8 NTU</b> (limit 4.0)<br>
+        The agent ran the batch twice and got the same value both times. It has not released the
+        result and it has not discarded it.</p>
+      <div class="act"><span class="go">Release with note</span><span>Re-run</span><span>Void</span></div>
+    </div>
+    <div class="gauge">
+      <svg viewBox="0 0 220 150" width="100%" aria-hidden="true">
+        <path d="M20 128 A90 90 0 0 1 200 128" fill="none" stroke="#c8d4d9" stroke-width="13" stroke-linecap="round"/>
+        <path d="M20 128 A90 90 0 0 1 150 55" fill="none" stroke="#2b7d6b" stroke-width="13" stroke-linecap="round"/>
+        <path d="M152 53 A90 90 0 0 1 200 128" fill="none" stroke="#b03a2e" stroke-width="13" stroke-linecap="round"/>
+        <line x1="110" y1="128" x2="176" y2="74" stroke="#15232b" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="110" cy="128" r="7" fill="#15232b"/>
+        <text x="110" y="146" text-anchor="middle" font-size="12" fill="#5b7682" font-family="Consolas,monospace">4.8 NTU</text>
+      </svg>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>Graph paper under everything</b>The reader works in a lab and trusts instruments, not interfaces. <i>Rejected: a flat card surface, which reads as marketing in this register.</i></div>
+    <div><b>Units on every number</b>A bare number is not a reading. <i>Rejected: a value with the unit in the column heading, which separates it from the figure.</i></div>
+    <div><b>Three outcomes, equally weighted</b>Void is as legitimate as release and must not be hidden. <i>Rejected: one primary button with the rest in a menu, which nudges toward releasing.</i></div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">09</span><span class="t">Ledger &middot; Financial</span>
+    <span class="s">the exceptions are the work &middot; tempo: days &middot; stakes: consequential</span></div>
+  <div class="cover c9">
+    <div class="hd"><span>Settlement &middot; November</span><span>Prepared 01 Dec 06:00</span></div>
+    <h2>Four hundred and twelve matched. <u>Nine did not.</u></h2>
+    <table>
+      <tr><th>Invoice</th><th>Customer</th><th class="r">Billed</th><th class="r">Received</th><th class="r">Gap</th></tr>
+      <tr><td>INV-2201</td><td>Alder Freight</td><td class="r">1,200.00</td><td class="r">1,200.00</td><td class="r ok">&mdash;</td></tr>
+      <tr><td>INV-2204</td><td>Brightwell</td><td class="r">800.00</td><td class="r off">0.00</td><td class="r off">800.00</td></tr>
+      <tr><td>INV-2209</td><td>Cardew Ltd</td><td class="r">2,400.00</td><td class="r">2,400.00</td><td class="r ok">&mdash;</td></tr>
+      <tr><td>INV-2215</td><td>Dunmore</td><td class="r">150.00</td><td class="r off">149.40</td><td class="r off">0.60</td></tr>
+      <tr><td>INV-2218</td><td>Eastgate</td><td class="r">6,310.00</td><td class="r off">0.00</td><td class="r off">6,310.00</td></tr>
+    </table>
+    <div class="sum">
+      <div><b>412</b><span>matched automatically</span></div>
+      <div><b class="off" style="color:#a3302a">9</b><span>need a person</span></div>
+      <div><b>&pound;11,480.22</b><span>unexplained</span></div>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>Exceptions above the fold</b>Four hundred matched rows are not the work; nine are. <i>Rejected: chronological order, which buries the nine among the four hundred.</i></div>
+    <div><b>Figures right-aligned in mono</b>Columns of money are compared digit by digit. <i>Rejected: the body serif for numerals, whose varying widths break the comparison.</i></div>
+    <div><b>Red only in the gap column</b>A difference is the only thing that is wrong here. <i>Rejected: coloring whole rows, which makes an 60p discrepancy look like a 6,310 one.</i></div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slot">
+  <div class="slotbar"><span class="n">10</span><span class="t">Chronicle &middot; Clinical</span>
+    <span class="s">one subject, a long life &middot; tempo: days &middot; stakes: irreversible</span></div>
+  <div class="cover c10">
+    <div class="hd"><span>Case file &middot; CL-4411</span><span>Opened 2 Jan &middot; decided 19 Feb</span></div>
+    <h2>From the first call to the decision, in forty eight days.</h2>
+    <p>Eleven documents, four assessments, two agents and one caseworker. Nothing in this file was
+    decided by an agent, and nothing in it was gathered by a person.</p>
+    <div class="chapters">
+      <div class="ch"><b>Day 1</b><span>The call. Intake agent opened the file and asked for proof of cover.</span></div>
+      <div class="ch"><b>Day 9</b><span>Documents complete. Assessment agent found an earlier claim and flagged it.</span></div>
+      <div class="ch"><b>Day 31</b><span>It stopped. The earlier claim changed the entitlement and no rule covered it.</span></div>
+      <div class="ch"><b>Day 48</b><span>Mo read the file and decided. The agents wrote it up.</span></div>
+    </div>
+  </div>
+  <div class="why">
+    <div><b>The whole life on one screen</b>A case file business asks "where has this one got to", not "what are the cases". <i>Rejected: a list of cases, which answers a question nobody here is asking.</i></div>
+    <div><b>Chapters, not a feed</b>Forty eight days has shape: intake, gathering, the stall, the decision. <i>Rejected: a reverse-chronological log, which makes day 1 the hardest thing to find.</i></div>
+    <div><b>The split of labor stated plainly</b>Trust in this register comes from knowing a person decided. <i>Rejected: a generic "powered by AI" line, which claims the opposite of what the file shows.</i></div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

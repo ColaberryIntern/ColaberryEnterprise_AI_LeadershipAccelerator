@@ -643,3 +643,106 @@ describe('a claim is paid for at the boundary where the spec becomes public', ()
     expect((err as { problems: Array<{ path: string }> }).problems.length).toBeGreaterThan(0);
   });
 });
+
+/*
+ * AND THE SAME BAR FOR THE CLAIM ABOUT HOW ITS PEOPLE WATCH IT.
+ *
+ * `attention_model` will decide the DESIGN the way `operating_model` decides the screens, so an
+ * unprovable one must not become public either. It is checked harder than its sibling: the
+ * operating-model evidence is a set of paths and the question is whether they resolve, while these
+ * are signals about behavior and the question is whether they are true. The validator recomputes
+ * each from the events rather than trusting the claim.
+ */
+describe('a claim about how the people here watch the work is paid for too', () => {
+  /*
+   * A CONTRACT-VALID action. Every required field is here on purpose: the first draft of this
+   * fixture carried the field names a person reaches for, the parse refused it, and that refusal
+   * is what caught the module reading `reason` and `actor.kind` instead of `reason_summary` and
+   * `actor.type`. A fixture that is merely close enough would have hidden a real bug.
+   */
+  const event = (over: Record<string, unknown> = {}) => ({
+    event_id: `e${Math.random().toString(36).slice(2, 8)}`,
+    occurred_at: '2026-01-05T09:00:00Z',
+    work_id: 'g1',
+    trace_id: 't1',
+    parent_event_id: null,
+    actor: { type: 'agent', id: 'agent.offer', label: 'Offer agent', verified: false },
+    human_owner_id: 'dana',
+    action: 'offered the shift',
+    status: 'succeeded',
+    risk_level: 'low',
+    autonomy_tier: 'A2',
+    reason_summary: 'The shift was still uncovered.',
+    evidence_refs: ['STORY-001/acceptance'],
+    policy_refs: [],
+    approval: { required: false, status: 'not_required', assigned_to: null },
+    side_effects: [],
+    reversible: true,
+    recovery_ref: null,
+    environment: 'demo',
+    ...over,
+  });
+
+  const specWithAttention = (claim?: unknown, events?: unknown[]): Loose => ({
+    schema_version: 2,
+    environment: 'demo',
+    app: {
+      name: 'Coverage',
+      descriptor: 'Fills open shifts.',
+      accent: '#C20E1E',
+      persona: { name: 'Dana', role: 'Operator' },
+      ...(claim === undefined ? {} : { attention_model: claim }),
+    },
+    entities: {},
+    screens: {},
+    nav: [],
+    agents: [{ id: 'agent.offer', name: 'Offer agent', autonomy: 'proposes', stops_when: 'the rota limit would be passed' }],
+    events: events || [event({ approval: { required: true, status: 'pending', assigned_to: 'dana' } }), event()],
+  });
+
+  const persist = async (claim?: unknown, events?: unknown[]) => {
+    sequelize.query.mockReset();
+    sequelize.query.mockImplementation((sql: string) => (/^\s*SELECT/i.test(sql)
+      ? Promise.resolve([cleanRow()])
+      : Promise.resolve([{ demo_share_token: 'tok', demo_share_enabled: false }])));
+    return persistConnectedDemoSpec('p1', specWithAttention(claim, events) as never, {});
+  };
+  const writes = () => sequelize.query.mock.calls.filter((c: unknown[]) => /^\s*UPDATE/i.test(String(c[0])));
+
+  const GATE = {
+    kind: 'gate',
+    why: 'Nothing reaches a hygienist until the practice manager releases it.',
+    evidence: ['approvals_present', 'agents_stop'],
+  };
+
+  it('writes a spec whose signals actually hold', async () => {
+    await expect(persist(GATE)).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('writes a spec that claims nothing about watching, exactly as before', async () => {
+    await expect(persist(undefined)).resolves.toBeDefined();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('REFUSES a claim whose signal is false of its own events', async () => {
+    /*
+     * The spec says people approve work before it happens; its events never wait on anyone. The
+     * claim is well formed and spelled correctly, and it is not true.
+     */
+    const noApprovals = [event(), event()];
+    await expect(persist(GATE, noApprovals)).rejects.toMatchObject({
+      error_class: 'ConnectedDemoClaimUnproven',
+    });
+  });
+
+  it('names the signal that failed, so the message is actionable', async () => {
+    const err = await persist(GATE, [event(), event()]).catch((e: { message: string }) => e);
+    expect((err as { message: string }).message).toContain('approvals_present');
+  });
+
+  it('refuses BEFORE the write, so a published demo keeps working', async () => {
+    await persist(GATE, [event(), event()]).catch(() => undefined);
+    expect(writes()).toHaveLength(0);
+  });
+});

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why this design: a plan for demos that stop looking alike</title>
+<style>
+  :root{
+    --ink:#14201d; --muted:#5d6c67; --faint:#8b9792; --line:#dde4e1; --rule:#c9d4d0;
+    --bg:#f4f6f5; --surface:#ffffff; --accent:#C20E1E; --ok:#0f6b5c; --warn:#B5710A;
+    --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,sans-serif;
+    --serif:Constantia,Cambria,Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px 120px}
+  header.hero{background:linear-gradient(160deg,#0f1a18 0%,#17272300 140%),#101c1a;color:#eef3f1;padding:72px 24px 60px;margin-bottom:44px}
+  header.hero .in{max-width:1080px;margin:0 auto}
+  .kick{font:600 12px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#7fd8c4;margin:0 0 18px}
+  h1{font:600 clamp(30px,4.6vw,52px)/1.08 var(--serif);margin:0 0 18px;letter-spacing:-.01em;text-wrap:balance}
+  header.hero p{margin:0;max-width:62ch;color:#b9c9c4;font-size:18px}
+  h2{font:600 26px/1.25 var(--serif);margin:56px 0 14px;letter-spacing:-.01em}
+  h3{font:600 17px/1.3 var(--sans);margin:30px 0 8px}
+  p{margin:0 0 14px;max-width:74ch}
+  .lede{font-size:17.5px;color:var(--muted);max-width:70ch}
+  code,kbd{font:13.5px/1.5 var(--mono);background:#e9efec;border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px 24px;margin:18px 0}
+  .card.bad{border-left:4px solid var(--accent)}
+  .card.good{border-left:4px solid var(--ok)}
+  table{border-collapse:collapse;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:16px 0;font-size:14.5px}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#eaefed;font:600 12px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  .num{font:700 44px/1 var(--mono);letter-spacing:-.02em}
+  .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:22px 0}
+  .stat div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  .stat span{display:block;color:var(--muted);font-size:13.5px;margin-top:6px}
+  .models{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px;margin:18px 0}
+  .m{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 20px;border-top:4px solid var(--rule)}
+  .m h4{margin:0 0 4px;font:700 13px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+  .m .q{font:600 17px/1.35 var(--serif);margin:0 0 10px;color:var(--ink)}
+  .m p{font-size:14px;margin:0 0 8px;color:var(--muted)}
+  .m .ev{font:12.5px/1.5 var(--mono);color:var(--faint);display:block;margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+  ol.reasons{counter-reset:r;list-style:none;padding:0;margin:14px 0}
+  ol.reasons li{counter-increment:r;position:relative;padding:9px 0 9px 46px;border-bottom:1px solid var(--line);font-size:14.5px}
+  ol.reasons li:before{content:counter(r);position:absolute;left:0;top:9px;width:30px;text-align:right;font:700 12px/1.6 var(--mono);color:var(--faint)}
+  ol.reasons b{font-weight:600}
+  ol.reasons em{font-style:normal;color:var(--muted)}
+  .rej{color:var(--accent)}
+  .phase{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+  .phase .p{flex:0 0 76px;font:700 12px/1.5 var(--mono);letter-spacing:.1em;color:var(--faint);padding-top:2px}
+  .phase .b{flex:1}
+  .phase .b b{display:block;font-size:15.5px;margin-bottom:2px}
+  .phase .b span{color:var(--muted);font-size:14px}
+  blockquote{margin:18px 0;padding:14px 20px;border-left:4px solid var(--rule);background:#eef2f0;border-radius:0 10px 10px 0;color:var(--muted);font-size:15px}
+  .foot{margin-top:56px;padding-top:18px;border-top:1px solid var(--rule);color:var(--faint);font-size:13px}
+  @media (max-width:640px){header.hero{padding:48px 20px 40px}.wrap{padding:0 18px 80px}}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="in">
+    <p class="kick">Demo design &middot; the plan</p>
+    <h1>The demos look the same because only one thing was ever allowed to change.</h1>
+    <p>A plan for making the design of a connected demo follow the business it is for, and making the
+    system argue for that design instead of simply producing it.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<h2>What is actually wrong</h2>
+<p class="lede">Not taste. Arithmetic.</p>
+
+<div class="stat">
+  <div><span class="num">28</span><span>design tokens in the engine</span></div>
+  <div><span class="num">1</span><span>of them varies per business: <code>--accent</code></span></div>
+  <div><span class="num">2</span><span>typefaces, hardcoded for every demo ever built</span></div>
+</div>
+
+<div class="card bad">
+  <p style="margin:0">The shipped contract says it in its own words: <code>accent</code> is
+  <b>"one hex colour, the only brand lever."</b> The engine sets it at one line,
+  <code>index.html:2375</code>, and nothing else about the look can move. Space Grotesk and Inter
+  are written into the stylesheet, so a dental practice, a loan book and a dispatch operation are
+  set in the same two typefaces at the same scale on the same surface with the same rhythm.</p>
+</div>
+
+<p>The recent work made the <b>screens</b> follow the business: a coverage business opens on a
+calendar, a staged one on a board, a case business inside a case. That was real and it shipped.
+But the <b>design</b> was never a variable, so every one of those screens arrived wearing the
+same clothes. Changing the shape of the furniture does not change the room.</p>
+
+<h2>The evidence is already there, and nothing reads it</h2>
+<p>Every spec the pipeline produces already carries, for every action an agent took:</p>
+
+<table>
+  <tr><th>Field</th><th>What it tells you about the human</th></tr>
+  <tr><td><code>approval.status</code></td><td>Whether a person releases work before it happens, or finds out after</td></tr>
+  <tr><td><code>reversible</code> &middot; <code>recovery_ref</code></td><td>How much a mistake costs, and whether it can be walked back</td></tr>
+  <tr><td><code>occurred_at</code></td><td>The tempo of the work: seconds, minutes, hours or days between actions</td></tr>
+  <tr><td><code>actor.kind</code> &middot; <code>human_owner_id</code></td><td>How often a person acts, and how often they only watch</td></tr>
+  <tr><td><code>policy_refs</code></td><td>Whether this is a regulated world or a fast one</td></tr>
+  <tr><td><code>agents[].autonomy</code> &middot; <code>stops_when</code></td><td>Whether agents run alone, or stop and wait</td></tr>
+</table>
+
+<p>That is a complete description of <b>how a person has to pay attention to this system</b>, sitting
+in the file already, used for nothing but a timeline.</p>
+
+<h2>The idea: design follows attention</h2>
+<p class="lede">The question the demo exists to answer is not "what are the records." It is
+<b>"what are the agents doing, and am I still on top of it."</b> That question has a different
+answer in every business, and the answer is what the design should be.</p>
+
+<p>So a second claim joins the one that already ships. <code>operating_model</code> says what shape
+the <em>work</em> is. <code>attention_model</code> says what shape the <em>watching</em> is. The
+design is generated from the second, the way the screens are generated from the first, and it is
+paid for with the same kind of evidence.</p>
+
+<div class="models">
+  <div class="m" style="border-top-color:#1f6f8b">
+    <h4>Wallboard</h4>
+    <p class="q">"Is anything going wrong right now?"</p>
+    <p>Agents work continuously and nothing waits for a person. The human keeps it in the corner of
+    an eye and looks properly only when something moves.</p>
+    <p><b>Design:</b> readable across a room. Enormous numerals, dark surface, almost no chrome,
+    motion reserved for change, color used only for state.</p>
+    <span class="ev">autonomy: acts_autonomously &middot; no approval gates &middot; high event volume</span>
+  </div>
+  <div class="m" style="border-top-color:#0f6b5c">
+    <h4>Gate</h4>
+    <p class="q">"What is waiting on me?"</p>
+    <p>The agent prepares and stops. Nothing proceeds until a person releases it, so the whole
+    interface is one decision at a time.</p>
+    <p><b>Design:</b> one card in the middle of calm space, the reason printed beside the button,
+    neutral surface, color spent only on the decision itself.</p>
+    <span class="ev">approval.status: pending &middot; agents[].stops_when &middot; a queue entity</span>
+  </div>
+  <div class="m" style="border-top-color:#6b4fa0">
+    <h4>Ledger</h4>
+    <p class="q">"What did it do, and can I prove it?"</p>
+    <p>The agent acts and the person audits afterward. Work is reversible, and the record matters
+    more than the moment.</p>
+    <p><b>Design:</b> paper, not glass. Serif text, ruled rows, a margin for annotations,
+    print discipline, muted ink, a stamp rather than a badge.</p>
+    <span class="ev">reversible: true &middot; recovery_ref &middot; policy_refs &middot; a log entity</span>
+  </div>
+  <div class="m" style="border-top-color:#b5710a">
+    <h4>Companion</h4>
+    <p class="q">"What are we doing together?"</p>
+    <p>Person and agent work the same item, turn by turn, minutes apart. Neither is in charge of
+    the whole thing.</p>
+    <p><b>Design:</b> a split canvas with two voices. The agent gets its own column and its own
+    register; the surface is warm; the rhythm is conversational.</p>
+    <span class="ev">human and agent events on one work_id &middot; short intervals</span>
+  </div>
+  <div class="m" style="border-top-color:#a82224">
+    <h4>Sentinel</h4>
+    <p class="q">"Tell me only when it matters."</p>
+    <p>The agent runs alone and silence is the good outcome. The interface is the interruption, and
+    it should be almost empty the rest of the time.</p>
+    <p><b>Design:</b> a calm near-empty default, one alarm channel, severity color that exists
+    nowhere else on the page so it cannot be mistaken for decoration.</p>
+    <span class="ev">escalation_rules &middot; meter fields with max/warn &middot; sparse human events</span>
+  </div>
+  <div class="m" style="border-top-color:#8b6f3f">
+    <h4>Chronicle</h4>
+    <p class="q">"What happened while I was away?"</p>
+    <p>The agent's work is a story with causes and consequences, and the person reads it rather
+    than monitors it. Hours or days pass between the reading and the doing.</p>
+    <p><b>Design:</b> editorial. A narrative column at a readable measure, a timeline as the spine,
+    pull quotes from the agent's own reasons, a cover that opens like an article.</p>
+    <span class="ev">rich causal reasons &middot; long intervals &middot; few decisions</span>
+  </div>
+</div>
+
+<h3>Three more axes, all evidenced, so two businesses in one model still differ</h3>
+<table>
+  <tr><th>Axis</th><th>Values</th><th>Derived from</th><th>What it moves</th></tr>
+  <tr><td><b>Register</b></td><td>clinical, civic, industrial, financial, legal, logistics, hospitality, field</td><td>entity nouns, guardrail language, the systems it plugs into, the persona's role</td><td>type pairing, palette family, iconography, formality</td></tr>
+  <tr><td><b>Tempo</b></td><td>seconds, minutes, hours, days</td><td>median interval between <code>occurred_at</code> values</td><td>density, motion, how much fits on one screen</td></tr>
+  <tr><td><b>Stakes</b></td><td>reversible, consequential, irreversible</td><td><code>reversible</code>, <code>recovery_ref</code>, <code>policy_refs</code></td><td>contrast, confirmation weight, how much color is allowed</td></tr>
+</table>
+
+<p>Six attention models, eight registers, four tempos, three stakes levels. <b>576 combinations.</b>
+Two demos landing on the same one is possible; two demos landing on the same one <em>and</em> being
+for the same kind of business is the only case where they should look related.</p>
+
+<h2>Making the system argue for it</h2>
+<p class="lede">A design the system merely produces is a design nobody can push back on. A design the
+system argues for can be read, checked and overruled.</p>
+
+<p>So every design decision carries a reason, and a reason is only a reason if it names what it
+<b>rejected</b>. Four parts, all required:</p>
+
+<div class="card">
+  <p style="margin:0"><code>decision</code> what was chosen &middot; <code>why</code> one sentence in
+  the language of the business &middot; <code>evidence[]</code> paths that resolve against this
+  spec's own entities, fields, agents or events &middot; <code>rejected</code> the alternative that
+  was not chosen, and why not.</p>
+</div>
+
+<h3>The quotas you asked for, and what makes them real</h3>
+<table>
+  <tr><th>Scope</th><th>Minimum reasons</th></tr>
+  <tr><td>The design as a whole</td><td><b>25</b></td></tr>
+  <tr><td>Every page</td><td><b>25</b></td></tr>
+  <tr><td>Every component on every page</td><td><b>3</b></td></tr>
+</table>
+
+<p>A quota on its own is theater: twenty five restatements of "it is clean and modern" would pass it.
+Five rules stop that, and each one is a check the build either passes or fails:</p>
+
+<ol class="reasons">
+  <li><b>Evidence must resolve.</b> <em>A reason citing a field, entity, agent or event the spec does not contain is refused, exactly as an unprovable operating model already is.</em></li>
+  <li><b>No reason without a rejected alternative.</b> <em>A statement with nothing on the other side of it is a description, not a justification.</em></li>
+  <li><b>No two reasons may share the same decision and the same evidence.</b> <em>Padding a set by rephrasing is the obvious way to hit 25, so it is the one explicitly closed.</em></li>
+  <li><b>At least half of each set must cite business evidence</b>, not design-internal reasoning. <em>"The scale steps by 1.25" is a fact about the design. "Shifts are read at arm's length in a corridor" is a fact about the business, and only the second kind can be wrong.</em></li>
+  <li><b>Every component's three reasons must cite at least two distinct evidence paths.</b> <em>Three reasons that all rest on one fact is one reason wearing three hats.</em></li>
+</ol>
+
+<p>A sixth rule is inherited rather than new: a reason may not cite a field the data model marks
+RESTRICTED, for the same cause an operating model may not. A private field shows no value on any
+screen, so a design resting on one rests on something nobody will ever see.</p>
+
+<h3>What happens when it cannot justify itself</h3>
+<p>Two different failures, handled two different ways, following the pattern already shipped:</p>
+<div class="card bad"><p style="margin:0"><b>A claim that does not resolve is refused.</b> If the
+design says "dispatch, because jobs carry a place" and no field carries a place, the build stops and
+says which citation failed. A false statement about the business is worse than a plain demo.</p></div>
+<div class="card good"><p style="margin:0"><b>A design that is merely under-argued falls back and
+says so.</b> If the reasons are real but there are nineteen where twenty five were wanted, the demo
+is built on the base system and the shortfall is recorded against the run. Withholding a whole demo
+over a missing paragraph would be the worse trade.</p></div>
+
+<h2>A worked example: 25 reasons for one cover</h2>
+<p class="lede">So you can see the shape of what the system would have to produce. This is for a
+coverage business, Wallboard attention model, logistics register, tempo in minutes, consequential
+stakes. Every <span class="rej">red</span> clause is the rejected alternative that makes it a
+justification rather than a description.</p>
+
+<ol class="reasons">
+  <li><b>Dark surface.</b> The room this is read in is a dispatch office with overhead light and a wall screen. <span class="rej">Rejected: the light surface used everywhere else, which washes out at distance.</span></li>
+  <li><b>Numerals at 72px.</b> The three counts are read from across the room, not from a desk. <span class="rej">Rejected: a 32px tile, which is a desk-reading size.</span></li>
+  <li><b>Condensed display face.</b> Four numbers must sit side by side without shrinking. <span class="rej">Rejected: the default grotesque, which runs 18 percent wider.</span></li>
+  <li><b>No decorative color.</b> Color carries state only, so a glance can be trusted. <span class="rej">Rejected: a brand accent on headings, which trains the eye to ignore color.</span></li>
+  <li><b>Amber reserved for uncovered.</b> It is the only state a person must act on. <span class="rej">Rejected: red, which this register uses for failure, not for waiting.</span></li>
+  <li><b>No approval panel.</b> No agent in this plan stops for a person. <span class="rej">Rejected: the standard approvals block, which would be permanently empty.</span></li>
+  <li><b>The clock is the title.</b> Everything on screen is true as of one moment and that moment moves. <span class="rej">Rejected: a static title, which hides staleness.</span></li>
+  <li><b>Lanes, not rows.</b> The work is a span of time, not a record. <span class="rej">Rejected: a table, which cannot show overlap.</span></li>
+  <li><b>Lane height 28px.</b> Eleven lanes fit without scrolling at the wall resolution measured. <span class="rej">Rejected: 40px, which cuts off the last three.</span></li>
+  <li><b>Now line in white.</b> It must be findable in under a second. <span class="rej">Rejected: a dashed gray, which disappears against the grid.</span></li>
+  <li><b>Motion only on change.</b> Anything that moves constantly stops being seen. <span class="rej">Rejected: an ambient pulse, which becomes wallpaper.</span></li>
+  <li><b>No hover states.</b> Nobody is holding a mouse. <span class="rej">Rejected: desktop hover affordances, which promise interaction that will not happen.</span></li>
+  <li><b>Office names, not codes.</b> The reader knows Riverside, not site 0412. <span class="rej">Rejected: the identifier, which is what the database calls it.</span></li>
+  <li><b>Minutes, not timestamps.</b> "14 minutes left" is the unit of the decision. <span class="rej">Rejected: an absolute time, which makes the reader do arithmetic.</span></li>
+  <li><b>Three counts, not seven.</b> Peripheral vision carries about three. <span class="rej">Rejected: a full metric row, which is a desk pattern.</span></li>
+  <li><b>No logo.</b> The person already knows whose office they are standing in. <span class="rej">Rejected: a brand bar, which spends the most valuable strip on nothing.</span></li>
+  <li><b>Agent activity as a ticker.</b> Agents act continuously and no single action matters. <span class="rej">Rejected: a feed card, which implies each line should be read.</span></li>
+  <li><b>The agent's name is shown once.</b> Trust is established, not re-established per row. <span class="rej">Rejected: a per-row actor chip, which repeats the same word forty times.</span></li>
+  <li><b>Coverage shown as proportion.</b> The question is "how much is uncovered", not "which ones". <span class="rej">Rejected: a count alone, which has no denominator.</span></li>
+  <li><b>No search.</b> Nothing is looked up here; it is looked at. <span class="rej">Rejected: a search field, which is the first thing a desk design reaches for.</span></li>
+  <li><b>Fixed layout, no scroll.</b> A wall screen cannot be scrolled by its audience. <span class="rej">Rejected: a scrolling page, which hides whatever is below the fold permanently.</span></li>
+  <li><b>Stale data says so.</b> If the clock stops the screen must admit it. <span class="rej">Rejected: showing the last known value silently, which is how a wallboard lies.</span></li>
+  <li><b>One typeface, two weights.</b> Hierarchy at distance comes from size, not from family. <span class="rej">Rejected: a display and body pairing, which is a reading-distance device.</span></li>
+  <li><b>No empty-state illustration.</b> Empty means covered, which is the best news of the day. <span class="rej">Rejected: a drawing with a cheerful caption, which makes good news look like an error.</span></li>
+  <li><b>The oldest uncovered shift is pinned.</b> The thing most likely to fail is the thing most likely to be forgotten. <span class="rej">Rejected: strict chronological order, which buries it as the day fills.</span></li>
+</ol>
+
+<h3>And three for one component, as the check</h3>
+<div class="card">
+  <p style="margin:0 0 8px"><b>Component: the coverage counter.</b></p>
+  <ol class="reasons" style="margin:0">
+    <li>It is a proportion, not a count, because the plan's own target is stated as a rate. <span class="rej">Rejected: a bare number.</span> <em>cites: guardrail text</em></li>
+    <li>It turns amber at the stated threshold, not at an invented one. <span class="rej">Rejected: a designer-chosen 80 percent.</span> <em>cites: the meter's max</em></li>
+    <li>It sits top left, first in reading order, because it is the only number that can start a phone call. <span class="rej">Rejected: center stage, which is where the prettiest number usually goes.</span> <em>cites: the escalation rule</em></li>
+  </ol>
+</div>
+
+<h2>The human side is a story, not a dashboard</h2>
+<p>Every demo opens with a recap written from the real event stream, in the business's own nouns:
+what changed, what it was worth, and what needs a person. Three beats, one paragraph, generated,
+never invented. Every figure in it traces to a row or an event, which is the rule the rest of the
+pipeline already lives by.</p>
+
+<blockquote>"Overnight the agent offered fourteen shifts and filled eleven. Three are still open at
+Riverside, and the earliest starts in forty minutes. One offer was declined twice and is waiting
+for you."</blockquote>
+
+<p>That is the cover. The tiles, if there are any, come after it.</p>
+
+<h2>How we would know it worked</h2>
+<p class="lede">The reason this went unnoticed for so long is that nothing ever measured sameness.
+So the fix ships with the measurement.</p>
+
+<div class="card good">
+  <p style="margin:0"><b>The distinctness gate.</b> Build demos from several different plans in the
+  test suite, render each, and compare the token sets they produce. Two demos from different
+  businesses must differ in at least a stated number of token groups: type, palette, density,
+  layout grammar, motion, surface. If they do not, the build fails and names the groups that
+  matched. Today every pair would score zero, and that is exactly the test that would have caught
+  this months ago.</p>
+</div>
+
+<h2>How it would be built</h2>
+<div class="phase"><div class="p">P1</div><div class="b"><b>The claim, with no visual change at all</b><span>Add <code>attention_model</code> with its evidence rules and its validator. Nothing looks different yet, and the claim can be proven wrong before a pixel depends on it.</span></div></div>
+<div class="phase"><div class="p">P2</div><div class="b"><b>The design layer</b><span>Make the 27 fixed tokens derivable, and generate them from attention model, register, tempo and stakes. Three attention models first.</span></div></div>
+<div class="phase"><div class="p">P3</div><div class="b"><b>The other three models, plus register</b><span>Each new archetype says out loud when the data cannot support it, the way the screen archetypes already do.</span></div></div>
+<div class="phase"><div class="p">P4</div><div class="b"><b>The justification gate</b><span>Quotas, the five rules that make them real, the refusal for unresolvable evidence and the finding for a thin set.</span></div></div>
+<div class="phase"><div class="p">P5</div><div class="b"><b>The story and the cover</b><span>The generated recap, the cover as its opening, and the distinctness gate that keeps any two demos from converging again.</span></div></div>
+
+<h2>What this does not do</h2>
+<p>It does not invent a client's brand. Nothing here reads a logo, a brand palette or a typeface a
+client actually owns, and it will not guess at one. If real brand assets are supplied they should
+override the generated system, and that is a separate piece of work that needs the assets to exist
+first. Everything above is derived from facts the plan already states about how the business runs
+and how its people watch it.</p>
+
+<div class="foot">
+  Written 2026-12-04 &middot; Diagnosis measured against the shipped engine at
+  <code>backend/src/services/sbp/demoKitAssets/index.html</code> and
+  <code>DEMO_SPEC_CONTRACT.md</code> &middot; 28 tokens, 1 variable, 2 hardcoded typefaces.
+</div>
+
+</div>
+</body>
+</html>
