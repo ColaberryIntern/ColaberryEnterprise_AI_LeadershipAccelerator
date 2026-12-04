@@ -122,7 +122,8 @@ function db(promote: Array<{ lead_id: number }> = [{ lead_id: 41 }]) {
     return [];
   });
 }
-const zoom = (participants: any[]) => jest.fn(async (p: string) => (p.endsWith('/instances') ? { meetings: [{ uuid: 'u1', start_time: '2026-12-04T00:30:00Z' }] } : { participants }));
+// any: a jest Mock is not assignable to the importer's zoomGet signature; the shape is checked by the tests themselves.
+const zoom = (participants: any[]): any => jest.fn(async (p: string) => (p.endsWith('/instances') ? { meetings: [{ uuid: 'u1', start_time: '2026-12-04T00:30:00Z' }] } : { participants }));
 
 describe('importZoomAttendance', () => {
   it('stores matches and moves people booked as missed to the attended track', async () => {
