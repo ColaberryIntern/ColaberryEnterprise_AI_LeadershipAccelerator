@@ -44,9 +44,12 @@ describe('the committed intern build', () => {
     const names = files.map((f) => f.name);
     expect(JSON.parse(files.find((f) => f.name === 'extension/flavor.json')!.data.toString('utf8'))).toEqual({ flavor: 'intern' });
     // The same list as the extension's own checkInternVsix.js (the build-time gate), re-checked on what is committed.
-    for (const bad of ['remote/', 'inboxwire.js', 'workwire.js', 'newbuild.js', 'mail.js', 'inbox.js', 'inboxactions.js', 'inboxsettings.js', 'worksource.js', 'work.js']) {
+    // CC-20261201-4x3a (1.66.0): the Inbox and Basecamp pages ship to staff (fed by the person's own Gmail and Enterprise);
+    // Ali's server readers, his inbox defaults, Basecamp filing and the E-Intake page never do.
+    for (const bad of ['remote/', 'newbuild.js', 'mail.js', 'inboxdefaults.js', 'inboxdocument.js', 'worksource.js', 'eintake']) {
       expect(names.some((n) => n.startsWith('extension/' + bad))).toBe(false);
     }
+    for (const staff of ['inboxwire.js', 'gmailmail.js', 'workwire.js', 'entworksource.js', 'boardsources.js']) expect(names).toContain('extension/' + staff);
     const pkg = JSON.parse(files.find((f) => f.name === 'extension/package.json')!.data.toString('utf8'));
     expect(pkg.version).toBe(manifest.version);
     expect(pkg.contributes.commands.map((c: { command: string }) => c.command)).not.toContain('tabBoard.newBuild');
