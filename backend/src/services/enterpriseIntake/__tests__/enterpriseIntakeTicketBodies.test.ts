@@ -20,6 +20,8 @@ describe('checklist bodies', () => {
     expect(h).toContain('https://enterprise.colaberry.ai/admin/leads/7');
     expect(h).toContain('two PDFs');
     expect(h).toContain(step.who === 'AI' ? 'closes this itself' : 'admin action');
+    if (step.who !== 'AI') expect(h).toContain(`node dist/scripts/closeIntakeTodo.js --step i-1:${step.key}`);
+    expect(h).not.toContain('closeout.js');
   });
 
   it('untrusted text can never plant a link; the service\'s own links keep their labels', () => {

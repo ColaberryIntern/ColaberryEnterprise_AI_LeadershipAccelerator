@@ -4,16 +4,8 @@
  *   node dist/scripts/backfillIntakeTicketDetails.js --dry [--intake <id>]
  *   node dist/scripts/backfillIntakeTicketDetails.js --ledger /app/bt-backfill.jsonl [--intake <id>]
  *   node dist/scripts/backfillIntakeTicketDetails.js --undo /app/bt-backfill.jsonl
- *   node dist/scripts/backfillIntakeTicketDetails.js --close-step <intake id>:<step key>
- *   node dist/scripts/backfillIntakeTicketDetails.js --close-todo <todo id> <visual.html> <document.html>
  *
- * --close-todo is the gated hand-close for any other to-do on an intake list ("Next:" and hand-added ones): it renders
- * the two pages the closer wrote (the visual must fit one page), attaches them and closes through closeTicket.
- *
- * --close-step is the recovery path for one stuck checklist step (see directives/create-and-close-basecamp-tickets.md):
- * after the [bt-close-failed]/[bt-close-gave-up] comments are trashed it runs the service's own closeStep (render the two
- * PDFs, attach, close through the gate). Needed because options, meeting, proposal, approve and follow have no second
- * admin action that re-ticks them.
+ * Hand-closing one intake to-do is a different job: backend/src/scripts/closeIntakeTodo.ts.
  *
  * Two kinds of write, on project 49670056 (Colaberry Enterprise Intake) only, acting as Ali (17454835) only:
  *   describe: an OPEN to-do with an empty description gets the full body (checklist step -> checklistBody; anything
@@ -33,11 +25,10 @@ import { sequelize } from '../config/database';
 import { env } from '../config/env';
 import EnterpriseIntake from '../models/EnterpriseIntake';
 import { bcGet, bcPut } from '../services/ops/basecampClient';
-import { attachPdfs, closeTicket, pdfsOnTodo, renderTicketBody, type CloseTicketResult, type TicketBody } from '../services/ops/basecampTickets';
-import { renderTicketPdf } from '../services/ops/ticketPdf';
+import { pdfsOnTodo, renderTicketBody, type TicketBody } from '../services/ops/basecampTickets';
 import { CHECKLIST, checklistTitle, listTodos, type ListTodo } from '../services/enterpriseIntake/enterpriseIntakeChecklist';
 import { checklistBody, legacyTodoBody } from '../services/enterpriseIntake/enterpriseIntakeTicketBodies';
-import { attachStepArtifacts, closeStep, type TickResult } from '../services/enterpriseIntake/enterpriseIntakeStepClose';
+import { attachStepArtifacts } from '../services/enterpriseIntake/enterpriseIntakeStepClose';
 
 export const PROJECT = '49670056';
 export const ALI = 17454835;
@@ -90,7 +81,8 @@ const log = (event: string, outcome: 'success' | 'failure', context: Record<stri
     context: { ...context, ...(err ? { message: String((err as Error)?.message || err).slice(0, 300) } : {}) },
   }));
 
-async function assertSafeTarget(): Promise<void> {
+/** Project 49670056 and Ali's identity, checked before any read or write. Shared with closeIntakeTodo.ts. */
+export async function assertSafeTarget(): Promise<void> {
   if (String(env.enterpriseIntakeBcProjectId) !== PROJECT) throw Object.assign(new Error(`project is ${env.enterpriseIntakeBcProjectId}, expected ${PROJECT}`), { error_class: 'ContractViolation' });
   const me = await bcGet<{ id: number }>('https://3.basecampapi.com/3945211/my/profile.json');
   if (me.id !== ALI) throw Object.assign(new Error(`Basecamp identity is ${me.id}, not Ali (${ALI}); refusing`), { error_class: 'AuthError' });
@@ -157,49 +149,9 @@ export async function undo(ledgerPath: string): Promise<{ cleared: number; trash
   return r;
 }
 
-/** Recovery for one stuck step: the service's own closeStep, after the operator has trashed its marker comments. */
-export async function closeOneStep(spec: string): Promise<TickResult> {
-  await assertSafeTarget();
-  const m = /^([0-9a-f-]{36}):([a-z]+)$/i.exec(String(spec || ''));
-  if (!m || !CHECKLIST.some((s) => s.key === m[2])) throw Object.assign(new Error(`--close-step wants <intake uuid>:<step>, step one of ${CHECKLIST.map((s) => s.key).join(', ')}`), { error_class: 'ValidationError' });
-  const intake = await EnterpriseIntake.findOne({ where: { id: m[1] } });
-  if (!intake?.bc_todolist_id) throw Object.assign(new Error(`intake ${m[1]} has no Basecamp list`), { error_class: 'ValidationError' });
-  return closeStep(PROJECT, String(intake.bc_todolist_id), m[2]);
-}
-
-/** Gated hand-close of one to-do on this project: two pages written by the closer -> PDFs -> attach -> closeTicket. */
-export async function closeOneTodo(todoId: string, visualPath: string, documentPath: string): Promise<CloseTicketResult> {
-  await assertSafeTarget();
-  if (!/^\d+$/.test(String(todoId || ''))) throw Object.assign(new Error('--close-todo wants <todo id> <visual.html> <document.html>'), { error_class: 'ValidationError' });
-  if (!/\.html?$/i.test(String(visualPath)) || !/\.html?$/i.test(String(documentPath)) || visualPath === documentPath) {
-    throw Object.assign(new Error('--close-todo needs two different .html pages: a one-page visual and a document'), { error_class: 'ValidationError' });
-  }
-  await bcGet(`/buckets/${PROJECT}/todos/${todoId}.json`); // 404s unless the to-do is on the Enterprise Intake project
-  const visual = await renderTicketPdf(fs.readFileSync(visualPath, 'utf8'), { maxPages: 1 });
-  const document = await renderTicketPdf(fs.readFileSync(documentPath, 'utf8'));
-  await attachPdfs(PROJECT, todoId, [
-    { name: `todo-${todoId}-visual.pdf`, bytes: visual, caption: 'Visual: what was done' },
-    { name: `todo-${todoId}-document.pdf`, bytes: document, caption: 'Document: what changed and how it was checked' },
-  ]);
-  return closeTicket(PROJECT, todoId);
-}
-
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const arg = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] ?? null : null; };
-  if (argv.includes('--close-todo')) {
-    const i = argv.indexOf('--close-todo');
-    const r = await closeOneTodo(argv[i + 1], argv[i + 2], argv[i + 3]);
-    console.log(JSON.stringify({ event: 'bt_close_todo', result: r }));
-    if (!r.ok) process.exitCode = 1;
-    return;
-  }
-  if (argv.includes('--close-step')) {
-    const r = await closeOneStep(arg('--close-step') as string);
-    console.log(JSON.stringify({ event: 'bt_close_step', result: r }));
-    if (r !== 'closed') process.exitCode = 1;
-    return;
-  }
   if (argv.includes('--undo')) {
     const r = await undo(arg('--undo') as string);
     console.log(JSON.stringify({ event: 'bt_backfill_undo', ...r }));

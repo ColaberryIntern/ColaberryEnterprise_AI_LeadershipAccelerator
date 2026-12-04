@@ -29,7 +29,8 @@ const mockFindOne = jest.fn();
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeStepClose', () => ({ attachStepArtifacts: (...a: any[]) => mockAttach(...a), closeStep: (...a: any[]) => mockCloseStep(...a) }));
 
 import { CHECKLIST, checklistTitle } from '../../services/enterpriseIntake/enterpriseIntakeChecklist';
-import { ALI, closeOneStep, closeOneTodo, planForList, run, undo } from '../backfillIntakeTicketDetails';
+import { ALI, planForList, run, undo } from '../backfillIntakeTicketDetails';
+import { closeOneStep, closeOneTodo } from '../closeIntakeTodo';
 
 const intake = { id: 'i-nw', company: 'Northwind Millwork Test', full_name: 'Test Person', email: 'ali+nw@colaberry.com', lead_id: 9, bc_todolist_id: '500' };
 const T = (k: string) => checklistTitle(CHECKLIST.find((s) => s.key === k)!);
@@ -133,7 +134,7 @@ describe('run', () => {
   });
 });
 
-describe('--close-step (recovery for one stuck step)', () => {
+describe('closeIntakeTodo --step (a checklist step)', () => {
   const ID = '0b6c2f0e-1d2a-4c3b-9e8f-123456789abc';
   it('runs the service closeStep on that intake\'s list, after the guards', async () => {
     mockFindOne.mockResolvedValue(intake);
@@ -142,8 +143,8 @@ describe('--close-step (recovery for one stuck step)', () => {
     expect(mockCloseStep).toHaveBeenCalledWith('49670056', '500', 'options');
   });
   it('refuses a malformed spec, an unknown step, an intake with no list, and the wrong identity', async () => {
-    await expect(closeOneStep('nope')).rejects.toThrow('--close-step');
-    await expect(closeOneStep(`${ID}:bogus`)).rejects.toThrow('--close-step');
+    await expect(closeOneStep('nope')).rejects.toThrow('--step');
+    await expect(closeOneStep(`${ID}:bogus`)).rejects.toThrow('--step');
     mockFindOne.mockResolvedValue({ ...intake, bc_todolist_id: null });
     await expect(closeOneStep(`${ID}:follow`)).rejects.toThrow('no Basecamp list');
     mockGet.mockResolvedValueOnce({ id: 123 });
@@ -152,7 +153,7 @@ describe('--close-step (recovery for one stuck step)', () => {
   });
 });
 
-describe('--close-todo (gated hand-close of a Next: to-do)', () => {
+describe('closeIntakeTodo --todo (a Next: or hand-added to-do)', () => {
   const page = (n: string) => { const f = path.join(os.tmpdir(), `bt-${process.pid}-${n}.html`); fs.writeFileSync(f, `<!DOCTYPE html><p>${n}</p>`); return f; };
   it('renders a one-page visual and a document, attaches both, then closes through the gate', async () => {
     mockRender.mockResolvedValue(Buffer.from('%PDF'));
@@ -164,7 +165,7 @@ describe('--close-todo (gated hand-close of a Next: to-do)', () => {
     expect(mockAttachPdfs.mock.invocationCallOrder[0]).toBeLessThan(mockCloseTicket.mock.invocationCallOrder[0]);
   });
   it('refuses a bad id, a missing or repeated page, and the wrong identity, before rendering anything', async () => {
-    await expect(closeOneTodo('x', page('v'), page('d'))).rejects.toThrow('--close-todo');
+    await expect(closeOneTodo('x', page('v'), page('d'))).rejects.toThrow('--todo');
     await expect(closeOneTodo('3', page('v'), 'notes.md')).rejects.toThrow('two different .html');
     await expect(closeOneTodo('3', page('v'), page('v'))).rejects.toThrow('two different .html');
     mockGet.mockResolvedValueOnce({ id: 123 });
