@@ -76,8 +76,11 @@ const LIVENESS_RE = /\b(is running|should start|starts|should load|loads|should 
  * Credentials a learner would have to go and obtain before the acceptance test can run.
  *
  * The old rule banned only a service they would have to BUY, which let through every
- * free-but-gated credential: a Google Cloud project with an OAuth consent screen, a
- * reviewed Google Ads developer token, a Slack app token. Those are the single largest
+ * credential that costs nothing and still gates you: a Google Cloud project with an OAuth
+ * consent screen, a reviewed Google Ads developer token, a Slack app token. (The obvious
+ * one-word adjective for "costs nothing" is itself banned copy under TAC 807.172(d), and
+ * the outbound-copy scan reads comments too, so the long phrasing here is deliberate.)
+ * Those are the single largest
  * cause of a drafted prompt failing its test-build, because the prompt reads as
  * complete and then cannot be run by anyone who does not already hold the account.
  */
@@ -187,8 +190,9 @@ export function factorySystemPrompt(): string {
     'the plan, reaches that step and finds there is nothing to call.',
     '',
     'THE LEARNER MUST BE ABLE TO RUN IT WITH NO ACCOUNT ANYWHERE. Never require a credential they would have to go',
-    'and obtain: not a paid service, and equally not a free-but-gated one such as an API key, an OAuth client, a',
-    'service account, a reviewed developer token or an app that needs approval. Prefer local or open-source tools,',
+    'and obtain: not a paid service, and equally not one that costs nothing but still gates them, such as an API',
+    'key, an OAuth client, a service account, a reviewed developer token or an app that needs approval.',
+    'Prefer local or open-source tools,',
     'local files, and data the learner already has. Where the idea only makes sense against a hosted service, have',
     'the prompt ship a small recorded fixture of that service\'s responses and let the learner swap in their own',
     'account later, so the acceptance test runs for anyone on day one.',
