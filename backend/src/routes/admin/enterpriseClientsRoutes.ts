@@ -13,14 +13,10 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { isCoryAuthorizedIdentity, requireAdmin } from '../../middlewares/authMiddleware';
 import EnterpriseIntake from '../../models/EnterpriseIntake';
-import ProjectUnderstandingRecord from '../../models/ProjectUnderstandingRecord';
-import { env } from '../../config/env';
 import { clientDemoView } from '../../services/enterpriseIntake/enterpriseIntakeDemo';
-import { businessAccountFor } from '../../services/enterpriseIntake/enterpriseClientBusinessAccount';
-import { stageOf } from '../../services/enterpriseIntake/enterpriseIntakeSync';
+import { clientDetail, clientSummary } from '../../services/enterpriseIntake/enterpriseClientDetail';
 import {
   ActionRefused,
-  PRICE_PLACEHOLDER,
   draftProposal,
   markLost,
   markSigned,
@@ -43,36 +39,10 @@ function requireAli(req: Request, res: Response, next: NextFunction): void {
 const BASE = '/api/admin/enterprise-clients';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const listUrl = (i: EnterpriseIntake) =>
-  i.bc_todolist_id && env.enterpriseIntakeBcProjectId
-    ? `https://3.basecamp.com/3945211/buckets/${env.enterpriseIntakeBcProjectId}/todolists/${i.bc_todolist_id}`
-    : null;
-
-const yearly = (h: unknown) => (h === null || h === undefined ? null : Math.round(Number(h) * 52));
-
-function summary(i: EnterpriseIntake) {
-  return {
-    id: i.id,
-    company: i.company,
-    fullName: i.full_name,
-    role: i.role,
-    email: i.email,
-    stage: stageOf(i),
-    service: i.service,
-    startTiming: i.start_timing,
-    peopleCount: i.people_count,
-    hoursPerWeek: i.hours_per_week === null ? null : Number(i.hours_per_week),
-    hoursPerYear: yearly(i.hours_per_week),
-    createdAt: i.createdAt,
-    interviewedAt: i.interviewed_at,
-    basecampUrl: listUrl(i),
-  };
-}
-
 router.get(BASE, requireAdmin, async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await EnterpriseIntake.findAll({ order: [['created_at', 'DESC']], limit: 500 });
-    res.json({ clients: rows.map(summary) });
+    res.json({ clients: rows.map(clientSummary) });
   } catch (err) {
     next(err);
   }
@@ -83,47 +53,11 @@ router.get(`${BASE}/:id`, requireAdmin, async (req: Request, res: Response, next
     if (!UUID.test(String(req.params.id))) return res.status(404).json({ error: 'No such client' });
     const i = await EnterpriseIntake.findByPk(String(req.params.id));
     if (!i) return res.status(404).json({ error: 'No such client' });
-    const record = i.understanding_id ? await ProjectUnderstandingRecord.findByPk(i.understanding_id) : null;
     // Signed 12-hour demo links: minted on this read, never stored, never cached.
     const demo = await clientDemoView(i);
-    // W41: one Enterprise Client. Their business account (training login, coworkers) lives here too.
-    const businessAccount = await businessAccountFor(i.org_id);
+    const detail = await clientDetail(i);
     res.set('Cache-Control', 'no-store');
-    res.json({
-      client: {
-        ...summary(i),
-        phone: i.phone,
-        website: i.website,
-        department: i.department,
-        process: i.process,
-        requiredReturn: i.required_return,
-        otherDeciders: i.other_deciders,
-        leadId: i.lead_id,
-        callConsent: i.call_consent,
-        interviewedVia: i.interviewed_via,
-        writeup: ((record?.items as Array<{ dimension: string; value: string }>) || []).map((x) => ({ dimension: x.dimension, value: x.value })),
-        transcript: i.transcript,
-        research: i.research,
-        pilotOptions: i.pilot_options,
-        optionsEmail: { subject: i.options_email_subject, body: i.options_email_body, sentAt: i.options_email_sent_at },
-        proposal: { subject: i.proposal_subject, body: i.proposal_body, draftedAt: i.proposal_drafted_at, sentAt: i.proposal_sent_at },
-        signedAt: i.signed_at,
-        lostAt: i.lost_at,
-        lostReason: i.lost_reason,
-        projectUrl: i.bc_project_id ? `https://3.basecamp.com/3945211/projects/${i.bc_project_id}` : null,
-        pricePlaceholder: PRICE_PLACEHOLDER,
-        // v2: what the client planned in their visit, and whether Ali's brief went out.
-        plan: {
-          interviewMode: i.interview_mode || null,
-          interviewScheduledFor: i.interview_scheduled_for,
-          meeting: i.meeting_start ? { start: i.meeting_start, end: i.meeting_end, link: i.meeting_link } : null,
-          files: (i.client_files || []).map((f) => ({ name: f.name, size: f.size, chars: f.chars, uploadedAt: f.uploaded_at })),
-          aliBriefSentAt: i.ali_brief_sent_at,
-        },
-        demo,
-        businessAccount,
-      },
-    });
+    res.json({ client: { ...detail, demo } });
   } catch (err) {
     next(err);
   }

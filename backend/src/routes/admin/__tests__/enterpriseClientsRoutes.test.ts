@@ -134,6 +134,25 @@ describe('reads', () => {
     expect(res.body.client.pricePlaceholder).toBe('[Ali to add the investment]');
   });
 
+  it('EI1.1: the client page keeps exactly the same fields after the assembly moved to enterpriseClientDetail', async () => {
+    mockDemoView.mockResolvedValue({ state: 'ready' });
+    mockBusinessAccount.mockResolvedValue(null);
+    // Every column set (null survives JSON; undefined would drop the key and hide a missing field).
+    const cols = ['phone', 'website', 'department', 'process', 'required_return', 'other_deciders', 'lead_id', 'call_consent', 'interviewed_via',
+      'transcript', 'research', 'options_email_subject', 'options_email_body', 'options_email_sent_at', 'proposal_subject', 'proposal_body',
+      'proposal_drafted_at', 'proposal_sent_at', 'signed_at', 'lost_at', 'lost_reason', 'interview_mode', 'interview_scheduled_for',
+      'meeting_start', 'client_files', 'ali_brief_sent_at'];
+    mockFindByPk.mockResolvedValue({ ...ROW, ...Object.fromEntries(cols.map((k) => [k, null])) });
+    const res = await request(app()).get(`${BASE}/${ID}`).set('Authorization', admin());
+    expect(Object.keys(res.body.client).sort()).toEqual([
+      'basecampUrl', 'businessAccount', 'callConsent', 'company', 'createdAt', 'demo', 'department', 'email', 'fullName', 'hoursPerWeek',
+      'hoursPerYear', 'id', 'interviewedAt', 'interviewedVia', 'leadId', 'lostAt', 'lostReason', 'optionsEmail', 'otherDeciders', 'peopleCount',
+      'phone', 'pilotOptions', 'plan', 'pricePlaceholder', 'process', 'projectUrl', 'proposal', 'requiredReturn', 'research', 'role', 'service',
+      'signedAt', 'stage', 'startTiming', 'transcript', 'website', 'writeup',
+    ]);
+    expect(res.body.client.demo).toEqual({ state: 'ready' });
+  });
+
   it('a bad id is a 404, not a database error', async () => {
     const res = await request(app()).get(`${BASE}/not-a-uuid`).set('Authorization', admin());
     expect(res.status).toBe(404);
