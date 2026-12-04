@@ -21,6 +21,16 @@ const when = (v: unknown): string => {
 /** Signed links never leave the server in this text, even if one slipped into a field. */
 export const stripSignedLinks = (s: string): string => s.replace(/https?:\/\/\S*(?:token|sig|signature|expires)=\S*/gi, '[link removed]');
 
+/** The same guard over every string in a value (the JSON file E-Intake returns). Dates and numbers are kept as they are. */
+export function stripSignedLinksDeep<T>(v: T): T {
+  if (typeof v === 'string') return stripSignedLinks(v) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => stripSignedLinksDeep(x)) as unknown as T;
+  if (v && typeof v === 'object' && !(v instanceof Date)) {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, stripSignedLinksDeep(x)])) as T;
+  }
+  return v;
+}
+
 function asText(v: unknown, depth = 0): string {
   if (v === null || v === undefined || v === '') return 'none';
   if (typeof v === 'string') return v;

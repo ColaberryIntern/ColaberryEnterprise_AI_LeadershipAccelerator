@@ -117,6 +117,23 @@ describe('clientFileFor', () => {
     expect(JSON.stringify(f)).not.toMatch(/token=|commandCenterUrl|demoUrl/);
   });
 
+  it('emails: asks for the latest 25 by received date, not the oldest (verifier finding, EI1.1)', async () => {
+    await clientFileFor(intake(), FRONT);
+    expect(mockEmails).toHaveBeenCalledWith(expect.objectContaining({ id: 'i-1' }), new Date(0), 25, true);
+  });
+
+  it('a meeting shows its recap summary (recap is JSON), and a file shows its size', async () => {
+    mockStaffRead.mockImplementation(async (model: { name: string }) =>
+      model.name === 'ClientMeeting' ? [row({ recap: { summary: 'Agreed the December parallel run', decisions: ['Start the 8th'], actions: [] }, starts_at: '2026-12-04' }), row({ recap: null, starts_at: '2026-12-11' })]
+        : model.name === 'ClientFile' ? [row({ original_name: 'SOV.xlsx', size_bytes: 52_224, direction: 'from_client', created_at: '2026-12-04' })] : []);
+    const f = await clientFileFor(intake(), FRONT);
+    const text = renderClientFileText(f);
+    expect(text).toContain('- Meeting: Agreed the December parallel run');
+    expect(text).not.toContain('[object Object]');
+    expect(text).toContain('- SOV.xlsx (51 KB) (from the client)');
+    expect((f.portal as any).sections.Meetings[1].title).toBe('Meeting');
+  });
+
   it('idempotent: reading twice gives the same file', async () => {
     expect(await clientFileFor(intake(), FRONT)).toEqual(await clientFileFor(intake(), FRONT));
   });

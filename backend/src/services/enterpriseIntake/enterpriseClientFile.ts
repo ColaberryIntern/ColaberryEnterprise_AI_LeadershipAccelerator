@@ -93,8 +93,9 @@ export function timelineOf(i: EnterpriseIntake, emails: Section<EmailItem[]>, ca
 
 async function readEmails(i: EnterpriseIntake): Promise<EmailItem[]> {
   const { emailTouches } = await import('./enterpriseIntakeSync');
-  const touches = await emailTouches(i, new Date(0), 50);
-  return touches.slice(-EMAIL_CAP).map((t) => ({ at: t.at.toISOString(), from: t.who, subject: t.subject, text: t.text.slice(0, 4000) }));
+  // The latest EMAIL_CAP by received date (the sync's oldest-first page would show the oldest), oldest first.
+  const touches = await emailTouches(i, new Date(0), EMAIL_CAP, true);
+  return touches.map((t) => ({ at: t.at.toISOString(), from: t.who, subject: t.subject, text: t.text.slice(0, 4000) }));
 }
 
 async function readCalls(i: EnterpriseIntake): Promise<CallItem[]> {
@@ -114,14 +115,20 @@ async function readCalls(i: EnterpriseIntake): Promise<CallItem[]> {
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const bytes = (n: unknown) => (typeof n === 'number' || (typeof n === 'string' && n !== '') ? ` (${Math.max(1, Math.round(Number(n) / 1024)).toLocaleString('en-US')} KB)` : '');
+/** A meeting recap is JSON ({ summary, decisions, actions, recordingUrl }); show its summary, never the object. */
+const recapSummary = (recap: unknown): string => {
+  const sum = recap && typeof recap === 'object' ? (recap as { summary?: unknown }).summary : null;
+  return typeof sum === 'string' && sum.trim() ? `: ${sum.trim().slice(0, 160)}` : '';
+};
 const money = (cents: unknown) => (cents === null || cents === undefined ? '' : ` $${(Number(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`);
 
 /** Each portal table: label, model export name, how to title a row, which date to show. Read through the governed staff path. */
 const PORTAL_TABLES: Array<[string, string, (r: Row) => string, (r: Row) => unknown]> = [
   ['Milestones', 'ClientMilestone', (r) => str(r.title), (r) => r.due_on],
   ['Requests', 'ClientRequest', (r) => `${str(r.title)}${r.owner_name ? ` (owner: ${str(r.owner_name)})` : ''}`, (r) => r.due_on],
-  ['Files', 'ClientFile', (r) => `${str(r.original_name)} (${r.direction === 'from_client' ? 'from the client' : 'to the client'})`, (r) => r.created_at],
-  ['Meetings', 'ClientMeeting', (r) => `Meeting${r.recap ? `: ${str(r.recap).slice(0, 160)}` : ''}`, (r) => r.starts_at],
+  ['Files', 'ClientFile', (r) => `${str(r.original_name)}${bytes(r.size_bytes)} (${r.direction === 'from_client' ? 'from the client' : 'to the client'})`, (r) => r.created_at],
+  ['Meetings', 'ClientMeeting', (r) => `Meeting${recapSummary(r.recap)}`, (r) => r.starts_at],
   ['Decisions', 'ClientDecision', (r) => `${str(r.question)}${r.answer ? ` → ${str(r.answer)}` : ''}`, (r) => r.answered_at || r.created_at],
   ['Issues', 'ClientIssue', (r) => `#${str(r.number)} ${str(r.title)}${r.severity ? ` (${str(r.severity)})` : ''}`, (r) => r.created_at],
   ['Proposals', 'ClientProposal', (r) => `v${str(r.version)} ${str(r.title)}`, (r) => r.created_at],
