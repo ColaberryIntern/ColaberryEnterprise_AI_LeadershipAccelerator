@@ -38,7 +38,7 @@ import {
 } from '../controllers/internshipActivationController';
 import { requireBuildEntitlement } from '../middlewares/requireBuildEntitlement';
 import { requireContentEntitlement } from '../middlewares/requireContentEntitlement';
-import { requireOrgManager } from '../middlewares/orgAuth';
+import { requireOrgManager, requireOrgMember } from '../middlewares/orgAuth';
 import {
   handleOrgRegister, handleOrgInvites, handleOrgOverview,
   handleOrgRoster, handleOrgMemberDetail, handleOrgFeed, handleOrgSponsoredCohorts, handleOrgClientDemo, handleOrgClientOverview,
@@ -548,10 +548,11 @@ router.get('/api/portal/org/feed', requireParticipant, requireOrgManager, handle
 // this block, so the org is resolved from the authenticated enrollment and never from a path
 // parameter. No `:orgId` route exists here on purpose.
 router.get('/api/portal/org/cohorts', requireParticipant, requireOrgManager, handleOrgSponsoredCohorts);
-// W40: the Enterprise Client's own Command Center and demo, for the org the session manages.
-router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);
-// W45: the Enterprise Client's dashboard, for the org the session manages.
-router.get('/api/portal/org/client-overview', requireParticipant, requireOrgManager, handleOrgClientOverview);
+// W40: the Enterprise Client's own Command Center and demo, for the org the session belongs to
+// (EP5.2: any colleague on the roster reads it; changes stay manager-only).
+router.get('/api/portal/org/client-demo', requireParticipant, requireOrgMember, handleOrgClientDemo);
+// W45: the Enterprise Client's dashboard, for the org the session belongs to (EP5.2, as above).
+router.get('/api/portal/org/client-overview', requireParticipant, requireOrgMember, handleOrgClientOverview);
 
 // Curriculum endpoints
 router.get('/api/portal/curriculum', requireParticipant, handleGetCurriculum);

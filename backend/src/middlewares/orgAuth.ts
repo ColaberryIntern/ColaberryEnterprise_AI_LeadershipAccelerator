@@ -9,6 +9,8 @@ declare global {
   namespace Express {
     interface Request {
       org?: OrganizationInstance;
+      /** Set by requireOrgMember: true when the caller owns or manages `org`, false for a plain member. */
+      orgManages?: boolean;
     }
   }
 }
@@ -63,6 +65,54 @@ export async function requireOrgManager(req: Request, res: Response, next: NextF
     }
 
     req.org = org;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * EP5.2: resolve the organization the authenticated caller BELONGS to (owner first, else their
+ * oldest roster membership of any role) and attach it as `req.org`, with `req.orgManages` saying
+ * whether they own or manage it. 403 when the caller belongs to no org.
+ *
+ * For read-only views every colleague on the roster may see: the Enterprise Client page
+ * (/ai-project) promises an invited colleague they can "follow the pilot", and before this they
+ * were turned away by requireOrgManager. Anything that changes the org (invites, roster reads)
+ * stays on requireOrgManager. Same tenancy property as above: the org comes from the session,
+ * never from a parameter, so a caller can only reach their own. The resolution order matches
+ * clientPortalAccess.companyOf, so the pre-portal page and the portal always agree on the company.
+ *
+ * MUST run after `requireParticipant`.
+ */
+export async function requireOrgMember(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const enrollmentId = req.participant?.sub;
+  if (!enrollmentId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  try {
+    const owned: OrganizationInstance | null = await Organization.findOne({
+      where: { owner_enrollment_id: enrollmentId },
+      order: [['created_at', 'ASC']],
+    });
+    if (owned) {
+      req.org = owned;
+      req.orgManages = true;
+      next();
+      return;
+    }
+    const membership: OrgMemberInstance | null = await OrgMember.findOne({
+      where: { enrollment_id: enrollmentId },
+      order: [['created_at', 'ASC']],
+    });
+    const org = membership ? await Organization.findByPk(membership.org_id) : null;
+    if (!membership || !org) {
+      res.status(403).json({ error: 'You are not part of an organization' });
+      return;
+    }
+    req.org = org;
+    req.orgManages = membership.role === 'manager';
     next();
   } catch (err) {
     next(err);

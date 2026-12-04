@@ -219,11 +219,14 @@ export interface OrgClientOverview {
   steps: ClientStep[];
   meeting: { start: string; link: string | null } | null;
   demo: OrgClientDemo;
+  /** EP5.2: true for the owner or a manager (who may invite); false for an invited colleague. */
+  canInvite: boolean;
 }
 
 export async function getOrgClientOverview(): Promise<OrgClientOverview | null> {
-  const { data } = await portalApi.get<{ overview: OrgClientOverview | null }>('/api/portal/org/client-overview');
-  return data.overview;
+  const { data } = await portalApi.get<{ overview: Omit<OrgClientOverview, 'canInvite'> | null; canInvite?: boolean }>('/api/portal/org/client-overview');
+  // An older backend sends no flag; it only ever served owners and managers, so absent means true.
+  return data.overview ? { ...data.overview, canInvite: data.canInvite !== false } : null;
 }
 
 export async function getOrgClientDemo(): Promise<OrgClientDemo> {

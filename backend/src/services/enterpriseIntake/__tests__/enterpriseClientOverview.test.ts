@@ -89,8 +89,8 @@ describe('clientOverviewForOrg', () => {
     expect(String((console.error as jest.Mock).mock.calls[0][0])).toContain('ConnectionError');
   });
 
-  it('the route is behind the session and org-manager guards', () => {
+  it('the route is behind the session and org-member guards (EP5.2: colleagues read it too)', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../../routes/participantRoutes.ts'), 'utf8');
-    expect(src).toContain("router.get('/api/portal/org/client-overview', requireParticipant, requireOrgManager, handleOrgClientOverview);");
+    expect(src).toContain("router.get('/api/portal/org/client-overview', requireParticipant, requireOrgMember, handleOrgClientOverview);");
   });
 });

@@ -42,7 +42,7 @@ const E = ENTERPRISE;
 const SITE_HOLDS = [
   'Where your demo pilot stands, step by step',
   'Your Command Center and demo, once they are built',
-  'Your meeting with Ali',
+  'Your meeting with Business Development / Forward Deployed Engineer',
   'Your team: invite the colleagues who should follow it',
 ];
 
@@ -50,7 +50,7 @@ const SITE_HOLDS = [
 const NEXT_STEPS = [
   ['Interview', 'Your AI interview', 'Tell us how the work is done today, so we build around it.'],
   ['Build', 'Your Command Center and demo', 'We build both from your interview and put them on your AI project page.'],
-  ['Meet', 'Your meeting with Ali', 'Walk through the demo together and decide what comes next.'],
+  ['Meet', 'Your meeting with Business Development / Forward Deployed Engineer', 'Walk through the demo together and decide what comes next.'],
 ] as const;
 
 const rule = `<tr><td style="border-top:1px solid ${E.line};font-size:0;line-height:0;">&nbsp;</td></tr>`;
@@ -182,7 +182,7 @@ export function buildEnterpriseWelcomeHtml(d: EnterpriseWelcomeData, link: strin
       eyebrow: 'Your AI project · Colaberry Enterprise AI',
       lead: `${firstName(d.fullName)}, welcome to your`,
       accent: 'AI project.',
-      lede: `One place for ${pilot} with Colaberry: where it stands, what we are building, and your meeting with Ali.`,
+      lede: `One place for ${pilot} with Colaberry: where it stands, what we are building, and your meeting with Business Development / Forward Deployed Engineer.`,
       href: link,
       cta: 'Open your AI project',
     }),

@@ -21,7 +21,7 @@ import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import { clientDemoForOrg, PORTAL_WORDS } from '../enterpriseClientPortalDemo';
-import { requireOrgManager } from '../../../middlewares/orgAuth';
+import { requireOrgMember } from '../../../middlewares/orgAuth';
 
 const view = (state: string, over: Record<string, any> = {}) =>
   ({ state, message: 'admin words: It will not be tried again automatically.', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null, ...over });
@@ -76,10 +76,10 @@ describe('clientDemoForOrg', () => {
 });
 
 describe('GET /api/portal/org/client-demo as mounted', () => {
-  // The real manager guard and the real handler; the session is set by a stand-in for requireParticipant.
+  // The real member guard (EP5.2) and the real handler; the session is set by a stand-in for requireParticipant.
   const app = express();
   app.use((req, _res, next) => { const sub = req.header('x-test-enrollment'); if (sub) (req as any).participant = { sub }; next(); });
-  app.get('/api/portal/org/client-demo', (req, res, next) => ((req as any).participant ? next() : res.status(401).json({ error: 'auth' })), requireOrgManager, async (req, res, next) => {
+  app.get('/api/portal/org/client-demo', (req, res, next) => ((req as any).participant ? next() : res.status(401).json({ error: 'auth' })), requireOrgMember, async (req, res, next) => {
     const { handleOrgClientDemo } = await import('../../../controllers/orgController');
     return handleOrgClientDemo(req, res, next);
   });
@@ -88,7 +88,7 @@ describe('GET /api/portal/org/client-demo as mounted', () => {
     expect((await request(app).get('/api/portal/org/client-demo')).status).toBe(401);
   });
 
-  it('403 for a signed-in person who manages no organization', async () => {
+  it('403 for a signed-in person who belongs to no organization', async () => {
     mockOrgFindOne.mockResolvedValue(null);
     mockMemberFindOne.mockResolvedValue(null);
     expect((await request(app).get('/api/portal/org/client-demo').set('x-test-enrollment', 'enr-x')).status).toBe(403);
@@ -103,8 +103,19 @@ describe('GET /api/portal/org/client-demo as mounted', () => {
     expect(mockFindOne.mock.calls[0][0].where).toEqual({ org_id: 'org-mine' });
   });
 
+  it('EP5.2: an invited colleague (plain member) sees their own company demo too', async () => {
+    mockOrgFindOne.mockResolvedValue(null);
+    mockMemberFindOne.mockResolvedValue({ org_id: 'org-theirs', role: 'member' });
+    mockOrgFindByPk.mockResolvedValue({ id: 'org-theirs' });
+    mockFindOne.mockResolvedValue(null);
+    const res = await request(app).get('/api/portal/org/client-demo').set('x-test-enrollment', 'enr-colleague');
+    expect(res.status).toBe(200);
+    expect(mockMemberFindOne.mock.calls[0][0].where).toEqual({ enrollment_id: 'enr-colleague' });
+    expect(mockFindOne.mock.calls[0][0].where).toEqual({ org_id: 'org-theirs' });
+  });
+
   it('the real route is behind both guards', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../../routes/participantRoutes.ts'), 'utf8');
-    expect(src).toContain("router.get('/api/portal/org/client-demo', requireParticipant, requireOrgManager, handleOrgClientDemo);");
+    expect(src).toContain("router.get('/api/portal/org/client-demo', requireParticipant, requireOrgMember, handleOrgClientDemo);");
   });
 });

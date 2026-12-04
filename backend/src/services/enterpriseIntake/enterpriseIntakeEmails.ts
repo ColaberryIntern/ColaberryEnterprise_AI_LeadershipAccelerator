@@ -70,7 +70,7 @@ export function buildReminderHtml(d: ReminderData): string {
     `<p>This is the time you picked for your AI interview about ${escapeHtml(d.company || 'your pilot')}. It takes about 10 minutes, and it replaces the discovery call: one person with the answers, instead of everyone in a meeting.</p>`,
     `<p><a href="${escapeHtml(d.link)}" style="display:inline-block;background:#2E6A86;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Start my interview</a></p>`,
     d.meetingWhen
-      ? `<p>Your meeting with Ali Muwwakkil is on <strong>${escapeHtml(d.meetingWhen)}</strong>. We use your interview to research your company and draft your pilot options before then.</p>`
+      ? `<p>Your meeting with our Business Development / Forward Deployed Engineer is on <strong>${escapeHtml(d.meetingWhen)}</strong>. We use your interview to research your company and draft your pilot options before then.</p>`
       : '<p>We use your interview to research your company and draft your pilot options before we meet.</p>',
     '<p style="color:#4a5568;font-size:13px">You can also add research of your own on the same page.</p>',
     '<p>Colaberry</p>',

@@ -115,7 +115,7 @@ export async function handleOrgFeed(req: Request, res: Response, next: NextFunct
 }
 
 /**
- * W40: the client's own Command Center and demo. The org is the session's (requireOrgManager),
+ * W40: the client's own Command Center and demo. The org is the session's (requireOrgMember),
  * so a client can only ever see their own. Links are minted on this read, so never cached.
  */
 export async function handleOrgClientDemo(req: Request, res: Response, next: NextFunction) {
@@ -129,13 +129,15 @@ export async function handleOrgClientDemo(req: Request, res: Response, next: Nex
 /**
  * W45: an Enterprise Client's dashboard (their details, steps, meeting, Command Center and demo).
  * Same guard and same rule as above: the org is the session's. `{ overview: null }` for any other
- * account, which the portal reads as "not an Enterprise Client".
+ * account, which the portal reads as "not an Enterprise Client". EP5.2: `canInvite` is true only
+ * for the owner or a manager, the people POST /api/portal/org/invites accepts; a colleague sees the
+ * page without the invite form.
  */
 export async function handleOrgClientOverview(req: Request, res: Response, next: NextFunction) {
   try {
     const { clientOverviewForOrg } = await import('../services/enterpriseIntake/enterpriseClientOverview');
     res.set('Cache-Control', 'no-store');
-    res.json({ overview: await clientOverviewForOrg(req.org!.id) });
+    res.json({ overview: await clientOverviewForOrg(req.org!.id), canInvite: req.orgManages === true });
   } catch (err) { next(err); }
 }
 

@@ -72,7 +72,9 @@ describe('welcome (account made at /demo-pilot)', () => {
     expect(sent().html).toContain('One place for the Acme Builders demo pilot with Colaberry');
     expect(sent().html).toContain('Open your AI project');
     expect(sent().html).toContain('https://enterprise.colaberry.ai/portal/verify?token=t-1&next=%2Fportal%2Fclient');
-    expect(sent().html).toContain('Your meeting with Ali');
+    expect(sent().html).toContain('Your meeting with Business Development / Forward Deployed Engineer');
+    // Ali, 2026-12-04: clients are not told they meet Ali by name.
+    expect(sent().html).not.toMatch(/meeting with Ali/);
     noTraining(sent().html);
     noTraining(sent().subject);
   });
