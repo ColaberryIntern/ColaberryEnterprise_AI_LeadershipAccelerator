@@ -53,6 +53,18 @@ export function displayNameFromEmail(email: string): string {
     .trim() || 'Teammate';
 }
 
+/** EP5.1: the inviter's full name for the Enterprise Client invite, or null (the email then says "A colleague"). */
+async function inviterNameOf(enrollmentId: string): Promise<string | null> {
+  try {
+    const name = ((await Enrollment.findByPk(enrollmentId)) as { full_name?: string } | null)?.full_name;
+    return name && name.trim() ? name.trim() : null;
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'org_inviter_name_failed', outcome: 'partial',
+      error_class: (err as Error)?.name || 'UnknownError', context: { enrollment_id: enrollmentId } }));
+    return null;
+  }
+}
+
 /** Run a parameterized SELECT and return the raw rows. Guards empty id-lists so
  *  `IN (:ids)` never renders an invalid `IN ()`. */
 async function selectRows<T = any>(sql: string, replacements: Record<string, unknown>): Promise<T[]> {
@@ -491,6 +503,8 @@ export async function inviteMembers(
             fullName: (enr as any).full_name || displayNameFromEmail(email),
             orgName: organization?.name || 'your team',
             token,
+            // EP5.1: an Enterprise Client's colleague is invited to the company's AI project, by name.
+            ...(quiet ? { enterprise: true, inviterName: await inviterNameOf(managerEnrollmentId) } : {}),
           });
         }
       } catch (err: any) {

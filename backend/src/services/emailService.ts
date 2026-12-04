@@ -12,6 +12,10 @@ import { redactForLogs } from '../utils/piiRedaction';
 import { sessionDayLabel } from './centralDate';
 import { SessionReminderData, buildSessionReminderHtml, openHouseReminderSubject } from './email/sessionReminderEmail';
 import { buildPortalAccessEmailHtml } from './email/portalAccessEmail';
+import {
+  buildEnterpriseInviteHtml, buildEnterpriseSignInHtml, buildEnterpriseWelcomeHtml,
+  enterpriseInviteSubject, enterpriseSignInSubject, enterpriseWelcomeSubject,
+} from './email/enterpriseClientEmails';
 // Same shape as the two imports above: a template that owns its own layout and
 // copy, kept out of this file so neither can inherit a change meant for the other.
 import { buildExplorerWelcomeHtml, EXPLORER_WELCOME_SUBJECT } from './welcome/explorerWelcomeEmail';
@@ -2070,6 +2074,8 @@ interface PortalMagicLinkData {
    * pass a value already through safeNextPath(); this is not re-validated here.
    */
   next?: string;
+  /** EP5.1: set when the person is in an Enterprise Client company and not a student: their AI project's sign-in mail. */
+  enterpriseOrgName?: string | null;
 }
 
 export async function sendPortalMagicLink(data: PortalMagicLinkData): Promise<void> {
@@ -2092,12 +2098,13 @@ export async function sendPortalMagicLink(data: PortalMagicLinkData): Promise<vo
   // Test mode sent 35 of these to a single mailbox over 29 hours in October
   // 2026, locking 10 people out of the portal while handing their logins to
   // someone else. See resolveEmailRecipient's note on `neverRedirect`.
+  const enterprise = data.enterpriseOrgName ? { fullName: data.fullName, orgName: data.enterpriseOrgName } : null;
   const r = await resolveEmailRecipient(
     data.to,
-    `[Accelerator] Your Portal Access Link`,
+    enterprise ? enterpriseSignInSubject(enterprise) : `[Accelerator] Your Portal Access Link`,
     { neverRedirect: true }
   );
-  const html = buildPortalMagicLinkHtml(data, magicLink);
+  const html = enterprise ? buildEnterpriseSignInHtml(enterprise, magicLink) : buildPortalMagicLinkHtml(data, magicLink);
   const info = await guardedSendMail({
     from: `"Colaberry Enterprise AI" <${env.emailFrom}>`,
     replyTo: `"Colaberry Enterprise AI" <${env.emailFrom}>`,
@@ -2165,6 +2172,9 @@ interface OrgInviteData {
   fullName: string;
   orgName: string;
   token: string;
+  /** EP5.1: the company is an Enterprise Client, so the invite is to their AI project, not the training. */
+  enterprise?: boolean;
+  inviterName?: string | null;
 }
 
 export async function sendOrgInviteEmail(data: OrgInviteData): Promise<void> {
@@ -2174,15 +2184,17 @@ export async function sendOrgInviteEmail(data: OrgInviteData): Promise<void> {
   }
 
   const portalBaseUrl = env.frontendUrl || 'https://enterprise.colaberry.ai';
-  const magicLink = `${portalBaseUrl}/portal/verify?token=${data.token}`;
+  const magicLink = data.enterprise
+    ? `${portalBaseUrl}/portal/verify?token=${data.token}&next=${encodeURIComponent('/portal/client')}`
+    : `${portalBaseUrl}/portal/verify?token=${data.token}`;
 
   // NEVER REDIRECTED: carries a /portal/verify token, so it is a login.
   const r = await resolveEmailRecipient(
     data.to,
-    `You're invited to join ${data.orgName} on Colaberry`,
+    data.enterprise ? enterpriseInviteSubject(data) : `You're invited to join ${data.orgName} on Colaberry`,
     { neverRedirect: true },
   );
-  const html = buildOrgInviteHtml(data, magicLink);
+  const html = data.enterprise ? buildEnterpriseInviteHtml(data, magicLink) : buildOrgInviteHtml(data, magicLink);
   const info = await guardedSendMail({
     from: `"Colaberry Enterprise AI" <${env.emailFrom}>`,
     replyTo: `"Colaberry Enterprise AI" <${env.emailFrom}>`,
@@ -2287,14 +2299,19 @@ export async function sendOrgWelcomeEmail(data: OrgWelcomeData): Promise<void> {
 
   // NEVER REDIRECTED when it carries a sign-in link: test mode must not hand one person's login
   // to another mailbox (the magic-link rule above). Without a link it redirects as before.
+  // EP5.1: a sign-in token means the account was made at /demo-pilot (the only caller that asks for
+  // one), so this is an Enterprise Client: welcome them to their AI project, not the training account.
+  const enterprise = Boolean(data.signInToken);
   const r = await resolveEmailRecipient(
     data.to,
-    data.hasRealCompanyName
-      ? `${data.orgName} is set up on Colaberry`
-      : 'Your Colaberry business account is ready',
+    enterprise
+      ? enterpriseWelcomeSubject(data)
+      : data.hasRealCompanyName
+        ? `${data.orgName} is set up on Colaberry`
+        : 'Your Colaberry business account is ready',
     data.signInToken ? { neverRedirect: true } : undefined,
   );
-  const html = buildOrgWelcomeHtml(data, companyLink);
+  const html = enterprise ? buildEnterpriseWelcomeHtml(data, companyLink) : buildOrgWelcomeHtml(data, companyLink);
   const info = await guardedSendMail({
     from: `"Colaberry Enterprise AI" <${env.emailFrom}>`,
     replyTo: `"Colaberry Enterprise AI" <${env.emailFrom}>`,

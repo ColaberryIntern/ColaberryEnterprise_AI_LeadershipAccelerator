@@ -25,6 +25,12 @@ jest.mock('../../services/emailService', () => ({
   sendPortalMagicLink: (...a: any[]) => mockSendPortalMagicLink(...a),
 }));
 
+// EP5.1: which company (if any) the sign-in email names. Default: not an Enterprise Client.
+const mockCompanyOf = jest.fn();
+jest.mock('../../services/enterpriseIntake/enterpriseClientMembership', () => ({
+  enterpriseClientCompanyOf: (...a: any[]) => mockCompanyOf(...a),
+}));
+
 import { Enrollment, Cohort } from '../../models';
 import { pickBestEnrollment, requestMagicLink } from '../../services/participantService';
 
@@ -36,6 +42,49 @@ beforeEach(() => {
   jest.clearAllMocks();
   cohortFindByPk.mockResolvedValue({ name: 'Cohort - July 2026' });
   mockSendPortalMagicLink.mockResolvedValue(undefined);
+  mockCompanyOf.mockReset().mockResolvedValue(null);
+});
+
+describe('EP5.1: an Enterprise Client\'s sign-in link', () => {
+  const enr = (over: Record<string, unknown> = {}) => ({
+    id: 'e-ent', email: 'dana@acme.test', full_name: 'Dana Reyes', cohort_id: 'free', tier: 'free',
+    enrollment_type: 'standard', payment_status: 'pending', created_at: '2026-12-01T00:00:00Z',
+    update: jest.fn().mockResolvedValue(undefined), ...over,
+  });
+
+  it('names their company and lands on their AI project', async () => {
+    mockCompanyOf.mockResolvedValue('Acme Builders');
+    enrFindAll.mockResolvedValue([enr()]);
+    await requestMagicLink('dana@acme.test');
+    expect(mockCompanyOf).toHaveBeenCalledWith('e-ent');
+    expect(mockSendPortalMagicLink.mock.calls[0][0]).toMatchObject({ enterpriseOrgName: 'Acme Builders', next: '/portal/client' });
+  });
+
+  it('a page they asked for still wins over the AI project', async () => {
+    mockCompanyOf.mockResolvedValue('Acme Builders');
+    enrFindAll.mockResolvedValue([enr()]);
+    await requestMagicLink('dana@acme.test', '/portal/class-checkin/s-1');
+    expect(mockSendPortalMagicLink.mock.calls[0][0].next).toBe('/portal/class-checkin/s-1');
+  });
+
+  it('a paying student in that company keeps the training email (no lookup)', async () => {
+    enrFindAll.mockResolvedValue([enr({ tier: 'member' })]);
+    await requestMagicLink('dana@acme.test');
+    expect(mockCompanyOf).not.toHaveBeenCalled();
+    expect(mockSendPortalMagicLink.mock.calls[0][0].enterpriseOrgName).toBeNull();
+  });
+
+  it('a failed lookup still sends the link (the training one), never fails sign-in', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockCompanyOf.mockRejectedValue(new TypeError('boom'));
+    enrFindAll.mockResolvedValue([enr()]);
+    const res = await requestMagicLink('dana@acme.test');
+    expect(res.success).toBe(true);
+    expect(mockSendPortalMagicLink.mock.calls[0][0]).toMatchObject({ enterpriseOrgName: null });
+    expect(mockSendPortalMagicLink.mock.calls[0][0].next).toBeUndefined();
+    expect(JSON.parse(warn.mock.calls[0][0] as string).event).toBe('magic_link_enterprise_lookup_failed');
+    warn.mockRestore();
+  });
 });
 
 describe('pickBestEnrollment', () => {
