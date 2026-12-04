@@ -26,7 +26,7 @@ import type { ExplorerFactSet } from '../explorerFactGuard';
  * were written, tested, and had no caller.
  */
 
-const NO_FACTS: ExplorerFactSet = { dates: [], prices: [], seats: [] };
+const NO_FACTS: ExplorerFactSet = { dates: [], prices: [], seats: [], progress: [] };
 
 function entry(overrides: Partial<KnowledgeEntry> = {}): KnowledgeEntry {
   return {
@@ -249,7 +249,7 @@ describe('groundDraft — governance runs BEFORE relevance', () => {
     const grounded = groundDraft({
       base: base([dated]),
       query: 'cohort',
-      facts: { dates: ['Nov 3'], prices: [], seats: [] },
+      facts: { dates: ['Nov 3'], prices: [], seats: [], progress: [] },
     });
     expect(grounded.block).toContain('The cohort starts Nov 3.');
     expect(grounded.refusalCounts.ungrounded_fact).toBe(0);
