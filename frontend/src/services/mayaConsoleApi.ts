@@ -365,3 +365,49 @@ export async function getOutboundAutomation(): Promise<{
   );
   return res.data;
 }
+
+export type MayaUpcomingStage = 'ready_to_queue' | 'copy_refused';
+
+export interface MayaUpcomingRow {
+  id: string;
+  stage: MayaUpcomingStage;
+  subject: string;
+  recipient_masked: string;
+  drafted_at: string;
+  age_days: number;
+  decision_date: string | null;
+  decision_id: string | null;
+  refusal_reasons: string[];
+  brain_snapshot_present: boolean;
+}
+
+export interface MayaUpcomingNotDrafted {
+  count: number;
+  window_days: number;
+  by_date: Array<{ decision_date: string; decided: number; drafted: number }>;
+}
+
+export interface MayaOutboundUpcoming {
+  ready_to_queue: MayaUpcomingRow[];
+  copy_refused: MayaUpcomingRow[];
+  not_drafted: MayaUpcomingNotDrafted;
+  promotion: { automatic: boolean; explanation: string };
+  totals: { ready_to_queue: number; copy_refused: number; oldest_age_days: number | null };
+}
+
+/**
+ * What the brain has prepared that has not reached the approval queue.
+ *
+ * Read-only, and there is deliberately no companion that promotes a row into the queue. A message
+ * arrives there through the render path, which has a gate on it; a client that could enqueue one
+ * from this screen would route around that gate.
+ */
+export async function listOutboundUpcoming(
+  params: { limit?: number; window_days?: number } = {},
+): Promise<MayaOutboundUpcoming> {
+  const res = await api.get<MayaOutboundUpcoming>(
+    '/api/admin/maya/outbound-upcoming',
+    Object.keys(params).length ? { params } : undefined,
+  );
+  return res.data;
+}

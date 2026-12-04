@@ -5,7 +5,8 @@ import jwt from 'jsonwebtoken';
 import request from 'supertest';
 
 /**
- * The two read-only surfaces beside the approval queue: the history, and the automation controls.
+ * The three read-only surfaces beside the approval queue: the history, what is prepared but not
+ * yet queued, and the automation controls.
  *
  * Three things this route file owns and the services cannot defend on their own:
  *
@@ -21,6 +22,7 @@ import request from 'supertest';
 const mockHistory = jest.fn();
 const mockTotals = jest.fn();
 const mockControls = jest.fn();
+const mockUpcoming = jest.fn();
 
 jest.mock('../../../services/maya/outboundHistory', () => ({
   listOutboundHistory: (...a: unknown[]) => mockHistory(...a),
@@ -28,6 +30,9 @@ jest.mock('../../../services/maya/outboundHistory', () => ({
 }));
 jest.mock('../../../services/maya/outboundAutomationControls', () => ({
   automationControls: (...a: unknown[]) => mockControls(...a),
+}));
+jest.mock('../../../services/maya/outboundUpcoming', () => ({
+  listOutboundUpcoming: (...a: unknown[]) => mockUpcoming(...a),
 }));
 
 import routes from '../mayaOutboundHistoryRoutes';
@@ -75,6 +80,24 @@ beforeEach(() => {
   mockControls.mockReset().mockResolvedValue([
     { key: 'human_approval', label: 'A person approves every message', what_it_does: 'x', state: 'enforced', value: 'on', settable: false, blocked_until: 'invariant' },
   ]);
+  mockUpcoming.mockReset().mockResolvedValue({
+    ready_to_queue: [{
+      id: '99999999-2222-4333-8444-555555555555',
+      stage: 'ready_to_queue',
+      subject: 'Next step on your build',
+      recipient_masked: 'l***@example.com',
+      drafted_at: '2026-10-31T16:08:00.000Z',
+      age_days: 34,
+      decision_date: '2026-09-02',
+      decision_id: 'd-old',
+      refusal_reasons: [],
+      brain_snapshot_present: false,
+    }],
+    copy_refused: [],
+    not_drafted: { count: 1349, window_days: 7, by_date: [{ decision_date: '2026-12-04', decided: 1356, drafted: 7 }] },
+    promotion: { automatic: false, explanation: 'Nothing below moves into your approval queue on its own.' },
+    totals: { ready_to_queue: 1, copy_refused: 0, oldest_age_days: 34 },
+  });
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -128,6 +151,50 @@ describe('GET /api/admin/maya/outbound-history', () => {
   });
 });
 
+describe('GET /api/admin/maya/outbound-upcoming', () => {
+  it('401 without a token', async () => {
+    expect((await request(app()).get('/api/admin/maya/outbound-upcoming')).status).toBe(401);
+  });
+
+  it('returns the stages, the age, and the sentence saying nothing promotes itself', async () => {
+    const res = await request(app()).get('/api/admin/maya/outbound-upcoming').set('Authorization', ALI);
+    expect(res.status).toBe(200);
+    expect(res.body.totals).toMatchObject({ ready_to_queue: 1, oldest_age_days: 34 });
+    expect(res.body.ready_to_queue[0]).toMatchObject({ age_days: 34, decision_date: '2026-09-02' });
+    // The honest headline, not a footnote: a screen that omitted this would imply a schedule.
+    expect(res.body.promotion.automatic).toBe(false);
+    expect(res.body.promotion.explanation).toBeTruthy();
+  });
+
+  it('carries no raw address and no body', async () => {
+    const res = await request(app()).get('/api/admin/maya/outbound-upcoming').set('Authorization', ALI);
+    expect(JSON.stringify(res.body)).not.toContain('learner@example.com');
+    expect(res.body.ready_to_queue[0].body).toBeUndefined();
+    expect(res.body.ready_to_queue[0].recipient_masked).toBe('l***@example.com');
+  });
+
+  it('passes limit and window_days through under their service names', async () => {
+    await request(app())
+      .get('/api/admin/maya/outbound-upcoming?limit=10&window_days=14').set('Authorization', ALI);
+    expect(mockUpcoming).toHaveBeenCalledWith({ limit: 10, windowDays: 14 });
+  });
+
+  it('400 on a window_days past the ceiling, without touching the service', async () => {
+    const res = await request(app())
+      .get('/api/admin/maya/outbound-upcoming?window_days=400').set('Authorization', ALI);
+    expect(res.status).toBe(400);
+    expect(res.body.error_class).toBe('ValidationError');
+    expect(mockUpcoming).not.toHaveBeenCalled();
+  });
+
+  it('500 classified when the read fails', async () => {
+    mockUpcoming.mockRejectedValue(new Error('boom'));
+    const res = await request(app()).get('/api/admin/maya/outbound-upcoming').set('Authorization', ALI);
+    expect(res.status).toBe(500);
+    expect(res.body.error_class).toBeTruthy();
+  });
+});
+
 describe('GET /api/admin/maya/outbound-automation', () => {
   it('401 without a token', async () => {
     expect((await request(app()).get('/api/admin/maya/outbound-automation')).status).toBe(401);
@@ -160,7 +227,7 @@ describe('read-only and collision-proof, read from the source', () => {
   it('declares only GET routes', () => {
     const verbs = [...code.matchAll(/router\.(get|post|put|patch|delete)\(/g)].map((m) => m[1]);
     // POSITIVE CONTROL: the scan found the real routes, so an empty list cannot read as a pass.
-    expect(verbs.length).toBe(2);
+    expect(verbs.length).toBe(3);
     expect(verbs.every((v) => v === 'get')).toBe(true);
   });
 
@@ -168,11 +235,21 @@ describe('read-only and collision-proof, read from the source', () => {
     const paths = [...code.matchAll(/router\.get\(\s*'([^']+)'/g)].map((m) => m[1]);
     expect(paths).toContain('/api/admin/maya/outbound-history');
     expect(paths).toContain('/api/admin/maya/outbound-automation');
+    expect(paths).toContain('/api/admin/maya/outbound-upcoming');
     for (const p of paths) expect(p).not.toMatch(/\/outbound\//);
   });
 
   it('imports nothing that can write or decide', () => {
     expect(code).not.toMatch(/approveOutbound|rejectOutbound|deliverOutbound|setSetting/);
+  });
+
+  /**
+   * The upcoming surface is the one most likely to grow a "queue this" button, because a list of
+   * ready drafts beside an empty approval queue is an obvious invitation. It must not: promotion
+   * belongs to the render path, which has a gate on it, and a button here would route around that.
+   */
+  it('imports nothing that can promote a draft into the queue', () => {
+    expect(code).not.toMatch(/enqueueExplorerDraft|enqueueOutbound|commitDraft|recommitDraft/);
   });
 
   it('is actually mounted, below the section gate like its sibling', async () => {

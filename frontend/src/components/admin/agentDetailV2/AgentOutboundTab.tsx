@@ -12,6 +12,7 @@ import RecipientLinks from './RecipientLinks';
 import ConfidencePanel from './ConfidencePanel';
 import PacingNotice from './PacingNotice';
 import OutboundHistoryPanel from './OutboundHistoryPanel';
+import OutboundUpcomingPanel from './OutboundUpcomingPanel';
 import AutomationControlsPanel from './AutomationControlsPanel';
 import { recipientPersonPath } from './recipientRef';
 
@@ -394,6 +395,10 @@ export default function AgentOutboundTab(): React.ReactElement {
 
       {/* What already happened, and what the rules are. Both read-only, both below the queue,
           because the question "what is waiting for me" comes before "what did she already do". */}
+      {/* Order is the reading order Ali asked for: what is waiting on him (the queue above), then
+          what is coming, then what already happened, then the controls. "What is coming" sits
+          above the history because it is the only one of the three that is about the future. */}
+      <OutboundUpcomingPanel />
       <OutboundHistoryPanel onOpen={(id) => void openOne(id)} />
       <AutomationControlsPanel />
     </div>

@@ -32,6 +32,7 @@ const mockApprove = jest.fn();
 const mockReject = jest.fn();
 const mockHistory = jest.fn();
 const mockAutomation = jest.fn();
+const mockUpcoming = jest.fn();
 jest.mock('../../../../services/mayaConsoleApi', () => ({
   listOutboundQueue: (...a: unknown[]) => mockList(...a),
   getOutboundMessage: (...a: unknown[]) => mockGet(...a),
@@ -42,6 +43,7 @@ jest.mock('../../../../services/mayaConsoleApi', () => ({
   // this file would then be about a crashed render.
   listOutboundHistory: (...a: unknown[]) => mockHistory(...a),
   getOutboundAutomation: (...a: unknown[]) => mockAutomation(...a),
+  listOutboundUpcoming: (...a: unknown[]) => mockUpcoming(...a),
   // Mirrors the real one, so the "the server's own sentence" assertion is not vacuous.
   mayaErrorMessage: (e: unknown, fallback: string) => (
     (e as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback
@@ -127,6 +129,15 @@ const labels = () => buttons().map((b) => (b.textContent || '').trim().toLowerCa
 const queueRowButtons = () => [
   ...container.querySelectorAll('[data-testid="outbound-queue-table"] tbody button'),
 ];
+/**
+ * The first control on a QUEUE row, for the tests that open a message and decide it.
+ *
+ * These used to reach for `firstQueueButton()`, the first row control
+ * anywhere on the screen. That worked only because the queue table happens to render first, and
+ * it would have silently started clicking a different panel's button the day the order changed.
+ * Scoped now, so a reordering breaks loudly or not at all.
+ */
+const firstQueueButton = () => queueRowButtons()[0] as Element | undefined;
 
 beforeEach(() => {
   mockList.mockReset().mockResolvedValue({ pending: [SUMMARY, { ...SUMMARY, id: 'msg-2' }], count: 2 });
@@ -137,6 +148,35 @@ beforeEach(() => {
     history: [HISTORY_ROW],
     count: 1,
     totals: { sent: 4, rejected: 1, failed: 0, expired: 0, pending: 2, decided_by_human: 5, decided_by_automation: 0 },
+  });
+  mockUpcoming.mockReset().mockResolvedValue({
+    ready_to_queue: [{
+      id: 'se-1',
+      stage: 'ready_to_queue',
+      subject: 'Build an MCP server this week',
+      recipient_masked: 'l***@example.com',
+      drafted_at: '2026-10-31T16:08:00.000Z',
+      age_days: 34,
+      decision_date: '2026-09-02',
+      decision_id: 'd-old',
+      refusal_reasons: [],
+      brain_snapshot_present: false,
+    }],
+    copy_refused: [{
+      id: 'se-2',
+      stage: 'copy_refused',
+      subject: 'Next step: build an MCP server',
+      recipient_masked: 'j***@example.com',
+      drafted_at: '2026-12-04T15:54:00.000Z',
+      age_days: 0,
+      decision_date: '2026-12-04',
+      decision_id: 'd-new',
+      refusal_reasons: ['Explorer subject uses a colon-separated label.'],
+      brain_snapshot_present: true,
+    }],
+    not_drafted: { count: 1349, window_days: 7, by_date: [{ decision_date: '2026-12-04', decided: 1356, drafted: 7 }] },
+    promotion: { automatic: false, explanation: 'Nothing below moves into your approval queue on its own.' },
+    totals: { ready_to_queue: 1, copy_refused: 1, oldest_age_days: 34 },
   });
   mockAutomation.mockReset().mockResolvedValue({
     rules: { min_gap_minutes: 5, per_person_cooldown_days: 3 },
@@ -181,6 +221,35 @@ describe('the list cannot decide anything', () => {
     for (const b of historyRowButtons) expect((b.textContent || '').trim()).toBe('Open');
   });
 
+  /**
+   * The upcoming lists are the surface most likely to grow a "queue this" button, because a list
+   * of ready drafts beside a nearly empty approval queue is an obvious invitation. Promotion
+   * belongs to the render path, which has a gate on it; a control here would route around it.
+   */
+  it('and the upcoming lists carry no row control at all', async () => {
+    await render();
+    const upcoming = container.querySelector('[data-testid="outbound-upcoming-table"]');
+    const refused = container.querySelector('[data-testid="outbound-refused-table"]');
+    // CONTROL: both tables really did render, so the counts below are not counts of nothing.
+    expect(upcoming).toBeTruthy();
+    expect(refused).toBeTruthy();
+    expect(upcoming!.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(refused!.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(upcoming!.querySelectorAll('tbody button')).toHaveLength(0);
+    expect(refused!.querySelectorAll('tbody button')).toHaveLength(0);
+  });
+
+  it('says plainly that nothing in the upcoming lists moves on its own', async () => {
+    await render();
+    const text = container.textContent || '';
+    // The sentence is the panel, not a footnote: without it, 54 rows under the word "upcoming"
+    // would assert a pipeline that does not run.
+    expect(text).toContain('Nothing here moves on its own');
+    expect(text).toContain('34 days old');
+    // The gate's own reason, so a held message is distinguishable from one awaiting approval.
+    expect(text).toContain('colon-separated label');
+  });
+
   it('renders no approve or reject control before a message is opened', async () => {
     await render();
     expect(labels().some((l) => l.includes('approve'))).toBe(false);
@@ -209,7 +278,7 @@ describe('a decision is made on one opened message', () => {
    */
   it('renders the message without letting it become live markup here', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     expect(mockGet).toHaveBeenCalledWith('msg-1');
 
     const frame = container.querySelector('iframe');
@@ -222,7 +291,7 @@ describe('a decision is made on one opened message', () => {
 
   it('still offers the exact bytes, as text', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     const toBytes = buttons().find((b) => /exact bytes/i.test(b.textContent || ''));
     expect(toBytes).toBeDefined();
     await click(toBytes!);
@@ -237,7 +306,7 @@ describe('a decision is made on one opened message', () => {
 
   it('now offers exactly one approve, for that one id', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     const approve = buttons().filter((b) => (b.textContent || '').toLowerCase().includes('approve'));
     expect(approve).toHaveLength(1);
     await click(approve[0]);
@@ -247,7 +316,7 @@ describe('a decision is made on one opened message', () => {
 
   it('never names an approver, because the server reads it off the session', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     await click(buttons().find((b) => (b.textContent || '').toLowerCase().includes('approve'))!);
     const [, second] = mockApprove.mock.calls[0];
     expect(second).toBeUndefined();
@@ -256,7 +325,7 @@ describe('a decision is made on one opened message', () => {
 
   it('will not reject without a note', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     const reject = buttons().find((b) => (b.textContent || '').trim() === 'Reject') as HTMLButtonElement;
     expect(reject.disabled).toBe(true);
     await click(reject);
@@ -268,7 +337,7 @@ describe('a decision is made on one opened message', () => {
       response: { data: { error: 'This message changed after it was composed. It was not sent. Compose it again.' } },
     });
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     await click(buttons().find((b) => (b.textContent || '').toLowerCase().includes('approve'))!);
     expect(container.textContent).toContain('It was not sent. Compose it again.');
   });
@@ -276,7 +345,7 @@ describe('a decision is made on one opened message', () => {
   it('closes the message and refreshes the queue after a decision', async () => {
     await render();
     expect(mockList).toHaveBeenCalledTimes(1);
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     await click(buttons().find((b) => (b.textContent || '').toLowerCase().includes('approve'))!);
     expect(mockList).toHaveBeenCalledTimes(2);
     // And the panel is gone, so a second click cannot re-decide what was just decided.
@@ -286,7 +355,7 @@ describe('a decision is made on one opened message', () => {
 
   it('never shows an unmasked address, because the API does not carry one', async () => {
     await render();
-    await click(container.querySelector('tbody button'));
+    await click(firstQueueButton());
     expect(container.textContent).toContain('s***@example.com');
     expect(container.textContent).not.toContain('student@example.com');
   });

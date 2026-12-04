@@ -5,10 +5,11 @@ import { classifyError } from '../../utils/errorClassifier';
 import { listOutboundHistory, outboundHistoryTotals } from '../../services/maya/outboundHistory';
 import { pacingRules } from '../../services/maya/outboundPacing';
 import { automationControls } from '../../services/maya/outboundAutomationControls';
+import { listOutboundUpcoming } from '../../services/maya/outboundUpcoming';
 
 /**
- * Two read-only surfaces beside the approval queue: what already happened, and what the rules
- * currently are.
+ * Three read-only surfaces beside the approval queue: what already happened, what is prepared
+ * but has not reached the queue, and what the rules currently are.
  *
  * ── WHY THESE PATHS DO NOT LIVE UNDER `/outbound/` ──────────────────────────────────────────
  *
@@ -45,6 +46,11 @@ const STATUSES = [
 const HistoryQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
   status: z.enum(STATUSES).optional(),
+});
+
+const UpcomingQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  window_days: z.coerce.number().int().min(1).max(60).optional(),
 });
 
 function badRequest(res: Response, message: string, issues?: z.ZodIssue[]): void {
@@ -86,6 +92,32 @@ router.get('/api/admin/maya/outbound-history', requireAdmin, async (req: Request
     res.json({ history: rows, count: rows.length, totals });
   } catch (err) {
     fail(res, 'maya_outbound_history_failed', err);
+  }
+});
+
+/**
+ * What is prepared and has not reached the queue.
+ *
+ * Read-only, and it cannot promote anything: a message arrives in the approval queue through the
+ * render path that creates it, which has a gate on it, and never from this screen. The response
+ * carries no body and no raw address, and it carries `promotion`, which states in words whether
+ * anything moves these along without a person. That sentence is the point of the surface rather
+ * than a footnote: measured on 2026-12-04, nothing does.
+ */
+router.get('/api/admin/maya/outbound-upcoming', requireAdmin, async (req: Request, res: Response) => {
+  const query = UpcomingQuerySchema.safeParse(req.query ?? {});
+  if (!query.success) {
+    badRequest(res, 'limit must be 1 to 200 and window_days must be 1 to 60', query.error.issues);
+    return;
+  }
+  try {
+    const upcoming = await listOutboundUpcoming({
+      limit: query.data.limit,
+      windowDays: query.data.window_days,
+    });
+    res.json(upcoming);
+  } catch (err) {
+    fail(res, 'maya_outbound_upcoming_failed', err);
   }
 });
 

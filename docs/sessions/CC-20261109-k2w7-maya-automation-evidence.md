@@ -158,3 +158,80 @@ also Open. Strictly stronger than before, not weaker.
 - `AgentOutboundTab.tsx` is now 401 lines, over the 300-line soft target and under the 500 hard
   ceiling. It is the next split candidate; splitting it in this PR would have moved the markup the
   control-counting test reads in the same change that added a second table, which is the wrong order.
+
+---
+
+# The "Upcoming" category (same PR)
+
+Ali, 2026-12-04: *"Can we have an upcoming category too"*.
+
+## I measured production before building it, and the measurement changed the build
+
+The obvious panel lists the un-queued drafts under the word "upcoming" and stops. Measured
+read-only against production, that would have been false.
+
+| Measurement | Result |
+|---|---|
+| Explorer drafts not in the approval queue | **54** passing the copy gate, **23** refused by it |
+| Already in the queue (so correctly excluded, not double-counted) | **1** |
+| Drafts ever written in UTC hour 7, the nightly render's cron hour | **0 of 78** |
+| Hours drafts were actually written in (UTC) | 3, 11, 12, 13, 15, 16, 17, 23 |
+| Oldest 29 drafts | decision dates **2026-08-31 / 09-02**, written **2026-10-31 to 11-02** |
+
+**The nightly render has never produced a draft in its life.** Its entry point refuses unless the
+draft-render feature is on, and that feature is deliberately unset, so every draft in the database
+was produced by somebody running a render by hand. The oldest 29 are hand-run backfills of
+decisions that were two months old when they were drafted.
+
+And nothing will pick them up later: a draft reaches the queue only inside the run that creates
+it (and only while Explorer sending is on), the renderer skips any decision that already carries a
+draft, and a run only ever looks at its own date. Nothing revisits yesterday.
+
+## So the panel leads with that sentence
+
+"Upcoming" here means **prepared, not scheduled**. The first thing on the panel is whether
+anything moves these along without a person, because a screen printing 54 rows under the word
+"upcoming" and saying nothing else would be asserting a pipeline that does not run. Three honest
+tiers:
+
+1. **Drafted and waiting (54)** — passed the copy gate, not queued. Age is a column, and anything
+   over a fortnight is called out, because at that age the draft describes a person's situation as
+   it was rather than as it is.
+2. **Held by the copy gate (23)** — with the gate's own sentences inline. These are not waiting on
+   approval; they are waiting on the copy or the rule.
+3. **Decided, with no message written** — a per-day count, not a list of rows.
+
+## No row control, deliberately
+
+Two reasons rather than an omission. There is no detail read to open, because
+`GET /api/admin/maya/outbound/:id` serves the approval queue and by definition nothing here is in
+it, so a button would 404 on every row. And this is the surface most likely to grow a "queue this"
+button, since a list of ready drafts beside a nearly empty queue is an obvious invitation;
+promotion belongs to the render path, which has a gate on it. Both the service test and the route
+test assert that nothing promoting, approving or sending is even imported.
+
+## BREAK list for this slice
+
+| Broken under | What happened | Hardening |
+|---|---|---|
+| Two approvals sharing one `composed_by` | A `LEFT JOIN ... IS NULL` would multiply one draft into two identical rows and inflate the count on screen. The join key is a composed string, not a declared FK with a unique index. | `NOT EXISTS`, which cannot multiply whatever the data looks like. A test pins that no `LEFT JOIN` appears. |
+| A fourth draft status added later | An exclusion list (`status <> 'explorer_draft_superseded'`) would silently admit it. | The two statuses are named positively, from the shared constants. A test pins that no exclusion form is used. |
+| A draft written in the future | A negative age would sort it as the newest thing on screen and make `oldest_age_days` a lie. | Clamped at zero, with a test. Same clock-skew case as the send gap. |
+| Nothing prepared at all | `oldest_age_days: 0` would read as "something was drafted today". | Null, with a test. |
+| A day whose drafted count exceeds its decided count | The shortfall would contribute a negative number to the total. | Clamped per day, with a test. |
+| A malformed `quality_gate` blob | Reading as "no reasons" is fine; reading as "it passed" is not. | Reasons are parsed defensively and the screen says "no reason recorded". A passing draft never shows the gate notes it auto-fixed, which would make a fixed nit look like the reason something is stuck. |
+| A reordered screen | Nine tests clicked `tbody button`, the first row control **anywhere** on the page. That worked only because the queue table happens to render first. | Scoped to the queue table via `firstQueueButton()`. Strictly stronger, and it is why adding a third panel did not quietly repoint those tests. |
+
+## Verification
+
+- **My own control test failed first, correctly.** The comment-stripping control used the phrase
+  "approval queue", which the module prints in a real string the screen shows, so it could never
+  be absent after stripping. Replaced with a phrase that exists only in the commentary. That is
+  exactly the false negative a control is for, and it was mine.
+- **backend `tsc --noEmit`** with the heap flag: **exit 0**, proven live by planting
+  `const CONTROL_PLANTED_ERROR: number = '...'` in the new service, confirming it was reported by
+  file and line (`outboundUpcoming.ts(296,7): error TS2322`), then removing it and re-running clean.
+- **backend jest** over `src/services/maya`, `src/routes/admin`, `src/config` and
+  `src/services/explorerGrowth`: **301 suites passed**, 5,196 tests, 35 skipped, 2 suites skipped.
+  Read from the `Test Suites:` line.
+- **frontend: not verifiable in this worktree**, as before. CI is the authority.
