@@ -28,6 +28,7 @@
 import { z } from 'zod';
 import { OPERATING_MODELS } from '../demoShape/operatingModel';
 import { ATTENTION_MODELS, ATTENTION_SIGNALS } from '../demoShape/attentionModel';
+import { REGISTER_KINDS } from '../demoShape/designRegisters';
 import { LEADS, archetypeSupported, type ShapeEntity, type ShapeKind } from '../demoScaffold/shapeToScreens';
 
 /** The seven states an action can be in. `done` is deliberately NOT one of them. */
@@ -199,6 +200,27 @@ export const DemoSpecSchema = z.object({
         kind: z.enum(ATTENTION_MODELS),
         why: z.string().min(1),
         evidence: z.array(z.enum(ATTENTION_SIGNALS)).min(1),
+      })
+      .optional(),
+    /**
+     * WHAT TRADE THIS IS, which `attention_model` deliberately does not say.
+     *
+     * A dental practice and an airline ground crew can both be watched from a wallboard, so the
+     * way of watching alone leaves the two demos identical. This is the other axis.
+     *
+     * `evidence` here is free text, unlike the attention model's closed signal list, and the
+     * difference is honest rather than sloppy: a signal is something this engine can recompute
+     * from the event stream, while the evidence for a trade is the business's own nouns and no
+     * closed enum could hold them. What keeps the claim from being free is that the engine does
+     * not read this field to decide anything. `validateRegister` re-derives the proof from the
+     * spec's entity keys, policy refs, system refs and persona role, and the store refuses a
+     * claim those do not support. The prose is for the reader; the proof is recomputed.
+     */
+    register: z
+      .object({
+        kind: z.enum(REGISTER_KINDS),
+        why: z.string().min(1),
+        evidence: z.array(z.string().min(1)).min(1),
       })
       .optional(),
   }),

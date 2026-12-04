@@ -10,6 +10,7 @@
 import { renderConnectedDemo, DEMO_DESIGN_SLOT } from '../demoRender';
 import { demoKitFiles } from '../demoKit';
 import { FONT_STACKS } from '../demoShape/designTokens';
+import { ATTENTION_MODELS } from '../demoShape/attentionModel';
 
 const ENGINE = demoKitFiles().find((f) => f.path.endsWith('index.html'))!.content;
 
@@ -175,14 +176,22 @@ describe('a proven attention claim earns a room', () => {
     expect(rooms[2]).toContain(FONT_STACKS.sitka);
   });
 
-  it('leaves a claim with no room yet looking exactly as it always did', () => {
+  it('gives all six ways of watching six different rooms, with none falling back', () => {
     /*
-     * `ledger` is a real, validated attention model with no archetype yet. The fallback has to be
-     * the engine's own look and not the nearest room, because a demo that looks decided when it
-     * was guessed is the thing this whole ladder exists to end.
+     * This replaces a D3 test that used `ledger` as the example of a claim with NO room, asserting
+     * it rendered the pre-change bytes. True when written, deliberately false now: D4 houses the
+     * last three. The fallback assertion did not just get deleted, because the behavior still
+     * matters. It moved to where it can still be exercised: `designArchetypes.test.ts` proves a
+     * kind from outside the vocabulary returns null. It cannot be proved from here any more,
+     * because `attention_model.kind` is a closed enum and a spec carrying an unknown kind does
+     * not survive the contract to reach the renderer at all.
      */
-    const ledger = claimed('ledger');
-    expect(renderConnectedDemo(ledger, ENGINE)).toBe(renderConnectedDemo(ledger, ENGINE_BEFORE));
+    const styles = ATTENTION_MODELS.map((kind) => {
+      const html = renderConnectedDemo(claimed(kind), ENGINE);
+      return html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    });
+    expect(new Set(styles).size).toBe(ATTENTION_MODELS.length);
+    for (const style of styles) expect(style).toContain(':root {\n  --accent:');
   });
 
   it('lets a STATED design beat the room the claim earned, because inference never beats a statement', () => {

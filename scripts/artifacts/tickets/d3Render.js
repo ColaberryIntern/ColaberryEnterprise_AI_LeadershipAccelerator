@@ -203,8 +203,8 @@ function buildVisual() {
     height: 22,
   })}</div>
 
-  <div class="foot">Colaberry &middot; Session CC-20261204-d3m1 &middot; PR #4719 &middot; every figure
-  here is a recorded test result, not an estimate</div>`;
+  <div class="foot">Colaberry &middot; Session CC-20261204-d3m1 &middot; PR #4719 merged
+  <code>75936b6a0</code> &middot; every figure here is a recorded test result, not an estimate</div>`;
   return shell('Three ways of watching, three rooms', body, true);
 }
 
@@ -286,6 +286,9 @@ function buildDocument() {
   <tr><td>Banned-word outbound-copy ratchet</td><td class="ok">green</td></tr>
   <tr><td>Runbook coverage gate</td><td class="ok">green, row added for the new module</td></tr>
   <tr><td>Rebased onto merged D2</td><td class="ok"><code>8628690cd</code>, sweep re-run after</td></tr>
+  <tr><td>American-spelling ratchet</td><td class="ok">green, after CI caught 12 it had reached</td></tr>
+  <tr><td>CI on PR #4719</td><td class="ok">11 of 11 checks green</td></tr>
+  <tr><td>Merged</td><td class="ok"><code>75936b6a0</code>, 4 Dec 2026</td></tr>
   </table>
   <p style="margin-top:6px">Stated rather than smoothed over: the 9 remaining <code>tsc</code> errors
   in this worktree are its missing <code>maxmind</code> and <code>@anthropic-ai/sdk</code>, both green

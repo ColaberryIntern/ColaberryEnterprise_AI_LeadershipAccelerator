@@ -11,19 +11,17 @@ import {
   DESIGN_ARCHETYPES,
   ARCHETYPE_KINDS,
   UNHOUSED_KINDS,
-  CONTRAST_PAIRS,
   designForAttention,
   archetypeFor,
-  contrastRatio,
-  missingTokens,
 } from '../demoShape/designArchetypes';
+import { CONTRAST_PAIRS, contrastRatio, missingTokens } from '../demoShape/designContrast';
 import { ATTENTION_MODELS } from '../demoShape/attentionModel';
 import { DESIGN_TOKENS, TOKEN_GROUPS, validateDesign, differingGroups } from '../demoShape/designTokens';
 
 describe('each room is a whole room', () => {
   it('states every token the engine defines, so none is half-applied', () => {
     for (const a of DESIGN_ARCHETYPES) {
-      expect({ kind: a.kind, missing: missingTokens(a) }).toEqual({ kind: a.kind, missing: [] });
+      expect({ kind: a.kind, missing: missingTokens(a.tokens) }).toEqual({ kind: a.kind, missing: [] });
     }
   });
 
@@ -139,25 +137,30 @@ describe('every room is legible, measured rather than claimed', () => {
   });
 });
 
-describe('a way of watching with no room falls back, and says which those are', () => {
-  it('houses exactly wallboard, gate and chronicle', () => {
-    expect([...ARCHETYPE_KINDS].sort()).toEqual(['chronicle', 'gate', 'wallboard']);
-  });
-
-  it('accounts for every attention model, housed or not', () => {
-    expect([...ARCHETYPE_KINDS, ...UNHOUSED_KINDS].sort()).toEqual([...ATTENTION_MODELS].sort());
-  });
-
-  it('returns null for a model with no room yet, rather than the nearest one', () => {
+describe('every way of watching has a room, and anything else falls back', () => {
+  it('houses all six, with none left falling back', () => {
     /*
-     * The assertion that keeps this honest. Dressing a ledger as a wallboard because wallboard is
-     * the closest match is exactly the behavior this ladder exists to end: it would produce a
-     * demo that looks decided when it was guessed.
+     * These two assertions read as one claim and are not. The first says the set is exactly the
+     * six the engine knows; the second says nothing was left behind. Written separately because
+     * a single `toEqual` against a hand-typed list of six passes just as happily when a seventh
+     * attention model is added and nobody gives it a room.
      */
-    for (const kind of UNHOUSED_KINDS) {
-      expect(designForAttention(kind)).toBeNull();
+    expect([...ARCHETYPE_KINDS].sort()).toEqual([...ATTENTION_MODELS].sort());
+    expect(UNHOUSED_KINDS).toEqual([]);
+  });
+
+  it('still refuses to guess for a kind this engine does not know', () => {
+    /*
+     * D3 proved this with the three models that had no room yet. All six are housed now, so the
+     * only unhoused case left is a kind from outside the vocabulary, and that is the case that
+     * actually has to keep working: a spec carrying a kind this build has never heard of must
+     * render the engine's own look rather than the nearest room. Dressing an unknown claim in
+     * somebody else's room is the behavior this ladder exists to end, and the assertion for it
+     * must not disappear along with the gap that first motivated it.
+     */
+    for (const unknown of ['dashboard', 'wallboards', 'WALLBOARD', 'gate ', '']) {
+      expect(designForAttention(unknown)).toBeNull();
     }
-    expect(UNHOUSED_KINDS.length).toBeGreaterThan(0);
   });
 
   it('returns null for nonsense rather than throwing', () => {
