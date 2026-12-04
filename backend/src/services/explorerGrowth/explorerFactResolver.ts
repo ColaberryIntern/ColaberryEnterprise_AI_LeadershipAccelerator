@@ -168,5 +168,21 @@ export function buildExplorerFactSet(
     // catalogue rather than inventing.
     .flatMap((p) => [...priceSurfaceForms(p.price), ...priceSurfaceForms(p.per_month)]);
 
-  return { dates, prices, seats };
+  // PROGRESS IS EMPTY, AND THAT IS A STATEMENT RATHER THAN AN OMISSION.
+  //
+  // Nothing in this system resolves where a given learner stands in the curriculum. The Explorer
+  // profile carries no curriculum position, and `selectStepIndex` derives its sequence number
+  // from HOW MANY TIMES THIS PERSON HAS BEEN DRAFTED, not from anything they did. So there is no
+  // honest value to put here, and inventing one to make copy pass would defeat the guard it
+  // feeds.
+  //
+  // Empty means the guard refuses every sentence that tells a learner what they have completed
+  // or what comes next for them. That is the intended behaviour until a real position exists:
+  // see the PROGRESS CLAIMS block in `explorerFactGuard.ts` for the message that caused it.
+  //
+  // WHEN A REAL POSITION BECOMES RESOLVABLE, fill this array with its surface forms here. The
+  // guard needs no change; the sentences simply start passing when they are true.
+  const progress: readonly string[] = [];
+
+  return { dates, prices, seats, progress };
 }
