@@ -29,7 +29,7 @@ const mockFindOne = jest.fn();
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeStepClose', () => ({ attachStepArtifacts: (...a: any[]) => mockAttach(...a), closeStep: (...a: any[]) => mockCloseStep(...a) }));
 
 import { CHECKLIST, checklistTitle } from '../../services/enterpriseIntake/enterpriseIntakeChecklist';
-import { ALI, planForList, run, undo } from '../backfillIntakeTicketDetails';
+import { ALI, planForList, readableText, run, undo } from '../backfillIntakeTicketDetails';
 import { closeOneStep, closeOneTodo } from '../closeIntakeTodo';
 
 const intake = { id: 'i-nw', company: 'Northwind Millwork Test', full_name: 'Test Person', email: 'ali+nw@colaberry.com', lead_id: 9, bc_todolist_id: '500' };
@@ -176,6 +176,21 @@ describe('closeIntakeTodo --todo (a Next: or hand-added to-do)', () => {
 });
 
 describe('undo (on the fake client)', () => {
+  it('still clears a description Basecamp has rewritten (dir="auto" on every div), as found in production', async () => {
+    await run({ dry: false, ledger, intakeId: null });
+    for (const id of [1, 3]) store.set(id, { ...store.get(id)!, description: String(store.get(id)!.description).replace(/<div>/g, '<div dir="auto">') });
+    const r = await undo(ledger);
+    expect(r.cleared).toBe(3);
+    expect(store.get(1)!.description).toBe('');
+    expect(store.get(3)!.description).toBe('');
+  });
+
+  it('readableText ignores markup but not words', () => {
+    expect(readableText('<div><strong>What</strong></div><div>Do it &amp; ship</div>')).toBe(readableText('<div dir="auto"><strong>What</strong></div>\n<div dir="auto">Do it &amp; ship</div>'));
+    expect(readableText('<div>What</div><div>Do it</div>')).not.toBe(readableText('<div>What</div><div>Do it now</div>'));
+    expect(readableText('')).toBe('');
+  });
+
   it('clears what it wrote, leaves an edited description alone, trashes its attachment comment; twice is safe', async () => {
     await run({ dry: false, ledger, intakeId: null });
     store.set(2, { ...store.get(2)!, description: '<div>edited by a person</div>' });

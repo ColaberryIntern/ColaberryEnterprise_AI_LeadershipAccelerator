@@ -1,5 +1,8 @@
 /* Driver: rebuild Colaberry Live tickets in the full contract format. DRY=1 writes nothing. */
 const { api, render, GOV, PROJECT, ALI, PIYUSH, SOHAIL, ALEEM, DRY } = require('/tmp/clRebuild.js');
+// Closes only through the two-PDF close gate (Ali, 2026-12-04). A migrated to-do without its two PDFs stays open.
+const { closeWithGate } = require(require('path').resolve(__dirname, '../../../../scripts/lib/bcCloseGate'));
+const gateApi = { get: (p) => api('GET', p), post: (p, b) => api('POST', p, b) };
 const { F, DONE, OPEN } = require('/tmp/clTickets.js');
 const { OPEN2 } = require('/tmp/clTickets2.js');
 const { OPEN3 } = require('/tmp/clTickets3.js');
@@ -116,7 +119,11 @@ async function main() {
     const todo = await api('POST', `/buckets/${PROJECT}/todolists/${groupIds[gi]}/todos.json`, {
       content: `${d.id} - ${d.t}`, description: body, assignee_ids: [IDS[d.who]],
     });
-    await api('POST', `/buckets/${PROJECT}/todos/${todo.id}/completion.json`, {});
+    const verdict = await closeWithGate(gateApi, PROJECT, todo.id);
+    if (!verdict.ok) {
+      console.log(`   [ ] ${d.id}  left open, close gate rule ${verdict.rule}: ${verdict.reason}`);
+      continue;
+    }
     closed += 1;
     console.log(`   [x] ${d.id}  ${d.t.slice(0, 64)}`);
   }

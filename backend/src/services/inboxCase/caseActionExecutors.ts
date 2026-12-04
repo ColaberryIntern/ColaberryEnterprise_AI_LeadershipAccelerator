@@ -3,6 +3,7 @@ import InboxCaseAction from '../../models/InboxCaseAction';
 import { getColaberryGmailClient, getPersonalGmailClient } from '../inbox/inboxSyncService';
 import { archiveMessage as archiveHotmailMessage, isConfigured as isHotmailConfigured } from '../inbox/graphMailService';
 import { bcPost, bcPut } from '../ops/basecampClient';
+import { closeTicket } from '../ops/basecampTickets';
 import { lintAliEmail, normalizeAliEmailText, normalizeAliSubject, STYLE_KIT_URL } from '../email/aliEmailStyle';
 
 // Per-action-type executors for the durable-outbox action executor
@@ -188,8 +189,11 @@ export async function executeBasecampCompleteTodo(action: InboxCaseAction, item:
   const projectId = (action.payload.project_id as string) || (item?.snapshot as any)?.project_id;
   const todoId = action.target_id || item?.source_id;
   if (!projectId || !todoId) throw new ClassifiedExecutionError('ValidationError', 'BASECAMP_COMPLETE_TODO missing project_id or todo id');
-  await withClassifiedProviderCall('basecamp', () => bcPut(`/buckets/${projectId}/todos/${todoId}/completion.json`));
-  return { todo_id: todoId, completed: true };
+  // Closes only through the two-PDF gate (Ali, 2026-12-04). A refusal leaves the to-do open and fails the action
+  // with the gate's reason, so the operator sees what is missing instead of a silent close.
+  const verdict = await withClassifiedProviderCall('basecamp', () => closeTicket(String(projectId), todoId));
+  if (!verdict.ok) throw new ClassifiedExecutionError('ContractViolation', `Basecamp close gate refused (rule ${verdict.rule}): ${verdict.reason}`);
+  return { todo_id: todoId, completed: true, already: verdict.already };
 }
 
 // Internal, non-external actions: always succeed deterministically, no

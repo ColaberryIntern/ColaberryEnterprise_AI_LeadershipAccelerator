@@ -744,7 +744,7 @@ Ali, 2026-12-04: "You can't close tickets without 2 visual html's converted to p
 - **Close:** only after two PDFs rendered from HTML (a one-page visual and a document) are attached, and only through the gate: `closeTicket` in code, `scripts/artifacts/closeTicket.js` or the skill's `.claude/skills/kit-to-ladder/scripts/closeout.js` from a session. Never call the completion endpoint directly. The hook `~/.claude/hooks/bc-close-gate.js` blocks it in a session and `scripts/lint-bc-close.js` fails CI on it.
 - If the gate refuses, the ticket stays open: fix the artifacts, never route around it.
 
-Full procedure, PDF rules and known open bypasses: see `directives/create-and-close-basecamp-tickets.md`.
+Full procedure, PDF rules, and how host and skill scripts close (scripts/lib/bcCloseGate.js): see `directives/create-and-close-basecamp-tickets.md`.
 
 ---
 

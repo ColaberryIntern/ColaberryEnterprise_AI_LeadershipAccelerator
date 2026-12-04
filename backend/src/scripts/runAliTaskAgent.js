@@ -122,12 +122,13 @@ async function processItem(item, runId, state) {
       return { outcome: 'queued', label, item, note: 'Drafted, waiting for you to review + send' };
     }
     await postComment({ projectId, todoId, html: draft.html, runId });
-    if (ALLOW_COMPLETE) {
-      await completeTodo({ projectId, todoId, runId });
-    }
-    state.tasks[todoId] = { at: new Date().toISOString(), hash, kind, action: ALLOW_COMPLETE ? 'done+completed' : 'done' };
+    let closed = null;
+    if (ALLOW_COMPLETE) closed = await completeTodo({ projectId, todoId, runId });
+    const completed = !!(closed && closed.ok);
+    state.tasks[todoId] = { at: new Date().toISOString(), hash, kind, action: completed ? 'done+completed' : 'done' };
     saveState(state);
-    return { outcome: 'done', label, item, note: ALLOW_COMPLETE ? 'Deliverable posted + todo completed' : 'Deliverable posted' };
+    const gateNote = closed && !closed.ok ? ` (left open: close gate rule ${closed.rule}: ${closed.reason})` : '';
+    return { outcome: 'done', label, item, note: (completed ? 'Deliverable posted + todo completed' : 'Deliverable posted') + gateNote };
   } catch (e) {
     return { outcome: 'failed', label, item, reason: `post failed: ${e.message}` };
   }

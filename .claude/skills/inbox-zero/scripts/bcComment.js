@@ -5,7 +5,9 @@
 //   ssh root@95.216.199.47 "docker exec -i -e BUCKET=47346103 -e RECORDING=10068242217 -e MARK='[decision-2026-09-17-x]' -e MENTION_IDS=33056069 -e HTML_B64=<base64 html> accelerator-backend node -" < bcComment.js
 // Env: BUCKET, RECORDING (todo/message/document id), HTML_B64 (comment body, base64 so quoting
 //      never bites), MARK (required), MENTION_IDS (comma-separated person ids; each becomes a real
-//      <bc-attachment> mention prepended to the body), COMPLETE=1 (also complete the to-do).
+//      <bc-attachment> mention prepended to the body), COMPLETE=1 (also complete the to-do, only through the
+//      two-PDF close gate in /app/dist/services/ops/basecampTickets: a to-do without two different PDFs stays
+//      open and the output says why, as "completed": false plus "gate").
 // Safety: refuses to run unless the token resolves to Ali (person 17454835). The live token is the
 // prod host's, refreshed from CCPP by refreshBcToken; it is never printed.
 const fs = require('fs');
@@ -40,11 +42,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     posted = c.app_url;
   }
   let completed = null;
+  let gate = null;
   if (process.env.COMPLETE === '1') {
-    const t = await api('GET', '/buckets/' + BUCKET + '/todos/' + RECORDING + '.json');
-    if (!t.completed) await api('POST', '/buckets/' + BUCKET + '/todos/' + RECORDING + '/completion.json');
+    const { closeTicket } = require('/app/dist/services/ops/basecampTickets');
+    const verdict = await closeTicket(BUCKET, RECORDING, { get: (p) => api('GET', p), getAll: (p) => api('GET', p), post: (p, b) => api('POST', p, b) });
+    if (!verdict.ok) gate = 'rule ' + verdict.rule + ': ' + verdict.reason;
     completed = (await api('GET', '/buckets/' + BUCKET + '/todos/' + RECORDING + '.json')).completed;
   }
-  fs.writeSync(1, JSON.stringify({ posted, completed }) + '\n');
+  fs.writeSync(1, JSON.stringify(gate ? { posted, completed, gate } : { posted, completed }) + '\n');
   process.exit(0);
 })().catch((e) => { fs.writeSync(2, 'ERR ' + (e.stack || e) + '\n'); process.exit(1); });

@@ -9,9 +9,9 @@
  * backend/src/services/ops/basecampTickets.ts closeTicket(), which refuses unless two distinct PDFs are attached.
  * This lint fails CI when any other file calls the Basecamp completion endpoint, so a new direct close cannot ship.
  *
- * Existing direct closes are listed in ALLOW, each with the reason it is there. "OPEN DEFECT" entries are known
- * bypasses waiting on a fix (named in the BT PR for Ali); they are listed so the lint can be strict today without
- * pretending they are fine. A stale entry (the file no longer closes anything) is reported so the list shrinks.
+ * Existing direct closes are listed in ALLOW, each with the reason it is there. The five "OPEN DEFECT" bypasses
+ * (inbox case actions, @CB, the Ali Task Agent, bc-initiative, inbox-zero) now close through the gate (2026-12-04),
+ * so none remain. A stale entry (the file no longer closes anything) is reported so the list shrinks.
  *
  * Matching: the endpoint path, plus the string-splitting forms used to step around the hook. Comment-only lines
  * are skipped (a comment that mentions the endpoint is not a call). __tests__ folders are skipped.
@@ -32,12 +32,8 @@ const GATE = 'backend/src/services/ops/basecampTickets.ts';
 const ONE_OFF = 'one-off operational script that predates the ticket standard (2026-12-04); new scripts close via scripts/artifacts/closeTicket.js or closeout.js';
 const ALLOW = {
   'scripts/artifacts/closeTicket.js': 'the audited Claude Code close path: refuses without two PDFs (bc-close rules)',
+  'scripts/lib/bcCloseGate.js': 'the JS twin of the gate for host and skill scripts; bcCloseGateParity.test.ts proves it gives the TS gate\'s verdicts',
   'backend/src/services/ops/internRequestTickets.ts': 'Ali exemption 2026-12-02: closes an intern request when the intern marks it done in the app',
-  'backend/src/services/inboxCase/caseActionExecutors.ts': 'OPEN DEFECT (BT PR): inbox case action closes a to-do without the two PDFs',
-  'scripts/ops-engine/cb-system-handler.js': 'OPEN DEFECT (BT PR): CB system handler closes a to-do without the two PDFs',
-  'backend/src/scripts/lib/aliTaskAgent/executor.js': 'OPEN DEFECT (BT PR): Ali task agent completeTodo, gated behind --allow-complete, no PDFs',
-  '.claude/skills/bc-initiative/scripts/bootstrap.js': 'OPEN DEFECT (BT PR): bc-initiative bootstrap closes its seed to-do without PDFs',
-  '.claude/skills/inbox-zero/scripts/bcComment.js': 'OPEN DEFECT (BT PR): inbox-zero closes the ticket it comments on without PDFs',
   'backend/src/scripts/approveHubspotReplacementSpec.js': ONE_OFF,
   'backend/src/scripts/backfillCbMissedMentions.js': ONE_OFF,
   'backend/src/scripts/buildAliPersonalSalesRepLists.js': ONE_OFF,
