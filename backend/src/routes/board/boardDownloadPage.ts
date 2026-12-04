@@ -10,6 +10,19 @@ export interface PageManifest { version: string; sha256: string; bytes: number }
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const BASE = '/api/board/download';
 
+/**
+ * One link bar on all three SYNAPSE pages (CC-20261201-4x3a, Ram 2026-12-03: "quick links to the various SYNAPSE pages").
+ * guide.html and staff.html are static files, so they carry a copy of NAV_CSS and pageNav('guide' | 'staff'); the route
+ * test fails if a copy drifts from these. Plain colors, not the pages' own variables, so it looks the same on each.
+ */
+export type SynapsePage = 'download' | 'staff' | 'guide';
+export const NAV_CSS = '.snav{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:14px 0 4px}'
+  + '.snav a{color:#b4c2e4;text-decoration:none;font:600 14px "Segoe UI",system-ui,Arial,sans-serif;padding:7px 16px;border:1px solid #2a3a70;border-radius:99px}'
+  + '.snav a:hover{color:#f1f6ff;border-color:#38e1ff}.snav a[aria-current=page]{color:#050816;background:#38e1ff;border-color:#38e1ff}'
+  + '.snav a:focus-visible{outline:3px solid #fff;outline-offset:2px}';
+const NAV_LINKS: [SynapsePage, string, string][] = [['download', `${BASE}`, 'Download'], ['staff', `${BASE}/staff/`, 'Staff setup'], ['guide', `${BASE}/guide/`, 'How it works']];
+export const pageNav = (current: SynapsePage): string => `<nav class="snav" aria-label="SYNAPSE pages">${NAV_LINKS.map(([k, href, label]) => `<a href="${href}"${k === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
+
 const CSS = `:root{--bg:#060a18;--card:#0e1630;--line:#22305c;--ink:#eef4ff;--dim:#a9b8dc;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a1a66 0,transparent 60%),radial-gradient(800px 500px at 0 10%,#06355a 0,transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,Arial,sans-serif}
 .w{max-width:1060px;margin:0 auto;padding:0 18px}a{color:var(--cy)}h1,h2,h3,p{margin:0}section{padding:34px 0}
@@ -48,7 +61,7 @@ const card = (chip: 'now' | 'next', title: string, text: string) =>
 export function downloadPage(m: PageManifest, media = true): string {
   const v = esc(m.version), kb = Math.round(m.bytes / 1024), file = `${BASE}/tab-board-intern.vsix`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SYNAPSE | Plug in. Build together.</title>
-<meta name="description" content="Your AI tabs, your stories and your team, connected in VS Code."><style>${CSS}</style></head><body><main>
+<meta name="description" content="Your AI tabs, your stories and your team, connected in VS Code."><style>${CSS}${NAV_CSS}</style></head><body><div class="w">${pageNav('download')}</div><main>
 <header class="hero">${NET}<div class="w"><p class="eye">COLABERRY</p><h1>SYNAPSE</h1><p class="tag">One builder is a spark. Connected, we&#39;re a mind.</p>
 <p class="pitch">Your AI builds in VS Code. Your work lives in Enterprise. Your team is building right beside you. SYNAPSE connects all three in one panel, so you always know what is next, who is building now, and how to jump in.</p>
 <div class="row"><a class="btn" href="${file}" download>Download SYNAPSE</a><a class="btn g" href="#start">See the steps</a></div>

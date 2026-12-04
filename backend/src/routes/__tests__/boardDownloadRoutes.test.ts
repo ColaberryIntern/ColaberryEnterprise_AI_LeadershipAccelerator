@@ -12,7 +12,7 @@ import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
 import { DOWNLOAD_DIR, SITE_FILES } from '../board/boardDownloadRoutes';
-import { downloadPage } from '../board/boardDownloadPage';
+import { NAV_CSS, downloadPage, pageNav, type SynapsePage } from '../board/boardDownloadPage';
 import { resolveBoardIdentity } from '../../services/board/boardIdentity';
 import { verifyBoardToken } from '../../services/board/boardSessionService';
 import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
@@ -198,6 +198,17 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
       expect(html.match(new RegExp(`/${f.replace('.', '\.')}[^"]?"`, 'g'))).toEqual([`/${f}/"`]);
       const r = await request(app).get(`/api/board/download/${f}/`); expect([f, r.status, r.headers['content-type']]).toEqual([f, 200, SITE_FILES[f]]);
     }
+  });
+  it('all three SYNAPSE pages carry the same link bar to each other, marking only themselves (Ram, 2026-12-03)', async () => {
+    const pages: [SynapsePage, string][] = [['download', '/api/board/download'], ['staff', '/api/board/download/staff/'], ['guide', '/api/board/download/guide/']];
+    for (const [k, url] of pages) {
+      const r = await request(app).get(url);
+      expect([k, r.status]).toEqual([k, 200]);
+      expect([k, r.text.split(pageNav(k)).length - 1, r.text.includes(NAV_CSS)]).toEqual([k, 1, true]);
+      expect([k, (r.text.match(/aria-current="page"/g) || []).length]).toEqual([k, 1]);
+      for (const [, href] of pages) expect((await request(app).get(href)).status).toBe(200); // every link in the bar works
+    }
+    expect(pageNav('staff')).toContain('<a href="/api/board/download/staff/" aria-current="page">Staff setup</a>');
   });
   it('the live count is only a number; an error is a 503, never a wrong number', async () => {
     (liveCount as jest.Mock).mockResolvedValueOnce(4);
