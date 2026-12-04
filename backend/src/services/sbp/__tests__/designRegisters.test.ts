@@ -393,6 +393,43 @@ describe('the boundary refuses what the evidence does not support', () => {
     };
     expect(validateRegister(stuffed)).toHaveLength(1);
   });
+
+  it('still refuses when the prose is the ONLY thing standing between one source and two', () => {
+    /*
+     * Found by mutation, and the finding was in the TEST above, not in the code.
+     *
+     * Feeding `register.why` and `register.evidence` into an evidence source left the whole
+     * suite green. The stuffed spec above was still refused, but for the wrong reason: all the
+     * stuffed markers landed in one source, and MIN_SOURCES refused it on the count. So that
+     * test proves the prose cannot prove a claim BY ITSELF, which is a weaker thing than the
+     * prose never being read, and the weaker claim was the only one checked.
+     *
+     * This is the case that can tell the two apart. The spec's real content carries two clinical
+     * markers in ONE source, so it is one source short and nothing else. The prose carries two
+     * more. If the prose were read as a source, the count would be met and the claim would pass.
+     * Under code that does not read it, the claim is still refused, and the refusal still names
+     * the one real source it found.
+     */
+    const oneSourceShort = {
+      app: {
+        name: 'X',
+        descriptor: '',
+        persona: { name: 'Y', role: '' },
+        register: {
+          kind: 'clinical',
+          why: 'Our nurses work from a chart.',
+          evidence: ['triage', 'discharge'],
+        },
+      },
+      entities: { patient: {}, encounter: {} },
+      events: [],
+    };
+    const proof = proveRegister('clinical', oneSourceShort);
+    expect(proof?.sources).toEqual(['entities']);
+    expect(proof?.markers.length).toBeGreaterThanOrEqual(MIN_MARKERS);
+    expect(proof?.proven).toBe(false);
+    expect(validateRegister(oneSourceShort)).toHaveLength(1);
+  });
 });
 
 describe('lookups are total and do not guess', () => {
