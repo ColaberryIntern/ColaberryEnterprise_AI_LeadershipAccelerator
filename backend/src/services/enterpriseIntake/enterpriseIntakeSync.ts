@@ -31,7 +31,7 @@ import { bcPost, bcPut } from '../ops/basecampClient';
 import { chatJson } from '../runtime/runtimeAi';
 import { env } from '../../config/env';
 import { ascii, dueOn, esc, intakeBasecampEnabled, listName } from './enterpriseIntakeBasecamp';
-import { FREE_MAIL } from './enterpriseIntakeResearch';
+import { isCompanyDomain } from './enterpriseIntakeResearch';
 import { createTicket } from '../ops/basecampTickets';
 import { nextTodoBody } from './enterpriseIntakeTicketBodies';
 
@@ -123,7 +123,7 @@ export const EMAIL_LIMIT = 50;
 export async function emailTouches(i: EnterpriseIntake, since: Date, limit = EMAIL_LIMIT, newest = false): Promise<Touch[]> {
   const email = i.email.toLowerCase().trim();
   const domain = email.split('@')[1] || '';
-  const byDomain = Boolean(domain) && !FREE_MAIL.has(domain);
+  const byDomain = isCompanyDomain(domain); // never webmail, never our own domain: exact address only
   const match = (expr: string) => `(${expr} = :email${byDomain ? ` OR split_part(${expr}, '@', 2) = :domain` : ''})`;
   const rows = (await EnterpriseIntake.sequelize!.query(
     `SELECT m.from_address, m.from_name, m.subject, m.body_text, m.received_at, m.synced_at

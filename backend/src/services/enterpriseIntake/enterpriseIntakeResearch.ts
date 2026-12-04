@@ -43,11 +43,24 @@ export const FREE_MAIL = new Set([
   'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'mail.com', 'yandex.com',
 ]);
 
-/** The site to read: what they typed, else their work email's domain (never a webmail one). */
+/**
+ * Our own domains. An intake sent from one (a test on an ali+ address, or staff filling it in for a client) says
+ * nothing about the client's company. Matched as a company domain, colaberry.com turned every email in the work
+ * mailbox into a "client touch" and a "Next:" to-do (2026-12-04: 61 on two test intakes in six hours).
+ */
+export const OWN_DOMAINS = new Set(['colaberry.com', 'colaberry.ai']);
+
+/** True when an email domain identifies one company: not webmail, and not ours. */
+export function isCompanyDomain(domain: string | null | undefined): boolean {
+  const d = String(domain || '').toLowerCase().trim();
+  return Boolean(d) && !FREE_MAIL.has(d) && !OWN_DOMAINS.has(d);
+}
+
+/** The site to read: what they typed, else their work email's domain (never a webmail one, never ours). */
 export function siteFor(i: { website: string; email: string }): string | null {
   if (i.website && i.website.trim()) return i.website.trim();
   const domain = String(i.email || '').split('@')[1]?.toLowerCase().trim();
-  return domain && !FREE_MAIL.has(domain) ? domain : null;
+  return isCompanyDomain(domain) ? domain! : null;
 }
 
 const str = (max: number) => z.string().trim().min(1).max(max);
