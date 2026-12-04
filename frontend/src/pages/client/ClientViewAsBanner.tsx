@@ -21,7 +21,7 @@ export default function ClientViewAsBanner(): React.ReactElement | null {
         fontSize: '0.8rem', fontWeight: 600, padding: '6px 12px', overflowWrap: 'anywhere',
       }}
     >
-      Seeing {claims.email || 'this client'}&rsquo;s screen &mdash; READ ONLY. Nothing you do here changes their account.
+      READ ONLY: you are seeing {claims.email || 'this client'}&rsquo;s screen. Nothing you do here changes their account.
     </div>
   );
 }
