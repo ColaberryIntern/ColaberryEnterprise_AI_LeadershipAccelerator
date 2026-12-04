@@ -1,5 +1,6 @@
 import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoSpec/contract';
 import { resolveDesign } from './demoShape/designTokens';
+import { designForAttention } from './demoShape/designArchetypes';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -227,7 +228,19 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
    * by the scaffold all along keeps working, and an explicit `design.accent` wins over it.
    */
   if (html.includes(DEMO_DESIGN_SLOT)) {
+    /*
+     * Precedence: a stated design, then the room this spec's attention claim has EARNED, then the
+     * engine's own look.
+     *
+     * The archetype is a default and never an override. A business that states its own colours has
+     * said something; an archetype is the engine's inference from a claim, and an inference must
+     * not beat a statement. An attention model with no room yet returns null and the spec renders
+     * exactly as it always has, which is a real answer rather than a gap: a half-applied theme
+     * would be worse than the look every demo already has.
+     */
+    const earned = parsed.app.design ? null : designForAttention(parsed.app.attention_model?.kind);
     const tokens = resolveDesign({
+      ...(earned || {}),
       ...(parsed.app.accent ? { accent: parsed.app.accent } : {}),
       ...(parsed.app.design || {}),
     });

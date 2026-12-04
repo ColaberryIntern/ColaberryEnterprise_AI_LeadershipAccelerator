@@ -71,11 +71,19 @@ describe('a spec that states no design renders the bytes that shipped before', (
     expect(html).not.toContain(':root {\n}');
   });
 
-  it('holds for a spec that states an operating model and an attention model too', () => {
-    // The three optional blocks are independent; adding the other two must not pull in a design.
+  it('holds for a spec that states an operating model, which says nothing about the design', () => {
+    /*
+     * `operating_model` decides the SCREENS and must never reach the stylesheet, so a spec that
+     * states one and nothing else still renders the bytes that shipped before.
+     *
+     * This test used to pass an `attention_model` as well, asserting that neither pulled in a
+     * design. That assumption was true when it was written and is now deliberately false: D3 gives
+     * a proven attention claim a room. The old wording would have failed as "a regression" while
+     * describing the feature, so it is narrowed to the claim that is still true, and the new
+     * behaviour is covered below.
+     */
     const rich = spec({
       operating_model: { kind: 'dispatch', why: 'Shifts move.', evidence: [{ entity: 'shift' }] },
-      attention_model: { kind: 'wallboard', why: 'Read on the wall.', evidence: ['no_approvals'] },
     });
     expect(renderConnectedDemo(rich, ENGINE)).toBe(renderConnectedDemo(rich, ENGINE_BEFORE));
   });
@@ -140,5 +148,62 @@ describe('a spec that states a design gets one', () => {
     const wallboard = renderConnectedDemo(spec({ design: { display: 'bahnschrift', accent: '#1F3A8A' } }), ENGINE);
     const chronicle = renderConnectedDemo(spec({ design: { display: 'sitka', accent: '#912018' } }), ENGINE);
     expect(wallboard).not.toBe(chronicle);
+  });
+});
+
+describe('a proven attention claim earns a room', () => {
+  const claimed = (kind: string, app: Record<string, unknown> = {}) => spec({
+    attention_model: { kind, why: 'Read across the floor.', evidence: ['no_approvals'] },
+    ...app,
+  });
+
+  it('dresses a wallboard in the wallboard room', () => {
+    const html = renderConnectedDemo(claimed('wallboard'), ENGINE);
+    expect(html).toContain(`--display: ${FONT_STACKS.bahnschrift};`);
+    expect(html).toContain('--accent: #0B5FA5;');
+  });
+
+  it('gives three different claims three visibly different rooms', () => {
+    const style = (kind: string) => {
+      const html = renderConnectedDemo(claimed(kind), ENGINE);
+      return html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    };
+    const rooms = ['wallboard', 'gate', 'chronicle'].map(style);
+    expect(new Set(rooms).size).toBe(3);
+    expect(rooms[0]).toContain(FONT_STACKS.bahnschrift);
+    expect(rooms[1]).toContain(FONT_STACKS.corbel);
+    expect(rooms[2]).toContain(FONT_STACKS.sitka);
+  });
+
+  it('leaves a claim with no room yet looking exactly as it always did', () => {
+    /*
+     * `ledger` is a real, validated attention model with no archetype yet. The fallback has to be
+     * the engine's own look and not the nearest room, because a demo that looks decided when it
+     * was guessed is the thing this whole ladder exists to end.
+     */
+    const ledger = claimed('ledger');
+    expect(renderConnectedDemo(ledger, ENGINE)).toBe(renderConnectedDemo(ledger, ENGINE_BEFORE));
+  });
+
+  it('lets a STATED design beat the room the claim earned, because inference never beats a statement', () => {
+    const html = renderConnectedDemo(claimed('wallboard', { design: { display: 'sitka' } }), ENGINE);
+    expect(html).toContain(`--display: ${FONT_STACKS.sitka};`);
+    expect(html).not.toContain(`--display: ${FONT_STACKS.bahnschrift};`);
+  });
+
+  it('drops the whole earned room when a design is stated, rather than blending the two', () => {
+    // A half-archetype is a room nobody designed. Stating any design opts out of the archetype.
+    const html = renderConnectedDemo(claimed('wallboard', { design: { display: 'sitka' } }), ENGINE);
+    expect(html).not.toContain('--rail: #06304F;');
+  });
+
+  it('lets a stated accent override the room, so a brand mark survives its archetype', () => {
+    const html = renderConnectedDemo(claimed('wallboard', { accent: '#C20E1E' }), ENGINE);
+    expect(html).toContain('--accent: #C20E1E;');
+    expect(html).toContain('--rail: #06304F;');
+  });
+
+  it('still renders the pre-change bytes for a spec with no claim and no design', () => {
+    expect(renderConnectedDemo(spec(), ENGINE)).toBe(renderConnectedDemo(spec(), ENGINE_BEFORE));
   });
 });
