@@ -242,3 +242,44 @@ describe('readTopBuildSignals', () => {
     expect(top.map((s) => s.id)).toEqual(['3', '2']);
   });
 });
+
+describe('a remote dependency the learner cannot reach (real drafts)', () => {
+  // Both of these were drafted by the live factory, passed every check that existed at the
+  // time, and then failed a hand test-build. Neither used a credential word, which is why
+  // the credential rule did not fire and a separate rule was needed.
+  it('rejects a named hosted service with no fixture beside it', () => {
+    const adManager = STRONG.prompt.replace(
+      'converts a video into an animated GIF entirely in the browser using ffmpeg.wasm, with no upload to any server',
+      'analyzes your Google Ads and Meta Ads performance using data from Google Tag Manager',
+    );
+    expect(structuralCheck({ ...STRONG, prompt: adManager }))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/nobody can call without an account/)]));
+  });
+
+  it('rejects a remote dependency that is never even named', () => {
+    const gpuCli = STRONG.prompt.replace(
+      'converts a video into an animated GIF entirely in the browser using ffmpeg.wasm, with no upload to any server',
+      'switches between available GPU resources from different cloud providers',
+    );
+    expect(structuralCheck({ ...STRONG, prompt: gpuCli }))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/nothing to call/)]));
+  });
+
+  it('CONTROL: the strong fixture itself names nothing remote and is still accepted', () => {
+    expect(structuralCheck(STRONG)).toEqual([]);
+  });
+
+  it('CONTROL: shipping a fixture clears the rejection', () => {
+    const withFixture = STRONG.prompt.replace(
+      'converts a video into an animated GIF entirely in the browser using ffmpeg.wasm, with no upload to any server',
+      'analyzes Google Ads performance from a recorded sample response committed in the repo, with ffmpeg.wasm for the charts',
+    );
+    expect(structuralCheck({ ...STRONG, prompt: withFixture })).toEqual([]);
+  });
+
+  it('the instruction tells the model about both halves', () => {
+    const sys = factorySystemPrompt();
+    expect(sys).toContain('NAMING A HOSTED SERVICE WITHOUT A FIXTURE');
+    expect(sys).toContain('NEVER leave the service unnamed');
+  });
+});
