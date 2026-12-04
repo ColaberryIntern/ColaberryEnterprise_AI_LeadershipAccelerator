@@ -18,7 +18,18 @@ describe('checklist bodies', () => {
     const h = renderTicketBody(b);
     expect(h).toContain('https://enterprise.colaberry.ai/admin/enterprise-clients/i-1');
     expect(h).toContain('https://enterprise.colaberry.ai/admin/leads/7');
-    expect(h).toContain(step.who === 'AI' ? 'two PDFs' : 'two PDFs');
+    expect(h).toContain('two PDFs');
+    expect(h).toContain(step.who === 'AI' ? 'closes this itself' : 'admin action');
+  });
+
+  it('untrusted text can never plant a link; the service\'s own links keep their labels', () => {
+    const evil = { ...intake, company: 'Acme](https://evil.test/login) [x', full_name: '[click](https://evil.test/a)' };
+    const h = renderTicketBody(checklistBody(evil, CHECKLIST[0]));
+    expect(h).not.toContain('href="https://evil.test');
+    expect(h).toContain('<a href="https://enterprise.colaberry.ai/admin/enterprise-clients/i-1">Enterprise client page for Acme)(https://evil.test/login) (x</a>');
+    const n = renderTicketBody(nextTodoBody(evil, { kind: 'email', at: new Date(), who: 'from [x](https://evil.test/b)', subject: '[y](https://evil.test/c)' }, { summary: 'See [here](https://evil.test/d)', next_step: '[do](https://evil.test/e)' }));
+    expect(n).not.toContain('href="https://evil.test');
+    expect(n).toContain('href="https://enterprise.colaberry.ai/admin/enterprise-clients/i-1"');
   });
 
   it('an intake with no lead still gets a complete body, without a lead link', () => {

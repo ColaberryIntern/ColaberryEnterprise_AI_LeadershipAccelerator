@@ -18,9 +18,14 @@ import { ascii, stripSignedLinks } from './enterpriseIntakeText';
 
 
 const CAP = 600;
-/** Safe one-line text for a body: no signed links, ASCII, capped. */
+/**
+ * Safe one-line text for a body: no signed links, ASCII, capped, and no link syntax. The renderer turns
+ * `[label](https://url)` into a real link, so square brackets in untrusted text (a company name off the public form,
+ * an email subject, an AI summary of an inbound email) are folded to parentheses: only the links this module builds
+ * itself (clientInputs) are clickable.
+ */
 export const clean = (v: unknown, cap = CAP): string => {
-  const s = ascii(stripSignedLinks(String(v ?? ''))).replace(/\s+/g, ' ').trim();
+  const s = ascii(stripSignedLinks(String(v ?? ''))).replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim();
   return s.length > cap ? `${s.slice(0, cap - 3)}...` : s;
 };
 
