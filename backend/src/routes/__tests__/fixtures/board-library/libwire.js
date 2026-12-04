@@ -75,9 +75,11 @@ function timedConfirm(ui, answerMs) {
  * is the last choice. Returns a tab id, 'new', or undefined (cancelled). A ui without pickUseTab (older test rigs) keeps
  * the new-tab behavior; the real ui (libui.js) always has it.
  */
-async function pickTarget(one, ui, tabs) {
-  if (typeof ui.pickUseTab !== 'function') return 'new';
+async function pickTarget(one, ui, tabs, on) {
   const rows = (tabs.rows() || []).filter((r) => r && r.id && !r.unlisted);
+  // Run from a card (Ali 2026-12-04): the card IS the choice, so nothing is asked; a card whose tab is gone does nothing.
+  if (on !== undefined) return rows.some((r) => r.id === on) ? on : undefined;
+  if (typeof ui.pickUseTab !== 'function') return 'new';
   const got = await ui.pickUseTab(rows, one.type === 'prompt' ? one.name : '/' + (one.fillName || one.name));
   return got === 'new' || rows.some((r) => r.id === got) ? got : undefined;
 }
@@ -91,7 +93,7 @@ async function sendToTab(target, text, what, { ui, tabs }) {
   else ui.info('Sent ' + what + ' to "' + title + '".');
 }
 
-async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, adder }) {
+async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, adder, on }) {
   // LB4.4 (D12 rule 7): a version known to be pulled asks first. From the saved pull record only: no network.
   const pulled = () => pulledAsk(one, adder && adder.pulls ? adder.pulls.view().warnings : []);
   if (one.type === 'prompt') {
@@ -100,14 +102,14 @@ async function useItem(one, key, { ui, tabs, queue, readList, answer, fresh, add
     if (ask && !(await answer(ask, 'Use anyway'))) return;
     const stop = promptStart(one.text);
     if (stop) { if (await ui.warn(stop, 'Copy') === 'Copy') await ui.copy(one.text); return; }
-    const target = await pickTarget(one, ui, tabs);
+    const target = await pickTarget(one, ui, tabs, on);
     if (target === undefined) return;
     if (target !== 'new') return sendToTab(target, one.text, '"' + one.name + '"', { ui, tabs });
     const sent = await tabs.send(one.text);
     if (sent) ui.warn('Use "' + one.name + '": ' + sent + '.');
     return;
   }
-  const target = await pickTarget(one, ui, tabs);
+  const target = await pickTarget(one, ui, tabs, on);
   if (target === undefined) return;
   let ask2 = null; // a picked tab is typed into after this turn ends: the push takes its own turn
   await queue.turn('Use /' + (one.fillName || one.name), async () => {
@@ -182,13 +184,29 @@ function createLib({ folder, home, onChange = () => {}, now = Date.now, reader =
   }
 
   /** Use: one at a time; a double click starts one. */
-  async function use(key) {
+  async function use(key, on) {
     const one = find(key);
     if (!one || using || !ui || !tabs) return;
     using = true;
     try {
-      await useItem(one, key, { ui, tabs, queue, answer, adder, readList: () => reader.readMine(folder, home), fresh: (list) => { mine = list; at = now(); onChange(); } });
+      await useItem(one, key, { ui, tabs, queue, answer, adder, on, readList: () => reader.readMine(folder, home), fresh: (list) => { mine = list; at = now(); onChange(); } });
     } catch (e) { ui.warn('Use did not finish: ' + e.message); } finally { using = false; }
+  }
+
+  /**
+   * ▶ Run on a card (Ali 2026-12-04: "run a prompt or a skill directly on a card ... It's awkward having to go to the
+   * library every time"). Pick a saved prompt, skill or command; it runs in THAT card's tab through the same Use, with
+   * the same checks. Reads the list first if the Library page was never opened.
+   */
+  async function runOn(tabId) {
+    if (using || !ui || !tabs || typeof ui.pickRun !== 'function') return;
+    const row = (tabs.rows() || []).find((r) => r && r.id === tabId && !r.unlisted);
+    if (!row) return ui.warn('That tab is not open any more, so nothing was run.');
+    if (!mine) await load();
+    const runnable = all().filter((i) => ['prompt', 'skill', 'command'].includes(i.type) && !i.problem);
+    if (!runnable.length) return ui.info('You have no saved prompts, skills or commands yet. Save one on the Library page.');
+    const key = await ui.pickRun(runnable.map(slim), row.title);
+    if (typeof key === 'string' && find(key)) await use(key, tabId);
   }
 
   function view() {
@@ -215,6 +233,7 @@ function createLib({ folder, home, onChange = () => {}, now = Date.now, reader =
       else if (m.type === 'lclose' && open && m.key === open.key) { open = null; seq++; onChange(); }
       else if (m.type === 'lfile' && open && !open.loading && m.key === open.key && open.files.some((f) => f.path === m.id && f.text !== undefined)) { open.showing.add(m.id); onChange(); }
       else if (m.type === 'luse') await use(m.key);
+      else if (m.type === 'lrunon' && typeof m.id === 'string') await runOn(m.id);
       else if (EDIT_TYPES.test(m.type)) await editor.handle(m);
       else if (adder && /^lgadd(pick|close|settle)?$/.test(m.type)) await adder.handle(m);
       else if (adder && /^lup(compare|do|keep|restore|close)$/.test(m.type) && typeof m.id === 'string') await adder.updates.handle(m, m.id.toLowerCase());
