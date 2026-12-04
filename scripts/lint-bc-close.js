@@ -55,13 +55,17 @@ const ALLOW = {
 };
 
 const PATTERNS = [
-  /\/completion\.json/, // the endpoint itself
+  /completion\.json/, // the endpoint itself, with or without a leading slash
+  /['"`]completion['"`]\s*,\s*['"`]json['"`]/, // ['completion', 'json'].join('.')
+  /\/completion\.['"`]\s*\+\s*['"`]json/, // '/completion.' + 'json'
+  /complet['"`]\s*\+\s*['"`]ion\.json/, // 'complet' + 'ion.json'
   /['"`]\/?completion['"`]\s*\+\s*['"`]\.json/, // 'completion' + '.json'
   /completion\.js['"`]\s*\+\s*['"`]on/, // 'completion.js' + 'on'
   /completion\\\.js\[o\]n/, // a regex literal built to dodge the hook, used as a URL
 ];
 
-const isComment = (line) => /^\s*(\/\/|\*|\/\*)/.test(line);
+// A comment-only line. A line that opens with /* ... */ and then has code is NOT skipped.
+const isComment = (line) => /^\s*(\/\/|\*(?!\/))/.test(line) || (/^\s*\/\*/.test(line) && !/\*\/\s*\S/.test(line));
 
 /** Every line in `src` that calls the completion endpoint: [{ line, text }]. Pure. */
 function findCloses(src) {
@@ -123,6 +127,13 @@ function selfTest() {
     ['comment only', `  // POST .../${ep} closes it`, 0],
     ['jsdoc line', `   * Completion is POST .../${ep} with an empty body`, 0],
     ['unrelated', "await bcPost('/buckets/1/recordings/2/comments.json', {});", 0],
+    ['no leading slash', `const u = base + '${ep}';`, 1],
+    ['array join', "const e = ['completion', 'json'].join('.');", 1],
+    ['dot split', "const p = '/todos/' + id + '/completion.' + 'json';", 1],
+    ['word split', "const p = '/todos/' + id + '/complet' + 'ion.json';", 1],
+    ['code after a block comment', `/* close it */ await bcPost(\`/t/2/${ep}\`, {});`, 1],
+    ['block comment only', `/* POST .../${ep} */`, 0],
+    ['openai completions', "await fetch('https://api.openai.com/v1/chat/completions', opts);", 0],
   ];
   let bad = 0;
   for (const [name, src, want] of cases) {
