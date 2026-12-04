@@ -286,10 +286,25 @@ describe('registration', () => {
     expect(src.match(/^import (?!type ).*$/gm) ?? []).toEqual([]);
   });
 
+  it('is a FUNCTION tool, which is the only kind the executors can run', () => {
+    // Narrowed rather than cast past. `ChatCompletionTool` is a union in openai v6, and
+    // `domainAgentTools.nameOf` already treats it as one (`t.type === 'function' ? ... : null`),
+    // so a tool of the other kind would be registered under a null name and silently never
+    // reach `registeredToolNames()`. Asserting the discriminant is the real check; it also
+    // makes the reads below type-safe without a blanket cast.
+    expect(admissionsVisitorSignalsReaderSchema.type).toBe('function');
+  });
+
   it('the schema asks for an anon id and an optional capped event count', () => {
-    const fn = (admissionsVisitorSignalsReaderSchema as { function: { parameters: { properties: Record<string, { maximum?: number }>; required: string[] } } }).function;
-    expect(Object.keys(fn.parameters.properties).sort()).toEqual(['anon_id', 'events']);
-    expect(fn.parameters.required).toEqual(['anon_id']);
-    expect(fn.parameters.properties.events.maximum).toBe(MAX_EVENTS);
+    const tool = admissionsVisitorSignalsReaderSchema;
+    if (tool.type !== 'function') throw new Error('not a function tool, so there are no parameters to check');
+    const params = (tool.function.parameters ?? {}) as {
+      properties?: Record<string, { maximum?: number }>;
+      required?: string[];
+    };
+    const properties = params.properties ?? {};
+    expect(Object.keys(properties).sort()).toEqual(['anon_id', 'events']);
+    expect(params.required).toEqual(['anon_id']);
+    expect(properties.events?.maximum).toBe(MAX_EVENTS);
   });
 });

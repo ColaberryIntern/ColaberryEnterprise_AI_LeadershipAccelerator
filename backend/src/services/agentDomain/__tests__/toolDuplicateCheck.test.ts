@@ -293,7 +293,9 @@ describe('a zero says WHICH zero it is', () => {
   it('reports the catalog size on every result, so an answer carries the set it saw', () => {
     expect(check(NOVEL_PAYROLL).catalog_size).toBe(CATALOG.length);
     // 58 since 2026-12-03: + read_curriculum_health_snapshots (CC-20261203-q7dn).
-    expect(check(NOVEL_PAYROLL).catalog_size).toBe(58);
+    // 59 since 2026-12-04: + admissions_visitor_signals_reader (CC-20261202-r1ws), the second
+    // domain agent tool. 55 TOOL_CAPABILITIES entries plus the 4 behaviorless names above.
+    expect(check(NOVEL_PAYROLL).catalog_size).toBe(59);
   });
 
   it('flags an EMPTY catalog rather than reporting a clean result', () => {
