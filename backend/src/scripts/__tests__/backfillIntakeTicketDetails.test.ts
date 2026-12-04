@@ -18,14 +18,18 @@ jest.mock('../../config/env', () => ({ env: mockEnv }));
 jest.mock('../../config/database', () => ({ sequelize: { close: jest.fn(async () => undefined) } }));
 jest.mock('../../models/EnterpriseIntake', () => ({ __esModule: true, default: { findAll: (...a: any[]) => mockFindAll(...a), findOne: (...a: any[]) => mockFindOne(...a) } }));
 jest.mock('../../services/ops/basecampClient', () => ({ bcGet: (...a: any[]) => mockGet(...a), bcPut: (...a: any[]) => mockPut(...a) }));
-jest.mock('../../services/ops/basecampTickets', () => ({ ...jest.requireActual('../../services/ops/basecampTickets'), pdfsOnTodo: (...a: any[]) => mockPdfsOnTodo(...a) }));
+const mockAttachPdfs = jest.fn();
+const mockCloseTicket = jest.fn();
+const mockRender = jest.fn();
+jest.mock('../../services/ops/basecampTickets', () => ({ ...jest.requireActual('../../services/ops/basecampTickets'), pdfsOnTodo: (...a: any[]) => mockPdfsOnTodo(...a), attachPdfs: (...a: any[]) => mockAttachPdfs(...a), closeTicket: (...a: any[]) => mockCloseTicket(...a) }));
+jest.mock('../../services/ops/ticketPdf', () => ({ renderTicketPdf: (...a: any[]) => mockRender(...a) }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeChecklist', () => ({ ...jest.requireActual('../../services/enterpriseIntake/enterpriseIntakeChecklist'), listTodos: (...a: any[]) => mockListTodos(...a) }));
 const mockCloseStep = jest.fn();
 const mockFindOne = jest.fn();
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeStepClose', () => ({ attachStepArtifacts: (...a: any[]) => mockAttach(...a), closeStep: (...a: any[]) => mockCloseStep(...a) }));
 
 import { CHECKLIST, checklistTitle } from '../../services/enterpriseIntake/enterpriseIntakeChecklist';
-import { ALI, closeOneStep, planForList, run, undo } from '../backfillIntakeTicketDetails';
+import { ALI, closeOneStep, closeOneTodo, planForList, run, undo } from '../backfillIntakeTicketDetails';
 
 const intake = { id: 'i-nw', company: 'Northwind Millwork Test', full_name: 'Test Person', email: 'ali+nw@colaberry.com', lead_id: 9, bc_todolist_id: '500' };
 const T = (k: string) => checklistTitle(CHECKLIST.find((s) => s.key === k)!);
@@ -145,6 +149,28 @@ describe('--close-step (recovery for one stuck step)', () => {
     mockGet.mockResolvedValueOnce({ id: 123 });
     await expect(closeOneStep(`${ID}:follow`)).rejects.toThrow('not Ali');
     expect(mockCloseStep).not.toHaveBeenCalled();
+  });
+});
+
+describe('--close-todo (gated hand-close of a Next: to-do)', () => {
+  const page = (n: string) => { const f = path.join(os.tmpdir(), `bt-${process.pid}-${n}.html`); fs.writeFileSync(f, `<!DOCTYPE html><p>${n}</p>`); return f; };
+  it('renders a one-page visual and a document, attaches both, then closes through the gate', async () => {
+    mockRender.mockResolvedValue(Buffer.from('%PDF'));
+    mockAttachPdfs.mockResolvedValue({ attached: ['a', 'b'], skipped: [] });
+    mockCloseTicket.mockResolvedValue({ ok: true, already: false });
+    expect(await closeOneTodo('3', page('v'), page('d'))).toEqual({ ok: true, already: false });
+    expect(mockRender.mock.calls[0][1]).toEqual({ maxPages: 1 });
+    expect(mockAttachPdfs.mock.calls[0][2].map((f: any) => f.name)).toEqual(['todo-3-visual.pdf', 'todo-3-document.pdf']);
+    expect(mockAttachPdfs.mock.invocationCallOrder[0]).toBeLessThan(mockCloseTicket.mock.invocationCallOrder[0]);
+  });
+  it('refuses a bad id, a missing or repeated page, and the wrong identity, before rendering anything', async () => {
+    await expect(closeOneTodo('x', page('v'), page('d'))).rejects.toThrow('--close-todo');
+    await expect(closeOneTodo('3', page('v'), 'notes.md')).rejects.toThrow('two different .html');
+    await expect(closeOneTodo('3', page('v'), page('v'))).rejects.toThrow('two different .html');
+    mockGet.mockResolvedValueOnce({ id: 123 });
+    await expect(closeOneTodo('3', page('v'), page('d'))).rejects.toThrow('not Ali');
+    expect(mockRender).not.toHaveBeenCalled();
+    expect(mockCloseTicket).not.toHaveBeenCalled();
   });
 });
 

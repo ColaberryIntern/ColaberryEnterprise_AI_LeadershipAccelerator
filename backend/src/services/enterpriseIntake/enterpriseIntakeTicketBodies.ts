@@ -44,7 +44,7 @@ export function clientInputs(i: IntakeRef): string[] {
 }
 
 const CLOSE_AI = 'The Enterprise Intake service closes this itself, and only after it attaches two PDFs made from HTML: a one-page visual and a document. If a render fails it stays open with a comment saying why, and the service retries (3 times, with backoff). Never close it without the two PDFs.';
-const CLOSE_PERSON = 'Closes when the admin action on the Enterprise client page records it; the service then attaches the step\'s visual and document PDFs and closes it through the Basecamp ticket gate. Closing by hand needs the same two PDFs (Claude Code: closeout.js).';
+const CLOSE_PERSON = 'Closes when the admin action on the Enterprise client page records it; the service then attaches the step\'s visual and document PDFs and closes it through the Basecamp ticket gate. If that close fails it says why in a comment and retries; to close it by hand, trash those comments and run node dist/scripts/backfillIntakeTicketDetails.js --close-step <intake id>:<step> in the backend container (it attaches the two PDFs and closes through the gate).';
 
 /** What each checklist step means, in full. Keyed by ChecklistStep.key. */
 const STEPS: Record<string, Omit<TicketBody, 'inputs' | 'howCloses'>> = {
@@ -95,7 +95,7 @@ export function legacyTodoBody(i: IntakeRef, title: string, createdAt: Date | nu
     ],
     facts: [`Created ${when}`, 'Details added on 2026-12-04 by the ticket-standard backfill'],
     doneWhen: [`The step is done: ${step}`, 'A comment here says what was done and when'],
-    howCloses: 'A person closes it once done, through the Basecamp ticket gate: two PDFs (a one-page visual of what was done, and a document) attached first. Claude Code: closeout.js.',
+    howCloses: 'A person closes it once done, through the Basecamp ticket gate: two PDFs (a one-page visual of what was done, and a document) attached first. From a session: write the two pages, then in the backend container run node dist/scripts/backfillIntakeTicketDetails.js --close-todo <this to-do id> <visual.html> <document.html>.',
   };
 }
 
@@ -110,6 +110,6 @@ export function nextTodoBody(i: IntakeRef, t: TouchFacts, s: { summary: string; 
     inputs: [`Source: ${source}. The comment posted on this list just before this to-do holds the summary.`, ...clientInputs(i)],
     facts: ['Made by the Enterprise Intake sync from the Colaberry work mailbox or the lead\'s calls; the full message stays in the mailbox and is never copied here'],
     doneWhen: [`The step is done: ${clean(s.next_step, 250)}`, 'A comment here says what was done and when'],
-    howCloses: 'A person closes it once done, through the Basecamp ticket gate: two PDFs (a one-page visual of what was done, and a document) attached first. Claude Code: closeout.js.',
+    howCloses: 'A person closes it once done, through the Basecamp ticket gate: two PDFs (a one-page visual of what was done, and a document) attached first. From a session: write the two pages, then in the backend container run node dist/scripts/backfillIntakeTicketDetails.js --close-todo <this to-do id> <visual.html> <document.html>.',
   };
 }
