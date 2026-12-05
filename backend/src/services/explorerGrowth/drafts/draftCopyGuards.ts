@@ -206,8 +206,40 @@ export function emailLinkIssues(html: string, baseUrl: string): string[] {
  * reason the relative-link repair is: there is exactly one compliant form of a sentence that
  * ends in "!" and no guessing is involved in reaching it.
  *
- * A colon label is REFUSED, because which side of the colon to keep is a judgment about
- * meaning, and at 4% a refusal costs almost nothing. That asymmetry is the point.
+ * ## THE COLON RULE WAS RE-MEASURED ON 2026-12-05 AND ITS OWN DOCTRINE REVERSED IT
+ *
+ * The paragraph that used to stand here refused a colon label on two grounds: that it costs
+ * almost nothing at 4%, and that which side to keep is a judgment about meaning. Measured
+ * against a full day of production drafting rather than 72 rows, both grounds failed.
+ *
+ *   - 108 of 1,005 drafts rendered on 2026-12-05 were refused for a colon (10.7%, not 4%).
+ *   -   0 of the 797 that passed contain a colon, so nothing accepted relies on one.
+ *
+ * 10.7% is not "almost nothing": it is the single largest refusal reason in the pipeline, and
+ * a tenth of the drafting day. The rule had become the outage it was written to avoid.
+ *
+ * The second ground, which side to keep, turned out to be answerable in the only cases that
+ * actually occur. Grouping all 108 subjects, the left side is a CATEGORY OR PROGRESS LABEL
+ * ("Next step", "Your first step", "Upcoming live event") and the right side names the thing
+ * itself, which is exactly what the brand voice asks for. "Upcoming live event: My Boss Can't
+ * See That" wants to be "My Boss Can't See That". That is not a judgment, it is a closed list.
+ *
+ * So the colon label joins the exclamation mark as a REPAIR, under three limits that keep it
+ * from becoming a guess:
+ *
+ *   1. A CLOSED LIST. Only the labels in `SUBJECT_LABELS`, which were read off production and
+ *      are reviewable in one screen, are stripped. An unrecognised label is still refused, so
+ *      a new one appears as a refusal to be read rather than as silent surgery on a subject
+ *      nobody checked. 81 of the 108 are repaired by this list; 27 stay refused.
+ *   2. THE REMAINDER MUST STAND ALONE. At least `MIN_SUBJECT_WORDS` words, or the strip would
+ *      leave a two-word fragment that satisfies the colon rule and fails the voice anyway.
+ *   3. THE REPAIRED SUBJECT RE-ENTERS EVERY SCREEN. The caller screens what the repair
+ *      returned, not what the model wrote, so a strip that happens to produce a false progress
+ *      claim or a banned word is refused on that ground. A repair cannot launder a subject
+ *      past a guard. This is the invariant the tests assert directly.
+ *
+ * `voiceStyleIssues` is unchanged and stays the backstop: anything still carrying a colon
+ * after the repair is refused exactly as before.
  */
 
 /** A colon that separates a label from its subject. A clock time is not one. */
@@ -231,10 +263,78 @@ export function repairExclamations(html: string): { html: string; repaired: numb
 }
 
 /**
+ * The labels a subject may be carrying, lowercased. A CLOSED LIST, read off production.
+ *
+ * Every entry was observed as the left side of a colon in the 108 subjects refused on
+ * 2026-12-05, with its count that day. They are all the same kind of thing: a category or a
+ * progress marker prefixed to the real subject.
+ *
+ *   next step (16), your next step (15), your first step (14), upcoming live event (23, in two
+ *   casings), next lesson (4), your next lesson, cohort activity, in the community
+ *
+ * ADDING TO THIS LIST IS A DELIBERATE ACT. That is the point of it being closed: an unknown
+ * label is refused and shows up in the queue's issue text, so the next one is a decision
+ * somebody makes after reading it, not a silent rewrite. Matching is case-insensitive, which
+ * is why "Upcoming Live Event" needs no second entry.
+ */
+export const SUBJECT_LABELS: readonly string[] = Object.freeze([
+  'next step',
+  'your next step',
+  'first step',
+  'your first step',
+  'next lesson',
+  'your next lesson',
+  'upcoming live event',
+  'live event',
+  'cohort activity',
+  'in the community',
+]);
+
+/**
+ * The fewest words a stripped subject may be left with.
+ *
+ * The brand voice asks for four to seven words. Three is the floor rather than four because
+ * the voice is advice about length and this is a mechanical safety limit: its job is only to
+ * stop the strip from leaving a fragment. A two-word remainder ("The Lab", "Week Three") reads
+ * as a truncation rather than a subject, so those stay refused and a person decides.
+ */
+export const MIN_SUBJECT_WORDS = 3;
+
+/**
+ * Strip a known label from a subject, or leave it exactly as it was.
+ *
+ * ONLY THE FIRST COLON IS CONSIDERED. A subject with two colons is not a labelled subject, it
+ * is a different shape, and the remainder would still carry one, so it is left for the refusal.
+ *
+ * Returns `repaired: false` and the original string whenever anything does not fit, so the
+ * caller's screens see an unmodified subject and refuse it on the existing ground. There is no
+ * partial outcome and nothing is guessed.
+ */
+export function repairSubjectLabel(subject: string): { subject: string; repaired: boolean } {
+  const original = String(subject ?? '');
+  const at = original.indexOf(':');
+  if (at <= 0) return { subject: original, repaired: false };
+
+  const label = original.slice(0, at).trim().toLowerCase();
+  if (!SUBJECT_LABELS.includes(label)) return { subject: original, repaired: false };
+
+  const rest = original.slice(at + 1).trim();
+  // A surviving colon means the remainder is itself labelled. Refuse rather than loop.
+  if (!rest || rest.includes(':')) return { subject: original, repaired: false };
+  if (rest.split(/\s+/).filter(Boolean).length < MIN_SUBJECT_WORDS) {
+    return { subject: original, repaired: false };
+  }
+  return { subject: rest, repaired: true };
+}
+
+/**
  * Issue strings for the style rules that are refused rather than repaired.
  *
  * Takes the subject only. The body's one objective rule is repairable, so it never reaches here;
  * returning a body issue as well would refuse the 90% this is specifically designed not to.
+ *
+ * Still the backstop after `repairSubjectLabel`: an unrecognised label, a remainder too short
+ * to stand alone, or a second colon all arrive here unchanged and are refused as before.
  */
 export function voiceStyleIssues(subject: string): string[] {
   const s = String(subject ?? '');

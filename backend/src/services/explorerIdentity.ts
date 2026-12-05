@@ -51,6 +51,21 @@ export interface ExplorerBrandContext {
    * cache as the ids, so the name cannot drift from the id it describes.
    */
   brandName: string;
+  /**
+   * The brand's own site, from `brands.default_public_url`, or null when the column is empty.
+   *
+   * Here for the same reason `brandName` is, and against the same defect. Maya's email signature
+   * linked `enterprise.colaberry.ai` on every Explorer email, hardcoded in
+   * `campaignEmailWrapper`, while Explorer's population is Colaberry Training, whose site is
+   * `training.colaberry.com`. Measured on production 2026-12-05: all 8 active brands carry a
+   * `default_public_url`, so this is a real column with real data rather than a field that is
+   * usually null.
+   *
+   * NULL IS A REAL ANSWER and means "no site on record". A caller must fall back to what it
+   * already did rather than compose a URL from the slug: a guessed hostname in an href is a
+   * link to nowhere printed in a real person's inbox.
+   */
+  publicUrl: string | null;
 }
 
 /**
@@ -100,7 +115,18 @@ export async function resolveExplorerBrandContext(): Promise<ExplorerBrandContex
     // an empty name would reach generated copy as "a professional outreach specialist for ",
     // and a blank is harder to notice in review than a slug is.
     const name = String((brand as unknown as { name?: string | null }).name ?? '').trim();
-    cachedContext = { tenantId, brandId: brand.id, brandName: name || EXPLORER_BRAND.brandSlug };
+    // Only an http(s) absolute URL is carried. The column is operator configuration and this
+    // value reaches an `href`, so a stored `javascript:` or a bare hostname is dropped here
+    // rather than at the one consumer that happens to remember. Anything rejected reads as
+    // "no site on record", which falls back to today's behaviour.
+    const rawUrl = String((brand as unknown as { default_public_url?: string | null }).default_public_url ?? '').trim();
+    const publicUrl = /^https?:\/\/[^\s"'<>]+$/i.test(rawUrl) ? rawUrl : null;
+    cachedContext = {
+      tenantId,
+      brandId: brand.id,
+      brandName: name || EXPLORER_BRAND.brandSlug,
+      publicUrl,
+    };
     return cachedContext;
   } catch {
     // Structured logging deliberately omitted, for the reason given on
