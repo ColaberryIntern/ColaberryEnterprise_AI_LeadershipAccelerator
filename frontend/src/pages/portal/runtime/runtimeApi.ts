@@ -15,7 +15,8 @@ export interface RtCard {
   content?: { title?: string; summary?: string; body_html?: string; questions?: string[]; reflection?: string } | null;   // the saved lesson — the workspace opens with it
   course?: { name: string | null; url: string | null; completion?: 'certificate' | 'progress'; sections?: string } | null;   // Skills Course link (skills_jar)
   points?: { learning?: number; builder?: number; community?: number } | null;
-  type_thumbnail?: string | null;   // the type's picture — hero banner with the title overlaid
+  image?: string | null;   // the AUTHOR's picture (Image URL). Preferred over type_thumbnail for the hero
+  type_thumbnail?: string | null;   // the TYPE's stock picture — the hero's fallback when the author set none
   week_title?: string | null;   // the week's SECTION title from the Blueprint — the Overview card's display title
 }
 export interface RtOpen { card: RtCard; progress: { status: string; completed_at: string | null } }

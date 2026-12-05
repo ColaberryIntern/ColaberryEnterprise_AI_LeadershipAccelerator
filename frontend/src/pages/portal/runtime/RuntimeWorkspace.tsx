@@ -251,14 +251,20 @@ const RuntimeWorkspace: React.FC = () => {
   // single, clean scroll.
   const commentsBlock = <RuntimeComments cardId={cardId} postId={card.id} />;
 
+  // RI-2: the author's own Image URL wins over the type's stock banner. Both can be absent, and
+  // then there is no hero at all -- the same as before. Only the PRIORITY changed: a card whose
+  // author set a picture used to show the type's generic art here, because this surface read
+  // `type_thumbnail` alone.
+  const heroSrc = card.image || card.type_thumbnail;
   const reader = fill || isBlog || isSetupLab || isPromptCatalog || isClaudeStudio || isArchitectMindset || isBuildArtifacts;
   const pill = <span className={`rt-pill ${completed ? 'done' : ''}`} style={{ marginLeft: 'auto' }}>{completed ? '✓ Completed' : 'In progress'}</span>;
 
   // CENTER — activity
   const centre = (<>
-          {/* Hero — the type's picture with the lesson title ON the image. Video bands keep
-              their player; fill (reader/lesson) content fills the panel, so skip the hero. */}
-          {!isVideo && !isSkillsJar && !fill && !isBlog && !isSetupLab && !isPromptCatalog && !isClaudeStudio && !isArchitectMindset && !isBuildArtifacts && card.type_thumbnail && <RuntimeHero src={card.type_thumbnail} title={displayTitle} />}
+          {/* Hero — the card's picture with the lesson title ON the image: the author's Image URL
+              first, the type's banner as the fallback. Video bands keep their player; fill
+              (reader/lesson) content fills the panel, so skip the hero. */}
+          {!isVideo && !isSkillsJar && !fill && !isBlog && !isSetupLab && !isPromptCatalog && !isClaudeStudio && !isArchitectMindset && !isBuildArtifacts && heroSrc && <RuntimeHero src={heroSrc} title={displayTitle} />}
 
           {isVideo && <RuntimeVideo card={card} completed={completed} watch={watch} onWatchBeat={onWatchBeat} />}
 

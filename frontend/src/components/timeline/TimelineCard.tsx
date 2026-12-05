@@ -9,6 +9,7 @@ import { getPodcastMuted, setPodcastMuted } from '../../utils/podcastMutePrefere
 import { runtimeApi } from '../../pages/portal/runtime/runtimeApi';
 import { ambientMediaOf } from './ambientMedia';
 import RitualBody from './RitualBody';
+import CardBody from './CardBody';
 import { useMediaBeats, type WatchBeatPayload } from './useMediaBeats';
 
 // Server-derived watch state for a card (the video watch gate). watched_pct is
@@ -605,7 +606,14 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
             drawer shows when they click it (Ali, 2026-09-11). One renderer for
             both, so the two cannot drift; `<p>` collapsed every newline into a
             wall of prose. A very long post is clamped with a fade and reads in
-            full in the drawer: the feed is a scroll of many cards, not one. */}
+            full in the drawer: the feed is a scroll of many cards, not one.
+
+            RI-2, 2026-12-05: the OTHER branch was the bug a student reported -- a bare
+            `<p>{description}</p>`, whose default `white-space` collapsed an announcement's
+            newlines into a wall of prose while the drawer (`.tld-desc`, `white-space: pre-line`)
+            showed them correctly. One CSS property apart, on the same string. It now renders
+            through `CardBody`, which carries the whitespace rule itself and parses the bold,
+            lists and links that neither surface supported. */}
         {card.description && (isCommunityPost
           ? (
             <>
@@ -628,7 +636,7 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
               )}
             </>
           )
-          : <p>{card.description}</p>)}
+          : <CardBody body={card.description} className="fc-cb" />)}
         {/* Locked: a big lock over the tile, dimmed, and an overlay that swallows
             every pointer/keyboard interaction so nothing opens or plays. */}
         {!compact && (

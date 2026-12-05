@@ -10,7 +10,7 @@
  * feed stays Class-only until enabled. Each source is fail-soft (errors → []),
  * so one surface can never break the feed.
  */
-import { getFeed, contentFromMetadata, type FeedCard, type FeedVideo } from './timelineService';
+import { getFeed, contentFromMetadata, imageFromMetadata, type FeedCard, type FeedVideo } from './timelineService';
 import { surfaceOf, isAmbient, isTodayEligible } from './surfaces';
 import { anchoredWeekAllowed, weekStartedForToday, isWeekGated, groupByType } from './todayFeedPlan';
 import { resolve as resolveType } from './typeRegistry';
@@ -63,18 +63,31 @@ export function anchoredItemFromCard(fc: FeedCard): TodayFeedItem {
 // (anchoredItemFromCard) and serve-time (rehydrateCardItems) so an edited card's
 // text and saved AI content always reflect the live row, never a stale snapshot.
 //
-// Deliberately NOT here: image/video/blog (derived by getFeed from the type
-// thumbnail + media services, not readable off the row alone), status/interacted
-// (per-student progress, not card definition), points/week (fixed at placement).
+// RI-2, 2026-12-05: `image` WAS in the "deliberately not here" list below, and that exclusion
+// was wrong -- it is the reason an author could set Image URL and a student's Today tile would
+// never show it. The old comment claimed image was "not readable off the row alone". Half of it
+// is: `imageFromMetadata(row.metadata)` reads the author's own picture straight off the row, and
+// `metadata` was ALREADY being selected here for `content`, so the exclusion cost a feature and
+// saved nothing. What genuinely is not readable off the row is the fallback -- the type's
+// Experience Studio thumbnail, which `getFeed` joins in -- so the refresh below is written to
+// never overwrite a resolved image with a null.
+//
+// Deliberately NOT here: video/blog (derived by getFeed from the media services, not readable
+// off the row alone), status/interacted (per-student progress, not card definition), points/week
+// (fixed at placement).
 export function cardFieldsFromRow(
   row: { title?: string | null; subtitle?: string | null; description?: string | null; estimated_time?: number | null; metadata?: any },
-): Pick<TodayFeedItem, 'title' | 'subtitle' | 'description' | 'estimated_time' | 'content'> {
+): Pick<TodayFeedItem, 'title' | 'subtitle' | 'description' | 'estimated_time' | 'content' | 'image'> {
   return {
     title: row.title ?? null,
     subtitle: row.subtitle ?? null,
     description: row.description ?? null,
     estimated_time: row.estimated_time ?? null,
     content: contentFromMetadata(row.metadata),
+    // The author's OWN picture only. Null here means "this card has no picture of its own", which
+    // is not the same as "this card has no picture" -- the type thumbnail may still be standing in
+    // from placement time, and the caller is what decides not to clobber it.
+    image: imageFromMetadata(row.metadata),
   };
 }
 
@@ -109,6 +122,20 @@ export async function rehydrateCardItems(items: TodayFeedItem[]): Promise<void> 
       const f = cardFieldsFromRow(row);
       it.title = f.title; it.subtitle = f.subtitle; it.description = f.description;
       it.estimated_time = f.estimated_time; it.content = f.content;
+      /*
+       * RI-2: refresh the author's picture too, but ONLY upward.
+       *
+       * `anchoredItemFromCard` stored `fc.image ?? fc.type_thumbnail` at placement time, so the
+       * snapshot's `image` may legitimately be holding the TYPE's banner rather than the card's
+       * own. `cardFieldsFromRow` can only see the card's own. Assigning unconditionally would
+       * therefore blank the type banner on every card whose author never set an Image URL -- a
+       * fix for one student's missing picture that removes everybody else's.
+       *
+       * Upward only means: a newly-set Image URL now appears on an already-placed card (the bug),
+       * and clearing an Image URL leaves the stale picture until the card is next placed (an
+       * acceptable, visible-only lag, and the safe direction to be wrong in).
+       */
+      if (f.image) it.image = f.image;
     }
   } catch (err: any) {
     console.warn('[todayAnchoredSources] card rehydrate failed:', err?.message?.split('\n')[0]);

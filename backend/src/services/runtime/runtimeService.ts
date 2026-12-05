@@ -16,7 +16,7 @@ import { computeEmploymentReadiness } from './employmentReadiness';
 import { computeCertificationReadiness } from './certificationReadiness';
 import { StudentSignals } from './readinessTypes';
 import { generateArtifact, listArtifacts } from './portfolioService';
-import { videoFromMetadata, contentFromMetadata, blogFromMetadata, courseFromMetadata } from '../timeline/timelineService';
+import { videoFromMetadata, contentFromMetadata, blogFromMetadata, courseFromMetadata, imageFromMetadata } from '../timeline/timelineService';
 import { selectTestimonialForEnrollment } from '../timeline/networkVideoService';
 import { selectPodcastForEnrollment } from '../timeline/podcastMediaService';
 import { selectBlogForEnrollment } from '../timeline/blogMediaService';
@@ -164,6 +164,11 @@ export async function openCard(enrollmentId: string, cardId: string, opts: { rea
       course: courseFromMetadata(card.metadata),   // Skills Course link — the workspace needs it to render SkillsJarPanel
       points: card.points,
       content: contentFromMetadata(card.metadata),
+      // RI-2: the author's own Image URL. `type_thumbnail` below is the TYPE's stock banner and
+      // was the only picture this endpoint sent, so a card whose author set an Image URL opened
+      // in the workspace showing the type's generic art instead -- the feed read the same field
+      // and the workspace did not. Both are sent; the client prefers this one and falls back.
+      image: imageFromMetadata(card.metadata),
       type_thumbnail: ((dbDef?.thumbnail_url || '') as string).trim() || null,
       week_title: null,
     },

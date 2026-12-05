@@ -61,6 +61,9 @@ describe('cardFieldsFromRow', () => {
     expect(f).toEqual({
       title: 'T', subtitle: 'S', description: 'D', estimated_time: 9,
       content: { title: 'CT', body_html: '<p>B</p>' },
+      // RI-2 added `image` to this shape. Asserted explicitly rather than loosened to
+      // `toMatchObject`, so a future field cannot slip into the refresh set unnoticed.
+      image: null,
     });
   });
 
@@ -160,5 +163,70 @@ describe('rehydrateCardItems', () => {
     await rehydrateCardItems(items);
 
     expect(items).toEqual(afterFirst);
+  });
+});
+
+/**
+ * RI-2 bug (c): "the banner image set via Image URL does not render on the timeline tile."
+ *
+ * The tile reads `card.image` and always has. What it could not read was an image the author
+ * set AFTER the card was already placed in a student's Today feed: `image` was excluded from
+ * this refresh, with a comment saying it was "not readable off the row alone". It is --
+ * `imageFromMetadata(row.metadata)` -- and `metadata` was already being selected here.
+ *
+ * The refresh is UPWARD ONLY, and the second test is the reason: the snapshot's `image` can
+ * hold the TYPE's banner (placement stores `fc.image ?? fc.type_thumbnail`), which this row
+ * cannot see. An unconditional assignment would fix one student's missing picture by blanking
+ * everybody else's.
+ */
+describe('RI-2 -- the author picture reaches an ALREADY-PLACED card', () => {
+  it('shows a picture the author set after the card was placed', async () => {
+    mockFindAll.mockResolvedValue([mkRow('c1', { metadata: { image: 'https://cdn.test/new-banner.png' } })]);
+    const items = [mkCardItem({ image: null })];
+
+    await rehydrateCardItems(items);
+
+    expect(items[0].image).toBe('https://cdn.test/new-banner.png');
+  });
+
+  it('does NOT blank a placed picture the live row cannot see', async () => {
+    // The snapshot is holding the type's banner; the row carries no image of its own.
+    mockFindAll.mockResolvedValue([mkRow('c1', { metadata: { content: null } })]);
+    const items = [mkCardItem({ image: 'https://cdn.test/type-banner.png' })];
+
+    await rehydrateCardItems(items);
+
+    expect(items[0].image).toBe('https://cdn.test/type-banner.png');
+  });
+
+  it("replaces an older picture with the author's current one", async () => {
+    mockFindAll.mockResolvedValue([mkRow('c1', { metadata: { image: 'https://cdn.test/v2.png' } })]);
+    const items = [mkCardItem({ image: 'https://cdn.test/v1.png' })];
+
+    await rehydrateCardItems(items);
+
+    expect(items[0].image).toBe('https://cdn.test/v2.png');
+  });
+
+  it('ignores a blank or non-string image rather than clobbering with junk', async () => {
+    for (const bad of ['', '   ', 42, {}, [], null]) {
+      mockFindAll.mockResolvedValue([mkRow('c1', { metadata: { image: bad } })]);
+      const items = [mkCardItem({ image: 'https://cdn.test/keep.png' })];
+      await rehydrateCardItems(items);
+      expect(items[0].image).toBe('https://cdn.test/keep.png');
+    }
+  });
+
+  it('still refreshes the picture when the content is unchanged', async () => {
+    // The two refreshes are independent: an image-only edit must not need a content edit to land.
+    mockFindAll.mockResolvedValue([mkRow('c1', {
+      metadata: { content: { title: 'OLD title', body_html: '<p>OLD body</p>' }, image: 'https://cdn.test/only-image.png' },
+    })]);
+    const items = [mkCardItem()];
+
+    await rehydrateCardItems(items);
+
+    expect(items[0].content).toEqual({ title: 'OLD title', body_html: '<p>OLD body</p>' });
+    expect(items[0].image).toBe('https://cdn.test/only-image.png');
   });
 });

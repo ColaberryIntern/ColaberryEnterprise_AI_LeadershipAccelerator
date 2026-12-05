@@ -183,10 +183,58 @@ describe('three lines, then expand in place', () => {
   });
 });
 
-describe('everything that is not a community post is untouched', () => {
-  it('a curriculum card still renders its description as a plain paragraph', async () => {
+describe('a curriculum card keeps its own shape, and now keeps its line breaks too', () => {
+  /*
+   * THIS TEST'S PREMISE CHANGED ON PURPOSE (RI-2, 2026-12-05).
+   *
+   * It used to assert `.fc-body > p` -- a bare paragraph -- and that assertion was pinning the
+   * bug. A student reported that an announcement's text "runs together in the feed while the
+   * opened card shows the line breaks correctly", and a bare `<p>` is exactly why: its default
+   * `white-space` collapses every newline. So the structure this test protected is the structure
+   * that had to go.
+   *
+   * What is asserted instead is the property the old test was really reaching for -- a
+   * non-community card does NOT get the ritual section treatment -- plus the thing that was
+   * broken: the author's newlines survive.
+   */
+  it('renders its description without the ritual section treatment', async () => {
     await render(card({ community_post_id: null, author: null, description: 'A normal card description.' }));
-    expect(container.querySelector('.fc-body > p')?.textContent).toBe('A normal card description.');
+    expect(container.querySelector('.fc-body .cb-p')?.textContent).toBe('A normal card description.');
+    // The ritual label/section wrapper belongs to community posts only.
     expect(container.querySelector('.fc-rb')).toBeNull();
+    expect(container.querySelector('.fc-rbmore')).toBeNull();
+  });
+
+  it("KEEPS the author's line breaks, which is the bug a student reported", async () => {
+    await render(card({
+      community_post_id: null, author: null,
+      description: ['Week 1 starts Monday.', 'Bring a laptop.', 'See you at 6:30.'].join('\n'),
+    }));
+    const p = container.querySelector('.fc-body .cb-p') as HTMLElement;
+    // The newlines are in the DOM, and the element is told to honor them. Asserting the text
+    // alone would pass against the old bare <p> too -- `white-space` is the half that was wrong.
+    expect(p.textContent).toContain('\n');
+    expect(p.style.whiteSpace).toBe('pre-wrap');
+  });
+
+  it('renders bold, a list and a link -- none of which worked on either surface before', async () => {
+    await render(card({
+      community_post_id: null, author: null,
+      description: [
+        'Read **before** Monday.',
+        '',
+        '- a laptop',
+        '- questions',
+        '',
+        'Details: https://colaberry.com/x',
+      ].join('\n'),
+    }));
+    expect(container.querySelector('.fc-body strong')?.textContent).toBe('before');
+    const items = Array.from(container.querySelectorAll('.fc-body .cb-ul li')).map((li) => li.textContent);
+    expect(items).toEqual(['a laptop', 'questions']);
+    const link = container.querySelector('.fc-body a.cb-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('https://colaberry.com/x');
+    // An author-written body opens in a new tab without handing the opener window over.
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });
 });
