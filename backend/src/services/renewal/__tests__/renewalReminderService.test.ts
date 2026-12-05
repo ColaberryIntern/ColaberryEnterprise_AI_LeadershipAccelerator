@@ -81,6 +81,7 @@ jest.mock('nodemailer', () => ({
 }));
 
 import { runRenewalReminders, DRY_RUN_LINK } from '../renewalReminderService';
+import { recordPaysimpleResponse, resetPaysimpleBlockGuard } from '../../paysimpleBlockGuard';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-08-15T02:00:00.000Z');
@@ -382,5 +383,44 @@ describe('the mail itself', () => {
     const opts = sendMail.mock.calls[0][0];
     expect(opts.text).toContain('$50.00 of account credit');
     expect(opts.text).toContain('this payment is $149.00');
+  });
+});
+
+/*
+ * 2026-12-03: PaySimple's Cloudflare blocked our server for days. The reminder job mints
+ * links through startCheckout, which (since 2026-12-04) alerts staff naming the member
+ * when a MEMBER's checkout fails. The job must neither knock on the block nor raise that alert.
+ */
+describe('during a PaySimple block', () => {
+  const BLOCK_PAGE = '<title>Attention Required! | Cloudflare</title> Sorry, you have been blocked';
+  beforeEach(() => jest.spyOn(console, 'warn').mockImplementation(() => undefined));
+  afterEach(() => { resetPaysimpleBlockGuard(); jest.restoreAllMocks(); });
+
+  test('every link it mints is marked as a system checkout, never a member one', async () => {
+    subscriptionRows = [row()];
+    await runRenewalReminders({ send: true, nowMs: NOW });
+    expect(startCheckout).toHaveBeenCalledWith('enr-1', 'monthly', expect.any(Number), { trigger: 'system' });
+  });
+
+  test('does not mint a new link while the cooldown is open; the row fails and nothing is sent', async () => {
+    subscriptionRows = [row()];
+    recordPaysimpleResponse(403, BLOCK_PAGE);
+    const s = await runRenewalReminders({ send: true, nowMs: NOW });
+    expect(startCheckout).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(s.sent).toBe(0);
+    expect(s.failed.map((f) => f.error_class)).toEqual(['UpstreamUnavailable']);
+  });
+
+  test('still sends with a link minted before the block (the hosted page is not blocked)', async () => {
+    subscriptionRows = [row({ current_period_end: new Date(NOW + 5 * DAY) })];
+    await runRenewalReminders({ send: true, nowMs: NOW });
+    expect(startCheckout).toHaveBeenCalledTimes(1);
+
+    recordPaysimpleResponse(403, BLOCK_PAGE);
+    const final = await runRenewalReminders({ send: true, nowMs: NOW + 4.2 * DAY });
+    expect(startCheckout).toHaveBeenCalledTimes(1);
+    expect(final.sent).toBe(1);
+    expect(final.planned[0].reused_link).toBe(true);
   });
 });

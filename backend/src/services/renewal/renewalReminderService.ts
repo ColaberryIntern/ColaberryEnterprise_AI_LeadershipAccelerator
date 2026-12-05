@@ -42,6 +42,7 @@ import { isKillSwitchActive } from '../launchSafety';
 import { decideDevEmailRouting } from '../devEmailGuard';
 import { getTestOverrides } from '../settingsService';
 import { startCheckout } from '../subscriptionService';
+import { skipForPaysimpleBlock } from '../paysimpleBlockGuard';
 import type { SubscriptionPlan } from '../../models/Subscription';
 import {
   selectRenewalReminders,
@@ -270,7 +271,16 @@ export async function resolveCheckout(r: DueReminder, priorRows: LedgerRow[]): P
     }
   }
 
-  const result = await startCheckout(r.enrollment_id, r.plan as SubscriptionPlan);
+  // During a PaySimple block cooldown, do not mint: the call would only knock on the
+  // block again. A link minted earlier still works (the hosted page is PaySimple's,
+  // not our server), which is why the reuse branch above runs first. This row fails
+  // like any other upstream failure and is retried by tomorrow's run.
+  if (skipForPaysimpleBlock('renewal-reminders')) {
+    throw Object.assign(new Error('PaySimple block cooldown open; new payment link not minted'), { error_class: 'UpstreamUnavailable' });
+  }
+  // 'system': this is the reminder job, not the member, so a failure here must not
+  // send staff a "member could not pay" alert naming someone who never clicked.
+  const result = await startCheckout(r.enrollment_id, r.plan as SubscriptionPlan, Date.now(), { trigger: 'system' });
   if (!result.ok) {
     throw Object.assign(new Error(`startCheckout refused: ${result.reason}${result.message ? ` (${result.message})` : ''}`), {
       error_class: result.reason === 'billing_unconfigured' ? 'ConfigError' : 'UpstreamUnavailable',
