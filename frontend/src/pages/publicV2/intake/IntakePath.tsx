@@ -22,7 +22,7 @@ const STEPS: Array<{ key: keyof Omit<PathState, 'notes'>; title: string; body: s
   { key: 'interview', title: 'Your AI interview, 10 minutes', body: 'Now, or at a time you pick. By typing, or by phone where we offer it.' },
   { key: 'theirResearch', title: 'Your own research, if you have it', body: 'Optional. Add documents you already have and we build on them.' },
   { key: 'ourResearch', title: 'Our research and your options', body: 'You, your industry, its trends and news, and where AI fits. Pilot options ranked by potential return.' },
-  { key: 'meeting', title: 'Meet with Ali, 30 minutes', body: 'On Google Meet, at least one business day after your AI interview, so the homework is done.' },
+  { key: 'meeting', title: 'Meet with Business Development, 30 minutes', body: 'On Google Meet, at least one business day after your AI interview, so the homework is done.' },
 ];
 
 const MARK: Record<StepState, string> = { done: 'Done', current: 'Now', next: 'Next' };

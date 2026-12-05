@@ -62,7 +62,7 @@ export const WHAT_HAPPENS: readonly { n: string; title: string; body: string }[]
   },
   {
     n: '3',
-    title: 'Meet with Ali, booked in the same visit',
+    title: 'Meet with Business Development, booked in the same visit',
     body: 'Thirty minutes that start with your options, not our questions. Then you see the demo pilot and decide.',
   },
 ];

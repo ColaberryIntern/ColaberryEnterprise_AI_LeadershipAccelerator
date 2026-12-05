@@ -128,7 +128,7 @@ describe('what the AI interview is for', () => {
     expect(path).toContain('Your AI interview, 10 minutes');
     expect(path).toContain('Your own research, if you have it');
     expect(path).toContain('ranked by potential return');
-    expect(path).toContain('Meet with Ali, 30 minutes');
+    expect(path).toContain('Meet with Business Development, 30 minutes');
   });
 
   it('shows no hours figure when they gave no hours, rather than inventing one', async () => {

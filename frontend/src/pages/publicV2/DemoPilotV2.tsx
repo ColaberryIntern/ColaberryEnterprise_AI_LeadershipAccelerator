@@ -120,11 +120,11 @@ export function DemoPilotV2(): React.ReactElement {
   if (token) {
     return (
       <>
-        <SeoV2 title="Plan your demo pilot" description="Your AI interview, our research and your meeting with Ali, planned in one visit." />
+        <SeoV2 title="Plan your demo pilot" description="Your AI interview, our research and your meeting with Business Development, planned in one visit." />
         <section className="cbv2-prhero5 cbv2-dp5" aria-labelledby="cbv2-dp-done">
           <div className="cbv2-wrap">
             <p className="cbv2-k5">Thank you. Two minutes to plan the rest</p>
-            <h1 id="cbv2-dp-done">Plan your AI interview and your meeting with Ali.</h1>
+            <h1 id="cbv2-dp-done">Plan your AI interview and your meeting with Business Development.</h1>
             <p className="cbv2-lede">
               A 10-minute AI interview tells us how your process works. We research your company,
               your industry and where AI fits, then meet you with pilot options ranked by what each

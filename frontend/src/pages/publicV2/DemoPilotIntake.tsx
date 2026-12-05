@@ -139,7 +139,7 @@ export function DemoPilotIntake({ token, phone }: DemoPilotIntakeProps): React.R
             </li>
             {status.meeting ? (
               <li data-testid="done-meeting">
-                <strong>Meeting with Ali:</strong> {whenLabel(status.meeting.start)}, 30 minutes on Google Meet. The invite is in your inbox.
+                <strong>Meeting with Business Development:</strong> {whenLabel(status.meeting.start)}, 30 minutes on Google Meet. The invite is in your inbox.
               </li>
             ) : null}
           </ul>

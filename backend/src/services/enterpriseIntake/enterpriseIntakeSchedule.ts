@@ -216,7 +216,7 @@ export async function setInterviewPlan(intake: EnterpriseIntake, plan: Interview
   if (intake.meeting_start) {
     const anchor = at || now;
     if (new Date(intake.meeting_start).getTime() < earliestMeetingStart(anchor).getTime()) {
-      throw new ScheduleRefused('meeting_too_soon', 'Your meeting with Ali is booked before that. Pick an earlier time for the AI interview.');
+      throw new ScheduleRefused('meeting_too_soon', 'Your meeting with Business Development is booked before that. Pick an earlier time for the AI interview.');
     }
   }
   const via: 'chat' | 'call' = plan.via === 'call' && voiceConfigured() && callable(intake) ? 'call' : 'chat';

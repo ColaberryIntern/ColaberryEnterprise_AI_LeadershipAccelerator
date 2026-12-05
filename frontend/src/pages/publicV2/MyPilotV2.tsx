@@ -105,7 +105,7 @@ function Status({ token }: { token: string }): React.ReactElement {
       {status.meeting?.link && new Date(status.meeting.start).getTime() > Date.now() - 60 * 60 * 1000 ? (
         <p>
           <a className="cbv2-btn cbv2-btn--primary" href={status.meeting.link} target="_blank" rel="noopener noreferrer" data-testid="my-pilot-meet">
-            Join the meeting with Ali
+            Join the meeting with Business Development
           </a>
         </p>
       ) : null}

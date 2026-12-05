@@ -28,11 +28,12 @@ describe('interview reminder', () => {
     const html = buildReminderHtml(DATA);
     expect(html).toContain('Hi Pat,');
     expect(html).toContain('href="https://enterprise.colaberry.ai/demo-pilot?intake=x"');
-    expect(html).toContain('Monday, November 23 at 9:00 AM Central');
+    expect(html).toContain('Your meeting with our Business Development team is on <strong>Monday, November 23 at 9:00 AM Central');
+    expect(html).not.toContain('Ali Muwwakkil');
     expect(html).toContain('Acme &lt;Co&gt;');
     expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
     expect(html).not.toMatch(/[–—]/);
-    expect(buildReminderHtml({ ...DATA, meetingWhen: null })).not.toContain('Your meeting with Ali');
+    expect(buildReminderHtml({ ...DATA, meetingWhen: null })).not.toContain('Your meeting with our Business Development team');
   });
 
   it('is never redirected (it carries their working link)', async () => {

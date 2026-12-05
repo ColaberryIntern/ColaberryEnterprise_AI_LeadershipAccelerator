@@ -72,7 +72,7 @@ export function MeetingPicker({ token, anchorKey, onBooked, onSkip }: MeetingPic
 
   return (
     <section className="cbv2-dpi__card" aria-labelledby="dpi-meet-title" data-testid="meeting-picker">
-      <h2 id="dpi-meet-title" className="cbv2-dpi__h">Book your 30 minutes with Ali</h2>
+      <h2 id="dpi-meet-title" className="cbv2-dpi__h">Book your 30 minutes with Business Development</h2>
       <p className="cbv2-dpi__lead">
         On Google Meet. Times start {offered ? dayLabel(offered.earliest) : 'the business day after your AI interview'}, so
         your research and options are ready. Shown in your time zone.

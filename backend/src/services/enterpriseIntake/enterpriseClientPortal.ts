@@ -81,14 +81,14 @@ export function clientStatus(i: EnterpriseIntake): ClientStatus {
     { label: 'Your AI interview', done: Boolean(i.interviewed_at), at: i.interviewed_at },
     { label: 'We researched your company and drafted pilot options', done: Boolean(i.researched_at), at: i.researched_at },
     ...(i.meeting_start
-      ? [{ label: `Your meeting with Ali, ${meetingWhen(new Date(i.meeting_start))}`, done: new Date(i.meeting_start).getTime() < Date.now(), at: i.meeting_start }]
+      ? [{ label: `Your meeting with Business Development, ${meetingWhen(new Date(i.meeting_start))}`, done: new Date(i.meeting_start).getTime() < Date.now(), at: i.meeting_start }]
       : []),
     { label: 'Your pilot options were sent to you', done: Boolean(i.options_email_sent_at), at: i.options_email_sent_at },
     { label: 'Your proposal was sent to you', done: Boolean(i.proposal_sent_at), at: i.proposal_sent_at },
     { label: 'Your pilot project is open', done: Boolean(i.signed_at), at: i.signed_at },
   ];
   let next = i.meeting_start
-    ? `Meet Ali on ${meetingWhen(new Date(i.meeting_start))}. The invite with the Google Meet link is in your inbox.`
+    ? `Meet Business Development on ${meetingWhen(new Date(i.meeting_start))}. The invite with the Google Meet link is in your inbox.`
     : 'Someone from Colaberry will email you to set up a first meeting.';
   if (!i.interviewed_at) next = 'Finish your 10-minute AI interview, so we can prepare your options.';
   else if (i.signed_at) next = 'Your pilot is underway. Your Colaberry team will keep you posted.';
