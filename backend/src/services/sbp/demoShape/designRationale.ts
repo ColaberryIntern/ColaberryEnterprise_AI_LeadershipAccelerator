@@ -326,6 +326,38 @@ const KIND_ARGUMENT: Readonly<Record<string, { because: string; instead_of: stri
       + 'instant and a column of numbers does not.',
     instead_of: 'a numeric column grouped by the same key',
   },
+  /*
+   * THE FOUR KINDS THAT HAD NO ARGUMENT, added 2026-12-05 after the gate refused two real client
+   * demos. `visualPlan` emits ten kinds and this table held seven, one of which (`vbar`) it never
+   * emits. The four missing ones fell through to "This block answers the question the page asks
+   * in one read rather than in a scan", which is true of every block ever drawn and therefore
+   * argues for none of them.
+   *
+   * The gate caught it as repetition, because two unargued blocks on one page produced the same
+   * sentence. Repetition was the SYMPTOM. The defect was a filler sentence standing in for an
+   * argument, and uniquifying the filler would have hidden it, so these are real arguments in the
+   * same shape as the seven above: what the reader is being spared, not what the block is.
+   */
+  comparison_bars: {
+    because: 'The question is which of these is bigger and by how much, and a column of numbers '
+      + 'answers it only after the reader has held two values in their head and subtracted.',
+    instead_of: 'a numeric column the reader compares row by row',
+  },
+  matrix: {
+    because: 'The question is how two groupings intersect, and a flat table can only be sorted by '
+      + 'one of them at a time, so the second grouping never becomes visible.',
+    instead_of: 'a table sorted by whichever of the two columns was chosen first',
+  },
+  step_path: {
+    because: 'The question is how far along something is, and a status value names the current '
+      + 'step without showing the steps it already cleared or the ones still ahead.',
+    instead_of: 'a status column that names the current step and nothing around it',
+  },
+  quote_block: {
+    because: 'The words a person actually wrote are evidence, and a truncated cell turns evidence '
+      + 'into a hint the reader has to click to trust.',
+    instead_of: 'an open-text column cut off at the column width',
+  },
 };
 
 /**
@@ -490,10 +522,27 @@ function screenReasons(screen: PlanScreenView, entity: EntityView | null): Reaso
   for (const block of screen.blocks) {
     const arg = KIND_ARGUMENT[block.kind];
     // 1. why this kind at all
+    /*
+     * THE SUBJECT IS NAMED IN THE REASON, not only in the decision line.
+     *
+     * This is the rule the skipped-block loop below already follows, and the drawn-block loop did
+     * not. A page can legitimately draw three funnels over three different entities; with the
+     * reason naming only the KIND, all three came out word for word identical and rule 3 flagged
+     * two of them as padding. It was right to: a reason that does not say what it is about cannot
+     * be checked against anything, and a reader given three identical sentences cannot tell which
+     * funnel each one defends.
+     *
+     * So the fix is to say the subject, not to exempt the page. Found against a real client demo
+     * whose approvals page draws a funnel over approvals, one over audit events and one over
+     * validation checks.
+     */
+    const subject = block.entity || 'the event stream';
     out.push({
-      decision: `Draw a ${block.kind.replace(/_/g, ' ')} here`,
-      because: arg ? arg.because
-        : 'This block answers the question the page asks in one read rather than in a scan.',
+      decision: `Draw a ${block.kind.replace(/_/g, ' ')} here, over ${subject}`,
+      because: `Over ${subject}, `
+        + (arg
+          ? `${arg.because.charAt(0).toLowerCase()}${arg.because.slice(1)}`
+          : `this page asks something a ${block.kind.replace(/_/g, ' ')} answers in one read.`),
       instead_of: arg ? arg.instead_of : 'the plain table this block replaces',
       evidence: `visualPlan screen "${screen.screen}" block ${block.kind}, `
         + `${block.items.length} item(s) from ${block.entity || 'events'}`,
@@ -531,12 +580,20 @@ function screenReasons(screen: PlanScreenView, entity: EntityView | null): Reaso
       decision: block.capped
         ? `It shows ${block.capped.shown} of ${block.capped.total} and hands the rest to the table`
         : `It shows all ${block.items.length} of them`,
+      /*
+       * The subject again, for the same reason and a second case of it: two blocks on one page
+       * that happen to draw the SAME NUMBER of items produced the same sentence even when they
+       * were different kinds over different data. Naming what is being counted makes the two
+       * sentences differ because the two decisions differ.
+       */
       because: block.capped
-        ? `Past ${block.capped.shown} a reader stops reading this ${what} and starts scrolling it, `
-          + `so it draws the ${block.capped.shown} that can be read and the table keeps the other `
+        ? `Past ${block.capped.shown} a reader stops reading this ${what} of `
+          + `${block.entity || 'events'} and starts scrolling it, so it draws the `
+          + `${block.capped.shown} that can be read and the table keeps the other `
           + `${block.capped.total - block.capped.shown}.`
-        : `All ${block.items.length} fit inside what a reader takes in at one look, so this `
-          + `${what} hides nothing behind a cap they would have to go looking past.`,
+        : `All ${block.items.length} from ${block.entity || 'the event stream'} fit inside what a `
+          + `reader takes in at one look, so this ${what} hides nothing behind a cap they would `
+          + 'have to go looking past.',
       instead_of: block.capped
         ? `drawing all ${block.capped.total} and letting the ${what} run off the screen`
         : `capping the ${what} anyway and sending the reader to a table for rows that already fit`,
