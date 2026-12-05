@@ -19,13 +19,15 @@ const PARAMS: Record<string, RegExp> = {
   projectId: /^[A-Za-z0-9_-]{1,80}$/,
   sessionId: /^[A-Za-z0-9_-]{1,80}$/,
   roomId: /^[A-Za-z0-9_-]{1,80}$/,
+  id: /^[A-Za-z0-9_-]{1,80}$/,
+  messageId: /^[A-Za-z0-9_-]{1,80}$/,
   postId: /^[A-Za-z0-9_-]{1,80}$/,
   eventId: /^[A-Za-z0-9_-]{1,80}$/,
   storyId: /^[A-Za-z0-9_.-]{1,80}$/,
   weekNum: /^\d{1,2}$/,
 };
 
-/** SE1.2 Course, SE1.3 Project. SE1.4-SE1.5 append their routes here; every entry is reach-tested. */
+/** SE1.2 Course, SE1.3 Project, SE1.4 Connect. SE1.5 appends Campus; every entry is reach-tested. */
 export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/classroom' },
   { method: 'POST', pattern: '/api/portal/classroom/cards/:cardId/complete' },
@@ -53,6 +55,27 @@ export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/sbp/intake/:projectId/review' },
   { method: 'POST', pattern: '/api/portal/sbp/intake/:projectId/corrections' },
   { method: 'GET', pattern: '/api/portal/github/status' },
+  // SE1.4 Connect: rooms, messages and video join (communityRoomsRoutes, COMMUNITY_ROOMS_ENABLED applies), presence,
+  // the people panel, friends and DMs (participantRoutes). Room access is the portal's (cohort privacy, staff short-circuit).
+  { method: 'GET', pattern: '/api/portal/community/home' },
+  { method: 'GET', pattern: '/api/portal/community/people' },
+  { method: 'GET', pattern: '/api/portal/community/rooms' },
+  { method: 'GET', pattern: '/api/portal/community/rooms/:id' },
+  { method: 'POST', pattern: '/api/portal/community/rooms/:id/join' },
+  { method: 'POST', pattern: '/api/portal/community/rooms/:id/join-video' },
+  { method: 'POST', pattern: '/api/portal/community/rooms/:id/presence' },
+  { method: 'GET', pattern: '/api/portal/community/rooms/:id/messages' },
+  { method: 'POST', pattern: '/api/portal/community/rooms/:id/messages' },
+  { method: 'POST', pattern: '/api/portal/community/presence/ping' },
+  { method: 'GET', pattern: '/api/portal/cohort/presence' },
+  { method: 'GET', pattern: '/api/portal/people/panel' },
+  { method: 'POST', pattern: '/api/portal/friends/request' },
+  { method: 'POST', pattern: '/api/portal/friends/respond' },
+  { method: 'POST', pattern: '/api/portal/dm/open' },
+  { method: 'GET', pattern: '/api/portal/dm/conversations' },
+  { method: 'GET', pattern: '/api/portal/dm/:roomId/messages' },
+  { method: 'POST', pattern: '/api/portal/dm/:roomId/send' },
+  { method: 'POST', pattern: '/api/portal/dm/:roomId/read' },
 ];
 
 /** Routes that mint credentials: refused even if someone adds them to BRIDGE_ROUTES by mistake. */

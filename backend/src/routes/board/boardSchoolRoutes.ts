@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireSchoolStudent } from './boardSchoolGuard';
 import { loadStories } from '../../services/board/boardStories';
+import { ensureSupportRoom } from '../../services/board/schoolSupportRoom';
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
 
@@ -14,6 +15,10 @@ import { fail } from './boardRouteKit';
  *                                    website. The project id is read fresh on every call (the identity's copy is cached
  *                                    up to a day, and a student who just published must see their stories at once).
  *
+ *   GET /api/board/school/connect   SE1.4: the batch's #support room (created on first open, exactly one per cohort;
+ *                                    schoolSupportRoom.ts). Everything else in Connect (rooms, messages, presence, DMs)
+ *                                    is the portal's own, through the bridge.
+ *
  * Failure: a database error is logged and answered 500 with one sentence (boardRouteKit.fail); nothing is written here.
  */
 const router = Router();
@@ -23,9 +28,13 @@ const StoryOut = z.object({
   verified: z.boolean(), verifiedAt: z.string().nullable(), dueOn: z.string().nullable(), blockedBy: z.array(z.string()),
   release: z.string().nullable(), isTurn: z.boolean(),
 }).strict();
+export const ConnectOut = z.object({ cohortId: z.string().nullable(), supportRoomId: z.string().nullable() }).strict();
 export const StoriesOut = z.object({ projectId: z.string().nullable(), stories: z.array(StoryOut), portalUrl: z.string() }).strict();
 
-export interface SchoolRouteDeps { activeProjectId(enrollmentId: string): Promise<string | null> }
+export interface SchoolRouteDeps {
+  activeProjectId(enrollmentId: string): Promise<string | null>;
+  supportRoom(cohortId: string): Promise<{ id: string }>;
+}
 
 export const sqlSchoolRouteDeps: SchoolRouteDeps = {
   async activeProjectId(enrollmentId) {
@@ -33,6 +42,7 @@ export const sqlSchoolRouteDeps: SchoolRouteDeps = {
     const row = await Enrollment.findByPk(enrollmentId, { attributes: ['id', 'active_project_id'] });
     return row?.active_project_id ? String(row.active_project_id) : null;
   },
+  supportRoom: (cohortId) => ensureSupportRoom(cohortId),
 };
 
 export function schoolRoutes(deps: SchoolRouteDeps = sqlSchoolRouteDeps): Router {
@@ -43,6 +53,13 @@ export function schoolRoutes(deps: SchoolRouteDeps = sqlSchoolRouteDeps): Router
       const stories = projectId ? (await loadStories([projectId])).get(projectId) ?? [] : [];
       sendValidated(res, StoriesOut, { projectId, stories, portalUrl: '/portal/projects' }, 'board_school_stories');
     } catch (err) { fail(res, err, 'board_school_stories_failed'); }
+  });
+  r.get('/api/board/school/connect', requireSchoolStudent, async (req: Request, res: Response) => {
+    try {
+      const cohortId = req.board!.student!.cohortId;
+      const supportRoomId = cohortId ? (await deps.supportRoom(cohortId)).id : null; // no batch yet: no support room to show
+      sendValidated(res, ConnectOut, { cohortId, supportRoomId }, 'board_school_connect');
+    } catch (err) { fail(res, err, 'board_school_connect_failed'); }
   });
   return r;
 }

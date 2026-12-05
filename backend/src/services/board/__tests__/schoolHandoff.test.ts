@@ -1,5 +1,6 @@
 jest.mock('../../../config/env', () => require('../../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
-jest.mock('../../../config/database', () => ({ sequelize: {} }));
+const mockQuery = jest.fn();
+jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
 
 import jwt from 'jsonwebtoken';
 import {
@@ -163,5 +164,16 @@ describe('exchange: code AND state from the same row, once', () => {
     // And the victim's own VS Code (a different state) cannot use a code minted for someone else's row either.
     expect(await exchangeSchoolCode(STATE, code, store, sessions, T0 + 31_000)).toBeNull();
     expect(sessions.made).toEqual([]);
+  });
+});
+
+describe('sqlHandoffStore.use: the attempt cap is enforced atomically at redeem time', () => {
+  it('only redeems an unused row still under MAX_ATTEMPTS, in one conditional UPDATE', async () => {
+    const { sqlHandoffStore, MAX_ATTEMPTS } = await import('../schoolHandoff');
+    mockQuery.mockResolvedValueOnce([[]]);
+    expect(await sqlHandoffStore.use('h1', new Date())).toBe(false);
+    const [sql, opts] = mockQuery.mock.calls[0];
+    expect(sql).toMatch(/used_at IS NULL AND attempts < :max RETURNING id/);
+    expect(opts.replacements).toMatchObject({ id: 'h1', max: MAX_ATTEMPTS });
   });
 });

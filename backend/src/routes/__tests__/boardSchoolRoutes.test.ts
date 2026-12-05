@@ -14,10 +14,10 @@ import { schoolRoutes } from '../board/boardSchoolRoutes';
 const STORY = { id: 't1', projectId: 'p1', storyId: 'S1', title: 'Connect the data', status: 'todo', position: 1, verified: false, verifiedAt: null,
   dueOn: '2026-12-21', blockedBy: [], release: 'R1', isTurn: true };
 
-function appWith(activeProjectId: (id: string) => Promise<string | null>, who: object) {
+function appWith(activeProjectId: (id: string) => Promise<string | null>, who: object, supportRoom = jest.fn(async (c: string) => ({ id: `support-room-${c}` }))) {
   const app = express();
   app.use((req, _res, next) => { (req as any).board = who; next(); });
-  app.use(schoolRoutes({ activeProjectId }));
+  app.use(schoolRoutes({ activeProjectId, supportRoom }));
   return app;
 }
 const STUDENT = { email: 'ada@example.com', student: { enrollmentId: 'enr-ada', cohortId: 'c1', activeProjectId: 'stale-cached' } };
@@ -60,5 +60,27 @@ describe('GET /api/board/school/stories', () => {
     const a = await request(app).get('/api/board/school/stories');
     const b = await request(app).get('/api/board/school/stories');
     expect(a.body).toEqual(b.body);
+  });
+});
+
+describe('GET /api/board/school/connect', () => {
+  it("returns the student's own batch and its #support room (ensured for THEIR cohort only)", async () => {
+    const supportRoom = jest.fn(async (c: string) => ({ id: `support-room-${c}` }));
+    const r = await request(appWith(async () => null, STUDENT, supportRoom)).get('/api/board/school/connect').expect(200);
+    expect(r.body).toEqual({ cohortId: 'c1', supportRoomId: 'support-room-c1' });
+    expect(supportRoom).toHaveBeenCalledWith('c1');
+  });
+  it('a student with no batch yet gets no support room and nothing is created', async () => {
+    const supportRoom = jest.fn();
+    const who = { ...STUDENT, student: { ...STUDENT.student, cohortId: null } };
+    const r = await request(appWith(async () => null, who, supportRoom as any)).get('/api/board/school/connect').expect(200);
+    expect(r.body).toEqual({ cohortId: null, supportRoomId: null }); expect(supportRoom).not.toHaveBeenCalled();
+  });
+  it('a non-student gets 401 access_ended; a store failure is a 500 without the error text', async () => {
+    expect((await request(appWith(async () => null, { email: 'x@y.co' })).get('/api/board/school/connect')).status).toBe(401);
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const r = await request(appWith(async () => null, STUDENT, jest.fn(async () => { throw new Error('db down'); }) as any)).get('/api/board/school/connect');
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('db down');
+    spy.mockRestore();
   });
 });

@@ -156,8 +156,8 @@ export const sqlHandoffStore: HandoffStore = {
   },
   async fail(id) { await sequelize.query(`UPDATE board_school_handoffs SET attempts = attempts + 1 WHERE id = :id`, { replacements: { id } }); },
   async use(id, now) {
-    const [rows] = await sequelize.query(`UPDATE board_school_handoffs SET used_at = :now WHERE id = :id AND used_at IS NULL RETURNING id`,
-      { replacements: { id, now } });
+    const [rows] = await sequelize.query(`UPDATE board_school_handoffs SET used_at = :now WHERE id = :id AND used_at IS NULL AND attempts < :max RETURNING id`,
+      { replacements: { id, now, max: MAX_ATTEMPTS } }); // atomic cap: parallel wrong guesses past 5 still lock the code
     return (rows as unknown[]).length === 1;
   },
 };
