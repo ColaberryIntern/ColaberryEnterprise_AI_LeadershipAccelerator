@@ -10,7 +10,6 @@
 import {
   splitBodyBlocks,
   parseInlineMarkup,
-  isPlainBody,
 } from '../cardBodyMarkup';
 
 describe('splitBodyBlocks', () => {
@@ -161,28 +160,16 @@ describe('parseInlineMarkup', () => {
     expect(parseInlineMarkup('')).toEqual([]);
     expect(parseInlineMarkup(null)).toEqual([]);
   });
-});
 
-describe('isPlainBody', () => {
-  it('is true for text that needs nothing, false for each kind of markup', () => {
-    expect(isPlainBody('Just prose.')).toBe(true);
-    expect(isPlainBody('Line one\nline two')).toBe(true);   // newlines are CSS, not markup
-    expect(isPlainBody('')).toBe(true);
-    expect(isPlainBody(null)).toBe(true);
-
-    expect(isPlainBody('- a list')).toBe(false);
-    expect(isPlainBody('1. numbered')).toBe(false);
-    expect(isPlainBody('**bold**')).toBe(false);
-    expect(isPlainBody('https://x.test')).toBe(false);
-    expect(isPlainBody('hello@example.com')).toBe(false);
-  });
-
-  it('is not confused by a previous call -- the shared regex is reset', () => {
-    // A `lastIndex` left behind by a global regex makes the SECOND call answer differently from
-    // the first for identical input. Asserted because it is invisible until it bites.
-    expect(isPlainBody('**bold**')).toBe(false);
-    expect(isPlainBody('**bold**')).toBe(false);
-    expect(isPlainBody('plain')).toBe(true);
-    expect(isPlainBody('plain')).toBe(true);
+  it('is not confused by a PREVIOUS call -- the shared global regex is reset', () => {
+    // `BOLD_RE` is module-level and global, so a `lastIndex` left behind by one call makes the
+    // NEXT call answer differently for identical input. Invisible until it bites, and it would
+    // bite in a feed, where one render parses many bodies in a row.
+    const once = parseInlineMarkup('a **b** c');
+    expect(parseInlineMarkup('a **b** c')).toEqual(once);
+    expect(parseInlineMarkup('a **b** c')).toEqual(once);
+    // Interleaved with other inputs, which is the real calling pattern.
+    parseInlineMarkup('x **y** z');
+    expect(parseInlineMarkup('a **b** c')).toEqual(once);
   });
 });

@@ -8,6 +8,7 @@ import type { WatchBeatPayload } from '../../../components/timeline/VideoEmbed';
 import AssessmentPanel from './AssessmentPanel';
 import RuntimeFillReader from './RuntimeFillReader';
 import { runtimeCss } from './runtimeKit';
+import CardBody from '../../../components/timeline/CardBody';
 import CardSurveyExperience from '../../../components/timeline/CardSurveyExperience';
 import PeerWinsPanel from '../../../components/timeline/PeerWinsPanel';
 import SkillsJarPanel from '../../../components/timeline/SkillsJarPanel';
@@ -392,8 +393,23 @@ const RuntimeWorkspace: React.FC = () => {
           {/* Fallback for a non-media card with no body yet — just its description. */}
           {!isVideo && !isLab && !isReflect && !isSurvey && !isAssessment && !isSkillsJar && !fill && !isSetupLab && !isPromptCatalog && !isClaudeStudio && !isArchitectMindset && !isBuildArtifacts && !isPeerWins && (
             <div className="rt-card">
-              {card.content?.summary && <p>{card.content.summary}</p>}
-              {card.description ? <p>{card.description}</p> : <p className="rt-muted">Work through this activity, then complete it below.</p>}
+              {/*
+                * RI-2, 2026-12-05: these two were bare `<p>{text}</p>`, which is the SAME defect
+                * the student reported on the feed tile -- `.rt-card p{margin:0}` sets no
+                * `white-space`, so every newline the author typed collapsed, and nothing parsed
+                * bold, lists or links. A verifier found this surface after the tile and the drawer
+                * were fixed, which is the useful part: it is reachable for a plain announcement
+                * (TimelineCard offers the workspace button for any unlocked non-community card),
+                * so "fixed on the timeline" would have meant "still broken one click away".
+                *
+                * The summary goes through the same renderer as the description on purpose. Leaving
+                * one of two adjacent author-written blocks unparsed would recreate exactly the
+                * surface-to-surface inconsistency RI-2 is about.
+                */}
+              <CardBody body={card.content?.summary} />
+              {card.description
+                ? <CardBody body={card.description} />
+                : <p className="rt-muted">Work through this activity, then complete it below.</p>}
             </div>
           )}
 

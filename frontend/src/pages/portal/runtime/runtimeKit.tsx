@@ -55,6 +55,21 @@ export const runtimeCss = `
 .rt-muted{color:var(--muted);font-size:13px}
 .rt-card{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:16px 18px;margin-top:14px}
 .rt-card p{margin:0}
+/* RI-2: the shared CardBody renderer's classes, delivered here rather than inherited.
+   timeline.css scopes every .cb-* rule under .tl-de, and the workspace is not inside it, so a
+   card body routed through CardBody would render structurally correct and completely unstyled.
+   Each surface delivers its own stylesheet in this app; this is that, not a copy of
+   timeline.css -- the paragraph rule below deliberately overrides .rt-card p{margin:0} so
+   stacked paragraphs do not collide.
+   NOTE: no backticks in here. This whole stylesheet is a template literal, and one backtick
+   ends it -- which is how the first draft of this comment broke the file. */
+.rt-card .cb>*:last-child{margin-bottom:0}
+.rt-card .cb-p{margin:0 0 10px;overflow-wrap:anywhere}
+.rt-card .cb-ul,.rt-card .cb-ol{margin:0 0 10px;padding-left:20px}
+.rt-card .cb-ul li,.rt-card .cb-ol li{margin-bottom:5px;overflow-wrap:anywhere}
+.rt-card .cb-link{color:var(--berry);font-weight:600;text-decoration:underline;overflow-wrap:anywhere}
+.rt-card .cb-link:hover{text-decoration:none}
+.rt-card .cb strong{font-weight:800}
 .rt-list{margin:4px 0 0;padding-left:18px;font-size:13.5px}.rt-list li{margin:5px 0}
 .rt-list.ok li{color:var(--leaf-deep)}.rt-list.warn li{color:var(--amber-soft);color:#8a5a08}
 .rt-scores{display:flex;gap:22px;margin-bottom:8px}

@@ -636,7 +636,7 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
               )}
             </>
           )
-          : <CardBody body={card.description} className="fc-cb" />)}
+          : <CardBody body={card.description} />)}
         {/* Locked: a big lock over the tile, dimmed, and an overlay that swallows
             every pointer/keyboard interaction so nothing opens or plays. */}
         {!compact && (

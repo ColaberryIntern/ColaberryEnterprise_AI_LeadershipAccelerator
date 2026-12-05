@@ -141,17 +141,3 @@ export function parseInlineMarkup(text: string | null | undefined): InlineSegmen
   // A body with no markup must yield exactly what it did before: one text segment, one text node.
   return out.length ? out : [{ kind: 'text', value: raw }];
 }
-
-/**
- * PURE -- true when a body carries nothing this module would render differently from a plain text
- * node. Lets a caller keep its existing simple markup for the overwhelmingly common case.
- */
-export function isPlainBody(body: string | null | undefined): boolean {
-  const text = typeof body === 'string' ? body : '';
-  if (!text) return true;
-  const blocks = splitBodyBlocks(text);
-  if (blocks.some((b) => b.kind !== 'para')) return false;
-  if (BOLD_RE.test(text)) { BOLD_RE.lastIndex = 0; return false; }
-  BOLD_RE.lastIndex = 0;
-  return linkify(text).every((s) => s.kind === 'text');
-}
