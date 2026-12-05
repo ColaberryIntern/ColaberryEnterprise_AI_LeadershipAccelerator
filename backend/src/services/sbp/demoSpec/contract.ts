@@ -278,6 +278,20 @@ export const DemoSpecSchema = z.object({
        * which is the worst of both, because the local copy would look correct.
        */
       kit_version: z.string().optional(),
+      /*
+       * TWO MORE KEYS THE CLOSED OBJECT WAS EATING, found by `strippedKeys` running against two
+       * real client demos on 2026-12-05 rather than against a fixture.
+       *
+       * `inputs` is the list of files the build read, and `refined` says a refinement pass ran.
+       * Both are written by the platform build and both were being deleted at publish, so a
+       * published demo could not say what it was built from or whether it had been refined, while
+       * the copy in the artifact could. Exactly the shape of the four losses before them.
+       *
+       * The shapes are the ones the live data actually carries, read off the two specs and not
+       * guessed: `inputs` an array of repository-relative paths, `refined` a boolean.
+       */
+      inputs: z.array(z.string()).optional(),
+      refined: z.boolean().optional(),
     })
     .optional(),
   /** Screens, entities, nav and the rest stay as v1 described them. */

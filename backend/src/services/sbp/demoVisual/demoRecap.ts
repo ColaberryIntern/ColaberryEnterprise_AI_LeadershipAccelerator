@@ -190,15 +190,48 @@ function countsOf(events: ReadonlyArray<DemoEvent>): Counts {
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 
+/*
+ * Does this declared plural actually read as a plural?
+ *
+ * The business writes its own words for its own things and the cover uses them, which is right.
+ * But `entities.*.plural` is written by the generator, and on two live client demos it came back
+ * singular: `approval.plural = "Approval Record"`, `audit_event.plural = "Activity"`,
+ * `quote_delivery.plural = "QuickBooks output"`. The cover printed "7 approval record came
+ * through" on the first paragraph a client reads.
+ *
+ * Detecting English plurals properly is not a thing to attempt here, and this does not try. It is
+ * a FALLBACK TRIGGER, not a pluralizer: when the declared plural is indistinguishable from the
+ * singular, the sentence uses a neutral noun that always agrees instead. The cost is that a real
+ * plural with no "s" ("aircraft", "personnel") is also sent to the fallback, which prints correct
+ * English using a different word. Printing the wrong word is better than printing broken grammar
+ * on the sentence that introduces the whole demo, and the alternative, inventing a plural for the
+ * business, is the thing this engine is not allowed to do.
+ */
+function readsAsPlural(label: string, pluralForm: string): boolean {
+  const a = label.trim().toLowerCase();
+  const b = pluralForm.trim().toLowerCase();
+  if (!b) return false;
+  if (a === b) return false;
+  return /(s|es|i|ae|a)$/.test(b);
+}
+
 /** What the primary entity is called in plain words, so beat one is about the business. */
 function workNoun(spec: DemoSpec, workItems: number): { noun: string; quoted: string[] } {
+  const generic = plural(workItems, 'item of work', 'items of work');
   const entities = entitiesOf(spec);
   const first = entities[0];
-  if (!first) return { noun: plural(workItems, 'item of work', 'items of work'), quoted: [] };
-  const label = workItems === 1 ? first.label : first.plural;
-  const text = str(label);
-  if (!text) return { noun: plural(workItems, 'item of work', 'items of work'), quoted: [] };
-  return { noun: text.toLowerCase(), quoted: [text] };
+  if (!first) return { noun: generic, quoted: [] };
+
+  const labelText = str(first.label);
+  if (workItems === 1) {
+    return labelText ? { noun: labelText.toLowerCase(), quoted: [labelText] } : { noun: generic, quoted: [] };
+  }
+
+  const pluralText = str(first.plural);
+  // `labelText` can be null (an entity with no label); a missing singular to compare against is
+  // not a reason to distrust the plural, so an empty string means "nothing to be identical to".
+  if (!pluralText || !readsAsPlural(labelText || '', pluralText)) return { noun: generic, quoted: [] };
+  return { noun: pluralText.toLowerCase(), quoted: [pluralText] };
 }
 
 function arrivedBeat(spec: DemoSpec, c: Counts): Beat | null {
@@ -224,7 +257,16 @@ function decidedBeat(spec: DemoSpec, c: Counts): Beat | null {
   const figures: Figure[] = [
     { value: c.broughtToPerson, of: 'actions that needed a person', from: 'events where approval.required is true' },
   ];
-  let sentence = `${c.broughtToPerson} of them needed ${who} rather than the agent`;
+  /*
+   * NOT "N of them". "Them" pointed back at beat one's work items, and this figure counts EVENTS,
+   * so on a live client demo the cover read "15 of them needed Jamie Vale" directly after "7
+   * approval record came through". Every figure in it was individually recountable, which is why
+   * the provenance check passed it: each number was true and the sentence tying them together was
+   * not. A count of actions is stated as a count of actions, asserting no relation to beat one
+   * that the data does not establish.
+   */
+  let sentence = `${c.broughtToPerson} ${plural(c.broughtToPerson, 'action', 'actions')} `
+    + `needed ${who} rather than the agent`;
 
   const settled = c.granted + c.denied;
   if (settled > 0) {
@@ -257,7 +299,9 @@ function recoveredBeat(_spec: DemoSpec, c: Counts): Beat | null {
       : `and ${c.recovered} of them ${plural(c.recovered, 'records', 'record')} a way back`);
   return {
     key: 'recovered',
-    sentence: `${c.failed} ${plural(c.failed, 'action', 'actions')} failed or was reverted, ${tail}.`,
+    // "2 actions failed or was reverted" shipped: the verb was fixed while the noun was counted.
+    sentence: `${c.failed} ${plural(c.failed, 'action', 'actions')} failed or `
+      + `${plural(c.failed, 'was', 'were')} reverted, ${tail}.`,
     figures,
     quoted: [],
   };

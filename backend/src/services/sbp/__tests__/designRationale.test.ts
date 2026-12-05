@@ -445,3 +445,170 @@ describe('two bars, because a count measures the spec and completeness measures 
     expect(out.some((p) => p.detail.includes('"office"'))).toBe(true);
   });
 });
+
+/**
+ * SAME KIND, DIFFERENT SUBJECT: the case that refused two real client demos on 2026-12-05.
+ *
+ * A page is allowed to draw three funnels, one over approvals, one over audit events and one over
+ * validation checks. Those are three decisions. The generator described all three with one
+ * sentence about funnels in general, so rule 3 saw one reason given three times and refused the
+ * build. The rule was right and the generator was wrong, which is the only reading under which
+ * the fix is to say more rather than to check less.
+ *
+ * Two defects hid behind the one symptom, and the tests below separate them:
+ *
+ *   1. a per-kind argument reused across blocks of that kind, where the SUBJECT differs,
+ *   2. four of the ten kinds `visualPlan` emits having no argument at all, falling through to
+ *      "This block answers the question the page asks in one read rather than in a scan" -
+ *      a sentence true of every block ever drawn, and therefore an argument for none of them.
+ *
+ * Fixing only the first would have left the filler in place behind a uniquified wrapper, which is
+ * why the second is tested on its own terms rather than through the repetition rule.
+ */
+describe('a page may draw the same kind twice, and must argue each one separately', () => {
+  const FILLER = 'This block answers the question the page asks in one read rather than in a scan.';
+
+  /*
+   * A fixture that actually reaches the case, which `rich` does not.
+   *
+   * A `home` screen draws status pills and a timeline for the first entity carrying a status
+   * column, then one funnel for each entity after it. `rich` has two entities, so it draws a
+   * single funnel and never meets the collision. The live client demo had seven, and drew three.
+   *
+   * Built as its own fixture rather than by adding entities to `rich`, because `rich` is the
+   * upper end of the quota measurements further up this file and moving it would quietly move
+   * those numbers too.
+   */
+  /*
+   * A funnel is planned only for an entity that is a CHILD of the work entity and whose stage
+   * counts actually narrow (`planFunnel` in visualPlan). So each of these carries a ref to
+   * `packet` and a 3/2/1 split, which is what makes the planner draw three funnels on one page
+   * rather than skipping them, and therefore what makes this suite exercise the live case.
+   */
+  const statusEntity = (key: string, label: string, pluralLabel: string) => ({
+    label,
+    plural: pluralLabel,
+    status: 'status',
+    columns: ['id', 'packet', 'status', 'at'],
+    fields: [
+      { key: 'id', type: 'id' },
+      { key: 'packet', type: 'ref', ref: 'packet' },
+      { key: 'status', type: 'enum', labels: { held: 'Held', open: 'Open', done: 'Done' } },
+      { key: 'at', type: 'time' },
+    ],
+    // 3 held, 2 open, 1 done: three stages that narrow, which is the shape a funnel claims.
+    rows: ['held', 'held', 'held', 'open', 'open', 'done'].map((status, i) => ({
+      id: `${key}${i}`, packet: `packet${i % 3}`, status, at: at(0, i * 7),
+    })),
+  });
+
+  /** The work entity the three above are children of. Its own rows carry no stage enum. */
+  const workEntity = {
+    label: 'Packet',
+    plural: 'Packets',
+    columns: ['id', 'at'],
+    fields: [{ key: 'id', type: 'id' }, { key: 'at', type: 'time' }],
+    rows: [0, 1, 2].map((i) => ({ id: `packet${i}`, at: at(0, i * 11) })),
+  };
+
+  const sameKindTwice: any = {
+    app: { name: 'Route', descriptor: 'Routes every packet.', persona: { name: 'J', role: 'Controller' } },
+    entities: {
+      packet: workEntity,
+      approval: statusEntity('approval', 'Approval', 'Approvals'),
+      audit: statusEntity('audit', 'Audit entry', 'Audit entries'),
+      check: statusEntity('check', 'Check', 'Checks'),
+    },
+    screens: { home: { type: 'home', title: 'Today' } },
+    events: [0, 1, 2, 3].map((i) => ({
+      id: `ev${i}`, occurred_at: at(0, i * 10), work_id: `p${i}`,
+      actor: { type: 'agent' }, autonomy_tier: 'A2', action: 'route',
+      policy_refs: ['sox'], reason_summary: 'Held for the controller.',
+      approval: { required: true, status: 'pending' }, reversible: false,
+      recovery_ref: 'runbooks/requeue', evidence_refs: ['log/line'],
+    })),
+  };
+
+  const blocksOn = (page: string) => {
+    const plan = visualPlan(sameKindTwice as never) as unknown as {
+      screens: { screen: string; blocks: { kind: string; entity?: string | null }[] }[];
+    };
+    return plan.screens.find((s) => s.screen === page)?.blocks ?? [];
+  };
+
+  it('the fixture really does draw one kind more than once, or this suite proves nothing', () => {
+    /*
+     * The guard on the guard. If `visualPlan` ever stops emitting a repeated kind on this page,
+     * every assertion below would pass by never meeting the case, and the regression would be
+     * silent. So the precondition is asserted rather than assumed.
+     */
+    const byKind = new Map<string, number>();
+    for (const b of blocksOn('home')) byKind.set(b.kind, (byKind.get(b.kind) || 0) + 1);
+    const repeated = [...byKind.entries()].filter(([, n]) => n > 1);
+    expect(repeated.length).toBeGreaterThan(0);
+    // and the repeated blocks are over DIFFERENT subjects, which is what makes them real decisions
+    const funnels = blocksOn('home').filter((b) => b.kind === 'funnel');
+    expect(funnels.length).toBeGreaterThan(1);
+    expect(new Set(funnels.map((b) => b.entity)).size).toBe(funnels.length);
+  });
+
+  it('two blocks of one kind over different subjects are two reasons, not one repeated', () => {
+    const r = designRationale(sameKindTwice as never, planFor(sameKindTwice)) as DesignRationale;
+    const repeats = rationaleShortfalls(r).filter((s) => s.rule === ANTI_THEATER[2]);
+    expect(repeats).toEqual([]);
+  });
+
+  it('names the subject in the reason, not only in the decision line', () => {
+    const r = designRationale(sameKindTwice as never, planFor(sameKindTwice)) as DesignRationale;
+    const drawReasons = r.reasons.filter((x: Reason) => x.decision.startsWith('Draw a '));
+    expect(drawReasons.length).toBeGreaterThan(0);
+    // Every drawn-block argument says what it is about, which is what makes two of them differ.
+    for (const x of drawReasons) expect(x.because).toMatch(/^Over .+, /);
+  });
+
+  it('no reason anywhere falls back to the sentence that argues for nothing', () => {
+    for (const spec of [rich, thin, sameKindTwice]) {
+      const r = designRationale(spec as never, planFor(spec)) as DesignRationale;
+      expect(r.reasons.filter((x: Reason) => x.because.includes(FILLER))).toEqual([]);
+    }
+  });
+
+  it('no two reasons on one page share a because, on either end of the range', () => {
+    // The property the repetition rule enforces, asserted directly so a failure names the page.
+    for (const spec of [rich, thin, sameKindTwice]) {
+      const r = designRationale(spec as never, planFor(spec)) as DesignRationale;
+      const seen = new Map<string, Set<string>>();
+      for (const x of r.reasons) {
+        if (!seen.has(x.scope)) seen.set(x.scope, new Set());
+        const inScope = seen.get(x.scope)!;
+        expect({ page: x.scope, decision: x.decision, repeated: inScope.has(x.because) })
+          .toEqual({ page: x.scope, decision: x.decision, repeated: false });
+        inScope.add(x.because);
+      }
+    }
+  });
+
+  it('every kind the planner can draw has a real argument behind it', () => {
+    /*
+     * The class, not the instance. Four kinds shipped with no argument; this fails the day a
+     * fifth is added the same way, which is the only way this defect returns. It reads the kinds
+     * off the plans rather than off a list, so a new kind cannot be added to one and not the
+     * other.
+     */
+    const drawn = new Set<string>();
+    for (const spec of [rich, thin, sameKindTwice]) {
+      const plan = visualPlan(spec as never) as unknown as { screens: { blocks: { kind: string }[] }[] };
+      for (const s of plan.screens) for (const b of s.blocks) drawn.add(b.kind);
+    }
+    expect(drawn.size).toBeGreaterThan(3);
+
+    for (const spec of [rich, thin, sameKindTwice]) {
+      const r = designRationale(spec as never, planFor(spec)) as DesignRationale;
+      for (const x of r.reasons) {
+        if (!x.decision.startsWith('Draw a ')) continue;
+        expect({ decision: x.decision, filler: x.because.includes(FILLER) })
+          .toEqual({ decision: x.decision, filler: false });
+      }
+    }
+  });
+});

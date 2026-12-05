@@ -345,3 +345,91 @@ describe('bound 3: the property holds over 200 generated streams', () => {
     expect(nulls).toBeGreaterThan(5);
   });
 });
+
+/**
+ * THE SENTENCE ITSELF, as a client reads it.
+ *
+ * Every case below is a defect that shipped to production on 2026-12-05 and was found by reading
+ * the cover of two real client demos, not by any test here. The suite had 21 passing cases and
+ * all three got through, because every one of them checks that the FIGURES are right and none of
+ * them checked that the ENGLISH around the figures is. A number can be perfectly provenanced
+ * inside a sentence that is false or illiterate, and the cover is the first paragraph a client
+ * reads, so it is the worst place in the product for either.
+ */
+describe('the prose around the figures, which three live defects got through', () => {
+  it('says "were reverted" for several and "was reverted" for one', () => {
+    /*
+     * Shipped as "2 actions failed or was reverted". The noun was pluralized and the verb beside
+     * it was left hardcoded, which is the specific mistake a template invites.
+     */
+    const many = demoRecap(specOf([
+      ev(1, { work: 'w1' }), ev(2, { work: 'w2' }), ev(3, { work: 'w3' }),
+      ev(4, { work: 'w4', status: 'failed', recovery: 'r1' }),
+      ev(5, { work: 'w5', status: 'reverted', recovery: 'r2' }),
+    ])) as DemoRecap;
+    const manyText = many.beats.find((b) => b.key === 'recovered')!.sentence;
+    expect(manyText).toContain('2 actions failed or were reverted');
+    expect(manyText).not.toContain('or was reverted');
+
+    const one = demoRecap(specOf([
+      ev(1, { work: 'w1' }), ev(2, { work: 'w2' }), ev(3, { work: 'w3' }),
+      ev(4, { work: 'w4', status: 'failed', recovery: 'r1' }),
+    ])) as DemoRecap;
+    expect(one.beats.find((b) => b.key === 'recovered')!.sentence)
+      .toContain('1 action failed or was reverted');
+  });
+
+  it('does not say "N of them", because "them" pointed at the wrong noun', () => {
+    /*
+     * Shipped as "7 approval record came through ... 15 of them needed Jamie Vale". The first
+     * figure counts work items and the second counts events, so "them" made the sentence assert
+     * a subset relation that the data does not establish and that was arithmetically impossible.
+     * Both numbers were individually recountable, which is exactly why the provenance check
+     * passed it: provenance proves each figure, not the claim joining them.
+     */
+    const r = demoRecap(specOf(fullStream())) as DemoRecap;
+    const decided = r.beats.find((b) => b.key === 'decided')!.sentence;
+    expect(decided).not.toMatch(/of them needed/);
+    expect(decided).toMatch(/^\d+ actions? needed /);
+  });
+
+  it('refuses a declared plural that is not one, and keeps one that is', () => {
+    /*
+     * `entities.approval.plural` came back as "Approval Record" from the generator, so the cover
+     * printed "7 approval record came through". The business names its own things and the cover
+     * uses those names; it just cannot print a count against a word that will not agree with it.
+     */
+    const bad = demoRecap(specOf(fullStream(), 'Approval', 'Approval Record')) as DemoRecap;
+    const badText = bad.beats.find((b) => b.key === 'arrived')!.sentence;
+    expect(badText).toContain('items of work came through');
+    expect(badText).not.toContain('approval record');
+
+    const good = demoRecap(specOf(fullStream(), 'Owner decision', 'Owner decisions')) as DemoRecap;
+    expect(good.beats.find((b) => b.key === 'arrived')!.sentence)
+      .toContain('owner decisions came through');
+  });
+
+  it('also refuses a plural identical to the singular', () => {
+    // `audit_event.plural === "Activity" === its label`, live on the same client.
+    const r = demoRecap(specOf(fullStream(), 'Activity', 'Activity')) as DemoRecap;
+    expect(r.beats.find((b) => b.key === 'arrived')!.sentence).toContain('items of work came through');
+  });
+
+  it('still uses the business word in the singular, where agreement cannot fail', () => {
+    const r = demoRecap(specOf([
+      ev(1, { work: 'w1' }), ev(2, { work: 'w1' }), ev(3, { work: 'w1' }),
+      ev(4, { work: 'w1', required: true, approval: 'granted' }),
+      ev(5, { work: 'w1', status: 'failed', recovery: 'r1' }),
+    ], 'Approval', 'Approval Record')) as DemoRecap;
+    expect(r.beats.find((b) => b.key === 'arrived')!.sentence).toContain('1 approval came through');
+  });
+
+  it('every numeral still traces to a recorded figure after all of the above', () => {
+    // The prose changed; the guarantee the prose exists under did not.
+    for (const [label, pluralLabel] of [['Approval', 'Approval Record'], ['Gap', 'Gaps'], ['Activity', 'Activity']]) {
+      const r = safeDemoRecap(specOf(fullStream(), label, pluralLabel));
+      expect(r).not.toBeNull();
+      expect(unprovenNumerals(r as DemoRecap)).toEqual([]);
+    }
+  });
+});

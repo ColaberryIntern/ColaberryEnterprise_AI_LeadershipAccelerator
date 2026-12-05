@@ -194,6 +194,32 @@ describe('the keys the contract was deleting are declared now', () => {
     expect((parsed as unknown as Record<string, unknown>)[key]).toEqual(value);
   });
 
+  it.each([
+    ['source.inputs', { inputs: ['.colaberry/plan.json', 'command-center/data-model.json'] }],
+    ['source.refined', { refined: true }],
+  ])('%s survives, which it did not on 2026-12-05', (_name, extra) => {
+    /*
+     * Keys nine and ten, and the first two found against LIVE CLIENT DATA rather than a fixture.
+     * The gate was run over two real client demos on the day it deployed and refused both: the
+     * platform build writes what it read and whether a refinement pass ran, the contract had
+     * never been told about either, and a published demo therefore could not say what it was
+     * built from while the unpublished artifact could.
+     *
+     * The shapes here are the ones the live specs actually carry, read off them rather than
+     * guessed: an array of repository-relative paths, and a boolean.
+     */
+    const raw = spec({ source: { plan_version: '3', ...extra } });
+    const parsed = DemoSpecSchema.parse(raw);
+    expect(strippedKeys(raw, parsed)).toEqual([]);
+  });
+
+  it('an undeclared key INSIDE source is still caught, so the object stays closed', () => {
+    // Declaring two keys is not the same as giving up on the object, and this is the difference.
+    const raw = spec({ source: { plan_version: '3', nobody_declared_this: 'x' } });
+    const parsed = DemoSpecSchema.parse(raw);
+    expect(strippedKeys(raw, parsed)).toEqual([{ path: 'source.nobody_declared_this', kind: 'string' }]);
+  });
+
   it('a key NOBODY declared is still caught, which is the whole point of keeping the gate', () => {
     const raw = spec({ telemetry: { opened_at: 'x' } });
     const parsed = DemoSpecSchema.parse(raw);
