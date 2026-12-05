@@ -5,6 +5,7 @@ import type { CampusBuilding, ExplorerAccess } from './campusMap';
 import { buildingName, roomLabel, CHOW_ROUTE } from './campusMap';
 import { openOrderSheet } from './chow/OrderSheet';
 import { enrollCta } from './campusAccess';
+import { STATE_NOTE } from './tourSteps';
 import { GATED_FEATURES } from '../paywall/gatedFeatures';
 import { useIsMgmt } from './campusMgmt';
 import AdminLink from './AdminLink';
@@ -68,10 +69,8 @@ export interface BuildingCardProps {
 const hostOf = (): string => (typeof window !== 'undefined' && window.location.host) || 'enterprise.colaberry.ai';
 
 // Demo and preview say what the Explorer can do here. A locked building shows its own paywall copy instead (contextual sign-up).
-const NOTICE: Record<'demo' | 'preview', string> = {
-  demo: 'Explore it in demo mode. Running and saving work is for members.',
-  preview: 'You can watch a short preview. Enrolling opens everything here.',
-};
+// Aleem's principle 4 (2026-12-04): one table, shared with the tour (tourSteps STATE_NOTE), so the card and the tour never word it twice.
+const NOTICE: Pick<typeof STATE_NOTE, 'demo' | 'preview'> = STATE_NOTE;
 
 /** C6 contextual sign-up: the copy PageGate's paywall shows for THIS building's page (title and up to 3 benefits). */
 function LockedNotice({ b }: { b: CampusBuilding }): React.ReactElement {

@@ -144,7 +144,7 @@ describe('the tour inside the arrival panel', () => {
       onNext={() => calls.push('next')} onBack={() => calls.push('back')} onEnd={() => calls.push('end')} />);
     nav();
     expect(q('cm-tour-next')!.textContent).toBe('Next: Library →');
-    expect(q('cm-tour-count')!.getAttribute('aria-label')).toBe('Stop 1 of 10');
+    expect(q('cm-tour-count')!.getAttribute('aria-label')).toBe('Stop 1 of 6');
     act(() => { q('cm-tour-next')!.click(); q('cm-tour-stop')!.click(); });
     nav(member, 9, null);
     expect(q('cm-tour-next')!.textContent).toBe('Finish tour ✓');

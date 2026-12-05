@@ -181,7 +181,7 @@ function CampusHome(): React.ReactElement {
       <CampusWorld {...props} insets={homeInsets} walkTo={map.walk} onCard={onCard} cameraRef={map.camRef} startAt={campus.here}
         startCam={map.startCam} recenter={map.recenter} me={{ initials, photo, level, tone: audience }} moments={mapMoments(audience, agenda)} notifs={notifPins} quiet={quiet} hover={hover} liveNow={liveNow} onGround={onGround} />
       <WeatherSky wx={wx} reduceMotion={reduce} paused={gateOpen} />
-      <CampusTopBar today={todayCount} audience={audience} online={online} points={look?.points ?? null} rung={look?.rung_name || null} photo={photo} workplace={wp}
+      <CampusTopBar today={todayCount} spotlightToday={!!tour && touring !== null && tour.stops[touring]?.spotlight === 'today-button'} audience={audience} online={online} points={look?.points ?? null} rung={look?.rung_name || null} photo={photo} workplace={wp}
         streak={facts.streak} initials={initials} onList={campus.openList} onFind={() => { openWayfinder(); }} onBellClosed={() => map.camRef.current?.recenter()}
         messages={{ unread: unreadConversations(campus.dmConversations), open: inboxOpen, onToggle: () => (inboxOpen ? closeInbox() : setInboxOpen(true)) }} onMe={() => (campus.meOpen ? campus.closeMe() : campus.openMe())} weather={<WeatherChip wx={wx} />} />
       <CampusInbox open={inboxOpen} onClose={closeInbox} workplace={wp} />

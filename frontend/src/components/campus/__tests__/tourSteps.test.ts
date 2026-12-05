@@ -13,7 +13,7 @@ const tour = (audience: CampusAudience, workplaceNames = false, s?: Parameters<t
 };
 
 describe('stop counts per audience', () => {
-  it.each([['member', 10], ['explorer', 3], ['business', 6]] as const)('%s has %i stops', (aud, n) => {
+  it.each([['member', 6], ['explorer', 3], ['business', 6]] as const)('%s has %i stops', (aud, n) => {
     expect(tour(aud)?.stops).toHaveLength(n);
   });
   it('staff has no tour', () => {
@@ -47,8 +47,8 @@ describe('C53 (v13 T5) + C77: every tour starts at the Schedule', () => {
   it('C91: dropping stops from the tour keeps their building lines (the arrival panel still reads them)', () => {
     for (const id of ['library', 'amphi', 'studio', 'testing', 'gallery'] as const) expect(buildingLine('explorer', id)).toBeTruthy();
   });
-  it('C77: the member tour starts at the Schedule too, then follows the old order', () => {
-    expect(tour('member')!.stops.map((s) => s.buildingId)).toEqual(['tower', 'lecture', 'library', 'studio', 'testing', 'observatory', 'commons', 'gallery', 'career', 'arcade']);
+  it('C77 + Aleem principle 2: the member tour starts at the Schedule, then the five places used in week one', () => {
+    expect(tour('member')!.stops.map((s) => s.buildingId)).toEqual(['tower', 'lecture', 'library', 'studio', 'commons', 'observatory']);
     expect(tour('member')!.stops[0].title).toBe('Start here: your week');
     expect(tour('member')!.name).toBe('What’s in your seat');
   });
@@ -92,10 +92,27 @@ describe('names and copy', () => {
       expect({ stop: s.buildingId, free: /\bfree\b/i.test(text), digits: /\d/.test(text) }).toEqual({ stop: s.buildingId, free: false, digits: false });
     }
   });
-  it('the Game Room stop (C10 shipped) names the games, the 15-minute cap and that points never change', () => {
-    const stop = tour('member')!.stops.find((s) => s.buildingId === 'arcade')!;
-    expect(stop.can.join(' ')).toMatch(/Byte Chase, Launch Lab or Bug Breaker/);
-    expect(stop.tip).toMatch(/fifteen minutes a day/);
-    expect(stop.tip).toMatch(/never change your learning points/);
+  it('the Game Room (C10 shipped) is not a tour stop any more (principle 2), and its arrival line still names the daily cap', () => {
+    expect(tour('member')!.stops.find((s) => s.buildingId === 'arcade')).toBeUndefined();
+    expect(buildingLine('member', 'arcade')).toMatch(/fifteen minutes a day/);
+  });
+});
+
+describe("Aleem's principles 1 and 2 (2026-12-04): show, don't tell; the basics first", () => {
+  it.each(['member', 'explorer', 'business'] as const)('every %s stop says what the place is in ONE sentence', (aud) => {
+    for (const s of tour(aud)!.stops) {
+      // one sentence: a single terminal full stop, at the end (a semicolon may join two clauses)
+      expect(s.what.trim()).toMatch(/[.!?]$/);
+      expect(s.what.trim().slice(0, -1)).not.toMatch(/[.!?]\s/);
+      expect(s.what.length).toBeLessThanOrEqual(120);
+    }
+  });
+  it('the member tour is at most six stops; the rest are found on the way and still explained when you arrive', () => {
+    expect(tour('member')!.stops.length).toBeLessThanOrEqual(6);
+    for (const id of ['testing', 'gallery', 'career', 'arcade'] as const) expect(buildingLine('member', id)).toBeTruthy();
+  });
+  it('the member tour ends on a stop that says it is the last', () => {
+    const t = tour('member')!;
+    expect(t.stops[t.stops.length - 1].tip).toMatch(/^Last stop\./);
   });
 });
