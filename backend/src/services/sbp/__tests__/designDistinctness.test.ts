@@ -232,29 +232,51 @@ describe('D8: two demos built from two different plans do not look the same', ()
     expect(distinctLooks(CORPUS)).toBe(CORPUS.length);
   });
 
-  it('states the bar in terms a human can check: 4 of 6 groups', () => {
-    expect(DISTINCTNESS_BAR).toBe(4);
+  it('states the bar in terms a human can check: 5 of 8 groups', () => {
+    expect(DISTINCTNESS_BAR).toBe(5);
     expect(GROUP_COUNT).toBe(Object.keys(TOKEN_GROUPS).length);
     expect(DISTINCTNESS_BAR).toBeLessThan(GROUP_COUNT);
   });
 
-  it('admits a pair sitting EXACTLY on the bar, which is where an off-by-one would show', () => {
+  it('admits the WEAKEST honest pair, which sits exactly on the bar', () => {
     /*
-     * The ward and the clinic floor are the same trade in different rooms, and a room change moves
-     * exactly four groups: surface, text and status are wholly the room's, and the room keeps the
-     * chart grid, now-line and chart text while the register keeps the series. Four, not five,
-     * because `demo` is the platform's "simulated" badge and every room sets it the same.
-     *
      * This assertion exists because a mutation check proved the gate's own comparison was
-     * unchecked: with no pair at exactly four, `>= bar` could become `> bar` and all seventeen
-     * tests still passed. An inclusive bar is the intended reading, since "at least four" is what
-     * the criterion says, so a pair at four must PASS.
+     * unchecked: with no pair sitting exactly at the bar, `>= bar` could become `> bar` and every
+     * test here still passed. "At least five" is what the criterion says, so a pair at five must
+     * PASS, and the only way to know that is to measure a pair that is actually at five.
+     *
+     * The weakest honest pair across the whole vocabulary is a ledger against a chronicle in one
+     * trade. Both are read closely rather than watched, so both set `motion` to zero and that one
+     * group ties; density, surface, text, status and chart all move. These two state their claims
+     * rather than earning them, which is the strongest form of evidence and the only way to pin
+     * one specific pair without writing two more fixture businesses to reach it.
      */
-    const pair = [ward, monitor];
-    const groups = differingGroups(resolveLook(ward.spec).design, resolveLook(monitor.spec).design);
-    expect(groups.sort()).toEqual(['chart', 'status', 'surface', 'text']);
+    const same = (room: string) => ({
+      app: {
+        name: 'X',
+        descriptor: 'Closes the month.',
+        persona: { name: 'Y', role: 'Controller' },
+        attention_model: { kind: room },
+        register: { kind: 'financial' },
+      },
+      events: [],
+    });
+    const pair: LabeledSpec[] = [
+      { label: 'ledger, financial', spec: same('ledger') },
+      { label: 'chronicle, financial', spec: same('chronicle') },
+    ];
+    const groups = differingGroups(resolveLook(pair[0].spec).design, resolveLook(pair[1].spec).design);
+    expect(groups.sort()).toEqual(['chart', 'density', 'status', 'surface', 'text']);
     expect(groups).toHaveLength(DISTINCTNESS_BAR);
     expect(samenessFailures(pair)).toEqual([]);
+  });
+
+  it('the corpus pair that shares a trade clears the bar with room to spare', () => {
+    // The ward and the clinic floor: same trade, different rooms, and nothing about them is
+    // read-closely, so motion moves too and they differ in six of eight.
+    const groups = differingGroups(resolveLook(ward.spec).design, resolveLook(monitor.spec).design);
+    expect(groups.sort()).toEqual(['chart', 'density', 'motion', 'status', 'surface', 'text']);
+    expect(samenessFailures([ward, monitor])).toEqual([]);
   });
 });
 

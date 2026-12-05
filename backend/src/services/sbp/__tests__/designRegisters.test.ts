@@ -173,37 +173,53 @@ describe('the two axes are really two axes', () => {
     }
   });
 
-  it('separates two rooms wearing the same trade by the other four groups', () => {
+  it('separates two rooms wearing the same trade by the other six groups', () => {
     /*
-     * FOUR, not three, and the fourth is the interesting one. `chart` is the single group the two
-     * axes share: the register sets the series and the room keeps the grid, the now-line and the
-     * chart text, because a series is the trade's subject while a grid is how closely this room
-     * is read. So chart moves when either axis moves. This assertion was written expecting a
-     * clean three-and-three split and was wrong; it is left reading four because that is what
-     * the design actually is, and a test bent to match a tidier sentence would be the sentence
-     * checking itself.
+     * SIX now, and the history of this number is worth keeping. It was written expecting a clean
+     * three-and-three split, which was wrong: `chart` is shared, because the register sets the
+     * series while the room keeps the grid, the now-line and the chart text, so chart moves when
+     * either axis moves. That made it four. Tempo and stakes then added `density` and `motion`,
+     * both wholly the room's, and it became six.
+     *
+     * Each time the number was left reading what the design actually is rather than what a tidier
+     * sentence would say, because a test bent to match the sentence is the sentence checking
+     * itself. The one exception is spelled out below: two rooms that are both read while nothing
+     * moves tie on motion, which is a fact about those rooms and not about the partition.
      */
+    const STILL_ROOMS: ReadonlyArray<string> = ['ledger', 'chronicle'];
     const trade = DESIGN_REGISTERS[0];
     for (let i = 0; i < DESIGN_ARCHETYPES.length; i += 1) {
       for (let j = i + 1; j < DESIGN_ARCHETYPES.length; j += 1) {
         const a = { ...DESIGN_ARCHETYPES[i].tokens, ...trade.tokens };
         const b = { ...DESIGN_ARCHETYPES[j].tokens, ...trade.tokens };
         const groups = differingGroups(a, b).sort();
+        const bothStill = STILL_ROOMS.includes(DESIGN_ARCHETYPES[i].kind)
+          && STILL_ROOMS.includes(DESIGN_ARCHETYPES[j].kind);
+        const expected = bothStill
+          ? ['chart', 'density', 'status', 'surface', 'text']
+          : ['chart', 'density', 'motion', 'status', 'surface', 'text'];
         expect({ pair: `${DESIGN_ARCHETYPES[i].kind} vs ${DESIGN_ARCHETYPES[j].kind}`, groups })
           .toEqual({
             pair: `${DESIGN_ARCHETYPES[i].kind} vs ${DESIGN_ARCHETYPES[j].kind}`,
-            groups: ['chart', 'status', 'surface', 'text'],
+            groups: expected,
           });
       }
     }
   });
 
-  it('partitions the tokens: one group wholly the trade, four wholly the room, one shared', () => {
+  it('partitions the tokens: one group wholly the trade, five wholly the room, two shared', () => {
     /*
      * The partition, stated as a fact rather than as a sentence in a comment. `type` and `brand`
      * belong entirely to the trade, `surface`, `text` and `status` entirely to the room, and
      * `chart` is split on purpose. Writing it this way means a future edit that quietly moves a
      * token across the line fails here instead of being discovered as a demo that looks wrong.
+     */
+    /*
+     * Updated when tempo and stakes landed. `density` and `motion` are wholly the ROOM's, and that
+     * placement is the substantive decision in this change rather than a detail: how densely a
+     * page is spaced and how slowly it moves describe how the work is WATCHED, not what trade it
+     * is. A freight wallboard and a clinic wallboard are read from the same distance at the same
+     * pace; a clinic wallboard and a clinic ledger are not.
      */
     const owned = new Set<string>(REGISTER_TOKENS);
     const partition: Record<string, string> = {};
@@ -218,6 +234,8 @@ describe('the two axes are really two axes', () => {
       text: 'room',
       status: 'room',
       chart: 'shared',
+      density: 'room',
+      motion: 'room',
     });
     /*
      * Both shared groups are shared for a stated reason, and the reasons are different.

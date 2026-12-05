@@ -82,6 +82,20 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
   --demo: #3B2A78;
   --display: "Space Grotesk", Inter, system-ui, sans-serif;
   --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /*
+   * TEMPO AND STAKES. Five tokens, and every value here is the value the declaration it reaches
+   * already had, so a demo that states nothing is unchanged by their existence.
+   *
+   * These are defined and not merely defaulted inline, for the same reason the colors are: a
+   * \`var(--row-pad, 13px)\` scattered through the sheet puts the real value in fourteen places,
+   * and the fourteenth is the one that gets missed.
+   */
+  --row-pad: 13px;    /* the vertical rhythm of a repeated row */
+  --card-pad: 20px;   /* the inset of a card, a column head and the page itself */
+  --stack-gap: 22px;  /* the air between stacked blocks */
+  --measure: 68ch;    /* how wide prose is allowed to run */
+  --motion: .12s;     /* the one transition duration this engine has */
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -151,26 +165,26 @@ nav.tabs { display: flex; flex-wrap: wrap; gap: 2px 0; }
 .nav .count { font-size: 12px; color: var(--muted); }
 
 main { padding: 28px 32px 48px; }
-.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--stack-gap); }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
-.head p, .lede { color: var(--muted); max-width: 68ch; }
+.head p, .lede { color: var(--muted); max-width: var(--measure); }
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); }
 .crumbs a { font-weight: 600; }
 .from { font-size: 12px; color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-.card.pad { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.card.pad { padding: var(--card-pad); display: flex; flex-direction: column; gap: 14px; }
 .card.att { border-color: var(--att-line); }
-.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px var(--card-pad); border-bottom: 1px solid var(--line); }
 .card-head a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
-.cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
-.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols { display: flex; flex-wrap: wrap; gap: var(--stack-gap); align-items: flex-start; }
+.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 340, not 300. The activity column carries a title, a reason and a row of chips per entry, and
  * at 300px every entry wrapped to six or seven lines: seven actions filled a screen and a half,
  * which is a list nobody scans. Forty pixels takes most entries back to three or four lines.
  */
-.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 180, raised back from 165 when the rail became tabs on 2026-11-29.
  *
@@ -252,7 +266,7 @@ th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; back
  * looks the same and would not have moved it. On a wide screen nothing breaks, because nothing
  * has to.
  */
-td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+td { padding: var(--row-pad) 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 /*
  * A column heading holds its words on one line, which is right until the table has to fit a
  * tablet: "Coverage status" and "Latest update" then set a floor the cells underneath can no
@@ -269,8 +283,8 @@ td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: midd
      of sideways scroll were exactly that. A wrapped pill still reads as one pill. */
   td .pill { white-space: normal; }
 }
-th:first-child, td:first-child { padding-left: 20px; }
-th:last-child, td:last-child { padding-right: 20px; }
+th:first-child, td:first-child { padding-left: var(--card-pad); }
+th:last-child, td:last-child { padding-right: var(--card-pad); }
 /*
  * NOT nowrap, and that one word was costing the last column on a laptop.
  *
@@ -287,7 +301,7 @@ td.title a { display: inline-flex; align-items: center; min-height: 32px; }
 .meter .fill { height: 8px; border-radius: 4px; background: var(--accent); }
 .meter.over .fill { background: var(--att); }
 .private { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-.empty { padding: 18px 20px; color: var(--muted); }
+.empty { padding: 18px var(--card-pad); color: var(--muted); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 16px; border: 1px solid #C5CECB; border-radius: 22px; background: var(--surface); color: var(--ink); font: 500 14px var(--body); cursor: pointer; }
@@ -321,7 +335,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .chip.hold { border-color: var(--att); color: var(--att); }
 .chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
 
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 22px; align-items: start; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--stack-gap); align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .agent { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .agent h3 { font-size: 15px; }
@@ -366,7 +380,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .pill.tier { background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .err { margin: 40px auto; max-width: 640px; padding: 20px; background: var(--att-bg); color: var(--att-ink); border: 1px solid var(--att-line); border-radius: 12px; }
 @media (max-width: 640px) {
-  main { padding: 20px 16px 40px; }
+  main { padding: var(--card-pad) 16px 40px; }
   .top-in { padding: 10px 16px 0; }
   /* Phone: the tab strip wraps onto as many lines as it needs rather than folding away or
      scrolling. Both of those hide sections, and a reader cannot choose what they cannot see. */
@@ -393,7 +407,16 @@ dl.facts dd { margin: 0; min-width: 0; }
   dl.facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   dl.facts dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
-@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color .12s, border-color .12s; } }
+/*
+ * The engine's only transition, and the only place \`--motion\` reaches.
+ *
+ * It stays inside \`prefers-reduced-motion: no-preference\`, which is the point worth stating: the
+ * media query is in the stylesheet and no token value can reach past it, so a spec can choose how
+ * slowly this engine moves but cannot force motion on a reader who asked for none. A ledger
+ * setting \`0s\` and a reader setting reduced-motion agree; a wallboard setting \`.20s\` and the same
+ * reader do not, and the reader wins.
+ */
+@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color var(--motion), border-color var(--motion); } }
 
 /* ---------------------------------------------------------------- the visual layer
  *
@@ -4618,7 +4641,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '50ba00d23be3';
+export const KIT_VERSION = '43e9b7e82133';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
@@ -4797,6 +4820,48 @@ look, which is a real answer rather than a gap.
 \`why\` is one sentence in the language of the business. \`evidence\` cites signals, and **every
 signal the rule requires is recomputed and must be true whether or not the claim thought to cite
 it.** Citing a signal that is false, or omitting one the rule requires, refuses the spec.
+
+### Tempo and stakes: what the design can say besides color
+
+Until 5 Dec 2026 a design could only say what a demo was COLORED and SET in. Thirty-three tokens
+now, and the last five are the ones a recolor cannot reach:
+
+| Token | Kind | Default | What it governs |
+|---|---|---|---|
+| \`row-pad\` | length, \`0px\` to \`59px\` | \`13px\` | the vertical rhythm of a repeated row |
+| \`card-pad\` | length, \`0px\` to \`59px\` | \`20px\` | the inset of a card, a column head and the page |
+| \`stack-gap\` | length, \`0px\` to \`59px\` | \`22px\` | the air between stacked blocks |
+| \`measure\` | measure, \`30ch\` to \`119ch\` | \`68ch\` | how wide prose is allowed to run |
+| \`motion\` | duration, \`0s\` to \`2s\` | \`.12s\` | the engine's one transition |
+
+**Why these exist.** A dispatch wallboard and an audit ledger are not two palettes. One is read
+across a room while things move; the other is read closely while nothing does. Spacing and
+duration carry that distinction and no amount of recoloring does.
+
+**Why lengths and not a scale.** A \`--density: 1.4\` multiplier would be one token instead of four
+and a worse contract: it means nothing a reader can check, it cannot be validated beyond "is a
+number", and it would make every spacing in the engine depend on arithmetic a spec influences.
+Four named lengths each say what they govern and each can be measured off a rendered page with a
+ruler, which is what makes a design claim arguable instead of decorative.
+
+**What the grammar refuses, and why it is this narrow.** Each value is substituted into the
+stylesheet wherever \`var()\` names it, so each is an injection surface before it is a feature. No
+function call, because \`url()\` inside a custom property is how a property stops being inert. No
+whitespace, because a value with a space can carry a second value. No semicolon and no brace,
+because those end a declaration and open a rule. The bounds are not decoration either: 400px of
+padding or a 9ch measure is a broken page rather than a design decision, and refusing it here
+means a spec that got its units wrong cannot make the engine unreadable.
+
+**A reader's preference still wins.** The transition stays inside
+\`@media (prefers-reduced-motion: no-preference)\`, which is in the stylesheet where no token value
+can reach past it. A spec chooses how slowly this engine moves; it cannot force motion on somebody
+who asked for none.
+
+**Defaults are today's values, exactly.** Every one of the fourteen declarations now reading a
+token had that token's default as its literal value beforehand, so a demo that states nothing
+renders byte for byte as it did. Declarations sitting at other values were left alone rather than
+rounded to fit, because a rewire whose default differed would be a redesign smuggled in as
+plumbing.
 
 ### MIGRATION NOTE, 5 Dec 2026: three rules gained a requirement
 

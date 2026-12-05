@@ -18,9 +18,15 @@ import {
 } from '../demoShape/designTokens';
 
 describe('the vocabulary is closed and matches the engine', () => {
-  it('carries the 28 tokens the stylesheet defines, with no duplicates', () => {
-    expect(DESIGN_TOKENS).toHaveLength(28);
-    expect(new Set(DESIGN_TOKENS).size).toBe(28);
+  it('carries the 33 tokens the stylesheet defines, with no duplicates', () => {
+    /*
+     * 28 until 5 Dec 2026, when tempo and stakes added four density lengths and one duration.
+     * The number is asserted rather than derived on purpose: this test's job is to notice that
+     * the vocabulary grew, because a token added here and not defined in the engine stylesheet
+     * is a property a spec may set that nothing reads, which is the `app.accent` defect again.
+     */
+    expect(DESIGN_TOKENS).toHaveLength(33);
+    expect(new Set(DESIGN_TOKENS).size).toBe(33);
   });
 
   it('groups every token exactly once, so a group count cannot double-count a change', () => {
@@ -93,7 +99,92 @@ describe('a value is refused unless it is safe to write into a stylesheet', () =
   it('refuses a token the engine does not define, and says how many it has', () => {
     const problems = validateDesign({ 'brand-gradient': '#fff' });
     expect(problems[0].path).toBe('app.design.brand-gradient');
-    expect(problems[0].message).toContain('28');
+    expect(problems[0].message).toContain('33');
+  });
+
+  /*
+   * ------------------------------------------------- the tempo and stakes grammars
+   *
+   * Three new value kinds landed on 5 Dec 2026, and each is an injection surface before it is a
+   * feature: every one of these strings is substituted into the stylesheet wherever `var()` names
+   * it. A custom property is not inert, so the bar is the same as `HEX` has always held, which is
+   * that a value must be COMPLETE and must not be able to continue into another declaration.
+   *
+   * The payloads below are the ones that actually work against a naive check. A pattern missing
+   * either anchor matches a substring, so `10px; color: red` passes an unanchored length test;
+   * `var()` nested in a property is the documented way a property stops being inert; and `url()`
+   * inside one is substituted in contexts that fetch it. Every one is listed per kind rather than
+   * once, because a grammar is only as safe as its weakest branch and these are three branches.
+   */
+  const PAYLOADS = [
+    '10px; color: red',
+    '10px}html{display:none',
+    'var(--accent)',
+    'url(https://example.test/x.png)',
+    'calc(10px + 2px)',
+    'expression(alert(1))',
+    '10px !important',
+    '10 px',
+    '',
+    ' ',
+  ];
+
+  it('refuses every injection payload for a length token, on every branch', () => {
+    for (const token of ['row-pad', 'card-pad', 'stack-gap'] as const) {
+      for (const bad of PAYLOADS) {
+        expect([token, bad, isDesignValue(token, bad)]).toEqual([token, bad, false]);
+      }
+      // And accepts the plain thing it is for.
+      expect(isDesignValue(token, '0px')).toBe(true);
+      expect(isDesignValue(token, '18px')).toBe(true);
+    }
+  });
+
+  it('bounds a length, because 400px of padding is a broken page and not a design', () => {
+    expect(isDesignValue('row-pad', '59px')).toBe(true);
+    expect(isDesignValue('row-pad', '60px')).toBe(false);
+    expect(isDesignValue('row-pad', '400px')).toBe(false);
+    // No other unit, however reasonable it looks: one unit is one grammar to validate.
+    for (const u of ['1rem', '1em', '1%', '1vh', '1pt', '10']) {
+      expect([u, isDesignValue('row-pad', u)]).toEqual([u, false]);
+    }
+  });
+
+  it('refuses every injection payload for the reading measure, and bounds it', () => {
+    for (const bad of [...PAYLOADS, '68ch; x: y', '9ch', '200ch', '68px']) {
+      expect([bad, isDesignValue('measure', bad)]).toEqual([bad, false]);
+    }
+    expect(isDesignValue('measure', '30ch')).toBe(true);
+    expect(isDesignValue('measure', '78ch')).toBe(true);
+    expect(isDesignValue('measure', '119ch')).toBe(true);
+    expect(isDesignValue('measure', '120ch')).toBe(false);
+  });
+
+  it('refuses every injection payload for the duration, and bounds it', () => {
+    for (const bad of [...PAYLOADS, '.2s; x: y', '3s', '-1s', '200ms', '.2', 'infinite']) {
+      expect([bad, isDesignValue('motion', bad)]).toEqual([bad, false]);
+    }
+    // Zero is a real value and the whole point of the ledger's claim, so it must be accepted.
+    expect(isDesignValue('motion', '0s')).toBe(true);
+    expect(isDesignValue('motion', '.12s')).toBe(true);
+    expect(isDesignValue('motion', '0.32s')).toBe(true);
+    expect(isDesignValue('motion', '1.5s')).toBe(true);
+    expect(isDesignValue('motion', '2s')).toBe(true);
+  });
+
+  it('never lets a refused value reach the stylesheet through resolveDesign', () => {
+    /*
+     * The belt to validateDesign's braces, and the one that matters more. `resolveDesign` runs on
+     * paths that never met the contract (a student's local folder, `standalone.html`), so it has
+     * to drop a bad value on its own rather than trusting that something upstream refused it.
+     */
+    const resolved = resolveDesign({
+      'row-pad': '10px; color: red',
+      motion: 'var(--accent)',
+      measure: '9ch',
+      'card-pad': '18px',
+    });
+    expect(resolved).toEqual([{ property: '--card-pad', value: '18px' }]);
   });
 
   it('refuses a non-string value rather than coercing it', () => {

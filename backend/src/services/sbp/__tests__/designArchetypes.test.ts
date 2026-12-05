@@ -63,19 +63,48 @@ describe('each room is a whole room', () => {
 });
 
 describe('the rooms are measurably different from each other', () => {
-  it('differs in at least three token groups between any two, which is the gate D8 will enforce', () => {
+  it('differs in every group between any two rooms, naming the one group allowed to tie', () => {
     /*
-     * The measurement that was never taken. A count of differing TOKENS would be the wrong
-     * measure, because a palette nudged by one shade would score high while reading as the same
-     * room. Groups are what a reader actually perceives as different.
+     * This read "all eight groups differ, on every pair" and that stopped being true when tempo
+     * and stakes landed, for a real reason rather than an oversight: `ledger` and `chronicle` are
+     * both read closely while nothing moves, so both set `motion` to zero and that group ties.
+     *
+     * The fix is deliberately not a floor. "At least five" would have passed while hiding WHICH
+     * group tied, and the next room to accidentally share a palette group would have passed too.
+     * So the assertion names the exception: every pair differs in every group EXCEPT that the
+     * two still-read rooms may tie on motion, and nothing else may tie on anything. A new tie
+     * fails here and has to be argued for in writing, which is the behavior wanted.
      */
+    const STILL_ROOMS: ReadonlyArray<string> = ['ledger', 'chronicle'];
+    const all = Object.keys(TOKEN_GROUPS).sort();
     for (let i = 0; i < DESIGN_ARCHETYPES.length; i += 1) {
       for (let j = i + 1; j < DESIGN_ARCHETYPES.length; j += 1) {
         const a = DESIGN_ARCHETYPES[i];
         const b = DESIGN_ARCHETYPES[j];
-        const groups = differingGroups(a.tokens, b.tokens);
-        expect({ pair: `${a.kind} vs ${b.kind}`, count: groups.length })
-          .toEqual({ pair: `${a.kind} vs ${b.kind}`, count: Object.keys(TOKEN_GROUPS).length });
+        const bothStill = STILL_ROOMS.includes(a.kind) && STILL_ROOMS.includes(b.kind);
+        const expected = bothStill ? all.filter((g) => g !== 'motion') : all;
+        expect({ pair: `${a.kind} vs ${b.kind}`, groups: differingGroups(a.tokens, b.tokens).sort() })
+          .toEqual({ pair: `${a.kind} vs ${b.kind}`, groups: expected });
+      }
+    }
+  });
+
+  it('gives every room its own density, so no two rooms are the same page respaced', () => {
+    // Four lengths per room, and the row rhythm alone is distinct across all six. Asserted
+    // separately from the group count because a group can differ on one token out of four, and
+    // "density differs" would then be true of two rooms that feel identical to read.
+    const rows = DESIGN_ARCHETYPES.map((a) => a.tokens['row-pad']);
+    expect(new Set(rows).size).toBe(DESIGN_ARCHETYPES.length);
+  });
+
+  it('says why its tempo and its stakes are what they are, and what it rejected', () => {
+    // The same bar the colour groups already had to meet. D6 reads these, so a room that sets a
+    // duration without an argument for it is a room that cannot justify its own design.
+    for (const a of DESIGN_ARCHETYPES) {
+      for (const group of ['density', 'motion']) {
+        expect([a.kind, group, (a.reasons[group] || '').length > 80]).toEqual([a.kind, group, true]);
+        expect([a.kind, group, (a.reasons[group] || '').includes('Rejected:')])
+          .toEqual([a.kind, group, true]);
       }
     }
   });

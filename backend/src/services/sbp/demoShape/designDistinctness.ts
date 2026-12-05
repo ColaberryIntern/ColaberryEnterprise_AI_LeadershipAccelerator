@@ -27,16 +27,20 @@ import { chooseAttentionModel, chooseRegister } from './designChoice';
  *
  * ## What the bar is, and why it is groups rather than tokens
  *
- * Four of the six token groups must differ between any two demos built from different plans.
+ * Five of the eight token groups must differ between any two demos built from different plans.
  *
  * A count of differing TOKENS would be the wrong measure and would have passed all along: a
  * palette nudged by one shade scores high on tokens and reads as the same room. Groups are the unit
- * a reader actually perceives, and the partition is deliberate. Of the six, a register owns `type`
- * outright, an archetype owns `surface`, `text` and `status` outright, and `brand` and `chart` are
- * SHARED, so two rooms under one trade can differ in four groups and two trades in one room can
- * differ in three. Four is therefore a bar that a one-axis change cannot clear on its own: it
- * demands that the two plans differ in BOTH how the work is watched and what trade it is, which is
- * what "a different business" means.
+ * a reader actually perceives, and the partition is deliberate. A register owns `type` outright; an
+ * archetype owns `surface`, `text`, `status`, `density` and `motion` outright; `brand` and `chart`
+ * are SHARED. So two trades in ONE room differ in three groups (type, brand, chart) while two
+ * rooms under ONE trade differ in five or six. Five is therefore a bar that a one-axis change
+ * cannot clear on its own: it demands the two plans differ in BOTH how the work is watched and
+ * what trade it is, which is what "a different business" means.
+ *
+ * The bar moved from four of six to five of eight when the tempo and stakes tokens landed, because
+ * a bar stated as a count is really a fraction, and adding groups without raising it would have
+ * quietly cut the demand from two thirds of the page to half of it.
  *
  * ## The gate has to be able to fail, and the proof is that it did
  *
@@ -51,8 +55,22 @@ import { chooseAttentionModel, chooseRegister } from './designChoice';
  * Pure. No I/O. No DOM.
  */
 
-/** Four of six. See the docblock: a one-axis change cannot clear it, which is the point. */
-export const DISTINCTNESS_BAR = 4;
+/**
+ * Five of eight. See the docblock: a one-axis change cannot clear it, which is the point.
+ *
+ * It was four of six until the tempo and stakes tokens added the `density` and `motion` groups on
+ * 5 Dec 2026, and it moved in the same change on purpose. The bar is a FRACTION wearing the
+ * clothes of a count: four of six demands that two thirds of the page differ, four of eight only
+ * that half of it does. Adding groups without moving the bar would have weakened this gate while
+ * every test it has still passed, which is the exact shape of the bug the gate exists to catch.
+ *
+ * Five rather than six because six would refuse an honest pair. Measured across all fifteen
+ * same-trade room pairs, the weakest is ledger against chronicle at five: both are read closely
+ * rather than watched, so both set `motion` to zero and that group ties, while density, surface,
+ * text, status and chart all move. A bar of six would call those two the same demo, and they are
+ * not: one is a record being audited and the other an account being read.
+ */
+export const DISTINCTNESS_BAR = 5;
 
 /** The groups this bar is measured over, so a caller can say "4 of 6" without counting by hand. */
 export const GROUP_COUNT = Object.keys(TOKEN_GROUPS).length;

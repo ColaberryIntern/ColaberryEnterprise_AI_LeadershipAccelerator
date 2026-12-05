@@ -145,6 +145,48 @@ look, which is a real answer rather than a gap.
 signal the rule requires is recomputed and must be true whether or not the claim thought to cite
 it.** Citing a signal that is false, or omitting one the rule requires, refuses the spec.
 
+### Tempo and stakes: what the design can say besides color
+
+Until 5 Dec 2026 a design could only say what a demo was COLORED and SET in. Thirty-three tokens
+now, and the last five are the ones a recolor cannot reach:
+
+| Token | Kind | Default | What it governs |
+|---|---|---|---|
+| `row-pad` | length, `0px` to `59px` | `13px` | the vertical rhythm of a repeated row |
+| `card-pad` | length, `0px` to `59px` | `20px` | the inset of a card, a column head and the page |
+| `stack-gap` | length, `0px` to `59px` | `22px` | the air between stacked blocks |
+| `measure` | measure, `30ch` to `119ch` | `68ch` | how wide prose is allowed to run |
+| `motion` | duration, `0s` to `2s` | `.12s` | the engine's one transition |
+
+**Why these exist.** A dispatch wallboard and an audit ledger are not two palettes. One is read
+across a room while things move; the other is read closely while nothing does. Spacing and
+duration carry that distinction and no amount of recoloring does.
+
+**Why lengths and not a scale.** A `--density: 1.4` multiplier would be one token instead of four
+and a worse contract: it means nothing a reader can check, it cannot be validated beyond "is a
+number", and it would make every spacing in the engine depend on arithmetic a spec influences.
+Four named lengths each say what they govern and each can be measured off a rendered page with a
+ruler, which is what makes a design claim arguable instead of decorative.
+
+**What the grammar refuses, and why it is this narrow.** Each value is substituted into the
+stylesheet wherever `var()` names it, so each is an injection surface before it is a feature. No
+function call, because `url()` inside a custom property is how a property stops being inert. No
+whitespace, because a value with a space can carry a second value. No semicolon and no brace,
+because those end a declaration and open a rule. The bounds are not decoration either: 400px of
+padding or a 9ch measure is a broken page rather than a design decision, and refusing it here
+means a spec that got its units wrong cannot make the engine unreadable.
+
+**A reader's preference still wins.** The transition stays inside
+`@media (prefers-reduced-motion: no-preference)`, which is in the stylesheet where no token value
+can reach past it. A spec chooses how slowly this engine moves; it cannot force motion on somebody
+who asked for none.
+
+**Defaults are today's values, exactly.** Every one of the fourteen declarations now reading a
+token had that token's default as its literal value beforehand, so a demo that states nothing
+renders byte for byte as it did. Declarations sitting at other values were left alone rather than
+rounded to fit, because a rewire whose default differed would be a redesign smuggled in as
+plumbing.
+
 ### MIGRATION NOTE, 5 Dec 2026: three rules gained a requirement
 
 Measured on the five published demos: every event in all five carried an approval object, so
