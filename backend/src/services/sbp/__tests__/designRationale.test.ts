@@ -169,8 +169,13 @@ describe('the five anti-theater rules each refuse a reason a naive generator wou
     scope: 'patients',
     component: 'table',
   };
+  /*
+   * `drawn` names every place these fixtures claim to be about. Rule 4 reads it, so a fixture
+   * that omitted it would make every reason here a reason about a page that does not exist.
+   */
   const wrap = (...reasons: Reason[]): DesignRationale => ({
     version: 1, room: 'gate', trade: 'clinical', reasons,
+    drawn: ['demo', 'patients', 'patients/table', 'home', 'home/table'],
   });
 
   it('passes a reason that meets all five, so the rules are not simply refusing everything', () => {
@@ -222,6 +227,26 @@ describe('the five anti-theater rules each refuse a reason a naive generator wou
      */
     const elsewhere: Reason = { ...ok, scope: 'home' };
     expect(rationaleShortfalls(wrap(ok, elsewhere))).toEqual([]);
+  });
+
+  it('rule 4 refuses a well-written reason about a component the plan never reached', () => {
+    /*
+     * The rule that was advertised and not enforced, found by a mutation pass: four of the five
+     * were checked and `ANTI_THEATER[3]` appeared in no code path. It needs the plan, which is
+     * why it is the only one that reads `drawn` rather than the reason alone, and why it was the
+     * easy one to leave out. A reason about an invisible component passes every other rule,
+     * because every other rule asks whether the sentence is good and this one asks whether its
+     * subject exists.
+     */
+    const ghost: Reason = { ...ok, scope: 'invoices', component: 'funnel' };
+    const out = rationaleShortfalls(wrap(ghost));
+    expect(out.map((s) => s.rule)).toContain(ANTI_THEATER[3]);
+    expect(out.some((s) => s.detail.includes('invoices/funnel'))).toBe(true);
+  });
+
+  it('rule 4 allows a reason about a REFUSAL, because not drawing something is a decision', () => {
+    const refusal: Reason = { ...ok, scope: 'patients', component: 'funnel' };
+    expect(rationaleShortfalls({ ...wrap(refusal), drawn: ['patients', 'patients/funnel'] })).toEqual([]);
   });
 
   it('rule 5 refuses every empty phrase, including inside the rejection', () => {

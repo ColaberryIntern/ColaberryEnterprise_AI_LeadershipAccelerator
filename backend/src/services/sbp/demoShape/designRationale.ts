@@ -58,6 +58,19 @@ export interface DesignRationale {
   room: string | null;
   trade: string | null;
   reasons: Reason[];
+  /**
+   * Every place a reason is ALLOWED to be about: `demo`, each page in the plan, and each
+   * `page/component` the plan either drew or refused to draw.
+   *
+   * Recorded here rather than recomputed in the gate, and recorded at all because of a mutation
+   * finding: `ANTI_THEATER[3]`, "is about something the page actually draws", was advertised in a
+   * list of five rules and enforced nowhere. Four were checked. A reason naming a component the
+   * plan never reached would have passed every other rule, because every other rule reads only
+   * the reason itself and a well-written reason about an invisible component is still
+   * well-written. This is the one rule that needs the plan, so the plan's answer travels with the
+   * rationale instead of the gate asking for the plan a second time and possibly a different one.
+   */
+  drawn: string[];
 }
 
 /* ------------------------------------------------------------------ the five anti-theater rules */
@@ -577,15 +590,41 @@ export function designRationale(spec: SpecLookView, plan: PlanView): DesignRatio
   const entities = new Map(entitiesOf(spec as never).map((e) => [e.key, e]));
   const screens = ((spec as { screens?: Record<string, SpecScreenView> }).screens) || {};
 
+  const entityOf = (screenKey: string): EntityView | null => {
+    const named = screens[screenKey]?.entity;
+    return typeof named === 'string' ? entities.get(named) || null : null;
+  };
+
   const reasons = [
     ...demoReasons(spec, plan),
-    ...plan.screens.flatMap((s) => {
-      const named = screens[s.screen]?.entity;
-      const entity = typeof named === 'string' ? entities.get(named) || null : null;
-      return screenReasons(s, entity);
-    }),
+    ...plan.screens.flatMap((s) => screenReasons(s, entityOf(s.screen))),
   ];
-  return { version: 1, room: look.room, trade: look.trade, reasons };
+  /*
+   * A refusal counts as drawn. "Drawn" here means "the plan reached a decision about it", and
+   * deciding not to draw a funnel is as much a decision as drawing one: the reason explaining the
+   * refusal is about something real. Excluding refusals would make rule 4 refuse the very reasons
+   * the module added for them.
+   */
+  const drawn = ['demo'];
+  for (const s of plan.screens) {
+    drawn.push(s.screen);
+    for (const b of s.blocks) drawn.push(`${s.screen}/${b.kind}`);
+    for (const k of s.skipped) drawn.push(`${s.screen}/${k.kind}`);
+    /*
+     * And the table, which `visualPlan` does not plan and every entity-backed page draws anyway.
+     *
+     * That is not a special case bolted on to make a test pass; it is how this engine works. The
+     * plan decides what goes ABOVE the table, and the table is what every refusal falls back to,
+     * which is why a skip's `fallback` says "the table" and why the column reasons exist at all.
+     * Leaving it out made rule 4 refuse 57 honest reasons about columns the page certainly draws,
+     * which is a useful demonstration of the rule being real and a bad reason to delete it.
+     */
+    if (entityOf(s.screen)) drawn.push(`${s.screen}/table`);
+  }
+  for (const b of plan.global) drawn.push(`demo/${b.kind}`);
+  for (const k of plan.globalSkipped) drawn.push(`demo/${k.kind}`);
+
+  return { version: 1, room: look.room, trade: look.trade, reasons, drawn };
 }
 
 /* ------------------------------------------------------------------ the gate */
@@ -627,6 +666,7 @@ export function rationaleShortfalls(rationale: DesignRationale): Shortfall[] {
   if (!RATIONALE_ENFORCED) return [];
   const out: Shortfall[] = [];
   const seen = new Map<string, Set<string>>();
+  const allowed = new Set(rationale.drawn || []);
 
   for (const r of rationale.reasons) {
     const where = r.component ? `${r.scope}/${r.component}` : r.scope;
@@ -643,6 +683,15 @@ export function rationaleShortfalls(rationale: DesignRationale): Shortfall[] {
       out.push({ rule: ANTI_THEATER[2], scope: where, detail: `"${r.decision}" repeats a reason already given on this page` });
     }
     inScope.add(r.because);
+
+    /*
+     * Rule 4, the one that needs to know what the page contains. Checked against the plan's own
+     * answer, carried on the rationale, so a reason about a component the plan never reached
+     * cannot pass by being eloquent.
+     */
+    if (!allowed.has(where)) {
+      out.push({ rule: ANTI_THEATER[3], scope: where, detail: `"${r.decision}" is about ${where}, which this plan does not contain` });
+    }
 
     const lower = `${r.decision} ${r.because} ${r.instead_of}`.toLowerCase();
     const empty = EMPTY_PHRASES.find((p) => lower.includes(p));
