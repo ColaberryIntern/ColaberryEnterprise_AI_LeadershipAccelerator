@@ -1,8 +1,5 @@
 import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoSpec/contract';
-import { resolveDesign } from './demoShape/designTokens';
-import { designForAttention } from './demoShape/designArchetypes';
-import { registerTokens } from './demoShape/designRegisters';
-import { chooseAttentionModel, chooseRegister } from './demoShape/designChoice';
+import { resolveLook } from './demoShape/designDistinctness';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -240,42 +237,18 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
      * exactly as it always has, which is a real answer rather than a gap: a half-applied theme
      * would be worse than the look every demo already has.
      */
-    const stated = Boolean(parsed.app.design);
     /*
-     * The claim, stated if the spec says one and DERIVED from the spec's own content if not.
+     * The whole precedence now lives in `resolveLook`, and this is its only caller that ships.
      *
-     * The derivation is the whole reason any of this is visible. Measured against the live
-     * database on 4 Dec 2026: of five published specs, zero stated an attention model, zero
-     * stated a register, zero stated a design and zero stated an accent. D1 through D3 were
-     * merged, live, and dressing nothing, because the pipeline that writes specs emits
-     * `operating_model` and nothing else. Without these two lines the ladder is plumbing with
-     * nothing flowing through it.
-     *
-     * Order matters and is the same rule as everywhere else on this path: a STATED claim beats a
-     * derived one, because inference must never overrule a statement. `designChoice` holds the
-     * reasoning and does not lower either evidence bar; see its docblock.
+     * It moved there so the D8 distinctness gate measures THIS code rather than a copy of its
+     * reasoning. A gate that reimplements the renderer's precedence drifts in exactly the
+     * direction that hides the bug, because the person changing the renderer is not the person
+     * maintaining the gate. See `designDistinctness.ts` for the order and each step's reason,
+     * including why a stated design drops both inferred layers whole instead of merging over them.
      */
-    const claimed = parsed.app.attention_model?.kind
-      ?? chooseAttentionModel({ events: parsed.events as never })?.kind;
-    const earned = stated ? null : designForAttention(claimed);
-    /*
-     * The trade, layered over the room.
-     *
-     * Only ever ON TOP of an earned room and never on its own: a register sets seven tokens, so
-     * applying it to the engine's default would produce a page wearing one trade's typefaces and
-     * another's everything else, which is the half-applied theme this ladder refuses. It is also
-     * dropped entirely when a design is stated, for the same reason the archetype is.
-     */
-    const traded = parsed.app.register?.kind ?? chooseRegister(parsed)?.kind;
-    const trade = earned ? registerTokens(traded) : null;
-    const tokens = resolveDesign({
-      ...(earned || {}),
-      ...(trade || {}),
-      ...(parsed.app.accent ? { accent: parsed.app.accent } : {}),
-      ...(parsed.app.design || {}),
-    });
-    const declarations = tokens.map((t) => `  ${t.property}: ${t.value};`).join('\n');
-    const block = tokens.length ? `:root {\n${declarations}\n}\n` : '';
+    const look = resolveLook(parsed as never);
+    const declarations = look.declarations.map((t) => `  ${t.property}: ${t.value};`).join('\n');
+    const block = look.declarations.length ? `:root {\n${declarations}\n}\n` : '';
     html = html.replace(DEMO_DESIGN_SLOT, () => block);
   }
 
