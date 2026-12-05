@@ -292,9 +292,19 @@ export type CheckoutResult =
   | { ok: false; reason: 'unknown_plan' | 'enrollment_not_found' | 'billing_unconfigured' | 'checkout_failed' | 'payments_unavailable'; message?: string }
   | { ok: false; reason: 'already_subscribed'; message: string; renews_on: string | null };
 
+/** Who started a checkout. Only a member's own click raises the "could not pay" staff
+ *  alert; a background job (renewal reminders mint links) reports its own failures,
+ *  and must never tell staff that a member tried to pay when they did not. */
+export type CheckoutTrigger = 'member' | 'system';
+
 /** Start a hosted checkout for a plan. Creates a pending subscription keyed on
  *  the PaySimple external_id and returns the payment link to redirect to. */
-export async function startCheckout(enrollmentId: string, plan: SubscriptionPlan, nowMs: number = Date.now()): Promise<CheckoutResult> {
+export async function startCheckout(
+  enrollmentId: string,
+  plan: SubscriptionPlan,
+  nowMs: number = Date.now(),
+  opts: { trigger?: CheckoutTrigger } = {},
+): Promise<CheckoutResult> {
   // Only the two self-serve paid plans are checkout-able. 'comp' (Free Access) is
   // admin-granted, never chargeable, so it must never reach a hosted checkout.
   if (plan !== 'annual' && plan !== 'monthly') return { ok: false, reason: 'unknown_plan' };
@@ -363,7 +373,9 @@ export async function startCheckout(enrollmentId: string, plan: SubscriptionPlan
   } catch (err: any) {
     if (isPaymentsOutage(err)) {
       console.error('[Subscription] checkout failed: payments unavailable:', String(err?.message || '').slice(0, 200));
-      await noteCheckoutOutage(nowMs);
+      if ((opts.trigger ?? 'member') === 'member') {
+        await noteCheckoutOutage(nowMs, undefined, { enrollmentId, name: enrollment.full_name || null, email: enrollment.email || null, plan });
+      }
       return { ok: false, reason: 'payments_unavailable', message: PAYMENTS_UNAVAILABLE_MESSAGE };
     }
     console.error('[Subscription] checkout failed:', String(err?.message || '').slice(0, 200));

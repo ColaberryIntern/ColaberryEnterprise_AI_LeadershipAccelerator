@@ -599,6 +599,30 @@ describe('subscriptionService', () => {
         expect(r).toMatchObject({ ok: false, reason: 'payments_unavailable' });
         expect(Subscription.create).not.toHaveBeenCalled();
       });
+
+      /* 2026-12-04: two members failed to pay and staff could not tell who. */
+      it('names the member in the outage alert when they started the checkout themselves', async () => {
+        (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update: jest.fn() });
+        (Subscription.findOne as jest.Mock).mockResolvedValue(null);
+        (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+        (createPaymentLink as jest.Mock).mockRejectedValue(cfBlock());
+
+        await startCheckout('e1', 'annual', NOW);
+
+        expect(noteCheckoutOutage).toHaveBeenCalledWith(NOW, undefined, { enrollmentId: 'e1', name: 'Ada Lovelace', email: 'ada@x.io', plan: 'annual' });
+      });
+
+      it('sends NO member alert when a background job (renewal reminders) started the checkout', async () => {
+        (Enrollment.findByPk as jest.Mock).mockResolvedValue({ id: 'e1', full_name: 'Ada Lovelace', email: 'ada@x.io', company: 'X', update: jest.fn() });
+        (Subscription.findOne as jest.Mock).mockResolvedValue(null);
+        (findOrCreateCustomer as jest.Mock).mockResolvedValue({ Id: 42 });
+        (createPaymentLink as jest.Mock).mockRejectedValue(cfBlock());
+
+        const r = await startCheckout('e1', 'annual', NOW, { trigger: 'system' });
+
+        expect(r).toMatchObject({ ok: false, reason: 'payments_unavailable' });
+        expect(noteCheckoutOutage).not.toHaveBeenCalled();
+      });
     });
 
     it('never returns the upstream error body on an ordinary checkout failure', async () => {
