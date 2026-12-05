@@ -33,6 +33,7 @@ import os from 'os';
 import path from 'path';
 
 import { demoKitFiles } from '../demoKit';
+import { strippedKeys } from '../demoSpec/strippedKeys';
 // The path constants live with the STORY, not with the bundle: `connectedDemoStory.ts` owns the
 // repo layout the student receives, and `demoKit.ts` imports them from there rather than
 // declaring a second copy.
@@ -180,6 +181,33 @@ describe('the shipped scaffold writes a spec the shipped renderer accepts', () =
     // Printed on failure rather than asserted as a count, so a regression names the fields.
     const problems = validateDemoSpecShape(spec);
     expect(problems).toEqual([]);
+  });
+
+  it('LOSES NOTHING to the parse, which is the test that was missing four times', () => {
+    /*
+     * The ratchet for the whole silent-stripping class. The scaffold is the producer that tripped
+     * it four times (`app.accent`, `source`, `kit_version`, the agent roster) and it was tripping
+     * it again the day this test was written: `agents`, `people`, `guardrails`, `systems` and
+     * `coverage` were all being written here, all read by the engine, and none declared in the
+     * contract, so two whole screens of every published demo were blank.
+     *
+     * None of the four was a hard defect to see. Each was visible in the stored JSON for weeks.
+     * What was missing was anybody comparing the producer's output against what survived, which
+     * is one line and is now this one. If a future scaffold gains a field, this fails in the same
+     * run that adds it, which is the only moment the fix costs nothing.
+     */
+    const lost = strippedKeys(spec, DemoSpecSchema.parse(spec));
+    expect(lost).toEqual([]);
+  });
+
+  it('writes the roster and the rules the engine draws, so neither screen is empty', () => {
+    // Named explicitly rather than left to the check above, because "nothing was stripped" also
+    // passes when the scaffold writes nothing at all.
+    const s = spec as Record<string, unknown>;
+    for (const key of ['agents', 'people', 'guardrails', 'systems', 'coverage']) {
+      expect([key, Array.isArray(s[key])]).toEqual([key, true]);
+    }
+    expect((s.agents as unknown[]).length).toBeGreaterThan(0);
   });
 
   it('is at schema_version 2, the only version the renderer accepts', () => {

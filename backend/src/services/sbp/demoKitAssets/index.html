@@ -71,6 +71,20 @@
   --demo: #3B2A78;
   --display: "Space Grotesk", Inter, system-ui, sans-serif;
   --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /*
+   * TEMPO AND STAKES. Five tokens, and every value here is the value the declaration it reaches
+   * already had, so a demo that states nothing is unchanged by their existence.
+   *
+   * These are defined and not merely defaulted inline, for the same reason the colors are: a
+   * `var(--row-pad, 13px)` scattered through the sheet puts the real value in fourteen places,
+   * and the fourteenth is the one that gets missed.
+   */
+  --row-pad: 13px;    /* the vertical rhythm of a repeated row */
+  --card-pad: 20px;   /* the inset of a card, a column head and the page itself */
+  --stack-gap: 22px;  /* the air between stacked blocks */
+  --measure: 68ch;    /* how wide prose is allowed to run */
+  --motion: .12s;     /* the one transition duration this engine has */
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -140,26 +154,38 @@ nav.tabs { display: flex; flex-wrap: wrap; gap: 2px 0; }
 .nav .count { font-size: 12px; color: var(--muted); }
 
 main { padding: 28px 32px 48px; }
-.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--stack-gap); }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
-.head p, .lede { color: var(--muted); max-width: 68ch; }
+.head p, .lede { color: var(--muted); max-width: var(--measure); }
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); }
 .crumbs a { font-weight: 600; }
 .from { font-size: 12px; color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-.card.pad { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.card.pad { padding: var(--card-pad); display: flex; flex-direction: column; gap: 14px; }
 .card.att { border-color: var(--att-line); }
-.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+/*
+ * THE COVER. Every value here is a token, which is the point rather than tidiness: this is the
+ * first thing a reader sees, so if it were hard-coded it would be the one part of the page that
+ * looked the same in every demo, which is the complaint the whole design ladder exists to answer.
+ * In a wallboard it is airy and in a ledger it is tight, because `--card-pad` and `--measure`
+ * differ by room, and the rule above it takes the trade's accent.
+ */
+.cover { border-top: 3px solid var(--accent); }
+.cover p { color: var(--ink); max-width: var(--measure); font-size: 17px; line-height: 1.55; }
+.cover .beats { display: flex; flex-wrap: wrap; gap: 8px; }
+.cover .beat { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.cover .beat + .beat::before { content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--line); margin-right: 8px; vertical-align: middle; }
+.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px var(--card-pad); border-bottom: 1px solid var(--line); }
 .card-head a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
-.cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
-.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols { display: flex; flex-wrap: wrap; gap: var(--stack-gap); align-items: flex-start; }
+.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 340, not 300. The activity column carries a title, a reason and a row of chips per entry, and
  * at 300px every entry wrapped to six or seven lines: seven actions filled a screen and a half,
  * which is a list nobody scans. Forty pixels takes most entries back to three or four lines.
  */
-.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 180, raised back from 165 when the rail became tabs on 2026-11-29.
  *
@@ -241,7 +267,7 @@ th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; back
  * looks the same and would not have moved it. On a wide screen nothing breaks, because nothing
  * has to.
  */
-td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+td { padding: var(--row-pad) 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 /*
  * A column heading holds its words on one line, which is right until the table has to fit a
  * tablet: "Coverage status" and "Latest update" then set a floor the cells underneath can no
@@ -258,8 +284,8 @@ td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: midd
      of sideways scroll were exactly that. A wrapped pill still reads as one pill. */
   td .pill { white-space: normal; }
 }
-th:first-child, td:first-child { padding-left: 20px; }
-th:last-child, td:last-child { padding-right: 20px; }
+th:first-child, td:first-child { padding-left: var(--card-pad); }
+th:last-child, td:last-child { padding-right: var(--card-pad); }
 /*
  * NOT nowrap, and that one word was costing the last column on a laptop.
  *
@@ -276,7 +302,7 @@ td.title a { display: inline-flex; align-items: center; min-height: 32px; }
 .meter .fill { height: 8px; border-radius: 4px; background: var(--accent); }
 .meter.over .fill { background: var(--att); }
 .private { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-.empty { padding: 18px 20px; color: var(--muted); }
+.empty { padding: 18px var(--card-pad); color: var(--muted); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 16px; border: 1px solid #C5CECB; border-radius: 22px; background: var(--surface); color: var(--ink); font: 500 14px var(--body); cursor: pointer; }
@@ -310,7 +336,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .chip.hold { border-color: var(--att); color: var(--att); }
 .chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
 
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 22px; align-items: start; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--stack-gap); align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .agent { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .agent h3 { font-size: 15px; }
@@ -355,7 +381,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .pill.tier { background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .err { margin: 40px auto; max-width: 640px; padding: 20px; background: var(--att-bg); color: var(--att-ink); border: 1px solid var(--att-line); border-radius: 12px; }
 @media (max-width: 640px) {
-  main { padding: 20px 16px 40px; }
+  main { padding: var(--card-pad) 16px 40px; }
   .top-in { padding: 10px 16px 0; }
   /* Phone: the tab strip wraps onto as many lines as it needs rather than folding away or
      scrolling. Both of those hide sections, and a reader cannot choose what they cannot see. */
@@ -382,7 +408,16 @@ dl.facts dd { margin: 0; min-width: 0; }
   dl.facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   dl.facts dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
-@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color .12s, border-color .12s; } }
+/*
+ * The engine's only transition, and the only place `--motion` reaches.
+ *
+ * It stays inside `prefers-reduced-motion: no-preference`, which is the point worth stating: the
+ * media query is in the stylesheet and no token value can reach past it, so a spec can choose how
+ * slowly this engine moves but cannot force motion on a reader who asked for none. A ledger
+ * setting `0s` and a reader setting reduced-motion agree; a wallboard setting `.20s` and the same
+ * reader do not, and the reader wins.
+ */
+@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color var(--motion), border-color var(--motion); } }
 
 /* ---------------------------------------------------------------- the visual layer
  *
@@ -2328,6 +2363,29 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }).join('') + '</div>';
     }).join('');
   }
+  /*
+   * The story the demo opens with, or nothing at all.
+   *
+   * Three things are deliberate here. It is DERIVED from the event stream rather than read from a
+   * `story` field, so the five demos already published get one the moment this engine ships and
+   * nobody has to regenerate or re-approve a link they have shared. It calls `safeDemoRecap`,
+   * which returns null rather than a recap carrying a numeral no recorded figure accounts for, so
+   * an invented number cannot reach this page even if a future edit to a sentence invents one.
+   * And it is guarded the same way the visual plan is: if the rules are missing or throw, the
+   * page comes up exactly as it did before, because a cover is worth less than a working demo.
+   */
+  function cover() {
+    if (typeof VISUAL === 'undefined' || !VISUAL || !VISUAL.safeDemoRecap) return '';
+    var r;
+    try { r = VISUAL.safeDemoRecap(SPEC); } catch (err) {
+      if (window.console && console.warn) console.warn('[demo] recap skipped:', err && err.message);
+      return '';
+    }
+    if (!r) return '';
+    return '<section class="card pad cover" aria-label="What happened here">'
+      + '<div class="beats">' + r.beats.map(function (b) { return '<span class="beat">' + esc(b.key) + '</span>'; }).join('') + '</div>'
+      + '<p>' + esc(r.paragraph) + '</p></section>';
+  }
   function render() {
     ACTIONS = [];
     var name = (location.hash || '').replace(/^#/, ''), first = SPEC.nav[0].items[0].screen;
@@ -2354,7 +2412,9 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       ((SPEC.systems || []).length ? '<span class="conn-line">Connections · simulated: ' + SPEC.systems.map(function (n) { return '<i></i>' + esc(n); }).join(' ') + '</span>' : '') +
       '<span class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><span><b>' + esc(a.persona.name) + '</b> · ' + esc(a.persona.role) + '</span></span>' +
       '</div><nav class="tabs" aria-label="Main">' + nav(active) + '</nav></div></header>' +
-      '<main><div class="page">' + body + '</div></main>';
+      // The cover belongs to the demo, not to a page, so it is drawn once on the screen a reader
+      // lands on. Repeating it above every page would turn a story into a banner.
+      '<main><div class="page">' + (active === first ? cover() : '') + body + '</div></main>';
   }
   function boot(spec) {
     SPEC = spec;

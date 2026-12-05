@@ -32,8 +32,11 @@ const path = require('path');
 const RULES_DIR = path.resolve(__dirname, '../../backend/src/services/sbp/demoVisual');
 const ENGINE_FILE = path.resolve(__dirname, '../../backend/src/services/sbp/demoKitAssets/index.html');
 
-/** Dependency order. `visualPlan` reads both of the others, so it comes last. */
-const RULE_MODULES = ['visualRules.ts', 'specReaders.ts', 'visualPlan.ts'];
+/**
+ * Dependency order. `visualPlan` reads the first two, so it comes last; `demoRecap` reads
+ * `specReaders` and nothing reads `demoRecap`, so it sits between them.
+ */
+const RULE_MODULES = ['visualRules.ts', 'specReaders.ts', 'demoRecap.ts', 'visualPlan.ts'];
 
 /**
  * What the composed bundle exposes to the engine.
@@ -43,13 +46,13 @@ const RULE_MODULES = ['visualRules.ts', 'specReaders.ts', 'visualPlan.ts'];
  * two answers to "what day is this", and the one that is wrong is invisible until a chart looks
  * odd. See the note on `msOf` in the engine.
  */
-const EXPORTS = ['visualPlan', 'primaryWorkEntity', 'instantOf', 'MIN_BAR_ROWS'];
+const EXPORTS = ['visualPlan', 'primaryWorkEntity', 'instantOf', 'MIN_BAR_ROWS', 'safeDemoRecap'];
 
 /** The one line in `index.html` this replaces. */
 const VISUAL_RULES_MARKER = '/* __VISUAL_RULES__ */';
 
 /** Imports that are allowed to appear in a rule module: siblings, and types from the contract. */
-const ALLOWED_IMPORT = /^(\.\/(visualRules|specReaders|visualPlan)|\.\.\/demoSpec\/contract)$/;
+const ALLOWED_IMPORT = /^(\.\/(visualRules|specReaders|demoRecap|visualPlan)|\.\.\/demoSpec\/contract)$/;
 
 function assertImportsAreLocal(source, file) {
   const re = /^import\s[\s\S]*?from\s+['"]([^'"]+)['"];?\s*$/gm;

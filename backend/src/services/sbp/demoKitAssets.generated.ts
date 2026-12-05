@@ -82,6 +82,20 @@ export const DEMO_KIT_ENGINE_HTML = `<!DOCTYPE html>
   --demo: #3B2A78;
   --display: "Space Grotesk", Inter, system-ui, sans-serif;
   --body: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /*
+   * TEMPO AND STAKES. Five tokens, and every value here is the value the declaration it reaches
+   * already had, so a demo that states nothing is unchanged by their existence.
+   *
+   * These are defined and not merely defaulted inline, for the same reason the colors are: a
+   * \`var(--row-pad, 13px)\` scattered through the sheet puts the real value in fourteen places,
+   * and the fourteenth is the one that gets missed.
+   */
+  --row-pad: 13px;    /* the vertical rhythm of a repeated row */
+  --card-pad: 20px;   /* the inset of a card, a column head and the page itself */
+  --stack-gap: 22px;  /* the air between stacked blocks */
+  --measure: 68ch;    /* how wide prose is allowed to run */
+  --motion: .12s;     /* the one transition duration this engine has */
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -151,26 +165,38 @@ nav.tabs { display: flex; flex-wrap: wrap; gap: 2px 0; }
 .nav .count { font-size: 12px; color: var(--muted); }
 
 main { padding: 28px 32px 48px; }
-.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.page { max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--stack-gap); }
 .head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; }
-.head p, .lede { color: var(--muted); max-width: 68ch; }
+.head p, .lede { color: var(--muted); max-width: var(--measure); }
 .crumbs { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); }
 .crumbs a { font-weight: 600; }
 .from { font-size: 12px; color: var(--muted); }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-.card.pad { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.card.pad { padding: var(--card-pad); display: flex; flex-direction: column; gap: 14px; }
 .card.att { border-color: var(--att-line); }
-.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+/*
+ * THE COVER. Every value here is a token, which is the point rather than tidiness: this is the
+ * first thing a reader sees, so if it were hard-coded it would be the one part of the page that
+ * looked the same in every demo, which is the complaint the whole design ladder exists to answer.
+ * In a wallboard it is airy and in a ledger it is tight, because \`--card-pad\` and \`--measure\`
+ * differ by room, and the rule above it takes the trade's accent.
+ */
+.cover { border-top: 3px solid var(--accent); }
+.cover p { color: var(--ink); max-width: var(--measure); font-size: 17px; line-height: 1.55; }
+.cover .beats { display: flex; flex-wrap: wrap; gap: 8px; }
+.cover .beat { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.cover .beat + .beat::before { content: ""; display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: var(--line); margin-right: 8px; vertical-align: middle; }
+.card-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px var(--card-pad); border-bottom: 1px solid var(--line); }
 .card-head a { font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
-.cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
-.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols { display: flex; flex-wrap: wrap; gap: var(--stack-gap); align-items: flex-start; }
+.cols > .wide { flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 340, not 300. The activity column carries a title, a reason and a row of chips per entry, and
  * at 300px every entry wrapped to six or seven lines: seven actions filled a screen and a half,
  * which is a list nobody scans. Forty pixels takes most entries back to three or four lines.
  */
-.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.cols > .narrow { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: var(--stack-gap); }
 /*
  * 180, raised back from 165 when the rail became tabs on 2026-11-29.
  *
@@ -252,7 +278,7 @@ th { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #3D4A47; back
  * looks the same and would not have moved it. On a wide screen nothing breaks, because nothing
  * has to.
  */
-td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+td { padding: var(--row-pad) 12px; border-top: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 /*
  * A column heading holds its words on one line, which is right until the table has to fit a
  * tablet: "Coverage status" and "Latest update" then set a floor the cells underneath can no
@@ -269,8 +295,8 @@ td { padding: 13px 12px; border-top: 1px solid var(--line); vertical-align: midd
      of sideways scroll were exactly that. A wrapped pill still reads as one pill. */
   td .pill { white-space: normal; }
 }
-th:first-child, td:first-child { padding-left: 20px; }
-th:last-child, td:last-child { padding-right: 20px; }
+th:first-child, td:first-child { padding-left: var(--card-pad); }
+th:last-child, td:last-child { padding-right: var(--card-pad); }
 /*
  * NOT nowrap, and that one word was costing the last column on a laptop.
  *
@@ -287,7 +313,7 @@ td.title a { display: inline-flex; align-items: center; min-height: 32px; }
 .meter .fill { height: 8px; border-radius: 4px; background: var(--accent); }
 .meter.over .fill { background: var(--att); }
 .private { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-.empty { padding: 18px 20px; color: var(--muted); }
+.empty { padding: 18px var(--card-pad); color: var(--muted); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { min-height: 44px; padding: 0 16px; border: 1px solid #C5CECB; border-radius: 22px; background: var(--surface); color: var(--ink); font: 500 14px var(--body); cursor: pointer; }
@@ -321,7 +347,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .chip.hold { border-color: var(--att); color: var(--att); }
 .chip.bad { border-color: var(--bad-ink); color: var(--bad-ink); }
 
-.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 22px; align-items: start; }
+.split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--stack-gap); align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .agent { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .agent h3 { font-size: 15px; }
@@ -366,7 +392,7 @@ dl.facts dd { margin: 0; min-width: 0; }
 .pill.tier { background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
 .err { margin: 40px auto; max-width: 640px; padding: 20px; background: var(--att-bg); color: var(--att-ink); border: 1px solid var(--att-line); border-radius: 12px; }
 @media (max-width: 640px) {
-  main { padding: 20px 16px 40px; }
+  main { padding: var(--card-pad) 16px 40px; }
   .top-in { padding: 10px 16px 0; }
   /* Phone: the tab strip wraps onto as many lines as it needs rather than folding away or
      scrolling. Both of those hide sections, and a reader cannot choose what they cannot see. */
@@ -393,7 +419,16 @@ dl.facts dd { margin: 0; min-width: 0; }
   dl.facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
   dl.facts dd { margin-bottom: 10px; overflow-wrap: anywhere; }
 }
-@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color .12s, border-color .12s; } }
+/*
+ * The engine's only transition, and the only place \`--motion\` reaches.
+ *
+ * It stays inside \`prefers-reduced-motion: no-preference\`, which is the point worth stating: the
+ * media query is in the stylesheet and no token value can reach past it, so a spec can choose how
+ * slowly this engine moves but cannot force motion on a reader who asked for none. A ledger
+ * setting \`0s\` and a reader setting reduced-motion agree; a wallboard setting \`.20s\` and the same
+ * reader do not, and the reader wins.
+ */
+@media (prefers-reduced-motion: no-preference) { .tile, .nav a, .btn { transition: background-color var(--motion), border-color var(--motion); } }
 
 /* ---------------------------------------------------------------- the visual layer
  *
@@ -1003,6 +1038,280 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         return seen;
     }
 
+    /** Under this many events there is no story, only a caption. */
+    const MIN_EVENTS_FOR_RECAP = 4;
+    /** One beat is an observation. Two is a story with a turn in it. */
+    const MIN_BEATS = 2;
+    /** A cover is read at a glance or it is not a cover. */
+    const MAX_RECAP_CHARS = 420;
+    const RECAP_BEATS = ['arrived', 'decided', 'recovered'];
+    /* ------------------------------------------------------------------ counting, all of it checkable */
+    const AGENT_ACTED = ['succeeded', 'executing', 'queued'];
+    /*
+     * Both of these are typed on \`DemoEvent\`, and both are read defensively anyway.
+     *
+     * Not belt and braces for its own sake: this module runs in two places. In Node it gets a parsed
+     * \`DemoSpec\`, and in the browser it gets whatever \`demo-spec.json\` contained, under a type
+     * assertion that proves nothing at runtime. An event missing its \`approval\` object is a spec the
+     * contract would have refused, so reaching here means something upstream let it through, and the
+     * right answer is a thinner story rather than a page that throws.
+     */
+    const rec = (v) => (isRecord(v) ? v : {});
+    function eventsOf(spec) {
+        const raw = isRecord(spec) ? spec.events : null;
+        return Array.isArray(raw) ? raw.filter((e) => isRecord(e)) : [];
+    }
+    /**
+     * The span in whole days, from the earliest event to the latest.
+     *
+     * Null rather than zero when the stream covers less than a day or carries no readable instant.
+     * Zero would print as "over 0 days", and a figure that reads as broken is worse than a sentence
+     * that does not mention time.
+     */
+    function spanDaysOf(events) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const e of events) {
+            const ms = Date.parse(String(e.occurred_at));
+            if (!Number.isFinite(ms))
+                continue;
+            if (ms < lo)
+                lo = ms;
+            if (ms > hi)
+                hi = ms;
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi))
+            return null;
+        const days = Math.floor((hi - lo) / 86400000);
+        return days >= 1 ? days : null;
+    }
+    function countsOf(events) {
+        const work = new Set();
+        let byAgent = 0;
+        let broughtToPerson = 0;
+        let granted = 0;
+        let denied = 0;
+        let pending = 0;
+        let failed = 0;
+        let recovered = 0;
+        for (const e of events) {
+            work.add(String(e.work_id));
+            const actor = rec(e.actor);
+            if (str(actor.type) === 'agent' && AGENT_ACTED.indexOf(String(e.status)) >= 0)
+                byAgent += 1;
+            const approval = rec(e.approval);
+            if (approval.required === true)
+                broughtToPerson += 1;
+            if (str(approval.status) === 'granted')
+                granted += 1;
+            if (str(approval.status) === 'denied')
+                denied += 1;
+            if (str(approval.status) === 'pending')
+                pending += 1;
+            if (e.status === 'failed' || e.status === 'reverted') {
+                failed += 1;
+                if (str(e.recovery_ref))
+                    recovered += 1;
+            }
+        }
+        return {
+            events: events.length,
+            workItems: work.size,
+            byAgent,
+            broughtToPerson,
+            granted,
+            denied,
+            pending,
+            failed,
+            recovered,
+            spanDays: spanDaysOf(events),
+        };
+    }
+    /* ------------------------------------------------------------------ the beats */
+    const plural = (n, one, many) => (n === 1 ? one : many);
+    /** What the primary entity is called in plain words, so beat one is about the business. */
+    function workNoun(spec, workItems) {
+        const entities = entitiesOf(spec);
+        const first = entities[0];
+        if (!first)
+            return { noun: plural(workItems, 'item of work', 'items of work'), quoted: [] };
+        const label = workItems === 1 ? first.label : first.plural;
+        const text = str(label);
+        if (!text)
+            return { noun: plural(workItems, 'item of work', 'items of work'), quoted: [] };
+        return { noun: text.toLowerCase(), quoted: [text] };
+    }
+    function arrivedBeat(spec, c) {
+        if (c.workItems < 1)
+            return null;
+        const { noun, quoted } = workNoun(spec, c.workItems);
+        const figures = [
+            { value: c.workItems, of: noun, from: 'distinct events.work_id' },
+            { value: c.byAgent, of: 'actions an agent carried', from: "events where actor.type is agent and status is one of succeeded, executing, queued" },
+        ];
+        let sentence = \`\${c.workItems} \${noun} came through, and an agent carried \${c.byAgent} \`
+            + \`\${plural(c.byAgent, 'action', 'actions')} on them\`;
+        if (c.spanDays !== null) {
+            figures.push({ value: c.spanDays, of: 'days the stream covers', from: 'events.occurred_at, latest minus earliest' });
+            sentence += \` over \${c.spanDays} \${plural(c.spanDays, 'day', 'days')}\`;
+        }
+        return { key: 'arrived', sentence: \`\${sentence}.\`, figures, quoted };
+    }
+    function decidedBeat(spec, c) {
+        if (c.broughtToPerson < 1)
+            return null;
+        const persona = str(rec(rec(spec.app).persona).name);
+        const who = persona || 'a person';
+        const figures = [
+            { value: c.broughtToPerson, of: 'actions that needed a person', from: 'events where approval.required is true' },
+        ];
+        let sentence = \`\${c.broughtToPerson} of them needed \${who} rather than the agent\`;
+        const settled = c.granted + c.denied;
+        if (settled > 0) {
+            figures.push({ value: c.granted, of: 'approved', from: "events where approval.status is granted" });
+            figures.push({ value: c.denied, of: 'turned down', from: "events where approval.status is denied" });
+            sentence += \`, who approved \${c.granted} and turned down \${c.denied}\`;
+        }
+        if (c.pending > 0) {
+            figures.push({ value: c.pending, of: 'still waiting', from: "events where approval.status is pending" });
+            sentence += \`, with \${c.pending} still waiting\`;
+        }
+        return { key: 'decided', sentence: \`\${sentence}.\`, figures, quoted: persona ? [persona] : [] };
+    }
+    function recoveredBeat(_spec, c) {
+        if (c.failed < 1)
+            return null;
+        const figures = [
+            { value: c.failed, of: 'actions that failed or were reverted', from: 'events where status is failed or reverted' },
+            { value: c.recovered, of: 'with a recorded way back', from: 'those events where recovery_ref is set' },
+        ];
+        /*
+         * The honest sentence when nothing recovered, which the first draft did not have. A stream with
+         * three failures and no recovery_ref said "3 failed, and 0 had a way back", which reads like a
+         * formatting accident. Saying that none of them did is the same fact told as a fact.
+         */
+        const tail = c.recovered === c.failed
+            ? \`and every one of them has a recorded way back\`
+            : (c.recovered === 0
+                ? \`and none of them records a way back\`
+                : \`and \${c.recovered} of them \${plural(c.recovered, 'records', 'record')} a way back\`);
+        return {
+            key: 'recovered',
+            sentence: \`\${c.failed} \${plural(c.failed, 'action', 'actions')} failed or was reverted, \${tail}.\`,
+            figures,
+            quoted: [],
+        };
+    }
+    const BUILDERS = {
+        arrived: arrivedBeat,
+        decided: decidedBeat,
+        recovered: recoveredBeat,
+    };
+    /* ------------------------------------------------------------------ the recap */
+    /**
+     * The cover for this demo, or null when the stream has no story in it.
+     *
+     * Null is a first-class answer and the engine treats it as one. A demo with two events gets the
+     * page it got before this module existed, which is the right outcome: padding three beats out of
+     * nothing is exactly the theater \`designRationale\` refuses one directory over, and it would be
+     * worse here, because a reader believes a sentence in a way they do not believe a tile.
+     */
+    function demoRecap(spec) {
+        const events = eventsOf(spec);
+        if (events.length < MIN_EVENTS_FOR_RECAP)
+            return null;
+        const counts = countsOf(events);
+        const beats = [];
+        for (const key of RECAP_BEATS) {
+            const beat = BUILDERS[key](spec, counts);
+            if (beat)
+                beats.push(beat);
+        }
+        if (beats.length < MIN_BEATS)
+            return null;
+        const paragraph = beats.map((b) => b.sentence).join(' ');
+        if (paragraph.length > MAX_RECAP_CHARS) {
+            /*
+             * The ceiling drops the LAST beat rather than truncating, and never drops below the floor.
+             * Cutting a sentence mid-clause produces prose that looks like a bug, and dropping the first
+             * beat would leave a story that starts with its own consequence.
+             */
+            const trimmed = beats.slice(0, Math.max(MIN_BEATS, beats.length - 1));
+            const shorter = trimmed.map((b) => b.sentence).join(' ');
+            if (shorter.length > MAX_RECAP_CHARS)
+                return null;
+            return {
+                version: 1,
+                beats: trimmed,
+                paragraph: shorter,
+                figures: trimmed.flatMap((b) => b.figures),
+            };
+        }
+        return { version: 1, beats, paragraph, figures: beats.flatMap((b) => b.figures) };
+    }
+    /* ------------------------------------------------------------------ the provenance check */
+    const NUMERAL = /\\d+/g;
+    /**
+     * Every numeral in the finished prose that no recorded figure accounts for. Empty is the pass.
+     *
+     * Reads the OUTPUT, not the inputs, and that is the whole point. A check on the inputs proves the
+     * counting was right; this proves the sentence says what the counting found. The two come apart
+     * the moment somebody edits a template, which is the only way this module will ever be wrong.
+     *
+     * A numeral is accounted for when it is the decimal form of a recorded figure, or when it occurs
+     * inside a spec string the beat quotes. The second clause is not a loophole: the digits in a
+     * business's own name are the business's, and flagging them would make the check unusable by
+     * exactly the clients most likely to have them.
+     */
+    function unprovenNumerals(recap) {
+        const proven = new Set();
+        for (const f of recap.figures)
+            proven.add(String(f.value));
+        const quotedDigits = new Set();
+        for (const b of recap.beats) {
+            for (const q of b.quoted) {
+                const found = q.match(NUMERAL);
+                if (found)
+                    for (const n of found)
+                        quotedDigits.add(n);
+            }
+        }
+        const out = [];
+        const found = recap.paragraph.match(NUMERAL) || [];
+        for (const n of found) {
+            if (proven.has(n) || quotedDigits.has(n))
+                continue;
+            out.push(n);
+        }
+        return out;
+    }
+    /**
+     * What the engine calls: the recap, or null, and never a recap with an unproven number in it.
+     *
+     * The refusal is here rather than only in the test suite because a test proves what was true at
+     * commit time and this has to be true at render time, on five demos already published, for
+     * whatever the next edit to a sentence above turns out to say. Losing the cover is a small cost.
+     * Printing a figure nobody can trace is the thing the entire ladder exists to prevent.
+     */
+    function safeDemoRecap(spec, 
+    /*
+     * A seam, and it is here for one reason worth stating: no honest spec can currently reach the
+     * refusal below. Every figure this module states is recorded, so the only way to produce an
+     * unproven numeral is to edit a sentence above and forget its figure, which is precisely the
+     * future this guard is for and precisely what a test cannot arrange by writing a spec.
+     *
+     * A mutation pass made the cost of leaving it untestable concrete: deleting the refusal entirely
+     * left all 18 tests passing. A guard nobody has ever seen fire is a guard that might not. So the
+     * builder is injectable, the test hands in one that returns a tampered recap, and the mutation
+     * is caught. Production never passes a second argument.
+     */
+    recapFor = demoRecap) {
+        const recap = recapFor(spec);
+        if (!recap)
+            return null;
+        return unprovenNumerals(recap).length ? null : recap;
+    }
+
     /* ------------------------------------------------------------------ small helpers */
     const byCountDesc = (a, b) => b.n - a.n;
     function latestEventTime(events) {
@@ -1430,7 +1739,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             globalSkipped,
         };
     }
-    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf, MIN_BAR_ROWS: MIN_BAR_ROWS };
+    return { visualPlan: visualPlan, primaryWorkEntity: primaryWorkEntity, instantOf: instantOf, MIN_BAR_ROWS: MIN_BAR_ROWS, safeDemoRecap: safeDemoRecap };
   })();
 
   var esc = function (v) {
@@ -3136,6 +3445,29 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }).join('') + '</div>';
     }).join('');
   }
+  /*
+   * The story the demo opens with, or nothing at all.
+   *
+   * Three things are deliberate here. It is DERIVED from the event stream rather than read from a
+   * \`story\` field, so the five demos already published get one the moment this engine ships and
+   * nobody has to regenerate or re-approve a link they have shared. It calls \`safeDemoRecap\`,
+   * which returns null rather than a recap carrying a numeral no recorded figure accounts for, so
+   * an invented number cannot reach this page even if a future edit to a sentence invents one.
+   * And it is guarded the same way the visual plan is: if the rules are missing or throw, the
+   * page comes up exactly as it did before, because a cover is worth less than a working demo.
+   */
+  function cover() {
+    if (typeof VISUAL === 'undefined' || !VISUAL || !VISUAL.safeDemoRecap) return '';
+    var r;
+    try { r = VISUAL.safeDemoRecap(SPEC); } catch (err) {
+      if (window.console && console.warn) console.warn('[demo] recap skipped:', err && err.message);
+      return '';
+    }
+    if (!r) return '';
+    return '<section class="card pad cover" aria-label="What happened here">'
+      + '<div class="beats">' + r.beats.map(function (b) { return '<span class="beat">' + esc(b.key) + '</span>'; }).join('') + '</div>'
+      + '<p>' + esc(r.paragraph) + '</p></section>';
+  }
   function render() {
     ACTIONS = [];
     var name = (location.hash || '').replace(/^#/, ''), first = SPEC.nav[0].items[0].screen;
@@ -3162,7 +3494,9 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       ((SPEC.systems || []).length ? '<span class="conn-line">Connections · simulated: ' + SPEC.systems.map(function (n) { return '<i></i>' + esc(n); }).join(' ') + '</span>' : '') +
       '<span class="persona"><span class="av">' + esc(a.persona.name.charAt(0)) + '</span><span><b>' + esc(a.persona.name) + '</b> · ' + esc(a.persona.role) + '</span></span>' +
       '</div><nav class="tabs" aria-label="Main">' + nav(active) + '</nav></div></header>' +
-      '<main><div class="page">' + body + '</div></main>';
+      // The cover belongs to the demo, not to a page, so it is drawn once on the screen a reader
+      // lands on. Repeating it above every page would turn a story into a banner.
+      '<main><div class="page">' + (active === first ? cover() : '') + body + '</div></main>';
   }
   function boot(spec) {
     SPEC = spec;
@@ -4618,7 +4952,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '287c70b177d0';
+export const KIT_VERSION = '43c9ea59523e';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
@@ -4670,7 +5004,7 @@ draw one.
 | \`environment\` | One of \`demo\`, \`sandbox\`, \`simulation\`. **\`production\` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | \`events\` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
 | \`source\` | Where the demo came from: \`project\`, \`plan_version\`, \`plan_sha256\`, \`generated_at\` (all copied from \`.colaberry/manifest.json\`), \`seed\`, \`inputs\`, and \`refined\` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one.  \`kit_version\` is the content hash of the kit that drew the spec: it answers which engine a demo came from, which otherwise has to be reconstructed from timestamps. |
-| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex colour, the only brand lever), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), and \`operating_model\` (below). |
+| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex color, a shorthand for the accent token), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), \`operating_model\`, \`attention_model\`, \`register\` and \`design\` (all below). |
 | \`nav\` | Groups of \`{screen, label, icon, badge?}\`. \`badge\` is \`{entity, where, tone?, suffix?}\` and is a live count, never a typed number. Icons: \`home calendar check grid people list doc shield flow\`. |
 | \`screens\` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after \`#\`. |
 | \`entities\` | The sample data, by key. One per data-model table the demo shows. |
@@ -4766,6 +5100,100 @@ reviewer can trace a screen back to the plan.
 
 \`where\` is an object of \`field: value\` or \`field: [values]\`. All must match.
 
+## How the demo gets its LOOK: \`attention_model\`, \`register\`, \`design\`, \`accent\`
+
+Until 4 Dec 2026 this document said accent was "the only brand lever", and that was true when it
+was written. It is no longer. Four fields now decide how a demo looks, and they are listed here
+in the order they beat each other.
+
+| Field | What it decides | Who states it |
+|---|---|---|
+| \`app.design\` | Any of the engine's design tokens, directly. Beats everything below it and drops BOTH inferred layers whole, because a half-dressed room is one nobody designed. | The business |
+| \`app.accent\` | Shorthand for the accent token alone. Survives an inferred room, so a brand mark is never overruled by an inference. | The business |
+| \`app.register\` | WHAT TRADE this is: \`clinical\`, \`civic\`, \`industrial\`, \`financial\`, \`legal\`, \`logistics\`, \`hospitality\`, \`field\`. Sets both typefaces, the accent family and the chart series. | Stated, or DERIVED from the spec's own nouns |
+| \`app.attention_model\` | HOW THE WORK IS WATCHED: \`wallboard\`, \`gate\`, \`ledger\`, \`companion\`, \`sentinel\`, \`chronicle\`. Sets the surfaces, text weights, status tones and chart grid. | Stated, or DERIVED from the event stream |
+
+**Neither inferred field is a guess.** An attention model is reachable only when every signal its
+rule requires is recomputed TRUE from the events. A register is reachable only at two distinct
+markers across two distinct evidence sources. A spec that earns neither renders the engine's own
+look, which is a real answer rather than a gap.
+
+### Stating an attention model
+
+\`\`\`json
+"attention_model": {
+  "kind": "gate",
+  "why": "Dispatchers release every shift before it goes out.",
+  "evidence": ["approvals_present", "agents_stop", "approvals_dominant"]
+}
+\`\`\`
+
+\`why\` is one sentence in the language of the business. \`evidence\` cites signals, and **every
+signal the rule requires is recomputed and must be true whether or not the claim thought to cite
+it.** Citing a signal that is false, or omitting one the rule requires, refuses the spec.
+
+### Tempo and stakes: what the design can say besides color
+
+Until 5 Dec 2026 a design could only say what a demo was COLORED and SET in. Thirty-three tokens
+now, and the last five are the ones a recolor cannot reach:
+
+| Token | Kind | Default | What it governs |
+|---|---|---|---|
+| \`row-pad\` | length, \`0px\` to \`59px\` | \`13px\` | the vertical rhythm of a repeated row |
+| \`card-pad\` | length, \`0px\` to \`59px\` | \`20px\` | the inset of a card, a column head and the page |
+| \`stack-gap\` | length, \`0px\` to \`59px\` | \`22px\` | the air between stacked blocks |
+| \`measure\` | measure, \`30ch\` to \`119ch\` | \`68ch\` | how wide prose is allowed to run |
+| \`motion\` | duration, \`0s\` to \`2s\` | \`.12s\` | the engine's one transition |
+
+**Why these exist.** A dispatch wallboard and an audit ledger are not two palettes. One is read
+across a room while things move; the other is read closely while nothing does. Spacing and
+duration carry that distinction and no amount of recoloring does.
+
+**Why lengths and not a scale.** A \`--density: 1.4\` multiplier would be one token instead of four
+and a worse contract: it means nothing a reader can check, it cannot be validated beyond "is a
+number", and it would make every spacing in the engine depend on arithmetic a spec influences.
+Four named lengths each say what they govern and each can be measured off a rendered page with a
+ruler, which is what makes a design claim arguable instead of decorative.
+
+**What the grammar refuses, and why it is this narrow.** Each value is substituted into the
+stylesheet wherever \`var()\` names it, so each is an injection surface before it is a feature. No
+function call, because \`url()\` inside a custom property is how a property stops being inert. No
+whitespace, because a value with a space can carry a second value. No semicolon and no brace,
+because those end a declaration and open a rule. The bounds are not decoration either: 400px of
+padding or a 9ch measure is a broken page rather than a design decision, and refusing it here
+means a spec that got its units wrong cannot make the engine unreadable.
+
+**A reader's preference still wins.** The transition stays inside
+\`@media (prefers-reduced-motion: no-preference)\`, which is in the stylesheet where no token value
+can reach past it. A spec chooses how slowly this engine moves; it cannot force motion on somebody
+who asked for none.
+
+**Defaults are today's values, exactly.** Every one of the fourteen declarations now reading a
+token had that token's default as its literal value beforehand, so a demo that states nothing
+renders byte for byte as it did. Declarations sitting at other values were left alone rather than
+rounded to fit, because a rewire whose default differed would be a redesign smuggled in as
+plumbing.
+
+### MIGRATION NOTE, 5 Dec 2026: three rules gained a requirement
+
+Measured on the five published demos: every event in all five carried an approval object, so
+\`approvals_present\` was true 5 times out of 5 and carried no information. \`gate\` required only
+that signal and \`agents_stop\`, so every demo in production chose \`gate\` and the look never
+varied. Three rules were tightened against proportion rather than mere presence:
+
+| Rule | Gained | Meaning |
+|---|---|---|
+| \`gate\` | \`approvals_dominant\` | at least a third of events REQUIRE approval |
+| \`companion\` | \`human_shares_the_work\` | at least a third of actions are taken by a human |
+| \`ledger\` | \`irreversible_and_recoverable\` | something cannot be undone AND a recovery is documented |
+
+**If your spec STATES one of those three kinds, re-check it.** A claim that was valid before this
+change is refused now if the business does not meet the new requirement, because requirements are
+enforced regardless of what the claim cites. No spec in production stated a claim when this
+shipped, so nothing broke; a spec written against the older contract may still need updating.
+
+**The rule going forward: no rule gains a requirement without a note in this table.**
+
 ## \`app.operating_model\`: how this business runs, and the proof
 
 Optional and additive. A spec without it renders exactly as it always did.
@@ -4850,6 +5278,39 @@ Three things worth knowing before you rely on it:
   one left: a map needs coordinates, and no data model here can state them, so it leads with the
   schedule grouped by where the work is. That is a statement about what this data knows, not a
   promise of work to come.
+
+## The cover story: there is NO field for it, and that is deliberate
+
+Every demo now opens with a short paragraph telling what happened in it: what arrived, what a
+person decided, and what went wrong and what happened next. You do not write it and there is no
+field to put it in. The engine derives it from \`events\`, and a spec that states a story is a spec
+with an undeclared key, which the contract refuses like any other.
+
+Three reasons, in order of how much they matter.
+
+1. **A stated story is an unproven claim, and it is the most persuasive claim on the page.**
+   \`attention_model\` and \`register\` both arrived as prose and both now have to be re-derived from
+   the spec's own content before the engine will act on them. A paragraph a reader believes
+   outright gets the strictest treatment, not an exemption for being prose.
+2. **Derived reaches the demos that already exist.** Five are published with frozen specs. A
+   field would have reached none of them without regeneration and a fresh approval of a link
+   somebody already shared. The engine is composed at build time and reads the spec at load, so a
+   derived cover arrives on all five the moment the engine ships.
+3. **A number in prose has to be recountable.** Every figure the paragraph states is recorded
+   with a locator, the finished text is re-read and any numeral no figure accounts for makes the
+   engine print no cover at all. You cannot get that property from a sentence somebody typed.
+
+**What you control is the EVENTS.** A stream with four or more events, carrying at least two of
+the three beats, gets a cover. One with less gets none, and that is the correct outcome rather
+than a bug to work around: there is no story in two events, and the engine will not pretend
+otherwise. So if a demo's cover is thinner than the business deserves, the fix is a fuller event
+stream, which is the same fix that makes every other visual on the page better.
+
+Figures the cover can state, and nothing else: distinct \`work_id\` count, agent actions (actor
+type \`agent\` with status \`succeeded\`, \`executing\` or \`queued\`), the span in whole days from
+\`occurred_at\`, actions where \`approval.required\` is true, and the \`granted\`, \`denied\` and
+\`pending\` counts, plus actions with status \`failed\` or \`reverted\` and how many of those carry a
+\`recovery_ref\`.
 
 ## Actions
 

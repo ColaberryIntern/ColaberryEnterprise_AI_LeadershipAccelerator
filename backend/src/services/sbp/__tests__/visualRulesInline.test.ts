@@ -16,6 +16,7 @@
 import path from 'path';
 import fs from 'fs';
 import { visualPlan } from '../demoVisual/visualPlan';
+import { safeDemoRecap } from '../demoVisual/demoRecap';
 import { ALL_FIXTURES } from './visualFixtures';
 
 /* eslint-disable @typescript-eslint/no-var-requires */
@@ -31,17 +32,22 @@ const lib = require(LIB) as {
 const ENGINE = path.resolve(__dirname, '..', 'demoKitAssets', 'index.html');
 
 /** The inlined rules, evaluated exactly as a browser would evaluate them. */
-function browserRules(): { visualPlan: (spec: unknown) => unknown } {
+interface BrowserRules {
+  visualPlan: (spec: unknown) => unknown;
+  safeDemoRecap: (spec: unknown) => unknown;
+}
+
+function browserRules(): BrowserRules {
   const bundle = lib.inlineRules();
   // eslint-disable-next-line no-new-func
-  return new Function(`${bundle}\nreturn VISUAL;`)() as { visualPlan: (spec: unknown) => unknown };
+  return new Function(`${bundle}\nreturn VISUAL;`)() as BrowserRules;
 }
 
 describe('the inlined rules and the TypeScript agree', () => {
   const browser = browserRules();
 
-  it('inlines all three rule modules, so the comparison below is not of a fragment', () => {
-    expect(lib.RULE_MODULES).toEqual(['visualRules.ts', 'specReaders.ts', 'visualPlan.ts']);
+  it('inlines every rule module, so the comparison below is not of a fragment', () => {
+    expect(lib.RULE_MODULES).toEqual(['visualRules.ts', 'specReaders.ts', 'demoRecap.ts', 'visualPlan.ts']);
     const bundle = lib.inlineRules();
     for (const name of lib.EXPORTS) expect(bundle).toContain(name);
     expect(bundle.length).toBeGreaterThan(5000);
@@ -51,6 +57,18 @@ describe('the inlined rules and the TypeScript agree', () => {
     '%s plans identically in the browser bundle and in Node',
     (_name, spec) => {
       expect(browser.visualPlan(spec)).toEqual(visualPlan(spec));
+    },
+  );
+
+  it.each(ALL_FIXTURES.map((f) => [f.name, f.spec] as const))(
+    '%s recaps identically in the browser bundle and in Node',
+    (_name, spec) => {
+      /*
+       * The cover is the one thing on the page a reader will quote back, so a browser copy that
+       * disagreed with the tested Node copy would be a story nobody had verified. Null is
+       * compared as carefully as a recap: a fixture with no story must have none in both places.
+       */
+      expect(browser.safeDemoRecap(spec)).toEqual(safeDemoRecap(spec as never));
     },
   );
 

@@ -112,6 +112,33 @@ export const DemoSpecSchema = z.object({
     name: z.string().min(1),
     descriptor: z.string(),
     persona: z.object({ name: z.string(), role: z.string() }),
+
+    /*
+     * AND THREE MORE THE SCAFFOLD WAS WRITING INTO THE VOID, same mechanism as the five below.
+     *
+     * `clock` is the spec's own words for the moment it depicts, and the engine prefers it over
+     * anything it can derive: "`app.clock` is the spec's own words for its moment and wins", says
+     * the comment next to the code that reads it. Stripped, so no published demo ever won.
+     *
+     * `command_center_href` is the link back out of the demo. This one has a paper trail: the
+     * visual audit has been failing check G8 on all ten screens, and the finding was recorded as
+     * "no app.command_center_href in the live spec". True, and the reason was never the live spec.
+     * The scaffold writes `../index.html` every time.
+     *
+     * `log` tells the engine which entity and which fields the activity feed is built from, so a
+     * person acting in the demo sees their own action appear. Stripped, `logEvent` returns at its
+     * first line and the feed never moves.
+     */
+    clock: z.string().optional(),
+    command_center_href: z.string().optional(),
+    log: z.object({
+      entity: z.string().min(1),
+      time: z.string().min(1),
+      actor: z.string().min(1),
+      kind: z.string().min(1),
+      text: z.string().min(1),
+      link: z.string().optional(),
+    }).optional(),
     /**
      * The accent, DECLARED, because for months it was not.
      *
@@ -257,6 +284,69 @@ export const DemoSpecSchema = z.object({
   screens: z.record(z.string(), z.unknown()).optional(),
   entities: z.record(z.string(), z.unknown()).optional(),
   nav: z.array(z.unknown()).optional(),
+
+  /*
+   * THE FIVE KEYS THIS CONTRACT HAS BEEN SILENTLY DELETING, found by `strippedKeys` on its first
+   * live run. This is not a new feature. It is the end of a data loss.
+   *
+   * The shipped scaffold writes all five, has written them since v1, and the engine reads all
+   * five: `roster` draws `agents` under "Done by agents" and `people` under "Decided by people",
+   * and `rules` draws `guardrails`, `systems` and `coverage`. None of them was declared here, so
+   * every closed object in this schema did what a closed Zod object does and stripped them, and
+   * `persistConnectedDemoSpec` stored the smaller value.
+   *
+   * The consequence, on every demo published through the platform build path: TWO WHOLE SCREENS
+   * are blank. The roster says "The plan names no agents" on a page whose own activity log names
+   * twelve, and the rules page shows no guardrails, no connections and no story coverage. Somebody
+   * noticed the first symptom and, reasonably, improved the EMPTY STATE WORDING; the comment doing
+   * that is still in the engine, two lines from the code that reads the key this schema was eating.
+   * That is the most expensive form of this defect: a fix applied to the symptom, which makes the
+   * symptom look intentional.
+   *
+   * It also corrects a measurement taken four days ago. The justification gate recorded the
+   * `who-does-what` and `rules` screens as drawing one block and none, and called them "generated
+   * stubs". They were never stubs. Their content was being deleted on the way to the database.
+   *
+   * Declared with REAL shapes rather than `z.unknown()`, because the point of this schema is that
+   * what it admits is what it has checked, and because these now get stored and served to
+   * strangers on a public link. Every field is optional so no existing spec becomes invalid: a
+   * demo that never carried a roster still parses exactly as before.
+   */
+  agents: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    purpose: z.string().optional(),
+    trigger: z.string().optional(),
+    /** Free text on purpose: the engine maps known values and prints anything else verbatim. */
+    autonomy: z.string().min(1),
+    stops_when: z.string().optional(),
+    screen: z.string().optional(),
+  })).optional(),
+
+  people: z.array(z.object({
+    role: z.string().min(1),
+    decides: z.array(z.string()),
+    screen: z.string().optional(),
+  })).optional(),
+
+  guardrails: z.array(z.object({
+    id: z.string().min(1),
+    statement: z.string().min(1),
+    /** How this demo SHOWS the guardrail, when it shows it at all. */
+    shown_as: z.string().optional(),
+  })).optional(),
+
+  /** Systems the real app would connect to. Simulated here, and the engine labels them so. */
+  systems: z.array(z.string()).optional(),
+
+  /** One row per story: where a reviewer can see it, or an honest note that it is not shown. */
+  coverage: z.array(z.object({
+    story: z.string().min(1),
+    title: z.string().optional(),
+    screen: z.string().nullable().optional(),
+    label: z.string().optional(),
+    note: z.string().optional(),
+  })).optional(),
 });
 
 export type DemoSpec = z.infer<typeof DemoSpecSchema>;

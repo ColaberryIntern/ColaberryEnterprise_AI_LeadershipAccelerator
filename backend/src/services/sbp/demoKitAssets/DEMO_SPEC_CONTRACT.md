@@ -17,7 +17,7 @@ draw one.
 | `environment` | One of `demo`, `sandbox`, `simulation`. **`production` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | `events` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
 | `source` | Where the demo came from: `project`, `plan_version`, `plan_sha256`, `generated_at` (all copied from `.colaberry/manifest.json`), `seed`, `inputs`, and `refined` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one.  `kit_version` is the content hash of the kit that drew the spec: it answers which engine a demo came from, which otherwise has to be reconstructed from timestamps. |
-| `app` | `name`, `descriptor`, `accent` (one hex colour, the only brand lever), `persona` `{name, role}` (who the home screen is for), `clock` (the one moment the sample is set in), `command_center_href`, `log` (which entity records activity, see Actions), and `operating_model` (below). |
+| `app` | `name`, `descriptor`, `accent` (one hex color, a shorthand for the accent token), `persona` `{name, role}` (who the home screen is for), `clock` (the one moment the sample is set in), `command_center_href`, `log` (which entity records activity, see Actions), `operating_model`, `attention_model`, `register` and `design` (all below). |
 | `nav` | Groups of `{screen, label, icon, badge?}`. `badge` is `{entity, where, tone?, suffix?}` and is a live count, never a typed number. Icons: `home calendar check grid people list doc shield flow`. |
 | `screens` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after `#`. |
 | `entities` | The sample data, by key. One per data-model table the demo shows. |
@@ -113,6 +113,100 @@ reviewer can trace a screen back to the plan.
 
 `where` is an object of `field: value` or `field: [values]`. All must match.
 
+## How the demo gets its LOOK: `attention_model`, `register`, `design`, `accent`
+
+Until 4 Dec 2026 this document said accent was "the only brand lever", and that was true when it
+was written. It is no longer. Four fields now decide how a demo looks, and they are listed here
+in the order they beat each other.
+
+| Field | What it decides | Who states it |
+|---|---|---|
+| `app.design` | Any of the engine's design tokens, directly. Beats everything below it and drops BOTH inferred layers whole, because a half-dressed room is one nobody designed. | The business |
+| `app.accent` | Shorthand for the accent token alone. Survives an inferred room, so a brand mark is never overruled by an inference. | The business |
+| `app.register` | WHAT TRADE this is: `clinical`, `civic`, `industrial`, `financial`, `legal`, `logistics`, `hospitality`, `field`. Sets both typefaces, the accent family and the chart series. | Stated, or DERIVED from the spec's own nouns |
+| `app.attention_model` | HOW THE WORK IS WATCHED: `wallboard`, `gate`, `ledger`, `companion`, `sentinel`, `chronicle`. Sets the surfaces, text weights, status tones and chart grid. | Stated, or DERIVED from the event stream |
+
+**Neither inferred field is a guess.** An attention model is reachable only when every signal its
+rule requires is recomputed TRUE from the events. A register is reachable only at two distinct
+markers across two distinct evidence sources. A spec that earns neither renders the engine's own
+look, which is a real answer rather than a gap.
+
+### Stating an attention model
+
+```json
+"attention_model": {
+  "kind": "gate",
+  "why": "Dispatchers release every shift before it goes out.",
+  "evidence": ["approvals_present", "agents_stop", "approvals_dominant"]
+}
+```
+
+`why` is one sentence in the language of the business. `evidence` cites signals, and **every
+signal the rule requires is recomputed and must be true whether or not the claim thought to cite
+it.** Citing a signal that is false, or omitting one the rule requires, refuses the spec.
+
+### Tempo and stakes: what the design can say besides color
+
+Until 5 Dec 2026 a design could only say what a demo was COLORED and SET in. Thirty-three tokens
+now, and the last five are the ones a recolor cannot reach:
+
+| Token | Kind | Default | What it governs |
+|---|---|---|---|
+| `row-pad` | length, `0px` to `59px` | `13px` | the vertical rhythm of a repeated row |
+| `card-pad` | length, `0px` to `59px` | `20px` | the inset of a card, a column head and the page |
+| `stack-gap` | length, `0px` to `59px` | `22px` | the air between stacked blocks |
+| `measure` | measure, `30ch` to `119ch` | `68ch` | how wide prose is allowed to run |
+| `motion` | duration, `0s` to `2s` | `.12s` | the engine's one transition |
+
+**Why these exist.** A dispatch wallboard and an audit ledger are not two palettes. One is read
+across a room while things move; the other is read closely while nothing does. Spacing and
+duration carry that distinction and no amount of recoloring does.
+
+**Why lengths and not a scale.** A `--density: 1.4` multiplier would be one token instead of four
+and a worse contract: it means nothing a reader can check, it cannot be validated beyond "is a
+number", and it would make every spacing in the engine depend on arithmetic a spec influences.
+Four named lengths each say what they govern and each can be measured off a rendered page with a
+ruler, which is what makes a design claim arguable instead of decorative.
+
+**What the grammar refuses, and why it is this narrow.** Each value is substituted into the
+stylesheet wherever `var()` names it, so each is an injection surface before it is a feature. No
+function call, because `url()` inside a custom property is how a property stops being inert. No
+whitespace, because a value with a space can carry a second value. No semicolon and no brace,
+because those end a declaration and open a rule. The bounds are not decoration either: 400px of
+padding or a 9ch measure is a broken page rather than a design decision, and refusing it here
+means a spec that got its units wrong cannot make the engine unreadable.
+
+**A reader's preference still wins.** The transition stays inside
+`@media (prefers-reduced-motion: no-preference)`, which is in the stylesheet where no token value
+can reach past it. A spec chooses how slowly this engine moves; it cannot force motion on somebody
+who asked for none.
+
+**Defaults are today's values, exactly.** Every one of the fourteen declarations now reading a
+token had that token's default as its literal value beforehand, so a demo that states nothing
+renders byte for byte as it did. Declarations sitting at other values were left alone rather than
+rounded to fit, because a rewire whose default differed would be a redesign smuggled in as
+plumbing.
+
+### MIGRATION NOTE, 5 Dec 2026: three rules gained a requirement
+
+Measured on the five published demos: every event in all five carried an approval object, so
+`approvals_present` was true 5 times out of 5 and carried no information. `gate` required only
+that signal and `agents_stop`, so every demo in production chose `gate` and the look never
+varied. Three rules were tightened against proportion rather than mere presence:
+
+| Rule | Gained | Meaning |
+|---|---|---|
+| `gate` | `approvals_dominant` | at least a third of events REQUIRE approval |
+| `companion` | `human_shares_the_work` | at least a third of actions are taken by a human |
+| `ledger` | `irreversible_and_recoverable` | something cannot be undone AND a recovery is documented |
+
+**If your spec STATES one of those three kinds, re-check it.** A claim that was valid before this
+change is refused now if the business does not meet the new requirement, because requirements are
+enforced regardless of what the claim cites. No spec in production stated a claim when this
+shipped, so nothing broke; a spec written against the older contract may still need updating.
+
+**The rule going forward: no rule gains a requirement without a note in this table.**
+
 ## `app.operating_model`: how this business runs, and the proof
 
 Optional and additive. A spec without it renders exactly as it always did.
@@ -197,6 +291,39 @@ Three things worth knowing before you rely on it:
   one left: a map needs coordinates, and no data model here can state them, so it leads with the
   schedule grouped by where the work is. That is a statement about what this data knows, not a
   promise of work to come.
+
+## The cover story: there is NO field for it, and that is deliberate
+
+Every demo now opens with a short paragraph telling what happened in it: what arrived, what a
+person decided, and what went wrong and what happened next. You do not write it and there is no
+field to put it in. The engine derives it from `events`, and a spec that states a story is a spec
+with an undeclared key, which the contract refuses like any other.
+
+Three reasons, in order of how much they matter.
+
+1. **A stated story is an unproven claim, and it is the most persuasive claim on the page.**
+   `attention_model` and `register` both arrived as prose and both now have to be re-derived from
+   the spec's own content before the engine will act on them. A paragraph a reader believes
+   outright gets the strictest treatment, not an exemption for being prose.
+2. **Derived reaches the demos that already exist.** Five are published with frozen specs. A
+   field would have reached none of them without regeneration and a fresh approval of a link
+   somebody already shared. The engine is composed at build time and reads the spec at load, so a
+   derived cover arrives on all five the moment the engine ships.
+3. **A number in prose has to be recountable.** Every figure the paragraph states is recorded
+   with a locator, the finished text is re-read and any numeral no figure accounts for makes the
+   engine print no cover at all. You cannot get that property from a sentence somebody typed.
+
+**What you control is the EVENTS.** A stream with four or more events, carrying at least two of
+the three beats, gets a cover. One with less gets none, and that is the correct outcome rather
+than a bug to work around: there is no story in two events, and the engine will not pretend
+otherwise. So if a demo's cover is thinner than the business deserves, the fix is a fuller event
+stream, which is the same fix that makes every other visual on the page better.
+
+Figures the cover can state, and nothing else: distinct `work_id` count, agent actions (actor
+type `agent` with status `succeeded`, `executing` or `queued`), the span in whole days from
+`occurred_at`, actions where `approval.required` is true, and the `granted`, `denied` and
+`pending` counts, plus actions with status `failed` or `reverted` and how many of those carry a
+`recovery_ref`.
 
 ## Actions
 
