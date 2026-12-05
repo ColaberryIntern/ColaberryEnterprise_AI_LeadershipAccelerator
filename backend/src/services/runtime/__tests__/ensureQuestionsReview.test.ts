@@ -206,12 +206,16 @@ describe('ensureQuestions — RI-13 review', () => {
     expect(writtenAssessment(card).review_required).toBe(true);
   });
 
-  it('PINS THE WIRING: a slug-bearing prompt_text must not silence the flag', async () => {
-    // The line this test exists for is `buildTaughtCorpus(others,
-    // blueprintProse(bp))` in assessmentService. Reverting it to
-    // `bp.prompt_text` is what made attempt 1 go quiet on the real RI-11 card,
-    // and with a null blueprint every other test in this file stays green
-    // either way — so without this test the contract is too weak to notice.
+  it('a slug-bearing prompt_text cannot silence the flag, by EITHER route', async () => {
+    // Two independent guards close the slug leak: the corpus takes
+    // `blueprintProse(bp)` rather than `bp.prompt_text`, AND the slug list is a
+    // deny-list for crediting. Mutation-checked, with the honest result:
+    // reverting the wiring alone leaves this suite green, because the deny-list
+    // still catches it; dropping BOTH fails this test and the next one. So this
+    // is defense in depth, and no single line is load-bearing — which is why
+    // this test asserts the outcome rather than claiming to pin one line.
+    // (A test pinning a line whose removal changes no behavior would be
+    // pinning style, not a contract.)
     blueprintMock.mockResolvedValue({
       week: 5,
       title: 'MCP Foundations + First MCP Server',

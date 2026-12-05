@@ -179,7 +179,11 @@ async function reviewGeneratedQuestions(
     // appear. Generated sibling cards are written from a prompt that contains
     // the slug list, so a generated body can echo `mcp_server` back as prose and
     // no corpus filter can tell that from a human teaching it.
-    const found = reviewQuestions(questions, corpus, bp ? bp.competencies : []);
+    const found = reviewQuestions(
+      questions,
+      corpus,
+      bp ? [...(bp.competencies || []), ...(bp.architect_domains || [])] : [],
+    );
     if (found.review_required) {
       // Structured, one line, machine-readable — the Observability Framework's
       // shape. Carries no student identifier: this is a content finding.
