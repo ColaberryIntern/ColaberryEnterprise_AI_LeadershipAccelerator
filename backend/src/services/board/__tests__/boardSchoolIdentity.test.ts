@@ -65,10 +65,11 @@ describe('sliding session (M0 Q5)', () => {
 describe('AC6: a student-only identity never gets the 6-digit staff code', () => {
   it("POST /api/board/session/start's own composition (startSignIn + resolveBoardIdentity(...).known) sends nothing to a student", async () => {
     const send = jest.fn(async () => true);
-    const store = { countCodesSince: jest.fn(async () => 0), insertCode: jest.fn() } as never;
+    const insertCode = jest.fn();
+    const store = { countCodesSince: jest.fn(async () => 0), insertCode } as unknown as Parameters<typeof startSignIn>[4];
     const isKnown = async (e: string) => (await resolveBoardIdentity(e, deps({ schoolStudent: async () => STUDENT }))).known;
     expect(await startSignIn('ada@example.com', 'a'.repeat(48), isKnown, send, store)).toBe('unknown');
     expect(send).not.toHaveBeenCalled();
-    expect((store as any).insertCode).not.toHaveBeenCalled();
+    expect(insertCode).not.toHaveBeenCalled();
   });
 });
