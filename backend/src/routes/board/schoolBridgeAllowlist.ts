@@ -20,7 +20,6 @@ const PARAMS: Record<string, RegExp> = {
   sessionId: /^[A-Za-z0-9_-]{1,80}$/,
   roomId: /^[A-Za-z0-9_-]{1,80}$/,
   id: /^[A-Za-z0-9_-]{1,80}$/,
-  messageId: /^[A-Za-z0-9_-]{1,80}$/,
   postId: /^[A-Za-z0-9_-]{1,80}$/,
   storyId: /^[A-Za-z0-9_.-]{1,80}$/,
   weekNum: /^\d{1,2}$/,

@@ -19,7 +19,8 @@ import { fail } from './boardRouteKit';
  *                                    schoolSupportRoom.ts). Everything else in Connect (rooms, messages, presence, DMs)
  *                                    is the portal's own, through the bridge.
  *
- * Failure: a database error is logged and answered 500 with one sentence (boardRouteKit.fail); nothing is written here.
+ * Failure: a database error is logged and answered 500 with one sentence (boardRouteKit.fail). The only write is /connect's
+ * first-open #support room insert, which is idempotent (one room per cohort, race-safe).
  */
 const router = Router();
 
