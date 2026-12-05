@@ -8,7 +8,7 @@
  *
  * Two things have to hold, and the second is what makes the first mean anything:
  *
- *   1. Five plans for five different businesses produce five looks that differ in at least four
+ *   1. Six plans for six different businesses produce six looks that differ in at least four
  *      of the six token groups, pairwise.
  *   2. The SAME measurement over the SAME corpus scores ZERO on the engine as it behaved before
  *      the chooser landed. A gate written after a fix, which passes, is indistinguishable from a
@@ -24,7 +24,7 @@ import {
   type LabeledSpec,
 } from '../demoShape/designDistinctness';
 import { differingGroups, TOKEN_GROUPS } from '../demoShape/designTokens';
-import { ATTENTION_MODEL_RULES, computeSignals } from '../demoShape/attentionModel';
+import { ATTENTION_MODELS, ATTENTION_MODEL_RULES, computeSignals } from '../demoShape/attentionModel';
 
 const at = (dayOffset: number, minutes: number): string =>
   new Date(Date.UTC(2026, 0, 1 + dayOffset, 0, minutes)).toISOString();
@@ -32,7 +32,7 @@ const at = (dayOffset: number, minutes: number): string =>
 /*
  * ------------------------------------------------------------------ the corpus
  *
- * Five plans, written to be five different businesses rather than five variations of one. Each
+ * Six plans, written to be six different businesses rather than six variations of one. Each
  * earns its room from the EVENT STREAM and its trade from its NOUNS, and nothing below states a
  * claim: these are specs shaped like the ones the scaffold actually emits, which is the only kind
  * the gate is worth running over. The comment on each says which signals carry it, so a reader
@@ -125,9 +125,42 @@ const matter: LabeledSpec = {
   },
 };
 
-const CORPUS: LabeledSpec[] = [ward, freight, books, plant, matter];
+/**
+ * WALLBOARD and CLINICAL: nothing waits for anybody, and a person is in it now and then.
+ *
+ * This plan is in the corpus for two reasons beyond covering the sixth room. It shares its TRADE
+ * with the ward, which is the pair that lands on exactly the bar (a room change alone moves four
+ * groups: surface, text, status and chart), so the gate's own comparison is exercised at its
+ * boundary rather than only well above it. A mutation check found that without a pair sitting
+ * exactly at four, changing `>= bar` to `> bar` passed every test here, which would have meant an
+ * off-by-one in the gate silently failing honest pairs.
+ *
+ * It is also the narrowest room to reach, and that is worth recording: wallboard needs humans to
+ * act more than rarely (or sentinel takes it on the tie-break) and less than a third of the time
+ * (or companion does), so its stream has 2 human actions in 7. That window is real rather than
+ * contrived, and it is why `wallboard` was unreachable on the five live specs.
+ */
+const monitor: LabeledSpec = {
+  label: 'clinic floor wallboard',
+  spec: {
+    app: { name: 'Floor', descriptor: 'Shows the whole clinic.', persona: { name: 'F', role: 'Clinician' } },
+    entities: { patient: {}, encounter: {} },
+    screens: { triage: {} },
+    events: [
+      { occurred_at: at(0, 0), work_id: 'F1', actor: { type: 'agent' }, autonomy_tier: 'A4', action: 'discharge', policy_refs: ['hipaa'], reason_summary: 'Closed the visit.' },
+      { occurred_at: at(0, 10), work_id: 'F2', actor: { type: 'agent' }, autonomy_tier: 'A4', action: 'discharge', reason_summary: 'Closed the visit.' },
+      { occurred_at: at(0, 20), work_id: 'F3', actor: { type: 'human' }, action: 'discharge', reason_summary: 'Closed it by hand.' },
+      { occurred_at: at(0, 30), work_id: 'F4', actor: { type: 'agent' }, autonomy_tier: 'A4', action: 'discharge', reason_summary: 'Closed the visit.' },
+      { occurred_at: at(0, 40), work_id: 'F5', actor: { type: 'agent' }, autonomy_tier: 'A4', action: 'discharge', reason_summary: 'Closed the visit.' },
+      { occurred_at: at(0, 50), work_id: 'F6', actor: { type: 'human' }, action: 'discharge', reason_summary: 'Closed it by hand.' },
+      { occurred_at: at(0, 60), work_id: 'F7', actor: { type: 'agent' }, autonomy_tier: 'A4', action: 'discharge', reason_summary: 'Closed the visit.' },
+    ],
+  },
+};
 
-describe('the corpus really is five different businesses, not five variations of one', () => {
+const CORPUS: LabeledSpec[] = [ward, freight, books, plant, matter, monitor];
+
+describe('the corpus really is six different businesses, not six variations of one', () => {
   /*
    * This block exists because the gate below is only as honest as its corpus. A corpus hand-tuned
    * until the gate passes is the same failure as a threshold tuned until a sample looks right, so
@@ -139,6 +172,7 @@ describe('the corpus really is five different businesses, not five variations of
     ['reconciliation desk', 'ledger', 'financial'],
     ['plant floor monitor', 'sentinel', 'industrial'],
     ['litigation matter log', 'chronicle', 'legal'],
+    ['clinic floor wallboard', 'wallboard', 'clinical'],
   ];
 
   it.each(expected)('%s earns %s / %s from its own content, stating nothing', (label, room, trade) => {
@@ -152,10 +186,22 @@ describe('the corpus really is five different businesses, not five variations of
     expect(look.trade).toBe(trade);
   });
 
-  it('earns five different rooms and five different trades, so neither axis is idle', () => {
-    const looks = CORPUS.map((e) => resolveLook(e.spec));
-    expect(new Set(looks.map((l) => l.room)).size).toBe(CORPUS.length);
-    expect(new Set(looks.map((l) => l.trade)).size).toBe(CORPUS.length);
+  it('reaches all six rooms, so no room in the vocabulary is decoration', () => {
+    /*
+     * Six rooms from six plans. On the five LIVE specs, `wallboard` and `chronicle` were both
+     * unreachable, which was the honest answer for that corpus rather than a defect: none of those
+     * five is a business nobody watches live. But a vocabulary with a room no stream can ever reach
+     * is a vocabulary with a dead entry, and this is the test that would say so.
+     */
+    const rooms = CORPUS.map((e) => resolveLook(e.spec).room);
+    expect([...new Set(rooms)].sort()).toEqual([...ATTENTION_MODELS].sort());
+  });
+
+  it('repeats a trade on purpose, because the bar is about the pair and not about the labels', () => {
+    // Two clinical businesses, one a gate and one a wallboard. The gate still has to pass them,
+    // because a hospital ward and a clinic floor really are the same trade watched differently.
+    const trades = CORPUS.map((e) => resolveLook(e.spec).trade);
+    expect(trades.filter((t) => t === 'clinical')).toHaveLength(2);
   });
 
   it('never lowers the evidence bar: every signal each chosen room requires is really true', () => {
@@ -190,6 +236,25 @@ describe('D8: two demos built from two different plans do not look the same', ()
     expect(DISTINCTNESS_BAR).toBe(4);
     expect(GROUP_COUNT).toBe(Object.keys(TOKEN_GROUPS).length);
     expect(DISTINCTNESS_BAR).toBeLessThan(GROUP_COUNT);
+  });
+
+  it('admits a pair sitting EXACTLY on the bar, which is where an off-by-one would show', () => {
+    /*
+     * The ward and the clinic floor are the same trade in different rooms, and a room change moves
+     * exactly four groups: surface, text and status are wholly the room's, and the room keeps the
+     * chart grid, now-line and chart text while the register keeps the series. Four, not five,
+     * because `demo` is the platform's "simulated" badge and every room sets it the same.
+     *
+     * This assertion exists because a mutation check proved the gate's own comparison was
+     * unchecked: with no pair at exactly four, `>= bar` could become `> bar` and all seventeen
+     * tests still passed. An inclusive bar is the intended reading, since "at least four" is what
+     * the criterion says, so a pair at four must PASS.
+     */
+    const pair = [ward, monitor];
+    const groups = differingGroups(resolveLook(ward.spec).design, resolveLook(monitor.spec).design);
+    expect(groups.sort()).toEqual(['chart', 'status', 'surface', 'text']);
+    expect(groups).toHaveLength(DISTINCTNESS_BAR);
+    expect(samenessFailures(pair)).toEqual([]);
   });
 });
 
@@ -249,6 +314,30 @@ describe('the gate can fail, which is the only reason its passing means anything
     expect(failures).toHaveLength(1);
     expect(failures[0].groups.sort()).toEqual(['brand', 'chart', 'type']);
     expect(failures[0].looks).toEqual(['gate/clinical', 'gate/civic']);
+  });
+
+  it('counts two identically-dressed demos as ONE look however differently they are labeled', () => {
+    /*
+     * The fudge this guards against is the one a system under pressure to look varied would reach
+     * for first: report the number of distinct room/trade LABELS instead of the number of distinct
+     * stylesheets. A mutation check caught that the original corpus could not tell the two apart,
+     * because every plan in it had both a unique room and a unique trade, so labels and bytes
+     * agreed by construction.
+     *
+     * Here they disagree honestly. Both specs state the same `app.design`, so both drop their
+     * inferred layers and render the same single declaration, while the rooms they WOULD have
+     * earned are different. The count has to be 1: two businesses that state the same design look
+     * the same, whatever they could have been dressed as.
+     */
+    const same = { accent: '#123456' };
+    const twins: LabeledSpec[] = [
+      { label: 'ward, stating its own', spec: { ...ward.spec, app: { ...ward.spec.app, design: same } } },
+      { label: 'plant, stating the same', spec: { ...plant.spec, app: { ...plant.spec.app, design: same } } },
+    ];
+    expect(twins.map((t) => resolveLook(t.spec).room)).toEqual(['gate', 'sentinel']);
+    expect(distinctLooks(twins)).toBe(1);
+    // And the gate calls them too alike, which is the correct verdict rather than a false alarm.
+    expect(samenessFailures(twins)).toHaveLength(1);
   });
 
   it('fails a pair where one spec earns nothing, rather than calling a gap a difference', () => {
