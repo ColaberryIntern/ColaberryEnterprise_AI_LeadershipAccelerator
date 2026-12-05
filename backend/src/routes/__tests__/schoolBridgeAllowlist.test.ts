@@ -7,6 +7,7 @@ describe('matchBridge', () => {
     expect(matchBridge('POST', '/api/portal/classroom/cards/card_42-a/complete')).toBe('/api/portal/classroom/cards/card_42-a/complete');
     expect(matchBridge('POST', '/api/portal/runtime/cards/abc/watch')).toBe('/api/portal/runtime/cards/abc/watch');
     expect(matchBridge('GET', '/api/portal/classroom/week/3')).toBe('/api/portal/classroom/week/3');
+    expect(matchBridge('GET', '/api/portal/sbp/builds/p-1/stories/R0.1/prompt')).toBe('/api/portal/sbp/builds/p-1/stories/R0.1/prompt');
   });
 
   it('every allowlisted pattern is reachable with a valid sample (no dead entries)', () => {
@@ -30,6 +31,7 @@ describe('matchBridge', () => {
 
   it('refuses non-canonical paths: encoding, traversal, empty segments, trailing slash, case, oversize, bad params', () => {
     const bad = [
+      '/api/portal/sbp/builds/p-1/stories/../prompt', '/api/portal/sbp/builds/./stories/x/prompt', '/api/portal/sbp/builds/p-1/stories/a.b/../prompt',
       '/api/portal/classroom/', '//api/portal/classroom', '/api/portal//classroom', '/api/portal/classroom/../billing',
       '/api/portal/runtime/cards/..%2fbilling/watch', '/api/portal/runtime/cards/a%2Fb/watch', '/api/portal/runtime/cards/%2E%2E/watch',
       '/api/portal/runtime/cards/a%5Cb/watch', '/API/Portal/classroom', '/api/portal/classroom/week/123', '/api/portal/classroom/week/x',
