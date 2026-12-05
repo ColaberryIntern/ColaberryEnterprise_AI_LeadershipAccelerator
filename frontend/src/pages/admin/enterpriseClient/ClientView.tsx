@@ -4,6 +4,7 @@ import { PageHeader, StatusBadge } from '../../../components/admin/shell';
 import EnterpriseClientMeetingCard from '../EnterpriseClientMeetingCard';
 import EnterpriseClientDemoCard from '../EnterpriseClientDemoCard';
 import ClientFacts from './ClientFacts';
+import EngagementCard from './EngagementCard';
 import ClientResearch from './ClientResearch';
 import ClientActions from './ClientActions';
 import PortalSwitchCard from './PortalSwitchCard';
@@ -18,6 +19,7 @@ import StaffDecisionsPanel from './StaffDecisionsPanel';
 import StaffIssuesPanel from './StaffIssuesPanel';
 import StaffBillingPanel from './StaffBillingPanel';
 import StaffTrainingPanel from './StaffTrainingPanel';
+import StaffBuildsPanel from './StaffBuildsPanel';
 import { STAGE_TONE, errorOf, type ClientDetail } from './clientTypes';
 
 /** The client header: company, person, stage, and links to their Basecamp list and project. Moved verbatim. */
@@ -80,6 +82,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
         <div className="col-lg-5">
           <EnterpriseClientMeetingCard plan={c.plan} interviewed={Boolean(c.interviewedAt)} />
           <EnterpriseClientDemoCard demo={c.demo} businessAccount={c.businessAccount} clientId={c.id} />
+          <EngagementCard clientId={c.id} engagement={c.engagement} override={c.engagementOverride} service={c.service} reload={load} />
           <ClientFacts c={c} />
         </div>
 
@@ -97,6 +100,7 @@ export default function ClientView({ id }: { id: string }): React.ReactElement {
           <StaffDecisionsPanel clientId={c.id} />
           <StaffIssuesPanel clientId={c.id} />
           <StaffBillingPanel clientId={c.id} />
+          {c.engagement === 'guide' && <StaffBuildsPanel clientId={c.id} />}
           <StaffTrainingPanel clientId={c.id} />
           <StaffTeamPanel clientId={c.id} />
         </div>

@@ -23,6 +23,7 @@
  *
  * LINKS expire after 12 hours: they are read fresh for the admin view and never stored or emailed.
  */
+import { engagementOf } from './enterpriseEngagement';
 import { Op } from 'sequelize';
 import EnterpriseIntake from '../../models/EnterpriseIntake';
 import { startClientDemo, clientDemoStatus, type ClientDemoStart } from '../sbp/clientDemo';
@@ -53,14 +54,17 @@ const log = (event: string, outcome: 'success' | 'failure' | 'partial', context:
 const messageOf = (err: unknown) => String((err as Error)?.message || err).slice(0, 300);
 
 type Row = Pick<EnterpriseIntake,
-  'understanding_id' | 'interviewed_at' | 'demo_started_at' | 'demo_attempts' | 'demo_failures' | 'demo_reason' | 'demo_attempted_at' | 'signed_at' | 'lost_at'>;
+  'understanding_id' | 'interviewed_at' | 'demo_started_at' | 'demo_attempts' | 'demo_failures' | 'demo_reason' | 'demo_attempted_at' | 'signed_at' | 'lost_at'>
+  & { service?: string | null; engagement_override?: string | null };
 
 const attemptsOf = (i: Row) => i.demo_attempts || 0;
 const failuresOf = (i: Row) => i.demo_failures || 0;
 
 /** May this intake ever be tried again (now or after its wait)? */
 export function demoCanStillStart(i: Row, now: Date): boolean {
-  return Boolean(i.understanding_id && i.interviewed_at)
+  // EV1.2: the Command Center and demo are what we build FOR a client; Guide and Train clients do not get one.
+  return engagementOf(i) === 'build'
+    && Boolean(i.understanding_id && i.interviewed_at)
     && !i.demo_started_at && !i.signed_at && !i.lost_at
     && now.getTime() - new Date(i.interviewed_at!).getTime() <= DEMO_LOOKBACK_MS
     && attemptsOf(i) < MAX_DEMO_ATTEMPTS && failuresOf(i) < MAX_DEMO_FAILURES

@@ -10,6 +10,11 @@ const mockClientMemberFind = jest.fn();
 const mockScreen = jest.fn();
 const mockSave = jest.fn();
 const mockHand = jest.fn();
+let mockEngagement: () => string | null = () => null;
+jest.mock('../../services/enterpriseIntake/enterpriseEngagement', () => {
+  const actual = jest.requireActual('../../services/enterpriseIntake/enterpriseEngagement');
+  return { ...actual, engagementForOrg: jest.fn(async () => mockEngagement()), screensForOrg: jest.fn(async () => actual.SCREENS_BY_ENGAGEMENT[mockEngagement() || 'build']) };
+});
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
   Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a) },

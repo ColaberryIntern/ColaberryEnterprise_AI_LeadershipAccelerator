@@ -86,3 +86,26 @@ describe('EP1.2 HomeScreen', () => {
     expect(container.textContent!.toLowerCase()).not.toMatch(/\bfree\b/);
   });
 });
+
+describe('EV1.2 HomeScreen by engagement', () => {
+  it('a Train client sees its promise line, no pilot stage and no demo card', async () => {
+    mockHome.mockResolvedValue({ ...FULL, engagement: 'train', promise: 'AI training for your people.', demo: null });
+    await render();
+    expect(q('home-promise')!.textContent).toBe('AI training for your people.');
+    expect(q('card-stage')).toBeNull();
+    expect(q('card-demo')).toBeNull();
+    expect(q('client-home')!.getAttribute('data-engagement')).toBe('train');
+  });
+
+  it('a Guide client sees its program stage and no demo card; a Build client keeps both', async () => {
+    mockHome.mockResolvedValue({ ...FULL, engagement: 'guide', promise: 'We guide your people.', demo: null });
+    await render();
+    expect(q('card-stage')!.textContent).toContain('Where your program stands');
+    expect(q('card-demo')).toBeNull();
+    act(() => root?.unmount()); container.remove();
+    mockHome.mockResolvedValue({ ...FULL, engagement: 'build', promise: 'We build it.' });
+    await render();
+    expect(q('card-stage')!.textContent).toContain('Where your pilot stands');
+    expect(q('card-demo')).not.toBeNull();
+  });
+});

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../../../utils/api';
 import { EmptyState, PageHeader, SectionCard, StatusBadge } from '../../../components/admin/shell';
 import { STAGES, STAGE_TONE, day, errorOf, type ClientRow } from './clientTypes';
+import { engagementLabel } from './EngagementCard';
 
 /** Every Book a demo pilot, filterable by stage. Moved from AdminEnterpriseClientsPage.tsx in EP1.3, markup unchanged. */
 
@@ -31,6 +32,7 @@ function ClientTable({ shown }: { shown: ClientRow[] }): React.ReactElement {
             <tr>
               <th>Company</th>
               <th className="d-none d-sm-table-cell">Person</th>
+              <th>Engagement</th>
               <th>Stage</th>
               <th className="text-end text-nowrap">Hrs / year</th>
               <th className="d-none d-md-table-cell">Start</th>
@@ -45,6 +47,7 @@ function ClientTable({ shown }: { shown: ClientRow[] }): React.ReactElement {
                   {r.fullName}
                   {r.role ? <span className="text-muted">, {r.role}</span> : null}
                 </td>
+                <td className="small" data-testid="engagement">{engagementLabel(r.engagement)}</td>
                 <td><StatusBadge label={r.stage} tone={STAGE_TONE[r.stage]} /></td>
                 <td className="text-end small">{r.hoursPerYear ? r.hoursPerYear.toLocaleString('en-US') : ''}</td>
                 <td className="small d-none d-md-table-cell">{r.startTiming}</td>

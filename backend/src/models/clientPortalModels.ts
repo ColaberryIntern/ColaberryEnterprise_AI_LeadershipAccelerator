@@ -49,6 +49,7 @@ export const ClientContract = built.ClientContract;
 export const ClientInvoice = built.ClientInvoice;
 export const ClientTraining = built.ClientTraining;
 export const ClientTrainingInvite = built.ClientTrainingInvite;
+export const ClientTeamBuild = built.ClientTeamBuild;
 
 /** Every client portal model by name (used by tests and cleanup scripts). */
 export const CLIENT_PORTAL_MODELS: Readonly<Record<string, ModelStatic<Model>>> = built;

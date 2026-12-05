@@ -12,7 +12,8 @@ import ProposalScreen from './ProposalScreen';
 import IssuesScreen from './IssuesScreen';
 import BillingScreen from './BillingScreen';
 import TrainingScreen from './TrainingScreen';
-import type { PortalRole } from '../../../services/clientPortalApi';
+import BuildsScreen from './BuildsScreen';
+import type { Engagement, PortalRole } from '../../../services/clientPortalApi';
 
 /**
  * EP1.2 the Enterprise Client Portal shell, shown on /ai-project only when the company's per-client
@@ -50,17 +51,18 @@ const ENTERPRISE_ACCENT = {
   '--surface-subtle': 'var(--blue-50, #EAF2F6)',
 } as React.CSSProperties;
 
-type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole; company?: string | null };
-const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen, meetings: MeetingsScreen, team: TeamScreen, questions: DiscoveryScreen, proposal: ProposalScreen, issues: IssuesScreen, billing: BillingScreen, training: TrainingScreen };
+type ScreenProps = { onCompany?: (name: string | null) => void; role?: PortalRole; company?: string | null; engagement?: Engagement };
+const SCREEN_BODY: Partial<Record<ScreenKey, React.ComponentType<ScreenProps>>> = { home: HomeScreen, project: ProjectScreen, files: FilesScreen, meetings: MeetingsScreen, team: TeamScreen, questions: DiscoveryScreen, proposal: ProposalScreen, issues: IssuesScreen, billing: BillingScreen, training: TrainingScreen, builds: BuildsScreen };
 
-export default function ClientPortalShell({ role, company: initialCompany = null }: { role?: PortalRole; company?: string | null }): React.ReactElement {
+export default function ClientPortalShell({ role, company: initialCompany = null, engagement, screens }: { role?: PortalRole; company?: string | null; engagement?: Engagement; screens?: string[] }): React.ReactElement {
   const { screen: segment } = useParams<{ screen?: string }>();
-  const screen = screenFor(segment);
+  // EV1.2: only the screens this client signed up for (Build, Guide or Train); anything else falls back to Home.
+  const screen = screenFor(segment, screens);
   // The company comes with portal-status, so every screen's header shows it; Home and Project may refresh it.
   const [company, setCompany] = useState<string | null>(initialCompany);
   const onCompany = useCallback((name: string | null) => setCompany(name), []);
   const Body = SCREEN_BODY[screen] || HomeScreen;
-  const built = builtScreens();
+  const built = builtScreens(screens);
   const groups = Array.from(new Set(built.map((s) => s.group)));
   const title = SCREENS.find((s) => s.key === screen)?.label || 'Home';
 
@@ -81,7 +83,7 @@ export default function ClientPortalShell({ role, company: initialCompany = null
       </nav>
       <div style={{ minWidth: 0 }}>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)', color: 'var(--text-strong)', margin: '0 0 var(--space-5)' }}>{title}</h1>
-        <Body onCompany={onCompany} role={role} company={company} />
+        <Body onCompany={onCompany} role={role} company={company} engagement={engagement} />
       </div>
       </div>
     </ClientLayout>

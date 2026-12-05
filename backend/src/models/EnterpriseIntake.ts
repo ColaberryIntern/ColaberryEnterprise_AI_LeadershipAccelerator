@@ -127,6 +127,8 @@ export interface EnterpriseIntakeAttributes {
   demo_error?: string | null;
   /** W38: the client's business account (organizations.id), linked once at the form. Null until linked. */
   org_id?: string | null;
+  /** EV1.1: an admin's choice of engagement (build | guide | train), else null = the form's service answer. */
+  engagement_override?: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -219,6 +221,7 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare demo_reason: string | null;
   declare demo_error: string | null;
   declare org_id: string | null;
+  declare engagement_override: string | null;
   declare createdAt: Date;
   declare updatedAt: Date;
 }
@@ -300,6 +303,7 @@ EnterpriseIntake.init(
     demo_reason: { type: DataTypes.STRING(30), allowNull: true },
     demo_error: { type: DataTypes.STRING(500), allowNull: true },
     org_id: { type: DataTypes.UUID, allowNull: true },
+    engagement_override: { type: DataTypes.STRING(10), allowNull: true },
   },
   {
     sequelize,

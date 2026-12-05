@@ -79,6 +79,25 @@ export async function requireClientPortal(req: Request, res: Response, next: Nex
   }
 }
 
+/**
+ * EV1.2 (Ali Q3 A): a screen the company's engagement does not include is not there at all, so its routes answer 404,
+ * not just a hidden link. Runs after requireClientPortal.
+ */
+export function requirePortalScreen(screen: string) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { screensForOrg } = await import('../enterpriseIntake/enterpriseEngagement');
+      if (!req.clientPortal || !(await screensForOrg(req.clientPortal.orgId)).includes(screen)) {
+        res.status(404).json({ error: 'Not found' });
+        return;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
 const RANK: Record<PortalRole, number> = { viewer: 0, contributor: 1, admin: 2 };
 
 /** Route guard for actions that need at least `min` (viewer < contributor < admin). 403 below it. */

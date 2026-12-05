@@ -48,6 +48,9 @@ describe('due', () => {
     ['lost', { lost_at: NOW }],
     ['no interview', { interviewed_at: null }],
     ['no understanding', { understanding_id: null }],
+    ['a Guide client (EV1.2: no Command Center)', { service: 'guide' }],
+    ['a Train client (EV1.2)', { service: 'train' }],
+    ['overridden to Train by an admin', { service: 'build', engagement_override: 'train' }],
   ] as Array<[string, Record<string, any>]>)('not when %s', (_n, over) => {
     expect(demoDue(row(over), NOW)).toBe(false);
   });

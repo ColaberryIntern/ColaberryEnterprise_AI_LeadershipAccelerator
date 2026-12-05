@@ -6,6 +6,7 @@
  * those are signed 12-hour links, minted only by a caller that means to show them
  * (the admin route adds `demo` itself; E-Intake mints them on a click).
  */
+import { engagementOf } from './enterpriseEngagement';
 import EnterpriseIntake from '../../models/EnterpriseIntake';
 import ProjectUnderstandingRecord from '../../models/ProjectUnderstandingRecord';
 import { env } from '../../config/env';
@@ -33,6 +34,8 @@ export function clientSummary(i: EnterpriseIntake) {
     email: i.email,
     stage: stageOf(i),
     service: i.service,
+    engagement: engagementOf(i),
+    engagementOverride: i.engagement_override || null,
     startTiming: i.start_timing,
     peopleCount: i.people_count,
     hoursPerWeek: i.hours_per_week === null ? null : Number(i.hours_per_week),

@@ -20,6 +20,11 @@ jest.mock('../clientPortalReads', () => ({
   companyName: (...a: unknown[]) => mockCompanyName(...a),
   staffDisplayNames: (...a: unknown[]) => mockNames(...a),
 }));
+let mockEngagement: () => string | null = () => null;
+jest.mock('../../enterpriseIntake/enterpriseEngagement', () => {
+  const actual = jest.requireActual('../../enterpriseIntake/enterpriseEngagement');
+  return { ...actual, engagementForOrg: jest.fn(async () => mockEngagement()), screensForOrg: jest.fn(async () => actual.SCREENS_BY_ENGAGEMENT[mockEngagement() || 'build']) };
+});
 jest.mock('../clientPortalAccess', () => ({ portalStage: (...a: unknown[]) => mockStage(...a) }));
 jest.mock('../../enterpriseIntake/enterpriseClientPortalDemo', () => ({
   clientDemoForOrg: (...a: unknown[]) => mockDemo(...a),
@@ -49,7 +54,7 @@ beforeEach(() => {
 describe('EP1.2 clientHome', () => {
   it('a company with nothing posted gets empty cards, not an error', async () => {
     const h = await clientHome('org-a', NOW);
-    expect(h).toEqual({ company: 'Northline Glass', stage: 'build', needed: [], nextMeeting: null, demo: READY, team: [], activity: [] });
+    expect(h).toEqual({ company: 'Northline Glass', stage: 'build', engagement: 'build', promise: expect.any(String), needed: [], nextMeeting: null, demo: READY, team: [], activity: [] });
   });
 
   it('every content read is walled to the given company', async () => {
@@ -98,8 +103,17 @@ describe('EP1.2 clientHome', () => {
   it('a demo failure is logged and shown as unavailable; Home still loads', async () => {
     mockDemo.mockRejectedValue(new Error('signer down'));
     const h = await clientHome('org-a', NOW);
-    expect(h.demo.state).toBe('unavailable');
-    expect(h.demo.commandCenterUrl).toBeNull();
+    expect(h.demo?.state).toBe('unavailable');
+    expect(h.demo?.commandCenterUrl).toBeNull();
     expect(mockLog).toHaveBeenCalledWith('client_portal_home_demo_failed', 'org-a', expect.any(Error));
+  });
+
+  it.each(['guide', 'train'])('EV1.2 a %s client gets its own promise line and no demo card (the demo is never looked up)', async (e) => {
+    mockEngagement = () => e;
+    const h = await clientHome('org-a', NOW);
+    expect(h.engagement).toBe(e);
+    expect(h.demo).toBeNull();
+    expect(mockDemo).not.toHaveBeenCalled();
+    mockEngagement = () => null;
   });
 });

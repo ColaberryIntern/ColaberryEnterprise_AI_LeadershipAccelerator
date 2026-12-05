@@ -15,6 +15,7 @@ import { isCoryAuthorizedIdentity, requireAdmin } from '../../middlewares/authMi
 import EnterpriseIntake from '../../models/EnterpriseIntake';
 import { clientDemoView } from '../../services/enterpriseIntake/enterpriseIntakeDemo';
 import { clientDetail, clientSummary } from '../../services/enterpriseIntake/enterpriseClientDetail';
+import { ENGAGEMENTS, EngagementRefused, setEngagement } from '../../services/enterpriseIntake/enterpriseEngagement';
 import {
   ActionRefused,
   draftProposal,
@@ -111,5 +112,19 @@ router.post(`${BASE}/:id/proposal/send`, requireAdmin, requireAli, act((id, b) =
 }));
 router.post(`${BASE}/:id/signed`, requireAdmin, requireAli, act((id) => markSigned(id)));
 router.post(`${BASE}/:id/lost`, requireAdmin, act((id, b) => markLost(id, lostSchema.parse(b || {}).reason)));
+
+/** EV1.1 (Ali, Q1 A): what this client signed up for. null clears the choice back to the form answer. */
+const engagementSchema = z.object({ engagement: z.enum(ENGAGEMENTS).nullable() }).strict();
+router.put(`${BASE}/:id/engagement`, requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  if (!UUID.test(String(req.params.id))) return res.status(404).json({ error: 'No such client' });
+  const parsed = engagementSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'engagement must be build, guide, train or null' });
+  try {
+    res.json({ ok: true, result: await setEngagement(String(req.params.id), parsed.data.engagement) });
+  } catch (err) {
+    if (err instanceof EngagementRefused) return res.status(err.status).json({ error: err.message });
+    next(err);
+  }
+});
 
 export default router;
