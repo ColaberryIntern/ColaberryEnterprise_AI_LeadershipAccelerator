@@ -6,6 +6,7 @@ import { levelOfRung } from '../../../services/bandLadder';
 import NotificationBell from '../../../pages/portal/community/NotificationBell';
 import { badgeText } from './inboxModel';
 import AccountChip from './AccountChip';
+import { trackGuidance } from '../campusGuidance';
 
 /**
  * The campus home's top bar (C11b), the prototype's HUD (.topbar): the Colaberry mark with CAMPUS (HQ in Workplace names), the
@@ -40,6 +41,8 @@ export interface TopBarProps {
   today?: { done: number; total: number } | null;
   /** C37 (v9 W4): the weather chip ("‹emoji› ‹temp›°", the clock alone while weather is off). */
   weather?: React.ReactNode;
+  /** Aleem's principle 1 (2026-12-04): the tour stop on screen points at the Today button, so it is ringed (tourSteps spotlight). */
+  spotlightToday?: boolean;
 }
 
 export default function CampusTopBar(p: TopBarProps): React.ReactElement {
@@ -58,8 +61,8 @@ export default function CampusTopBar(p: TopBarProps): React.ReactElement {
       </button>
       {/* C49 (v13 T1): Today, the Explorer's home base, one obvious click away: red for Explorers, neutral for everyone else (Ali's
           default); ?stay=1 so the first-visit landing never bounces it back to the map */}
-      <Link to="/portal/today?stay=1" className={`cm-pill cm-topbar-today${audience === 'explorer' ? ' is-primary' : ''}`} data-testid="cm-topbar-today"
-        aria-label="Open Today: your next step, plan and events">
+      <Link to="/portal/today?stay=1" className={`cm-pill cm-topbar-today${audience === 'explorer' ? ' is-primary' : ''}${p.spotlightToday ? ' cm-spotlight' : ''}`} data-testid="cm-topbar-today"
+        aria-label="Open Today: your next step, plan and events" onClick={() => trackGuidance('today_button_clicked', { surface: 'today_button' })}>
         <span aria-hidden="true">📅</span> Today
         {p.today && p.today.total > 0 && <small className="cm-today-count hide-m" data-testid="cm-topbar-today-count">{p.today.done} of {p.today.total}</small>}
       </Link>

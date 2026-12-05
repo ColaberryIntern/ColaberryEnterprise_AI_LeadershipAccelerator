@@ -26,6 +26,36 @@ export async function recordTourStep(enrollmentId: string, s: TourStep): Promise
   );
 }
 
+/** The tours this learner has finished, from the server record (so "toured" follows them to a new device). */
+export async function readFinishedTours(enrollmentId: string): Promise<CampusTour[]> {
+  await ensureCampusActivitySchema();
+  const [rows] = await sequelize.query(
+    `SELECT tour FROM campus_tour_progress WHERE enrollment_id = :enrollmentId AND finished_at IS NOT NULL ORDER BY tour`,
+    { replacements: { enrollmentId } },
+  );
+  return (rows as { tour: string }[]).map((r) => r.tour).filter((t): t is CampusTour => t === 'member' || t === 'explorer' || t === 'business');
+}
+
+/**
+ * One campus guidance event (Aleem's principle 5). Append-only and idempotent on the browser-minted event id: the same event sent
+ * twice writes one row. FAILURE: a database error propagates; the route answers 500 and the browser drops the event (telemetry is
+ * never retried in a loop and never blocks the learner).
+ */
+export interface GuidanceEvent {
+  eventId: string; event: string; surface: string;
+  tour: CampusTour | null; stop: number | null; total: number | null; source: string | null;
+}
+
+export async function recordGuidanceEvent(enrollmentId: string, e: GuidanceEvent): Promise<void> {
+  await ensureCampusActivitySchema();
+  await sequelize.query(
+    `INSERT INTO campus_guidance_events (event_id, enrollment_id, event, surface, tour, stop, total, source)
+     VALUES (:eventId, :enrollmentId, :event, :surface, :tour, :stop, :total, :source)
+     ON CONFLICT (event_id) DO NOTHING`,
+    { replacements: { eventId: e.eventId, enrollmentId, event: e.event, surface: e.surface, tour: e.tour, stop: e.stop, total: e.total, source: e.source } },
+  );
+}
+
 export interface BookingLog { eventId: string; enrollmentId: string; startsAt: string; topic: string | null }
 
 export async function recordAdmissionsBooking(b: BookingLog): Promise<void> {

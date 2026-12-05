@@ -45,16 +45,38 @@ export function takeTourParam(): boolean {
  * dock, and starts the tour when `ready` (past the daily gate). `hasTour` is false for staff, whose campus has no tour: the
  * request is dropped rather than starting an empty one.
  */
-export function useTourLinkHost(ready: boolean, hasTour: boolean, start: () => void): void {
-  const [asked, setAsked] = useState(() => takeTourParam());
+export function useTourLinkHost(ready: boolean, hasTour: boolean, start: (source: TourLinkSource) => void): void {
+  const [asked, setAsked] = useState<TourLinkSource | null>(() => { const src = linkSourceInUrl(); return takeTourParam() ? src : null; });
   useEffect(() => {
     const unregister = registerTourHost();
-    const off = onTourRequest(() => setAsked(true));
+    const off = onTourRequest(() => setAsked('deep_link'));
     return () => { off(); unregister(); };
   }, []);
   useEffect(() => {
     if (!asked || !ready) return;
-    setAsked(false);
-    if (hasTour) start();
+    setAsked(null);
+    if (hasTour) start(asked);
   }, [asked, ready, hasTour, start]);
+}
+
+/**
+ * Aleem's principle 5 (2026-12-04): where a linked tour was started from. Maya's chat link is `deep_link`; Today's "Take the tour"
+ * goes through this same link (so it, too, waits for the daily gate instead of starting the tour behind it) and says so with
+ * `&src=today_page`. Only known values are kept; anything else reads as `deep_link`.
+ */
+export type TourLinkSource = 'deep_link' | 'today_page';
+export const TOUR_SRC_PARAM = 'src';
+export const TODAY_TOUR_PATH = `${TOUR_PATH}&${TOUR_SRC_PARAM}=today_page`;
+function linkSourceInUrl(): TourLinkSource {
+  try {
+    const url = new URL(window.location.href);
+    const src = url.searchParams.get(TOUR_SRC_PARAM);
+    if (url.searchParams.get(TOUR_PARAM) === 'start' && src !== null) {
+      url.searchParams.delete(TOUR_SRC_PARAM);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+    return src === 'today_page' ? 'today_page' : 'deep_link';
+  } catch {
+    return 'deep_link';
+  }
 }

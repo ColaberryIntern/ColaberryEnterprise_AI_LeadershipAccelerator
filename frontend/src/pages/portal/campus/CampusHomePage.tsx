@@ -126,6 +126,8 @@ function CampusHome(): React.ReactElement {
   const onGround = useCallback(() => { setHere(null); setOnLawn(true); }, [setHere]);
   const stay = useCallback(() => undefined, []);
   const { props, tour, touring, extra, onComplete } = useCampusWorldProps(stay, stay, null);
+  // Aleem's principle 3 (2026-12-04): a tour the server has as finished counts as taken here too (a new device does not re-offer it)
+  const touredProgress = useMemo(() => ({ ...campus.tourProgress, toured: !!props.toured }), [campus.tourProgress, props.toured]);
   useLevelCheer(look?.rung_name || null);
   useUnlockCheer(look?.catalog, campus.openMe);
   useWelcomeBack({ audience, buildings, workplace: wp, skippedGate, here: campus.here, goTo: map.goTo });
@@ -161,7 +163,7 @@ function CampusHome(): React.ReactElement {
   // C49 (v13 T1): the Today button's "<done> of <total>", from the same plan as the side panel's Today's plan
   const todayCount = campus.planStops && campus.planStops.length ? { done: campus.planStops.filter((s) => s.done).length, total: campus.planStops.length } : null;
   const initials = facts.initials || readParticipant().initials;
-  const enter = (t: boolean) => { setGateOpen(false); reveal.show(); if (reduce) map.camRef.current?.base(); if (t) campus.startTour(); void claimStreak(); };
+  const enter = (t: boolean) => { setGateOpen(false); reveal.show(); if (reduce) map.camRef.current?.base(); if (t) campus.startTour('gate'); void claimStreak(); };
   // C123: Maya's "Take the campus tour" link (in place, or ?tour=start from another page) starts the tour once past the gate
   useTourLinkHost(!gateOpen, audience !== 'staff', campus.startTour);
   // C91: an Explorer with no first lesson yet: the gate's main button opens that lesson on Today (ad audit: 170 of 193 stalled at the start)
@@ -179,7 +181,7 @@ function CampusHome(): React.ReactElement {
       <CampusWorld {...props} insets={homeInsets} walkTo={map.walk} onCard={onCard} cameraRef={map.camRef} startAt={campus.here}
         startCam={map.startCam} recenter={map.recenter} me={{ initials, photo, level, tone: audience }} moments={mapMoments(audience, agenda)} notifs={notifPins} quiet={quiet} hover={hover} liveNow={liveNow} onGround={onGround} />
       <WeatherSky wx={wx} reduceMotion={reduce} paused={gateOpen} />
-      <CampusTopBar today={todayCount} audience={audience} online={online} points={look?.points ?? null} rung={look?.rung_name || null} photo={photo} workplace={wp}
+      <CampusTopBar today={todayCount} spotlightToday={!!tour && touring !== null && tour.stops[touring]?.spotlight === 'today-button'} audience={audience} online={online} points={look?.points ?? null} rung={look?.rung_name || null} photo={photo} workplace={wp}
         streak={facts.streak} initials={initials} onList={campus.openList} onFind={() => { openWayfinder(); }} onBellClosed={() => map.camRef.current?.recenter()}
         messages={{ unread: unreadConversations(campus.dmConversations), open: inboxOpen, onToggle: () => (inboxOpen ? closeInbox() : setInboxOpen(true)) }} onMe={() => (campus.meOpen ? campus.closeMe() : campus.openMe())} weather={<WeatherChip wx={wx} />} />
       <CampusInbox open={inboxOpen} onClose={closeInbox} workplace={wp} />
@@ -187,7 +189,7 @@ function CampusHome(): React.ReactElement {
       <CampusConcierge waiting={!reveal.shown} cardOpen={cardOpen} audience={audience} firstName={facts.firstName} hereId={campus.here ?? null} onLawn={onLawn}
         buildings={buildings} accessOf={accessOf} workplaceNames={wp} presence={presence} presenceError={presenceError} desks={staffDesks}
         stops={campus.planStops} planMinutes={campus.planMinutes} live={live} now={new Date()} agenda={agenda} urgent={urgent}
-        tourStops={tour ? tour.stops : null} touring={touring} tourProgress={campus.tourProgress} justToured={campus.justToured}
+        tourStops={tour ? tour.stops : null} touring={touring} tourProgress={touredProgress} justToured={campus.justToured}
         onWalk={map.goTo} onRun={(id) => map.goTo(id, { run: true })} onHover={setHover} onTour={campus.resumeTour} onEndTour={campus.endTour} onDismissTour={campus.dismissTour} onDone={onComplete}
         onOpen={(r) => campus.enterThroughDoor(r, null)} photo={photo} call={call} coming={coming} openHouse={openHouse} weatherLine={wxLine} team={team} />
       <div className="cm-home-livebar"><CampusLive onWalk={(id, run) => map.goTo(id, { run })} hereId={campus.here ?? null} /></div>

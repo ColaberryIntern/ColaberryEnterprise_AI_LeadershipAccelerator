@@ -10,6 +10,7 @@ import { desksForBuilding, mayaAllowedFor } from './campusPeople';
 import { openBookCall } from './admissions/admissionsCallApi';
 import { rungTone } from '../../services/bandLadder';
 import { tourFor } from './tourSteps';
+import { isToured } from './campusTourProgress';
 import { UpNext, TourOffer } from './home/NextSteps';
 import { displayFirstName } from '../../utils/personName';
 import { openStaffCard } from './staffCard';
@@ -27,7 +28,7 @@ import './campusPageChrome.css';
  * contacts collapsed), beside the page on the legacy layout, and in the banner's "Next steps" drawer on narrow screens.
  */
 export default function CampusRail(): React.ReactElement | null {
-  const { active, settings, presence, presenceError, staffDesks, planStops, openPersonCard, openMap, enterThroughDoor, tourProgress, resumeTour, dismissTour } = useCampus();
+  const { active, settings, presence, presenceError, staffDesks, planStops, openPersonCard, openMap, enterThroughDoor, tourProgress, serverToured, resumeTour, dismissTour } = useCampus();
   const { buildings, audience, accessOf } = useCampusView();
   const { pathname } = useLocation();
   if (!active) return null;
@@ -43,7 +44,8 @@ export default function CampusRail(): React.ReactElement | null {
       <UpNext stops={planStops} buildings={buildings} workplaceNames={settings.workplaceNames} hereId={b ? b.id : null}
         onWalk={(id) => openMap(id)} onOpen={(r) => enterThroughDoor(r, null)} />
       <TourOffer audience={audience} stops={tour ? tour.stops : null} buildings={buildings} workplaceNames={settings.workplaceNames}
-        running={null} paused={tourProgress.paused} toured={tourProgress.toured} onStart={resumeTour} onDismiss={dismissTour} />
+        running={null} paused={tourProgress.paused} toured={isToured(tourProgress.toured, serverToured, audience === 'staff' ? null : audience)}
+        onStart={(from) => resumeTour(from, 'rail')} onDismiss={dismissTour} />
       {b && (
         <section aria-label={`In ${buildingName(b, settings.workplaceNames)}`}>
           <h3 className="cm-rail-h">Here now{presence && !presenceError ? ` · ${(presence[b.id]?.count ?? 0) + deskHere.length}` : ''}</h3>

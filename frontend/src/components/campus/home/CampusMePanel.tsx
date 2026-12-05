@@ -32,7 +32,7 @@ export default function CampusMePanel({ audience, fullName, initials, photo, onC
     <>
       {/* the map dims behind the panel, as in the prototype; a press outside closes it */}
       <div className="cm-me-backdrop" aria-hidden="true" onClick={onClose} data-testid="cm-me-backdrop" />
-      <aside className="cm-me-panel" role="dialog" aria-modal="false" aria-labelledby="cm-me-name" data-testid="cm-me"
+      <aside className="cm-me-panel" role="dialog" aria-modal="true" aria-labelledby="cm-me-name" data-testid="cm-me"
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } else trapTab(e); }}>
         <button type="button" className="cm-me-x" onClick={onClose} aria-label="Close">{'×'}</button>
         <MeHeader audience={audience} fullName={fullName} initials={initials} photo={photo} look={look} headingRef={heading}

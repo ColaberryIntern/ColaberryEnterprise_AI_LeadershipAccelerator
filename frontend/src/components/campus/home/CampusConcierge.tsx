@@ -43,6 +43,7 @@ import { openOrderSheet } from '../chow/OrderSheet';
 import type { AgendaItem } from '../events/agendaModel';
 import { usePathAhead } from '../interior/usePageSummary';
 import { todayFinished } from '../pathAhead';
+import type { TourSource } from '../campusGuidance';
 
 /** C20: who gets "📅 Talk to a person" on the help desk (learners and Explorers; partners and staff have their own channels). */
 export const talksToAdmissions = (a: CampusAudience): boolean => a === 'member' || a === 'explorer';
@@ -83,7 +84,7 @@ export interface ConciergeProps {
   /** WP-4: a Right now row is hovered: lift that building on the map (null: none). */
   onHover?: (id: BuildingId | null) => void;
   /** Starts the tour at a stop (0, or the paused stop for Resume). */
-  onTour: (from: number) => void;
+  onTour: (from: number, source?: TourSource) => void;
   onEndTour?: () => void;
   /** C13: × on a paused tour. */
   onDismissTour?: () => void;
@@ -171,7 +172,7 @@ export default function CampusConcierge(p: ConciergeProps): React.ReactElement {
           aria-label={expanded ? 'Show less of your next steps' : 'Show all your next steps'}><i aria-hidden="true" /></button>
         <span className="cm-cc-peek-t">{nextAny ? <>Next: <b>{nextAny.title}</b></> : <b>Your next steps</b>}</span>
         {nextAny?.buildingId && <button type="button" className="cm-btn-red" onClick={() => p.onWalk(nextAny.buildingId!)}>Go</button>}
-        {p.tourStops && p.touring === null && <button type="button" className="cm-btn-line" onClick={() => p.onTour(p.tourProgress.paused ?? 0)}>Tour</button>}
+        {p.tourStops && p.touring === null && <button type="button" className="cm-btn-line" onClick={() => p.onTour(p.tourProgress.paused ?? 0, 'phone_peek')}>Tour</button>}
       </div>
       <div className="cm-cc-body">
       {/* C31 (v7 R4): while Colaberry Live is on air, "Happening now" sits at the very top */}
@@ -200,7 +201,7 @@ export default function CampusConcierge(p: ConciergeProps): React.ReactElement {
         ? <UrgentCard u={p.urgent} onRun={() => run(p.urgent!.buildingId)} onSkip={() => p.onOpen(p.urgent!.route)} />
         : <UpNext stops={p.stops} buildings={buildings} workplaceNames={wp} hereId={p.hereId ?? null} onWalk={p.onWalk} onOpen={p.onOpen} onDone={p.onDone} />}
       <TourOffer audience={audience} stops={p.tourStops} buildings={buildings} workplaceNames={wp} running={p.touring}
-        paused={p.tourProgress.paused} toured={p.tourProgress.toured} onStart={p.onTour} onEnd={p.onEndTour} onDismiss={p.onDismissTour} />
+        paused={p.tourProgress.paused} toured={p.tourProgress.toured} onStart={(from) => p.onTour(from, 'side_panel')} onEnd={p.onEndTour} onDismiss={p.onDismissTour} />
       <RoomsHere building={hereB} workplaceNames={wp} onOpen={p.onOpen} />
 
       {audience === 'explorer' && <ExplorerPass buildings={buildings} accessOf={p.accessOf} workplaceNames={wp}

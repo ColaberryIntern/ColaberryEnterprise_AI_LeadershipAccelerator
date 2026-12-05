@@ -42,7 +42,7 @@ export default function AdmissionsServices({ audience, onNavigate }: { audience:
         <button type="button" className="cm-btn-line" onClick={() => openStaffCard('maya')}>Message</button>
       </div>
       {audience !== 'staff' && (
-        <button type="button" className="cm-btn-red cm-adm-tour" onClick={() => startTour()} data-testid="cm-adm-tour">Take the tour with Maya &rarr;</button>
+        <button type="button" className="cm-btn-red cm-adm-tour" onClick={() => startTour('admissions_room')} data-testid="cm-adm-tour">Take the campus tour &rarr;</button>
       )}
     </div>
   );
