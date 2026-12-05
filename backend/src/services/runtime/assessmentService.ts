@@ -21,7 +21,9 @@ import { DEFAULT_MODEL } from '../components/costEstimationService';
 import { getBlueprintContext } from '../timeline/blueprintContext';
 import { resolve as resolveType } from '../timeline/typeRegistry';
 import { completeActivity } from './runtimeService';
-import { isCardServable } from '../timeline/curriculumScope';
+import { isCardServable, globalCurriculumWhere } from '../timeline/curriculumScope';
+import { balanceAnswerPositions } from './answerBalance';
+import { buildTaughtCorpus, reviewQuestions, blueprintProse } from './assessmentReview';
 
 export const EVAL_PASS_THRESHOLD = 0.70;
 
@@ -103,14 +105,113 @@ function normalizeQuestion(q: any, competencies: string[]): AssessmentQuestion |
   };
 }
 
-/** Load the card's questions, generating + caching them on first access. */
+/** Load the card's questions, generating + caching them on first access.
+ *
+ *  BALANCING HAPPENS ONCE, AT GENERATION, AND NEVER ON THE CACHED PATH.
+ *  The early return below is load-bearing. `submitAssessment` calls this
+ *  function again at submit time and scores the student's `selected_index`
+ *  against whatever `correct_index` says THEN, so re-keying a card a student
+ *  already has open would mis-grade them. The only safe moment to move an
+ *  answer is before it has ever been served — between generation and the cache
+ *  write, which is exactly where the call below sits. (The questions cached
+ *  before 2026-12-04 were re-keyed once, as data, and carry
+ *  `assessment.rekeyed_at`; nothing in this path touches them again.)
+ */
 export async function ensureQuestions(card: any): Promise<AssessmentQuestion[]> {
   const meta = card.metadata && typeof card.metadata === 'object' ? card.metadata : {};
   const existing = meta.assessment?.questions;
   if (Array.isArray(existing) && existing.length) return existing as AssessmentQuestion[];
-  const questions = await generateQuestions(card);
-  await card.update({ metadata: { ...meta, assessment: { questions, generated_at: new Date().toISOString() } } });
+  const questions = balanceAnswerPositions(await generateQuestions(card));
+  const review = await reviewGeneratedQuestions(card, questions);
+  await card.update({
+    metadata: {
+      ...meta,
+      assessment: {
+        questions,
+        generated_at: new Date().toISOString(),
+        ...(review.review_required
+          ? { review_required: true, review_reasons: review.review_reasons }
+          : {}),
+      },
+    },
+  });
   return questions;
+}
+
+/**
+ * RI-13 — flag a generated question that asserts something the week never
+ * taught, and SERVE IT ANYWAY.
+ *
+ * Decision (Ali, 2026-12-05): flag and report, never block. So every failure in
+ * here — a DB read that errors, a card with no week, a corpus that comes back
+ * empty — degrades to "no findings" and the questions are served untouched. A
+ * student must never meet an empty assessment because a heuristic could not
+ * reach the database. The findings are advisory metadata plus one log line for
+ * a human; nothing downstream gates on them.
+ */
+async function reviewGeneratedQuestions(
+  card: any,
+  questions: AssessmentQuestion[],
+): Promise<{ review_required: boolean; review_reasons: string[] }> {
+  const none = { review_required: false, review_reasons: [] as string[] };
+  try {
+    const week = card?.week;
+    if (week === null || week === undefined) return none;
+
+    // The week's OTHER cards are what it taught. This card is excluded because
+    // the only assessment-bearing text on it is the question set being judged.
+    const siblings = await TimelineCard.findAll({
+      where: { ...globalCurriculumWhere(), week },
+      order: [['order', 'ASC']],
+    });
+    const others = siblings.filter((c: any) => String(c.id) !== String(card?.id));
+
+    // `blueprintProse`, NOT `bp.prompt_text`. The prompt text contains the line
+    // "Topics & competencies covered this week: mcp, mcp_server, ..." — the very
+    // vocabulary the generator is told to tag questions with. Feeding that back
+    // made this check circular and let the real RI-11 question through a second
+    // time. See the docblock in assessmentReview.ts.
+    const bp = await getBlueprintContext(card.program_id, week);
+    const corpus = buildTaughtCorpus(others, blueprintProse(bp));
+    if (!corpus.trim()) return none;
+
+    // The week's competency slugs can NEVER count as taught, wherever they
+    // appear. Generated sibling cards are written from a prompt that contains
+    // the slug list, so a generated body can echo `mcp_server` back as prose and
+    // no corpus filter can tell that from a human teaching it.
+    const found = reviewQuestions(questions, corpus, bp ? bp.competencies : []);
+    if (found.review_required) {
+      // Structured, one line, machine-readable — the Observability Framework's
+      // shape. Carries no student identifier: this is a content finding.
+      console.warn(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        service: 'assessment',
+        event: 'assessment_review_required',
+        outcome: 'partial',
+        context: {
+          card_id: card?.id ?? null,
+          card_type: card?.type ?? null,
+          week,
+          question_count: questions.length,
+          reasons: found.review_reasons,
+        },
+      }));
+    }
+    return found;
+  } catch (e: any) {
+    // Classified, not swallowed — and deliberately non-fatal.
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'warn',
+      service: 'assessment',
+      event: 'assessment_review_skipped',
+      outcome: 'failure',
+      error_class: e?.name || 'Error',
+      context: { card_id: card?.id ?? null, reason: e?.message || 'unknown' },
+    }));
+    return none;
+  }
 }
 
 /** PURE — score a set of responses against the questions. No I/O; unit-tested.
