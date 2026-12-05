@@ -35,6 +35,23 @@ export const CAMPUS_ACTIVITY_STATEMENTS: string[] = [
      cancelled_at TIMESTAMPTZ NULL
    )`,
   'CREATE INDEX IF NOT EXISTS campus_admissions_bookings_enrollment_idx ON campus_admissions_bookings (enrollment_id)',
+  // Aleem's onboarding principle 5 ("Measurable: we track tour completion, checklist progress and where users drop off"), 2026-12-04:
+  // campus_tour_progress keeps only the furthest stop, so a pause, a dismissal, a replay or where the tour was started from could
+  // never be seen. This is the append-only log beside it: one row per guidance event, keyed on the event id the browser mints, so a
+  // retried send writes once (ON CONFLICT DO NOTHING). Additive; nothing else reads or writes it.
+  `CREATE TABLE IF NOT EXISTS campus_guidance_events (
+     event_id UUID PRIMARY KEY,
+     enrollment_id UUID NOT NULL,
+     event TEXT NOT NULL,
+     surface TEXT NOT NULL,
+     tour TEXT NULL,
+     stop INTEGER NULL,
+     total INTEGER NULL,
+     source TEXT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  'CREATE INDEX IF NOT EXISTS campus_guidance_events_enrollment_idx ON campus_guidance_events (enrollment_id, created_at)',
+  'CREATE INDEX IF NOT EXISTS campus_guidance_events_event_idx ON campus_guidance_events (event, created_at)',
 ];
 
 type Runner = (sql: string) => Promise<unknown>;
