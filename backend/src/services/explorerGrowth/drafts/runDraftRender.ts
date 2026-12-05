@@ -43,13 +43,49 @@ import {
 /**
  * Hard ceiling on model calls per run.
  *
- * There are ~153 Explorers, so a normal night is well under this. The cap
- * exists for the abnormal night: a backfill pointed at a wide date range, or a
- * decision table that grew while nobody was looking. An uncapped nightly job
- * that calls a paid API once per row is a cost incident waiting for its
- * trigger, and the cap turns that into a truncated run plus a loud log line.
+ * RAISED FROM 200 TO 2000 ON 2026-12-05, on Ali's explicit decision, because the
+ * old value had quietly become a throttle on the whole job rather than a guard
+ * against an abnormal night.
+ *
+ * ## THE OLD COMMENT WAS STALE, AND THAT IS WHY THE CAP WENT UNNOTICED
+ *
+ * It said "there are ~153 Explorers, so a normal night is well under this".
+ * That was true when it was written. Measured on production 2026-12-04:
+ * `explorer_journey_decisions` holds **1,356 rows for a single decision_date**,
+ * of which **997 are eligible to draft** (342 are WAIT, 17 already drafted).
+ * So the cap was not sitting unused above a 153-row night; it was cutting a
+ * 997-row night down to 200 and reporting the other 797 as `cap_reached`.
+ *
+ * It had never actually bitten, because the nightly had never run at full
+ * scale: 0 of the 92 drafts that exist were written in the 07:20 UTC cron
+ * window - every one came from a human in the admin UI or the operator script.
+ * `draftRenderEnabled` went on 2026-12-04, so the first real run is the first
+ * time the cap would have mattered.
+ *
+ * ## WHY TRUNCATION WAS NOT HARMLESS
+ *
+ * `loadDecisionsForDate` orders by `created_at ASC`, and the Governor writes
+ * each night's rows in a broadly stable order, so the first 200 skew to the
+ * same people. Measured overlap of who would be drafted on consecutive nights
+ * was 40%, 54% and 51%, against 22% for the same comparison under `random()`
+ * ordering - roughly 2x the repetition of chance. Coverage rotated, but slowly:
+ * 464 of 1,014 distinct people across four nights, so reaching everyone took
+ * about two weeks instead of the five nights 200-a-night would otherwise give.
+ *
+ * ## WHAT THE CAP IS STILL FOR, AND WHY IT IS NOT REMOVED
+ *
+ * It is still a cost guard, just one set above the real population instead of
+ * below it. An uncapped nightly job that calls a paid API once per row is a cost
+ * incident waiting for its trigger, so the ceiling stays and a truncated run
+ * still reports `cap_reached` loudly.
+ *
+ * 2000 rather than 1000: eligible rows grew from 1,303 to 1,356 over the four
+ * days to 2026-12-04, about +13 a day. A cap of 1000 would already be below the
+ * 997 it is meant to cover and would bind again within days; 2000 leaves roughly
+ * two months of headroom. **`cap_reached: true` in the completion log is the
+ * signal to revisit this number** - it is not a condition to tolerate.
  */
-export const DEFAULT_MAX_GENERATIONS = 200;
+export const DEFAULT_MAX_GENERATIONS = 2000;
 
 export interface DraftRenderOptions {
   /** `YYYY-MM-DD`. Defaults to today in UTC, matching `decision_date`. */
