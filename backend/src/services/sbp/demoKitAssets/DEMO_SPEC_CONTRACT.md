@@ -292,6 +292,39 @@ Three things worth knowing before you rely on it:
   schedule grouped by where the work is. That is a statement about what this data knows, not a
   promise of work to come.
 
+## The cover story: there is NO field for it, and that is deliberate
+
+Every demo now opens with a short paragraph telling what happened in it: what arrived, what a
+person decided, and what went wrong and what happened next. You do not write it and there is no
+field to put it in. The engine derives it from `events`, and a spec that states a story is a spec
+with an undeclared key, which the contract refuses like any other.
+
+Three reasons, in order of how much they matter.
+
+1. **A stated story is an unproven claim, and it is the most persuasive claim on the page.**
+   `attention_model` and `register` both arrived as prose and both now have to be re-derived from
+   the spec's own content before the engine will act on them. A paragraph a reader believes
+   outright gets the strictest treatment, not an exemption for being prose.
+2. **Derived reaches the demos that already exist.** Five are published with frozen specs. A
+   field would have reached none of them without regeneration and a fresh approval of a link
+   somebody already shared. The engine is composed at build time and reads the spec at load, so a
+   derived cover arrives on all five the moment the engine ships.
+3. **A number in prose has to be recountable.** Every figure the paragraph states is recorded
+   with a locator, the finished text is re-read and any numeral no figure accounts for makes the
+   engine print no cover at all. You cannot get that property from a sentence somebody typed.
+
+**What you control is the EVENTS.** A stream with four or more events, carrying at least two of
+the three beats, gets a cover. One with less gets none, and that is the correct outcome rather
+than a bug to work around: there is no story in two events, and the engine will not pretend
+otherwise. So if a demo's cover is thinner than the business deserves, the fix is a fuller event
+stream, which is the same fix that makes every other visual on the page better.
+
+Figures the cover can state, and nothing else: distinct `work_id` count, agent actions (actor
+type `agent` with status `succeeded`, `executing` or `queued`), the span in whole days from
+`occurred_at`, actions where `approval.required` is true, and the `granted`, `denied` and
+`pending` counts, plus actions with status `failed` or `reverted` and how many of those carry a
+`recovery_ref`.
+
 ## Actions
 
 The only thing that changes state. On a queue screen or on an entity (shown on its detail page).

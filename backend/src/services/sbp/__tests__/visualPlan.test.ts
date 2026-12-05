@@ -517,7 +517,7 @@ describe('the rules carry no domain knowledge', () => {
     .map((f) => ({ f, text: fs.readFileSync(path.join(SRC, f), 'utf8') }));
 
   it('reads the rule source, so the sweep below cannot pass by scanning nothing', () => {
-    expect(sources.map((s) => s.f).sort()).toEqual(['specReaders.ts', 'visualPlan.ts', 'visualRules.ts']);
+    expect(sources.map((s) => s.f).sort()).toEqual(['demoRecap.ts', 'specReaders.ts', 'visualPlan.ts', 'visualRules.ts']);
     expect(sources.every((s) => s.text.length > 500)).toBe(true);
   });
 
