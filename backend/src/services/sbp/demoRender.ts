@@ -2,6 +2,7 @@ import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoS
 import { resolveDesign } from './demoShape/designTokens';
 import { designForAttention } from './demoShape/designArchetypes';
 import { registerTokens } from './demoShape/designRegisters';
+import { chooseAttentionModel, chooseRegister } from './demoShape/designChoice';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -240,7 +241,23 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
      * would be worse than the look every demo already has.
      */
     const stated = Boolean(parsed.app.design);
-    const earned = stated ? null : designForAttention(parsed.app.attention_model?.kind);
+    /*
+     * The claim, stated if the spec says one and DERIVED from the spec's own content if not.
+     *
+     * The derivation is the whole reason any of this is visible. Measured against the live
+     * database on 4 Dec 2026: of five published specs, zero stated an attention model, zero
+     * stated a register, zero stated a design and zero stated an accent. D1 through D3 were
+     * merged, live, and dressing nothing, because the pipeline that writes specs emits
+     * `operating_model` and nothing else. Without these two lines the ladder is plumbing with
+     * nothing flowing through it.
+     *
+     * Order matters and is the same rule as everywhere else on this path: a STATED claim beats a
+     * derived one, because inference must never overrule a statement. `designChoice` holds the
+     * reasoning and does not lower either evidence bar; see its docblock.
+     */
+    const claimed = parsed.app.attention_model?.kind
+      ?? chooseAttentionModel({ events: parsed.events as never })?.kind;
+    const earned = stated ? null : designForAttention(claimed);
     /*
      * The trade, layered over the room.
      *
@@ -249,7 +266,8 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
      * another's everything else, which is the half-applied theme this ladder refuses. It is also
      * dropped entirely when a design is stated, for the same reason the archetype is.
      */
-    const trade = earned ? registerTokens(parsed.app.register?.kind) : null;
+    const traded = parsed.app.register?.kind ?? chooseRegister(parsed)?.kind;
+    const trade = earned ? registerTokens(traded) : null;
     const tokens = resolveDesign({
       ...(earned || {}),
       ...(trade || {}),
