@@ -160,6 +160,27 @@ export async function enqueueOutbound(
         composed_by: input.composedBy, recipient_ref: input.recipientRef,
       },
     });
+    // THE SHADOW RECORD. What the confidence score said at this moment, stored so it can later be
+    // compared against the decision a person makes. It is taken HERE, and not on the decision
+    // path, because the score's heaviest input counts past human decisions: read it after the
+    // click and it includes the click it is supposed to predict.
+    //
+    // It cannot refuse, delay or alter this enqueue. `recordQueuedScore` never rejects and caps
+    // itself with a timeout, and its result is deliberately unused - an evidence log is not
+    // allowed to be load-bearing for the thing it observes. Nothing reads a threshold off it;
+    // `human_approval` is still the invariant and there is still no control that turns it off.
+    //
+    // The trailing `.catch` is unreachable if that contract holds, and it is here anyway: the
+    // `catch` below reads any exception as the idempotency-key collision, so a foreign error
+    // class arriving from another module would be misreported as a dedupe. This enqueue's
+    // correctness must not depend on a promise made elsewhere.
+    const { recordQueuedScore } = await import('./outboundShadowRecord');
+    await recordQueuedScore({
+      approvalId: row.id,
+      capability: input.capability,
+      composedBy: input.composedBy,
+      correlationId: input.correlationId,
+    }).catch(() => undefined);
     return { id: row.id, idempotencyKey: input.idempotencyKey, deduped: false };
   } catch (err: unknown) {
     if (!(err instanceof UniqueConstraintError)) throw err;

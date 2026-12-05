@@ -295,6 +295,23 @@ describe('the boot registration is WRAPPED, because its assert throws', () => {
       // THIS PIN IS WHAT CAUGHT IT. The module sat untracked in the working tree during an
       // unrelated full-suite run and this roster failed with Received +1 — an unwired `ensure*`
       // with a throwing post-condition, found by the check rather than by review.
+      // The fourteenth member, 2026-12-05. The shadow record: what the confidence score said
+      // when a message was queued, kept beside the decision a person then made.
+      //
+      // Its post-condition throws for the usual reason, and for one the others do not have: it
+      // asserts an ABSENCE, the same way `ensureAgentDomainCandidateSchema.ts` does. The table
+      // sits beside the approval queue and is written on the composing path, so the risk it
+      // carries is not a wrong number - it is growing a `status` or a `decided_by` and becoming
+      // a second place a decision can live, one with no `chk_moa_decider_is_a_person` on it.
+      // `FORBIDDEN_COLUMNS` is checked against `information_schema`, so a column that reached
+      // the LIVE table by any route fails the boot rather than being documented as unwelcome.
+      //
+      // It is wrapped: `ensureMayaOutboundShadowSchemaGuarded` cannot reject, and its own suite
+      // drives that failure path with a rejecting driver. It is also ordered AFTER
+      // `ensureMayaOutboundApprovalSchemaGuarded`, because `approval_id` carries a foreign key
+      // to that table and the CREATE would fail outright against a missing one; that ordering is
+      // pinned in `ensureMayaOutboundShadowSchema.test.ts` rather than left to the eye.
+      'ensureMayaOutboundShadowSchema.ts',
       'ensurePageEventVisitorIndex.ts',
       // Sorts here, not at the end: the assertion compares a `.sort()`ed list, and
       // "BuildEvent" precedes "Decision" alphabetically.

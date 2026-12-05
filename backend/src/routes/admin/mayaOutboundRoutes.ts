@@ -298,4 +298,38 @@ router.post(
   ),
 );
 
+/**
+ * The shadow record: at each candidate threshold, what an auto-approver WOULD have done, and how
+ * many of those sends a person actually rejected.
+ *
+ * GET ONLY, and `requireAdmin` rather than `requireCoryAuthorized`, because reading evidence
+ * risks nothing. There is deliberately no PUT: this route cannot set a threshold, and
+ * `outboundAutomationControls` still reports `auto_approve_confidence` as not built. Evidence
+ * first; a slider only if the evidence earns one.
+ *
+ * MOUNTED AT `/outbound-shadow-record`, NOT `/outbound/shadow-record`. The second would be
+ * shadowed by `/outbound/:id` registered above it and answer 400 "must be a uuid". Moving this
+ * route above that one would work too and is the worse fix: mount order in `adminRoutes.ts` and
+ * in this file is test-pinned precisely so a path cannot quietly change meaning.
+ */
+router.get(
+  '/api/admin/maya/outbound-shadow-record',
+  requireAdmin,
+  async (req: Request, res: Response) => {
+    const capability = typeof req.query.capability === 'string' ? req.query.capability.trim() : '';
+    if (capability && !/^[a-z0-9_.:-]{1,80}$/i.test(capability)) {
+      badRequest(res, 'capability must be a short identifier');
+      return;
+    }
+    try {
+      const { reviewShadowRecord } = await import('../../services/maya/outboundShadowReview');
+      // Null means every capability together: a useful total, and a misleading basis for a
+      // threshold, since one slider would govern one capability. The response names which it is.
+      res.json(await reviewShadowRecord(capability || null));
+    } catch (err) {
+      fail(res, 'maya_outbound_shadow_review_failed', err);
+    }
+  },
+);
+
 export default router;
