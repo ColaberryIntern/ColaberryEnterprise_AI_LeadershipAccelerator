@@ -5,6 +5,7 @@ import type { PlanStop } from '../campusPlan';
 import { canComplete } from '../campusPlan';
 import type { CompleteResult } from '../campusPlanApi';
 import { theName } from './conciergeCopy';
+import { trackGuidance, useGuidanceHidden } from '../campusGuidance';
 import '../campusHome.css'; // the panel's card styles, shared by the page rail (all selectors are cm- scoped)
 
 /**
@@ -106,7 +107,17 @@ export interface TourOfferProps {
   /** C13: × on a paused tour. */
   onDismiss?: () => void;
 }
+/** Aleem's principle 3 (2026-12-04): "Remind me later" on the tour offer puts it away for this many days. */
+export const OFFER_SNOOZE_DAYS = 3;
+export const OFFER_GUIDE_ID = 'tour-offer';
+
 export function TourOffer(p: TourOfferProps): React.ReactElement | null {
+  const snoozed = useGuidanceHidden(OFFER_GUIDE_ID);
+  const n0 = p.stops ? p.stops.length : 0;
+  const idle = n0 > 0 && p.running === null && p.paused === null && !p.toured;
+  const shown = idle && !snoozed.hidden;
+  // Principle 5: the offer was seen (once per mount while it shows), so offers seen vs tours started can be compared
+  React.useEffect(() => { if (shown) trackGuidance('offer_shown', { surface: 'tour_offer', ...(p.audience !== 'staff' ? { tour: p.audience } : {}) }); }, [shown, p.audience]);
   if (!p.stops || !p.stops.length) return null;
   const n = p.stops.length;
   const name = (i: number) => { const b = p.buildings.find((x) => x.id === p.stops![Math.min(i, n - 1)].buildingId); return b ? buildingName(b, p.workplaceNames) : ''; };
@@ -138,6 +149,11 @@ export function TourOffer(p: TourOfferProps): React.ReactElement | null {
       </div>
     );
   }
+  if (snoozed.hidden) return null; // "Remind me later": back after OFFER_SNOOZE_DAYS; the map's Tour buttons still start it
+  const later = () => {
+    snoozed.snooze(OFFER_SNOOZE_DAYS);
+    trackGuidance('offer_snoozed', { surface: 'tour_offer', ...(p.audience !== 'staff' ? { tour: p.audience } : {}) });
+  };
   const min = tourMinutes(n);
   const head = partner ? '▶ Start the partner tour' : p.audience === 'explorer' ? '🧭 Take the explorer tour' : '🧭 What’s in your seat?';
   const body = partner ? `${n} stops, about ${min} min. See where your people learn and build.`
@@ -145,7 +161,8 @@ export function TourOffer(p: TourOfferProps): React.ReactElement | null {
       : `A ${min}-minute walk through the ${n} places your enrollment unlocks, including a few most people miss.`;
   return (
     <div className={cls} data-testid="cm-cc-tour" data-state="idle">
-      <div style={{ flex: 1 }}><div className="t">{head}</div><div className="d">{body}</div></div>
+      <div style={{ flex: 1 }}><div className="t">{head}</div><div className="d">{body}</div>
+        <button type="button" className="cm-link cm-guide-later" onClick={later} data-testid="cm-cc-tour-later">Remind me later</button></div>
       <button type="button" className={btn} onClick={() => p.onStart(0)} data-testid="cm-cc-tour-start">{partner ? 'Start the tour →' : 'Take the tour'}</button>
     </div>
   );

@@ -29,6 +29,7 @@ import { useWalk } from './useWalk';
 import type { Travel } from './useWalk';
 import BoardSign from './board/BoardSign';
 import TodayFlag, { GateTodaySign } from './art/TodayFlag';
+import { trackGuidance } from './campusGuidance';
 import { onBoard } from './board/boardApi';
 import { BOARD_SPOT } from './board/boardModel';
 import { wd } from './home/conciergeCopy';
@@ -256,6 +257,8 @@ export default function CampusWorldMap(p: CampusMapProps): React.ReactElement {
   const graph = useMemo(() => campusGraph(buildings), [buildings]);
 
   const pick = useCallback((id: BuildingId) => walkTo(id), [walkTo]);
+  // Aleem's principle 5 (2026-12-04): a click on a START HERE sign is recorded, then walks like any pick
+  const signWalk = useCallback((id: BuildingId) => { trackGuidance('sign_clicked', { surface: 'start_here' }); walkTo(id); }, [walkTo]);
   // C17: a click on open ground (a drag's closing click never gets here: useCampusCamera swallows it in the capture phase).
   const { onGroundClick } = p;
   const groundClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
@@ -311,8 +314,8 @@ export default function CampusWorldMap(p: CampusMapProps): React.ReactElement {
       ))}
       {live.length > 0 && <LiveFront buildings={live} mark={compact ? null : p.liveMark} />}
       {!compact && <BoardSign reduceMotion={reduceMotion} />}
-      {!compact && p.todayFlag && tower && <TodayFlag tower={tower} place={buildingName(tower, workplaceNames)} onWalk={pick} />}
-      {!compact && p.todayFlag && gateIsBuilding && tower && <GateTodaySign place={buildingName(tower, workplaceNames)} onWalk={pick} />}
+      {!compact && p.todayFlag && tower && <TodayFlag tower={tower} place={buildingName(tower, workplaceNames)} onWalk={signWalk} />}
+      {!compact && p.todayFlag && gateIsBuilding && tower && <GateTodaySign place={buildingName(tower, workplaceNames)} onWalk={signWalk} />}
       {!compact && p.desks && p.desks.length > 0 && <StaffTokens desks={p.desks} buildings={buildings} onPick={pick} />}
       {!compact && !p.presenceDown && <MapWalkers people={people} buildings={buildings} reduceMotion={reduceMotion} team={!!p.yours} onPick={p.onWalker} />}
       {!compact && <AvatarPin pos={pos} moving={moving} running={running} reduceMotion={reduceMotion} ownGear={p.ownGear} me={p.me} />}

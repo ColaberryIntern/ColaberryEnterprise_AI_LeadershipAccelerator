@@ -42,7 +42,7 @@ export default function MentorRail(p: MentorRailProps): React.ReactElement {
         {p.subtitle && <small className="rt-mentor-sub">{p.subtitle}</small>}
       </div>
       {p.top}
-      <div className="rt-thread">
+      <div className="rt-thread" role="log" aria-live="polite" aria-label="Conversation with Cory">
         {p.msgs.map((m, i) => (
           <div key={i} className={`rt-msg ${m.role}`}>
             {m.content}
@@ -62,6 +62,7 @@ export default function MentorRail(p: MentorRailProps): React.ReactElement {
         <AttachButton onFiles={p.attach.addFiles} disabled={p.busy} />
         <input
           className="rt-in"
+          aria-label="Message Cory, your mentor"
           value={p.input}
           onChange={(e) => p.onInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && p.canSend && send()}

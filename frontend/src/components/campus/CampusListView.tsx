@@ -79,7 +79,7 @@ export default function CampusListView(): React.ReactElement | null {
       <div className="cm-layer-bar">
         <strong>{title}</strong>
         <input ref={input} className="cm-filter" placeholder="Filter buildings and rooms" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Filter buildings and rooms" />
-        {hasTour && <button type="button" className="cm-link" onClick={startTour} data-testid="cm-list-tour">Take the tour</button>}
+        {hasTour && <button type="button" className="cm-link" onClick={() => startTour('list_view')} data-testid="cm-list-tour">Take the tour</button>}
         <button type="button" className="cm-link" onClick={() => { closeLayer(); openMe(); }} data-testid="cm-list-look">My look</button>
         <CampusSettingsPanel variant="bar" />
         <button type="button" className="cm-btn is-secondary" onClick={closeLayer} aria-label={`Close ${title.toLowerCase()}`}>Close</button>

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { postTourProgress } from './campusTourProgress';
+import { postTourProgress, isToured } from './campusTourProgress';
+import { trackGuidance } from './campusGuidance';
+import { setTourMeta } from './useCampusTour';
 import type { CampusWorldProps } from './CampusWorld';
 import { useCampus } from './CampusContext';
 import { useCampusView } from './useCampusView';
@@ -37,7 +39,7 @@ export interface CampusWorldModel {
 
 export function useCampusWorldProps(onExit: () => void, onNavigate: () => void, initialTarget: CampusWorldProps['initialTarget'] = null): CampusWorldModel {
   const { settings, presence, presenceError, enterThroughDoor, staffDesks, personCard, openPersonCard, closePersonCard, planStops, planMinutes,
-    completePlanStop, tourIndex, setTourIndex, endTour, finishTour, look, lookError, saveLook, lockerOpen, closeLocker, openMap } = useCampus();
+    completePlanStop, tourIndex, setTourIndex, endTour, finishTour, look, lookError, saveLook, lockerOpen, closeLocker, openMap, tourProgress, serverToured } = useCampus();
   const { audience, hasFullAccess, buildings, accessOf, isExplorer } = useCampusView();
   const { buildings: onAir } = useCampusOnAir();
   const { firstName } = useHomeFacts(false);
@@ -48,8 +50,12 @@ export function useCampusWorldProps(onExit: () => void, onNavigate: () => void, 
   // Explorer Growth (2026-10-26): report each stop reached and the finish (staff have no tour)
   const tourAudience = tour ? (audience === 'staff' ? null : audience) : null;
   const tourTotal = tour ? tour.stops.length : 0;
+  // Aleem's principle 5 (2026-12-04): the tour's events carry which tour and how long it is
+  useEffect(() => { setTourMeta(tourAudience && tourTotal ? { tour: tourAudience, total: tourTotal } : null); }, [tourAudience, tourTotal]);
   useEffect(() => {
-    if (touring !== null && tourAudience) postTourProgress({ tour: tourAudience, stop: touring + 1, total: tourTotal });
+    if (touring === null || !tourAudience) return;
+    postTourProgress({ tour: tourAudience, stop: touring + 1, total: tourTotal });
+    trackGuidance('tour_stop', { surface: 'tour', tour: tourAudience, stop: touring + 1, total: tourTotal });
   }, [touring, tourAudience, tourTotal]);
   const onFinish = useCallback(() => {
     if (tourAudience && tourTotal) postTourProgress({ tour: tourAudience, stop: tourTotal, total: tourTotal, finished: true });
@@ -71,6 +77,7 @@ export function useCampusWorldProps(onExit: () => void, onNavigate: () => void, 
   }, [completePlanStop, planStops, buildings, settings.workplaceNames, openMap]);
   const props: CampusWorldProps = {
     buildings, audience, hasFullAccess, accessOf, isExplorer, workplaceNames: settings.workplaceNames, reduceMotion: settings.reduceMotion,
+    toured: isToured(tourProgress.toured, serverToured, tourAudience),
     initialTarget, onExit, onNavigate, presence, presenceError, staffDesks, personCard, onOpenPerson: openPersonCard, onClosePerson: closePersonCard,
     onAir, ownGear: look?.equipped,
     plan: planStops && touring === null && onAir.size === 0 ? { stops: planStops, onComplete } : null,

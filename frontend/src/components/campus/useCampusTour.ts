@@ -1,6 +1,19 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { readParticipant } from '../../pages/portal/today/shellUtils';
 import { VIEW_AS_TOKEN_KEY } from '../../utils/participantToken';
+import { trackGuidance } from './campusGuidance';
+import type { TourSource } from './campusGuidance';
+import { fetchFinishedTours } from './campusTourProgress';
+import type { TourName } from './campusTourProgress';
+
+/**
+ * Aleem's principle 5 (2026-12-04): the tour's own events (started / resumed / replayed with where it was started from, paused,
+ * dismissed, finished). The hook does not know the viewer's tour; the world model registers it (setTourMeta) whenever it knows,
+ * and the events carry it when known. A tour can only start from a page that knows the tour, so a started event always has it.
+ */
+let meta: { tour: TourName; total: number } | null = null;
+export function setTourMeta(m: { tour: TourName; total: number } | null): void { meta = m; }
+const tourFields = () => (meta ? { tour: meta.tour, total: meta.total } : {});
 
 /**
  * The guided tour's state (WP-1, moved out of CampusContext in WP-2 so the provider stays readable): the stop on screen, and the
@@ -41,8 +54,10 @@ export interface CampusTourState {
   tourIndex: number | null;
   tourProgress: TourProgress;
   justToured: boolean;
-  resumeTour: (from: number) => void;
-  startTour: () => void;
+  /** The tours the server has as finished for this learner (principle 3: taken follows them to a new device). */
+  serverToured: TourName[];
+  resumeTour: (from: number, source?: TourSource) => void;
+  startTour: (source?: TourSource) => void;
   setTourIndex: (i: number) => void;
   /** Pause (End tour, Esc, leaving the map). */
   endTour: () => void;
@@ -64,15 +79,37 @@ export function useCampusTour(onBegin: () => void): CampusTourState {
   const begin = useRef(onBegin);
   begin.current = onBegin;
 
+  const [serverToured, setServerToured] = useState<TourName[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetchFinishedTours().then((f) => { if (alive) setServerToured(f); });
+    return () => { alive = false; };
+  }, []);
+
   const endTour = useCallback(() => {
-    if (at.current !== null) save({ ...readTour(), paused: at.current, pausedAt: Date.now() });
+    if (at.current !== null) {
+      save({ ...readTour(), paused: at.current, pausedAt: Date.now() });
+      trackGuidance('tour_paused', { surface: 'tour', ...tourFields(), stop: at.current + 1 });
+    }
     setTourIndexState(null);
   }, [save]);
-  const resumeTour = useCallback((from: number) => { begin.current(); setJustToured(false); setTourIndexState(Math.max(0, from)); }, []);
-  const startTour = useCallback(() => resumeTour(0), [resumeTour]);
+  const resumeTour = useCallback((from: number, source?: TourSource) => {
+    const start = Math.max(0, from);
+    const event = start > 0 ? 'tour_resumed' : readTour().toured ? 'tour_replayed' : 'tour_started';
+    trackGuidance(event, { surface: 'tour', ...tourFields(), ...(start > 0 ? { stop: start + 1 } : {}), ...(source ? { source } : {}) });
+    begin.current(); setJustToured(false); setTourIndexState(start);
+  }, []);
+  const startTour = useCallback((source?: TourSource) => resumeTour(0, source), [resumeTour]);
   const setTourIndex = useCallback((i: number) => setTourIndexState(Math.max(0, i)), []);
-  const finishTour = useCallback(() => { save({ paused: null, toured: true }); setTourIndexState(null); setJustToured(true); }, [save]);
+  const finishTour = useCallback(() => {
+    trackGuidance('tour_finished', { surface: 'tour', ...tourFields(), ...(meta ? { stop: meta.total } : {}) });
+    save({ paused: null, toured: true }); setTourIndexState(null); setJustToured(true);
+  }, [save]);
   const clearTour = useCallback(() => setTourIndexState(null), []);
-  const dismissTour = useCallback(() => { const p = readTour(); save({ paused: null, toured: p.toured }); }, [save]);
-  return { tourIndex, tourProgress, justToured, resumeTour, startTour, setTourIndex, endTour, finishTour, clearTour, dismissTour };
+  const dismissTour = useCallback(() => {
+    const p = readTour();
+    trackGuidance('tour_dismissed', { surface: 'tour', ...tourFields(), ...(p.paused !== null ? { stop: p.paused + 1 } : {}) });
+    save({ paused: null, toured: p.toured });
+  }, [save]);
+  return { tourIndex, tourProgress, justToured, serverToured, resumeTour, startTour, setTourIndex, endTour, finishTour, clearTour, dismissTour };
 }

@@ -18,3 +18,7 @@
   border-radius:999px;padding:3px 10px;pointer-events:none;animation:cm-burst 1.6s ease-out forwards}
 @keyframes cm-burst{0%{opacity:0;transform:translate(-50%,6px) scale(.7)}20%{opacity:1;transform:translate(-50%,0) scale(1.1)}100%{opacity:0;transform:translate(-50%,-34px)}}
 @media (max-width:760px){ .cm-cheer{top:112px} }
+/* The cheer's close button (Aleem's principle 3, 2026-12-04). Tokens only. */
+.cm-cheer .cm-cheer-x{border:0;background:none;color:inherit;font-size:18px;line-height:1;padding:0 4px;min-width:32px;min-height:32px;cursor:pointer;opacity:.8}
+.cm-cheer .cm-cheer-x:hover,.cm-cheer .cm-cheer-x:focus-visible{opacity:1}
+.cm-cheer .cm-cheer-x:focus-visible{outline:3px solid currentColor;outline-offset:2px}

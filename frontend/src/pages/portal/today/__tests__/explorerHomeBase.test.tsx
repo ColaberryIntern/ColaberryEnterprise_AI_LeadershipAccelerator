@@ -31,7 +31,8 @@ import { campusViewFor, PREVIEW_SIGNALS } from '../../../../components/campus/us
 let container: HTMLDivElement;
 let root: Root;
 let path = '';
-function Where(): null { const l = useLocation(); path = l.pathname; return null; }
+let search = '';
+function Where(): null { const l = useLocation(); path = l.pathname; search = l.search; return null; }
 function Probe(): React.ReactElement { return <span data-testid="probe">{String(useExplorerHomeBase())}</span>; }
 beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); mockStartTour.mockReset(); });
 afterEach(() => { act(() => root.unmount()); container.remove(); mockActive = true; mockAudience = 'explorer'; mockDesks = [MAYA_ON]; });
@@ -82,9 +83,19 @@ it('the pass card: both lists and (C121) Message Maya in the shared chat while s
   expect(q('[data-testid="te-message-maya"]')).toBeNull(); // no DM host on the page: no dead button
 });
 
-it('Take the tour opens the campus and starts the Explorer tour', () => {
+// Aleem's principles 3 and 5 (2026-12-04): through the campus's own tour link, so the campus starts the tour once its daily gate is
+// down (it used to start behind the gate) and records it as started from Today; Today no longer starts it directly.
+it('Take the tour opens the campus through the tour link, marked as from Today', () => {
   show(<ExplorerRailCards />);
   act(() => { q('[data-testid="te-take-tour"]')!.click(); });
   expect(path).toBe('/portal/campus');
-  expect(mockStartTour).toHaveBeenCalledTimes(1);
+  expect(search).toBe('?tour=start&src=today_page');
+  expect(mockStartTour).not.toHaveBeenCalled();
+});
+
+it('the tour line counts the real Explorer tour, not a fixed 3 minutes', () => {
+  show(<ExplorerRailCards />);
+  const line = q('[data-testid="te-tour-line"]')!.textContent!;
+  expect(line).toMatch(/^About \d+ min, \d+ stops: /);
+  expect(line).not.toMatch(/3-minute/);
 });

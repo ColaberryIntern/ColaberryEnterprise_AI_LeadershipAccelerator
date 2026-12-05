@@ -9,6 +9,7 @@ import { useCampusTour } from './useCampusTour';
 import { useAudienceSwitch, AudienceSwitchContext } from './campusAudienceSwitch';
 import type { AudienceSwitchState } from './campusAudienceSwitch';
 import type { TourProgress } from './useCampusTour';
+import type { TourSource } from './campusGuidance';
 import type { CompleteResult } from './campusPlanApi';
 import type { CampusLook } from './campusApi';
 import type { PlanStop } from './campusPlan';
@@ -65,7 +66,9 @@ export interface CampusState {
   /** WP-1: the tour's progress for this account (localStorage): where an unfinished tour stopped, and whether it was finished. */
   tourProgress: TourProgress;
   /** Starts the tour at stop `from` (Resume passes the paused stop). */
-  resumeTour: (from: number) => void;
+  resumeTour: (from: number, source?: TourSource) => void;
+  /** The tours the server has as finished for this learner (Aleem principle 3, 2026-12-04): taken follows them to a new device. */
+  serverToured: string[];
   /** The last stop is done: the tour counts as taken. */
   finishTour: () => void;
   /** C13: × on a paused tour forgets where it stopped. */
@@ -107,7 +110,7 @@ export interface CampusState {
   justToured: boolean;
   /** C7: the guided tour's position (null = no tour; stops.length = the end card). Starting opens the map; closing the map ends it. */
   tourIndex: number | null;
-  startTour: () => void;
+  startTour: (source?: TourSource) => void;
   setTourIndex: (i: number) => void;
   endTour: () => void;
   /** C9: my look (read once while active), whether the locker is open, and saving the complete set. */
@@ -148,7 +151,7 @@ const OFF: CampusState = {
   enabled: false, ready: false, active: false,
   settings: { nav: 'campus', workplaceNames: false, motion: 'device', shareBuilding: true, reduceMotion: false },
   updateSettings: noop, layer: 'none', mapFocus: null, mapHow: 'walk', openMap: noop, ackMap: noop, here: null, setHere: noop,
-  tourProgress: { paused: null, toured: false }, resumeTour: noop, finishTour: noop, dismissTour: noop, openList: noop, closeLayer: noop,
+  tourProgress: { paused: null, toured: false }, serverToured: [], resumeTour: noop, finishTour: noop, dismissTour: noop, openList: noop, closeLayer: noop,
   presence: null, presenceError: false, door: null, enterThroughDoor: noop, stepOutside: noop, clearDoor: noop,
   staffDesks: [], staffDesksError: false, personCard: null, openPersonCard: noop, closePersonCard: noop,
   dmToast: null, dismissDmToast: noop, holdDmToast: noop, releaseDmToast: noop, dmConversations: null, refreshDms: noop, planStops: null, planMinutes: null,
@@ -199,7 +202,7 @@ export function CampusProvider({ children }: { children?: React.ReactNode }): Re
     try { if (id) window.sessionStorage.setItem(HERE_KEY, id); else window.sessionStorage.removeItem(HERE_KEY); } catch { /* no storage */ }
   }, []);
   const [lockerOpen, setLockerOpen] = useState(false);
-  const { tourIndex, tourProgress, justToured, resumeTour, startTour, setTourIndex, endTour, finishTour, clearTour, dismissTour } = useCampusTour(
+  const { tourIndex, tourProgress, justToured, serverToured, resumeTour, startTour, setTourIndex, endTour, finishTour, clearTour, dismissTour } = useCampusTour(
     useCallback(() => { setPersonCard(null); setMapFocus(null); setLockerOpen(false); setLayer('map'); }, []));
   const closeLayer = useCallback(() => { setLayer('none'); setMapFocus(null); setPersonCard(null); endTour(); setLockerOpen(false); }, [endTour]);
   const openLocker = useCallback(() => { setPersonCard(null); clearTour(); setLockerOpen(true); setLayer('map'); }, [clearTour]);
@@ -238,9 +241,9 @@ export function CampusProvider({ children }: { children?: React.ReactNode }): Re
   const closePersonCard = useCallback(() => setPersonCard(null), []);
 
   const value = useMemo<CampusState>(
-    () => ({ enabled, ready, settings, active, updateSettings, layer, mapFocus, mapHow, openMap, ackMap, here, setHere, tourProgress, resumeTour, finishTour, dismissTour, openList, closeLayer, presence, presenceError,
+    () => ({ enabled, ready, settings, active, updateSettings, layer, mapFocus, mapHow, openMap, ackMap, here, setHere, tourProgress, serverToured, resumeTour, finishTour, dismissTour, openList, closeLayer, presence, presenceError,
       door, enterThroughDoor, stepOutside, clearDoor, staffDesks, staffDesksError, personCard, openPersonCard, closePersonCard, dmToast, dismissDmToast, holdDmToast, releaseDmToast, dmConversations, refreshDms, planStops, planMinutes, completePlanStop, justToured, tourIndex, startTour, setTourIndex, endTour, look, lookError, saveLook, reloadLook, lockerOpen, openLocker, closeLocker, meOpen, openMe, closeMe, audienceSwitch, viewAs, setViewAs }),
-    [enabled, ready, settings, active, updateSettings, layer, mapFocus, mapHow, openMap, ackMap, here, setHere, tourProgress, resumeTour, finishTour, dismissTour, openList, closeLayer, presence, presenceError,
+    [enabled, ready, settings, active, updateSettings, layer, mapFocus, mapHow, openMap, ackMap, here, setHere, tourProgress, serverToured, resumeTour, finishTour, dismissTour, openList, closeLayer, presence, presenceError,
       door, enterThroughDoor, stepOutside, clearDoor, staffDesks, staffDesksError, personCard, openPersonCard, closePersonCard, dmToast, dismissDmToast, holdDmToast, releaseDmToast, dmConversations, refreshDms, planStops, planMinutes, completePlanStop, justToured, tourIndex, startTour, setTourIndex, endTour, look, lookError, saveLook, reloadLook, lockerOpen, openLocker, closeLocker, meOpen, openMe, closeMe, audienceSwitch, viewAs, setViewAs],
   );
   return <Ctx.Provider value={value}><AudienceSwitchContext.Provider value={switchValue}>{children}</AudienceSwitchContext.Provider></Ctx.Provider>;

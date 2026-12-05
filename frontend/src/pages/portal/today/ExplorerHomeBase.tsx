@@ -5,6 +5,9 @@ import { useCampusView } from '../../../components/campus/useCampusView';
 import { buildingName } from '../../../components/campus/campusMap';
 import type { CampusBuilding, ExplorerAccess } from '../../../components/campus/campusMap';
 import { hasDmHost, openDmThroughShell } from '../../../components/campus/dmHost';
+import { TODAY_TOUR_PATH } from '../../../components/campus/tourLink';
+import { tourFor } from '../../../components/campus/tourSteps';
+import { tourMinutes } from '../../../components/campus/home/NextSteps';
 
 /**
  * Today as the Explorer's home base (C54, v13 T6): three small additions to the Today page, for an Explorer on the campus only
@@ -36,14 +39,17 @@ export function passLists(buildings: CampusBuilding[], accessOf: (b: CampusBuild
 
 export function ExplorerRailCards(): React.ReactElement {
   const navigate = useNavigate();
-  const { settings, staffDesks, startTour } = useCampus();
+  const { settings, staffDesks } = useCampus();
   const { buildings, accessOf } = useCampusView();
   const { open, peek } = passLists(buildings, accessOf, settings.workplaceNames);
   // C121: Maya answers in the shared chat, so the pass opens a conversation with her (her desk's enrollment id), not the
   // website's widget. No id (off duty, not seeded) or no DM host on this page: no button rather than a dead one.
   const maya = staffDesks?.find((d) => d.id === 'maya' && d.on_duty && !!d.enrollment_id);
   const mayaOn = !!maya && hasDmHost();
-  const tour = () => { navigate('/portal/campus'); startTour(); };
+  // Aleem's principle 3/5 (2026-12-04): through the campus's own tour link, so the tour waits for the daily gate (it used to start
+  // behind it when the gate was up) and is recorded as started from Today
+  const tour = () => navigate(TODAY_TOUR_PATH);
+  const stops = tourFor('explorer', buildings, accessOf, settings.workplaceNames)?.stops.length ?? 0;
   return (
     <>
       <div className="te-card te-scard te-explorer-pass" data-testid="te-explorer-pass">
@@ -57,7 +63,7 @@ export function ExplorerRailCards(): React.ReactElement {
       </div>
       <div className="te-card te-scard" data-testid="te-explore-campus">
         <h3><span aria-hidden="true">🧭</span> Explore the campus</h3>
-        <p className="te-muted">A 3-minute walk through what&rsquo;s open to you and what unlocks when you enroll.</p>
+        <p className="te-muted" data-testid="te-tour-line">{stops > 0 ? `About ${tourMinutes(stops)} min, ${stops} stops: what’s open to you and what unlocks when you enroll.` : 'What’s open to you and what unlocks when you enroll.'}</p>
         <button type="button" className="te-btn ghost sm te-pass-tour" onClick={tour} data-testid="te-take-tour">Take the tour</button>
       </div>
     </>

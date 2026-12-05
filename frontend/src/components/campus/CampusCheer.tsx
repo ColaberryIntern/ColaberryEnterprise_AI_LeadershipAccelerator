@@ -20,17 +20,30 @@ export default function CampusCheer({ burst = false, reduceMotion = false }: { b
   const busy = useRef(false);
   const seq = useRef(0);
 
+  // Aleem's principle 3 (2026-12-04, never blocking): a cheer can be closed, and its clock stops while the pointer or the keyboard
+  // is on it (so "Walk there" never vanishes from under a hand: WCAG 2.2.1). Closing moves on to the next cheer in the queue.
+  const ctl = useRef<{ close: () => void; pause: () => void; resume: () => void }>({ close: () => {}, pause: () => {}, resume: () => {} });
   useEffect(() => {
     let timer: number | null = null;
-    const next = () => {
+    let left = 0;
+    let since = 0;
+    const clear = () => { if (timer !== null) { window.clearTimeout(timer); timer = null; } };
+    const hide = () => { clear(); setNow(null); timer = window.setTimeout(next, GAP_MS); };
+    const arm = (ms: number) => { clear(); left = ms; since = Date.now(); timer = window.setTimeout(hide, ms); };
+    function next(): void {
       const c = queue.current.shift();
-      if (!c) { busy.current = false; setNow(null); return; }
+      if (!c) { busy.current = false; timer = null; setNow(null); return; }
       busy.current = true;
       setNow(c);
-      timer = window.setTimeout(() => { setNow(null); timer = window.setTimeout(next, GAP_MS); }, c.ms ?? 3600);
+      arm(c.ms ?? 3600);
+    }
+    ctl.current = {
+      close: () => { if (busy.current) hide(); },
+      pause: () => { if (timer !== null && left > 0) { clear(); left = Math.max(0, left - (Date.now() - since)); } },
+      resume: () => { if (busy.current && timer === null && left > 0) arm(left); },
     };
     const off = onCheer((c) => { queue.current.push(c); if (!busy.current) next(); });
-    return () => { off(); if (timer !== null) window.clearTimeout(timer); };
+    return () => { off(); clear(); };
   }, []);
 
   useEffect(() => {
@@ -48,12 +61,15 @@ export default function CampusCheer({ burst = false, reduceMotion = false }: { b
 
   return (
     <>
-      <div className={`cm-cheer${now ? ' is-on' : ''}${reduceMotion ? ' is-reduced' : ''}`} role="status" aria-live="polite" data-testid="cm-cheer">
+      <div className={`cm-cheer${now ? ' is-on' : ''}${reduceMotion ? ' is-reduced' : ''}`} role="status" aria-live="polite" data-testid="cm-cheer"
+        onMouseEnter={() => ctl.current.pause()} onMouseLeave={() => ctl.current.resume()}
+        onFocus={() => ctl.current.pause()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) ctl.current.resume(); }}>
         {now && (
           <>
             {now.big && <span className="cm-cheer-big" aria-hidden="true">{now.big}</span>}
             <div><b>{now.title}</b>{now.detail && <small>{now.detail}</small>}</div>
-            {now.action && <button type="button" onClick={() => { now.action!.run(); setNow(null); }} data-testid="cm-cheer-action">{now.action.label}</button>}
+            {now.action && <button type="button" onClick={() => { now.action!.run(); ctl.current.close(); }} data-testid="cm-cheer-action">{now.action.label}</button>}
+            <button type="button" className="cm-cheer-x" onClick={() => ctl.current.close()} aria-label="Close this message" data-testid="cm-cheer-close">{'×'}</button>
           </>
         )}
       </div>

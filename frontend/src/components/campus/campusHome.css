@@ -282,3 +282,10 @@
 .cm-prep-tick{position:absolute;top:-3px;width:2px;height:12px;background:var(--cm-art-prep-ink)}
 .cm-prep-more,.cm-prep-line{margin:4px 0;font-size:13px;color:var(--cm-art-prep-soft)}
 .cm-prep-go{min-height:44px;margin-top:6px;padding:0 14px;border:0;border-radius:6px;background:var(--cm-art-prep-go);color:var(--cm-art-prep-ink);font-weight:700}
+/* The shared guidance dismiss control (GuidanceDismiss.tsx; Aleem's principle 3): a "Remind me later" link and a ×. Tokens only. */
+.cm-guide-acts{display:inline-flex;align-items:center;gap:8px;flex:none}
+.cm-guide-acts .cm-guide-later{border:0;background:none;padding:4px 2px;font:inherit;font-size:12px;font-weight:600;color:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+.cm-guide-acts .cm-guide-later:focus-visible{outline:3px solid var(--cm-art-red);outline-offset:2px}
+/* The Explorer Today card's put-away × (Aleem's principle 3): the card stays a link; the × sits beside it in the top corner. */
+.cm-today-wrap{position:relative}
+.cm-today-wrap > .cm-guide-acts{position:absolute;top:6px;right:6px}
