@@ -17,6 +17,7 @@ import './today/TodayShell.css';
 import PortalShell from './today/PortalShell';
 import ClassroomNextStepHero from '../../components/timeline/ClassroomNextStepHero';
 import { bySectionOrder } from './classroomNextStep';
+import { weekCardsFor } from './classroomWeekCards';
 import { emitPointsEarned, onPointsEarned, emitCardCollected } from '../../services/pointsFx';
 import { filterCardsByQuery, tokenizeQuery } from '../../utils/classroomSearch';
 import { readViewSnapshot, restoreScroll, usePersistScrollOnScroll } from '../../hooks/useScrollRestore';
@@ -179,7 +180,12 @@ const ClassroomPage: React.FC = () => {
     // free-tier student's week-0 content back into Classroom. Show nothing instead;
     // the empty state below directs them to Today, where that content actually lives.
     if (weeks.length === 0) return [];
-    return feed.cards.filter((c) => c.week === week).sort(bySectionOrder(feed.buckets));
+    // RI-2 reach: that week's own cards PLUS every evergreen notice (`week: null` in the
+    // announcement band), so one notice reaches all twelve weeks instead of twelve copies.
+    // The rule and the reasoning live in `classroomWeekCards.ts`, where they are unit-tested --
+    // this was an inline predicate, and a rule that decides what every student sees should not
+    // only be reachable by mounting the page.
+    return weekCardsFor(feed.cards, week).sort(bySectionOrder(feed.buckets));
   }, [feed, weeks, week]);
 
   const done = weekCards.filter((c) => c.status === 'completed').length;

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import portalApi from '../../utils/portalApi';
 import { TimelineFeedCard } from './TimelineCard';
+import CardBody from './CardBody';
 import VideoEmbed, { WatchBeatPayload, type WatchBeatMeta } from './VideoEmbed';
 import SkillsJarPanel from './SkillsJarPanel';
 import { parseVideoUrl, videoThumbnail } from '../../utils/videoEmbed';
@@ -390,8 +391,13 @@ const CardDetailBody: React.FC<Props> = ({ card, preview, onComplete, onEnterWor
         {!isSurvey && !isAssessment && (
         <div className="tld-about">
           {(isVideo || blog) && <div className="tld-lab">About this {blog ? 'post' : source ? 'video' : 'activity'}</div>}
+          {/* RI-2: the same renderer as the feed tile. This surface already kept the author's
+              line breaks (`.tld-desc` carries `white-space: pre-line`), but it supported no bold,
+              no lists and no links either -- so the student's second and third complaints were
+              true of BOTH surfaces, and a fix applied only to the tile would have swapped which
+              one was wrong. */}
           {card.description
-            ? <p className="tld-desc">{card.description}</p>
+            ? <CardBody body={card.description} className="tld-desc" />
             : <p className="tld-desc muted">No description yet.</p>}
           <div className="tld-facts">
             {presenter && <span><b>Presenter</b>{presenter}</span>}

@@ -8,6 +8,7 @@
  */
 import { CoverageGap } from './coverageGapEngine';
 import { VideoCandidate, SearchOptions, searchShortVideos } from './youtubeClient';
+import { isLikelyNonEnglishText } from '../intel/languageGuard';
 
 export interface CuratedVideo extends VideoCandidate {
   competency: string;        // canonical gap id this video fills
@@ -57,6 +58,30 @@ export function isOnTopic(title: string): boolean {
   return TECH_ANCHORS.some((a) => t.includes(` ${a} `) || t.includes(`${a} `) || t.includes(` ${a}`));
 }
 
+/**
+ * RI-14 — the same guard as `isOnTopic` above, for the same stated reason, on a
+ * different axis: better to leave a gap unfilled than to key a video a student
+ * cannot follow to the coverage it is meant to fill.
+ *
+ * A Tamil-language video was published into Week 4 as English coverage. The
+ * detector already existed — `intel/languageGuard` is pure, unit-tested, and
+ * lists `tamil` among its non-English words — but it had exactly ONE caller
+ * (`intel/sources/aiVideoStreamSource`), and the curriculum surface never asked
+ * it. This is that call.
+ *
+ * Title AND channel are both checked. RI-14's own video announced its language
+ * in the channel name ("AI Coach John (Tamil)") while its title read as
+ * English; the reverse — an English channel posting a non-English video — is
+ * just as real.
+ *
+ * This is a COVERAGE decision, not a quality judgment. The video may be
+ * excellent; it simply cannot stand as English-language coverage for an
+ * English-language week.
+ */
+export function isEnglishCandidate(c: Pick<VideoCandidate, 'title' | 'channel'>): boolean {
+  return !isLikelyNonEnglishText(c?.title, c?.channel);
+}
+
 /** PURE — rank candidates for a gap by title relevance, popularity, duration fit. */
 export function rankCandidates(cands: VideoCandidate[], gapLabel: string): VideoCandidate[] {
   const words = gapLabel.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
@@ -103,8 +128,18 @@ export async function curateVideosForGaps(
       continue;
     }
     if (candidates.length) gotAny = true;
-    // On-topic only (kills off-domain misfires) and no repeats across gaps.
-    const ranked = rankCandidates(candidates, gap.label).filter((c) => isOnTopic(c.title) && !usedVideoIds.has(c.video_id));
+    // On-topic only (kills off-domain misfires), English only (RI-14), and no
+    // repeats across gaps.
+    const onTopic = rankCandidates(candidates, gap.label).filter((c) => isOnTopic(c.title) && !usedVideoIds.has(c.video_id));
+    const ranked = onTopic.filter(isEnglishCandidate);
+    const droppedForLanguage = onTopic.length - ranked.length;
+    if (droppedForLanguage > 0) {
+      // Named, not silent: this module promises "records every gap it leaves
+      // unfilled (no silent drop)", and a gap left unfilled because its only
+      // candidates were non-English is actionable in a way "no candidates" is
+      // not -- a human can go and pick one.
+      notes.push(`Skipped ${droppedForLanguage} non-English candidate${droppedForLanguage === 1 ? '' : 's'} for "${gap.label}".`);
+    }
     if (!ranked.length) {
       unfilled.push({ competency: gap.competency, label: gap.label, reason: 'no_candidates' });
       continue;
@@ -170,7 +205,15 @@ export async function curateTopicPack(
     try { cands = await deps.search(theme, { minSeconds: opts.minSeconds, maxSeconds: opts.maxSeconds }); }
     catch (e: any) { notes.push(`Search failed for "${theme}": ${e?.message || 'error'}.`); continue; }
     if (cands.length) gotAny = true;
-    for (const c of rankCandidates(cands, theme).filter((x) => isOnTopic(x.title))) {
+    // Same two guards as the gap path. Wiring only that one would have left
+    // this themed pack -- Week 0's "latest in AI" -- still able to key a
+    // non-English video to coverage.
+    const themed = rankCandidates(cands, theme).filter((x) => isOnTopic(x.title));
+    const english = themed.filter(isEnglishCandidate);
+    if (themed.length > english.length) {
+      notes.push(`Skipped ${themed.length - english.length} non-English candidate${themed.length - english.length === 1 ? '' : 's'} for "${theme}".`);
+    }
+    for (const c of english) {
       if (collected.length >= count) break;
       if (seen.has(c.video_id)) continue;
       if (budgetSeconds > 0 && usedSeconds + c.duration_seconds > budgetSeconds) continue;

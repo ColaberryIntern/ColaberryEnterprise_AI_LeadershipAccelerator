@@ -214,6 +214,46 @@ describe('the real production corpus (150 videos, YouTube Data API, 2026-08-23)'
       : classifyAbsent({ oembedStatus: row.oembedStatus ?? null, throttled: false }),
   }));
 
+  // RI-14. The corpus was SILENT about language, not wrong about it: the Tamil
+  // row is `expected: HEALTHY` because that video genuinely is public,
+  // processed and embeddable, which is the only question `state` answers. So
+  // the row GAINED an `expected_language` rather than having a correct
+  // `expected` flipped -- flipping it would also have broken the 147/3
+  // assertions below, which were reproduced by two methods on two days and are
+  // the corpus's whole value.
+  it('flags BOTH non-English channels as advisories, without disturbing their state', () => {
+    // TWO rows, not one. RI-14 was reported as a single Tamil video in Week 4,
+    // and that one was removed in production -- but wiring the guard to this
+    // corpus immediately surfaced a second, still published: 2GgFteJosg8 on the
+    // channel 'Zhi Yong AI' (CJK characters), also sitting at expected HEALTHY.
+    // So the reported instance was an instance, not the instance, which is the
+    // argument for the blueprint sweep script shipping alongside this.
+    const rows = corpus.filter((r) => r.expected_language === 'non_english');
+    // The premise, asserted rather than assumed: if the rows ever lose their
+    // markers this test must fail loudly, not quietly pass over nothing.
+    expect(rows.map((r) => r.video_id).sort()).toEqual(['2GgFteJosg8', 'wNKTBCuuMUU']);
+
+    rows.forEach((row) => {
+      const v = verdicts.find((x) => x.row.video_id === row.video_id)!;
+      expect(v.verdict.channel_language_suspect).toBe(true);
+      // Still HEALTHY, and still not actionable -- a language suspicion is a
+      // curriculum-owner judgment, never a page-someone-now failure.
+      expect(v.verdict.state).toBe('HEALTHY');
+      expect(v.verdict.actionable).toBe(false);
+    });
+  });
+
+  it('leaves every English-channel verdict byte-identical to before', () => {
+    // The flag is only set when true, so an unaffected verdict must not even
+    // carry the key -- otherwise this is a silent shape change on 148 rows.
+    const flagged = new Set(['2GgFteJosg8', 'wNKTBCuuMUU']);
+    const others = verdicts.filter((v) => !flagged.has(v.row.video_id));
+    expect(others).toHaveLength(148);
+    others.forEach((v) => {
+      expect(Object.prototype.hasOwnProperty.call(v.verdict, 'channel_language_suspect')).toBe(false);
+    });
+  });
+
   it('reports all 147 healthy videos as clean, with zero manufactured failures', () => {
     const expectedHealthy = verdicts.filter((v) => v.row.expected === 'HEALTHY');
     expect(expectedHealthy).toHaveLength(147);

@@ -18,6 +18,7 @@ import StudentTask from '../../models/StudentTask';
 import { createProjectForEnrollment, getProjectByEnrollment } from '../projectService';
 import { getOwnedProjectTree } from './projectReadService';
 import { importTaskToAttributes, isTaskStatus, type ImportTaskInput } from './projectWriteDto';
+import { recomputeListStatus, recomputeListStatusForTask } from './listStatus';
 import type { ProjectTreeDto } from './projectTreeDto';
 
 export interface ImportListInput { cluster: string; title?: string; position?: number; tasks: ImportTaskInput[]; }
@@ -165,6 +166,9 @@ export async function setTaskStatus(
   const project = await Project.findByPk(task.project_id);
   if (!project || String((project as any).enrollment_id) !== String(enrollmentId)) return null;
   await StudentTask.update({ status }, { where: { id: taskId } });
+  // RI-7: the list that owns this task now says something different about itself.
+  // After the write, never before -- the roll-up must describe what was persisted.
+  await recomputeListStatusForTask(taskId);
   return { id: taskId, status };
 }
 
@@ -189,6 +193,7 @@ export async function setTaskStatusByStory(
   const task = await StudentTask.findOne({ where: { project_id: project.id, story_id: storyId } });
   if (!task) return null;
   await StudentTask.update({ status }, { where: { id: task.id } });
+  await recomputeListStatusForTask(String(task.id));  // RI-7
   return { id: String(task.id), story_id: storyId, status };
 }
 
@@ -268,6 +273,10 @@ export async function markTaskVerifiedComplete(
     },
     { where: { id: task.id } },
   );
+  // RI-7: this is one of only two paths that can ever produce `complete`, so it is
+  // the one that can take a list from in_progress to complete. Idempotent with the
+  // replay above: a second run derives the same value and writes nothing.
+  await recomputeListStatusForTask(String(task.id));
   // student_tasks.verified_at is what points will actually gate on; this line is
   // the trail that answers "why?" — the run or reviewer behind that timestamp.
   log('task_verified_complete', {
@@ -343,6 +352,7 @@ export async function importProject(enrollmentId: string, payload: ImportProject
     return getOwnedProjectTree(enrollmentId, project.id);
   }
 
+  const touchedListIds: string[] = [];
   await sequelize.transaction(async (t: Transaction) => {
     let listPos = 0;
     for (const l of payload.lists) {
@@ -409,8 +419,33 @@ export async function importProject(enrollmentId: string, payload: ImportProject
           await StudentTask.create(attrs, { transaction: t });
         }
       }
+      // RI-7, THE FIFTH TRANSITION SITE. Collected here, recomputed after the commit
+      // (see below). This path writes task statuses in BULK -- the `row.update({ status:
+      // nextStatus })` above can mirror a client `in_progress` -- and it creates the list
+      // itself with a hardcoded `not_started`, so without the recompute an import leaves
+      // the list claiming nothing has started.
+      touchedListIds.push(String(list.id));
     }
   });
+
+  /*
+   * The recompute runs AFTER the transaction commits, not inside it, and that ordering is
+   * the whole design:
+   *
+   *  - Inside, a failed query would POISON the transaction (Postgres aborts it, and every
+   *    later statement fails), so the student's entire plan import would be lost because a
+   *    derived convenience column could not be written. Catching the error there would be a
+   *    false comfort -- the transaction is already dead by then.
+   *  - Outside, FR-013's atomicity is untouched. A rolled-back import never reaches this
+   *    line at all, because the transaction rejects and the function propagates -- so there
+   *    is no "recomputed status left behind by a rollback" case to guard against.
+   *
+   * Once per list, not once per task: a per-task call would do one read-and-write per task
+   * per list for no extra truth. The worst case is a crash between the commit and these
+   * writes, which leaves a stale list status -- exactly what the backfill script repairs,
+   * and no worse than the state this ticket is fixing.
+   */
+  for (const listId of touchedListIds) await recomputeListStatus(listId);
 
   // Read the tree AFTER the transaction commits so the caller never sees rows
   // that a later rollback would erase.

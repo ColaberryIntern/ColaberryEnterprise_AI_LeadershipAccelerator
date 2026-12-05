@@ -9,7 +9,8 @@ import type { PromptEval, Readiness, RtOpen } from './runtimeApi';
  */
 type Card = RtOpen['card'];
 
-/** Hero — the type's picture with the lesson title ON the image. */
+/** Hero — the card's picture (the author's Image URL, else the type's banner) with the lesson
+ *  title ON the image. The CALLER picks which source wins; this component only draws one. */
 export function RuntimeHero({ src, title }: { src: string; title: string }): React.ReactElement {
   return (
     <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', marginBottom: 14 }}>

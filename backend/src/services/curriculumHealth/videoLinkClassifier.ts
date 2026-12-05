@@ -23,7 +23,7 @@
  * deliberately, and there is no code path on which a missing id becomes HEALTHY.
  *
  * WHY UNKNOWN NEVER ALERTS. A quota exhaustion, a rejected key, an IP
- * restriction, a timeout or a response shape we do not recognise must never be
+ * restriction, a timeout or a response shape we do not recognize must never be
  * reported as a dead video. Every inconclusive signal lands in UNKNOWN, which is
  * counted and reported and never paged on. "I could not see" has to stay
  * distinguishable from "everything is fine" in both directions: UNKNOWN is not
@@ -36,6 +36,7 @@
  */
 
 import type { ApiVideo } from './videoLinkApiClient';
+import { isLikelyNonEnglishText } from '../intel/languageGuard';
 
 /** Failure modes are separated because the remedy differs completely. */
 export type VideoState =
@@ -47,7 +48,7 @@ export type VideoState =
   | 'REGION_BLOCKED'
   /**
    * The API returned no record for this id, and the discriminator could not say
-   * which flavour of gone it is. Still a real failure — a trusted `videos.list`
+   * which flavor of gone it is. Still a real failure — a trusted `videos.list`
    * omits an id only when it is private, deleted, or its channel is closed — but
    * an honest one that does not pretend to know which.
    */
@@ -77,6 +78,45 @@ export interface Verdict {
   actionable: boolean;
   detail: string;
   remedy: string;
+  /**
+   * RI-14 — the uploader's channel name reads as non-English.
+   *
+   * ADVISORY, AND DELIBERATELY NOT A `VideoState`, for two reasons.
+   *
+   * First, `state` answers exactly one question: can a student open and play
+   * this link, in our iframe, in our region. A Tamil-language video is
+   * `HEALTHY` by that measure because it genuinely is — public, processed,
+   * embeddable. Widening the state to also mean "wrong language" would make one
+   * exported enum answer two unrelated questions.
+   *
+   * Second, this classifier only ever sees `ApiVideo`, which carries
+   * `channelTitle` and NO VIDEO TITLE. So the only language evidence available
+   * here is the channel name — weaker than what actually caused RI-14, which
+   * was a video title. Reaching the title would mean extending `ApiVideo` and
+   * the API `parts`.
+   *
+   * The real prevention therefore lives upstream, where titles exist:
+   * `composer/videoCurationService.isEnglishCandidate` refuses to key a
+   * non-English candidate to a coverage gap in the first place.
+   *
+   * IT HAS NO READER YET, AND THAT IS STATED HERE RATHER THAN IMPLIED. Nothing in
+   * production reads `channel_language_suspect` today: the classifier computes it
+   * and `videoLinkHealthService` does not carry it into `VideoFailure`. The sweep
+   * that finds already-published offenders is `scripts/auditBlueprintVideoLanguage`,
+   * which reads `curriculum_blueprints` by SQL and never calls this classifier at
+   * all — so this field is not what makes that sweep work, and a comment claiming
+   * otherwise would be the kind of justification-after-the-fact this repo treats as
+   * a defect. What it actually is: the language dimension added to the classifier's
+   * own verdict, where a health-report reader can pick it up without another pass
+   * over the API. Giving it that reader is the natural follow-up.
+   *
+   * It never sets `actionable` — a language suspicion is a curriculum-owner
+   * judgment, not a page-someone-now failure — and that is the reason it is an
+   * advisory field rather than a `VideoState` member: `videoLinkHealthService`
+   * builds `VideoFailure` from `state`, so a new state would have flowed straight
+   * into the alerting path.
+   */
+  channel_language_suspect?: boolean;
 }
 
 /**
@@ -154,6 +194,18 @@ function regionBlocked(v: ApiVideo): boolean {
  * remedy that actually resolves the card.
  */
 export function classifyPresent(v: ApiVideo): Verdict {
+  return withLanguageAdvisory(v, classifyPresentState(v));
+}
+
+/** RI-14 — attach the advisory flag without touching `state` or `actionable`.
+ *  Only set when true, so an unaffected verdict is byte-identical to before. */
+function withLanguageAdvisory(v: ApiVideo, verdict: Verdict): Verdict {
+  return isLikelyNonEnglishText(v?.channelTitle)
+    ? { ...verdict, channel_language_suspect: true }
+    : verdict;
+}
+
+function classifyPresentState(v: ApiVideo): Verdict {
   if (v.uploadStatus && DEAD_UPLOAD_STATES.has(v.uploadStatus)) {
     return {
       state: 'REMOVED',

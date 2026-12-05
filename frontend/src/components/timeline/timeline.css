@@ -165,6 +165,27 @@
 .tl-de .fc-rb:last-of-type{margin-bottom:0}
 .tl-de .fc-rb-lab{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted,#6B6B6B);margin-bottom:4px}
 .tl-de .fc-rb-val{font-size:14.5px;line-height:1.55;color:var(--text-body);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* RI-2 - CardBody: ONE body renderer for the feed tile and the card drawer.
+   The paragraph carries `white-space: pre-wrap` from the component itself, so neither surface can
+   lose the author's line breaks again by forgetting a CSS property - which is exactly how the tile
+   and the drawer came to disagree. These rules only supply the type scale, the list indentation
+   and the link color; they are scoped under the surface classes so the drawer keeps its own
+   larger type. */
+.tl-de .cb>*:last-child{margin-bottom:0}
+.tl-de .cb-p{margin:0 0 10px;overflow-wrap:anywhere}
+.tl-de .cb-ul,.tl-de .cb-ol{margin:0 0 10px;padding-left:20px}
+.tl-de .cb-ul li,.tl-de .cb-ol li{margin-bottom:4px;overflow-wrap:anywhere}
+.tl-de .cb-link{color:var(--accent,#367895);font-weight:600;text-decoration:underline;overflow-wrap:anywhere}
+.tl-de .cb-link:hover{text-decoration:none}
+.tl-de .cb strong{font-weight:800}
+/* Feed tile: inherits the tile's own smaller body size from `.fc-body p` above. */
+.tl-de .fc-body .cb-p,.tl-de .fc-body .cb-ul li,.tl-de .fc-body .cb-ol li{color:var(--text-body);font-size:14.5px}
+.tl-de .fcard.compact .fc-body .cb-p,.tl-de .fcard.compact .fc-body .cb-ul li,.tl-de .fcard.compact .fc-body .cb-ol li{font-size:13.5px}
+/* Drawer: `.tld-desc` is now the CardBody wrapper rather than a <p>, so its own font rules have to
+   reach the paragraphs and list items inside it. */
+.tl-de .cb.tld-desc{margin:0 0 12px}
+.tl-de .cb.tld-desc .cb-p,.tl-de .cb.tld-desc li{color:var(--text-body);font-size:15px;line-height:1.6}
 /* A post shows three lines on the tile and expands in place — Ali, 2026-09-12:
    "3 lines max with the ability for the user to expand the text." The height
    itself is set inline from POST_CLAMP_LINES so the number of LINES lives in
