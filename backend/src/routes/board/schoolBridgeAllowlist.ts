@@ -22,12 +22,11 @@ const PARAMS: Record<string, RegExp> = {
   id: /^[A-Za-z0-9_-]{1,80}$/,
   messageId: /^[A-Za-z0-9_-]{1,80}$/,
   postId: /^[A-Za-z0-9_-]{1,80}$/,
-  eventId: /^[A-Za-z0-9_-]{1,80}$/,
   storyId: /^[A-Za-z0-9_.-]{1,80}$/,
   weekNum: /^\d{1,2}$/,
 };
 
-/** SE1.2 Course, SE1.3 Project, SE1.4 Connect. SE1.5 appends Campus; every entry is reach-tested. */
+/** SE1.2 Course, SE1.3 Project, SE1.4 Connect, SE1.5 Campus; every entry is reach-tested. */
 export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/classroom' },
   { method: 'POST', pattern: '/api/portal/classroom/cards/:cardId/complete' },
@@ -76,6 +75,31 @@ export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/dm/:roomId/messages' },
   { method: 'POST', pattern: '/api/portal/dm/:roomId/send' },
   { method: 'POST', pattern: '/api/portal/dm/:roomId/read' },
+  // SE1.5 Campus: path + schedule (campusRoutes, campusWeekdaySessionsRoutes), events and RSVPs (participantRoutes open
+  // house, communityRoomsRoutes bookings), the community feed (posts, comments, likes, report), the portfolio summary
+  // (careerPortfolioRoutes, read only) and cert prep (certPrepRoutes.ts:76-267: start, answer, complete).
+  { method: 'GET', pattern: '/api/portal/campus/my-progress' },
+  { method: 'GET', pattern: '/api/portal/campus/weekday-sessions' },
+  { method: 'GET', pattern: '/api/portal/events' },
+  { method: 'POST', pattern: '/api/portal/open-house/:id/rsvp' },
+  { method: 'GET', pattern: '/api/portal/community/rooms/:id/bookings' },
+  { method: 'POST', pattern: '/api/portal/community/bookings/:id/rsvp' },
+  { method: 'POST', pattern: '/api/portal/community/bookings/:id/join' },
+  { method: 'GET', pattern: '/api/portal/community/posts' },
+  { method: 'POST', pattern: '/api/portal/community/posts' },
+  { method: 'GET', pattern: '/api/portal/community/posts/:postId' },
+  { method: 'GET', pattern: '/api/portal/community/posts/:postId/comments' },
+  { method: 'POST', pattern: '/api/portal/community/posts/:postId/comments' },
+  { method: 'POST', pattern: '/api/portal/community/posts/:postId/like' },
+  { method: 'POST', pattern: '/api/portal/community/posts/:postId/report' },
+  { method: 'GET', pattern: '/api/portal/career/portfolio-page' },
+  { method: 'GET', pattern: '/api/portal/cert-prep' },
+  { method: 'GET', pattern: '/api/portal/cert-prep/domains' },
+  { method: 'GET', pattern: '/api/portal/cert-prep/sessions' },
+  { method: 'POST', pattern: '/api/portal/cert-prep/sessions' },
+  { method: 'GET', pattern: '/api/portal/cert-prep/sessions/:sessionId' },
+  { method: 'POST', pattern: '/api/portal/cert-prep/sessions/:sessionId/responses' },
+  { method: 'POST', pattern: '/api/portal/cert-prep/sessions/:sessionId/complete' },
 ];
 
 /** Routes that mint credentials: refused even if someone adds them to BRIDGE_ROUTES by mistake. */

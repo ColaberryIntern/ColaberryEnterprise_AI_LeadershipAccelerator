@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { matchBridge, BRIDGE_ROUTES, NEVER_BRIDGED } from '../board/schoolBridgeAllowlist';
 
 /** SE1.2 (CC-20261205-sch1): the portal bridge only ever reaches allowlisted portal routes, in canonical form. */
@@ -51,5 +53,22 @@ describe('matchBridge', () => {
     expect(matchBridge('GET', '/api/portal/verify', rogue)).toBeNull();
     expect(matchBridge('POST', '/api/portal/handoff')).toBeNull(); // and not on the real list
     expect(BRIDGE_ROUTES.some((r) => NEVER_BRIDGED.some((n) => n.test(r.pattern)))).toBe(false);
+  });
+});
+
+describe('every allowlisted route is a real portal route', () => {
+  it("each METHOD + pattern is declared by a portal router under routes/ (a renamed portal route fails here, not in a student's SYNAPSE)", () => {
+    const dir = path.join(__dirname, '..');
+    // Whitespace removed, so `router.get(\n  '/api/...'` (careerPortfolioRoutes) matches like a one-liner.
+    const src = fs.readdirSync(dir).filter((f) => f.endsWith('.ts')).map((f) => {
+      const text = fs.readFileSync(path.join(dir, f), 'utf8');
+      const prefix = /const P = '([^']+)'/.exec(text)?.[1]; // communityRoomsRoutes declares its paths as `${P}/...`
+      return prefix ? text.split('${P}').join(prefix) : text;
+    }).join(' ').replace(/\s+/g, '');
+    const declared = (method: string, pattern: string) =>
+      ["'", '`'].some((q) => src.includes(`router.${method.toLowerCase()}(${q}${pattern}${q}`));
+    const missing = BRIDGE_ROUTES.filter((r) => !declared(r.method, r.pattern)).map((r) => `${r.method} ${r.pattern}`);
+    expect(missing).toEqual([]);
+    expect(declared('GET', '/api/portal/no-such-route')).toBe(false); // the check itself can fail
   });
 });
