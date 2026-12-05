@@ -91,6 +91,12 @@ import { daysLeft, when } from './outboundTime';
  * the first one closing. Open is a toggle, so the same button closes what it opened.
  */
 
+/**
+ * One page of the queue. 50 matches the route's own default, so the first request a browser
+ * makes is the one the backend was already tuned for, and the route's hard ceiling is 200.
+ */
+const PAGE_SIZE = 50;
+
 export default function AgentOutboundTab(): React.ReactElement {
   const [queue, setQueue] = useState<MayaOutboundSummary[]>([]);
   const [open, setOpen] = useState<MayaOutboundDetail | null>(null);
@@ -100,12 +106,23 @@ export default function AgentOutboundTab(): React.ReactElement {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  /**
+   * The size of the whole queue, and where this page starts in it - added 2026-12-05.
+   *
+   * The tab previously held neither. It asked for the default page and titled itself with
+   * `queue.length`, so on a queue of 802 it read "Waiting for you (50)" and there was no
+   * control, and no number, that would have told the reader otherwise.
+   */
+  const [total, setTotal] = useState(0);
+  const [offset, setOffset] = useState(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (at: number) => {
     setLoading(true);
     try {
-      const res = await listOutboundQueue();
+      const res = await listOutboundQueue(PAGE_SIZE, at);
       setQueue(res.pending);
+      setTotal(res.total);
+      setOffset(res.offset);
       setError(null);
     } catch (e) {
       setError(mayaErrorMessage(e, 'Could not read the outbound queue.'));
@@ -114,7 +131,17 @@ export default function AgentOutboundTab(): React.ReactElement {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  /**
+   * Deciding a message removes it from the queue, which shifts every row after it back by one.
+   * Reloading the SAME offset would then skip a message, so after a decision the page reloads
+   * from a position clamped to what is left. Skipping a message is the failure that matters
+   * here: an unreviewed message is indistinguishable from a reviewed one once it scrolls past.
+   */
+  const reload = useCallback(() => {
+    void load(Math.max(0, Math.min(offset, Math.max(0, total - 1))));
+  }, [load, offset, total]);
+
+  useEffect(() => { void load(0); }, [load]);
 
   const openOne = useCallback(async (id: string) => {
     setOpening(true);
@@ -166,7 +193,7 @@ export default function AgentOutboundTab(): React.ReactElement {
           : `Rejected. Nothing was sent.`,
       });
       setOpen(null);
-      await load();
+      reload();
     } catch (e) {
       // The server's own sentence, not a generic failure: "this message changed after it was
       // composed", "this message is sent, not awaiting approval", "delivery failed, nothing was
@@ -175,7 +202,7 @@ export default function AgentOutboundTab(): React.ReactElement {
     } finally {
       setBusy(false);
     }
-  }, [open, note, load]);
+  }, [open, note, reload]);
 
   /**
    * The opened message, drawn wherever its own row is. Both tables call this, and only the one
@@ -204,11 +231,11 @@ export default function AgentOutboundTab(): React.ReactElement {
       )}
 
       <SectionCard
-        title={`Waiting for you${queue.length ? ` (${queue.length})` : ''}`}
+        title={`Waiting for you${total ? ` (${total})` : ''}`}
         icon="time-line"
         subtitle="Open a message to read it. There is no way to decide one from this list, on purpose."
         actions={(
-          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void load()} disabled={loading}>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => reload()} disabled={loading}>
             <i className="ri-refresh-line" aria-hidden="true" /> Refresh
           </button>
         )}
@@ -318,6 +345,36 @@ export default function AgentOutboundTab(): React.ReactElement {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {/* The pager is rendered whenever the queue is larger than one page, and it states the
+            range in words rather than only drawing arrows. "Showing 1 to 50 of 802" is the
+            sentence whose absence caused this: a reviewer could clear the screen and reasonably
+            conclude the work was finished. */}
+        {!loading && total > PAGE_SIZE && (
+          <div className="d-flex align-items-center justify-content-between mt-3 flex-wrap gap-2">
+            <span className="small text-muted" data-testid="outbound-queue-range">
+              Showing {offset + 1} to {Math.min(offset + queue.length, total)} of {total} waiting.
+              Each one is decided on its own.
+            </span>
+            <div className="btn-group btn-group-sm" role="group" aria-label="Queue pages">
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => void load(Math.max(0, offset - PAGE_SIZE))}
+                disabled={loading || offset === 0}
+              >
+                <i className="ri-arrow-left-s-line" aria-hidden="true" /> Previous
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary"
+                onClick={() => void load(offset + PAGE_SIZE)}
+                disabled={loading || offset + queue.length >= total}
+              >
+                Next <i className="ri-arrow-right-s-line" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         )}
       </SectionCard>

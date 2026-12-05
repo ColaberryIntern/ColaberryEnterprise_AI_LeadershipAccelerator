@@ -22,10 +22,15 @@ import request from 'supertest';
  */
 
 const mockList = jest.fn();
+const mockCount = jest.fn();
 const mockApprove = jest.fn();
 const mockReject = jest.fn();
 jest.mock('../../../services/maya/mayaOutboundQueue', () => ({
   listPendingOutbound: (...a: unknown[]) => mockList(...a),
+  // Added 2026-12-05 with the route's total. Omitting it here is not a harmless gap: the route
+  // calls it, so an absent mock makes every list request a 500, which is how the four failures
+  // that caught this appeared.
+  countPendingOutbound: (...a: unknown[]) => mockCount(...a),
   approveOutbound: (...a: unknown[]) => mockApprove(...a),
   rejectOutbound: (...a: unknown[]) => mockReject(...a),
 }));
@@ -83,6 +88,9 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 
 beforeEach(() => {
   mockList.mockReset().mockResolvedValue([row()]);
+  // A deliberately DIFFERENT number from the one-row default page, so any test that conflates
+  // the total with the page length fails instead of passing on a coincidence.
+  mockCount.mockReset().mockResolvedValue(802);
   mockFindByPk.mockReset().mockResolvedValue(row());
   mockApprove.mockReset().mockResolvedValue({ ok: true, id: ID, status: 'sent' });
   mockReject.mockReset().mockResolvedValue({ ok: true, id: ID, status: 'rejected' });
@@ -127,9 +135,47 @@ describe('GET /api/admin/maya/outbound', () => {
     expect(mockList).not.toHaveBeenCalled();
   });
 
-  it('passes a valid limit through', async () => {
+  it('passes a valid limit through, with the default offset', async () => {
     await request(app()).get('/api/admin/maya/outbound?limit=5').set('Authorization', ALI);
-    expect(mockList).toHaveBeenCalledWith(5);
+    expect(mockList).toHaveBeenCalledWith(5, 0);
+  });
+
+  // ── THE QUEUE'S REAL SIZE ─────────────────────────────────────────────────
+  //
+  // Until 2026-12-05 this route answered `count: rows.length` and the tab printed it as the
+  // number waiting. On a queue of 802 served 50 at a time it read "Waiting for you (50)".
+  // These tests exist so the page length can never again be the only number a reader sees.
+
+  it('reports the TOTAL waiting, not the size of the page', async () => {
+    mockList.mockResolvedValueOnce([row(), row()]);
+    mockCount.mockResolvedValueOnce(802);
+    const res = await request(app()).get('/api/admin/maya/outbound').set('Authorization', ALI);
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(802);
+    // Both numbers are present and they are NOT the same number: a test that only checked
+    // `total` would pass against a route that set total = rows.length.
+    expect(res.body.count).toBe(2);
+    expect(res.body.total).not.toBe(res.body.count);
+  });
+
+  it('passes an offset through, so a reader can reach past the first page', async () => {
+    await request(app()).get('/api/admin/maya/outbound?limit=50&offset=750').set('Authorization', ALI);
+    expect(mockList).toHaveBeenCalledWith(50, 750);
+  });
+
+  it('echoes the limit and offset it actually used', async () => {
+    mockList.mockResolvedValueOnce([]);
+    mockCount.mockResolvedValueOnce(802);
+    const res = await request(app()).get('/api/admin/maya/outbound?offset=800').set('Authorization', ALI);
+    // A page past the end is empty rather than an error: it is the honest answer, and it is
+    // what the Next button produces when rows are decided while the reader is on the last page.
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ limit: 50, offset: 800, count: 0, total: 802 });
+  });
+
+  it('refuses a negative offset rather than emitting a broken query', async () => {
+    const res = await request(app()).get('/api/admin/maya/outbound?offset=-1').set('Authorization', ALI);
+    expect(res.status).toBe(400);
   });
 });
 

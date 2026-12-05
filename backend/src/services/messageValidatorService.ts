@@ -259,6 +259,40 @@ export function validateSubjectLine(
     autoFixed.push('Replaced em/en dashes in subject');
   }
 
+  // Explorer fact guard on the SUBJECT LINE - added 2026-12-05.
+  //
+  // ## THE BODY WAS SCREENED AND THE SUBJECT WAS NOT, SO THE CLAIM MOVED
+  //
+  // Step 9 of validateGeneratedMessage runs exactly this check over the body, and on the
+  // 2026-12-05 render it refused 74 drafts for telling a person where they stood in the
+  // curriculum. Not one of the 797 drafts that PASSED carries such a claim in its body,
+  // which is how we know that screen works.
+  //
+  // 74 of those same 797 carry the claim in the SUBJECT: "Your next lesson is MCP server",
+  // 34 times over, plus 18 further wordings. They reached the approval queue, where Ali read
+  // one. The generator did not stop making the claim; it made it in the one field nothing read.
+  //
+  // This is not a second guard. It is the same function over the other half of the message.
+  // A screen that covers the body alone is not a screen, it is somewhere for the claim to move.
+  //
+  // ## GATED ON context.explorer, EXACTLY AS THE BODY CHECK IS
+  //
+  // Every other campaign calls this function too (aiMessageService.ts:672). `context.explorer`
+  // is the discriminator there and here, so no non-Explorer subject line changes behaviour.
+  // The optional chain matters as much as the gate: `messageValidatorPartialContext.test.ts`
+  // calls this with `{}` and requires it not to throw.
+  //
+  // ## IT FAILS CLOSED, AND THE ISSUE IS NOT AUTO-FIXED
+  //
+  // The false-familiarity rule above rewrites the subject and records an autoFix. This does
+  // not, deliberately: there is no correct rewrite of a claim about a person whose real
+  // position nothing resolved. Dropping the phrase would leave a subject that no longer
+  // matches its body. The honest outcome is a refusal the render records as a rejection, so
+  // the message is never queued for a human to approve under time pressure.
+  if (context?.explorer) {
+    issues.push(...explorerFactIssues(cleaned, context.explorer));
+  }
+
   if (autoFixed.length > 0) {
     console.log(`[Validator] Subject auto-fixed: ${autoFixed.join(', ')}`);
   }

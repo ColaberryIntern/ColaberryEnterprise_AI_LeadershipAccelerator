@@ -24,4 +24,24 @@ export function isFullAdmin(who: { adminRole: string | null; mgmtRole: string | 
 
 export const FULL_ADMIN_LINKS: readonly NavLink[] = [
   { path: '/admin/voice-studio', label: 'Voice Studio', icon: 'phone-line' },
+  // Maya's outbound approval queue - restored to the sidebar 2026-12-05.
+  //
+  // WHY IT WENT MISSING. On 2026-11-15 `/admin/outbound-approvals` stopped being a page and
+  // became a tab on Maya's agent workspace. A tab has no nav entry, and the fold assumed the
+  // reader would reach her workspace from the sidebar - but the sidebar's "Agents" sub-list is
+  // fed by the agent FACTORY (useAdminAgentsNav -> GET /api/admin/agent-factory), which lists
+  // the builder domains. Maya is not one, so her workspace appeared nowhere. On 2026-12-05 the
+  // queue held 802 messages reachable only by typing a URL or knowing a database-generated id.
+  //
+  // WHY IT IS A FULL-ADMIN LINK RATHER THAN A SECTION LINK. The read is `requireAdmin` (role
+  // only, no section), and approving is narrower still (`requireCoryAuthorized`). No section
+  // key expresses that, which is exactly what this list is for. isFullAdmin is STRICTER than
+  // requireAdmin by its mgmt_role clause, so a scoped staff member who could read the queue
+  // will not see the link. That is the safe direction: hiding a link authorizes nothing, while
+  // showing one that 403s teaches the reader the page is broken.
+  //
+  // The path is the stable alias, not `/admin/agents/<id>?tab=outbound`: `ai_agents.id` is
+  // database-generated and differs per environment, so an id here would be wrong in two of
+  // three. AdminMayaLegacyRedirect resolves it by name at click time.
+  { path: '/admin/outbound-approvals', label: 'Outbound approvals', icon: 'mail-check-line' },
 ];

@@ -29,9 +29,21 @@ describe('isFullAdmin mirrors requireFullAdmin', () => {
   ])('%s', (_n, who, expected) => expect(isFullAdmin({ ...who, meLoaded: true })).toBe(expected));
   it.each(SCOPED)('scoped role %s is not a full admin', (role) => expect(isFullAdmin({ adminRole: 'admin', mgmtRole: role, meLoaded: true })).toBe(false));
   it('hidden until /me has loaded, even for a legacy admin', () => expect(isFullAdmin({ adminRole: 'admin', mgmtRole: null, meLoaded: false })).toBe(false));
-  it('the link joins no section-driven list (no domain, no Campus floor)', () => {
+  it('the links join no section-driven list (no domain, no Campus floor)', () => {
     expect(ALL_LINKS.map((l) => l.path)).not.toContain('/admin/voice-studio');
-    expect(FULL_ADMIN_LINKS.map((l) => l.path)).toEqual(['/admin/voice-studio']);
+    expect(ALL_LINKS.map((l) => l.path)).not.toContain('/admin/outbound-approvals');
+    expect(FULL_ADMIN_LINKS.map((l) => l.path)).toEqual(['/admin/voice-studio', '/admin/outbound-approvals']);
+  });
+
+  it('carries the outbound approval queue by its STABLE path, not an agent id', () => {
+    // `/admin/agents/<id>?tab=outbound` is the destination, but `ai_agents.id` is
+    // database-generated and differs between local, dev and production, so a literal id here
+    // would be correct in one environment and wrong in the other two. The alias resolves the
+    // id by agent_name at click time (AdminMayaLegacyRedirect).
+    const link = FULL_ADMIN_LINKS.find((l) => l.path === '/admin/outbound-approvals');
+    expect(link).toBeDefined();
+    expect(link?.path).not.toMatch(/\/admin\/agents\//);
+    expect(FULL_ADMIN_LINKS.some((l) => /[0-9a-f]{8}-[0-9a-f]{4}/.test(l.path))).toBe(false);
   });
 });
 
@@ -46,14 +58,25 @@ describe('the admin sidebar', () => {
     await act(async () => {
       root.render(<MemoryRouter initialEntries={['/admin/dashboard']}><Routes><Route path="/admin/*" element={<AdminLayout />} /></Routes></MemoryRouter>);
     });
-    return Array.from(host.querySelectorAll('a')).some((a) => a.getAttribute('href') === '/admin/voice-studio');
+    return (path: string) =>
+      Array.from(host.querySelectorAll('a')).some((a) => a.getAttribute('href') === path);
   };
 
   it('shows Voice Studio to a full admin', async () => {
-    expect(await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system'])).toBe(true);
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(true);
   });
   it('hides it from scoped staff, including a role that holds the system section', async () => {
-    expect(await renderAs({ adminRole: 'admin', mgmtRole: 'mentor' }, ['dashboard', 'career_review'])).toBe(false);
-    expect(await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system'])).toBe(false);
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'mentor' }, ['dashboard', 'career_review']))('/admin/voice-studio')).toBe(false);
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/voice-studio')).toBe(false);
+  });
+
+  // The queue decides whether a real person receives an email, so it gets the same two proofs
+  // rather than inheriting Voice Studio's. Until 2026-12-05 it had no sidebar link at all.
+  it('shows the outbound approval queue to a full admin', async () => {
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'owner' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(true);
+  });
+  it('hides the outbound approval queue from scoped staff', async () => {
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'marketing' }, ['dashboard', 'campaigns']))('/admin/outbound-approvals')).toBe(false);
+    expect((await renderAs({ adminRole: 'admin', mgmtRole: 'platform' }, ['dashboard', 'system']))('/admin/outbound-approvals')).toBe(false);
   });
 });

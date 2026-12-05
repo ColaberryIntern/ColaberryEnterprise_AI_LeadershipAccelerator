@@ -59,8 +59,16 @@ jest.mock('../../../models/MayaOutboundApproval', () => ({
     findByPk: jest.fn(async (id: string) => store.find((r) => r.id === id) ?? null),
     findOne: jest.fn(async (opts: { where: Record<string, unknown> }) =>
       store.find((r) => matches(r, opts.where)) ?? null),
-    findAll: jest.fn(async (opts: { where?: Record<string, unknown> }) =>
-      store.filter((r) => matches(r, opts?.where))),
+    // limit and offset are APPLIED here, not ignored - 2026-12-05. A mock that returns the
+    // whole store regardless would let a paging test pass against a service that dropped the
+    // offset on the floor, which is the only thing those tests are for.
+    findAll: jest.fn(async (opts: { where?: Record<string, unknown>; limit?: number; offset?: number }) => {
+      const hit = store.filter((r) => matches(r, opts?.where));
+      const from = opts?.offset ?? 0;
+      return opts?.limit === undefined ? hit.slice(from) : hit.slice(from, from + opts.limit);
+    }),
+    count: jest.fn(async (opts: { where?: Record<string, unknown> }) =>
+      store.filter((r) => matches(r, opts?.where)).length),
     // The whole point: an UPDATE with a `where` on `status` affects only rows still in that
     // status, and reports how many it moved. That count is what decides a race.
     update: jest.fn(async (values: Record<string, unknown>, opts: { where: Record<string, unknown> }) => {
@@ -77,7 +85,7 @@ jest.mock('../mayaOutboundDelivery', () => ({ deliverOutboundRow: jest.fn() }));
 
 import MayaOutboundApproval from '../../../models/MayaOutboundApproval';
 import {
-  OUTBOUND_EXPIRY_DAYS, approveOutbound, computeBodyHash, enqueueOutbound, listPendingOutbound,
+  OUTBOUND_EXPIRY_DAYS, approveOutbound, computeBodyHash, countPendingOutbound, enqueueOutbound, listPendingOutbound,
   rejectOutbound, withdrawOutbound, type MayaOutboundQueueDeps,
 } from '../mayaOutboundQueue';
 import { sweepExpiredMayaOutbound } from '../mayaOutboundExpiry';
@@ -288,6 +296,49 @@ describe('T6 the review list shows what is waiting, one message at a time', () =
     const pending = await listPendingOutbound();
     expect(pending.map((r) => (r as unknown as Row).idempotency_key)).toEqual(['k1', 'k2']);
     expect((MayaOutboundApproval.findAll as jest.Mock).mock.calls[0][0].order).toEqual([['created_at', 'ASC']]);
+  });
+
+  /**
+   * PAGING, ADDED 2026-12-05. The queue reached 802 rows while the reader was served 50 and
+   * told the queue held 50. These prove the service can hand over a later page and can say how
+   * many there are in total - and, just as importantly, that neither is a bulk control.
+   */
+  it('counts everything waiting, independent of any page', async () => {
+    await enqueueOutbound(input({ idempotencyKey: 'c1' }), deps());
+    await enqueueOutbound(input({ idempotencyKey: 'c2' }), deps());
+    await enqueueOutbound(input({ idempotencyKey: 'c3' }), deps());
+    // One page of one. The total must not follow it.
+    expect(await listPendingOutbound(1)).toHaveLength(1);
+    expect(await countPendingOutbound()).toBe(3);
+  });
+
+  it('does not count a decided message as waiting', async () => {
+    const id = (await enqueueOutbound(input({ idempotencyKey: 'd1' }), deps())).id;
+    await enqueueOutbound(input({ idempotencyKey: 'd2' }), deps());
+    expect(await countPendingOutbound()).toBe(2);
+    await rejectOutbound(id, 'ali@colaberry.com', 'no', deps());
+    // A total that ignored `status` would still say 2 here, which would understate the work
+    // done rather than overstate the work left - the same class of lie, pointing the other way.
+    expect(await countPendingOutbound()).toBe(1);
+  });
+
+  it('hands over a later page without repeating the first', async () => {
+    for (const k of ['p1', 'p2', 'p3', 'p4']) await enqueueOutbound(input({ idempotencyKey: k }), deps());
+    const first = await listPendingOutbound(2, 0);
+    const second = await listPendingOutbound(2, 2);
+    expect(first.map((r) => (r as unknown as Row).idempotency_key)).toEqual(['p1', 'p2']);
+    expect(second.map((r) => (r as unknown as Row).idempotency_key)).toEqual(['p3', 'p4']);
+  });
+
+  it('returns an empty page past the end rather than throwing', async () => {
+    await enqueueOutbound(input({ idempotencyKey: 'e1' }), deps());
+    expect(await listPendingOutbound(50, 500)).toEqual([]);
+  });
+
+  it('clamps a nonsense offset instead of emitting a broken query', async () => {
+    await enqueueOutbound(input({ idempotencyKey: 'n1' }), deps());
+    expect(await listPendingOutbound(50, -5)).toHaveLength(1);
+    expect(await listPendingOutbound(50, 1.7)).toHaveLength(0);
   });
 
   it('exports NO bulk approve function, because approving is one decision at a time', async () => {
