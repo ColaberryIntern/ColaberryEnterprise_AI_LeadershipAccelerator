@@ -261,6 +261,7 @@ import { ensureAgentDomainToolRunSchemaGuarded } from './db/ensureAgentDomainToo
 import { ensureAgentToolGrantSchemaGuarded } from './db/ensureAgentToolGrantSchema';
 import { ensureCapabilityInstructionSchemaGuarded } from './db/ensureCapabilityInstructionSchema';
 import { ensureMayaOutboundApprovalSchemaGuarded } from './db/ensureMayaOutboundApprovalSchema';
+import { ensureMayaOutboundShadowSchemaGuarded } from './db/ensureMayaOutboundShadowSchema';
 import { ensurePageEventVisitorIndexGuarded } from './db/ensurePageEventVisitorIndex';
 
 // Import models to register associations before sync
@@ -3536,6 +3537,14 @@ async function start(): Promise<void> {
   // send. The unsafe direction would be a Maya who sends because the queue was missing, and no
   // code path does that.
   await ensureMayaOutboundApprovalSchemaGuarded();
+  // The shadow record: what the confidence score said when a message was queued, kept beside
+  // what the person decided. AFTER the approvals schema, not before, because its `approval_id`
+  // carries a foreign key to that table and the DDL would fail against a missing one.
+  //
+  // Guarded for the same reason and in the same direction: without this table the capture logs a
+  // warn and the message still queues. An evidence log may never be the reason a composed
+  // message fails to reach a person's review.
+  await ensureMayaOutboundShadowSchemaGuarded();
   // The `page_events (visitor_id, timestamp DESC)` index.
   //
   // NOT a schema module like the nine above, and the difference is the point: it owns no table.

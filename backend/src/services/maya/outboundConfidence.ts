@@ -92,6 +92,31 @@ function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
 }
 
+/**
+ * The weighted mean, as one function, because two things now compute it.
+ *
+ * `composeConfidence` uses it to produce the live percentage, and `outboundShadowReview` uses it
+ * to recompose a stored reading with one input removed. Those two must agree exactly or the
+ * shadow analysis would be grading a formula the product does not use, so the arithmetic lives
+ * here once rather than being written out twice.
+ *
+ * `exclude` drops inputs by key before the mean, and the dropped weight leaves the DENOMINATOR
+ * rather than counting as zero - the same rule an unrecorded input follows, for the same reason.
+ * Returns null when nothing is left to average, which is "no score", never zero per cent.
+ */
+export function weightedPercent(
+  inputs: ReadonlyArray<Pick<ConfidenceInput, 'key' | 'weight' | 'normalized' | 'recorded'>>,
+  exclude: ReadonlyArray<string> = [],
+): number | null {
+  const used = inputs.filter((i) =>
+    i.recorded && typeof i.normalized === 'number' && Number.isFinite(i.normalized)
+    && !exclude.includes(i.key));
+  const usedWeight = used.reduce((s, i) => s + i.weight, 0);
+  if (usedWeight === 0) return null;
+  const weighted = used.reduce((s, i) => s + i.weight * (i.normalized as number), 0);
+  return Math.round((weighted / usedWeight) * 100);
+}
+
 function axis(value: number | null): number | null {
   return value === null || !Number.isFinite(value) ? null : clamp01(value / SCORE_SCALE);
 }
@@ -219,9 +244,7 @@ export async function composeConfidence(
   const used = inputs.filter((i) => i.recorded && i.normalized !== null);
   const totalWeight = inputs.reduce((s, i) => s + i.weight, 0);
   const usedWeight = used.reduce((s, i) => s + i.weight, 0);
-  const percent = usedWeight === 0
-    ? null
-    : Math.round((used.reduce((s, i) => s + i.weight * (i.normalized as number), 0) / usedWeight) * 100);
+  const percent = weightedPercent(inputs);
 
   const caveats: string[] = [];
   if (usedWeight === 0) {

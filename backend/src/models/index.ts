@@ -526,6 +526,7 @@ import AgentDomainCapabilityConfirmation from './AgentDomainCapabilityConfirmati
 import AgentDomainToolRequestDecision from './AgentDomainToolRequestDecision';
 import AgentDomainToolGrant from './AgentDomainToolGrant';
 import MayaOutboundApproval from './MayaOutboundApproval';
+import MayaOutboundShadowScore from './MayaOutboundShadowScore';
 import BlueprintDesignDecision from './BlueprintDesignDecision';
 import BlueprintVisualContract from './BlueprintVisualContract';
 // Memory Graph. Imported here so the models register with Sequelize when the index is
@@ -1751,6 +1752,7 @@ export {
   AgentDomainToolRequestDecision,
   AgentDomainToolGrant,
   MayaOutboundApproval,
+  MayaOutboundShadowScore,
   BlueprintDesignDecision,
   BlueprintVisualContract,
   GraphNode,

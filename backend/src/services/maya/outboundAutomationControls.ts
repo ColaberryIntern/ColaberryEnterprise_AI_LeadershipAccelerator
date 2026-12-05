@@ -119,7 +119,7 @@ export async function automationControls(
       state: 'not_built',
       value: 'off, no threshold',
       settable: false,
-      blocked_until: 'Nothing reads a threshold yet. Next comes shadow mode, which records what the automation WOULD have decided beside what you actually decided. Once that record shows the score predicts your own calls, the slider becomes real.',
+      blocked_until: 'Nothing reads a threshold yet, and shadow mode now exists: every message is scored as it enters the queue and that reading is kept beside the decision you then make. Read it at /api/admin/maya/outbound-shadow-record, which shows, for each candidate threshold, how many messages it would have sent that you rejected. The floor for taking the question seriously is 100 decisions including 20 rejections, and the sweep is also reported with "your past agreement" removed, because that input is measured from your own past calls and otherwise lets the score take credit for your base rate.',
     },
     {
       key: 'min_gap',
