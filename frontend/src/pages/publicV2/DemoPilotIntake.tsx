@@ -125,28 +125,27 @@ export function DemoPilotIntake({ token, phone }: DemoPilotIntakeProps): React.R
 
   return (
     <div className="cbv2-dpi" data-testid="demo-pilot-intake">
-      {stage === 'plan' && !train ? (
-        <>
-          {perYear !== null && engagement === 'build' ? (
-            <p className="cbv2-dpi__fig" data-testid="intake-savings">
-              <span>You told us this process takes</span>
-              <b>{formatHours(perYear)} hours a year</b>
-              <span>
-                {status.peopleCount ? `${status.peopleCount} ${status.peopleCount === 1 ? 'person' : 'people'}, ` : ''}
-                {status.hoursPerWeek} hours a week. That is the time a pilot goes after.
-              </span>
-            </p>
-          ) : null}
-          <IntakePurpose minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'} />
-        </>
+      {stage === 'plan' && !train && perYear !== null && engagement === 'build' ? (
+        <p className="cbv2-dpi__fig" data-testid="intake-savings">
+          <span>You told us this process takes</span>
+          <b>{formatHours(perYear)} hours a year</b>
+          <span>
+            {status.peopleCount ? `${status.peopleCount} ${status.peopleCount === 1 ? 'person' : 'people'}, ` : ''}
+            {status.hoursPerWeek} hours a week. That is the time a pilot goes after.
+          </span>
+        </p>
       ) : null}
 
       <IntakePath state={pathState(status, stage, files)} engagement={engagement} />
 
+      {/* 2026-12-05: the choice comes first; what the interview is for and the time comparison sit under it. */}
       {stage === 'plan' && !train ? (
-        <InterviewPlan token={token} callAvailable={status.callAvailable} minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'}
-          current={status.interviewMode === 'later' ? { at: status.interviewScheduledFor || null, via: status.interviewVia || null } : null}
-          onPlanned={(plan) => void refresh(plan.mode === 'now' ? 'interview' : 'meeting')} />
+        <>
+          <InterviewPlan token={token} callAvailable={status.callAvailable} minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'}
+            current={status.interviewMode === 'later' ? { at: status.interviewScheduledFor || null, via: status.interviewVia || null } : null}
+            onPlanned={(plan) => void refresh(plan.mode === 'now' ? 'interview' : 'meeting')} />
+          <IntakePurpose minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'} />
+        </>
       ) : null}
 
       {stage === 'questions' ? <TrainingQuestions token={token} minutes={minutes} onDone={() => void refresh('meeting')} /> : null}
