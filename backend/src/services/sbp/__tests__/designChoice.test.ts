@@ -87,7 +87,18 @@ describe('the tie-break is principled, deterministic and recorded', () => {
     const presence = (kind: string) => ATTENTION_MODEL_RULES
       .find((r) => r.kind === kind)!.requires
       .filter((r) => !ABSENCE_SIGNALS.includes(r.signal)).length;
-    expect(presence('gate')).toBe(2);
+    /*
+     * Updated when T1 tightened the rules. `gate`, `companion` and `ledger` each gained a third
+     * requirement that rests on a presence, so the spread the tie-break reads is now wider than
+     * it was: 3 against 1 rather than 2 against 1. The relationship the rule depends on, that an
+     * absence-backed room scores below a presence-backed one, is unchanged and is what is
+     * asserted. The absolute numbers are asserted too, so that quietly dropping a requirement
+     * from one of the three tightened rules fails here rather than only in a census.
+     */
+    expect(presence('gate')).toBe(3);
+    expect(presence('companion')).toBe(3);
+    expect(presence('ledger')).toBe(3);
+    expect(presence('chronicle')).toBe(2);
     expect(presence('wallboard')).toBe(1);
     expect(presence('sentinel')).toBe(1);
   });

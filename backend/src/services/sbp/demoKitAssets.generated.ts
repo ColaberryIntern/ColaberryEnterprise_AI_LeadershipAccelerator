@@ -4618,7 +4618,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '287c70b177d0';
+export const KIT_VERSION = '50ba00d23be3';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
@@ -4670,7 +4670,7 @@ draw one.
 | \`environment\` | One of \`demo\`, \`sandbox\`, \`simulation\`. **\`production\` is not a permitted value**, which is the point: a simulated screen can never claim to be the real system. |
 | \`events\` | **Required.** The trust-and-work timeline, one entry per action. See *Events* below. An empty array is valid and means "this build performs no actions yet"; omitting the key is not. |
 | \`source\` | Where the demo came from: \`project\`, \`plan_version\`, \`plan_sha256\`, \`generated_at\` (all copied from \`.colaberry/manifest.json\`), \`seed\`, \`inputs\`, and \`refined\` (false from the scaffold; set true once a person or agent has shaped the scenario). The banner shows the plan version and hash, so a demo built from an old plan is visible as one.  \`kit_version\` is the content hash of the kit that drew the spec: it answers which engine a demo came from, which otherwise has to be reconstructed from timestamps. |
-| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex colour, the only brand lever), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), and \`operating_model\` (below). |
+| \`app\` | \`name\`, \`descriptor\`, \`accent\` (one hex color, a shorthand for the accent token), \`persona\` \`{name, role}\` (who the home screen is for), \`clock\` (the one moment the sample is set in), \`command_center_href\`, \`log\` (which entity records activity, see Actions), \`operating_model\`, \`attention_model\`, \`register\` and \`design\` (all below). |
 | \`nav\` | Groups of \`{screen, label, icon, badge?}\`. \`badge\` is \`{entity, where, tone?, suffix?}\` and is a live count, never a typed number. Icons: \`home calendar check grid people list doc shield flow\`. |
 | \`screens\` | The screens, by id. Ids are lower-case letters, digits and hyphens: they are the address after \`#\`. |
 | \`entities\` | The sample data, by key. One per data-model table the demo shows. |
@@ -4765,6 +4765,58 @@ Every screen may carry \`from\` (story ids) and \`release\`; they are printed un
 reviewer can trace a screen back to the plan.
 
 \`where\` is an object of \`field: value\` or \`field: [values]\`. All must match.
+
+## How the demo gets its LOOK: \`attention_model\`, \`register\`, \`design\`, \`accent\`
+
+Until 4 Dec 2026 this document said accent was "the only brand lever", and that was true when it
+was written. It is no longer. Four fields now decide how a demo looks, and they are listed here
+in the order they beat each other.
+
+| Field | What it decides | Who states it |
+|---|---|---|
+| \`app.design\` | Any of the engine's design tokens, directly. Beats everything below it and drops BOTH inferred layers whole, because a half-dressed room is one nobody designed. | The business |
+| \`app.accent\` | Shorthand for the accent token alone. Survives an inferred room, so a brand mark is never overruled by an inference. | The business |
+| \`app.register\` | WHAT TRADE this is: \`clinical\`, \`civic\`, \`industrial\`, \`financial\`, \`legal\`, \`logistics\`, \`hospitality\`, \`field\`. Sets both typefaces, the accent family and the chart series. | Stated, or DERIVED from the spec's own nouns |
+| \`app.attention_model\` | HOW THE WORK IS WATCHED: \`wallboard\`, \`gate\`, \`ledger\`, \`companion\`, \`sentinel\`, \`chronicle\`. Sets the surfaces, text weights, status tones and chart grid. | Stated, or DERIVED from the event stream |
+
+**Neither inferred field is a guess.** An attention model is reachable only when every signal its
+rule requires is recomputed TRUE from the events. A register is reachable only at two distinct
+markers across two distinct evidence sources. A spec that earns neither renders the engine's own
+look, which is a real answer rather than a gap.
+
+### Stating an attention model
+
+\`\`\`json
+"attention_model": {
+  "kind": "gate",
+  "why": "Dispatchers release every shift before it goes out.",
+  "evidence": ["approvals_present", "agents_stop", "approvals_dominant"]
+}
+\`\`\`
+
+\`why\` is one sentence in the language of the business. \`evidence\` cites signals, and **every
+signal the rule requires is recomputed and must be true whether or not the claim thought to cite
+it.** Citing a signal that is false, or omitting one the rule requires, refuses the spec.
+
+### MIGRATION NOTE, 5 Dec 2026: three rules gained a requirement
+
+Measured on the five published demos: every event in all five carried an approval object, so
+\`approvals_present\` was true 5 times out of 5 and carried no information. \`gate\` required only
+that signal and \`agents_stop\`, so every demo in production chose \`gate\` and the look never
+varied. Three rules were tightened against proportion rather than mere presence:
+
+| Rule | Gained | Meaning |
+|---|---|---|
+| \`gate\` | \`approvals_dominant\` | at least a third of events REQUIRE approval |
+| \`companion\` | \`human_shares_the_work\` | at least a third of actions are taken by a human |
+| \`ledger\` | \`irreversible_and_recoverable\` | something cannot be undone AND a recovery is documented |
+
+**If your spec STATES one of those three kinds, re-check it.** A claim that was valid before this
+change is refused now if the business does not meet the new requirement, because requirements are
+enforced regardless of what the claim cites. No spec in production stated a claim when this
+shipped, so nothing broke; a spec written against the older contract may still need updating.
+
+**The rule going forward: no rule gains a requirement without a note in this table.**
 
 ## \`app.operating_model\`: how this business runs, and the proof
 
