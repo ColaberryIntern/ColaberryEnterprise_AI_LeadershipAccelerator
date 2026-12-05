@@ -80,6 +80,22 @@ const STATEMENTS = [
      written_by VARCHAR(320) NOT NULL,
      written_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
+  // SYNAPSE School sign-in (SE1.1, CC-20261205-sch1): one row per "sign in like the website" attempt. Only the HMAC of the
+  // board's secret state is kept; the portal magic link approves the row, the board collects it once (services/board/
+  // schoolHandoff.ts). Optional like board_bid_rubrics: deliberately not in BOARD_TABLES, so a failure here can only
+  // stop the school sign-in (its routes answer 503), never the intern or staff board.
+  `CREATE TABLE IF NOT EXISTS board_school_handoffs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     email VARCHAR(320) NOT NULL,
+     state_hash VARCHAR(64) NOT NULL UNIQUE,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     expires_at TIMESTAMPTZ NOT NULL,
+     approved_at TIMESTAMPTZ,
+     code_hash VARCHAR(64),
+     attempts INTEGER NOT NULL DEFAULT 0,
+     used_at TIMESTAMPTZ
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_handoffs_email ON board_school_handoffs (email, created_at)`,
 ];
 
 export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_tickets', 'board_ticket_events'] as const;

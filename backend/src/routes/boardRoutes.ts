@@ -18,6 +18,7 @@ import briefRoutes from './board/boardBriefRoutes';
 import eIntakeRoutes from './board/boardEIntakeRoutes'; // EI1.2: SYNAPSE E-Intake, Ali only
 import gmailRoutes from './board/boardGmailRoutes'; // 2026-12-04: Gmail sign-in for shared Claude accounts
 import basecampMineRoutes from './board/boardBasecampMineRoutes'; // CC-20261201-4x3a: staff Basecamp page (staff only)
+import schoolAuthRoutes from './board/boardSchoolAuthRoutes'; // SE1.1: SYNAPSE School signs in like the website
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
@@ -78,7 +79,8 @@ const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), staff: z.boolean().optional() }).strict();
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), staff: z.boolean().optional(),
+  student: z.object({ enrollmentId: z.string(), cohortId: z.string().nullable(), activeProjectId: z.string().nullable() }).strict().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
   key: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   buildPct: z.number().nullable(), verified: z.number().nullable(), total: z.number().nullable(),
@@ -111,6 +113,9 @@ router.post('/api/board/session/verify', whenReady, limiter(10, 'signin_verify')
     res.json(out);
   } catch (err) { fail(res, err, 'board_signin_verify_failed'); }
 });
+
+// SYNAPSE School sign-in (SE1.1): the portal magic link handed to VS Code. Before requireBoard: none of it carries a board token.
+router.use(schoolAuthRoutes);
 
 // Everything below needs a board sign-in. (start and verify above have already answered for their own paths.)
 router.use('/api/board', whenReady, requireBoard);
