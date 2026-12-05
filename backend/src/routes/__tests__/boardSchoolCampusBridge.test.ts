@@ -20,11 +20,14 @@ jest.mock('../../services/certPrep/certBlueprintService', () => ({ getCurrentBlu
 jest.mock('../../services/certPrep/certReadinessService', () => ({ computeReadiness: jest.fn(), recordReadinessSnapshot: (...a: unknown[]) => mockSnapshot(...a) }));
 jest.mock('../../services/certPrep/certPointsService', () => ({ awardForCompletedSession: (...a: unknown[]) => mockAward(...a) }));
 jest.mock('../../services/certPrep/certEvidenceService', () => ({ getEvidenceMap: jest.fn(), proposeCandidates: jest.fn() }));
+const mockRsvp = jest.fn();
+jest.mock('../../services/openHouseService', () => ({ rsvpToOpenHouse: (...a: unknown[]) => mockRsvp(...a), getOnboardingSchedule: jest.fn() }));
 
 import express, { Router } from 'express';
 import request from 'supertest';
 import { requireParticipant } from '../../middlewares/participantAuth';
 import certPrepRoutes from '../certPrepRoutes';
+import { handleRsvpOpenHouse } from '../../controllers/participantController';
 import boardRouter, { setBoardReady } from '../boardRoutes';
 
 /**
@@ -34,11 +37,11 @@ import boardRouter, { setBoardReady } from '../boardRoutes';
  */
 const rows: Array<{ table: string; enrollment_id: string; body: unknown }> = [];
 const portal = Router();
-// Stand-ins for participantController's handlers, which write keyed on req.participant.sub exactly like these do
-// (handleRsvpOpenHouse: rsvpToOpenHouse(req.participant!.sub, id)). What is under test is who the bridge makes them act as.
-portal.post('/api/portal/open-house/:id/rsvp', requireParticipant, (req, res) => {
-  rows.push({ table: 'open_house_rsvps', enrollment_id: req.participant!.sub, body: { open_house_id: req.params.id } }); res.json({ ok: true });
-});
+// The REAL participantController.handleRsvpOpenHouse (only its service, rsvpToOpenHouse, is mocked): the portal's own
+// handler writes the RSVP for req.participant.sub and answers its own 404 for a missing open house.
+portal.post('/api/portal/open-house/:id/rsvp', requireParticipant, handleRsvpOpenHouse);
+// Identity check only (a stand-in, NOT the portal's post handler, whose router imports ~100 modules): the bridge's
+// token, not the body, decides who writes. The portal-owned write is proved by the RSVP test above.
 portal.post('/api/portal/community/posts', requireParticipant, (req, res) => {
   rows.push({ table: 'community_posts', enrollment_id: req.participant!.sub, body: req.body }); res.status(201).json({ id: 'post-1' });
 });
@@ -57,12 +60,17 @@ const B = '/api/board/school/portal';
 beforeEach(() => { jest.clearAllMocks(); rows.length = 0; setBoardReady(true); });
 
 describe('Campus writes are the portal\'s own rows, as the student', () => {
-  it('an RSVP is written by the portal route for the student\'s enrollment', async () => {
-    await request(app).post(`${B}/api/portal/open-house/oh-12/rsvp`).set(board()).expect(200, { ok: true });
-    expect(rows).toEqual([{ table: 'open_house_rsvps', enrollment_id: 'enr-ada', body: { open_house_id: 'oh-12' } }]);
+  it("an RSVP is written by the portal's own handler for the student's enrollment, and its 404 is relayed unchanged", async () => {
+    mockRsvp.mockResolvedValueOnce({ ok: true, rsvp_id: 'r1' });
+    const r = await request(app).post(`${B}/api/portal/open-house/oh-12/rsvp`).set(board());
+    expect(r.status).toBe(200); expect(r.body).toEqual({ ok: true, rsvp_id: 'r1' });
+    expect(mockRsvp).toHaveBeenCalledWith('enr-ada', 'oh-12');
+    mockRsvp.mockResolvedValueOnce({ ok: false });
+    const missing = await request(app).post(`${B}/api/portal/open-house/oh-404/rsvp`).set(board());
+    expect(missing.status).toBe(404); expect(missing.body).toEqual({ error: 'Open house not found' });
   });
 
-  it('a post is the portal\'s row; a body claiming another enrollment changes nothing about who wrote it', async () => {
+  it('who writes a post is the bridge token, never the body (a body claiming another enrollment changes nothing)', async () => {
     await request(app).post(`${B}/api/portal/community/posts`).set(board()).send({ body: 'Week 2 done', enrollment_id: 'enr-someone-else' }).expect(201);
     expect(rows).toHaveLength(1);
     expect(rows[0].enrollment_id).toBe('enr-ada');
