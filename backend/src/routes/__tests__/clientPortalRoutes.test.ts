@@ -14,6 +14,11 @@ jest.mock('../../services/clientPortal/clientHome', () => ({ clientHome: (...a: 
 jest.mock('../../services/clientPortal/clientMeetingsView', () => ({ clientMeetingsScreen: jest.fn() }));
 jest.mock('../../services/clientPortal/clientPortalMeetings', () => ({ meetingSlots: jest.fn(), bookClientMeeting: jest.fn(), rescheduleClientMeeting: jest.fn() }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeSchedule', () => ({ ScheduleRefused: class extends Error {}, CalendarUnavailable: class extends Error {} }));
+let mockEngagement: () => string | null = () => null;
+jest.mock('../../services/enterpriseIntake/enterpriseEngagement', () => {
+  const actual = jest.requireActual('../../services/enterpriseIntake/enterpriseEngagement');
+  return { ...actual, engagementForOrg: jest.fn(async () => mockEngagement()), screensForOrg: jest.fn(async () => actual.SCREENS_BY_ENGAGEMENT[mockEngagement() || 'build']) };
+});
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
   Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a), findByPk: async () => ({ name: 'Northline Glass' }) },
@@ -65,10 +70,10 @@ describe('EP1.1 portal-status', () => {
   it('enabled true (with the role: owner admin, member viewer by default) once the switch is on; no role while off', async () => {
     mockPortalFind.mockResolvedValue(row({ enabled: true }));
     mockOrgFindOne.mockResolvedValue({ id: 'org-1' });
-    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true, role: 'admin', company: 'Northline Glass' });
+    expect((await request(app).get(URL).set('Authorization', as('owner'))).body).toEqual({ enabled: true, role: 'admin', company: 'Northline Glass', engagement: 'build', screens: ['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team', 'training'] });
     mockOrgFindOne.mockResolvedValue(null);
     mockMemberFindOne.mockResolvedValue({ org_id: 'org-1', role: 'member' });
-    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true, role: 'viewer', company: 'Northline Glass' });
+    expect((await request(app).get(URL).set('Authorization', as('member'))).body).toEqual({ enabled: true, role: 'viewer', company: 'Northline Glass', engagement: 'build', screens: ['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team', 'training'] });
     expect(mockPortalFind).toHaveBeenLastCalledWith('org-1');
   });
 

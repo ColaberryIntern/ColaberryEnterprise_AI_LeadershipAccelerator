@@ -23,11 +23,14 @@ export default function HomeScreen({ onCompany }: { onCompany?: (name: string | 
   if (failed) return <p role="alert" style={muted} data-testid="home-error">We could not load your page just now. Please refresh in a minute.</p>;
   if (!home) return <p style={muted} aria-busy="true">Loading...</p>;
 
+  // EV1.2: Home says what they signed up for. A Train client has no pilot to stage; only a Build client has a demo.
+  const engagement = home.engagement || 'build';
   return (
-    <div data-testid="client-home" style={{ display: 'grid', gap: 'var(--space-5)' }}>
+    <div data-testid="client-home" data-engagement={engagement} style={{ display: 'grid', gap: 'var(--space-5)' }}>
+      {home.promise && <p style={{ margin: 0, fontSize: 'var(--fs-body-lg, 1.125rem)', color: 'var(--text-body)' }} data-testid="home-promise">{home.promise}</p>}
       <div style={grid2}><NeededCard needed={home.needed} /><MeetingCard meeting={home.nextMeeting} /></div>
-      <StageCard stage={home.stage} />
-      <div style={grid3}><DemoCard demo={home.demo} /><TeamCard team={home.team} /><ActivityCard activity={home.activity} /></div>
+      {engagement !== 'train' && <StageCard stage={home.stage} title={engagement === 'guide' ? 'Where your program stands' : undefined} />}
+      <div style={grid3}>{home.demo && <DemoCard demo={home.demo} />}<TeamCard team={home.team} /><ActivityCard activity={home.activity} /></div>
     </div>
   );
 }

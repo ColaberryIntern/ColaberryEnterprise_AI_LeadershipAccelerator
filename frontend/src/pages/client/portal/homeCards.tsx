@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { card, h2, muted, pillBtn } from '../../portal/company/companyUi';
-import type { ClientHome, PortalStage } from '../../../services/clientPortalApi';
+import type { ClientDemo, ClientHome, PortalStage } from '../../../services/clientPortalApi';
 import { fmtAgo, fmtDay, fmtInstant, TEAM_ROLE_LABEL } from './clientPortalFormat';
 
 /**
@@ -56,11 +56,11 @@ const STAGES: Array<{ key: PortalStage; label: string }> = [
   { key: 'discover', label: 'Discover' }, { key: 'proposal', label: 'Proposal' }, { key: 'build', label: 'Build' }, { key: 'test', label: 'Test' }, { key: 'live', label: 'Go live' },
 ];
 
-export function StageCard({ stage }: { stage: PortalStage }): React.ReactElement {
+export function StageCard({ stage, title = 'Where your pilot stands' }: { stage: PortalStage; title?: string }): React.ReactElement {
   const at = Math.max(0, STAGES.findIndex((s) => s.key === stage));
   return (
     <section style={card} data-testid="card-stage" aria-labelledby="stage-h">
-      <h2 id="stage-h" style={{ ...h2, marginBottom: 'var(--space-4)' }}>Where your pilot stands</h2>
+      <h2 id="stage-h" style={{ ...h2, marginBottom: 'var(--space-4)' }}>{title}</h2>
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 'var(--space-2)' }}>
         {STAGES.map((s, i) => (
           <li key={s.key} data-state={i < at ? 'done' : i === at ? 'current' : 'next'} aria-current={i === at ? 'step' : undefined} style={{ minWidth: 0 }}>
@@ -74,7 +74,7 @@ export function StageCard({ stage }: { stage: PortalStage }): React.ReactElement
   );
 }
 
-export function DemoCard({ demo }: { demo: ClientHome['demo'] }): React.ReactElement {
+export function DemoCard({ demo }: { demo: ClientDemo }): React.ReactElement {
   return (
     <section style={card} data-testid="card-demo" aria-labelledby="demo-h">
       <h2 id="demo-h" style={h2}>Your Command Center and demo</h2>

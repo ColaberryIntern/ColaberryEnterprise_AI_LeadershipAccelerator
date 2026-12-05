@@ -21,6 +21,7 @@ import clientPortalDecisionRoutes from './clientPortalDecisionRoutes';
 import clientPortalIssueRoutes from './clientPortalIssueRoutes';
 import clientPortalBillingRoutes from './clientPortalBillingRoutes';
 import clientPortalTrainingRoutes from './clientPortalTrainingRoutes';
+import clientPortalBuildsRoutes from './clientPortalBuildsRoutes';
 
 /**
  * The learner-portal mounts, out of `server.ts` (Phase 5 T514).
@@ -78,4 +79,5 @@ export function mountLearnerPortalRoutes(app: Express): void {
   app.use(clientPortalIssueRoutes); // EP2.5 Feedback and issues (same guards)
   app.use(clientPortalBillingRoutes); // EP3.1 Contract and billing (same guards)
   app.use(clientPortalTrainingRoutes); // EP3.2 AI training seats (same guards)
+  app.use(clientPortalBuildsRoutes); // EV1.3 a Guide client's team builds (same guards + the builds screen)
 }

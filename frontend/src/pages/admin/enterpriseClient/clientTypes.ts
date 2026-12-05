@@ -2,6 +2,9 @@ import type { Tone } from '../../../components/admin/shell/StatusBadge';
 import type { ClientPlan } from '../EnterpriseClientMeetingCard';
 import type { ClientDemo, ClientBusinessAccount } from '../EnterpriseClientDemoCard';
 
+/** EV1.1: what an Enterprise Client signed up for. */
+export type Engagement = 'build' | 'guide' | 'train';
+
 /** Admin Enterprise Client shapes and small helpers (moved out of AdminEnterpriseClientsPage.tsx in EP1.3). */
 
 export interface ClientRow {
@@ -12,6 +15,9 @@ export interface ClientRow {
   email: string;
   stage: string;
   service: string;
+  /** EV1.1: what they signed up for (admin choice, else the form answer). */
+  engagement: Engagement;
+  engagementOverride: Engagement | null;
   startTiming: string;
   peopleCount: number | null;
   hoursPerWeek: number | null;

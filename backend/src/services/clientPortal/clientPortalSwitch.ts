@@ -10,6 +10,7 @@ import { sequelize } from '../../config/database';
 import { EnterpriseIntake } from '../../models';
 import { companyOf, portalEnabled, portalRoleOf, type PortalRole } from './clientPortalAccess';
 import { companyName } from './clientPortalReads';
+import { engagementForOrg, SCREENS_BY_ENGAGEMENT, type Engagement } from '../enterpriseIntake/enterpriseEngagement';
 
 export class PortalSwitchRefused extends Error {
   readonly name = 'PortalSwitchRefused';
@@ -45,10 +46,12 @@ export async function setPortalStage(orgId: string, stage: string): Promise<{ or
 }
 
 /** Which page /ai-project draws, and (only when open) what the caller may do there (EP1.5: upload needs contributor). */
-export async function portalStatusFor(enrollmentId: string): Promise<{ enabled: boolean; role?: PortalRole; company?: string | null }> {
+export async function portalStatusFor(enrollmentId: string): Promise<{ enabled: boolean; role?: PortalRole; company?: string | null; engagement?: Engagement; screens?: readonly string[] }> {
   const company = await companyOf(enrollmentId);
   if (!company) return { enabled: false };
   if (!(await portalEnabled(company.orgId))) return { enabled: false };
-  const [role, name] = await Promise.all([portalRoleOf(company.orgId, enrollmentId, company.manages), companyName(company.orgId)]);
-  return { enabled: true, role, company: name }; // company: the shell header shows it on every screen (EP1.5)
+  const [role, name, found] = await Promise.all([portalRoleOf(company.orgId, enrollmentId, company.manages), companyName(company.orgId), engagementForOrg(company.orgId)]);
+  // EV1.2: the screens this company signed up for (a company with no intake keeps the full portal).
+  const engagement = found || 'build';
+  return { enabled: true, role, company: name, engagement, screens: SCREENS_BY_ENGAGEMENT[engagement] }; // company: shown on every screen (EP1.5)
 }

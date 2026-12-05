@@ -7,7 +7,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { requireParticipant } from '../middlewares/participantAuth';
-import { requireClientPortal, requirePortalRole } from '../services/clientPortal/clientPortalAccess';
+import { requireClientPortal, requirePortalRole, requirePortalScreen } from '../services/clientPortal/clientPortalAccess';
 import { clientDiscoveryScreen } from '../services/clientPortal/clientDiscovery';
 import { saveAnswers, handSection, saveAnswersSchema, handSectionSchema } from '../services/clientPortal/clientDiscoveryWrites';
 import { DiscoveryRefused } from '../services/clientPortal/discoveryShared';
@@ -27,11 +27,11 @@ const route = (fn: (req: Request) => Promise<unknown>) => async (req: Request, r
 };
 const sid = (req: Request) => z.string().uuid().parse(req.params.sid);
 
-router.get(BASE, requireParticipant, requireClientPortal,
+router.get(BASE, requireParticipant, requireClientPortal, requirePortalScreen('questions'),
   route((req) => clientDiscoveryScreen(req.clientPortal!.orgId, req.participant!.sub, req.clientPortal!.portalRole)));
-router.put(`${BASE}/sections/:sid/answers`, requireParticipant, requireClientPortal, requirePortalRole('contributor'),
+router.put(`${BASE}/sections/:sid/answers`, requireParticipant, requireClientPortal, requirePortalScreen('questions'), requirePortalRole('contributor'),
   route((req) => saveAnswers(req.clientPortal!.orgId, req.participant!.sub, req.clientPortal!.portalRole, sid(req), saveAnswersSchema.parse(req.body))));
-router.put(`${BASE}/sections/:sid/assignee`, requireParticipant, requireClientPortal, requirePortalRole('contributor'),
+router.put(`${BASE}/sections/:sid/assignee`, requireParticipant, requireClientPortal, requirePortalScreen('questions'), requirePortalRole('contributor'),
   route((req) => handSection(req.clientPortal!.orgId, req.participant!.sub, req.clientPortal!.portalRole, sid(req), handSectionSchema.parse(req.body).enrollmentId)));
 
 export default router;

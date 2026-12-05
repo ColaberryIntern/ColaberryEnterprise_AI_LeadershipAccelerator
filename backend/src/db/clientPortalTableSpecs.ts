@@ -247,6 +247,16 @@ export const CLIENT_PORTAL_TABLE_SPECS: TableSpec[] = [
     indexes: [orgIndex('client_training_invites'), keyIndex('client_training_invites'),
       'CREATE UNIQUE INDEX IF NOT EXISTS client_training_invites_email_uq ON client_training_invites (org_id, lower(email))'],
   },
+  // EV1.3 (Ali Q2 B): a Guide client's builders and their builds in the SYNAPSE program. Staff write; the client reads.
+  // client_key = lower(builder email or name) + ':' + lower(title), so the same build updated twice stays one row.
+  {
+    table: 'client_team_builds', model: 'ClientTeamBuild',
+    columns: [id(), org(), visible(), key(), text('builder_name', 120, true), text('builder_email', 254), text('title', 200, true),
+      c('stage', "VARCHAR(12) NOT NULL DEFAULT 'planning'", DataTypes.STRING(12)), c('progress', 'INTEGER NOT NULL DEFAULT 0', DataTypes.INTEGER),
+      text('last_update', 500), ...stamps()],
+    constraints: [oneOf('client_team_builds', 'stage', ['planning', 'building', 'testing', 'live']), 'CONSTRAINT client_team_builds_progress_chk CHECK (progress BETWEEN 0 AND 100)'],
+    indexes: [orgIndex('client_team_builds'), keyIndex('client_team_builds')],
+  },
 ];
 
 /** Tables no client read may ever touch: the switch, and staff-only negotiation notes (EP2.2). */

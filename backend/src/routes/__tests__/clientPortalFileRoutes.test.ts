@@ -19,6 +19,11 @@ const mockDownload = jest.fn();
 jest.mock('../../services/clientPortal/clientMeetingsView', () => ({ clientMeetingsScreen: jest.fn() }));
 jest.mock('../../services/clientPortal/clientPortalMeetings', () => ({ meetingSlots: jest.fn(), bookClientMeeting: jest.fn(), rescheduleClientMeeting: jest.fn() }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeSchedule', () => ({ ScheduleRefused: class extends Error {}, CalendarUnavailable: class extends Error {} }));
+let mockEngagement: () => string | null = () => null;
+jest.mock('../../services/enterpriseIntake/enterpriseEngagement', () => {
+  const actual = jest.requireActual('../../services/enterpriseIntake/enterpriseEngagement');
+  return { ...actual, engagementForOrg: jest.fn(async () => mockEngagement()), screensForOrg: jest.fn(async () => actual.SCREENS_BY_ENGAGEMENT[mockEngagement() || 'build']) };
+});
 jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({
   Organization: { findOne: (...a: unknown[]) => mockOrgFindOne(...a) },

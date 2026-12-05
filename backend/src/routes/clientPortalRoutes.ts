@@ -11,7 +11,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { requireParticipant } from '../middlewares/participantAuth';
 import { portalStatusFor } from '../services/clientPortal/clientPortalSwitch';
 import { z } from 'zod';
-import { requireClientPortal, requirePortalRole } from '../services/clientPortal/clientPortalAccess';
+import { requireClientPortal, requirePortalRole, requirePortalScreen } from '../services/clientPortal/clientPortalAccess';
 import { clientFilesScreen, clientUpload, clientDownload } from '../services/clientPortal/clientFilesView';
 import { withPortalUpload, uploadFields, sendStoredFile } from './clientPortalUploadHandler';
 import { clientMeetingsScreen } from '../services/clientPortal/clientMeetingsView';
@@ -45,7 +45,7 @@ router.get('/api/portal/client/home', requireParticipant, requireClientPortal, a
 });
 
 // EP1.3: Project and demo (client-visible milestones only; demo links are short-lived, so never cache).
-router.get('/api/portal/client/project', requireParticipant, requireClientPortal, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/api/portal/client/project', requireParticipant, requireClientPortal, requirePortalScreen('project'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.set('Cache-Control', 'no-store');
     res.json(await clientProject(req.clientPortal!.orgId));
@@ -55,7 +55,7 @@ router.get('/api/portal/client/project', requireParticipant, requireClientPortal
 });
 
 // EP1.5: Files and requests. Upload needs contributor or admin (a viewer reads and downloads only).
-router.get('/api/portal/client/files', requireParticipant, requireClientPortal, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/api/portal/client/files', requireParticipant, requireClientPortal, requirePortalScreen('files'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     res.set('Cache-Control', 'no-store');
     res.json(await clientFilesScreen(req.clientPortal!.orgId));
@@ -64,12 +64,12 @@ router.get('/api/portal/client/files', requireParticipant, requireClientPortal, 
   }
 });
 
-router.post('/api/portal/client/files', requireParticipant, requireClientPortal, requirePortalRole('contributor'), withPortalUpload(async (req, file) => {
+router.post('/api/portal/client/files', requireParticipant, requireClientPortal, requirePortalScreen('files'), requirePortalRole('contributor'), withPortalUpload(async (req, file) => {
   const fields = uploadFields.parse(req.body || {});
   return clientUpload(req.clientPortal!.orgId, req.participant!.sub, fields.requestId ?? null, file);
 }));
 
-router.get('/api/portal/client/files/:fid/download', requireParticipant, requireClientPortal, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/api/portal/client/files/:fid/download', requireParticipant, requireClientPortal, requirePortalScreen('files'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const fid = z.string().uuid().safeParse(req.params.fid);
     if (!fid.success) { res.status(400).json({ error: 'Invalid file id' }); return; }

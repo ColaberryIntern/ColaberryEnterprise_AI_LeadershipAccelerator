@@ -86,6 +86,7 @@ describe('every route is admin-only', () => {
     ['post', `${BASE}/${ID}/signed`],
     ['post', `${BASE}/${ID}/lost`],
     ['post', `${BASE}/${ID}/view-as`],
+    ['put', `${BASE}/${ID}/engagement`],
   ];
 
   it('the router has exactly these routes, each behind requireAdmin', () => {
@@ -148,7 +149,7 @@ describe('reads', () => {
     mockFindByPk.mockResolvedValue({ ...ROW, ...Object.fromEntries(cols.map((k) => [k, null])) });
     const res = await request(app()).get(`${BASE}/${ID}`).set('Authorization', admin());
     expect(Object.keys(res.body.client).sort()).toEqual([
-      'basecampUrl', 'businessAccount', 'callConsent', 'company', 'createdAt', 'demo', 'department', 'email', 'fullName', 'hoursPerWeek',
+      'basecampUrl', 'businessAccount', 'callConsent', 'company', 'createdAt', 'demo', 'department', 'email', 'engagement', 'engagementOverride', 'fullName', 'hoursPerWeek',
       'hoursPerYear', 'id', 'interviewedAt', 'interviewedVia', 'leadId', 'lostAt', 'lostReason', 'optionsEmail', 'otherDeciders', 'peopleCount',
       'phone', 'pilotOptions', 'plan', 'pricePlaceholder', 'process', 'projectUrl', 'proposal', 'requiredReturn', 'research', 'role', 'service',
       'signedAt', 'stage', 'startTiming', 'transcript', 'website', 'writeup',
@@ -253,5 +254,44 @@ describe('EI2.1: see the client screen, read only', () => {
     const res = await request(app()).post(`${BASE}/${ID}/view-as`).set('Authorization', admin());
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('view-as#t=');
+  });
+});
+
+describe('EV1.1: what the client signed up for (Ali Q1 A: the form answer, changeable by an admin)', () => {
+  it('the list shows the engagement from the form answer, case-insensitively, with no override', async () => {
+    const res = await request(app()).get(BASE).set('Authorization', admin());
+    expect(res.body.clients[0]).toMatchObject({ engagement: 'build', engagementOverride: null });
+  });
+
+  it('an admin sets Guide; the same value twice writes once', async () => {
+    const row: any = { ...ROW, service: 'build', engagement_override: null };
+    row.update = jest.fn(async (v: any) => Object.assign(row, v));
+    mockFindByPk.mockResolvedValue(row);
+    const res = await request(app()).put(`${BASE}/${ID}/engagement`).set('Authorization', admin()).send({ engagement: 'guide' });
+    expect(res.status).toBe(200);
+    expect(res.body.result).toEqual({ engagement: 'guide', override: 'guide' });
+    await request(app()).put(`${BASE}/${ID}/engagement`).set('Authorization', admin()).send({ engagement: 'guide' });
+    expect(row.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('null clears the choice back to the form answer', async () => {
+    const row: any = { ...ROW, service: 'train', engagement_override: 'build' };
+    row.update = jest.fn(async (v: any) => Object.assign(row, v));
+    mockFindByPk.mockResolvedValue(row);
+    const res = await request(app()).put(`${BASE}/${ID}/engagement`).set('Authorization', admin()).send({ engagement: null });
+    expect(res.body.result).toEqual({ engagement: 'train', override: null });
+  });
+
+  it.each([[{ engagement: 'consult' }], [{}], [{ engagement: 'guide', extra: 1 }]])('a bad body %j is a 400 and writes nothing', async (body) => {
+    mockFindByPk.mockClear();
+    const res = await request(app()).put(`${BASE}/${ID}/engagement`).set('Authorization', admin()).send(body);
+    expect(res.status).toBe(400);
+    expect(mockFindByPk).not.toHaveBeenCalled();
+  });
+
+  it('an unknown or malformed client is a 404', async () => {
+    mockFindByPk.mockResolvedValue(null);
+    expect((await request(app()).put(`${BASE}/${ID}/engagement`).set('Authorization', admin()).send({ engagement: 'train' })).status).toBe(404);
+    expect((await request(app()).put(`${BASE}/nope/engagement`).set('Authorization', admin()).send({ engagement: 'train' })).status).toBe(404);
   });
 });

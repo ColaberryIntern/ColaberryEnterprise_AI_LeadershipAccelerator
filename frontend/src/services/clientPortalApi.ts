@@ -6,15 +6,23 @@ import portalApi from '../utils/portalApi';
  */
 
 export type PortalRole = 'admin' | 'contributor' | 'viewer';
-export interface PortalStatus { enabled: boolean; role?: PortalRole; company?: string | null }
+/** EV1.1 what the client signed up for: we build it (build), we guide their people building it (guide), or AI training only (train). */
+export type Engagement = 'build' | 'guide' | 'train';
+export interface PortalStatus { enabled: boolean; role?: PortalRole; company?: string | null; engagement?: Engagement; screens?: string[] }
 const ROLES: PortalRole[] = ['admin', 'contributor', 'viewer'];
+const ENGAGEMENTS: Engagement[] = ['build', 'guide', 'train'];
 
 /** Which /ai-project page to draw, and the caller's role when open. Any failure reads as "not enabled", so today's page keeps working. */
 export async function getPortalStatus(): Promise<PortalStatus> {
   try {
     const { data } = await portalApi.get<PortalStatus>('/api/portal/client/portal-status');
     if (data?.enabled !== true) return { enabled: false };
-    return { enabled: true, role: ROLES.includes(data.role as PortalRole) ? data.role : 'viewer', company: typeof data.company === 'string' ? data.company : null };
+    return {
+      enabled: true, role: ROLES.includes(data.role as PortalRole) ? data.role : 'viewer', company: typeof data.company === 'string' ? data.company : null,
+      // EV1.2: an older server sends neither; the shell then keeps every screen (the server still guards each one).
+      engagement: ENGAGEMENTS.includes(data.engagement as Engagement) ? data.engagement : undefined,
+      screens: Array.isArray(data.screens) ? data.screens.filter((x): x is string => typeof x === 'string') : undefined,
+    };
   } catch {
     // Deliberate fallback, not a swallowed error: the old page is the safe answer, and the API logs its own failures.
     return { enabled: false };
@@ -24,12 +32,18 @@ export async function getPortalStatus(): Promise<PortalStatus> {
 export type DemoState = 'none' | 'waiting' | 'building' | 'ready' | 'unavailable';
 export type PortalStage = 'discover' | 'proposal' | 'build' | 'test' | 'live';
 
+export interface ClientDemo { state: DemoState; message: string; commandCenterUrl: string | null; demoUrl: string | null; linkExpiresAt: string | null }
+
 export interface ClientHome {
   company: string | null;
   stage: PortalStage;
+  /** EV1.2 what they signed up for, and the one line that says it in their words. */
+  engagement?: Engagement;
+  promise?: string;
   needed: Array<{ id: string; title: string; detail: string | null; ownerName: string | null; dueOn: string | null; status: 'open' | 'submitted' | 'accepted' }>;
   nextMeeting: { id: string; startsAt: string; endsAt: string; link: string | null } | null;
-  demo: { state: DemoState; message: string; commandCenterUrl: string | null; demoUrl: string | null; linkExpiresAt: string | null };
+  /** Null for Guide and Train clients: only a Build client has a Command Center and demo (EV1.2). */
+  demo: ClientDemo | null;
   team: Array<{ name: string; role: 'account_lead' | 'delivery_lead' | 'sponsor' }>;
   activity: Array<{ kind: 'milestone' | 'request' | 'file'; title: string; at: string }>;
 }
@@ -43,7 +57,14 @@ export type MilestoneStatus = 'planned' | 'in_progress' | 'done' | 'at_risk';
 export interface ClientProject {
   company: string | null;
   milestones: Array<{ id: string; title: string; dueOn: string | null; status: MilestoneStatus; whatYouSee: string | null }>;
-  demo: ClientHome['demo'];
+  demo: ClientDemo;
+}
+
+/** EV1.3 a Guide client's team builds (the SYNAPSE program), read only. */
+export interface TeamBuild { id: string; builderName: string; builderEmail: string | null; title: string; stage: 'planning' | 'building' | 'testing' | 'live'; progress: number; lastUpdate: string | null; updatedAt: string }
+export async function getClientBuilds(): Promise<{ builds: TeamBuild[] }> {
+  const { data } = await portalApi.get<{ builds: TeamBuild[] }>('/api/portal/client/builds');
+  return { builds: Array.isArray(data?.builds) ? data.builds : [] };
 }
 
 /** EP1.3 the client's Project screen: their milestone plan and Command Center / demo. */

@@ -12,6 +12,7 @@ import { ClientRequest, ClientMeeting, ClientTeamMember, ClientMilestone, Client
 import { clientRead, clientFindOne, companyName, staffDisplayNames } from './clientPortalReads';
 import { portalStage } from './clientPortalAccess';
 import { clientDemoForOrg, logPortalFailure, type PortalClientDemo } from '../enterpriseIntake/enterpriseClientPortalDemo';
+import { engagementForOrg, ENGAGEMENT_PROMISE, type Engagement } from '../enterpriseIntake/enterpriseEngagement';
 
 export const NEEDED_LIMIT = 10;
 export const ACTIVITY_LIMIT = 10;
@@ -19,9 +20,13 @@ export const ACTIVITY_LIMIT = 10;
 export interface ClientHome {
   company: string | null;
   stage: string;
+  /** EV1.2: what they signed up for, and the one line that says it. */
+  engagement: Engagement;
+  promise: string;
   needed: Array<{ id: string; title: string; detail: string | null; ownerName: string | null; dueOn: string | null; status: string }>;
   nextMeeting: { id: string; startsAt: string; endsAt: string; link: string | null } | null;
-  demo: PortalClientDemo;
+  /** Only a Build client has a Command Center and demo; null for Guide and Train. */
+  demo: PortalClientDemo | null;
   team: Array<{ name: string; role: string }>;
   activity: Array<{ kind: 'milestone' | 'request' | 'file'; title: string; at: string }>;
 }
@@ -67,8 +72,10 @@ export async function demoCard(orgId: string, now: Date): Promise<PortalClientDe
 }
 
 export async function clientHome(orgId: string, now = new Date()): Promise<ClientHome> {
+  const engagement = (await engagementForOrg(orgId)) || 'build';
   const [company, stage, needed, meeting, demo, team, activity] = await Promise.all([
-    companyName(orgId), portalStage(orgId), neededFromYou(orgId), nextMeeting(orgId, now), demoCard(orgId, now), ourTeam(orgId), recentActivity(orgId),
+    companyName(orgId), portalStage(orgId), neededFromYou(orgId), nextMeeting(orgId, now),
+    engagement === 'build' ? demoCard(orgId, now) : Promise.resolve(null), ourTeam(orgId), recentActivity(orgId),
   ]);
-  return { company, stage, needed, nextMeeting: meeting, demo, team, activity };
+  return { company, stage, engagement, promise: ENGAGEMENT_PROMISE[engagement], needed, nextMeeting: meeting, demo, team, activity };
 }

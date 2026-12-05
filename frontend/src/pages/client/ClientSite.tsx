@@ -20,5 +20,5 @@ export default function ClientSite(): React.ReactElement | null {
   if (status === null) return null;
   // EI2.1: staff seeing a client's screen read-only get a banner above either page; a client never does.
   if (!status.enabled) return <><ClientViewAsBanner /><ClientPage /></>;
-  return <><ClientViewAsBanner /><Suspense fallback={null}><ClientPortalShell role={status.role} company={status.company ?? null} /></Suspense></>;
+  return <><ClientViewAsBanner /><Suspense fallback={null}><ClientPortalShell role={status.role} company={status.company ?? null} engagement={status.engagement} screens={status.screens} /></Suspense></>;
 }

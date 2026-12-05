@@ -37,5 +37,15 @@ describe('EP1.2 client portal formatting', () => {
     expect(screenFor('billing')).toBe('billing');
     expect(screenFor('../admin')).toBe('home');
     expect(builtScreens().map((s) => s.key)).toEqual(['home', 'project', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team', 'training']);
+    // EV1.2: the screens follow what the client signed up for; a screen outside the list falls back to Home.
+    const guide = ['home', 'builds', 'meetings', 'files', 'questions', 'proposal', 'issues', 'billing', 'team', 'training'];
+    const train = ['home', 'meetings', 'proposal', 'issues', 'billing', 'team', 'training'];
+    expect(builtScreens(guide).map((s) => s.key)).toEqual(guide);
+    expect(builtScreens(train).map((s) => s.key)).toEqual(train);
+    expect(screenFor('builds', guide)).toBe('builds');
+    expect(screenFor('project', guide)).toBe('home');
+    expect(screenFor('builds')).toBe('home'); // the Build set has no builds screen
+    expect(screenFor('files', train)).toBe('home');
+    expect(builtScreens([]).map((s) => s.key)).toEqual(['home']); // Home is always there
   });
 });
