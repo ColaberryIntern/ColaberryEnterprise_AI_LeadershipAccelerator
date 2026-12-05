@@ -40,7 +40,15 @@
  * Pure. No I/O. No DOM.
  */
 
-/** The 28 custom properties the engine's stylesheet actually defines. Nothing else is settable. */
+/**
+ * The 33 custom properties the engine's stylesheet actually defines. Nothing else is settable.
+ *
+ * Twenty-eight of them are color and type. The last five are TEMPO AND STAKES, added 5 Dec 2026,
+ * and they exist because the first twenty-eight could not express the thing two of these
+ * businesses differ in most. A dispatch wallboard and an audit ledger are not two palettes: one is
+ * read across a room while things move, and the other is read closely while nothing does. Spacing
+ * and duration carry that, and a recolored page cannot.
+ */
 export const DESIGN_TOKENS = [
   'accent',
   'accent-ink',
@@ -70,11 +78,47 @@ export const DESIGN_TOKENS = [
   'now',
   'chart-ink',
   'chart-muted',
+  /*
+   * DENSITY: four lengths, deliberately not a scale.
+   *
+   * A multiplier would have been fewer tokens and a worse contract. `--density: 1.4` means nothing
+   * a reader can check, cannot be validated beyond "is a number", and makes every spacing in the
+   * engine depend on a `calc()` a spec could influence. Four named lengths each say what they
+   * govern, each validate as a bounded px value, and each can be read off a rendered page with a
+   * ruler, which is the property that makes a design claim arguable rather than decorative.
+   */
+  'row-pad',
+  'card-pad',
+  'stack-gap',
+  'measure',
+  /*
+   * MOTION: one duration, and one is the whole budget.
+   *
+   * The engine has exactly one transition declaration, so one token reaches all of it. Authoring
+   * real motion (what animates, in what order, with what easing) is a separate rung and is not
+   * attempted here: a spec that could name easing curves and per-element delays would be a
+   * second grammar to validate for a gain nobody asked for. What this buys is that a sentinel's
+   * state change is slow enough to notice and a ledger's is absent, which is the distinction that
+   * was unexpressible.
+   *
+   * `prefers-reduced-motion` still wins, because it is a media query in the stylesheet and no
+   * token value can reach past it. A spec cannot force motion on a reader who asked for none.
+   */
+  'motion',
 ] as const;
 export type DesignToken = (typeof DESIGN_TOKENS)[number];
 
-/** The two tokens whose value is a typeface stack. Every other token is a color. */
+/** The two tokens whose value is a typeface stack. */
 export const TYPE_TOKENS: ReadonlyArray<DesignToken> = ['display', 'body'];
+
+/** The three tokens whose value is a length in px: padding and gap, the things a ruler measures. */
+export const LENGTH_TOKENS: ReadonlyArray<DesignToken> = ['row-pad', 'card-pad', 'stack-gap'];
+
+/** The one token whose value is a reading measure, in ch, because prose is measured in characters. */
+export const MEASURE_TOKENS: ReadonlyArray<DesignToken> = ['measure'];
+
+/** The one token whose value is a duration. */
+export const DURATION_TOKENS: ReadonlyArray<DesignToken> = ['motion'];
 
 /**
  * The typeface stacks a spec may choose between.
@@ -115,16 +159,53 @@ export type FontStackName = keyof typeof FONT_STACKS;
  */
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
+/*
+ * The three grammars the tempo and stakes tokens are allowed to speak, and why each is this narrow.
+ *
+ * Every one of these is substituted into the stylesheet wherever `var()` names it, so each is an
+ * injection surface before it is a feature. The rule throughout is the same as `HEX`: a complete
+ * value and nothing that could continue into another declaration. No function call, because a
+ * function is a second grammar and `url()` inside a custom property is how a property stops being
+ * inert. No whitespace, because a value with a space in it can carry a second value. No semicolon
+ * and no brace, because those end a declaration and open a rule.
+ *
+ * The bounds are not arbitrary either. A padding of 400px or a measure of 9ch is not a design
+ * decision, it is a broken page, and refusing it here means the engine cannot be made unreadable
+ * by a spec that got its units wrong.
+ */
+const PX = /^(?:[0-9]|[1-5][0-9])px$/;          // 0 to 59px: spacing, not layout
+const CH = /^(?:3[0-9]|[4-9][0-9]|1[0-1][0-9])ch$/; // 30 to 119ch: a readable measure
+const DURATION = /^(?:0|0?\.[0-9]{1,2}|[1-2](?:\.[0-9])?)s$/; // 0s to 2s, and no longer
+
 export interface DesignProblem {
   path: string;
   message: string;
 }
 
-/** True only for a value this module would write into a stylesheet. */
+/**
+ * True only for a value this module would write into a stylesheet.
+ *
+ * Every branch tests a WHOLE-STRING pattern. That is load bearing rather than stylistic: a pattern
+ * without both anchors matches a substring, so `10px; color: red` would pass a length check and
+ * `#fff}` a color one, and the closed vocabulary would be a closed vocabulary of names with an
+ * open grammar of values. `designTokens.test.ts` pins that with injection payloads for every kind.
+ */
 export function isDesignValue(token: DesignToken, value: unknown): boolean {
   if (typeof value !== 'string') return false;
   if (TYPE_TOKENS.includes(token)) return Object.prototype.hasOwnProperty.call(FONT_STACKS, value);
+  if (LENGTH_TOKENS.includes(token)) return PX.test(value);
+  if (MEASURE_TOKENS.includes(token)) return CH.test(value);
+  if (DURATION_TOKENS.includes(token)) return DURATION.test(value);
   return HEX.test(value);
+}
+
+/** What kind of value a token takes, so a refusal can say what was expected instead of guessing. */
+export function kindOf(token: DesignToken): 'typeface' | 'length' | 'measure' | 'duration' | 'color' {
+  if (TYPE_TOKENS.includes(token)) return 'typeface';
+  if (LENGTH_TOKENS.includes(token)) return 'length';
+  if (MEASURE_TOKENS.includes(token)) return 'measure';
+  if (DURATION_TOKENS.includes(token)) return 'duration';
+  return 'color';
 }
 
 /**
@@ -162,11 +243,16 @@ export function validateDesign(design: unknown): DesignProblem[] {
     const token = name as DesignToken;
     if (isDesignValue(token, value)) continue;
 
+    const EXPECTED: Readonly<Record<ReturnType<typeof kindOf>, string>> = {
+      typeface: `one of the typeface stacks this engine carries (${Object.keys(FONT_STACKS).join(', ')})`,
+      length: 'a whole-pixel length from 0px to 59px, with no space, function or unit but px',
+      measure: 'a reading measure from 30ch to 119ch',
+      duration: 'a duration from 0s to 2s, such as 0s, .18s or 1.5s',
+      color: 'a plain hex color; a spec states colors and the stylesheet does the mixing',
+    };
     problems.push({
       path: at,
-      message: TYPE_TOKENS.includes(token)
-        ? `"${String(value)}" is not one of the typeface stacks this engine carries (${Object.keys(FONT_STACKS).join(', ')})`
-        : `"${String(value)}" is not a plain hex color; a spec states colors and the stylesheet does the mixing`,
+      message: `"${String(value)}" is not ${EXPECTED[kindOf(token)]}`,
     });
   }
 
@@ -190,6 +276,8 @@ export function resolveDesign(design: unknown): Array<{ property: string; value:
     if (!isDesignValue(token, value)) continue;
     out.push({
       property: `--${token}`,
+      // Only the typefaces are a lookup. A length, a measure and a duration are already the value
+      // the stylesheet wants, and mapping them through a table would be a table of identities.
       value: TYPE_TOKENS.includes(token) ? FONT_STACKS[value as string] : (value as string),
     });
   }
@@ -212,6 +300,17 @@ export const TOKEN_GROUPS: Readonly<Record<string, ReadonlyArray<DesignToken>>> 
   text: ['ink', 'muted'],
   status: ['ok-bg', 'ok-ink', 'att', 'att-bg', 'att-ink', 'att-line', 'bad-bg', 'bad-ink', 'live-bg', 'live-ink'],
   chart: ['series', 'series-soft', 'grid', 'now', 'chart-ink', 'chart-muted'],
+  /*
+   * Two groups added with the tempo and stakes tokens, 5 Dec 2026, and the distinctness bar rose
+   * from 4 of 6 to 5 of 8 in the same change.
+   *
+   * That pairing is the whole point and was nearly missed. Adding groups without moving the bar
+   * WEAKENS the gate silently: "four of six" is a demand that two thirds of the page differ, and
+   * "four of eight" is a demand that half of it does. The bar is a fraction wearing the clothes of
+   * a count, so a group added on its own is a bar lowered without anybody deciding to lower it.
+   */
+  density: ['row-pad', 'card-pad', 'stack-gap', 'measure'],
+  motion: ['motion'],
 };
 
 export function differingGroups(a: unknown, b: unknown): string[] {

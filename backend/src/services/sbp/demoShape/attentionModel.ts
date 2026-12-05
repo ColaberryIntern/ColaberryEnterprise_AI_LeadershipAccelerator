@@ -32,6 +32,42 @@
  * false. A spec cannot claim `gate` because somebody wrote "approvals" in a sentence; it can claim
  * `gate` only when events in it are actually waiting on a person.
  *
+ * ## MIGRATION NOTE, 5 Dec 2026: `gate`, `companion` and `ledger` each gained a requirement
+ *
+ * This note exists because a rule change here is a BREAKING change to any spec that states a
+ * claim, and that was not obvious. `validateAttentionModel` enforces every requirement of a rule
+ * regardless of which signals the claim chose to cite, so adding a requirement refuses a claim
+ * that was valid the day before. The compatibility guarantee for this module is therefore a note
+ * per rule change, not the preservation of signal names.
+ *
+ * ### What was measured
+ *
+ * Every event in all five published demo specs carried an approval object, so `approvals_present`
+ * was true 5 times out of 5 and `agents_stop` likewise. `gate` required exactly those two, so
+ * every demo in production chose `gate` and the room axis of the design carried no information at
+ * all. The booleans were asking "does this exist anywhere" when the honest question is "is this
+ * what the place is mostly doing": the share of work actually requiring approval ran from 10% to
+ * 68% across the same corpus, and the share of actions taken by a human from 0% to 67%.
+ *
+ * ### What changed
+ *
+ *   | rule        | gained                        | meaning                                      |
+ *   |-------------|-------------------------------|----------------------------------------------|
+ *   | `gate`      | `approvals_dominant`          | >= 1/3 of events REQUIRE approval            |
+ *   | `companion` | `human_shares_the_work`       | >= 1/3 of actions are taken by a human       |
+ *   | `ledger`    | `irreversible_and_recoverable`| something cannot be undone AND recovery docs |
+ *
+ * Three signals were added to the closed set to express those. Nothing was removed and no existing
+ * signal changed meaning, so a claim's `evidence` array never needs rewriting; what can change is
+ * whether the claim is accepted.
+ *
+ * ### Blast radius on the day it shipped
+ *
+ * Zero, because the census found zero live specs stating an attention claim. That is a fact about
+ * the corpus on 5 Dec 2026, not a property of the change. A spec written against the older
+ * contract may need its claim revisited, and `DEMO_SPEC_CONTRACT.md` carries the same table for
+ * whoever is writing one.
+ *
  * Pure. No I/O.
  */
 
@@ -63,6 +99,9 @@ export const ATTENTION_SIGNALS = [
   'long_gaps',
   'short_gaps',
   'causal_reasons',
+  'approvals_dominant',
+  'human_shares_the_work',
+  'irreversible_and_recoverable',
 ] as const;
 export type AttentionSignal = (typeof ATTENTION_SIGNALS)[number];
 
@@ -100,6 +139,7 @@ export const ATTENTION_MODEL_RULES: ReadonlyArray<AttentionModelRule> = [
     requires: [
       { signal: 'approvals_present', because: 'a gate exists only where work actually stops for a person' },
       { signal: 'agents_stop', because: 'something must be able to stop, or there is no gate to draw' },
+      { signal: 'approvals_dominant', because: 'waiting on a person has to be what this place MOSTLY does, not something that happened once' },
     ],
   },
   {
@@ -109,6 +149,7 @@ export const ATTENTION_MODEL_RULES: ReadonlyArray<AttentionModelRule> = [
     requires: [
       { signal: 'recovery_documented', because: 'an audit surface is only honest where a mistake can be walked back' },
       { signal: 'policy_bound', because: 'the record matters because a rule governs it' },
+      { signal: 'irreversible_and_recoverable', because: 'proving what happened matters most where something could not simply be undone' },
     ],
   },
   {
@@ -118,6 +159,7 @@ export const ATTENTION_MODEL_RULES: ReadonlyArray<AttentionModelRule> = [
     requires: [
       { signal: 'interleaved_turns', because: 'pairing means a person and an agent touch the same piece of work' },
       { signal: 'human_acts', because: 'a companion with no human turns is just an agent running alone' },
+      { signal: 'human_shares_the_work', because: 'a person who touches one item in fifty is supervising, not accompanying' },
     ],
   },
   {
@@ -203,6 +245,12 @@ export const LONG_GAP_MINUTES = 240;
 /** At or below this share of actions being human, a person is watching rather than working. */
 export const RARE_HUMAN_SHARE = 0.2;
 
+/** At or above this share of work REQUIRING approval, stopping for a person is what this place does. */
+export const APPROVALS_DOMINANT_SHARE = 1 / 3;
+
+/** At or above this share of actions being human, the person is a participant, not a supervisor. */
+export const SHARED_WORK_HUMAN_SHARE = 1 / 3;
+
 const minutesBetween = (a: string, b: string): number | null => {
   const x = Date.parse(a);
   const y = Date.parse(b);
@@ -287,6 +335,31 @@ export function computeSignals(view: SpecAttentionView): Record<AttentionSignal,
     long_gaps: gap !== null && gap >= LONG_GAP_MINUTES,
     short_gaps: gap !== null && gap <= SHORT_GAP_MINUTES,
     causal_reasons: n > 0 && events.every((e) => typeof e.reason_summary === 'string' && e.reason_summary.trim().length > 0),
+    /*
+     * The three share-based signals, added 5 Dec after measuring the live corpus.
+     *
+     * The booleans above ask "does this exist at all". On real specs that turned out to be the
+     * wrong question. Every event in all five published demos carries an approval object, so
+     * `approvals_present` and `agents_stop` were true 5 times out of 5 and carried no
+     * information whatsoever. `gate` requires exactly those two, so every demo in production
+     * chose `gate` and the room axis differentiated nothing.
+     *
+     * What does vary is PROPORTION. The share of work actually requiring approval ran from 10%
+     * to 68% across those five, and the human share from 0% to 67%. The honest question is not
+     * "is there an approval anywhere" but "is stopping for a person what this place mostly
+     * does". `RARE_HUMAN_SHARE` was already the precedent for asking it that way.
+     */
+    approvals_dominant: n > 0
+      && events.filter((e) => e.approval && e.approval.required === true).length / n >= APPROVALS_DOMINANT_SHARE,
+    human_shares_the_work: n > 0 && humanEvents.length / n >= SHARED_WORK_HUMAN_SHARE,
+    /*
+     * Both halves, on the same stream. A ledger is the room for work that can do real damage AND
+     * documents how to undo it; either alone is a different place. Kept as one signal rather than
+     * two because it is the CONJUNCTION that identifies the room, and a rule listing both
+     * separately would read as two independent reasons when it is really one.
+     */
+    irreversible_and_recoverable: events.some((e) => e.reversible === false)
+      && events.some((e) => typeof e.recovery_ref === 'string' && e.recovery_ref.trim().length > 0),
   };
 }
 

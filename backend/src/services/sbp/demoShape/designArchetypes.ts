@@ -76,6 +76,8 @@ const WALLBOARD: DesignArchetype = {
       + 'visible without reading a word. Rejected: subtle tinted backgrounds.',
     chart: 'High-contrast series against a quiet grid, and an amber now-line, so the eye finds '
       + '"where are we" before it finds any value. Rejected: a soft series, unreadable at range.',
+    density: 'Generous rows and wide gaps, because the reader is four metres away and the limit on what they can take in is not screen space, it is how many separate things the eye can land on. A narrow measure keeps the few words there are on one line. Rejected: a dense table, which at this distance is a gray texture.',
+    motion: 'A fifth of a second, slow enough that a tile changing registers in peripheral vision. Nobody is looking directly at this when it changes, so an instant swap is a change that did not happen. Rejected: the engine default, tuned for a pointer that is already on the element.',
   },
   tokens: {
     accent: '#0B5FA5',
@@ -106,6 +108,11 @@ const WALLBOARD: DesignArchetype = {
     now: '#9A5308',
     'chart-ink': '#0E1A24',
     'chart-muted': '#44535F',
+    'row-pad': '16px',
+    'card-pad': '24px',
+    'stack-gap': '26px',
+    measure: '56ch',
+    motion: '.20s',
   },
 };
 
@@ -130,6 +137,8 @@ const GATE: DesignArchetype = {
       + 'queue nobody reads. Rejected: the wallboard\'s strong tones.',
     chart: 'A restrained series on a pale grid. A chart here is context for a decision, not the '
       + 'subject. Rejected: a high-contrast series, which pulls the eye away from the queue.',
+    density: 'Tight rows and close gaps, because this is a queue somebody works down and the honest measure of the screen is how many waiting items fit above the fold. Every row that falls off the bottom is a decision that waits another cycle. Rejected: comfortable spacing, which trades a real item for air.',
+    motion: 'A tenth of a second, the quickest value here. This is the one room where the reader is clicking in sequence, and a transition they outrun reads as lag rather than polish. Rejected: a slower, calmer curve, which fights the hand.',
   },
   tokens: {
     accent: '#0F6E63',
@@ -160,6 +169,11 @@ const GATE: DesignArchetype = {
     now: '#8A5309',
     'chart-ink': '#16231F',
     'chart-muted': '#5C6B66',
+    'row-pad': '10px',
+    'card-pad': '16px',
+    'stack-gap': '16px',
+    measure: '62ch',
+    motion: '.10s',
   },
 };
 
@@ -186,6 +200,8 @@ const CHRONICLE: DesignArchetype = {
     chart: 'Low-contrast series on a warm grid, sized as a figure inside an article. Rejected: a '
       + 'full-width high-contrast chart, which would become the subject of a page that is about '
       + 'the narrative.',
+    density: 'The widest measure of the six, at 78 characters, and generous padding to match. This is the room that is READ rather than scanned, by somebody catching up after the fact, and a reading measure is the one spacing decision with actual typographic research behind it. Rejected: the 62ch a queue uses, which turns an account into a column of fragments.',
+    motion: 'None. This is a record of what already happened, being read later, and there is nothing live to transition. Zero here is not a stylistic choice but the truthful value: motion would imply the page is showing something arriving. Rejected: animating it anyway, which is the room telling a small lie about its own tempo.',
   },
   tokens: {
     accent: '#8A3324',
@@ -216,6 +232,11 @@ const CHRONICLE: DesignArchetype = {
     now: '#8A5F0F',
     'chart-ink': '#241F1B',
     'chart-muted': '#655C54',
+    'row-pad': '14px',
+    'card-pad': '24px',
+    'stack-gap': '24px',
+    measure: '78ch',
+    motion: '0s',
   },
 };
 
@@ -244,6 +265,8 @@ const LEDGER: DesignArchetype = {
     chart: 'A dense grid with a thin series, since a chart here is read against its axis rather '
       + 'than at a glance. Rejected: a quiet grid, which is right when the shape is the message '
       + 'and wrong when the reader is recovering a value.',
+    density: 'The tightest rows of the six, and a wide measure for the prose beside them. An audit is read by comparing one line against the line above it, so adjacency is the whole instrument, while the note explaining an entry is a paragraph and wants room. Rejected: uniform spacing, which treats a record and its explanation alike.',
+    motion: 'None. Zero, not merely fast. A record that moves while being read is a record a reader cannot be sure they read, and this is the room whose entire claim is that what it says happened is what happened. Rejected: a short transition, which is harmless everywhere else and is the wrong instinct here.',
   },
   tokens: {
     accent: '#2B2B33',
@@ -274,6 +297,11 @@ const LEDGER: DesignArchetype = {
     now: '#7A5200',
     'chart-ink': '#1A1A22',
     'chart-muted': '#4E4E5C',
+    'row-pad': '9px',
+    'card-pad': '18px',
+    'stack-gap': '18px',
+    measure: '72ch',
+    motion: '0s',
   },
 };
 
@@ -302,6 +330,8 @@ const COMPANION: DesignArchetype = {
     chart: 'A soft series on an almost invisible grid, because a chart here is something being '
       + 'discussed rather than monitored. Rejected: a high-contrast series, which pulls the eye '
       + 'out of the exchange the room exists to hold.',
+    density: 'The engine default rhythm, kept deliberately rather than by omission. A person and an agent are taking turns on one item, so the screen is read at desk distance and at conversational pace, which is exactly what these values were tuned for. Rejected: tightening it, which would be a change made to look like a decision.',
+    motion: 'A sixth of a second, a shade slower than the gate. A turn arriving should be noticeable, because the reader is waiting for the other party, not driving. Rejected: the gate value, which makes an agent turn appear as though it had always been there.',
   },
   tokens: {
     accent: '#9B3B6A',
@@ -332,6 +362,11 @@ const COMPANION: DesignArchetype = {
     now: '#96590B',
     'chart-ink': '#241B1F',
     'chart-muted': '#6A5A60',
+    'row-pad': '13px',
+    'card-pad': '20px',
+    'stack-gap': '20px',
+    measure: '64ch',
+    motion: '.16s',
   },
 };
 
@@ -363,6 +398,8 @@ const SENTINEL: DesignArchetype = {
     chart: 'A restrained series under a prominent now-line, because the question is never what '
       + 'the value was but whether it is still inside its bound. Rejected: a strong series, which '
       + 'draws the eye to history on a screen whose subject is the present.',
+    density: 'Wide gaps and roomy rows, with the largest stack gap of the six. Silence is the normal state here, so the page is mostly empty on purpose and the spacing has to make that emptiness read as calm rather than as a page still loading. Rejected: filling the space, which is how a quiet system gets made to look busy.',
+    motion: 'A third of a second, the slowest non-zero value. The reader is not watching; they are glancing over every few minutes, and the one thing they must not miss is the transition from quiet to not. A change that takes its time is a change that gets seen. Rejected: a quick swap, which in this room is indistinguishable from nothing having happened.',
   },
   tokens: {
     accent: '#3E5C76',
@@ -393,6 +430,11 @@ const SENTINEL: DesignArchetype = {
     now: '#A85A00',
     'chart-ink': '#13181D',
     'chart-muted': '#5A6672',
+    'row-pad': '15px',
+    'card-pad': '22px',
+    'stack-gap': '28px',
+    measure: '58ch',
+    motion: '.32s',
   },
 };
 

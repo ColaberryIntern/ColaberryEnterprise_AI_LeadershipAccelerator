@@ -806,6 +806,36 @@ describe('a design this engine cannot safely draw never becomes public', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it('REFUSES a field the contract does not declare, instead of eating it', async () => {
+    /*
+     * The silent-stripping class, at the boundary. A closed Zod object drops what it does not
+     * declare and this function stores the PARSED value, so for four fields over several months
+     * the producer wrote, the contract deleted, and nobody was told: `app.accent`, `source`,
+     * `kit_version` and the agent roster. `strippedKeys` found three more inside `app` on its
+     * first run, one of which the visual audit had been reporting as a missing field in the live
+     * spec for days.
+     *
+     * The refusal names the path, because "a key was stripped" sends somebody reading a 300 line
+     * schema and `app.telemetry` sends them to one line of it.
+     */
+    await expect(persist({ telemetry: { opened_at: 'x' } })).rejects.toMatchObject({
+      error_class: 'ConnectedDemoSpecStripped',
+      problems: [{ path: 'app.telemetry' }],
+    });
+  });
+
+  it('refuses the strip BEFORE the write, so nothing lands half-declared', async () => {
+    await expect(persist({ telemetry: 1 })).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('keeps the recovered keys on the written spec, which is the point of declaring them', async () => {
+    await persist({ clock: 'Monday, January 5', command_center_href: '../index.html' });
+    const written = JSON.parse(String((writes()[0] as [string, { replacements?: { spec?: string } }])[1].replacements?.spec || '{}'));
+    expect(written.app.clock).toBe('Monday, January 5');
+    expect(written.app.command_center_href).toBe('../index.html');
+  });
+
   it('keeps the accent on the written spec, which is the whole defect this closes', async () => {
     await persist({ accent: '#C20E1E' });
     const written = JSON.parse(String((writes()[0] as unknown[])[1] ? (writes()[0] as [string, { replacements?: { spec?: string } }])[1].replacements?.spec : '{}'));
