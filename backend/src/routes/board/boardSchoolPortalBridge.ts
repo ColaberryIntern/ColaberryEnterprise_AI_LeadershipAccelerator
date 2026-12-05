@@ -63,6 +63,9 @@ router.all(`${BRIDGE_PREFIX}/*`, requireSchoolStudent, (req: Request, res: Respo
   req.url = query ? `${target}?${query}` : target;
   (req as unknown as { query?: unknown }).query = undefined;
   req.headers.authorization = `Bearer ${bridgeToken(req.board!.email, req.board!.student!)}`;
+  // Re-dispatch runs the app's global middleware again; traceMiddleware honors an inbound x-trace-id, so carry this
+  // request's id forward and the bridged portal call keeps ONE trace id end to end (break list B2).
+  if (req.traceId) req.headers['x-trace-id'] = req.traceId;
   (req as unknown as Record<symbol, boolean>)[BRIDGED] = true;
   (req.app as unknown as AppWithHandle).handle(req, res, (err?: unknown) => {
     req.url = before;
