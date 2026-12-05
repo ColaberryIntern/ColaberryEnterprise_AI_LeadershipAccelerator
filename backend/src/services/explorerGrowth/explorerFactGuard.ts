@@ -41,13 +41,21 @@ export interface ExplorerFactSet {
   prices: readonly string[];
   /** Every acceptable rendering of any resolved seat count. */
   seats: readonly string[];
+  /**
+   * Every acceptable rendering of this learner's RESOLVED progress through the
+   * curriculum: what they have completed, and what comes next for them.
+   *
+   * Empty today, for every learner, and that is the point. See the PROGRESS
+   * CLAIMS block below.
+   */
+  progress: readonly string[];
 }
 
-export const EMPTY_FACT_SET: ExplorerFactSet = { dates: [], prices: [], seats: [] };
+export const EMPTY_FACT_SET: ExplorerFactSet = { dates: [], prices: [], seats: [], progress: [] };
 
 /** What the guard found and could not ground. */
 export interface UngroundedFact {
-  kind: 'date' | 'price' | 'seat count';
+  kind: 'date' | 'price' | 'seat count' | 'progress claim';
   /** The exact text as it appeared in the generated message. */
   text: string;
 }
@@ -57,6 +65,90 @@ const DATE = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)
 const PRICE = /\$\s?\d[\d,]*(?:\.\d{2})?|\b\d[\d,]*\s?(?:dollars|usd)\b/gi;
 
 const SEATS = /\b\d+\s+(?:seats?|spots?|places?)\b/gi;
+
+/**
+ * PROGRESS CLAIMS — added 2026-12-04, from a message Ali read in the queue.
+ *
+ * It told a real prospect she had "completed 2 lessons" and that "your next
+ * lesson is building an MCP server". Her own dashboard shows 0 of 77 graded
+ * cards, and nothing in the system knows what her next lesson is.
+ *
+ * ## THE MODEL DID NOT INVENT EITHER CLAIM, WHICH IS WHY A PROMPT LINE WOULD NOT FIX IT
+ *
+ * The lesson count came from the profile handed to the generator, which counts
+ * a different unit than the one the learner sees on their own screen. The MCP
+ * sentence came from a sales knowledge-base entry, "What is an MCP server and
+ * why am I building one?" — a true statement ABOUT THE PROGRAM that the
+ * generator rewrote into a statement ABOUT THIS PERSON.
+ *
+ * Measured across production drafts on 2026-12-04: 29 of 92 bodies mention an
+ * MCP server, while 0 of 44 profiles mention one or name any next lesson. The
+ * claim is ungrounded in every case it appears.
+ *
+ * ## WHAT IS AND IS NOT CAUGHT, DELIBERATELY
+ *
+ * Mentioning the topic is FINE. The program really does cover building an MCP
+ * server, and saying so is a true statement about the curriculum. What these
+ * patterns catch is the conversion of that into a SECOND-PERSON claim about
+ * this learner's position or progress, because that is the part nothing
+ * resolves. "The program covers building an MCP server" passes. "Your next
+ * lesson is building an MCP server" does not.
+ *
+ * Drawing the line at the person rather than at the topic is what keeps this a
+ * guard instead of a banned-word list. A topic ban would refuse true copy, and
+ * would be argued away the first time it refused something harmless.
+ *
+ * ## THE PATTERNS RUN TO THE END OF THE SENTENCE, AND THAT IS LOAD-BEARING
+ *
+ * The matched text is what gets compared against the resolved set, so a pattern
+ * stopping at "Your next lesson" would let the resolver ground that PHRASE and
+ * thereby wave through whatever followed it. Grounding has to cover the claim,
+ * not its opening words. A test asserting that a resolved position becomes
+ * sayable is what exposed this.
+ *
+ * ## IT FAILS CLOSED, AND TODAY THAT MEANS IT REFUSES ALL OF THEM
+ *
+ * `progress` is empty for every learner, because `buildExplorerFactSet`
+ * resolves no curriculum position — there is no such field in the profile. So
+ * every progress claim is ungrounded and every one is refused. That is the
+ * correct reading of "we resolved nothing", and it is the same posture the rest
+ * of this module takes. When a real position becomes resolvable, the resolver
+ * fills `progress` and these sentences become sayable WHEN TRUE, without
+ * touching this guard.
+ */
+const PROGRESS = new RegExp(
+  [
+    // "you have completed 2 lessons", "you've finished three modules"
+    String.raw`\byou(?:'ve|\s+have)?\s+(?:completed|finished|done|watched|worked\s+through|gone\s+through)\s+` +
+      String.raw`(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+` +
+      String.raw`(?:lessons?|modules?|chapters?|classes|courses?|cards?)\b`,
+    // The profile's own phrasing, which is what leaked: "Completed 2 lessons"
+    String.raw`\bcompleted\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+` +
+      String.raw`(?:lessons?|modules?|chapters?|classes|courses?|cards?)\b`,
+    // A curriculum noun IS the position claim, so these refuse on sight.
+    String.raw`\byour\s+next\s+(?:lesson|module|chapter|class)\b[^.!?]*`,
+    String.raw`\bnext\s+(?:lesson|module|chapter|class)\s+for\s+you\b[^.!?]*`,
+    //
+    // "STEP" IS DIFFERENT, AND THE REAL DRAFTS ARE WHY.
+    //
+    // Running this guard over 92 production bodies caught 18, and four of them were
+    // "your next step is waiting for you on your Today page" and similar. That is a call to
+    // action pointing at a page, not a claim about where they are in the curriculum, and
+    // refusing it would be the guard overreaching into ordinary copy.
+    //
+    // Meanwhile "your next step is to finish the Deep Dive lesson" and "your next step is
+    // building an MCP server" are the same defect wearing a different noun, so they cannot be
+    // dropped either. The line is whether the sentence goes on to NAME a curriculum item.
+    // Tightening it this way took the count from 18 to 10, all ten genuine.
+    String.raw`\byour\s+next\s+step\b[^.!?]*?(?:lessons?|modules?|chapters?|class\b|courses?|builds?\b|mcp\s+server)[^.!?]*`,
+    String.raw`\bnext\s+step\s+for\s+you\b[^.!?]*?(?:lessons?|modules?|chapters?|class\b|courses?|builds?\b|mcp\s+server)[^.!?]*`,
+    String.raw`\bnext\s+up\s+for\s+you\b[^.!?]*`,
+    // "you are now building ...", "you're up to ...", "you are on module three"
+    String.raw`\byou(?:'re|\s+are)\s+(?:now\s+)?(?:building|working\s+on|up\s+to|on)\s+(?:the\s+)?` +
+      String.raw`(?:lesson|module|chapter|step|an?\s+mcp\b)[^.!?]*`,
+  ].join('|'),
+  'gi',
+);
 
 /**
  * Compare loosely enough to survive formatting, strictly enough to stay a guard.
@@ -104,8 +196,8 @@ function scan(
 }
 
 /**
- * Every date, price or seat count in `content` that the resolved facts do not
- * support. Empty means the copy is grounded.
+ * Every date, price, seat count or progress claim in `content` that the
+ * resolved facts do not support. Empty means the copy is grounded.
  */
 export function findUngroundedFacts(
   content: string,
@@ -115,6 +207,7 @@ export function findUngroundedFacts(
     ...scan(content, DATE, 'date', facts.dates),
     ...scan(content, PRICE, 'price', facts.prices),
     ...scan(content, SEATS, 'seat count', facts.seats),
+    ...scan(content, PROGRESS, 'progress claim', facts.progress),
   ];
 }
 
@@ -125,9 +218,15 @@ export function findUngroundedFacts(
  * sends whoever is debugging back to diff the copy against the context by hand.
  */
 export function explorerFactIssues(content: string, facts?: ExplorerFactSet): string[] {
-  return findUngroundedFacts(content, facts).map(
-    (f) =>
-      `Explorer copy states a ${f.kind} not present in the resolved context: "${f.text}" ` +
-      `(plan §11.4 — it must come from a resolved fact, or not be stated)`,
+  return findUngroundedFacts(content, facts).map((f) =>
+    // A progress claim gets its own sentence. The generic one would send a reviewer looking for
+    // a missing date in the context, when the real answer is that the system does not track this
+    // learner's curriculum position at all and the sentence has to go, not be sourced.
+    f.kind === 'progress claim'
+      ? `Explorer copy tells this person where they are in the curriculum, which nothing ` +
+        `resolved: "${f.text}". Say it about the PROGRAM ("the program covers building an MCP ` +
+        `server"), never about THEM, until a real position is resolved for them.`
+      : `Explorer copy states a ${f.kind} not present in the resolved context: "${f.text}" ` +
+        `(plan §11.4 — it must come from a resolved fact, or not be stated)`,
   );
 }

@@ -19,7 +19,7 @@ import type { ExplorerFactSet } from '../explorerFactGuard';
 import { FREE_WORD_RULE } from '../../content/bannedCopyScanner';
 
 const RULES = [FREE_WORD_RULE];
-const NO_FACTS: ExplorerFactSet = { dates: [], prices: [], seats: [] };
+const NO_FACTS: ExplorerFactSet = { dates: [], prices: [], seats: [], progress: [] };
 
 function entry(overrides: Partial<KnowledgeEntry> = {}): KnowledgeEntry {
   return {
@@ -116,7 +116,7 @@ describe('decideKnowledgeQuote — what may be repeated', () => {
   it('ALLOWS the same date once the context actually resolves it', () => {
     const d = decideKnowledgeQuote(
       entry({ answer: 'Kickoff is July 23.' }),
-      ctx({ facts: { dates: ['July 23'], prices: [], seats: [] } }),
+      ctx({ facts: { dates: ['July 23'], prices: [], seats: [], progress: [] } }),
     );
     expect(d.refusals).toEqual([]);
     expect(d.quotable).toBe(true);

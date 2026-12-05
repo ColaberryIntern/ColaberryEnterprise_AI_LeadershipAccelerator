@@ -19,6 +19,10 @@ const FACTS: ExplorerFactSet = {
   dates: ['November 3', 'Nov 3', '2026-11-03'],
   prices: ['$149'],
   seats: ['4 seats'],
+  // Empty here because it is empty in production for every learner. The one test below that
+  // needs a resolved position supplies its own, so this file cannot accidentally assert that
+  // progress claims are sayable by default.
+  progress: [],
 };
 
 describe('grounded facts pass', () => {
@@ -118,4 +122,85 @@ describe('date formats it must not miss', () => {
       expect(findUngroundedFacts(`Starts ${written}.`, FACTS)).toHaveLength(1);
     },
   );
+});
+
+/**
+ * PROGRESS CLAIMS, added 2026-12-04 from the message Ali found in the approval queue: it told a
+ * real prospect she had "completed 2 lessons" and that "your next lesson is building an MCP
+ * server". Her dashboard showed 0 of 77 graded cards and nothing in the system knows her next
+ * lesson.
+ *
+ * The line these tests defend is PERSON, not TOPIC. The program really does cover building an
+ * MCP server, so saying that about the program is true copy and must keep passing. Turning it
+ * into a claim about this learner is the defect. A guard drawn around the word "MCP" instead
+ * would refuse true sentences and would be argued away the first time it did.
+ */
+describe('progress claims are refused unless a real position was resolved', () => {
+  const sentences: ReadonlyArray<readonly [string, string]> = [
+    ['the exact sentence Ali read', 'Your next lesson is building an MCP server.'],
+    ['the profile phrasing that leaked', 'Completed 2 lessons. Most recent: Welcome to Your AI Preview.'],
+    ['second person, spelled count', "You've completed three lessons so far."],
+    ['second person, digit count', 'You have finished 2 modules already.'],
+    ['next step, other wording', 'The next step for you is the agent build.'],
+    ['next up', 'Next up for you: the MCP build.'],
+    ['claimed current position', 'You are now building an MCP server.'],
+    // Also real production copy, and the reason "step" could not simply be dropped: the same
+    // defect wears that noun too.
+    ['next step naming a lesson', 'Your next step is to finish the Deep Dive lesson.'],
+    ['next step naming the MCP build', 'Your next step is building an MCP server.'],
+  ];
+
+  it.each(sentences)('refuses %s', (_label, body) => {
+    const found = findUngroundedFacts(body, FACTS);
+    expect(found).toHaveLength(1);
+    expect(found[0].kind).toBe('progress claim');
+  });
+
+  /**
+   * THE OTHER HALF, and the reason this is a guard rather than a word ban. Every sentence here
+   * is true and must keep passing. If one of these starts failing, the patterns have drifted
+   * from "what we claim about this person" to "what we mention", and the guard will start
+   * refusing honest copy.
+   */
+  const allowed: ReadonlyArray<readonly [string, string]> = [
+    ['a program fact', 'The program covers building an MCP server.'],
+    ['the knowledge base title', 'What is an MCP server and why am I building one?'],
+    ['an invitation', 'In the next lesson of the program, builders wire up an MCP server.'],
+    ['a question', 'Have you had a chance to start the first lesson?'],
+    ['a plain greeting', 'Hope the build went well.'],
+    // THE FOUR BELOW ARE REAL PRODUCTION COPY, and the first version of this guard refused all
+    // of them. Running it over 92 live bodies caught 18, of which these were overreach: a call
+    // to action pointing at a page is not a claim about where someone is in the curriculum.
+    // Tightening "step" to require a named curriculum item took it to 10, all genuine.
+    ['a CTA to the Today page', 'Your next step is waiting for you on your Today page.'],
+    ['a bare CTA', 'Have a look at your next step here.'],
+    ['a CTA naming the platform', 'You can find your next step on the platform.'],
+    ['a CTA to the campus tour', 'For your next step, you can continue your campus tour here.'],
+  ];
+
+  it.each(allowed)('allows %s', (_label, body) => {
+    expect(findUngroundedFacts(body, FACTS)).toEqual([]);
+  });
+
+  it('allows the claim once a real position IS resolved, without touching the guard', () => {
+    // The resolved form is the WHOLE claim, not its opening words, because the pattern matches
+    // to the end of the sentence. Grounding "Your next lesson" alone would wave through whatever
+    // came after it, which is the weakness this test found in the first version of the guard.
+    const resolved: ExplorerFactSet = { ...FACTS, progress: ['Your next lesson is building an MCP server'] };
+    expect(findUngroundedFacts('Your next lesson is building an MCP server.', resolved)).toEqual([]);
+  });
+
+  it('fails CLOSED on the empty fact set, which is production today', () => {
+    const found = findUngroundedFacts('Your next lesson is the agent build.', EMPTY_FACT_SET);
+    expect(found).toHaveLength(1);
+    expect(found[0].kind).toBe('progress claim');
+  });
+
+  it('tells the reviewer to rewrite it, not to go find the missing fact', () => {
+    const [issue] = explorerFactIssues('Your next lesson is building an MCP server.', EMPTY_FACT_SET);
+    expect(issue).toContain('nothing resolved');
+    expect(issue).toContain('about the PROGRAM');
+    // The generic wording would send them hunting for a fact that does not exist anywhere.
+    expect(issue).not.toContain('plan');
+  });
 });

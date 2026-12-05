@@ -49,7 +49,7 @@ const factIssues = (r: { issues: string[] }) => r.issues.filter((i) => i.include
 
 describe('the Explorer fact guard is reachable through the real validator', () => {
   it('rejects an invented cohort date on an Explorer send', () => {
-    const context = ctx({ explorer: { dates: ['November 3'], prices: [], seats: [] } });
+    const context = ctx({ explorer: { dates: ['November 3'], prices: [], seats: [], progress: [] } });
 
     const result = validateGeneratedMessage('Your cohort starts April 14.', context, 'email');
 
@@ -59,7 +59,7 @@ describe('the Explorer fact guard is reachable through the real validator', () =
   });
 
   it('allows the date that was actually resolved', () => {
-    const context = ctx({ explorer: { dates: ['November 3'], prices: [], seats: [] } });
+    const context = ctx({ explorer: { dates: ['November 3'], prices: [], seats: [], progress: [] } });
 
     const result = validateGeneratedMessage('Your cohort starts November 3.', context, 'email');
 
@@ -67,7 +67,7 @@ describe('the Explorer fact guard is reachable through the real validator', () =
   });
 
   it('rejects an invented price', () => {
-    const context = ctx({ explorer: { dates: [], prices: ['$149'], seats: [] } });
+    const context = ctx({ explorer: { dates: [], prices: ['$149'], seats: [], progress: [] } });
 
     const result = validateGeneratedMessage('Just $99 a month.', context, 'email');
 
@@ -76,7 +76,7 @@ describe('the Explorer fact guard is reachable through the real validator', () =
 
   it('fails closed when the Explorer context resolved nothing', () => {
     // Present-but-empty is the STRICTEST state, not the most permissive.
-    const context = ctx({ explorer: { dates: [], prices: [], seats: [] } });
+    const context = ctx({ explorer: { dates: [], prices: [], seats: [], progress: [] } });
 
     const result = validateGeneratedMessage('Starts November 3.', context, 'email');
 
@@ -95,7 +95,7 @@ describe('non-Explorer sends are untouched', () => {
 
   it('leaves the message content unchanged either way', () => {
     const body = 'Your cohort starts April 14.';
-    const context = ctx({ explorer: { dates: [], prices: [], seats: [] } });
+    const context = ctx({ explorer: { dates: [], prices: [], seats: [], progress: [] } });
 
     // The guard REPORTS; it must not silently rewrite copy. An auto-fix here
     // would mean quietly editing a factual claim rather than refusing it.
