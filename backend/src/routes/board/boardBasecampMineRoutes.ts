@@ -16,9 +16,10 @@ const router = Router();
 
 const Row = z.object({
   id: z.string(), bucket: z.string(), project: z.string().nullable(), list: z.string().nullable(), title: z.string(),
-  due: z.string().nullable(), url: z.string().nullable(),
+  due: z.string().nullable(), url: z.string().nullable(), touched: z.string().nullable(),
 }).strict();
-const MineOut = z.object({ todos: z.array(Row).max(500) }).strict();
+// days: the window (created or worked on within it); older: open to-dos left off because they are older (Ali 2026-12-05).
+const MineOut = z.object({ todos: z.array(Row).max(500), days: z.number().int().positive(), older: z.number().int().nonnegative() }).strict();
 
 export function requireStaff(req: Request, res: Response, next: NextFunction): void {
   if (!req.board?.staff) {
@@ -31,11 +32,11 @@ export function requireStaff(req: Request, res: Response, next: NextFunction): v
 router.get('/api/board/basecamp/mine', requireStaff, async (req: Request, res: Response) => {
   const started = Date.now();
   try {
-    const todos = await myOpenTodos(req.board!.email);
+    const mine = await myOpenTodos(req.board!.email);
     res.set('Cache-Control', 'no-store');
     console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'info', service: 'backend', event: 'board_basecamp_mine',
-      outcome: 'success', duration_ms: Date.now() - started, context: { rows: todos.length } }));
-    sendValidated(res, MineOut, { todos }, 'board_basecamp_mine');
+      outcome: 'success', duration_ms: Date.now() - started, context: { rows: mine.todos.length, older: mine.older } }));
+    sendValidated(res, MineOut, mine, 'board_basecamp_mine');
   } catch (err) {
     if (err instanceof NoBasecampPerson) {
       res.status(404).json({ error: 'Your email is not a person in Basecamp yet. Ask Ali to add you.', error_class: 'NoBasecampPerson' });
