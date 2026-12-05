@@ -21,6 +21,7 @@ import basecampMineRoutes from './board/boardBasecampMineRoutes'; // CC-20261201
 import schoolAuthRoutes from './board/boardSchoolAuthRoutes'; // SE1.1: SYNAPSE School signs in like the website
 import schoolPortalBridge, { bridgedFallThrough } from './board/boardSchoolPortalBridge'; // SE1.2: SYNAPSE School runs the portal's own routes
 import schoolRoutes from './board/boardSchoolRoutes'; // SE1.3+: SYNAPSE School's own board routes (stories, setup, grid)
+import schoolLibraryRoutes from './board/boardSchoolLibraryRoutes'; // SE1.6: SYNAPSE School Library (batch shares, Global requests)
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
@@ -127,6 +128,7 @@ router.use('/api/board', whenReady, requireBoard);
 // SE1.2: first after sign-in, before anything else could read a request body, so a multipart upload reaches the portal intact.
 router.use(schoolPortalBridge);
 router.use(schoolRoutes);
+router.use(schoolLibraryRoutes);
 
 router.post('/api/board/session/signout', async (req, res) => {
   try { await sqlBoardSessionStore.revokeSession(req.board!.sessionId); res.json({ ok: true }); } catch (err) { fail(res, err, 'board_signout_failed'); }

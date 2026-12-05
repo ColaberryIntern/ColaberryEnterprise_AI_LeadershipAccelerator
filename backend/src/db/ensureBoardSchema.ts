@@ -96,6 +96,30 @@ const STATEMENTS = [
      used_at TIMESTAMPTZ
    )`,
   `CREATE INDEX IF NOT EXISTS idx_board_school_handoffs_email ON board_school_handoffs (email, created_at)`,
+  // SYNAPSE School Library (SE1.6, schoolLibrary.ts): batch shares and Global requests. Optional like the handoffs table
+  // (not in BOARD_TABLES); separate from the staff library_* tables, which are not touched.
+  `CREATE TABLE IF NOT EXISTS board_school_shares (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     cohort_id VARCHAR(64) NOT NULL,
+     submitter_enrollment_id VARCHAR(64) NOT NULL,
+     submitter_email VARCHAR(320) NOT NULL,
+     submitter_name VARCHAR(200) NOT NULL,
+     idempotency_key VARCHAR(64) NOT NULL,
+     type VARCHAR(16) NOT NULL CHECK (type IN ('skill', 'prompt')),
+     name VARCHAR(200) NOT NULL,
+     envelope TEXT NOT NULL,
+     sha256 VARCHAR(64) NOT NULL,
+     check_result JSONB NOT NULL,
+     global_status VARCHAR(16) NOT NULL DEFAULT 'none' CHECK (global_status IN ('none', 'pending', 'approved', 'rejected', 'reversed')),
+     decided_by VARCHAR(320),
+     decided_at TIMESTAMPTZ,
+     decision_note VARCHAR(500),
+     withdrawn_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (submitter_enrollment_id, idempotency_key)
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_shares_cohort ON board_school_shares (cohort_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_shares_global ON board_school_shares (global_status) WHERE withdrawn_at IS NULL`,
 ];
 
 export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_tickets', 'board_ticket_events'] as const;
