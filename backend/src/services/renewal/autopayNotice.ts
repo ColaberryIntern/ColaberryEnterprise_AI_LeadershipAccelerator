@@ -37,6 +37,7 @@ import { sequelize } from '../../config/database';
 import { classifyError } from '../../utils/errorClassifier';
 import { redactForLogs } from '../../utils/piiRedaction';
 import { apiRequest } from '../paysimpleService';
+import { skipForPaysimpleBlock } from '../paysimpleBlockGuard';
 import { renderAutopayNoticeEmail, AUTOPAY_NOTICE_SUBJECT } from './autopayNoticeEmail';
 import { SUPPORT_REPLY_TO } from './renewalReminderEmail';
 import { buildTransport, guardedSend, ledgerExists } from './renewalReminderService';
@@ -178,6 +179,13 @@ export async function runAutopayNotices(opts: AutopayNoticeRunOptions = {}): Pro
   let rows = await selectAutopayNoticesDue();
   result.considered = rows.length;
   if (only) rows = rows.filter((r) => r.email.toLowerCase() === only);
+
+  // During a PaySimple block cooldown the gateway read below would only knock on the
+  // block. Same outcome as a failed read: no trustworthy date, so send nothing today.
+  if (skipForPaysimpleBlock('autopay-notice')) {
+    log('gateway_unavailable', { outcome: 'failure', error_class: 'UpstreamUnavailable', error: 'PaySimple block cooldown open' }, 'error');
+    return result;
+  }
 
   let facts: Map<string, { date: string; amount_cents: number; status: string }>;
   try {

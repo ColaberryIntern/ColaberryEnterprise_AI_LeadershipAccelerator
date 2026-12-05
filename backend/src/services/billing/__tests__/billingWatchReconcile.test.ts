@@ -12,6 +12,7 @@ import { runBillingHealthCheck } from '../billingHealthCheck';
 import { getPaySimpleGatewayState } from '../billingGatewayState';
 import { reconcileDeclinedScheduledCharges } from '../declinedChargeReconcile';
 import { runBillingWatch } from '../billingHealthReport';
+import { recordPaysimpleResponse, resetPaysimpleBlockGuard } from '../../paysimpleBlockGuard';
 
 const check = runBillingHealthCheck as jest.Mock;
 const gateway = getPaySimpleGatewayState as jest.Mock;
@@ -27,7 +28,7 @@ beforeEach(() => {
   check.mockImplementation(async () => { order.push('check'); return { findings: [], milestones: [], needsAttention: false, checkedAt: 'now' }; });
   reconcile.mockImplementation(async () => { order.push('reconcile'); return { execute: true, since: 'x', rows: [] }; });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => { jest.restoreAllMocks(); resetPaysimpleBlockGuard(); });
 
 describe('runBillingWatch decline reconcile', () => {
   it('reconciles, for real, before reading the book when asked', async () => {
@@ -47,5 +48,16 @@ describe('runBillingWatch decline reconcile', () => {
     expect(check).toHaveBeenCalled();
     expect(r.needsAttention).toBe(false);
     expect((console.error as jest.Mock).mock.calls.join(' ')).toContain('decline_reconcile_failed');
+  });
+});
+
+describe('runBillingWatch during a PaySimple block (2026-12-03)', () => {
+  it('skips both PaySimple reads but still runs the book checks on an empty gateway state', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    recordPaysimpleResponse(403, '<title>Attention Required! | Cloudflare</title> Sorry, you have been blocked');
+    await runBillingWatch({ reconcile: true });
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(gateway).not.toHaveBeenCalled();
+    expect(check).toHaveBeenCalledWith({});
   });
 });

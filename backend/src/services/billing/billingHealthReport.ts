@@ -11,6 +11,7 @@
 import nodemailer from 'nodemailer';
 import { runBillingHealthCheck, type Finding, type HealthResult } from './billingHealthCheck';
 import { getPaySimpleGatewayState } from './billingGatewayState';
+import { skipForPaysimpleBlock } from '../paysimpleBlockGuard';
 
 const FROM = '"Colaberry Billing Watch" <ali@colaberry.com>';
 const TO = 'ali@colaberry.com';
@@ -84,7 +85,11 @@ export async function runBillingWatch(
   // Ask PaySimple for declines the webhook never delivered BEFORE reading the book,
   // so a decline found today shows up in today's report as past_due. A failure here
   // must not cost the rest of the watch: it is logged and the checks still run.
-  if (opts.reconcile) {
+  // During a PaySimple block cooldown, skip both PaySimple reads; the checks that
+  // read only our own book still run. An empty gateway state is the same shape
+  // getPaySimpleGatewayState returns when its own read fails.
+  const blocked = skipForPaysimpleBlock('billing-watch');
+  if (opts.reconcile && !blocked) {
     try {
       const { reconcileDeclinedScheduledCharges } = await import('./declinedChargeReconcile');
       const rec = await reconcileDeclinedScheduledCharges({ execute: true });
@@ -101,7 +106,7 @@ export async function runBillingWatch(
       }));
     }
   }
-  const gateway = await getPaySimpleGatewayState();
+  const gateway = blocked ? {} : await getPaySimpleGatewayState();
   const result = await runBillingHealthCheck(gateway);
 
   const log = {
