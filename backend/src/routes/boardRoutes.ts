@@ -19,6 +19,7 @@ import eIntakeRoutes from './board/boardEIntakeRoutes'; // EI1.2: SYNAPSE E-Inta
 import gmailRoutes from './board/boardGmailRoutes'; // 2026-12-04: Gmail sign-in for shared Claude accounts
 import basecampMineRoutes from './board/boardBasecampMineRoutes'; // CC-20261201-4x3a: staff Basecamp page (staff only)
 import schoolAuthRoutes from './board/boardSchoolAuthRoutes'; // SE1.1: SYNAPSE School signs in like the website
+import schoolPortalBridge, { bridgedFallThrough } from './board/boardSchoolPortalBridge'; // SE1.2: SYNAPSE School runs the portal's own routes
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
@@ -89,6 +90,9 @@ const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z
 
 const router = Router();
 
+// SE1.2: a portal route that did not answer a bridged SYNAPSE School request stops here, before adminRoutes (see the bridge).
+router.use(bridgedFallThrough);
+
 // The public download (TB5.3): before sign-in and readiness, because installing the board comes first.
 router.use(downloadRoutes);
 
@@ -119,6 +123,8 @@ router.use(schoolAuthRoutes);
 
 // Everything below needs a board sign-in. (start and verify above have already answered for their own paths.)
 router.use('/api/board', whenReady, requireBoard);
+// SE1.2: first after sign-in, before anything else could read a request body, so a multipart upload reaches the portal intact.
+router.use(schoolPortalBridge);
 
 router.post('/api/board/session/signout', async (req, res) => {
   try { await sqlBoardSessionStore.revokeSession(req.board!.sessionId); res.json({ ok: true }); } catch (err) { fail(res, err, 'board_signout_failed'); }
