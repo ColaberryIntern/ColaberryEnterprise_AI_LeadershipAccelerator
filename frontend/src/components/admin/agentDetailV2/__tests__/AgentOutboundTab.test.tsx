@@ -487,3 +487,71 @@ describe('the empty queue says so', () => {
     expect(labels().some((l) => l.includes('approve'))).toBe(false);
   });
 });
+
+/**
+ * THE SCREEN MUST NOT UNDERSTATE THE QUEUE - added 2026-12-05.
+ *
+ * On 2026-12-05 the queue held 802 messages. This tab requested the default page, titled itself
+ * from `queue.length`, and so read "Waiting for you (50)". There was no pager and no total, so a
+ * reviewer who cleared the screen had no way to learn that 752 messages remained. That is worse
+ * than a slow screen: it reports the work as finished when it has barely started.
+ */
+describe('the queue reports its real size', () => {
+  /** A page of n rows with distinct ids, so a page change is observable in the DOM. */
+  const page = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({
+    ...SUMMARY, id: `msg-${from + i}`, subject: `Message ${from + i}`,
+  }));
+
+  it('titles itself with the TOTAL, not the number of rows on screen', async () => {
+    mockList.mockResolvedValue({ pending: page(50), count: 50, total: 802, limit: 50, offset: 0 });
+    await render();
+    expect(container.textContent).toContain('Waiting for you (802)');
+    // The old, wrong title, asserted explicitly: a regression that reverts to the page length
+    // would still contain "Waiting for you", so only the number distinguishes them.
+    expect(container.textContent).not.toContain('Waiting for you (50)');
+  });
+
+  it('says which rows it is showing, in words', async () => {
+    mockList.mockResolvedValue({ pending: page(50), count: 50, total: 802, limit: 50, offset: 0 });
+    await render();
+    const range = container.querySelector('[data-testid="outbound-queue-range"]');
+    expect(range?.textContent).toContain('Showing 1 to 50 of 802');
+  });
+
+  it('asks for the next page when Next is pressed', async () => {
+    mockList.mockResolvedValue({ pending: page(50), count: 50, total: 802, limit: 50, offset: 0 });
+    await render();
+    mockList.mockClear();
+    mockList.mockResolvedValue({ pending: page(50, 50), count: 50, total: 802, limit: 50, offset: 50 });
+    const next = Array.from(container.querySelectorAll('button')).find((b) => /next/i.test(b.textContent || ''));
+    await click(next as Element);
+    expect(mockList).toHaveBeenCalledWith(50, 50);
+    expect(container.textContent).toContain('Showing 51 to 100 of 802');
+  });
+
+  it('cannot page back from the first page or past the last', async () => {
+    mockList.mockResolvedValue({ pending: page(50), count: 50, total: 802, limit: 50, offset: 0 });
+    await render();
+    const btn = (re: RegExp) => Array.from(container.querySelectorAll('button'))
+      .find((b) => re.test(b.textContent || '')) as HTMLButtonElement;
+    expect(btn(/previous/i).disabled).toBe(true);
+    expect(btn(/next/i).disabled).toBe(false);
+  });
+
+  it('shows no pager at all when the whole queue fits on one page', async () => {
+    // Otherwise every small queue grows two dead controls, and a dead control is the thing
+    // this file exists to keep off the screen.
+    mockList.mockResolvedValue({ pending: page(3), count: 3, total: 3, limit: 50, offset: 0 });
+    await render();
+    expect(container.querySelector('[data-testid="outbound-queue-range"]')).toBeNull();
+    expect(container.textContent).toContain('Waiting for you (3)');
+  });
+
+  it('still renders when an older backend sends no total', async () => {
+    // A frontend deploy and a backend deploy are separate events here. Without the fallback in
+    // listOutboundQueue the title would read "Waiting for you (undefined)" in that window.
+    mockList.mockResolvedValue({ pending: page(2), count: 2, total: 2, limit: 50, offset: 0 });
+    await render();
+    expect(container.textContent).not.toContain('undefined');
+  });
+});

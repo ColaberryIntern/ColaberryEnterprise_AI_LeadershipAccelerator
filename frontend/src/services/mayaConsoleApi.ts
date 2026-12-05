@@ -300,11 +300,43 @@ export async function setMayaCapabilityState(
   return res.data;
 }
 
-export async function listOutboundQueue(limit?: number): Promise<{ pending: MayaOutboundSummary[]; count: number }> {
-  const res = await api.get<{ pending: MayaOutboundSummary[]; count: number }>(
-    '/api/admin/maya/outbound', limit ? { params: { limit } } : undefined,
+export interface OutboundQueuePage {
+  pending: MayaOutboundSummary[];
+  /** How many rows are in THIS page. */
+  count: number;
+  /** How many are waiting in total, across every page. */
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/**
+ * One page of the queue, plus how big the queue really is.
+ *
+ * `total` was added on 2026-12-05. Before it, the only number this returned was the page
+ * length, and the tab showed it as the queue size: 50, over a queue of 802.
+ *
+ * The fallbacks exist because the browser may be running against a backend that predates the
+ * field (a frontend deploy and a backend deploy are separate events here). An older backend
+ * returns no `total`, and falling back to the page length restores exactly the old, wrong
+ * behaviour rather than rendering `undefined` - the wrong number is at least a number, and it
+ * corrects itself the moment the backend catches up.
+ */
+export async function listOutboundQueue(limit?: number, offset?: number): Promise<OutboundQueuePage> {
+  const params: Record<string, number> = {};
+  if (limit) params.limit = limit;
+  if (offset) params.offset = offset;
+  const res = await api.get<Partial<OutboundQueuePage> & { pending: MayaOutboundSummary[] }>(
+    '/api/admin/maya/outbound', Object.keys(params).length ? { params } : undefined,
   );
-  return res.data;
+  const pending = res.data.pending ?? [];
+  return {
+    pending,
+    count: res.data.count ?? pending.length,
+    total: res.data.total ?? res.data.count ?? pending.length,
+    limit: res.data.limit ?? limit ?? 50,
+    offset: res.data.offset ?? offset ?? 0,
+  };
 }
 
 /** One message, with the bytes. The list does not carry them, so reviewing means fetching one. */

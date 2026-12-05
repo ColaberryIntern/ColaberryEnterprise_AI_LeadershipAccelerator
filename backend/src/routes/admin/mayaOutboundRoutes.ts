@@ -5,7 +5,7 @@ import { classifyError } from '../../utils/errorClassifier';
 import { maskEmail } from '../../utils/piiRedaction';
 import MayaOutboundApproval from '../../models/MayaOutboundApproval';
 import {
-  approveOutbound, listPendingOutbound, rejectOutbound,
+  approveOutbound, countPendingOutbound, listPendingOutbound, rejectOutbound,
   type OutboundDecisionResult, type OutboundRefusal,
 } from '../../services/maya/mayaOutboundQueue';
 import type { ExplorerDecisionContext } from '../../services/explorerGrowth/drafts/explorerDecisionContext';
@@ -56,7 +56,12 @@ const router = Router();
 /** A rejection says why. An approval does not have to; reading the message was the review. */
 const ApproveBody = z.object({ decision_note: z.string().trim().max(500).optional() });
 const RejectBody = z.object({ decision_note: z.string().trim().min(3).max(500) });
-const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(200).optional() });
+const ListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  // No upper bound: the queue's own size is the bound, and a page past the end returns empty
+  // rather than an error, which is the honest answer to "show me rows 900 onward of 802".
+  offset: z.coerce.number().int().min(0).optional(),
+});
 
 /**
  * How a refusal from the queue is answered. Every one is a sentence, never a 500.
@@ -140,8 +145,19 @@ router.get('/api/admin/maya/outbound', requireAdmin, async (req: Request, res: R
   const query = ListQuery.safeParse(req.query ?? {});
   if (!query.success) { badRequest(res, 'limit must be a number between 1 and 200', query.error.issues); return; }
   try {
-    const rows = await listPendingOutbound(query.data.limit ?? 50);
-    res.json({ pending: rows.map(projectSummary), count: rows.length });
+    const limit = query.data.limit ?? 50;
+    const offset = query.data.offset ?? 0;
+    // `total` is a SEPARATE query over the same predicate, not rows.length - 2026-12-05.
+    //
+    // Until today this route returned `count: rows.length` and the tab rendered it as
+    // "Waiting for you (50)". The queue held 802. A page length under a name that reads like
+    // a total is worse than no number at all: it tells a reviewer the work is 6% of its real
+    // size, and the 752 rows they cannot see look like rows that do not exist.
+    //
+    // `count` is kept, still meaning the page length, so no existing reader changes meaning.
+    // The new fields say what they are.
+    const [rows, total] = await Promise.all([listPendingOutbound(limit, offset), countPendingOutbound()]);
+    res.json({ pending: rows.map(projectSummary), count: rows.length, total, limit, offset });
   } catch (err) {
     fail(res, 'maya_outbound_list_failed', err);
   }

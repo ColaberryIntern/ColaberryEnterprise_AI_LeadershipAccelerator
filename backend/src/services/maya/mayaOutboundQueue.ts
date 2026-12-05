@@ -334,11 +334,41 @@ export async function withdrawOutbound(
   return { ok: true, id: row.id, status: 'withdrawn' };
 }
 
-/** What is waiting for a person, oldest first. One screen, one message at a time. */
-export async function listPendingOutbound(limit = 50): Promise<MayaOutboundApproval[]> {
+/**
+ * What is waiting for a person, oldest first. One screen, one message at a time.
+ *
+ * ## WHY THIS TAKES AN OFFSET, AND WHY IT IS NOT A BULK CONTROL - 2026-12-05
+ *
+ * On 2026-12-05 the queue held 802 rows and the reader was served 50 of them, with no
+ * indication the other 752 existed: the route reported `count: rows.length`, which is the size
+ * of the page, not the size of the queue. A reviewer who cleared what was on screen would have
+ * believed the queue was empty.
+ *
+ * Paging is therefore a HONESTY fix, not a convenience one. It changes what a reader can see,
+ * and deliberately not what they can do in one action: there is still no bulk approve in this
+ * module and there must never be one (see the invariant at the top of this file). Reading 802
+ * messages fifty at a time and deciding each one is the intended cost of sending 802 emails.
+ *
+ * The 200 ceiling stays. It bounds one response, and nothing above it is a page a human reads.
+ */
+export async function listPendingOutbound(limit = 50, offset = 0): Promise<MayaOutboundApproval[]> {
   return MayaOutboundApproval.findAll({
     where: { status: 'pending_approval' },
     order: [['created_at', 'ASC']],
     limit: Math.min(Math.max(limit, 1), 200),
+    // Negative or fractional input would make Sequelize emit a broken OFFSET; clamped here
+    // rather than trusted from the route, because this function is exported.
+    offset: Math.max(0, Math.floor(offset) || 0),
   });
+}
+
+/**
+ * How many are waiting IN TOTAL, independent of any page.
+ *
+ * Separate from the list on purpose. The defect this repairs was a route returning the page
+ * length under the name `count`, and the only way a page length cannot be mistaken for a total
+ * is for the total to be its own query over the same predicate.
+ */
+export async function countPendingOutbound(): Promise<number> {
+  return MayaOutboundApproval.count({ where: { status: 'pending_approval' } });
 }
