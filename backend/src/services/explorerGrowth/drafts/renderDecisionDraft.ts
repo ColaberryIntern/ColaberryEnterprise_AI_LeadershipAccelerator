@@ -24,6 +24,7 @@ import {
   emailLinkIssues,
   isSafeToAdvertise,
   repairExclamations,
+  repairSubjectLabel,
   voiceStyleIssues,
 } from './draftCopyGuards';
 import { draftSkipReason, selectStepIndex } from './draftEligibility';
@@ -568,9 +569,18 @@ export async function renderDecisionDraft(
   // exempts that idiom, the countdown rewrites it - Explorer now does what the countdown does), the
   // brain rules' never-say phrases, and repetition against this person's earlier emails (body,
   // subject and opening). Then the Explorer-only guards on top.
+  // The colon-label repair runs FIRST, before any screen, and that order is the whole safety
+  // property. 108 of 1,005 drafts on 2026-12-05 were refused for a colon-separated label whose
+  // left side was a category marker and whose right side was the real subject; stripping a
+  // label from the CLOSED list in `SUBJECT_LABELS` recovers 81 of them. Putting it here means
+  // the subject every check below reads is the repaired one, so a strip that happened to
+  // produce a false progress claim, a banned word or a repeat of an earlier subject is refused
+  // on that ground instead of being laundered past the guards by the repair. An unrecognised
+  // label is returned untouched and `voiceStyleIssues` refuses it exactly as before.
+  const subjectFixed = repairSubjectLabel(generated.subject || step.subject || '');
   const subjectChecked = deps.validateSubject
-    ? deps.validateSubject(generated.subject || step.subject || '', context)
-    : { subject: generated.subject || step.subject || '', issues: [] as string[] };
+    ? deps.validateSubject(subjectFixed.subject, context)
+    : { subject: subjectFixed.subject, issues: [] as string[] };
   const screen = screenMayaCopy({
     subject: subjectChecked.subject,
     body: linkFixed.html,
@@ -589,8 +599,10 @@ export async function renderDecisionDraft(
     ...screen.problems,
     ...bannedCopyIssues(body),
     ...emailLinkIssues(body, baseUrl),
-    // The voice's other objective rule. Refused rather than repaired, because which side of a
-    // colon to keep is a judgment; at 3 of 72 subjects the refusal costs almost nothing.
+    // The voice's other objective rule, now the BACKSTOP behind the repair above rather than
+    // the whole rule. Reads `screen.subject`, which is the repaired subject, so a recognised
+    // label is already gone and what reaches here is an unknown label, a second colon, or a
+    // remainder too short to stand alone. Those stay refused: a person decides.
     ...voiceStyleIssues(screen.subject),
     // OH1j: Maya never sells to an Explorer. The prompt says so; this is the wall behind it.
     ...salesPushIssues(body),
@@ -632,6 +644,13 @@ export async function renderDecisionDraft(
     ...(styleFixed.repaired > 0
       ? [`replaced ${styleFixed.repaired} exclamation mark(s) with a period (brand voice v1)`]
       : []),
+    // The subject the model actually wrote is recorded, not just the fact of a repair. A
+    // reviewer reading the queue sees the final subject; without the original there is no way
+    // to tell a label strip from a model that simply complied, and no way to audit whether the
+    // closed list is stripping the right thing.
+    ...(subjectFixed.repaired
+      ? [`stripped a subject label: "${generated.subject || step.subject || ''}" -> "${subjectFixed.subject}" (brand voice v1)`]
+      : []),
   ];
   const valid = verdictValid && copyIssues.length === 0;
 
@@ -644,7 +663,12 @@ export async function renderDecisionDraft(
       // The seeded subject is real copy and is the fallback when the model
       // returns none — `explorerSequenceDefinitions.ts` writes a genuine
       // subject on all 24 steps even though every body_template is empty.
-      subject: screen.subject || step.subject || 'Colaberry Enterprise AI',
+      // The last-resort subject names THIS brand, not the Enterprise one. Explorer's population
+      // is Colaberry Training, and `brandVoice.name` is that brand's own name off the same
+      // lookup; the literal stays as the fallback's fallback for an unresolvable brand. This is
+      // the defect `explorerBrandVoice`'s header already names: a hardcoded display name is how
+      // Explorer copy came to call its population "Colaberry Enterprise AI Division".
+      subject: screen.subject || step.subject || brandVoice?.name || 'Colaberry Enterprise AI',
       body,
       to_email: toEmail,
       ai_instructions: groundedInstructions,

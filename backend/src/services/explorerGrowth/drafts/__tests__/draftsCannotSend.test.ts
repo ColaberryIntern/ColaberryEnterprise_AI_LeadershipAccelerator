@@ -120,6 +120,18 @@ describe('the extractor works, so the assertions below mean something', () => {
       // cover it unchanged. It cannot make a message sendable because it only reads rows that
       // already exist and returns them to an admin response.
       'explorerDecisionContext.ts',
+      // Added 2026-12-05 (CC-20261109-k2w7). READS ONLY. Resolves who Maya signs as on this
+      // brand: her role title from `growthJourney/brandRoleService` and the brand's own site
+      // from `brands.default_public_url`, for the SIGNATURE BLOCK of an email that is about to
+      // be queued for a person's approval. It writes nothing and imports no send path; the
+      // import ban below covers it unchanged.
+      //
+      // It cannot make a message sendable. It only changes two lines of display copy underneath
+      // a body that was already composed, on a draft that still has to pass every screen and
+      // then be clicked by a named person. Resolution failure returns two nulls, which the
+      // wrapper reads as "print what you printed before", so it cannot even change the bytes
+      // unless the brand resolves.
+      'explorerSenderIdentity.ts',
       'renderDecisionDraft.ts',
       'runDraftRender.ts',
     ]);

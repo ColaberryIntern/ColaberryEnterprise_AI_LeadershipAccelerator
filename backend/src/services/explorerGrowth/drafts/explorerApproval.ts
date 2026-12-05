@@ -66,14 +66,26 @@ export async function loadExplorerSnapshot(scheduledEmailId: string): Promise<Re
   return r?.snap ?? null;
 }
 
-/** The exact bytes that would leave: the draft body inside the campaign wrapper (signature + footer + unsubscribe). */
+/**
+ * The exact bytes that would leave: the draft body inside the campaign wrapper (signature +
+ * footer + unsubscribe).
+ *
+ * The signature is BRAND-RESOLVED here, which is the only place on this path that knows the
+ * email belongs to Colaberry Training. Maya's title comes from that brand's role (Ali's own
+ * field, see `explorerSenderIdentity`) and the signature links that brand's own site instead
+ * of the Enterprise one the wrapper hardcoded. An unresolvable brand returns nulls and the
+ * wrapper prints exactly what it printed before.
+ */
 export async function explorerEmailHtml(leadId: number, toEmail: string, body: string): Promise<string> {
   const { wrapEmailHtml } = await import('../../email/campaignEmailWrapper');
   const { buildUnsubscribeUrl } = await import('../../unsubscribeTokenService');
+  const { resolveExplorerSenderIdentity } = await import('./explorerSenderIdentity');
+  const identity = await resolveExplorerSenderIdentity();
   return wrapEmailHtml(body, {
     campaignType: 'explorer_growth', leadId,
     senderName: MAYA_SENDER.name, senderEmail: MAYA_SENDER.email,
     unsubscribeUrl: buildUnsubscribeUrl(leadId, toEmail),
+    identity: { title: identity.title, siteUrl: identity.siteUrl },
   });
 }
 
