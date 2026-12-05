@@ -11,7 +11,10 @@ import {
   voiceConfigured,
   callable,
 } from '../services/enterpriseIntake/enterpriseIntakeService';
-import { earliestMeetingStart, meetingAnchor, meetingOf } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
+import { meetingEarliest, meetingOf } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
+import { engagementOf } from '../services/enterpriseIntake/enterpriseEngagement';
+import { FIRST_STEP } from '../services/enterpriseIntake/enterpriseIntakeSteps';
+import { trainingState } from '../services/enterpriseIntake/enterpriseIntakeTrainingText';
 
 /**
  * The Enterprise intake's public doors (W28). The token in each path is the intake's own
@@ -127,7 +130,11 @@ export async function handleEnterpriseIntakeStatus(req: Request, res: Response):
       interviewScheduledFor: intake.interview_scheduled_for ? new Date(intake.interview_scheduled_for).toISOString() : null,
       interviewVia: intake.interview_via_pref || null,
       meeting: meetingOf(intake),
-      earliestMeeting: earliestMeetingStart(meetingAnchor(intake)).toISOString(),
+      earliestMeeting: meetingEarliest(intake).toISOString(),
+      // 2026-12-05: what they signed up for decides the first step (AI interview, or the Train questionnaire).
+      engagement: engagementOf(intake),
+      firstStep: FIRST_STEP[engagementOf(intake)],
+      training: trainingState(intake.train_answers),
       files: (intake.client_files || []).map((f) => ({ name: f.name, size: f.size })),
     });
   } catch (err: any) {

@@ -125,6 +125,15 @@ describe('the written brief', () => {
     expect(b).toContain('Who else decides: CFO');
   });
 
+  it('2026-12-05: a Guide brief tells the interviewer to cover the team plan; Build and Train answers differ', () => {
+    const guide = writtenBrief(intakeRow({ service: 'guide' }) as any);
+    expect(guide).toContain('What I want this interview to cover');
+    expect(guide).toContain('Three to five projects');
+    expect(writtenBrief(intakeRow({ service: 'build' }) as any)).not.toContain('What I want this interview to cover');
+    expect(writtenBrief(intakeRow({ service: 'train', train_answers: { seats: 25, teams: 'Managers' } }) as any)).toContain('People to train: 25');
+    expect(writtenBrief(intakeRow({ service: 'build', engagement_override: 'guide' }) as any)).toContain('What I want this interview to cover');
+  });
+
   it('says "not stated" rather than inventing a figure', () => {
     expect(writtenBrief(intakeRow({ people_count: null, hours_per_week: null }) as any))
       .toContain('Who does it today: not stated');

@@ -158,6 +158,22 @@ export function meetingAnchor(i: Pick<EnterpriseIntake, 'interviewed_at' | 'inte
   return now;
 }
 
+/** Ali, 2026-12-05: "The human interview needs to be at least one day after the AI interview." */
+export const INTERVIEW_GAP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The first instant the meeting may start: the business day after the AI interview AND at least 24 hours after it.
+ * With no AI interview done or scheduled (a Train client, or before they choose), the business day after now.
+ */
+export function meetingEarliest(i: Pick<EnterpriseIntake, 'interviewed_at' | 'interview_mode' | 'interview_scheduled_for'>, now = new Date()): Date {
+  const anchor = meetingAnchor(i, now);
+  const nextDay = earliestMeetingStart(anchor);
+  const interview = Boolean(i.interviewed_at) || (i.interview_mode === 'later' && Boolean(i.interview_scheduled_for));
+  if (!interview) return nextDay;
+  const gap = new Date(anchor.getTime() + INTERVIEW_GAP_MS);
+  return gap > nextDay ? gap : nextDay;
+}
+
 /** A start the calendar would offer: a weekday, on the half hour, 9:00 to 16:30 Central. */
 export function isBookableShape(start: Date): boolean {
   const p = ctParts(start);
@@ -184,7 +200,7 @@ export function filterSlots(avail: AvailabilityResponse, earliest: Date): Availa
 }
 
 export async function listMeetingSlots(intake: EnterpriseIntake, now = new Date()): Promise<OfferedSlots> {
-  const earliest = earliestMeetingStart(meetingAnchor(intake, now));
+  const earliest = meetingEarliest(intake, now);
   let avail: AvailabilityResponse;
   try {
     avail = await withTimeout(getAvailableSlots(21, defaultCalendar()), CALENDAR_TIMEOUT_MS, 'calendar availability');
@@ -214,8 +230,8 @@ export async function setInterviewPlan(intake: EnterpriseIntake, plan: Interview
     if (ahead > LATER_MAX_MS) throw new ScheduleRefused('too_far', 'Pick a time in the next 14 days.', 400);
   }
   if (intake.meeting_start) {
-    const anchor = at || now;
-    if (new Date(intake.meeting_start).getTime() < earliestMeetingStart(anchor).getTime()) {
+    const earliest = meetingEarliest({ interviewed_at: null, interview_mode: plan.mode, interview_scheduled_for: at }, now);
+    if (new Date(intake.meeting_start).getTime() < earliest.getTime()) {
       throw new ScheduleRefused('meeting_too_soon', 'Your meeting with Business Development is booked before that. Pick an earlier time for the AI interview.');
     }
   }
@@ -287,9 +303,9 @@ export async function bookMeeting(intake: EnterpriseIntake, startIso: string, no
   if (existing) return { status: 'already_booked', meeting: existing };
 
   const start = new Date(startIso);
-  const earliest = earliestMeetingStart(meetingAnchor(intake, now));
+  const earliest = meetingEarliest(intake, now);
   if (start.getTime() < earliest.getTime()) {
-    throw new ScheduleRefused('too_soon', 'Meetings start the business day after your AI interview. Pick a later time.');
+    throw new ScheduleRefused('too_soon', 'Meetings start at least a day after your AI interview. Pick a later time.');
   }
   if (!isBookableShape(start) || start.getTime() > now.getTime() + 21 * 24 * 60 * 60 * 1000) {
     throw new ScheduleRefused('not_offered', 'That time is not one we offer. Pick one of the times shown.', 400);
