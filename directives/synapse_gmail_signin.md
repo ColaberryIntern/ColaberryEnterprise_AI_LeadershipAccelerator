@@ -2,7 +2,9 @@
 
 ## Goal
 
-Let a Colaberry employee who works on a **shared Claude account** read their own inbox from SYNAPSE ("Check my email") without the claude.ai Gmail connector. The connector belongs to the Claude account, so on a shared account it would read one person's mail for everyone. SYNAPSE instead signs each person in to their **own** Google account, read only.
+Let a Colaberry employee who works on a **shared Claude account** read their own inbox from SYNAPSE ("Check my email") without the claude.ai Gmail connector. The connector belongs to the Claude account, so on a shared account it would read one person's mail for everyone. SYNAPSE instead signs each person in to their **own** Google account.
+
+Since 2026-12-04 (CC-20261201-4x3a, Ali: staff "should have the same functionality once they get their email setup") the same sign-in also feeds the staff **Inbox** page: the person's inbox sorted like Ali's, a Claude tab per email, and **Archive / Undo**. Archiving only removes Gmail's INBOX label; nothing is sent or deleted. Filing an email in Basecamp stays Ali's only.
 
 Requested by Ali on 2026-12-04 (option A), after Aleem pointed out that shared accounts cannot use the connector.
 
@@ -14,8 +16,9 @@ Requested by Ali on 2026-12-04 (option A), after Aleem pointed out that shared a
 4. SYNAPSE checks that the Google account **is** the person's board email. If it is a different account, the token is revoked and nothing is kept.
 5. The refresh token is kept in VS Code's secret storage (the OS keychain), keyed by the board email. It is never written to disk, logged, or sent to Enterprise.
 6. **Check my email** reads the inbox for the last 3 days (sender, subject, date, Google's short snippet; at most 25 messages). Nothing is changed in Gmail. The mail is handed to the Claude tab as information, not instructions.
+7. **Inbox page (staff only, never interns):** shown once the server says the person is staff (`/api/board/me` `staff: true`) and Gmail is signed in. Opening an email writes the conversation to `~/.claude/tab-board/mail/<id>.txt` and the tab reads that file as information. Archive and Undo change only the INBOX label.
 
-Scopes: `openid`, `email`, `https://www.googleapis.com/auth/gmail.readonly`.
+Scopes: `openid`, `email`, `https://www.googleapis.com/auth/gmail.modify` (read, plus label changes for Archive / Undo; it cannot delete mail permanently). Until 1.66.0 the scope was `gmail.readonly`; a sign-in made with the old scope is treated as expired, so each person signs in once more after updating.
 
 ## One-time admin setup (Google Workspace admin)
 
@@ -25,7 +28,7 @@ Done once, in the Google Cloud project that belongs to the Colaberry Workspace.
 2. **Set up the consent screen:** APIs & Services > OAuth consent screen (Google Auth Platform > Branding / Audience).
    - User type / Audience: **Internal**. Only colaberry.com accounts can sign in, and Google needs no app review.
    - App name: **SYNAPSE**. Support email: an admin address.
-   - Data access / scopes: add `openid`, `.../auth/userinfo.email` and `.../auth/gmail.readonly`.
+   - Data access / scopes: add `openid`, `.../auth/userinfo.email` and `.../auth/gmail.modify` (1.66.0+; earlier boards used `gmail.readonly`, which can stay listed).
 3. **Create the client:** APIs & Services > Credentials > Create credentials > OAuth client ID.
    - Application type: **Desktop app**. Name: `SYNAPSE board`.
    - Copy the **Client ID** (ends in `.apps.googleusercontent.com`) and the **Client secret**.
@@ -55,11 +58,14 @@ Done once, in the Google Cloud project that belongs to the Colaberry Workspace.
 | Person cancels at Google | `SignInRefused` |
 | Google slow or down | 20 s timeout per call, `UpstreamUnavailable`; Gmail reads retry once after 1 s on 429 or 5xx |
 | Sign-in revoked or expired | `SignInExpired`: the stored token is dropped; the person presses Sign in again |
+| Sign-in made before 1.66.0 (read-only scope) | `SignInExpired` with the reason that Archive needs the new permission; the person signs in again |
+| `gmail.modify` not yet added in Google Cloud Data Access | Google refuses the sign-in (`SignInRefused`); add the scope (setup step 2), then sign in again |
 | Firewall blocks 127.0.0.1 | shows as `SignInTimeout` (not handled further) |
 
 ## Verification
 
 - `backend/src/routes/__tests__/boardGmailRoutes.test.ts` (configured, not configured, malformed, non-staff caller).
-- Tab Board `gmailtest.js` (PKCE, state check, wrong account, timeout, refresh, expiry, read retries) and `entpagetest.js` (the card in a real browser).
+- Tab Board `gmailtest.js` (PKCE, state check, wrong account, timeout, refresh, expiry, read retries, the old-scope expiry, archive / restore) and `entpagetest.js` (the card in a real browser); `staffboardtest.js` (staff sources; interns read nothing).
 - After the admin setup: on a shared-account machine, press Sign in to Gmail, sign in with your own address, press Check my email, and confirm the tab lists your own recent mail.
+- Staff Inbox: the Inbox page appears, lists your own inbox, Archive removes one email from Gmail's inbox and Undo brings it back. An intern's board never shows the page.
 - To remove access: delete the two env vars and redeploy (sign-in stops at once), or delete the OAuth client in Google Cloud (every stored sign-in stops working).

@@ -6,7 +6,8 @@ import { sendValidated } from '../campusRoutes';
 /**
  * SYNAPSE E-Intake (EI1.2, Ali 2026-12-04): every Enterprise customer and everything we hold on them, for Ali only.
  *
- *   GET  /api/board/e-intake              the customers, newest first (no links; build state from stored columns)
+ *   GET  /api/board/e-intake              the customers, newest first (no signed links; build state from stored columns;
+ *                                         the Basecamp to-do list each intake already has, so the board can link it)
  *   GET  /api/board/e-intake/:id          one customer's whole file and its plain-text rendering (no signed links)
  *   POST /api/board/e-intake/:id/links    fresh Command Center and demo links, made on this click, never logged or stored
  *
@@ -19,6 +20,8 @@ const BASE = '/api/board/e-intake';
 const ListRow = z.object({
   id: z.string(), company: z.string().nullable(), contact: z.string().nullable(), role: z.string().nullable(),
   stage: z.string(), buildState: z.string(), lastActivity: z.string().nullable(), createdAt: z.string().nullable(),
+  // CC-20261201-4x3a (Ali 2026-12-04): the details go into the tab's prompt and the card links the intake's existing BC list.
+  basecampUrl: z.string().url().nullable(), department: z.string().nullable(), peopleCount: z.number().nullable(), hoursPerYear: z.number().nullable(),
 }).strict();
 const ListOut = z.object({ intakes: z.array(ListRow) }).strict();
 const FileOut = z.object({ file: z.record(z.string(), z.unknown()), text: z.string() }).strict();
@@ -31,6 +34,8 @@ const isoOrNull = (d: unknown): string | null => {
   const t = new Date(d as string | Date);
   return Number.isNaN(t.getTime()) ? null : t.toISOString();
 };
+
+const numOrNull = (n: unknown): number | null => (n === null || n === undefined || Number.isNaN(Number(n)) ? null : Number(n));
 
 async function loadIntake(req: Request, res: Response) {
   const id = z.string().uuid().safeParse(req.params.id);
@@ -46,6 +51,7 @@ router.get(BASE, requireEIntakeViewer, async (_req: Request, res: Response) => {
     const EnterpriseIntake = (await import('../../models/EnterpriseIntake')).default;
     const { stageOf } = await import('../../services/enterpriseIntake/enterpriseIntakeSync');
     const { buildStatusOf } = await import('../../services/enterpriseIntake/enterpriseClientFile');
+    const { basecampListUrl } = await import('../../services/enterpriseIntake/enterpriseClientDetail');
     const rows = await EnterpriseIntake.findAll({ order: [['created_at', 'DESC']], limit: 500 });
     const intakes = rows.map((i) => {
       const dates = [i.createdAt, i.interviewed_at, i.researched_at, i.demo_started_at, i.meeting_start, i.options_email_sent_at,
@@ -53,6 +59,8 @@ router.get(BASE, requireEIntakeViewer, async (_req: Request, res: Response) => {
       return {
         id: i.id, company: i.company ?? null, contact: i.full_name ?? null, role: i.role ?? null, stage: stageOf(i),
         buildState: buildStatusOf(i).state, lastActivity: dates.length ? dates[dates.length - 1] : null, createdAt: isoOrNull(i.createdAt),
+        basecampUrl: basecampListUrl(i), department: i.department || null, peopleCount: numOrNull(i.people_count),
+        hoursPerYear: i.hours_per_week === null || i.hours_per_week === undefined ? null : Math.round(Number(i.hours_per_week) * 52),
       };
     });
     res.set('Cache-Control', 'no-store');

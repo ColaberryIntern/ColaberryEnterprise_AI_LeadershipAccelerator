@@ -39,6 +39,13 @@ export interface BoardIdentity {
   agentDomains: string[];
   /** v1.40.0: on the gov team (govTeam.ts: approvers + Ram + the gov lead): every gov contract and vetted bid, and their Briefs. */
   govTeam?: boolean;
+  /**
+   * CC-20261201-4x3a (Ali 2026-12-04: staff "should have the same tab as me"): a Colaberry EMPLOYEE, by the same rule as the
+   * staff onboarding roster (community_members.role='staff' with a mgmt_role, on an @colaberry.com email). It unlocks the
+   * staff Inbox and Basecamp pages on the board. Interns are never staff here: gov membership, agent domains or management
+   * sections alone do not count.
+   */
+  staff?: boolean;
 }
 
 export interface IdentityDeps {
@@ -51,17 +58,41 @@ export interface IdentityDeps {
 }
 
 export const normalize = (email: unknown): string => String(email ?? '').trim().toLowerCase();
+const COMPANY = /^[^@\s]+@colaberry\.com$/;
+/** An ILIKE pattern that matches exactly this text, case-insensitively (backslash, % and _ escaped). */
+export const likeExact = (text: string): string => text.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * The staff lookup fails CLOSED: if the roster read errors, the person is treated as not staff (no staff Inbox or Basecamp
+ * pages, no staff sections) and a warn line names the failure, rather than the whole sign-in failing.
+ */
+async function staffGrantOrNull(deps: IdentityDeps, email: string) {
+  try {
+    return await deps.staffGrant(email);
+  } catch (e) {
+    console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'board_identity_staff_lookup_failed',
+      outcome: 'failure', error_class: (e as Error)?.name || 'UnknownError', context: { message: String((e as Error)?.message || e).slice(0, 200) } }));
+    return null;
+  }
+}
+
+/** True when this sign-in is a Colaberry employee (see BoardIdentity.staff). Used by the staff-only board routes. */
+export async function isStaff(rawEmail: string, deps: IdentityDeps = sqlIdentityDeps): Promise<boolean> {
+  const email = normalize(rawEmail);
+  if (!COMPANY.test(email)) return false;
+  return !!(await staffGrantOrNull(deps, email));
+}
 
 export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps = sqlIdentityDeps): Promise<BoardIdentity> {
   const email = normalize(rawEmail);
   const fallbackName = email.split('@')[0] || email;
   if (!email || !email.includes('@')) {
-    return { email, name: fallbackName, known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [] };
+    return { email, name: fallbackName, known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], staff: false };
   }
   const isApprover = deps.approvers().map(normalize).includes(email);
   const govTeam = isGovTeam(email, isApprover);
   const [staff, admin, gov, domains] = await Promise.all([
-    deps.staffGrant(email), deps.adminLogin(email), deps.govMemberProjects(email), deps.agentDomains(email),
+    staffGrantOrNull(deps, email), deps.adminLogin(email), deps.govMemberProjects(email), deps.agentDomains(email),
   ]);
   const sections = new Set<string>();
   if (isApprover) ALL_SECTIONS.forEach((s) => sections.add(s));
@@ -73,7 +104,8 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
   const govProjects = [...new Set(gov)].sort();
   const known = isApprover || govTeam || !!staff || !!admin || govMember || agentDomains.length > 0;
   const name = (staff && staff.name) || (admin && admin.name) || (await deps.enrolledName(email)) || fallbackName;
-  return { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam };
+  const isStaff = !!staff && COMPANY.test(email);
+  return { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff };
 }
 
 /** Postgres-backed lookups. Each one is a single indexed read. */
@@ -82,7 +114,8 @@ export const sqlIdentityDeps: IdentityDeps = {
   async staffGrant(email) {
     const { default: Enrollment } = await import('../../models/Enrollment');
     const { default: CommunityMember } = await import('../../models/CommunityMember');
-    const enrollments: any[] = await Enrollment.findAll({ where: { email: { [Op.iLike]: email } }, attributes: ['id', 'full_name'] });
+    // iLike with % and _ escaped: the staff flag gates access, so an address must match itself, never a wildcard.
+    const enrollments: any[] = await Enrollment.findAll({ where: { email: { [Op.iLike]: likeExact(email) } }, attributes: ['id', 'full_name'] });
     if (!enrollments.length) return null;
     const member: any = await CommunityMember.findOne({
       where: { enrollment_id: enrollments.map((e) => e.id), role: 'staff' }, attributes: ['enrollment_id', 'mgmt_role', 'mgmt_extra_sections'],

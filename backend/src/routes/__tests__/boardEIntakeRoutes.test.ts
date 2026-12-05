@@ -18,7 +18,7 @@ jest.mock('../../services/enterpriseIntake/enterpriseClientFileText', () => ({
   renderClientFileText: (...a: any[]) => mockText(...a),
 }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeDemo', () => ({ clientDemoView: (...a: any[]) => mockDemo(...a) }));
-jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ frontendUrl: 'https://enterprise.colaberry.ai' }));
+jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ frontendUrl: 'https://enterprise.colaberry.ai', enterpriseIntakeBcProjectId: '49670056' }));
 
 import fs from 'fs';
 import path from 'path';
@@ -42,8 +42,10 @@ app.use(routes);
 const ROW = {
   id: ID, company: 'Middlesex Glass', full_name: 'Jamie Morse', role: 'Controller', createdAt: new Date('2026-12-04T15:10:00Z'),
   interviewed_at: new Date('2026-12-04T15:20:00Z'), understanding_id: 'u-1', demo_started_at: new Date('2026-12-04T15:26:00Z'), demo_reason: null,
+  bc_todolist_id: '9001', department: 'Finance', people_count: 4, hours_per_week: '6.5',
 };
-const OLDER = { ...ROW, id: '22222222-2222-4333-8444-555555555555', company: 'Northwind Millwork Test', createdAt: new Date('2026-12-04T14:00:00Z'), interviewed_at: null, understanding_id: null, demo_started_at: null };
+const OLDER = { ...ROW, id: '22222222-2222-4333-8444-555555555555', company: 'Northwind Millwork Test', createdAt: new Date('2026-12-04T14:00:00Z'), interviewed_at: null, understanding_id: null, demo_started_at: null,
+  bc_todolist_id: null, department: '', people_count: null, hours_per_week: null };
 const READY = { state: 'ready', message: 'ready', commandCenterUrl: 'https://enterprise.colaberry.ai/cc/x?token=SIGNED', demoUrl: 'https://enterprise.colaberry.ai/cc/x/demo?token=SIGNED', linkExpiresAt: '2026-12-05T03:00:00Z' };
 const get = (p: string, email?: string) => { const r = request(app).get(p); return email ? r.set('x-board-email', email) : r; };
 const post = (p: string, email?: string) => { const r = request(app).post(p); return email ? r.set('x-board-email', email) : r; };
@@ -103,15 +105,20 @@ describe('who may use E-Intake', () => {
 });
 
 describe('the list', () => {
-  it('newest first, the five fields, build state from stored columns, and no link anywhere', async () => {
+  it('newest first, the fields, build state from stored columns, the Basecamp list link and no signed link', async () => {
     const res = await get('/api/board/e-intake', 'ali@colaberry.com');
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.intakes.map((x: any) => x.company)).toEqual(['Middlesex Glass', 'Northwind Millwork Test']);
     expect(res.body.intakes[0]).toEqual({ id: ID, company: 'Middlesex Glass', contact: 'Jamie Morse', role: 'Controller', stage: 'Interviewed',
-      buildState: 'started', lastActivity: '2026-12-04T15:26:00.000Z', createdAt: '2026-12-04T15:10:00.000Z' });
+      buildState: 'started', lastActivity: '2026-12-04T15:26:00.000Z', createdAt: '2026-12-04T15:10:00.000Z',
+      basecampUrl: 'https://3.basecamp.com/3945211/buckets/49670056/todolists/9001', department: 'Finance', peopleCount: 4, hoursPerYear: 338 });
     expect(res.body.intakes[1].buildState).toBe('not_interviewed');
+    // Boundary: an intake without a BC list or numbers yet carries nulls, never an empty string or NaN.
+    expect(res.body.intakes[1]).toMatchObject({ basecampUrl: null, department: null, peopleCount: null, hoursPerYear: null });
     expect(mockFindAll).toHaveBeenCalledWith({ order: [['created_at', 'DESC']], limit: 500 });
-    expect(JSON.stringify(res.body)).not.toMatch(/token=|https?:/);
+    // The only link in the list is the Basecamp list; nothing signed.
+    expect(JSON.stringify(res.body)).not.toMatch(/token=/);
+    expect((JSON.stringify(res.body).match(/https?:[^"]+/g) || []).every((u) => u.startsWith('https://3.basecamp.com/3945211/buckets/49670056/todolists/'))).toBe(true);
     expect(mockDemo).not.toHaveBeenCalled();
   });
 
