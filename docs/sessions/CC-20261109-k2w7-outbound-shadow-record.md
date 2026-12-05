@@ -112,6 +112,26 @@ and a test pins that.
 | the shadow schema running before the table it references | boot order asserted | schema suite |
 | a clean sweep on a lucky 12-message corpus reading as "safe" | the evidence floor overrides a clean rate | review suite |
 
+### Four mutations planted after committing. Three caught, one ESCAPED.
+
+| Mutation | Caught by | Result |
+|---|---|---|
+| an excluded input counted as zero instead of leaving the denominator | the weighted-mean tests | 2 failures |
+| a clean rate overriding the evidence floor | the floor tests | 1 failure |
+| the capture rethrowing instead of reporting | the never-rejects block | 4 failures |
+| **a null percentage coerced to 0** | **nothing** | **0 failures** |
+
+The fourth is the one worth writing down. `(percent ?? 0) >= threshold` passed all 21 tests in
+the sweep's suite, **including the one named "never clears a threshold, not even the lowest one".**
+That test was not weak by accident: with the lowest candidate threshold at 50, a null coerced to 0
+is behaviourally identical to a null refused, so nothing that iterates `CANDIDATE_THRESHOLDS` can
+tell the two apart. What actually held the line was that 0 is not on the grid, which is a fact
+about a constant rather than about the rule.
+
+Fixed by extracting the rule as `wouldAutoApprove` and exercising it at a threshold of 0, where a
+zero does pass and a null must not, plus `NaN`. The constant is pinned separately. Re-planting the
+same mutation on the extracted rule now fails. Commit `67487ffae`.
+
 ---
 
 ## Verification
@@ -120,7 +140,7 @@ and a test pins that.
 |---|---|
 | `ensureMayaOutboundShadowSchema.test.ts` | 23 passed (new) |
 | `outboundShadowRecord.test.ts` | 18 passed (new) |
-| `outboundShadowReview.test.ts` | 21 passed (new) |
+| `outboundShadowReview.test.ts` | 23 passed (new) |
 | `outboundShadowCannotDecide.test.ts` | 18 passed (new) |
 | `src/services/maya` + `src/routes/admin` + shadow schema | 216 suites, 3,528 passed |
 | `src/db` + `src/models` | 178 suites, 2,014 passed |
