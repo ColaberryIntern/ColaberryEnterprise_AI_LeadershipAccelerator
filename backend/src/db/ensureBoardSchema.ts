@@ -120,6 +120,13 @@ const STATEMENTS = [
    )`,
   `CREATE INDEX IF NOT EXISTS idx_board_school_shares_cohort ON board_school_shares (cohort_id, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_board_school_shares_global ON board_school_shares (global_status) WHERE withdrawn_at IS NULL`,
+  // SYNAPSE School setup status (SE1.7, schoolSetup.ts): one row per enrollment, upserted. Optional (not in BOARD_TABLES).
+  `CREATE TABLE IF NOT EXISTS board_school_setup (
+     enrollment_id VARCHAR(64) PRIMARY KEY,
+     cohort_id VARCHAR(64),
+     checks JSONB NOT NULL,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
 ];
 
 export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_tickets', 'board_ticket_events'] as const;

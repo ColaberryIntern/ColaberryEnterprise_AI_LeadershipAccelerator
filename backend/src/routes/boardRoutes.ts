@@ -22,6 +22,7 @@ import schoolAuthRoutes from './board/boardSchoolAuthRoutes'; // SE1.1: SYNAPSE 
 import schoolPortalBridge, { bridgedFallThrough } from './board/boardSchoolPortalBridge'; // SE1.2: SYNAPSE School runs the portal's own routes
 import schoolRoutes from './board/boardSchoolRoutes'; // SE1.3+: SYNAPSE School's own board routes (stories, setup, grid)
 import schoolLibraryRoutes from './board/boardSchoolLibraryRoutes'; // SE1.6: SYNAPSE School Library (batch shares, Global requests)
+import schoolSetupRoutes from './board/boardSchoolSetupRoutes'; // SE1.7: SYNAPSE School setup status + staff batch grid
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
@@ -129,6 +130,7 @@ router.use('/api/board', whenReady, requireBoard);
 router.use(schoolPortalBridge);
 router.use(schoolRoutes);
 router.use(schoolLibraryRoutes);
+router.use(schoolSetupRoutes);
 
 router.post('/api/board/session/signout', async (req, res) => {
   try { await sqlBoardSessionStore.revokeSession(req.board!.sessionId); res.json({ ok: true }); } catch (err) { fail(res, err, 'board_signout_failed'); }
