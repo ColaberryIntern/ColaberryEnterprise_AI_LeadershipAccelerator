@@ -9,6 +9,7 @@ import { validateAttentionModel, type SpecAttentionView } from './demoShape/atte
 import { validateDesign } from './demoShape/designTokens';
 import { validateRegister } from './demoShape/designRegisters';
 import { rationaleDefects } from './demoShape/designRationale';
+import { strippingProblems } from './demoSpec/strippedKeys';
 import { visualPlan } from './demoVisual/visualPlan';
 import {
   checkDemoSpecContent,
@@ -58,6 +59,12 @@ export type ConnectedDemoRefusal =
    * and the message says so rather than blaming the spec it was handed.
    */
   | 'ConnectedDemoRationaleShort'
+  /*
+   * A field the producer wrote and the contract ate. Its own class because the fix is in a
+   * different file from every other refusal here: the others mean the spec is wrong, and this
+   * means the CONTRACT has not been told about a field somebody is already producing.
+   */
+  | 'ConnectedDemoSpecStripped'
   | 'ConnectedDemoProjectMissing';
 
 export class ConnectedDemoStoreError extends Error {
@@ -251,6 +258,35 @@ export async function persistConnectedDemoSpec(
   // Parse, not cast: the check above proves the shape, and this is what turns that proof into a
   // type. Everything below reads `parsed`, so an unvalidated value cannot reach the statement.
   const parsed = DemoSpecSchema.parse(spec);
+
+  /*
+   * AND WHAT THE PARSE JUST THREW AWAY.
+   *
+   * Every object in `DemoSpecSchema` is closed, and a closed Zod object strips what it does not
+   * declare instead of complaining. The line above therefore has a silent failure mode: a producer
+   * that writes a field the contract has not been told about gets no error, no warning, and no
+   * field, and this function then stores the smaller value.
+   *
+   * That has happened four times in this subsystem: `app.accent`, `source`, `kit_version` and the
+   * agent roster. Each was in plain sight in the stored JSON for weeks, which is the argument for
+   * a refusal rather than a log line. The field was already observable; nobody was observing. A
+   * warning goes to the same place nobody was looking. This goes to whoever is running the build
+   * while they are running it, which is the only moment the fix is cheap.
+   *
+   * It names the path, because "a key was stripped" sends somebody reading a 300 line schema and
+   * "app.accent was stripped" sends them to one line of it.
+   */
+  const stripped = strippingProblems(spec, parsed);
+  if (stripped.length) {
+    throw new ConnectedDemoStoreError(
+      'ConnectedDemoSpecStripped',
+      'the contract silently dropped fields this producer wrote, so storing the parsed spec '
+        + `would lose them: ${stripped.slice(0, 8).map((k) => `${k.path} (${k.kind})`).join(', ')}`
+        + (stripped.length > 8 ? ` and ${stripped.length - 8} more` : '')
+        + '. Declare them in DemoSpecSchema or stop writing them.',
+      stripped.map((k) => ({ path: k.path, message: `written as ${k.kind}, absent after parse` })),
+    );
+  }
 
   const contentProblems: ContentProblem[] = checkDemoSpecContent(parsed, restricted);
   if (contentProblems.length) {
