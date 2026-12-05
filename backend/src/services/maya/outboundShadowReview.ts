@@ -69,6 +69,27 @@ export const CANDIDATE_THRESHOLDS: ReadonlyArray<number> = [50, 60, 70, 75, 80, 
 export const MIN_DECISIONS = 100;
 export const MIN_REJECTIONS = 20;
 
+/**
+ * Would a threshold have fired on this reading?
+ *
+ * EXTRACTED AND EXPORTED BECAUSE THE NULL RULE WAS OTHERWISE UNTESTABLE. Planted inline as
+ * `(percent ?? 0) >= threshold`, this function's mutation passed all 21 tests in its suite, and
+ * that is not a gap in the tests: with the lowest candidate threshold at 50, a null coerced to 0
+ * behaves identically to a null refused, so no sweep over `CANDIDATE_THRESHOLDS` can tell the two
+ * apart. What actually holds the line today is that 0 is not a candidate.
+ *
+ * That is a fact about a constant, not about this rule, and a future per-capability threshold set
+ * or a lower grid would quietly make "no score" mean "lowest possible score". So the rule lives
+ * here where it can be exercised at a threshold of 0 directly, and the constant is pinned
+ * separately.
+ */
+export function wouldAutoApprove(percent: number | null, threshold: number): boolean {
+  // A null percentage is "no score". `Number(null)` is 0 and `null >= 0` is true, so both of the
+  // obvious shorthands assert a measurement nobody took.
+  if (percent === null || !Number.isFinite(percent)) return false;
+  return percent >= threshold;
+}
+
 /** The human decision, reduced to the only two values a threshold could have got right or wrong. */
 export type HumanCall = 'approved' | 'rejected';
 
@@ -193,8 +214,7 @@ function sweep(
     let heldRejected = 0;
 
     for (const d of decided) {
-      // A null percentage can never clear a threshold. It is not a zero and it is not a pass.
-      const wouldAuto = d.percent !== null && d.percent >= threshold;
+      const wouldAuto = wouldAutoApprove(d.percent, threshold);
       if (wouldAuto && d.call === 'approved') autoApproved += 1;
       else if (wouldAuto) falseAuto += 1;
       else if (d.call === 'approved') heldApproved += 1;

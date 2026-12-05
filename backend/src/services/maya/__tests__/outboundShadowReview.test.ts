@@ -21,6 +21,7 @@ import {
   MIN_REJECTIONS,
   SELF_REFERENTIAL_INPUT,
   reviewShadowRecord,
+  wouldAutoApprove,
   type ShadowReviewDeps,
 } from '../outboundShadowReview';
 import type { HumanCall } from '../outboundShadowReview';
@@ -102,6 +103,27 @@ describe('the four cells, against a worked example', () => {
 });
 
 describe('a null percentage is not a low score', () => {
+  /**
+   * THIS BLOCK EXISTS BECAUSE ITS FIRST VERSION PROVED NOTHING.
+   *
+   * The sweep's null rule was planted as `(percent ?? 0) >= threshold` and all 21 tests in this
+   * file passed. With the lowest candidate threshold at 50, a null coerced to 0 is
+   * indistinguishable from a null refused, so no test that goes through `CANDIDATE_THRESHOLDS`
+   * can tell them apart. The two assertions below are the ones that actually hold the rule: the
+   * predicate exercised at a threshold of 0, and the constant that keeps 0 off the grid.
+   */
+  it('the rule itself refuses a null even where a zero would pass', () => {
+    expect(wouldAutoApprove(null, 0)).toBe(false);
+    expect(wouldAutoApprove(0, 0)).toBe(true);
+    expect(wouldAutoApprove(NaN, 0)).toBe(false);
+    expect(wouldAutoApprove(50, 50)).toBe(true);
+    expect(wouldAutoApprove(49, 50)).toBe(false);
+  });
+
+  it('no candidate threshold is low enough for a zero to clear it', () => {
+    expect(Math.min(...CANDIDATE_THRESHOLDS)).toBeGreaterThan(0);
+  });
+
   it('never clears a threshold, not even the lowest one', async () => {
     const readings = [{ percent: null, withoutAgreement: null, call: 'approved' as HumanCall }];
     const review = await reviewShadowRecord(null, deps(readings));
