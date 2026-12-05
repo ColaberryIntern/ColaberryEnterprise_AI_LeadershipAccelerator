@@ -118,3 +118,10 @@ describe('the tour link says where it came from', () => {
     expect(started).toEqual(['deep_link']);
   });
 });
+
+it('a start on a new device, where only the server has the tour finished, is tour_replayed, not a first start', async () => {
+  mockFinished = ['explorer'];
+  await mount();
+  act(() => tour.startTour('side_panel'));
+  expect(last().event).toBe('tour_replayed');
+});

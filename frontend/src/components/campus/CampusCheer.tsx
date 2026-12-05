@@ -22,11 +22,15 @@ export default function CampusCheer({ burst = false, reduceMotion = false }: { b
 
   // Aleem's principle 3 (2026-12-04, never blocking): a cheer can be closed, and its clock stops while the pointer or the keyboard
   // is on it (so "Walk there" never vanishes from under a hand: WCAG 2.2.1). Closing moves on to the next cheer in the queue.
-  const ctl = useRef<{ close: () => void; pause: () => void; resume: () => void }>({ close: () => {}, pause: () => {}, resume: () => {} });
+  type Ctl = { close: () => void; hoverOn: () => void; hoverOff: () => void; focusOn: () => void; focusOff: () => void };
+  const noop = () => {};
+  const ctl = useRef<Ctl>({ close: noop, hoverOn: noop, hoverOff: noop, focusOn: noop, focusOff: noop });
   useEffect(() => {
     let timer: number | null = null;
     let left = 0;
     let since = 0;
+    // Hover and focus hold the clock independently: it runs again only when neither the pointer nor the keyboard is on the cheer.
+    const hold = { hover: false, focus: false };
     const clear = () => { if (timer !== null) { window.clearTimeout(timer); timer = null; } };
     const hide = () => { clear(); setNow(null); timer = window.setTimeout(next, GAP_MS); };
     const arm = (ms: number) => { clear(); left = ms; since = Date.now(); timer = window.setTimeout(hide, ms); };
@@ -35,12 +39,17 @@ export default function CampusCheer({ burst = false, reduceMotion = false }: { b
       if (!c) { busy.current = false; timer = null; setNow(null); return; }
       busy.current = true;
       setNow(c);
-      arm(c.ms ?? 3600);
+      left = c.ms ?? 3600;
+      if (!hold.hover && !hold.focus) arm(left); // a cheer arriving under the pointer waits for it to leave
     }
+    const pause = () => { if (timer !== null && left > 0) { clear(); left = Math.max(0, left - (Date.now() - since)); } };
+    const resume = () => { if (!hold.hover && !hold.focus && busy.current && timer === null && left > 0) arm(left); };
     ctl.current = {
-      close: () => { if (busy.current) hide(); },
-      pause: () => { if (timer !== null && left > 0) { clear(); left = Math.max(0, left - (Date.now() - since)); } },
-      resume: () => { if (busy.current && timer === null && left > 0) arm(left); },
+      close: () => { hold.hover = false; hold.focus = false; if (busy.current) hide(); },
+      hoverOn: () => { hold.hover = true; pause(); },
+      hoverOff: () => { hold.hover = false; resume(); },
+      focusOn: () => { hold.focus = true; pause(); },
+      focusOff: () => { hold.focus = false; resume(); },
     };
     const off = onCheer((c) => { queue.current.push(c); if (!busy.current) next(); });
     return () => { off(); clear(); };
@@ -62,8 +71,8 @@ export default function CampusCheer({ burst = false, reduceMotion = false }: { b
   return (
     <>
       <div className={`cm-cheer${now ? ' is-on' : ''}${reduceMotion ? ' is-reduced' : ''}`} role="status" aria-live="polite" data-testid="cm-cheer"
-        onMouseEnter={() => ctl.current.pause()} onMouseLeave={() => ctl.current.resume()}
-        onFocus={() => ctl.current.pause()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) ctl.current.resume(); }}>
+        onMouseEnter={() => ctl.current.hoverOn()} onMouseLeave={() => ctl.current.hoverOff()}
+        onFocus={() => ctl.current.focusOn()} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) ctl.current.focusOff(); }}>
         {now && (
           <>
             {now.big && <span className="cm-cheer-big" aria-hidden="true">{now.big}</span>}

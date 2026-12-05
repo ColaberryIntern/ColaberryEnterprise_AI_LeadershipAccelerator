@@ -142,3 +142,20 @@ describe('dialogs say what they do', () => {
     expect(rail).toMatch(/className="rt-thread" role="log" aria-live="polite"/);
   });
 });
+
+describe('the cheer: pointer and keyboard hold the clock independently', () => {
+  it('the pointer leaving does not restart the clock while the keyboard is still on the cheer', () => {
+    jest.useFakeTimers();
+    render(<CampusCheer />);
+    act(() => { cheer({ title: 'Both', ms: 2000, action: { label: 'Walk there', run: () => undefined } }); });
+    const box = q('[data-testid="cm-cheer"]')!;
+    act(() => { q('[data-testid="cm-cheer-action"]')!.focus(); });
+    act(() => { box.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })); });
+    act(() => { box.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); });
+    act(() => { jest.advanceTimersByTime(8000); });
+    expect(box.textContent).toContain('Both'); // focus still holds it
+    act(() => { (document.activeElement as HTMLElement).blur(); });
+    act(() => { jest.advanceTimersByTime(2500); });
+    expect(box.textContent).not.toContain('Both'); // released by both: it goes
+  });
+});

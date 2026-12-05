@@ -52,7 +52,13 @@ export function trackGuidance(event: GuidanceEvent, fields: GuidanceFields): voi
   if (!token) return;
   const body = { event_id: newEventId(), event, ...fields };
   axios.post(`${process.env.REACT_APP_API_URL || ''}${GUIDANCE_EVENT_PATH}`, body, { headers: { Authorization: `Bearer ${token}` }, timeout: 8000 })
-    .catch(() => { /* one lost event; never retried, never shown to the learner */ });
+    // One lost event: never retried, never shown to the learner, but never silent either (the server logs its own 500s; this is the
+    // network side). A warning with a stable class, no token or body.
+    .catch((e: unknown) => {
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      console.warn(JSON.stringify({ level: 'warn', service: 'campus-guidance', event: 'guidance_event_lost', outcome: 'failure',
+        error_class: status ? `HttpError${status}` : 'NetworkError', context: { guidance_event: event } }));
+    });
 }
 
 /* ---------- put away: "don't show this again" and "remind me later" ---------- */

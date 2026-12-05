@@ -32,7 +32,7 @@ let root: Root;
 let path = '';
 function Where(): null { path = useLocation().pathname + useLocation().search; return null; }
 afterEach(() => { if (root) act(() => root.unmount()); container?.remove(); root = undefined as unknown as Root; });
-async function mount(audience: CampusAudience, workplaceNames = false): Promise<void> {
+async function mount(audience: CampusAudience, workplaceNames = false, toured = false): Promise<void> {
   container = document.createElement('div');
   document.body.appendChild(container);
   await act(async () => {
@@ -41,7 +41,7 @@ async function mount(audience: CampusAudience, workplaceNames = false): Promise<
       <MemoryRouter initialEntries={['/portal/campus']}>
         <Where />
         <Routes><Route path="*" element={<CampusWorld buildings={campusBuildingsFor(audience)} audience={audience} hasFullAccess={audience !== 'explorer'}
-          workplaceNames={workplaceNames} reduceMotion onExit={() => {}} onNavigate={() => {}} />} /></Routes>
+          workplaceNames={workplaceNames} toured={toured} reduceMotion onExit={() => {}} onNavigate={() => {}} />} /></Routes>
       </MemoryRouter>,
     );
   });
@@ -108,4 +108,16 @@ it('the tile offers Open Today and Full schedule', () => {
   expect(q('[data-testid="cm-tower-today"]')!.textContent).toContain('Today lives here');
   container.querySelectorAll('button').forEach((b) => act(() => { b.click(); }));
   expect(opened).toEqual(['/portal/today?stay=1', '/portal/schedule']);
+});
+
+// Aleem's principle 3 (2026-12-04): START HERE is guidance for someone who has not looked around yet. Once the Explorer has taken
+// the tour (on this device or, through the server, another), neither sign is drawn; the control case keeps both.
+it('both START HERE signs go once the Explorer has toured', async () => {
+  await mount('explorer', false, false);
+  expect(q('[data-testid="cm-today-flag"]')).not.toBeNull();
+  expect(q('[data-testid="cm-gate-today"]')).not.toBeNull();
+  act(() => root.unmount()); container.remove();
+  await mount('explorer', false, true);
+  expect(q('[data-testid="cm-today-flag"]')).toBeNull();
+  expect(q('[data-testid="cm-gate-today"]')).toBeNull();
 });

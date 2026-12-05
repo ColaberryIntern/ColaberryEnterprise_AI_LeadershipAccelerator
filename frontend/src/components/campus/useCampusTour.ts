@@ -80,6 +80,8 @@ export function useCampusTour(onBegin: () => void): CampusTourState {
   begin.current = onBegin;
 
   const [serverToured, setServerToured] = useState<TourName[]>([]);
+  const serverRef = useRef<TourName[]>([]);
+  serverRef.current = serverToured;
   useEffect(() => {
     let alive = true;
     fetchFinishedTours().then((f) => { if (alive) setServerToured(f); });
@@ -95,7 +97,9 @@ export function useCampusTour(onBegin: () => void): CampusTourState {
   }, [save]);
   const resumeTour = useCallback((from: number, source?: TourSource) => {
     const start = Math.max(0, from);
-    const event = start > 0 ? 'tour_resumed' : readTour().toured ? 'tour_replayed' : 'tour_started';
+    // taken on this device OR on the server (a replay on a new device is a replay, not a first start)
+    const takenBefore = readTour().toured || (!!meta && serverRef.current.includes(meta.tour));
+    const event = start > 0 ? 'tour_resumed' : takenBefore ? 'tour_replayed' : 'tour_started';
     trackGuidance(event, { surface: 'tour', ...tourFields(), ...(start > 0 ? { stop: start + 1 } : {}), ...(source ? { source } : {}) });
     begin.current(); setJustToured(false); setTourIndexState(start);
   }, []);
