@@ -15,10 +15,10 @@ import { SERVICE_SHAPES } from '../../config/v2Pricing';
  * The model's dark platform hero (`.phero`): centred title, the product picture
  * under it in a browser frame.
  *
- * THE PICTURE is the Command Center overview the home page already shows
- * (`shot-command-center.png`), on sample data: the screenshot carries its own
- * "Sample data" banner and the alt text says so. It is not the model's image,
- * which was captured in the old red.
+ * THE PICTURE (Ali, 2026-12-05: "switch out the platform picture with the latest command
+ * center that was built") is the newest Command Center the platform built, from a test
+ * intake on 4 Dec 2026 (`shot-command-center-v2.png`, 1440x880). It names a project, not
+ * a company. The home page still shows the older sample-data shot.
  *
  * THE FIRST BUTTON. The model's reads "Open a free company workspace". The site
  * does not advertise the word (standing rule, counted by the copy ratchet), so it
@@ -58,8 +58,8 @@ export function PlatformHeroV5(): React.ReactElement {
             <span>Command Center &middot; Overview</span>
           </div>
           <img
-            src="/site-v2/shot-command-center.png"
-            alt="The Command Center overview, on sample data: where the build is now, and what is live and what is not across source systems, AI agents, stories shipped, guardrails and outcome measures."
+            src="/site-v2/shot-command-center-v2.png"
+            alt="The Command Center overview for an AI pay application project: the project summary, its five-release track with the current release marked, the next story and operating status."
             decoding="async"
           />
         </figure>
