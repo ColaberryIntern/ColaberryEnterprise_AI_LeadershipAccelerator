@@ -107,12 +107,44 @@ describe('what counts as a loss, and what deliberately does not', () => {
     expect(strippedKeys(raw, parsed).map((k) => k.path)).toEqual(['a', 'b', 'c.d', 'c.e']);
   });
 
-  it('stops at MAX_DEPTH rather than following a structure down forever', () => {
-    let raw: any = { leaf: 'x' };
-    for (let i = 0; i < MAX_DEPTH + 4; i += 1) raw = { down: raw };
-    // The parsed side keeps the chain and loses only the leaf, which sits below the limit.
-    expect(strippedKeys(raw, JSON.parse(JSON.stringify(raw)))).toEqual([]);
+  it('stops at MAX_DEPTH, and the cap is what stops it', () => {
+    /*
+     * The cap tested by its effect rather than by its value. Raising MAX_DEPTH to 100000 survived
+     * a mutation pass, because the only case here asserted that a deep structure reports nothing,
+     * which a limitless walk also satisfies. So this asserts BOTH sides of the boundary: a loss
+     * just inside the cap is reported and the same loss just outside it is not.
+     *
+     * That blind spot is a deliberate trade, not an oversight. No legal spec is twelve objects
+     * deep, and a check that can be made to walk forever by a hostile or circular input is a
+     * check that can take a build down. Naming the trade in a test is how it stays a trade.
+     */
+    const nest = (depth: number, leaf: Record<string, unknown>): any => {
+      let out: any = leaf;
+      for (let i = 0; i < depth; i += 1) out = { down: out };
+      return out;
+    };
+    const inside = nest(MAX_DEPTH - 2, { lost: 'x' });
+    expect(strippedKeys(inside, nest(MAX_DEPTH - 2, {}))).toHaveLength(1);
+
+    const beyond = nest(MAX_DEPTH + 2, { lost: 'x' });
+    expect(strippedKeys(beyond, nest(MAX_DEPTH + 2, {}))).toEqual([]);
+
     expect(MAX_DEPTH).toBeGreaterThan(6);
+  });
+
+  it('terminates on a circular structure instead of taking the build down with it', () => {
+    /*
+     * JSON cannot carry a cycle, so this is not about a spec read off disk. It is about an
+     * in-memory producer handing one over, which is the case the cap exists for: without it this
+     * recurses until the stack goes, and a build that dies with no diagnostic is worse than a
+     * field quietly dropped.
+     */
+    const raw: any = { a: 1 };
+    raw.self = raw;
+    const parsed: any = { };
+    parsed.self = parsed;
+    expect(() => strippedKeys(raw, parsed)).not.toThrow();
+    expect(strippedKeys(raw, parsed).map((k) => k.path)).toContain('a');
   });
 
   it('survives a shape change from object to scalar without throwing', () => {
