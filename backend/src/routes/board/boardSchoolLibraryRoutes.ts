@@ -39,6 +39,8 @@ const Summary = z.object({ id: z.string(), type: z.string(), name: z.string(), b
   globalStatus: z.enum(['none', 'pending', 'approved', 'rejected', 'reversed']), sha256: z.string(), createdAt: z.string() }).strict();
 export const LibraryOut = z.object({ shares: z.array(Summary) }).strict();
 export const ShareOut = z.object({ share: Summary, envelope: z.string() }).strict();
+const Finding = z.object({ file: z.string(), line: z.number(), rule: z.string(), level: z.enum(['block', 'warn']) }).strict();
+export const PendingOut = z.object({ shares: z.array(Summary.extend({ envelope: z.string(), warnings: z.array(Finding) })) }).strict();
 
 export interface SchoolLibraryDeps {
   store: SchoolLibraryStore;
@@ -93,7 +95,7 @@ export function schoolLibraryRoutes(deps: SchoolLibraryDeps = sqlSchoolLibraryDe
     try {
       if (!(await deps.deciderRole(req.board!))) { notAllowed(res); return; }
       const rows = await deps.store.pending();
-      res.json({ shares: rows.map((row) => ({ ...summarize(row), envelope: row.envelope, warnings: row.check_result.findings.filter((f) => f.level === 'warn') })) });
+      sendValidated(res, PendingOut, { shares: rows.map((row) => ({ ...summarize(row), envelope: row.envelope, warnings: row.check_result.findings.filter((f) => f.level === 'warn') })) }, 'board_school_library_pending');
     } catch (err) { fail(res, err, 'board_school_library_pending_failed'); }
   });
 
