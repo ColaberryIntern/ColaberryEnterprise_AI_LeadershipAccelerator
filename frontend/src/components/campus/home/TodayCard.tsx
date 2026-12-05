@@ -46,20 +46,13 @@ export function TodayCard({ audience, stops, desks, now }: { audience: CampusAud
   const explorer = audience === 'explorer';
   const events = useCampusEvents(explorer);
   const dismissed = useGuidanceHidden('today-card');
-  if (!explorer) {
-    const plan = stops && stops.length ? `${stops.filter((s) => s.done).length} of ${stops.length} done · ` : '';
+  // Members and staff always get the slim row. Aleem's principle 3 (2026-12-04): an Explorer can put the explainer card away and the
+  // same slim row takes its place, so Today is never lost, only the explanation. Principle 1: one line, pointing at the real button.
+  if (!explorer || dismissed.hidden) {
+    const plan = !explorer && stops && stops.length ? `${stops.filter((s) => s.done).length} of ${stops.length} done · ` : '';
     return (
       <Link to={TODAY_HREF} className="cm-today-row" data-testid="cm-today-row">
         <span aria-hidden="true">📅</span> <b>Today</b> <span>{plan}your plan, events and next step</span> <span className="go">Open &rarr;</span>
-      </Link>
-    );
-  }
-  // Aleem's principle 3 (2026-12-04): the explainer card can be put away; the slim row (the same link) takes its place, so Today is
-  // never lost, only the explanation. Principle 1: one line, pointing at the real button rather than describing it at length.
-  if (dismissed.hidden) {
-    return (
-      <Link to={TODAY_HREF} className="cm-today-row" data-testid="cm-today-row">
-        <span aria-hidden="true">📅</span> <b>Today</b> <span>your plan, events and next step</span> <span className="go">Open &rarr;</span>
       </Link>
     );
   }
@@ -70,7 +63,7 @@ export function TodayCard({ audience, stops, desks, now }: { audience: CampusAud
       <Link to={TODAY_HREF} className="cm-today-card" data-testid="cm-today-card" aria-label="Your Today page: open Today">
         <small>YOUR HOME BASE &middot; AFTER WHAT IS COMING UP</small>
         <b><span aria-hidden="true">📅</span> Your Today page</b>
-        <span className="cm-today-lead">Everything for today, one tap away with 📅 Today at the top.</span>
+        <span className="cm-today-lead">Everything for today, one tap away with the Today button at the top.</span>
         {facts.length > 0 && <dl>{facts.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
         <span className="cm-btn-red cm-today-go">Open Today &rarr;</span>
       </Link>
