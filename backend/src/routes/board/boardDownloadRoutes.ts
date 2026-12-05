@@ -37,7 +37,9 @@ const missing = (res: Response) => res.status(503).json({ error: 'The download i
 /** The page's own files, in public/board/site. Only these names are served. */
 export const SITE_FILES: Record<string, string> = { 'synapse.js': 'text/javascript; charset=utf-8', 'synapse.mp4': 'video/mp4', 'poster.jpg': 'image/jpeg', 'captions.vtt': 'text/vtt; charset=utf-8', guide: 'text/html; charset=utf-8',
   // The staff onboarding page and its video (CC-20261201-4x3a): /api/board/download/staff/, built by scripts/synapseStaffVideo.
-  staff: 'text/html; charset=utf-8', 'staff.mp4': 'video/mp4', 'staff-poster.jpg': 'image/jpeg', 'staff-captions.vtt': 'text/vtt; charset=utf-8' };
+  staff: 'text/html; charset=utf-8', 'staff.mp4': 'video/mp4', 'staff-poster.jpg': 'image/jpeg', 'staff-captions.vtt': 'text/vtt; charset=utf-8',
+  // SYNAPSE School starter installers (SE2.2, CC-20261205-sch1): plain text, so a browser shows them before anyone runs them.
+  'install-windows.ps1': 'text/plain; charset=utf-8', 'install-mac.sh': 'text/plain; charset=utf-8' };
 const PAGES: Record<string, string> = { guide: 'guide.html', staff: 'staff.html' };
 const sitePath = (name: string) => path.join(DOWNLOAD_DIR, 'site', Object.prototype.hasOwnProperty.call(PAGES, name) ? PAGES[name] : name);
 const hasVideo = () => ['synapse.mp4', 'poster.jpg', 'captions.vtt'].every((f) => fs.existsSync(sitePath(f)));
