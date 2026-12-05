@@ -4,9 +4,10 @@
  */
 const mockPeople = jest.fn();
 const mockTodos = jest.fn();
+const mockOlder = jest.fn();
 jest.mock('../../services/board/boardBasecampMine', () => {
   const real = jest.requireActual('../../services/board/boardBasecampMine');
-  const deps = { people: (...a: any[]) => mockPeople(...a), todosFor: (...a: any[]) => mockTodos(...a), now: () => Date.now() };
+  const deps = { people: (...a: any[]) => mockPeople(...a), todosFor: (...a: any[]) => mockTodos(...a), olderCount: (...a: any[]) => mockOlder(...a), now: () => Date.now() };
   return { ...real, myOpenTodos: (email: string) => real.myOpenTodos(email, deps) };
 });
 
@@ -30,8 +31,8 @@ app.use(routes);
 
 const PEOPLE = [{ id: 101, email_address: 'Farhat@Colaberry.com' }, { id: 202, email_address: 'kes@colaberry.com' }];
 const ROWS: Record<string, any[]> = {
-  '101': [{ id: '1', bucket: '49670056', project: 'Enterprise Intake', list: 'Acme', title: 'Call Acme', due: '2026-12-05', url: 'https://3.basecamp.com/3945211/buckets/49670056/todos/1' }],
-  '202': [{ id: '2', bucket: '7463955', project: 'Other', list: null, title: 'Kes only', due: null, url: null }],
+  '101': [{ id: '1', bucket: '49670056', project: 'Enterprise Intake', list: 'Acme', title: 'Call Acme', due: '2026-12-05', url: 'https://3.basecamp.com/3945211/buckets/49670056/todos/1', touched: '2026-12-01T10:00:00.000Z' }],
+  '202': [{ id: '2', bucket: '7463955', project: 'Other', list: null, title: 'Kes only', due: null, url: null, touched: null }],
 };
 const get = (email?: string) => { const r = request(app).get('/api/board/basecamp/mine'); return email ? r.set('x-board-email', email) : r; };
 
@@ -43,6 +44,7 @@ beforeEach(() => {
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockPeople.mockResolvedValue(PEOPLE);
   mockTodos.mockImplementation(async (id: string) => ROWS[id] ?? []);
+  mockOlder.mockResolvedValue(0);
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -71,13 +73,15 @@ describe('the rows', () => {
     const res = await get('farhat@colaberry.com');
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(res.body).toEqual({ todos: ROWS['101'] });
-    expect(mockTodos).toHaveBeenCalledWith('101', 500);
+    expect(res.body).toEqual({ todos: ROWS['101'], days: 30, older: 0 });
+    expect(mockTodos).toHaveBeenCalledWith('101', 500, 30);
+    expect(mockOlder).toHaveBeenCalledWith('101', 30);
     expect(JSON.stringify(res.body)).not.toContain('Kes only');
   });
   it('empty: a staff member with nothing assigned gets an empty list', async () => {
     mockTodos.mockResolvedValue([]);
-    expect((await get('farhat@colaberry.com')).body).toEqual({ todos: [] });
+    mockOlder.mockResolvedValue(812);
+    expect((await get('farhat@colaberry.com')).body).toEqual({ todos: [], days: 30, older: 812 }); // all older than 30 days: none shown, the count says why
   });
   it('404 NoBasecampPerson when the staff email is not a Basecamp person', async () => {
     const res = await get('ghost@colaberry.com');
@@ -103,7 +107,7 @@ describe('the rows', () => {
   it('idempotent: two reads give the same rows and Basecamp people are read once (cache hit)', async () => {
     const a = await get('farhat@colaberry.com'), b = await get('kes@colaberry.com'), c = await get('farhat@colaberry.com');
     expect(a.body).toEqual(c.body);
-    expect(b.body).toEqual({ todos: ROWS['202'] });
+    expect(b.body).toEqual({ todos: ROWS['202'], days: 30, older: 0 });
     expect(mockPeople).toHaveBeenCalledTimes(1);
   });
 });
@@ -111,7 +115,7 @@ describe('the rows', () => {
 describe('person cache', () => {
   it('re-reads Basecamp people after an hour', async () => {
     let t = 1_000;
-    const deps = { people: jest.fn().mockResolvedValue(PEOPLE), todosFor: jest.fn(), now: () => t };
+    const deps = { people: jest.fn().mockResolvedValue(PEOPLE), todosFor: jest.fn(), olderCount: jest.fn(), now: () => t };
     expect(await personIdFor('kes@colaberry.com', deps)).toBe('202');
     t += CACHE_MS - 1;
     await personIdFor('kes@colaberry.com', deps);
