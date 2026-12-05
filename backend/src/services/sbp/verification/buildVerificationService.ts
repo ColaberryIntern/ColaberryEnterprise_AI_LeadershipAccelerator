@@ -32,6 +32,7 @@
  */
 import Project from '../../../models/Project';
 import StudentTask from '../../../models/StudentTask';
+import { recomputeListStatusForTask } from '../../projects/listStatus';
 import GitHubConnection from '../../../models/GitHubConnection';
 import { getPublishedPlan } from '../planStore';
 import {
@@ -538,6 +539,17 @@ export async function verifyBuildFromRepo(
         : { verification_json: record },
       { where: { id: task.id } },
     );
+
+    /*
+     * RI-7: roll the board state up onto the list. Only when the status actually
+     * moved -- a run that writes nothing but the verification blob has not changed
+     * what the list can say about itself, and re-deriving it would be one query per
+     * story per sync for no new information. `recomputeListStatusForTask` is itself
+     * no-op-safe, so this condition is an efficiency, not a correctness guard.
+     */
+    if (nextStatus && nextStatus !== task.status) {
+      await recomputeListStatusForTask(String(task.id));
+    }
 
     // Awarding still requires a LIVE verified verdict with a commit behind it.
     // The latch protects what was already earned; it must never be a second
