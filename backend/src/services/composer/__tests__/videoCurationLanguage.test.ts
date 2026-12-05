@@ -66,6 +66,29 @@ describe('isEnglishCandidate', () => {
     expect(() => isEnglishCandidate(null as any)).not.toThrow();
   });
 
+  it('ALSO drops an English video ABOUT a language -- a measured, chosen cost', () => {
+    /*
+     * The one real false-positive class, measured rather than assumed:
+     * `NON_ENGLISH_LANGUAGE_WORDS` matches whole words, so an English-language video whose
+     * SUBJECT is another language reads as non-English coverage and is dropped.
+     *
+     * This test exists so the next reader knows the behavior is chosen, not accidental. It is
+     * inherited from the pre-existing guard, it fails in the direction this module already
+     * declares correct ("better to leave a gap unfilled than to put a wrong video in front of a
+     * student"), and the drop is NAMED in `notes` rather than silent -- so a human can see the
+     * gap and go pick a video for it.
+     *
+     * If that cost ever stops being acceptable, the fix is in `intel/languageGuard` (requiring a
+     * language word to appear WITHOUT an English-subject cue), not here -- and this test is what
+     * will tell whoever makes that change that they have changed something deliberate.
+     */
+    expect(isEnglishCandidate(vid('x', 'Fine-tuning an LLM for Japanese translation', 'Dev'))).toBe(false);
+    expect(isEnglishCandidate(vid('x', 'Building an AI tutor for Hindi speakers', 'Dev'))).toBe(false);
+    expect(isEnglishCandidate(vid('x', 'Arabic NLP with transformers', 'Dev'))).toBe(false);
+    // And the ordinary case is untouched, so the guard has not become a blanket refusal.
+    expect(isEnglishCandidate(vid('x', 'AI agents 101', 'Dev'))).toBe(true);
+  });
+
   it('is a SEPARATE axis from isOnTopic — neither subsumes the other', () => {
     const tamilButOnTopic = vid('x', 'AI agent tutorial', 'AI Coach John (Tamil)');
     expect(isOnTopic(tamilButOnTopic.title)).toBe(true);     // on topic

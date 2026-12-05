@@ -97,10 +97,24 @@ export interface Verdict {
    *
    * The real prevention therefore lives upstream, where titles exist:
    * `composer/videoCurationService.isEnglishCandidate` refuses to key a
-   * non-English candidate to a coverage gap in the first place. This flag
-   * exists so a sweep can SURFACE what is already published, and it never sets
-   * `actionable` — a language suspicion is a curriculum-owner judgment, not a
-   * page-someone-now failure.
+   * non-English candidate to a coverage gap in the first place.
+   *
+   * IT HAS NO READER YET, AND THAT IS STATED HERE RATHER THAN IMPLIED. Nothing in
+   * production reads `channel_language_suspect` today: the classifier computes it
+   * and `videoLinkHealthService` does not carry it into `VideoFailure`. The sweep
+   * that finds already-published offenders is `scripts/auditBlueprintVideoLanguage`,
+   * which reads `curriculum_blueprints` by SQL and never calls this classifier at
+   * all — so this field is not what makes that sweep work, and a comment claiming
+   * otherwise would be the kind of justification-after-the-fact this repo treats as
+   * a defect. What it actually is: the language dimension added to the classifier's
+   * own verdict, where a health-report reader can pick it up without another pass
+   * over the API. Giving it that reader is the natural follow-up.
+   *
+   * It never sets `actionable` — a language suspicion is a curriculum-owner
+   * judgment, not a page-someone-now failure — and that is the reason it is an
+   * advisory field rather than a `VideoState` member: `videoLinkHealthService`
+   * builds `VideoFailure` from `state`, so a new state would have flowed straight
+   * into the alerting path.
    */
   channel_language_suspect?: boolean;
 }
