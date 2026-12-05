@@ -24,7 +24,7 @@ import {
   handleGetSponsorDashboard,
 } from '../controllers/challengeController';
 import { handleClientStatus, handleRequestClientLink } from '../controllers/enterpriseClientController';
-import { handleBookMeeting, handleInterviewPlan, handleMeetingSlots, handleUploadClientFile } from '../controllers/enterpriseIntakeScheduleController';
+import { handleBookMeeting, handleInterviewPlan, handleMeetingSlots, handleTrainingAnswers, handleUploadClientFile } from '../controllers/enterpriseIntakeScheduleController';
 
 const leadRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -131,6 +131,7 @@ router.post('/api/enterprise/intake/:token/call', leadRateLimiter, handleEnterpr
 router.get('/api/enterprise/intake/:token/slots', interviewRateLimiter, handleMeetingSlots);
 router.post('/api/enterprise/intake/:token/interview-plan', intakePlanRateLimiter, handleInterviewPlan);
 router.post('/api/enterprise/intake/:token/meeting', intakePlanRateLimiter, handleBookMeeting);
+router.post('/api/enterprise/intake/:token/training-answers', intakePlanRateLimiter, handleTrainingAnswers);
 // Their own research, one file per request (nginx raises only this exact path to 26m).
 router.post('/api/enterprise/intake/:token/files', intakePlanRateLimiter, handleUploadClientFile);
 // W32: the client's own view of their pilot, by emailed sign-in link.

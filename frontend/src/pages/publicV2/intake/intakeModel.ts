@@ -19,11 +19,12 @@ export interface Comparison {
   times: number;
 }
 
-export function compareTime(people: number): Comparison {
+/** `ai`: the AI interview length for this engagement (10 for Build, 7 for Guide; 2026-12-05). */
+export function compareTime(people: number, ai: number = AI_INTERVIEW_MINUTES): Comparison {
   const p = Math.min(MAX_PEOPLE, Math.max(MIN_PEOPLE, Math.round(people) || DEFAULT_PEOPLE));
   const humanLow = DISCOVERY_MINUTES.low * p;
   const humanHigh = DISCOVERY_MINUTES.high * p;
-  return { people: p, humanLow, humanHigh, ai: AI_INTERVIEW_MINUTES, times: Math.round(humanHigh / AI_INTERVIEW_MINUTES) };
+  return { people: p, humanLow, humanHigh, ai, times: Math.round(humanHigh / ai) };
 }
 
 /** "80 to 120 minutes", or hours once it is over four hours. */
@@ -74,3 +75,28 @@ export function laterBounds(now = new Date()): { min: string; max: string; sugge
   tomorrow10.setHours(10, 0, 0, 0);
   return { min: local(new Date(now.getTime() + 30 * 60_000)), max: local(new Date(now.getTime() + 14 * 86_400_000)), suggested: local(tomorrow10) };
 }
+
+// --- 2026-12-05: the first step per engagement (the server says which; these are the words) ---
+
+export type IntakeEngagement = 'build' | 'guide' | 'train';
+
+/** What the AI interview asks, so they can prepare (Ali: "where they can get more information if they need to"). */
+export const INTERVIEW_TOPICS: Record<'build' | 'guide', readonly string[]> = {
+  build: [
+    'The process you told us about, step by step, as it runs today',
+    'Which systems and files it touches',
+    'Where it is slow, error-prone or costly',
+    'What a good result looks like, and how you would measure it',
+    'Who else needs to agree',
+  ],
+  guide: [
+    'How many employees would take part, and which teams or departments',
+    'Where those people are with AI today',
+    'Three to five projects you would like them to build',
+    'What data and tools those teams can use, and anything off-limits',
+    'When you want results, and who sponsors this on your side',
+  ],
+};
+
+/** The engagement to use: the server's, else build (an older server, or "not sure"). */
+export const engagementOrBuild = (e: string | null | undefined): IntakeEngagement => (e === 'guide' || e === 'train' ? e : 'build');

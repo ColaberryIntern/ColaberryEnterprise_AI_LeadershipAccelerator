@@ -44,7 +44,7 @@ export function ResearchUpload({ token, files, onChange }: ResearchUploadProps):
     <section className="cbv2-dpi__card cbv2-dpi__card--quiet" aria-labelledby="dpi-up-title" data-testid="research-upload">
       <h2 id="dpi-up-title" className="cbv2-dpi__h">Already done some research? Add it</h2>
       <p className="cbv2-dpi__lead">
-        Optional. Process maps, internal reviews, a vendor comparison: we read them before the interview and our research
+        Optional. Process maps, internal reviews, a vendor comparison: we read them before we meet and our research
         builds on them. PDF, Word, PowerPoint or text, up to 25 MB each, {MAX_FILES} files.
       </p>
       {files.length ? (

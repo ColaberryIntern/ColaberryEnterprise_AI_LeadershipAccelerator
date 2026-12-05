@@ -129,6 +129,8 @@ export interface EnterpriseIntakeAttributes {
   org_id?: string | null;
   /** EV1.1: an admin's choice of engagement (build | guide | train), else null = the form's service answer. */
   engagement_override?: string | null;
+  train_answers?: unknown | null;
+  train_answered_at?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -222,6 +224,9 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare demo_error: string | null;
   declare org_id: string | null;
   declare engagement_override: string | null;
+  /** Train questionnaire (2026-12-05): the answers, or { skipped: true }. See enterpriseIntakeTraining.ts. */
+  declare train_answers: unknown | null;
+  declare train_answered_at: Date | null;
   declare createdAt: Date;
   declare updatedAt: Date;
 }
@@ -304,6 +309,8 @@ EnterpriseIntake.init(
     demo_error: { type: DataTypes.STRING(500), allowNull: true },
     org_id: { type: DataTypes.UUID, allowNull: true },
     engagement_override: { type: DataTypes.STRING(10), allowNull: true },
+    train_answers: { type: DataTypes.JSONB, allowNull: true },
+    train_answered_at: { type: DataTypes.DATE, allowNull: true },
   },
   {
     sequelize,

@@ -14,6 +14,7 @@ import {
   meetingSchema,
   setInterviewPlan,
 } from '../services/enterpriseIntake/enterpriseIntakeSchedule';
+import { saveTrainingAnswers } from '../services/enterpriseIntake/enterpriseIntakeTraining';
 
 /**
  * The Enterprise intake's planning doors (v2, 2026-11-21). Same token rule as the W28 doors:
@@ -23,6 +24,7 @@ import {
  *   POST /api/enterprise/intake/:token/interview-plan  the AI interview now, or later at a time
  *   POST /api/enterprise/intake/:token/meeting         book the meeting with Ali
  *   POST /api/enterprise/intake/:token/files           one research file of their own
+ *   POST /api/enterprise/intake/:token/training-answers  the Train questionnaire, or { skip: true } (2026-12-05)
  */
 
 type Handler = (intake: NonNullable<Awaited<ReturnType<typeof findIntake>>>, req: Request) => Promise<unknown>;
@@ -58,6 +60,7 @@ function door(name: string, fn: Handler, okStatus = 200) {
 }
 
 export const handleMeetingSlots = door('slots', (intake) => listMeetingSlots(intake));
+export const handleTrainingAnswers = door('training_answers', (intake, req) => saveTrainingAnswers(intake, req.body));
 
 export const handleInterviewPlan = door('interview_plan', (intake, req) =>
   setInterviewPlan(intake, interviewPlanSchema.parse(req.body || {})));

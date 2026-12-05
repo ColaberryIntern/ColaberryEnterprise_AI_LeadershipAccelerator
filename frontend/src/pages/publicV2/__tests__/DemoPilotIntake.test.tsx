@@ -3,6 +3,8 @@
  * AI interview is FOR (against a 20-30 minute call with everyone), the AI interview now or
  * later, the meeting with Ali booked in the same visit, their own research files, and the
  * interview itself by phone or typed.
+ * 2026-12-05: the interview is required for Build, Not sure and Guide; Now runs it first and the meeting after; Schedule
+ * books both together; Train answers a questionnaire or skips it; every path books the meeting.
  */
 jest.mock('../../../services/enterpriseIntakeApi', () => ({
   getIntakeStatus: jest.fn(),
@@ -12,6 +14,7 @@ jest.mock('../../../services/enterpriseIntakeApi', () => ({
   getMeetingSlots: jest.fn(),
   bookMeeting: jest.fn(),
   uploadResearchFile: jest.fn(),
+  saveTrainingAnswers: jest.fn(),
   errorText: (_e: unknown, fallback: string) => fallback,
 }));
 
@@ -31,6 +34,7 @@ const planMock = api.setInterviewPlan as jest.Mock;
 const slotsMock = api.getMeetingSlots as jest.Mock;
 const bookMock = api.bookMeeting as jest.Mock;
 const uploadMock = api.uploadResearchFile as jest.Mock;
+const trainMock = api.saveTrainingAnswers as jest.Mock;
 
 const STATUS = {
   status: 'form',
@@ -47,6 +51,8 @@ const STATUS = {
   earliestMeeting: '2026-11-23T06:00:00.000Z',
   files: [],
 };
+// A scheduled AI interview still ahead of the real clock, so the page shows the summary rather than opening the interview.
+const FUTURE = new Date(Date.now() + 3 * 86_400_000).toISOString();
 const MEETING = { start: '2026-11-23T15:00:00.000Z', end: '2026-11-23T15:30:00.000Z', link: 'https://meet.google.com/x' };
 const SLOTS = {
   earliest: '2026-11-23T06:00:00.000Z',
@@ -125,7 +131,7 @@ describe('what the AI interview is for', () => {
   it('shows the four steps, our research and the ROI-ranked options among them', async () => {
     await mount();
     const path = q('[data-testid="intake-path"]')!.textContent || '';
-    expect(path).toContain('Your AI interview, 10 minutes');
+    expect(path).toContain('Your AI interview, about 10 minutes');
     expect(path).toContain('Your own research, if you have it');
     expect(path).toContain('ranked by potential return');
     expect(path).toContain('Meet with Business Development, 30 minutes');
@@ -138,29 +144,38 @@ describe('what the AI interview is for', () => {
   });
 });
 
-describe('now: plan, book, then the interview', () => {
-  it('saves "now", books a slot from Ali\'s calendar, then opens the interview', async () => {
+// Ali, 2026-12-05: "If they select Now for the AI interview then don't make them schedule the time until it's done."
+describe('now: the interview first, then the meeting (required)', () => {
+  it('saves "now" and opens the interview at once, with no meeting picker before it', async () => {
     planMock.mockResolvedValue({ mode: 'now', at: null, via: 'chat' });
     await mount();
+    expect(q('[data-testid="interview-plan"]')!.textContent).toContain('Your AI interview takes about 10 minutes');
     statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now' });
-    await press(/^Now/);
+    await press(/^Start now/);
     expect(planMock).toHaveBeenCalledWith('tok-1', { mode: 'now' });
-    expect(q('[data-testid="meeting-picker"]')).not.toBeNull();
-    expect(slotsMock).toHaveBeenCalledWith('tok-1');
-
-    const times = Array.from(container.querySelectorAll('[role="radio"]')) as HTMLButtonElement[];
-    expect(times).toHaveLength(2);
-    await act(async () => times[0].click());
-    bookMock.mockResolvedValue({ status: 'booked', meeting: MEETING });
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now', meeting: MEETING });
-    await press(/^Book /);
-    expect(bookMock).toHaveBeenCalledWith('tok-1', '2026-11-23T15:00:00.000Z');
+    expect(q('[data-testid="meeting-picker"]')).toBeNull();
     expect(q('[data-testid="interview-runner"]')).not.toBeNull();
     expect(buttons().map((b) => b.textContent)).toEqual(expect.arrayContaining(['Call me now', 'Type it instead']));
   });
 
+  it('after the interview, the meeting is the last step and cannot be skipped', async () => {
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now', interviewed: true });
+    await mount();
+    expect(q('[data-testid="meeting-picker"]')!.textContent).toContain('Last step');
+    expect(q('[data-testid="meeting-skip"]')).toBeNull();
+    expect(buttons().some((b) => /skip/i.test(b.textContent || ''))).toBe(false);
+    const times = Array.from(container.querySelectorAll('[role="radio"]')) as HTMLButtonElement[];
+    expect(times).toHaveLength(2);
+    await act(async () => times[0].click());
+    bookMock.mockResolvedValue({ status: 'booked', meeting: MEETING });
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now', interviewed: true, meeting: MEETING });
+    await press(/^Book /);
+    expect(bookMock).toHaveBeenCalledWith('tok-1', '2026-11-23T15:00:00.000Z');
+    expect(q('[data-testid="intake-done"]')).not.toBeNull();
+  });
+
   it('booking with no time chosen says what is needed, and choosing one clears it', async () => {
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now' });
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now', interviewed: true });
     await mount();
     await press('Book this meeting');
     expect(bookMock).not.toHaveBeenCalled();
@@ -171,70 +186,142 @@ describe('now: plan, book, then the interview', () => {
 
   it('a calendar failure says so and offers a retry', async () => {
     slotsMock.mockRejectedValue(new Error('503'));
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now' });
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now', interviewed: true });
     await mount();
     expect(container.textContent).toContain('We could not load the calendar');
     expect(buttons().some((b) => b.textContent === 'Try again')).toBe(true);
   });
 
-  it('can skip booking, even when the calendar fails, and goes straight to the interview', async () => {
-    slotsMock.mockRejectedValue(new Error('503'));
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'now' });
-    await mount();
-    await press('Skip for now, start my interview');
-    expect(bookMock).not.toHaveBeenCalled();
-    expect(q('[data-testid="interview-runner"]')).not.toBeNull();
-  });
-
   it('offers booking again after an interview done without one', () => {
     expect(resumeStage({ ...STATUS, interviewMode: 'now', interviewed: true } as never)).toBe('meeting');
   });
-
-  it('does not offer the skip when the interview is scheduled for later', async () => {
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: '2026-11-22T16:00:00.000Z' });
-    await mount();
-    expect(q('[data-testid="meeting-picker"]')).not.toBeNull();
-    expect(q('[data-testid="meeting-skip"]')).toBeNull();
-  });
 });
 
-describe('later: pick a time, book, done', () => {
-  it('needs a time, saves it, then the meeting, then a summary with both', async () => {
-    planMock.mockResolvedValue({ mode: 'later', at: '2026-11-22T16:00:00.000Z', via: 'chat' });
+// Ali, 2026-12-05: "If they want to schedule the AI interview in the future, then force them to do both."
+describe('schedule: the AI interview time and the meeting together', () => {
+  it('needs a time, saves it, then step 2 of 2 is the meeting, with the AI time shown; then a summary with both', async () => {
+    planMock.mockResolvedValue({ mode: 'later', at: FUTURE, via: 'call' });
     await mount();
-    await press(/^Later/);
+    await press(/^Schedule it/);
     expect(q('[data-testid="interview-later"]')).not.toBeNull();
     const input = container.querySelector('#dpi-later-at') as HTMLInputElement;
     await typeInto(input, '');
-    await press('Schedule my AI interview');
+    await press('Next: book your meeting');
     expect(container.textContent).toContain('Pick a day and time');
     expect(planMock).not.toHaveBeenCalled();
 
     await typeInto(input, '2026-11-22T10:00');
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: '2026-11-22T16:00:00.000Z' });
-    await press('Schedule my AI interview');
-    expect(planMock).toHaveBeenCalledWith('tok-1', expect.objectContaining({ mode: 'later', via: 'chat' }));
-    expect(q('[data-testid="meeting-picker"]')).not.toBeNull();
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: FUTURE, interviewVia: 'call' });
+    await press('Next: book your meeting');
+    // A call is the default wherever we may call (Ali: "If they book the interview with AI then we should call them").
+    expect(planMock).toHaveBeenCalledWith('tok-1', expect.objectContaining({ mode: 'later', via: 'call' }));
+    const picker = q('[data-testid="meeting-picker"]')!;
+    expect(picker.textContent).toContain('Step 2 of 2');
+    expect(q('[data-testid="meeting-ai-summary"]')!.textContent).toContain('we call you');
+    expect(buttons().some((b) => /skip/i.test(b.textContent || ''))).toBe(false);
 
     await act(async () => (container.querySelector('[role="radio"]') as HTMLButtonElement).click());
     bookMock.mockResolvedValue({ status: 'booked', meeting: MEETING });
-    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: '2026-11-22T16:00:00.000Z', meeting: MEETING });
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: FUTURE, interviewVia: 'call', meeting: MEETING });
     await press(/^Book /);
-    expect(q('[data-testid="done-interview"]')!.textContent).toContain('We will email you the link then');
+    expect(q('[data-testid="done-interview"]')!.textContent).toContain('we call you');
     expect(q('[data-testid="done-meeting"]')!.textContent).toContain('30 minutes on Google Meet');
     expect(buttons().some((b) => b.textContent === 'Do my AI interview now instead')).toBe(true);
   });
 
-  it('offers a call at that time only when calls are available', async () => {
+  it('Change goes back to the AI time with it filled in', async () => {
+    statusMock.mockResolvedValue({ ...STATUS, interviewMode: 'later', interviewScheduledFor: '2026-11-22T16:00:00.000Z', interviewVia: 'chat' });
     await mount();
-    await press(/^Later/);
-    expect(container.textContent).toContain('Our AI calls me then');
+    await press('Change');
+    expect(q('[data-testid="interview-later"]')).not.toBeNull();
+    expect((container.querySelector('#dpi-later-at') as HTMLInputElement).value).not.toBe('');
+  });
+
+  it('offers the call only when calls are available; otherwise says the link is emailed', async () => {
+    await mount();
+    await press(/^Schedule it/);
+    expect(container.textContent).toContain('Our AI calls you at that time');
     act(() => root.unmount());
     container.remove();
     statusMock.mockResolvedValue({ ...STATUS, callAvailable: false });
     await mount();
-    await press(/^Later/);
-    expect(container.textContent).not.toContain('Our AI calls me then');
+    await press(/^Schedule it/);
+    expect(container.textContent).not.toContain('Our AI calls you at that time');
+    expect(container.textContent).toContain('We email you the link at that time');
+  });
+
+  it('tells them how long it takes and what it will ask', async () => {
+    await mount();
+    expect(q('[data-testid="interview-topics"]')!.textContent).toContain('What it will ask, so you can prepare');
+    expect(q('[data-testid="interview-topics"]')!.textContent).toContain('Which systems and files it touches');
+  });
+});
+
+describe('Guide: its own interview, still required', () => {
+  beforeEach(() => statusMock.mockResolvedValue({ ...STATUS, engagement: 'guide', firstStep: { kind: 'interview', minutes: 7, required: true } }));
+
+  it('about 7 minutes, on the team plan, with no skip and no process-hours figure', async () => {
+    await mount();
+    expect(q('[data-testid="interview-plan"]')!.textContent).toContain('about 7 minutes');
+    expect(q('[data-testid="interview-topics"]')!.textContent).toContain('Three to five projects');
+    expect(q('[data-testid="intake-path"]')!.textContent).toContain('draft build plan');
+    expect(q('[data-testid="intake-savings"]')).toBeNull();
+    expect(buttons().some((b) => /skip/i.test(b.textContent || ''))).toBe(false);
+  });
+});
+
+// Ali, 2026-12-05: "Create a questionnaire for Train but allow them to skip it ... If they skip ... have them book their Human interview."
+describe('Train: a questionnaire they may skip, then the meeting', () => {
+  const TRAIN = { ...STATUS, engagement: 'train', firstStep: { kind: 'questionnaire', minutes: 3, required: false }, training: null };
+  beforeEach(() => statusMock.mockResolvedValue(TRAIN));
+
+  it('shows the questionnaire, not the AI interview', async () => {
+    await mount();
+    expect(q('[data-testid="training-questions"]')!.textContent).toContain('about 3 minutes');
+    expect(q('[data-testid="interview-plan"]')).toBeNull();
+    expect(q('[data-testid="intake-purpose"]')).toBeNull();
+    expect(q('[data-testid="intake-path"]')!.textContent).toContain('A few training questions');
+  });
+
+  it('needs the two required answers, then sends them and goes to the meeting', async () => {
+    await mount();
+    await press('Send and book my meeting');
+    expect(trainMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('Enter how many people');
+    expect(container.textContent).toContain('Tell us which teams or roles');
+    await typeInto(q('#dpi-t-seats') as HTMLInputElement, '25');
+    await typeInto(q('#dpi-t-teams') as HTMLInputElement, 'Managers and analysts');
+    trainMock.mockResolvedValue({ state: 'answered' });
+    statusMock.mockResolvedValue({ ...TRAIN, training: 'answered' });
+    await press('Send and book my meeting');
+    expect(trainMock).toHaveBeenCalledWith('tok-1', { seats: 25, teams: 'Managers and analysts' });
+    expect(q('[data-testid="meeting-picker"]')!.textContent).toContain('Step 2');
+    expect(q('[data-testid="meeting-ai-summary"]')).toBeNull();
+  });
+
+  it('skip goes straight to booking the meeting, which is still required', async () => {
+    await mount();
+    trainMock.mockResolvedValue({ state: 'skipped' });
+    statusMock.mockResolvedValue({ ...TRAIN, training: 'skipped' });
+    await press('Skip, I will cover it in the meeting');
+    expect(trainMock).toHaveBeenCalledWith('tok-1', { skip: true });
+    expect(q('[data-testid="meeting-picker"]')).not.toBeNull();
+    expect(buttons().some((b) => /skip/i.test(b.textContent || ''))).toBe(false);
+  });
+
+  it('a save failure keeps them on the questionnaire and says so', async () => {
+    await mount();
+    trainMock.mockRejectedValue(new Error('500'));
+    await press('Skip, I will cover it in the meeting');
+    expect(q('[data-testid="training-questions"]')).not.toBeNull();
+    expect(q('[role="alert"]')!.textContent).toContain('That did not save');
+  });
+
+  it('done says what happened to the questions, and never offers the AI interview', async () => {
+    statusMock.mockResolvedValue({ ...TRAIN, training: 'skipped', meeting: MEETING });
+    await mount();
+    expect(q('[data-testid="done-training"]')!.textContent).toContain('skipped');
+    expect(buttons().some((b) => b.textContent === 'Do my AI interview now instead')).toBe(false);
   });
 });
 
@@ -301,6 +388,10 @@ describe('resumeStage (a reload, or the link we email)', () => {
     ['no plan yet', {}, 'plan'],
     ['planned, not booked', { interviewMode: 'later' }, 'meeting'],
     ['now and booked', { interviewMode: 'now', meeting: MEETING }, 'interview'],
+    ['now, not booked: the interview first', { interviewMode: 'now' }, 'interview'],
+    ['train, no answers yet', { engagement: 'train' }, 'questions'],
+    ['train, skipped, not booked', { engagement: 'train', training: 'skipped' }, 'meeting'],
+    ['train, answered and booked', { engagement: 'train', training: 'answered', meeting: MEETING }, 'done'],
     ['later, booked, before the time', { interviewMode: 'later', interviewScheduledFor: '2026-11-23T12:00:00Z', meeting: MEETING }, 'done'],
     ['later, booked, the time has come', { interviewMode: 'later', interviewScheduledFor: '2026-11-22T12:10:00Z', meeting: MEETING }, 'interview'],
     ['interviewed, not booked', { interviewed: true }, 'meeting'],
