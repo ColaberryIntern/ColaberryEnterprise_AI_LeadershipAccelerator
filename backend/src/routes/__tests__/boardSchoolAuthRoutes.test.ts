@@ -11,7 +11,7 @@ jest.mock('../campusRoutes', () => ({ logFailure: jest.fn() }));
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import router from '../board/boardSchoolAuthRoutes';
+import router, { startTiming, holdUntil } from '../board/boardSchoolAuthRoutes';
 import { requireSchoolStudent } from '../board/boardSchoolGuard';
 
 /** SE1.1 (CC-20261205-sch1): SYNAPSE School sign-in routes through real Express routing (services mocked). */
@@ -23,7 +23,7 @@ const STATE = 'e'.repeat(48);
 const HID = '00000001-0000-4000-8000-000000000000';
 const portal = (o: object = {}) => ({ Authorization: `Bearer ${jwt.sign({ sub: 'enr1', email: 'ada@example.com', cohort_id: 'c1', role: 'participant', ...o }, 'test-secret')}` });
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => { jest.clearAllMocks(); startTiming.floorMs = 0; });
 
 describe('POST /api/board/school/signin/start', () => {
   it('sent and refused give a byte-identical answer (no account probing)', async () => {
@@ -62,6 +62,29 @@ describe('POST /api/board/school/signin/start', () => {
     for (let i = 0; i < 5; i++) await request(app).post('/api/board/school/signin/start').send({ email: 'loop@example.com', state: STATE }).expect(200);
     expect((await request(app).post('/api/board/school/signin/start').send({ email: 'loop@example.com', state: STATE })).status).toBe(429);
     expect((await request(app).post('/api/board/school/signin/start').send({ email: 'classmate@example.com', state: STATE })).status).toBe(200);
+  });
+});
+
+describe('B3: signin/start takes the same minimum time for a stranger and a real student', () => {
+  it('a refused email (instant) and a sent one (slow mail) both answer no sooner than the floor', async () => {
+    startTiming.floorMs = 400;
+    mockStart.mockResolvedValueOnce('refused')
+      .mockImplementationOnce(() => new Promise((r) => setTimeout(() => r('sent'), 150)));
+    const times: number[] = [];
+    for (const email of ['stranger@example.com', 'paid@example.com']) {
+      const t0 = Date.now();
+      await request(app).post('/api/board/school/signin/start').send({ email, state: STATE }).expect(200);
+      times.push(Date.now() - t0);
+    }
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(395); // setTimeout may fire ~1 ms early
+  });
+  it('holdUntil waits only the remainder, and not at all once the floor has passed', async () => {
+    const sleep = jest.fn(async () => undefined);
+    await holdUntil(1000, 1500, () => 1200, sleep);
+    expect(sleep).toHaveBeenCalledWith(1300);
+    sleep.mockClear();
+    await holdUntil(1000, 1500, () => 2600, sleep);
+    expect(sleep).not.toHaveBeenCalled();
   });
 });
 

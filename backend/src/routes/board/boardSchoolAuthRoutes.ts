@@ -23,6 +23,19 @@ import { logFailure } from '../campusRoutes';
  */
 const router = Router();
 
+/**
+ * Break list B3 (SE1.8): an entitled email waits on the magic-link send before the reply, so without a floor the answer
+ * is measurably slower for a real student than for a stranger. Every START_OK answer is held until at least floorMs
+ * after the request arrived, so the common case looks the same. Residual (logged in the break list): a send slower
+ * than the floor still shows. floorMs is an object field so the route test can shorten it.
+ */
+export const startTiming = { floorMs: 1500 };
+export async function holdUntil(startedAt: number, floorMs: number, now = Date.now,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<void> {
+  const wait = startedAt + floorMs - now();
+  if (wait > 0) await sleep(wait);
+}
+
 const START_OK = { ok: true, message: 'If that email has a paid Accelerator account, a sign-in link is on its way. Open it on this computer.' };
 const EXCHANGE_NO = 'That code is wrong or expired. Use the newest email, or start again from VS Code.';
 
@@ -42,6 +55,7 @@ function unavailable(res: Response, event: string, err: unknown): void {
 }
 
 router.post('/api/board/school/signin/start', limit(5, (req) => lower(req.body?.email), 'school_signin_start'), async (req, res) => {
+  const startedAt = Date.now();
   const b = Start.safeParse(req.body);
   if (!b.success) { res.status(400).json({ error: 'Type the email you use for the Colaberry portal.' }); return; }
   try {
@@ -51,6 +65,7 @@ router.post('/api/board/school/signin/start', limit(5, (req) => lower(req.body?.
     });
     if (out === 'failed') { unavailable(res, 'board_school_signin_link_not_sent', { name: 'UpstreamUnavailable', message: 'magic link not sent' }); return; }
     if (out === 'invalid') { res.status(400).json({ error: 'Type the email you use for the Colaberry portal.' }); return; }
+    await holdUntil(startedAt, startTiming.floorMs);
     res.json(START_OK); // 'sent', 'refused' and 'throttled' are the same answer on purpose: nobody learns which emails exist
   } catch (err) { unavailable(res, 'board_school_signin_start_failed', err); }
 });
