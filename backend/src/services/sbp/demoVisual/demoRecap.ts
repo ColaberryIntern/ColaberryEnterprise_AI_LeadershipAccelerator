@@ -357,8 +357,22 @@ export function unprovenNumerals(recap: DemoRecap): string[] {
  * whatever the next edit to a sentence above turns out to say. Losing the cover is a small cost.
  * Printing a figure nobody can trace is the thing the entire ladder exists to prevent.
  */
-export function safeDemoRecap(spec: DemoSpec): DemoRecap | null {
-  const recap = demoRecap(spec);
+export function safeDemoRecap(
+  spec: DemoSpec,
+  /*
+   * A seam, and it is here for one reason worth stating: no honest spec can currently reach the
+   * refusal below. Every figure this module states is recorded, so the only way to produce an
+   * unproven numeral is to edit a sentence above and forget its figure, which is precisely the
+   * future this guard is for and precisely what a test cannot arrange by writing a spec.
+   *
+   * A mutation pass made the cost of leaving it untestable concrete: deleting the refusal entirely
+   * left all 18 tests passing. A guard nobody has ever seen fire is a guard that might not. So the
+   * builder is injectable, the test hands in one that returns a tampered recap, and the mutation
+   * is caught. Production never passes a second argument.
+   */
+  recapFor: (spec: DemoSpec) => DemoRecap | null = demoRecap,
+): DemoRecap | null {
+  const recap = recapFor(spec);
   if (!recap) return null;
   return unprovenNumerals(recap).length ? null : recap;
 }

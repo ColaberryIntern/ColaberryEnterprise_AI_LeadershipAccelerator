@@ -110,6 +110,25 @@ describe('the cover tells the story the event stream actually contains', () => {
     expect(arrived.sentence).toContain('3 gaps');
   });
 
+  it('counts only what an AGENT did, not every action with the same status', () => {
+    /*
+     * A mixed stream, because an all-agent fixture made the actor condition untestable: dropping
+     * it entirely left every test passing. The claim in beat one is "an agent carried N actions",
+     * and counting a person's own work toward it would overstate the exact thing the product is
+     * selling.
+     */
+    const events = [
+      ev(1, { work: 'w1', actor: 'agent', status: 'succeeded' }),
+      ev(2, { work: 'w2', actor: 'human', status: 'succeeded' }),
+      ev(3, { work: 'w3', actor: 'system', status: 'succeeded' }),
+      ev(4, { work: 'w4', actor: 'agent', status: 'queued', required: true, approval: 'granted' }),
+    ];
+    const r = demoRecap(specOf(events)) as DemoRecap;
+    const carried = r.beats[0].figures.find((f) => f.of.includes('agent'));
+    expect(carried?.value).toBe(2);
+    expect(r.beats[0].sentence).toContain('4 gaps');
+  });
+
   it('names the persona rather than "a person" when the spec has one', () => {
     const r = demoRecap(specOf(fullStream())) as DemoRecap;
     expect(r.beats[1].sentence).toContain('Dana');
@@ -146,6 +165,24 @@ describe('nothing worth saying produces no cover, not a padded one', () => {
       const events = Array.from({ length: n }, (_, i) => ev(i + 1));
       expect(demoRecap(specOf(events))).toBeNull();
     }
+  });
+
+  it(`refuses ${MIN_EVENTS_FOR_RECAP - 1} events even when they would fill every beat`, () => {
+    /*
+     * The event floor, tested on its own. The case above passes because of the BEAT floor, so
+     * raising or deleting the event floor changed nothing and a mutation of it survived. Three
+     * events carrying volume, a decision and a failure fill all three beats, and the answer is
+     * still no cover: the two floors are separate promises and each needs its own case.
+     */
+    const events = [
+      ev(1, { work: 'w1' }),
+      ev(2, { work: 'w2', required: true, approval: 'granted' }),
+      ev(3, { work: 'w3', status: 'failed', recovery: 'runbook-7' }),
+    ];
+    expect(events.length).toBe(MIN_EVENTS_FOR_RECAP - 1);
+    expect(demoRecap(specOf(events))).toBeNull();
+    // And with a fourth event of the same shape it appears, so the floor is the only thing saying no.
+    expect(demoRecap(specOf([...events, ev(4, { work: 'w4' })]))).not.toBeNull();
   });
 
   it(`refuses a stream that can only fill ${MIN_BEATS - 1} beat`, () => {
@@ -192,6 +229,22 @@ describe('bound 1: every numeral in the output is matched against a recorded fig
     const r = demoRecap(specOf(fullStream(), 'Suite 24 gap', 'Suite 24 gaps')) as DemoRecap;
     expect(r.beats[0].quoted).toEqual(['Suite 24 gaps']);
     expect(unprovenNumerals(r)).toEqual([]);
+  });
+
+  it('safeDemoRecap REFUSES a recap carrying an unproven numeral', () => {
+    /*
+     * The guard that protects five published demos from the next edit to a sentence, driven
+     * through the injectable builder because no honest spec can reach it: every figure this
+     * module states is recorded, so the only route to an unproven numeral is a future template
+     * that forgets one. Deleting the refusal left all 18 tests green until this case existed.
+     */
+    const spec = specOf(fullStream());
+    const real = demoRecap(spec) as DemoRecap;
+    const tampered = { ...real, paragraph: `${real.paragraph} Throughput rose 63 percent.` };
+    expect(safeDemoRecap(spec, () => tampered)).toBeNull();
+    // And it is the numeral doing it, not the extra sentence: the same text without one passes.
+    const wordy = { ...real, paragraph: `${real.paragraph} Throughput rose.` };
+    expect(safeDemoRecap(spec, () => wordy)).toEqual(wordy);
   });
 
   it('safeDemoRecap returns NULL rather than a paragraph with an unproven number', () => {
