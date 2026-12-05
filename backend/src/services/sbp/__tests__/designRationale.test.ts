@@ -16,6 +16,9 @@ import {
   designRationale,
   rationaleShortfalls,
   rationaleProblems,
+  rationaleDefects,
+  volumeShortfalls,
+  completenessShortfalls,
   quotaShortfalls,
   countsByScope,
   countsByComponent,
@@ -345,5 +348,75 @@ describe('the gate fails the build and never a client\'s demo', () => {
     const out = rationaleProblems(empty, planFor(empty));
     expect(out.length).toBeGreaterThan(0);
     expect(out.some((s) => s.rule.includes('25 reasons'))).toBe(true);
+  });
+});
+
+/**
+ * The split between the two bars, and the measurement that forced it.
+ *
+ * Wiring the gate into `connectedDemoStore` refused 27 existing tests at once. One of them was not
+ * a shape double: it was a spec the REAL generator produced from a one-table data model, and it
+ * scored TEN reasons against a floor of 25. Not because the engine went quiet, but because a
+ * one-table business has one screen and a handful of columns, so there were ten decisions and the
+ * engine explained all ten.
+ *
+ * So a volume floor cannot gate a write. It would refuse to generate a demo for a simple business
+ * BECAUSE it is simple, which is the same mistake the per-page count was dropped for one level up.
+ * The counts stay here, against fixtures that do not change, where they measure OUR capacity to
+ * argue; the write path is held to the rules that ask for a constant share of the work instead.
+ */
+describe('two bars, because a count measures the spec and completeness measures us', () => {
+  const sparse: any = {
+    app: { name: 'One Table', descriptor: 'A single list.', persona: { name: 'Dana', role: 'Operator' } },
+    entities: {
+      row: {
+        label: 'Row',
+        plural: 'Rows',
+        fields: [{ key: 'office', label: 'Office', type: 'text' }],
+        rows: [{ id: 'r1', office: 'Riverside' }],
+      },
+    },
+    screens: { list: { type: 'table', title: 'Rows', entity: 'row' } },
+    events: [],
+  };
+
+  it('the sparse spec really is below the count, so this is not a straw man', () => {
+    expect(designRationale(sparse, planFor(sparse)).reasons.length).toBeLessThan(QUOTA_OVERALL);
+  });
+
+  it('the full bar refuses it and the write-path bar does not', () => {
+    expect(rationaleProblems(sparse, planFor(sparse)).length).toBeGreaterThan(0);
+    expect(rationaleDefects(sparse, planFor(sparse))).toEqual([]);
+  });
+
+  it('every volume shortfall is a count and no completeness shortfall is', () => {
+    /*
+     * The partition stated as a property rather than a list, so a rule added to the wrong half
+     * fails here. A volume rule says "at least N"; a completeness rule says "every X".
+     */
+    const r = designRationale(sparse, planFor(sparse));
+    for (const s of volumeShortfalls(r, planFor(sparse))) expect(s.rule).toMatch(/at least \d+/);
+    for (const s of completenessShortfalls(r, planFor(sparse), sparse)) expect(s.rule).toMatch(/^every /);
+  });
+
+  it('the write-path bar still refuses theater, which is the half that is our fault', () => {
+    const r = designRationale(sparse, planFor(sparse));
+    const padded = {
+      ...r,
+      reasons: [...r.reasons, { ...r.reasons[0], decision: 'A second decision', because: 'Because it is modern and clean.' }],
+    };
+    expect(rationaleShortfalls(padded).length).toBeGreaterThan(0);
+  });
+
+  it('the write-path bar refuses a column the page draws and never explains', () => {
+    /*
+     * The one completeness rule that scales with the spec rather than the plan, and the reason it
+     * can gate a write at any size: one column, one explanation, whether there is one column or
+     * fifty.
+     */
+    const r = designRationale(sparse, planFor(sparse));
+    const silent = { ...r, reasons: r.reasons.filter((x) => !x.decision.includes('"office"')) };
+    const out = completenessShortfalls(silent, planFor(sparse), sparse);
+    expect(out.some((p) => p.detail.includes('"office"'))).toBe(true);
   });
 });

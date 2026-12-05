@@ -724,20 +724,22 @@ export const ASKED_BUT_NOT_REACHABLE = {
 } as const;
 
 /**
- * Every way this rationale falls short of the quota, as distinct from being theater.
+ * The VOLUME floors: how much argument there has to be. Size-dependent, and that is the catch.
  *
- * Split from `rationaleShortfalls` because the two failures want different fixes: a theater
- * failure means a reason is bad and has to be rewritten, while a quota failure means a decision
- * was made and never recorded, and the fix is to record it.
+ * Separated from completeness below after a measurement that moved the design. Run on a spec the
+ * real generator produced from a one-table data model, the whole rationale came to TEN reasons,
+ * not the 30 a hand-built thin fixture gave. The hand-built one had five screens; a one-table
+ * business gets one. So a volume floor on a write path would refuse to generate a demo for a
+ * simple business BECAUSE it is simple, which is the exact failure the per-page count was already
+ * dropped for.
+ *
+ * These floors therefore belong to CI, where the fixture is fixed and the thing being measured is
+ * the ENGINE's capacity to argue given a spec worth arguing about. A change that makes the engine
+ * less articulate fails `designRationale.test.ts`. A client with one table is not a regression.
  */
-export function quotaShortfalls(
-  rationale: DesignRationale,
-  plan: PlanView,
-  spec: SpecLookView,
-): Shortfall[] {
+export function volumeShortfalls(rationale: DesignRationale, plan: PlanView): Shortfall[] {
   if (!RATIONALE_ENFORCED) return [];
   const out: Shortfall[] = [];
-  const byScope = countsByScope(rationale);
   const byComponent = countsByComponent(rationale);
 
   if (rationale.reasons.length < QUOTA_OVERALL) {
@@ -747,6 +749,42 @@ export function quotaShortfalls(
       detail: `${rationale.reasons.length} recorded`,
     });
   }
+
+  for (const screen of plan.screens) {
+    for (const block of screen.blocks) {
+      const key = `${screen.screen}/${block.kind}`;
+      if ((byComponent[key] || 0) < QUOTA_DRAWN_COMPONENT) {
+        out.push({
+          rule: `at least ${QUOTA_DRAWN_COMPONENT} reasons for every component drawn`,
+          scope: key,
+          detail: `${byComponent[key] || 0} recorded`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The COMPLETENESS rules: whether everything the page draws got explained. Size-INDEPENDENT.
+ *
+ * This is the half that can gate a write, and the property that makes it safe to is that it asks
+ * for a constant share of the work rather than a constant amount. One column, one explanation.
+ * Fifty columns, fifty. A one-table business and a fifty-table business are held to the same
+ * standard and neither is punished for its size.
+ *
+ * Unpaddable for the same reason: a page cannot satisfy "every column explained" by saying one
+ * thing about one column repeatedly, which is what a count invites.
+ */
+export function completenessShortfalls(
+  rationale: DesignRationale,
+  plan: PlanView,
+  spec: SpecLookView,
+): Shortfall[] {
+  if (!RATIONALE_ENFORCED) return [];
+  const out: Shortfall[] = [];
+  const byScope = countsByScope(rationale);
+  const byComponent = countsByComponent(rationale);
 
   const entities = new Map(entitiesOf(spec as never).map((e) => [e.key, e]));
   const screens = ((spec as { screens?: Record<string, SpecScreenView> }).screens) || {};
@@ -785,16 +823,6 @@ export function quotaShortfalls(
       }
     }
 
-    for (const block of screen.blocks) {
-      const key = `${screen.screen}/${block.kind}`;
-      if ((byComponent[key] || 0) < QUOTA_DRAWN_COMPONENT) {
-        out.push({
-          rule: `at least ${QUOTA_DRAWN_COMPONENT} reasons for every component drawn`,
-          scope: key,
-          detail: `${byComponent[key] || 0} recorded`,
-        });
-      }
-    }
     for (const skip of screen.skipped) {
       const key = `${screen.screen}/${skip.kind}`;
       if ((byComponent[key] || 0) < QUOTA_REFUSED_COMPONENT) {
@@ -809,13 +837,39 @@ export function quotaShortfalls(
   return out;
 }
 
+/** Both halves, for the callers that want the whole bar. The name predates the split. */
+export function quotaShortfalls(
+  rationale: DesignRationale,
+  plan: PlanView,
+  spec: SpecLookView,
+): Shortfall[] {
+  return [...volumeShortfalls(rationale, plan), ...completenessShortfalls(rationale, plan, spec)];
+}
+
 /**
- * The one entry point a caller should use: build the rationale and return everything wrong with it.
+ * THE FULL BAR: everything wrong with this rationale, theater and volume and completeness.
  *
- * Returns both kinds of problem together because a caller fixing one wants to see the other, and
- * an empty array is the only passing answer.
+ * This is what CI holds the engine to, against fixtures that do not change. An empty array is the
+ * only passing answer. Use this when the question is "is the engine still as articulate as it was"
+ * and `rationaleDefects` when the question is "may this particular spec be stored".
  */
 export function rationaleProblems(spec: SpecLookView, plan: PlanView): Shortfall[] {
   const rationale = designRationale(spec, plan);
   return [...rationaleShortfalls(rationale), ...quotaShortfalls(rationale, plan, spec)];
+}
+
+/**
+ * THE WRITE-PATH BAR: everything wrong that is this ENGINE's fault rather than the spec's size.
+ *
+ * Theater plus completeness, and deliberately not volume. The difference between the two entry
+ * points is the whole lesson of the measurement above: holding a client's spec to a count means
+ * refusing a simple business for being simple, while holding it to completeness means every mark
+ * the page draws has a stated reason no matter how few marks there are.
+ *
+ * So a one-table demo persists with ten reasons and all ten must be real, a fifty-column demo
+ * owes fifty explanations, and the number 25 is enforced where it is actually a measurement of us.
+ */
+export function rationaleDefects(spec: SpecLookView, plan: PlanView): Shortfall[] {
+  const rationale = designRationale(spec, plan);
+  return [...rationaleShortfalls(rationale), ...completenessShortfalls(rationale, plan, spec)];
 }

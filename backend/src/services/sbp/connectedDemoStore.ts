@@ -8,6 +8,8 @@ import { validateOperatingModel, type SpecEntitiesView } from './demoShape/opera
 import { validateAttentionModel, type SpecAttentionView } from './demoShape/attentionModel';
 import { validateDesign } from './demoShape/designTokens';
 import { validateRegister } from './demoShape/designRegisters';
+import { rationaleDefects } from './demoShape/designRationale';
+import { visualPlan } from './demoVisual/visualPlan';
 import {
   checkDemoSpecContent,
   RESTRICTED_PROJECT_FIELDS,
@@ -49,6 +51,13 @@ export type ConnectedDemoRefusal =
    */
   | 'ConnectedDemoDesignRefused'
   | 'ConnectedDemoRegisterRefused'
+  /*
+   * A design this engine cannot explain. Its own class because the reaction differs again: the
+   * two above mean a value or a claim was wrong, and this means every value was fine and the
+   * engine still could not say WHY it chose them. That is a defect in us, not in the business,
+   * and the message says so rather than blaming the spec it was handed.
+   */
+  | 'ConnectedDemoRationaleShort'
   | 'ConnectedDemoProjectMissing';
 
 export class ConnectedDemoStoreError extends Error {
@@ -357,6 +366,77 @@ export async function persistConnectedDemoSpec(
       'ConnectedDemoRegisterRefused',
       `spec claims a trade its own content does not show: ${registerProblems.map((p) => p.message).join('; ')}`,
       registerProblems,
+    );
+  }
+
+  /*
+   * AND FINALLY: can the engine say why?
+   *
+   * The last rung. Everything above checks that the design is SAFE and that the claims it makes
+   * are PROVEN. This checks that the design is EXPLAINED, which is the thing Ali actually asked
+   * for on 4 Dec after seeing demos that looked the same every time. `rationaleDefects` builds
+   * the full set of reasons and returns everything wrong with it: a reason that rejects nothing,
+   * a citation nobody can follow, a sentence repeated to pad a page, a claim about something the
+   * page does not draw, an empty phrase, or a column the page draws and never explains. An empty
+   * array is the only passing answer.
+   *
+   * ## What it does NOT check, and why that is the interesting part
+   *
+   * Not the volume floors. `rationaleDefects` leaves out "25 reasons overall" and "3 per
+   * component" on purpose, and the reason is a measurement taken while wiring this gate: a spec
+   * the real generator produced from a ONE-TABLE data model scores TEN. Not because the engine
+   * went quiet, but because a one-table business has one screen and a handful of columns, so
+   * there are ten decisions to explain and the engine explained all ten.
+   *
+   * Gating that write on 25 would refuse to generate a demo for a simple business BECAUSE it is
+   * simple. That is the same mistake the per-page count was already dropped for, one level deeper
+   * in, and finding it here rather than in production is the only reason this gate is worth
+   * having. The counts live in `designRationale.test.ts`, against fixed fixtures, where they
+   * measure the engine's capacity to argue rather than the client's capacity to be complicated.
+   *
+   * What survives on the write path is every rule that asks for a constant SHARE of the work
+   * instead of a constant amount: one column, one explanation; one refusal, one reason; no page
+   * unaccounted for; and no reason that is theater.
+   *
+   * ## Why HERE and not at render
+   *
+   * This is the write path for a NEW spec, which is the one moment where a shortfall is both
+   * detectable and fixable. A published demo is only ever read from this table, so nothing below
+   * can reach back and break a link somebody has already shared: breaking a client's live demo to
+   * enforce our own promise about explanation would be charging them for our standards. The
+   * render path deliberately has no gate at all.
+   *
+   * ## Why a refusal and not a finding
+   *
+   * `uploadContract` records the quality findings it can, and that is right there, because the
+   * runner that uploaded a weak field cannot be stopped mid-build without throwing away work
+   * somebody paid for. Here the generator is OURS. A spec this engine cannot explain is a spec we
+   * built, in this process, from a plan we also built, and storing it would mean publishing a
+   * demo whose design has no stated reason while a module one directory over claims every design
+   * has 25 of them. The honest options were refuse or delete the promise.
+   *
+   * ## The kill switch
+   *
+   * `RATIONALE_ENFORCED` turns this off, and it is read inside `designRationale` rather than
+   * tested here. That is the same choice T2 made about the look: a caller that re-implements the
+   * policy drifts from it in exactly the direction that hides the bug, because whoever edits the
+   * policy is not whoever maintains the caller. So this call site has no opinion about whether
+   * the gate is on; it refuses what comes back and nothing else.
+   *
+   * Flipping the switch costs exactly this: specs persist unexplained and the shortfalls go
+   * unrecorded, while `designRationale.test.ts` still fails in CI, so the engine's own
+   * justification stays measured even with the gate off. That last part is deliberate. A kill
+   * switch that also blinds the tests is not a kill switch, it is a way to lose the feature
+   * quietly.
+   */
+  const shortfalls = rationaleDefects(parsed as never, visualPlan(parsed) as never);
+  if (shortfalls.length) {
+    throw new ConnectedDemoStoreError(
+      'ConnectedDemoRationaleShort',
+      'this engine cannot explain the design it chose for this demo: '
+        + shortfalls.slice(0, 6).map((p) => `${p.scope}: ${p.rule} (${p.detail})`).join('; ')
+        + (shortfalls.length > 6 ? ` and ${shortfalls.length - 6} more` : ''),
+      shortfalls.map((p) => ({ path: `${p.scope}/${p.rule}`, message: p.detail })),
     );
   }
 

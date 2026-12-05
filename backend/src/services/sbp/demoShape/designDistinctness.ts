@@ -76,14 +76,25 @@ export const DISTINCTNESS_BAR = 5;
 export const GROUP_COUNT = Object.keys(TOKEN_GROUPS).length;
 
 /** A structural view of the spec fields the look depends on, and nothing else. */
+/**
+ * The part of a spec the look depends on, and now also the parts the RATIONALE reads.
+ *
+ * Widened after `tsconfig.test.json` caught the gap: `designRationale` takes this same view and
+ * reads `entities` and `screens` through a cast, so the type described less than the code touched
+ * and every fixture had to lie to satisfy it. A view type that needs a cast to be used is not a
+ * contract, it is a comment. `app` keeps its four named fields and gains an index signature
+ * because a spec's app block carries a name and a persona this module has no opinion about.
+ */
 export interface SpecLookView {
-  app?: {
+  app?: ({
     design?: unknown;
     accent?: unknown;
     attention_model?: { kind?: unknown } | null;
     register?: { kind?: unknown } | null;
-  } | null;
+  } & Record<string, unknown>) | null;
   events?: unknown;
+  entities?: unknown;
+  screens?: unknown;
 }
 
 export interface ResolvedLook {
