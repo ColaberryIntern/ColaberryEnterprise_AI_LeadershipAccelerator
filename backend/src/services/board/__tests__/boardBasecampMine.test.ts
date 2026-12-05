@@ -2,7 +2,19 @@
 const mockQuery = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: any[]) => mockQuery(...a) } }));
 
-import { sqlMineDeps } from '../boardBasecampMine';
+const mockGetAll = jest.fn();
+jest.mock('../../ops/basecampClient', () => ({ bcGetAll: (...a: any[]) => mockGetAll(...a) }));
+
+import { sqlMineDeps, PEOPLE_MAX_PAGES } from '../boardBasecampMine';
+
+describe('sqlMineDeps.people', () => {
+  it('reads the whole people list, not the client default of 20 pages (1,856 people: staff past page 20 were missed)', async () => {
+    mockGetAll.mockResolvedValue([{ id: 1, email_address: 'a@colaberry.com' }]);
+    await sqlMineDeps.people();
+    expect(mockGetAll).toHaveBeenCalledWith('/people.json', { maxPages: PEOPLE_MAX_PAGES });
+    expect(PEOPLE_MAX_PAGES).toBeGreaterThanOrEqual(100);
+  });
+});
 
 describe('sqlMineDeps.todosFor', () => {
   it('reads only active, non-dismissed to-dos assigned to the person, with the id as a bound parameter', async () => {

@@ -24,6 +24,12 @@ export class UpstreamUnavailable extends Error { error_class = 'UpstreamUnavaila
 
 export const CACHE_MS = 60 * 60 * 1000;
 export const MAX_ROWS = 500;
+/**
+ * Pages of /people.json to read (Basecamp serves ~90 people a page). The account has ~1,856 people, so the client's default of
+ * 20 pages stopped at 1,795 and 3 of 15 staff got a false NoBasecampPerson (production verifier, 2026-12-04). 200 pages covers
+ * ~18,000 people; if even that is hit, bcGetAll logs basecamp_pagination_capped.
+ */
+export const PEOPLE_MAX_PAGES = 200;
 
 export interface MineDeps {
   people(): Promise<Person[]>;
@@ -60,7 +66,7 @@ export async function myOpenTodos(email: string, deps: MineDeps = sqlMineDeps): 
 export const sqlMineDeps: MineDeps = {
   async people() {
     const { bcGetAll } = await import('../ops/basecampClient');
-    return bcGetAll<Person>('/people.json');
+    return bcGetAll<Person>('/people.json', { maxPages: PEOPLE_MAX_PAGES });
   },
   async todosFor(personId, limit) {
     const { sequelize } = await import('../../config/database');
