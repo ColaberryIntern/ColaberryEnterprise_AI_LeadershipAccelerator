@@ -1,5 +1,5 @@
 /**
- * THREE ROOMS, one per way of watching.
+ * SIX ROOMS, one per way of watching.
  *
  * D1 let a spec claim how its people watch their agents and made it pay for the claim. D2 made the
  * engine's 28 tokens settable and found that, until it was declared, `app.accent` never reached a
@@ -7,13 +7,24 @@
  * against the spec's own events now chooses the design, so the room follows the business instead
  * of being picked.
  *
- * ## Why only three
+ * ## Why it was three first and is six now
  *
- * Wallboard, gate and chronicle are the three furthest apart. If the engine can hold these without
- * the layout falling over, it can hold the rest; if it cannot, finding that out across six
- * archetypes means six things to unpick instead of three. The other three return nothing and FALL
- * BACK to the engine's own look, which is a real answer and not a gap: a demo that cannot be given
- * a design it has earned should look like it always did, not like a half-applied theme.
+ * Wallboard, gate and chronicle shipped alone because they are the three furthest apart: if the
+ * engine could hold those without the layout falling over it could hold the rest, and if it could
+ * not, finding out across three rooms meant three things to unpick instead of six. It held, and
+ * the measurement that said so is still running, now over fifteen pairs instead of three.
+ *
+ * The fallback did not go away with the gap that motivated it. A kind this build has never heard
+ * of still returns nothing and renders the engine's own look, because dressing an unknown claim
+ * in the nearest room would produce a demo that looks decided when it was guessed.
+ *
+ * ## What an archetype does NOT decide
+ *
+ * The TRADE. A dental practice and an airline ground crew can both be watched from a wallboard,
+ * and under archetypes alone they would be identical. `designRegisters.ts` layers the trade over
+ * the room: it owns type, the accent family and the chart series, and it has to earn that from
+ * the spec's own nouns and guardrails. The reasons below therefore argue for a room's DEFAULT
+ * face and palette, which a proven register may replace.
  *
  * ## Why a derived design is a DEFAULT, never an override
  *
@@ -31,7 +42,7 @@
  *
  * Pure. No I/O. No DOM.
  */
-import { DESIGN_TOKENS, type DesignToken, type FontStackName } from './designTokens';
+import { type DesignToken, type FontStackName } from './designTokens';
 import { ATTENTION_MODELS, type AttentionModelKind } from './attentionModel';
 
 /** A complete design: every one of the engine's tokens, stated, with the reasons it was chosen. */
@@ -208,7 +219,186 @@ const CHRONICLE: DesignArchetype = {
   },
 };
 
-export const DESIGN_ARCHETYPES: ReadonlyArray<DesignArchetype> = [WALLBOARD, GATE, CHRONICLE];
+const LEDGER: DesignArchetype = {
+  kind: 'ledger',
+  label: 'Ledger',
+  why: 'Somebody is reconstructing what happened and in what order, usually because they have to '
+    + 'answer for it. Every value has to be findable, comparable and hard to misread.',
+  reasons: {
+    type: 'A serif with text figures for headings and a monospace for the body, because this is '
+      + 'the one room where a figure has to line up under another figure and a reader has to see '
+      + 'at a glance that two amounts differ in the third digit. Rejected: a proportional body '
+      + 'face, which is more pleasant to read and makes a column of numbers impossible to scan.',
+    brand: 'Near-black graphite. A record is written in ink, not in a brand color: an accent with '
+      + 'a point of view makes a reader wonder which entries the system is pleased about. '
+      + 'Rejected: a saturated hue, which every other room here can afford and this one cannot.',
+    surface: 'Cool paper ground with white rows and a visible rule, because the unit a reader '
+      + 'works in is the ROW and the row has to have edges. Rejected: the borderless surfaces the '
+      + 'other rooms use, which look calmer and let the eye slide between two lines of a record.',
+    text: 'Maximum text contrast, and a muted that is still dark enough to read as data rather '
+      + 'than as a hint. Rejected: a light muted, which in a record turns secondary values into '
+      + 'decoration when they are often the ones being checked.',
+    status: 'Desaturated status tones, because in a record a status is a FACT about a past event '
+      + 'and not a call to act. Rejected: the bright tones the wallboard needs, which in a long '
+      + 'list read as alarms going off on rows nobody is being asked to touch.',
+    chart: 'A dense grid with a thin series, since a chart here is read against its axis rather '
+      + 'than at a glance. Rejected: a quiet grid, which is right when the shape is the message '
+      + 'and wrong when the reader is recovering a value.',
+  },
+  tokens: {
+    accent: '#2B2B33',
+    'accent-ink': '#FFFFFF',
+    rail: '#141418',
+    ground: '#F4F4F7',
+    surface: '#FFFFFF',
+    ink: '#1A1A22',
+    muted: '#4E4E5C',
+    line: '#D4D4DF',
+    wash: '#E9E9F0',
+    'ok-bg': '#E8EFE9',
+    'ok-ink': '#1F5128',
+    att: '#7A5200',
+    'att-bg': '#F6EFDE',
+    'att-ink': '#5A3C00',
+    'att-line': '#E2D3B0',
+    'bad-bg': '#F8EBEA',
+    'bad-ink': '#86201B',
+    'live-bg': '#E8EAF6',
+    'live-ink': '#26307A',
+    demo: '#3B2A78',
+    display: 'constantia' as FontStackName,
+    body: 'consolas' as FontStackName,
+    series: '#2B2B33',
+    'series-soft': '#D8D8E2',
+    grid: '#CFCFDA',
+    now: '#7A5200',
+    'chart-ink': '#1A1A22',
+    'chart-muted': '#4E4E5C',
+  },
+};
+
+const COMPANION: DesignArchetype = {
+  kind: 'companion',
+  label: 'Companion',
+  why: 'A person and an agent are working the same problem at the same time, taking turns. The '
+    + 'screen is a shared desk rather than a report, and it should feel like one.',
+  reasons: {
+    type: 'A round humanist sans at a conversational size, because the content here is a '
+      + 'back-and-forth and the reader is a participant rather than an audience. Rejected: the '
+      + 'serif the chronicle uses, which frames the exchange as something already finished.',
+    brand: 'A warm rose. Warmth is the one quality none of the other five rooms has, and it is '
+      + 'the right one for the only room a person is inside rather than looking at. Rejected: '
+      + 'another blue, which is the default of every console and reads as a system talking AT '
+      + 'somebody rather than with them.',
+    surface: 'A warm off-white ground with generous wash, so the two voices can be separated by '
+      + 'tone instead of by a box around each one. Rejected: hard-edged cards, which turn a '
+      + 'conversation into a list of records and lose who said what to whom.',
+    text: 'A soft black rather than a true black, because a long exchange read at close range is '
+      + 'tiring at maximum contrast. Rejected: the ledger\'s maximum contrast, which is correct '
+      + 'for scanning values and wrong for reading sentences.',
+    status: 'Status tones pulled toward the warm ground so they sit inside the conversation '
+      + 'instead of interrupting it. Rejected: the cool status family the other rooms share, '
+      + 'which in a warm room reads as a notification pasted over the top.',
+    chart: 'A soft series on an almost invisible grid, because a chart here is something being '
+      + 'discussed rather than monitored. Rejected: a high-contrast series, which pulls the eye '
+      + 'out of the exchange the room exists to hold.',
+  },
+  tokens: {
+    accent: '#9B3B6A',
+    'accent-ink': '#FFFFFF',
+    rail: '#6E2749',
+    ground: '#FAF6F7',
+    surface: '#FFFFFF',
+    ink: '#241B1F',
+    muted: '#6A5A60',
+    line: '#E8DCE1',
+    wash: '#F3E9ED',
+    'ok-bg': '#EAF2EA',
+    'ok-ink': '#265A2C',
+    att: '#96590B',
+    'att-bg': '#FBF0E0',
+    'att-ink': '#6A3E05',
+    'att-line': '#EDD9B8',
+    'bad-bg': '#FBEDEC',
+    'bad-ink': '#8E2420',
+    'live-bg': '#F2EBF5',
+    'live-ink': '#5B2A78',
+    demo: '#3B2A78',
+    display: 'trebuchet' as FontStackName,
+    body: 'inter_body' as FontStackName,
+    series: '#9B3B6A',
+    'series-soft': '#EFD9E3',
+    grid: '#EFE6EA',
+    now: '#96590B',
+    'chart-ink': '#241B1F',
+    'chart-muted': '#6A5A60',
+  },
+};
+
+const SENTINEL: DesignArchetype = {
+  kind: 'sentinel',
+  label: 'Sentinel',
+  why: 'This screen is open for hours and almost always says that nothing is wrong. Its whole job '
+    + 'is to stay readable while saying nothing, and to be impossible to miss when it does not.',
+  reasons: {
+    type: 'The engine\'s own grotesk for headings over a neutral body face, because a watch room '
+      + 'should not announce a personality it will be wearing all day. Rejected: a distinctive '
+      + 'display face, which is an asset in a room read for thirty seconds and a liability in one '
+      + 'read for eight hours.',
+    brand: 'A desaturated steel blue. A room that is watched continuously has to have an accent '
+      + 'that does not fatigue, and more importantly one that can never be mistaken for the '
+      + 'alarm. Rejected: the red and amber families outright, which belong to the only two '
+      + 'states on this page that mean something, and a saturated accent of any hue, which '
+      + 'becomes noise the reader stops seeing within the hour.',
+    surface: 'Cool neutral surfaces with a quiet rule, so that color appearing anywhere on the '
+      + 'page means something changed. Rejected: a warm or tinted ground, which spends color the '
+      + 'room is deliberately saving.',
+    text: 'A cool near-black with a clearly weaker muted, because the reader is scanning for the '
+      + 'ONE line that is different and everything else should recede. Rejected: a strong muted, '
+      + 'which is right where secondary values are checked and wrong where they are background.',
+    status: 'The loudest status family of the six, and the only part of this room allowed to '
+      + 'shout. This is the trade the rest of the palette is paying for. Rejected: the ledger\'s '
+      + 'desaturated tones, which are correct for a record of what happened and dangerous on a '
+      + 'screen somebody is relying on to interrupt them.',
+    chart: 'A restrained series under a prominent now-line, because the question is never what '
+      + 'the value was but whether it is still inside its bound. Rejected: a strong series, which '
+      + 'draws the eye to history on a screen whose subject is the present.',
+  },
+  tokens: {
+    accent: '#3E5C76',
+    'accent-ink': '#FFFFFF',
+    rail: '#24394B',
+    ground: '#F1F3F5',
+    surface: '#FFFFFF',
+    ink: '#13181D',
+    muted: '#5A6672',
+    line: '#D6DCE2',
+    wash: '#E7EBEF',
+    'ok-bg': '#DDF0E1',
+    'ok-ink': '#14521C',
+    att: '#A85A00',
+    'att-bg': '#FFEBCF',
+    'att-ink': '#6E3A00',
+    'att-line': '#F0C98E',
+    'bad-bg': '#FFE3E0',
+    'bad-ink': '#8E1710',
+    'live-bg': '#DEE8FA',
+    'live-ink': '#17317E',
+    demo: '#3B2A78',
+    display: 'grotesk_display' as FontStackName,
+    body: 'system' as FontStackName,
+    series: '#3E5C76',
+    'series-soft': '#DCE4EB',
+    grid: '#E3E8ED',
+    now: '#A85A00',
+    'chart-ink': '#13181D',
+    'chart-muted': '#5A6672',
+  },
+};
+
+export const DESIGN_ARCHETYPES: ReadonlyArray<DesignArchetype> = [
+  WALLBOARD, GATE, CHRONICLE, LEDGER, COMPANION, SENTINEL,
+];
 
 /** The attention models that have a room. The rest fall back, on purpose; see the header. */
 export const ARCHETYPE_KINDS: ReadonlyArray<AttentionModelKind> = DESIGN_ARCHETYPES.map((a) => a.kind);
@@ -232,48 +422,4 @@ export function designForAttention(kind: unknown): Readonly<Record<string, strin
 
 export function archetypeFor(kind: unknown): DesignArchetype | null {
   return DESIGN_ARCHETYPES.find((a) => a.kind === kind) || null;
-}
-
-/* --------------------------------------------------------------- contrast, measured not claimed */
-
-/** Relative luminance, per WCAG 2.1. */
-function luminance(hex: string): number {
-  const h = hex.replace('#', '');
-  const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
-  const channel = (i: number): number => {
-    const v = parseInt(full.slice(i * 2, i * 2 + 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2);
-}
-
-/**
- * The contrast ratio between two hex colors.
- *
- * Here rather than in a comment because a stated ratio is a number somebody made up. The
- * archetypes' tests compute this and fail on it, so "this palette is legible" is checkable instead
- * of being a claim in prose next to a color nobody measured.
- */
-export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-/** The foreground/background pairs the engine actually puts next to each other. */
-export const CONTRAST_PAIRS: ReadonlyArray<[DesignToken, DesignToken]> = [
-  ['ink', 'surface'],
-  ['ink', 'ground'],
-  ['muted', 'surface'],
-  ['accent-ink', 'accent'],
-  ['ok-ink', 'ok-bg'],
-  ['att-ink', 'att-bg'],
-  ['bad-ink', 'bad-bg'],
-  ['live-ink', 'live-bg'],
-  ['chart-ink', 'surface'],
-  ['chart-muted', 'surface'],
-];
-
-/** Guard: every archetype states every token, so a room is never half a room. */
-export function missingTokens(a: DesignArchetype): DesignToken[] {
-  return DESIGN_TOKENS.filter((t) => !a.tokens[t]);
 }

@@ -1,6 +1,7 @@
 import { DemoSpecSchema, validateDemoSpecShape, type SpecProblem } from './demoSpec/contract';
 import { resolveDesign } from './demoShape/designTokens';
 import { designForAttention } from './demoShape/designArchetypes';
+import { registerTokens } from './demoShape/designRegisters';
 
 /**
  * demoRender - put a demo spec inside the demo engine and return one servable HTML document.
@@ -238,9 +239,20 @@ export function renderConnectedDemo(spec: unknown, engineHtml: string, nonce?: s
      * exactly as it always has, which is a real answer rather than a gap: a half-applied theme
      * would be worse than the look every demo already has.
      */
-    const earned = parsed.app.design ? null : designForAttention(parsed.app.attention_model?.kind);
+    const stated = Boolean(parsed.app.design);
+    const earned = stated ? null : designForAttention(parsed.app.attention_model?.kind);
+    /*
+     * The trade, layered over the room.
+     *
+     * Only ever ON TOP of an earned room and never on its own: a register sets seven tokens, so
+     * applying it to the engine's default would produce a page wearing one trade's typefaces and
+     * another's everything else, which is the half-applied theme this ladder refuses. It is also
+     * dropped entirely when a design is stated, for the same reason the archetype is.
+     */
+    const trade = earned ? registerTokens(parsed.app.register?.kind) : null;
     const tokens = resolveDesign({
       ...(earned || {}),
+      ...(trade || {}),
       ...(parsed.app.accent ? { accent: parsed.app.accent } : {}),
       ...(parsed.app.design || {}),
     });

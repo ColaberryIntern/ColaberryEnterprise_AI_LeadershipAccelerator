@@ -10,6 +10,7 @@
 import { renderConnectedDemo, DEMO_DESIGN_SLOT } from '../demoRender';
 import { demoKitFiles } from '../demoKit';
 import { FONT_STACKS } from '../demoShape/designTokens';
+import { ATTENTION_MODELS } from '../demoShape/attentionModel';
 
 const ENGINE = demoKitFiles().find((f) => f.path.endsWith('index.html'))!.content;
 
@@ -175,14 +176,22 @@ describe('a proven attention claim earns a room', () => {
     expect(rooms[2]).toContain(FONT_STACKS.sitka);
   });
 
-  it('leaves a claim with no room yet looking exactly as it always did', () => {
+  it('gives all six ways of watching six different rooms, with none falling back', () => {
     /*
-     * `ledger` is a real, validated attention model with no archetype yet. The fallback has to be
-     * the engine's own look and not the nearest room, because a demo that looks decided when it
-     * was guessed is the thing this whole ladder exists to end.
+     * This replaces a D3 test that used `ledger` as the example of a claim with NO room, asserting
+     * it rendered the pre-change bytes. True when written, deliberately false now: D4 houses the
+     * last three. The fallback assertion did not just get deleted, because the behavior still
+     * matters. It moved to where it can still be exercised: `designArchetypes.test.ts` proves a
+     * kind from outside the vocabulary returns null. It cannot be proved from here any more,
+     * because `attention_model.kind` is a closed enum and a spec carrying an unknown kind does
+     * not survive the contract to reach the renderer at all.
      */
-    const ledger = claimed('ledger');
-    expect(renderConnectedDemo(ledger, ENGINE)).toBe(renderConnectedDemo(ledger, ENGINE_BEFORE));
+    const styles = ATTENTION_MODELS.map((kind) => {
+      const html = renderConnectedDemo(claimed(kind), ENGINE);
+      return html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+    });
+    expect(new Set(styles).size).toBe(ATTENTION_MODELS.length);
+    for (const style of styles) expect(style).toContain(':root {\n  --accent:');
   });
 
   it('lets a STATED design beat the room the claim earned, because inference never beats a statement', () => {
@@ -205,5 +214,62 @@ describe('a proven attention claim earns a room', () => {
 
   it('still renders the pre-change bytes for a spec with no claim and no design', () => {
     expect(renderConnectedDemo(spec(), ENGINE)).toBe(renderConnectedDemo(spec(), ENGINE_BEFORE));
+  });
+});
+
+describe('a trade only ever dresses a room, never the engine default', () => {
+  const REGISTER = {
+    kind: 'clinical' as const,
+    why: 'Nurses read it.',
+    evidence: ['patient'],
+  };
+
+  it('ignores a proven register when no attention claim earned a room', () => {
+    /*
+     * Found by mutation: deleting the `earned ?` guard in `demoRender` so the register applied on
+     * its own left the whole suite green, which means nothing anywhere was holding the rule.
+     *
+     * The rule matters because a register sets SEVEN tokens: both typefaces, the accent family
+     * and the chart series. Applied over the engine's own default, the page would wear one
+     * trade's typefaces and accent on top of the stock surfaces, text weights and status tones,
+     * which is precisely the half-dressed room this ladder exists to stop. A spec can legitimately
+     * reach here in that state, because `validateRegister` checks the trade's evidence and has no
+     * business demanding an attention claim as well, so the renderer is where the rule lives.
+     */
+    const traded = spec({ register: REGISTER });
+    expect(renderConnectedDemo(traded, ENGINE)).toBe(renderConnectedDemo(traded, ENGINE_BEFORE));
+  });
+
+  it('applies the trade once a claim HAS earned a room, so the guard is not just off', () => {
+    // The other half of the same rule. Without this, deleting the register layer entirely would
+    // satisfy the test above, and the guard would be indistinguishable from the feature's absence.
+    const dressed = spec({
+      attention_model: { kind: 'wallboard', why: 'Read across the floor.', evidence: ['no_approvals'] },
+      register: REGISTER,
+    });
+    const html = renderConnectedDemo(dressed, ENGINE);
+    expect(html).toContain(`--display: ${FONT_STACKS.corbel};`);
+    expect(html).not.toContain(`--display: ${FONT_STACKS.bahnschrift};`);
+    /*
+     * The room it is layered on survives underneath. Asserted on the GROUND, not the rail: the
+     * rail is one of the seven tokens a register owns, so the clinical rail legitimately replaces
+     * the wallboard's. The first version of this assertion checked the rail and failed, which was
+     * the assertion being wrong rather than the layering, and it is worth leaving the reason here
+     * because "the room survives" is easy to check against a token the trade was always going to
+     * take. The ground is the wallboard's own cool gray and no register may touch it.
+     */
+    expect(html).toContain('--ground: #EEF1F4;');
+    expect(html).toContain('--accent: #15707F;');
+  });
+
+  it('drops the trade too when a design is stated, for the same reason it drops the room', () => {
+    const stated = spec({
+      attention_model: { kind: 'wallboard', why: 'Read across the floor.', evidence: ['no_approvals'] },
+      register: REGISTER,
+      design: { display: 'sitka' },
+    });
+    const html = renderConnectedDemo(stated, ENGINE);
+    expect(html).toContain(`--display: ${FONT_STACKS.sitka};`);
+    expect(html).not.toContain(`--display: ${FONT_STACKS.corbel};`);
   });
 });

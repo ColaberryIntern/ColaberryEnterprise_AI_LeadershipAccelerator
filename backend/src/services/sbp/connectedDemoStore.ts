@@ -7,6 +7,7 @@ import { DemoSpecSchema, validateDemoSpecShape, type DemoSpec } from './demoSpec
 import { validateOperatingModel, type SpecEntitiesView } from './demoShape/operatingModel';
 import { validateAttentionModel, type SpecAttentionView } from './demoShape/attentionModel';
 import { validateDesign } from './demoShape/designTokens';
+import { validateRegister } from './demoShape/designRegisters';
 import {
   checkDemoSpecContent,
   RESTRICTED_PROJECT_FIELDS,
@@ -47,6 +48,7 @@ export type ConnectedDemoRefusal =
    * value would have been written into a stylesheet unchecked.
    */
   | 'ConnectedDemoDesignRefused'
+  | 'ConnectedDemoRegisterRefused'
   | 'ConnectedDemoProjectMissing';
 
 export class ConnectedDemoStoreError extends Error {
@@ -337,6 +339,24 @@ export async function persistConnectedDemoSpec(
       'ConnectedDemoDesignRefused',
       `spec asks for a design this engine cannot safely draw: ${designProblems.map((p) => p.message).join('; ')}`,
       designProblems,
+    );
+  }
+
+  /*
+   * A trade this spec cannot show is a trade it does not get.
+   *
+   * The same bar the attention claim is held to, applied to the other axis. The claim is prose,
+   * so the engine does not read it to decide anything: `validateRegister` re-derives the proof
+   * from the spec's own entity keys, policy refs, system refs and persona role, and refuses the
+   * claim those do not support. A demo that calls itself clinical because somebody typed the word
+   * in a sentence is the thing this whole ladder exists to end.
+   */
+  const registerProblems = validateRegister(parsed);
+  if (registerProblems.length) {
+    throw new ConnectedDemoStoreError(
+      'ConnectedDemoRegisterRefused',
+      `spec claims a trade its own content does not show: ${registerProblems.map((p) => p.message).join('; ')}`,
+      registerProblems,
     );
   }
 
