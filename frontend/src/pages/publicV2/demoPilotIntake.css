@@ -437,6 +437,128 @@
   font-size: var(--fs-body-sm);
 }
 
+/* 2026-12-05: per-engagement first step, the AI interview and meeting booked together, the Train questionnaire.
+   Same rule as above: only tokens this file already used. */
+.cbv2-shell .cbv2-dpi__kicker {
+  margin: 0;
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--brand-accent);
+}
+
+.cbv2-shell .cbv2-dpi__topics {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text-body);
+}
+
+.cbv2-shell .cbv2-dpi__topics summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.cbv2-shell .cbv2-dpi__topics ul {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-4);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.cbv2-shell .cbv2-dpi__stepper {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-body-sm);
+}
+
+.cbv2-shell .cbv2-dpi__stepper b,
+.cbv2-shell .cbv2-dpi__stepper i {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-style: normal;
+  border: 1px solid var(--border-default);
+}
+
+.cbv2-shell .cbv2-dpi__stepper b {
+  background: var(--brand-accent);
+  border-color: var(--brand-accent);
+  color: var(--text-on-accent);
+}
+
+.cbv2-shell .cbv2-dpi__booked {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-brand);
+  background: var(--surface-brand-subtle);
+  color: var(--text-body);
+}
+
+.cbv2-shell .cbv2-dpi__link {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cbv2-shell .cbv2-dpi__form {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.cbv2-shell .cbv2-dpi__form label em {
+  font-style: normal;
+  font-size: var(--fs-body-sm);
+  color: var(--text-muted);
+}
+
+.cbv2-shell .cbv2-dpi__form input[type='number'],
+.cbv2-shell .cbv2-dpi__form input[type='text'],
+.cbv2-shell .cbv2-dpi__form textarea {
+  font: inherit;
+  width: 100%;
+  max-width: 560px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--text-strong);
+}
+
+.cbv2-shell .cbv2-dpi__form input[type='number'] {
+  max-width: 160px;
+}
+
+.cbv2-shell .cbv2-dpi__form .cbv2-dpi__via {
+  margin-top: var(--space-2);
+}
+
+.cbv2-shell .cbv2-dpi__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
 @media (max-width: 760px) {
   .cbv2-shell .cbv2-dpi__path {
     grid-template-columns: 1fr 1fr;

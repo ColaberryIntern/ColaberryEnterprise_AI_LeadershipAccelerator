@@ -4,51 +4,72 @@ import { IntakeStatus, Meeting, SharedFile, getIntakeStatus } from '../../servic
 import { formatHours, hoursPerYear } from './demoPilotModel';
 import IntakePurpose from './intake/IntakePurpose';
 import IntakePath, { PathState } from './intake/IntakePath';
-import InterviewPlan from './intake/InterviewPlan';
+import InterviewPlan, { aiWhenText } from './intake/InterviewPlan';
 import MeetingPicker from './intake/MeetingPicker';
 import ResearchUpload from './intake/ResearchUpload';
 import InterviewRunner from './intake/InterviewRunner';
-import { whenLabel } from './intake/intakeModel';
+import TrainingQuestions from './intake/TrainingQuestions';
+import { engagementOrBuild, whenLabel } from './intake/intakeModel';
 import './demoPilotIntake.css';
 
 /**
  * DemoPilotIntake - what /demo-pilot shows once the form is in.
  *
- * W28 (Ali, 2026-11-20): their own time figure, then a 10-minute AI interview.
- * v2 (Ali, 2026-11-21): "It's not clear what the interview is for - make it clear", show the
- * AI interview against a 20-30 minute call with everyone, let them upload research they already
- * have, show our research and ROI-ranked options as a step, let them do the AI interview now or
- * later, and have them book the human meeting in the same visit, always after the AI interview.
+ * W28 (Ali, 2026-11-20): their own time figure, then an AI interview.
+ * v2 (Ali, 2026-11-21): make the interview's purpose clear, let them upload research, show our research as a step, let
+ * them do the AI interview now or later, and have them book the human meeting in the same visit, after the AI interview.
  *
- * Stages: plan (purpose, path, now/later) -> meeting (book with Ali) -> interview (now) -> done.
- * `resumeStage` picks up where they left off on a reload or from an emailed link.
+ * 2026-12-05 (Ali): "make it mandatory for Build, Not sure and Guide. Create a questionnaire for Train but allow them to
+ * skip it ... If they select Now for the AI interview then don't make them schedule the time until it's done. If they want
+ * to schedule the AI interview in the future, then force them to do both ... You must have a human interview setup."
+ *
+ *   Build, Not sure, Guide:  plan -> Now:      interview -> meeting -> done
+ *                                   Schedule: (AI time, step 1 of 2) -> meeting (step 2 of 2) -> done -> interview at its time
+ *   Train:                   questions (answer or skip) -> meeting -> done
+ *
+ * `resumeStage` picks up where they left off on a reload or from an emailed link; "done" always has a meeting.
  */
-export type Stage = 'loading' | 'missing' | 'plan' | 'meeting' | 'interview' | 'done';
+export type Stage = 'loading' | 'missing' | 'plan' | 'questions' | 'meeting' | 'interview' | 'done';
 
-/** Where a returning visitor belongs. A "later" interview whose time has come opens the interview. */
+/** Where a returning visitor belongs. A scheduled interview whose time has come opens the interview. */
 export function resumeStage(s: IntakeStatus, now = new Date()): Stage {
+  if (engagementOrBuild(s.engagement) === 'train') {
+    if (!s.training) return 'questions';
+    return s.meeting ? 'done' : 'meeting';
+  }
   if (s.interviewed) return s.meeting ? 'done' : 'meeting';
   if (s.call === 'in_progress' || s.call === 'writing_up') return 'interview';
   if (!s.interviewMode) return 'plan';
-  if (!s.meeting) return 'meeting';
   if (s.interviewMode === 'now') return 'interview';
+  if (!s.meeting) return 'meeting';
   const at = s.interviewScheduledFor ? new Date(s.interviewScheduledFor).getTime() : 0;
   return at && now.getTime() >= at - 15 * 60_000 ? 'interview' : 'done';
 }
 
 export function pathState(s: IntakeStatus, stage: Stage, files: SharedFile[]): PathState {
+  const train = engagementOrBuild(s.engagement) === 'train';
+  const firstDone = train ? Boolean(s.training) : s.interviewed;
   return {
-    interview: s.interviewed ? 'done' : stage === 'plan' || stage === 'interview' ? 'current' : 'next',
+    interview: firstDone ? 'done' : stage === 'plan' || stage === 'interview' || stage === 'questions' ? 'current' : 'next',
     theirResearch: files.length ? 'done' : 'next',
     ourResearch: 'next',
-    meeting: stage === 'meeting' ? 'current' : 'next',
+    meeting: stage === 'meeting' ? 'current' : s.meeting ? 'done' : 'next',
     notes: {
-      interview: !s.interviewed && s.interviewMode === 'later' && s.interviewScheduledFor ? `Scheduled: ${whenLabel(s.interviewScheduledFor)}` : undefined,
+      interview: train
+        ? (s.training === 'skipped' ? 'Skipped: we cover it in the meeting' : undefined)
+        : !s.interviewed && s.interviewMode === 'later' && s.interviewScheduledFor ? `Scheduled: ${whenLabel(s.interviewScheduledFor)}` : undefined,
       theirResearch: files.length ? `${files.length} file${files.length === 1 ? '' : 's'} shared` : undefined,
-      ourResearch: s.interviewed ? 'Under way now' : 'Starts as soon as your AI interview is in',
+      ourResearch: train ? (s.training === 'answered' ? 'Drafting from your answers' : undefined) : s.interviewed ? 'Under way now' : 'Starts as soon as your AI interview is in',
       meeting: s.meeting ? `Booked: ${whenLabel(s.meeting.start)}` : undefined,
     },
   };
+}
+
+/** The label above the meeting picker: where they are in the flow. */
+export function meetingKicker(s: IntakeStatus): string {
+  if (engagementOrBuild(s.engagement) === 'train') return 'Step 2 · Required';
+  if (s.interviewed) return 'Last step · Required';
+  return 'Step 2 of 2 · Required';
 }
 
 export interface DemoPilotIntakeProps {
@@ -90,17 +111,23 @@ export function DemoPilotIntake({ token, phone }: DemoPilotIntakeProps): React.R
     );
   }
 
+  const engagement = engagementOrBuild(status.engagement);
+  const train = engagement === 'train';
+  const minutes = status.firstStep?.minutes || (engagement === 'guide' ? 7 : train ? 3 : 10);
   const perYear = hoursPerYear(status.hoursPerWeek ?? null);
   const onBooked = (m: Meeting): void => {
     setStatus({ ...status, meeting: m });
-    void refresh(status.interviewMode === 'now' && !status.interviewed ? 'interview' : 'done');
+    void refresh();
   };
+  const scheduledAi = !train && !status.interviewed && status.interviewMode === 'later' && status.interviewScheduledFor
+    ? { text: aiWhenText(status.interviewScheduledFor, status.interviewVia), onChange: () => setStage('plan') }
+    : null;
 
   return (
     <div className="cbv2-dpi" data-testid="demo-pilot-intake">
-      {stage === 'plan' ? (
+      {stage === 'plan' && !train ? (
         <>
-          {perYear !== null ? (
+          {perYear !== null && engagement === 'build' ? (
             <p className="cbv2-dpi__fig" data-testid="intake-savings">
               <span>You told us this process takes</span>
               <b>{formatHours(perYear)} hours a year</b>
@@ -110,46 +137,59 @@ export function DemoPilotIntake({ token, phone }: DemoPilotIntakeProps): React.R
               </span>
             </p>
           ) : null}
-          <IntakePurpose />
+          <IntakePurpose minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'} />
         </>
       ) : null}
 
-      <IntakePath state={pathState(status, stage, files)} />
+      <IntakePath state={pathState(status, stage, files)} engagement={engagement} />
 
-      {stage === 'plan' ? <InterviewPlan token={token} callAvailable={status.callAvailable} onPlanned={() => void refresh('meeting')} /> : null}
+      {stage === 'plan' && !train ? (
+        <InterviewPlan token={token} callAvailable={status.callAvailable} minutes={minutes} engagement={engagement === 'guide' ? 'guide' : 'build'}
+          current={status.interviewMode === 'later' ? { at: status.interviewScheduledFor || null, via: status.interviewVia || null } : null}
+          onPlanned={(plan) => void refresh(plan.mode === 'now' ? 'interview' : 'meeting')} />
+      ) : null}
+
+      {stage === 'questions' ? <TrainingQuestions token={token} minutes={minutes} onDone={() => void refresh('meeting')} /> : null}
 
       {stage === 'meeting' ? (
         <MeetingPicker token={token} anchorKey={`${status.interviewMode}-${status.interviewScheduledFor || ''}-${status.interviewed}`} onBooked={onBooked}
-          onSkip={status.interviewMode === 'now' && !status.interviewed ? () => setStage('interview') : undefined} />
+          kicker={meetingKicker(status)} aiInterview={scheduledAi} afterInterview={!train} />
       ) : null}
 
       {stage === 'interview' ? <InterviewRunner token={token} status={status} phone={phone} onDone={interviewDone} /> : null}
 
       {stage === 'done' ? (
         <section className="cbv2-dpi__card cbv2-dpi__done" aria-labelledby="dpi-done-title" data-testid="intake-done">
-          <h2 id="dpi-done-title" className="cbv2-dpi__h">{status.interviewed ? 'Thank you. You are all set.' : 'You are all set.'}</h2>
+          <h2 id="dpi-done-title" className="cbv2-dpi__h">{status.interviewed || status.training === 'answered' ? 'Thank you. You are all set.' : 'You are all set.'}</h2>
           <ul className="cbv2-dpi__summary">
-            <li data-testid="done-interview">
-              <strong>AI interview:</strong>{' '}
-              {status.interviewed
-                ? 'done. We are researching your company and drafting your options now.'
-                : status.interviewScheduledFor
-                  ? `${whenLabel(status.interviewScheduledFor)}. We will email you the link then.`
-                  : 'not done yet.'}
-            </li>
+            {train ? (
+              <li data-testid="done-training">
+                <strong>Training questions:</strong>{' '}
+                {status.training === 'answered' ? 'thank you. We are drafting your training plan.' : 'skipped. We will cover them in the meeting.'}
+              </li>
+            ) : (
+              <li data-testid="done-interview">
+                <strong>AI interview:</strong>{' '}
+                {status.interviewed
+                  ? (engagement === 'guide' ? 'done. We are drafting your team’s build plan now.' : 'done. We are researching your company and drafting your options now.')
+                  : status.interviewScheduledFor
+                    ? `${aiWhenText(status.interviewScheduledFor, status.interviewVia)}.`
+                    : 'not done yet.'}
+              </li>
+            )}
             {status.meeting ? (
               <li data-testid="done-meeting">
                 <strong>Meeting with Business Development:</strong> {whenLabel(status.meeting.start)}, 30 minutes on Google Meet. The invite is in your inbox.
               </li>
             ) : null}
           </ul>
-          {!status.interviewed ? (
+          {!train && !status.interviewed ? (
             <button type="button" className="cbv2-btn cbv2-btn--line" onClick={() => setStage('interview')}>
               Do my AI interview now instead
             </button>
           ) : null}
           <p className="cbv2-dpi__wait" data-testid="intake-my-pilot">
-            See where your pilot stands any time at <Link to="/my-pilot">My pilot</Link>.
+            See where things stand any time at <Link to="/my-pilot">My pilot</Link>.
           </p>
         </section>
       ) : null}

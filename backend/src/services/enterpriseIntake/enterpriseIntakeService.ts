@@ -37,6 +37,9 @@ import { isVoicePathAllowed } from '../voice/voiceCallPaths';
 import { openClientListSoon, postInterviewSoon } from './enterpriseIntakeBasecamp';
 import { accountSoon } from './enterpriseClientAccount';
 import { clientResearchBlock } from './enterpriseIntakeFiles';
+import { engagementFrom } from './enterpriseEngagement';
+import { guideFocusLines } from './enterpriseIntakeSteps';
+import { trainingBriefLines } from './enterpriseIntakeTrainingText';
 
 export const FORM_TYPE = 'demo_pilot_request';
 
@@ -114,7 +117,11 @@ export function writtenBrief(i: {
   company: string; role: string; website: string; service: string; department: string;
   process: string; people_count: number | null; hours_per_week: number | null;
   required_return: string; start_timing: string; other_deciders: string;
+  engagement_override?: string | null; train_answers?: unknown;
 }): string {
+  // 2026-12-05: a Guide interview covers the team plan; a Train client's questionnaire answers ride along.
+  const engagement = engagementFrom(i.engagement_override, i.service);
+  const extra = engagement === 'guide' ? guideFocusLines() : engagement === 'train' ? trainingBriefLines(i.train_answers) : [];
   const people = num(i.people_count);
   const hours = num(i.hours_per_week);
   const cost =
@@ -138,6 +145,7 @@ export function writtenBrief(i: {
     `What AI needs to return: ${or(i.required_return)}`,
     `When we want to start: ${or(i.start_timing)}`,
     `Who else decides: ${or(i.other_deciders)}`,
+    ...(extra.length ? ['', ...extra] : []),
   ].join('\n');
 }
 

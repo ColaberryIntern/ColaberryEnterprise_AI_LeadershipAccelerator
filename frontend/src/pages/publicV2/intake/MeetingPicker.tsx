@@ -3,24 +3,26 @@ import { Meeting, OfferedSlots, bookMeeting, errorText, getMeetingSlots } from '
 import { dayLabel, timeLabel, whenLabel } from './intakeModel';
 
 /**
- * MeetingPicker - book the meeting with Ali in the same visit (v2, 2026-11-21).
+ * MeetingPicker - book the meeting with Business Development in the same visit (v2, 2026-11-21).
  *
- * The times come from Ali's own calendar and start the business day after the AI interview
- * (or after the time they scheduled it for), so the research is done before they meet.
+ * The times come from Ali's own calendar and start at least a day after the AI interview (the business day after it,
+ * and 24 hours or more; 2026-12-05), or the business day after now for a Train client, who has no AI interview.
+ * Every client books one (Ali, 2026-12-05: "You must have a human interview setup"), so there is no skip.
  */
 export interface MeetingPickerProps {
   token: string;
   /** Changes when the interview time changes, so the times are fetched again. */
   anchorKey: string;
   onBooked: (meeting: Meeting) => void;
-  /**
-   * Q1: A (Ali, 2026-11-25): booking never blocks the interview. Given when they chose "now", so a
-   * calendar that fails or has no times cannot cost us their interview. Booking is offered again after it.
-   */
-  onSkip?: () => void;
+  /** "Step 2 of 2", "Last step", ... */
+  kicker?: string;
+  /** The AI interview they scheduled, shown above the times, with a way back to change it. */
+  aiInterview?: { text: string; onChange: () => void } | null;
+  /** True when the times follow an AI interview (Build, Guide); false for a Train client. */
+  afterInterview?: boolean;
 }
 
-export function MeetingPicker({ token, anchorKey, onBooked, onSkip }: MeetingPickerProps): React.ReactElement {
+export function MeetingPicker({ token, anchorKey, onBooked, kicker, aiInterview, afterInterview = true }: MeetingPickerProps): React.ReactElement {
   const [offered, setOffered] = useState<OfferedSlots | null>(null);
   const [day, setDay] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -72,10 +74,20 @@ export function MeetingPicker({ token, anchorKey, onBooked, onSkip }: MeetingPic
 
   return (
     <section className="cbv2-dpi__card" aria-labelledby="dpi-meet-title" data-testid="meeting-picker">
+      {kicker ? <p className="cbv2-dpi__kicker">{kicker}</p> : null}
       <h2 id="dpi-meet-title" className="cbv2-dpi__h">Book your 30 minutes with Business Development</h2>
+      {aiInterview ? (
+        <p className="cbv2-dpi__booked" data-testid="meeting-ai-summary">
+          <span>AI interview: <b>{aiInterview.text}</b></span>
+          <button type="button" className="cbv2-dpi__link" onClick={aiInterview.onChange}>Change</button>
+        </p>
+      ) : null}
       <p className="cbv2-dpi__lead">
-        On Google Meet. Times start {offered ? dayLabel(offered.earliest) : 'the business day after your AI interview'}, so
-        your research and options are ready. Shown in your time zone.
+        On Google Meet.{' '}
+        {afterInterview
+          ? <>Times start {offered ? dayLabel(offered.earliest) : 'a day after your AI interview'}, at least a day after it, so your research is ready.</>
+          : <>Times start {offered ? dayLabel(offered.earliest) : 'the next business day'}.</>}{' '}
+        Shown in your time zone.
       </p>
 
       {!offered && !failed ? <p className="cbv2-dpi__wait">Loading Ali&apos;s calendar…</p> : null}
@@ -107,11 +119,6 @@ export function MeetingPicker({ token, anchorKey, onBooked, onSkip }: MeetingPic
       {failed ? (
         <button type="button" className="cbv2-btn cbv2-btn--line" onClick={() => { setNote(''); setReload((n) => n + 1); }}>
           Try again
-        </button>
-      ) : null}
-      {onSkip ? (
-        <button type="button" className="cbv2-btn cbv2-btn--line" onClick={onSkip} disabled={busy} data-testid="meeting-skip">
-          Skip for now, start my interview
         </button>
       ) : null}
     </section>

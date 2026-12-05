@@ -9,18 +9,19 @@ import { DEFAULT_PEOPLE, MAX_PEOPLE, MIN_PEOPLE, compareTime, minutesLabel } fro
  * one person that has the answers." The people count is theirs to change; the figures are plain
  * arithmetic on it, not a claim about our results.
  */
-export function IntakePurpose(): React.ReactElement {
+/** 2026-12-05: the interview length and its purpose follow the engagement (Build 10 minutes, Guide 7). */
+export function IntakePurpose({ minutes = 10, engagement = 'build' }: { minutes?: number; engagement?: 'build' | 'guide' }): React.ReactElement {
   const [people, setPeople] = useState(DEFAULT_PEOPLE);
-  const c = compareTime(people);
+  const c = compareTime(people, minutes);
   const aiWidth = Math.max(4, Math.round((c.ai / c.humanHigh) * 100));
 
   return (
     <section className="cbv2-dpi__purpose" aria-labelledby="dpi-purpose-title" data-testid="intake-purpose">
-      <h2 id="dpi-purpose-title" className="cbv2-dpi__h">What the 10-minute AI interview is for</h2>
+      <h2 id="dpi-purpose-title" className="cbv2-dpi__h">What the {minutes}-minute AI interview is for</h2>
       <p className="cbv2-dpi__lead">
-        It is how we learn your process before we meet: what happens today, which systems it touches, where it hurts,
-        and what a win looks like. We use your answers to research your company and draft pilot options, so our first
-        meeting starts with your options, not our questions.
+        {engagement === 'guide'
+          ? 'It is how we learn your team before we meet: who takes part, where they are with AI, and the projects they want to build. We use your answers to draft your team’s build plan, so our first meeting starts with a plan, not our questions.'
+          : 'It is how we learn your process before we meet: what happens today, which systems it touches, where it hurts, and what a win looks like. We use your answers to research your company and draft pilot options, so our first meeting starts with your options, not our questions.'}
       </p>
 
       <div className="cbv2-dpi__compare" role="group" aria-label="Time it takes">

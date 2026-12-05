@@ -43,6 +43,28 @@ export interface IntakeStatus {
   /** The first instant a meeting can start (the business day after the AI interview). */
   earliestMeeting?: string;
   files?: SharedFile[];
+  /** 2026-12-05: what they signed up for decides the first step. Absent from an older server: treated as build. */
+  engagement?: Engagement;
+  firstStep?: FirstStep;
+  /** The Train questionnaire: answered, skipped, or not yet. */
+  training?: 'answered' | 'skipped' | null;
+}
+
+export type Engagement = 'build' | 'guide' | 'train';
+
+export interface FirstStep {
+  kind: 'interview' | 'questionnaire';
+  minutes: number;
+  required: boolean;
+}
+
+export interface TrainingAnswers {
+  seats: number;
+  teams: string;
+  level?: 'new' | 'some' | 'regular' | 'mixed';
+  goals?: string;
+  timing?: 'this_month' | 'next_quarter' | 'later' | 'not_sure';
+  format?: 'live' | 'self_paced' | 'mix' | 'not_sure';
 }
 
 export interface Meeting {
@@ -108,6 +130,11 @@ export async function setInterviewPlan(
   plan: { mode: 'now' | 'later'; at?: string; via?: 'chat' | 'call' },
 ): Promise<{ mode: 'now' | 'later'; at: string | null; via: 'chat' | 'call' }> {
   return (await api.post(`${path(token)}/interview-plan`, plan)).data;
+}
+
+/** The Train questionnaire (2026-12-05), or a skip. */
+export async function saveTrainingAnswers(token: string, body: TrainingAnswers | { skip: true }): Promise<{ state: 'answered' | 'skipped' }> {
+  return (await api.post(`${path(token)}/training-answers`, body)).data;
 }
 
 export async function bookMeeting(token: string, start: string): Promise<{ status: 'booked' | 'already_booked'; meeting: Meeting }> {
