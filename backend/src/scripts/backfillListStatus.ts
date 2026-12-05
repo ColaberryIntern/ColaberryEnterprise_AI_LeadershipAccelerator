@@ -10,7 +10,10 @@
  *
  * DRY RUN BY DEFAULT. It reads, prints exactly what it would change, and exits. Writing takes an
  * explicit `--apply`, and `--apply` additionally requires `--i-know-this-writes` so that a copied
- * command line cannot write by accident, and asserts a database is configured before it starts.
+ * command line cannot write by accident. There is NO environment assertion beyond that: it runs
+ * against whatever database `config/database` is pointed at, and an earlier version of this comment
+ * claimed a check that does not exist. The operator chooses the environment; the two flags are what
+ * make choosing it deliberate.
  *
  * BEFORE IT WRITES ANYTHING it dumps every prior `(id, status)` pair to a JSON file and prints the
  * path. That file plus the restore query it prints is the undo -- the 640-row write does NOT revert
@@ -37,10 +40,51 @@ import type { TaskListStatus } from '../models/StudentTaskList';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const argv = process.argv.slice(2);
-const asJson = argv.includes('--json');
-const wantsApply = argv.includes('--apply');
-const confirmed = argv.includes('--i-know-this-writes');
+/**
+ * PURE -- what a given command line is allowed to do.
+ *
+ * This was three module-level constants read off `process.argv` at import time, which made the
+ * three safety guards structurally untestable: a mutation that DELETED the `--i-know-this-writes`
+ * requirement, or the dry-run default, left the suite green. Those are the two guards standing
+ * between a copied command line and 640 production rows, so they are a decision this function
+ * returns and a test can assert, not an `if` buried in an async main nobody can call.
+ *
+ * `write` is the only value that permits an UPDATE. Everything else reads and prints.
+ */
+export function decideBackfillAction(argv: string[]): {
+  asJson: boolean;
+  action: 'dry_run' | 'refused' | 'write';
+  exitCode: number | null;
+  message: string | null;
+} {
+  const args = Array.isArray(argv) ? argv : [];
+  const asJson = args.includes('--json');
+  const wantsApply = args.includes('--apply');
+  const confirmed = args.includes('--i-know-this-writes');
+
+  // Dry run is the DEFAULT, not a flag. A run with no arguments must never write.
+  if (!wantsApply) return { asJson, action: 'dry_run', exitCode: 0, message: null };
+  // --apply alone is refused on purpose: writing takes two deliberate acts.
+  if (!confirmed) {
+    return {
+      asJson, action: 'refused', exitCode: 1,
+      message: 'Refusing to write: --apply also requires --i-know-this-writes.',
+    };
+  }
+  return { asJson, action: 'write', exitCode: null, message: null };
+}
+
+/**
+ * Everything `main` touches outside itself, injectable so the write path can be tested without a
+ * database and without writing a file. Defaults are the real ones.
+ */
+export interface BackfillDeps {
+  argv?: string[];
+  query?: (sql: string, opts?: Record<string, unknown>) => Promise<any>;
+  writeFile?: (filePath: string, data: string) => void;
+  log?: (line: string) => void;
+  error?: (line: string) => void;
+}
 
 export interface ListRow {
   id: string;
@@ -163,14 +207,21 @@ function logEvent(event: string, outcome: string, context: Record<string, unknow
   }));
 }
 
-async function main(): Promise<number> {
+export async function main(deps: BackfillDeps = {}): Promise<number> {
+  const query = deps.query ?? ((sql: string, opts?: Record<string, unknown>) => sequelize.query(sql, opts as any));
+  const writeFile = deps.writeFile ?? ((f: string, d: string) => fs.writeFileSync(f, d, 'utf8'));
+  const log = deps.log ?? ((l: string) => console.log(l));
+  const err = deps.error ?? ((l: string) => console.error(l));
+  const decision = decideBackfillAction(deps.argv ?? process.argv.slice(2));
+  const { asJson } = decision;
+
   let lists: ListRow[];
   let tasks: TaskRow[];
   try {
-    const [l] = await sequelize.query(
+    const [l] = await query(
       'SELECT id, status, project_id, cluster FROM student_task_lists ORDER BY created_at ASC',
     );
-    const [t] = await sequelize.query('SELECT task_list_id, status FROM student_tasks');
+    const [t] = await query('SELECT task_list_id, status FROM student_tasks');
     lists = l as ListRow[];
     tasks = t as TaskRow[];
   } catch (e: any) {
@@ -182,21 +233,17 @@ async function main(): Promise<number> {
 
   const plan = planBackfill(lists, tasks);
 
-  if (!wantsApply) {
-    if (asJson) console.log(JSON.stringify(plan, null, 2));
-    else console.log(formatPlan(plan, false));
-    return 0;
+  if (decision.action === 'dry_run') {
+    if (asJson) log(JSON.stringify(plan, null, 2));
+    else log(formatPlan(plan, false));
+    return decision.exitCode as number;
   }
-
-  // --apply from here. Both guards, because a write to 640 production rows should take two
-  // deliberate acts, and because a dry-run command line that someone edits to add --apply is
-  // exactly the accident this prevents.
-  if (!confirmed) {
-    console.error('Refusing to write: --apply also requires --i-know-this-writes.');
-    return 1;
+  if (decision.action === 'refused') {
+    err(decision.message as string);
+    return decision.exitCode as number;
   }
   if (!plan.changes.length) {
-    console.log(formatPlan(plan, false));
+    log(formatPlan(plan, false));
     return 0;
   }
 
@@ -205,22 +252,22 @@ async function main(): Promise<number> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dumpPath = path.join(process.cwd(), `list-status-backfill-${stamp}.json`);
   try {
-    fs.writeFileSync(dumpPath, JSON.stringify({
+    writeFile(dumpPath, JSON.stringify({
       taken_at: new Date().toISOString(),
       note: 'Prior (id, status) for every list this run is about to change. This is the undo.',
       prior: plan.changes.map((c) => ({ id: c.id, status: c.from })),
-    }, null, 2), 'utf8');
+    }, null, 2));
   } catch (e: any) {
-    console.error(`Refusing to write: could not save the undo file (${e?.message || 'unknown'}).`);
+    err(`Refusing to write: could not save the undo file (${e?.message || 'unknown'}).`);
     return 1;
   }
-  console.log(`Undo written to ${dumpPath}`);
-  console.log('To restore, for each entry:  UPDATE student_task_lists SET status = \'<status>\' WHERE id = \'<id>\';');
+  log(`Undo written to ${dumpPath}`);
+  log('To restore, for each entry:  UPDATE student_task_lists SET status = \'<status>\' WHERE id = \'<id>\';');
 
   let written = 0;
   for (const c of plan.changes) {
     try {
-      await sequelize.query(
+      await query(
         'UPDATE student_task_lists SET status = :status, updated_at = NOW() WHERE id = :id',
         { replacements: { status: c.to, id: c.id } },
       );
@@ -234,7 +281,7 @@ async function main(): Promise<number> {
     }
   }
 
-  console.log(formatPlan(plan, true));
+  log(formatPlan(plan, true));
   logEvent('list_status_backfill_applied', written === plan.changes.length ? 'success' : 'partial', {
     examined: plan.total, planned: plan.changes.length, written, undo_file: dumpPath,
   });
