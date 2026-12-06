@@ -41,7 +41,42 @@ export const PER_CHANNEL_SUPPRESSION_CUTOFF = new Date('2026-09-09T00:00:00Z');
 export interface SuppressionEvent {
   channel: string | null;
   created_at: Date | string;
+  /**
+   * Set when this row was withdrawn as a mistake. NULL or absent means it stands.
+   *
+   * THIS IS NOT A HOLE IN THE FORWARD-ONLY RULE ABOVE, and the distinction matters enough to
+   * write down. That rule forbids REINTERPRETING a historical row: reading an old global
+   * suppression as merely per-channel would quietly re-open a door somebody closed, at scale,
+   * without anyone deciding to. A withdrawal is the opposite of that. It is per-row, explicit,
+   * attributable, and recorded only where a human reviewed the person's own words and found that
+   * they never asked to be suppressed in the first place.
+   *
+   * It exists because `unsubscribe_events` is an append-only compliance audit table that is ALSO
+   * read as the suppression list. When a parser defect writes a row for somebody who never opted
+   * out, the only other way to correct it is to DELETE the row, which erases the evidence that
+   * the mistake happened in order to undo it. A withdrawn row keeps the history and stops
+   * suppressing.
+   *
+   * Absent rather than required so every existing caller, fixture and query that builds a
+   * `SuppressionEvent` without this field keeps compiling and keeps its current behaviour: no
+   * value means the unsubscribe stands.
+   */
+  withdrawn_at?: Date | string | null;
 }
+
+/**
+ * A row only suppresses while it stands. Withdrawn rows stay in the audit trail and stop counting.
+ *
+ * Exported so the queries that cannot route through this module -- the raw `EXISTS` audience SQL
+ * in `scripts/previewMayaNurture.ts` and `scripts/ensureDaAlumniHolidayCampaign.ts` -- can be
+ * checked against the same definition in a test rather than drifting from it.
+ */
+export function isWithdrawn(event: Pick<SuppressionEvent, 'withdrawn_at'>): boolean {
+  return event.withdrawn_at != null;
+}
+
+/** The SQL predicate that means the same thing as `isWithdrawn` being false. */
+export const STANDING_UNSUBSCRIBE_SQL_PREDICATE = 'withdrawn_at IS NULL';
 
 function toDate(v: Date | string): Date {
   return v instanceof Date ? v : new Date(v);
@@ -92,14 +127,21 @@ export function isSuppressedForChannel(
   channel?: SuppressibleChannel,
   cutoff: Date = PER_CHANNEL_SUPPRESSION_CUTOFF,
 ): { suppressed: boolean; reason?: string } {
-  if (events.length === 0) return { suppressed: false };
+  // Withdrawn rows are dropped FIRST, before either early return below. Both of those returns
+  // decide on the mere presence of rows -- `length === 0`, and "no channel named means any event
+  // blocks" -- so filtering inside the loop instead would leave a withdrawn row still suppressing
+  // through whichever branch returned before the loop was reached. That is the whole bug this
+  // change exists to fix, so it cannot be fixed halfway down the function.
+  const standing = events.filter((e) => !isWithdrawn(e));
 
-  // No channel named: the pre-existing contract. Any event blocks.
+  if (standing.length === 0) return { suppressed: false };
+
+  // No channel named: the pre-existing contract. Any standing event blocks.
   if (!channel) {
     return { suppressed: true, reason: 'unsubscribe_event_exists' };
   }
 
-  for (const event of events) {
+  for (const event of standing) {
     if (isLegacyGlobalEvent(event, cutoff)) {
       return { suppressed: true, reason: 'unsubscribe_event_exists_legacy_global' };
     }

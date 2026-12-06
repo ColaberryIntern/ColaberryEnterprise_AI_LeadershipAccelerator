@@ -135,13 +135,17 @@ export async function checkLeadSendable(
     // recent row, which was harmless while any row blocked everything — but
     // once channel matters, "the latest one was sms" must not be allowed to
     // hide an older global opt-out sitting behind it.
+    // `withdrawn_at` is SELECTED DELIBERATELY. `isSuppressedForChannel` drops withdrawn rows, but
+    // it can only drop what it was given: an explicit `attributes` list that omits the column
+    // hands it rows whose `withdrawn_at` is `undefined`, which reads as "this unsubscribe stands".
+    // The filter would then be silently inert on the single most-used send gate in the codebase.
     const unsubEvents = await UnsubscribeEvent.findAll({
       where: { lead_id: leadId },
-      attributes: ['channel', 'created_at'],
+      attributes: ['channel', 'created_at', 'withdrawn_at'],
       order: [['created_at', 'DESC']],
     });
     const suppression = isSuppressedForChannel(
-      unsubEvents as unknown as { channel: string | null; created_at: Date }[],
+      unsubEvents as unknown as { channel: string | null; created_at: Date; withdrawn_at: Date | null }[],
       channel,
     );
     if (suppression.suppressed) {

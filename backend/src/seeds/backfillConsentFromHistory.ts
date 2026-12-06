@@ -41,7 +41,16 @@ async function alreadyHas(
 }
 
 async function backfillRevoked(): Promise<number> {
-  const events = (await UnsubscribeEvent.findAll({ attributes: ['lead_id', 'channel'], raw: true })) as Array<{ lead_id: number; channel: string }>;
+  // WITHDRAWN rows are excluded, and this one is load-bearing rather than tidy. This seed mints
+  // `consent_records` rows with `status='revoked'`, and those ARE read as suppression by
+  // `evaluateConsent`. Without the filter, a later re-run would re-revoke consent for every
+  // unsubscribe withdrawn as a parser misfire, silently undoing a reviewed correction and putting
+  // those people back on the suppression list through a side door.
+  const events = (await UnsubscribeEvent.findAll({
+    attributes: ['lead_id', 'channel'],
+    where: { withdrawn_at: null },
+    raw: true,
+  })) as Array<{ lead_id: number; channel: string }>;
   let count = 0;
   for (const e of events) {
     if (e.lead_id == null) continue;

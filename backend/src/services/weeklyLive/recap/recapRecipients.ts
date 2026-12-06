@@ -46,8 +46,12 @@ export function planRecipients(guests: GuestRow[], optedOut: Set<string>, leadSu
 /** Lead-side suppression for a set of emails: a suppressed status, or unsubscribe events blocking email. */
 export async function loadLeadSuppressed(emails: string[]): Promise<Set<string>> {
   if (!emails.length) return new Set();
-  const rows = await sequelize.query<{ email: string; status: string | null; channel: string | null; created_at: Date | null }>(
-    `SELECT LOWER(l.email) AS email, l.status, u.channel, u.created_at
+  // `u.withdrawn_at` is SELECTED DELIBERATELY and carried through into the SuppressionEvent below.
+  // `isSuppressedForChannel` drops withdrawn rows, but only from what it is handed: omit the
+  // column here and every row arrives with `withdrawn_at` undefined, which reads as "this
+  // unsubscribe stands", leaving the filter inert on this path.
+  const rows = await sequelize.query<{ email: string; status: string | null; channel: string | null; created_at: Date | null; withdrawn_at: Date | null }>(
+    `SELECT LOWER(l.email) AS email, l.status, u.channel, u.created_at, u.withdrawn_at
        FROM leads l LEFT JOIN unsubscribe_events u ON u.lead_id = l.id
       WHERE LOWER(l.email) IN (:emails)`,
     { replacements: { emails }, type: QueryTypes.SELECT },
@@ -55,7 +59,7 @@ export async function loadLeadSuppressed(emails: string[]): Promise<Set<string>>
   const byEmail = new Map<string, { status: string | null; events: SuppressionEvent[] }>();
   for (const r of rows) {
     const e = byEmail.get(r.email) || { status: r.status, events: [] };
-    if (r.channel !== null && r.created_at) e.events.push({ channel: r.channel, created_at: r.created_at });
+    if (r.channel !== null && r.created_at) e.events.push({ channel: r.channel, created_at: r.created_at, withdrawn_at: r.withdrawn_at });
     if (r.status && SUPPRESSED_LEAD_STATUSES.includes(r.status)) e.status = r.status;
     byEmail.set(r.email, e);
   }

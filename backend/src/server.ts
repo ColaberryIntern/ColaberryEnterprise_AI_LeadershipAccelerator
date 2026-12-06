@@ -264,6 +264,7 @@ import { ensureCapabilityInstructionSchemaGuarded } from './db/ensureCapabilityI
 import { ensureMayaOutboundApprovalSchemaGuarded } from './db/ensureMayaOutboundApprovalSchema';
 import { ensureMayaOutboundShadowSchemaGuarded } from './db/ensureMayaOutboundShadowSchema';
 import { ensurePageEventVisitorIndexGuarded } from './db/ensurePageEventVisitorIndex';
+import { ensureUnsubscribeWithdrawalSchema } from './db/ensureUnsubscribeWithdrawalSchema';
 
 // Import models to register associations before sync
 import './models';
@@ -3852,6 +3853,11 @@ async function start(): Promise<void> {
   // and start() is called bare with app.listen() as its last statement, so an
   // uncontained throw here would stop the backend binding its port.
   try { await ensureExplorerCampaignKeyIndex(); } catch (err: any) { console.warn('[DB] explorer campaign key index failed (non-fatal):', err?.message); }
+  // Withdrawal columns on `unsubscribe_events`, so a suppression created by a parser defect can be
+  // marked withdrawn instead of being DELETED out of a compliance audit table. Additive and
+  // idempotent; every existing row reads as `withdrawn_at IS NULL`, which is today's behaviour.
+  // The module swallows its own statement errors, so this await is safe bare.
+  await ensureUnsubscribeWithdrawalSchema();
 
   // Run campaign seeding in background — it may make slow external API calls (GHL)
   // that should not block server startup
