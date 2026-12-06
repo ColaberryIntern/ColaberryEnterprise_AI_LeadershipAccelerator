@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { sendValidated } from '../campusRoutes';
 import { fail, requireApprover } from './boardRouteKit';
 import {
-  detail, listQueries, pasteAndScore, PERSON_STATUSES, PULL_DISABLED, queryExists, setStatus, workList,
+  briefView, listQueries, pasteAndScore, PERSON_STATUSES, PULL_DISABLED, queryExists, setStatus, workList,
 } from '../../services/marketplace/marketplaceBoard';
 import { PasteParseError } from '../../services/marketplace/pasteParser';
 import { OpportunityNotFoundError, OpportunityValidationError } from '../../services/marketplace/opportunityRepo';
@@ -17,7 +17,7 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   GET  /api/board/marketplace/queries         the active saved searches
  *   POST /api/board/marketplace/pull            { queryId } -> 200 { disabled: true, message } (no Upwork reads until M1)
  *   POST /api/board/marketplace/paste           { url?, text?, platform? } -> stored once, then scored
- *   GET  /api/board/marketplace/:id/brief       the opportunity, for the Brief (MK2.2 adds the rendered page)
+ *   GET  /api/board/marketplace/:id/brief       the opportunity and its one-page Brief (MK2.2: same HTML Basecamp gets)
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *
  * The system never submits a proposal: "submitted" here RECORDS that Ali submitted it himself, as the signed-in person.
@@ -50,6 +50,7 @@ const WorkOut = z.object({ opportunities: z.array(Card) }).strict();
 const QueriesOut = z.object({ queries: z.array(z.object({ id: z.string(), name: z.string(), keywords: z.array(z.string()),
   category: z.string().nullable(), minBudget: z.number().nullable() }).strict()) }).strict();
 const PasteOut = z.object({ opportunity: Detail, inserted: z.boolean(), scored: z.boolean(), scoreNote: z.string().nullable() }).strict();
+const BriefOut = z.object({ opportunity: Detail, brief: z.object({ title: z.string(), headline: z.string(), html: z.string() }).strict() }).strict();
 const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean() }).strict();
 
 const bad = (res: Response, error: string) => res.status(400).json({ error, error_class: 'ValidationError' });
@@ -101,9 +102,9 @@ function opportunityId(req: Request, res: Response): string | null {
 router.get('/api/board/marketplace/:id/brief', async (req, res) => {
   const id = opportunityId(req, res); if (!id) return;
   try {
-    const d = await detail(id);
-    if (!d) { res.status(404).json({ error: 'Not found' }); return; }
-    sendValidated(res, Detail, d, 'board_marketplace_brief');
+    const v = await briefView(id);
+    if (!v) { res.status(404).json({ error: 'Not found' }); return; }
+    sendValidated(res, BriefOut, v, 'board_marketplace_brief');
   } catch (err) { fail(res, err, 'board_marketplace_brief_failed'); }
 });
 

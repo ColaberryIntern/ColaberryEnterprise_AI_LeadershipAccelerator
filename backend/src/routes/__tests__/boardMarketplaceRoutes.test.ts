@@ -8,7 +8,7 @@ jest.mock('../../services/marketplace/marketplaceBoard', () => ({
   ...jest.requireActual('../../services/marketplace/marketplaceBoard'),
   workList: (...a: unknown[]) => mockWork(...a), listQueries: (...a: unknown[]) => mockQueries(...a),
   queryExists: (...a: unknown[]) => mockExists(...a), pasteAndScore: (...a: unknown[]) => mockPaste(...a),
-  detail: (...a: unknown[]) => mockDetail(...a), setStatus: (...a: unknown[]) => mockStatus(...a),
+  briefView: (...a: unknown[]) => mockDetail(...a), setStatus: (...a: unknown[]) => mockStatus(...a),
 }));
 
 import express from 'express';
@@ -51,7 +51,7 @@ beforeEach(() => {
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockWork.mockResolvedValue([card]); mockQueries.mockResolvedValue([]); mockExists.mockResolvedValue(true);
   mockPaste.mockResolvedValue({ opportunity: det, inserted: true, scored: true, scoreNote: null });
-  mockDetail.mockResolvedValue(det); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
+  mockDetail.mockResolvedValue({ opportunity: det, brief: { title: 'Upwork job: Fake', headline: 'Go at 74/100.', html: '<!doctype html>' } }); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
 
@@ -139,7 +139,9 @@ describe('POST /paste', () => {
 
 describe('GET /:id/brief', () => {
   it('200 with the opportunity; 404 for an unknown or malformed id', async () => {
-    expect((await request(app).get(`/api/board/marketplace/${OP}/brief`).set(as(ALI))).body.id).toBe(OP);
+    const ok = await request(app).get(`/api/board/marketplace/${OP}/brief`).set(as(ALI));
+    expect(ok.body.opportunity.id).toBe(OP);
+    expect(ok.body.brief.html).toContain('<!doctype html>');
     mockDetail.mockResolvedValue(null);
     expect((await request(app).get(`/api/board/marketplace/${OP}/brief`).set(as(ALI))).status).toBe(404);
     expect((await request(app).get('/api/board/marketplace/not-a-uuid/brief').set(as(ALI))).status).toBe(404);

@@ -12,7 +12,12 @@ import type { GovBrief } from './boardGovBrief';
 
 export type BriefSubject =
   | { type: 'request'; track: AgentTrack; requesterName: string | null }
-  | { type: 'gov'; brief: Omit<GovBrief, 'decision'> };
+  | { type: 'gov'; brief: Omit<GovBrief, 'decision'> }
+  // MK2.2 (Marketplace Intake): a marketplace opportunity renders itself (services/marketplace/marketplaceBrief.ts), so this
+  // file never imports the marketplace modules (they import esc/briefDocument from here; no cycle).
+  | { type: 'marketplace'; render(now: Date): BriefRender };
+
+export interface BriefRender { title: string; html: string; headline: string }
 
 export const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
@@ -23,7 +28,8 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;color:#1f3a
 ul{margin:4px 0 0 18px;padding:0}li{margin:2px 0}.msg{border-top:1px solid #eef2f6;padding:6px 0}.who{color:#5b6b7f;font-size:12px}
 .bar{height:8px;background:#e6ecf2;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#2e7d4f}.foot{margin-top:26px;color:#8090a3;font-size:12px}`;
 
-const page = (title: string, body: string, asOf: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+/** The shared page shell: same CSS and footer for every Brief, so SYNAPSE and Basecamp show one look. */
+export const briefDocument = (title: string, body: string, asOf: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><style>${CSS}</style></head><body>${body}<p class="foot">Brief as of ${esc(asOf)} (Central). Posted from the Tab Board; the board keeps the live version.</p></body></html>`;
 
 const TURN: Record<AgentTrack['turn'], string> = { approver: 'Ali or Kes', requester: 'The intern', platform: 'The platform', nobody: 'Nobody' };
@@ -33,8 +39,8 @@ export function day(v: unknown): string {
   const d = v instanceof Date ? v : new Date(String(v));
   return Number.isNaN(d.getTime()) ? String(v).slice(0, 10) : d.toISOString().slice(0, 10);
 }
-const kpi = (label: string, value: string) => `<div class="kpi"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
-const list = (items: readonly string[]) => (items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>None.</p>');
+export const kpi = (label: string, value: string) => `<div class="kpi"><b>${esc(value)}</b><span>${esc(label)}</span></div>`;
+export const list = (items: readonly string[]) => (items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p>None.</p>');
 
 /** Central time, readable: "Dec 2, 2026, 3:40 PM". */
 export function centralStamp(d: Date): string {
@@ -54,7 +60,7 @@ function requestPage(s: Extract<BriefSubject, { type: 'request' }>, asOf: string
 <h2>Decisions</h2>${list(t.decisions.map((d) => [d.verb, day(d.decided_at), d.reason, d.missing_field && `missing: ${d.missing_field}`, d.assigned_tool_name && `tool: ${d.assigned_tool_name}`].filter(Boolean).map(String).join(' · ')))}
 <h2>Latest on the thread</h2>${msgs || '<p>No messages yet.</p>'}
 <h2>Scope</h2><p>This ticket is ONLY for this request; anything else gets its own request.</p>`;
-  return { title, html: page(title, body, asOf), headline: t.whereItStands };
+  return { title, html: briefDocument(title, body, asOf), headline: t.whereItStands };
 }
 
 function govPage(s: Extract<BriefSubject, { type: 'gov' }>, asOf: string): { title: string; html: string; headline: string } {
@@ -69,11 +75,12 @@ function govPage(s: Extract<BriefSubject, { type: 'gov' }>, asOf: string): { tit
 ${ready}<h2>Next steps</h2>${list(b.nextSteps)}
 <h2>Open needs</h2>${b.needs == null ? '<p>Could not be read just now.</p>' : list(b.needs.map((n) => n.ask))}
 <h2>Scope</h2><p>This list is ONLY for this contract; anything else gets its own ticket.</p>`;
-  return { title, html: page(title, body, asOf), headline: `${b.stageLabel}. Waiting on ${b.waitingOn}.` };
+  return { title, html: briefDocument(title, body, asOf), headline: `${b.stageLabel}. Waiting on ${b.waitingOn}.` };
 }
 
 /** The page and its one-line headline. */
-export function briefPage(s: BriefSubject, now: Date): { title: string; html: string; headline: string } {
+export function briefPage(s: BriefSubject, now: Date): BriefRender {
+  if (s.type === 'marketplace') return s.render(now);
   const asOf = centralStamp(now);
   return s.type === 'request' ? requestPage(s, asOf) : govPage(s, asOf);
 }

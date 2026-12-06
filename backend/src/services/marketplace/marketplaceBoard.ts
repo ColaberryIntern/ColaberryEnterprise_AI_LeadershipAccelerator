@@ -6,6 +6,7 @@
  *   listQueries()          the active saved searches (marketplace_queries)
  *   pasteAndScore(...)     MK1.3 intake, then MK1.5 scoring of that one row
  *   setStatus(...)         a person moves an opportunity through the MK1.2 status machine
+ *   briefView(id)          the opportunity and its one-page Brief (MK2.2)
  *
  * Pull: the Upwork adapter is not built. Ali decided on 2026-12-06 that nothing reads Upwork until Upwork gives written
  * consent (milestone M1), so PULL_DISABLED is the whole answer and points the person to Paste.
@@ -65,9 +66,15 @@ export async function workList(all: boolean): Promise<OpportunityCard[]> {
   return rows.map(toCard);
 }
 
-export async function detail(id: string): Promise<OpportunityDetail | null> {
-  const o = await getOpportunity(id);
-  return o ? toDetail(o) : null;
+export interface BriefView { opportunity: OpportunityDetail; brief: { title: string; headline: string; html: string } }
+
+/** MK2.2: the opportunity plus its rendered Brief page (the same HTML MK2.3 posts to Basecamp). null for an unknown id. */
+export async function briefView(id: string, now: Date = new Date()): Promise<BriefView | null> {
+  const { loadBriefData } = await import('./marketplaceBriefData');
+  const { marketplaceBriefPage } = await import('./marketplaceBrief');
+  const data = await loadBriefData(id);
+  if (!data) return null;
+  return { opportunity: toDetail(data.opportunity), brief: marketplaceBriefPage(data, now) };
 }
 
 export interface SavedQuery { id: string; name: string; keywords: string[]; category: string | null; minBudget: number | null }
