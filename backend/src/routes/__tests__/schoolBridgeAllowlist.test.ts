@@ -54,6 +54,18 @@ describe('matchBridge', () => {
     expect(matchBridge('POST', '/api/portal/handoff')).toBeNull(); // and not on the real list
     expect(BRIDGE_ROUTES.some((r) => NEVER_BRIDGED.some((n) => n.test(r.pattern)))).toBe(false);
   });
+
+  it('SW4.6 Career tab: reaches exactly career-prep summary (GET) and interviews (POST); every other career-prep route and method is refused', () => {
+    expect(matchBridge('GET', '/api/portal/career-prep/summary')).toBe('/api/portal/career-prep/summary');
+    expect(matchBridge('POST', '/api/portal/career-prep/interviews')).toBe('/api/portal/career-prep/interviews');
+    expect(matchBridge('POST', '/api/portal/career-prep/summary')).toBeNull();
+    expect(matchBridge('GET', '/api/portal/career-prep/interviews')).toBeNull();
+    for (const m of ['PATCH', 'PUT', 'DELETE']) expect([m, matchBridge(m, '/api/portal/career-prep/interviews')]).toEqual([m, null]);
+    for (const [m, p] of [['GET', '/api/portal/career-prep/dashboard'], ['POST', '/api/portal/career-prep/cora'], ['POST', '/api/portal/career-prep/sessions'],
+      ['GET', '/api/portal/career-prep/plans'], ['PATCH', '/api/portal/career-prep/interviews/abc'], ['POST', '/api/portal/career-prep/interviews/abc']]) {
+      expect([m, p, matchBridge(m, p)]).toEqual([m, p, null]);
+    }
+  });
 });
 
 describe('every allowlisted route is a real portal route', () => {
