@@ -55,6 +55,12 @@ describe('service catalog routes refuse unauthenticated callers (real requireSec
     expect(res.status).toBe(401);
   });
 
+  it.each(ROUTES)('%s: a valid login WITHOUT the program section (sales) -> 403', async (_n, verb, url) => {
+    verify.mockReturnValue({ id: 'u1', email: 'rep@example.com', role: 'sales' });
+    const res = await request(app)[verb](url).set('Authorization', 'Bearer ok').send({ name: 'x' });
+    expect(res.status).toBe(403);
+  });
+
   it.each(ROUTES)('%s: a non-Bearer scheme -> 401', async (_n, verb, url) => {
     const res = await request(app)[verb](url).set('Authorization', 'Basic abc').send({ name: 'x' });
     expect(res.status).toBe(401);
