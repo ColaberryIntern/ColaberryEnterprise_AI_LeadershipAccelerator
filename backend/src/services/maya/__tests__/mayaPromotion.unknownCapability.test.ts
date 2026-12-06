@@ -4,6 +4,7 @@ import {
 } from '../mayaPromotion';
 import { ALL_MAYA_CAPABILITIES, type MayaToolCapability } from '../mayaToolGovernance';
 import type { MayaCapability, MayaEnablement } from '../../mayaEnablement';
+import { evaluateStanding } from '../sendEmailEvidenceFloor';
 
 /**
  * A capability nobody declared must resolve OFF, and every capability that exists must be declared.
@@ -51,6 +52,10 @@ function harness(over: Partial<MayaPromotionDeps> = {}): MayaPromotionDeps {
       // shadow for the wrong reason, and this test would pass while the bug was back.
       capability: cap, enabled: true, reason: 'enabled',
     }),
+    // The evidence floor is MET here. This suite is not about the floor, and a short
+    // standing would make its promotions fail for a reason it is not testing. The floor
+    // itself is covered in sendEmailEvidenceFloor.test.ts and mayaPromotionEvidenceFloor.test.ts.
+    sendEmailEvidence: async () => evaluateStanding({ decisions: 20, rejections: 5 }),
     now: () => new Date('2026-12-01T20:00:00Z'),
     ...over,
   };

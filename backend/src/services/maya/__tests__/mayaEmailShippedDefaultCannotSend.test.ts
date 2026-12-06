@@ -38,6 +38,7 @@ import {
   resolveGrowthJourneyFlags, isGrowthJourneyCapabilityEnabled,
 } from '../../../config/growthJourneyFlags';
 import { resolveExplorerGrowthFlags } from '../../../config/explorerGrowthFlags';
+import { evaluateStanding } from '../sendEmailEvidenceFloor';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { sendMayaEmailForPurpose } = require('../mayaEmailService');
 
@@ -67,6 +68,10 @@ function productionDeps(over: Partial<MayaPromotionDeps> = {}): MayaPromotionDep
       growthFlags: PRODUCTION_FLAGS.growth,
       explorerFlags: PRODUCTION_FLAGS.explorer,
     }),
+    // The evidence floor is MET here. This suite is not about the floor, and a short
+    // standing would make its promotions fail for a reason it is not testing. The floor
+    // itself is covered in sendEmailEvidenceFloor.test.ts and mayaPromotionEvidenceFloor.test.ts.
+    sendEmailEvidence: async () => evaluateStanding({ decisions: 20, rejections: 5 }),
     now: () => new Date('2026-11-12T22:00:00Z'),
     ...over,
   };

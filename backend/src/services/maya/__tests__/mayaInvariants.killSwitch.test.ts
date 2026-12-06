@@ -6,6 +6,7 @@ import {
   type MayaPromotionDeps, type PromotableCapability, type PromotionState,
 } from '../mayaPromotion';
 import type { MayaCapability, MayaEnablement } from '../../mayaEnablement';
+import { evaluateStanding } from '../sendEmailEvidenceFloor';
 
 /**
  * T17 - THE STOP BUTTON, asserted over the whole capability set rather than one capability.
@@ -57,6 +58,10 @@ function deps(over: Partial<MayaPromotionDeps> = {}): MayaPromotionDeps {
     m29: async (cap: MayaCapability): Promise<MayaEnablement> => ({
       capability: cap, enabled: true, reason: 'enabled',
     }),
+    // The evidence floor is MET here. This suite is not about the floor, and a short
+    // standing would make its promotions fail for a reason it is not testing. The floor
+    // itself is covered in sendEmailEvidenceFloor.test.ts and mayaPromotionEvidenceFloor.test.ts.
+    sendEmailEvidence: async () => evaluateStanding({ decisions: 20, rejections: 5 }),
     now: () => new Date('2026-11-15T12:00:00Z'),
     ...over,
   };

@@ -100,6 +100,30 @@ identity, never a field someone types. Every change is appended to the history w
 row; this one reaches an inbox and cannot be withdrawn.
 
 - **Before promoting:**
+  - **THE EVIDENCE FLOOR, AND IT IS ENFORCED IN CODE: 20 decisions, of which at least 5
+    rejections.** Ali set it on 2026-12-06, choosing it over a 100/20 floor on the measured
+    ground that at roughly three messages reaching the queue per day a hundred decisions is a
+    month of his attention to learn what the first twenty already show. Standing when he set it:
+    9 decisions, 2 rejections.
+
+    Unlike the rest of this list, this one is not a thing to remember. `changeState` in
+    `mayaPromotion.ts` refuses a raise of `sendEmail` to `live` below it and the route answers
+    **409** with the two counts, so a premature promotion is not possible by clicking. Lowering
+    is never gated. The constant lives in `sendEmailEvidenceFloor.ts`; changing it is an edit to
+    that line with a pull request behind it, which is the audit trail. There is no override.
+
+    **Only messages a person decided one at a time count** - `sent` and `rejected`, with
+    `decided_at` set. `withdrawn` and `expired` do not. On the day the floor was set the queue
+    held 802 `withdrawn` rows from two bulk withdrawals, so a count of "rows that left
+    `pending_approval`" would have cleared a twenty-decision floor forty times over on one bulk
+    click. The rejection half exists for the same reason in miniature: twenty straight approvals
+    prove the queue delivers, not that review is catching anything.
+
+    Where it stands, any time, read-only:
+    `docker exec accelerator-backend node dist/scripts/mayaEvidenceStanding.js`
+    (also served on `GET /api/admin/maya/capabilities` as `sendEmailEvidence`).
+
+    **A met floor is not permission.** The three prerequisites below are separate and still stand.
   - At least a week of shadow rows in `maya_email_ledger` reviewed by Ali. Each row holds the
     exact subject and body she would have sent, with `delivered_at` empty: the body is right, and
     nobody received one.

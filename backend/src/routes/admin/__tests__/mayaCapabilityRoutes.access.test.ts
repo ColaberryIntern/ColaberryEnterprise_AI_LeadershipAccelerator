@@ -23,7 +23,22 @@ jest.mock('../../../services/maya/mayaPromotion', () => {
   };
 });
 
+/**
+ * The evidence floor's READER is mocked here for the same reason the promotion service is: this
+ * file is about the route boundary. What the floor decides is covered in
+ * services/maya/__tests__/sendEmailEvidenceFloor.test.ts, and that the gate bites is covered in
+ * mayaPromotionEvidenceFloor.test.ts. `evaluateStanding` is deliberately the REAL one, so the
+ * shape this route serves cannot drift from the shape the floor produces.
+ */
+const mockEvidence = jest.fn();
+jest.mock('../../../services/maya/sendEmailEvidenceFloor', () => {
+  const actual = jest.requireActual('../../../services/maya/sendEmailEvidenceFloor');
+  return { ...actual, readSendEmailEvidence: () => mockEvidence() };
+});
+
 import routes from '../mayaCapabilityRoutes';
+import { EvidenceFloorNotMetError } from '../../../services/maya/mayaPromotion';
+import { evaluateStanding } from '../../../services/maya/sendEmailEvidenceFloor';
 import { env } from '../../../config/env';
 
 const token = (email: string, role: string) => `Bearer ${jwt.sign({ sub: 'u1', email, role }, env.jwtSecret, { expiresIn: '5m' })}`;
@@ -44,6 +59,8 @@ beforeEach(() => {
   // The route reads the CURRENT state to work out whether the request widens or narrows, so
   // every test below has to say where the capability is starting from.
   mockCurrentState.mockReset().mockResolvedValue('shadow');
+  // The real production standing on 2026-12-06, the day Ali set the floor.
+  mockEvidence.mockReset().mockResolvedValue(evaluateStanding({ decisions: 9, rejections: 2 }));
 });
 
 describe('GET /api/admin/maya/capabilities', () => {
@@ -192,5 +209,67 @@ describe('POST revert', () => {
   });
   it('401 without a token', async () => {
     expect((await request(app()).post(url).send({ review_note: 'Pausing her' })).status).toBe(401);
+  });
+});
+
+describe('the sendEmail evidence floor at the route boundary', () => {
+  it('GET carries the standing, so nobody has to attempt a promotion to see where it stands', async () => {
+    const res = await request(app()).get('/api/admin/maya/capabilities').set('Authorization', OTHER_ADMIN);
+    expect(res.status).toBe(200);
+    expect(res.body.sendEmailEvidence).toMatchObject({
+      decisions: 9, rejections: 2, decisionsShort: 11, rejectionsShort: 3, meetsFloor: false,
+    });
+  });
+
+  it('GET STILL SERVES THE MODES when the standing cannot be read', async () => {
+    // The regression this prevents is one I introduced writing it: until the standing existed
+    // this route read a single settings row, and adding two COUNT queries made a database
+    // hiccup able to 500 the whole capability console - including the revert control, the one
+    // thing that has to work during an incident. The standing is a display; it degrades alone.
+    mockEvidence.mockRejectedValue(new Error('connection terminated'));
+
+    const res = await request(app()).get('/api/admin/maya/capabilities').set('Authorization', OTHER_ADMIN);
+
+    expect(res.status).toBe(200);
+    expect(res.body.modes[0]).toMatchObject({ capability: 'respondToExplorerDm' });
+    expect(res.body.sendEmailEvidence).toBeNull();
+  });
+
+  it('409 with the counts, NOT a 500, when the floor refuses a promotion', async () => {
+    // `fail()` answers everything else with 500 and "Maya capability request failed". That
+    // wording would be a lie here: nothing failed, a recorded decision of Ali's said not yet.
+    const standing = evaluateStanding({ decisions: 9, rejections: 2 });
+    mockPromote.mockRejectedValue(new EvidenceFloorNotMetError(standing));
+
+    const res = await request(app()).post('/api/admin/maya/capabilities/sendEmail/promote')
+      .set('Authorization', ALI).send({ review_note: 'Looks good to me' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error_class).toBe('EvidenceFloorNotMet');
+    expect(res.body.standing).toMatchObject({ decisions: 9, decisionsShort: 11 });
+    expect(res.body.error).toContain('9 of 20 decisions');
+  });
+
+  it('409 on the three-way setter too, which is the other way to reach live', async () => {
+    mockCurrentState.mockResolvedValue('review');
+    mockSetState.mockRejectedValue(new EvidenceFloorNotMetError(evaluateStanding({ decisions: 9, rejections: 2 })));
+
+    const res = await request(app()).post('/api/admin/maya/capabilities/sendEmail/state')
+      .set('Authorization', ALI).send({ state: 'live', review_note: 'turning it on' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error_class).toBe('EvidenceFloorNotMet');
+  });
+
+  it('CONTROL: a genuine failure is still a 500, not dressed up as a floor refusal', async () => {
+    // Without this, the handler could answer 409 for everything and both tests above would pass
+    // while real errors were being reported as "not enough evidence yet".
+    mockPromote.mockRejectedValue(new Error('postgres is on fire'));
+
+    const res = await request(app()).post('/api/admin/maya/capabilities/sendEmail/promote')
+      .set('Authorization', ALI).send({ review_note: 'Looks good to me' });
+
+    expect(res.status).toBe(500);
+    expect(res.body.error_class).not.toBe('EvidenceFloorNotMet');
   });
 });
