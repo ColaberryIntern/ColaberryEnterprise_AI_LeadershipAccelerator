@@ -102,7 +102,8 @@ export default function AdminGovServicesPage(): React.ReactElement {
   const handleSave = useCallback(async (f: FormState) => {
     if (!editing) return;
     setSaving(true);
-    const ok = await data.saveService(editing, inputFrom(f));
+    // An edit sends only the pricing fields the person changed (MK1.1), so a stored price is never wiped by accident.
+    const ok = await data.saveService(editing, inputFrom(f, editing === 'new' ? undefined : formFrom(editing)));
     setSaving(false);
     if (ok) setEditing(null);
   }, [editing, data]);

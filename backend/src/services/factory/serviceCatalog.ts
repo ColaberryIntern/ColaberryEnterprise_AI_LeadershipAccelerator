@@ -7,6 +7,10 @@
  * The model is lazy-loaded inside each function so importing this module never initializes the ORM.
  */
 
+import { mergePricing, pricingFromRow, touchesPricing, type ServicePricing } from './serviceOfferingPricing';
+
+export { ServicePricingError } from './serviceOfferingPricing';
+
 export class ServiceOfferingNotFoundError extends Error {
   constructor(public id: string) { super('service offering not found'); this.name = 'ServiceOfferingNotFoundError'; }
 }
@@ -44,13 +48,14 @@ export function toServiceOfferingDto(row: any): any {
     pastPerformance: r.past_performance ?? null,
     owner: r.owner ?? null,
     status: r.status,
+    ...pricingFromRow(r),
     createdBy: r.created_by ?? null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
 
-export interface CreateServiceOfferingInput {
+export interface CreateServiceOfferingInput extends ServicePricing {
   tenantId: string;
   organizationId?: string | null;
   name: string;
@@ -75,6 +80,7 @@ export async function createServiceOffering(input: CreateServiceOfferingInput): 
     keywords_json: toStrArray(input.keywords), naics_codes_json: toStrArray(input.naicsCodes),
     psc_codes_json: toStrArray(input.pscCodes), past_performance: toStr(input.pastPerformance),
     owner: toStr(input.owner), status: input.status === 'growth' ? 'growth' : 'active', created_by: input.createdBy,
+    ...mergePricing({}, input),   // throws ServicePricingError (-> 400) before anything is written
   });
   return toServiceOfferingDto(row);
 }
@@ -91,6 +97,9 @@ export async function updateServiceOffering(input: UpdateServiceOfferingInput): 
   const row: any = await ServiceOffering.findOne({ where: { id: input.id, tenant_id: input.tenantId } });
   if (!row) throw new ServiceOfferingNotFoundError(input.id);
   const p = input.patch;
+  // Validate pricing on the MERGED values (a PATCH with only price_min is still checked against the stored max),
+  // and before any field is assigned, so a rejected patch writes nothing.
+  const pricing = touchesPricing(p) ? mergePricing(row, p) : null;
   if (p.name !== undefined && toStr(p.name)) row.name = (p.name as string).trim();
   if (p.description !== undefined) row.description = toStr(p.description);
   if (p.category !== undefined) row.category = toStr(p.category);
@@ -99,6 +108,7 @@ export async function updateServiceOffering(input: UpdateServiceOfferingInput): 
   if (p.pscCodes !== undefined) row.psc_codes_json = toStrArray(p.pscCodes);
   if (p.pastPerformance !== undefined) row.past_performance = toStr(p.pastPerformance);
   if (p.owner !== undefined) row.owner = toStr(p.owner);
+  if (pricing) Object.assign(row, pricing);
   await row.save();
   return toServiceOfferingDto(row);
 }

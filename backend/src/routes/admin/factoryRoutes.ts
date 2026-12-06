@@ -28,9 +28,10 @@ import { loadBoardFacts } from '../../services/factory/opportunities/govDiscover
 import { centralToday } from '../../services/factory/opportunities/govOpportunitySweep';
 // Colaberry's service catalog (CRUD). Lazy-loads its model inside each function, so this import never inits the ORM.
 import {
-  createServiceOffering, updateServiceOffering, retireServiceOffering, markGrowthServiceOffering, listServiceOfferings,
-  ServiceOfferingNotFoundError,
+  listServiceOfferings,
 } from '../../services/factory/serviceCatalog';
+import factoryServiceRoutes from './factoryServiceRoutes';
+import { logFail, actorIdentity } from './factoryKit/factoryRouteKit';
 // The pure, deterministic opportunity->services matcher (advisory; writes nothing, gates nothing).
 import { matchServicesToOpportunity } from '../../services/factory/serviceMatcher';
 // Slice 2: upload a solicitation zip -> deterministic source-cited requirements (no LLM).
@@ -71,12 +72,6 @@ export type FactoryCommandCenterResponse = FactoryCommandCenterView & { approval
 
 const idParam = z.object({ deliveryProjectId: z.string().uuid() });
 
-function logFail(event: string, err: any, context: Record<string, unknown>): void {
-  console.error(JSON.stringify({
-    timestamp: new Date().toISOString(), level: 'error', service: 'backend', event,
-    outcome: 'failure', error_class: err?.constructor?.name ?? 'Error', context: { ...context, message: err?.message },
-  }));
-}
 
 /** GET /api/admin/factory/sample — the day-one fixture (the Phase-1 sample), no DB. */
 router.get('/api/admin/factory/sample', requireSection('program'), async (_req: Request, res: Response) => {
@@ -292,10 +287,6 @@ router.get('/api/admin/factory/opportunities/hidden', requireSection('program'),
   }
 });
 
-/** The identity acting on the request (email preferred, sub fallback) — mirrors the gov-qualification routes. */
-function actorIdentity(req: Request): string {
-  return String((req as any).admin?.email ?? (req as any).admin?.sub ?? 'unknown-admin');
-}
 
 const dismissKeyParam = z.object({ key: z.string().min(1).max(200) });
 const dismissBody = z.object({
@@ -355,113 +346,9 @@ router.post('/api/admin/factory/opportunities/:key/restore', requireSection('pro
   }
 });
 
-// ── Service catalog (Colaberry's own offerings) ──────────────────────────────
-// Program-gated + tenant-scoped (fail closed 503 when the gov container is unresolvable). The catalog is the store
-// the deterministic opportunity→services matcher (separate, advisory) will later read; nothing here feeds a gate.
-const serviceIdParam = z.object({ id: z.string().uuid() });
-const serviceStrArr = z.array(z.string().max(60)).max(50);
-const serviceCreateBody = z.object({
-  name: z.string().min(1).max(200),
-  description: z.string().max(4000).optional(),
-  category: z.string().max(80).optional(),
-  keywords: serviceStrArr.optional(),
-  naicsCodes: serviceStrArr.optional(),
-  pscCodes: serviceStrArr.optional(),
-  pastPerformance: z.string().max(4000).optional(),
-  owner: z.string().max(120).optional(),
-  // A capability added from a gov pursuit's Fit step as in-development is created with status 'growth' (excluded
-  // from fit matching, kept in reporting). Omitted -> 'active'. 'retired' is never set on create.
-  status: z.enum(['active', 'growth']).optional(),
-});
-const serviceUpdateBody = serviceCreateBody.partial();
-const serviceStatusQuery = z.object({ status: z.enum(['active', 'growth', 'all']).optional() });
-
-/** GET /api/admin/factory/services?status=active|all — list the tenant's service offerings. */
-router.get('/api/admin/factory/services', requireSection('program'), async (req: Request, res: Response) => {
-  const q = serviceStatusQuery.safeParse(req.query ?? {});
-  if (!q.success) { res.status(400).json({ error: 'Invalid status filter.' }); return; }
-  const container = await lookupGovContractsContainer();
-  if (!container) { logFail('factory_services_list_scope', new Error('gov container not resolvable'), {}); res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
-  try {
-    const services = await listServiceOfferings({ tenantId: container.tenant.id, status: q.data.status });
-    res.json({ services });
-  } catch (err: any) {
-    logFail('factory_services_list_failed', err, {});
-    res.status(500).json({ error: 'Could not load the service catalog.' });
-  }
-});
-
-/** POST /api/admin/factory/services — add a service offering (tenant/org/createdBy from scope + token, not the body). */
-router.post('/api/admin/factory/services', requireSection('program'), async (req: Request, res: Response) => {
-  const b = serviceCreateBody.safeParse(req.body ?? {});
-  if (!b.success) { res.status(400).json({ error: 'Invalid service body.', issues: b.error.issues }); return; }
-  const container = await lookupGovContractsContainer();
-  if (!container) { logFail('factory_services_create_scope', new Error('gov container not resolvable'), {}); res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
-  try {
-    const service = await createServiceOffering({
-      tenantId: container.tenant.id, organizationId: container.org.id, createdBy: actorIdentity(req),
-      name: b.data.name, description: b.data.description ?? null, category: b.data.category ?? null,
-      keywords: b.data.keywords, naicsCodes: b.data.naicsCodes, pscCodes: b.data.pscCodes,
-      pastPerformance: b.data.pastPerformance ?? null, owner: b.data.owner ?? null,
-      status: b.data.status,
-    });
-    res.status(201).json({ service });
-  } catch (err: any) {
-    logFail('factory_services_create_failed', err, {});
-    res.status(500).json({ error: 'Could not add the service.' });
-  }
-});
-
-/** PATCH /api/admin/factory/services/:id — edit a service offering. */
-router.patch('/api/admin/factory/services/:id', requireSection('program'), async (req: Request, res: Response) => {
-  const p = serviceIdParam.safeParse(req.params);
-  if (!p.success) { res.status(400).json({ error: 'Invalid service id.' }); return; }
-  const b = serviceUpdateBody.safeParse(req.body ?? {});
-  if (!b.success) { res.status(400).json({ error: 'Invalid service body.', issues: b.error.issues }); return; }
-  const container = await lookupGovContractsContainer();
-  if (!container) { logFail('factory_services_update_scope', new Error('gov container not resolvable'), { id: p.data.id }); res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
-  try {
-    const service = await updateServiceOffering({ tenantId: container.tenant.id, id: p.data.id, patch: b.data });
-    res.json({ service });
-  } catch (err: any) {
-    if (err instanceof ServiceOfferingNotFoundError) { res.status(404).json({ error: 'That service was not found in this workspace.' }); return; }
-    logFail('factory_services_update_failed', err, { id: p.data.id });
-    res.status(500).json({ error: 'Could not update the service.' });
-  }
-});
-
-/** POST /api/admin/factory/services/:id/retire — soft-retire (status flip; idempotent). */
-router.post('/api/admin/factory/services/:id/retire', requireSection('program'), async (req: Request, res: Response) => {
-  const p = serviceIdParam.safeParse(req.params);
-  if (!p.success) { res.status(400).json({ error: 'Invalid service id.' }); return; }
-  const container = await lookupGovContractsContainer();
-  if (!container) { logFail('factory_services_retire_scope', new Error('gov container not resolvable'), { id: p.data.id }); res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
-  try {
-    const service = await retireServiceOffering({ tenantId: container.tenant.id, id: p.data.id });
-    res.json({ service });
-  } catch (err: any) {
-    if (err instanceof ServiceOfferingNotFoundError) { res.status(404).json({ error: 'That service was not found in this workspace.' }); return; }
-    logFail('factory_services_retire_failed', err, { id: p.data.id });
-    res.status(500).json({ error: 'Could not retire the service.' });
-  }
-});
-
-/** POST /api/admin/factory/services/:id/growth — flip an existing service to 'growth' (in development; excluded from
- *  fit matching, kept in reporting). Idempotent. */
-router.post('/api/admin/factory/services/:id/growth', requireSection('program'), async (req: Request, res: Response) => {
-  const p = serviceIdParam.safeParse(req.params);
-  if (!p.success) { res.status(400).json({ error: 'Invalid service id.' }); return; }
-  const container = await lookupGovContractsContainer();
-  if (!container) { logFail('factory_services_growth_scope', new Error('gov container not resolvable'), { id: p.data.id }); res.status(503).json({ error: 'The government contracts workspace is not configured.' }); return; }
-  try {
-    const service = await markGrowthServiceOffering({ tenantId: container.tenant.id, id: p.data.id });
-    res.json({ service });
-  } catch (err: any) {
-    if (err instanceof ServiceOfferingNotFoundError) { res.status(404).json({ error: 'That service was not found in this workspace.' }); return; }
-    logFail('factory_services_growth_failed', err, { id: p.data.id });
-    res.status(500).json({ error: 'Could not mark the service as growth.' });
-  }
-});
+// ── Service catalog CRUD: moved to factoryServiceRoutes.ts (Marketplace Intake MK1.1) so this file shrinks toward the
+// 500-line ceiling before the catalog grows pricing fields. Mounted below with router.use so URLs and guards are unchanged.
+router.use(factoryServiceRoutes);
 
 const matchBody = z.object({
   category: z.string().max(120).optional(),

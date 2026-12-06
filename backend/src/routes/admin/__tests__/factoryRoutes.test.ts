@@ -87,7 +87,7 @@ import request from 'supertest';
 import factoryRoutes, { toContractRequirement } from '../factoryRoutes';
 import { buildSampleContractProject } from '../../../services/factory/sample/sampleContractProject';
 import { ApprovalConflictError, ApprovalGateError } from '../../../services/factory/factoryApproval';
-import { ServiceOfferingNotFoundError } from '../../../services/factory/serviceCatalog';
+import { ServiceOfferingNotFoundError, ServicePricingError } from '../../../services/factory/serviceCatalog';
 
 const app = express();
 app.use(express.json());
@@ -687,6 +687,57 @@ describe('Service catalog routes — /api/admin/factory/services (program-gated,
     expect(res.status).toBe(503);
     expect(createServiceOffering).not.toHaveBeenCalled();
   });
+
+  // ── MK1.1 pricing/delivery fields (all values are obviously fake; the repo is public) ──
+  it('POST passes the five pricing fields through to the service', async () => {
+    createServiceOffering.mockResolvedValue({ id: 's1', name: 'X', status: 'active', priceMin: 111, priceMax: 222 });
+    const res = await request(app).post('/api/admin/factory/services').send({
+      name: 'X', priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo',
+    });
+    expect(res.status).toBe(201);
+    expect(createServiceOffering.mock.calls[0][0]).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test/demo' });
+  });
+
+  it.each([
+    ['priceMin > priceMax', { priceMin: 300, priceMax: 200 }],
+    ['an unknown priceUnit', { priceUnit: 'decade' }],
+    ['typicalWeeks 0', { typicalWeeks: 0 }],
+    ['a fractional typicalWeeks', { typicalWeeks: 1.5 }],
+    ['a negative price', { priceMin: -1 }],
+    ['a non-url demo link', { demoUrl: 'not a url' }],
+    ['a price sent as a string', { priceMax: '200' }],
+  ])('PATCH 400s %s without calling the service', async (_label, body) => {
+    const res = await request(app).patch(`/api/admin/factory/services/${UUIDV4}`).send(body);
+    expect(res.status).toBe(400);
+    expect(updateServiceOffering).not.toHaveBeenCalled();
+  });
+
+  it('PATCH maps a ServicePricingError from the merged check (one bound vs the stored other) to 400, not 500', async () => {
+    updateServiceOffering.mockRejectedValueOnce(new ServicePricingError('Minimum price cannot be more than the maximum price.'));
+    const res = await request(app).patch(`/api/admin/factory/services/${UUIDV4}`).send({ priceMin: 999 });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Minimum price/);
+  });
+
+  it('PATCH accepts null to clear a pricing field (boundary: all null)', async () => {
+    updateServiceOffering.mockResolvedValueOnce({ id: 's1', priceMin: null });
+    const res = await request(app).patch(`/api/admin/factory/services/${UUIDV4}`)
+      .send({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+    expect(res.status).toBe(200);
+    expect(updateServiceOffering.mock.calls[0][0].patch).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+  });
+
+  it('PATCH accepts a price of 0 (boundary)', async () => {
+    updateServiceOffering.mockResolvedValueOnce({ id: 's1', priceMin: 0 });
+    const res = await request(app).patch(`/api/admin/factory/services/${UUIDV4}`).send({ priceMin: 0 });
+    expect(res.status).toBe(200);
+  });
+
+  it('POST maps a ServicePricingError to 400 without a 500', async () => {
+    createServiceOffering.mockRejectedValueOnce(new ServicePricingError('Demo link must start with https:// or http://.'));
+    const res = await request(app).post('/api/admin/factory/services').send({ name: 'X' });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('POST /api/admin/factory/opportunities/match — advisory suggested services (program-gated, tenant-scoped)', () => {
@@ -729,9 +780,16 @@ describe('POST /api/admin/factory/opportunities/match — advisory suggested ser
 
 describe('route-auth — every route is section-gated (required CI lint)', () => {
   it('the source guards every route with requireSection(\'program\')', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'factoryRoutes.ts'), 'utf8');
-    const guards = src.match(/requireSection\('program'\)/g) ?? [];
-    expect(guards.length).toBeGreaterThanOrEqual(16); // + opportunities/match + opportunities/:uuid detail (prev 15: 11 + services GET/POST/PATCH/retire)
+    // The service catalog routes moved to factoryServiceRoutes.ts in MK1.1 (mounted via router.use), so check both.
+    let total = 0;
+    for (const f of ['factoryRoutes.ts', 'factoryServiceRoutes.ts']) {
+      const src = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+      const routes = src.match(/^router\.(get|post|patch|put|delete)\(/gm) ?? [];
+      const guarded = src.match(/^router\.(get|post|patch|put|delete)\([^\n]*requireSection\('program'\)/gm) ?? [];
+      expect({ file: f, unguarded: routes.length - guarded.length }).toEqual({ file: f, unguarded: 0 });
+      total += guarded.length;
+    }
+    expect(total).toBeGreaterThanOrEqual(16); // opportunities, contracts, match, detail + services GET/POST/PATCH/retire/growth
   });
 });
 

@@ -292,6 +292,9 @@ export async function restoreGovOpportunity(key: string): Promise<{ restored: Go
 }
 
 // ── Our Services catalog ─────────────────────────────────────────────────────
+/** How a service's price range is quoted (Marketplace Intake MK1.1). */
+export type ServicePriceUnit = 'project' | 'month' | 'hour';
+
 /** A Colaberry service offering — the catalog an opportunity is later matched against. Retired, never deleted. */
 export interface ServiceOffering {
   id: string;
@@ -305,6 +308,12 @@ export interface ServiceOffering {
   owner?: string | null;
   /** 'growth' = in development; excluded from fit matching, kept in reporting (P3). */
   status: 'active' | 'growth' | 'retired';
+  /** Marketplace Intake MK1.1: pricing + delivery. null = not priced yet. */
+  priceMin?: number | null;
+  priceMax?: number | null;
+  priceUnit?: ServicePriceUnit | null;
+  typicalWeeks?: number | null;
+  demoUrl?: string | null;
   createdBy?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -321,6 +330,12 @@ export interface ServiceOfferingInput {
   owner?: string;
   /** Create as 'growth' (in development) instead of the default 'active'. */
   status?: 'active' | 'growth';
+  /** null clears the field on edit; omitted leaves it unchanged. */
+  priceMin?: number | null;
+  priceMax?: number | null;
+  priceUnit?: ServicePriceUnit | null;
+  typicalWeeks?: number | null;
+  demoUrl?: string | null;
 }
 
 /** List the team's service offerings (active by default, or growth only, or every status). */

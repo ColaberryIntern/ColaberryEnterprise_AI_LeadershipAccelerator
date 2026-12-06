@@ -17,7 +17,7 @@ jest.mock('../../../models/ServiceOffering', () => ({
 
 import {
   createServiceOffering, updateServiceOffering, retireServiceOffering, markGrowthServiceOffering, listServiceOfferings, getServiceOffering,
-  ServiceOfferingNotFoundError,
+  ServiceOfferingNotFoundError, ServicePricingError,
 } from '../serviceCatalog';
 
 function makeRow(fields: Record<string, any>) {
@@ -138,5 +138,46 @@ describe('getServiceOffering', () => {
     findOne.mockResolvedValueOnce(null);
     expect(await getServiceOffering({ tenantId: 't1', id: 's9' })).toBeNull();
     expect(findOne.mock.calls[0][0]).toMatchObject({ where: { id: 's9', tenant_id: 't1' } });
+  });
+});
+
+// MK1.1 (CC-20261206-ab28): pricing/delivery fields. Fake values only (the repo is public).
+describe('pricing fields - create, update (merged check), DTO', () => {
+  it('create writes the pricing columns and the DTO reads NUMERIC strings back as numbers', async () => {
+    create.mockImplementation(async (attrs: any) => makeRow({ id: 's1', ...attrs, price_min: '111.00', price_max: '222.00' }));
+    const dto = await createServiceOffering({ tenantId: 't1', name: 'X', createdBy: 'a', priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test' });
+    expect(create.mock.calls[0][0]).toMatchObject({ price_min: 111, price_max: 222, price_unit: 'project', typical_weeks: 3, demo_url: 'https://example.test' });
+    expect(dto).toMatchObject({ priceMin: 111, priceMax: 222, priceUnit: 'project', typicalWeeks: 3, demoUrl: 'https://example.test' });
+  });
+
+  it('create without pricing stores nulls (not priced yet) and the DTO returns nulls', async () => {
+    create.mockImplementation(async (attrs: any) => makeRow({ id: 's1', ...attrs }));
+    const dto = await createServiceOffering({ tenantId: 't1', name: 'X', createdBy: 'a' });
+    expect(create.mock.calls[0][0]).toMatchObject({ price_min: null, price_max: null, price_unit: null, typical_weeks: null, demo_url: null });
+    expect(dto).toMatchObject({ priceMin: null, priceMax: null, priceUnit: null, typicalWeeks: null, demoUrl: null });
+  });
+
+  it('create rejects min > max BEFORE writing anything', async () => {
+    await expect(createServiceOffering({ tenantId: 't1', name: 'X', createdBy: 'a', priceMin: 300, priceMax: 200 })).rejects.toBeInstanceOf(ServicePricingError);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('update checks a lone min against the STORED max and saves nothing when it fails', async () => {
+    const row = makeRow({ id: 's1', tenant_id: 't1', name: 'X', status: 'active', price_min: '100', price_max: '200' });
+    findOne.mockResolvedValueOnce(row);
+    await expect(updateServiceOffering({ tenantId: 't1', id: 's1', patch: { priceMin: 250, name: 'Renamed' } })).rejects.toBeInstanceOf(ServicePricingError);
+    expect(row.save).not.toHaveBeenCalled();
+    expect(row.name).toBe('X'); // nothing assigned before the check
+  });
+
+  it('update writes the merged pricing; an edit with no pricing key leaves stored pricing alone', async () => {
+    const row = makeRow({ id: 's1', tenant_id: 't1', name: 'X', status: 'active', price_min: '100', price_max: '200', price_unit: 'month' });
+    findOne.mockResolvedValueOnce(row);
+    await updateServiceOffering({ tenantId: 't1', id: 's1', patch: { priceMax: 300 } });
+    expect(row).toMatchObject({ price_min: 100, price_max: 300, price_unit: 'month' });
+    const row2 = makeRow({ id: 's2', tenant_id: 't1', name: 'Y', status: 'active', price_min: '100' });
+    findOne.mockResolvedValueOnce(row2);
+    await updateServiceOffering({ tenantId: 't1', id: 's2', patch: { name: 'Y2' } });
+    expect(row2.price_min).toBe('100'); // untouched string, not re-written
   });
 });

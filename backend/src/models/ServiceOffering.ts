@@ -19,6 +19,12 @@ export interface ServiceOfferingAttributes {
   past_performance?: string | null;
   owner?: string | null;
   status?: string;
+  /** MK1.1 pricing/delivery (all nullable; empty = not priced yet). NUMERIC arrives from pg as a string. */
+  price_min?: string | number | null;
+  price_max?: string | number | null;
+  price_unit?: string | null;
+  typical_weeks?: number | null;
+  demo_url?: string | null;
   created_by?: string | null;
   created_at?: Date;
   updated_at?: Date;
@@ -37,6 +43,11 @@ class ServiceOffering extends Model<ServiceOfferingAttributes> implements Servic
   declare past_performance: string | null;
   declare owner: string | null;
   declare status: string;
+  declare price_min: string | number | null;
+  declare price_max: string | number | null;
+  declare price_unit: string | null;
+  declare typical_weeks: number | null;
+  declare demo_url: string | null;
   declare created_by: string | null;
   declare created_at: Date;
   declare updated_at: Date;
@@ -56,6 +67,11 @@ ServiceOffering.init(
     past_performance: { type: DataTypes.TEXT, allowNull: true },
     owner: { type: DataTypes.TEXT, allowNull: true },
     status: { type: DataTypes.TEXT, allowNull: false, defaultValue: 'active' },
+    price_min: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
+    price_max: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
+    price_unit: { type: DataTypes.TEXT, allowNull: true },
+    typical_weeks: { type: DataTypes.INTEGER, allowNull: true },
+    demo_url: { type: DataTypes.TEXT, allowNull: true },
     created_by: { type: DataTypes.TEXT, allowNull: true },
   },
   { sequelize, tableName: 'service_offerings', timestamps: true, underscored: true },
