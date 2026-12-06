@@ -1,3 +1,16 @@
+import { Op } from 'sequelize';
+
+/**
+ * The model is mocked so the DEFAULT dependency's actual query can be inspected. Every other
+ * test in this file injects `countDecided` and never reaches it; this mock exists for the one
+ * describe block at the bottom, which is there because a mutation survived without it.
+ */
+const mockCount = jest.fn();
+jest.mock('../../../models/MayaOutboundApproval', () => ({
+  __esModule: true,
+  default: { count: (...a: unknown[]) => mockCount(...a) },
+}));
+
 import {
   describeStanding,
   evaluateStanding,
@@ -167,5 +180,70 @@ describe('describeStanding', () => {
     expect(text).toContain('met');
     expect(text).toContain('not automatic');
     expect(text).toContain('MAYA_PROMOTION_CHECKLIST');
+  });
+});
+
+/**
+ * THE QUERY THE DEFAULT DEPENDENCY ACTUALLY RUNS.
+ *
+ * ADDED BECAUSE A MUTATION SURVIVED. Deleting `decided_at: { [Op.not]: null }` from the real
+ * query left every test above green, because every one of them injects `countDecided` and so
+ * never reaches the query at all. The header of the module under test and the promotion
+ * checklist both claim that condition is there; nothing proved it.
+ *
+ * It is the half of "both conditions, not either" that nothing else covers. The status says what
+ * happened to the message; `decided_at` says a PERSON is the reason it happened. A future path
+ * that sets `rejected` without a decision - a backfill, a cleanup, a system refusal - would
+ * otherwise count as evidence of human review that never occurred, which is precisely what this
+ * floor exists to require.
+ */
+describe('the real query: status AND decided_at, not status alone', () => {
+  beforeEach(() => {
+    mockCount.mockReset().mockResolvedValue(0);
+  });
+
+  async function whereClauses(): Promise<Array<Record<string | symbol, any>>> {
+    // No deps argument, so the DEFAULT dependency runs and the mocked model records the query.
+    await readSendEmailEvidence();
+    return mockCount.mock.calls.map((c) => (c[0] as { where: Record<string | symbol, any> }).where);
+  }
+
+  it('requires decided_at to be NOT NULL on both counts', async () => {
+    const wheres = await whereClauses();
+
+    expect(wheres).toHaveLength(2);
+    for (const where of wheres) {
+      expect(where.decided_at).toBeDefined();
+      // `[Op.not]: null` renders `IS NOT NULL`. `[Op.ne]: null` has produced `!= NULL`, which is
+      // always false, so a drift to it would silently make every count zero.
+      expect(Object.getOwnPropertySymbols(where.decided_at)).toContain(Op.not);
+      expect(where.decided_at[Op.not]).toBeNull();
+    }
+  });
+
+  it('scopes the first count to sent and rejected, and the second to rejected alone', async () => {
+    const wheres = await whereClauses();
+
+    expect(wheres[0].status[Op.in]).toEqual(['sent', 'rejected']);
+    expect(wheres[1].status[Op.in]).toEqual(['rejected']);
+  });
+
+  it('CONTROL: the mocked model really is what answered', async () => {
+    // Without this, the assertions above would pass vacuously against zero recorded calls.
+    mockCount.mockResolvedValueOnce(20).mockResolvedValueOnce(5);
+
+    const standing = await readSendEmailEvidence();
+
+    expect(mockCount).toHaveBeenCalledTimes(2);
+    expect(standing).toMatchObject({ decisions: 20, rejections: 5, meetsFloor: true });
+  });
+
+  it('never queries a status that is not a decision', async () => {
+    const wheres = await whereClauses();
+
+    const every = wheres.flatMap((w) => w.status[Op.in] as string[]);
+    for (const notADecision of ['withdrawn', 'expired', 'pending_approval', 'sending', 'approved']) {
+      expect(every).not.toContain(notADecision);
+    }
   });
 });

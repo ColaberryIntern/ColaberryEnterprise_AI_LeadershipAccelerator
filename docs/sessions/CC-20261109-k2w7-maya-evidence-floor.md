@@ -105,6 +105,41 @@ Caught by the existing route test, which went red. The standing now degrades on 
   the new test files add none.
 - The five existing harnesses were given a floor-MET stub rather than being left to inherit a
   default, so no existing suite passes by accident of a permissive default.
+- Full CI suite: **3,808 suites passed, 61,901 tests passed.** 6 suites failed, none of them
+  touching this change: 5 are the known Windows-only set (`mountLearnerPortalRoutes`,
+  `generateReeseBehaviourInventory`, `generateReeseToolInventory`, `morningFiveScheduleDoc`,
+  `releaseDocumentCurrency`) and the 6th is a contention flake that **was a different suite in
+  each of two runs** (`savedAnswers`, then `explorerKnowledgeRoutes.access`). Both pass in
+  isolation, 31 tests, and neither mentions Maya at all.
+
+### Mutation testing
+
+Every mutation breaks one thing this change claims to do. A survivor means the test covering it
+does not.
+
+| Mutation | Result |
+|---|---|
+| M1 - `meetsFloor` uses `||` instead of `&&` (the plausible half-fix) | **CAUGHT**, 4 failed |
+| M2 - `withdrawn` added to the counted statuses (the 802-row trap) | **CAUGHT**, 5 failed |
+| M3 - the `decided_at IS NOT NULL` condition deleted | **CAUGHT**, 1 failed - *see below* |
+| M4 - the gate fires only on the promote path, so the setter walks around it | **CAUGHT**, 2 failed |
+| M5 - the gate fires on lowering too | **CAUGHT**, 3 failed |
+| M6 - the refusal is recorded but the change goes through anyway | **CAUGHT**, 6 failed |
+
+**M3 SURVIVED THE FIRST RUN, and that is the finding worth keeping.** Deleting
+`decided_at: { [Op.not]: null }` from the real query left all 67 tests green, because every one
+of them injected `countDecided` and so never reached the query. The module header and the
+promotion checklist both claimed that condition was there; nothing proved it. It is the half of
+"both conditions, not either" that nothing else covered: the status says what happened to the
+message, `decided_at` says a person is the reason. A later path that sets `rejected` without a
+decision - a backfill, a cleanup, a system refusal - would have counted as evidence of human
+review that never happened, which is exactly what this floor exists to require.
+
+Closed with four tests that mock the model and inspect the query the DEFAULT dependency actually
+builds, including a control proving the mock is what answered. M3 is caught now.
+
+M1 and M6 are the two that matter most on a reading of the diff: both would look like a working
+gate and ship the same promotion.
 
 ## What this does not do
 
