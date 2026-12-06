@@ -207,13 +207,26 @@ main { padding: 28px 32px 48px; }
  * what the reference fits, and leaves five tiles 222px each.
  */
 .route { padding: 16px 18px 14px; }
-.route .rail { display: flex; gap: 10px; align-items: stretch; }
-.route .rnode { flex: 1 1 0; min-width: 0; background: var(--surface); border: 1px solid var(--line);
+/*
+ * A FLOOR, then scroll. Eight equal columns across a page is about 150px each, and a real agent
+ * name ("Pay Application Verifier") does not fit that without breaking inside words. Below the
+ * floor the rail scrolls sideways, which keeps every name readable; squeezing keeps them all
+ * visible and none of them legible.
+ */
+.route .rail { display: flex; gap: 10px; align-items: stretch; overflow-x: auto;
+  padding-bottom: 2px; }
+.route .rnode { flex: 1 0 128px; min-width: 128px; background: var(--surface); border: 1px solid var(--line);
   border-top: 3px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .route .rnode.agent { border-top-color: var(--accent); }
 .route .rnode.human { border-top-color: var(--att); }
-.route .rnode .who { display: block; font-size: 13px; font-weight: 600; line-height: 1.3;
-  overflow-wrap: anywhere; }
+/*
+ * \`rname\`, not \`who\`. \`.who\` is already this engine's Person / Agent PILL: uppercase, bordered,
+ * letterspaced and sized for two words. Reusing the name put a box around every actor, shouted
+ * their names, and broke them mid-word ("PERCENTAG / E CALCULATO / R"). A class name is an
+ * interface in a single-file engine, and this one was taken.
+ */
+.route .rnode .rname { display: block; font-size: 13px; font-weight: 600; line-height: 1.3;
+  hyphens: auto; }
 .route .rnode .kindtag { display: inline-block; margin-bottom: 5px; font: 600 9.5px/1 var(--mono, ui-monospace, monospace);
   letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .route .rnode .rest { display: block; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
@@ -2794,7 +2807,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var rail = nodes.map(function (n) {
       return '<div class="rnode ' + (n.kind === 'human' ? 'human' : 'agent') + '">' +
         '<span class="kindtag">' + (n.kind === 'human' ? 'Person' : n.kind === 'system' ? 'System' : 'Agent') + '</span>' +
-        '<span class="who">' + esc(n.label) + '</span>' +
+        '<span class="rname">' + esc(n.label) + '</span>' +
         (n.resting ? '<span class="rest"><b>' + n.resting + '</b> ended here</span>' : '') +
         '</div>';
     }).join('');
@@ -2821,8 +2834,15 @@ table.matrix td { font-variant-numeric: tabular-nums; }
 
     var H = lanes + 16;
     var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="How work moves between the people and agents on this route">' +
-      '<defs><marker id="rarrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse">' +
-      '<path d="M0 0 L8 4 L0 8 z" fill="currentColor" opacity=".55"></path></marker></defs>' + arcs + '</svg>';
+      /*
+       * The head is sized in USER UNITS, not stroke widths. \`markerWidth\` defaults to scaling
+       * with stroke-width, so the heaviest arc (six handoffs) grew a head twice the size of the
+       * lightest one and read as a different kind of arrow. \`markerUnits="userSpaceOnUse"\`
+       * holds every head the same, which is right: the weight of the line already carries the
+       * volume, and the head only says which way.
+       */
+      '<defs><marker id="rarrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">' +
+      '<path d="M0 0.8 L8 4 L0 7.2 z" fill="var(--accent)" opacity=".6"></path></marker></defs>' + arcs + '</svg>';
 
     var twoWay = hops.filter(function (h) { return h.back > 0; }).length;
     /*
@@ -5672,7 +5692,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '0eacebce3016';
+export const KIT_VERSION = 'd1db3c54d4c2';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */
