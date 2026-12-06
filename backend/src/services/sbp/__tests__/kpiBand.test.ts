@@ -18,7 +18,7 @@
  */
 import { visualPlan, type KpiTile, type VisualBlock } from '../demoVisual/visualPlan';
 import { MAX_KPI_TILES, MIN_KPI_ROWS, MIN_KPI_SUM_ROWS } from '../demoVisual/visualRules';
-import { entitiesOf } from '../demoVisual/specReaders';
+import { entitiesOf, rowsPastLimit } from '../demoVisual/specReaders';
 import type { DemoSpec } from '../demoSpec/contract';
 import { ALL_FIXTURES, ev } from './visualFixtures';
 
@@ -144,11 +144,23 @@ describe('every figure is counted from the rows on the same screen', () => {
   });
 
   it('past_limit counts rows STRICTLY over the stated ceiling', () => {
-    // days: 9, 8, 2, 1, 3, 4 against max 7. Two are over; 7 itself would not be.
+    // days: 9, 8, 2, 1, 3, 4 against max 7. Two are over.
     expect(tile(band, 'past_limit')).toMatchObject({
       measure: 'past_limit', field: 'days', figure: 2, tone: 'bad',
       from: 'count the rows whose days is over 7',
     });
+  });
+
+  it('a row sitting exactly ON the ceiling is not over it', () => {
+    /*
+     * The six-row fixture has nothing at 7, so it cannot tell `>` from `>=` and a mutation to
+     * the comparison survived it. A ceiling is the last acceptable value, not the first
+     * unacceptable one, and a band that calls a packet at its limit late is crying wolf on the
+     * one row whose owner did nothing wrong.
+     */
+    const onTheLine = SIX.map((r, i) => ({ ...r, days: i === 0 ? 7 : 1 }));
+    const s2 = spec(packets(onTheLine), { list: { type: 'list', entity: 'packet' } });
+    expect(tile(bandOn(s2, 'list'), 'past_limit')).toBeNull();
   });
 
   it('sum adds the amount column and says how many rows it came from', () => {
@@ -219,9 +231,21 @@ describe('tone is read off the figure, not off a category', () => {
   });
 
   it('a waited duration carries no tone, because nothing states the line it is measured against', () => {
-    const s = spec(packets(SIX), { list: { type: 'list', entity: 'packet' } });
+    /*
+     * `expect(oldest && oldest.tone).toBeNull()` on the six-row fixture is what this was, and
+     * it asserted nothing: the cap drops `oldest` there, so the short-circuit returned null and
+     * a mutation toning every duration red survived. A tile has to BE here to be checked.
+     */
+    const s = spec({
+      packet: {
+        label: 'Packet', plural: 'Packets',
+        fields: [{ key: 'filed_at', type: 'datetime' }],
+        rows: SIX.map((r) => ({ id: r.id, filed_at: r.filed_at })),
+      },
+    }, { list: { type: 'list', entity: 'packet' } });
     const oldest = tile(bandOn(s, 'list'), 'oldest');
-    expect(oldest && oldest.tone).toBeNull();
+    expect(oldest).not.toBeNull();
+    expect(oldest!.tone).toBeNull();
   });
 
   it('warned rows are amber and are NOT counted as over, so one row is never both', () => {
@@ -241,6 +265,54 @@ describe('tone is read off the figure, not off a category', () => {
       },
     }, { list: { type: 'list', entity: 'packet' } });
     expect(tile(bandOn(s, 'list'), 'past_limit')).toMatchObject({ figure: 0, tone: 'attention' });
+  });
+});
+
+/* ------------------------------------------------------------------ the helper itself */
+
+describe('rowsPastLimit, held to its own promise rather than to what the band happens to show', () => {
+  /*
+   * The band prints `over` and ignores `warned`, so a mutation making one row count as BOTH
+   * survived every test above. That is a gap in the tests, not dead code: this helper is
+   * exported with a documented contract that the two counts never overlap, and the next reader
+   * to use it for an amber band would inherit a figure that double-counts the worst rows.
+   */
+  function fieldOn(rows: Array<Record<string, unknown>>, over: Record<string, unknown>) {
+    const s = spec({
+      packet: {
+        label: 'Packet', plural: 'Packets',
+        fields: [{ key: 'days', type: 'number', ...over }],
+        rows,
+      },
+    }, { list: { type: 'list', entity: 'packet' } });
+    const e = entitiesOf(s).find((x) => x.key === 'packet')!;
+    return { entity: e, field: e.fields.find((f) => f.key === 'days')! };
+  }
+
+  it('a row over the ceiling is counted as over and NOT also as warned', () => {
+    // 9 is over 7 and is also at or past warn 5. It is one row, so it is one count.
+    const { entity, field } = fieldOn([{ id: 'a', days: 9 }], { max: 7, warn: 5 });
+    expect(rowsPastLimit(entity, field)).toEqual({ over: 1, warned: 0 });
+  });
+
+  it('the two counts together never exceed the rows that carry a number', () => {
+    const { entity, field } = fieldOn(
+      [{ id: 'a', days: 9 }, { id: 'b', days: 6 }, { id: 'c', days: 1 }, { id: 'd' }],
+      { max: 7, warn: 5 },
+    );
+    const { over, warned } = rowsPastLimit(entity, field);
+    expect({ over, warned }).toEqual({ over: 1, warned: 1 });
+    expect(over + warned).toBeLessThanOrEqual(3);
+  });
+
+  it('no stated warn means no warned rows, rather than a guessed fraction of the ceiling', () => {
+    const { entity, field } = fieldOn([{ id: 'a', days: 6 }, { id: 'b', days: 9 }], { max: 7 });
+    expect(rowsPastLimit(entity, field)).toEqual({ over: 1, warned: 0 });
+  });
+
+  it('no stated ceiling means nothing is past anything', () => {
+    const { entity, field } = fieldOn([{ id: 'a', days: 9 }], {});
+    expect(rowsPastLimit(entity, field)).toEqual({ over: 0, warned: 0 });
   });
 });
 
@@ -283,9 +355,19 @@ describe('how long the oldest has waited', () => {
   });
 
   it('is absent when the earliest row is not actually in the past', () => {
-    // Every row filed after the last event. A negative wait is not a wait.
-    const future = SIX.map((r) => ({ ...r, filed_at: '2026-11-25T18:00:00Z' }));
-    const s = spec(packets(future), { list: { type: 'list', entity: 'packet' } });
+    /*
+     * On the THIN entity, so the cap cannot be what removes the tile. Written first against
+     * the six-row fixture, where `oldest` is the fifth of five measures and is dropped by the
+     * cap regardless: the test passed, and a mutation deleting the comparison survived it.
+     */
+    const s = spec({
+      packet: {
+        label: 'Packet', plural: 'Packets',
+        fields: [{ key: 'filed_at', type: 'datetime' }],
+        // Every row filed after the last event. A negative wait is not a wait.
+        rows: SIX.map((r) => ({ id: r.id, filed_at: '2026-11-25T18:00:00Z' })),
+      },
+    }, { list: { type: 'list', entity: 'packet' } });
     expect(tile(bandOn(s, 'list'), 'oldest')).toBeNull();
   });
 });
@@ -312,6 +394,24 @@ describe('a screen that already counts per status does not get the same count tw
     const sp = visualPlan(s).screens.find((x) => x.screen === screen)!;
     expect(sp.blocks.some((b) => b.kind === 'status_pills')).toBe(true);
     expect(tile(bandOn(s, screen), 'in_state')).toBeNull();
+  });
+
+  it('a HOME screen whose pills were refused keeps in_state, so the figure is not lost twice', () => {
+    /*
+     * THE CASE THE RULE EXISTS FOR, and the one a screen-type check gets wrong.
+     *
+     * These events name work ids no row carries, so nothing scores as the primary work entity
+     * and the home branch pushes no status pills at all. A band that dropped its attention
+     * count because the screen is CALLED a home screen would take the figure off a page that
+     * never showed it. Reading what was actually drawn is the whole point of planning the band
+     * last.
+     */
+    const orphan = spec(packets(SIX), {
+      today: { type: 'home', title: 'Today', entity: 'packet' },
+    }, [ev({ event_id: 'e1', work_id: 'nothing-points-here', occurred_at: '2026-11-25T12:00:00Z' })]);
+    const sp = visualPlan(orphan).screens.find((x) => x.screen === 'today')!;
+    expect(sp.blocks.some((b) => b.kind === 'status_pills')).toBe(false);
+    expect(tile(bandOn(orphan, 'today'), 'in_state')).toMatchObject({ figure: 3, tone: 'bad' });
   });
 
   it('a plain list draws no pills, so its band keeps in_state', () => {
