@@ -426,6 +426,16 @@ describe('ConnectedDemoSharePanel: the pre-publish review', () => {
     expect(container.textContent).toContain('No client interview is on file');
     expect(container.textContent).toContain('This is not a pass');
     expect(buttonSaying('publish my demo')?.disabled).toBe(false);
+
+    /*
+     * The assertion this block exists for, and the one it was missing: a review that could not
+     * run must NOT also carry the reassuring sentence. A mutation that merged the two branches
+     * passed every other test here, and the result would have told the reader "none of their
+     * wording appears in the demo" about a comparison that never happened. That is the precise
+     * false reassurance the whole review exists to prevent, so it is pinned negatively.
+     */
+    expect(container.textContent).not.toContain('None of their wording appears');
+    expect(container.textContent).not.toContain('Checked against');
   });
 
   it('distinguishes an interview that exists but was too thin from one that is absent', async () => {
@@ -438,6 +448,8 @@ describe('ConnectedDemoSharePanel: the pre-publish review', () => {
     await render();
     expect(container.textContent).toContain('had nothing long enough to compare');
     expect(container.textContent).not.toContain('No client interview is on file');
+    // Same negative as above: thin is not clean either.
+    expect(container.textContent).not.toContain('None of their wording appears');
   });
 
   it('publishes when the review itself failed to load, and shows no review at all', async () => {
