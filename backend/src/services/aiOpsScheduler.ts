@@ -133,6 +133,14 @@ const UNINSTRUMENTED_AGENTS = new Set([
   // closes the matching gap on the OUTER cron-tracking gate, so run/error
   // counts land on her real AiAgent row too, not the retired legacy names.
   'Dara',
+  // LNK-1 follow-up (2026-12-06). MarketingChannelHealth's runner calls
+  // runChannelHealthScan() directly and never touches its own AiAgent row, and it is not
+  // wrapped in trackAgentRun() either, so neither writer existed: run_count read 0 and
+  // last_run_at read NULL through two VERIFIED production runs (manual 11:45:32Z, cron
+  // 12:35:00Z). That is the same lie RevenueOpportunityAgent told above, shipped into the
+  // one ticket about a monitor that recorded nothing. This wrapper is the only fix that
+  // does not make the scan write its own bookkeeping.
+  'MarketingChannelHealth',
 ]);
 
 // ─── Live Task Registry ─────────────────────────────────────────────────────
