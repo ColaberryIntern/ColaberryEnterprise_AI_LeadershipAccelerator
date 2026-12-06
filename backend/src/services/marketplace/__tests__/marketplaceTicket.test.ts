@@ -132,6 +132,11 @@ describe('a Basecamp failure at each step resumes on the next press without dupl
     expect(s.todos[0].completed).toBe(true);
     expect(s.lists).toHaveLength(1);
   });
+  it('the Brief poster answers not_found: it is pending, never silently skipped', async () => {
+    const { deps } = world();
+    deps.postBrief = jest.fn(async () => 'not_found' as const);
+    expect(await ensureMarketplaceTicketWith(ID, 'ali@colaberry.com', deps)).toMatchObject({ kind: 'opened', pending: ['Brief', 'Close to-do 1'] });
+  });
   it('the gate refuses the close: to-do 1 stays open, the key is released, and it says so', async () => {
     const { s, deps } = world();
     s.refuse = true;

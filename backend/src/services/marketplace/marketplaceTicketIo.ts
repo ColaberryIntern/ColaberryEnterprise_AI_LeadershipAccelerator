@@ -8,6 +8,7 @@
  * (our data only); a board-supplied page is never accepted here, so job text can never reach Basecamp that way.
  */
 import type { BriefDeps, BriefPostOutcome, BriefReason } from '../board/boardBriefTicket';
+import { esc } from '../board/boardBriefHtml';
 import { ensureMarketplaceTicketWith, type MarketTicketDeps, type MarketTicketOutcome } from './marketplaceTicket';
 
 export async function marketplaceBriefDeps(): Promise<BriefDeps> {
@@ -58,7 +59,7 @@ export async function defaultTicketDeps(): Promise<MarketTicketDeps> {
     async postScoreCard(todoId, o) {
       const page = scoreCardPage(o, new Date());
       const sgid = await mb.uploadAttachment(`score-card-${o.sourceJobId.replace(/[^A-Za-z0-9~-]/g, '')}.pdf`, await renderBriefPdf(page.html), 'application/pdf');
-      await mb.postComment(todoId, `<div><strong>📊 Score card</strong>: ${o.score ?? 'not scored'} out of 100${o.band ? ` (${o.band})` : ''}.</div><bc-attachment sgid="${sgid}"></bc-attachment>`);
+      await mb.postComment(todoId, `<div><strong>📊 Score card</strong>: ${esc(o.score ?? 'not scored')} out of 100${o.band ? ` (${esc(o.band)})` : ''}.</div><bc-attachment sgid="${sgid}"></bc-attachment>`);
     },
     claim: (t, k) => store.claimEvent(t, k),
     release: (t, k) => store.releaseEvent(t, k),

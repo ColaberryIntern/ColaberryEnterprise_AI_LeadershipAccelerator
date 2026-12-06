@@ -155,7 +155,10 @@ async function listAndTodos(o: Opportunity, actorEmail: string, deps: MarketTick
 async function finish(o: Opportunity, ticket: StoredTicket, actorEmail: string, deps: MarketTicketDeps, done: Set<string>): Promise<string[]> {
   const pending: string[] = [];
   if (!done.has(KEYS.brief)) {
-    try { await deps.postBrief(o.id, actorEmail); } catch (err) { log('warn', 'marketplace_ticket_brief_failed', err, { id: o.id }); pending.push('Brief'); }
+    try {
+      const r = await deps.postBrief(o.id, actorEmail);
+      if (r === 'not_found' || r === 'no_ticket') pending.push('Brief');
+    } catch (err) { log('warn', 'marketplace_ticket_brief_failed', err, { id: o.id }); pending.push('Brief'); }
   }
   if (!done.has(KEYS.score) && (await deps.claim(ticket.id, KEYS.score))) {
     try { await deps.postScoreCard(ticket.todoId, o); } catch (err) {
