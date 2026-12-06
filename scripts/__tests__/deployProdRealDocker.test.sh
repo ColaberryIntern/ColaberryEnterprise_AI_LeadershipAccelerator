@@ -36,7 +36,7 @@ git -C "$HERE/../.." show f4366faa01f474dbe75e9c0ce20ab968397ec530:scripts/deplo
 cp "$HERE/../deploy-prod.sh" "$HERE/lib/realdocker/"{docker-wrapper.sh,env.sh,regtag.sh,cases.sh,inner.sh,recovery-blocks.md} "$WORK/"
 
 OUTER_ID="$(docker info -f '{{.ID}}')"
-docker run -d --privileged --name "$RUN" --label "deploytest=$RUN" -v "$RUN:/var/lib/docker" "$DIND" >/dev/null \
+docker run -d --privileged --name "$RUN" --label "deploytest=$RUN" -v "$RUN:/var/lib/docker" "$DIND" --debug >/dev/null \
   || refuse "could not start the dind container"
 for _ in $(seq 1 60); do docker exec "$RUN" docker info >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$RUN" docker info >/dev/null 2>&1 || refuse "the inner Docker did not start"
@@ -45,3 +45,9 @@ for f in "$WORK"/*; do docker cp "$f" "$RUN:/dt/src/" >/dev/null; done
 docker exec "$RUN" apk add --no-cache -q bash git util-linux coreutils procps findutils grep curl >/dev/null \
   || refuse "could not install test tools in the dind container"
 docker exec -e OUTER_ID="$OUTER_ID" "$RUN" bash /dt/src/inner.sh
+RC=$?
+if [ "$RC" -ne 0 ]; then
+  echo "--- inner Docker daemon log (debug), image lines only ---"
+  docker logs "$RUN" 2>&1 | grep -iE 'dangling|untag|image (create|update|delete)|ImageDelete|pullTag|f1-' | tail -120
+fi
+exit "$RC"

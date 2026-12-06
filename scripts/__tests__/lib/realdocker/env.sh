@@ -64,20 +64,48 @@ build_images() {
   prune
 }
 
+recs() { names_of "$1" | tr '\n' ' '; }
+
+# F1 diagnostic (the owner's one-off approval after run 4). The old image's records are read
+# RIGHT AFTER the pull that moves a tag away from it, before any cleanup, in three shapes:
+#   only:   the moved tag is the old image's only record
+#   second: the old image also has a second tag (the running image keeps :main in the design)
+#   local:  as second, but the moved tag was made locally with docker tag (the design's step 3)
+# Each shape starts from an empty image store. Returns 0 only if moby-dangling@old exists.
+f1_case() { # f1_case <shape>
+  local shape="$1" svc=intelligence r="${REG}intelligence" t="f1-$1" since o n
+  o="${IMG[$svc:old]}"; n="${IMG[$svc:new]}"
+  prune
+  log "F1 $shape: start: [$(recs "$o")]"
+  since="$(date +%s)"
+  case "$shape" in
+    only)   reg_tag "$svc" "$o" "$t" && "$REAL" pull -q "$r:$t" >/dev/null ;;
+    second) reg_tag "$svc" "$o" "$t" && "$REAL" pull -q "$r:$t" >/dev/null && "$REAL" tag "$o" "$r:f1-keep" ;;
+    local)  reg_tag "$svc" "$o" f1-src && "$REAL" pull -q "$r:f1-src" >/dev/null && "$REAL" tag "$o" "$r:$t" ;;
+  esac || { log "F1 $shape: setup failed"; return 1; }
+  log "F1 $shape: before the pull: [$(recs "$o")]"
+  reg_tag "$svc" "$n" "$t" && "$REAL" pull -q "$r:$t" >/dev/null || { log "F1 $shape: the pull failed"; return 1; }
+  log "F1 $shape: right after the pull: [$(recs "$o")]"
+  local now=0; has_dangling "$o" && now=1
+  sleep 2
+  log "F1 $shape: 2s later: [$(recs "$o")]"
+  log "F1 $shape: image events: $("$REAL" events --since "$since" --until "$(date +%s)" --filter type=image \
+        --format '{{.Action}} {{.Actor.ID}} {{index .Actor.Attributes "name"}}' 2>&1 | tr '\n' ';')"
+  [ "$now" -eq 1 ]
+}
+
 # Check every Docker operation the cases rely on, and report ALL that fail at once.
 preflight() {
-  local o n p bad_ops="" r="${REG}intelligence"
+  local o n p bad_ops="" r="${REG}intelligence" s f1_bad=""
   o="${IMG[intelligence:old]}"; n="${IMG[intelligence:new]}"
   reg_tag intelligence "$o" pf && [ "$(digest_of "$r:pf")" = "$o" ] \
     || bad_ops+=" [the registry API cannot copy a tag]"
   "$REAL" pull -q "$r:pf" >/dev/null 2>&1 && [ "$("$REAL" image inspect -f '{{.Id}}' "$r:pf" 2>/dev/null)" = "$o" ] \
     || bad_ops+=" [a tag pull does not give a local ID equal to the registry digest]"
   "$REAL" tag "$o" "$r:pf-id" >/dev/null 2>&1 || bad_ops+=" [docker tag by image ID fails]"
-  reg_tag intelligence "$n" pf
-  "$REAL" pull -q "$r:pf" >/dev/null 2>&1
-  "$REAL" rmi "$r:pf-id" >/dev/null 2>&1
-  [ "$(ctr -n moby images ls -q "name==moby-dangling@$o,target.digest==$o")" = "moby-dangling@$o" ] \
-    || bad_ops+=" [a tag pull did not make moby-dangling for the old image (F1)]"
+  for s in only second local; do f1_case "$s" || f1_bad+=" $s"; done
+  [ -z "$f1_bad" ] || bad_ops+=" [F1: no moby-dangling for the old image right after the pull, in shape(s):$f1_bad]"
+  reg_tag intelligence "$n" pf && "$REAL" pull -q "$r:pf" >/dev/null 2>&1
   p="$(names_of "$n" | head -1)"
   { ctr -n moby images tag --local "$p" "moby-dangling@$n" >/dev/null 2>&1 || ctr -n moby images tag "$p" "moby-dangling@$n" >/dev/null 2>&1; } \
     && has_dangling "$n" || bad_ops+=" [ctr cannot make a dangling record]"
