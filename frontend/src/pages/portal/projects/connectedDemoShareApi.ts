@@ -90,6 +90,43 @@ function toFailure(err: unknown): ConnectedDemoShareRequestError {
   return new ConnectedDemoShareRequestError('unknown', 'Something went wrong. Please try again.');
 }
 
+/** One run of words the demo shares with something the client said. */
+export interface DemoPublishOverlap {
+  path: string;
+  shared: string;
+  words: number;
+  statement: { label: string; text: string; verbatim: boolean };
+}
+
+/**
+ * What the demo would say in public, held against what the client actually said.
+ *
+ * `compared` is the field that matters and it is deliberately NOT "clean": it is false both when
+ * overlap was found AND when there was nothing to compare against. A caller that renders those
+ * two the same way turns a check that could not run into a green light, which is the whole failure
+ * this review exists to prevent. See `backend/src/services/sbp/demoSpec/publishReview.ts`.
+ */
+export interface DemoPublishReview {
+  project_id: string;
+  prose: { path: string; text: string }[];
+  overlaps: DemoPublishOverlap[];
+  strings_scanned: number;
+  statements_compared: number;
+  compared: boolean;
+  spec_source: 'stored' | 'build_artifact';
+  published: boolean;
+  understanding_missing: boolean;
+}
+
+export async function getDemoPublishReview(projectId: string): Promise<DemoPublishReview> {
+  try {
+    const res = await api.get('/api/portal/project/demo/publish-review', { params: { project_id: projectId } });
+    return res.data as DemoPublishReview;
+  } catch (err) {
+    throw toFailure(err);
+  }
+}
+
 export async function getConnectedDemoShare(projectId: string): Promise<ConnectedDemoShareState> {
   try {
     const res = await api.get('/api/portal/project/demo/share', { params: { project_id: projectId } });

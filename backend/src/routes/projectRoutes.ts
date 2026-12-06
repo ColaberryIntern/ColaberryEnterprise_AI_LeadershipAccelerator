@@ -527,6 +527,36 @@ router.post('/api/portal/project/demo/share', requireParticipant, async (req: Re
 });
 
 /**
+ * GET /api/portal/project/demo/publish-review
+ * What this demo would say in public, held against what the client actually said.
+ *
+ * READ ONLY. It does not adopt, publish or store anything, so opening the review never changes
+ * what is served. Mounted beside the share endpoints because it is read by the same panel, at the
+ * same moment, under the same `requireParticipant` guard and the same ownership rule.
+ *
+ * Exists because `contentPolicy` cannot see the client's brief on the platform-build path: its
+ * only live needle there is our own `organization_name`, and the brief lives in
+ * `enterprise_intakes` and the understanding record. See `demoSpec/publishReview.ts` for why this
+ * is a review a person reads rather than a guard that refuses.
+ */
+router.get('/api/portal/project/demo/publish-review', requireParticipant, async (req: Request, res: Response) => {
+  try {
+    const projectId = String(req.query.project_id || '');
+    if (!projectId) { res.status(400).json({ error: 'project_id is required' }); return; }
+    const { getDemoPublishReview } = await import('../services/sbp/demoPublishReviewService');
+    res.json(await getDemoPublishReview(req.participant!.sub, projectId));
+  } catch (err: any) {
+    const status = err?.error_class === 'NotFoundError' ? 404
+      : err?.error_class === 'ForbiddenError' ? 403 : 500;
+    console.error('[ProjectRoutes] GET /project/demo/publish-review error:', err?.error_class, err.message);
+    res.status(status).json({
+      error: status === 500 ? 'Could not build the publish review.' : err.message,
+      error_class: err?.error_class,
+    });
+  }
+});
+
+/**
  * GET /api/portal/project/portfolio/share
  * Read the current sharing state (token + enabled) for the participant's project.
  */

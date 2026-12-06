@@ -27,6 +27,7 @@ jest.mock('../connectedDemoShareApi', () => {
     ...actual,
     getConnectedDemoShare: jest.fn(),
     setConnectedDemoShare: jest.fn(),
+    getDemoPublishReview: jest.fn(),
   };
 });
 
@@ -73,6 +74,16 @@ const links = (): HTMLAnchorElement[] => Array.from(container.querySelectorAll('
 const buttonSaying = (text: string): HTMLButtonElement | undefined =>
   Array.from(container.querySelectorAll('button'))
     .find((b) => (b.textContent || '').toLowerCase().includes(text.toLowerCase())) as HTMLButtonElement | undefined;
+
+/*
+ * By default the review is UNAVAILABLE in these tests, which keeps every assertion written before
+ * it existed meaning the same thing. It is also the behavior worth defaulting to: a panel whose
+ * secondary read failed must still publish, so "review missing" is the state that must never
+ * block. The tests that care about the review opt in by resolving this mock.
+ */
+beforeEach(() => {
+  api.getDemoPublishReview.mockRejectedValue(new Error('no review in this test'));
+});
 
 afterEach(() => {
   act(() => { root?.unmount(); });
@@ -330,5 +341,144 @@ describe('what it says when the server refuses', () => {
     );
     await render();
     expect(container.textContent).toContain('Could not read your demo settings');
+  });
+});
+
+/*
+ * THE PRE-PUBLISH REVIEW.
+ *
+ * The property that carries this block is the asymmetry: the review BLOCKS only when it actually
+ * found the client's wording. Every other outcome, including the review failing to load and the
+ * review having nothing to compare against, must leave publishing possible. A reading aid that
+ * can refuse to publish is a worse bug than the leak it was added to catch, and a tick-box
+ * demanded of students who have no client at all is how a real warning stops being read.
+ */
+describe('ConnectedDemoSharePanel: the pre-publish review', () => {
+  const review = (over: Partial<shareApi.DemoPublishReview> = {}): shareApi.DemoPublishReview => ({
+    project_id: PROJECT,
+    prose: [{ path: 'app.descriptor', text: 'From drawing takeoff to a signed millwork quote' }],
+    overlaps: [],
+    strings_scanned: 40,
+    statements_compared: 12,
+    compared: true,
+    spec_source: 'build_artifact',
+    published: false,
+    understanding_missing: false,
+    ...over,
+  });
+
+  const LIFTED: shareApi.DemoPublishOverlap = {
+    path: 'screens.quotes.blurb',
+    shared: 'quotes sit for three days before anyone prices them',
+    words: 9,
+    statement: { label: 'pain (their words)', text: 'our quotes sit for three days before anyone prices them', verbatim: true },
+  };
+
+  it('holds publishing until the reader says the lifted wording is fine', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review({ overlaps: [LIFTED], compared: false }));
+    await render();
+
+    expect(container.textContent).toContain('1 place reuses');
+    expect(container.textContent).toContain('quotes sit for three days before anyone prices them');
+    expect(container.textContent).toContain('their words');
+    expect(buttonSaying('publish my demo')?.disabled).toBe(true);
+
+    const box = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(box).toBeTruthy();
+    // `box.click()` rather than setting `.checked` and firing a synthetic change: React keeps its
+    // own value tracker for a controlled checkbox, so a hand-set property with a dispatched
+    // `change` never reaches `onChange` and the assertion below fails against working code.
+    await act(async () => { box.click(); });
+
+    expect(buttonSaying('publish my demo')?.disabled).toBe(false);
+  });
+
+  it('counts the places rather than saying "1 place" for several', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review({
+      overlaps: [LIFTED, { ...LIFTED, path: 'events[2].why' }],
+      compared: false,
+    }));
+    await render();
+    expect(container.textContent).toContain('2 places reuse');
+  });
+
+  it('publishes freely when the comparison ran and found nothing, and says what it checked', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review());
+    await render();
+
+    expect(container.textContent).toContain('Checked against 12 things your client said');
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(buttonSaying('publish my demo')?.disabled).toBe(false);
+  });
+
+  it('refuses to call "nothing to compare" a pass, and still does not block', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review({
+      statements_compared: 0,
+      compared: false,
+      understanding_missing: true,
+    }));
+    await render();
+
+    expect(container.textContent).toContain('No client interview is on file');
+    expect(container.textContent).toContain('This is not a pass');
+    expect(buttonSaying('publish my demo')?.disabled).toBe(false);
+  });
+
+  it('distinguishes an interview that exists but was too thin from one that is absent', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review({
+      statements_compared: 0,
+      compared: false,
+      understanding_missing: false,
+    }));
+    await render();
+    expect(container.textContent).toContain('had nothing long enough to compare');
+    expect(container.textContent).not.toContain('No client interview is on file');
+  });
+
+  it('publishes when the review itself failed to load, and shows no review at all', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockRejectedValue(new Error('network'));
+    await render();
+
+    expect(container.querySelector('[data-testid="demo-publish-review"]')).toBeNull();
+    expect(buttonSaying('publish my demo')?.disabled).toBe(false);
+  });
+
+  it('shows the demo prose on request and not before, so the card stays readable', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(ADOPTABLE);
+    api.getDemoPublishReview.mockResolvedValue(review());
+    await render();
+
+    expect(container.querySelector('[data-testid="demo-publish-review-prose"]')).toBeNull();
+    await act(async () => {
+      buttonSaying('what the demo says in public')?.dispatchEvent(new Event('click', { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="demo-publish-review-prose"]')).toBeTruthy();
+    expect(container.textContent).toContain('From drawing takeoff to a signed millwork quote');
+  });
+
+  it('never asks for the review on an already published demo, whose link is already out', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(PUBLISHED);
+    await render();
+    expect(api.getDemoPublishReview).not.toHaveBeenCalled();
+  });
+
+  it('never asks for the review when there is no demo to read', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(NOTHING);
+    await render();
+    expect(api.getDemoPublishReview).not.toHaveBeenCalled();
+  });
+
+  it('reviews a student-built demo too, not just a platform-built one', async () => {
+    api.getConnectedDemoShare.mockResolvedValue(GENERATED);
+    api.getDemoPublishReview.mockResolvedValue(review({ overlaps: [LIFTED], compared: false }));
+    await render();
+    expect(api.getDemoPublishReview).toHaveBeenCalledWith(PROJECT);
+    expect(buttonSaying('publish my demo')?.disabled).toBe(true);
   });
 });
