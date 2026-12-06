@@ -90,6 +90,37 @@ export interface ContentProblem {
   message: string;
 }
 
+/**
+ * The ONE path the restricted-value scan does not read, and why it is exempt.
+ *
+ * `source.inputs` is the list of repository-relative files a build read. It is written by the
+ * platform, not by a person, and the engine never displays it (`demoKitAssets/index.html` reads
+ * only `source.project`, `plan_version`, `plan_sha256`, `seed` and `generated_at`). Every entry
+ * begins with `.colaberry/`, because that is the name of this platform's own tooling directory,
+ * and the platform's own `projects.organization_name` is "Colaberry". So on every demo the
+ * platform builds for ITSELF the needle is guaranteed to appear in that one field, and
+ * publishing was therefore impossible rather than merely awkward.
+ *
+ * Measured, not supposed: on 2026-12-06 `Millwork Quoting Automation` was refused at
+ * `source.inputs[0]` and `source.inputs[1]`, which held `.colaberry/plan.json` and
+ * `.colaberry/manifest.json`. Nothing confidential was in either. `Pay Application Automation`
+ * published the same day only because its spec happens to carry no `inputs` at all.
+ *
+ * Note which way the collision runs: a demo built for a CLIENT does not trip this, because
+ * `.colaberry/` does not contain the client's name. The guard only ever fires on our own.
+ *
+ * WHAT THIS DOES NOT EXEMPT, deliberately:
+ *   - every other field of `source`, `source.project` included, which is prose a person wrote;
+ *   - a nested value underneath `inputs`. The pattern is anchored to a string ELEMENT, so
+ *     `source.inputs[0]` is exempt and `source.inputs[0].label` is not: a producer that starts
+ *     writing objects there gets scanned again rather than silently inheriting this trust;
+ *   - the shape itself, which `demoSpec/contract.ts` still holds to an array of strings.
+ *
+ * This NARROWS a compliance control, which CLAUDE.md's Autonomy Model places outside
+ * implementation autonomy. Ali decided it on 2026-12-06, presented against three alternatives.
+ */
+export const SCAN_EXEMPT_PATH = /^source\.inputs\[\d+\]$/;
+
 /** Walk every string in a nested structure, reporting its JSON path. */
 function walkStrings(
   node: unknown,
@@ -158,6 +189,8 @@ export function checkDemoSpecContent(
 
   if (needles.length) {
     walkStrings(candidate, '', (value, at) => {
+      // See SCAN_EXEMPT_PATH. One field, anchored, and nothing a person wrote.
+      if (SCAN_EXEMPT_PATH.test(at)) return;
       const hay = value.toLowerCase();
       for (const n of needles) {
         if (hay.includes(n.value.toLowerCase())) {

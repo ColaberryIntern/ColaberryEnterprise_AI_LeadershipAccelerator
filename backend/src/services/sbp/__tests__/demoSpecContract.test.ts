@@ -179,6 +179,78 @@ describe('content policy: restricted project text cannot be published', () => {
   });
 });
 
+/*
+ * THE ONE EXEMPT FIELD.
+ *
+ * `source.inputs` holds the repository-relative paths a build read, and they all begin with the
+ * platform's own tooling directory, `.colaberry/`. The platform's own `organization_name` is
+ * "Colaberry", so the scan was guaranteed to fire there and no platform-built demo carrying
+ * `inputs` could be published at all. Measured on a real refusal, 2026-12-06.
+ *
+ * Both directions, as this file's own header demands: the exemption works, AND it is the only
+ * thing exempt. The second half is the one that matters, because an exemption that quietly
+ * covered its neighbours would be a hole rather than a fix.
+ */
+describe('content policy: source.inputs is exempt, and nothing else is', () => {
+  const RESTRICTED = { organization_name: 'Colaberry' };
+  const withSource = (source: Record<string, unknown>) => validSpec({ source });
+
+  it('publishes a spec whose inputs carry the platform tooling directory', () => {
+    const spec = withSource({
+      inputs: ['.colaberry/plan.json', '.colaberry/manifest.json', 'command-center/data-model.json'],
+    });
+    expect(checkDemoSpecContent(spec, RESTRICTED)).toEqual([]);
+    expect(isDemoSpecContentClean(spec, RESTRICTED)).toBe(true);
+  });
+
+  it('still refuses the SAME value in any other field of source', () => {
+    for (const field of ['project', 'seed', 'plan_version', 'generated_at', 'plan_sha256', 'kit_version']) {
+      const problems = checkDemoSpecContent(withSource({ [field]: 'built for Colaberry' }), RESTRICTED);
+      expect(problems.map((p) => p.path)).toContain(`source.${field}`);
+    }
+  });
+
+  it('still refuses the same value everywhere else in the spec', () => {
+    const spec = validSpec({
+      app: { name: 'Colaberry Quoting', descriptor: 'x', persona: { name: 'a', role: 'b' } },
+      source: { inputs: ['.colaberry/plan.json'] },
+    });
+    const problems = checkDemoSpecContent(spec, RESTRICTED);
+    expect(problems.length).toBe(1);
+    expect(problems[0].path).toBe('app.name');
+  });
+
+  it('does NOT exempt a nested value underneath inputs, so an object there is scanned', () => {
+    const spec = withSource({ inputs: [{ path: '.colaberry/plan.json' }] });
+    const problems = checkDemoSpecContent(spec, RESTRICTED);
+    expect(problems.map((p) => p.path)).toEqual(['source.inputs[0].path']);
+  });
+
+  it('does not exempt a field merely NAMED inputs somewhere else', () => {
+    const spec = validSpec({ events: [validEvent({ side_effects: ['.colaberry/plan.json'] })] });
+    expect(checkDemoSpecContent(spec, RESTRICTED).length).toBeGreaterThan(0);
+  });
+
+  /*
+   * The LEADING anchor, pinned on its own.
+   *
+   * Without `^source\.` the pattern would exempt an `inputs` array anywhere in the spec, and
+   * `entities` is an open record, so a producer could put one there. This is the assertion that
+   * fails if somebody later relaxes the start of the pattern.
+   */
+  it('does not exempt an inputs array that is NOT under source', () => {
+    const spec = validSpec({ entities: { quote: { inputs: ['.colaberry/plan.json'] } } });
+    const problems = checkDemoSpecContent(spec, RESTRICTED);
+    expect(problems.map((p) => p.path)).toEqual(['entities.quote.inputs[0]']);
+  });
+
+  it('exempts the scan only, never the shape: the contract still wants strings', () => {
+    const bad = withSource({ inputs: [{ path: '.colaberry/plan.json' }] });
+    expect(isDemoSpecShapeValid(bad)).toBe(false);
+    expect(isDemoSpecShapeValid(withSource({ inputs: ['.colaberry/plan.json'] }))).toBe(true);
+  });
+});
+
 /**
  * The keys the pictures are drawn from.
  *
