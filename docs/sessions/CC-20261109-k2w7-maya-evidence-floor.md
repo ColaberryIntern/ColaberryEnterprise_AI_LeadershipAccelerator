@@ -153,3 +153,62 @@ Ali's:
 - A week of reviewed `maya_email_ledger` rows. **One row today**, 3 Dec.
 
 Nothing here sends anything, and nothing here can promote anything.
+
+---
+
+## Deployed and production-verified
+
+**2026-12-06.** PR #4753 merged as `d5f64da6e`, confirmed in main by ancestry
+(`git merge-base --is-ancestor`) rather than by reading a status field.
+
+### The deploy carried four other sessions' work, and that was not a choice
+
+Five merges landed on main inside five minutes, and each one **cancelled the
+previous commit's image build** - the known behaviour, hit three times in a row here.
+Main settled at `e73700e88`.
+
+`deploy-prod.sh` refuses any commit that is not exactly `origin/main`
+(`ALLOW_DETACHED_HEAD` is a dev-only escape), so deploying #4753 alone would have
+meant bypassing a production guard. It was not bypassed. The deploy therefore
+shipped #4753 together with #4756, #4752, #4755 and one more, all merged and
+CI-green, none of them tested by this session. Backend only; nginx was not rebuilt,
+so any frontend half of those PRs is still pending its owner's deploy.
+
+### Pre-deploy checks
+
+- no script processes running inside `accelerator-backend`, so nothing died
+  mid-flight. The one `/proc` hit was the checking process itself, which is the known
+  self-match and incidentally proves the read worked
+- deploy lock free, stack on `728ca1496` beforehand
+- `DRY_RUN=1` run first: every host and git guard passed before Docker was touched
+
+### Verified against the running container, not the build
+
+- registry mode, digest `sha256:bb19137b`, stack 0 commits behind `origin/main`
+- `EvidenceFloorNotMet` present in `dist/services/maya/mayaPromotion.js`, so the
+  **gate** shipped and not merely the constant file
+- **the numbers themselves, read out of the running image:**
+  `decisions: 20, rejections: 5`
+- the `decided_at` condition that the surviving M3 mutation exposed is in the
+  shipped query
+- **control:** a string that cannot exist reported absent, so the greps above were
+  reading the real file rather than passing on an empty result
+- container recreated (uptime about a minute), and
+  `https://enterprise.colaberry.ai/health` returns 200 with real JSON, which proves
+  the backend is answering rather than nginx serving static
+
+### The live standing, from the deployed CLI
+
+```
+[ ] decisions   9 of 20   - 11 short
+[ ] rejections  2 of 5   - 3 short
+
+NOT MET. A raise of sendEmail to live is refused until both lines are [x].
+```
+
+### Nothing was switched on, and nothing was sent
+
+`GROWTH_JOURNEY_EXECUTION_ENABLED` is still unset. The approval queue is identical
+to before the deploy: 2 pending, 2 rejected, 7 sent, 802 withdrawn.
+
+Basecamp: comment 10579555727 on todo 10579384689.
