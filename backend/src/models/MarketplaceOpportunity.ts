@@ -6,6 +6,7 @@ import { sequelize } from '../config/database';
  * UNIQUE (source, source_job_id). Status moves only through services/marketplace/opportunityStatus.ts, which keeps
  * `submitted` (and the other outcome states) person-only: the system never submits a proposal.
  * NUMERIC budget columns arrive from pg as strings; JSONB columns are `any` by repo convention (validated upstream).
+ * Job text is deleted 24 hours after content_fetched_at (MK1.4, services/marketplace/retentionPolicy.ts).
  * Schema: db/ensureMarketplaceSchema.ts.
  */
 export interface MarketplaceOpportunityAttributes {
@@ -32,6 +33,8 @@ export interface MarketplaceOpportunityAttributes {
   bc_list_id?: string | number | null;
   bc_list_url?: string | null;
   pulled_by?: string | null;
+  content_fetched_at?: Date | null;
+  content_purged_at?: Date | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -60,6 +63,8 @@ class MarketplaceOpportunity extends Model<MarketplaceOpportunityAttributes> imp
   declare bc_list_id: string | number | null;
   declare bc_list_url: string | null;
   declare pulled_by: string | null;
+  declare content_fetched_at: Date | null;
+  declare content_purged_at: Date | null;
   declare created_at: Date;
   declare updated_at: Date;
 }
@@ -89,6 +94,8 @@ MarketplaceOpportunity.init(
     bc_list_id: { type: DataTypes.BIGINT, allowNull: true },
     bc_list_url: { type: DataTypes.TEXT, allowNull: true },
     pulled_by: { type: DataTypes.TEXT, allowNull: true },
+    content_fetched_at: { type: DataTypes.DATE, allowNull: true },
+    content_purged_at: { type: DataTypes.DATE, allowNull: true },
   },
   { sequelize, tableName: 'marketplace_opportunities', timestamps: true, underscored: true },
 );

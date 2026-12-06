@@ -12,7 +12,8 @@ import { IllegalTransitionError } from '../opportunityStatus';
 const base: NewOpportunity = { source: 'upwork', sourceJobId: ' job-1 ', title: '  Build an AI intake agent ' };
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'o1', source: 'upwork', source_job_id: 'job-1', title: 't', status: 'new', budget_min: '1000.00', budget_max: null,
-  skills: null, matched_service_ids: null, bc_list_id: '123', created_at: new Date(0), updated_at: new Date(0), ...over,
+  skills: null, matched_service_ids: null, bc_list_id: '123', created_at: new Date(0), updated_at: new Date(0),
+  content_fetched_at: new Date(), content_purged_at: null, ...over, // fresh text by default (MK1.4 masks anything past 24 h)
 });
 const person = { kind: 'person' as const, email: 'approver@example.com' };
 const system = { kind: 'system' as const, name: 'scorer' };
@@ -55,16 +56,24 @@ describe('capDescription', () => {
 });
 
 describe('upsertOpportunity', () => {
-  it('inserts with ON CONFLICT that refreshes only proposals_count and updated_at', async () => {
+  it('inserts with ON CONFLICT that refreshes only proposals_count and updated_at while the text is live', async () => {
     query.mockResolvedValueOnce([[{ ...row(), inserted: true }]]);
     const r = await upsertOpportunity({ ...base, skills: ['llm'], client: { payment_verified: true }, proposalsCount: 5 });
     expect(r.inserted).toBe(true);
     const [sql, opts] = query.mock.calls[0];
     expect(sql).toMatch(/ON CONFLICT \(source, source_job_id\) DO UPDATE/);
     const set = sql.split('DO UPDATE')[1].split('RETURNING')[0];
-    expect(set).toMatch(/proposals_count = COALESCE\(EXCLUDED\.proposals_count/);
+    expect(set).toMatch(/ELSE COALESCE\(EXCLUDED\.proposals_count, m\.proposals_count\) END/);
     expect(set).toMatch(/updated_at = now\(\)/);
-    expect(set).not.toMatch(/status|score|band|title|description|bc_list/);
+    expect(set).not.toMatch(/status|score|band|bc_list|pulled_by/);
+    // MK1.4: text columns change ONLY when the stored text has expired; a live row keeps its own text.
+    for (const col of ['title', 'description', 'client', 'skills', 'raw', 'budget_min', 'posted_at']) {
+      expect(set).toMatch(new RegExp(`${col} = CASE WHEN \\(m\\.content_purged_at IS NOT NULL[\\s\\S]*?THEN EXCLUDED\\.${col} ELSE m\\.${col} END`));
+    }
+    expect(set).toMatch(/make_interval\(hours => 24\)/);
+    expect(set).toMatch(/content_fetched_at = CASE WHEN [\s\S]*? THEN now\(\) ELSE m\.content_fetched_at END/);
+    expect(set).toMatch(/content_purged_at = CASE WHEN [\s\S]*? THEN NULL ELSE m\.content_purged_at END/);
+    expect(sql).toMatch(/pulled_by, content_fetched_at\)/);
     expect(opts.bind.slice(0, 2)).toEqual(['upwork', 'job-1']);
     expect(opts.bind[8]).toBe('{"payment_verified":true}');
   });
@@ -88,6 +97,29 @@ describe('upsertOpportunity', () => {
   it('propagates a database error', async () => {
     query.mockRejectedValueOnce(new Error('connection reset'));
     await expect(upsertOpportunity(base)).rejects.toThrow('connection reset');
+  });
+});
+
+describe('reads: MK1.4 masking past 24 hours', () => {
+  const NOW = new Date('2026-12-06T12:00:00Z');
+  const ago = (ms: number) => new Date(NOW.getTime() - ms);
+  const H = 3_600_000;
+  const full = { description: 'secret job text', client: { country: 'US' }, skills: ['llm'], proposals_count: 7, posted_at: ago(H), raw: { a: 1 }, score: 80, band: 'go', status: 'scored' };
+  it('23 h 59 m old: text shown, contentExpired false', () => {
+    const o = toOpportunity(row({ ...full, content_fetched_at: ago(24 * H - 60_000) }), NOW);
+    expect(o).toMatchObject({ contentExpired: false, title: 't', description: 'secret job text', budgetMin: 1000, skills: ['llm'] });
+  });
+  it('exactly 24 h old: masked (title placeholder, text gone), score/band/status kept', () => {
+    const o = toOpportunity(row({ ...full, content_fetched_at: ago(24 * H) }), NOW);
+    expect(o).toMatchObject({ contentExpired: true, title: 'Upwork job job-1', description: null, budgetMin: null, budgetMax: null, client: null, skills: [], proposalsCount: null, postedAt: null });
+    expect(o).toMatchObject({ score: 80, band: 'go', status: 'scored', sourceJobId: 'job-1', bcListId: '123' });
+  });
+  it('purged rows are masked even if the clock was just reset', () => {
+    expect(toOpportunity(row({ ...full, content_purged_at: NOW }), NOW).contentExpired).toBe(true);
+  });
+  it('no content_fetched_at falls back to created_at (fresh: shown; old: masked)', () => {
+    expect(toOpportunity(row({ ...full, content_fetched_at: null, created_at: ago(H) }), NOW).contentExpired).toBe(false);
+    expect(toOpportunity(row({ ...full, content_fetched_at: null, created_at: ago(25 * H) }), NOW).description).toBeNull();
   });
 });
 

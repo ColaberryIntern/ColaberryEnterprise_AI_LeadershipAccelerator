@@ -53,6 +53,14 @@ describe('scoreOpportunities', () => {
     expect(run.skipped).toBe(1);
   });
 
+  it('MK1.4: a job whose text was deleted is never rescored from its placeholder (score kept, nothing written)', async () => {
+    repo.getOpportunity.mockResolvedValue(op({ status: 'scored', contentExpired: true, title: 'Upwork job ~01', budgetMin: null, budgetMax: null }));
+    const run = await scoreOpportunities({ tenantId: 't1', id: 'o1' }, deps());
+    expect(repo.saveScore).not.toHaveBeenCalled();
+    expect(repo.transitionOpportunity).not.toHaveBeenCalled();
+    expect(run).toEqual({ scored: 0, rejected: 0, skipped: 1, failed: [] });
+  });
+
   it('an unknown id scores nothing', async () => {
     repo.getOpportunity.mockResolvedValue(null);
     await expect(scoreOpportunities({ tenantId: 't1', id: 'nope' }, deps())).resolves.toEqual({ scored: 0, rejected: 0, skipped: 0, failed: [] });

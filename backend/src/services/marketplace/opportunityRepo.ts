@@ -3,7 +3,10 @@
  *
  * Idempotency: upsertOpportunity inserts with ON CONFLICT (source, source_job_id) DO UPDATE that refreshes ONLY
  * proposals_count (when the new pull knows it) and updated_at, so pulling or pasting the same job twice leaves one row
- * and never overwrites a score, a status or a Basecamp link. transitionOpportunity locks the row (SELECT ... FOR
+ * and never overwrites a score, a status or a Basecamp link. Exception (MK1.4): once the job text has expired (purged,
+ * or 24 hours old), a new paste is a new person-directed task, so it restores the text and restarts the 24-hour clock.
+ * Retention (MK1.4): toOpportunity masks the job text on any row past retentionPolicy's 24 hours, purged or not, so
+ * nothing older is ever returned to a caller. transitionOpportunity locks the row (SELECT ... FOR
  * UPDATE inside a transaction), checks the edge with opportunityStatus.checkTransition, updates the status and appends
  * one marketplace_opportunity_events row atomically; asking for the status it already has is a no-op.
  *
@@ -14,6 +17,7 @@
  */
 import { sequelize } from '../../config/database';
 import { checkTransition, actorLabel, isStatus, type Actor, type OpportunityStatus } from './opportunityStatus';
+import { isContentExpired, purgedTitle, RETENTION_HOURS } from './retentionPolicy';
 
 export const SOURCES = ['upwork', 'freelancer', 'linkedin', 'manual'] as const;
 export type OpportunitySource = (typeof SOURCES)[number];
@@ -63,6 +67,8 @@ export interface Opportunity {
   proposalsCount: number | null; postedAt: Date | null; status: string; score: number | null; band: string | null;
   scoreBreakdown: unknown; matchedServiceIds: string[]; matchedCaseStudyIds: string[];
   bcListId: string | null; bcListUrl: string | null; pulledBy: string | null; createdAt: Date; updatedAt: Date;
+  /** MK1.4: when the job text arrived, when it was deleted, and whether it is now gone (masked or purged). */
+  contentFetchedAt: Date | null; contentPurgedAt: Date | null; contentExpired: boolean;
 }
 
 const num = (v: unknown): number | null => {
@@ -71,8 +77,11 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function toOpportunity(r: Record<string, any>): Opportunity { // eslint-disable-line @typescript-eslint/no-explicit-any
-  return {
+const toDate = (v: unknown): Date | null => (v ? new Date(v as string) : null);
+
+/** Map a row. Past the retention window (MK1.4) the job text is masked here even if the purge has not run yet. */
+export function toOpportunity(r: Record<string, any>, now: Date = new Date()): Opportunity { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const op: Opportunity = {
     id: r.id, source: r.source, sourceJobId: r.source_job_id, url: r.url ?? null, title: r.title,
     description: r.description ?? null, budgetType: r.budget_type ?? 'unknown', budgetMin: num(r.budget_min),
     budgetMax: num(r.budget_max), client: r.client ?? null, skills: r.skills ?? [], proposalsCount: num(r.proposals_count),
@@ -80,6 +89,12 @@ export function toOpportunity(r: Record<string, any>): Opportunity { // eslint-d
     scoreBreakdown: r.score_breakdown ?? null, matchedServiceIds: r.matched_service_ids ?? [],
     matchedCaseStudyIds: r.matched_case_study_ids ?? [], bcListId: r.bc_list_id == null ? null : String(r.bc_list_id),
     bcListUrl: r.bc_list_url ?? null, pulledBy: r.pulled_by ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+    contentFetchedAt: toDate(r.content_fetched_at), contentPurgedAt: toDate(r.content_purged_at), contentExpired: false,
+  };
+  if (!isContentExpired(r, now)) return op;
+  return {
+    ...op, contentExpired: true, title: purgedTitle(op.source, op.sourceJobId), description: null, budgetMin: null,
+    budgetMax: null, client: null, skills: [], proposalsCount: null, postedAt: null,
   };
 }
 
@@ -109,17 +124,28 @@ export function normalizeNew(input: NewOpportunity): NewOpportunity {
   };
 }
 
+/** True in SQL when the stored row's text has expired (MK1.4): purged, or RETENTION_HOURS since it arrived. */
+const EXPIRED_SQL = `(m.content_purged_at IS NOT NULL
+   OR COALESCE(m.content_fetched_at, m.created_at) <= now() - make_interval(hours => ${RETENTION_HOURS}))`;
+/** On conflict: an expired row takes the new paste's text and restarts the clock; a live row keeps its text. */
+const RESTORED_COLUMNS = ['title', 'description', 'budget_type', 'budget_min', 'budget_max', 'client', 'skills', 'posted_at', 'raw'];
+const restore = (col: string) => `${col} = CASE WHEN ${EXPIRED_SQL} THEN EXCLUDED.${col} ELSE m.${col} END`;
+
 const UPSERT_SQL = `
-  INSERT INTO marketplace_opportunities
+  INSERT INTO marketplace_opportunities AS m
     (source, source_job_id, url, title, description, budget_type, budget_min, budget_max, client, skills,
-     proposals_count, posted_at, raw, pulled_by)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::text[], $11, $12, $13::jsonb, $14)
+     proposals_count, posted_at, raw, pulled_by, content_fetched_at)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::text[], $11, $12, $13::jsonb, $14, now())
   ON CONFLICT (source, source_job_id) DO UPDATE
-    SET proposals_count = COALESCE(EXCLUDED.proposals_count, marketplace_opportunities.proposals_count),
+    SET ${RESTORED_COLUMNS.map(restore).join(', ')},
+        proposals_count = CASE WHEN ${EXPIRED_SQL} THEN EXCLUDED.proposals_count
+                               ELSE COALESCE(EXCLUDED.proposals_count, m.proposals_count) END,
+        content_fetched_at = CASE WHEN ${EXPIRED_SQL} THEN now() ELSE m.content_fetched_at END,
+        content_purged_at = CASE WHEN ${EXPIRED_SQL} THEN NULL ELSE m.content_purged_at END,
         updated_at = now()
   RETURNING *, (xmax = 0) AS inserted`;
 
-/** Insert a job once; a repeat refreshes proposals_count + updated_at only. Returns the row and whether it was new. */
+/** Insert a job once; a repeat refreshes proposals_count + updated_at only, unless its text expired (then restores it). */
 export async function upsertOpportunity(input: NewOpportunity): Promise<{ opportunity: Opportunity; inserted: boolean }> {
   const o = normalizeNew(input);
   const [rows] = await sequelize.query(UPSERT_SQL, {
@@ -151,7 +177,7 @@ export async function listOpportunities(f: ListFilters = {}): Promise<Opportunit
     ORDER BY CASE band WHEN 'go' THEN 0 WHEN 'look' THEN 1 WHEN 'pass' THEN 2 ELSE 3 END, score DESC NULLS LAST, created_at DESC
     LIMIT $${bind.length}`;
   const [rows] = await sequelize.query(sql, { bind });
-  return (rows as Array<Record<string, unknown>>).map(toOpportunity);
+  return (rows as Array<Record<string, unknown>>).map((r) => toOpportunity(r));
 }
 
 /** The score fields the scorer (MK1.5) writes. Status is NOT written here: it moves only via transitionOpportunity. */

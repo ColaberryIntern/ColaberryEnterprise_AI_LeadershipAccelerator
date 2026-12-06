@@ -119,4 +119,41 @@ describeIfDb('marketplace store on a real database', () => {
     );
     expect((rows as Array<{ transition_key: string }>).map((r) => r.transition_key)).toEqual(['drafting->draft_ready#1', 'drafting->draft_ready#2']);
   });
+
+  describe('MK1.4 retention: job text deleted 24 hours after it arrived', () => {
+    const H = 3_600_000;
+    const job = (id: string, extra: Record<string, unknown> = {}) => ({
+      source: 'upwork' as const, sourceJobId: id, title: `Fake ${id}`, description: 'fake job text', skills: ['llm'],
+      client: { country: 'US' }, budgetMin: 5000, budgetMax: 5000, proposalsCount: 4, raw: { fake: true }, ...extra,
+    });
+    const rawRow = async (id: string) => ((await sequelize.query('SELECT * FROM marketplace_opportunities WHERE id = $1', { bind: [id] }))[0] as Array<Record<string, any>>)[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const age = (id: string, ms: number) => sequelize.query('UPDATE marketplace_opportunities SET content_fetched_at = now() - make_interval(secs => $2) WHERE id = $1', { bind: [id, ms / 1000] });
+
+    it('purges exactly-24 h and older rows, keeps 23 h 59 m, expires the never-scored one, and is idempotent; a re-paste restores', async () => {
+      const { purgeExpiredContent } = await import('../contentRetention');
+      const ids = { old: `it-${randomUUID()}`, edge: `it-${randomUUID()}`, live: `it-${randomUUID()}` };
+      const old = (await repo.upsertOpportunity(job(ids.old))).opportunity;
+      const edge = (await repo.upsertOpportunity(job(ids.edge))).opportunity;
+      const live = (await repo.upsertOpportunity(job(ids.live))).opportunity;
+      created.push(old.id, edge.id, live.id);
+      await repo.transitionOpportunity(edge.id, 'scored', { kind: 'system', name: 'scorer' });
+      await age(old.id, 25 * H); await age(edge.id, 24 * H + 1000); await age(live.id, 24 * H - 60_000);
+
+      expect((await repo.getOpportunity(old.id))?.contentExpired).toBe(true); // masked on read before any purge
+      await purgeExpiredContent(new Date());
+      const [o, e, l] = [await rawRow(old.id), await rawRow(edge.id), await rawRow(live.id)];
+      expect(o).toMatchObject({ title: `Upwork job ${ids.old}`, description: null, raw: null, client: null, skills: [], budget_min: null, proposals_count: null, posted_at: null, status: 'expired' });
+      expect(e).toMatchObject({ description: null, status: 'scored' });
+      expect(l).toMatchObject({ description: 'fake job text', content_purged_at: null, status: 'new' });
+
+      const snapshot = JSON.stringify([await rawRow(old.id), await rawRow(edge.id), await rawRow(live.id)]);
+      await purgeExpiredContent(new Date());
+      expect(JSON.stringify([await rawRow(old.id), await rawRow(edge.id), await rawRow(live.id)])).toBe(snapshot);
+
+      await repo.upsertOpportunity(job(ids.edge, { title: 'Pasted again' }));
+      expect(await rawRow(edge.id)).toMatchObject({ title: 'Pasted again', description: 'fake job text', content_purged_at: null, status: 'scored' });
+      await repo.upsertOpportunity(job(ids.live, { title: 'CHANGED', proposalsCount: 11 }));
+      expect(await rawRow(live.id)).toMatchObject({ title: `Fake ${ids.live}`, proposals_count: 11 });
+    });
+  });
 });

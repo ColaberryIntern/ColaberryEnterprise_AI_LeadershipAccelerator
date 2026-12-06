@@ -5,6 +5,8 @@
  *   marketplace_opportunities       one row per job pulled or pasted from a marketplace (Upwork first). Dedupe key
  *                                   UNIQUE (source, source_job_id): a re-pull refreshes proposals_count + updated_at
  *                                   only (opportunityRepo.upsertOpportunity). Status follows opportunityStatus.ts.
+ *                                   Job text is deleted 24 hours after content_fetched_at (MK1.4, retentionPolicy.ts);
+ *                                   content_purged_at records when.
  *   marketplace_queries             the saved searches a person picks when pressing Pull (Ali edits the list).
  *   marketplace_opportunity_events  one row per status transition (from, to, who, when): the audit trail and the
  *                                   timestamps the efficiency metrics (MK3.3) are computed from. Spec 3.2: UNIQUE
@@ -48,6 +50,8 @@ export const MARKETPLACE_STATEMENTS: ReadonlyArray<string> = [
      bc_list_id BIGINT,
      bc_list_url TEXT,
      pulled_by TEXT,
+     content_fetched_at TIMESTAMPTZ DEFAULT now(),
+     content_purged_at TIMESTAMPTZ,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      CONSTRAINT uq_marketplace_opportunity_source_job UNIQUE (source, source_job_id)
@@ -55,6 +59,9 @@ export const MARKETPLACE_STATEMENTS: ReadonlyArray<string> = [
   // The tab lists by status then score; the scorer reads status = 'new'.
   `CREATE INDEX IF NOT EXISTS idx_marketplace_opportunity_status_score
      ON marketplace_opportunities (status, score DESC)`,
+  // The hourly purge (MK1.4) looks for rows whose text is still present and past 24 hours.
+  `CREATE INDEX IF NOT EXISTS idx_marketplace_opportunity_content_clock
+     ON marketplace_opportunities (content_fetched_at) WHERE content_purged_at IS NULL`,
   `CREATE TABLE IF NOT EXISTS marketplace_queries (
      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      name TEXT NOT NULL,

@@ -49,7 +49,8 @@ export const defaultDeps: ScoringDeps = {
 export interface ScoringRun { scored: number; rejected: number; skipped: number; failed: Array<{ id: string; errorClass: string }> }
 
 async function scoreOne(op: Opportunity, catalog: ScoringService[], proof: ConfirmedProof, now: Date, run: ScoringRun): Promise<OpportunityScore | null> {
-  if (!SCORABLE.has(op.status)) { run.skipped += 1; return null; }
+  // MK1.4: a job whose text was deleted (or is past 24 hours) is never rescored from its masked placeholder.
+  if (!SCORABLE.has(op.status) || op.contentExpired) { run.skipped += 1; return null; }
   try {
     const s = scoreOpportunity(op, catalog, proof, now);
     await saveScore(op.id, { score: s.score, band: s.band, breakdown: s.breakdown, matchedServiceIds: s.matchedServiceIds, matchedCaseStudyIds: s.matchedCaseStudyIds });
