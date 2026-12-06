@@ -165,6 +165,7 @@ describe('WITH the flag, the demo is rendered whole', () => {
      *    target", and read carelessly it is licence to raise a limit until the picture improves.
      *    The brief has to say which of the two is simulated, so that is what is pinned.
      */
+    expect(block).toContain('Make the sample reach the lines your spec draws');
     expect(block).toMatch(/at least one that is OVER it/);
     expect(block).toContain('NOT permission to invent a limit');
   });
