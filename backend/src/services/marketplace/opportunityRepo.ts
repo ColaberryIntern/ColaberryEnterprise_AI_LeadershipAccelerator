@@ -154,6 +154,24 @@ export async function listOpportunities(f: ListFilters = {}): Promise<Opportunit
   return (rows as Array<Record<string, unknown>>).map(toOpportunity);
 }
 
+/** The score fields the scorer (MK1.5) writes. Status is NOT written here: it moves only via transitionOpportunity. */
+export interface ScoreFields {
+  score: number; band: string; breakdown: unknown; matchedServiceIds: string[]; matchedCaseStudyIds: string[];
+}
+
+/** Write a score onto an opportunity. Idempotent: writing the same score twice leaves the same row. */
+export async function saveScore(id: string, s: ScoreFields): Promise<void> {
+  const [rows] = await sequelize.query(
+    `UPDATE marketplace_opportunities
+        SET score = $2, band = $3, score_breakdown = $4::jsonb, matched_service_ids = $5::uuid[],
+            matched_case_study_ids = $6::uuid[], updated_at = now()
+      WHERE id = $1
+      RETURNING id`,
+    { bind: [id, s.score, s.band, JSON.stringify(s.breakdown), s.matchedServiceIds, s.matchedCaseStudyIds] },
+  );
+  if (!(rows as unknown[]).length) throw new OpportunityNotFoundError(id);
+}
+
 /** Spec 3.2 event key: '<from>-><to>#<n>', n = how many times this edge has now been taken (1-based). Pure. */
 export function transitionKey(from: string, to: string, n: number): string {
   return `${from}->${to}#${n}`;

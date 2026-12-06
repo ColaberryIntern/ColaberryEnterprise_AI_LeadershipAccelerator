@@ -95,6 +95,17 @@ describeIfDb('marketplace store on a real database', () => {
     expect(a.opportunity).toMatchObject({ source: 'manual', status: 'new', pulledBy: 'approver@example.com', budgetMin: 1000, skills: ['Python', 'LLM'] });
   });
 
+  it('MK1.5: saveScore twice leaves the same score and never moves the status', async () => {
+    const { opportunity } = await repo.upsertOpportunity({ source: 'manual', sourceJobId: `it-${randomUUID()}`, title: 'S' });
+    created.push(opportunity.id);
+    const f = { score: 72, band: 'go', breakdown: [{ factor: 'budget', points: 20, max: 20, reason: 'r' }], matchedServiceIds: [], matchedCaseStudyIds: [] };
+    await repo.saveScore(opportunity.id, f);
+    await repo.saveScore(opportunity.id, f);
+    const got = await repo.getOpportunity(opportunity.id);
+    expect(got).toMatchObject({ score: 72, band: 'go', status: 'new', scoreBreakdown: f.breakdown });
+    await expect(repo.saveScore(randomUUID(), f)).rejects.toThrow('not found');
+  });
+
   it('a rework loop is legal and each pass gets its own unique key (spec 3.2)', async () => {
     const { opportunity } = await repo.upsertOpportunity({ source: 'manual', sourceJobId: `it-${randomUUID()}`, title: 'R' });
     created.push(opportunity.id);

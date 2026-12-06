@@ -4,7 +4,7 @@ const transaction = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => query(...a), transaction: (...a: unknown[]) => transaction(...a) } }));
 
 import {
-  normalizeNew, capDescription, upsertOpportunity, getOpportunity, listOpportunities, transitionOpportunity, toOpportunity, transitionKey,
+  normalizeNew, capDescription, upsertOpportunity, getOpportunity, listOpportunities, transitionOpportunity, toOpportunity, transitionKey, saveScore,
   OpportunityValidationError, OpportunityNotFoundError, MAX_DESCRIPTION, type NewOpportunity,
 } from '../opportunityRepo';
 import { IllegalTransitionError } from '../opportunityStatus';
@@ -155,5 +155,21 @@ describe('transitionOpportunity', () => {
   it('a failed event insert rejects (the transaction rolls the status back)', async () => {
     query.mockResolvedValueOnce([[{ status: 'scored' }]]).mockResolvedValueOnce([[{ n: 0 }]]).mockResolvedValueOnce([[]]).mockRejectedValueOnce(new Error('insert failed'));
     await expect(transitionOpportunity('o1', 'opened', person)).rejects.toThrow('insert failed');
+  });
+});
+
+describe('saveScore (MK1.5)', () => {
+  const fields = { score: 72, band: 'go', breakdown: [{ factor: 'budget', points: 20 }], matchedServiceIds: ['s1'], matchedCaseStudyIds: [] };
+  it('writes score, band, breakdown and matches (never the status)', async () => {
+    query.mockResolvedValueOnce([[{ id: 'o1' }]]);
+    await saveScore('o1', fields);
+    const [sql, opts] = query.mock.calls[0];
+    expect(sql).toMatch(/UPDATE marketplace_opportunities/);
+    expect(sql).not.toMatch(/status/);
+    expect(opts.bind).toEqual(['o1', 72, 'go', JSON.stringify(fields.breakdown), ['s1'], []]);
+  });
+  it('an unknown id is OpportunityNotFoundError', async () => {
+    query.mockResolvedValueOnce([[]]);
+    await expect(saveScore('nope', fields)).rejects.toThrow(OpportunityNotFoundError);
   });
 });
