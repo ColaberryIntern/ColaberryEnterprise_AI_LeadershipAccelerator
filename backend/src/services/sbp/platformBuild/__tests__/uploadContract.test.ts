@@ -60,6 +60,51 @@ describe('uploadContract: happy path', () => {
     expect(v.accepted.demoProblems).toHaveLength(1);
     expect(v.accepted.demoProblems[0].problem).toContain('max must be a number');
   });
+
+  it('STORES a demo whose sample never reaches its own stated line, and reports that too', () => {
+    /*
+     * The third quality finding, and the weakest of the three on purpose: a flat sample is a demo
+     * that teaches a reader nothing, not one that says anything untrue. Measured on both real
+     * client demos in December 2026, every stated ceiling was correct and no row came near one,
+     * so the summary band had no "how many are late" figure on either.
+     *
+     * Asserted here rather than only in the unit tests because the decision this file owns is
+     * whether a finding WITHHOLDS the demo, and the answer for this one has to be no.
+     */
+    const spec = {
+      ...VALID_SPEC,
+      entities: {
+        quote: {
+          label: 'Quote',
+          plural: 'Quotes',
+          fields: [{ key: 'draft_minutes', type: 'number', label: 'Draft', unit: 'min', max: 20 }],
+          rows: [{ id: 'q1', draft_minutes: 11 }, { id: 'q2', draft_minutes: 14 }],
+        },
+      },
+    };
+    const v = checkUpload({ files: cc({ 'demo/demo-spec.json': JSON.stringify(spec) }) });
+    expect(v.ok).toBe(true);
+    if (!v.ok) return;
+    expect(v.accepted.demoSpec).toEqual(spec);
+    expect(v.accepted.demoProblems).toHaveLength(1);
+    expect(v.accepted.demoProblems[0].problem).toContain('no sample row reaches it');
+  });
+
+  it('says nothing when one sample row IS over the line', () => {
+    const spec = {
+      ...VALID_SPEC,
+      entities: {
+        quote: {
+          label: 'Quote',
+          plural: 'Quotes',
+          fields: [{ key: 'draft_minutes', type: 'number', label: 'Draft', unit: 'min', max: 20 }],
+          rows: [{ id: 'q1', draft_minutes: 11 }, { id: 'q2', draft_minutes: 26 }],
+        },
+      },
+    };
+    const v = checkUpload({ files: cc({ 'demo/demo-spec.json': JSON.stringify(spec) }) });
+    expect(v.ok && v.accepted.demoProblems).toEqual([]);
+  });
 });
 
 describe('uploadContract: refusals', () => {

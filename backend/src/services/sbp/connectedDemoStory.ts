@@ -144,7 +144,7 @@ function analyticalDataBlock(): string[] {
     + 'your project is about. It draws a timeline of the work, meters against their targets, a '
     + 'funnel, the path a piece of work took, a breakdown by status, and who did what. It never '
     + 'invents a value to make a picture, so each one appears only if the spec carries what it '
-    + 'needs, and otherwise the table stays. These six rules are the difference between a demo '
+    + 'needs, and otherwise the table stays. These rules are the difference between a demo '
     + 'that looks like an application and one that looks like a database.',
   );
   lines.push(bullet(
@@ -173,6 +173,30 @@ function analyticalDataBlock(): string[] {
     + '`unit` is drawn as a meter with its limit marked, so "85 min against 30 min" reads as '
     + 'over at a glance. Put the limit in only when the plan or the data model states one. '
     + 'Inventing a target to get a nicer picture is inventing data.',
+  ));
+  /*
+   * THE SAMPLE HAS TO REACH THE LINES THE SPEC DRAWS (6 December 2026).
+   *
+   * Measured on both real client demos: every stated ceiling was correct and no sample row came
+   * near one. Millwork states twenty minutes for a first draft and every quote lands under it, so
+   * the band drops its "how many are late" tile, the funnel loses nothing, and the page reads as
+   * a quiet morning. The reader learns that the system runs, and nothing about what it catches.
+   *
+   * Separate from the bullet above ON PURPOSE. That one is about the CEILING and its rule is "do
+   * not invent one". This one is about the ROWS, which are simulated, labeled simulated, and the
+   * one part of a demo that is supposed to be made up. Collapsing the two would read as licence
+   * to raise a limit until the picture improves, which is the opposite of what it says.
+   */
+  lines.push(bullet(
+    '**Make the sample reach the lines your spec draws.** Wherever a field states a `max` or '
+    + '`target`, the sample rows must include at least one that is OVER it and one close to it. '
+    + 'A set of rows where everything sits comfortably inside every limit is the one sample that '
+    + 'teaches a reader nothing: the summary band drops its "how many are late" figure, the '
+    + 'funnel loses nothing at any stage, and the page reads as a screenshot of a quiet morning. '
+    + 'This is NOT permission to invent a limit, and the rule above still holds: the ceiling '
+    + 'comes from the plan or the data model or it is left out. It is the SAMPLE that is '
+    + 'simulated, and a simulation in which nothing ever goes wrong is not a demonstration of a '
+    + 'system whose whole purpose is to catch what does.',
   ));
   lines.push(bullet(
     '**Give each enum value that means good or bad a tone** in `tones`: `ok`, `attention`, or '

@@ -156,6 +156,17 @@ describe('WITH the flag, the demo is rendered whole', () => {
     // 7. The one link out of the demo, which a visual audit found missing on all ten screens of
     //    the first real one.
     expect(block).toContain('app.command_center_href');
+    /*
+     * 8. The sample has to REACH the lines the spec draws. Both real client demos stated their
+     *    ceilings correctly and never crossed one, so the band dropped its "how many are late"
+     *    figure on every screen of both.
+     *
+     *    The second assertion is the one that matters: this rule sits next to "never invent a
+     *    target", and read carelessly it is licence to raise a limit until the picture improves.
+     *    The brief has to say which of the two is simulated, so that is what is pinned.
+     */
+    expect(block).toMatch(/at least one that is OVER it/);
+    expect(block).toContain('NOT permission to invent a limit');
   });
 
   it('step 4 still carries the LOCAL demo link, which is the per-project Command Center half', () => {
