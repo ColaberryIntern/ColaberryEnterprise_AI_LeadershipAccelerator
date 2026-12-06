@@ -106,8 +106,24 @@ export interface ContentProblem {
  * `.colaberry/manifest.json`. Nothing confidential was in either. `Pay Application Automation`
  * published the same day only because its spec happens to carry no `inputs` at all.
  *
- * Note which way the collision runs: a demo built for a CLIENT does not trip this, because
- * `.colaberry/` does not contain the client's name. The guard only ever fires on our own.
+ * Note which way the collision runs, because the first version of this comment had it BACKWARDS.
+ * It claimed a client's demo does not trip this and only our own self-builds do. The opposite is
+ * true: every platform-built CLIENT demo trips it, for the same reason. `buildProjectRow`
+ * (`projectService.ts`) sets `organization_name` from the HOLDING enrollment's company, and an
+ * enterprise client's demo project is deliberately owned by `env.platformBuildClientEnrollment`
+ * rather than by the client. So the needle on a client's demo row is OUR name, not theirs.
+ *
+ * Measured on 2026-12-06, which is how the error was caught: both client demo projects carry
+ * `organization_name = "Colaberry"`, and every other restricted column on those two rows is EMPTY.
+ * That is exactly why `Millwork Quoting Automation`, a client demo, was refused at `source.inputs`.
+ *
+ * The same measurement says something sharper, and it belongs next to the control rather than in a
+ * session log: on the platform-build path this policy currently has exactly ONE live needle, our
+ * own name. The client's brief lives in `enterprise_intakes` and in the understanding record, not
+ * on the `projects` row this policy reads, so on that path the policy is not protecting the
+ * client's confidential material at all. That is a concrete instance of the limit already stated
+ * under "What this can and cannot do" above, and it is the reason publication stays a deliberate
+ * human act rather than an automatic consequence of a green check here.
  *
  * WHAT THIS DOES NOT EXEMPT, deliberately:
  *   - every other field of `source`, `source.project` included, which is prose a person wrote;
