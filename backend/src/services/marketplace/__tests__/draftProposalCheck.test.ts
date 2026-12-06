@@ -2,7 +2,7 @@ import {
   americanize, checkDraft, copiesJobText, detectAiRestriction, numbersIn, parseModelDraft, PRICE_PLACEHOLDER, problemsOf, stripDashes,
   DEFAULT_DELIVERY, type RawDraft,
 } from '../draftProposalCheck';
-import { draftPrompt, draftText, flagsOf, draftPage, checkPage } from '../draftProposalRender';
+import { draftPrompt, draftText, flagsOf, draftPage, checkPage, summaryPage } from '../draftProposalRender';
 import { grounding, modelJson, GOOD_LETTER, JOB } from './draftProposalFixtures';
 
 const raw = (over: Record<string, unknown> = {}): RawDraft => parseModelDraft(modelJson(over))!;
@@ -123,6 +123,19 @@ describe('boundaries and garbage', () => {
     expect(checkPage(checks, l, now).html).toContain('Never submits');
     expect(draftText(draft)).toContain('Who does the work: Ali Muwwakkil (Delivery lead)');
     expect(flagsOf(checks)).toEqual([]);
+  });
+  it('the Basecamp summary page has counts, flags and who delivers, but no draft text', () => {
+    const letter = 'Your staff lose time hunting through internal policy documents for answers every week.';
+    const { draft, checks } = check(raw({ coverLetter: letter }));
+    const l = { platform: 'Upwork', jobId: '~0123', version: 2, by: 'ali@colaberry.com' };
+    const html = summaryPage(draft, checks, l, new Date('2026-12-06T18:00:00Z')).html;
+    expect(html).toContain('Draft proposal v2 summary');
+    expect(html).toContain(`${checks.wordCount} of 250 words`);
+    expect(html).toContain('Ali Muwwakkil (Delivery lead)');
+    expect(html).toContain('Market tab, this job, Copy');
+    for (const bit of ['internal policy documents', 'hunting through', ...draft.milestones.map((m) => m.name), ...draft.screeningAnswers.map((a) => a.answer.slice(0, 25))]) {
+      expect(html).not.toContain(bit);
+    }
   });
 });
 

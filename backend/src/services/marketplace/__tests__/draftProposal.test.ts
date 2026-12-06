@@ -197,12 +197,15 @@ describe('idempotency', () => {
 });
 
 describe('the Basecamp comment', () => {
-  it('carries the draft and flags, escaped, and no job text', async () => {
+  it('says the draft is ready in SYNAPSE, with flags, and carries neither the draft text nor job text', async () => {
     const w = world();
     const out = await draftProposalWith(w.op.id, BY, {}, w.deps);
     if (out.kind !== 'drafted') throw new Error(out.kind);
     const html = draftComment(w.drafts[0], w.op, ['sg1', 'sg2']);
-    expect(html).toContain('Draft proposal v1');
+    expect(html).toContain('Draft proposal v1 ready in SYNAPSE');
+    expect(html).toContain('press Copy');
+    // Option A (Ali, 2026-12-06): a draft can echo the post, so no sentence of the letter reaches Basecamp.
+    for (const sentence of GOOD_LETTER.split('. ')) expect(html).not.toContain(sentence.slice(0, 30));
     expect(html).toContain('Not submitted');
     expect(html).toContain('<bc-attachment sgid="sg1">');
     expect(html).not.toContain('300 policy PDFs');

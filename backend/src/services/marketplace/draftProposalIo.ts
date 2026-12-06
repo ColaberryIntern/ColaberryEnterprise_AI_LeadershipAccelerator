@@ -12,7 +12,7 @@
  */
 import { esc } from '../board/boardBriefHtml';
 import { draftProposalWith, type DraftDeps, type DraftOptions, type DraftOutcome, type StoredDraft } from './draftProposal';
-import { draftPage, checkPage, draftText, flagsOf, type DraftLabel } from './draftProposalRender';
+import { summaryPage, checkPage, flagsOf, type DraftLabel } from './draftProposalRender';
 import { platformName } from './marketplaceTicket';
 import type { Opportunity } from './opportunityRepo';
 
@@ -23,13 +23,15 @@ const safeName = (s: string) => s.replace(/[^A-Za-z0-9~-]/g, '');
 
 const label = (d: StoredDraft, o: Opportunity): DraftLabel => ({ platform: platformName(o.source), jobId: o.sourceJobId, version: d.version, by: d.createdBy });
 
-/** The Basecamp comment body: the text itself (escaped, line breaks kept), flags first. Job text never appears. */
+/**
+ * The Basecamp comment body: a note that the draft is ready, its word count and flags, and the two letter-free PDFs.
+ * Never the draft text (Ali, 2026-12-06, option A): a draft can echo the client's post, and Basecamp outlives 24 hours.
+ */
 export function draftComment(d: StoredDraft, o: Opportunity, sgids: string[]): string {
   const flags = flagsOf(d.checks);
-  const body = esc(draftText(d.draft)).replace(/\n/g, '<br>');
-  return `<div><strong>✍️ Draft proposal v${d.version}</strong> for ${esc(platformName(o.source))} job ${esc(o.sourceJobId)}. Not submitted: read, edit, then submit it yourself and mark it submitted in SYNAPSE.</div>`
+  return `<div><strong>✍️ Draft proposal v${d.version} ready in SYNAPSE</strong> for ${esc(platformName(o.source))} job ${esc(o.sourceJobId)}: ${d.checks.wordCount} words, ${flags.length ? `${flags.length} thing(s) to check` : 'checks clean'}. Open the Market tab and press Copy. Not submitted: read, edit, then submit it yourself and mark it submitted in SYNAPSE.</div>`
     + (flags.length ? `<div><strong>Check before pasting:</strong><ul>${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '')
-    + `<div>${body}</div>${sgids.map((s) => `<bc-attachment sgid="${s}"></bc-attachment>`).join('')}`;
+    + sgids.map((s) => `<bc-attachment sgid="${s}"></bc-attachment>`).join('');
 }
 
 export async function callDraftModel(prompt: { system: string; user: string }): Promise<string> {
@@ -77,11 +79,10 @@ export async function defaultDraftDeps(): Promise<DraftDeps> {
     release: (t, k) => store.releaseEvent(t, k),
     async postDraft(todoId, d, o) {
       const now = new Date(); const l = label(d, o); const base = `${safeName(o.sourceJobId)}-v${d.version}`;
-      const page = draftPage(d.draft, d.checks, l, now);
+      // Two letter-free PDFs (the close gate needs two): the summary and the checks. No draft text, no HTML copy.
       const sgids = [
-        await upload(`draft-proposal-${base}.pdf`, page.html, true),
+        await upload(`draft-summary-${base}.pdf`, summaryPage(d.draft, d.checks, l, now).html, true),
         await upload(`draft-check-${base}.pdf`, checkPage(d.checks, l, now).html, true),
-        await upload(`draft-proposal-${base}.html`, page.html, false),
       ];
       await mb.postComment(todoId, draftComment(d, o, sgids));
     },

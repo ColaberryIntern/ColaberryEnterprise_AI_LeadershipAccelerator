@@ -3,9 +3,10 @@
  *
  *   draftPrompt(g, problems?)  system + user messages. The job text goes inside an untrusted block (its instructions are
  *                              data). `problems` is the one regeneration's feedback.
- *   draftText(d)               plain text: what Copy puts on the clipboard and the Basecamp comment shows.
- *   draftPage / checkPage      the two PDFs on the "Draft proposal" to-do (the close gate needs two): the draft, and a
- *                              one-page visual of what the checks found.
+ *   draftText(d)               plain text: what Copy puts on the clipboard (SYNAPSE only; never Basecamp).
+ *   draftPage                  the full draft as a page (not posted to Basecamp since option A, 2026-12-06).
+ *   summaryPage / checkPage    the two PDFs on the "Draft proposal" to-do (the close gate needs two): counts and flags
+ *                              with no draft text, and a one-page visual of what the checks found.
  * Nothing here repeats job text: the Basecamp copy outlives the 24-hour rule (Ali, 2026-12-06).
  */
 import { untrustedBlock } from '../factory/govUntrustedText';
@@ -97,6 +98,24 @@ ${flags.length ? `<div class="flag"><b>Check before pasting</b><ul>${flags.map((
 <h2>Screening answers</h2>${d.screeningAnswers.length ? d.screeningAnswers.map((a) => `<p><b>Question ${a.question}.</b> ${esc(a.answer)}</p>`).join('') : '<p>The job asked none.</p>'}
 <h2>Who does the work</h2><p>${esc(d.deliveredBy)}</p>
 <h2>Sources cited</h2>${d.citations.length ? `<ul>${d.citations.map((x) => `<li>${esc(x.claim)} <span class="sub">(${esc(x.source)}: "${esc(x.quote)}")</span></li>`).join('')}</ul>` : '<p>None.</p>'}
+</body></html>`;
+  return { title, html };
+}
+
+/**
+ * The Basecamp copy of a draft (PDF 1 on the to-do). Ali, 2026-12-06 (option A): Basecamp never holds the letter,
+ * because a draft can echo the client's post and Basecamp outlives the 24-hour limit on Upwork text. So this page has
+ * only our facts about the draft: counts, who delivers (approved personnel), the flags, and where the text lives.
+ */
+export function summaryPage(d: ProposalDraft, c: DraftChecks, l: DraftLabel, now: Date): { title: string; html: string } {
+  const title = `Draft proposal v${l.version} summary · ${l.platform} job ${l.jobId}`;
+  const flags = flagsOf(c);
+  const row = (k: string, v: string) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head><body>
+<h1>${esc(title)}</h1><div class="sub">Drafted ${esc(centralStamp(now))} for ${esc(l.by)}. Not submitted: a person reads, edits and submits it on ${esc(l.platform)}.</div>
+<p><b>The text is in SYNAPSE:</b> Market tab, this job, Copy. It is not kept in Basecamp because a draft can repeat the client's post.</p>
+${flags.length ? `<div class="flag"><b>Check before pasting</b><ul>${flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>` : '<p>Every check is clean.</p>'}
+<table>${row('Cover letter', `${c.wordCount} of ${MAX_WORDS} words`)}${row('Milestones', String(d.milestones.length))}${row('Screening answers', String(d.screeningAnswers.length))}${row('Sources cited', String(d.citations.length))}${row('Who does the work', d.deliveredBy)}</table>
 </body></html>`;
   return { title, html };
 }
