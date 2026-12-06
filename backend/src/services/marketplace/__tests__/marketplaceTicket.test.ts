@@ -15,7 +15,7 @@ const op = (o: Partial<Opportunity> = {}): Opportunity => ({
   id: ID, source: 'upwork', sourceJobId: '~0123', url: 'https://www.upwork.com/jobs/~0123', title: 'Fake title from Upwork', description: JOB_TEXT,
   budgetType: 'fixed', budgetMin: 6000, budgetMax: 6000, client: { payment_verified: true, hire_rate: 80, total_spent: 25000 }, skills: ['LLM'],
   proposalsCount: 4, postedAt: null, status: 'scored', score: 74, band: 'go',
-  scoreBreakdown: [{ factor: 'budget', points: 20, max: 20, reason: 'Fixed $6,000' }], matchedServiceIds: ['s1'], matchedCaseStudyIds: [],
+  scoreBreakdown: [{ factor: 'budget', points: 20, max: 20, reason: 'Fixed $6,000 (5,000 or more)' }, { factor: 'speed_competition', points: 9, max: 15, reason: 'posted under 24 h ago 4, 4 proposals 5' }], matchedServiceIds: ['s1'], matchedCaseStudyIds: [],
   bcListId: null, bcListUrl: null, pulledBy: 'ali@colaberry.com', createdAt: NOW, updatedAt: NOW, contentFetchedAt: NOW, contentPurgedAt: null, contentExpired: false, ...o,
 });
 
@@ -155,13 +155,16 @@ describe('Upwork text never reaches Basecamp', () => {
     expect(l.name).toBe('Upwork · job ~0123 · 74');
     expect(l.description).toContain(listMarker(ID));
     expect(l.description).toContain('https://www.upwork.com/jobs/~0123');
-    expect(l.description).toContain('Fixed $6,000');
+    expect(l.description).toContain('Fixed budget, 5,000 or more');
+    expect(l.description).toContain('proposals under 10 5');
+    expect(l.description).not.toMatch(/6,000|\$\d|4 proposals/); // MK2.6 production finding: the budget figure reached the list
     for (const text of [JOB_TEXT, 'Fake title from Upwork']) expect(JSON.stringify(s.lists) + JSON.stringify(s.todos)).not.toContain(text);
   });
   it('the Basecamp copy of the Brief has no job title, description, skills, budget or client figures', () => {
     const data: MarketplaceBriefData = { opportunity: op({ proposalsCount: 40, client: { hire_rate: 10 } }), services: [], caseStudies: [], events: [] };
     const bc = marketplaceBriefPage(data, NOW, 'basecamp').html;
-    for (const text of [JOB_TEXT, 'Fake title from Upwork', 'LLM', '$6,000 fixed', '10%', '40 proposals']) expect(bc).not.toContain(text);
+    for (const text of [JOB_TEXT, 'Fake title from Upwork', 'LLM', '6,000', '10%', '40 proposals', '4 proposals']) expect(bc).not.toContain(text);
+    expect(bc).toContain('Fixed budget, 5,000 or more');
     expect(bc).toContain('Upwork job ~0123');
     expect(bc).toContain('Client rarely hires.');
     expect(marketplaceBriefPage(data, NOW, 'board').html).toContain(JOB_TEXT);

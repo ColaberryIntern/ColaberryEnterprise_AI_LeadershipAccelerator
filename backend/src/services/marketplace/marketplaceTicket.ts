@@ -29,6 +29,7 @@ import type { CloseTicketResult } from '../ops/basecampTickets';
 import type { BriefPostOutcome } from '../board/boardBriefTicket';
 import { ALI_PERSON_ID } from '../ops/marketplaceBasecamp';
 import { priceRange, type BriefService } from './marketplaceBrief';
+import { publicReason } from './scoreReasonPublic';
 
 const esc = (s: unknown): string => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const PLATFORM: Readonly<Record<string, string>> = { upwork: 'Upwork', freelancer: 'Freelancer', linkedin: 'LinkedIn', manual: 'Marketplace' };
@@ -87,7 +88,7 @@ export function listDescription(o: Opportunity, services: readonly BriefService[
   return [
     `<p><strong>One list for one marketplace opportunity.</strong> The system drafts; a person reviews and submits on ${esc(platformName(o.source))}. Nothing here submits anything.</p>`,
     `<p>Job: ${link}<br>Score: ${esc(o.score ?? 'not scored')}${o.band ? ` (${esc(o.band)})` : ''}</p>`,
-    rows.length ? `<p><strong>Why this score</strong></p><ul>${rows.map((r) => `<li>${esc(r.factor)}: ${esc(r.points)} of ${esc(r.max)}, ${esc(r.reason)}</li>`).join('')}</ul>` : '',
+    rows.length ? `<p><strong>Why this score</strong></p><ul>${rows.map((r) => `<li>${esc(r.factor)}: ${esc(r.points)} of ${esc(r.max)}, ${esc(publicReason(r.factor, r.reason))}</li>`).join('')}</ul>` : '',
     `<p><strong>Matched services</strong></p>${services.length ? `<ul>${services.map((s) => `<li>${esc(s.name)}: ${esc(priceRange(s))}</li>`).join('')}</ul>` : '<p>None.</p>'}`,
     '<p>The job text itself stays on the marketplace (Upwork terms): this list keeps only the link, the score and our notes.</p>',
     `<p>${esc(listMarker(o.id))}</p>`,
