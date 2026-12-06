@@ -8,6 +8,13 @@ import { logActivity } from '../services/activityService';
 import { logCommunication } from '../services/communicationLogService';
 import { respondAsLead } from '../services/testing/campaignSimulator';
 import { processOptOut } from '../services/unsubscribeEnforcementService';
+// From the PURE module, not the service: the service imports models, and suites
+// that mock it list only the side-effecting functions they care about. Importing
+// the detector from there left it undefined in five of them.
+import {
+  detectInboxUnsubscribeIntent,
+  topReplyText,
+} from '../services/unsubscribe/inboxUnsubscribeIntent';
 import ScheduledEmail from '../models/ScheduledEmail';
 import { handleTicketReplyEmail } from '../services/workforce/ticketReplyService';
 import { resolveExplorerReplyRouting } from '../services/explorerGrowth/explorerInboundRouter';
@@ -441,13 +448,18 @@ export async function handleMandrillInbound(req: Request, res: Response): Promis
 
       console.log(`[MandrillInbound] Reply processed for lead ${lead.id} (${redactForLogs(lead.name)})`);
 
-      // Auto-detect unsubscribe keywords — broad matching anywhere in message body
-      const bodyLower = body.toLowerCase().trim();
-      const unsubExactKeywords = ['unsubscribe', 'stop', 'remove me', 'opt out', 'opt-out', 'take me off', 'no more emails', 'stop emailing', 'don\'t email', 'dont email', 'don\'t contact', 'dont contact'];
-      const isUnsubscribe = unsubExactKeywords.some(kw => bodyLower.includes(kw));
-      if (isUnsubscribe) {
-        console.log(`[MandrillInbound] Auto-unsubscribe detected for lead ${lead.id} (${redactForLogs((lead as any).name)}): "${redactForLogs(bodyLower).substring(0, 80)}"`);
-        await processOptOut(lead.id, 'email', `Inbound email opt-out: "${bodyLower.substring(0, 100)}"`, 'inbound_reply');
+      // Opt-out detection goes through the SHARED tightened detector, not a second
+      // keyword list. See `detectInboxUnsubscribeIntent` in
+      // services/unsubscribeEnforcementService for what the list that used to be
+      // here got wrong and what this path cost.
+      const detection = detectInboxUnsubscribeIntent(subject, body, fromEmail);
+      if (detection.matched) {
+        // The stored trigger is now the surface that actually MATCHED, so a
+        // suppression can be reviewed later. The old reason stored the first 100
+        // characters of the raw body, which is not where the match came from.
+        const trigger = detection.via === 'subject' ? (subject || '') : topReplyText(body);
+        console.log(`[MandrillInbound] Auto-unsubscribe detected for lead ${lead.id} (${redactForLogs((lead as any).name)}) via ${detection.via}: "${redactForLogs(trigger).substring(0, 80)}"`);
+        await processOptOut(lead.id, 'email', `Inbound email opt-out (${detection.via}): "${trigger.substring(0, 100)}"`, 'inbound_reply');
         // Growth Journey OS (Phase 2): record the reply's classification — AFTER the
         // opt-out is processed, fire-and-forget, master-gated, cannot change this response.
         recordReplyClassification({ leadId: lead.id, body, channel: 'email', campaignId, providerMessageId: msg.headers?.['Message-Id'] ?? null });
