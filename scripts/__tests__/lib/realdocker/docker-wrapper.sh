@@ -14,8 +14,8 @@ RC_OVERRIDE=""
 
 kill() { command kill -"${1:-KILL}" "$(cat "$DT/pid")" 2>/dev/null; true; }
 publish() { # publish <service> <digest>: both registry tags of a service now name that image
-  local repo="localhost:5000/accelerator-$1"
-  "$REAL" buildx imagetools create --tag "$repo:main" --tag "$repo:sha-$(cat "$DT/head")" "$repo@$2" >/dev/null 2>&1
+  . "$DT/src/regtag.sh"
+  reg_tag "$1" "$2" main "sha-$(cat "$DT/head")"
 }
 ctr_rm() { ctr -n moby images rm "$1" >/dev/null 2>&1 || true; }
 ctr_dangling() { # ctr_dangling <image>: make moby-dangling@<image> exist (models a pending deletion)
