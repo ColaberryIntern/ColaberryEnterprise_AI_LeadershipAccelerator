@@ -19,6 +19,8 @@ import { schoolDownloadPage } from './boardSchoolDownloadPage';
  *   GET /api/board/download/school                   SE3.1: the SYNAPSE School page (boardSchoolDownloadPage.ts)
  *   GET /api/board/download/tab-board-school.vsix    SE3.1: the School build (manifest-school.json), same headers. The
  *                                                    starters fetch it with a trailing "/" (Express routing is not strict)
+ *   GET /api/board/download/latest/<staff|school>    CC-20261201-4x3a: {file, version, sha256, bytes}, what the boards check
+ *                                                    hourly to offer an update (selfupdate.js in the extension). No session.
  *
  * Under /api/ on purpose: nginx's existing `location /api/` already proxies it, so no nginx change ships. The files sit in
  * backend/public/board (manifest.json names the one file and its hash); the Dockerfile copies that folder into the
@@ -68,6 +70,24 @@ router.get('/api/board/download/school', (_req, res) => {
   if (!m) { missing(res); return; }
   if (!fs.existsSync(path.join(DOWNLOAD_DIR, m.file))) { logFailure('board_download_file_missing', { name: 'DownloadMissing', message: m.file }); missing(res); return; }
   res.type('html').send(schoolDownloadPage(m));
+});
+
+/** The update channels the boards check (CC-20261201-4x3a): staff = the intern build, school = the School build. */
+export const CHANNELS = { staff: 'tab-board-intern.vsix', school: 'tab-board-school.vsix' } as const satisfies Record<string, BuildFile>;
+const channelParams = z.object({ channel: z.enum(['staff', 'school']) });
+/** The response contract of /latest/:channel; the extension refuses any other shape (selfupdate.valid). */
+export type LatestBuild = { file: BuildFile; version: string; sha256: string; bytes: number };
+
+/** What a board needs to offer an update: the published version, its file, hash and size. Never builtBy or session. */
+router.get('/api/board/download/latest/:channel', (req, res) => {
+  const p = channelParams.safeParse(req.params);
+  if (!p.success) { res.status(404).json({ error: 'No such build.' }); return; }
+  const m = readManifest(CHANNELS[p.data.channel]);
+  if (!m) { missing(res); return; }
+  if (!fs.existsSync(path.join(DOWNLOAD_DIR, m.file))) { logFailure('board_download_file_missing', { name: 'DownloadMissing', message: m.file }); missing(res); return; }
+  const body: LatestBuild = { file: m.file, version: m.version, sha256: m.sha256, bytes: m.bytes };
+  res.setHeader('Cache-Control', 'no-cache');
+  res.json(body);
 });
 
 /** How many people are live: a number only, never who. */
