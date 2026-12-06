@@ -249,6 +249,21 @@ describe('listLinksForService', () => {
 });
 
 describe('decideLink', () => {
+  // Marketplace Intake MK1.1: the marketplace scorer's "proof ready" counts confirmed links, so confirming the same
+  // link twice must leave exactly one confirmed row (an update of the same primary key, never a second insert).
+  it('confirming twice updates the same row both times and never inserts (idempotent)', async () => {
+    const link = row({ id: 'l1', case_study_id: 'cs1', service_offering_id: 'svc1', state: 'suggested' });
+    linkFindByPk.mockResolvedValue(link);
+    soFindAll.mockResolvedValue([row(SERVICE)]);
+    await decideLink({ id: 'l1', tenantId: 't1', state: 'confirmed', decidedBy: 'ali@colaberry.com' });
+    await decideLink({ id: 'l1', tenantId: 't1', state: 'confirmed', decidedBy: 'ali@colaberry.com' });
+    expect(linkFindByPk).toHaveBeenNthCalledWith(1, 'l1');
+    expect(linkFindByPk).toHaveBeenNthCalledWith(2, 'l1');
+    expect(link.update).toHaveBeenCalledTimes(2);
+    expect(link.update.mock.calls.map((c: any[]) => c[0].state)).toEqual(['confirmed', 'confirmed']);
+    expect(linkBulkCreate).not.toHaveBeenCalled();
+  });
+
   it('stamps the state, who decided and when, together', async () => {
     const link = row({ id: 'l1', case_study_id: 'cs1', service_offering_id: 'svc1', state: 'suggested' });
     linkFindByPk.mockResolvedValue(link);

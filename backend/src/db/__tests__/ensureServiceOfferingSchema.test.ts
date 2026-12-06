@@ -1,5 +1,5 @@
 import { SERVICE_OFFERING_STATEMENTS, REQUIRED_TABLES } from '../ensureServiceOfferingSchema';
-import { modelsByTable, modelColumnNames, parseCreatedTables } from './schemaParityHelpers';
+import { modelsByTable, modelColumnNames, parseCreatedTables, parseAddedColumns } from './schemaParityHelpers';
 // Register the model so sequelize.models knows it (Model.init needs no DB connection).
 import '../../models/ServiceOffering';
 
@@ -9,7 +9,12 @@ import '../../models/ServiceOffering';
  * are asserted explicitly.
  */
 describe('ensureServiceOfferingSchema — DDL and model agree', () => {
-  const created = parseCreatedTables(SERVICE_OFFERING_STATEMENTS);
+  // CREATE TABLE columns plus the MK1.1 ADD COLUMN IF NOT EXISTS columns, so model<->DDL parity covers both.
+  const added = parseAddedColumns(SERVICE_OFFERING_STATEMENTS);
+  const created = parseCreatedTables(SERVICE_OFFERING_STATEMENTS).map((c) => ({
+    ...c,
+    columns: [...c.columns, ...added.filter((a) => a.table === c.table).map((a) => a.column)],
+  }));
 
   it('creates exactly the one expected table', () => {
     expect(created.map((c) => c.table).sort()).toEqual([...REQUIRED_TABLES].sort());
@@ -39,11 +44,25 @@ describe('ensureServiceOfferingSchema — DDL and model agree', () => {
     expect(extra).toEqual([]);
   });
 
-  it('is additive only and idempotent (never ALTER/DROP/RENAME an existing table)', () => {
+  it('is additive only and idempotent (the only ALTER is ADD COLUMN IF NOT EXISTS on service_offerings)', () => {
     const joined = SERVICE_OFFERING_STATEMENTS.join('\n').toUpperCase();
-    expect(joined).not.toMatch(/DROP\s+(TABLE|COLUMN|CONSTRAINT|INDEX)/);
-    expect(joined).not.toMatch(/RENAME|ALTER\s+TABLE|TRUNCATE|DELETE\s+FROM/);
-    for (const sql of SERVICE_OFFERING_STATEMENTS) expect(sql).toMatch(/IF\s+NOT\s+EXISTS/i);
+    expect(joined).not.toMatch(/DROP\s+(TABLE|COLUMN|CONSTRAINT|INDEX|DEFAULT|NOT\s+NULL)/);
+    expect(joined).not.toMatch(/RENAME|TRUNCATE|DELETE\s+FROM|ALTER\s+COLUMN|SET\s+NOT\s+NULL/);
+    for (const sql of SERVICE_OFFERING_STATEMENTS) {
+      expect(sql).toMatch(/IF\s+NOT\s+EXISTS/i);
+      if (/ALTER\s+TABLE/i.test(sql)) {
+        expect(sql).toMatch(/^ALTER\s+TABLE\s+service_offerings\s+ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+\w+\s+[A-Z]+(\(\d+,\d+\))?$/i);
+      }
+    }
+  });
+
+  it('MK1.1: adds the five pricing/delivery columns, all nullable with no default (existing rows untouched)', () => {
+    expect(added.map((a) => a.column).sort()).toEqual(['demo_url', 'price_max', 'price_min', 'price_unit', 'typical_weeks']);
+    for (const sql of SERVICE_OFFERING_STATEMENTS.filter((x) => /ADD\s+COLUMN/i.test(x))) {
+      expect(sql).not.toMatch(/NOT\s+NULL|DEFAULT/i);
+    }
+    const mapped = modelColumnNames(modelsByTable()['service_offerings']);
+    for (const a of added) expect(mapped.has(a.column)).toBe(true);
   });
 
   it('introduces NO foreign keys (tenant-scoped by tenant_id; no existing table is touched)', () => {
