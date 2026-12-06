@@ -7,7 +7,8 @@ import {
   type Fallback, type KpiMeasure, type SkipReason, type VisualKind,
 } from './visualRules';
 import {
-  anchorOf, attentionState, distinctValues, earliestInstant, enumFields, entitiesOf, instantOf,
+  anchorOf, attentionState, distinctValues, earliestInstant, entityOnScreen, enumFields,
+  entitiesOf, instantOf,
   measuredFields, moneyFields, plainNumberFields, refFields, rowsInState, rowsPastLimit,
   rowsWithNumber, screensOf, sumOfField, timeFields,
   type EntityView, type TimeAnchor,
@@ -303,6 +304,7 @@ function planKpiBand(
   anchor: TimeAnchor | null,
   now: string | null,
   skipInState: boolean,
+  shownColumns: string[],
 ): VisualBlock | SkippedBlock {
   if (entity.rows.length < MIN_KPI_ROWS) {
     return {
@@ -345,7 +347,24 @@ function planKpiBand(
     });
   }
 
-  for (const f of moneyFields(entity)) {
+  /*
+   * ONLY AMOUNTS THE SCREEN ACTUALLY SHOWS.
+   *
+   * The pay applications screen lists `current payment due` and carries two other amounts on
+   * the entity. The band totalled the contract sum, printed "add the contract_total column",
+   * and the reader looking for that column could not find it. The recount line is the band's
+   * whole warrant, so a figure a reader cannot follow on the page they are on is the wrong
+   * figure however interesting it is, and the column they CAN follow is usually the one the
+   * screen chose to show for the same reason.
+   *
+   * A screen that declares no columns of its own shows the entity's, and then every amount is
+   * on the page and every one of them is fair game.
+   */
+  const visible = shownColumns.length ? shownColumns : entity.columns;
+  const amounts = visible.length
+    ? moneyFields(entity).filter((f) => visible.includes(f.key))
+    : moneyFields(entity);
+  for (const f of amounts) {
     const { total, rows } = sumOfField(entity, f.key);
     if (rows < MIN_KPI_SUM_ROWS) continue;
     fields.push(f.key);
@@ -692,12 +711,24 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
      * A home screen takes its band from the PRIMARY work entity, because a home page is about
      * the work rather than about whichever entity the screen happens to name.
      */
-    const bandEntity = screen.type === 'home'
+    const bandSource = screen.type === 'home'
       ? (entities.find((e) => e.key === primary) || entity)
       : entity;
+    /*
+     * THROUGH THE SCREEN'S OWN NARROWING CLAUSE, which is not a refinement.
+     *
+     * The first version counted the entity. A math review screen declaring
+     * `{ check_type: 'arithmetic' }` shows five of seventeen checks, and the band over it read
+     * "17 Verification Checks" above a table of five, with a recount line instructing the
+     * reader to count rows that are not on the page. Every figure on such a screen was wrong
+     * in the same direction, and the tile that says how to check itself was the proof.
+     *
+     * A home screen has no clause of its own, so this is the identity there.
+     */
+    const bandEntity = bandSource ? entityOnScreen(bandSource, screen.where) : null;
     if (bandEntity) {
       const drawsPills = blocks.some((b) => b.kind === 'status_pills' && b.entity === bandEntity.key);
-      const band = planKpiBand(bandEntity, anchor, now, drawsPills);
+      const band = planKpiBand(bandEntity, anchor, now, drawsPills, screen.columns);
       if (isSkipped(band)) skipped.push(band as SkippedBlock);
       else blocks.unshift(band as VisualBlock);
     }

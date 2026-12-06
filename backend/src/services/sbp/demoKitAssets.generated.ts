@@ -942,6 +942,10 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 title: str(value.title),
                 entity: str(value.entity),
                 blocks: Array.isArray(value.blocks) ? value.blocks.filter(isRecord) : [],
+                where: isRecord(value.where) ? value.where : null,
+                columns: Array.isArray(value.columns)
+                    ? value.columns.filter((c) => typeof c === 'string')
+                    : [],
             });
         }
         return out.sort((a, b) => a.id.localeCompare(b.id));
@@ -1186,6 +1190,23 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 best = { at: min, field: f.key, rows: count };
         }
         return best;
+    }
+    /**
+     * The rows one screen actually shows, after its own narrowing clause.
+     *
+     * Mirrors the engine's \`matches\`: a scalar must equal, an array must contain. Kept here in the
+     * pure layer rather than left to the renderer, because a figure counted over rows the reader
+     * cannot see is wrong in the plan, and a test should be able to see that it is wrong.
+     */
+    function rowsOnScreen(entity, where) {
+        if (!where || !Object.keys(where).length)
+            return entity.rows;
+        return entity.rows.filter((row) => Object.entries(where).every(([k, w]) => (Array.isArray(w) ? w.includes(row[k]) : row[k] === w)));
+    }
+    /** The same entity, seen through one screen's narrowing clause. */
+    function entityOnScreen(entity, where) {
+        const rows = rowsOnScreen(entity, where);
+        return rows === entity.rows ? entity : Object.assign(Object.assign({}, entity), { rows });
     }
 
     /** Under this many events there is no story, only a caption. */
@@ -1667,7 +1688,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      *   handed the same number twice in two shapes. Decided HERE rather than in the renderer: a
      *   duplicate figure is a fact about the plan, and a test can see it.
      */
-    function planKpiBand(entity, anchor, now, skipInState) {
+    function planKpiBand(entity, anchor, now, skipInState, shownColumns) {
         if (entity.rows.length < MIN_KPI_ROWS) {
             return {
                 kind: 'kpi_band', entity: entity.key, reason: 'below_minimum', fallback: 'none',
@@ -1705,7 +1726,24 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 from: \`count the rows whose \${f.key} is over \${f.max}\`,
             });
         }
-        for (const f of moneyFields(entity)) {
+        /*
+         * ONLY AMOUNTS THE SCREEN ACTUALLY SHOWS.
+         *
+         * The pay applications screen lists \`current payment due\` and carries two other amounts on
+         * the entity. The band totalled the contract sum, printed "add the contract_total column",
+         * and the reader looking for that column could not find it. The recount line is the band's
+         * whole warrant, so a figure a reader cannot follow on the page they are on is the wrong
+         * figure however interesting it is, and the column they CAN follow is usually the one the
+         * screen chose to show for the same reason.
+         *
+         * A screen that declares no columns of its own shows the entity's, and then every amount is
+         * on the page and every one of them is fair game.
+         */
+        const visible = shownColumns.length ? shownColumns : entity.columns;
+        const amounts = visible.length
+            ? moneyFields(entity).filter((f) => visible.includes(f.key))
+            : moneyFields(entity);
+        for (const f of amounts) {
             const { total, rows } = sumOfField(entity, f.key);
             if (rows < MIN_KPI_SUM_ROWS)
                 continue;
@@ -2054,12 +2092,24 @@ table.matrix td { font-variant-numeric: tabular-nums; }
              * A home screen takes its band from the PRIMARY work entity, because a home page is about
              * the work rather than about whichever entity the screen happens to name.
              */
-            const bandEntity = screen.type === 'home'
+            const bandSource = screen.type === 'home'
                 ? (entities.find((e) => e.key === primary) || entity)
                 : entity;
+            /*
+             * THROUGH THE SCREEN'S OWN NARROWING CLAUSE, which is not a refinement.
+             *
+             * The first version counted the entity. A math review screen declaring
+             * \`{ check_type: 'arithmetic' }\` shows five of seventeen checks, and the band over it read
+             * "17 Verification Checks" above a table of five, with a recount line instructing the
+             * reader to count rows that are not on the page. Every figure on such a screen was wrong
+             * in the same direction, and the tile that says how to check itself was the proof.
+             *
+             * A home screen has no clause of its own, so this is the identity there.
+             */
+            const bandEntity = bandSource ? entityOnScreen(bandSource, screen.where) : null;
             if (bandEntity) {
                 const drawsPills = blocks.some((b) => b.kind === 'status_pills' && b.entity === bandEntity.key);
-                const band = planKpiBand(bandEntity, anchor, now, drawsPills);
+                const band = planKpiBand(bandEntity, anchor, now, drawsPills, screen.columns);
                 if (isSkipped(band))
                     skipped.push(band);
                 else
@@ -2630,7 +2680,12 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return ((f && f.labels) ? f.labels[t.state] : null) || t.state;
     }
     if (t.measure === 'past_limit') return 'Over ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
-    if (t.measure === 'sum') return 'Total ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
+    if (t.measure === 'sum') {
+      // "Total total retainage" is what prefixing unconditionally produced on a real client
+      // spec. A field whose own label already says what it is does not need saying twice.
+      var what = (f && f.label) ? f.label : t.field;
+      return /^total/i.test(what) ? what : 'Total ' + String(what).toLowerCase();
+    }
     if (t.measure === 'oldest') return 'Oldest has waited';
     return t.field || t.measure;
   }
@@ -5380,7 +5435,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '8c00a4578957';
+export const KIT_VERSION = '702a8225e814';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */

@@ -1220,7 +1220,12 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       return ((f && f.labels) ? f.labels[t.state] : null) || t.state;
     }
     if (t.measure === 'past_limit') return 'Over ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
-    if (t.measure === 'sum') return 'Total ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
+    if (t.measure === 'sum') {
+      // "Total total retainage" is what prefixing unconditionally produced on a real client
+      // spec. A field whose own label already says what it is does not need saying twice.
+      var what = (f && f.label) ? f.label : t.field;
+      return /^total/i.test(what) ? what : 'Total ' + String(what).toLowerCase();
+    }
     if (t.measure === 'oldest') return 'Oldest has waited';
     return t.field || t.measure;
   }

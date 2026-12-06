@@ -268,6 +268,124 @@ describe('tone is read off the figure, not off a category', () => {
   });
 });
 
+/* ----------------------------------------------- the rows the SCREEN shows, not the entity */
+
+describe('a band counts the rows on its own screen', () => {
+  /*
+   * THE DEFECT THIS EXISTS FOR, found by looking at a rendered client demo rather than by any
+   * test here.
+   *
+   * Middlesex Glass has a math review screen declaring `where: { check_type: 'arithmetic' }`.
+   * Seventeen validation checks exist; five are arithmetic. The band read "17 Verification
+   * Checks" above a table of five, and under it printed "count the rows of Verification
+   * Checks", which is an instruction to count rows that are not on the page. Every figure on
+   * that screen was wrong in the same direction, and the one tile designed to let a reader
+   * check the band was the thing proving it could not be checked.
+   */
+  const MIXED = [
+    { id: 'c1', kind: 'arithmetic', state: 'open', amount: 100 },
+    { id: 'c2', kind: 'arithmetic', state: 'done', amount: 100 },
+    { id: 'c3', kind: 'spelling', state: 'open', amount: 1000 },
+    { id: 'c4', kind: 'spelling', state: 'open', amount: 1000 },
+    { id: 'c5', kind: 'spelling', state: 'open', amount: 1000 },
+  ];
+  const entities = {
+    check: {
+      label: 'Check', plural: 'Checks', status: 'state',
+      fields: [
+        { key: 'kind', type: 'enum' },
+        { key: 'state', type: 'enum', tones: { open: 'attention', done: 'ok' } },
+        { key: 'amount', type: 'money', currency: 'USD' },
+      ],
+      rows: MIXED,
+    },
+  };
+  const s = spec(entities, {
+    narrow: { type: 'list', entity: 'check', where: { kind: 'arithmetic' } },
+    wide: { type: 'list', entity: 'check' },
+  });
+
+  it('the count is the filtered count, not the entity count', () => {
+    expect(tile(bandOn(s, 'narrow'), 'count')!.figure).toBe(2);
+    expect(tile(bandOn(s, 'wide'), 'count')!.figure).toBe(5);
+  });
+
+  it('the attention count is filtered too, so the two screens honestly disagree', () => {
+    expect(tile(bandOn(s, 'narrow'), 'in_state')!.figure).toBe(1);
+    expect(tile(bandOn(s, 'wide'), 'in_state')!.figure).toBe(4);
+  });
+
+  it('the total adds only the amounts on the screen', () => {
+    expect(tile(bandOn(s, 'narrow'), 'sum')).toMatchObject({
+      figure: 200, from: 'add the amount column across 2 of 2 rows',
+    });
+    expect(tile(bandOn(s, 'wide'), 'sum')!.figure).toBe(3200);
+  });
+
+  it('only amounts the screen SHOWS are totalled', () => {
+    /*
+     * Found the same way as the filter defect: by looking. The pay applications screen lists
+     * `current payment due` and the entity carries two other amounts. The band totalled the
+     * contract sum and told the reader to "add the contract_total column", which is not a
+     * column on that page. The recount line is the band's whole warrant, so a figure a reader
+     * cannot follow where they are standing is the wrong figure however large it is.
+     */
+    const twoAmounts = {
+      bill: {
+        label: 'Bill', plural: 'Bills',
+        fields: [
+          { key: 'due_now', type: 'money', currency: 'USD', label: 'Due now' },
+          { key: 'contract_total', type: 'money', currency: 'USD', label: 'Contract total' },
+          { key: 'at', type: 'datetime' },
+        ],
+        rows: [
+          { id: 'b1', due_now: 10, contract_total: 1000, at: '2026-11-25T08:00:00Z' },
+          { id: 'b2', due_now: 20, contract_total: 2000, at: '2026-11-25T09:00:00Z' },
+        ],
+      },
+    };
+    const shown = spec(twoAmounts, {
+      page: { type: 'list', entity: 'bill', columns: ['due_now', 'at'] },
+    });
+    const sums = (bandOn(shown, 'page')!.tiles || []).filter((t) => t.measure === 'sum');
+    expect(sums.map((t) => ({ field: t.field, figure: t.figure }))).toEqual([
+      { field: 'due_now', figure: 30 },
+    ]);
+  });
+
+  it('a screen declaring no columns of its own totals every amount, because all of them show', () => {
+    const twoAmounts = {
+      bill: {
+        label: 'Bill', plural: 'Bills',
+        fields: [
+          { key: 'due_now', type: 'money', currency: 'USD' },
+          { key: 'contract_total', type: 'money', currency: 'USD' },
+        ],
+        rows: [
+          { id: 'b1', due_now: 10, contract_total: 1000 },
+          { id: 'b2', due_now: 20, contract_total: 2000 },
+        ],
+      },
+    };
+    const all = spec(twoAmounts, { page: { type: 'list', entity: 'bill' } });
+    const sums = (bandOn(all, 'page')!.tiles || []).filter((t) => t.measure === 'sum');
+    expect(sums.map((t) => t.field)).toEqual(['due_now', 'contract_total']);
+  });
+
+  it('a clause that leaves too few rows removes the band rather than shrinking it', () => {
+    const one = spec(entities, { only: { type: 'list', entity: 'check', where: { id: 'c1' } } });
+    expect(bandOn(one, 'only')).toBeNull();
+    expect(skipOn(one, 'only')!.reason).toBe('below_minimum');
+  });
+
+  it('an array clause matches any of its values, the way the engine filters', () => {
+    const many = spec(entities, {
+      two: { type: 'list', entity: 'check', where: { id: ['c1', 'c3', 'c4'] } },
+    });
+    expect(tile(bandOn(many, 'two'), 'count')!.figure).toBe(3);
+  });
+});
+
 /* ------------------------------------------------------------------ the helper itself */
 
 describe('rowsPastLimit, held to its own promise rather than to what the band happens to show', () => {

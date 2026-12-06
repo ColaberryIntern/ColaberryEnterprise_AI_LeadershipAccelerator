@@ -171,6 +171,17 @@ export interface ScreenView {
   entity: string | null;
   /** home screens only: the declared blocks, in the order the spec gives them. */
   blocks: Array<Record<string, unknown>>;
+  /**
+   * The screen's own narrowing clause, or null.
+   *
+   * Read here because a block planned for a screen has to be planned against the rows THAT
+   * SCREEN SHOWS. A math review screen declaring `{ check_type: 'arithmetic' }` shows five of
+   * seventeen checks, and anything counted over all seventeen is a figure the page cannot
+   * account for.
+   */
+  where: Record<string, unknown> | null;
+  /** The columns this screen declares, when it narrows the entity's own list. */
+  columns: string[];
 }
 
 export function screensOf(spec: DemoSpec): ScreenView[] {
@@ -185,6 +196,10 @@ export function screensOf(spec: DemoSpec): ScreenView[] {
       title: str(value.title),
       entity: str(value.entity),
       blocks: Array.isArray(value.blocks) ? value.blocks.filter(isRecord) : [],
+      where: isRecord(value.where) ? (value.where as Record<string, unknown>) : null,
+      columns: Array.isArray(value.columns)
+        ? value.columns.filter((c): c is string => typeof c === 'string')
+        : [],
     });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
@@ -449,6 +464,32 @@ export function earliestInstant(
     if (min !== null && (best === null || min < best.at)) best = { at: min, field: f.key, rows: count };
   }
   return best;
+}
+
+/**
+ * The rows one screen actually shows, after its own narrowing clause.
+ *
+ * Mirrors the engine's `matches`: a scalar must equal, an array must contain. Kept here in the
+ * pure layer rather than left to the renderer, because a figure counted over rows the reader
+ * cannot see is wrong in the plan, and a test should be able to see that it is wrong.
+ */
+export function rowsOnScreen(
+  entity: EntityView,
+  where: Record<string, unknown> | null,
+): Array<Record<string, unknown>> {
+  if (!where || !Object.keys(where).length) return entity.rows;
+  return entity.rows.filter((row) => Object.entries(where).every(([k, w]) => (
+    Array.isArray(w) ? w.includes(row[k]) : row[k] === w
+  )));
+}
+
+/** The same entity, seen through one screen's narrowing clause. */
+export function entityOnScreen(
+  entity: EntityView,
+  where: Record<string, unknown> | null,
+): EntityView {
+  const rows = rowsOnScreen(entity, where);
+  return rows === entity.rows ? entity : { ...entity, rows };
 }
 
 export { isRecord, num, str };
