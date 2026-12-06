@@ -3,6 +3,7 @@
 # shims for docker, ctr, git, flock, pgrep and sleep, and a stack directory. Nothing here
 # can reach a real Docker daemon: docker and ctr on PATH are the shims.
 
+export PYTHONDONTWRITEBYTECODE=1  # no __pycache__ beside the tests
 HARNESS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAKE="$HARNESS_DIR/fake_docker.py"
 SHA=1111111111111111111111111111111111111111

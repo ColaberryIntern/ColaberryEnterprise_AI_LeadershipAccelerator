@@ -199,6 +199,50 @@ for point in "docker tag $OLD $BTAG" "docker pull $BTAG" "docker tag $GOOD repo/
     'prune; if [ "$(running backend)" = "$OLD" ]; then restart_ok backend; else [ "$(running backend)" = "$GOOD" ] && restart_ok backend; fi'
 done
 
+# --- docker tag's own steps (G1): count -> make dangling -> remove name -> new name ----------
+# A dangling record deleted late by an EARLIER command. Only the late points can leave the
+# running image with no record; that is a documented limit, not something the script prevents.
+setup; hooks "[$(on before "docker tag $GOOD repo/backend:main" "[\"delete\",\"moby-dangling@$OLD\"]")]"; run "" backend
+check "G1 control, deleted BEFORE the tag: Docker makes the record again (:main was the last one)" \
+  '[ $RC -eq 0 ] && has_dangling "$OLD"'
+for when in tag_counted tag_named; do
+  setup; hooks "[$(on $when "docker tag $GOOD repo/backend:main" "[\"delete\",\"moby-dangling@$OLD\"]"), $(on after "docker tag $GOOD repo/backend:main" '["kill","KILL"]')]"
+  run "" backend
+  check "G1 LIMIT, deleted at '$when': the running image is left with no record, restart fails" \
+    'no_record "$OLD" && restart_fails backend'
+done
+
+# --- two services, step 5 ----------------------------------------------------------------------
+setup; faults '{"tag:repo/nginx:main": "timeout_pending"}'; run "" backend nginx; pending
+check "the second service's :main move times out: stops before compose" \
+  '[ $RC -ne 0 ] && said "exited 124" && [ "$(rec repo/backend:main)" = "$GOOD" ] && ! called " up -d "'
+prune
+check "...and both still-running images survive prune and restart" 'restart_ok backend && restart_ok nginx'
+
+# --- a container that only shows up on a later read -------------------------------------------
+setup; fake json '{"containers": {"backend": {"gen": 1, "image": "'"$OLD"'", "config_image": "repo/backend:main", "running": true}, "nginx": {"gen": 1, "image": "'"$NGX_OLD"'", "config_image": "repo/nginx:main", "running": false}}}'
+hooks "[$(on after "ps -q nginx" "[\"container\",\"nginx\",\"$NGX_OLD\"]")]"; run "" backend nginx
+check "a container found only on the 2nd read is protected like any other" \
+  '[ $RC -eq 0 ] && has_dangling "$NGX_OLD" && [ "$(running nginx)" = "$NGX" ]'
+
+# --- the deploy log cannot be written (a full disk) --------------------------------------------
+if "$PY" -c 'import os,sys; sys.exit(0 if os.name == "posix" else 1)' 2>/dev/null; then
+  setup; hooks "[$(on after "docker tag $OLD $BTAG" '["break_log"]')]"; run "" backend
+  check "the log breaks before the pull: no pull, no :main move" \
+    '[ -f "$T/log_broken" ] && [ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d "'
+  prune
+  check "...and the running image survives prune and restart" 'restart_ok backend'
+  setup; hooks "[{\"when\":\"after\",\"match\":\"name==moby-dangling@$OLD\",\"nth\":2,\"do\":[[\"break_log\"]]}]"; run "" backend
+  check "the log breaks just before :main moves: the tag never runs" \
+    '[ -f "$T/log_broken" ] && [ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d "'
+  prune
+  check "...and the running image survives prune and restart" 'restart_ok backend'
+elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+  fail "the full-disk cases must run in CI"
+else
+  echo "SKIP  the full-disk cases need a POSIX python (CI runs them)"
+fi
+
 # --- EXPECT_DIGEST and dry run ---------------------------------------------------------------
 setup; run "backend:$GOOD" backend nginx
 check "EXPECT_DIGEST allows the reviewed image, and says it matched" '[ $RC -eq 0 ] && said "backend: matches EXPECT_DIGEST"'

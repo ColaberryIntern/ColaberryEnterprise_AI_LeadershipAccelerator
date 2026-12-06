@@ -82,6 +82,16 @@ def apply(s, action):
         for a in s["pending"]:
             apply(s, a)
         s["pending"] = []
+    elif kind == "container":  # a container for this service starts running this image
+        c = s["containers"].setdefault(action[1], {"gen": 0})
+        c.update(image=action[2], config_image=s["prefix"] + action[1] + ":main", running=True, gen=c["gen"] + 1)
+    elif kind == "break_log":  # the deploy log can no longer be written, like a full disk
+        out = open(os.path.join(os.path.dirname(STATE), "out"), encoding="utf-8").read()
+        m = re.search(r"output in (/tmp/deploy-[A-Za-z0-9]+\.log)", out)
+        if m and os.path.isfile(m.group(1)):
+            os.remove(m.group(1))
+            os.mkdir(m.group(1))  # a directory: every `>>` to it fails, even for root
+            open(os.path.join(os.path.dirname(STATE), "log_broken"), "w").close()
     elif kind == "fault":
         s["faults"][action[1]] = action[2]
     else:
@@ -117,10 +127,15 @@ def tag(s, src, dst, late=False):
         return 0
     if dst in recs:
         old = recs[dst]
-        if count(s, old) == 1:
+        last = count(s, old) == 1
+        # Docker counts the old image's records, THEN acts on that count. A record deleted
+        # in between is not noticed (the "tag_counted" hook models that gap).
+        hooks(s, "tag_counted", s.get("line", ""))
+        if last:
             ensure_dangling(s, old)
-        del recs[dst]
+        recs.pop(dst, None)
     recs[dst] = target
+    hooks(s, "tag_named", s.get("line", ""))
     if mode == "timeout_pending":  # the name moved; its deletion lands later
         s["pending"].append(["delete", dangling(target)])
         return 124
@@ -300,6 +315,7 @@ def main():
         return rc
     line = tool + " " + " ".join(args)
     s["calls"].append(line)
+    s["line"] = line
     hooks(s, "before", line)
     save(s)
     try:
