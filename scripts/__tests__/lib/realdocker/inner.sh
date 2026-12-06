@@ -18,6 +18,11 @@ sub_once() { # sub_once <file> <old> <new>: prints the file with <old> replaced;
     END { if (c != 1) exit 3 }' "$1"
 }
 
+changed_lines() { # changed_lines <a> <b>: lines that differ; a different line count adds 1000
+  awk 'NR == FNR { a[FNR] = $0; n = FNR; next } { if (a[FNR] != $0) c++; m = FNR }
+       END { if (m != n) c += 1000; print c + 0 }' "$1" "$2"
+}
+
 recovery_script() { # the four blocks, with only the SVC= and REPO= lines changed
   local d="$DT/rb" n
   rm -rf "$d"; mkdir -p "$d"
@@ -27,8 +32,8 @@ recovery_script() { # the four blocks, with only the SVC= and REPO= lines change
   done
   sub_once "$d/b1" 'SVC=backend                                   # the approved service' "SVC=$I" > "$d/b1x" || stop "SVC line"
   sub_once "$d/b1x" 'REPO=ghcr.io/colaberryintern/accelerator-$SVC' 'REPO=localhost:5000/accelerator-$SVC' > "$d/b1y" || stop "REPO line"
-  [ "$(diff "$d/b1" "$d/b1y" | grep -c '^>')" -eq 2 ] || stop "more than two lines changed in block 1"
-  diff "$d/b1" "$d/b1y" | sed 's/^/      changed: /'
+  [ "$(changed_lines "$d/b1" "$d/b1y")" -eq 2 ] || stop "block 1 must differ from the plan in exactly two lines, found $(changed_lines "$d/b1" "$d/b1y")"
+  diff "$d/b1" "$d/b1y" | sed 's/^/      changed: /' >&2   # stderr: stdout is the recovery script itself
   cat "$d/b1y" "$d/b2" "$d/b3" "$d/b4"
 }
 
@@ -93,11 +98,30 @@ mutations() {
   else bad "R7b CONTRAST did not reproduce: the C1 rule may not be needed as described"; fi
 }
 
+wrapper_selfcheck() { # the wrapper runs the real command unless a hook says otherwise
+  local W="$DT/bin/docker" out rc
+  : > "$DT/hooks"
+  out="$("$W" version -f '{{.Server.Version}}' 2>/dev/null)"
+  [ "$out" = 29.2.1 ] || stop "wrapper self-check: with no hooks the real command did not run (got '$out')"
+  hook before "no-such-command-text" "exit_code 9"
+  out="$("$W" version -f '{{.Server.Version}}' 2>/dev/null)"; rc=$?
+  [ "$out" = 29.2.1 ] && [ "$rc" -eq 0 ] || stop "wrapper self-check: a hook that does not match changed the command"
+  [ -s "$DT/hooks" ] || stop "wrapper self-check: a hook that did not match was removed"
+  : > "$DT/hooks"
+  hook instead "version -f" "exit_code 7"
+  out="$("$W" version -f '{{.Server.Version}}' 2>/dev/null)"; rc=$?
+  [ -z "$out" ] && [ "$rc" -eq 7 ] || stop "wrapper self-check: an instead hook did not replace the command"
+  [ ! -s "$DT/hooks" ] || stop "wrapper self-check: a fired hook was not removed"
+  : > "$DT/hooks"; : > "$DT/calls"
+  ok "wrapper self-check: real commands run, unmatched hooks wait, instead hooks replace"
+}
+
 main() {
   check_isolation
   build_images
   preflight
   make_stack
+  wrapper_selfcheck
   run_case R1 "a two-service deploy runs the checked images and protects the old ones"
   run_case R2 "from a PR 4593 state, killed after :main moved: the running image survives prune"
   run_case R3 "CONTRAST: the PR 4593 script, killed after its tag, loses the running image"

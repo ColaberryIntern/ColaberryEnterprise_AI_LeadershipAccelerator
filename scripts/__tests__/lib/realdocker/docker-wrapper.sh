@@ -31,7 +31,7 @@ cancel_pull() { # really cancel the running client after a short time
 
 fire() { # fire <when>
   local f="$DT/hooks" keep="" when match action fired=0
-  [ -s "$f" ] || return 0
+  [ -s "$f" ] || return 1   # no hooks: nothing fired, so the real command runs
   while IFS='|' read -r when match action; do
     if [ "$fired" -eq 0 ] && [ "$when" = "$1" ] && [[ "$LINE" == *"$match"* ]]; then
       fired=1
