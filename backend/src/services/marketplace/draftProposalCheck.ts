@@ -229,7 +229,8 @@ export function checkDraft(raw: RawDraft, g: DraftGrounding, opts: { regenerated
   const deliveredBy = named.length ? [...new Set(named)].map((p) => (p.role ? `${p.name} (${p.role})` : p.name)).join(', ') : DEFAULT_DELIVERY;
 
   const wordCount = letter.replace(/\[CHECK:[^\]]*\]/g, '').split(/\s+/).filter(Boolean).length;
-  const copiedJobText = copiesJobText(letter, g.job.description);
+  // Everything below goes to Basecamp, so every text field is checked, not only the letter.
+  const copiedJobText = [letter, ...milestones.map((m) => m.name), ...screeningAnswers.map((a) => a.answer)].some((t) => copiesJobText(t, g.job.description));
   const checks: DraftChecks = {
     wordCount, inventedNumbers, priceViolations, milestonePricesReset, droppedCitations: dropped.length, removedLinks, copiedJobText,
     dashesFixed: dashes, spellingFixed: spelling, aiRestriction: { restricted: opts.aiRestricted, overriddenBy: opts.overriddenBy }, regenerated: opts.regenerated,

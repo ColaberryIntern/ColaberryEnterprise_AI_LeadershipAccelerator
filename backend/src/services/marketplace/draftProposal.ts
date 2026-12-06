@@ -67,8 +67,15 @@ async function draftTodo(t: StoredTicket, deps: DraftDeps): Promise<string | nul
   return found ? String(found.id) : null;
 }
 
-/** Step 5: the Basecamp post and the gated close. Every failure lands in the returned pending list. */
+/** Step 5: the Basecamp post and the gated close. Every failure (Basecamp OR the event-key store) lands in pending. */
 async function publish(o: Opportunity, t: StoredTicket, d: StoredDraft, deps: DraftDeps): Promise<string[]> {
+  try { return await publishSteps(o, t, d, deps); } catch (err) {
+    log('warn', 'marketplace_draft_publish_failed', err, { id: o.id, version: d.version });
+    return ['Post the draft on Basecamp (press Draft again to finish; it will not redraft)'];
+  }
+}
+
+async function publishSteps(o: Opportunity, t: StoredTicket, d: StoredDraft, deps: DraftDeps): Promise<string[]> {
   const pending: string[] = [];
   let todoId: string | null = null;
   try { todoId = await draftTodo(t, deps); } catch (err) { log('warn', 'marketplace_draft_todo_lookup_failed', err, { id: o.id }); }

@@ -87,6 +87,8 @@ describe('style, length, links, own words, who does the work', () => {
     expect(copiesJobText('You said: a chatbot that answers staff questions from our 300 policy PDFs.', JOB)).toBe(true);
     expect(copiesJobText(GOOD_LETTER, JOB)).toBe(false);
     expect(check(raw({ coverLetter: 'You need a chatbot that answers staff questions from our 300 policy PDFs.' })).needsRegen).toBe(true);
+    expect(check(raw({ screeningAnswers: [{ question: 2, answer: 'Which vector database would you use? Postgres with pgvector.' }] })).checks.copiedJobText).toBe(false);
+    expect(check(raw({ screeningAnswers: [{ question: 1, answer: 'You asked for a chatbot that answers staff questions from our 300 policy PDFs.' }] })).checks.copiedJobText).toBe(true);
   });
   it('only approved personnel may be named as delivering; otherwise the delivery team', () => {
     expect(check(raw({ deliveredBy: ['Jane Stranger', 'ali muwwakkil'] })).draft.deliveredBy).toBe('Ali Muwwakkil (Delivery lead)');

@@ -113,6 +113,16 @@ describe('failures', () => {
     expect(w.log.prompts).toHaveLength(1);
     expect(w.log.posts).toEqual([{ todoId: '502', version: 1 }]);
   });
+  it('the event-key store fails after the draft is saved: pending, not a thrown 500; the next press resumes', async () => {
+    const w = world();
+    const claim = w.deps.claim;
+    w.deps.claim = async () => { throw new Error('db down'); };
+    const a = await draftProposalWith(w.op.id, BY, {}, w.deps);
+    expect(a).toMatchObject({ kind: 'drafted', version: 1, pending: [expect.stringMatching(/Post the draft on Basecamp/)] });
+    w.deps.claim = claim;
+    expect(await draftProposalWith(w.op.id, BY, {}, w.deps)).toMatchObject({ kind: 'drafted', version: 1, resumed: true, pending: [] });
+    expect(w.log.prompts).toHaveLength(1);
+  });
   it('the close gate refuses: the to-do stays open and pending says so; the claim is released', async () => {
     const w = world();
     w.fail.close = 1;
