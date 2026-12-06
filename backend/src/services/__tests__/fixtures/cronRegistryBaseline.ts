@@ -279,6 +279,7 @@ export const EXPECTED_CRON_IMPORT_FILES: ReadonlyArray<string> = [
   'services/scheduling/paysimpleChargeLedgerSchedule.ts', // PaySimple charge ledger refresh for the admin digest (2026-12-01), seed row PaySimpleChargeLedgerSync
   'services/scheduling/boardTicketSyncCrons.ts', // posts Tab Board request/gov events to their Basecamp tickets (2026-12-02), seed row BoardTicketSync
   'services/scheduling/weeklyLiveBuzzWatchCrons.ts', // re-checks trend Shorts' buzz nightly until they post (WL9.2, 2026-12-02), seed row WeeklyLiveBuzzWatch
+  'services/scheduling/marketplaceContentPurgeCrons.ts', // deletes marketplace job text 24 h after it arrived (MK1.4, 2026-12-06), seed row MarketplaceContentPurge
 ];
 
 /** Files where the identifier is used as a VALUE rather than called — `const run =

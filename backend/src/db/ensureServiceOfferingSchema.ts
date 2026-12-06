@@ -9,7 +9,8 @@
  *
  *   service_offerings — one row per offering: name/description/category, keywords + NAICS + PSC codes (JSONB string
  *                       arrays used by the deterministic matcher), free-text past_performance, an internal owner,
- *                       and status (active|retired).
+ *                       and status (active|growth|retired), plus nullable price_min/price_max/price_unit/
+ *                       typical_weeks/demo_url (MK1.1, additive ADD COLUMN IF NOT EXISTS).
  */
 import { sequelize } from '../config/database';
 
@@ -38,6 +39,15 @@ export const SERVICE_OFFERING_STATEMENTS: ReadonlyArray<string> = [
   // and the list screen both use it), so index exactly that.
   `CREATE INDEX IF NOT EXISTS idx_service_offering_tenant_status
      ON service_offerings (tenant_id, status)`,
+  // Marketplace Intake MK1.1 (CC-20261206-ab28): pricing + delivery signals the marketplace scorer and proposal
+  // drafter read. All NULLABLE with no default, so existing rows are untouched and empty means "not priced yet" (the
+  // drafter then writes "[PRICE: Ali to set]"). Real prices are entered by a person in the admin page, never
+  // committed. ADD COLUMN IF NOT EXISTS makes each statement a no-op on the second boot.
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_min NUMERIC(12,2)`,
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_max NUMERIC(12,2)`,
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_unit TEXT`,
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS typical_weeks INTEGER`,
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS demo_url TEXT`,
 ];
 
 export async function ensureServiceOfferingSchema(): Promise<void> {
