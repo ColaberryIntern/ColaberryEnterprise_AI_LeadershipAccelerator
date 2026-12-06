@@ -58,6 +58,20 @@ export const ALLOWED_SKILL = 'extension/skills/brief-me/SKILL.md';
  */
 export const LIBRARY_PAGE = /^extension\/lib(wire|view|prompts|ui|read|paths|matter|lock|use|share|shareprep|shareview|review|reviewpage|diff|decide|global|globalview|edit|add|addview|addchoices|install|installstate|installfs|installrecover|record|globalprompts|compare|pullwarn|update|updateview|pull|pullview)\.js$/;
 
+/**
+ * SW1.3 (CC-20261205-sch1, Tab Board 1.68.0): the staff build carries the Student side (the Work | Student switch), and the
+ * student Library uses these helpers. They already ship to every student in the public School build, so the staff download
+ * may carry them ONLY when the committed School build carries them too (schoolSharedIn). The same list as SCHOOL_SHARED
+ * in the board's checkInternVsix.js. The staff Library PAGE (libwire, libview, libui, libreview, ...) is still refused.
+ */
+export const SCHOOL_SHARED = ['libinstall', 'libinstallfs', 'libinstallrecover', 'libinstallstate', 'liblock', 'libmatter', 'libpaths', 'libread', 'librecord', 'libshareprep'];
+
+/** The SCHOOL_SHARED files that a School build's entries actually contain: the only Library helpers a staff download may carry. */
+export function schoolSharedIn(schoolFiles: ZipEntry[]): Set<string> {
+  const names = new Set(schoolFiles.map((f) => f.name));
+  return new Set(SCHOOL_SHARED.map((m) => `extension/${m}.js`).filter((n) => names.has(n)));
+}
+
 /** Where the board's checkInternVsix.js is: TAB_BOARD_DIR, else the installed board under ~/.claude. null when absent (CI). */
 export function boardInternCheckPath(): string | null {
   const dir = process.env.TAB_BOARD_DIR || path.join(os.homedir(), '.claude', 'tab-board');
@@ -84,12 +98,13 @@ const GLOBAL_TEXT: Array<[RegExp, string]> = [
  * Why a public download must not be served, [] when it may. Refuses any skill or command other than brief-me, the
  * Library page modules (share, review and browse Global), and anything that is Library or Global content.
  */
-export function publicDownloadProblems(files: ZipEntry[]): string[] {
+export function publicDownloadProblems(files: ZipEntry[], schoolShared: Set<string> = new Set()): string[] {
   const problems: string[] = [];
   for (const f of files) {
     const n = f.name;
     if (n !== ALLOWED_SKILL && (/(^|\/)(skills|commands)\//i.test(n) || /(^|\/)SKILL\.md$/i.test(n))) problems.push(`${n}: a skill or command other than brief-me`);
-    if (LIBRARY_PAGE.test(n)) problems.push(`${n}: a Library page module`);
+    const shared = schoolShared.has(n) && SCHOOL_SHARED.includes(n.replace(/^extension\/|\.js$/g, '')); // never wider than the list
+    if (LIBRARY_PAGE.test(n) && !shared) problems.push(`${n}: a Library page module`);
     if (GLOBAL_PATH.test(n)) problems.push(`${n}: a Library or Global path`);
     const text = f.data.toString('utf8');
     for (const [re, what] of GLOBAL_TEXT) if (re.test(text)) problems.push(`${n}: holds ${what}`);

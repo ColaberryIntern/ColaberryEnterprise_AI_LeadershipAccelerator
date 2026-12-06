@@ -32,6 +32,7 @@ function errorFor(status, msg, data) {
     : [400, 404, 409, 413, 422].includes(status) ? 'ValidationError' : status === 429 ? 'RateLimitError' : 'UpstreamUnavailable';
   const e = new BoardError(cls, msg, status), d = data && typeof data === 'object' ? data : {};
   if (typeof d.error_class === 'string' && CLASS.test(d.error_class)) e.serverClass = d.error_class;
+  if (typeof d.reason === 'string' && /^[a-z_]{1,40}$/.test(d.reason)) e.reason = d.reason; // SE2.1: 401 access_ended (SYNAPSE School) shows the enroll page
   const findings = Array.isArray(d.findings) ? d.findings.slice(0, 200).filter((f) => f && typeof f.file === 'string' && typeof f.rule === 'string')
     .map((f) => ({ file: f.file.slice(0, 200), line: Number(f.line) || 0, rule: f.rule.slice(0, 60), level: f.level === 'warn' ? 'warn' : 'block' })) : undefined;
   e.detail = { ...(findings ? { findings } : {}), ...(Number.isFinite(d.limit) ? { limit: d.limit } : {}), ...(typeof d.resetsAt === 'string' ? { resetsAt: d.resetsAt.slice(0, 40) } : {}),
