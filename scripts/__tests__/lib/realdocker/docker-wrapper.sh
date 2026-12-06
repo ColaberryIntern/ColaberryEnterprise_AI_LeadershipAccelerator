@@ -54,8 +54,7 @@ else
   "$REAL" "$@" 2>"$err"
   rc=$?
   cat "$err" >&2
-  if [ "$rc" -ne 0 ]; then { printf 'rc=%s %s
-' "$rc" "$LINE"; sed 's/^/    /' "$err"; } >> "$DT/stderr"; fi
+  if [ "$rc" -ne 0 ]; then { printf 'rc=%s %s\n' "$rc" "$LINE"; sed 's/^/    /' "$err"; } >> "$DT/stderr"; fi
   rm -f "$err"
 fi
 fire after || true
