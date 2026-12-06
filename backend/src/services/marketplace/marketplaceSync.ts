@@ -146,6 +146,8 @@ async function applyEffect(t: StoredTicket, e: Effect, todo: BcTodo, tr: Transit
         written++;
       }
       done.add(key);
+      // Keep the run's cached to-do current: a later transition in this run (lost after submitted) must see it closed.
+      if (key.endsWith(':closed')) todo.completed = true;
     } catch (err) {
       await deps.release(t.id, key);
       throw err;

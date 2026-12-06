@@ -182,3 +182,16 @@ describe('idempotency', () => {
     expect(html).toContain('never submits');
   });
 });
+
+describe('catching up several transitions in one run (verifier finding, attempt 1)', () => {
+  it('submitted then lost, both pending: lost closes only what is still open; nothing is written twice', async () => {
+    const w = world([1]);
+    w.s.transitions.push(tr('scored', 'opened'), tr('opened', 'submitted'), tr('submitted', 'lost', 'ali@colaberry.com', 'no budget'));
+    const r = await w.run();
+    for (const id of ['1002', '1003']) expect(w.s.notes.filter((n) => n.todoId === id)).toHaveLength(1);
+    expect(w.s.notes.filter((n) => n.html.includes('Closed: lost.'))).toHaveLength(0);
+    expect([...w.s.closes].sort()).toEqual(['1002', '1003', '1004']);
+    expect(r).toMatchObject({ written: 6, pending: 0 });
+    expect((await w.run()).written).toBe(0);
+  });
+});

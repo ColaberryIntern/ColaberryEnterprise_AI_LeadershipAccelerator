@@ -65,8 +65,15 @@ export function toDetail(o: Opportunity): OpportunityDetail {
 /** go + look; all=true adds pass, rejected and unscored. Sorting is the repo's (band, score, newest). */
 export async function workList(all: boolean): Promise<OpportunityCard[]> {
   const rows = await listOpportunities(all ? {} : { bands: ['go', 'look'] });
-  const { syncStates } = await import('./marketplaceSyncIo');
-  const states = await syncStates(rows.filter((o) => o.bcListId));
+  // MK3.1 indicator: a problem reading it drops the indicator, never the list (logged).
+  let states = new Map<string, { pending: number; failures: number; outOfSync: boolean }>();
+  try {
+    const { syncStates } = await import('./marketplaceSyncIo');
+    states = await syncStates(rows.filter((o) => o.bcListId));
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'marketplace_sync_state_failed', outcome: 'failure',
+      error_class: (err as Error)?.name ?? 'UnknownError', context: { rows: rows.length } }));
+  }
   return rows.map((o) => { const s = states.get(o.id); return s ? { ...toCard(o), bcSync: s } : toCard(o); });
 }
 

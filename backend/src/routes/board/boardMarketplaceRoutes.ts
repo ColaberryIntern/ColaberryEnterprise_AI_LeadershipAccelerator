@@ -57,6 +57,7 @@ const QueriesOut = z.object({ queries: z.array(z.object({ id: z.string(), name: 
   category: z.string().nullable(), minBudget: z.number().nullable() }).strict()) }).strict();
 const PasteOut = z.object({ opportunity: Detail, inserted: z.boolean(), scored: z.boolean(), scoreNote: z.string().nullable() }).strict();
 const BriefOut = z.object({ opportunity: Detail, brief: z.object({ title: z.string(), headline: z.string(), html: z.string() }).strict() }).strict();
+const SyncBody = z.object({}).strict();
 const SyncOut = z.object({ pending: z.number(), failures: z.number(), outOfSync: z.boolean(), written: z.number() }).strict();
 // sync: null when it has no Basecamp list yet, or when the sync itself could not run (logged; the status still changed).
 const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean(), sync: SyncOut.nullable() }).strict();
@@ -145,7 +146,7 @@ async function syncQuietly(id: string): Promise<z.infer<typeof SyncOut> | null> 
 // Retry sync: no body. 200 { sync } (sync null = no Basecamp list yet), 404 unknown id.
 router.post('/api/board/marketplace/:id/sync', async (req, res) => {
   const id = opportunityId(req, res); if (!id) return;
-  if (Object.keys(req.body ?? {}).length) { bad(res, 'Retry sync takes no body.'); return; }
+  if (!SyncBody.safeParse(req.body ?? {}).success) { bad(res, 'Retry sync takes no body.'); return; }
   try {
     const { getOpportunity } = await import('../../services/marketplace/opportunityRepo');
     if (!(await getOpportunity(id))) { res.status(404).json({ error: 'Not found' }); return; }
