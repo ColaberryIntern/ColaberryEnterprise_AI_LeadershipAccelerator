@@ -404,7 +404,7 @@ export const SCHEDULE_REGISTRY: ScheduleEntry[] = [
   { agentName: 'WorkforceResearchDirector', hardcodedSchedule: '0 7 * * 0', runner: async () => { const { runResearchDirector } = await import('./workforce/directorActions'); return runResearchDirector(); }, label: 'AI Workforce: Research director (weekly)' },
   // Registered last on purpose: data/platformOperations/timerScan.ts records cron call sites by
   // LINE NUMBER and a test re-renders it, so an insert anywhere above shifts them and fails CI.
-  { agentName: 'MarketingChannelHealth', hardcodedSchedule: '20 */6 * * *', runner: async () => { const { runChannelHealthScan } = await import('./marketing/channelHealthService'); return runChannelHealthScan(); }, label: 'Marketing channel health scan' },
+  { agentName: 'MarketingChannelHealth', hardcodedSchedule: '35 */6 * * *', runner: async () => { const { runChannelHealthScan } = await import('./marketing/channelHealthService'); return runChannelHealthScan(); }, label: 'Marketing channel health scan' },
 ];
 
 // Executive briefings use dynamic imports, registered separately.
