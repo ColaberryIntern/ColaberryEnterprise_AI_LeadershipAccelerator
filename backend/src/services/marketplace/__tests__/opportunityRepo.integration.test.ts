@@ -83,6 +83,18 @@ describeIfDb('marketplace store on a real database', () => {
     expect((await repo.getOpportunity(opportunity.id))?.status).toBe('opened');
   });
 
+  it('MK1.3: the same paste twice stores one row, attributed to the person', async () => {
+    const { intakePaste } = await import('../pasteIntake');
+    const text = `Integration paste ${randomUUID()}\nBudget: 1,000\nSkills: Python, LLM`;
+    const a = await intakePaste({ text }, 'Approver@Example.com');
+    created.push(a.opportunity.id);
+    const b = await intakePaste({ text: `${text}\n` }, 'approver@example.com');
+    expect(a.inserted).toBe(true);
+    expect(b.inserted).toBe(false);
+    expect(b.opportunity.id).toBe(a.opportunity.id);
+    expect(a.opportunity).toMatchObject({ source: 'manual', status: 'new', pulledBy: 'approver@example.com', budgetMin: 1000, skills: ['Python', 'LLM'] });
+  });
+
   it('a rework loop is legal and each pass gets its own unique key (spec 3.2)', async () => {
     const { opportunity } = await repo.upsertOpportunity({ source: 'manual', sourceJobId: `it-${randomUUID()}`, title: 'R' });
     created.push(opportunity.id);
