@@ -45,6 +45,30 @@ describe('reconcileAction', () => {
     expect(reconcileAction({ ok: false })).toBe('skip');
   });
 
+  // CC-20261205-3e81: Basecamp answers a TRASHED to-do with 200, completed=false, status
+  // 'trashed'. Read as "still open", 34 trashed rows stayed active and the board counted them.
+  test('in the Basecamp trash -> mark_trashed, not refresh', () => {
+    expect(reconcileAction({ ok: true, completed: false, status: 'trashed' })).toBe('mark_trashed');
+  });
+
+  test('archived -> mark_archived', () => {
+    expect(reconcileAction({ ok: true, completed: false, status: 'archived' })).toBe('mark_archived');
+  });
+
+  test('completed wins over a trashed status (a completed to-do later trashed)', () => {
+    expect(reconcileAction({ ok: true, completed: true, status: 'trashed' })).toBe('mark_completed');
+  });
+
+  test('active, or a status word we do not know, stays active (refresh)', () => {
+    expect(reconcileAction({ ok: true, completed: false, status: 'active' })).toBe('refresh');
+    expect(reconcileAction({ ok: true, completed: false, status: 'Trashed ' })).toBe('refresh');
+    expect(reconcileAction({ ok: true, completed: false, status: '' })).toBe('refresh');
+  });
+
+  test('a failed read never trusts a status it carries', () => {
+    expect(reconcileAction({ ok: false, status: 'trashed' })).toBe('skip');
+  });
+
   test('idempotent / pure', () => {
     const r = { ok: true, completed: true };
     expect(reconcileAction(r)).toBe(reconcileAction(r));

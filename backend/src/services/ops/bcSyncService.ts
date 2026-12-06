@@ -21,7 +21,7 @@ import OpsBcProject from '../../models/OpsBcProject';
 import { sequelize } from '../../config/database';
 import { getBcToken, refreshBcToken, isAuthError } from './basecampToken';
 import { BC_RETRYABLE_STATUS, bcBackoffMs, bcPace, bcTimeoutMs, sleep } from './bcRetry';
-import { reconcileAction, is404 } from './bcReconcile';
+import { reconcileAction, is404, type LiveTodoResult } from './bcReconcile';
 
 // Projects with no BC activity (no todo updated, no project metadata
 // touched) in this many days get auto-demoted out of the CB-managed set
@@ -142,6 +142,8 @@ export interface BcSyncResult {
   todos_updated: number;
   todos_reconciled: number;
   todos_marked_done: number;
+  /** Rows the reconcile pass found in the Basecamp trash or archive (CC-20261205-3e81). */
+  todos_marked_trashed: number;
   errors: Array<{ stage: string; message: string }>;
 }
 
@@ -230,6 +232,7 @@ export async function runBcSync(): Promise<BcSyncResult> {
       todos_updated: 0,
       todos_reconciled: 0,
       todos_marked_done: 0,
+      todos_marked_trashed: 0,
       errors: [{ stage: 'skipped', message: 'previous sync still in flight' }],
     };
   }
@@ -256,6 +259,7 @@ async function runBcSyncInner(): Promise<BcSyncResult> {
     todos_updated: 0,
     todos_reconciled: 0,
     todos_marked_done: 0,
+    todos_marked_trashed: 0,
     errors: [],
   };
 
@@ -390,7 +394,7 @@ async function runBcSyncInner(): Promise<BcSyncResult> {
 // whole active set, so completions are caught within ~(active_rows / batch)
 // ticks and the mirror self-heals - which also clears any existing backlog with
 // no one-off migration. Bounded + rate-limited (reuses bcGet pacing/retry) and
-// conservative: a row is only ever flipped on a positive completed=true or 404.
+// conservative: a row is only ever flipped on a positive completed=true, a trashed/archived status, or a 404.
 //
 // Tunable via env: OPS_RECONCILE_BATCH (rows/tick, default 60; 0 disables the
 // pass), OPS_RECONCILE_MIN_AGE_MIN (skip rows synced within N minutes, def 120).
@@ -424,10 +428,10 @@ async function reconcileCompletions(result: BcSyncResult): Promise<void> {
   }
 
   for (const row of rows) {
-    let live: { ok: boolean; completed?: boolean; notFound?: boolean };
+    let live: LiveTodoResult;
     try {
       const todo = await bcGet<BcTodo>(`/buckets/${row.project_id}/todos/${row.bc_id}.json`);
-      live = { ok: true, completed: !!todo.completed };
+      live = { ok: true, completed: !!todo.completed, status: todo.status };
     } catch (err: any) {
       live = { ok: false, notFound: is404(err && err.message) };
     }
@@ -436,12 +440,11 @@ async function reconcileCompletions(result: BcSyncResult): Promise<void> {
     if (action === 'skip') continue; // transient error -> leave for a later tick
     result.todos_reconciled++;
     try {
-      const patch =
-        action === 'mark_completed'
-          ? { status: 'completed', last_synced_at: new Date() }
-          : { last_synced_at: new Date() };
+      const status = action === 'mark_completed' ? 'completed' : action === 'mark_trashed' ? 'trashed' : action === 'mark_archived' ? 'archived' : null;
+      const patch = status ? { status, last_synced_at: new Date() } : { last_synced_at: new Date() };
       await OpsBcTodo.update(patch as any, { where: { bc_id: row.bc_id } });
       if (action === 'mark_completed') result.todos_marked_done++;
+      else if (status) result.todos_marked_trashed++;
     } catch (err: any) {
       result.errors.push({ stage: `reconcile_update:${row.bc_id}`, message: err.message });
     }

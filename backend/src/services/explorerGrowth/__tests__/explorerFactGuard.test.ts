@@ -148,6 +148,17 @@ describe('progress claims are refused unless a real position was resolved', () =
     // defect wears that noun too.
     ['next step naming a lesson', 'Your next step is to finish the Deep Dive lesson.'],
     ['next step naming the MCP build', 'Your next step is building an MCP server.'],
+    //
+    // THE THIRD PERSON, added 2026-12-06. The first two are the exact strings from the message
+    // Ali pulled out of the approval queue two days after this guard shipped. The guard was
+    // anchored on "your" and the generator simply dropped the pronoun, which is what a pattern
+    // anchored on a pronoun will always produce. Measured that day: 29 of 1,009 drafts used
+    // the third-person form against 15 still using the second.
+    ['the body Ali read', 'The next lesson to tackle is about building an MCP server.'],
+    ['the same claim, bare', 'The next lesson is about building an MCP server.'],
+    ['future tense', 'The next module will be the agent build.'],
+    ['the claim read backwards', "The lesson you're on wraps up this week."],
+    ['waiting for you', 'The next lesson waiting for you is the MCP build.'],
   ];
 
   it.each(sentences)('refuses %s', (_label, body) => {
@@ -176,6 +187,15 @@ describe('progress claims are refused unless a real position was resolved', () =
     ['a bare CTA', 'Have a look at your next step here.'],
     ['a CTA naming the platform', 'You can find your next step on the platform.'],
     ['a CTA to the campus tour', 'For your next step, you can continue your campus tour here.'],
+    //
+    // THE ESCAPE HATCH THE 2026-12-06 WIDENING HAD TO LEAVE OPEN. "In the next lesson of the
+    // program" was already an allowed case above, and the widening is drawn so it stays one:
+    // what decides is the word AFTER the noun, so a sentence that says WHICH program it means
+    // passes and a sentence that runs straight on into what the reader does next does not.
+    // If these two ever start failing, the widening has turned into the topic ban this guard
+    // has refused to be from the day it shipped.
+    ['program-scoped with "in"', 'The next lesson in the program covers building an MCP server.'],
+    ['program-scoped, mid-sentence', 'Builders say the next module of the course is the hardest.'],
   ];
 
   it.each(allowed)('allows %s', (_label, body) => {
@@ -194,6 +214,29 @@ describe('progress claims are refused unless a real position was resolved', () =
     const found = findUngroundedFacts('Your next lesson is the agent build.', EMPTY_FACT_SET);
     expect(found).toHaveLength(1);
     expect(found[0].kind).toBe('progress claim');
+  });
+
+  it('treats a fact set with NO progress list as "nothing resolved", not as a crash', () => {
+    // Callers build this set by hand, and some predate the `progress` field: a harness in this
+    // repo constructs `{ dates, prices, seats }` and widens on the way in. Before 2026-12-06
+    // that threw `Cannot read properties of undefined (reading 'some')` the first time a
+    // progress claim appeared - inside a caller whose catch would have read the throw as
+    // something else. Widening the pattern made that path much more likely to be taken.
+    const partial = { dates: [], prices: [], seats: [] } as unknown as ExplorerFactSet;
+    expect(() => findUngroundedFacts('Your next lesson is the agent build.', partial)).not.toThrow();
+    const found = findUngroundedFacts('Your next lesson is the agent build.', partial);
+    // And it refuses, because an absent list grounds nothing. The other default would make an
+    // incomplete fact set the most permissive object in the system.
+    expect(found).toHaveLength(1);
+    expect(found[0].kind).toBe('progress claim');
+  });
+
+  it('CONTROL: that same partial set still grounds the lists it DOES carry', () => {
+    // Without this, the test above would pass just as well against a guard that had stopped
+    // reading the fact set at all.
+    const partial = { dates: ['November 3'], prices: [], seats: [] } as unknown as ExplorerFactSet;
+    expect(findUngroundedFacts('Starts November 3.', partial)).toEqual([]);
+    expect(findUngroundedFacts('Starts November 4.', partial)).toHaveLength(1);
   });
 
   it('tells the reviewer to rewrite it, not to go find the missing fact', () => {

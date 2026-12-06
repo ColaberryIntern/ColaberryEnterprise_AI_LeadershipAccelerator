@@ -126,6 +126,29 @@ Three consequences, all intended:
 - **`past_limit` is the one figure that rewards a producer who follows the brief.** It needs a
   stated ceiling. Where none is stated it is absent, never invented.
 
+### A ceiling nothing reaches draws nothing
+
+Measured on both real client demos, 6 December 2026: of 141 fields, 3 stated a ceiling, and that
+was the CORRECT number. The rest are money, counters, lengths and baselines, none of which has a
+limit. The producers followed the brief.
+
+Neither demo showed a "how many are late" figure anywhere, and the ceilings were not the reason.
+The rows were. Millwork states twenty minutes for a first draft and every sample quote comes in
+under it, so `rowsPastLimit` counts nothing, this tile is correctly dropped, and the funnel loses
+nothing at any stage. The page is a quiet morning at a system built to catch the other kind.
+
+So the brief asks for a SAMPLE that reaches the lines the spec draws, and
+`demoSpec/sampleTension.ts` reports every stated ceiling the rows never approach. It is a finding,
+never a refusal: a flat sample is a weak demo, not a false one. It calls `rowsPastLimit` rather
+than restating its rule, so the finding and the tile cannot disagree about a row sitting exactly
+on the line.
+
+**A full scale is exempt, and only a full scale.** A percentage capped at 100 is what the number
+is drawn on, not a promise anybody can break, and the first run of this check told a real spec to
+put a row over 100 percent complete. A percentage capped at 80 is a real line and still earns the
+finding. Where the two cannot be told apart the check says nothing, because a quality finding that
+is sometimes wrong is worse than one that is sometimes quiet.
+
 ### The route reads direction off the clock
 
 A handoff is any point where the actor changes between two consecutive events of one work item.

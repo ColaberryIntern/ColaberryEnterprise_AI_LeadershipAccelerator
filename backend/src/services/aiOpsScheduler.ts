@@ -133,6 +133,14 @@ const UNINSTRUMENTED_AGENTS = new Set([
   // closes the matching gap on the OUTER cron-tracking gate, so run/error
   // counts land on her real AiAgent row too, not the retired legacy names.
   'Dara',
+  // LNK-1 follow-up (2026-12-06). MarketingChannelHealth's runner calls
+  // runChannelHealthScan() directly and never touches its own AiAgent row, and it is not
+  // wrapped in trackAgentRun() either, so neither writer existed: run_count read 0 and
+  // last_run_at read NULL through two VERIFIED production runs (manual 11:45:32Z, cron
+  // 12:35:00Z). That is the same lie RevenueOpportunityAgent told above, shipped into the
+  // one ticket about a monitor that recorded nothing. This wrapper is the only fix that
+  // does not make the scan write its own bookkeeping.
+  'MarketingChannelHealth',
 ]);
 
 // ─── Live Task Registry ─────────────────────────────────────────────────────
@@ -402,6 +410,9 @@ export const SCHEDULE_REGISTRY: ScheduleEntry[] = [
   { agentName: 'WorkforceCommunityDirector', hardcodedSchedule: '50 6 * * *', runner: async () => { const { runCommunityDirector } = await import('./workforce/directorActions'); return runCommunityDirector(); }, label: 'AI Workforce: Community director' },
   { agentName: 'WorkforceTechnologyDirector', hardcodedSchedule: '7,22,37,52 * * * *', runner: async () => { const { runTechnologyDirector } = await import('./workforce/directorActions'); return runTechnologyDirector(); }, label: 'AI Workforce: Technology director' },
   { agentName: 'WorkforceResearchDirector', hardcodedSchedule: '0 7 * * 0', runner: async () => { const { runResearchDirector } = await import('./workforce/directorActions'); return runResearchDirector(); }, label: 'AI Workforce: Research director (weekly)' },
+  // Registered last on purpose: data/platformOperations/timerScan.ts records cron call sites by
+  // LINE NUMBER and a test re-renders it, so an insert anywhere above shifts them and fails CI.
+  { agentName: 'MarketingChannelHealth', hardcodedSchedule: '35 */6 * * *', runner: async () => { const { runChannelHealthScan } = await import('./marketing/channelHealthService'); return runChannelHealthScan(); }, label: 'Marketing channel health scan' },
 ];
 
 // Executive briefings use dynamic imports, registered separately.

@@ -114,13 +114,36 @@ export const EXPLORER_SEQUENCES: ExplorerSequenceDefinition[] = [
   },
   {
     name: 'Explorer Learning Momentum',
-    description: 'Actively working through the curriculum. Points at the next lesson.',
+    // Was: "Points at the next lesson." It cannot. See the step below.
+    description: 'Actively working through the curriculum. Offers one thing worth doing next, without claiming to know where they are.',
     steps: [
       step(
         0,
-        'Your next lesson',
+        // Was the literal subject 'Your next lesson', which the fact guard refuses on sight
+        // and which was ALSO the last-resort fallback when the model returned no subject. So
+        // the seeded fallback was itself an ungrounded claim: a draft that fell back to it
+        // could only be refused. A subject naming the content piece carries no position claim.
+        'Something worth building this week',
         'Keep an engaged learner moving',
-        'This person is actively working through the material. Name the next lesson supplied in the context and say in one sentence why it follows from where they are. Respect their momentum — this is a signpost, not a pep talk.',
+        //
+        // THIS STEP USED TO INSTRUCT THE MODEL TO FABRICATE, 2026-12-04 to 2026-12-06.
+        //
+        // It said: "Name the next lesson supplied in the context and say in one sentence why
+        // it follows from where they are." Nothing supplies a next lesson. `ExplorerFactSet.
+        // progress` is empty for every learner because `buildExplorerFactSet` resolves no
+        // curriculum position - there is no such field in the profile. The instruction asked
+        // for a fact the system does not hold, and a fluent generator answered it the only way
+        // it can: by inventing one, confidently, from the sales knowledge base.
+        //
+        // That is why the guard in `explorerFactGuard.ts` was refusing drafts in bulk - 74 for
+        // a progress claim in two days - and why the refusals were the system working rather
+        // than the gate being too strict. A guard cannot fix a prompt that demands an
+        // unresolvable fact; it can only refuse everything the prompt produces.
+        //
+        // The replacement asks for what the context actually carries. If a real curriculum
+        // position ever becomes resolvable, the resolver fills `progress`, the guard stops
+        // refusing these sentences, and THEN this instruction can ask for one again.
+        'This person is actively working through the material. Build the email around the one content piece you were handed and say in one sentence why it is worth their time. NEVER tell them where they are in the curriculum, what they have completed, or what their next or current lesson is: nothing in your context resolves any of that, so any such sentence would be invented. Speak about the PROGRAM ("the program covers building an MCP server"), never about THEIR position in it. Respect their momentum - this is a signpost, not a pep talk.',
       ),
     ],
   },

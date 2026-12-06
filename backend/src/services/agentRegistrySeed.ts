@@ -516,6 +516,20 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
       'Scans all active campaigns and computes health scores (0-100) based on channel connectivity, delivery rate, AI generation success, engagement metrics, and error rate. Upserts CampaignHealth records.',
   },
   {
+    // LNK-1 (2026-12-05). Seeded rather than baselined: KNOWN_SCHEDULED_NAMES_WITH_NO_SEED_ROW
+    // is a shrinking grandfather list and a job written today has no business joining it.
+    // `schedule` must stay equal to the cron expression in aiOpsScheduler.ts.
+    agent_name: 'MarketingChannelHealth',
+    agent_type: 'health_scanner',
+    module: 'aiOpsScheduler',
+    source_file: 'backend/src/services/marketing/channelHealthService.ts',
+    trigger_type: 'cron',
+    schedule: '35 */6 * * *',
+    category: 'ai_ops',
+    description:
+      'Checks every connected social account and writes the answer to marketing_channel_accounts.last_health_check_at, last_health_ok and last_health_error_class - the three columns that sat NULL on every row from September to December 2026 because nothing ever wrote them. An already-expired access token is settled without a network call; otherwise the provider is asked with a read-only GET and a 10 second timeout, never a write, because a health check must not touch the brand public feed. Only TokenExpired, AuthError, ScopeDenied and CredentialMissing may change an account status, so a provider rate limit or outage is recorded without marking healthy accounts dead. Idempotent: it records the state of the world and writes no history.',
+  },
+  {
     agent_name: 'CampaignRepairAgent',
     agent_type: 'repair',
     module: 'aiOpsScheduler',

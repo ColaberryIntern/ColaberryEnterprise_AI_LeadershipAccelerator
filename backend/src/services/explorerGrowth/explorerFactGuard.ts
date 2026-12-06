@@ -115,6 +115,22 @@ const SEATS = /\b\d+\s+(?:seats?|spots?|places?)\b/gi;
  * of this module takes. When a real position becomes resolvable, the resolver
  * fills `progress` and these sentences become sayable WHEN TRUE, without
  * touching this guard.
+ *
+ * ## IT DID NOT REFUSE ALL OF THEM, AND THE PARAGRAPH ABOVE IS WHY NOBODY LOOKED
+ *
+ * Two days after this module shipped, a message reached the approval queue saying
+ * "Your next lesson is MCP server" in its subject and "The next lesson to tackle is
+ * about building an MCP server" in its body. Both of the reasons are worth keeping
+ * written down, because neither was a failure of the guard itself:
+ *
+ *   1. `renderDecisionDraft` called the subject check and never read its verdict, so
+ *      a subject this module DOES catch was computed, discarded and queued. Fixed at
+ *      the caller; a test there now pins the wiring.
+ *   2. The patterns were anchored on the second person, and the generator wrote the
+ *      claim in the third. Widened below.
+ *
+ * The lesson for whoever reads this next: this module being correct is not evidence
+ * that the claim cannot reach a person. Check what the caller does with the verdict.
  */
 const PROGRESS = new RegExp(
   [
@@ -128,6 +144,35 @@ const PROGRESS = new RegExp(
     // A curriculum noun IS the position claim, so these refuse on sight.
     String.raw`\byour\s+next\s+(?:lesson|module|chapter|class)\b[^.!?]*`,
     String.raw`\bnext\s+(?:lesson|module|chapter|class)\s+for\s+you\b[^.!?]*`,
+    //
+    // ## "THE" NEXT LESSON IS THE SAME CLAIM AS "YOUR" NEXT LESSON (widened 2026-12-06)
+    //
+    // Anchoring on the second person left the obvious paraphrase open, and the generator
+    // found it. The message Ali read on 2026-12-06 said "The next lesson to tackle is about
+    // building an MCP server" - the identical claim with the pronoun removed - and walked
+    // through a guard that catches "your next step is to build an MCP server" in the same
+    // breath. Measured the same day: 29 of 1,009 drafts since this guard shipped use the
+    // third-person form, against 15 still using the second person. The paraphrase is now the
+    // more common one, which is what a pattern anchored on a pronoun will always produce.
+    //
+    // WHAT DECIDES IT IS THE WORD AFTER THE NOUN, and that is deliberate. This file already
+    // allows "In the next lesson OF THE PROGRAM, builders wire up an MCP server" - a true
+    // statement about the curriculum, with a test behind it - so a blanket ban on "the next
+    // lesson" would refuse honest copy and undo a decision taken on real drafts. The claim
+    // about the reader is the one that continues straight into what they will do next:
+    //
+    //   "The next lesson TO TACKLE is about building an MCP server."  -> refused (what Ali read)
+    //   "The next lesson IS about building an MCP server."            -> refused
+    //   "In the next lesson OF the program, builders wire up ..."     -> allowed, unchanged
+    //   "The next lesson IN the program covers MCP servers."          -> allowed
+    //
+    // So the program-scoped form keeps its escape hatch and has to say which program it means,
+    // which is exactly the sentence we want the generator writing.
+    String.raw`\bthe\s+next\s+(?:lesson|module|chapter|class)\s+(?:to\s+\w+|is\b|will\s+be\b|for\s+you\b|awaits\b|awaiting\b)[^.!?]*`,
+    String.raw`\bnext\s+(?:lesson|module|chapter|class)\s+(?:awaiting|waiting\s+for)\s+you\b[^.!?]*`,
+    // "the lesson you're on", "the module you are working through" - the same claim read
+    // backwards, which is the next paraphrase available once the ones above are closed.
+    String.raw`\bthe\s+(?:lesson|module|chapter|class)\s+you(?:'re|\s+are)\b[^.!?]*`,
     //
     // "STEP" IS DIFFERENT, AND THE REAL DRAFTS ARE WHY.
     //
@@ -167,16 +212,31 @@ function normalise(s: string): string {
     .trim();
 }
 
-function isGrounded(found: string, allowed: readonly string[]): boolean {
+/**
+ * A MISSING LIST IS "NOTHING RESOLVED", NOT A CRASH (added 2026-12-06).
+ *
+ * `ExplorerFactSet.progress` is required by the type, but this module is reached from
+ * callers that build the set by hand - including test harnesses that predate the field,
+ * which construct `{ dates, prices, seats }` and type-widen on the way in. Before this
+ * line, such a set threw `Cannot read properties of undefined (reading 'some')` the first
+ * time a progress claim appeared, inside a caller whose catch would have read the throw as
+ * something else entirely. Widening the PROGRESS pattern made that path far more likely to
+ * be taken, so it is closed here rather than left as a trap for the next widening.
+ *
+ * Defaulting to the EMPTY list is the only safe default: it grounds nothing, so a missing
+ * list refuses the claim. Defaulting the other way would make an incomplete fact set the
+ * most permissive one in the system.
+ */
+function isGrounded(found: string, allowed: readonly string[] | undefined): boolean {
   const needle = normalise(found);
-  return allowed.some((a) => normalise(a) === needle);
+  return (allowed ?? []).some((a) => normalise(a) === needle);
 }
 
 function scan(
   content: string,
   pattern: RegExp,
   kind: UngroundedFact['kind'],
-  allowed: readonly string[],
+  allowed: readonly string[] | undefined,
 ): UngroundedFact[] {
   const out: UngroundedFact[] = [];
   const seen = new Set<string>();

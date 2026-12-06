@@ -16,6 +16,7 @@
  */
 import { z } from 'zod';
 import { validateDemoSpecShape, visualFieldProblems, operatingModelFindings } from '../demoSpec/contract';
+import { sampleTensionFindings } from '../demoSpec/sampleTension';
 
 /** Under nginx's 1 MB default body size once JSON-escaped; the runner checks the same number. */
 export const PLATFORM_BUILD_MAX_CC_BYTES = 700_000;
@@ -137,13 +138,21 @@ export function checkUpload(body: unknown): UploadVerdict {
          * stored".
          */
         /*
-         * Two kinds of quality finding, recorded the same way and for the same reason: a field
-         * that silently loses its meter, and a declared shape with no screen to show it. Neither
-         * withholds the demo. The claim that cannot be PROVEN is a different matter and is
-         * refused outright, in `connectedDemoStore`, because a false statement about the business
-         * is worse than an incomplete picture of it.
+         * Three kinds of quality finding, recorded the same way and for the same reason: a field
+         * that silently loses its meter, a declared shape with no screen to show it, and a sample
+         * that never reaches a line the business states. None withholds the demo. The claim that
+         * cannot be PROVEN is a different matter and is refused outright, in `connectedDemoStore`,
+         * because a false statement about the business is worse than an incomplete picture of it.
+         *
+         * The third is the newest and the weakest signal of the three, and deliberately so: a
+         * flat sample is a demo that teaches a reader nothing, not a demo that says anything
+         * untrue. See `demoSpec/sampleTension.ts` for why the brief asks for it.
          */
-        for (const p of [...visualFieldProblems(candidate), ...operatingModelFindings(candidate)].slice(0, 20)) {
+        for (const p of [
+          ...visualFieldProblems(candidate),
+          ...operatingModelFindings(candidate),
+          ...sampleTensionFindings(candidate),
+        ].slice(0, 20)) {
           demoProblems.push({ path: DEMO_SPEC_UPLOAD_PATH, problem: `${p.path}: ${p.message}` });
         }
       }

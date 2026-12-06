@@ -612,7 +612,33 @@ export async function renderDecisionDraft(
   // OH1o: and a date the piece itself supplied (the live event's date) is a resolved fact.
   const verdictIssues = allowBrainDates(allowBrainLinks(verdict.issues, brainPick.allowedLinks), brainPick.block);
   const verdictValid = verdict.valid || (verdict.issues.length > 0 && verdictIssues.length === 0);
-  const issues = [...verdictIssues, ...copyIssues];
+  //
+  // THE SUBJECT VERDICT, WHICH THIS FUNCTION ASKED FOR AND THEN THREW AWAY (fixed 2026-12-06).
+  //
+  // `deps.validateSubject` has been called since this renderer was written, and its REWRITTEN
+  // SUBJECT was used while its `issues` were never read: `subjectChecked` appeared at exactly
+  // two lines, the one that created it and the one that took `.subject` off it. So every
+  // subject-only refusal was computed, discarded, and the draft stored `issues: []`.
+  //
+  // What that cost, measured in production on 2026-12-06: 115 of 1,009 drafts composed since
+  // the progress guard shipped carried a second-person subject, and NOT ONE of the 209 rejected
+  // drafts in that window was refused on its subject. Every refusal came from the body. The
+  // message Ali read - subject "Your next lesson is MCP server" - is caught by the guard when
+  // the guard is asked, and was queued for a human to approve because nothing asked it.
+  //
+  // `messageValidatorService`'s own header says a screen covering the body alone "is not a
+  // screen, it is somewhere for the claim to move". That was true of the validator and false of
+  // this caller, which is the gap a comment cannot close.
+  //
+  // THE SAME ALLOW FILTER RUNS HERE, deliberately. A date the brain piece supplied is a resolved
+  // fact in a subject line exactly as it is in a body, and a subject carrying the live event's
+  // own date must not be refused for it. Dropping the filter here would refuse copy the body
+  // path permits, which is a different defect wearing the same clothes.
+  const subjectIssues = allowBrainDates(
+    allowBrainLinks(subjectChecked.issues, brainPick.allowedLinks),
+    brainPick.block,
+  );
+  const issues = [...verdictIssues, ...subjectIssues, ...copyIssues];
   // THE OTHER HALF OF A LOG LINE THAT HAS ALREADY MISLED A READER (2026-12-02).
   //
   // `messageValidatorService` warns `[Validator] N issue(s) found: ...` with its RAW list, before
@@ -652,7 +678,12 @@ export async function renderDecisionDraft(
       ? [`stripped a subject label: "${generated.subject || step.subject || ''}" -> "${subjectFixed.subject}" (brand voice v1)`]
       : []),
   ];
-  const valid = verdictValid && copyIssues.length === 0;
+  // A subject issue refuses the draft exactly as a body issue does. There is no correct
+  // rewrite of a claim about a person whose real position nothing resolved, and dropping the
+  // phrase would leave a subject that no longer matches its body, so this fails closed and a
+  // person decides. `messageValidatorService`'s subject check already refuses to auto-fix it
+  // for that reason; this is the caller finally honouring that refusal.
+  const valid = verdictValid && subjectIssues.length === 0 && copyIssues.length === 0;
 
   const status = valid ? EXPLORER_DRAFT_STATUS : EXPLORER_DRAFT_REJECTED_STATUS;
   const persistInput: PersistDraftInput = (
@@ -686,6 +717,11 @@ export async function renderDecisionDraft(
           // Collapsing them would make a legal-copy refusal indistinguishable from an
           // ungrounded date, and those have different owners and different fixes.
           copy_issues: copyIssues,
+          // Recorded separately for the same reason `copy_issues` is: a reviewer reading a
+          // refused row has to be able to tell that the SUBJECT was what failed, because the
+          // body may be faultless and the fix is a different one. It is also the only way to
+          // audit, from stored rows alone, that these are no longer being discarded.
+          subject_issues: subjectIssues,
           links_absolutised: linkFixed.rewritten,
           // Absent means this was not treated as an Explorer send and the
           // fact guard did not apply. Empty means it WAS and nothing may be

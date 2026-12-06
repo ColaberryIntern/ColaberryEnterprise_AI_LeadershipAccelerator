@@ -78,8 +78,12 @@ export const EXPLORER_CAMPAIGNS: ExplorerCampaignDefinition[] = [
   {
     key: 'explorer_next_lesson',
     name: 'Explorer Learning Momentum',
+    // The campaign KEY stays `explorer_next_lesson`: it is the lookup `findByKey` uses and the
+    // value stored on live rows, so renaming it would orphan every enrolled learner. Only the
+    // human-readable description changes, because the old one described a capability the system
+    // does not have - nothing resolves a curriculum position for any learner.
     description:
-      'A learner actively working through the curriculum. Points at the next lesson for their journey stage.',
+      'A learner actively working through the curriculum. Offers one thing worth doing next. NOTE: it cannot name their next lesson - no curriculum position is resolvable, and claiming one is refused by the fact guard.',
     tier: 7,
     sequenceName: 'Explorer Learning Momentum',
   },
