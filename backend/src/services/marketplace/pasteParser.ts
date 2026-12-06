@@ -42,11 +42,19 @@ const HOURLY_LABEL_RANGE = new RegExp(String.raw`hourly(?: range| rate)?\s?:?\s?
 const BUDGET_LABEL = new RegExp(String.raw`budget\s?:?\s?(?:usd\s?)?\$?\s?${NUM}\s?([km])?\b`, 'i');
 const DOLLAR = new RegExp(String.raw`\$\s?${NUM}\s?([km])?\b`, 'i');
 const FIXED_WORD = /fixed[- ]?price|\bfixed\b/i;
+/** Client-panel lines (what the buyer has paid before) are never the job's own budget. */
+const CLIENT_PANEL = /avg hourly rate|hourly rate paid|total spent|\bspent\b|hire rate|jobs? posted|member since|\breviews?\b|open jobs?/i;
+/** A line that is only an amount ("$5,000", "$5,000 Fixed-price"): how Upwork lays out a fixed budget. */
+const AMOUNT_ONLY = new RegExp(String.raw`^\$\s?${NUM}\s?([km])?\s?(?:fixed[- ]?price|fixed|usd)?$`, 'i');
 
 export interface ParsedBudget { budgetType: BudgetType; budgetMin: number | null; budgetMax: number | null }
 
-/** Budget from free text. Hourly ranges first, then a labelled budget, then a $ amount on a "fixed" job. */
-export function parseBudget(lines: string[]): ParsedBudget {
+/**
+ * Budget from free text. Client-panel lines are dropped first. Then hourly ranges, a labelled budget, and on a
+ * "fixed" job an amount-only line before any $ figure inside the description prose.
+ */
+export function parseBudget(allLines: string[]): ParsedBudget {
+  const lines = allLines.filter((l) => !CLIENT_PANEL.test(l));
   for (const l of lines) {
     const m = HOURLY_RANGE.exec(l) ?? HOURLY_LABEL_RANGE.exec(l);
     if (m) return { budgetType: 'hourly', budgetMin: toAmount(m[1]), budgetMax: toAmount(m[2]) };
@@ -61,7 +69,10 @@ export function parseBudget(lines: string[]): ParsedBudget {
   }
   if (lines.some((l) => FIXED_WORD.test(l))) {
     for (const l of lines) {
-      if (/total spent|spent/i.test(l)) continue; // a client's spend is not the job's budget
+      const m = AMOUNT_ONLY.exec(l);
+      if (m) { const v = toAmount(m[1], m[2]); return { budgetType: 'fixed', budgetMin: v, budgetMax: v }; }
+    }
+    for (const l of lines) {
       const m = DOLLAR.exec(l);
       if (m) { const v = toAmount(m[1], m[2]); return { budgetType: 'fixed', budgetMin: v, budgetMax: v }; }
     }
@@ -122,7 +133,10 @@ export function parseClient(lines: string[]): ClientSignals | null {
     if (hire && Number(hire[1]) <= 100) c.hire_rate = Number(hire[1]);
     const jobs = /(\d{1,5})\s?jobs? posted/i.exec(l);
     if (jobs) c.jobs_posted = Number(jobs[1]);
-    const rev = /(\d(?:\.\d{1,2})?)\s?(?:of 5|\/\s?5)/i.exec(l) ?? /rating\s?:?\s?(\d(?:\.\d{1,2})?)/i.exec(l);
+    // Only on a line about reviews, rating or stars, so "work 4/5 days a week" is never read as a rating.
+    const rev = /review|rating|stars?\b/i.test(l)
+      ? (/(\d(?:\.\d{1,2})?)\s?(?:of 5|\/\s?5)/i.exec(l) ?? /rating\s?:?\s?(\d(?:\.\d{1,2})?)/i.exec(l))
+      : null;
     if (rev && Number(rev[1]) <= 5) c.reviews = Number(rev[1]);
   }
   return Object.keys(c).length ? c : null;

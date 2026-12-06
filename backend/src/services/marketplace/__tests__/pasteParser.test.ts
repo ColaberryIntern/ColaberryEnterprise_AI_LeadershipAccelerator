@@ -66,6 +66,19 @@ describe('budget variants', () => {
   it('a client\'s total spent is never read as the job budget', () => {
     expect(parseBudget(['Fixed-price', '$12K+ total spent'])).toEqual({ budgetType: 'fixed', budgetMin: null, budgetMax: null });
   });
+  it('the client panel\'s "avg hourly rate paid" never turns a fixed job hourly (verifier finding)', () => {
+    const p = parsePastedText({ text: `Job\nFixed-price\n$5,000\n$35.00 /hr avg hourly rate paid\n$50K+ total spent` }, NOW);
+    expect(p).toMatchObject({ budgetType: 'fixed', budgetMin: 5000, budgetMax: 5000 });
+    expect(p.client).toMatchObject({ total_spent: 50000 });
+  });
+  it('an amount-only line beats a $ figure in the description prose', () => {
+    const p = parsePastedText({ text: 'Bookkeeping bot\nWe pay $200 a month for the tool today.\nFixed-price\n$3,000' }, NOW);
+    expect(p).toMatchObject({ budgetType: 'fixed', budgetMin: 3000 });
+  });
+  it('"work 4/5 days a week" is not a review score; "4.8 of 5 reviews" is', () => {
+    expect(parseClient(['Work 4/5 days a week'])).toBeNull();
+    expect(parseClient(['4.8 of 5 reviews'])).toEqual({ reviews: 4.8 });
+  });
   it('toAmount handles commas and k/m suffixes', () => {
     expect(toAmount('1.2', 'k')).toBe(1200); expect(toAmount('2', 'M')).toBe(2_000_000); expect(toAmount('5,000')).toBe(5000);
   });
