@@ -180,6 +180,15 @@ export async function listOpportunities(f: ListFilters = {}): Promise<Opportunit
   return (rows as Array<Record<string, unknown>>).map((r) => toOpportunity(r));
 }
 
+/** MK2.3: remember the opportunity's own Basecamp list. Idempotent (same values twice change nothing but updated_at). */
+export async function saveBcList(id: string, listId: string, url: string): Promise<void> {
+  const [rows] = await sequelize.query(
+    'UPDATE marketplace_opportunities SET bc_list_id = $2::bigint, bc_list_url = $3, updated_at = now() WHERE id = $1 RETURNING id',
+    { bind: [id, listId, url] },
+  );
+  if (!(rows as unknown[]).length) throw new OpportunityNotFoundError(id);
+}
+
 /** The score fields the scorer (MK1.5) writes. Status is NOT written here: it moves only via transitionOpportunity. */
 export interface ScoreFields {
   score: number; band: string; breakdown: unknown; matchedServiceIds: string[]; matchedCaseStudyIds: string[];

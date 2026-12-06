@@ -15,6 +15,7 @@
  */
 import { briefDocument, centralStamp, esc, kpi, list, type BriefRender, type BriefSubject } from '../board/boardBriefHtml';
 import type { Opportunity } from './opportunityRepo';
+import { purgedTitle } from './retentionPolicy';
 
 export const EXCERPT_CHARS = 1_200;
 const FACTOR_LABEL: Readonly<Record<string, string>> = {
@@ -74,17 +75,18 @@ export function suggestedApproach(services: readonly BriefService[], caseStudies
   return out.slice(0, 3);
 }
 
-export function risks(o: Opportunity): string[] {
+/** figures=false (the Basecamp copy) states the same risks without repeating the marketplace's numbers. */
+export function risks(o: Opportunity, figures = true): string[] {
   const out: string[] = [];
   if (o.budgetMin == null && o.budgetMax == null) out.push('Budget not stated.');
   const c = o.client;
   if (!c) out.push('No client information.');
   else {
     if (c.payment_verified !== true) out.push('Payment method not verified.');
-    if (typeof c.hire_rate === 'number' && c.hire_rate < 50) out.push(`Client hires on ${c.hire_rate}% of jobs.`);
+    if (typeof c.hire_rate === 'number' && c.hire_rate < 50) out.push(figures ? `Client hires on ${c.hire_rate}% of jobs.` : 'Client rarely hires.');
     if (typeof c.total_spent === 'number' && c.total_spent < 1_000) out.push('Client has spent under $1,000 on the platform.');
   }
-  if (typeof o.proposalsCount === 'number' && o.proposalsCount >= 20) out.push(`${o.proposalsCount} proposals already.`);
+  if (typeof o.proposalsCount === 'number' && o.proposalsCount >= 20) out.push(figures ? `${o.proposalsCount} proposals already.` : 'Many proposals already.');
   if (o.contentExpired) out.push('The job text was deleted after 24 hours. Paste it again to see it.');
   return out;
 }
@@ -118,26 +120,42 @@ function timeline(o: Opportunity, events: readonly BriefEvent[]): string[] {
   return lines;
 }
 
-export function marketplaceBriefPage(data: MarketplaceBriefData, now: Date): BriefRender {
+/**
+ * 'board' is the page SYNAPSE shows (job text while it is inside its 24 hours). 'basecamp' is the copy posted to the
+ * opportunity's list, which outlives 24 hours, so it carries ONLY our data (Ali, 2026-12-06: keep the job id, link,
+ * score, our reasoning and our notes): no job title, description, skills, budget, proposal count or client figures.
+ */
+export type BriefAudience = 'board' | 'basecamp';
+
+function linkOnlyBlock(o: Opportunity): string {
+  const href = safeHref(o.url);
+  return `<p>The job text stays on the marketplace: we keep only the link, the score and our notes (Upwork terms).</p>${href ? `<p><a href="${href}">Open the job</a></p>` : ''}`;
+}
+
+export function marketplaceBriefPage(data: MarketplaceBriefData, now: Date, audience: BriefAudience = 'board'): BriefRender {
   const o = data.opportunity;
-  const title = `${o.source === 'upwork' ? 'Upwork' : 'Marketplace'} job: ${o.title}`;
+  const ours = audience === 'basecamp';
+  const title = ours ? purgedTitle(o.source, o.sourceJobId) : `${o.source === 'upwork' ? 'Upwork' : 'Marketplace'} job: ${o.title}`;
   const verdict = o.score == null ? 'Not scored yet' : `${BAND_LABEL[o.band ?? ''] ?? 'Unbanded'} at ${o.score}/100`;
   const headline = `${verdict}. Status: ${STATUS_LABEL[o.status] ?? o.status}.`;
-  const body = `<h1>${esc(title)}</h1><p class="sub">${esc([`budget ${budgetText(o)}`, o.postedAt && `posted ${centralStamp(o.postedAt)}`, `job ${o.sourceJobId}`].filter(Boolean).join(' · '))}</p>
+  const sub = ours ? [`job ${o.sourceJobId}`] : [`budget ${budgetText(o)}`, o.postedAt && `posted ${centralStamp(o.postedAt)}`, `job ${o.sourceJobId}`];
+  const marketKpis = ours ? '' : `${kpi('Budget', budgetText(o))}${kpi('Proposals', o.proposalsCount == null ? 'unknown' : String(o.proposalsCount))}`;
+  const body = `<h1>${esc(title)}</h1><p class="sub">${esc(sub.filter(Boolean).join(' · '))}</p>
 <div class="now"><b>${esc(verdict)}.</b> ${esc(o.status === 'rejected' ? 'Auto-rejected by the budget floor; an approver may still open it.' : `Status: ${STATUS_LABEL[o.status] ?? o.status}.`)} The system never submits: Ali submits on the marketplace.</div>
-<div class="kpis">${kpi('Score', o.score == null ? 'not scored' : `${o.score}/100`)}${kpi('Budget', budgetText(o))}${kpi('Proposals', o.proposalsCount == null ? 'unknown' : String(o.proposalsCount))}${kpi('Services matched', String(data.services.length))}${kpi('Proof', String(data.caseStudies.length))}</div>
-<h2>The job</h2>${jobBlock(o)}
+<div class="kpis">${kpi('Score', o.score == null ? 'not scored' : `${o.score}/100`)}${marketKpis}${kpi('Services matched', String(data.services.length))}${kpi('Proof', String(data.caseStudies.length))}</div>
+<h2>The job</h2>${ours ? linkOnlyBlock(o) : jobBlock(o)}
 <h2>Why this score</h2>${breakdownTable(o.scoreBreakdown)}
 <h2>Matched services</h2>${servicesBlock(data.services)}
 <h2>Confirmed case studies</h2>${data.caseStudies.length ? `<ul>${data.caseStudies.map((c) => (safeHref(c.url) ? `<li><a href="${safeHref(c.url)}">${esc(c.title)}</a></li>` : `<li>${esc(c.title)}</li>`)).join('')}</ul>` : '<p>None.</p>'}
 <h2>Suggested approach</h2>${list(suggestedApproach(data.services, data.caseStudies))}
-<h2>Risks</h2>${list(risks(o))}
+<h2>Risks</h2>${list(risks(o, !ours).filter((r) => !(ours && r.startsWith('The job text was deleted'))))}
 <h2>Timeline (Central)</h2>${list(timeline(o, data.events))}`;
   return { title, html: briefDocument(title, body, centralStamp(now)), headline };
 }
 
+/** The Basecamp poster's subject: always the 'basecamp' copy (our data only). */
 export function marketplaceBriefSubject(data: MarketplaceBriefData): BriefSubject {
-  return { type: 'marketplace', render: (now: Date) => marketplaceBriefPage(data, now) };
+  return { type: 'marketplace', render: (now: Date) => marketplaceBriefPage(data, now, 'basecamp') };
 }
 
 export interface BriefLoadDeps {

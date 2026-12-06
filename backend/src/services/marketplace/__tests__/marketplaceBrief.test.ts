@@ -74,8 +74,8 @@ describe('the page', () => {
   it('the same input renders identical HTML', () => {
     expect(marketplaceBriefPage(data(), NOW).html).toBe(marketplaceBriefPage(data(), NOW).html);
   });
-  it('plugs into the board Brief as a BriefSubject: same page the Basecamp poster uses', () => {
-    expect(briefPage(marketplaceBriefSubject(data()), NOW)).toEqual(marketplaceBriefPage(data(), NOW));
+  it('plugs into the board Brief as a BriefSubject: the Basecamp poster renders the basecamp copy (our data only)', () => {
+    expect(briefPage(marketplaceBriefSubject(data()), NOW)).toEqual(marketplaceBriefPage(data(), NOW, 'basecamp'));
   });
 });
 

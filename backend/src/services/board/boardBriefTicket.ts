@@ -94,6 +94,12 @@ export async function defaultBriefDeps(): Promise<BriefDeps> {
         const brief = await loadTeamGovBrief(id);
         return brief ? { type: 'gov', brief } : null;
       }
+      if (type === 'marketplace') { // MK2.3: the Basecamp copy (our data only); marketplace posts normally use marketplaceBriefDeps
+        const { loadBriefData } = await import('../marketplace/marketplaceBriefData');
+        const { marketplaceBriefSubject } = await import('../marketplace/marketplaceBrief');
+        const d = await loadBriefData(id);
+        return d ? marketplaceBriefSubject(d) : null;
+      }
       const { default: ChangeRequest } = await import('../../models/AgentDomainChangeRequest');
       const row = await ChangeRequest.findByPk(id);
       if (!row) return null;

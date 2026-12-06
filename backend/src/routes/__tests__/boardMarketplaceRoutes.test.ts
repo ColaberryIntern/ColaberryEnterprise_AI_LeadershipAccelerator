@@ -10,6 +10,10 @@ jest.mock('../../services/marketplace/marketplaceBoard', () => ({
   queryExists: (...a: unknown[]) => mockExists(...a), pasteAndScore: (...a: unknown[]) => mockPaste(...a),
   briefView: (...a: unknown[]) => mockDetail(...a), setStatus: (...a: unknown[]) => mockStatus(...a),
 }));
+const mockEnsure = jest.fn(), mockPostBrief = jest.fn();
+jest.mock('../../services/marketplace/marketplaceTicketIo', () => ({
+  ensureMarketplaceTicket: (...a: unknown[]) => mockEnsure(...a), postMarketplaceBrief: (...a: unknown[]) => mockPostBrief(...a),
+}));
 
 import express from 'express';
 import request from 'supertest';
@@ -42,6 +46,8 @@ const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null:
   ['post', '/api/board/marketplace/paste', { text: 'Job' }],
   ['get', `/api/board/marketplace/${OP}/brief`, null],
   ['post', `/api/board/marketplace/${OP}/status`, { to: 'submitted' }],
+  ['post', `/api/board/marketplace/${OP}/ticket`, {}],
+  ['post', `/api/board/marketplace/${OP}/brief-post`, {}],
 ];
 const call = (m: string, p: string, body?: object | null) => (m === 'get' ? request(app).get(p) : request(app).post(p).send(body ?? {}));
 
@@ -51,6 +57,8 @@ beforeEach(() => {
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockWork.mockResolvedValue([card]); mockQueries.mockResolvedValue([]); mockExists.mockResolvedValue(true);
   mockPaste.mockResolvedValue({ opportunity: det, inserted: true, scored: true, scoreNote: null });
+  mockEnsure.mockResolvedValue({ kind: 'opened', url: 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9', pending: [] });
+  mockPostBrief.mockResolvedValue('posted');
   mockDetail.mockResolvedValue({ opportunity: det, brief: { title: 'Upwork job: Fake', headline: 'Go at 74/100.', html: '<!doctype html>' } }); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
@@ -63,7 +71,7 @@ describe('the gate on every marketplace route', () => {
     const r = await call(m, p, body).set(as(INTERN));
     expect(r.status).toBe(403);
     expect(r.body.error_class).toBe('NotAnApprover');
-    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus]) expect(f).not.toHaveBeenCalled();
+    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief]) expect(f).not.toHaveBeenCalled();
   });
   it.each(ROUTES)('%s %s: an approver gets a 2xx', async (m, p, body) => {
     const r = await call(m, p, body).set(as(ALI));
@@ -173,5 +181,45 @@ describe('POST /:id/status', () => {
       expect((await request(app).post(`/api/board/marketplace/${OP}/status`).set(as(ALI)).send({ to })).status).toBe(400);
     }
     expect(mockStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /:id/ticket (MK2.3 Open)', () => {
+  const URL = 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9';
+  it('201 on the first open with the list URL; 200 after; the person who pressed is passed through', async () => {
+    const a = await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({});
+    expect(a.status).toBe(201);
+    expect(a.body).toEqual({ url: URL, opened: true, pending: [] });
+    expect(mockEnsure).toHaveBeenCalledWith(OP, 'ali@colaberry.com');
+    mockEnsure.mockResolvedValue({ kind: 'exists', url: URL, pending: [] });
+    const b = await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({});
+    expect(b.status).toBe(200);
+    expect(b.body.url).toBe(URL);
+  });
+  it('partial open reports what is left; 404 unknown; 409 unscored; 502 Basecamp down', async () => {
+    mockEnsure.mockResolvedValue({ kind: 'opened', url: URL, pending: ['Brief', 'Close to-do 1'] });
+    expect((await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({})).body.pending).toEqual(['Brief', 'Close to-do 1']);
+    mockEnsure.mockResolvedValue({ kind: 'not_found' });
+    expect((await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({})).status).toBe(404);
+    mockEnsure.mockResolvedValue({ kind: 'not_scored', message: 'Score it first' });
+    expect((await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({})).status).toBe(409);
+    mockEnsure.mockResolvedValue({ kind: 'failed', message: 'Basecamp did not open the list.' });
+    const r = await request(app).post(`/api/board/marketplace/${OP}/ticket`).set(as(ALI)).send({});
+    expect(r.status).toBe(502);
+    expect(r.body.error_class).toBe('UpstreamUnavailable');
+    expect((await request(app).post('/api/board/marketplace/nope/ticket').set(as(ALI)).send({})).status).toBe(404);
+  });
+});
+
+describe('POST /:id/brief-post (MK2.3 Post Brief)', () => {
+  it('posts a fresh copy as the person; 409 before it is opened; a board-supplied page is refused (job text never goes to Basecamp)', async () => {
+    const ok = await request(app).post(`/api/board/marketplace/${OP}/brief-post`).set(as(ALI)).send({});
+    expect(ok.body).toEqual({ outcome: 'posted' });
+    expect(mockPostBrief).toHaveBeenCalledWith(OP, 'manual', 'ali@colaberry.com');
+    mockPostBrief.mockResolvedValue('no_ticket');
+    expect((await request(app).post(`/api/board/marketplace/${OP}/brief-post`).set(as(ALI)).send({})).status).toBe(409);
+    mockPostBrief.mockClear();
+    expect((await request(app).post(`/api/board/marketplace/${OP}/brief-post`).set(as(ALI)).send({ pageHtml: '<p>job text</p>' })).status).toBe(400);
+    expect(mockPostBrief).not.toHaveBeenCalled();
   });
 });

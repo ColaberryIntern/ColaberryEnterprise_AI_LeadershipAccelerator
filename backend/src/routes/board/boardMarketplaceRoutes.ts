@@ -19,6 +19,8 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/paste           { url?, text?, platform? } -> stored once, then scored
  *   GET  /api/board/marketplace/:id/brief       the opportunity and its one-page Brief (MK2.2: same HTML Basecamp gets)
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
+ *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
+ *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
  *
  * The system never submits a proposal: "submitted" here RECORDS that Ali submitted it himself, as the signed-in person.
  * 400 malformed input, 404 unknown id, 409 illegal transition, 500 logged (board copy, no internals).
@@ -119,6 +121,35 @@ router.post('/api/board/marketplace/:id/status', async (req, res) => {
     if (err instanceof IllegalTransitionError) { res.status(409).json({ error: err.message, error_class: 'IllegalTransition' }); return; }
     fail(res, err, 'board_marketplace_status_failed');
   }
+});
+
+const TicketOut = z.object({ url: z.string(), opened: z.boolean(), pending: z.array(z.string()) }).strict();
+
+router.post('/api/board/marketplace/:id/ticket', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  try {
+    const { ensureMarketplaceTicket } = await import('../../services/marketplace/marketplaceTicketIo');
+    const out = await ensureMarketplaceTicket(id, req.board!.email);
+    if (out.kind === 'not_found') { res.status(404).json({ error: 'Not found' }); return; }
+    if (out.kind === 'not_scored') { res.status(409).json({ error: out.message, error_class: 'IllegalTransition' }); return; }
+    if (out.kind === 'failed') { res.status(502).json({ error: out.message, error_class: 'UpstreamUnavailable' }); return; }
+    res.status(out.kind === 'opened' ? 201 : 200);
+    sendValidated(res, TicketOut, { url: out.url, opened: out.kind === 'opened', pending: out.pending }, 'board_marketplace_ticket');
+  } catch (err) { fail(res, err, 'board_marketplace_ticket_failed'); }
+});
+
+const BriefPostBody = z.object({}).strict();
+
+router.post('/api/board/marketplace/:id/brief-post', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  if (!BriefPostBody.safeParse(req.body ?? {}).success) { bad(res, 'Post Brief takes no body: the server renders the Basecamp copy.'); return; }
+  try {
+    const { postMarketplaceBrief } = await import('../../services/marketplace/marketplaceTicketIo');
+    const outcome = await postMarketplaceBrief(id, 'manual', req.board!.email);
+    if (outcome === 'no_ticket') { res.status(409).json({ error: 'Open it first: it has no Basecamp list yet.', error_class: 'NoTicket' }); return; }
+    if (outcome === 'not_found') { res.status(404).json({ error: 'Not found' }); return; }
+    res.json({ outcome });
+  } catch (err) { fail(res, err, 'board_marketplace_brief_post_failed'); }
 });
 
 export default router;
