@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# `docker` for the real Docker test: first in PATH INSIDE the throwaway dind container,
+# never on a real host. It runs the real docker client, and can act at exact points so
+# the deploy script needs no test hooks. One hook per line in $DT/hooks:
+#   when|text in the docker command line|action [args]
+# when is before, after or instead. Each hook fires once, then is removed.
+# Actions (functions below): kill, publish, ctr_rm, ctr_dangling, exit_code, real, cancel_pull.
+set -u
+DT="${DT:-/dt}"
+REAL=/usr/local/bin/docker
+LINE="docker $*"
+printf '%s\n' "$LINE" >> "$DT/calls"
+RC_OVERRIDE=""
+
+kill() { command kill -"${1:-KILL}" "$(cat "$DT/pid")" 2>/dev/null; true; }
+publish() { # publish <service> <digest>: both registry tags of a service now name that image
+  . "$DT/src/regtag.sh"
+  reg_tag "$1" "$2" main "sha-$(cat "$DT/head")"
+}
+ctr_rm() { ctr -n moby images rm "$1" >/dev/null 2>&1 || true; }
+ctr_dangling() { # ctr_dangling <image>: make moby-dangling@<image> exist (models a pending deletion)
+  local src; src="$(ctr -n moby images ls -q "target.digest==$1" | head -1)"
+  ctr -n moby images tag --local "$src" "moby-dangling@$1" >/dev/null 2>&1 \
+    || ctr -n moby images tag "$src" "moby-dangling@$1" >/dev/null 2>&1
+}
+exit_code() { RC_OVERRIDE="$1"; }
+real() { "$REAL" "$@" >/dev/null 2>&1; }   # an extra real docker command, e.g. a late pull
+cancel_pull() { # really cancel the running client after a short time
+  ( sleep "${1:-0.3}"; pkill -TERM -f "^$REAL pull" ) &
+}
+
+fire() { # fire <when>
+  local f="$DT/hooks" keep="" when match action fired=0
+  [ -s "$f" ] || return 0
+  while IFS='|' read -r when match action; do
+    if [ "$fired" -eq 0 ] && [ "$when" = "$1" ] && [[ "$LINE" == *"$match"* ]]; then
+      fired=1
+      printf 'hook %s: %s\n' "$1" "$action" >> "$DT/calls"
+      eval "$action"
+    else
+      keep+="$when|$match|$action"$'\n'
+    fi
+  done < "$f"
+  printf '%s' "$keep" > "$f"
+  [ "$fired" -eq 1 ]
+}
+
+fire before || true
+if fire instead; then
+  rc=0
+else
+  "$REAL" "$@"
+  rc=$?
+fi
+fire after || true
+exit "${RC_OVERRIDE:-$rc}"
