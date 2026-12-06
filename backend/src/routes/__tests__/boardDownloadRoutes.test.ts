@@ -16,7 +16,7 @@ import { NAV_CSS, downloadPage, pageNav, type SynapsePage } from '../board/board
 import { resolveBoardIdentity } from '../../services/board/boardIdentity';
 import { verifyBoardToken } from '../../services/board/boardSessionService';
 import { checkIn, liveCount, reposFor } from '../../services/board/boardPresence';
-import { ALLOWED_SKILL, DOWNLOAD_DIR as FIXTURE_DOWNLOAD_DIR, LIBRARY_PAGE, boardInternCheckPath, boardLibraryPagePattern, entries, publicDownloadProblems, type ZipEntry } from './fixtures/vsixZip';
+import { ALLOWED_SKILL, DOWNLOAD_DIR as FIXTURE_DOWNLOAD_DIR, LIBRARY_PAGE, SCHOOL_SHARED, boardInternCheckPath, boardLibraryPagePattern, entries, publicDownloadProblems, schoolSharedIn, type ZipEntry } from './fixtures/vsixZip';
 
 /**
  * TB5.1 + TB5.3 (CC-20261130-u0st): the committed intern .vsix is the one the manifest names, carries no Ali-only file and
@@ -29,6 +29,9 @@ app.use((_req, res) => { res.status(418).json({ error: 'fell through' }); });
 
 const manifest = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'manifest.json'), 'utf8'));
 const vsix = fs.readFileSync(path.join(DOWNLOAD_DIR, manifest.file));
+// SW1.3: the committed School build decides which Library helpers the staff build may share with it.
+const schoolManifest = JSON.parse(fs.readFileSync(path.join(DOWNLOAD_DIR, 'manifest-school.json'), 'utf8'));
+const SHARED = schoolSharedIn(entries(fs.readFileSync(path.join(DOWNLOAD_DIR, schoolManifest.file))));
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => { setBoardReady(false); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -93,12 +96,13 @@ describe('the committed intern build', () => {
  */
 describe('the public download check (Global content, skills)', () => {
   const files = entries(vsix);
-  const plus = (name: string, text = 'x'): ZipEntry[] => [...files, { name, data: Buffer.from(text) }];
+  // The committed build minus the School-shared helpers (SW1.3), so each case below judges only the file it adds.
+  const plus = (name: string, text = 'x'): ZipEntry[] => [...files.filter((f) => !SHARED.has(f.name)), { name, data: Buffer.from(text) }];
   const ENVELOPE = JSON.stringify({ v: 1, type: 'prompt', name: 'Prompt weekly', fields: {}, files: [{ path: 'prompt.md', text: 'Summarize the week' }] });
 
   it('passes the committed download, which is the manifest version, and reads the same folder the route serves', () => {
     expect(FIXTURE_DOWNLOAD_DIR).toBe(DOWNLOAD_DIR);
-    expect(publicDownloadProblems(files)).toEqual([]);
+    expect(publicDownloadProblems(files, SHARED)).toEqual([]);
     expect(files.filter((f) => /SKILL\.md$/i.test(f.name)).map((f) => f.name)).toEqual([ALLOWED_SKILL]);
   });
 
@@ -118,6 +122,24 @@ describe('the public download check (Global content, skills)', () => {
       expect(publicDownloadProblems(plus(name))).toEqual([`${name}: a Library page module`]);
     }
     expect(publicDownloadProblems(plus('extension/libcheck.js'))).toEqual([]); // the one lib file interns get
+  });
+
+  it('SW1.3 allows only the Library helpers the committed School build also ships, never the staff Library page', () => {
+    expect(SHARED.size).toBeGreaterThan(0);
+    for (const n of SHARED) expect(SCHOOL_SHARED.map((m) => `extension/${m}.js`)).toContain(n);
+    for (const n of SHARED) expect(publicDownloadProblems(plus(n), SHARED)).toEqual([]);
+    for (const n of SHARED) expect(publicDownloadProblems(plus(n))).toEqual([`${n}: a Library page module`]); // no School build, no exception
+    for (const m of ['libwire', 'libview', 'libui', 'libreview', 'libglobal', 'libshare', 'libpull']) {
+      const n = `extension/${m}.js`;
+      expect(publicDownloadProblems(plus(n), new Set([...SHARED, n]))).toEqual(SCHOOL_SHARED.includes(m) ? [] : [`${n}: a Library page module`]);
+    }
+  });
+
+  it('SW1.3 SCHOOL_SHARED is the board\'s checkInternVsix.js list, so the two cannot drift', () => {
+    const p = boardInternCheckPath();
+    if (!p) return; // CI has no board checkout; the committed builds above are still checked
+    const m = /^const SCHOOL_SHARED = (\[[^\]]+\]);/m.exec(fs.readFileSync(p, 'utf8'));
+    expect(m && JSON.parse(m[1].replace(/'/g, '"'))).toEqual(SCHOOL_SHARED);
   });
 
   it('LIBRARY_PAGE is character for character the board\'s checkInternVsix.js list, so the two cannot drift', () => {
