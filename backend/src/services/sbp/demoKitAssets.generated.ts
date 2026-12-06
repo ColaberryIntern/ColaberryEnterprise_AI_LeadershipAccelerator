@@ -206,6 +206,38 @@ main { padding: 28px 32px 48px; }
  * clipped tile label on the home screen. 180 caps the row at six across in 1,160px, which is
  * what the reference fits, and leaves five tiles 222px each.
  */
+.route { padding: 16px 18px 14px; }
+/*
+ * A FLOOR, then scroll. Eight equal columns across a page is about 150px each, and a real agent
+ * name ("Pay Application Verifier") does not fit that without breaking inside words. Below the
+ * floor the rail scrolls sideways, which keeps every name readable; squeezing keeps them all
+ * visible and none of them legible.
+ */
+.route .rail { display: flex; gap: 10px; align-items: stretch; overflow-x: auto;
+  padding-bottom: 2px; }
+.route .rnode { flex: 1 0 128px; min-width: 128px; background: var(--surface); border: 1px solid var(--line);
+  border-top: 3px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.route .rnode.agent { border-top-color: var(--accent); }
+.route .rnode.human { border-top-color: var(--att); }
+/*
+ * \`rname\`, not \`who\`. \`.who\` is already this engine's Person / Agent PILL: uppercase, bordered,
+ * letterspaced and sized for two words. Reusing the name put a box around every actor, shouted
+ * their names, and broke them mid-word ("PERCENTAG / E CALCULATO / R"). A class name is an
+ * interface in a single-file engine, and this one was taken.
+ */
+.route .rnode .rname { display: block; font-size: 13px; font-weight: 600; line-height: 1.3;
+  hyphens: auto; }
+.route .rnode .kindtag { display: inline-block; margin-bottom: 5px; font: 600 9.5px/1 var(--mono, ui-monospace, monospace);
+  letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.route .rnode .rest { display: block; margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+.route .rnode .rest b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.route svg { display: block; width: 100%; height: auto; margin-top: 2px; }
+.route svg .arc { fill: none; stroke: var(--accent); opacity: .55; }
+.route svg .arclabel { font: 600 11px/1 var(--mono, ui-monospace, monospace); fill: var(--ink);
+  text-anchor: middle; }
+.route svg .arcback { font: 400 10px/1 var(--mono, ui-monospace, monospace); fill: var(--muted);
+  text-anchor: middle; }
+.route .rlegend { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; margin: 0 0 var(--stack-gap); }
 .kpi { padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-left-color: var(--line); }
 .kpi .n { display: block; font: 600 30px/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -735,6 +767,20 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     const MIN_KPI_SUM_ROWS = 2;
     /** At most this many figures in one band. A fifth figure is read as decoration. */
     const MAX_KPI_TILES = 4;
+    /**
+     * Minimum distinct handoffs before the picture says more than the roster beside it.
+     *
+     * THIS IS ALSO THE ACTOR FLOOR, which is why there is no second constant for one. A handoff is
+     * recorded against the unordered PAIR, so two distinct handoffs cannot exist among fewer than
+     * three actors. A separate \`MIN_ROUTE_ACTORS = 3\` stood here until a mutation check found that
+     * breaking it changed nothing a test could see: the clause was arithmetic that had already
+     * happened. Two is still a handoff and a handoff is still a sentence; three is the first number
+     * at which the shape of the thing (a chain, a hub, a loop) is a fact the picture carries and
+     * the words beside it would not. That rule is enforced here, once.
+     */
+    const MIN_ROUTE_HOPS = 2;
+    /** At most this many boxes in one route. The rest stay in the roster and the log. */
+    const MAX_ROUTE_NODES = 8;
     /** At most this many headline tiles. Beyond six nobody reads the seventh. */
     const MAX_HEADLINE_TILES = 6;
     /** At most this many timeline lanes; the rest are reachable through the table. */
@@ -792,6 +838,19 @@ table.matrix td { font-variant-numeric: tabular-nums; }
          * drift from the page it sits on and cannot carry a number the page does not contain.
          */
         'kpi_band',
+        /*
+         * WHO HANDS WORK TO WHOM, with the volume on each hop.
+         *
+         * \`actor_summary\` says how much each person and agent did. \`step_path\` follows one work item
+         * through its causes. Neither draws the thing between them: the shape of the whole operation,
+         * and where the volume falls off along it.
+         *
+         * On a real client spec that fall-off is the business fact nothing else on the page carries:
+         * five packets go out to the project manager, four to the second approver, three to the
+         * third, and one reaches the final signature. A roster of counts cannot show that, because
+         * the number that matters is on the ARROW rather than on either box.
+         */
+        'route_map',
     ];
     /**
      * Why a visual was NOT drawn. Carried in the plan rather than dropped, for two reasons: the tests
@@ -1688,6 +1747,116 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      *   handed the same number twice in two shapes. Decided HERE rather than in the renderer: a
      *   duplicate figure is a fact about the plan, and a test can see it.
      */
+    /**
+     * THE SHAPE OF THE OPERATION: who hands work to whom, and how much falls off along the way.
+     *
+     * Built from the event stream alone. For each work item the events are put in time order, and
+     * every point where the actor changes is one handoff. Nothing here reads a role name, a title or
+     * a domain word: a hub is a hub because traffic converges on it, and an approval chain narrows
+     * because fewer items reach each rung, both of which are counts.
+     *
+     * ## Why this is not \`step_path\` or \`actor_summary\`
+     *
+     * \`step_path\` follows ONE work item through its causes. \`actor_summary\` counts what each actor
+     * did. The number this draws is on neither box: it is on the ARROW, and it is the one a person
+     * running the operation asks for. Five packets reach the project manager, four the second
+     * approver, three the third, and one the final signature. No roster shows that.
+     *
+     * ## Direction is read off the clock, never guessed
+     *
+     * The first time a pair exchanges work sets which way the arrow points. Return traffic is
+     * counted on the same arrow rather than drawn as a second one, because an operation where work
+     * goes out for a decision and comes back is one route, not two.
+     */
+    function planRouteMap(events, anchor) {
+        const placeable = events
+            .map((e) => ({ e, at: instantOf(e.occurred_at, anchor) }))
+            .filter((x) => x.at !== null);
+        const byWork = new Map();
+        for (const x of placeable) {
+            const list = byWork.get(x.e.work_id) || [];
+            list.push(x);
+            byWork.set(x.e.work_id, list);
+        }
+        const seen = new Map();
+        const resting = new Map();
+        const pairs = new Map();
+        const traffic = new Map();
+        const note = (e) => {
+            const id = String(e.actor.id);
+            if (!seen.has(id)) {
+                const kind = e.actor.type === 'human' ? 'human' : e.actor.type === 'system' ? 'system' : 'agent';
+                seen.set(id, { id, label: String(e.actor.label || id), kind, resting: 0 });
+            }
+            return id;
+        };
+        for (const workId of Array.from(byWork.keys()).sort()) {
+            const list = byWork.get(workId);
+            // Ties broken on event_id so two events on the same instant order the same way every run.
+            list.sort((a, b) => (a.at - b.at) || a.e.event_id.localeCompare(b.e.event_id));
+            let prev = null;
+            for (const x of list) {
+                const id = note(x.e);
+                if (prev !== null && prev !== id) {
+                    const key = [prev, id].sort().join(' ');
+                    const hop = pairs.get(key);
+                    if (!hop)
+                        pairs.set(key, { from: prev, to: id, out: 1, back: 0 });
+                    else if (hop.from === prev)
+                        hop.out += 1;
+                    else
+                        hop.back += 1;
+                    traffic.set(prev, (traffic.get(prev) || 0) + 1);
+                    traffic.set(id, (traffic.get(id) || 0) + 1);
+                }
+                prev = id;
+            }
+            if (prev !== null)
+                resting.set(prev, (resting.get(prev) || 0) + 1);
+        }
+        const hops = Array.from(pairs.values());
+        /*
+         * ONE FLOOR, not two. A handoff is recorded against the unordered pair, so two distinct
+         * handoffs cannot exist among fewer than three actors: the actor floor is arithmetic that has
+         * already happened by the time this line runs. It was a second clause here until a mutation
+         * check showed that breaking it changed nothing any test could see. The refusal still reports
+         * the actor count, because that is the number a producer looking at a refused route wants.
+         */
+        if (hops.length < MIN_ROUTE_HOPS) {
+            return {
+                kind: 'route_map', entity: null, reason: 'below_minimum', fallback: 'list',
+                detail: \`\${seen.size} actors and \${hops.length} handoffs; needs \${MIN_ROUTE_HOPS} handoffs\`,
+            };
+        }
+        /*
+         * Ordered by FIRST APPEARANCE, which is the order the work moves rather than the order the
+         * counts happen to rank. Sorting by volume put the busiest hub first and made a chain that
+         * starts somewhere look like one that starts in the middle.
+         */
+        let nodes = Array.from(seen.values());
+        for (const n of nodes)
+            n.resting = resting.get(n.id) || 0;
+        let capped = null;
+        if (nodes.length > MAX_ROUTE_NODES) {
+            const total = nodes.length;
+            const busiest = new Set([...nodes]
+                .sort((a, b) => (traffic.get(b.id) || 0) - (traffic.get(a.id) || 0) || a.id.localeCompare(b.id))
+                .slice(0, MAX_ROUTE_NODES)
+                .map((n) => n.id));
+            nodes = nodes.filter((n) => busiest.has(n.id));
+            capped = { shown: nodes.length, total };
+        }
+        const kept = new Set(nodes.map((n) => n.id));
+        const drawn = hops.filter((h) => kept.has(h.from) && kept.has(h.to));
+        return {
+            kind: 'route_map',
+            entity: null,
+            fields: ['work_id', 'occurred_at'],
+            items: nodes.map((n) => n.id),
+            capped,
+            route: { nodes, hops: drawn },
+        };
+    }
     function planKpiBand(entity, anchor, now, skipInState, shownColumns) {
         if (entity.rows.length < MIN_KPI_ROWS) {
             return {
@@ -1976,6 +2145,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         const decisions = planDecisionCards(entities);
         const actors = planActorSummary(events);
         const steps = planStepPath(events);
+        const route = planRouteMap(events, anchor);
         const global = [];
         const globalSkipped = [];
         for (const b of [decisions, actors])
@@ -1999,6 +2169,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 if (workEntity)
                     push(planTargetBars(workEntity));
                 push(timeline);
+                push(route);
                 push(decisions);
                 for (const child of entities)
                     push(planFunnel(child, primary));
@@ -2066,6 +2237,12 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 push(decisions);
             }
             else if (screen.type === 'roster') {
+                /*
+                 * The route goes ABOVE the roster. A roster answers who is involved; the route answers how
+                 * the work travels between them, and the second question is the one a reader is holding
+                 * when they open a screen called "who does what".
+                 */
+                push(route);
                 push(actors);
             }
             if (entity) {
@@ -2610,6 +2787,91 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }).join('');
     }).join('');
     return out ? '<section class="card chart"><div class="chart-head"><h3>In their own words</h3></div>' + out + '</section>' : '';
+  }
+
+  /**
+   * THE ROUTE: who hands work to whom, with the volume on each arrow.
+   *
+   * Boxes sit in a rail in the order the work first reaches them, and each handoff is an arc
+   * beneath, carrying its count. Arc depth is staggered by index so that a hub, where several
+   * arcs leave one box, stays readable instead of collapsing into one thick smudge.
+   *
+   * ## Why a drawing rather than a list of pairs
+   *
+   * The number that matters here is on the ARROW. "Five reach the project manager, one reaches
+   * the final signature" is a fall-off, and a fall-off is a shape. Written as rows it is five
+   * numbers a reader has to hold at once and compare; drawn, it is one glance.
+   *
+   * ## Why not Mermaid
+   *
+   * A demo ships as a single file a prospect opens with no network. Mermaid would add a
+   * dependency and about a hundred kilobytes to draw a graph this layer has already solved,
+   * and a new dependency is a deliberate decision in this repo rather than a convenience.
+   */
+  function vRoute(b) {
+    if (!b || !b.route || !b.route.nodes || b.route.nodes.length < 2) return '';
+    var nodes = b.route.nodes, hops = b.route.hops || [];
+    var at = {};
+    nodes.forEach(function (n, i) { at[n.id] = i; });
+
+    var rail = nodes.map(function (n) {
+      return '<div class="rnode ' + (n.kind === 'human' ? 'human' : 'agent') + '">' +
+        '<span class="kindtag">' + (n.kind === 'human' ? 'Person' : n.kind === 'system' ? 'System' : 'Agent') + '</span>' +
+        '<span class="rname">' + esc(n.label) + '</span>' +
+        (n.resting ? '<span class="rest"><b>' + n.resting + '</b> ended here</span>' : '') +
+        '</div>';
+    }).join('');
+
+    /*
+     * One viewBox unit per column, so the drawing scales with the rail above it however many
+     * boxes there are and whatever width the page gives it.
+     */
+    var cols = nodes.length, W = cols * 100, lanes = 0;
+    var arcs = hops.map(function (h, i) {
+      var a = at[h.from], z = at[h.to];
+      if (a === undefined || z === undefined) return '';
+      var x1 = a * 100 + 50, x2 = z * 100 + 50;
+      var span = Math.abs(z - a);
+      var depth = 26 + (i % 3) * 16 + (span - 1) * 7;
+      lanes = Math.max(lanes, depth + 16);
+      var mid = (x1 + x2) / 2;
+      var width = Math.max(1.2, Math.min(6, 1.2 + h.out * 0.6));
+      return '<path class="arc" d="M' + x1 + ' 4 Q' + mid + ' ' + depth * 1.5 + ' ' + x2 + ' 4" ' +
+        'stroke-width="' + width.toFixed(1) + '" marker-end="url(#rarrow)"></path>' +
+        '<text class="arclabel" x="' + mid + '" y="' + (depth * 0.86) + '">' + h.out + '</text>' +
+        (h.back ? '<text class="arcback" x="' + mid + '" y="' + (depth * 0.86 + 12) + '">' + h.back + ' back</text>' : '');
+    }).join('');
+
+    var H = lanes + 16;
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="How work moves between the people and agents on this route">' +
+      /*
+       * The head is sized in USER UNITS, not stroke widths. \`markerWidth\` defaults to scaling
+       * with stroke-width, so the heaviest arc (six handoffs) grew a head twice the size of the
+       * lightest one and read as a different kind of arrow. \`markerUnits="userSpaceOnUse"\`
+       * holds every head the same, which is right: the weight of the line already carries the
+       * volume, and the head only says which way.
+       */
+      '<defs><marker id="rarrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">' +
+      '<path d="M0 0.8 L8 4 L0 7.2 z" fill="var(--accent)" opacity=".6"></path></marker></defs>' + arcs + '</svg>';
+
+    var twoWay = hops.filter(function (h) { return h.back > 0; }).length;
+    /*
+     * \`card route\`, NOT \`card chart\`. The rubric's C18 holds every \`.chart\` to carrying a now
+     * line, because in this engine a chart has been a picture of things over time and a reader
+     * needs placing in it. A route has no time axis: it is a flow, and a now line on it would
+     * mark nothing. Taking the class and then adding C18 to the known-failures list would be
+     * gaming the rubric; saying accurately what this is, is not. The \`chart-head\` styling is a
+     * separate class and stays, so it still reads as one of the analysis blocks.
+     */
+    return '<section class="card route">' +
+      chartHead('How the work travels', hops.length + (hops.length === 1 ? ' handoff' : ' handoffs') +
+        ' between ' + nodes.length + (nodes.length === 1 ? ' actor' : ' actors')) +
+      '<div class="rail">' + rail + '</div>' + svg +
+      '<p class="rlegend">A number on an arrow is how many times work passed that way. ' +
+      (twoWay ? 'Where it says <strong>back</strong>, the work returned to where it came from. ' : '') +
+      '"Ended here" counts work items whose last recorded step belonged to that actor, which ' +
+      'can mean finished or waiting; the record does not say which.</p>' +
+      cappedNote(b) + '</section>';
   }
 
   /**
@@ -3417,7 +3679,7 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         // The picture of the whole goes ABOVE the columns, full width. Inside \`wide\` it was
         // squeezed into two thirds of the page beside the activity feed, which is the one place
         // a timeline cannot afford to lose.
-        lead = vTimeline(blockOf(sp, 'timeline'), sid);
+        lead = vTimeline(blockOf(sp, 'timeline'), sid) + vRoute(blockOf(sp, 'route_map'));
         var dec = wide ? '' : vDecisions(blockOf(sp, 'decision_cards'));
         var fun = sp.blocks.filter(function (b) { return b.kind === 'funnel'; })
           .map(function (b) { return vFunnel(b); }).join('');
@@ -3719,7 +3981,12 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       var noAgents = actors
         ? '<div class="card"><div class="empty">The plan does not describe these agents yet. What they did is above.</div></div>'
         : '<div class="card"><div class="empty">The plan names no agents.</div></div>';
-      return head(s) + actors + '<div class="split"><div class="stack"><h2>Done by agents</h2>' + (agents || noAgents) + '</div><div class="stack"><h2>Decided by people</h2>' + (people || '<div class="card"><div class="empty">The plan names no human decisions.</div></div>') + '</div></div>';
+      /*
+       * The route first, then who did what. A roster answers who is involved; the route answers
+       * how work travels between them, and the second is the question a reader is holding when
+       * they open a screen called "who does what".
+       */
+      return head(s) + vRoute(blockOf(planFor(CURRENT), 'route_map')) + actors + '<div class="split"><div class="stack"><h2>Done by agents</h2>' + (agents || noAgents) + '</div><div class="stack"><h2>Decided by people</h2>' + (people || '<div class="card"><div class="empty">The plan names no human decisions.</div></div>') + '</div></div>';
     },
     rules: function (s) {
       var g = (SPEC.guardrails || []).map(function (x) {
@@ -5435,7 +5702,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '702a8225e814';
+export const KIT_VERSION = 'd1db3c54d4c2';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */

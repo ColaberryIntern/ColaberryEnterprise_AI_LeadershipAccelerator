@@ -5,4 +5,4 @@
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '702a8225e814';
+export const KIT_VERSION = 'd1db3c54d4c2';

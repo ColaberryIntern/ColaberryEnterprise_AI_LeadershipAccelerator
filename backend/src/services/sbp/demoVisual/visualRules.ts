@@ -60,6 +60,22 @@ export const MIN_KPI_SUM_ROWS = 2;
 /** At most this many figures in one band. A fifth figure is read as decoration. */
 export const MAX_KPI_TILES = 4;
 
+/**
+ * Minimum distinct handoffs before the picture says more than the roster beside it.
+ *
+ * THIS IS ALSO THE ACTOR FLOOR, which is why there is no second constant for one. A handoff is
+ * recorded against the unordered PAIR, so two distinct handoffs cannot exist among fewer than
+ * three actors. A separate `MIN_ROUTE_ACTORS = 3` stood here until a mutation check found that
+ * breaking it changed nothing a test could see: the clause was arithmetic that had already
+ * happened. Two is still a handoff and a handoff is still a sentence; three is the first number
+ * at which the shape of the thing (a chain, a hub, a loop) is a fact the picture carries and
+ * the words beside it would not. That rule is enforced here, once.
+ */
+export const MIN_ROUTE_HOPS = 2;
+
+/** At most this many boxes in one route. The rest stay in the roster and the log. */
+export const MAX_ROUTE_NODES = 8;
+
 /** At most this many headline tiles. Beyond six nobody reads the seventh. */
 export const MAX_HEADLINE_TILES = 6;
 
@@ -125,6 +141,19 @@ export const VISUAL_KINDS = [
    * drift from the page it sits on and cannot carry a number the page does not contain.
    */
   'kpi_band',
+  /*
+   * WHO HANDS WORK TO WHOM, with the volume on each hop.
+   *
+   * `actor_summary` says how much each person and agent did. `step_path` follows one work item
+   * through its causes. Neither draws the thing between them: the shape of the whole operation,
+   * and where the volume falls off along it.
+   *
+   * On a real client spec that fall-off is the business fact nothing else on the page carries:
+   * five packets go out to the project manager, four to the second approver, three to the
+   * third, and one reaches the final signature. A roster of counts cannot show that, because
+   * the number that matters is on the ARROW rather than on either box.
+   */
+  'route_map',
 ] as const;
 export type VisualKind = (typeof VISUAL_KINDS)[number];
 
