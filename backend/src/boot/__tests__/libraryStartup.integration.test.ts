@@ -47,6 +47,9 @@ jest.setTimeout(120_000);
 // board_gov_decisions: added 2026-12-03 (#4668, a gov contract is deciding until Ali or Kes presses "We're bidding"), created by ensureBoardSchema.
 const BOARD = ['board_bid_rubrics', 'board_gov_decisions', 'board_sessions', 'board_signin_codes', 'board_ticket_events', 'board_tickets'];
 const LIBRARY = ['library_events', 'library_grants', 'library_installs', 'library_items', 'library_versions'];
+// SYNAPSE School (CC-20261205-sch1): ensureBoardSchema also creates these. They are not on main yet, so they are created
+// by a start, never part of "main's board tables" (BOARD), which database 2 is seeded with.
+const SCHOOL = ['board_school_handoffs', 'board_school_setup', 'board_school_shares'];
 const ORIGINAL_URL = process.env.DATABASE_URL || '';
 
 interface Booted {
@@ -187,7 +190,7 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
       await startAndCheck(b);
       const first = await snapshot(b.sequelize);
       record('empty', 'after start 1', first);
-      expect(first.tables).toEqual([...BOARD, ...LIBRARY].sort());
+      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...LIBRARY].sort());
       library1 = only(first, LIBRARY);
 
       // Rows for the second start to keep: a Library share through the real store, and a board session.
@@ -224,7 +227,7 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
       record('main_board_tables', 'after start 1', first);
       expect(only(first, BOARD)).toEqual(only(main, BOARD));
       expect(first.structure).toEqual(expect.arrayContaining(main.structure)); // nothing of main's was removed or changed
-      expect(first.tables).toEqual([...BOARD, ...LIBRARY].sort());
+      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...LIBRARY].sort());
       expect(library1).not.toBeNull();
       expect(only(first, LIBRARY).structure).toEqual(library1?.structure);
 
