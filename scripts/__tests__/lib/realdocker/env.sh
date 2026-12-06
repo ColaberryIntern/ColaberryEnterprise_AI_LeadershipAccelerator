@@ -35,7 +35,8 @@ check_isolation() {
   [ -n "${OUTER_ID:-}" ] && [ "$id" != "$OUTER_ID" ] || stop "inner Docker is not separate from the runner's"
   [ "$("$REAL" version -f '{{.Server.Version}}')" = 29.2.1 ] || stop "Docker is not 29.2.1"
   "$REAL" info -f '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter.v1' || stop "not the containerd image store"
-  ctr version 2>/dev/null | grep -q 'Version: *v\?2\.2\.1' || stop "containerd/ctr is not 2.2.1: $(ctr version 2>&1 | grep Version | tr '\n' ' ')"
+  # Both lines (client, then server) must say 2.2.1.
+  [ "$(ctr version 2>/dev/null | grep -cE 'Version: +v?2\.2\.1$')" -eq 2 ] || stop "containerd/ctr is not 2.2.1: $(ctr version 2>&1 | grep Version | tr '\n' ' ')"
   for t in bash git flock timeout pgrep sha256sum; do command -v "$t" >/dev/null || stop "missing $t"; done
   flock --help 2>&1 | grep -q -- '--conflict-exit-code' || stop "flock has no -E"
   timeout --help 2>&1 | grep -q -- '--kill-after' || stop "timeout has no -k"
