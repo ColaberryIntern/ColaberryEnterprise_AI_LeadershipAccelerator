@@ -40,6 +40,7 @@ MarketplaceOpportunityEvent.init(
     actor: { type: DataTypes.TEXT, allowNull: false },
     note: { type: DataTypes.TEXT, allowNull: true },
     transition_key: { type: DataTypes.TEXT, allowNull: false },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'marketplace_opportunity_events', timestamps: true, createdAt: 'created_at', updatedAt: false, underscored: true },
 );

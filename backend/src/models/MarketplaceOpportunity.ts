@@ -96,6 +96,8 @@ MarketplaceOpportunity.init(
     pulled_by: { type: DataTypes.TEXT, allowNull: true },
     content_fetched_at: { type: DataTypes.DATE, allowNull: true },
     content_purged_at: { type: DataTypes.DATE, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'marketplace_opportunities', timestamps: true, underscored: true },
 );

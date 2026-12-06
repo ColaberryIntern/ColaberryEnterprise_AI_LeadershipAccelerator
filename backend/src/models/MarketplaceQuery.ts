@@ -38,6 +38,8 @@ MarketplaceQuery.init(
     min_budget: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     created_by: { type: DataTypes.TEXT, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'marketplace_queries', timestamps: true, underscored: true },
 );
