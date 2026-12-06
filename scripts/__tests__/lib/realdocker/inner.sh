@@ -96,6 +96,7 @@ mutations() {
 main() {
   check_isolation
   build_images
+  preflight
   make_stack
   run_case R1 "a two-service deploy runs the checked images and protects the old ones"
   run_case R2 "from a PR 4593 state, killed after :main moved: the running image survives prune"
