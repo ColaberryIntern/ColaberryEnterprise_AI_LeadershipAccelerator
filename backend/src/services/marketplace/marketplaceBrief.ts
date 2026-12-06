@@ -16,6 +16,7 @@
 import { briefDocument, centralStamp, esc, kpi, list, type BriefRender, type BriefSubject } from '../board/boardBriefHtml';
 import type { Opportunity } from './opportunityRepo';
 import { purgedTitle } from './retentionPolicy';
+import { publicReason } from './scoreReasonPublic';
 
 export const EXCERPT_CHARS = 1_200;
 const FACTOR_LABEL: Readonly<Record<string, string>> = {
@@ -91,11 +92,12 @@ export function risks(o: Opportunity, figures = true): string[] {
   return out;
 }
 
-function breakdownTable(b: unknown): string {
+/** ours: the Basecamp copy, so the job's figures become our bands (scoreReasonPublic). */
+function breakdownTable(b: unknown, ours: boolean): string {
   const rows = Array.isArray(b) ? (b as Array<{ factor?: unknown; points?: unknown; max?: unknown; reason?: unknown }>) : [];
   if (!rows.length) return '<p>Not scored yet.</p>';
   return `<table style="border-collapse:collapse;width:100%"><tr><th align="left">Factor</th><th align="left">Points</th><th align="left">Why</th></tr>${rows.map((r) =>
-    `<tr><td>${esc(FACTOR_LABEL[String(r.factor)] ?? r.factor)}</td><td>${esc(r.points)} of ${esc(r.max)}</td><td>${esc(r.reason)}</td></tr>`).join('')}</table>`;
+    `<tr><td>${esc(FACTOR_LABEL[String(r.factor)] ?? r.factor)}</td><td>${esc(r.points)} of ${esc(r.max)}</td><td>${esc(ours ? publicReason(r.factor, r.reason) : r.reason)}</td></tr>`).join('')}</table>`;
 }
 
 function servicesBlock(services: readonly BriefService[]): string {
@@ -144,7 +146,7 @@ export function marketplaceBriefPage(data: MarketplaceBriefData, now: Date, audi
 <div class="now"><b>${esc(verdict)}.</b> ${esc(o.status === 'rejected' ? 'Auto-rejected by the budget floor; an approver may still open it.' : `Status: ${STATUS_LABEL[o.status] ?? o.status}.`)} The system never submits: Ali submits on the marketplace.</div>
 <div class="kpis">${kpi('Score', o.score == null ? 'not scored' : `${o.score}/100`)}${marketKpis}${kpi('Services matched', String(data.services.length))}${kpi('Proof', String(data.caseStudies.length))}</div>
 <h2>The job</h2>${ours ? linkOnlyBlock(o) : jobBlock(o)}
-<h2>Why this score</h2>${breakdownTable(o.scoreBreakdown)}
+<h2>Why this score</h2>${breakdownTable(o.scoreBreakdown, ours)}
 <h2>Matched services</h2>${servicesBlock(data.services)}
 <h2>Confirmed case studies</h2>${data.caseStudies.length ? `<ul>${data.caseStudies.map((c) => (safeHref(c.url) ? `<li><a href="${safeHref(c.url)}">${esc(c.title)}</a></li>` : `<li>${esc(c.title)}</li>`)).join('')}</ul>` : '<p>None.</p>'}
 <h2>Suggested approach</h2>${list(suggestedApproach(data.services, data.caseStudies))}

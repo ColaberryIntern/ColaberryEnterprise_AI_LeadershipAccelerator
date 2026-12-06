@@ -7,6 +7,7 @@
 import { briefDocument, centralStamp, esc } from '../board/boardBriefHtml';
 import type { Opportunity } from './opportunityRepo';
 import { purgedTitle } from './retentionPolicy';
+import { publicReason } from './scoreReasonPublic';
 
 const LABEL: Readonly<Record<string, string>> = {
   service_fit: 'Service fit', budget: 'Budget', client_quality: 'Client quality', proof_ready: 'Proof ready', speed_competition: 'Speed and competition',
@@ -23,7 +24,7 @@ export function scoreCardPage(o: Pick<Opportunity, 'source' | 'sourceJobId' | 's
     const max = Number(r.max) || 0; const pts = Number(r.points) || 0;
     const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((pts / max) * 100))) : 0;
     return `<div style="margin:10px 0"><div><b>${esc(LABEL[String(r.factor)] ?? r.factor)}</b> · ${esc(pts)} of ${esc(max)}</div>
-<div class="bar" style="height:14px"><i style="width:${pct}%;background:${band.color}"></i></div><div class="who">${esc(r.reason)}</div></div>`;
+<div class="bar" style="height:14px"><i style="width:${pct}%;background:${band.color}"></i></div><div class="who">${esc(publicReason(r.factor, r.reason))}</div></div>`;
   }).join('');
   const body = `<h1>${esc(title)}</h1>
 <div class="kpis"><div class="kpi" style="border-color:${band.color}"><b style="font-size:34px;color:${band.color}">${o.score == null ? '–' : esc(o.score)}</b><span>out of 100</span></div>
