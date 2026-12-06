@@ -3,8 +3,10 @@
  * the Basecamp writers bound to the Marketplace Builds project, and the one-process inflight guard. Dynamic imports, so
  * route tests mock each piece and nothing opens a connection at import time.
  *
- * Model: as govCapabilityFit (DEFAULT_MODEL, JSON mode, 90 s timeout, the client's own single retry). Changing the
- * model class is an escalation (CLAUDE.md). Grounding: the gov-contracts catalog tenant's APPROVED company facts and
+ * Model: as govCapabilityFit (DEFAULT_MODEL, JSON mode) but with a tighter clock: MODEL_TIMEOUT_MS per call and no
+ * client retry, because the whole request must finish inside Cloudflare's 100 s edge limit (nginx /api/ allows 120 s).
+ * Worst case: two calls (draft + the one regeneration) = 70 s, plus the Basecamp post. The regeneration is the retry.
+ * Changing the model class is an escalation (CLAUDE.md). Grounding: the gov-contracts catalog tenant's APPROVED company facts and
  * personnel and CONFIRMED proof case studies (the Claim Registry lives in Basecamp; approved rows are how it is
  * enforced here), plus the opportunity's matched services with their catalog prices.
  */
@@ -15,6 +17,7 @@ import { platformName } from './marketplaceTicket';
 import type { Opportunity } from './opportunityRepo';
 
 export const PROOF_CASE_STUDY_LIMIT = 6;
+export const MODEL_TIMEOUT_MS = 35000;
 const APP_URL = () => (process.env.FRONTEND_URL || 'https://enterprise.colaberry.ai').replace(/\/+$/, '');
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9~-]/g, '');
 
@@ -32,7 +35,7 @@ export function draftComment(d: StoredDraft, o: Opportunity, sgids: string[]): s
 export async function callDraftModel(prompt: { system: string; user: string }): Promise<string> {
   const { getInstrumentedOpenAI } = await import('../openaiInstrumented');
   const { DEFAULT_MODEL } = await import('../components/costEstimationService');
-  const client = getInstrumentedOpenAI({ workflow_id: 'marketplace_proposal_draft' }, { timeout: 90000, maxRetries: 1 });
+  const client = getInstrumentedOpenAI({ workflow_id: 'marketplace_proposal_draft' }, { timeout: MODEL_TIMEOUT_MS, maxRetries: 0 });
   const res = await client.chat.completions.create({
     model: DEFAULT_MODEL, temperature: 0.3, max_tokens: 1800, response_format: { type: 'json_object' },
     messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }],
