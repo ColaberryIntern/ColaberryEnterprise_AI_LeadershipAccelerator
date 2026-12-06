@@ -5,7 +5,7 @@ import {
   costAccessFor,
   refusalReason,
 } from '../services/revenueRoom/costPanelAccess';
-import { computeTotals, fullView, summaryView } from '../services/revenueRoom/costModel';
+import { fullView } from '../services/revenueRoom/costModel';
 import {
   getCostInputs,
   setAssumption,
@@ -23,8 +23,8 @@ import { ASSUMPTION_KEYS } from '../services/revenueRoom/costInputsSeed';
  *
  * The panel could simply be hidden for Taiwo, and that would satisfy the screenshot and none
  * of the requirement: the endpoint would still answer her browser with every salary. So the
- * tier is resolved per request and the SHAPE of the response changes with it. A summary-tier
- * viewer is never sent a people array, because `summaryView` is built from totals and has no
+ * tier is resolved per request, before the read. A refused viewer is never sent a payload at
+ * all, so there is no sanitized shape that could carry a name by accident and no
  * field to carry one.
  *
  * Both reads go through one handler for the same reason: two handlers would be two places for
@@ -62,9 +62,9 @@ function refuse(req: Request, res: Response): void {
 /**
  * GET the panel.
  *
- * Returns the full view or the summary view depending on the caller, and 403s everyone else.
- * The response always states its own access level, so the client renders what it was actually
- * given rather than what it assumed it would get.
+ * Returns the full view to the two named addresses, and 403s everyone else. The response still
+ * states its own access level, so the client renders what it was given rather than what it
+ * assumed it would get.
  */
 export async function handleGetCostPanel(req: Request, res: Response): Promise<void> {
   const access = costAccessFor(viewerOf(req));
@@ -72,10 +72,6 @@ export async function handleGetCostPanel(req: Request, res: Response): Promise<v
 
   try {
     const { inputs, audit } = await getCostInputs();
-    if (access === 'summary') {
-      res.json({ data: { ...summaryView(computeTotals(inputs)), lastEdited: lastEditOf(audit) } });
-      return;
-    }
     res.json({ data: { ...fullView(inputs), audit, lastEdited: lastEditOf(audit) } });
   } catch (err: any) {
     console.error('[costPanel] read failed', err?.message);
@@ -83,7 +79,7 @@ export async function handleGetCostPanel(req: Request, res: Response): Promise<v
   }
 }
 
-/** The most recent edit, which both tiers may see: it is a timestamp, not a salary. */
+/** The most recent edit: a timestamp and an actor, never a salary. */
 function lastEditOf(audit: Array<{ updatedBy: string | null; updatedAt: string | null }>) {
   const dated = audit.filter((a) => a.updatedAt).sort((a, b) => (a.updatedAt! < b.updatedAt! ? 1 : -1));
   return dated.length ? { by: dated[0].updatedBy, at: dated[0].updatedAt } : null;
