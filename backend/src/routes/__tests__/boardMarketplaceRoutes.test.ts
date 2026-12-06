@@ -258,6 +258,12 @@ describe('MK3.3: GET /metrics', () => {
     expect((await request(app).get('/api/board/marketplace/metrics?x=1').set(as(ALI))).status).toBe(400);
     mockMetrics.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
     expect((await request(app).get('/api/board/marketplace/metrics').set(as(ALI))).status).toBe(500);
+    expect(errSpy.mock.calls.flat().join(' ')).toContain('board_marketplace_metrics_failed');
+    errSpy.mockClear();
+    mockMetrics.mockResolvedValue({ ...METRICS, stages: 'x' });
+    const bad = await request(app).get('/api/board/marketplace/metrics').set(as(ALI));
+    expect(bad.status).toBeGreaterThanOrEqual(500);
+    expect(bad.body.stages).toBeUndefined();
   });
 });
 
