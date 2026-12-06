@@ -3,7 +3,7 @@
  * Every price here is an obviously fake test value; the repo is public and real prices live only in the database.
  */
 import {
-  mergePricing, pricingFromRow, touchesPricing, toMoney, ServicePricingError, MAX_PRICE, MAX_WEEKS,
+  mergePricing, pricingFromRow, touchesPricing, toMoney, ServicePricingError, MAX_AMOUNT_USD, MAX_WEEKS,
 } from '../serviceOfferingPricing';
 
 describe('pricingFromRow', () => {
@@ -56,7 +56,7 @@ describe('mergePricing', () => {
     ['fractional weeks', { typicalWeeks: 2.5 }],
     ['weeks above the cap', { typicalWeeks: MAX_WEEKS + 1 }],
     ['a negative price', { priceMin: -1 }],
-    ['a price above the cap', { priceMax: MAX_PRICE + 1 }],
+    ['a price above the cap', { priceMax: MAX_AMOUNT_USD + 1 }],
     ['a non-url demo link', { demoUrl: 'not a url' }],
     ['a javascript: demo link', { demoUrl: 'javascript:alert(1)' }],
   ])('rejects %s', (_label, patch) => {

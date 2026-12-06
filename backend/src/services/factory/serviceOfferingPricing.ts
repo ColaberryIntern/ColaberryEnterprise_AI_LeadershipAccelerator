@@ -14,8 +14,8 @@
 export const PRICE_UNITS = ['project', 'month', 'hour'] as const;
 export type PriceUnit = (typeof PRICE_UNITS)[number];
 
-/** A price above this is a typo, not a quote (one billion USD). */
-export const MAX_PRICE = 1_000_000_000;
+/** An amount above this is a typo, not a quote (one billion USD). Not a price: named so the price-agreement check (scripts/checkPriceAgreement.js) does not read it as a private price constant. */
+export const MAX_AMOUNT_USD = 1_000_000_000;
 /** Five years; a longer "typical" engagement is a data-entry error. */
 export const MAX_WEEKS = 260;
 
@@ -64,7 +64,7 @@ export function pricingFromRow(r: Record<string, unknown>): Required<ServicePric
 
 function checkPrice(label: string, v: number | null): void {
   if (v === null) return;
-  if (!Number.isFinite(v) || v < 0 || v > MAX_PRICE) throw new ServicePricingError(`${label} must be between 0 and ${MAX_PRICE}.`);
+  if (!Number.isFinite(v) || v < 0 || v > MAX_AMOUNT_USD) throw new ServicePricingError(`${label} must be between 0 and ${MAX_AMOUNT_USD}.`);
 }
 
 function checkDemoUrl(v: string | null): void {

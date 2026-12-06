@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PRICE_UNITS, MAX_PRICE, MAX_WEEKS } from '../../../services/factory/serviceOfferingPricing';
+import { PRICE_UNITS, MAX_AMOUNT_USD, MAX_WEEKS } from '../../../services/factory/serviceOfferingPricing';
 
 /**
  * Not a route file (kept in a subfolder so the route-auth lint does not scan it). Request schemas for the service catalog routes (/api/admin/factory/services*). Moved out of factoryRoutes.ts in
@@ -13,7 +13,7 @@ import { PRICE_UNITS, MAX_PRICE, MAX_WEEKS } from '../../../services/factory/ser
 export const serviceIdParam = z.object({ id: z.string().uuid() });
 
 const serviceStrArr = z.array(z.string().max(60)).max(50);
-const money = z.number().finite().min(0).max(MAX_PRICE).nullable().optional();
+const money = z.number().finite().min(0).max(MAX_AMOUNT_USD).nullable().optional();
 
 const serviceBase = z.object({
   name: z.string().min(1).max(200),
