@@ -7,6 +7,7 @@ import { PROGRAM_VIDEO_ID } from '../../data/week0ProgramVideoFirst';
 // A constant, not the builder: this module needs the subject for the
 // CommunicationLog row and must not pull an email template into its graph.
 import { EXPLORER_WELCOME_SUBJECT } from './explorerWelcomeEmail';
+import { screenWelcomeCopy } from './welcomeCopyGovernance';
 
 /**
  * Where the sign-in link in this email lands (OH-4).
@@ -271,6 +272,45 @@ export async function sendPortalWelcome(
   // than no log.
   const subject = subjectOverride
     || (template === 'explorer' ? EXPLORER_WELCOME_SUBJECT : 'Welcome to Colaberry: your AI journey starts now');
+
+  // COPY SCREEN, REPORT-ONLY. This email carries the recipient's sign-in link, so
+  // nothing here may refuse to send it: a person locked out of an account they
+  // just created over a word choice is a worse outcome than a bad word.
+  //
+  // The rendered BODY is gated in CI instead, by
+  // `__tests__/explorerWelcomeCopyIsClean.test.ts`, because it is a fixed template
+  // and re-rendering it here to screen it would mean inspecting a private copy
+  // while a different render goes to the recipient. Only the subject is screened
+  // here, and it is screened because this function already holds it.
+  //
+  // The whole thing is wrapped: `screenWelcomeCopy` throws when the rule set is
+  // empty, deliberately, so a wiring bug is loud in tests - but a signup must not
+  // fail for it, so in production it degrades to a logged warning.
+  try {
+    const screen = screenWelcomeCopy({ subject });
+    if (!screen.clean) {
+      console.warn(JSON.stringify({
+        timestamp: new Date().toISOString(),
+        level: 'warn',
+        service: 'backend',
+        event: 'portal_welcome_copy_issue',
+        outcome: 'partial',
+        // Sent anyway, and the log says so, so this is never read as a block.
+        context: { template: template ?? 'standard', issues: screen.issues, sent_anyway: true },
+      }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      service: 'backend',
+      event: 'portal_welcome_copy_screen_failed',
+      error_class: err instanceof Error ? err.constructor.name : 'UnknownError',
+      outcome: 'partial',
+      message: err instanceof Error ? err.message : String(err),
+    }));
+  }
+
   let sent = false;
   let messageId: string | null = null;
   let errorMessage: string | null = null;
