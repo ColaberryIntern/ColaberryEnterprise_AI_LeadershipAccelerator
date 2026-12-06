@@ -4,6 +4,7 @@ import {
   MIN_BAR_ROWS, MIN_FUNNEL_STAGES, MIN_PATH_STEPS, MIN_TIER_SEGMENTS,
   MIN_TIMELINE_EVENTS, MIN_TIMELINE_LANES, QUOTE_BLOCK_MIN_CHARS, TIME_FIELD_TYPES,
   MAX_KPI_TILES, MIN_KPI_ROWS, MIN_KPI_SUM_ROWS,
+  MAX_ROUTE_NODES, MIN_ROUTE_ACTORS, MIN_ROUTE_HOPS,
   type Fallback, type KpiMeasure, type SkipReason, type VisualKind,
 } from './visualRules';
 import {
@@ -63,6 +64,39 @@ export interface VisualBlock {
   window?: { from: string; to: string; label: string | null };
   /** The figures a `kpi_band` carries, in reading order. Set on that kind and no other. */
   tiles?: KpiTile[];
+  /** The boxes and arrows a `route_map` draws. Set on that kind and no other. */
+  route?: { nodes: RouteNode[]; hops: RouteHop[] };
+}
+
+/** One person or agent on the route. */
+export interface RouteNode {
+  id: string;
+  label: string;
+  kind: 'agent' | 'human' | 'system';
+  /**
+   * Work items whose last recorded event was this actor's, so nothing happened after.
+   *
+   * Deliberately not called "stuck". The engine cannot tell waiting from finished, and a box
+   * that accuses the final approver of sitting on work they in fact signed would be the
+   * picture inventing a judgement out of an absence.
+   */
+  resting: number;
+}
+
+/**
+ * One pair of actors, with the traffic between them.
+ *
+ * `from` and `to` are set by WHICHEVER DIRECTION HAPPENED FIRST, which is derivable from the
+ * timestamps and needs nobody to declare a direction. `back` then counts the return trips. A
+ * pair that only ever goes one way has `back: 0`, and a pair that goes out and comes home is
+ * drawn as a round trip rather than as two arrows, because two arrows between the same two
+ * boxes reads as two different routes.
+ */
+export interface RouteHop {
+  from: string;
+  to: string;
+  out: number;
+  back: number;
 }
 
 /**
@@ -299,6 +333,115 @@ function planTimeline(
  *   handed the same number twice in two shapes. Decided HERE rather than in the renderer: a
  *   duplicate figure is a fact about the plan, and a test can see it.
  */
+/**
+ * THE SHAPE OF THE OPERATION: who hands work to whom, and how much falls off along the way.
+ *
+ * Built from the event stream alone. For each work item the events are put in time order, and
+ * every point where the actor changes is one handoff. Nothing here reads a role name, a title or
+ * a domain word: a hub is a hub because traffic converges on it, and an approval chain narrows
+ * because fewer items reach each rung, both of which are counts.
+ *
+ * ## Why this is not `step_path` or `actor_summary`
+ *
+ * `step_path` follows ONE work item through its causes. `actor_summary` counts what each actor
+ * did. The number this draws is on neither box: it is on the ARROW, and it is the one a person
+ * running the operation asks for. Five packets reach the project manager, four the second
+ * approver, three the third, and one the final signature. No roster shows that.
+ *
+ * ## Direction is read off the clock, never guessed
+ *
+ * The first time a pair exchanges work sets which way the arrow points. Return traffic is
+ * counted on the same arrow rather than drawn as a second one, because an operation where work
+ * goes out for a decision and comes back is one route, not two.
+ */
+function planRouteMap(events: DemoEvent[], anchor: TimeAnchor | null): VisualBlock | SkippedBlock {
+  const placeable = events
+    .map((e) => ({ e, at: instantOf(e.occurred_at, anchor) }))
+    .filter((x) => x.at !== null) as Array<{ e: DemoEvent; at: number }>;
+
+  const byWork = new Map<string, Array<{ e: DemoEvent; at: number }>>();
+  for (const x of placeable) {
+    const list = byWork.get(x.e.work_id) || [];
+    list.push(x);
+    byWork.set(x.e.work_id, list);
+  }
+
+  const seen = new Map<string, RouteNode>();
+  const resting = new Map<string, number>();
+  const pairs = new Map<string, { from: string; to: string; out: number; back: number }>();
+  const traffic = new Map<string, number>();
+
+  const note = (e: DemoEvent): string => {
+    const id = String(e.actor.id);
+    if (!seen.has(id)) {
+      const kind = e.actor.type === 'human' ? 'human' : e.actor.type === 'system' ? 'system' : 'agent';
+      seen.set(id, { id, label: String(e.actor.label || id), kind, resting: 0 });
+    }
+    return id;
+  };
+
+  for (const workId of Array.from(byWork.keys()).sort()) {
+    const list = byWork.get(workId)!;
+    // Ties broken on event_id so two events on the same instant order the same way every run.
+    list.sort((a, b) => (a.at - b.at) || a.e.event_id.localeCompare(b.e.event_id));
+    let prev: string | null = null;
+    for (const x of list) {
+      const id = note(x.e);
+      if (prev !== null && prev !== id) {
+        const key = [prev, id].sort().join(' ');
+        const hop = pairs.get(key);
+        if (!hop) pairs.set(key, { from: prev, to: id, out: 1, back: 0 });
+        else if (hop.from === prev) hop.out += 1;
+        else hop.back += 1;
+        traffic.set(prev, (traffic.get(prev) || 0) + 1);
+        traffic.set(id, (traffic.get(id) || 0) + 1);
+      }
+      prev = id;
+    }
+    if (prev !== null) resting.set(prev, (resting.get(prev) || 0) + 1);
+  }
+
+  const hops = Array.from(pairs.values());
+  if (seen.size < MIN_ROUTE_ACTORS || hops.length < MIN_ROUTE_HOPS) {
+    return {
+      kind: 'route_map', entity: null, reason: 'below_minimum', fallback: 'list',
+      detail: `${seen.size} actors and ${hops.length} handoffs; needs ${MIN_ROUTE_ACTORS} actors and ${MIN_ROUTE_HOPS} handoffs`,
+    };
+  }
+
+  /*
+   * Ordered by FIRST APPEARANCE, which is the order the work moves rather than the order the
+   * counts happen to rank. Sorting by volume put the busiest hub first and made a chain that
+   * starts somewhere look like one that starts in the middle.
+   */
+  let nodes = Array.from(seen.values());
+  for (const n of nodes) n.resting = resting.get(n.id) || 0;
+
+  let capped: { shown: number; total: number } | null = null;
+  if (nodes.length > MAX_ROUTE_NODES) {
+    const total = nodes.length;
+    const busiest = new Set(
+      [...nodes]
+        .sort((a, b) => (traffic.get(b.id) || 0) - (traffic.get(a.id) || 0) || a.id.localeCompare(b.id))
+        .slice(0, MAX_ROUTE_NODES)
+        .map((n) => n.id),
+    );
+    nodes = nodes.filter((n) => busiest.has(n.id));
+    capped = { shown: nodes.length, total };
+  }
+  const kept = new Set(nodes.map((n) => n.id));
+  const drawn = hops.filter((h) => kept.has(h.from) && kept.has(h.to));
+
+  return {
+    kind: 'route_map',
+    entity: null,
+    fields: ['work_id', 'occurred_at'],
+    items: nodes.map((n) => n.id),
+    capped,
+    route: { nodes, hops: drawn },
+  };
+}
+
 function planKpiBand(
   entity: EntityView,
   anchor: TimeAnchor | null,
@@ -608,6 +751,7 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
   const decisions = planDecisionCards(entities);
   const actors = planActorSummary(events);
   const steps = planStepPath(events);
+  const route = planRouteMap(events, anchor);
 
   const global: VisualBlock[] = [];
   const globalSkipped: SkippedBlock[] = [];
@@ -628,6 +772,7 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
       if (workEntity) push(planStatusPills(workEntity));
       if (workEntity) push(planTargetBars(workEntity));
       push(timeline);
+      push(route);
       push(decisions);
       for (const child of entities) push(planFunnel(child, primary));
     } else if (screen.type === 'schedule') {
@@ -684,6 +829,12 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
     } else if (screen.type === 'queue') {
       push(decisions);
     } else if (screen.type === 'roster') {
+      /*
+       * The route goes ABOVE the roster. A roster answers who is involved; the route answers how
+       * the work travels between them, and the second question is the one a reader is holding
+       * when they open a screen called "who does what".
+       */
+      push(route);
       push(actors);
     }
 

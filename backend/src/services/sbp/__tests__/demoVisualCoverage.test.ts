@@ -42,6 +42,7 @@ const DRAWN_AS: Record<VisualKind, string> = {
   actor_summary: '.actors .actor',
   quote_block: '.quote blockquote',
   kpi_band: '.kpis .kpi',
+  route_map: '.route .rail .rnode',
 };
 
 function render(spec: unknown, hash: string): Document {

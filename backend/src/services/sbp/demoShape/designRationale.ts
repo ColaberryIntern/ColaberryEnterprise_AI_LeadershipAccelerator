@@ -296,6 +296,12 @@ const KIND_ARGUMENT: Readonly<Record<string, { because: string; instead_of: stri
    * the reason: a kind shipped without an argument does not fail loudly, it falls through to
    * filler and the page quietly stops being defensible.
    */
+  route_map: {
+    because: 'The question is how work travels and where it falls off, and the number that '
+      + 'answers it sits on the handoff rather than on either person, so no column of a table '
+      + 'about people can hold it.',
+    instead_of: 'an actor column the reader pairs up row by row',
+  },
   kpi_band: {
     because: 'The question a reader opens a screen with is how it is going, and a table of rows '
       + 'answers how each row is, so the totals and the count that is late exist only in the '

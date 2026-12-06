@@ -55,6 +55,9 @@ table cannot drift into a description of what the engine used to do.
 | `MIN_KPI_ROWS` | 2 | Rows before a band of figures says more than the rows already do. |
 | `MIN_KPI_SUM_ROWS` | 2 | Rows carrying an amount before that amount is worth totalling. |
 | `MAX_KPI_TILES` | 4 | Figures in one band. A fifth is read as decoration. |
+| `MIN_ROUTE_ACTORS` | 3 | People and agents before a route is a route. Two is a sentence. |
+| `MIN_ROUTE_HOPS` | 2 | Distinct handoffs before the picture beats the roster beside it. |
+| `MAX_ROUTE_NODES` | 8 | Boxes in one route; the rest stay in the roster and the log. |
 
 These are starting values. Tuning one is a single edit, with its test and this line attached.
 
@@ -78,6 +81,7 @@ which is what keeps this list complete rather than indicative.
 | `actor_summary` | Who did what: roster, counts, and actions by autonomy tier |
 | `quote_block` | Long text, quoted and never charted |
 | `kpi_band` | A band of figures under the screen title: how many, how much, how many are late, how long the oldest has waited |
+| `route_map` | Who hands work to whom, with the volume on each arrow and what came to rest where |
 
 ---
 
@@ -98,6 +102,7 @@ which is what keeps this list complete rather than indicative.
 | A text VALUE at or over the quote length | A quoted block | the value, not the field name |
 | A `private` field | Its `shown_as` text only | `type: private` |
 | Any entity with enough rows, on any screen | A band of figures above the content | `MIN_KPI_ROWS`, then counted and added from those rows |
+| Events whose actor changes within one `work_id` | A route: boxes per actor, an arc per handoff | `MIN_ROUTE_ACTORS` and `MIN_ROUTE_HOPS`, counted from the event stream |
 
 ### The band of figures asks the spec for nothing
 
@@ -121,6 +126,22 @@ Three consequences, all intended:
   because a total is not good or bad.
 - **`past_limit` is the one figure that rewards a producer who follows the brief.** It needs a
   stated ceiling. Where none is stated it is absent, never invented.
+
+### The route reads direction off the clock
+
+A handoff is any point where the actor changes between two consecutive events of one work item.
+Nothing here reads a role, a title or a domain word: a hub is a hub because traffic converges on
+it, and an approval chain narrows because fewer items reach each rung. Both are counts.
+
+**Which way an arrow points is set by whichever direction happened first**, which the timestamps
+already say, so no spec has to declare a direction. Return traffic is counted on the same arrow
+rather than drawn as a second one: an operation where work goes out for a decision and comes back
+is one route, not two, and two arrows between one pair of boxes reads as two different routes.
+
+**"Ended here" is not "stuck".** It counts work items whose last recorded event belonged to that
+actor. The engine cannot tell waiting from finished, and a box accusing the final approver of
+sitting on work they in fact signed would be the picture inventing a judgement out of an absence.
+The page says so in those words rather than leaving the reader to assume the worse one.
 
 **A duration carries no tone.** "Waited 3h" is neither good nor bad until something states the
 line it is measured against, and the band will not invent that line to earn a red tile.

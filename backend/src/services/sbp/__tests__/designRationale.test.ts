@@ -153,8 +153,33 @@ describe('the rationale is assembled from evidence, not written at render time',
     const r = designRationale(rich, planFor(rich));
     const refusals = r.reasons.filter((x) => x.decision.startsWith('Do NOT draw'));
     expect(refusals).toHaveLength(skipped.length);
-    // And each names its own subject, which is what keeps two refusals of one kind distinct.
-    expect(new Set(refusals.map((x) => x.because)).size).toBe(refusals.length);
+
+    /*
+     * Unique PER PAGE, which is the rule the gate actually enforces, not globally.
+     *
+     * This asserted global uniqueness until `route_map` arrived. That kind is planned once from
+     * the event stream and pushed to two screens, so a spec that cannot support it is refused
+     * twice for one reason, and the reason is genuinely the same: same stream, same shortfall.
+     *
+     * Making the two differ would have meant threading the screen name into the sentence, which
+     * is the exact move the four back-filled arguments above exist as a warning against:
+     * uniquifying a reason to satisfy a counter hides whether there was an argument in it. The
+     * gate compares reasons within one page because that is where repetition reads as padding.
+     */
+    for (const screen of new Set(refusals.map((x) => x.scope))) {
+      const onPage = refusals.filter((x) => x.scope === screen);
+      expect(new Set(onPage.map((x) => x.because)).size).toBe(onPage.length);
+    }
+  });
+
+  it('one global block refused on two pages gives the SAME reason, on purpose', () => {
+    // Guards the relaxation above: it should hold because the reason is shared, not because
+    // the refusals stopped being generated.
+    const r = designRationale(rich, planFor(rich));
+    const routes = r.reasons.filter((x) => x.component === 'route_map' && x.decision.startsWith('Do NOT draw'));
+    expect(routes.length).toBeGreaterThan(1);
+    expect(new Set(routes.map((x) => x.scope)).size).toBe(routes.length);
+    expect(new Set(routes.map((x) => x.because)).size).toBe(1);
   });
 });
 

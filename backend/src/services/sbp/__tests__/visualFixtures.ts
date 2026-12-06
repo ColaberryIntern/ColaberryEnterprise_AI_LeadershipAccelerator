@@ -348,6 +348,65 @@ export const displayTimes: DemoSpec = spec({
   nav: navFor([['today', 'Today', 'home'], ['jobs', 'Jobs', 'list']]),
 });
 
+/* ------------------------------------------------------------------ 8. an approval route */
+
+/**
+ * WORK THAT TRAVELS between four actors, so the route map has something to draw.
+ *
+ * The six fixtures above were built for the detections that existed when they were written, and
+ * none of them hands one work item between three or more actors: `shiftCoverage` has two, and
+ * the rest are mostly one agent acting alone. So `route_map` shipped with a planner, a renderer
+ * and no fixture, and `demoVisualCoverage` refused to pass, which is exactly what that guard is
+ * for.
+ *
+ * Shaped after the fall-off a real client spec showed: a router hands packets out to three
+ * approvers in turn, and fewer reach each one. The counts narrow 3, 2, 1 on purpose, because a
+ * route whose every hop carries the same number cannot tell a working chain from a stalled one.
+ */
+export const approvalRoute: DemoSpec = spec({
+  app: { name: 'Packet routing', descriptor: 'approval routing', persona: { name: 'Robin Vale', role: 'Final approver' } },
+  events: [
+    // p1 travels the whole chain: router -> first -> router -> second -> router -> final
+    ev({ event_id: 'r1', work_id: 'p1', occurred_at: '2026-11-25T09:00:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r2', work_id: 'p1', occurred_at: '2026-11-25T09:10:00Z', actor: { type: 'human', id: 'first', label: 'Ada First', verified: false }, autonomy_tier: 'A0' }),
+    ev({ event_id: 'r3', work_id: 'p1', occurred_at: '2026-11-25T09:20:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r4', work_id: 'p1', occurred_at: '2026-11-25T09:30:00Z', actor: { type: 'human', id: 'second', label: 'Bo Second', verified: false }, autonomy_tier: 'A0' }),
+    ev({ event_id: 'r5', work_id: 'p1', occurred_at: '2026-11-25T09:40:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r6', work_id: 'p1', occurred_at: '2026-11-25T09:50:00Z', actor: { type: 'human', id: 'final', label: 'Robin Vale', verified: false }, autonomy_tier: 'A0' }),
+    // p2 gets two rungs up and stops with the router
+    ev({ event_id: 'r7', work_id: 'p2', occurred_at: '2026-11-25T10:00:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r8', work_id: 'p2', occurred_at: '2026-11-25T10:10:00Z', actor: { type: 'human', id: 'first', label: 'Ada First', verified: false }, autonomy_tier: 'A0' }),
+    ev({ event_id: 'r9', work_id: 'p2', occurred_at: '2026-11-25T10:20:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r10', work_id: 'p2', occurred_at: '2026-11-25T10:30:00Z', actor: { type: 'human', id: 'second', label: 'Bo Second', verified: false }, autonomy_tier: 'A0' }),
+    ev({ event_id: 'r11', work_id: 'p2', occurred_at: '2026-11-25T10:40:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    // p3 only reaches the first approver and comes to rest there
+    ev({ event_id: 'r12', work_id: 'p3', occurred_at: '2026-11-25T11:00:00Z', actor: { type: 'agent', id: 'router', label: 'Approval Router', verified: false } }),
+    ev({ event_id: 'r13', work_id: 'p3', occurred_at: '2026-11-25T11:10:00Z', actor: { type: 'human', id: 'first', label: 'Ada First', verified: false }, status: 'failed', autonomy_tier: 'A0' }),
+  ],
+  entities: {
+    packet: {
+      label: 'Packet', plural: 'Packets', status: 'state', title: 'ref',
+      columns: ['ref', 'state', 'opened_at'],
+      fields: [
+        { key: 'ref', type: 'text' },
+        { key: 'state', type: 'enum', labels: { moving: 'Moving', held: 'Held', signed: 'Signed' }, tones: { held: 'attention', signed: 'ok' } },
+        { key: 'opened_at', type: 'datetime' },
+      ],
+      rows: [
+        { id: 'p1', ref: 'PK-01', state: 'signed', opened_at: '2026-11-25T09:00:00Z' },
+        { id: 'p2', ref: 'PK-02', state: 'moving', opened_at: '2026-11-25T10:00:00Z' },
+        { id: 'p3', ref: 'PK-03', state: 'held', opened_at: '2026-11-25T11:00:00Z' },
+      ],
+    },
+  },
+  screens: {
+    desk: { type: 'home', title: 'Routing desk', entity: 'packet' },
+    packets: { type: 'list', entity: 'packet' },
+    who: { type: 'roster' },
+  },
+  nav: navFor([['desk', 'Desk', 'home'], ['packets', 'Packets', 'list'], ['who', 'Who does what', 'shield']]),
+});
+
 export const ALL_FIXTURES: ReadonlyArray<{ name: string; spec: DemoSpec }> = [
   { name: 'shiftCoverage', spec: shiftCoverage },
   { name: 'salesPipeline', spec: salesPipeline },
@@ -356,4 +415,5 @@ export const ALL_FIXTURES: ReadonlyArray<{ name: string; spec: DemoSpec }> = [
   { name: 'thinSpec', spec: thinSpec },
   { name: 'overCapSpec', spec: overCapSpec },
   { name: 'displayTimes', spec: displayTimes },
+  { name: 'approvalRoute', spec: approvalRoute },
 ];
