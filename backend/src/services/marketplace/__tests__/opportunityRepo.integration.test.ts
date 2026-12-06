@@ -82,4 +82,18 @@ describeIfDb('marketplace store on a real database', () => {
     ]);
     expect((await repo.getOpportunity(opportunity.id))?.status).toBe('opened');
   });
+
+  it('a rework loop is legal and each pass gets its own unique key (spec 3.2)', async () => {
+    const { opportunity } = await repo.upsertOpportunity({ source: 'manual', sourceJobId: `it-${randomUUID()}`, title: 'R' });
+    created.push(opportunity.id);
+    const drafter = { kind: 'system' as const, name: 'drafter' };
+    await repo.transitionOpportunity(opportunity.id, 'scored', { kind: 'system', name: 'scorer' });
+    await repo.transitionOpportunity(opportunity.id, 'opened', person);
+    for (const to of ['drafting', 'draft_ready', 'drafting', 'draft_ready']) await repo.transitionOpportunity(opportunity.id, to, drafter);
+    const [rows] = await sequelize.query(
+      "SELECT transition_key FROM marketplace_opportunity_events WHERE opportunity_id = $1 AND to_status = 'draft_ready' ORDER BY created_at",
+      { bind: [opportunity.id] },
+    );
+    expect((rows as Array<{ transition_key: string }>).map((r) => r.transition_key)).toEqual(['drafting->draft_ready#1', 'drafting->draft_ready#2']);
+  });
 });

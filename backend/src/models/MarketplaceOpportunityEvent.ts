@@ -14,6 +14,7 @@ export interface MarketplaceOpportunityEventAttributes {
   actor_kind: string;
   actor: string;
   note?: string | null;
+  transition_key: string;
   created_at?: Date;
 }
 
@@ -25,6 +26,7 @@ class MarketplaceOpportunityEvent extends Model<MarketplaceOpportunityEventAttri
   declare actor_kind: string;
   declare actor: string;
   declare note: string | null;
+  declare transition_key: string;
   declare created_at: Date;
 }
 
@@ -37,6 +39,7 @@ MarketplaceOpportunityEvent.init(
     actor_kind: { type: DataTypes.TEXT, allowNull: false },
     actor: { type: DataTypes.TEXT, allowNull: false },
     note: { type: DataTypes.TEXT, allowNull: true },
+    transition_key: { type: DataTypes.TEXT, allowNull: false },
   },
   { sequelize, tableName: 'marketplace_opportunity_events', timestamps: true, createdAt: 'created_at', updatedAt: false, underscored: true },
 );

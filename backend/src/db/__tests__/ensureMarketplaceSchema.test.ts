@@ -40,6 +40,11 @@ describe('ensureMarketplaceSchema: DDL and models agree', () => {
   it('carries the dedupe key UNIQUE (source, source_job_id)', () => {
     expect(MARKETPLACE_STATEMENTS[0]).toMatch(/UNIQUE\s*\(source,\s*source_job_id\)/);
   });
+
+  it('carries the spec 3.2 event key UNIQUE (opportunity_id, transition_key)', () => {
+    const events = MARKETPLACE_STATEMENTS.find((s) => s.includes('TABLE IF NOT EXISTS marketplace_opportunity_events'));
+    expect(events).toMatch(/UNIQUE\s*\(opportunity_id,\s*transition_key\)/);
+  });
 });
 
 describe('ensureMarketplaceSchema: boot behavior', () => {

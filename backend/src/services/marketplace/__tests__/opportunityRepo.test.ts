@@ -4,7 +4,7 @@ const transaction = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => query(...a), transaction: (...a: unknown[]) => transaction(...a) } }));
 
 import {
-  normalizeNew, capDescription, upsertOpportunity, getOpportunity, listOpportunities, transitionOpportunity, toOpportunity,
+  normalizeNew, capDescription, upsertOpportunity, getOpportunity, listOpportunities, transitionOpportunity, toOpportunity, transitionKey,
   OpportunityValidationError, OpportunityNotFoundError, MAX_DESCRIPTION, type NewOpportunity,
 } from '../opportunityRepo';
 import { IllegalTransitionError } from '../opportunityStatus';
@@ -57,7 +57,7 @@ describe('capDescription', () => {
 describe('upsertOpportunity', () => {
   it('inserts with ON CONFLICT that refreshes only proposals_count and updated_at', async () => {
     query.mockResolvedValueOnce([[{ ...row(), inserted: true }]]);
-    const r = await upsertOpportunity({ ...base, skills: ['llm'], client: { paymentVerified: true }, proposalsCount: 5 });
+    const r = await upsertOpportunity({ ...base, skills: ['llm'], client: { payment_verified: true }, proposalsCount: 5 });
     expect(r.inserted).toBe(true);
     const [sql, opts] = query.mock.calls[0];
     expect(sql).toMatch(/ON CONFLICT \(source, source_job_id\) DO UPDATE/);
@@ -66,7 +66,7 @@ describe('upsertOpportunity', () => {
     expect(set).toMatch(/updated_at = now\(\)/);
     expect(set).not.toMatch(/status|score|band|title|description|bc_list/);
     expect(opts.bind.slice(0, 2)).toEqual(['upwork', 'job-1']);
-    expect(opts.bind[8]).toBe('{"paymentVerified":true}');
+    expect(opts.bind[8]).toBe('{"payment_verified":true}');
   });
   it('reports a repeat as not inserted (idempotent: same row comes back)', async () => {
     query.mockResolvedValue([[{ ...row(), inserted: false }]]);
@@ -117,13 +117,22 @@ describe('reads', () => {
 
 describe('transitionOpportunity', () => {
   it('locks the row, updates the status and writes one event, in one transaction', async () => {
-    query.mockResolvedValueOnce([[{ status: 'scored' }]]).mockResolvedValue([[]]);
+    query.mockResolvedValueOnce([[{ status: 'scored' }]]).mockResolvedValueOnce([[{ n: 0 }]]).mockResolvedValue([[]]);
     await expect(transitionOpportunity('o1', 'opened', person, 'looks good')).resolves.toEqual({ from: 'scored', to: 'opened', same: false });
     expect(query.mock.calls[0][0]).toMatch(/FOR UPDATE/);
-    expect(query.mock.calls[1][0]).toMatch(/UPDATE marketplace_opportunities SET status/);
-    expect(query.mock.calls[2][0]).toMatch(/INSERT INTO marketplace_opportunity_events/);
-    expect(query.mock.calls[2][1].bind).toEqual(['o1', 'scored', 'opened', 'person', 'approver@example.com', 'looks good']);
+    expect(query.mock.calls[1][0]).toMatch(/SELECT count\(\*\)/);
+    expect(query.mock.calls[2][0]).toMatch(/UPDATE marketplace_opportunities SET status/);
+    expect(query.mock.calls[3][0]).toMatch(/ON CONFLICT \(opportunity_id, transition_key\) DO NOTHING/);
+    expect(query.mock.calls[3][1].bind).toEqual(['o1', 'scored', 'opened', 'person', 'approver@example.com', 'looks good', 'scored->opened#1']);
     for (const c of query.mock.calls) expect(c[1].transaction).toBe('TX');
+  });
+  it('a rework loop takes the next key: the second drafting->draft_ready is #2', async () => {
+    query.mockResolvedValueOnce([[{ status: 'drafting' }]]).mockResolvedValueOnce([[{ n: 1 }]]).mockResolvedValue([[]]);
+    await transitionOpportunity('o1', 'draft_ready', { kind: 'system', name: 'drafter' });
+    expect(query.mock.calls[3][1].bind[6]).toBe('drafting->draft_ready#2');
+  });
+  it('transitionKey format', () => {
+    expect(transitionKey('new', 'scored', 1)).toBe('new->scored#1');
   });
   it('same status is a no-op: no update, no event', async () => {
     query.mockResolvedValueOnce([[{ status: 'opened' }]]);
@@ -144,7 +153,7 @@ describe('transitionOpportunity', () => {
     await expect(transitionOpportunity('nope', 'opened', person)).rejects.toThrow(OpportunityNotFoundError);
   });
   it('a failed event insert rejects (the transaction rolls the status back)', async () => {
-    query.mockResolvedValueOnce([[{ status: 'scored' }]]).mockResolvedValueOnce([[]]).mockRejectedValueOnce(new Error('insert failed'));
+    query.mockResolvedValueOnce([[{ status: 'scored' }]]).mockResolvedValueOnce([[{ n: 0 }]]).mockResolvedValueOnce([[]]).mockRejectedValueOnce(new Error('insert failed'));
     await expect(transitionOpportunity('o1', 'opened', person)).rejects.toThrow('insert failed');
   });
 });

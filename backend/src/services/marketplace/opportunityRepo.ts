@@ -31,9 +31,12 @@ export class OpportunityNotFoundError extends Error {
   constructor(public id: string) { super('marketplace opportunity not found'); this.name = 'OpportunityNotFoundError'; }
 }
 
-/** Client signals a marketplace shows about the buyer; every field optional (missing data scores 0, never errors). */
+/**
+ * Client signals a marketplace shows about the buyer (spec 3.1 `client` jsonb; keys stored as written here). Every
+ * field optional: missing data scores 0, never errors. hire_rate is a percentage 0-100; reviews is the average rating.
+ */
 export interface ClientSignals {
-  paymentVerified?: boolean; country?: string; totalSpent?: number; hireRate?: number; jobsPosted?: number; reviewsAvg?: number;
+  payment_verified?: boolean; country?: string; total_spent?: number; hire_rate?: number; jobs_posted?: number; reviews?: number;
 }
 
 export interface NewOpportunity {
@@ -151,6 +154,11 @@ export async function listOpportunities(f: ListFilters = {}): Promise<Opportunit
   return (rows as Array<Record<string, unknown>>).map(toOpportunity);
 }
 
+/** Spec 3.2 event key: '<from>-><to>#<n>', n = how many times this edge has now been taken (1-based). Pure. */
+export function transitionKey(from: string, to: string, n: number): string {
+  return `${from}->${to}#${n}`;
+}
+
 /**
  * Move an opportunity to a new status, atomically with its event row. A no-op when already there.
  * Throws OpportunityNotFoundError, IllegalTransitionError, or the database error (transaction rolled back).
@@ -163,11 +171,17 @@ export async function transitionOpportunity(id: string, to: string, actor: Actor
     if (!row) throw new OpportunityNotFoundError(id);
     const { same } = checkTransition(row.status, to, actor);
     if (same) return { from: row.status, to, same: true };
+    // Spec 3.2 key: the n-th time this edge is taken. Counted under the row lock, so two writers cannot pick the same n.
+    const [counted] = await sequelize.query(
+      'SELECT count(*)::int AS n FROM marketplace_opportunity_events WHERE opportunity_id = $1 AND from_status = $2 AND to_status = $3',
+      { bind: [id, row.status, to], transaction },
+    );
+    const key = transitionKey(row.status, to, Number((counted as Array<{ n: number }>)[0]?.n ?? 0) + 1);
     await sequelize.query('UPDATE marketplace_opportunities SET status = $2, updated_at = now() WHERE id = $1', { bind: [id, to], transaction });
     await sequelize.query(
-      `INSERT INTO marketplace_opportunity_events (opportunity_id, from_status, to_status, actor_kind, actor, note)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      { bind: [id, row.status, to, actor.kind, actorLabel(actor), note ? String(note).slice(0, 2000) : null], transaction },
+      `INSERT INTO marketplace_opportunity_events (opportunity_id, from_status, to_status, actor_kind, actor, note, transition_key)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (opportunity_id, transition_key) DO NOTHING`,
+      { bind: [id, row.status, to, actor.kind, actorLabel(actor), note ? String(note).slice(0, 2000) : null, key], transaction },
     );
     return { from: row.status, to, same: false };
   });

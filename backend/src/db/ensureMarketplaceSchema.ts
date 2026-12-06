@@ -7,7 +7,9 @@
  *                                   only (opportunityRepo.upsertOpportunity). Status follows opportunityStatus.ts.
  *   marketplace_queries             the saved searches a person picks when pressing Pull (Ali edits the list).
  *   marketplace_opportunity_events  one row per status transition (from, to, who, when): the audit trail and the
- *                                   timestamps the efficiency metrics (MK3.3) are computed from.
+ *                                   timestamps the efficiency metrics (MK3.3) are computed from. Spec 3.2: UNIQUE
+ *                                   (opportunity_id, transition_key), key '<from>-><to>#<n>' (n-th time that edge is
+ *                                   taken), so a retried write can never double-post while rework loops stay legal.
  *
  * Failure handling: each statement is attempted independently and a failure is logged with an error_class, never
  * thrown, and these tables are NOT in any boot-required list, so a problem here cannot take the server down; the
@@ -72,7 +74,9 @@ export const MARKETPLACE_STATEMENTS: ReadonlyArray<string> = [
      actor_kind TEXT NOT NULL,
      actor TEXT NOT NULL,
      note TEXT,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+     transition_key TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     CONSTRAINT uq_marketplace_opportunity_event_transition UNIQUE (opportunity_id, transition_key)
    )`,
   `CREATE INDEX IF NOT EXISTS idx_marketplace_opportunity_events_opp
      ON marketplace_opportunity_events (opportunity_id, created_at)`,
