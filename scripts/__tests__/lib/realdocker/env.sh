@@ -49,15 +49,42 @@ build_images() {
   local svc v
   for svc in "${SVCS[@]}"; do
     for v in old new evil other; do
+      # Single OCI manifests, as CI's published images are (provenance and SBOM off).
       printf 'FROM %s\nRUN echo %s-%s > /version\nCMD ["sleep", "86400"]\n' "$BUSYBOX" "$svc" "$v" \
-        | "$REAL" build -q --provenance=false --sbom=false -t "$REG$svc:$v" - >/dev/null || stop "build $svc:$v failed"
-      "$REAL" push -q "$REG$svc:$v" >/dev/null || stop "push $svc:$v failed"
+        | "$REAL" buildx build -q --provenance=false --sbom=false \
+            --output "type=image,name=$REG$svc:$v,push=true,oci-mediatypes=true" - >/dev/null 2>"$DT/build.err" \
+        || stop "build $svc:$v failed: $(tail -3 "$DT/build.err" | tr '\n' ' ')"
       IMG[$svc:$v]="$(digest_of "$REG$svc:$v")"
       [[ "${IMG[$svc:$v]}" =~ ^sha256:[0-9a-f]{64}$ ]] || stop "no digest for $svc:$v"
-      "$REAL" buildx imagetools inspect "$REG$svc:$v" | grep -q 'MediaType: application/vnd.oci.image.manifest.v1+json' \
-        || stop "$svc:$v is not a single OCI manifest"
+      local mt; mt="$("$REAL" buildx imagetools inspect "$REG$svc:$v" | awk '/^MediaType:/ {print $2; exit}')"
+      [ "$mt" = application/vnd.oci.image.manifest.v1+json ] || stop "$svc:$v is $mt, not a single OCI manifest"
     done
   done
+  prune
+}
+
+# Check every Docker operation the cases rely on, and report ALL that fail at once.
+preflight() {
+  local o n p bad_ops="" r="${REG}intelligence"
+  o="${IMG[intelligence:old]}"; n="${IMG[intelligence:new]}"
+  "$REAL" buildx imagetools create --tag "$r:pf" "$r@$o" >/dev/null 2>&1 && [ "$(digest_of "$r:pf")" = "$o" ] \
+    || bad_ops+=" [imagetools create cannot copy a tag in the local registry]"
+  "$REAL" pull -q "$r:pf" >/dev/null 2>&1 && [ "$("$REAL" image inspect -f '{{.Id}}' "$r:pf" 2>/dev/null)" = "$o" ] \
+    || bad_ops+=" [a tag pull does not give a local ID equal to the registry digest]"
+  "$REAL" tag "$o" "$r:pf-id" >/dev/null 2>&1 || bad_ops+=" [docker tag by image ID fails]"
+  "$REAL" buildx imagetools create --tag "$r:pf" "$r@$n" >/dev/null 2>&1
+  "$REAL" pull -q "$r:pf" >/dev/null 2>&1
+  "$REAL" rmi "$r:pf-id" >/dev/null 2>&1
+  [ "$(ctr -n moby images ls -q "name==moby-dangling@$o,target.digest==$o")" = "moby-dangling@$o" ] \
+    || bad_ops+=" [a tag pull did not make moby-dangling for the old image (F1)]"
+  p="$(names_of "$n" | head -1)"
+  { ctr -n moby images tag --local "$p" "moby-dangling@$n" >/dev/null 2>&1 || ctr -n moby images tag "$p" "moby-dangling@$n" >/dev/null 2>&1; } \
+    && has_dangling "$n" || bad_ops+=" [ctr cannot make a dangling record]"
+  ctr -n moby images rm "moby-dangling@$n" >/dev/null 2>&1 && ! has_dangling "$n" || bad_ops+=" [ctr cannot remove a record]"
+  log "preflight records: $(ctr -n moby images ls -q | grep -c .) records; old image: $(names_of "$o" | tr '\n' ' ')"
+  prune
+  [ -z "$bad_ops" ] || stop "preflight failed:$bad_ops"
+  ok "preflight: every Docker operation the cases use works on this daemon"
 }
 
 make_stack() {
