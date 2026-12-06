@@ -122,6 +122,13 @@ export const sqlBoardSessionStore: BoardSessionStore = {
     const [rows] = await sequelize.query(`SELECT email, expires_at, revoked_at, last_seen_at FROM board_sessions WHERE id = :id`, { replacements: { id } });
     return ((rows as any[])[0] as any) || null;
   },
-  async touchSession(id) { await sequelize.query(`UPDATE board_sessions SET last_seen_at = NOW() WHERE id = :id`, { replacements: { id } }); },
+  // Sliding sign-in (SE1.1, CC-20261205-sch1; Ali M0 Q5): each touch of a live session pushes its end to 30 days from
+  // now, so a board used at least once a month never signs out and one idle 30 days does. Never revives a revoked or
+  // expired row (verifyBoardToken refuses those before touching), and GREATEST never shortens a session.
+  async touchSession(id) {
+    await sequelize.query(
+      `UPDATE board_sessions SET last_seen_at = NOW(), expires_at = GREATEST(expires_at, NOW() + make_interval(days => :days))
+        WHERE id = :id AND revoked_at IS NULL AND expires_at > NOW()`, { replacements: { id, days: SESSION_TTL_DAYS } });
+  },
   async revokeSession(id) { await sequelize.query(`UPDATE board_sessions SET revoked_at = NOW() WHERE id = :id AND revoked_at IS NULL`, { replacements: { id } }); },
 };

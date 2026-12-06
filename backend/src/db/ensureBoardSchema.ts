@@ -80,6 +80,53 @@ const STATEMENTS = [
      written_by VARCHAR(320) NOT NULL,
      written_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
+  // SYNAPSE School sign-in (SE1.1, CC-20261205-sch1): one row per "sign in like the website" attempt. Only the HMAC of the
+  // board's secret state is kept; the portal magic link approves the row, the board collects it once (services/board/
+  // schoolHandoff.ts). Optional like board_bid_rubrics: deliberately not in BOARD_TABLES, so a failure here can only
+  // stop the school sign-in (its routes answer 503), never the intern or staff board.
+  `CREATE TABLE IF NOT EXISTS board_school_handoffs (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     email VARCHAR(320) NOT NULL,
+     state_hash VARCHAR(64) NOT NULL UNIQUE,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     expires_at TIMESTAMPTZ NOT NULL,
+     approved_at TIMESTAMPTZ,
+     code_hash VARCHAR(64),
+     attempts INTEGER NOT NULL DEFAULT 0,
+     used_at TIMESTAMPTZ
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_handoffs_email ON board_school_handoffs (email, created_at)`,
+  // SYNAPSE School Library (SE1.6, schoolLibrary.ts): batch shares and Global requests. Optional like the handoffs table
+  // (not in BOARD_TABLES); separate from the staff library_* tables, which are not touched.
+  `CREATE TABLE IF NOT EXISTS board_school_shares (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     cohort_id VARCHAR(64) NOT NULL,
+     submitter_enrollment_id VARCHAR(64) NOT NULL,
+     submitter_email VARCHAR(320) NOT NULL,
+     submitter_name VARCHAR(200) NOT NULL,
+     idempotency_key VARCHAR(64) NOT NULL,
+     type VARCHAR(16) NOT NULL CHECK (type IN ('skill', 'prompt')),
+     name VARCHAR(200) NOT NULL,
+     envelope TEXT NOT NULL,
+     sha256 VARCHAR(64) NOT NULL,
+     check_result JSONB NOT NULL,
+     global_status VARCHAR(16) NOT NULL DEFAULT 'none' CHECK (global_status IN ('none', 'pending', 'approved', 'rejected', 'reversed')),
+     decided_by VARCHAR(320),
+     decided_at TIMESTAMPTZ,
+     decision_note VARCHAR(500),
+     withdrawn_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (submitter_enrollment_id, idempotency_key)
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_shares_cohort ON board_school_shares (cohort_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_board_school_shares_global ON board_school_shares (global_status) WHERE withdrawn_at IS NULL`,
+  // SYNAPSE School setup status (SE1.7, schoolSetup.ts): one row per enrollment, upserted. Optional (not in BOARD_TABLES).
+  `CREATE TABLE IF NOT EXISTS board_school_setup (
+     enrollment_id VARCHAR(64) PRIMARY KEY,
+     cohort_id VARCHAR(64),
+     checks JSONB NOT NULL,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
 ];
 
 export const BOARD_TABLES = ['board_signin_codes', 'board_sessions', 'board_tickets', 'board_ticket_events'] as const;

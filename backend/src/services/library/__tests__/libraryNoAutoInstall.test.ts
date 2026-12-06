@@ -14,6 +14,7 @@ import boardRouter from '../../../routes/boardRoutes';
 import * as LibrarySchemas from '../../../routes/board/boardLibrarySchemas';
 import * as DecisionRoutes from '../../../routes/board/boardLibraryDecisionRoutes';
 import * as InstallRoutes from '../../../routes/board/boardLibraryInstallRoutes';
+import * as SchoolLibraryRoutes from '../../../routes/board/boardSchoolLibraryRoutes';
 import { LIBRARY_OBJECTS, LIBRARY_TABLES, libraryStatements, REQUIRED } from '../../../db/ensureLibrarySchema';
 import { decideShare, DECISIONS, SQL as DECIDE_SQL, type DecideInput } from '../libraryDecide';
 import type { LinkedPeople } from '../libraryPeople';
@@ -51,6 +52,10 @@ function reaches(text: string): boolean {
     || /\s(every|for|to)\s(one|all|everyone)\s/.test(joined) || /\spush(ed)?\s(to|out|all)\s/.test(joined);
 }
 const REACH = { test: reaches };
+/** The SYNAPSE School Library (SE1.6, CC-20261205-sch1): its own table and routes, named exactly so neither grows unseen. */
+const SCHOOL_LIBRARY_FILES = ['routes/board/boardSchoolLibraryRoutes.ts'];
+const SCHOOL_LIBRARY_ROUTES = ['GET /api/board/school/library', 'GET /api/board/school/library/pending', 'GET /api/board/school/library/shares/:id',
+  'POST /api/board/school/library/shares', 'POST /api/board/school/library/shares/:id/decide', 'POST /api/board/school/library/shares/:id/reverse'];
 const SRC = path.resolve(__dirname, '../../..');
 const rel = (p: string): string => path.relative(SRC, p).split(path.sep).join('/');
 const read = (p: string): string => fs.readFileSync(path.join(SRC, p), 'utf8');
@@ -284,7 +289,10 @@ describe('M0 Q2 = C: no field for reaching everyone or adding automatically (T10
 describe('M0 Q2 = C: the Library routes validate only with the listed schemas (T10)', () => {
   it('every Library route validates with an exported schema above: none is built, extended or merged inside a function (N6)', () => {
     const exported = new Set([...schemasOf(LibrarySchemas), ...schemasOf(DecisionRoutes), ...schemasOf(InstallRoutes)].map(([n]) => n));
-    const files = sources('routes/board').filter((f) => /Library/.test(f));
+    // The SYNAPSE School Library (SE1.6, CC-20261205-sch1) is a SEPARATE system on its own table, named here on purpose and
+    // held to Q2 = C by its own describe block at the end of this file; this walk stays on the staff Library's files.
+    expect(sources('routes/board').filter((f) => /Library/.test(f) && /School/.test(f))).toEqual(SCHOOL_LIBRARY_FILES);
+    const files = sources('routes/board').filter((f) => /Library/.test(f) && !SCHOOL_LIBRARY_FILES.includes(f));
     expect(files).toEqual(['routes/board/boardLibraryDecisionRoutes.ts', 'routes/board/boardLibraryInstallRoutes.ts',
       'routes/board/boardLibraryRoutes.ts', 'routes/board/boardLibrarySchemas.ts']);
     // A schema helper a top-level schema calls (its result is walked as part of that schema). TO EXTEND: add "<file> <name>".
@@ -316,7 +324,7 @@ describe('M0 Q2 = C: the Library routes validate only with the listed schemas (T
 
 describe('M0 Q2 = C: no route, schema field or value for reaching everyone (T10)', () => {
   it('no Library route has one, and the Library routes are exactly the known ones', () => {
-    const lib = boardRoutes().filter((r) => /library/i.test(r)).sort();
+    const lib = boardRoutes().filter((r) => /library/i.test(r) && !SCHOOL_LIBRARY_ROUTES.includes(r)).sort();
     expect(lib).toEqual([
       'GET /api/board/library/installs/status',
       'GET /api/board/library/items',
@@ -471,5 +479,31 @@ describe('M0 Q2 = C: approving adds nothing for anyone', () => {
     expect(selfStarting.filter((f) => /libraryInstalls|libraryDecide|libraryPull/.test(read(f)))).toEqual([]);
     // LB4.4: a pull writes no grant, install or install change for anyone, and names no replacement on anyone's computer.
     expect(Object.values(PULL_SQL).filter((s) => INSTALL_TABLES.test(s))).toEqual([]);
+  });
+});
+
+/**
+ * SE1.6 (CC-20261205-sch1): the SYNAPSE School Library is held to the same Q2 = C rule. A batch or Global (mentor- or
+ * Ali-approved) share is only VISIBLE in a student's Library; nothing is ever added to anyone's machine except by their own
+ * click in SYNAPSE (the board-side install routine). Ali decided the Global scope on 2026-12-05 (M0: "mentors approve
+ * Global library shares, Ali can override"); this block proves it adds nothing automatically.
+ */
+describe('M0 Q2 = C: the SYNAPSE School Library adds nothing automatically either', () => {
+  it('its routes are exactly the known ones and none has a word for reaching everyone', () => {
+    expect(boardRoutes().filter((r) => r.includes('/api/board/school/library')).sort()).toEqual([...SCHOOL_LIBRARY_ROUTES].sort());
+    expect(SCHOOL_LIBRARY_ROUTES.filter((r) => REACH.test(r))).toEqual([]);
+  });
+  it('its schemas have no field, enum value or literal for it', () => {
+    const all = schemasOf(SchoolLibraryRoutes);
+    expect(all.map(([n]) => n).sort()).toEqual(['DecideBody', 'LibraryOut', 'PendingOut', 'ReverseBody', 'SchoolShareBody', 'ShareOut']);
+    for (const [name, schema] of all) {
+      const w = zodWords(schema);
+      expect({ name, hits: [...w.names, ...w.values].filter((x) => REACH.test(x)) }).toEqual({ name, hits: [] });
+    }
+  });
+  it('its code never writes a grant, an install or an install change, and never reaches the install module', () => {
+    for (const f of ['services/board/schoolLibrary.ts', ...SCHOOL_LIBRARY_FILES]) {
+      expect({ f, installs: INSTALL_TABLES.test(read(f)), module: /libraryInstalls|downloadVersion|reportState/.test(read(f)) }).toEqual({ f, installs: false, module: false });
+    }
   });
 });

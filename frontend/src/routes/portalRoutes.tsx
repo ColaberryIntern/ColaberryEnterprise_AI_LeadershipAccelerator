@@ -16,6 +16,7 @@ import LiveMiniPlayer from '../components/portal/LiveMiniPlayer';
 import LiveNowBadge from '../components/portal/LiveNowBadge';
 import { CampusProvider } from '../components/campus/CampusContext';
 const PortalHandoffPage = lazy(() => import('../pages/portal/PortalHandoffPage'));
+const SynapseConnectPage = lazy(() => import('../pages/portal/SynapseConnectPage'));
 const ClassCheckinPage = lazy(() => import('../pages/portal/ClassCheckinPage'));
 const ClassRecapPage = lazy(() => import('../pages/portal/ClassRecapPage'));
 const ClassroomPage = lazy(() => import('../pages/portal/ClassroomPage'));
@@ -129,6 +130,8 @@ const portalRoutes = (
     <Route path="/portal/view-as" element={<PortalViewAsPage />} />
     {/* Phone handoff — public: exchanges a one-time QR code for a session, then lands on Today. */}
     <Route path="/portal/handoff" element={<PortalHandoffPage />} />
+    {/* SYNAPSE School sign-in (SE1.1): the magic link from VS Code lands here signed in, and hands a one-time code to VS Code. */}
+    <Route path="/portal/synapse/connect/:id" element={<SynapseConnectPage />} />
     {/* Live-class check-in — PUBLIC: a student may scan the room QR before signing
         in. Records attendance if signed in, else routes them to log in. */}
     <Route path="/portal/class-checkin/:sessionId" element={<ClassCheckinPage />} />

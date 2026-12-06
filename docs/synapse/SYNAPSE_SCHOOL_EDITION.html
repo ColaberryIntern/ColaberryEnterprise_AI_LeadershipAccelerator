@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNAPSE School Edition: how it would work</title>
+<style>
+:root{--ink:#14213d;--mute:#5b6577;--line:#dfe3ea;--bg:#f6f8fb;--card:#fff;--acc:#2E6A86;--acc2:#e8f1f5;
+--g:#1a7f37;--gb:#e6f4ea;--a:#9a6700;--ab:#fff4d6;--r:#cf222e;--rb:#fde8e8;--p:#6f42c1;--pb:#f0eafb;--b:#1f6feb;--bb:#e7f0fe}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 28px 60px}
+h1{font-size:34px;margin:0 0 4px;letter-spacing:-.5px}h2{font-size:22px;margin:0 0 4px}h3{font-size:15px;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 18px}.eyebrow{font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--acc)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin:18px 0;break-inside:avoid}
+.take{background:linear-gradient(135deg,#123047,#2E6A86);color:#fff;border:0}
+.take .eyebrow{color:#9fd3e6}.take h2{font-size:23px;line-height:1.32;margin:6px 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:rgba(255,255,255,.1);border-radius:10px;padding:12px 14px}.kpi b{display:block;font-size:24px}.kpi span{font-size:12.5px;opacity:.92}
+.changed{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:10px}
+.chg{border-radius:12px;padding:12px 14px;background:var(--acc2);font-size:14px}.chg b{display:block;color:var(--g);margin-bottom:2px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.sec{display:grid;grid-template-columns:1.05fr 1fr;gap:22px;align-items:start;margin-top:12px}
+.num{display:inline-flex;width:30px;height:30px;border-radius:9px;background:var(--acc);color:#fff;font-weight:700;align-items:center;justify-content:center;margin-right:8px;vertical-align:middle}
+.new{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.6px;background:var(--p);color:#fff;border-radius:6px;padding:2px 7px;margin-left:8px;vertical-align:middle}
+.how{counter-reset:h;list-style:none;padding:0;margin:0}
+.how li{counter-increment:h;position:relative;padding:8px 10px 8px 44px;margin:0 0 7px;background:var(--bg);border-radius:10px;font-size:14px}
+.how li:before{content:counter(h);position:absolute;left:10px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--acc2);color:var(--acc);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:12.5px}
+.how li.sync{background:var(--gb)}.how li.sync:before{background:var(--g);color:#fff}
+.note{font-size:12.5px;color:var(--mute);margin-top:8px}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;margin-right:4px}
+.c-g{background:var(--gb);color:var(--g)}.c-a{background:var(--ab);color:var(--a)}.c-r{background:var(--rb);color:var(--r)}.c-p{background:var(--pb);color:var(--p)}.c-b{background:var(--bb);color:var(--b)}
+/* access */
+.gate{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-top:12px}
+.gk{border-radius:12px;padding:14px;text-align:center;font-weight:600}.gk big{display:block;font-size:26px}.gk small{display:block;font-weight:400;color:var(--mute);font-size:12.5px}
+.gk.y{background:var(--gb);color:var(--g)}.gk.n{background:var(--rb);color:var(--r)}
+/* tab bar map */
+.tabbar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:12px}
+.tb{border-radius:12px;padding:12px 10px;text-align:center;background:var(--acc2)}.tb b{display:block;font-size:14px}.tb small{color:var(--mute);font-size:12px;line-height:1.3;display:block;margin-top:3px}
+.tb i{font-style:normal;font-size:22px;display:block}.tb.nw{background:var(--pb)}.tb.nw b{color:var(--p)}
+/* vscode mock */
+.vs{background:#1e1e1e;color:#d4d4d4;border-radius:12px;overflow:hidden;font:12.5px/1.45 "Segoe UI",sans-serif;box-shadow:0 6px 24px #0002}
+.vs .bar{background:#2d2d2d;padding:7px 12px;font-size:12px;color:#bbb;display:flex;gap:8px;align-items:center}
+.vs .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.vs .nav{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid #333;flex-wrap:wrap}
+.vs .nav span{padding:3px 8px;border-radius:6px;background:#333;font-size:11px}.vs .nav span.on{background:#2E6A86;color:#fff}
+.vs .body{padding:10px 12px}.vs .row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #2c2c2c}
+.vs .ok{color:#3fb950;font-weight:700}.vs .bad{color:#f85149;font-weight:700}.vs .wait{color:#d29922;font-weight:700}.vs .lk{color:#8b949e}
+.vs .btn{margin-left:auto;background:#0e639c;color:#fff;border-radius:4px;padding:2px 8px;font-size:11px;white-space:nowrap}
+.vs .btn.g{background:#238636}.vs .btn.o{background:transparent;border:1px solid #555;color:#ccc}
+.vs .head{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:#9aa;margin:10px 0 3px}
+.vs .card{background:#252526;border-left:3px solid #2E6A86;border-radius:6px;padding:8px 10px;margin:6px 0}
+.vs .card.done{border-left-color:#3fb950}.vs .card.prog{border-left-color:#d29922}.vs .card.lock{border-left-color:#555;opacity:.7}
+.vs .card .bt{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.vs .card .bt .btn{margin-left:0}
+.vs .gbar{height:6px;background:#333;border-radius:3px;overflow:hidden;margin:4px 0 2px}.vs .gbar i{display:block;height:100%;background:#3fb950}
+.vs .wk{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #2c2c2c;font-weight:600}
+.vs .wk .pb{flex:0 0 90px;height:5px;background:#333;border-radius:3px;overflow:hidden}.vs .wk .pb i{display:block;height:100%;background:#3fb950}
+.vs .sm{color:#8b949e;font-size:11.5px}
+.vs .chat{background:#252526;border-radius:6px;padding:8px 10px;margin:6px 0;font-size:12px}.vs .chat b{color:#d97757}
+.vs .steps{display:flex;gap:4px;margin:4px 0 8px;align-items:flex-start;height:22px}.vs .steps span{flex:1;height:20px;line-height:14px;text-align:center;font-size:10.5px;padding:3px 0;border-radius:4px;background:#333;color:#aaa}
+.vs .steps span.d{background:#1f4d2b;color:#7ee2a0}.vs .steps span.c{background:#2E6A86;color:#fff}
+.vs input,.vs .inp{display:block;width:100%;background:#2b2b2b;border:1px solid #3c3c3c;border-radius:4px;color:#ddd;padding:5px 7px;font-size:12px;margin:3px 0 7px}
+/* discord-style connect */
+.dc{display:grid;grid-template-columns:54px 190px 1fr 210px;height:470px;background:#313338;color:#dbdee1;border-radius:12px;overflow:hidden;font:13px/1.4 "Segoe UI",sans-serif;box-shadow:0 6px 24px #0003}
+.dc .rail{background:#1e1f22;padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:9px}
+.dc .rail i{font-style:normal;width:38px;height:38px;border-radius:50%;background:#313338;display:flex;align-items:center;justify-content:center;font-size:17px;position:relative}
+.dc .rail i.on{border-radius:12px;background:#2E6A86}.dc .rail i.badge:after{content:"3";position:absolute;right:-3px;bottom:-3px;background:#f23f43;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:0 4px;border:2px solid #1e1f22}
+.dc .chan{background:#2b2d31;padding:10px 8px;overflow:hidden}
+.dc .chan .t{font-weight:700;color:#fff;padding:2px 6px 10px;border-bottom:1px solid #1f2023;margin-bottom:8px}
+.dc .chan .g{font-size:11px;text-transform:uppercase;font-weight:700;color:#949ba4;margin:10px 6px 4px}
+.dc .chan .c{padding:4px 8px;border-radius:5px;color:#949ba4}.dc .chan .c.on{background:#404249;color:#fff}.dc .chan .c.un{color:#fff;font-weight:600}
+.dc .chan .v{padding:1px 8px 1px 26px;font-size:12px;color:#b5bac1}
+.dc .main{display:flex;flex-direction:column}
+.dc .main .h{padding:10px 14px;border-bottom:1px solid #26272b;font-weight:700;color:#fff}.dc .main .h span{font-weight:400;color:#949ba4;font-size:12px;margin-left:8px}
+.dc .msgs{flex:1;padding:8px 14px;overflow:hidden}
+.dc .m{display:flex;gap:10px;margin:10px 0}.dc .av{flex:0 0 34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:13px}
+.dc .m b{color:#fff}.dc .m .tm{color:#949ba4;font-size:11px;margin-left:6px}.dc .m .role{font-size:10px;font-weight:700;background:#2E6A86;color:#fff;border-radius:4px;padding:0 5px;margin-left:5px}
+.dc .m .ctx{display:inline-block;background:#2b2d31;border-left:3px solid #d29922;border-radius:4px;padding:3px 8px;margin-top:4px;font-size:12px;color:#b5bac1}
+.dc .box{margin:0 14px 12px;background:#383a40;border-radius:8px;padding:9px 12px;color:#6d6f78}
+.dc .mem{background:#2b2d31;padding:10px 10px;overflow:hidden}
+.dc .mem .g{font-size:11px;text-transform:uppercase;font-weight:700;color:#949ba4;margin:8px 0 5px}
+.dc .p{display:flex;align-items:center;gap:8px;padding:3px 0}.dc .p .av{flex:0 0 28px;height:28px;font-size:10px;position:relative}
+.dc .p .av:after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;border:3px solid #2b2d31;background:var(--st,#80848e)}
+.dc .p small{display:block;color:#949ba4;font-size:11px;line-height:1.1}.dc .p.off{opacity:.45}
+.dc .tag{font-size:9.5px;font-weight:700;border-radius:4px;padding:0 4px;margin-left:4px;background:#5865f2;color:#fff}
+/* campus tiles */
+.tiles{display:grid;grid-template-columns:1fr;gap:6px}
+.tile{background:#252526;border-radius:8px;padding:10px}.tile b{display:block;color:#fff}.tile .sm{display:block;margin:2px 0 6px}
+/* flow */
+.flow{display:grid;grid-template-columns:1fr 70px 1fr 70px 1fr;align-items:center;margin-top:12px}
+.node{border-radius:14px;padding:16px;text-align:center}.node b{display:block;font-size:16px}.node small{color:var(--mute)}
+.n1{background:#1e1e1e;color:#fff}.n1 small{color:#aaa}.n2{background:var(--acc2)}.n3{background:var(--bb)}
+.arrows{text-align:center;font-size:12px;color:var(--acc);font-weight:700;line-height:1.2}.arrows div{margin:4px 0}
+table{width:100%;border-collapse:separate;border-spacing:0 6px;font-size:13.5px}
+td,th{padding:9px 12px;text-align:left;vertical-align:top}th{font-size:11.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--mute)}
+tbody tr td{background:#fafbfc}tbody tr td:first-child{border-radius:8px 0 0 8px}tbody tr td:last-child{border-radius:0 8px 8px 0}
+td.y{background:var(--gb)!important;color:var(--g);font-weight:600}td.m{background:var(--ab)!important;color:var(--a);font-weight:600}td.l{background:var(--bb)!important;color:var(--b);font-weight:600}
+.dots{display:grid;grid-template-columns:repeat(15,1fr);gap:6px;margin:10px 0}
+.d{aspect-ratio:1;border-radius:6px}.dg{background:#3fb950}.da{background:#d29922}.dr{background:#f85149}.dn{background:#c9ced6}
+.legend{font-size:12px;color:var(--mute)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
+.reuse{display:grid;grid-template-columns:220px 1fr;gap:6px 12px;align-items:center;font-size:13.5px}
+.rb{min-height:24px;border-radius:6px;display:flex;align-items:center;padding:2px 10px;font-size:12px;font-weight:600}
+.rb.e{background:var(--gb);color:var(--g)}.rb.x{background:var(--ab);color:var(--a)}.rb.n{background:var(--rb);color:var(--r)}
+.dec{border:2px solid var(--pb);border-radius:12px;padding:14px 16px;background:#fbf9ff}
+.dec h3{color:var(--p)}.opt{display:flex;gap:8px;margin:5px 0;font-size:13.5px}.opt b{min-width:22px;height:22px;border-radius:6px;background:var(--pb);color:var(--p);display:flex;align-items:center;justify-content:center;font-size:12px}
+.opt.rec b{background:var(--p);color:#fff}
+.ladder{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.rung{border-radius:10px;padding:12px;background:var(--bg);border-top:5px solid var(--acc)}.rung b{display:block}.rung small{color:var(--mute)}
+details{margin-top:10px;font-size:13.5px;color:var(--mute)}summary{cursor:pointer;font-weight:600;color:var(--acc)}
+.src{font-size:11.5px;color:var(--mute);margin-top:8px}
+.tabsmap{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.tabsmap a{text-decoration:none;font-size:13px;font-weight:600;padding:6px 12px;border-radius:8px;background:var(--acc2);color:var(--acc)}
+.tabsmap a.nw{background:var(--pb);color:var(--p)}
+
+/* real proportions: SYNAPSE side panel is ~300px */
+.vs.narrow{width:300px;max-width:300px}
+.sec.np{grid-template-columns:300px 1fr}
+.wlabel{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--mute);margin:0 0 5px}
+.frame{display:grid;grid-template-columns:44px 300px 1fr;height:600px;background:#1e1e1e;color:#d4d4d4;border-radius:12px;overflow:hidden;font:12.5px/1.45 "Segoe UI",sans-serif;box-shadow:0 8px 28px #0003}
+.frame .act{background:#181818;display:flex;flex-direction:column;align-items:center;gap:16px;padding-top:12px;font-size:18px;color:#858585}
+.frame .act .on{color:#fff;border-left:2px solid #2E6A86;padding-left:6px}
+.frame .side{background:#181818;border-right:1px solid #2b2b2b;overflow:hidden;display:flex;flex-direction:column}
+.frame .side .st{font-size:11px;font-weight:700;letter-spacing:.6px;padding:9px 12px;color:#bbb}
+.frame .nav2{display:flex;flex-wrap:wrap;gap:3px;padding:0 10px 8px;border-bottom:1px solid #2b2b2b}
+.frame .nav2 span{font-size:10.5px;padding:2px 6px;border-radius:5px;background:#2a2a2a}.frame .nav2 span.on{background:#2E6A86;color:#fff}
+.frame .pane{padding:8px 12px;overflow:hidden}
+.frame .sw{display:flex;align-items:center;justify-content:space-between;background:#252526;border-radius:6px;padding:6px 9px;font-weight:700;color:#fff;margin-bottom:8px}
+.frame .gh{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#8b949e;margin:9px 0 3px;display:flex;justify-content:space-between}
+.frame .pp{display:flex;align-items:center;gap:7px;padding:3px 0}
+.frame .pp .av{flex:0 0 22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;position:relative}
+.frame .pp .av:after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;border:2px solid #181818;background:var(--st,#80848e)}
+.frame .pp .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame .pp small{color:#8b949e;font-size:10.5px}
+.frame .pp .t2{font-size:9px;font-weight:700;border-radius:3px;padding:0 4px;background:#5865f2;color:#fff;margin-left:3px}
+.frame .ch{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:5px;color:#a0a0a0}
+.frame .ch.on{background:#37373d;color:#fff}.frame .ch.un{color:#fff;font-weight:600}
+.frame .ch .bd{margin-left:auto;background:#f23f43;color:#fff;font-size:9.5px;font-weight:700;border-radius:8px;padding:0 5px}
+.frame .ch .jn{margin-left:auto;background:#238636;color:#fff;font-size:10px;border-radius:4px;padding:0 6px}
+.frame .ed{display:flex;flex-direction:column;background:#1f1f1f;min-width:0}
+.frame .tabs{display:flex;background:#181818;border-bottom:1px solid #2b2b2b;font-size:12px}
+.frame .tabs span{padding:8px 14px;color:#8b8b8b;border-right:1px solid #2b2b2b;white-space:nowrap}
+.frame .tabs span.on{background:#1f1f1f;color:#fff;border-top:2px solid #2E6A86}
+.frame .chh{padding:10px 16px;border-bottom:1px solid #2b2b2b;display:flex;align-items:center;gap:10px}
+.frame .chh b{color:#fff;font-size:14px}.frame .chh .sm{color:#8b949e}
+.frame .stack{display:flex;margin-left:auto}.frame .stack i{width:22px;height:22px;border-radius:50%;border:2px solid #1f1f1f;margin-left:-6px;font-style:normal;font-size:9px;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center}
+.frame .msgs{flex:1;padding:6px 16px;overflow:hidden}
+.frame .m{display:flex;gap:10px;margin:11px 0}.frame .m .av{flex:0 0 32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:12px}
+.frame .m b{color:#fff}.frame .m .tm{color:#8b949e;font-size:11px;margin-left:6px}.frame .m .role{font-size:9.5px;font-weight:700;background:#2E6A86;color:#fff;border-radius:4px;padding:0 5px;margin-left:5px}
+.frame .m .ctx{display:inline-block;background:#2a2a2a;border-left:3px solid #d29922;border-radius:4px;padding:3px 8px;margin-top:4px;font-size:11.5px;color:#b5bac1}
+.frame .box{margin:0 16px 14px;background:#2a2a2a;border:1px solid #3a3a3a;border-radius:8px;padding:9px 12px;color:#777}
+.callout{display:grid;grid-template-columns:44px 300px 1fr;margin-top:6px;font-size:12px;font-weight:700;text-align:center}
+.callout div{padding:4px;border-radius:6px}.callout .a{background:var(--acc2);color:var(--acc)}.callout .b{background:var(--bb);color:var(--b)}
+.layout{display:grid;grid-template-columns:44px 300px 1fr;height:190px;border-radius:12px;overflow:hidden;margin-top:12px;font-size:13px}
+.layout>div{padding:12px}.layout .l1{background:#181818}.layout .l2{background:var(--acc2);border:2px solid var(--acc)}.layout .l3{background:var(--bb);border:2px solid var(--b);border-left:0}
+.layout b{display:block;font-size:14px;margin-bottom:4px}.layout ul{margin:4px 0 0;padding-left:18px}
+
+
+.srcs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.srcs div{border-radius:10px;padding:9px 10px;background:var(--acc2);font-size:13px}.srcs b{display:block}.srcs small{color:var(--mute)}
+.wflow{display:grid;grid-template-columns:1fr 80px 300px;gap:14px;align-items:center;margin-top:12px}
+.bigarrow{font-size:34px;color:var(--acc);text-align:center;font-weight:700;line-height:1}.bigarrow small{display:block;font-size:11px;font-weight:700}
+.lanes{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px}
+.lanex{border-radius:12px;padding:14px 16px}.lanex h3{font-size:15px}.lanex ul{margin:6px 0 0;padding-left:18px;font-size:13.5px}.lanex li{margin:3px 0}
+.lx1{background:var(--acc2)}.lx2{background:#fbeee8}.lx2 h3{color:#b4502f}.lx3{background:var(--ab)}.lx3 h3{color:var(--a)}
+.shareflow{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.sf{border-radius:10px;padding:10px;text-align:center;font-size:13px}.sf b{display:block;font-size:14px}
+.sf1{background:var(--acc2)}.sf2{background:var(--rb)}.sf3{background:var(--gb)}.sf4{background:var(--pb)}
+
+@media print{body{background:#fff}.wrap{padding:0}details{display:none}}
+@page{size:A4 landscape;margin:10mm}
+</style>
+</head>
+<body><div class="wrap">
+
+<div class="eyebrow">Design proposal v4 · 5 Dec 2026 · drawn at the real panel width · Forward Deployed AI Engineer Accelerator</div>
+<h1>SYNAPSE School Edition</h1>
+<p class="sub">The training, the people and the platform, inside VS Code. For paid students and anyone with access.</p>
+
+<section class="take">
+  <div class="eyebrow">The takeaway</div>
+  <h2>SYNAPSE becomes the student's whole campus in VS Code. Every section has a "Work it in Claude" button wherever Claude Code can help, and each click opens a new Work tab. Almost everything else, including watch-required videos, quizzes and certificate uploads, is done inside SYNAPSE and counts on the platform. Only a short list (live video, recordings, the portfolio editor, Claude Academy, billing) still needs the website. A Library lets students share what they build with their batch, or with every batch through a reviewed Global share.</h2>
+  <div class="kpis">
+    <div class="kpi"><b>8</b><span>tabs: Up next, Course, Project, Connect, Library, Campus, Work, plus Setup on day one</span></div>
+    <div class="kpi"><b>1</b><span>place Claude Code works: the Work tab, which every section feeds</span></div>
+    <div class="kpi"><b>5</b><span>things that still need the website</span></div>
+    <div class="kpi"><b>3</b><span>library scopes: Mine, My batch, Global</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">What changed in v4</div>
+  <h2>Your three notes, applied</h2>
+  <div class="changed" style="grid-template-columns:repeat(3,1fr)">
+    <div class="chg"><b>Library</b>Share skills, prompts and agents with your batch, or with every batch through a Global share</div>
+    <div class="chg"><b>Every section feeds Work</b>Anything Claude Code can help with gets a <strong>▶ Work it in Claude</strong> button, and each click opens a new Work tab</div>
+    <div class="chg"><b>Most things in the app</b>Videos, quizzes, surveys and certificate uploads move into SYNAPSE. A short list stays on the website.</div>
+  </div>
+  <div class="tabsmap">
+    <a href="#access">Who gets it</a><a href="#s1">1 · Setup</a><a href="#s2">2 · Up next</a><a href="#s3">3 · My Course</a><a href="#s4">4 · Assignment tabs</a><a href="#s5">5 · My Project</a><a href="#s6">6 · Connect</a><a href="#lib" class="nw">7 · Library</a><a href="#s7">8 · Campus</a><a href="#work" class="nw">Work tab rule</a><a href="#where2" class="nw">App vs website</a><a href="#sync">How sync works</a>
+  </div>
+</section>
+
+<!-- ACCESS -->
+<section id="access">
+  <div class="eyebrow">Who gets it</div>
+  <h2>Only people going through the training with access</h2>
+  <div class="gate">
+    <div class="gk y"><big>✓</big>Paid enrollment<small>payment_status = paid</small></div>
+    <div class="gk y"><big>✓</big>Comped access<small>an active "Free Access" comp set by an admin</small></div>
+    <div class="gk y"><big>✓</big>Staff<small>staff, mentors, support, instructors</small></div>
+    <div class="gk n"><big>✗</big>Free / explorer account<small>told to enroll, with a link to the portal</small></div>
+  </div>
+  <p class="note">This is the same rule the portal uses for full curriculum access (<code>hasFullCurriculumAccess</code>), checked when the student signs in and again each day. One difference on purpose: the portal lets people in if the check errors, but SYNAPSE sign-in turns them away until the check works. If access ends, SYNAPSE signs the student out on the next check.</p>
+</section>
+
+<!-- TAB MAP -->
+<section>
+  <div class="eyebrow">The tabs</div>
+  <h2>What a student's SYNAPSE holds</h2>
+  <div class="tabbar" style="grid-template-columns:repeat(8,1fr)">
+    <div class="tb"><i>🛠️</i><b>Setup</b><small>day one only, 6 tool checks</small></div>
+    <div class="tb"><i>▶️</i><b>Up next</b><small>where you left off, what's next</small></div>
+    <div class="tb"><i>📚</i><b>My Course</b><small>every assignment, linked</small></div>
+    <div class="tb"><i>🏗️</i><b>My Project</b><small>create one, then work its stories</small></div>
+    <div class="tb"><i>💬</i><b>Connect</b><small>who's online, rooms, DMs, support</small></div>
+    <div class="tb nw"><i>📦</i><b>Library</b><small>share with your batch, or Global</small></div>
+    <div class="tb"><i>🏫</i><b>Campus</b><small>Path, Schedule, Events, Portfolio, Community, Cert Prep</small></div>
+    <div class="tb nw"><i>🗂️</i><b>Work</b><small>where Claude Code works; every section feeds it</small></div>
+  </div>
+</section>
+
+
+<!-- WHERE THINGS LIVE -->
+<section id="where">
+  <div class="eyebrow">Where things live</div>
+  <h2>A 300px panel for lists, the editor area for conversations</h2>
+  <div class="layout">
+    <div class="l1"></div>
+    <div class="l2"><b>SYNAPSE side panel · ~300px</b>Lists, who's online, unread counts, status, one-click buttons. Every panel screen on this page is drawn at this width.</div>
+    <div class="l3"><b>Editor area · the wide part</b>Anything you read or write at length opens here as a tab, next to your Claude tabs:
+      <ul><li>a channel or DM conversation</li><li>an assignment's Claude tab</li><li>the New project wizard</li><li>a Brief</li></ul></div>
+  </div>
+  <p class="note">This is how SYNAPSE already works: the board lives in the panel, and Brief pages and Claude tabs open in the editor area.</p>
+</section>
+
+
+<!-- WORK TAB RULE -->
+<section id="work">
+  <div class="eyebrow">The rule that runs through every section</div>
+  <h2>If Claude Code can help, one click opens a Work tab</h2>
+  <div class="wflow">
+    <div class="srcs">
+      <div><b>🛠️ Setup</b><small>Fix this check with Claude</small></div>
+      <div><b>📚 Course</b><small>labs, tasks, prompt labs, reflection drafts</small></div>
+      <div><b>🏗️ Project</b><small>each story · help me answer the intake</small></div>
+      <div><b>💬 Connect</b><small>Work on this: a #support answer becomes a tab</small></div>
+      <div><b>📦 Library</b><small>Try this skill, prompt or agent</small></div>
+      <div><b>💼 Portfolio</b><small>Write up this work as a portfolio piece</small></div>
+      <div><b>🎓 Cert Prep</b><small>Practice a weak domain with Claude</small></div>
+      <div><b>▶️ Up next</b><small>Continue: back to an open tab</small></div>
+    </div>
+    <div class="bigarrow">→<small>▶ Work it in Claude</small></div>
+    <div><div class="wlabel">SYNAPSE side panel · Work</div>
+      <div class="vs narrow"><div class="bar">&nbsp; SYNAPSE · Work</div><div class="body">
+        <div class="head">Needs you</div>
+        <div class="card prog"><b>🧪 W2 · Build your first skill</b><br><span class="sm">from Course · Claude is waiting</span><div class="bt"><span class="btn g">✓ Mark complete</span><span class="btn o">Brief me</span></div></div>
+        <div class="head">Moving</div>
+        <div class="card"><b>🏗️ STORY-002 · Intake form</b><br><span class="sm">from Project · Claude is working</span></div>
+        <div class="card"><b>📦 Try: meeting-notes skill</b><br><span class="sm">from Library · shared by Priya S.</span></div>
+        <div class="card"><b>💼 Portfolio draft: W1 workspace</b><br><span class="sm">from Campus · Portfolio</span></div>
+        <div class="head">Done</div>
+        <div class="card done"><b>🛠️ Fix: Claude Code sign-in</b> <span class="ok">· done</span></div>
+      </div></div>
+    </div>
+  </div>
+  <ol class="how" style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+    <li>The button appears on any item where Claude Code can do or help with the work, in every section.</li>
+    <li>Each click opens a <b>new</b> Work tab named after the item, with an icon showing where it came from.</li>
+    <li>The tab's first message carries the item's context (assignment, story, shared skill, support answer) and its link.</li>
+    <li>Clicking an item that already has a tab goes to that tab instead of opening a second one.</li>
+    <li class="sync">When a tab finishes something the platform tracks (an assignment, a story), Mark complete or the story's proof updates the platform.</li>
+    <li>Work groups tabs as SYNAPSE does today: Needs you, Moving, Done, with Brief me for a lost place.</li>
+  </ol>
+</section>
+
+<!-- APP VS WEBSITE -->
+<section id="where2">
+  <div class="eyebrow">As much as possible in the app</div>
+  <h2>Where each kind of task gets done</h2>
+  <div class="lanes">
+    <div class="lanex lx1"><h3>🧠 In SYNAPSE, no Claude needed</h3><ul>
+      <li>🎥 Videos, including watch-required ones: they play in an editor tab, and watch time counts toward the 75%</li>
+      <li>📝 Quizzes and assessments</li>
+      <li>📋 Surveys and reflections</li>
+      <li>📎 Certificate and badge uploads</li>
+      <li>💬 Chat, DMs, #support, community posts</li>
+      <li>📅 RSVPs, schedule, path, cert prep readiness</li>
+      <li>📦 Library: browse, install, share</li></ul></div>
+    <div class="lanex lx2"><h3>✳ In a Work tab, with Claude Code</h3><ul>
+      <li>🧪 Labs, Setup Labs, Implementation Tasks</li>
+      <li>💡 Prompt Labs and class assignments</li>
+      <li>🏗️ Project stories and the intake helper</li>
+      <li>📦 Trying a shared skill, prompt or agent</li>
+      <li>💼 Drafting a portfolio write-up</li>
+      <li>🎓 Cert Prep practice with Claude</li>
+      <li>🛠️ Fixing a setup check</li></ul></div>
+    <div class="lanex lx3"><h3>🌐 Still on the website</h3><ul>
+      <li>🎦 Live video: classes and video rooms (Join opens the browser)</li>
+      <li>⏺️ Recording a demo or presentation</li>
+      <li>💼 The portfolio editor and public page</li>
+      <li>📘 Claude Academy courses (Anthropic's site)</li>
+      <li>💳 Account, billing and payment</li></ul></div>
+  </div>
+  <p class="note">Why videos can live in SYNAPSE: the platform measures watch time from a heartbeat the player sends (<code>/runtime/cards/:id/watch</code>). A player in a SYNAPSE editor tab sends the same heartbeat, so the 75% rule is enforced on the server either way. If a video's host won't play inside VS Code, its row says so and opens the portal instead.</p>
+</section>
+
+<!-- SECTION 1 SETUP -->
+<section id="s1">
+  <div class="eyebrow">Section 1 · first day only</div>
+  <h2><span class="num">1</span>Setup: the tools, nothing else</h2>
+  <div class="sec np">
+    <div><div class="wlabel">SYNAPSE side panel · actual width</div><div class="vs narrow">
+      <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; SYNAPSE · Setup</div>
+      <div class="nav"><span class="on">Setup</span><span>Up next</span><span>My Course</span><span>My Project</span><span>Connect</span><span>Campus</span><span>Library</span><span>Work</span></div>
+      <div class="body">
+        <div>5 of 6 ready</div><div class="gbar"><i style="width:83%"></i></div>
+        <div class="row"><span class="ok">✓</span> VS Code</div>
+        <div class="row"><span class="ok">✓</span> Node 18+ <span class="sm">v22</span></div>
+        <div class="row"><span class="ok">✓</span> Git</div>
+        <div class="row"><span class="ok">✓</span> Claude Code installed</div>
+        <div class="row"><span class="bad">✗</span> Claude Code signed in <span class="btn">Sign in</span></div>
+        <div class="row"><span class="ok">✓</span> Signed in to Colaberry <span class="sm">paid access confirmed</span></div>
+        <div class="head">After it's green</div>
+        <div class="row"><span class="ok">📁</span> Lab folder made: <span class="sm">Documents/Colaberry Labs</span></div>
+      </div>
+    </div></div>
+    <ol class="how">
+      <li>One starter installer (VS Code, Git, Node, Claude Code, SYNAPSE) goes out with the welcome email.</li>
+      <li>SYNAPSE opens on <b>Setup</b> and runs 6 checks by itself. Each red check has a one-click fix.</li>
+      <li>Sign-in is the portal email plus a 6-digit code. Access is checked at this step, so a free account stops here.</li>
+      <li>No GitHub here. It's only needed once a student creates a project (Section 5).</li>
+      <li class="sync">Setup status goes to Enterprise, so staff can see who is stuck on day one.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- SECTION 2 UP NEXT -->
+<section id="s2">
+  <div class="eyebrow">Section 2 · home page</div>
+  <h2><span class="num">2</span>Up next: self-paced, pick up where you left off</h2>
+  <div class="sec np">
+    <div><div class="wlabel">SYNAPSE side panel · actual width</div><div class="vs narrow">
+      <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; SYNAPSE · Up next</div>
+      <div class="nav"><span class="on">Up next</span><span>My Course</span><span>My Project</span><span>Connect · 3</span><span>Campus</span><span>Library</span><span>Work</span></div>
+      <div class="body">
+        <div style="display:flex;align-items:center;gap:12px">
+          <svg width="56" height="56" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#333" stroke-width="4"/><circle cx="18" cy="18" r="15" fill="none" stroke="#3fb950" stroke-width="4" stroke-dasharray="30 94" transform="rotate(-90 18 18)" stroke-linecap="round"/><text x="18" y="21" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">32%</text></svg>
+          <div><b>Week 2 · Agent Skills</b><br><span class="sm">Last worked 2 days ago · 6 classmates online now</span></div>
+        </div>
+        <div class="head">Continue</div>
+        <div class="card prog"><b>W2 · Build your first skill</b> <span class="wait">· in progress</span><div class="bt"><span class="btn">Go to tab</span></div></div>
+        <div class="head">Up next</div>
+        <div class="card"><b>W2 · Agent Skills course (Claude Academy)</b><div class="bt"><span class="btn">Open as tab</span><span class="btn o">Open in portal ↗</span></div></div>
+        <div class="card"><b>W2 · Prompt Lab: skill ideas</b><div class="bt"><span class="btn">Open as tab</span><span class="btn o">Open in portal ↗</span></div></div>
+        <div class="head">Coming up</div>
+        <div class="row">🎥 Weekly live session · Monday 6:30 PM CT <span class="btn o">Join</span></div>
+      </div>
+    </div></div>
+    <ol class="how">
+      <li>No class days. The page answers one question: <b>what do I do next?</b></li>
+      <li><b>Continue</b> lists assignments already open as tabs. <b>Up next</b> lists the next 3 the portal says are open, in course order.</li>
+      <li>"Classmates online" links to Connect, so studying alone doesn't feel alone.</li>
+      <li>The weekly live session and events come from Schedule and show as optional rows with Join.</li>
+      <li class="sync">Read from the portal's classroom feed when SYNAPSE opens, when the window gets focus, and every 5 minutes.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- SECTION 3 MY COURSE -->
+<section id="s3">
+  <div class="eyebrow">Section 3 · the whole course</div>
+  <h2><span class="num">3</span>My Course: every assignment, linked</h2>
+  <div class="sec np">
+    <div><div class="wlabel">SYNAPSE side panel · actual width</div><div class="vs narrow">
+      <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; SYNAPSE · My Course</div>
+      <div class="nav"><span>Up next</span><span class="on">My Course</span><span>My Project</span><span>Connect</span><span>Campus</span><span>Library</span><span>Work</span></div>
+      <div class="body">
+        <div class="wk"><span class="ok">✓</span> Week 1 · Claude Code Foundations <span style="margin-left:auto" class="pb"><i style="width:100%"></i></span></div>
+        <div class="wk">▾ Week 2 · Agent Skills <span style="margin-left:auto" class="pb"><i style="width:40%"></i></span></div>
+        <div class="row" style="padding-left:14px"><span class="ok">✓</span> 📘 Agent Skills course <span class="sm">· done</span></div>
+        <div class="row" style="padding-left:14px"><span class="wait">●</span> 🧪 Build your first skill <span class="btn">Go to tab</span></div>
+        <div class="row" style="padding-left:14px"><span>○</span> 💡 Prompt Lab: skill ideas <span class="btn">Open</span></div>
+        <div class="row" style="padding-left:14px"><span>○</span> 📝 Week 2 quiz <span class="btn o">Portal ↗</span></div>
+        <div class="row" style="padding-left:14px"><span class="lk">🔒</span> <span class="lk">🪞 Reflection</span> <span class="sm" style="margin-left:auto">after the quiz</span></div>
+        <div class="wk"><span>▸</span> Week 3 · Claude API</div>
+        <div class="wk lk"><span>▸</span> Weeks 4 – 12 <span class="sm" style="margin-left:auto">open one to look ahead</span></div>
+      </div>
+    </div></div>
+    <ol class="how">
+      <li>All 12 weeks, in the same order and groups as the portal classroom.</li>
+      <li>Status matches the portal: <span class="chip c-g">done</span><span class="chip c-a">in progress</span><span class="chip c-b">open</span><span class="chip">locked</span>. A locked row shows the portal's reason.</li>
+      <li>Every row has a link. <b>Open</b> makes it a tab, and <b>Portal ↗</b> opens <code>/portal/runtime/&lt;card&gt;</code>.</li>
+      <li class="sync">Nothing is authored in SYNAPSE. When the curriculum changes in the portal, the next refresh shows it.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- SECTION 4 ASSIGNMENT TABS -->
+<section id="s4">
+  <div class="eyebrow">Section 4 · where the work happens</div>
+  <h2><span class="num">4</span>Assignment tabs: open, work, mark complete</h2>
+  <div class="sec">
+    <div>
+      <div class="wlabel">Editor area · Claude tab</div>
+      <div class="vs">
+        <div class="bar">&nbsp; Claude Code · 🧪 W2 · Build your first skill</div>
+        <div class="body">
+          <div class="chat"><span class="sm">Assignment · Week 2 · Lab</span><br><b>Build your first skill.</b> Goal, steps and "done means", pulled from the portal card.<br><span class="sm">Folder: Documents/Colaberry Labs/w2-skills</span></div>
+          <div class="chat"><b>Claude</b> I've set up the folder. Step 1: let's write the skill's description…</div>
+        </div>
+      </div>
+      <div class="wlabel" style="margin-top:10px">SYNAPSE side panel · actual width</div><div class="vs narrow">
+        <div class="bar">&nbsp; SYNAPSE · Work</div>
+        <div class="body">
+          <div class="card prog"><b>🧪 W2 · Build your first skill</b> <span class="sm">· Claude is waiting on you</span>
+            <div class="bt"><span class="btn g">✓ Mark complete</span><span class="btn o">Portal ↗</span><span class="btn o">Brief me</span><span class="btn o">💬 Ask for help</span></div></div>
+          <div class="card done"><b>📘 W2 · Agent Skills course</b> <span class="ok">· synced ✓</span></div>
+        </div>
+      </div>
+    </div>
+    <ol class="how">
+      <li><b>Open</b> starts a Claude Code tab named after the assignment. Its first message is the assignment itself plus its portal link.</li>
+      <li>Hands-on work runs in that assignment's own folder, so nothing collides. Videos, quizzes and uploads open as plain SYNAPSE editor tabs, with no Claude involved.</li>
+      <li>In <b>Work</b> the tab has <b>Mark complete</b>, <b>Portal ↗</b>, <b>Brief me</b> and <b>Ask for help</b>. Ask for help opens Connect's #support with the assignment attached.</li>
+      <li class="sync"><b>Mark complete</b> updates the portal. If the student completes it in the portal instead, SYNAPSE notices on refresh.</li>
+    </ol>
+  </div>
+  <table style="margin-top:14px">
+    <thead><tr><th>Assignment kind</th><th>Done in</th><th>Counts on the platform by</th></tr></thead>
+    <tbody>
+      <tr><td>🧪 Labs, Setup Labs, Implementation Tasks · 💡 Prompt Labs</td><td class="y">Work tab (Claude Code)</td><td>Mark complete</td></tr>
+      <tr><td>🎥 Videos, including watch-required</td><td class="y">SYNAPSE editor tab</td><td>Watch heartbeat, then complete at 75%</td></tr>
+      <tr><td>📝 Quizzes · 📋 Surveys · 🪞 Reflections</td><td class="y">SYNAPSE editor tab</td><td>The same submit the portal uses</td></tr>
+      <tr><td>📎 Certificate / badge proof</td><td class="y">SYNAPSE (file picker)</td><td>The same upload the portal uses</td></tr>
+      <tr><td>📘 Claude Academy course</td><td class="m">Anthropic's site (link)</td><td>Certificate upload, back in SYNAPSE</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- SECTION 5 MY PROJECT -->
+<section id="s5">
+  <div class="eyebrow">Section 5 · when the student is ready to build</div>
+  <h2><span class="num">5</span>My Project: create one right here<span class="new">NEW</span></h2>
+  <div class="sec">
+    <div>
+      <div class="wlabel">Editor area · opens as a tab</div>
+      <div class="vs">
+        <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; New project · Clinic Reschedule Assistant</div>
+        <div class="body">
+          <div class="steps"><span class="d">1 Idea</span><span class="c">2 Questions</span><span>3 Plan</span><span>4 Publish</span><span>5 Repo</span></div>
+          <span class="sm">Who is this for?</span><div class="inp">Front-desk staff at a dental clinic</div>
+          <span class="sm">What problem does it solve?</span><div class="inp">Patients call to reschedule and staff re-type it into 2 systems…</div>
+          <span class="sm">What would "it works" look like?</span><div class="inp" style="color:#777">…</div>
+          <div class="card" style="display:flex;gap:6px;align-items:center"><span class="sm">Not sure how to answer?</span><span class="btn">✨ Help me answer with Claude</span></div>
+          <div style="display:flex;gap:6px;margin-top:6px"><span class="btn o" style="margin-left:0">Back</span><span class="btn">Next: build my plan</span></div>
+        </div>
+      </div>
+      <div class="wlabel" style="margin-top:10px">SYNAPSE side panel · actual width</div><div class="vs narrow">
+        <div class="bar">&nbsp; SYNAPSE · My Project</div>
+        <div class="body">
+          <div class="card done"><b>Clinic Reschedule Assistant</b> <span class="ok">· plan published · 14 stories</span></div>
+          <div class="card"><b>Repo</b> not connected yet <div class="bt"><span class="btn">Connect GitHub in the portal ↗</span></div></div>
+          <div class="card prog"><b>STORY-001 · Command Center</b> <span class="wait">· your turn</span><div class="bt"><span class="btn">Open as tab</span><span class="btn o">Portal ↗</span></div></div>
+        </div>
+      </div>
+    </div>
+    <ol class="how">
+      <li><b>New project</b> (a button in the panel) opens the wizard as an editor tab, with room to write. It walks the same steps as the portal's build wizard: idea, intake questions, the generated plan, publish.</li>
+      <li>The questions come from the portal's own intake step, so both always ask the same thing.</li>
+      <li><b>Help me answer with Claude</b> opens a Claude tab that interviews the student and drafts the answers. The student edits them before anything is sent.</li>
+      <li>The student reviews the plan in SYNAPSE, then <b>Publish</b>. Publishing makes the dated stories, exactly as the portal does.</li>
+      <li>Repo: one button opens the portal's existing <b>Connect GitHub</b> flow. SYNAPSE never asks for a GitHub sign-in, but can <b>Clone &amp; open</b> once the repo is connected.</li>
+      <li class="sync">Built on the portal's existing intake, build and publish routes, so a project created in SYNAPSE is the same project in the portal.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- SECTION 6 CONNECT -->
+<section id="s6">
+  <div class="eyebrow">Section 6 · the people</div>
+  <h2><span class="num">6</span>Connect: your batch, rooms, DMs and support<span class="new">NEW</span></h2>
+  <p class="sub" style="margin:4px 0 12px">Moved out of the Enterprise tab into its own tab for everyone on SYNAPSE. Discord's layout, folded to fit VS Code: the list lives in the 300px panel, and a conversation opens as an editor tab.</p>
+  <div class="frame">
+    <div class="act"><span>📄</span><span>🔍</span><span>⑂</span><span class="on">🧠</span><span>✳</span></div>
+    <div class="side">
+      <div class="st">SYNAPSE</div>
+      <div class="nav2"><span>Up next</span><span>Course</span><span>Project</span><span class="on">Connect · 5</span><span>Campus</span><span>Library</span><span>Work</span></div>
+      <div class="pane">
+        <div class="sw">🎓 January 2027 batch <span style="color:#8b949e">▾</span></div>
+        <div class="gh"><span>Online now · 8</span></div>
+        <div class="pp"><div class="av" style="background:#2E6A86;--st:#23a55a">S</div><div class="nm">Sam<span class="t2">MENTOR</span> <small>· In SYNAPSE</small></div></div>
+        <div class="pp"><div class="av" style="background:#6f42c1;--st:#23a55a">R</div><div class="nm">Rita<span class="t2" style="background:#1a7f37">SUPPORT</span> <small>· Platform</small></div></div>
+        <div class="pp"><div class="av" style="background:#bc4c00;--st:#23a55a">JP</div><div class="nm">Jordan P. <small>· 🔊 Study hall</small></div></div>
+        <div class="pp"><div class="av" style="background:#8250df;--st:#23a55a">PS</div><div class="nm">Priya S. <small>· 🔊 Study hall</small></div></div>
+        <div class="pp"><div class="av" style="background:#1a7f37;--st:#23a55a">EV</div><div class="nm">Elena V. <small>· In SYNAPSE</small></div></div>
+        <div class="pp"><div class="av" style="background:#9a6700;--st:#f0b232">MT</div><div class="nm">Marcus T. <small>· Away</small></div></div>
+        <div class="ch" style="padding-left:0;color:#8b949e">▸ 2 more online · Offline (18)</div>
+        <div class="gh"><span>Rooms</span></div>
+        <div class="ch">🔊 Study hall <small style="color:#8b949e">· 2 inside</small><span class="jn">Join</span></div>
+        <div class="ch">🔊 Pair-build room <small style="color:#8b949e">· empty</small></div>
+        <div class="gh"><span>Channels</span></div>
+        <div class="ch"># general</div>
+        <div class="ch on"># week-2-skills</div>
+        <div class="ch un"># wins<span class="bd">1</span></div>
+        <div class="ch un">🛟 # support<span class="bd">3</span></div>
+        <div class="gh"><span>Direct messages</span></div>
+        <div class="ch un">Marcus T.<span class="bd">1</span></div>
+      </div>
+    </div>
+    <div class="ed">
+      <div class="tabs"><span>🧪 W2 · Build your first skill</span><span class="on"># week-2-skills</span><span>✉ Marcus T.</span></div>
+      <div class="chh"><b># week-2-skills</b><span class="sm">January 2027 batch · Week 2 · Agent Skills</span>
+        <div class="stack"><i style="background:#2E6A86">S</i><i style="background:#bc4c00">JP</i><i style="background:#8250df">PS</i><i style="background:#1a7f37">EV</i><i style="background:#444">+4</i></div></div>
+      <div class="msgs">
+        <div class="m"><div class="av" style="background:#8250df">PS</div><div><b>Priya S.</b><span class="tm">7:42 PM</span><br>Anyone else's skill not showing up when they type / ?</div></div>
+        <div class="m"><div class="av" style="background:#bc4c00">JP</div><div><b>Jordan P.</b><span class="tm">7:44 PM</span><br>Check the folder name matches the name in SKILL.md, that was mine</div></div>
+        <div class="m"><div class="av" style="background:#2E6A86">S</div><div><b>Sam</b><span class="role">MENTOR</span><span class="tm">7:46 PM</span><br>Jordan's right. I'm in Study hall for the next hour if anyone wants to screen share.<br><span class="ctx">🧪 W2 · Build your first skill</span></div></div>
+        <div class="m"><div class="av" style="background:#1a7f37">EV</div><div><b>Elena V.</b><span class="tm">7:51 PM</span><br>Fixed it, thanks! Marking it complete 🎉</div></div>
+      </div>
+      <div class="box">Message #week-2-skills</div>
+    </div>
+  </div>
+  <div class="callout"><div></div><div class="a">Side panel · ~300px · who, where, unread</div><div class="b">Editor tab · the conversation, at full width</div></div>
+  <p class="src">Illustration only. The names and messages are examples, not real students or staff.</p>
+  <div class="grid2" style="margin-top:14px">
+    <ol class="how">
+      <li><b>The panel</b> is one scrolling list, top to bottom: a batch switcher (staff can pick any batch they cover), who's online, rooms, channels and DMs, each with an unread badge.</li>
+      <li><b>Click a channel or DM</b> and it opens as an editor tab next to your Claude tabs, so you can read and type at full width. <b>Channels</b> are the platform's community rooms for that batch. Video rooms show who's in them, and <b>Join</b> opens the same video room the platform uses.</li>
+      <li><b>Who's online</b> sits at the top of the panel, like today's Live now. It shows: green = active, yellow = away, grey = offline with last seen. It says whether they're in SYNAPSE or on the platform.</li>
+      <li><b>#support</b> is answered by staff with the support or mentor role. Ask for help from any assignment posts here with the assignment attached. Any answer has <b>▶ Work on this</b>, which opens a Work tab holding the question and the answer.</li>
+      <li><b>DMs</b> and friend requests work exactly like the portal's.</li>
+      <li class="sync">One set of rooms and presence. A message sent in SYNAPSE appears on the platform, and the other way round. Being in SYNAPSE counts as online on the platform too.</li>
+    </ol>
+    <table>
+      <thead><tr><th>Connect shows</th><th>Already on the platform</th></tr></thead>
+      <tbody>
+        <tr><td>Who's online in my batch</td><td class="y">cohort presence + presence ping</td></tr>
+        <tr><td>Staff across batches</td><td class="y">People panel (staff see every class)</td></tr>
+        <tr><td>Channels, rooms, video join</td><td class="y">community rooms: messages, join, join-video</td></tr>
+        <tr><td>Direct messages</td><td class="y">DMs (2-person private rooms)</td></tr>
+        <tr><td>Friends</td><td class="y">friend request / respond</td></tr>
+        <tr><td>#support channel</td><td class="m">New room, staffed by the support + mentor roles</td></tr>
+        <tr><td>Interns + staff (non-students)</td><td class="m">Today's Enterprise "Live now" moves here</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <details><summary>Privacy</summary>Connect shows name, role, online state and which room someone is in. It never shows files, prompts, Claude chats or which assignment someone is on, unless they post it themselves. Students see their own batch plus staff. Staff see the batches they cover.</details>
+</section>
+
+
+<!-- SECTION 8 LIBRARY -->
+<section id="lib">
+  <div class="eyebrow">Section 7 · what students build, shared</div>
+  <h2><span class="num">7</span>Library: share with your batch, or with every batch<span class="new">NEW</span></h2>
+  <div class="sec np">
+    <div><div class="wlabel">SYNAPSE side panel · actual width</div>
+    <div class="vs narrow">
+      <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; SYNAPSE · Library</div>
+      <div class="nav"><span>Up next</span><span>Course</span><span>Project</span><span>Connect</span><span class="on">Library</span><span>Campus</span><span>Work</span></div>
+      <div class="body">
+        <div style="display:flex;gap:4px;margin-bottom:6px"><span class="btn o" style="margin-left:0">Mine · 6</span><span class="btn" style="margin-left:0">My batch · 14</span><span class="btn o" style="margin-left:0">Global · 52</span></div>
+        <div class="sm" style="margin-bottom:4px">Skills · Prompts · Agents · Commands</div>
+        <div class="card"><b>🧩 meeting-notes</b> <span class="sm">skill · Priya S. · 9 using</span>
+          <div class="bt"><span class="btn">▶ Try in Work tab</span><span class="btn o">Install</span></div></div>
+        <div class="card"><b>💬 code-review-checklist</b> <span class="sm">prompt · Jordan P. · 5 using</span>
+          <div class="bt"><span class="btn">▶ Try in Work tab</span><span class="btn o">Install</span></div></div>
+        <div class="card"><b>🤖 test-writer</b> <span class="sm">agent · Elena V. · ✓ installed</span>
+          <div class="bt"><span class="btn o" style="margin-left:0">Update available</span></div></div>
+        <div class="head">Mine</div>
+        <div class="row">🧩 inbox-triage <span class="sm">· not shared</span> <span class="btn">Share ▾</span></div>
+        <div class="row">🧩 weekly-report <span class="sm">· batch</span> <span class="btn o">Share globally</span></div>
+      </div>
+    </div></div>
+    <div>
+      <ol class="how">
+        <li><b>Mine</b> lists the skills, prompts, agents and commands in the student's own <code>.claude</code> folder, the ones they build in weeks 2, 4, 7 and 8.</li>
+        <li><b>Share ▾</b> → <b>My batch</b>: classmates see it right away, after an automatic safety check.</li>
+        <li><b>Share globally</b>: after staff review, it shows in every batch's Global list and in the platform's Global Library.</li>
+        <li><b>▶ Try in Work tab</b> opens a new Work tab that loads the item, so a student can test it before installing.</li>
+        <li><b>Install</b> copies it into the student's <code>.claude</code> folder. When the author updates it, an <b>Update available</b> button appears.</li>
+        <li class="sync">Shares live on Enterprise, using the Library share, review and pull flow SYNAPSE already has for staff.</li>
+      </ol>
+      <div class="shareflow">
+        <div class="sf sf1"><b>✍️ Share</b>pick batch or global</div>
+        <div class="sf sf2"><b>🛡️ Safety check</b>secrets block it · emails and personal paths warn</div>
+        <div class="sf sf3"><b>👥 My batch</b>live right away</div>
+        <div class="sf sf4"><b>🌍 Global</b>staff review, then every batch</div>
+      </div>
+      <p class="note">The safety check is the one SYNAPSE's Library already runs (libcheck). A share credits the author by name, and "N using" is the install count.</p>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 7 CAMPUS -->
+<section id="s7">
+  <div class="eyebrow">Section 8 · the rest of the platform</div>
+  <h2><span class="num">8</span>Campus: Path, Schedule, Events, Portfolio, Community, Cert Prep<span class="new">NEW</span></h2>
+  <div class="sec np">
+    <div><div class="wlabel">SYNAPSE side panel · actual width</div><div class="vs narrow">
+      <div class="bar"><span class="dot" style="background:#f85149"></span><span class="dot" style="background:#d29922"></span><span class="dot" style="background:#3fb950"></span>&nbsp; SYNAPSE · Campus</div>
+      <div class="nav"><span>Up next</span><span>My Course</span><span>My Project</span><span>Connect</span><span class="on">Campus</span><span>Library</span><span>Work</span></div>
+      <div class="body">
+        <div class="tiles">
+          <div class="tile"><b>🧭 Path</b><span class="sm">Week 2 of 12 · Intensive 1 · 32%</span><span class="btn o" style="margin-left:0">Open ↗</span></div>
+          <div class="tile"><b>📅 Schedule</b><span class="sm">Mon 6:30 PM · Weekly live</span><span class="btn" style="margin-left:0">Join</span></div>
+          <div class="tile"><b>🎟️ Events</b><span class="sm">Open House · Thu · 12 going</span><span class="btn" style="margin-left:0">RSVP</span></div>
+          <div class="tile"><b>💼 Portfolio</b><span class="sm">3 pieces · 1 draft</span><span class="btn" style="margin-left:0">▶ Write it up</span></div>
+          <div class="tile"><b>👥 Community</b><span class="sm">4 new posts in your batch</span><span class="btn" style="margin-left:0">Read</span></div>
+          <div class="tile"><b>🎓 Cert Prep</b><span class="sm">Readiness 41% · next session</span><span class="btn" style="margin-left:0">▶ Practice with Claude</span></div>
+        </div>
+      </div>
+    </div></div>
+    <div>
+      <table>
+        <thead><tr><th>Page</th><th>In SYNAPSE</th><th>Deep work</th></tr></thead>
+        <tbody>
+          <tr><td>🧭 Path</td><td class="y">Progress glance</td><td class="l">Portal ↗</td></tr>
+          <tr><td>📅 Schedule</td><td class="y">Next sessions + Join</td><td class="y">In SYNAPSE</td></tr>
+          <tr><td>🎟️ Events</td><td class="y">List + RSVP</td><td class="y">In SYNAPSE</td></tr>
+          <tr><td>👥 Community</td><td class="y">Read + post + comment</td><td class="y">In SYNAPSE</td></tr>
+          <tr><td>💼 Portfolio</td><td class="y">Count + ▶ Write it up in Claude</td><td class="l">Portal ↗ (editor + public page)</td></tr>
+          <tr><td>🎓 Cert Prep</td><td class="y">Readiness + practice sessions + ▶ Practice with Claude</td><td class="y">In SYNAPSE</td></tr>
+        </tbody>
+      </table>
+      <ol class="how" style="margin-top:8px">
+        <li>Each tile is a glance plus one action. Pages that need a big editor or a timed session open in the portal, already signed in.</li>
+        <li class="sync">Every tile reads the portal's existing route for that page, so RSVPs, posts and comments are the same records in both places.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- SYNC -->
+<section id="sync">
+  <div class="eyebrow">How sync works</div>
+  <h2>One source of truth: the platform</h2>
+  <div class="flow">
+    <div class="node n1"><b>SYNAPSE</b><small>in the student's VS Code</small></div>
+    <div class="arrows"><div>complete · post · RSVP · publish →</div><div>← course · people · rooms</div></div>
+    <div class="node n2"><b>Enterprise board API</b><small>student routes, access checked on every call</small></div>
+    <div class="arrows"><div>same services →</div><div>← same data</div></div>
+    <div class="node n3"><b>Portal</b><small>classroom · projects · community · rooms</small></div>
+  </div>
+  <div class="grid3" style="margin-top:16px">
+    <div><span class="chip c-g">No drift</span> SYNAPSE keeps no copy. It shows what the platform says and refreshes it. Chat and presence update live.</div>
+    <div><span class="chip c-g">Same rules</span> Lock rules, watch requirements, room permissions, moderation and the paywall all run as they do in the portal.</div>
+    <div><span class="chip c-g">Safe to repeat</span> Completion and publish are already safe to run twice, so a double click or retry changes nothing.</div>
+  </div>
+  <p class="note">Why a board API: portal routes accept only portal logins, and SYNAPSE has its own sign-in. Each board route checks the student's access, then calls the same service the portal route calls.</p>
+</section>
+
+<!-- STAFF -->
+<section>
+  <div class="eyebrow">What staff see</div>
+  <h2>A self-paced batch at a glance</h2>
+  <div class="grid2">
+    <div>
+      <div class="dots">
+        <i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d dg"></i>
+        <i class="d dg"></i><i class="d dg"></i><i class="d dg"></i><i class="d da"></i><i class="d da"></i><i class="d da"></i><i class="d da"></i><i class="d da"></i><i class="d dr"></i><i class="d dr"></i><i class="d dr"></i><i class="d dn"></i><i class="d dn"></i><i class="d dn"></i><i class="d dn"></i>
+      </div>
+      <div class="legend"><i class="dg"></i>Completed something this week <i class="da"></i>Quiet 7+ days <i class="dr"></i>Waiting in #support <i class="dn"></i>Setup not finished</div>
+      <p class="src">Illustration only. The dots are not real students.</p>
+    </div>
+    <table><tbody>
+      <tr><td><span class="chip c-r">Red</span></td><td>Waiting in #support: answer first</td></tr>
+      <tr><td><span class="chip c-a">Amber</span></td><td>Quiet a week: a DM naming their next assignment</td></tr>
+      <tr><td><span class="chip c-b">Grey</span></td><td>Setup not finished: the failing check is already known</td></tr>
+      <tr><td><span class="chip c-g">Green</span></td><td>Moving at their own pace: nothing to do</td></tr>
+    </tbody></table>
+  </div>
+</section>
+
+<!-- REUSE -->
+<section>
+  <div class="eyebrow">How much is new</div>
+  <h2>Built on what already exists</h2>
+  <div class="reuse" style="margin-top:10px">
+    <div>Classroom feed + completion</div><div class="rb e">Exists: getFeed, onCardCompleted (safe to repeat, gates enforced)</div>
+    <div>Project intake → publish</div><div class="rb e">Exists: /sbp/intake/questions, /sbp/builds, /publish</div>
+    <div>Presence, people, friends, DMs</div><div class="rb e">Exists: cohort presence, presence ping, people panel, friends, DMs</div>
+    <div>Rooms + video join</div><div class="rb e">Exists: community rooms (messages, join, join-video, presence)</div>
+    <div>Events, community feed, cert prep</div><div class="rb e">Exists: /api/portal/events, community posts, cert-prep routes</div>
+    <div>Paid-access rule</div><div class="rb e">Exists: hasFullCurriculumAccess (paid, comp or staff)</div>
+    <div>Sign-in, Work tab, Brief me</div><div class="rb e">Exists in SYNAPSE (intern build)</div>
+    <div>Student sign-in role</div><div class="rb x">Extend boardIdentity: known only if paid, comped or staff, and refuse when the check fails</div>
+    <div>Connect for staff + interns</div><div class="rb x">Move Enterprise "Live now" into Connect</div>
+    <div>"school" build flavor</div><div class="rb x">Extend flavor.js + the packaging allowlist</div>
+    <div>Board student routes</div><div class="rb n">New: thin routes that call the services above for the signed-in student</div>
+    <div>#support room</div><div class="rb n">New: one room per batch, staffed by the support + mentor roles</div>
+    <div>Library sharing</div><div class="rb x">Extend SYNAPSE's Library (share, review, pull, libcheck) to student batches</div>
+    <div>Video + quiz in an editor tab</div><div class="rb n">New: player that sends watch heartbeats; quiz and survey forms on the existing routes</div>
+    <div>Extension pages</div><div class="rb n">New: Setup, Up next, My Course, My Project wizard, Connect, Library, Campus</div>
+  </div>
+  <details><summary>Guardrails</summary>Free and explorer accounts can't sign in. Students never get Gmail, Basecamp, Library or E-Intake. SYNAPSE never uploads files, prompts or chats. Quizzes, watch-gated videos and certificate uploads stay in the portal. Project stories are still verified only by the existing commit-and-push proof. Community moderation (reports, staff tools) applies to messages sent from SYNAPSE as well.</details>
+</section>
+
+<!-- DECISIONS -->
+<section>
+  <div class="eyebrow">Decisions for Ali</div>
+  <h2>Three choices before building</h2>
+  <div class="grid3" style="margin-top:10px">
+    <div class="dec"><h3>1 · When can a student create a project?</h3>
+      <div class="opt rec"><b>A</b><span>Any time; My Course nudges them in week 3 (recommended)</span></div>
+      <div class="opt"><b>B</b><span>Only once they reach week 3</span></div>
+      <div class="opt"><b>C</b><span>Only when staff turn it on</span></div></div>
+    <div class="dec"><h3>2 · Who shows in a student's Connect?</h3>
+      <div class="opt rec"><b>A</b><span>Their batch + staff, the same as the portal (recommended)</span></div>
+      <div class="opt"><b>B</b><span>Every paid student across batches</span></div>
+      <div class="opt"><b>C</b><span>Batch only, with staff reached through #support</span></div></div>
+    <div class="dec"><h3>3 · Who approves a Global share?</h3>
+      <div class="opt rec"><b>A</b><span>Mentors, with Ali able to override (recommended)</span></div>
+      <div class="opt"><b>B</b><span>Ali only, like staff Library shares today</span></div>
+      <div class="opt"><b>C</b><span>No review: the safety check only</span></div></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">Path to the first students</div>
+  <h2>Six steps</h2>
+  <div class="ladder" style="margin-top:10px">
+    <div class="rung"><b>1 · Paid sign-in</b><small>student role, access gate, course routes</small></div>
+    <div class="rung"><b>2 · Setup</b><small>6 checks, installer, lab folder</small></div>
+    <div class="rung"><b>3 · Course</b><small>Up next, My Course, assignment tabs, Mark complete</small></div>
+    <div class="rung"><b>4 · Connect</b><small>presence, batch channels, DMs, #support</small></div>
+    <div class="rung"><b>5 · Project, Library, Campus</b><small>project wizard, batch + Global sharing, campus tiles, in-app video and quiz</small></div>
+    <div class="rung" style="border-top-color:var(--g)"><b>6 · Pilot batch</b><small>measure: setup green, weekly completions, #support reply time</small></div>
+  </div>
+  <details><summary>Open risks</summary>Students need a paid Claude plan to use Claude Code. The typing helper is Windows-only, so on a Mac the student presses Enter after SYNAPSE fills in the prompt. Community rooms and the people panel sit behind platform flags, and those must be on for every batch that uses Connect. The classroom feed needs the Timeline Engine turned on for the cohort. Live chat in a VS Code panel needs a realtime connection; if one isn't available, messages refresh every few seconds instead.</details>
+</section>
+
+<p class="src">Sources: origin/main on 5 Dec 2026. Access: services/access/contentEntitlement.ts (hasFullCurriculumAccess, resolveContentPageAccess). Classroom: routes/participantRoutes.ts, controllers/timelineController.ts, services/timeline/timelineService.ts. Projects: /api/portal/sbp/intake/questions, /api/portal/sbp/builds, /publish (sbpRoutes). People: /api/portal/cohort/presence, /community/presence/ping, /people/panel, /friends/*, /dm/open (participantRoutes.ts). Rooms: routes/communityRoomsRoutes.ts. Support role: services/access/mgmtRoles.ts. Board: services/board/boardIdentity.ts, boardStories.ts. SYNAPSE extension v1.67.0. Screens are mockups, not built UI.</p>
+</div></body>
+</html>

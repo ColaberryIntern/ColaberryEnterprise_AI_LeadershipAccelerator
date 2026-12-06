@@ -3,6 +3,7 @@ import { adminAllowedSections } from '../../middlewares/authMiddleware';
 import { ALL_SECTIONS, isMgmtRole, normalizeExtraSections } from '../access/mgmtRoles';
 import { configuredApprovers } from '../agentDomain/approverConfiguration';
 import { isGovTeam } from './govTeam';
+import type { SchoolStudent } from './schoolAccess';
 
 /**
  * Who a Tab Board sign-in is, matched BY EMAIL to the platform (Ali, 2026-11-30: "We need to match their account by the
@@ -46,6 +47,12 @@ export interface BoardIdentity {
    * sections alone do not count.
    */
   staff?: boolean;
+  /**
+   * SE1.1 (CC-20261205-sch1): an ENTITLED student of the accelerator (paid, comped or staff, by hasFullCurriculumAccess on
+   * the enrollment the portal signs into; services/board/schoolAccess.ts). Present only for such a student; every
+   * /api/board/school route acts only as this enrollment. Independent of `known`, which a student alone never sets.
+   */
+  student?: { enrollmentId: string; cohortId: string | null; activeProjectId: string | null };
 }
 
 export interface IdentityDeps {
@@ -55,6 +62,8 @@ export interface IdentityDeps {
   govMemberProjects(email: string): Promise<string[]>;
   agentDomains(email: string): Promise<string[]>;
   enrolledName(email: string): Promise<string | null>;
+  /** Optional so existing callers and fakes keep working; absent means "no school lookup" (never a student). */
+  schoolStudent?(email: string): Promise<SchoolStudent | null>;
 }
 
 export const normalize = (email: unknown): string => String(email ?? '').trim().toLowerCase();
@@ -91,8 +100,9 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
   }
   const isApprover = deps.approvers().map(normalize).includes(email);
   const govTeam = isGovTeam(email, isApprover);
-  const [staff, admin, gov, domains] = await Promise.all([
+  const [staff, admin, gov, domains, school] = await Promise.all([
     staffGrantOrNull(deps, email), deps.adminLogin(email), deps.govMemberProjects(email), deps.agentDomains(email),
+    deps.schoolStudent ? deps.schoolStudent(email) : Promise.resolve(null),
   ]);
   const sections = new Set<string>();
   if (isApprover) ALL_SECTIONS.forEach((s) => sections.add(s));
@@ -102,14 +112,21 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
   const govMember = gov.length > 0;
   const agentDomains = [...new Set(domains)].sort();
   const govProjects = [...new Set(gov)].sort();
+  // `known` keeps meaning "on Enterprise". A student is NOT known (SE1.1 correction, CC-20261205-sch1): known gates the
+  // intern Library audiences, staff presence names and the 6-digit staff sign-in, none of which a student may reach. The
+  // school routes read `student` instead.
   const known = isApprover || govTeam || !!staff || !!admin || govMember || agentDomains.length > 0;
-  const name = (staff && staff.name) || (admin && admin.name) || (await deps.enrolledName(email)) || fallbackName;
+  const name = (staff && staff.name) || (admin && admin.name) || (school && school.name) || (await deps.enrolledName(email)) || fallbackName;
   const isStaff = !!staff && COMPANY.test(email);
-  return { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff };
+  const out: BoardIdentity = { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff };
+  if (school) out.student = { enrollmentId: school.enrollmentId, cohortId: school.cohortId, activeProjectId: school.activeProjectId };
+  return out;
 }
 
 /** Postgres-backed lookups. Each one is a single indexed read. */
 export const sqlIdentityDeps: IdentityDeps = {
+  // Lazy, like the model lookups below: importing schoolAccess loads the models, which identity tests do not.
+  async schoolStudent(email) { return (await import('./schoolAccess')).schoolStudentFor(email); },
   approvers: () => configuredApprovers(),
   async staffGrant(email) {
     const { default: Enrollment } = await import('../../models/Enrollment');

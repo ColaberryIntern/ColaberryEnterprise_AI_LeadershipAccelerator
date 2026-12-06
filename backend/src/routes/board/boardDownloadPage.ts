@@ -7,7 +7,7 @@
  */
 export interface PageManifest { version: string; sha256: string; bytes: number }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const BASE = '/api/board/download';
 
 /**
@@ -23,7 +23,7 @@ export const NAV_CSS = '.snav{display:flex;flex-wrap:wrap;gap:8px;justify-conten
 const NAV_LINKS: [SynapsePage, string, string][] = [['download', `${BASE}`, 'Download'], ['staff', `${BASE}/staff/`, 'Staff setup'], ['guide', `${BASE}/guide/`, 'How it works']];
 export const pageNav = (current: SynapsePage): string => `<nav class="snav" aria-label="SYNAPSE pages">${NAV_LINKS.map(([k, href, label]) => `<a href="${href}"${k === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>`;
 
-const CSS = `:root{--bg:#060a18;--card:#0e1630;--line:#22305c;--ink:#eef4ff;--dim:#a9b8dc;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80}
+export const CSS = `:root{--bg:#060a18;--card:#0e1630;--line:#22305c;--ink:#eef4ff;--dim:#a9b8dc;--cy:#38e1ff;--vi:#a78bfa;--gr:#4ade80}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#2a1a66 0,transparent 60%),radial-gradient(800px 500px at 0 10%,#06355a 0,transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,Arial,sans-serif}
 .w{max-width:1060px;margin:0 auto;padding:0 18px}a{color:var(--cy)}h1,h2,h3,p{margin:0}section{padding:34px 0}
 .hero{position:relative;padding:54px 0 30px;text-align:center}.net{position:absolute;inset:0;width:100%;height:100%;opacity:.5;z-index:-1}
@@ -53,7 +53,7 @@ const FLOW = `<div class="fw"><svg class="flow" viewBox="0 0 900 270" role="img"
 <path class="ln" d="M270 135H330M570 110C620 110 610 60 660 60M570 160C620 160 610 210 660 210"/>
 ${box(30, 87, 'Your computer', 'your files, Claude Code tabs', 'and repo copies', '#4ade80')}${box(330, 87, 'SYNAPSE in VS Code', 'one panel that brings', 'it all together', '#38e1ff')}${box(660, 12, 'Enterprise', 'sign-in, stories, requests', 'and who is live', '#a78bfa')}${box(660, 162, 'GitHub', 'your linked repos, opened with', 'your own GitHub sign-in', '#a78bfa')}</svg></div>`;
 
-const step = (n: number, title: string, mock: string, text: string) =>
+export const step = (n: number, title: string, mock: string, text: string) =>
   `<div class="card"><div class="sh"><span class="num">${n}</span>${title}</div><div class="mock" aria-hidden="true">${mock}</div><p>${text}</p></div>`;
 const card = (chip: 'now' | 'next', title: string, text: string) =>
   `<div class="card"><span class="chip ${chip}">${chip === 'now' ? 'LIVE TODAY' : 'COMING NEXT'}</span><h3>${title}</h3><p>${text}</p></div>`;

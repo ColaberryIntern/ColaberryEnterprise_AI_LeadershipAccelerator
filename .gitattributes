@@ -63,3 +63,6 @@ backend/src/services/library/__tests__/fixtures/libraryCheckExamples.json text e
 # Copies of the Tab Board's Library modules (LB3.4): SOURCE.json pins each one's sha256 to the board file it copies, and
 # enterprise.js is CRLF there. -text keeps every byte as the board has it, on every checkout.
 backend/src/routes/__tests__/fixtures/board-library/** -text
+
+# SYNAPSE School mac installer (SE2.2): bash on a student Mac fails on CRLF, so it is always LF.
+backend/public/board/site/install-mac.sh text eol=lf
