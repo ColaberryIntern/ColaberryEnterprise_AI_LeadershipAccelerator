@@ -14,6 +14,8 @@ const mockEnsure = jest.fn(), mockPostBrief = jest.fn();
 jest.mock('../../services/marketplace/marketplaceTicketIo', () => ({
   ensureMarketplaceTicket: (...a: unknown[]) => mockEnsure(...a), postMarketplaceBrief: (...a: unknown[]) => mockPostBrief(...a),
 }));
+const mockDraft = jest.fn();
+jest.mock('../../services/marketplace/draftProposalIo', () => ({ draftProposal: (...a: unknown[]) => mockDraft(...a) }));
 
 import express from 'express';
 import request from 'supertest';
@@ -39,6 +41,12 @@ const card = { id: OP, source: 'upwork', sourceJobId: '~01', url: 'https://www.u
   postedAt: null, createdAt: '2026-12-06T12:00:00.000Z', contentExpired: false };
 const det = { ...card, description: 'fake', skills: ['llm'], client: null, scoreBreakdown: [], matchedServiceIds: [], matchedCaseStudyIds: [], updatedAt: '2026-12-06T12:00:00.000Z' };
 
+const CHECKS = { wordCount: 120, inventedNumbers: [], priceViolations: [], milestonePricesReset: 0, droppedCitations: 0, removedLinks: 0, copiedJobText: false,
+  dashesFixed: 0, spellingFixed: 0, aiRestriction: { restricted: false, overriddenBy: null }, regenerated: false };
+const DRAFTED = { kind: 'drafted', version: 1, resumed: false, pending: [], checks: CHECKS,
+  draft: { coverLetter: 'Your team needs answers from its documents.', deliveredBy: 'the Colaberry delivery team',
+    milestones: [{ name: 'Build', weeks: 4, price: '[PRICE: Ali to set]' }], screeningAnswers: [], citations: [] } };
+
 const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null: a 2-element row makes jest pass `done` as the 3rd arg
   ['get', '/api/board/marketplace/work', null],
   ['get', '/api/board/marketplace/queries', null],
@@ -48,6 +56,7 @@ const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null:
   ['post', `/api/board/marketplace/${OP}/status`, { to: 'submitted' }],
   ['post', `/api/board/marketplace/${OP}/ticket`, {}],
   ['post', `/api/board/marketplace/${OP}/brief-post`, {}],
+  ['post', `/api/board/marketplace/${OP}/draft`, {}],
 ];
 const call = (m: string, p: string, body?: object | null) => (m === 'get' ? request(app).get(p) : request(app).post(p).send(body ?? {}));
 
@@ -59,6 +68,7 @@ beforeEach(() => {
   mockPaste.mockResolvedValue({ opportunity: det, inserted: true, scored: true, scoreNote: null });
   mockEnsure.mockResolvedValue({ kind: 'opened', url: 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9', pending: [] });
   mockPostBrief.mockResolvedValue('posted');
+  mockDraft.mockResolvedValue(DRAFTED);
   mockDetail.mockResolvedValue({ opportunity: det, brief: { title: 'Upwork job: Fake', headline: 'Go at 74/100.', html: '<!doctype html>' } }); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
@@ -71,7 +81,7 @@ describe('the gate on every marketplace route', () => {
     const r = await call(m, p, body).set(as(INTERN));
     expect(r.status).toBe(403);
     expect(r.body.error_class).toBe('NotAnApprover');
-    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief]) expect(f).not.toHaveBeenCalled();
+    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief, mockDraft]) expect(f).not.toHaveBeenCalled();
   });
   it.each(ROUTES)('%s %s: an approver gets a 2xx', async (m, p, body) => {
     const r = await call(m, p, body).set(as(ALI));
@@ -221,5 +231,39 @@ describe('POST /:id/brief-post (MK2.3 Post Brief)', () => {
     mockPostBrief.mockClear();
     expect((await request(app).post(`/api/board/marketplace/${OP}/brief-post`).set(as(ALI)).send({ pageHtml: '<p>job text</p>' })).status).toBe(400);
     expect(mockPostBrief).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /:id/draft (MK2.4 Draft)', () => {
+  const url = `/api/board/marketplace/${OP}/draft`;
+  it('returns the checked draft and its paste-ready text, as the person who pressed', async () => {
+    const r = await request(app).post(url).set(as(ALI)).send({});
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(1);
+    expect(r.body.flags).toEqual([]);
+    expect(r.body.text).toContain('Your team needs answers from its documents.');
+    expect(r.body.text).toContain('[PRICE: Ali to set]');
+    expect(mockDraft).toHaveBeenCalledWith(OP, 'ali@colaberry.com', {});
+  });
+  it('passes the override through; refuses any other body field (400)', async () => {
+    await request(app).post(url).set(as(ALI)).send({ overrideAiRestriction: true });
+    expect(mockDraft).toHaveBeenCalledWith(OP, 'ali@colaberry.com', { overrideAiRestriction: true });
+    mockDraft.mockClear();
+    expect((await request(app).post(url).set(as(ALI)).send({ submit: true })).status).toBe(400);
+    expect((await request(app).post(url).set(as(ALI)).send({ overrideAiRestriction: 'yes' })).status).toBe(400);
+    expect(mockDraft).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['not_open', 409, 'NotOpen'], ['content_purged', 409, 'ContentPurged'], ['ai_restricted', 409, 'AiRestricted'], ['model_failed', 502, 'UpstreamUnavailable'],
+  ])('%s -> %i %s with the message', async (kind, status, cls) => {
+    mockDraft.mockResolvedValue({ kind, message: `msg ${kind}` });
+    const r = await request(app).post(url).set(as(ALI)).send({});
+    expect(r.status).toBe(status);
+    expect(r.body).toEqual({ error: `msg ${kind}`, error_class: cls });
+  });
+  it('404 unknown or malformed id', async () => {
+    mockDraft.mockResolvedValue({ kind: 'not_found' });
+    expect((await request(app).post(url).set(as(ALI)).send({})).status).toBe(404);
+    expect((await request(app).post('/api/board/marketplace/nope/draft').set(as(ALI)).send({})).status).toBe(404);
   });
 });

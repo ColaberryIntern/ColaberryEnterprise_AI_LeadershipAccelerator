@@ -5,6 +5,7 @@ import { activeBootCall, serverSourceText } from './helpers/bootCalls';
 import '../../models/MarketplaceOpportunity';
 import '../../models/MarketplaceQuery';
 import '../../models/MarketplaceOpportunityEvent';
+import '../../models/MarketplaceProposalDraft';
 
 /**
  * Marketplace Intake store (MK1.2, CC-20261206-ab28): DDL <-> model parity, additive-only shape, the dedupe key,
@@ -13,8 +14,13 @@ import '../../models/MarketplaceOpportunityEvent';
 describe('ensureMarketplaceSchema: DDL and models agree', () => {
   const created = parseCreatedTables(MARKETPLACE_STATEMENTS);
 
-  it('creates exactly the three marketplace tables', () => {
+  it('creates exactly the marketplace tables (three in MK1.2, plus proposal drafts in MK2.4)', () => {
     expect(created.map((c) => c.table).sort()).toEqual([...MARKETPLACE_TABLES].sort());
+  });
+
+  it('proposal draft versions are unique per opportunity (a redraft is a new version, never a reuse)', () => {
+    const drafts = MARKETPLACE_STATEMENTS.find((s) => s.includes('TABLE IF NOT EXISTS marketplace_proposal_drafts'));
+    expect(drafts).toMatch(/UNIQUE\s*\(opportunity_id,\s*version\)/);
   });
 
   it('every created column is a model attribute, and every model attribute is created', () => {

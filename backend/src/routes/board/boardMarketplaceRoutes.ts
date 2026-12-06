@@ -21,6 +21,8 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
  *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
+ *   POST /api/board/marketplace/:id/draft       Draft (MK2.4): { overrideAiRestriction? } -> the checked draft, posted on
+ *                                               the "Draft proposal" to-do. Drafts only; nothing is ever submitted.
  *
  * The system never submits a proposal: "submitted" here RECORDS that Ali submitted it himself, as the signed-in person.
  * 400 malformed input, 404 unknown id, 409 illegal transition, 500 logged (board copy, no internals).
@@ -150,6 +152,35 @@ router.post('/api/board/marketplace/:id/brief-post', async (req, res) => {
     if (outcome === 'not_found') { res.status(404).json({ error: 'Not found' }); return; }
     res.json({ outcome });
   } catch (err) { fail(res, err, 'board_marketplace_brief_post_failed'); }
+});
+
+const DraftBody = z.object({ overrideAiRestriction: z.boolean().optional() }).strict();
+const DraftOut = z.object({
+  version: z.number().int(), resumed: z.boolean(), pending: z.array(z.string()), flags: z.array(z.string()), text: z.string(),
+  draft: z.object({
+    coverLetter: z.string(), deliveredBy: z.string(),
+    milestones: z.array(z.object({ name: z.string(), weeks: z.number().nullable(), price: z.string() }).strict()),
+    screeningAnswers: z.array(z.object({ question: z.number(), answer: z.string() }).strict()),
+    citations: z.array(z.object({ claim: z.string(), quote: z.string(), source: z.string() }).strict()),
+  }).strict(),
+}).strict();
+const DRAFT_REFUSAL = { not_open: 'NotOpen', content_purged: 'ContentPurged', ai_restricted: 'AiRestricted' } as const;
+
+router.post('/api/board/marketplace/:id/draft', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  const b = DraftBody.safeParse(req.body ?? {});
+  if (!b.success) { bad(res, firstIssue(b.error)); return; }
+  try {
+    const { draftProposal } = await import('../../services/marketplace/draftProposalIo');
+    const { draftText, flagsOf } = await import('../../services/marketplace/draftProposalRender');
+    const out = await draftProposal(id, req.board!.email, b.data);
+    if (out.kind === 'not_found') { res.status(404).json({ error: 'Not found' }); return; }
+    if (out.kind === 'model_failed') { res.status(502).json({ error: out.message, error_class: 'UpstreamUnavailable' }); return; }
+    if (out.kind !== 'drafted') { res.status(409).json({ error: out.message, error_class: DRAFT_REFUSAL[out.kind] }); return; }
+    sendValidated(res, DraftOut, {
+      version: out.version, resumed: out.resumed, pending: out.pending, flags: flagsOf(out.checks), text: draftText(out.draft), draft: out.draft,
+    }, 'board_marketplace_draft');
+  } catch (err) { fail(res, err, 'board_marketplace_draft_failed'); }
 });
 
 export default router;

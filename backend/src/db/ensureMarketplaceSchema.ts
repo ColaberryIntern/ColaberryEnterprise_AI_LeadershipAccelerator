@@ -8,6 +8,8 @@
  *                                   Job text is deleted 24 hours after content_fetched_at (MK1.4, retentionPolicy.ts);
  *                                   content_purged_at records when.
  *   marketplace_queries             the saved searches a person picks when pressing Pull (Ali edits the list).
+ *   marketplace_proposal_drafts     one row per proposal draft version (MK2.4): our draft text and its check results,
+ *                                   UNIQUE (opportunity_id, version). Our words only: the letter paraphrases the job.
  *   marketplace_opportunity_events  one row per status transition (from, to, who, when): the audit trail and the
  *                                   timestamps the efficiency metrics (MK3.3) are computed from. Spec 3.2: UNIQUE
  *                                   (opportunity_id, transition_key), key '<from>-><to>#<n>' (n-th time that edge is
@@ -21,7 +23,7 @@
 import { sequelize } from '../config/database';
 
 export const MARKETPLACE_TABLES: ReadonlyArray<string> = [
-  'marketplace_opportunities', 'marketplace_queries', 'marketplace_opportunity_events',
+  'marketplace_opportunities', 'marketplace_queries', 'marketplace_opportunity_events', 'marketplace_proposal_drafts',
 ];
 
 /** Every DDL statement, hoisted so a test can assert the set is additive (CREATE ... IF NOT EXISTS only). */
@@ -87,6 +89,16 @@ export const MARKETPLACE_STATEMENTS: ReadonlyArray<string> = [
    )`,
   `CREATE INDEX IF NOT EXISTS idx_marketplace_opportunity_events_opp
      ON marketplace_opportunity_events (opportunity_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS marketplace_proposal_drafts (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     opportunity_id UUID NOT NULL,
+     version INTEGER NOT NULL,
+     draft JSONB NOT NULL,
+     checks JSONB NOT NULL,
+     created_by TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     CONSTRAINT uq_marketplace_proposal_draft_version UNIQUE (opportunity_id, version)
+   )`,
 ];
 
 function logSchema(level: 'warn' | 'error', event: string, errorClass: string, context: Record<string, unknown>): void {
