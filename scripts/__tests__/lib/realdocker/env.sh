@@ -8,6 +8,7 @@ REG=localhost:5000/accelerator-
 STACK=/opt/colaberry-accelerator
 SVCS=(intelligence nginx)
 export CONTAINERD_ADDRESS=/var/run/docker/containerd/containerd.sock
+. "$(dirname "${BASH_SOURCE[0]}")/regtag.sh"
 BUSYBOX='busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec'
 REGISTRY_IMG='registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'
 SERVICES_UNDER_TEST=(intelligence nginx)
@@ -67,12 +68,12 @@ build_images() {
 preflight() {
   local o n p bad_ops="" r="${REG}intelligence"
   o="${IMG[intelligence:old]}"; n="${IMG[intelligence:new]}"
-  "$REAL" buildx imagetools create --tag "$r:pf" "$r@$o" >/dev/null 2>&1 && [ "$(digest_of "$r:pf")" = "$o" ] \
-    || bad_ops+=" [imagetools create cannot copy a tag in the local registry]"
+  reg_tag intelligence "$o" pf && [ "$(digest_of "$r:pf")" = "$o" ] \
+    || bad_ops+=" [the registry API cannot copy a tag]"
   "$REAL" pull -q "$r:pf" >/dev/null 2>&1 && [ "$("$REAL" image inspect -f '{{.Id}}' "$r:pf" 2>/dev/null)" = "$o" ] \
     || bad_ops+=" [a tag pull does not give a local ID equal to the registry digest]"
   "$REAL" tag "$o" "$r:pf-id" >/dev/null 2>&1 || bad_ops+=" [docker tag by image ID fails]"
-  "$REAL" buildx imagetools create --tag "$r:pf" "$r@$n" >/dev/null 2>&1
+  reg_tag intelligence "$n" pf
   "$REAL" pull -q "$r:pf" >/dev/null 2>&1
   "$REAL" rmi "$r:pf-id" >/dev/null 2>&1
   [ "$(ctr -n moby images ls -q "name==moby-dangling@$o,target.digest==$o")" = "moby-dangling@$o" ] \
@@ -112,7 +113,7 @@ reset() {
   prune
   : > "$DT/hooks"; : > "$DT/calls"; : > "$DT/out"; : > "$DT/pid"
   for svc in "${SVCS[@]}"; do
-    "$REAL" buildx imagetools create --tag "$REG$svc:main" "$REG$svc@${IMG[$svc:old]}" >/dev/null 2>&1
+    reg_tag "$svc" "${IMG[$svc:old]}" main || stop "cannot set the registry's $svc:main"
     "$REAL" pull -q "$REG$svc:main" >/dev/null
     [ "$how" = tag ] || "$REAL" pull -q "$REG$svc@${IMG[$svc:old]}" >/dev/null
   done
@@ -122,7 +123,7 @@ reset() {
       "$REAL" pull -q "$REG$svc@${IMG[$svc:other]}" >/dev/null
       "$REAL" tag "${IMG[$svc:other]}" "$REG$svc:main"
     fi
-    "$REAL" buildx imagetools create --tag "$REG$svc:main" --tag "$REG$svc:sha-$(cat "$DT/head")" "$REG$svc@${IMG[$svc:new]}" >/dev/null 2>&1
+    reg_tag "$svc" "${IMG[$svc:new]}" main "sha-$(cat "$DT/head")" || stop "cannot publish $svc's new image"
   done
   for svc in "${SVCS[@]}"; do [ "$(running "$svc")" = "${IMG[$svc:old]}" ] || stop "reset: $svc is not on its old image"; done
 }
