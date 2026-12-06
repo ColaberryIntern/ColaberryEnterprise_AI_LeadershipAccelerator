@@ -21,7 +21,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { CHANNELS, decide, manifestFor } = require('./lib/boardRelease');
+const { CHANNELS, decide, manifestFor, fixtureVersion } = require('./lib/boardRelease');
+const FIXTURE = path.join(__dirname, '..', 'routes', '__tests__', 'fixtures', 'board-library', 'SOURCE.json');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const OUT = path.join(REPO, 'backend', 'public', 'board');
@@ -73,8 +74,16 @@ function main() {
   for (const { c, bytes } of built) fs.writeFileSync(path.join(OUT, c.file), bytes);
   for (const { c, bytes } of built) fs.writeFileSync(path.join(OUT, c.manifest), JSON.stringify(manifestFor(c, version, bytes, path.basename(src), session), null, 2) + '\n');
 
+  const extra = [];
+  const source = readJson(FIXTURE);
+  if (source) { // keeps libraryEndToEnd's copies tied to the version they match (lib/boardRelease.fixtureVersion)
+    const { next, differ } = fixtureVersion(source, version, (f) => readFile(path.join(src, 'extension', f)));
+    if (next) { fs.writeFileSync(FIXTURE, JSON.stringify(next, null, 2) + '
+'); extra.push(path.relative(REPO, FIXTURE).split(path.sep).join('/')); }
+    else console.warn(`WARNING: fixtures/board-library no longer matches this release (${differ.join(', ')}); re-copy them and their SHA-256 into SOURCE.json, or libraryEndToEnd fails.`);
+  }
   const paths = built.flatMap(({ c }) => [c.file, c.manifest].map((f) => path.relative(REPO, path.join(OUT, f)).split(path.sep).join('/')));
-  console.log(`\nReleased ${version}. Commit exactly these, open the PR, and deploy the backend after it merges:\n  git add ${paths.join(' ')}`);
+  console.log(`\nReleased ${version}. Commit exactly these, open the PR, and deploy the backend after it merges:\n  git add ${paths.concat(extra).join(' ')}`);
 }
 
 main();

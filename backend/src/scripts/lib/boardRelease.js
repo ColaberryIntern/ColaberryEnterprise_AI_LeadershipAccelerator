@@ -48,4 +48,16 @@ function manifestFor(channel, version, bytes, source, session) {
   };
 }
 
-module.exports = { CHANNELS, newer, decide, manifestFor, sha256, SESSION };
+/**
+ * libraryEndToEnd.integration.test.ts keeps byte copies of some board modules (fixtures/board-library, SOURCE.json) and requires
+ * SOURCE.boardVersion to equal the published version. source: SOURCE.json; read(name): that file from the release's extension
+ * folder, or null. Returns the SOURCE.json to write when every copy (except heldBack ones) is still identical to the release,
+ * else null with the files that differ, so the copies are never claimed for a version they did not come from.
+ */
+function fixtureVersion(source, version, read) {
+  const held = new Set(Object.keys(source.heldBack || {}));
+  const differ = Object.entries(source.files || {}).filter(([f, sha]) => !held.has(f) && (() => { const b = read(f); return !b || sha256(b) !== sha; })()).map(([f]) => f);
+  return differ.length ? { next: null, differ } : { next: { ...source, boardVersion: version }, differ };
+}
+
+module.exports = { CHANNELS, newer, decide, manifestFor, fixtureVersion, sha256, SESSION };

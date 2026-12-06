@@ -1,8 +1,8 @@
 /* eslint-disable */
 // The release rules for the SYNAPSE board (CC-20261201-4x3a): versions only go up, a finished release re-runs as a no-op,
 // and the committed manifest names no private path (the repo is public).
-const crypto = require('crypto');
-const { CHANNELS, newer, decide, manifestFor } = require('../boardRelease');
+import crypto from 'crypto';
+const { CHANNELS, newer, decide, manifestFor, fixtureVersion } = require('../boardRelease');
 
 const bytes = Buffer.from('vsix bytes');
 const hash = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -53,5 +53,18 @@ describe('manifestFor', () => {
       ['staff', '--intern', 'checkInternVsix.js', 'tab-board-intern.vsix', 'manifest.json'],
       ['school', '--school', 'checkSchoolVsix.js', 'tab-board-school.vsix', 'manifest-school.json'],
     ]);
+  });
+});
+
+describe('fixtureVersion', () => {
+  const a = Buffer.from('a'), b = Buffer.from('b');
+  const source = { boardVersion: '1.68.2', files: { 'x.js': crypto.createHash('sha256').update(a).digest('hex'), 'held.js': 'f'.repeat(64) }, heldBack: { 'held.js': '1.49.0 bytes', why: 'mid-change' } };
+  it('moves the version when every copy still matches the release (held-back copies excepted)', () => {
+    const r = fixtureVersion(source, '1.68.3', (f: string) => (f === 'x.js' ? a : null));
+    expect(r).toEqual({ next: { ...source, boardVersion: '1.68.3' }, differ: [] });
+  });
+  it('never claims copies for a version they did not come from', () => {
+    expect(fixtureVersion(source, '1.68.3', () => b)).toEqual({ next: null, differ: ['x.js'] });
+    expect(fixtureVersion(source, '1.68.3', () => null)).toEqual({ next: null, differ: ['x.js'] });
   });
 });
