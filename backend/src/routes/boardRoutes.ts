@@ -18,6 +18,7 @@ import briefRoutes from './board/boardBriefRoutes';
 import eIntakeRoutes from './board/boardEIntakeRoutes'; // EI1.2: SYNAPSE E-Intake, Ali only
 import gmailRoutes from './board/boardGmailRoutes'; // 2026-12-04: Gmail sign-in for shared Claude accounts
 import basecampMineRoutes from './board/boardBasecampMineRoutes'; // CC-20261201-4x3a: staff Basecamp page (staff only)
+import marketplaceRoutes from './board/boardMarketplaceRoutes'; // MK2.1: Marketplace Intake (approvers only)
 import schoolAuthRoutes from './board/boardSchoolAuthRoutes'; // SE1.1: SYNAPSE School signs in like the website
 import schoolPortalBridge, { bridgedFallThrough } from './board/boardSchoolPortalBridge'; // SE1.2: SYNAPSE School runs the portal's own routes
 import schoolRoutes from './board/boardSchoolRoutes'; // SE1.3+: SYNAPSE School's own board routes (stories, setup, grid)
@@ -158,6 +159,7 @@ router.use(briefRoutes);
 router.use(eIntakeRoutes);
 router.use(gmailRoutes);
 router.use(basecampMineRoutes);
+router.use(marketplaceRoutes);
 // The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
 // Decisions (LB2.5) come first, because the Library router ends with the Library's own 404.
 router.use(libraryDecisionRoutes);

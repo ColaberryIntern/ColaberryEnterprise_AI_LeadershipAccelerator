@@ -1,0 +1,123 @@
+import { Router, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { sendValidated } from '../campusRoutes';
+import { fail, requireApprover } from './boardRouteKit';
+import {
+  detail, listQueries, pasteAndScore, PERSON_STATUSES, PULL_DISABLED, queryExists, setStatus, workList,
+} from '../../services/marketplace/marketplaceBoard';
+import { PasteParseError } from '../../services/marketplace/pasteParser';
+import { OpportunityNotFoundError, OpportunityValidationError } from '../../services/marketplace/opportunityRepo';
+import { IllegalTransitionError } from '../../services/marketplace/opportunityStatus';
+
+/**
+ * Marketplace on the Tab Board (Marketplace Intake MK2.1, CC-20261206-ab28). Behind the board sign-in (requireBoard at
+ * the /api/board mount) and, on every route here, requireApprover: only Ali and Kes see marketplace work (Ali, M0 Q2 A).
+ *
+ *   GET  /api/board/marketplace/work            go + look opportunities, sorted band, score, newest; ?all=1 adds the rest
+ *   GET  /api/board/marketplace/queries         the active saved searches
+ *   POST /api/board/marketplace/pull            { queryId } -> 200 { disabled: true, message } (no Upwork reads until M1)
+ *   POST /api/board/marketplace/paste           { url?, text?, platform? } -> stored once, then scored
+ *   GET  /api/board/marketplace/:id/brief       the opportunity, for the Brief (MK2.2 adds the rendered page)
+ *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
+ *
+ * The system never submits a proposal: "submitted" here RECORDS that Ali submitted it himself, as the signed-in person.
+ * 400 malformed input, 404 unknown id, 409 illegal transition, 500 logged (board copy, no internals).
+ */
+const router = Router();
+router.use('/api/board/marketplace', requireApprover);
+
+const Id = z.string().uuid();
+const WorkQuery = z.object({ all: z.enum(['0', '1']).optional() }).strict();
+const PullBody = z.object({ queryId: Id }).strict();
+const PasteBody = z.object({
+  url: z.string().trim().max(2000).optional().nullable(),
+  text: z.string().max(100_000).optional().nullable(),
+  platform: z.enum(['upwork', 'freelancer', 'linkedin', 'manual']).optional().nullable(),
+}).strict().refine((b) => Boolean(b.url?.trim() || b.text?.trim()), { message: 'Paste the job text or its link.' });
+const StatusBody = z.object({ to: z.enum(PERSON_STATUSES), note: z.string().trim().max(2000).optional().nullable() }).strict();
+
+const Card = z.object({
+  id: z.string(), source: z.string(), sourceJobId: z.string(), url: z.string().nullable(), title: z.string(),
+  budgetType: z.string(), budgetMin: z.number().nullable(), budgetMax: z.number().nullable(), proposalsCount: z.number().nullable(),
+  status: z.string(), score: z.number().nullable(), band: z.string().nullable(), bcListUrl: z.string().nullable(),
+  pulledBy: z.string().nullable(), postedAt: z.string().nullable(), createdAt: z.string(), contentExpired: z.boolean(),
+}).strict();
+const Detail = Card.extend({
+  description: z.string().nullable(), skills: z.array(z.string()), client: z.record(z.string(), z.unknown()).nullable(),
+  scoreBreakdown: z.unknown(), matchedServiceIds: z.array(z.string()), matchedCaseStudyIds: z.array(z.string()), updatedAt: z.string(),
+}).strict();
+const WorkOut = z.object({ opportunities: z.array(Card) }).strict();
+const QueriesOut = z.object({ queries: z.array(z.object({ id: z.string(), name: z.string(), keywords: z.array(z.string()),
+  category: z.string().nullable(), minBudget: z.number().nullable() }).strict()) }).strict();
+const PasteOut = z.object({ opportunity: Detail, inserted: z.boolean(), scored: z.boolean(), scoreNote: z.string().nullable() }).strict();
+const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean() }).strict();
+
+const bad = (res: Response, error: string) => res.status(400).json({ error, error_class: 'ValidationError' });
+const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? 'Invalid request.';
+
+router.get('/api/board/marketplace/work', async (req, res) => {
+  const q = WorkQuery.safeParse(req.query);
+  if (!q.success) { bad(res, firstIssue(q.error)); return; }
+  try {
+    sendValidated(res, WorkOut, { opportunities: await workList(q.data.all === '1') }, 'board_marketplace_work');
+  } catch (err) { fail(res, err, 'board_marketplace_work_failed'); }
+});
+
+router.get('/api/board/marketplace/queries', async (_req, res) => {
+  try {
+    sendValidated(res, QueriesOut, { queries: await listQueries() }, 'board_marketplace_queries');
+  } catch (err) { fail(res, err, 'board_marketplace_queries_failed'); }
+});
+
+router.post('/api/board/marketplace/pull', async (req, res) => {
+  const b = PullBody.safeParse(req.body ?? {});
+  if (!b.success) { bad(res, firstIssue(b.error)); return; }
+  try {
+    if (!(await queryExists(b.data.queryId))) { res.status(404).json({ error: 'That saved search does not exist.' }); return; }
+    res.json(PULL_DISABLED);
+  } catch (err) { fail(res, err, 'board_marketplace_pull_failed'); }
+});
+
+router.post('/api/board/marketplace/paste', async (req, res) => {
+  const b = PasteBody.safeParse(req.body ?? {});
+  if (!b.success) { bad(res, firstIssue(b.error)); return; }
+  try {
+    const out = await pasteAndScore(b.data, req.board!.email);
+    res.status(out.inserted ? 201 : 200);
+    sendValidated(res, PasteOut, out, 'board_marketplace_paste');
+  } catch (err) {
+    if (err instanceof PasteParseError || err instanceof OpportunityValidationError) { bad(res, err.message); return; }
+    fail(res, err, 'board_marketplace_paste_failed');
+  }
+});
+
+/** Every :id route: a malformed id is a 404 before anything is read (no hint whether ids exist). */
+function opportunityId(req: Request, res: Response): string | null {
+  const id = Id.safeParse(req.params.id);
+  if (!id.success) { res.status(404).json({ error: 'Not found' }); return null; }
+  return id.data;
+}
+
+router.get('/api/board/marketplace/:id/brief', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  try {
+    const d = await detail(id);
+    if (!d) { res.status(404).json({ error: 'Not found' }); return; }
+    sendValidated(res, Detail, d, 'board_marketplace_brief');
+  } catch (err) { fail(res, err, 'board_marketplace_brief_failed'); }
+});
+
+router.post('/api/board/marketplace/:id/status', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  const b = StatusBody.safeParse(req.body ?? {});
+  if (!b.success) { bad(res, firstIssue(b.error)); return; }
+  try {
+    sendValidated(res, StatusOut, await setStatus(id, b.data.to, req.board!.email, b.data.note), 'board_marketplace_status');
+  } catch (err) {
+    if (err instanceof OpportunityNotFoundError) { res.status(404).json({ error: 'Not found' }); return; }
+    if (err instanceof IllegalTransitionError) { res.status(409).json({ error: err.message, error_class: 'IllegalTransition' }); return; }
+    fail(res, err, 'board_marketplace_status_failed');
+  }
+});
+
+export default router;
