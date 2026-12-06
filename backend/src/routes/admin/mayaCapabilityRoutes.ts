@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { isCoryAuthorizedIdentity, requireAdmin, requireCoryAuthorized } from '../../middlewares/authMiddleware';
 import { classifyError } from '../../utils/errorClassifier';
 import {
-  currentCapabilityState, isMayaCapability, isRaise, isRefusedCapability, promoteMayaCapability,
-  readPromotionRecord, resolveAllMayaModes, revertMayaCapability, setMayaCapabilityState,
+  currentCapabilityState, EvidenceFloorNotMetError, isMayaCapability, isRaise, isRefusedCapability,
+  promoteMayaCapability, readPromotionRecord, resolveAllMayaModes, revertMayaCapability,
+  setMayaCapabilityState,
   type PromotableCapability, type PromotionChange, type PromotionResult, type PromotionState,
 } from '../../services/maya/mayaPromotion';
+import { readSendEmailEvidence } from '../../services/maya/sendEmailEvidenceFloor';
 import type { MayaToolCapability } from '../../services/maya/mayaToolGovernance';
 
 /**
@@ -30,6 +32,27 @@ function badRequest(res: Response, message: string, issues?: z.ZodIssue[]): void
   });
 }
 
+/**
+ * The evidence floor refused this change. NOT a failure, so not a 500: a recorded decision of
+ * Ali's says this capability may not go live yet, and the reply carries the two counts and the
+ * shortfall so the console can show where it stands rather than "request failed".
+ *
+ * Returns true when it handled the error, so each catch can defer to `fail` for everything else.
+ */
+function refusedByFloor(res: Response, event: string, err: unknown): boolean {
+  if (!(err instanceof EvidenceFloorNotMetError)) return false;
+  console.warn(JSON.stringify({
+    timestamp: new Date().toISOString(), level: 'warn', service: 'backend',
+    event: 'maya_capability_raise_refused_evidence_floor', outcome: 'failure',
+    error_class: 'EvidenceFloorNotMet',
+    context: { route_event: event, standing: err.standing },
+  }));
+  res.status(409).json({
+    error: err.message, error_class: 'EvidenceFloorNotMet', standing: err.standing,
+  });
+  return true;
+}
+
 function fail(res: Response, event: string, err: unknown): void {
   const errorClass = classifyError(err);
   console.error(JSON.stringify({
@@ -45,8 +68,30 @@ function reviewer(req: Request): string {
 
 router.get('/api/admin/maya/capabilities', requireAdmin, async (_req: Request, res: Response) => {
   try {
-    const [modes, record] = await Promise.all([resolveAllMayaModes(), readPromotionRecord()]);
-    res.json({ modes, promotions: record.capabilities, history: record.history.slice(-50) });
+    // The standing is served alongside the modes so the console can show how far `sendEmail` is
+    // from being promotable WITHOUT anyone having to attempt a promotion to find out.
+    //
+    // IT IS SUPPLEMENTARY, AND IT DEGRADES ON ITS OWN. Until this line existed, GET read one
+    // settings row; the standing adds two COUNT queries, so a database hiccup that used to be
+    // invisible here would have taken the whole capability console down with a 500 - including
+    // the revert control, which is the one thing that must work during an incident. A null
+    // standing hides a display, not a gate: the floor is enforced in `changeState`, which reads
+    // it independently and fails closed if the read fails.
+    const [modes, record, sendEmailEvidence] = await Promise.all([
+      resolveAllMayaModes(),
+      readPromotionRecord(),
+      readSendEmailEvidence().catch((err: unknown) => {
+        console.warn(JSON.stringify({
+          timestamp: new Date().toISOString(), level: 'warn', service: 'backend',
+          event: 'maya_send_email_evidence_read_failed', outcome: 'partial',
+          error_class: classifyError(err),
+        }));
+        return null;
+      }),
+    ]);
+    res.json({
+      modes, promotions: record.capabilities, history: record.history.slice(-50), sendEmailEvidence,
+    });
   } catch (err) {
     fail(res, 'maya_capabilities_read_failed', err);
   }
@@ -68,6 +113,7 @@ function writeRoute(action: (cap: MayaToolCapability, change: PromotionChange) =
       }));
       res.json(result);
     } catch (err) {
+      if (refusedByFloor(res, event, err)) return;
       fail(res, `${event}_failed`, err);
     }
   };
@@ -144,6 +190,7 @@ router.post('/api/admin/maya/capabilities/:cap/state', requireAdmin, async (req:
     }));
     res.json(result);
   } catch (err) {
+    if (refusedByFloor(res, 'maya_capability_state_set', err)) return;
     fail(res, 'maya_capability_state_set_failed', err);
   }
 });

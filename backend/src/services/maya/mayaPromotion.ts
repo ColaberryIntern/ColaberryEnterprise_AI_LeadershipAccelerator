@@ -8,6 +8,9 @@ import {
 import {
   ALL_MAYA_CAPABILITIES, isM29Capability, type MayaToolCapability,
 } from './mayaToolGovernance';
+import {
+  describeStanding, readSendEmailEvidence, type EvidenceStanding,
+} from './sendEmailEvidenceFloor';
 
 /**
  * M37 - the gate that takes a Maya capability from SHADOW to LIVE, one capability at a time.
@@ -219,6 +222,8 @@ export interface MayaPromotionDeps {
   readRecord: () => Promise<unknown>;
   writeRecord: (value: PromotionRecord, adminId: string) => Promise<void>;
   m29: (cap: MayaCapability) => Promise<MayaEnablement>;
+  /** Where the approval queue stands against the `sendEmail` evidence floor. Read-only. */
+  sendEmailEvidence: () => Promise<EvidenceStanding>;
   now: () => Date;
 }
 
@@ -229,6 +234,7 @@ function defaultDeps(): MayaPromotionDeps {
     readRecord: () => getSetting(PROMOTION_SETTING_KEY),
     writeRecord: (value, adminId) => setSetting(PROMOTION_SETTING_KEY, value, adminId),
     m29: (cap) => resolveMayaCapability(cap),
+    sendEmailEvidence: () => readSendEmailEvidence(),
     now: () => new Date(),
   };
 }
@@ -348,6 +354,25 @@ export class PromotionReviewError extends Error {
   constructor(message: string) { super(message); this.name = 'ValidationError'; }
 }
 
+/**
+ * Raising `sendEmail` to `live` before the evidence floor is met.
+ *
+ * A DISTINCT class, not a `PromotionReviewError`, for one reason: the route turns a review error
+ * into a 500 with the body "Maya capability request failed". That wording would be a lie here.
+ * Nothing failed - a recorded decision of Ali's refused the change, and the person needs the two
+ * counts and the shortfall, not a stack trace. The route answers this one with a 409 and carries
+ * `standing` in the body. See `sendEmailEvidenceFloor.ts` for whose number it is.
+ */
+export class EvidenceFloorNotMetError extends Error {
+  readonly standing: EvidenceStanding;
+
+  constructor(standing: EvidenceStanding) {
+    super(describeStanding(standing));
+    this.name = 'EvidenceFloorNotMet';
+    this.standing = standing;
+  }
+}
+
 export interface PromotionChange {
   reviewerId: string;
   reviewNote: string;
@@ -416,6 +441,29 @@ async function changeState(
   }
   // Already in the target state, stored or by default: a no-op. Nothing is written and no history entry is added.
   if (current === target) return { capability: cap, state: target, changed: false };
+
+  /**
+   * THE EVIDENCE FLOOR, on the one capability that reaches an inbox.
+   *
+   * Placed HERE on purpose, and the position is the whole design:
+   *
+   *   - AFTER the no-op return, so a capability already `live` is not retroactively refused by a
+   *     gate added later. This function is called by the console on every save.
+   *   - AFTER the compare-and-set, so the floor is checked against the state actually stored and
+   *     not against one that has since moved.
+   *   - BEFORE the write, because a gate that records the change and then complains is not a gate.
+   *   - Inside `changeState` rather than on a route, because `promoteMayaCapability`,
+   *     `setMayaCapabilityState` and any future caller all pass through this one function. A check
+   *     on the promote route alone would be walked around by the three-way setter, which can also
+   *     reach `live`.
+   *
+   * It fires only on a RAISE to `live`. Lowering is never gated: pulling Maya back must never
+   * wait on evidence, or on one person.
+   */
+  if (cap === 'sendEmail' && target === 'live' && isRaise(current, target)) {
+    const standing = await deps.sendEmailEvidence();
+    if (!standing.meetsFloor) throw new EvidenceFloorNotMetError(standing);
+  }
 
   const entry: PromotionEntry = { state: target, by: reviewerId, at: deps.now().toISOString(), note: note.slice(0, 500) };
   const next: PromotionRecord = {

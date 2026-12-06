@@ -3,6 +3,7 @@ import {
   PromotionReviewError, type MayaPromotionDeps, type PromotionRecord,
 } from '../mayaPromotion';
 import type { MayaCapability, MayaEnablement } from '../../mayaEnablement';
+import { evaluateStanding } from '../sendEmailEvidenceFloor';
 
 /**
  * M37 - the shadow-to-live switch. Every acceptance criterion of the ticket is a test here:
@@ -25,6 +26,10 @@ function harness(over: Partial<MayaPromotionDeps> & { m29On?: boolean; stored?: 
     m29: async (cap: MayaCapability): Promise<MayaEnablement> => (m29On
       ? { capability: cap, enabled: true, reason: 'enabled' }
       : { capability: cap, enabled: false, reason: 'growth_flag_off:journeyExecution' }),
+    // The evidence floor is MET here. This suite is not about the floor, and a short
+    // standing would make its promotions fail for a reason it is not testing. The floor
+    // itself is covered in sendEmailEvidenceFloor.test.ts and mayaPromotionEvidenceFloor.test.ts.
+    sendEmailEvidence: async () => evaluateStanding({ decisions: 20, rejections: 5 }),
     now: () => new Date('2026-11-09T15:00:00Z'),
     ...over,
   };
