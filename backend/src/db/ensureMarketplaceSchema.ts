@@ -106,12 +106,19 @@ export async function ensureMarketplaceSchema(): Promise<boolean> {
   return assertMarketplaceSchema();
 }
 
+/** The post-condition query. Exported so a unit test pins the text casts. */
+export const MARKETPLACE_TABLES_PRESENT_SQL =
+  `SELECT table_name::text AS table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name::text = ANY($1::text[])`;
+
 /** Post-condition: name any table that failed to appear. */
 export async function assertMarketplaceSchema(): Promise<boolean> {
   const problems: string[] = [];
   try {
+    // `::text` matters: information_schema columns are the sql_identifier domain, and the real pg driver hands those
+    // rows back so that row.table_name is undefined, which reads every table as missing (ensureBoardSchema, 2026-12-01;
+    // caught here by the CI integration tier). Cast to text, always.
     const [rows] = await sequelize.query(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = ANY($1)`,
+      MARKETPLACE_TABLES_PRESENT_SQL,
       { bind: [[...MARKETPLACE_TABLES]] },
     );
     const have = new Set(((rows as Array<{ table_name: string }>) || []).map((r) => r.table_name));

@@ -1,4 +1,4 @@
-import { MARKETPLACE_STATEMENTS, MARKETPLACE_TABLES } from '../ensureMarketplaceSchema';
+import { MARKETPLACE_STATEMENTS, MARKETPLACE_TABLES, MARKETPLACE_TABLES_PRESENT_SQL } from '../ensureMarketplaceSchema';
 import { modelsByTable, modelColumnNames, parseCreatedTables } from './schemaParityHelpers';
 import { activeBootCall, serverSourceText } from './helpers/bootCalls';
 // Register the models so sequelize.models knows them (Model.init needs no DB connection).
@@ -37,6 +37,10 @@ describe('ensureMarketplaceSchema: DDL and models agree', () => {
     for (const s of MARKETPLACE_STATEMENTS) expect(s.toUpperCase()).toMatch(/^\s*CREATE (TABLE|INDEX) IF NOT EXISTS/);
   });
 
+  it('the post-check casts information_schema identifiers to text (sql_identifier rows read as missing otherwise)', () => {
+    expect(MARKETPLACE_TABLES_PRESENT_SQL).toMatch(/SELECT table_name::text AS table_name/);
+    expect(MARKETPLACE_TABLES_PRESENT_SQL).toMatch(/table_name::text = ANY\(\$1::text\[\]\)/);
+  });
   it('carries the dedupe key UNIQUE (source, source_job_id)', () => {
     expect(MARKETPLACE_STATEMENTS[0]).toMatch(/UNIQUE\s*\(source,\s*source_job_id\)/);
   });
