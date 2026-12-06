@@ -16,9 +16,9 @@ import {
  * THE PANEL IS NOT THE PERMISSION
  *
  * This component renders nothing at all on a 403, which looks like the access rule but is not
- * it. The rule lives at the API: the server resolves the tier and sends a different payload
- * for each, so a summary viewer's browser never receives a salary to hide. If this file were
- * deleted tomorrow the rule would still hold, which is the test of whether a gate is real.
+ * it. The rule lives at the API: the server resolves the tier before it reads anything, so a
+ * refused browser never receives a salary to hide. If this file were deleted tomorrow the rule
+ * would still hold, which is the test of whether a gate is real.
  *
  * WHY THE EDIT POSTS RATHER THAN KEEPING STATE
  *
@@ -118,12 +118,6 @@ export function CostPanelBody({ data, onPatchPerson, busy = false }: {
     <div data-testid={`cost-panel-${data.access}`}>
       <CostHeadline totals={data.totals} />
       <CostComposition categories={categories} />
-
-      {data.access === 'summary' && (
-        <p className="small mt-3 mb-0" style={{ color: 'var(--text-muted)' }} data-testid="cost-summary-note">
-          {data.note ?? 'Totals only.'}
-        </p>
-      )}
 
       {data.access === 'full' && data.people && (
         <>

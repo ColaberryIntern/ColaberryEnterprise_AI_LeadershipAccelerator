@@ -7,15 +7,14 @@ import {
   computeTotals,
   fullView,
   monthlyCostOf,
-  summaryView,
 } from '../costModel';
 
 /**
  * R28 — the cost arithmetic, and the one property that is a security rule rather than a sum.
  *
  * Ali: "plug in the salary and choose between yearly, hourly, monthly and it can be converted
- * to one costs number... add an additional % due to cost to maintain... Taiwo can see top level
- * costs, but Ram and Ali and super admins can actually drill down."
+ * to one costs number... add an additional % due to cost to maintain." Who may READ the result
+ * is a separate question, settled in `costPanelAccess.ts`: Ali and Ram, by name.
  *
  * So these cover the ways the panel could be wrong in a way somebody acts on:
  *
@@ -23,7 +22,8 @@ import {
  *   - a part-timer charged as full-time, or an hourly rate halved twice
  *   - the maintain-% applied to an offshore contractor who does not carry it
  *   - processing fees charged on cost instead of on revenue
- *   - and the big one: a name reaching the summary view
+ *   - and the big one: the full view really carrying pay, which is what makes the gate
+ *     the only thing between a reader and the payroll
  */
 const ASSUMPTIONS: CostAssumptions = {
   burdenUsPct: 22,
@@ -196,7 +196,17 @@ describe('break-even', () => {
   });
 });
 
-describe('the summary view cannot leak a person', () => {
+/**
+ * There is one view now. Ali narrowed the panel to himself and Ram on 2026-12-06, so the
+ * totals-only `summaryView` and its four leak-proof tests are gone with it.
+ *
+ * The control below is KEPT on purpose. It asserts the full view really does carry names and
+ * per-person cost, which is the fact that makes the gate the only thing standing between a
+ * reader and the payroll - and therefore the reason `costPanelAccess.test.ts` is worth its
+ * length. The property those deleted tests protected now lives at the controller, which
+ * answers 403 before it reads anything, so there is no second payload shape to get wrong.
+ */
+describe('the full view is the only view, and it does carry pay', () => {
   const NAMES = ['Ali Muwwakkil', 'Kes Delele', 'Jackie Chalk', 'Taiwo Oludimimu', 'Dheeraj Garg'];
   const inputs: CostInputs = {
     people: NAMES.map((name, i) => person({ id: `p${i}`, name, amount: 1000 + i * 500 })),
@@ -206,62 +216,10 @@ describe('the summary view cannot leak a person', () => {
   };
 
   it('the full view DOES carry names and per-person cost', () => {
-    // The control: if this fails, the leak test below proves nothing.
+    // The control for the whole gate: if the full view did NOT carry pay, every access
+    // test in costPanelAccess.test.ts would be guarding an empty payload.
     const serialized = JSON.stringify(fullView(inputs));
     for (const n of NAMES) expect(serialized).toContain(n);
     expect(fullView(inputs).people[0].monthlyCost).toBeGreaterThan(0);
-  });
-
-  it('the summary view contains no name from the roster', () => {
-    const serialized = JSON.stringify(summaryView(computeTotals(inputs)));
-    for (const n of NAMES) expect(serialized).not.toContain(n);
-  });
-
-  /**
-   * Asserted on VALUES, not on substrings. A naive `not.toContain(String(1220))` fails on a
-   * payroll total of 12200, which is a false alarm that would teach the next reader to weaken
-   * the test. The real property is stronger and exact: every number the summary emits must be
-   * an aggregate the totals already computed, so no individual figure can appear even by
-   * coincidence.
-   */
-  it('emits only aggregate numbers, never an individual one', () => {
-    const totals = computeTotals(inputs);
-    const allowed = new Set<number>([
-      ...Object.values(totals).filter((v): v is number => typeof v === 'number'),
-      ...Object.values(totals.byRegion),
-      ...breakEven(totals).flatMap((r) => [r.revenueNeeded, r.gapFromHere, r.membershipsAt199]),
-    ]);
-    const emitted: number[] = [];
-    const walk = (v: unknown): void => {
-      if (typeof v === 'number') emitted.push(v);
-      else if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
-    };
-    walk(summaryView(totals));
-
-    expect(emitted.length).toBeGreaterThan(5);
-    for (const n of emitted) expect(allowed.has(n)).toBe(true);
-
-    // And the control: an individual's cost is NOT in the allowed set, so the check above
-    // would actually catch one if it ever appeared.
-    const individual = monthlyCostOf(inputs.people[1], ASSUMPTIONS);
-    expect(allowed.has(individual)).toBe(false);
-  });
-
-  it('still gives Taiwo the totals and the break-even she needs', () => {
-    const v = summaryView(computeTotals(inputs));
-    expect(v.totals.total).toBeGreaterThan(0);
-    expect(v.totals.headcount).toBe(NAMES.length);
-    expect(v.breakEven).toHaveLength(3);
-    expect(v.categories.map((c) => c.label)).toContain('Salaries and contractors');
-  });
-
-  it('marks the summary as not editable, and the full view as editable', () => {
-    expect(summaryView(computeTotals(inputs)).canEdit).toBe(false);
-    expect(fullView(inputs).canEdit).toBe(true);
-  });
-
-  it('says plainly why the detail is missing', () => {
-    expect(summaryView(computeTotals(inputs)).note).toContain('limited to super admins');
   });
 });

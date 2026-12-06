@@ -75,21 +75,39 @@ describe('reading the panel', () => {
     expect(r.body.data.people).toHaveLength(2);
   });
 
-  /** The assertion this whole ticket exists for. */
-  it('gives Taiwo totals with NO people array and NO name anywhere in the payload', async () => {
+  /**
+   * THE ASSERTION THIS WHOLE TICKET EXISTS FOR, and it moved here on 2026-12-06.
+   *
+   * It used to prove that the totals-only payload carried no name. Ali narrowed the panel to
+   * himself and Ram, so the stronger version is now available and is what is asserted: a
+   * refused caller gets NO payload at all. There is no sanitized shape left to get wrong.
+   */
+  it('refuses Taiwo outright, and sends no name and no figure in the body', async () => {
     const r = res();
     await handleGetCostPanel(req(TAIWO), r);
-    expect(r.statusCode).toBe(200);
-    expect(r.body.data.access).toBe('summary');
-    expect(r.body.data.people).toBeUndefined();
-    expect(r.body.data.canEdit).toBe(false);
+    expect(r.statusCode).toBe(403);
+    expect(r.body.data).toBeUndefined();
 
     const serialized = JSON.stringify(r.body);
-    expect(serialized).not.toContain('Ali Muwwakkil');
-    expect(serialized).not.toContain('Kes Delele');
-    // She does get what she was promised.
-    expect(r.body.data.totals.total).toBeGreaterThan(0);
-    expect(r.body.data.breakEven).toHaveLength(3);
+    for (const name of ['Ali Muwwakkil', 'Kes Delele', 'Taiwo Oludimimu', 'Dheeraj Garg']) {
+      expect(serialized).not.toContain(name);
+    }
+    // And no cost number either, which the old summary payload did carry.
+    expect(serialized).not.toMatch(/"totals"/);
+    expect(serialized).not.toMatch(/"breakEven"/);
+  });
+
+  /**
+   * The shared `admin@colaberry.com` login is a genuine super admin in production and saw every
+   * salary under the previous rule. Asserted at the controller as well as in the access unit,
+   * because this is the layer that actually hands over the payload.
+   */
+  it('refuses the shared admin@ super admin at the API, payload and all', async () => {
+    const r = res();
+    await handleGetCostPanel(req({ email: 'admin@colaberry.com', role: 'super_admin' }), r);
+    expect(r.statusCode).toBe(403);
+    expect(r.body.data).toBeUndefined();
+    expect(JSON.stringify(r.body)).not.toContain('Ali Muwwakkil');
   });
 
   it('refuses an ordinary admin with a reason that names the real rule', async () => {
@@ -97,7 +115,7 @@ describe('reading the panel', () => {
     await handleGetCostPanel(req(OTHER), r);
     expect(r.statusCode).toBe(403);
     expect(r.body.error).toBe('CostPanelForbidden');
-    expect(r.body.message).toContain('Being an admin is not sufficient');
+    expect(r.body.message).toContain('Ali and Ram by name');
   });
 
   it('refuses a scoped staff login even at an allowlisted address', async () => {

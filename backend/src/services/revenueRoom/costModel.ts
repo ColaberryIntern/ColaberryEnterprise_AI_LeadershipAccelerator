@@ -1,19 +1,19 @@
 /**
  * R28 — what Colaberry Training costs a month, and what it has to earn to cover it.
  *
- * Pure. Every input is passed in, so the arithmetic can be tested without a database and the
- * same function serves a viewer who may see everything and one who may see only totals.
+ * Pure. Every input is passed in, so the arithmetic can be tested without a database.
  *
- * ── THE SUMMARY IS BUILT BY PROJECTION, NOT BY HIDING ────────────────────────────────────
+ * ── THERE IS ONE VIEW, BECAUSE THERE IS ONE AUDIENCE ─────────────────────────────
  *
- * Taiwo sees totals; Ali and Ram see per-person pay. The tempting implementation is one view
- * object with the names blanked out for her, and that is the implementation that leaks: the
- * names are still in the payload, one `JSON.stringify` away in a browser devtools panel.
+ * This file used to carry a second, totals-only `summaryView` built by projection rather than
+ * by blanking fields, so a name could not appear in it even by accident. That was the right
+ * shape for the rule it served: Taiwo on totals, Ali and Ram on per-person pay.
  *
- * So `summaryView` does not receive the people at all. It is built from the TOTALS, which are
- * numbers that have already forgotten who produced them. A per-person field cannot appear in
- * the summary shape because the summary shape has no field to put one in, and the tests assert
- * that by searching the serialized output for every name.
+ * Ali narrowed the rule on 2026-12-06 to himself and Ram alone, so nobody is on totals-only
+ * and the second view was removed rather than left unreachable. The guarantee it provided is
+ * now stronger, and comes from the gate instead of from the shape: a caller who is not one of
+ * those two addresses receives a 403 and no payload at all, so there is no sanitized view left
+ * to get wrong. `costPanelAccess.ts` records the measurement behind that change.
  *
  * ── PAY IS ENTERED IN THE UNIT IT IS KNOWN IN ────────────────────────────────────────────
  *
@@ -200,27 +200,6 @@ export interface FullCostView {
   assumptions: CostAssumptions;
 }
 
-/** What Taiwo sees. Categories, not people. */
-export interface SummaryCostView {
-  access: 'summary';
-  canEdit: false;
-  totals: {
-    total: number;
-    revenue: number;
-    gap: number;
-    payroll: number;
-    commission: number;
-    other: number;
-    processingFees: number;
-    headcount: number;
-    payrollSharePct: number;
-  };
-  breakEven: BreakEvenRow[];
-  /** The big buckets, so the shape of the cost is legible without naming anyone. */
-  categories: Array<{ label: string; monthly: number }>;
-  note: string;
-}
-
 export function fullView(inputs: CostInputs): FullCostView {
   const totals = computeTotals(inputs);
   return {
@@ -235,38 +214,5 @@ export function fullView(inputs: CostInputs): FullCostView {
     lines: inputs.lines.map((l) => ({ ...l, charged: chargedAmountOf(l) })),
     revenue: inputs.revenue,
     assumptions: inputs.assumptions,
-  };
-}
-
-/**
- * Built from the totals ONLY.
- *
- * Note what is not a parameter here: the people. This function could not emit a name if it
- * wanted to, which is the property the test suite checks by stringifying the result and
- * searching it for every person in the roster.
- */
-export function summaryView(totals: CostTotals): SummaryCostView {
-  return {
-    access: 'summary',
-    canEdit: false,
-    totals: {
-      total: totals.total,
-      revenue: totals.revenue,
-      gap: totals.gap,
-      payroll: totals.payroll,
-      commission: totals.commission,
-      other: totals.other,
-      processingFees: totals.processingFees,
-      headcount: totals.headcount,
-      payrollSharePct: totals.payrollSharePct,
-    },
-    breakEven: breakEven(totals),
-    categories: [
-      { label: 'Salaries and contractors', monthly: totals.payroll },
-      { label: 'Part-time mentors and instructors', monthly: totals.commission },
-      { label: 'Tools, advertising and overhead', monthly: totals.other },
-      { label: 'Payment processing', monthly: totals.processingFees },
-    ],
-    note: 'Totals only. Individual pay is limited to super admins, Ali and Ram.',
   };
 }

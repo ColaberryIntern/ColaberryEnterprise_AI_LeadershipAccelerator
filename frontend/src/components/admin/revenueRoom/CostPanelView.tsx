@@ -4,16 +4,16 @@ import { fmtCount } from '../revenueFlow/fmtCount';
 /**
  * R28: what Colaberry Training costs, drawn for whichever tier is looking.
  *
- * Ali, 2026-11-29: "Cost panel can only be seen by Super Admins. Taiwo can see top level costs,
- * but Ram and Ali and super admins can actually drill down and adjust the numbers to get a live
- * update."
+ * Ali, 2026-12-06: "make sure me and Ram are the only ones that can see". He and Ram drill down
+ * to per-person pay and adjust the numbers; everyone else is refused outright.
  *
- * TWO SHAPES, AND THE COMPONENT NEVER CHOOSES BETWEEN THEM
+ * ONE SHAPE, AND THE COMPONENT STILL NEVER CHOOSES
  *
- * The server decides the tier and sends a different payload for each. This view renders what it
- * was given: if `access` is `summary` there is no people array to draw, not a people array it
- * politely declines to draw. That is the whole reason the summary tier is safe, and it is why
- * this component has no "hide the salaries" branch anywhere in it.
+ * The server decides access before it reads the cost inputs, so this view only ever receives a
+ * payload it is allowed to draw in full. It renders what it was given rather than deciding what
+ * to withhold, which is why there is no "hide the salaries" branch anywhere in it. An earlier
+ * version had a second totals-only shape for one viewer; that tier is gone, and what replaced
+ * it is stronger, because a refused caller now gets no payload instead of a smaller one.
  *
  * WHAT A NUMBER'S COLOR MEANS
  *
@@ -23,7 +23,13 @@ import { fmtCount } from '../revenueFlow/fmtCount';
  * than it is.
  */
 
-export type CostAccess = 'full' | 'summary';
+/**
+ * One tier. Ali narrowed the cost panel to himself and Ram on 2026-12-06, so there is no
+ * totals-only view any more and a refused caller gets a 403 rather than a smaller payload.
+ * Kept as a named type rather than removed, because the server still states the access level
+ * on every response and the client should keep rendering what it was actually given.
+ */
+export type CostAccess = 'full';
 export type Confidence = 'measured' | 'estimate' | 'unknown';
 
 export interface CostPerson {
@@ -135,7 +141,7 @@ export function CostHeadline({ totals }: { totals: CostTotalsView }) {
 
 const CATEGORY_COLORS = ['var(--status-danger)', 'var(--status-warning)', 'var(--status-info)', 'var(--text-muted)'];
 
-/** The four buckets, as a bar plus a legend. The summary tier's main picture. */
+/** The four buckets, as a bar plus a legend: the shape of the cost above the detail. */
 export function CostComposition({ categories }: { categories: Array<{ label: string; monthly: number }> }) {
   const total = categories.reduce((s, c) => s + (Number.isFinite(c.monthly) ? c.monthly : 0), 0) || 1;
   return (
