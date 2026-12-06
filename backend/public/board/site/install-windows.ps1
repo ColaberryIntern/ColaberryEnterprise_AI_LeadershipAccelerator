@@ -55,8 +55,11 @@ else {
     $r = Invoke-WebRequest -Uri $VsixUrl -OutFile $File -PassThru -UseBasicParsing -TimeoutSec 120
     $want = [string]$r.Headers['X-Content-SHA256']
     $got = (Get-FileHash -Algorithm SHA256 $File).Hash.ToLower()
-    if ($want -and ($want -eq $got)) { code --install-extension $File | Out-Null; Write-Step $Step 'installed' }
-    else { Write-Step $Step 'FAILED: the download did not match its checksum'; $script:Failed = $true }
+    if (-not ($want -and ($want -eq $got))) { Write-Step $Step 'FAILED: the download did not match its checksum'; $script:Failed = $true }
+    else {
+      code --install-extension $File | Out-Null
+      if ($LASTEXITCODE -eq 0) { Write-Step $Step 'installed' } else { Write-Step $Step "FAILED: VS Code refused the extension (exit $LASTEXITCODE)"; $script:Failed = $true }
+    }
   } catch { Write-Step $Step "FAILED: could not download $VsixUrl"; $script:Failed = $true }
   finally { Remove-Item -Force $File -ErrorAction SilentlyContinue }
 }
@@ -64,7 +67,10 @@ else {
 $Step = 'Lab folder'
 if (Test-Path -LiteralPath $Labs -PathType Container) { Write-Step $Step "already there: $Labs" }
 elseif ($DryRun) { Write-Step $Step "would make: $Labs" }
-else { New-Item -ItemType Directory -Path $Labs | Out-Null; Write-Step $Step "made: $Labs" }
+else {
+  try { New-Item -ItemType Directory -Path $Labs -ErrorAction Stop | Out-Null; Write-Step $Step "made: $Labs" }
+  catch { Write-Step $Step "FAILED: could not make $Labs ($($_.Exception.Message))"; $script:Failed = $true }
+}
 
 if ($script:Failed) { Write-Output 'Some steps need you: see above.'; exit 1 }
 Write-Output 'Done. Open VS Code and click SYNAPSE in the left bar to sign in.'

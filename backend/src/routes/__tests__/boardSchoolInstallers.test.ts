@@ -113,6 +113,16 @@ describe('the installers are served as SYNAPSE site files', () => {
 
 const powershell = process.platform === 'win32' && spawnSync('powershell.exe', ['-NoProfile', '-Command', '1'], { timeout: 30000 }).status === 0;
 (powershell ? describe : describe.skip)('install-windows.ps1, run under Windows PowerShell', () => {
+  it('parses with no errors, and a failed folder or a refused extension is reported FAILED, never "made"/"installed"', () => {
+    const parse = spawnSync('powershell.exe', ['-NoProfile', '-Command',
+      `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${WIN.replace(/'/g, "''")}', [ref]$null, [ref]$e); $e.Count`], { encoding: 'utf8', timeout: 60000 });
+    expect(parse.stdout.trim()).toBe('0');
+    const s = fs.readFileSync(WIN, 'utf8');
+    // A real (non-dry) run would install software on the test machine, so the failure paths are checked in the source.
+    expect(s).toMatch(/New-Item -ItemType Directory -Path \$Labs -ErrorAction Stop[\s\S]{0,200}catch \{ Write-Step \$Step "FAILED: could not make[^\n]*\$script:Failed = \$true/);
+    expect(s).toMatch(/code --install-extension \$File \| Out-Null\s+if \(\$LASTEXITCODE -eq 0\)[^\n]*else \{ Write-Step \$Step "FAILED: VS Code refused[^\n]*\$script:Failed = \$true/);
+  }, 120000);
+
   it('a dry run twice gives the same answer, changes nothing, and every step is either already done or a "would"', () => {
     const labs = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'labs-')), 'Colaberry Labs');
     const run = () => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', WIN, '-DryRun'],
