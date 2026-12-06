@@ -162,6 +162,12 @@ const contentCount = (run: string[]): number => run.filter((w) => !STOPWORDS.has
  * Only MAXIMAL runs are returned: when "quotes sit for three days" matches, its own prefix
  * "quotes sit for three" is not reported as a second finding, because one lifted clause is one
  * problem and a reviewer should see it once.
+ *
+ * The containment filter at the bottom is the ONLY thing that enforces that. An earlier version
+ * also skipped a cell whose match could still be extended, which read like a second safeguard and
+ * was in fact dead: a mutation test deleted it and every assertion still passed, because a prefix
+ * is a substring and the filter had already dropped it. It is gone rather than retained with a
+ * comment, so there is one mechanism here instead of two and the test covers the one that acts.
  */
 export function sharedRuns(a: string[], b: string[]): string[][] {
   const runs: string[][] = [];
@@ -171,11 +177,7 @@ export function sharedRuns(a: string[], b: string[]): string[][] {
   for (let i = 1; i <= a.length; i += 1) {
     for (let j = 1; j <= b.length; j += 1) {
       cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : 0;
-    }
-    for (let j = 1; j <= b.length; j += 1) {
-      // Maximal: this match cannot be extended down-right into a longer one.
-      const extendable = i < a.length && j < b.length && cur[j] > 0 && a[i] === b[j];
-      if (cur[j] >= MIN_RUN_WORDS && !extendable) {
+      if (cur[j] >= MIN_RUN_WORDS) {
         const run = a.slice(i - cur[j], i);
         if (contentCount(run) >= MIN_RUN_CONTENT_WORDS) runs.push(run);
       }
