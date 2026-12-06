@@ -48,6 +48,10 @@ export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'POST', pattern: '/api/portal/sbp/intake/questions' },
   { method: 'POST', pattern: '/api/portal/sbp/intake/extract' },
   { method: 'POST', pattern: '/api/portal/sbp/intake/preview' },
+  // SE2.5: the ONLY sanctioned way to get a project id for a new build (projectRoutes.ts, resolveProjectForNewBuild:
+  // reuses an untouched active project, else creates and activates one, serialized per student). Without it the
+  // wizard could only build into the active project, the portal's known "new build merged into my old one" bug.
+  { method: 'POST', pattern: '/api/portal/projects' },
   { method: 'POST', pattern: '/api/portal/sbp/builds' },
   { method: 'GET', pattern: '/api/portal/sbp/builds/:projectId' },
   { method: 'POST', pattern: '/api/portal/sbp/builds/:projectId/publish' },
