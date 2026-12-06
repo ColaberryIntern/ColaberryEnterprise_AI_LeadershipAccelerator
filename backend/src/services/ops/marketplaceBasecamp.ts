@@ -61,7 +61,7 @@ export async function groupsIn(listId: string, project = marketplaceProject()): 
 
 export async function createGroup(listId: string, name: string, project = marketplaceProject()): Promise<BcList> {
   const made = await bcPost<BcList>(`/buckets/${project}/todolists/${listId}/groups.json`, { name });
-  if (!made?.id) throw new Error('Basecamp did not return the new group.');
+  if (!made?.id) throw Object.assign(new Error('Basecamp did not return the new group.'), { name: 'ContractViolation' });
   return made;
 }
 

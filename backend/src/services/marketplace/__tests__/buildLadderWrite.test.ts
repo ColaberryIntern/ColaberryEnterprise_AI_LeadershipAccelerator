@@ -4,6 +4,7 @@ import type { BuildSpec } from '../buildLadder';
 import type { Opportunity } from '../opportunityRepo';
 import type { StoredTicket } from '../../board/ticketStore';
 import { specJson } from './ladderFixtures';
+import { writeLadder } from '../buildLadderIo';
 
 /** MK3.2 (CC-20261206-ab28): Won writes one whole ladder, resumably; a model failure writes nothing. */
 const OPP = '11111111-1111-4111-8111-111111111111';
@@ -127,5 +128,15 @@ describe('refusals', () => {
     expect((await n.run()).kind).toBe('no_list');
     const g = world(); g.deps.opportunity = async () => null;
     expect((await g.run()).kind).toBe('not_found');
+  });
+});
+
+describe('two presses at once (in process)', () => {
+  it('share ONE run: one model call, one ladder, both get the same answer', async () => {
+    const w = world();
+    const [a, b] = await Promise.all([writeLadder(OPP, 'kes@colaberry.com', w.deps), writeLadder(OPP, 'kes@colaberry.com', w.deps)]);
+    expect(a).toBe(b);
+    expect(w.s.modelCalls).toBe(1);
+    expect(w.ladderTodos()).toHaveLength(10);
   });
 });
