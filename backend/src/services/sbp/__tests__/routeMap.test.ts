@@ -15,7 +15,7 @@
  * 4. Below three actors or two handoffs there is no route, because a handoff is a sentence.
  */
 import { visualPlan, type RouteHop, type RouteNode, type VisualBlock } from '../demoVisual/visualPlan';
-import { MAX_ROUTE_NODES, MIN_ROUTE_ACTORS, MIN_ROUTE_HOPS } from '../demoVisual/visualRules';
+import { MAX_ROUTE_NODES, MIN_ROUTE_HOPS } from '../demoVisual/visualRules';
 import type { DemoEvent, DemoSpec } from '../demoSpec/contract';
 import { ev } from './visualFixtures';
 
@@ -67,6 +67,26 @@ const node = (r: VisualBlock | null, id: string): RouteNode | undefined => (
   (r && r.route ? r.route.nodes : []).find((n) => n.id === id)
 );
 
+/**
+ * A hub and `others` actors around it, for the cap tests.
+ *
+ * Actor `a{i}` exchanges with the hub `others - i` times, so traffic falls strictly as i rises
+ * and "busiest" is a fact rather than a tie the sort breaks for us. Each exchange is its OWN
+ * work item, because two consecutive events by the same actor inside one item are not a
+ * handoff: the fixture this replaced got that wrong and produced a flat traffic table while
+ * claiming the opposite.
+ */
+function hubAnd(others: number): DemoEvent[] {
+  const events: DemoEvent[] = [];
+  for (let i = 0; i < others; i += 1) {
+    for (let r = 0; r < others - i; r += 1) {
+      events.push(at('hub', `w${i}-${r}`, '09:00'));
+      events.push(at(`a${i}`, `w${i}-${r}`, '09:01', 'human'));
+    }
+  }
+  return events;
+}
+
 /** A chain across three actors, used wherever the test is not about the shape itself. */
 const CHAIN = [
   at('router', 'w1', '09:00'),
@@ -82,8 +102,27 @@ describe('a route is refused rather than drawn thin', () => {
     expect(routeOf(events)).toBeNull();
     expect(skipOf(events)).toEqual({
       reason: 'below_minimum',
-      detail: `2 actors and 1 handoffs; needs ${MIN_ROUTE_ACTORS} actors and ${MIN_ROUTE_HOPS} handoffs`,
+      detail: `2 actors and 1 handoffs; needs ${MIN_ROUTE_HOPS} handoffs`,
     });
+  });
+
+  it('the handoff floor IS the actor floor, which is why there is only one', () => {
+    /*
+     * FOUND BY MUTATION. A second clause refused a route below three actors, and breaking it
+     * changed nothing any test could see, because a handoff is keyed on the unordered pair:
+     * two distinct pairs cannot exist among fewer than three actors. The clause was arithmetic
+     * that had already happened, so it is gone, and this pins the fact it relied on. If anyone
+     * lowers the handoff floor to one, a two-box "route" becomes drawable and this fails first.
+     */
+    expect(MIN_ROUTE_HOPS).toBeGreaterThanOrEqual(2);
+
+    // And the claim itself, walked rather than asserted: every two-actor stream refuses.
+    const twoActors = [
+      at('router', 'w1', '09:00'), at('first', 'w1', '09:10', 'human'),
+      at('router', 'w1', '09:20'), at('first', 'w1', '09:30', 'human'),
+      at('first', 'w2', '10:00', 'human'), at('router', 'w2', '10:10'),
+    ];
+    expect(skipOf(twoActors)!.detail).toContain('2 actors and 1 handoffs');
   });
 
   it('three actors who never hand off to each other is not a route', () => {
@@ -96,7 +135,7 @@ describe('a route is refused rather than drawn thin', () => {
   it('the chain fixture really does clear both floors, or the suite below proves nothing', () => {
     const r = routeOf(CHAIN);
     expect(r).not.toBeNull();
-    expect(r!.route!.nodes.length).toBeGreaterThanOrEqual(MIN_ROUTE_ACTORS);
+    expect(r!.route!.nodes.length).toBeGreaterThanOrEqual(3);
     expect(r!.route!.hops.length).toBeGreaterThanOrEqual(MIN_ROUTE_HOPS);
   });
 });
@@ -235,34 +274,48 @@ describe('the drawing is stable and bounded', () => {
     expect(node(r, 'first')!.kind).toBe('human');
   });
 
-  it('beyond the cap it keeps the busiest and says how many were left off', () => {
-    const events: DemoEvent[] = [];
-    // A hub that touches twelve others, so the cap has to choose.
-    for (let i = 0; i < 12; i += 1) {
-      const m = String(9 + Math.floor(i / 6)).padStart(2, '0');
-      events.push(at('hub', `w${i}`, `${m}:0${i % 6}`));
-      // The hub exchanges more with the lower-numbered actors, so "busiest" is decidable.
-      for (let k = 0; k <= i % 3; k += 1) {
-        events.push(at(`a${i}`, `w${i}`, `${m}:1${(i + k) % 6}`, 'human'));
-        events.push(at('hub', `w${i}`, `${m}:2${(i + k) % 6}`));
-      }
-    }
-    const r = routeOf(events);
+  it('at the cap exactly, nothing is dropped and nothing claims to have been', () => {
+    // MAX_ROUTE_NODES actors: the last size that fits. Half of the boundary the cap turns on.
+    const r = routeOf(hubAnd(MAX_ROUTE_NODES - 1));
     expect(r!.route!.nodes.length).toBe(MAX_ROUTE_NODES);
-    expect(r!.capped).toMatchObject({ shown: MAX_ROUTE_NODES, total: 13 });
+    expect(r!.capped).toBeNull();
+  });
+
+  it('one past the cap, it drops exactly one and says so', () => {
+    /*
+     * FOUND BY MUTATION. The old pair of cap tests used thirteen actors, so moving the
+     * threshold by one changed nothing: thirteen is over either way. A cap is only tested at
+     * the two sizes on each side of it.
+     */
+    const r = routeOf(hubAnd(MAX_ROUTE_NODES));
+    expect(r!.route!.nodes.length).toBe(MAX_ROUTE_NODES);
+    expect(r!.capped).toEqual({ shown: MAX_ROUTE_NODES, total: MAX_ROUTE_NODES + 1 });
+    // The one dropped is the one the hub exchanged with least.
+    expect(node(r, `a${MAX_ROUTE_NODES - 1}`)).toBeUndefined();
+  });
+
+  it('beyond the cap it keeps the BUSIEST, named one by one', () => {
+    /*
+     * FOUND BY MUTATION. This test used to assert only how many boxes survived, never which,
+     * while its own comment claimed "busiest is decidable". It was not: the old fixture
+     * repeated an actor consecutively inside one work item, which is not a handoff, so every
+     * outer actor ended on identical traffic and the kept set was decided entirely by the
+     * sort's alphabetical fallback. Reversing the sort passed. `hubAnd` gives each actor a
+     * different, hand-countable amount of traffic, and the kept set is named in full.
+     */
+    const r = routeOf(hubAnd(12));
+    expect(r!.capped).toEqual({ shown: MAX_ROUTE_NODES, total: 13 });
+    expect(r!.route!.nodes.map((n) => n.id))
+      .toEqual(['hub', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
   });
 
   it('no arrow survives the cap pointing at a box that was dropped', () => {
-    const events: DemoEvent[] = [];
-    for (let i = 0; i < 12; i += 1) {
-      const m = String(9 + Math.floor(i / 6)).padStart(2, '0');
-      events.push(at('hub', `w${i}`, `${m}:0${i % 6}`));
-      events.push(at(`a${i}`, `w${i}`, `${m}:1${i % 6}`, 'human'));
-    }
-    const r = routeOf(events);
+    const r = routeOf(hubAnd(12));
     const kept = new Set(r!.route!.nodes.map((n) => n.id));
     const dangling = r!.route!.hops.filter((h) => !kept.has(h.from) || !kept.has(h.to));
     expect(dangling).toEqual([]);
+    // And the sweep is not passing on an empty list: the hub survived, so its arrows did too.
+    expect(r!.route!.hops.length).toBe(MAX_ROUTE_NODES - 1);
   });
 
   it('two events on the same instant order the same way every run', () => {

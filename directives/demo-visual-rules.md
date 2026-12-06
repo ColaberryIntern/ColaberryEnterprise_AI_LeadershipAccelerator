@@ -55,8 +55,7 @@ table cannot drift into a description of what the engine used to do.
 | `MIN_KPI_ROWS` | 2 | Rows before a band of figures says more than the rows already do. |
 | `MIN_KPI_SUM_ROWS` | 2 | Rows carrying an amount before that amount is worth totalling. |
 | `MAX_KPI_TILES` | 4 | Figures in one band. A fifth is read as decoration. |
-| `MIN_ROUTE_ACTORS` | 3 | People and agents before a route is a route. Two is a sentence. |
-| `MIN_ROUTE_HOPS` | 2 | Distinct handoffs before the picture beats the roster beside it. |
+| `MIN_ROUTE_HOPS` | 2 | Distinct handoffs before the picture beats the roster beside it. Also the actor floor: two distinct handoffs need three actors. |
 | `MAX_ROUTE_NODES` | 8 | Boxes in one route; the rest stay in the roster and the log. |
 
 These are starting values. Tuning one is a single edit, with its test and this line attached.
@@ -102,7 +101,7 @@ which is what keeps this list complete rather than indicative.
 | A text VALUE at or over the quote length | A quoted block | the value, not the field name |
 | A `private` field | Its `shown_as` text only | `type: private` |
 | Any entity with enough rows, on any screen | A band of figures above the content | `MIN_KPI_ROWS`, then counted and added from those rows |
-| Events whose actor changes within one `work_id` | A route: boxes per actor, an arc per handoff | `MIN_ROUTE_ACTORS` and `MIN_ROUTE_HOPS`, counted from the event stream |
+| Events whose actor changes within one `work_id` | A route: boxes per actor, an arc per handoff | `MIN_ROUTE_HOPS`, counted from the event stream |
 
 ### The band of figures asks the spec for nothing
 
@@ -142,6 +141,12 @@ is one route, not two, and two arrows between one pair of boxes reads as two dif
 actor. The engine cannot tell waiting from finished, and a box accusing the final approver of
 sitting on work they in fact signed would be the picture inventing a judgement out of an absence.
 The page says so in those words rather than leaving the reader to assume the worse one.
+
+**There is one floor, not two.** A route needs three actors and two handoffs, but only the second
+is a rule the engine checks, because a handoff is recorded against the unordered pair and two
+distinct pairs cannot exist among fewer than three actors. A separate actor floor stood in the
+code until a mutation check found that breaking it changed nothing any test could see. A refused
+route still reports the actor count, because that is the number a producer wants to read.
 
 **A duration carries no tone.** "Waited 3h" is neither good nor bad until something states the
 line it is measured against, and the band will not invent that line to earn a red tile.

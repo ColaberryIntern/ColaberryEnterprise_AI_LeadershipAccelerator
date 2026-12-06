@@ -768,13 +768,16 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     /** At most this many figures in one band. A fifth figure is read as decoration. */
     const MAX_KPI_TILES = 4;
     /**
-     * Minimum people and agents before a route is a route.
+     * Minimum distinct handoffs before the picture says more than the roster beside it.
      *
-     * Two is a handoff, and a handoff is a sentence. Three is the first number at which the shape of
-     * the thing (a chain, a hub, a loop) is a fact the picture carries and the words would not.
+     * THIS IS ALSO THE ACTOR FLOOR, which is why there is no second constant for one. A handoff is
+     * recorded against the unordered PAIR, so two distinct handoffs cannot exist among fewer than
+     * three actors. A separate \`MIN_ROUTE_ACTORS = 3\` stood here until a mutation check found that
+     * breaking it changed nothing a test could see: the clause was arithmetic that had already
+     * happened. Two is still a handoff and a handoff is still a sentence; three is the first number
+     * at which the shape of the thing (a chain, a hub, a loop) is a fact the picture carries and
+     * the words beside it would not. That rule is enforced here, once.
      */
-    const MIN_ROUTE_ACTORS = 3;
-    /** Minimum distinct handoffs before the picture says more than the roster beside it. */
     const MIN_ROUTE_HOPS = 2;
     /** At most this many boxes in one route. The rest stay in the roster and the log. */
     const MAX_ROUTE_NODES = 8;
@@ -1812,10 +1815,17 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 resting.set(prev, (resting.get(prev) || 0) + 1);
         }
         const hops = Array.from(pairs.values());
-        if (seen.size < MIN_ROUTE_ACTORS || hops.length < MIN_ROUTE_HOPS) {
+        /*
+         * ONE FLOOR, not two. A handoff is recorded against the unordered pair, so two distinct
+         * handoffs cannot exist among fewer than three actors: the actor floor is arithmetic that has
+         * already happened by the time this line runs. It was a second clause here until a mutation
+         * check showed that breaking it changed nothing any test could see. The refusal still reports
+         * the actor count, because that is the number a producer looking at a refused route wants.
+         */
+        if (hops.length < MIN_ROUTE_HOPS) {
             return {
                 kind: 'route_map', entity: null, reason: 'below_minimum', fallback: 'list',
-                detail: \`\${seen.size} actors and \${hops.length} handoffs; needs \${MIN_ROUTE_ACTORS} actors and \${MIN_ROUTE_HOPS} handoffs\`,
+                detail: \`\${seen.size} actors and \${hops.length} handoffs; needs \${MIN_ROUTE_HOPS} handoffs\`,
             };
         }
         /*

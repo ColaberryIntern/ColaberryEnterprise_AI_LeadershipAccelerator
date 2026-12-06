@@ -4,7 +4,7 @@ import {
   MIN_BAR_ROWS, MIN_FUNNEL_STAGES, MIN_PATH_STEPS, MIN_TIER_SEGMENTS,
   MIN_TIMELINE_EVENTS, MIN_TIMELINE_LANES, QUOTE_BLOCK_MIN_CHARS, TIME_FIELD_TYPES,
   MAX_KPI_TILES, MIN_KPI_ROWS, MIN_KPI_SUM_ROWS,
-  MAX_ROUTE_NODES, MIN_ROUTE_ACTORS, MIN_ROUTE_HOPS,
+  MAX_ROUTE_NODES, MIN_ROUTE_HOPS,
   type Fallback, type KpiMeasure, type SkipReason, type VisualKind,
 } from './visualRules';
 import {
@@ -402,10 +402,17 @@ function planRouteMap(events: DemoEvent[], anchor: TimeAnchor | null): VisualBlo
   }
 
   const hops = Array.from(pairs.values());
-  if (seen.size < MIN_ROUTE_ACTORS || hops.length < MIN_ROUTE_HOPS) {
+  /*
+   * ONE FLOOR, not two. A handoff is recorded against the unordered pair, so two distinct
+   * handoffs cannot exist among fewer than three actors: the actor floor is arithmetic that has
+   * already happened by the time this line runs. It was a second clause here until a mutation
+   * check showed that breaking it changed nothing any test could see. The refusal still reports
+   * the actor count, because that is the number a producer looking at a refused route wants.
+   */
+  if (hops.length < MIN_ROUTE_HOPS) {
     return {
       kind: 'route_map', entity: null, reason: 'below_minimum', fallback: 'list',
-      detail: `${seen.size} actors and ${hops.length} handoffs; needs ${MIN_ROUTE_ACTORS} actors and ${MIN_ROUTE_HOPS} handoffs`,
+      detail: `${seen.size} actors and ${hops.length} handoffs; needs ${MIN_ROUTE_HOPS} handoffs`,
     };
   }
 
