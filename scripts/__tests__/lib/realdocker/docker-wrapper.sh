@@ -49,8 +49,14 @@ fire before || true
 if fire instead; then
   rc=0
 else
-  "$REAL" "$@"
+  # Keep the real command's error output (the script often discards it) for the test's report.
+  err="$DT/.err.$$"
+  "$REAL" "$@" 2>"$err"
   rc=$?
+  cat "$err" >&2
+  if [ "$rc" -ne 0 ]; then { printf 'rc=%s %s
+' "$rc" "$LINE"; sed 's/^/    /' "$err"; } >> "$DT/stderr"; fi
+  rm -f "$err"
 fi
 fire after || true
 exit "${RC_OVERRIDE:-$rc}"

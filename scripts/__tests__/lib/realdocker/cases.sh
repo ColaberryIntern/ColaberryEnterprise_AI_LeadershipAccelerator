@@ -5,7 +5,11 @@ I=intelligence; N=nginx
 v() { printf '%s' "${IMG[$1:$2]}"; }
 MI="${REG}intelligence:main"
 ctag() { printf '%s%s:sha-%s' "$REG" "$1" "$(cat "$DT/head")"; }
-why() { printf '      why: %s\n' "$*"; tail -n 6 "$DT/out" | sed 's/^/      out: /'; return 1; }
+why() {
+  printf '      why: %s\n' "$*"; tail -n 6 "$DT/out" | sed 's/^/      out: /'
+  if [ -s "$DT/stderr" ]; then tail -n 12 "$DT/stderr" | sed 's/^/      docker error: /'; : > "$DT/stderr"; fi
+  return 1
+}
 
 case_R1() { # a normal two-service deploy
   reset tag; deploy

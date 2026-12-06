@@ -18,7 +18,7 @@ declare -A IMG   # IMG[svc:version] = digest
 log() { printf '%s\n' "$*"; }
 ok() { printf 'PASS  %s\n' "$1"; }
 bad() { printf 'FAIL  %s\n' "$1"; FAILS=$((FAILS + 1)); }
-stop() { printf 'STOP  %s\n' "$*"; exit 2; }
+stop() { printf 'STOP  %s\n' "$*" >&2; exit 2; }   # stderr: visible even inside a redirected function
 digest_of() { "$REAL" buildx imagetools inspect "$1" 2>/dev/null | awk '/^Digest:/ {print $2; exit}'; }
 names_of() { ctr -n moby images ls -q "target.digest==$1"; }
 has_rec() { [ -n "$(names_of "$1")" ]; }
@@ -139,7 +139,7 @@ reset() {
   local how="${1:-tag}" svc
   ( cd "$STACK" && "$REAL" compose -f docker-compose.production.yml down --remove-orphans >/dev/null 2>&1 )
   prune
-  : > "$DT/hooks"; : > "$DT/calls"; : > "$DT/out"; : > "$DT/pid"
+  : > "$DT/hooks"; : > "$DT/calls"; : > "$DT/out"; : > "$DT/pid"; : > "$DT/stderr"
   for svc in "${SVCS[@]}"; do
     reg_tag "$svc" "${IMG[$svc:old]}" main || stop "cannot set the registry's $svc:main"
     "$REAL" pull -q "$REG$svc:main" >/dev/null
