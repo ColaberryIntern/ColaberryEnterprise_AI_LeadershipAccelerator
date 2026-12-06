@@ -42,6 +42,6 @@ for _ in $(seq 1 60); do docker exec "$RUN" docker info >/dev/null 2>&1 && break
 docker exec "$RUN" docker info >/dev/null 2>&1 || refuse "the inner Docker did not start"
 docker exec "$RUN" mkdir -p /dt/src
 for f in "$WORK"/*; do docker cp "$f" "$RUN:/dt/src/" >/dev/null; done
-docker exec "$RUN" apk add --no-cache -q bash git util-linux coreutils procps findutils >/dev/null \
+docker exec "$RUN" apk add --no-cache -q bash git util-linux coreutils procps findutils grep >/dev/null \
   || refuse "could not install test tools in the dind container"
 docker exec -e OUTER_ID="$OUTER_ID" "$RUN" bash /dt/src/inner.sh
