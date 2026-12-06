@@ -52,6 +52,9 @@ table cannot drift into a description of what the engine used to do.
 | `MAX_BAR_ROWS` | 12 | Bars in one comparison. |
 | `MAX_FUNNEL_STAGES` | 8 | Stages in one funnel. |
 | `QUOTE_BLOCK_MIN_CHARS` | 120 | Length at which a text VALUE is quoted rather than put in a cell. |
+| `MIN_KPI_ROWS` | 2 | Rows before a band of figures says more than the rows already do. |
+| `MIN_KPI_SUM_ROWS` | 2 | Rows carrying an amount before that amount is worth totalling. |
+| `MAX_KPI_TILES` | 4 | Figures in one band. A fifth is read as decoration. |
 
 These are starting values. Tuning one is a single edit, with its test and this line attached.
 
@@ -74,6 +77,7 @@ which is what keeps this list complete rather than indicative.
 | `decision_cards` | What is waiting on a person, merged into one filterable view |
 | `actor_summary` | Who did what: roster, counts, and actions by autonomy tier |
 | `quote_block` | Long text, quoted and never charted |
+| `kpi_band` | A band of figures under the screen title: how many, how much, how many are late, how long the oldest has waited |
 
 ---
 
@@ -93,6 +97,33 @@ which is what keeps this list complete rather than indicative.
 | Events with actors | A who-does-what view: roster, counts, tier bar | `events[].actor` |
 | A text VALUE at or over the quote length | A quoted block | the value, not the field name |
 | A `private` field | Its `shown_as` text only | `type: private` |
+| Any entity with enough rows, on any screen | A band of figures above the content | `MIN_KPI_ROWS`, then counted and added from those rows |
+
+### The band of figures asks the spec for nothing
+
+Every other kind above is drawn because the spec STATES something: a ceiling, a tone, a
+reference, a causal link. The band is the exception, and deliberately.
+
+The producer brief already asks for ceilings, targets and units on numbers. Measured across two
+real client specs on 2026-12-05, **three fields out of a hundred and forty one carried one**. An
+instruction a producer follows two percent of the time is not a mechanism. So the band counts
+and adds the rows that are already on the screen, which the engine can always do.
+
+Three consequences, all intended:
+
+- **Every figure is recountable.** Each tile prints how to arrive at it from the table on the
+  same screen, and the planner refuses to emit a tile that cannot produce that line. A band is
+  the one place a number appears that is in no row, so it is the one place the page has to show
+  its working.
+- **Tone comes from the figure, not the category.** `status_pills` colors a tile because of
+  which state it counts. A band colors a tile because of what its number is: a nonzero count in
+  the state the spec tones as needing attention is bad, a zero is fine, and a total has no tone,
+  because a total is not good or bad.
+- **`past_limit` is the one figure that rewards a producer who follows the brief.** It needs a
+  stated ceiling. Where none is stated it is absent, never invented.
+
+**A duration carries no tone.** "Waited 3h" is neither good nor bad until something states the
+line it is measured against, and the band will not invent that line to earn a red tile.
 
 **The primary work entity is scored, never guessed.** An entity earns a point for every event whose
 `work_id` matches one of its row ids, and for every other entity that points at it through a `ref`.

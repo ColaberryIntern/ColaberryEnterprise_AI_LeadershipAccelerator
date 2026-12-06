@@ -206,6 +206,16 @@ main { padding: 28px 32px 48px; }
  * clipped tile label on the home screen. 180 caps the row at six across in 1,160px, which is
  * what the reference fits, and leaves five tiles 222px each.
  */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; margin: 0 0 var(--stack-gap); }
+.kpi { padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-left-color: var(--line); }
+.kpi .n { display: block; font: 600 30px/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--ink); }
+.kpi .n small { font: inherit; font-size: 17px; color: var(--muted); }
+.kpi strong { display: block; margin-top: 6px; font-size: 13px; }
+.kpi .recount { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.kpi.t-att { border-left-color: var(--att); }
+.kpi.t-ok { border-left-color: var(--ok-ink); }
+.kpi.t-bad { border-left-color: var(--bad-ink); }
+.kpi.t-bad .n { color: var(--bad-ink); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .tile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); color: var(--ink); }
@@ -709,6 +719,22 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     const MIN_TIER_SEGMENTS = 2;
     /** Minimum steps before a path of steps beats a sentence. */
     const MIN_PATH_STEPS = 2;
+    /**
+     * Minimum rows before a band of figures above a table earns its place.
+     *
+     * One row is not a summary of itself. Two is the point at which "how many, how much, how many
+     * are late" says something the rows do not already say at a glance.
+     */
+    const MIN_KPI_ROWS = 2;
+    /**
+     * Minimum rows carrying an amount before that amount is worth totalling.
+     *
+     * A total over one filled row is that row with a different label on it, and it reads as a
+     * rollup, which is the kind of quiet overstatement this engine exists to refuse.
+     */
+    const MIN_KPI_SUM_ROWS = 2;
+    /** At most this many figures in one band. A fifth figure is read as decoration. */
+    const MAX_KPI_TILES = 4;
     /** At most this many headline tiles. Beyond six nobody reads the seventh. */
     const MAX_HEADLINE_TILES = 6;
     /** At most this many timeline lanes; the rest are reachable through the table. */
@@ -752,6 +778,20 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         'decision_cards',
         'actor_summary',
         'quote_block',
+        /*
+         * A BAND OF FIGURES above whatever else the screen draws.
+         *
+         * Added because every other kind in this list answers "what happened" and none of them
+         * answers "how are we doing". A screen of six rows carrying six amounts never said what the
+         * six amounts came to, and the screen that held five checked calculations was four fifths
+         * empty space. Both are failures of the same missing kind.
+         *
+         * Every figure in a band is COUNTED OR ADDED FROM THE ROWS ON THE SAME SCREEN, never read
+         * from a field a producer was asked to state and usually did not. That is the whole design
+         * constraint: a reader can recount any tile against the table beneath it, so the band cannot
+         * drift from the page it sits on and cannot carry a number the page does not contain.
+         */
+        'kpi_band',
     ];
     /**
      * Why a visual was NOT drawn. Carried in the plan rather than dropped, for two reasons: the tests
@@ -764,6 +804,18 @@ table.matrix td { font-variant-numeric: tabular-nums; }
         'no_variation',
         'private_field',
     ];
+    /**
+     * The figures a band may carry, and the only ones. Each is derivable from the rows the screen
+     * already shows, which is why the list is closed: a measure that cannot be recounted against
+     * the table beneath it does not belong in a band.
+     *
+     * - \`count\`     how many rows there are
+     * - \`sum\`       an amount column added up
+     * - \`in_state\`  how many rows sit in the state the spec itself tones as needing attention
+     * - \`past_limit\` how many rows are over a ceiling the spec states
+     * - \`oldest\`    how long the earliest row has been waiting, measured against the plan's \`now\`
+     */
+    const KPI_MEASURES = ['count', 'sum', 'in_state', 'past_limit', 'oldest'];
     /** What the engine draws instead when a visual is skipped. Never "nothing". */
     const FALLBACKS = ['table', 'list', 'facts', 'none'];
 
@@ -1036,6 +1088,104 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 seen.push(key);
         }
         return seen;
+    }
+    /**
+     * Amount columns. Separate from \`plainNumberFields\` because an amount is the one numeric kind
+     * that is always worth ADDING UP, and a count of widgets is not.
+     */
+    function moneyFields(entity) {
+        return entity.fields.filter((f) => f.type === 'money');
+    }
+    /**
+     * The total of one column, and how many rows carried a number toward it.
+     *
+     * The row count is returned alongside the total and is not an optimisation: a total is only
+     * honest next to how many rows it came from, because "USD 320,450 across 6" and the same figure
+     * "across 2 of 6" are different facts and the tile has to be able to say which.
+     */
+    function sumOfField(entity, fieldKey) {
+        let total = 0;
+        let rows = 0;
+        for (const r of entity.rows) {
+            const v = num(r[fieldKey]);
+            if (v !== null) {
+                total += v;
+                rows += 1;
+            }
+        }
+        return { total, rows };
+    }
+    /**
+     * The state this entity's own spec marks as needing attention, if it marks one.
+     *
+     * Read from \`tones\`, never from the words in the value. \`attention\` outranks \`strong\` because
+     * \`strong\` is also used for the good end of a scale on some specs, and a band that calls the
+     * finished pile the problem pile is worse than a band with one fewer figure.
+     *
+     * Returns the first match in the field's own declared order, so two attention states on one
+     * field resolve the way the spec listed them rather than the way the rows happen to sort.
+     */
+    function attentionState(entity) {
+        const enums = enumFields(entity);
+        const status = enums.find((f) => f.key === entity.statusField) || enums[0];
+        if (!status || !status.tones)
+            return null;
+        const entries = Object.entries(status.tones);
+        const hit = entries.find(([, t]) => t === 'attention') || entries.find(([, t]) => t === 'strong');
+        return hit ? { field: status.key, value: hit[0] } : null;
+    }
+    /** How many rows sit in one value of one field. */
+    function rowsInState(entity, fieldKey, value) {
+        return entity.rows.filter((r) => String(r[fieldKey]) === value).length;
+    }
+    /**
+     * How many rows are over a stated ceiling, and how many are in the warned band beneath it.
+     *
+     * \`over\` is strictly greater than the ceiling and \`warned\` is at or past \`warn\` but not yet
+     * over, so the two never double-count one row. A field with no \`warn\` returns \`warned: 0\`
+     * rather than guessing a fraction of the ceiling: an amber band nobody declared is an invented
+     * threshold wearing a color.
+     */
+    function rowsPastLimit(entity, field) {
+        if (field.max === null)
+            return { over: 0, warned: 0 };
+        let over = 0;
+        let warned = 0;
+        for (const r of entity.rows) {
+            const v = num(r[field.key]);
+            if (v === null)
+                continue;
+            if (v > field.max)
+                over += 1;
+            else if (field.warn !== null && v >= field.warn)
+                warned += 1;
+        }
+        return { over, warned };
+    }
+    /**
+     * The earliest placeable moment on any row, with the field it came from.
+     *
+     * Used for "how long has the oldest one been waiting", which is the question a table of
+     * timestamps never answers however long a reader stares at it. Null when nothing on the entity
+     * can be placed against the anchor, which is the honest result rather than a zero.
+     */
+    function earliestInstant(entity, anchor) {
+        let best = null;
+        for (const f of timeFields(entity)) {
+            let count = 0;
+            let min = null;
+            for (const r of entity.rows) {
+                const t = instantOf(r[f.key], anchor);
+                if (t === null)
+                    continue;
+                count += 1;
+                if (min === null || t < min)
+                    min = t;
+            }
+            if (min !== null && (best === null || min < best.at))
+                best = { at: min, field: f.key, rows: count };
+        }
+        return best;
     }
 
     /** Under this many events there is no story, only a caption. */
@@ -1484,6 +1634,121 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             detail: \`\${workIds.length} work ids and \${timed.length} placeable events of \${events.length}; needs \${MIN_TIMELINE_LANES} lanes or \${MIN_TIMELINE_EVENTS} events\`,
         };
     }
+    /**
+     * A BAND OF FIGURES above the screen's own content: how many, how much, how many are late.
+     *
+     * ## Why this kind exists
+     *
+     * Every other kind in the engine answers "what happened". A list of six pay applications
+     * carrying six amounts never said what the six came to. A screen of five checked calculations
+     * was four fifths white space. Neither is a layout fault: no kind in the engine was asking the
+     * question a person actually opens the screen with, which is how it is going.
+     *
+     * ## Why the figures are DERIVED and not read from the spec
+     *
+     * The producer brief already asks for ceilings, targets and units. Measured across two real
+     * client specs, three fields out of a hundred and forty one carried one. An instruction a
+     * producer follows two percent of the time is not a mechanism, so this band asks the spec for
+     * nothing. It counts and adds the rows that are already on the screen, which is a thing the
+     * engine can always do and can always be checked on.
+     *
+     * Where a ceiling IS stated, \`past_limit\` uses it. That is the one figure that gets better when
+     * a producer does what the brief asks, and it is absent rather than invented when they do not.
+     *
+     * ## Tone comes from the figure
+     *
+     * \`status_pills\` colors a tile because of which category it is. A band colors a tile because of
+     * what its number IS: a nonzero count of work in the attention state is bad, a zero is fine,
+     * and a total has no tone at all. That is the difference between color as a label and color as
+     * a reading, and it is the only reason a band is worth adding above a table that already shows
+     * the same rows.
+     *
+     * @param skipInState true on a screen that already draws per-status counts, so a reader is not
+     *   handed the same number twice in two shapes. Decided HERE rather than in the renderer: a
+     *   duplicate figure is a fact about the plan, and a test can see it.
+     */
+    function planKpiBand(entity, anchor, now, skipInState) {
+        if (entity.rows.length < MIN_KPI_ROWS) {
+            return {
+                kind: 'kpi_band', entity: entity.key, reason: 'below_minimum', fallback: 'none',
+                detail: \`\${entity.rows.length} rows; needs \${MIN_KPI_ROWS} before a summary says more than the rows\`,
+            };
+        }
+        const noun = entity.plural || entity.label || entity.key;
+        const tiles = [];
+        const fields = [];
+        // The denominator, first, because every other figure on the band is read against it.
+        tiles.push({
+            measure: 'count', field: null, state: null, figure: entity.rows.length, tone: null,
+            from: \`count the rows of \${noun}\`,
+        });
+        if (!skipInState) {
+            const att = attentionState(entity);
+            if (att) {
+                const n = rowsInState(entity, att.field, att.value);
+                fields.push(att.field);
+                tiles.push({
+                    measure: 'in_state', field: att.field, state: att.value, figure: n,
+                    tone: n > 0 ? 'bad' : 'ok',
+                    from: \`count the rows whose \${att.field} is "\${att.value}"\`,
+                });
+            }
+        }
+        for (const f of measuredFields(entity)) {
+            const { over, warned } = rowsPastLimit(entity, f);
+            if (over === 0 && warned === 0)
+                continue;
+            fields.push(f.key);
+            tiles.push({
+                measure: 'past_limit', field: f.key, state: null, figure: over,
+                tone: over > 0 ? 'bad' : 'attention',
+                from: \`count the rows whose \${f.key} is over \${f.max}\`,
+            });
+        }
+        for (const f of moneyFields(entity)) {
+            const { total, rows } = sumOfField(entity, f.key);
+            if (rows < MIN_KPI_SUM_ROWS)
+                continue;
+            fields.push(f.key);
+            tiles.push({
+                measure: 'sum', field: f.key, state: null, figure: total, tone: null,
+                from: \`add the \${f.key} column across \${rows} of \${entity.rows.length} rows\`,
+            });
+        }
+        const nowAt = instantOf(now, anchor);
+        const earliest = nowAt === null ? null : earliestInstant(entity, anchor);
+        if (earliest && nowAt !== null && nowAt > earliest.at) {
+            fields.push(earliest.field);
+            tiles.push({
+                measure: 'oldest', field: earliest.field, state: null, figure: nowAt - earliest.at,
+                /*
+                 * No tone. A duration is neither good nor bad until something states the line it is
+                 * measured against, and this band will not invent that line to get a red tile.
+                 */
+                tone: null,
+                from: \`the earliest \${earliest.field} of \${earliest.rows} rows, measured against now\`,
+            });
+        }
+        /*
+         * A band of one figure is the row count with a border around it, which is noise above a table
+         * that already shows the rows. Two is the point at which the figures relate to each other.
+         */
+        if (tiles.length < 2) {
+            return {
+                kind: 'kpi_band', entity: entity.key, reason: 'no_candidate_data', fallback: 'none',
+                detail: 'only a row count could be derived; no attention state, no stated ceiling, no amount column and no placeable time',
+            };
+        }
+        const shown = tiles.slice(0, MAX_KPI_TILES);
+        return {
+            kind: 'kpi_band',
+            entity: entity.key,
+            fields: Array.from(new Set(fields)),
+            items: shown.map((t) => (t.field ? \`\${t.measure}:\${t.field}\` : t.measure)),
+            capped: tiles.length > shown.length ? { shown: shown.length, total: tiles.length } : null,
+            tiles: shown,
+        };
+    }
     function planTargetBars(entity) {
         const measured = measuredFields(entity);
         if (!measured.length) {
@@ -1770,6 +2035,36 @@ table.matrix td { font-variant-numeric: tabular-nums; }
                 if (quote)
                     blocks.push(quote);
             }
+            /*
+             * THE BAND GOES FIRST, ON EVERY SCREEN THAT HAS ROWS.
+             *
+             * Not only on the home page. The screens that read as dry are precisely the ones that are
+             * NOT the home page: a list of checked calculations, a log, a roster. None of them had a
+             * branch above that put anything over their table, so whatever the table did not say, the
+             * screen did not say.
+             *
+             * Planned LAST and moved to the front, which is not a detail. Whether the band repeats a
+             * figure depends on what this screen actually drew, and that is only knowable once the
+             * composition above has run. The first version of this decided from the screen's TYPE, and
+             * a home screen whose status pills had been refused for want of data then lost its
+             * attention count from both places at once. A composition rule that reads a label instead
+             * of the result is a rule that is right until the data is thin, which is exactly when a
+             * reader needs the figure most.
+             *
+             * A home screen takes its band from the PRIMARY work entity, because a home page is about
+             * the work rather than about whichever entity the screen happens to name.
+             */
+            const bandEntity = screen.type === 'home'
+                ? (entities.find((e) => e.key === primary) || entity)
+                : entity;
+            if (bandEntity) {
+                const drawsPills = blocks.some((b) => b.kind === 'status_pills' && b.entity === bandEntity.key);
+                const band = planKpiBand(bandEntity, anchor, now, drawsPills);
+                if (isSkipped(band))
+                    skipped.push(band);
+                else
+                    blocks.unshift(band);
+            }
             return { screen: screen.id, type: screen.type, blocks, skipped };
         });
         return {
@@ -2030,8 +2325,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var src = s.from || [];
     return src.length ? '<p class="from">In the plan: ' + src.map(esc).join(', ') + (s.release ? ' · ships in ' + esc(s.release) : '') + '</p>' : '';
   }
+  /**
+   * ONE HOOK FOR THE BAND, rather than eleven.
+   *
+   * Every screen type's renderer calls \`head\`, and the screens that read as dry are exactly the
+   * ones with no composition branch of their own: a list of checked calculations, a log, a
+   * roster. Adding the band to each renderer would have reached the home page first and those
+   * screens last, which is backwards. Here it reaches all of them at once, and a screen whose
+   * entity has too few rows gets nothing, because the plan declined to emit a block.
+   *
+   * \`CURRENT\` is the screen being drawn, set immediately before the renderer is called. On the
+   * fallback route it is a name no plan matches, so \`planFor\` returns null and the page comes
+   * up exactly as it did before: the band is never the reason a screen fails to render.
+   */
   function head(s, extra) {
-    return '<div class="head"><div><h1>' + esc(fill(s.title, null, {})) + '</h1>' + (s.subtitle ? '<p>' + esc(fill(s.subtitle, null, {})) + '</p>' : '') + fromLine(s) + '</div>' + (extra || '') + '</div>';
+    var band = '';
+    try { band = vKpis(blockOf(planFor(CURRENT), 'kpi_band')); } catch (err) {
+      if (window.console && console.warn) console.warn('[demo] band skipped:', err && err.message);
+    }
+    return '<div class="head"><div><h1>' + esc(fill(s.title, null, {})) + '</h1>' + (s.subtitle ? '<p>' + esc(fill(s.subtitle, null, {})) + '</p>' : '') + fromLine(s) + '</div>' + (extra || '') + '</div>' + band;
   }
   function queueCards(sid, limit) {
     var q = SPEC.screens[sid], rows = pick(q.entity, q.pending);
@@ -2248,6 +2560,79 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }).join('');
     }).join('');
     return out ? '<section class="card chart"><div class="chart-head"><h3>In their own words</h3></div>' + out + '</section>' : '';
+  }
+
+  /**
+   * A BAND OF FIGURES under the screen title: how many, how much, how many are late.
+   *
+   * ## What makes this different from the tiles beside it
+   *
+   * \`vStatusTiles\` colors a tile because of WHICH STATE it counts. This colors a tile because
+   * of WHAT ITS NUMBER IS: four items in the state the spec itself tones as needing attention
+   * is red, none of them is green, and a total has no color because a total is not good or bad.
+   *
+   * ## The recount line
+   *
+   * Every tile prints how to arrive at its own figure from the table on the same screen. It is
+   * not a caption and it is not decoration. A band is the one place in this engine where a
+   * number appears that is not in any row, so it is the one place a reader has no way to check
+   * unless the page tells them how. The plan refuses to emit a tile that cannot produce that
+   * line, so if a tile is here, the line is here.
+   */
+  function vKpis(b) {
+    if (!b || !b.tiles || !b.tiles.length) return '';
+    var ekey = b.entity;
+    var cells = b.tiles.map(function (t) {
+      var f = t.field ? field(ekey, t.field) : null;
+      var tone = t.tone === 'bad' ? ' t-bad' : t.tone === 'attention' ? ' t-att' : t.tone === 'ok' ? ' t-ok' : '';
+      var fig = kpiFigure(t, f);
+      var name = kpiLabel(t, f, ekey);
+      if (!fig || !name) return '';
+      return '<div class="kpi' + tone + '"><span class="n">' + fig + '</span>' +
+        '<strong>' + esc(name) + '</strong>' +
+        '<span class="recount">To check: ' + esc(t.from) + '</span></div>';
+    }).join('');
+    return cells ? '<div class="kpis">' + cells + '</div>' : '';
+  }
+
+  /** The figure itself, formatted the way the same value is formatted inside a cell. */
+  function kpiFigure(t, f) {
+    if (t.measure === 'sum') {
+      var amount = Number(t.figure);
+      var shown = isFinite(amount) ? amount.toLocaleString('en-US') : String(t.figure);
+      return (f && f.currency ? esc(f.currency) + ' ' : '') + esc(shown);
+    }
+    if (t.measure === 'oldest') return kpiSince(t.figure);
+    return esc(String(t.figure));
+  }
+
+  /**
+   * A waited duration, in the two largest units that still mean something.
+   *
+   * Rounded DOWN at every step. "3h" for three hours and fifty nine minutes understates the
+   * wait, and on a band whose whole job is to surface what is stuck, understating is the safe
+   * direction to be wrong in.
+   */
+  function kpiSince(ms) {
+    var mins = Math.floor(ms / 60000);
+    if (mins < 1) return 'under a minute';
+    var d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+    if (d) return esc(d + 'd') + (h ? '<small> ' + h + 'h</small>' : '');
+    if (h) return esc(h + 'h') + (m ? '<small> ' + m + 'm</small>' : '');
+    return esc(m + 'm');
+  }
+
+  /** What the figure is OF, in the spec's own words wherever the spec supplies them. */
+  function kpiLabel(t, f, ekey) {
+    var e = ent(ekey) || {};
+    if (t.measure === 'count') return e.plural || e.label || ekey;
+    if (t.measure === 'in_state') {
+      return ((f && f.labels) ? f.labels[t.state] : null) || t.state;
+    }
+    if (t.measure === 'past_limit') return 'Over ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
+    if (t.measure === 'sum') return 'Total ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
+    if (t.measure === 'oldest') return 'Oldest has waited';
+    return t.field || t.measure;
   }
 
   /** Headline tiles: one per status value, counted from the rows. */
@@ -4995,7 +5380,7 @@ export const DEMO_KIT_VERSION_MJS = `/* GENERATED FILE - DO NOT EDIT BY HAND.
  *
  * Regenerate: node scripts/generateDemoKitAssets.js
  */
-export const KIT_VERSION = '43c9ea59523e';
+export const KIT_VERSION = '8c00a4578957';
 `;
 
 /** Byte-for-byte `demoKitAssets/build-standalone.mjs`. */

@@ -447,7 +447,9 @@ describe('nothing is invented, and private stays private', () => {
       const workIds = new Set(f.spec.events.map((e) => e.work_id));
       const actorIds = new Set(f.spec.events.map((e) => e.actor.id));
       for (const block of allBlocks(plan)) {
-        if (block.kind === 'funnel' || block.kind === 'status_pills') continue; // items are values
+        // items are values, not row ids. `kpi_band`'s are measure names; the test below holds
+        // it to the equivalent promise, that every FIELD it names is a field the entity has.
+        if (block.kind === 'funnel' || block.kind === 'status_pills' || block.kind === 'kpi_band') continue;
         for (const id of block.items) {
           expect(
             rowIds.has(id) || bareIds.has(id) || workIds.has(id) || actorIds.has(id),

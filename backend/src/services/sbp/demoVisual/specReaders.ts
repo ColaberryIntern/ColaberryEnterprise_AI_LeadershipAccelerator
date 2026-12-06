@@ -355,4 +355,100 @@ export function distinctValues(entity: EntityView, fieldKey: string): string[] {
   return seen;
 }
 
+/**
+ * Amount columns. Separate from `plainNumberFields` because an amount is the one numeric kind
+ * that is always worth ADDING UP, and a count of widgets is not.
+ */
+export function moneyFields(entity: EntityView): FieldView[] {
+  return entity.fields.filter((f) => f.type === 'money');
+}
+
+/**
+ * The total of one column, and how many rows carried a number toward it.
+ *
+ * The row count is returned alongside the total and is not an optimisation: a total is only
+ * honest next to how many rows it came from, because "USD 320,450 across 6" and the same figure
+ * "across 2 of 6" are different facts and the tile has to be able to say which.
+ */
+export function sumOfField(entity: EntityView, fieldKey: string): { total: number; rows: number } {
+  let total = 0;
+  let rows = 0;
+  for (const r of entity.rows) {
+    const v = num(r[fieldKey]);
+    if (v !== null) { total += v; rows += 1; }
+  }
+  return { total, rows };
+}
+
+/**
+ * The state this entity's own spec marks as needing attention, if it marks one.
+ *
+ * Read from `tones`, never from the words in the value. `attention` outranks `strong` because
+ * `strong` is also used for the good end of a scale on some specs, and a band that calls the
+ * finished pile the problem pile is worse than a band with one fewer figure.
+ *
+ * Returns the first match in the field's own declared order, so two attention states on one
+ * field resolve the way the spec listed them rather than the way the rows happen to sort.
+ */
+export function attentionState(entity: EntityView): { field: string; value: string } | null {
+  const enums = enumFields(entity);
+  const status = enums.find((f) => f.key === entity.statusField) || enums[0];
+  if (!status || !status.tones) return null;
+  const entries = Object.entries(status.tones);
+  const hit = entries.find(([, t]) => t === 'attention') || entries.find(([, t]) => t === 'strong');
+  return hit ? { field: status.key, value: hit[0] } : null;
+}
+
+/** How many rows sit in one value of one field. */
+export function rowsInState(entity: EntityView, fieldKey: string, value: string): number {
+  return entity.rows.filter((r) => String(r[fieldKey]) === value).length;
+}
+
+/**
+ * How many rows are over a stated ceiling, and how many are in the warned band beneath it.
+ *
+ * `over` is strictly greater than the ceiling and `warned` is at or past `warn` but not yet
+ * over, so the two never double-count one row. A field with no `warn` returns `warned: 0`
+ * rather than guessing a fraction of the ceiling: an amber band nobody declared is an invented
+ * threshold wearing a color.
+ */
+export function rowsPastLimit(entity: EntityView, field: FieldView): { over: number; warned: number } {
+  if (field.max === null) return { over: 0, warned: 0 };
+  let over = 0;
+  let warned = 0;
+  for (const r of entity.rows) {
+    const v = num(r[field.key]);
+    if (v === null) continue;
+    if (v > field.max) over += 1;
+    else if (field.warn !== null && v >= field.warn) warned += 1;
+  }
+  return { over, warned };
+}
+
+/**
+ * The earliest placeable moment on any row, with the field it came from.
+ *
+ * Used for "how long has the oldest one been waiting", which is the question a table of
+ * timestamps never answers however long a reader stares at it. Null when nothing on the entity
+ * can be placed against the anchor, which is the honest result rather than a zero.
+ */
+export function earliestInstant(
+  entity: EntityView,
+  anchor: TimeAnchor | null,
+): { at: number; field: string; rows: number } | null {
+  let best: { at: number; field: string; rows: number } | null = null;
+  for (const f of timeFields(entity)) {
+    let count = 0;
+    let min: number | null = null;
+    for (const r of entity.rows) {
+      const t = instantOf(r[f.key], anchor);
+      if (t === null) continue;
+      count += 1;
+      if (min === null || t < min) min = t;
+    }
+    if (min !== null && (best === null || min < best.at)) best = { at: min, field: f.key, rows: count };
+  }
+  return best;
+}
+
 export { isRecord, num, str };

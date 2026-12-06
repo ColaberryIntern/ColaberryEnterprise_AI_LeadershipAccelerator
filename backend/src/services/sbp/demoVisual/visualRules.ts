@@ -41,6 +41,25 @@ export const MIN_TIER_SEGMENTS = 2;
 /** Minimum steps before a path of steps beats a sentence. */
 export const MIN_PATH_STEPS = 2;
 
+/**
+ * Minimum rows before a band of figures above a table earns its place.
+ *
+ * One row is not a summary of itself. Two is the point at which "how many, how much, how many
+ * are late" says something the rows do not already say at a glance.
+ */
+export const MIN_KPI_ROWS = 2;
+
+/**
+ * Minimum rows carrying an amount before that amount is worth totalling.
+ *
+ * A total over one filled row is that row with a different label on it, and it reads as a
+ * rollup, which is the kind of quiet overstatement this engine exists to refuse.
+ */
+export const MIN_KPI_SUM_ROWS = 2;
+
+/** At most this many figures in one band. A fifth figure is read as decoration. */
+export const MAX_KPI_TILES = 4;
+
 /** At most this many headline tiles. Beyond six nobody reads the seventh. */
 export const MAX_HEADLINE_TILES = 6;
 
@@ -92,6 +111,20 @@ export const VISUAL_KINDS = [
   'decision_cards',
   'actor_summary',
   'quote_block',
+  /*
+   * A BAND OF FIGURES above whatever else the screen draws.
+   *
+   * Added because every other kind in this list answers "what happened" and none of them
+   * answers "how are we doing". A screen of six rows carrying six amounts never said what the
+   * six amounts came to, and the screen that held five checked calculations was four fifths
+   * empty space. Both are failures of the same missing kind.
+   *
+   * Every figure in a band is COUNTED OR ADDED FROM THE ROWS ON THE SAME SCREEN, never read
+   * from a field a producer was asked to state and usually did not. That is the whole design
+   * constraint: a reader can recount any tile against the table beneath it, so the band cannot
+   * drift from the page it sits on and cannot carry a number the page does not contain.
+   */
+  'kpi_band',
 ] as const;
 export type VisualKind = (typeof VISUAL_KINDS)[number];
 
@@ -107,6 +140,20 @@ export const SKIP_REASONS = [
   'private_field',
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
+
+/**
+ * The figures a band may carry, and the only ones. Each is derivable from the rows the screen
+ * already shows, which is why the list is closed: a measure that cannot be recounted against
+ * the table beneath it does not belong in a band.
+ *
+ * - `count`     how many rows there are
+ * - `sum`       an amount column added up
+ * - `in_state`  how many rows sit in the state the spec itself tones as needing attention
+ * - `past_limit` how many rows are over a ceiling the spec states
+ * - `oldest`    how long the earliest row has been waiting, measured against the plan's `now`
+ */
+export const KPI_MEASURES = ['count', 'sum', 'in_state', 'past_limit', 'oldest'] as const;
+export type KpiMeasure = (typeof KPI_MEASURES)[number];
 
 /** What the engine draws instead when a visual is skipped. Never "nothing". */
 export const FALLBACKS = ['table', 'list', 'facts', 'none'] as const;
