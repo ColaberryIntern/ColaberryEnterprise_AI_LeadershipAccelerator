@@ -3,11 +3,14 @@ import {
   MAX_BAR_ROWS, MAX_FUNNEL_STAGES, MAX_HEADLINE_TILES, MAX_TIMELINE_LANES,
   MIN_BAR_ROWS, MIN_FUNNEL_STAGES, MIN_PATH_STEPS, MIN_TIER_SEGMENTS,
   MIN_TIMELINE_EVENTS, MIN_TIMELINE_LANES, QUOTE_BLOCK_MIN_CHARS, TIME_FIELD_TYPES,
-  type Fallback, type SkipReason, type VisualKind,
+  MAX_KPI_TILES, MIN_KPI_ROWS, MIN_KPI_SUM_ROWS,
+  type Fallback, type KpiMeasure, type SkipReason, type VisualKind,
 } from './visualRules';
 import {
-  anchorOf, distinctValues, enumFields, entitiesOf, instantOf, measuredFields, plainNumberFields,
-  refFields, rowsWithNumber, screensOf, timeFields,
+  anchorOf, attentionState, distinctValues, earliestInstant, entityOnScreen, enumFields,
+  entitiesOf, instantOf,
+  measuredFields, moneyFields, plainNumberFields, refFields, rowsInState, rowsPastLimit,
+  rowsWithNumber, screensOf, sumOfField, timeFields,
   type EntityView, type TimeAnchor,
 } from './specReaders';
 
@@ -58,6 +61,30 @@ export interface VisualBlock {
    * lanes built from event ids have no row to take it from.
    */
   window?: { from: string; to: string; label: string | null };
+  /** The figures a `kpi_band` carries, in reading order. Set on that kind and no other. */
+  tiles?: KpiTile[];
+}
+
+/**
+ * One figure in a band.
+ *
+ * `from` is not a caption. It is the recount instruction: the words a reader follows to arrive
+ * at `figure` themselves using the table on the same screen. Every tile has to be able to
+ * produce one, which is the rule that keeps a band from carrying a number the page does not
+ * contain. The tests assert it for exactly that reason.
+ */
+export interface KpiTile {
+  measure: KpiMeasure;
+  /** The field read, or null for a plain count of rows. */
+  field: string | null;
+  /** The value counted, for `in_state`. Null on every other measure. */
+  state: string | null;
+  /** A count, an amount, or milliseconds waited for `oldest`. */
+  figure: number;
+  /** Driven by the FIGURE, never by a category. Null where a figure has no good or bad. */
+  tone: 'ok' | 'attention' | 'bad' | null;
+  /** How to recount this figure from the rows on this screen. */
+  from: string;
 }
 
 export interface SkippedBlock {
@@ -236,6 +263,151 @@ function planTimeline(
   return {
     kind: 'timeline', entity: primary, reason: 'below_minimum', fallback: 'table',
     detail: `${workIds.length} work ids and ${timed.length} placeable events of ${events.length}; needs ${MIN_TIMELINE_LANES} lanes or ${MIN_TIMELINE_EVENTS} events`,
+  };
+}
+
+/**
+ * A BAND OF FIGURES above the screen's own content: how many, how much, how many are late.
+ *
+ * ## Why this kind exists
+ *
+ * Every other kind in the engine answers "what happened". A list of six pay applications
+ * carrying six amounts never said what the six came to. A screen of five checked calculations
+ * was four fifths white space. Neither is a layout fault: no kind in the engine was asking the
+ * question a person actually opens the screen with, which is how it is going.
+ *
+ * ## Why the figures are DERIVED and not read from the spec
+ *
+ * The producer brief already asks for ceilings, targets and units. Measured across two real
+ * client specs, three fields out of a hundred and forty one carried one. An instruction a
+ * producer follows two percent of the time is not a mechanism, so this band asks the spec for
+ * nothing. It counts and adds the rows that are already on the screen, which is a thing the
+ * engine can always do and can always be checked on.
+ *
+ * Where a ceiling IS stated, `past_limit` uses it. That is the one figure that gets better when
+ * a producer does what the brief asks, and it is absent rather than invented when they do not.
+ *
+ * ## Tone comes from the figure
+ *
+ * `status_pills` colors a tile because of which category it is. A band colors a tile because of
+ * what its number IS: a nonzero count of work in the attention state is bad, a zero is fine,
+ * and a total has no tone at all. That is the difference between color as a label and color as
+ * a reading, and it is the only reason a band is worth adding above a table that already shows
+ * the same rows.
+ *
+ * @param skipInState true on a screen that already draws per-status counts, so a reader is not
+ *   handed the same number twice in two shapes. Decided HERE rather than in the renderer: a
+ *   duplicate figure is a fact about the plan, and a test can see it.
+ */
+function planKpiBand(
+  entity: EntityView,
+  anchor: TimeAnchor | null,
+  now: string | null,
+  skipInState: boolean,
+  shownColumns: string[],
+): VisualBlock | SkippedBlock {
+  if (entity.rows.length < MIN_KPI_ROWS) {
+    return {
+      kind: 'kpi_band', entity: entity.key, reason: 'below_minimum', fallback: 'none',
+      detail: `${entity.rows.length} rows; needs ${MIN_KPI_ROWS} before a summary says more than the rows`,
+    };
+  }
+
+  const noun = entity.plural || entity.label || entity.key;
+  const tiles: KpiTile[] = [];
+  const fields: string[] = [];
+
+  // The denominator, first, because every other figure on the band is read against it.
+  tiles.push({
+    measure: 'count', field: null, state: null, figure: entity.rows.length, tone: null,
+    from: `count the rows of ${noun}`,
+  });
+
+  if (!skipInState) {
+    const att = attentionState(entity);
+    if (att) {
+      const n = rowsInState(entity, att.field, att.value);
+      fields.push(att.field);
+      tiles.push({
+        measure: 'in_state', field: att.field, state: att.value, figure: n,
+        tone: n > 0 ? 'bad' : 'ok',
+        from: `count the rows whose ${att.field} is "${att.value}"`,
+      });
+    }
+  }
+
+  for (const f of measuredFields(entity)) {
+    const { over, warned } = rowsPastLimit(entity, f);
+    if (over === 0 && warned === 0) continue;
+    fields.push(f.key);
+    tiles.push({
+      measure: 'past_limit', field: f.key, state: null, figure: over,
+      tone: over > 0 ? 'bad' : 'attention',
+      from: `count the rows whose ${f.key} is over ${f.max}`,
+    });
+  }
+
+  /*
+   * ONLY AMOUNTS THE SCREEN ACTUALLY SHOWS.
+   *
+   * The pay applications screen lists `current payment due` and carries two other amounts on
+   * the entity. The band totalled the contract sum, printed "add the contract_total column",
+   * and the reader looking for that column could not find it. The recount line is the band's
+   * whole warrant, so a figure a reader cannot follow on the page they are on is the wrong
+   * figure however interesting it is, and the column they CAN follow is usually the one the
+   * screen chose to show for the same reason.
+   *
+   * A screen that declares no columns of its own shows the entity's, and then every amount is
+   * on the page and every one of them is fair game.
+   */
+  const visible = shownColumns.length ? shownColumns : entity.columns;
+  const amounts = visible.length
+    ? moneyFields(entity).filter((f) => visible.includes(f.key))
+    : moneyFields(entity);
+  for (const f of amounts) {
+    const { total, rows } = sumOfField(entity, f.key);
+    if (rows < MIN_KPI_SUM_ROWS) continue;
+    fields.push(f.key);
+    tiles.push({
+      measure: 'sum', field: f.key, state: null, figure: total, tone: null,
+      from: `add the ${f.key} column across ${rows} of ${entity.rows.length} rows`,
+    });
+  }
+
+  const nowAt = instantOf(now, anchor);
+  const earliest = nowAt === null ? null : earliestInstant(entity, anchor);
+  if (earliest && nowAt !== null && nowAt > earliest.at) {
+    fields.push(earliest.field);
+    tiles.push({
+      measure: 'oldest', field: earliest.field, state: null, figure: nowAt - earliest.at,
+      /*
+       * No tone. A duration is neither good nor bad until something states the line it is
+       * measured against, and this band will not invent that line to get a red tile.
+       */
+      tone: null,
+      from: `the earliest ${earliest.field} of ${earliest.rows} rows, measured against now`,
+    });
+  }
+
+  /*
+   * A band of one figure is the row count with a border around it, which is noise above a table
+   * that already shows the rows. Two is the point at which the figures relate to each other.
+   */
+  if (tiles.length < 2) {
+    return {
+      kind: 'kpi_band', entity: entity.key, reason: 'no_candidate_data', fallback: 'none',
+      detail: 'only a row count could be derived; no attention state, no stated ceiling, no amount column and no placeable time',
+    };
+  }
+
+  const shown = tiles.slice(0, MAX_KPI_TILES);
+  return {
+    kind: 'kpi_band',
+    entity: entity.key,
+    fields: Array.from(new Set(fields)),
+    items: shown.map((t) => (t.field ? `${t.measure}:${t.field}` : t.measure)),
+    capped: tiles.length > shown.length ? { shown: shown.length, total: tiles.length } : null,
+    tiles: shown,
   };
 }
 
@@ -518,6 +690,47 @@ export function visualPlan(spec: DemoSpec): VisualPlanResult {
     if (entity) {
       const quote = planQuoteBlocks(entity);
       if (quote) blocks.push(quote);
+    }
+
+    /*
+     * THE BAND GOES FIRST, ON EVERY SCREEN THAT HAS ROWS.
+     *
+     * Not only on the home page. The screens that read as dry are precisely the ones that are
+     * NOT the home page: a list of checked calculations, a log, a roster. None of them had a
+     * branch above that put anything over their table, so whatever the table did not say, the
+     * screen did not say.
+     *
+     * Planned LAST and moved to the front, which is not a detail. Whether the band repeats a
+     * figure depends on what this screen actually drew, and that is only knowable once the
+     * composition above has run. The first version of this decided from the screen's TYPE, and
+     * a home screen whose status pills had been refused for want of data then lost its
+     * attention count from both places at once. A composition rule that reads a label instead
+     * of the result is a rule that is right until the data is thin, which is exactly when a
+     * reader needs the figure most.
+     *
+     * A home screen takes its band from the PRIMARY work entity, because a home page is about
+     * the work rather than about whichever entity the screen happens to name.
+     */
+    const bandSource = screen.type === 'home'
+      ? (entities.find((e) => e.key === primary) || entity)
+      : entity;
+    /*
+     * THROUGH THE SCREEN'S OWN NARROWING CLAUSE, which is not a refinement.
+     *
+     * The first version counted the entity. A math review screen declaring
+     * `{ check_type: 'arithmetic' }` shows five of seventeen checks, and the band over it read
+     * "17 Verification Checks" above a table of five, with a recount line instructing the
+     * reader to count rows that are not on the page. Every figure on such a screen was wrong
+     * in the same direction, and the tile that says how to check itself was the proof.
+     *
+     * A home screen has no clause of its own, so this is the identity there.
+     */
+    const bandEntity = bandSource ? entityOnScreen(bandSource, screen.where) : null;
+    if (bandEntity) {
+      const drawsPills = blocks.some((b) => b.kind === 'status_pills' && b.entity === bandEntity.key);
+      const band = planKpiBand(bandEntity, anchor, now, drawsPills, screen.columns);
+      if (isSkipped(band)) skipped.push(band as SkippedBlock);
+      else blocks.unshift(band as VisualBlock);
     }
     return { screen: screen.id, type: screen.type, blocks, skipped };
   });

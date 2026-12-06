@@ -41,6 +41,7 @@ const DRAWN_AS: Record<VisualKind, string> = {
   decision_cards: '.dcard',
   actor_summary: '.actors .actor',
   quote_block: '.quote blockquote',
+  kpi_band: '.kpis .kpi',
 };
 
 function render(spec: unknown, hash: string): Document {

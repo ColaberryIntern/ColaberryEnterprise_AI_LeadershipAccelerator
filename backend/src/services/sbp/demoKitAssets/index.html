@@ -195,6 +195,16 @@ main { padding: 28px 32px 48px; }
  * clipped tile label on the home screen. 180 caps the row at six across in 1,160px, which is
  * what the reference fits, and leaves five tiles 222px each.
  */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; margin: 0 0 var(--stack-gap); }
+.kpi { padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-left-color: var(--line); }
+.kpi .n { display: block; font: 600 30px/1.1 var(--display); font-variant-numeric: tabular-nums; color: var(--ink); }
+.kpi .n small { font: inherit; font-size: 17px; color: var(--muted); }
+.kpi strong { display: block; margin-top: 6px; font-size: 13px; }
+.kpi .recount { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.kpi.t-att { border-left-color: var(--att); }
+.kpi.t-ok { border-left-color: var(--ok-ink); }
+.kpi.t-bad { border-left-color: var(--bad-ink); }
+.kpi.t-bad .n { color: var(--bad-ink); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .tile { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
 .tile:hover { border-color: var(--accent); color: var(--ink); }
@@ -905,8 +915,25 @@ table.matrix td { font-variant-numeric: tabular-nums; }
     var src = s.from || [];
     return src.length ? '<p class="from">In the plan: ' + src.map(esc).join(', ') + (s.release ? ' · ships in ' + esc(s.release) : '') + '</p>' : '';
   }
+  /**
+   * ONE HOOK FOR THE BAND, rather than eleven.
+   *
+   * Every screen type's renderer calls `head`, and the screens that read as dry are exactly the
+   * ones with no composition branch of their own: a list of checked calculations, a log, a
+   * roster. Adding the band to each renderer would have reached the home page first and those
+   * screens last, which is backwards. Here it reaches all of them at once, and a screen whose
+   * entity has too few rows gets nothing, because the plan declined to emit a block.
+   *
+   * `CURRENT` is the screen being drawn, set immediately before the renderer is called. On the
+   * fallback route it is a name no plan matches, so `planFor` returns null and the page comes
+   * up exactly as it did before: the band is never the reason a screen fails to render.
+   */
   function head(s, extra) {
-    return '<div class="head"><div><h1>' + esc(fill(s.title, null, {})) + '</h1>' + (s.subtitle ? '<p>' + esc(fill(s.subtitle, null, {})) + '</p>' : '') + fromLine(s) + '</div>' + (extra || '') + '</div>';
+    var band = '';
+    try { band = vKpis(blockOf(planFor(CURRENT), 'kpi_band')); } catch (err) {
+      if (window.console && console.warn) console.warn('[demo] band skipped:', err && err.message);
+    }
+    return '<div class="head"><div><h1>' + esc(fill(s.title, null, {})) + '</h1>' + (s.subtitle ? '<p>' + esc(fill(s.subtitle, null, {})) + '</p>' : '') + fromLine(s) + '</div>' + (extra || '') + '</div>' + band;
   }
   function queueCards(sid, limit) {
     var q = SPEC.screens[sid], rows = pick(q.entity, q.pending);
@@ -1123,6 +1150,84 @@ table.matrix td { font-variant-numeric: tabular-nums; }
       }).join('');
     }).join('');
     return out ? '<section class="card chart"><div class="chart-head"><h3>In their own words</h3></div>' + out + '</section>' : '';
+  }
+
+  /**
+   * A BAND OF FIGURES under the screen title: how many, how much, how many are late.
+   *
+   * ## What makes this different from the tiles beside it
+   *
+   * `vStatusTiles` colors a tile because of WHICH STATE it counts. This colors a tile because
+   * of WHAT ITS NUMBER IS: four items in the state the spec itself tones as needing attention
+   * is red, none of them is green, and a total has no color because a total is not good or bad.
+   *
+   * ## The recount line
+   *
+   * Every tile prints how to arrive at its own figure from the table on the same screen. It is
+   * not a caption and it is not decoration. A band is the one place in this engine where a
+   * number appears that is not in any row, so it is the one place a reader has no way to check
+   * unless the page tells them how. The plan refuses to emit a tile that cannot produce that
+   * line, so if a tile is here, the line is here.
+   */
+  function vKpis(b) {
+    if (!b || !b.tiles || !b.tiles.length) return '';
+    var ekey = b.entity;
+    var cells = b.tiles.map(function (t) {
+      var f = t.field ? field(ekey, t.field) : null;
+      var tone = t.tone === 'bad' ? ' t-bad' : t.tone === 'attention' ? ' t-att' : t.tone === 'ok' ? ' t-ok' : '';
+      var fig = kpiFigure(t, f);
+      var name = kpiLabel(t, f, ekey);
+      if (!fig || !name) return '';
+      return '<div class="kpi' + tone + '"><span class="n">' + fig + '</span>' +
+        '<strong>' + esc(name) + '</strong>' +
+        '<span class="recount">To check: ' + esc(t.from) + '</span></div>';
+    }).join('');
+    return cells ? '<div class="kpis">' + cells + '</div>' : '';
+  }
+
+  /** The figure itself, formatted the way the same value is formatted inside a cell. */
+  function kpiFigure(t, f) {
+    if (t.measure === 'sum') {
+      var amount = Number(t.figure);
+      var shown = isFinite(amount) ? amount.toLocaleString('en-US') : String(t.figure);
+      return (f && f.currency ? esc(f.currency) + ' ' : '') + esc(shown);
+    }
+    if (t.measure === 'oldest') return kpiSince(t.figure);
+    return esc(String(t.figure));
+  }
+
+  /**
+   * A waited duration, in the two largest units that still mean something.
+   *
+   * Rounded DOWN at every step. "3h" for three hours and fifty nine minutes understates the
+   * wait, and on a band whose whole job is to surface what is stuck, understating is the safe
+   * direction to be wrong in.
+   */
+  function kpiSince(ms) {
+    var mins = Math.floor(ms / 60000);
+    if (mins < 1) return 'under a minute';
+    var d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+    if (d) return esc(d + 'd') + (h ? '<small> ' + h + 'h</small>' : '');
+    if (h) return esc(h + 'h') + (m ? '<small> ' + m + 'm</small>' : '');
+    return esc(m + 'm');
+  }
+
+  /** What the figure is OF, in the spec's own words wherever the spec supplies them. */
+  function kpiLabel(t, f, ekey) {
+    var e = ent(ekey) || {};
+    if (t.measure === 'count') return e.plural || e.label || ekey;
+    if (t.measure === 'in_state') {
+      return ((f && f.labels) ? f.labels[t.state] : null) || t.state;
+    }
+    if (t.measure === 'past_limit') return 'Over ' + ((f && f.label) ? f.label.toLowerCase() : t.field);
+    if (t.measure === 'sum') {
+      // "Total total retainage" is what prefixing unconditionally produced on a real client
+      // spec. A field whose own label already says what it is does not need saying twice.
+      var what = (f && f.label) ? f.label : t.field;
+      return /^total/i.test(what) ? what : 'Total ' + String(what).toLowerCase();
+    }
+    if (t.measure === 'oldest') return 'Oldest has waited';
+    return t.field || t.measure;
   }
 
   /** Headline tiles: one per status value, counted from the rows. */

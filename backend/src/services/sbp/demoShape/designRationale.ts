@@ -291,6 +291,17 @@ function demoReasons(spec: SpecLookView, plan: PlanView): Reason[] {
 
 /** What a block's kind is FOR, and what the plain table it replaces could not have shown. */
 const KIND_ARGUMENT: Readonly<Record<string, { because: string; instead_of: string }>> = {
+  /*
+   * Added with the kind itself, 2026-12-05. The four kinds above that had to be back-filled are
+   * the reason: a kind shipped without an argument does not fail loudly, it falls through to
+   * filler and the page quietly stops being defensible.
+   */
+  kpi_band: {
+    because: 'The question a reader opens a screen with is how it is going, and a table of rows '
+      + 'answers how each row is, so the totals and the count that is late exist only in the '
+      + 'head of a reader who adds the column themselves.',
+    instead_of: 'a table whose columns the reader totals by eye',
+  },
   timeline: {
     because: 'The question on this screen is when things are due against now, and a column of '
       + 'timestamps makes a reader do that arithmetic in their head for every row.',
