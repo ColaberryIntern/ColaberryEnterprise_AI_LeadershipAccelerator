@@ -2838,6 +2838,7 @@ export async function sendBriefingEmail(to: string, data: ExecutiveBriefingData)
   <p>${overallTone}</p>
 
   ${campaignSection}
+  ${data.marketplaceLine ? `<div class="highlight"><strong>Marketplace:</strong> ${escapeHtml(data.marketplaceLine)}</div>` : ''}
 
   <div class="sys">
     <strong>System:</strong> ${fleetAssessment} ${alertAssessment} ${tickets.criticalOpen > 0 ? tickets.criticalOpen + ' critical tickets.' : ''}

@@ -21,6 +21,7 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
  *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
+ *   GET  /api/board/marketplace/metrics         MK3.3: measured SYNAPSE efficiency (medians, counts, win rate, builds)
  *   POST /api/board/marketplace/:id/ladder      Won (MK3.2): write the Claude Code build ladder into its list, then
  *                                               building; also Retry ladder. Built from the person's Won scope note.
  *   POST /api/board/marketplace/:id/sync        Retry sync (MK3.1): apply any pending Basecamp effects of its status changes
@@ -79,6 +80,24 @@ router.get('/api/board/marketplace/queries', async (_req, res) => {
   try {
     sendValidated(res, QueriesOut, { queries: await listQueries() }, 'board_marketplace_queries');
   } catch (err) { fail(res, err, 'board_marketplace_queries_failed'); }
+});
+
+const Num = z.number().nullable();
+const MetricsOut = z.object({
+  stages: z.array(z.object({ key: z.string(), label: z.string(), medianMinutes: Num, n: z.number() }).strict()),
+  counts: z.record(z.string(), z.number()), submitted: z.number(),
+  winRate: z.object({ value: Num, won: z.number(), lost: z.number() }).strict(), avgWonValue: Num,
+  builds: z.object({ medianHours: Num, n: z.number(), items: z.array(z.object({ id: z.string(), hours: z.number() }).strict()) }).strict(),
+}).strict();
+const MetricsQuery = z.object({}).strict();
+
+// MK3.3: read-only; approvers only (the average won value is internal).
+router.get('/api/board/marketplace/metrics', async (req, res) => {
+  if (!MetricsQuery.safeParse(req.query ?? {}).success) { bad(res, 'Metrics take no query.'); return; }
+  try {
+    const { loadMetrics } = await import('../../services/marketplace/marketplaceMetricsIo');
+    sendValidated(res, MetricsOut, await loadMetrics(), 'board_marketplace_metrics');
+  } catch (err) { fail(res, err, 'board_marketplace_metrics_failed'); }
 });
 
 router.post('/api/board/marketplace/pull', async (req, res) => {
