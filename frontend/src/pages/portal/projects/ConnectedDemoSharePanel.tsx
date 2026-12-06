@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getConnectedDemoShare,
   setConnectedDemoShare,
+  getDemoPublishReview,
   ConnectedDemoShareRequestError,
   type ConnectedDemoShareState,
+  type DemoPublishReview,
 } from './connectedDemoShareApi';
 
 /**
@@ -64,12 +66,122 @@ const absolute = (url: string): string =>
 
 const MAX_DATA_MODEL_BYTES = 1_000_000;
 
+/**
+ * What this demo says in public, next to what the client actually said.
+ *
+ * ## Why a human reads this instead of a guard refusing it
+ *
+ * `contentPolicy` on the server keeps restricted `projects` columns out of a spec, and on the
+ * path that serves enterprise clients that leaves a hole: measured on 2026-12-06, its only live
+ * needle there is our own organization name, because the client's brief is not on the project row
+ * at all. Making the brief another needle was rejected, because a demo built FROM a brief shares
+ * its vocabulary by construction and the guard would refuse the legitimate demo along with the
+ * leak. So the overlap is shown rather than blocked, and the judgment stays with the person whose
+ * client it is.
+ *
+ * ## The one thing this block must never do
+ *
+ * Say "nothing found" when nothing was looked at. `compared` is false both when overlap was found
+ * AND when there was nothing to compare, so each of the three outcomes is rendered as itself:
+ * found, clean, or could not check.
+ */
+function DemoPublishReview({
+  review,
+  acked,
+  onAck,
+}: {
+  review: DemoPublishReview;
+  acked: boolean;
+  onAck: (next: boolean) => void;
+}): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const found = review.overlaps.length > 0;
+  const nothingToCompare = review.statements_compared === 0;
+
+  return (
+    <div className="border rounded p-2 mb-2 small" data-testid="demo-publish-review">
+      {found && (
+        <>
+          <p className="mb-1">
+            <strong>
+              {review.overlaps.length === 1
+                ? `1 place reuses your client's own wording.`
+                : `${review.overlaps.length} places reuse your client's own wording.`}
+            </strong>{' '}
+            Read them before you publish: this link has no login and no expiry.
+          </p>
+          <ul className="mb-2 ps-3">
+            {review.overlaps.slice(0, 8).map((o, i) => (
+              <li key={`${o.path}-${i}`} className="mb-1">
+                <span className="text-muted">{o.path}</span>: &ldquo;{o.shared}&rdquo;
+                {o.statement.verbatim && <span className="text-muted"> (their words)</span>}
+              </li>
+            ))}
+          </ul>
+          {review.overlaps.length > 8 && (
+            <p className="text-muted mb-2">and {review.overlaps.length - 8} more.</p>
+          )}
+          <div className="form-check">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id={`demo-review-ack-${review.project_id}`}
+              checked={acked}
+              onChange={(e) => onAck(e.target.checked)}
+            />
+            <label className="form-check-label" htmlFor={`demo-review-ack-${review.project_id}`}>
+              I have read these and they are fine to publish.
+            </label>
+          </div>
+        </>
+      )}
+
+      {!found && !nothingToCompare && (
+        <p className="mb-1">
+          Checked against {review.statements_compared} things your client said. None of their
+          wording appears in the demo. Reading the demo is still the only way to catch a rephrasing.
+        </p>
+      )}
+
+      {!found && nothingToCompare && (
+        <p className="mb-1">
+          {review.understanding_missing
+            ? 'No client interview is on file for this project, so there was nothing to compare against.'
+            : 'The interview on file had nothing long enough to compare against.'}{' '}
+          This is not a pass. Read the demo before you publish it.
+        </p>
+      )}
+
+      <button
+        type="button"
+        className="btn btn-link btn-sm p-0"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
+        {open ? 'Hide' : 'Show'} what the demo says in public ({review.prose.length} of{' '}
+        {review.strings_scanned} strings)
+      </button>
+      {open && (
+        <ul className="mt-1 mb-0 ps-3" data-testid="demo-publish-review-prose">
+          {review.prose.map((line) => (
+            <li key={line.path} className="mb-1">
+              <span className="text-muted">{line.path}</span>: {line.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function ConnectedDemoSharePanel({ projectId, hasConnectedDemoStory }: Props): React.ReactElement | null {
   const [state, setState] = useState<ConnectedDemoShareState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [review, setReview] = useState<DemoPublishReview | null>(null);
+  const [acked, setAcked] = useState(false);
   const [dataModel, setDataModel] = useState<unknown>(undefined);
   const [fileName, setFileName] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -173,6 +285,25 @@ export default function ConnectedDemoSharePanel({ projectId, hasConnectedDemoSto
       .catch(() => setCopied(false));
   };
 
+  /*
+   * Load the review only for a demo that is built and not yet published, which is the only moment
+   * it can change a decision. A published demo's link is already in the world, and an unbuilt one
+   * has no prose to read, so fetching in either state would be a request that cannot matter.
+   *
+   * A failed review is left null and never blocks publishing: this is a reading aid, and a panel
+   * that refuses to publish because a secondary read failed would be a worse bug than the one the
+   * review exists to catch.
+   */
+  useEffect(() => {
+    const unpublishedAndBuilt = !!state && !state.enabled && (state.has_spec || state.can_publish_without_data_model === true);
+    if (!unpublishedAndBuilt) { setReview(null); return; }
+    let live = true;
+    getDemoPublishReview(projectId)
+      .then((r) => { if (live) setReview(r); })
+      .catch(() => { if (live) setReview(null); });
+    return () => { live = false; };
+  }, [projectId, state]);
+
   const published = !!state?.enabled && !!state?.url;
   const generated = !!state?.has_spec && !published;
   /** The platform built this project's demo, so publishing adopts it and needs no file. */
@@ -186,6 +317,14 @@ export default function ConnectedDemoSharePanel({ projectId, hasConnectedDemoSto
    * those gets no card, which is also what the pre-load state looks like, so there is no flash of
    * an empty panel on the projects that will never show it.
    */
+  /*
+   * Publishing waits ONLY when the review actually found the client's wording and nobody has said
+   * it is fine. A review that could not run does not block: on a student-built project there is no
+   * client interview by design, and a panel that demanded a tick-box from every student to clear a
+   * check that never applied to them would be noise, which is how a real warning stops being read.
+   */
+  const waitingOnReview = !!review && review.overlaps.length > 0 && !acked;
+
   const offerable = hasConnectedDemoStory || published || generated || adoptable;
   if (!offerable) return null;
 
@@ -222,7 +361,13 @@ export default function ConnectedDemoSharePanel({ projectId, hasConnectedDemoSto
             <p className="small mb-2">
               Your demo is built and private. Publishing gives it a link anybody can open.
             </p>
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(true)}>
+            {review && <DemoPublishReview review={review} acked={acked} onAck={setAcked} />}
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={busy || waitingOnReview}
+              onClick={() => run(true)}
+            >
               {busy ? 'Publishing...' : 'Publish my demo'}
             </button>
           </>
@@ -234,7 +379,13 @@ export default function ConnectedDemoSharePanel({ projectId, hasConnectedDemoSto
               Your demo is built and private. Publishing gives it a link anybody can open, with no
               login and no expiry.
             </p>
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(true)}>
+            {review && <DemoPublishReview review={review} acked={acked} onAck={setAcked} />}
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              disabled={busy || waitingOnReview}
+              onClick={() => run(true)}
+            >
               {busy ? 'Publishing...' : 'Publish my demo'}
             </button>
           </>

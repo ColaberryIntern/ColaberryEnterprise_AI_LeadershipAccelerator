@@ -136,7 +136,15 @@ export class ConnectedDemoShareError extends Error {
  * An archived project is 404, not 403. It is not theirs to publish any more, and saying
  * "forbidden" would imply somebody else may.
  */
-async function authorizeProject(enrollmentId: string, projectId: string): Promise<Project> {
+/*
+ * EXPORTED because the pre-publish review authorizes the same way, and an auth rule with two
+ * implementations is an auth rule that will drift. `demoPublishReviewService` calls this
+ * rather than repeating the 404-versus-403 distinction above.
+ */
+export async function authorizeProjectForDemo(
+  enrollmentId: string,
+  projectId: string,
+): Promise<Project> {
   const project = await Project.findByPk(projectId);
   if (!project || project.archived_at != null) {
     throw new ConnectedDemoShareError('NotFoundError', 'no such project');
@@ -187,7 +195,7 @@ export async function getConnectedDemoShare(
   enrollmentId: string,
   projectId: string,
 ): Promise<ConnectedDemoShareState> {
-  return stateFor(await authorizeProject(enrollmentId, projectId));
+  return stateFor(await authorizeProjectForDemo(enrollmentId, projectId));
 }
 
 /**
@@ -198,7 +206,7 @@ export async function setConnectedDemoShare(
   enrollmentId: string,
   input: SetConnectedDemoShareInput,
 ): Promise<ConnectedDemoShareState> {
-  const project = await authorizeProject(enrollmentId, input.project_id);
+  const project = await authorizeProjectForDemo(enrollmentId, input.project_id);
 
   if (!input.enabled) {
     // Revoke. The spec is LEFT IN PLACE on purpose: clearing it as well would mean a student who
