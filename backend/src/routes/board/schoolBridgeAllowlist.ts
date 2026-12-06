@@ -106,6 +106,10 @@ export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/cert-prep/sessions/:sessionId' },
   { method: 'POST', pattern: '/api/portal/cert-prep/sessions/:sessionId/responses' },
   { method: 'POST', pattern: '/api/portal/cert-prep/sessions/:sessionId/complete' },
+  // SW4.6 (CC-20261205-sch1): the SYNAPSE School Career tab. Your interviews (read) and Add an interview from a job
+  // description (the portal writes the practice questions). Video attempts, phone mocks and plans stay on the website.
+  { method: 'GET', pattern: '/api/portal/career-prep/summary' },
+  { method: 'POST', pattern: '/api/portal/career-prep/interviews' },
 ];
 
 /** Routes that mint credentials: refused even if someone adds them to BRIDGE_ROUTES by mistake. */
