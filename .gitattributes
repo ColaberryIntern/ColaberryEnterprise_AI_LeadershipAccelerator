@@ -66,3 +66,5 @@ backend/src/routes/__tests__/fixtures/board-library/** -text
 
 # SYNAPSE School mac installer (SE2.2): bash on a student Mac fails on CRLF, so it is always LF.
 backend/public/board/site/install-mac.sh text eol=lf
+# Hashed byte for byte by the real Docker deploy test (R9): never convert its line endings.
+scripts/__tests__/lib/realdocker/recovery-blocks.md text eol=lf
