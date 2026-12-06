@@ -1,0 +1,85 @@
+/**
+ * MK1.2 against a REAL Postgres: the schema runs twice cleanly, a double upsert leaves one row and keeps the status,
+ * and a transition writes exactly one event atomically. A mock cannot prove ON CONFLICT or FOR UPDATE behave; this can.
+ *
+ *   docker run --rm -d --name pg-marketplace -p 55471:5432 -e POSTGRES_PASSWORD=pw postgres:16-alpine
+ *   DATABASE_URL=postgres://postgres:pw@localhost:55471/postgres npx jest -c jest.config.ts opportunityRepo.integration
+ *   docker rm -f pg-marketplace
+ *
+ * With no DATABASE_URL the suite SKIPS and says so. Never point it at production: it inserts rows (deleted by id after).
+ */
+import { randomUUID } from 'crypto';
+
+jest.setTimeout(120_000);
+
+const HAS_DB = Boolean(process.env.DATABASE_URL);
+const describeIfDb = HAS_DB ? describe : describe.skip;
+if (!HAS_DB) {
+  // eslint-disable-next-line no-console
+  console.warn('[opportunityRepo.integration] SKIPPED: no DATABASE_URL. CI runs it in the integration tier.');
+}
+
+describeIfDb('marketplace store on a real database', () => {
+  let sequelize: import('sequelize').Sequelize;
+  let schema: typeof import('../../../db/ensureMarketplaceSchema');
+  let repo: typeof import('../opportunityRepo');
+  const created: string[] = [];
+  const person = { kind: 'person' as const, email: 'approver@example.com' };
+
+  beforeAll(async () => {
+    ({ sequelize } = await import('../../../config/database'));
+    schema = await import('../../../db/ensureMarketplaceSchema');
+    repo = await import('../opportunityRepo');
+  });
+
+  afterAll(async () => {
+    if (created.length) {
+      await sequelize.query('DELETE FROM marketplace_opportunity_events WHERE opportunity_id = ANY($1::uuid[])', { bind: [created] });
+      await sequelize.query('DELETE FROM marketplace_opportunities WHERE id = ANY($1::uuid[])', { bind: [created] });
+    }
+    await sequelize.close();
+  });
+
+  it('the schema runs twice and reports all tables present both times', async () => {
+    await expect(schema.ensureMarketplaceSchema()).resolves.toBe(true);
+    await expect(schema.ensureMarketplaceSchema()).resolves.toBe(true);
+  });
+
+  it('a double upsert leaves one row, refreshes proposals_count, and keeps the status', async () => {
+    const jobId = `it-${randomUUID()}`;
+    const first = await repo.upsertOpportunity({ source: 'manual', sourceJobId: jobId, title: 'First title', proposalsCount: 3, skills: ['llm'] });
+    created.push(first.opportunity.id);
+    expect(first.inserted).toBe(true);
+    await repo.transitionOpportunity(first.opportunity.id, 'scored', { kind: 'system', name: 'scorer' });
+
+    const second = await repo.upsertOpportunity({ source: 'manual', sourceJobId: jobId, title: 'Changed title', proposalsCount: 9 });
+    expect(second.inserted).toBe(false);
+    expect(second.opportunity.id).toBe(first.opportunity.id);
+    expect(second.opportunity).toMatchObject({ title: 'First title', proposalsCount: 9, status: 'scored', skills: ['llm'] });
+
+    const third = await repo.upsertOpportunity({ source: 'manual', sourceJobId: jobId, title: 'x' }); // no count: keep 9
+    expect(third.opportunity.proposalsCount).toBe(9);
+
+    const [rows] = await sequelize.query('SELECT count(*)::int AS n FROM marketplace_opportunities WHERE source = $1 AND source_job_id = $2', { bind: ['manual', jobId] });
+    expect((rows as Array<{ n: number }>)[0].n).toBe(1);
+  });
+
+  it('a transition writes exactly one event; repeating it writes none; an illegal one writes none', async () => {
+    const { opportunity } = await repo.upsertOpportunity({ source: 'manual', sourceJobId: `it-${randomUUID()}`, title: 'T' });
+    created.push(opportunity.id);
+    await repo.transitionOpportunity(opportunity.id, 'scored', { kind: 'system', name: 'scorer' });
+    await repo.transitionOpportunity(opportunity.id, 'opened', person, 'go');
+    await repo.transitionOpportunity(opportunity.id, 'opened', person, 'go again');
+    await expect(repo.transitionOpportunity(opportunity.id, 'submitted', { kind: 'system', name: 'drafter' })).rejects.toThrow('only a person');
+
+    const [events] = await sequelize.query(
+      'SELECT from_status, to_status, actor_kind, actor FROM marketplace_opportunity_events WHERE opportunity_id = $1 ORDER BY created_at',
+      { bind: [opportunity.id] },
+    );
+    expect(events).toEqual([
+      { from_status: 'new', to_status: 'scored', actor_kind: 'system', actor: 'scorer' },
+      { from_status: 'scored', to_status: 'opened', actor_kind: 'person', actor: 'approver@example.com' },
+    ]);
+    expect((await repo.getOpportunity(opportunity.id))?.status).toBe('opened');
+  });
+});

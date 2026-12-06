@@ -127,6 +127,7 @@ import { ensureGovSubmissionSchema } from './db/ensureGovSubmissionSchema';
 import { ensureGovBidValueSchema } from './db/ensureGovBidValueSchema';
 import { ensureEnterpriseDealValueSchema } from './db/ensureEnterpriseDealValueSchema';
 import { ensureServiceOfferingSchema } from './db/ensureServiceOfferingSchema';
+import { ensureMarketplaceSchema } from './db/ensureMarketplaceSchema';
 import { ensureCaseStudyServiceLinkSchema } from './db/ensureCaseStudyServiceLinkSchema';
 import { ensureCaseStudyExternalImportSchema } from './db/ensureCaseStudyExternalImportSchema';
 import { ensureServiceGapSchema } from './db/ensureServiceGapSchema';
@@ -3164,6 +3165,10 @@ async function start(): Promise<void> {
   // services the company offers and later match opportunities against them. No existing table is altered; it FKs to
   // nothing (tenant-scoped by tenant_id).
   await ensureServiceOfferingSchema();
+  // Marketplace Intake store (marketplace_opportunities, marketplace_queries, marketplace_opportunity_events; MK1.2).
+  // Additive NEW tables, no FK into anything, and NOT boot-required: ensureMarketplaceSchema never throws and logs a
+  // SchemaInvariantViolation naming any missing table, so a failure here cannot stop the port binding.
+  await ensureMarketplaceSchema();
   // Which case studies evidence which services (case_study_service_links). A single additive NEW join table, so a
   // bid can answer "what proves you can do this" with a record rather than prose. Unlike its siblings it DOES carry
   // foreign keys, both ON DELETE CASCADE: deleting a case study on 2026-10-02 rolled back on an undeclared FK, and
