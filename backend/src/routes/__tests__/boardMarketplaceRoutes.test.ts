@@ -18,6 +18,8 @@ const mockDraft = jest.fn();
 jest.mock('../../services/marketplace/draftProposalIo', () => ({ draftProposal: (...a: unknown[]) => mockDraft(...a) }));
 const mockSync = jest.fn(), mockGetOpp = jest.fn();
 jest.mock('../../services/marketplace/marketplaceSyncIo', () => ({ syncOpportunity: (...a: unknown[]) => mockSync(...a) }));
+const mockLadder = jest.fn();
+jest.mock('../../services/marketplace/buildLadderIo', () => ({ writeLadder: (...a: unknown[]) => mockLadder(...a) }));
 jest.mock('../../services/marketplace/opportunityRepo', () => ({ ...jest.requireActual('../../services/marketplace/opportunityRepo'), getOpportunity: (...a: unknown[]) => mockGetOpp(...a) }));
 
 import express from 'express';
@@ -50,6 +52,7 @@ const DRAFTED = { kind: 'drafted', version: 1, resumed: false, pending: [], chec
   draft: { coverLetter: 'Your team needs answers from its documents.', deliveredBy: 'the Colaberry delivery team',
     milestones: [{ name: 'Build', weeks: 4, price: '[PRICE: Ali to set]' }], screeningAnswers: [], citations: [] } };
 
+const LADDERED = { kind: 'written', groups: 3, todos: 10, url: 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9' };
 const SYNCED = { pending: 0, failures: 0, outOfSync: false, written: 2 };
 
 const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null: a 2-element row makes jest pass `done` as the 3rd arg
@@ -63,6 +66,7 @@ const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null:
   ['post', `/api/board/marketplace/${OP}/brief-post`, {}],
   ['post', `/api/board/marketplace/${OP}/draft`, {}],
   ['post', `/api/board/marketplace/${OP}/sync`, {}],
+  ['post', `/api/board/marketplace/${OP}/ladder`, {}],
 ];
 const call = (m: string, p: string, body?: object | null) => (m === 'get' ? request(app).get(p) : request(app).post(p).send(body ?? {}));
 
@@ -75,7 +79,7 @@ beforeEach(() => {
   mockEnsure.mockResolvedValue({ kind: 'opened', url: 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9', pending: [] });
   mockPostBrief.mockResolvedValue('posted');
   mockDraft.mockResolvedValue(DRAFTED);
-  mockSync.mockResolvedValue(SYNCED); mockGetOpp.mockResolvedValue({ id: OP });
+  mockLadder.mockResolvedValue(LADDERED); mockSync.mockResolvedValue(SYNCED); mockGetOpp.mockResolvedValue({ id: OP });
   mockDetail.mockResolvedValue({ opportunity: det, brief: { title: 'Upwork job: Fake', headline: 'Go at 74/100.', html: '<!doctype html>' } }); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
@@ -88,7 +92,7 @@ describe('the gate on every marketplace route', () => {
     const r = await call(m, p, body).set(as(INTERN));
     expect(r.status).toBe(403);
     expect(r.body.error_class).toBe('NotAnApprover');
-    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief, mockDraft, mockSync]) expect(f).not.toHaveBeenCalled();
+    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief, mockDraft, mockSync, mockLadder]) expect(f).not.toHaveBeenCalled();
   });
   it.each(ROUTES)('%s %s: an approver gets a 2xx', async (m, p, body) => {
     const r = await call(m, p, body).set(as(ALI));
@@ -237,6 +241,38 @@ describe('MK3.1: the Basecamp status sync', () => {
     const r = await request(app).get('/api/board/marketplace/work').set(as(ALI));
     expect(r.status).toBe(200);
     expect(r.body.opportunities[0].bcSync).toEqual({ pending: 1, failures: 3, outOfSync: true });
+  });
+});
+
+describe('MK3.2: POST /:id/ladder (Won and Retry ladder)', () => {
+  const post = (body: object = {}) => request(app).post(`/api/board/marketplace/${OP}/ladder`).set(as(ALI)).send(body);
+  it('200 written with the list URL; the person who pressed is passed through', async () => {
+    const r = await post();
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual(LADDERED);
+    expect(mockLadder).toHaveBeenCalledWith(OP, 'ali@colaberry.com');
+  });
+  it('200 exists on a second press; 200 partial lists what is left', async () => {
+    mockLadder.mockResolvedValue({ kind: 'exists', groups: 3, todos: 0, url: null });
+    expect((await post()).body.kind).toBe('exists');
+    mockLadder.mockResolvedValue({ kind: 'partial', pending: ['Finish the build ladder (press Retry ladder)'], url: null });
+    const r = await post();
+    expect(r.status).toBe(200);
+    expect(r.body.pending).toEqual(['Finish the build ladder (press Retry ladder)']);
+  });
+  it.each([['not_found', 404, 'NotFound'], ['not_won', 409, 'NotWon'], ['no_list', 409, 'NoTicket'], ['no_scope', 409, 'NoScope'], ['model_failed', 502, 'UpstreamUnavailable']])(
+    '%s -> %i %s with the message', async (kind, code, cls) => {
+      mockLadder.mockResolvedValue({ kind, message: `fake ${kind}` });
+      const r = await post();
+      expect(r.status).toBe(code);
+      expect(r.body).toEqual({ error: `fake ${kind}`, error_class: cls });
+    });
+  it('400 with a body (nothing written); 404 malformed id; 500 when it throws, logged', async () => {
+    expect((await post({ force: true })).status).toBe(400);
+    expect((await request(app).post('/api/board/marketplace/not-a-uuid/ladder').set(as(ALI)).send({})).status).toBe(404);
+    expect(mockLadder).not.toHaveBeenCalled();
+    mockLadder.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    expect((await post()).status).toBe(500);
   });
 });
 

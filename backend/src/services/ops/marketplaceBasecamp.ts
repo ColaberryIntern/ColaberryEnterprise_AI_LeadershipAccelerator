@@ -54,6 +54,17 @@ export async function todosIn(listId: string, project = marketplaceProject()): P
   return [...(await bcGetAll<BcTodo>(base)), ...(await bcGetAll<BcTodo>(`${base}?completed=true`))];
 }
 
+/** A list's to-do groups (a group is itself a to-do list: add to-dos to it with createTodo(group.id, ...)). MK3.2. */
+export async function groupsIn(listId: string, project = marketplaceProject()): Promise<BcList[]> {
+  return bcGetAll<BcList>(`/buckets/${project}/todolists/${listId}/groups.json`);
+}
+
+export async function createGroup(listId: string, name: string, project = marketplaceProject()): Promise<BcList> {
+  const made = await bcPost<BcList>(`/buckets/${project}/todolists/${listId}/groups.json`, { name });
+  if (!made?.id) throw new Error('Basecamp did not return the new group.');
+  return made;
+}
+
 export interface NewTodo { content: string; description: string; assigneeIds: number[]; dueOn: string }
 
 /** One to-do, always assigned and dated (the house rule: every to-do has an assignee and a due date). */

@@ -21,6 +21,8 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
  *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
+ *   POST /api/board/marketplace/:id/ladder      Won (MK3.2): write the Claude Code build ladder into its list, then
+ *                                               building; also Retry ladder. Built from the person's Won scope note.
  *   POST /api/board/marketplace/:id/sync        Retry sync (MK3.1): apply any pending Basecamp effects of its status changes
  *   POST /api/board/marketplace/:id/draft       Draft (MK2.4): { overrideAiRestriction? } -> the checked draft, posted on
  *                                               the "Draft proposal" to-do. Drafts only; nothing is ever submitted.
@@ -153,6 +155,25 @@ router.post('/api/board/marketplace/:id/sync', async (req, res) => {
     const { syncOpportunity } = await import('../../services/marketplace/marketplaceSyncIo');
     sendValidated(res, z.object({ sync: SyncOut.nullable() }).strict(), { sync: await syncOpportunity(id) }, 'board_marketplace_sync');
   } catch (err) { fail(res, err, 'board_marketplace_sync_failed'); }
+});
+
+const LadderOut = z.object({ kind: z.enum(['written', 'exists', 'partial']), groups: z.number().optional(), todos: z.number().optional(),
+  pending: z.array(z.string()).optional(), url: z.string().nullable() }).strict();
+const LADDER_REFUSAL: Record<string, [number, string]> = {
+  not_found: [404, 'NotFound'], not_won: [409, 'NotWon'], no_list: [409, 'NoTicket'], no_scope: [409, 'NoScope'], model_failed: [502, 'UpstreamUnavailable'],
+};
+
+// Won (MK3.2) and Retry ladder: no body. 200 written/exists/partial; 409 not won, no list, no scope; 502 model failed.
+router.post('/api/board/marketplace/:id/ladder', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  if (!SyncBody.safeParse(req.body ?? {}).success) { bad(res, 'The ladder takes no body.'); return; }
+  try {
+    const { writeLadder } = await import('../../services/marketplace/buildLadderIo');
+    const out = await writeLadder(id, req.board!.email);
+    if (!('message' in out)) { sendValidated(res, LadderOut, out, 'board_marketplace_ladder'); return; } // written, exists or partial
+    const [code, cls] = LADDER_REFUSAL[out.kind];
+    res.status(code).json({ error: out.message, error_class: cls });
+  } catch (err) { fail(res, err, 'board_marketplace_ladder_failed'); }
 });
 
 const TicketOut = z.object({ url: z.string(), opened: z.boolean(), pending: z.array(z.string()) }).strict();
