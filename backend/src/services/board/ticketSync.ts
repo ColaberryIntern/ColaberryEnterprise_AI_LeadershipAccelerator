@@ -37,12 +37,14 @@ export interface SyncDeps {
   release: (ticketId: string, key: string) => Promise<void>;
   post: (todoId: string, html: string) => Promise<void>;
   complete: (todoId: string) => Promise<void>;
+  /** MK3.1: a marketplace ticket's status sync (marketplaceSyncIo.syncTicketForJob). Returns how many writes it made. */
+  marketplace?: (t: StoredTicket) => Promise<number>;
 }
 
 export interface SyncResult { tickets: number; posted: number; skipped: number; failed: number }
 
 async function eventsFor(t: StoredTicket, deps: SyncDeps, done: Set<string>): Promise<SyncEvent[] | null> {
-  // MK2.3: marketplace tickets have their own sync (MK3.1); never read one as an intern request.
+  // Marketplace tickets never reach here (syncTicket hands them to deps.marketplace); never read one as an intern request.
   if (t.subjectType === 'marketplace') return null;
   if (t.subjectType === 'gov') {
     const g = await deps.govSnapshot(t.subjectId);
@@ -56,6 +58,8 @@ async function eventsFor(t: StoredTicket, deps: SyncDeps, done: Set<string>): Pr
 
 /** One ticket: post its new events in order. Returns how many were posted; throws on the first failure (key released). */
 export async function syncTicket(t: StoredTicket, deps: SyncDeps): Promise<number | null> {
+  // MK3.1: a marketplace ticket keeps its list in step with the opportunity's status (its own keys and close gate).
+  if (t.subjectType === 'marketplace') return deps.marketplace ? deps.marketplace(t) : null;
   const done = await deps.posted(t.id);
   const events = await eventsFor(t, deps, done);
   if (!events) return null;

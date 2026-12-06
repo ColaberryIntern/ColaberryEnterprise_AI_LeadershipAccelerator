@@ -21,6 +21,7 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
  *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
+ *   POST /api/board/marketplace/:id/sync        Retry sync (MK3.1): apply any pending Basecamp effects of its status changes
  *   POST /api/board/marketplace/:id/draft       Draft (MK2.4): { overrideAiRestriction? } -> the checked draft, posted on
  *                                               the "Draft proposal" to-do. Drafts only; nothing is ever submitted.
  *
@@ -45,6 +46,7 @@ const Card = z.object({
   budgetType: z.string(), budgetMin: z.number().nullable(), budgetMax: z.number().nullable(), proposalsCount: z.number().nullable(),
   status: z.string(), score: z.number().nullable(), band: z.string().nullable(), bcListUrl: z.string().nullable(),
   pulledBy: z.string().nullable(), postedAt: z.string().nullable(), createdAt: z.string(), contentExpired: z.boolean(),
+  bcSync: z.object({ pending: z.number(), failures: z.number(), outOfSync: z.boolean() }).strict().optional(),
 }).strict();
 const Detail = Card.extend({
   description: z.string().nullable(), skills: z.array(z.string()), client: z.record(z.string(), z.unknown()).nullable(),
@@ -55,7 +57,9 @@ const QueriesOut = z.object({ queries: z.array(z.object({ id: z.string(), name: 
   category: z.string().nullable(), minBudget: z.number().nullable() }).strict()) }).strict();
 const PasteOut = z.object({ opportunity: Detail, inserted: z.boolean(), scored: z.boolean(), scoreNote: z.string().nullable() }).strict();
 const BriefOut = z.object({ opportunity: Detail, brief: z.object({ title: z.string(), headline: z.string(), html: z.string() }).strict() }).strict();
-const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean() }).strict();
+const SyncOut = z.object({ pending: z.number(), failures: z.number(), outOfSync: z.boolean(), written: z.number() }).strict();
+// sync: null when it has no Basecamp list yet, or when the sync itself could not run (logged; the status still changed).
+const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean(), sync: SyncOut.nullable() }).strict();
 
 const bad = (res: Response, error: string) => res.status(400).json({ error, error_class: 'ValidationError' });
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? 'Invalid request.';
@@ -117,12 +121,37 @@ router.post('/api/board/marketplace/:id/status', async (req, res) => {
   const b = StatusBody.safeParse(req.body ?? {});
   if (!b.success) { bad(res, firstIssue(b.error)); return; }
   try {
-    sendValidated(res, StatusOut, await setStatus(id, b.data.to, req.board!.email, b.data.note), 'board_marketplace_status');
+    const moved = await setStatus(id, b.data.to, req.board!.email, b.data.note);
+    sendValidated(res, StatusOut, { ...moved, sync: await syncQuietly(id) }, 'board_marketplace_status');
   } catch (err) {
     if (err instanceof OpportunityNotFoundError) { res.status(404).json({ error: 'Not found' }); return; }
     if (err instanceof IllegalTransitionError) { res.status(409).json({ error: err.message, error_class: 'IllegalTransition' }); return; }
     fail(res, err, 'board_marketplace_status_failed');
   }
+});
+
+/** MK3.1: the status is already committed; a sync problem is logged and shown, never a failed status change. */
+async function syncQuietly(id: string): Promise<z.infer<typeof SyncOut> | null> {
+  try {
+    const { syncOpportunity } = await import('../../services/marketplace/marketplaceSyncIo');
+    return await syncOpportunity(id);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'marketplace_sync_run_failed', outcome: 'failure',
+      error_class: (err as Error)?.name ?? 'UnknownError', context: { opportunity: id } }));
+    return null;
+  }
+}
+
+// Retry sync: no body. 200 { sync } (sync null = no Basecamp list yet), 404 unknown id.
+router.post('/api/board/marketplace/:id/sync', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  if (Object.keys(req.body ?? {}).length) { bad(res, 'Retry sync takes no body.'); return; }
+  try {
+    const { getOpportunity } = await import('../../services/marketplace/opportunityRepo');
+    if (!(await getOpportunity(id))) { res.status(404).json({ error: 'Not found' }); return; }
+    const { syncOpportunity } = await import('../../services/marketplace/marketplaceSyncIo');
+    sendValidated(res, z.object({ sync: SyncOut.nullable() }).strict(), { sync: await syncOpportunity(id) }, 'board_marketplace_sync');
+  } catch (err) { fail(res, err, 'board_marketplace_sync_failed'); }
 });
 
 const TicketOut = z.object({ url: z.string(), opened: z.boolean(), pending: z.array(z.string()) }).strict();

@@ -16,6 +16,9 @@ jest.mock('../../services/marketplace/marketplaceTicketIo', () => ({
 }));
 const mockDraft = jest.fn();
 jest.mock('../../services/marketplace/draftProposalIo', () => ({ draftProposal: (...a: unknown[]) => mockDraft(...a) }));
+const mockSync = jest.fn(), mockGetOpp = jest.fn();
+jest.mock('../../services/marketplace/marketplaceSyncIo', () => ({ syncOpportunity: (...a: unknown[]) => mockSync(...a) }));
+jest.mock('../../services/marketplace/opportunityRepo', () => ({ ...jest.requireActual('../../services/marketplace/opportunityRepo'), getOpportunity: (...a: unknown[]) => mockGetOpp(...a) }));
 
 import express from 'express';
 import request from 'supertest';
@@ -47,6 +50,8 @@ const DRAFTED = { kind: 'drafted', version: 1, resumed: false, pending: [], chec
   draft: { coverLetter: 'Your team needs answers from its documents.', deliveredBy: 'the Colaberry delivery team',
     milestones: [{ name: 'Build', weeks: 4, price: '[PRICE: Ali to set]' }], screeningAnswers: [], citations: [] } };
 
+const SYNCED = { pending: 0, failures: 0, outOfSync: false, written: 2 };
+
 const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null: a 2-element row makes jest pass `done` as the 3rd arg
   ['get', '/api/board/marketplace/work', null],
   ['get', '/api/board/marketplace/queries', null],
@@ -57,6 +62,7 @@ const ROUTES: Array<[string, string, object | null]> = [ // GET rows carry null:
   ['post', `/api/board/marketplace/${OP}/ticket`, {}],
   ['post', `/api/board/marketplace/${OP}/brief-post`, {}],
   ['post', `/api/board/marketplace/${OP}/draft`, {}],
+  ['post', `/api/board/marketplace/${OP}/sync`, {}],
 ];
 const call = (m: string, p: string, body?: object | null) => (m === 'get' ? request(app).get(p) : request(app).post(p).send(body ?? {}));
 
@@ -69,6 +75,7 @@ beforeEach(() => {
   mockEnsure.mockResolvedValue({ kind: 'opened', url: 'https://3.basecamp.com/3945211/buckets/49814305/todolists/9', pending: [] });
   mockPostBrief.mockResolvedValue('posted');
   mockDraft.mockResolvedValue(DRAFTED);
+  mockSync.mockResolvedValue(SYNCED); mockGetOpp.mockResolvedValue({ id: OP });
   mockDetail.mockResolvedValue({ opportunity: det, brief: { title: 'Upwork job: Fake', headline: 'Go at 74/100.', html: '<!doctype html>' } }); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
@@ -81,7 +88,7 @@ describe('the gate on every marketplace route', () => {
     const r = await call(m, p, body).set(as(INTERN));
     expect(r.status).toBe(403);
     expect(r.body.error_class).toBe('NotAnApprover');
-    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief, mockDraft]) expect(f).not.toHaveBeenCalled();
+    for (const f of [mockWork, mockQueries, mockExists, mockPaste, mockDetail, mockStatus, mockEnsure, mockPostBrief, mockDraft, mockSync]) expect(f).not.toHaveBeenCalled();
   });
   it.each(ROUTES)('%s %s: an approver gets a 2xx', async (m, p, body) => {
     const r = await call(m, p, body).set(as(ALI));
@@ -176,7 +183,7 @@ describe('POST /:id/status', () => {
   it('setting the same status twice is 200 same:true', async () => {
     mockStatus.mockResolvedValue({ from: 'submitted', to: 'submitted', same: true });
     const r = await request(app).post(`/api/board/marketplace/${OP}/status`).set(as(ALI)).send({ to: 'submitted' });
-    expect(r.body).toEqual({ from: 'submitted', to: 'submitted', same: true });
+    expect(r.body).toMatchObject({ from: 'submitted', to: 'submitted', same: true });
   });
   it('409 on an illegal transition, 404 on an unknown id', async () => {
     mockStatus.mockRejectedValue(new IllegalTransitionError('new', 'won', 'not an allowed edge'));
@@ -191,6 +198,45 @@ describe('POST /:id/status', () => {
       expect((await request(app).post(`/api/board/marketplace/${OP}/status`).set(as(ALI)).send({ to })).status).toBe(400);
     }
     expect(mockStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('MK3.1: the Basecamp status sync', () => {
+  it('a status change runs the sync and returns its result', async () => {
+    const r = await request(app).post(`/api/board/marketplace/${OP}/status`).set(as(ALI)).send({ to: 'submitted' });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ from: 'opened', to: 'submitted', same: false, sync: SYNCED });
+    expect(mockSync).toHaveBeenCalledWith(OP);
+  });
+  it('a sync that throws never fails the status change: 200 with sync null, logged', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockSync.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    const r = await request(app).post(`/api/board/marketplace/${OP}/status`).set(as(ALI)).send({ to: 'submitted' });
+    expect(r.status).toBe(200);
+    expect(r.body.sync).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('marketplace_sync_run_failed'));
+    warn.mockRestore();
+  });
+  it('Retry sync: 200 with the result; out of sync is reported; null when it has no list yet', async () => {
+    mockSync.mockResolvedValue({ pending: 1, failures: 3, outOfSync: true, written: 0 });
+    const r = await request(app).post(`/api/board/marketplace/${OP}/sync`).set(as(ALI)).send({});
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ sync: { pending: 1, failures: 3, outOfSync: true, written: 0 } });
+    mockSync.mockResolvedValue(null);
+    expect((await request(app).post(`/api/board/marketplace/${OP}/sync`).set(as(ALI)).send({})).body).toEqual({ sync: null });
+  });
+  it('Retry sync: 404 unknown or malformed id, 400 with a body', async () => {
+    mockGetOpp.mockResolvedValue(null);
+    expect((await request(app).post(`/api/board/marketplace/${OP}/sync`).set(as(ALI)).send({})).status).toBe(404);
+    expect((await request(app).post('/api/board/marketplace/not-a-uuid/sync').set(as(ALI)).send({})).status).toBe(404);
+    mockGetOpp.mockResolvedValue({ id: OP });
+    expect((await request(app).post(`/api/board/marketplace/${OP}/sync`).set(as(ALI)).send({ force: true })).status).toBe(400);
+  });
+  it('the work list carries the indicator on rows that have a list', async () => {
+    mockWork.mockResolvedValue([{ ...card, bcSync: { pending: 1, failures: 3, outOfSync: true } }]);
+    const r = await request(app).get('/api/board/marketplace/work').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.opportunities[0].bcSync).toEqual({ pending: 1, failures: 3, outOfSync: true });
   });
 });
 

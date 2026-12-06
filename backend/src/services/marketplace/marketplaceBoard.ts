@@ -34,6 +34,8 @@ export interface OpportunityCard {
   budgetType: string; budgetMin: number | null; budgetMax: number | null; proposalsCount: number | null;
   status: string; score: number | null; band: string | null; bcListUrl: string | null; pulledBy: string | null;
   postedAt: string | null; createdAt: string; contentExpired: boolean;
+  /** MK3.1: how far its Basecamp list is behind (work list only; absent when it has no list). */
+  bcSync?: { pending: number; failures: number; outOfSync: boolean };
 }
 
 export interface OpportunityDetail extends OpportunityCard {
@@ -63,7 +65,9 @@ export function toDetail(o: Opportunity): OpportunityDetail {
 /** go + look; all=true adds pass, rejected and unscored. Sorting is the repo's (band, score, newest). */
 export async function workList(all: boolean): Promise<OpportunityCard[]> {
   const rows = await listOpportunities(all ? {} : { bands: ['go', 'look'] });
-  return rows.map(toCard);
+  const { syncStates } = await import('./marketplaceSyncIo');
+  const states = await syncStates(rows.filter((o) => o.bcListId));
+  return rows.map((o) => { const s = states.get(o.id); return s ? { ...toCard(o), bcSync: s } : toCard(o); });
 }
 
 export interface BriefView { opportunity: OpportunityDetail; brief: { title: string; headline: string; html: string } }
