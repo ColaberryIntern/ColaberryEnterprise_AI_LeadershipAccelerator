@@ -4,6 +4,7 @@
  *
  *   subject_type 'request'  an intern tool or change request (subject_id = the request id, kind = 'tool' | 'change')
  *   subject_type 'gov'      a gov contract (subject_id = its delivery project id)
+ *   subject_type 'marketplace'  a marketplace opportunity (MK2.3; subject_id = its id; todo_id = to-do 1, list_id = its own list)
  *
  * Idempotency: saveTicket is INSERT ... ON CONFLICT DO NOTHING and returns whichever row is stored, so two clicks (or
  * two approvers) racing end with one ticket. claimEvent is the same on (ticket_id, event_key) and answers true only
@@ -15,7 +16,7 @@
  */
 import { QueryTypes } from 'sequelize';
 
-export type SubjectType = 'request' | 'gov';
+export type SubjectType = 'request' | 'gov' | 'marketplace';
 
 export interface StoredTicket {
   id: string;

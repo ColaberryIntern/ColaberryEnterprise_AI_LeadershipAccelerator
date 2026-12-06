@@ -148,6 +148,13 @@ describe('runTicketSyncWith', () => {
     expect(w.posts.map(([, h]) => h).join()).not.toContain('Which CRM?');
   });
 
+  it('a marketplace ticket (MK2.3) is skipped: never read as an intern request, nothing posted', async () => {
+    const requestSnapshot = jest.fn(async () => REQ);
+    const w = world([ticket({ subjectType: 'marketplace', subjectId: '11111111-1111-4111-8111-111111111111' })], { requestSnapshot });
+    expect(await runTicketSyncWith(w.deps)).toEqual({ tickets: 1, posted: 0, skipped: 1, failed: 0 });
+    expect(requestSnapshot).not.toHaveBeenCalled();
+  });
+
   it('a subject that no longer exists is skipped, not an error; posts per ticket per run are capped', async () => {
     const gone = world([ticket()], { requestSnapshot: async () => null });
     expect(await runTicketSyncWith(gone.deps)).toEqual({ tickets: 1, posted: 0, skipped: 1, failed: 0 });

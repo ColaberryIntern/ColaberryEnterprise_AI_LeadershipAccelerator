@@ -42,6 +42,8 @@ export interface SyncDeps {
 export interface SyncResult { tickets: number; posted: number; skipped: number; failed: number }
 
 async function eventsFor(t: StoredTicket, deps: SyncDeps, done: Set<string>): Promise<SyncEvent[] | null> {
+  // MK2.3: marketplace tickets have their own sync (MK3.1); never read one as an intern request.
+  if (t.subjectType === 'marketplace') return null;
   if (t.subjectType === 'gov') {
     const g = await deps.govSnapshot(t.subjectId);
     return g ? govEvents(g, t.createdAt, [...done].some((k) => k.startsWith('stage:')), deps.isPricing) : null;
