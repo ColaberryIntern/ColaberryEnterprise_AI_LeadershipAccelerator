@@ -15,7 +15,7 @@ const op = (o: Record<string, unknown> = {}) => ({
   matchedServiceIds: [], matchedCaseStudyIds: [], bcListId: null, bcListUrl: null, pulledBy: 'ali@colaberry.com', createdAt: T, updatedAt: T,
   contentFetchedAt: T, contentPurgedAt: null, contentExpired: false, ...o,
 });
-const deps = (o: Partial<PasteDeps> = {}): PasteDeps => ({ catalogTenantId: jest.fn().mockResolvedValue('t1'), score: jest.fn().mockResolvedValue(undefined), ...o });
+const deps = (o: Partial<PasteDeps> = {}): PasteDeps => ({ catalogTenantId: jest.fn().mockResolvedValue('t1'), score: jest.fn().mockResolvedValue(true), ...o });
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => { jest.clearAllMocks(); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -59,6 +59,11 @@ describe('pasteAndScore', () => {
     const r = await pasteAndScore({ text: 'x' }, 'a@b.co', d);
     expect(d.score).not.toHaveBeenCalled();
     expect(r).toMatchObject({ scored: false, scoreNote: expect.stringMatching(/not configured/) });
+  });
+  it('the scorer skipped it (already acted on, or text expired): scored false, and the note says so', async () => {
+    mockIntake.mockResolvedValue({ opportunity: op({ status: 'submitted' }), inserted: false }); mockGet.mockResolvedValue(op({ status: 'submitted' }));
+    const r = await pasteAndScore({ text: 'x' }, 'a@b.co', deps({ score: jest.fn().mockResolvedValue(false) }));
+    expect(r).toMatchObject({ scored: false, scoreNote: expect.stringMatching(/not rescored/) });
   });
   it('scoring fails: the paste still stands, the failure is logged with its class', async () => {
     mockIntake.mockResolvedValue({ opportunity: op(), inserted: false }); mockGet.mockResolvedValue(op());

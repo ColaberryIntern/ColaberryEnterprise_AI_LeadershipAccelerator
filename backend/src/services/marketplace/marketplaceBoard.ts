@@ -90,7 +90,8 @@ export async function queryExists(id: string): Promise<boolean> {
 export interface PasteDeps {
   /** The catalog's tenant (the services live under the Government Contracts container). null = not configured. */
   catalogTenantId(): Promise<string | null>;
-  score(tenantId: string, id: string): Promise<void>;
+  /** Score one row; true only if the scorer actually scored or rejected it (it skips acted-on or expired rows). */
+  score(tenantId: string, id: string): Promise<boolean>;
 }
 
 export const defaultPasteDeps: PasteDeps = {
@@ -102,6 +103,7 @@ export const defaultPasteDeps: PasteDeps = {
     const { scoreOpportunities } = await import('./scoringService');
     const run = await scoreOpportunities({ tenantId, id });
     if (run.failed.length) throw Object.assign(new Error('scoring failed'), { name: run.failed[0].errorClass });
+    return run.scored + run.rejected > 0;
   },
 };
 
@@ -114,7 +116,10 @@ export async function pasteAndScore(input: PasteInput, email: string, deps: Past
   try {
     const tenantId = await deps.catalogTenantId();
     if (!tenantId) scoreNote = 'Stored, not scored: the service catalog is not configured.';
-    else { await deps.score(tenantId, opportunity.id); scored = true; }
+    else {
+      scored = await deps.score(tenantId, opportunity.id);
+      if (!scored) scoreNote = 'Stored, not rescored: a person has already acted on it, or its job text has expired.';
+    }
   } catch (err) {
     const e = err as { name?: string; message?: string };
     console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'marketplace_paste_score_failed',

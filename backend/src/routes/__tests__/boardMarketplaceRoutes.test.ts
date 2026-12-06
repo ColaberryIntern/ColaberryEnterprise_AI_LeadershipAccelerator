@@ -51,7 +51,7 @@ beforeEach(() => {
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockWork.mockResolvedValue([card]); mockQueries.mockResolvedValue([]); mockExists.mockResolvedValue(true);
   mockPaste.mockResolvedValue({ opportunity: det, inserted: true, scored: true, scoreNote: null });
-  mockDetail.mockResolvedValue(det); mockStatus.mockResolvedValue({ from: 'scored', to: 'submitted', same: false });
+  mockDetail.mockResolvedValue(det); mockStatus.mockResolvedValue({ from: 'opened', to: 'submitted', same: false }); // real machine: opened -> submitted (scored -> submitted is 409)
 });
 afterEach(() => errSpy.mockRestore());
 
