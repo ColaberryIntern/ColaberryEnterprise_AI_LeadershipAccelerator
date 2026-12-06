@@ -38,6 +38,9 @@ export const BRIDGE_ROUTES: readonly BridgeRoute[] = [
   { method: 'GET', pattern: '/api/portal/runtime/cards/:cardId/survey' },
   { method: 'POST', pattern: '/api/portal/runtime/cards/:cardId/survey' },
   { method: 'GET', pattern: '/api/portal/runtime/cards/:cardId/reflection' },
+  // SE2.4: the Reflection tab saves through the same route as the portal's own Reflection card (ReflectionReview.tsx).
+  // The generic /complete keeps written text only for evidence types, so without this a student's reflection is lost.
+  { method: 'POST', pattern: '/api/portal/runtime/cards/:cardId/week-review/signals' },
   { method: 'GET', pattern: '/api/portal/runtime/cards/:cardId/certificate' },
   { method: 'POST', pattern: '/api/portal/runtime/cards/:cardId/certificate' },
   { method: 'POST', pattern: '/api/portal/runtime/cards/:cardId/complete' },
