@@ -1,11 +1,11 @@
 {
   "why": "LB3.4 deviation, kept in LB4.5: the intern download (backend/public/board/tab-board-intern.vsix) carries no Library page, share, review, browse, add, update or pull module (Ali, 2026-12-02: interns do not get the Library page yet), so libraryEndToEnd.integration.test.ts cannot load them from it. These are byte-for-byte copies of the live Tab Board's Library controller (libwire.js) and every module it loads, plus the approver's review and decision modules. enterprise.js, libcheck.js and librules.json are also in the intern download, and the test checks they are identical to it. No .vsix and no personal id is committed here.",
   "board": "tab-board",
-  "boardVersion":"1.66.0",
+  "boardVersion":"1.68.0",
   "copiedFrom": "~/.claude/tab-board/extension (not in git)",
   "session": "CC-20261201-4x3a",
   "files": {
-    "enterprise.js": "925da2ef7bdb5d98960889c8bc19e7276fc7573bfe3d6888599c29d377131fe2",
+    "enterprise.js": "cc9bac46d645c8f021799f5c831051e8770811b7afb948bf5240ae06c98d8fb8",
     "libadd.js": "004215a96eac9087c31f4559ea5dda9f67bae37ea289d099b7f6688b22642de6",
     "libaddchoices.js": "e8e7d65dd751df7864b7c0679e58a13e3f93b4dad773709b00d80ab2e4892bb0",
     "libcheck.js": "24ffb4dccf18ead57839326c0f24d4c58b89a48026dc0b30552a27241fefda91",
@@ -40,6 +40,6 @@
   "heldBack": {
     "libshare.js": "1.49.0 bytes",
     "libshareprep.js": "1.49.0 bytes",
-    "why": "On 2026-12-03 the live 1.57.0 copies of these two were mid-change in another session (its own libsharetest C10 was failing), so the flow test keeps the last finished copies. Neither is in the staff download. Re-copy them when that work lands."
+    "why": "On 2026-12-03 the live 1.57.0 copies of these two were mid-change in another session (its own libsharetest C10 was failing), so the flow test keeps the last finished copies. Neither was in the staff download then; from 1.68.0 libshareprep.js is (the student panel shares it with the School build), but the flow test still keeps the finished copies because libsharetest C10 still fails on 2026-12-06 (CC-20261205-sch1). Re-copy them when that work lands."
   }
 }
