@@ -67,14 +67,29 @@ describe('GET /api/board/school/connect', () => {
   it("returns the student's own batch and its #support room (ensured for THEIR cohort only)", async () => {
     const supportRoom = jest.fn(async (c: string) => ({ id: `support-room-${c}` }));
     const r = await request(appWith(async () => null, STUDENT, supportRoom)).get('/api/board/school/connect').expect(200);
-    expect(r.body).toEqual({ cohortId: 'c1', supportRoomId: 'support-room-c1' });
+    expect(r.body).toEqual({ cohortId: 'c1', supportRoomId: 'support-room-c1', aiSupport: [] });
     expect(supportRoom).toHaveBeenCalledWith('c1');
   });
   it('a student with no batch yet gets no support room and nothing is created', async () => {
     const supportRoom = jest.fn();
     const who = { ...STUDENT, student: { ...STUDENT.student, cohortId: null } };
     const r = await request(appWith(async () => null, who, supportRoom as any)).get('/api/board/school/connect').expect(200);
-    expect(r.body).toEqual({ cohortId: null, supportRoomId: null }); expect(supportRoom).not.toHaveBeenCalled();
+    expect(r.body).toEqual({ cohortId: null, supportRoomId: null, aiSupport: [] }); expect(supportRoom).not.toHaveBeenCalled();
+  });
+  // SW5.2 (Ali, 2026-12-07: "registered AI Agents like Maya, Reese and Dara ... should show as support members that are always online").
+  it('lists the AI support desks for THIS student, off-duty desks with no enrollment id', async () => {
+    const aiSupport = jest.fn(async () => [{ id: 'reese' as const, name: 'Reese', title: 'Mentor desk', enrollmentId: 'enr-reese' }, { id: 'maya' as const, name: 'Maya', title: 'Admissions', enrollmentId: null }]);
+    const app = express(); app.use((req, _res, next) => { (req as any).board = STUDENT; next(); });
+    app.use(schoolRoutes({ activeProjectId: async () => null, supportRoom: async (c) => ({ id: 'sr-' + c }), aiSupport }));
+    const r = await request(app).get('/api/board/school/connect').expect(200);
+    expect(r.body.aiSupport).toEqual([{ id: 'reese', name: 'Reese', title: 'Mentor desk', enrollmentId: 'enr-reese' }, { id: 'maya', name: 'Maya', title: 'Admissions', enrollmentId: null }]);
+    expect(aiSupport).toHaveBeenCalledWith('enr-ada');
+  });
+  it('a failed desk lookup lists no AI support and Connect still answers', async () => {
+    const app = express(); app.use((req, _res, next) => { (req as any).board = STUDENT; next(); });
+    app.use(schoolRoutes({ activeProjectId: async () => null, supportRoom: async (c) => ({ id: 'sr-' + c }), aiSupport: async () => { throw new Error('desk db down'); } }));
+    const r = await request(app).get('/api/board/school/connect').expect(200);
+    expect(r.body).toEqual({ cohortId: 'c1', supportRoomId: 'sr-c1', aiSupport: [] });
   });
   it('a non-student gets 401 access_ended; a store failure is a 500 without the error text', async () => {
     expect((await request(appWith(async () => null, { email: 'x@y.co' })).get('/api/board/school/connect')).status).toBe(401);

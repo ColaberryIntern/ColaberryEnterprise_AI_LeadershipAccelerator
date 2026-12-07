@@ -15,6 +15,7 @@ import { fail } from './boardRouteKit';
 const router = Router();
 const Beat = z.object({ active: z.boolean() }).strict();
 const PresenceOut = z.object({ live: z.number().int(), people: z.array(z.object({ name: z.string(), role: z.string(),
+  kind: z.enum(['employee', 'intern', 'other']), // SW5.3: the Work Connect page groups by this
   status: z.enum(['active', 'live', 'offline']), me: z.boolean(), lastSeenAt: z.string().nullable() }).strict()) }).strict();
 const ReposOut = z.object({ repos: z.array(z.object({ name: z.string(), url: z.string() }).strict()) }).strict();
 

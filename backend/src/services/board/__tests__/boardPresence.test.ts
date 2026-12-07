@@ -1,7 +1,7 @@
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn(), where: jest.fn(), fn: jest.fn(), col: jest.fn() } }));
 jest.mock('../boardIdentity', () => ({ resolveBoardIdentity: jest.fn() }));
 
-import { ACTIVE_MS, LIVE_MS, __resetPresenceForTests, checkIn, cleanRepo, liveCount, roleOf, sqlPresenceStore, statusOf, type PresenceRow } from '../boardPresence';
+import { ACTIVE_MS, LIVE_MS, __resetPresenceForTests, checkIn, cleanRepo, kindOf, liveCount, roleOf, sqlPresenceStore, statusOf, type PresenceRow } from '../boardPresence';
 import { sequelize } from '../../../config/database';
 
 /** SYNAPSE live status (CC-20261201-hn2n): who is live, who can see what, and which repo addresses are sent out. */
@@ -36,7 +36,7 @@ describe('checkIn', () => {
   });
   it('shows an approver offline people and last-seen times too, still with no emails', async () => {
     const out = await checkIn({ ...me, isApprover: true }, false, store(rows), async (e) => who(e) as any, NOW);
-    expect(out.people[3]).toEqual({ name: 'OLD', role: 'Agent builder', status: 'offline', me: false, lastSeenAt: ago(LIVE_MS + 1).toISOString() });
+    expect(out.people[3]).toEqual({ name: 'OLD', role: 'Agent builder', kind: 'intern', status: 'offline', me: false, lastSeenAt: ago(LIVE_MS + 1).toISOString() });
     expect(out.live).toBe(3); expect(JSON.stringify(out)).not.toContain('@');
   });
   it('leaves out anyone without access, and looks each person up again after 5 minutes', async () => {
@@ -74,6 +74,16 @@ describe('SQL', () => {
 describe('roleOf and cleanRepo', () => {
   it('gives each person one role, with Lead first', () => {
     expect([who('a', { isApprover: true }), who('a'), who('a', { agentDomains: [], govMember: true }), who('a', { agentDomains: [] })].map(roleOf)).toEqual(['Lead', 'Agent builder', 'Gov builder', 'Team']);
+  });
+  // SW5.3 (Ali, 2026-12-07: Work Connect "only shows employees that are logged in or interns").
+  it('kindOf: an employee or lead is employee; a gov or agent builder who is not staff is intern; anyone else is other', () => {
+    expect([who('a', { staff: true, agentDomains: [] }), who('a', { isApprover: true }), who('a'), who('a', { agentDomains: [], govMember: true }), who('a', { agentDomains: [] }), who('a', { staff: true })].map(kindOf))
+      .toEqual(['employee', 'employee', 'intern', 'intern', 'other', 'employee']);
+  });
+  it('checkIn carries each person\'s kind', async () => {
+    const kinds: Record<string, object> = { 'emp@x.com': { staff: true, agentDomains: [] }, 'int@x.com': {}, 'adm@x.com': { agentDomains: [] } };
+    const out = await checkIn(me, true, store([row('emp@x.com', 0), row('int@x.com', 0), row('adm@x.com', 0)]), async (e) => who(e, kinds[e]) as any, NOW);
+    expect(out.people.map((p) => [p.name, p.kind])).toEqual([['ADM', 'other'], ['EMP', 'employee'], ['INT', 'intern']]);
   });
   it('sends out only plain https GitHub repo addresses', () => {
     for (const ok of ['https://github.com/org/my.repo', 'https://github.com/org/my.repo.git', 'https://github.com/org/my.repo/']) expect(cleanRepo(ok)).toEqual({ name: 'org/my.repo', url: 'https://github.com/org/my.repo.git' });
