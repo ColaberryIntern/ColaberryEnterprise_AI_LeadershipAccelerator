@@ -469,6 +469,25 @@ export async function handleMandrillInbound(req: Request, res: Response): Promis
         return;
       }
 
+      // Enterprise cold (2026-12-06): a reply ends the series and goes to Ali as only their own words.
+      // No AI auto-reply and no Cory call for these. Not in an enterprise cold campaign = 'not_cold', unchanged path.
+      try {
+        const { handleEnterpriseColdReply } = await import('../services/campaignPromptProfiles/enterpriseColdReply');
+        const cold = await handleEnterpriseColdReply({
+          lead: { id: lead.id, name: (lead as any).name ?? null, company: (lead as any).company ?? null, title: (lead as any).title ?? null, email: (lead as any).email ?? fromEmail },
+          campaignId, subject, body: msg.text || body, headers: msg.headers ?? null,
+          messageId: msg.headers?.['Message-Id'] ?? msg.headers?.['message-id'] ?? null,
+        });
+        if (cold !== 'not_cold') {
+          recordReplyClassification({ leadId: lead.id, body, channel: 'email', campaignId, providerMessageId: msg.headers?.['Message-Id'] ?? null });
+          console.log(`[MandrillInbound] Enterprise cold reply for lead ${lead.id}: ${cold}`);
+          processed++;
+          continue;
+        }
+      } catch (coldErr: any) {
+        console.error(JSON.stringify({ level: 'error', service: 'enterprise-cold', event: 'enterprise_cold_reply_failed', outcome: 'failure', error_class: coldErr?.name || 'DatabaseError', context: { lead_id: lead.id, message: String(coldErr?.message || '').slice(0, 200) } }));
+      }
+
       // Explorer Growth OS — divert Explorer replies BEFORE the auto-reply
       // below (plan §15.5, §21.3: "Explorer campaigns must NOT use the
       // bypassing auto-reply path").

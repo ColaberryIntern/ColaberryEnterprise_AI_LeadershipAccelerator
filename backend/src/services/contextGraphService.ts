@@ -33,6 +33,9 @@ export interface CompositeContext {
     pipelineStage: string;
     score: number;
     notes: string;
+    /** Enterprise cold profile (2026-12-06): printed in its user prompt; absent on partial contexts. */
+    employeeCount?: number | null;
+    companySize?: string;
   };
   campaign: {
     name: string;
@@ -42,6 +45,10 @@ export interface CompositeContext {
     step: number;
     totalSteps: number;
     stepGoal: string;
+    /** `settings.prompt_profile` ('enterprise_cold' or ''); see campaignPromptProfiles/enterpriseColdProfile. */
+    promptProfile?: string;
+    /** `settings.allowed_links`, raw; the profile keeps only https links on enterprise.colaberry.ai. */
+    allowedLinks?: unknown;
   };
   engagement: {
     emailsSent: number;
@@ -96,7 +103,7 @@ export async function buildCompositeContext(
     // 1. Lead record
     sequelize.query(`
       SELECT name, email, company, title, phone, industry, lead_score,
-        lead_temperature, pipeline_stage, notes, alumni_context
+        lead_temperature, pipeline_stage, notes, alumni_context, employee_count, company_size
       FROM leads WHERE id = :leadId
     `, { replacements: { leadId }, type: QueryTypes.SELECT }),
 
@@ -312,6 +319,8 @@ export async function buildCompositeContext(
       pipelineStage: lead.pipeline_stage || 'new_lead',
       score: lead.lead_score || 0,
       notes: (lead.notes || '').substring(0, 500),
+      employeeCount: lead.employee_count ?? null,
+      companySize: lead.company_size || '',
     },
     campaign: {
       name: campaign.name || '',
@@ -321,6 +330,8 @@ export async function buildCompositeContext(
       step: stepIndex,
       totalSteps,
       stepGoal,
+      promptProfile: typeof settings.prompt_profile === 'string' ? settings.prompt_profile : '',
+      allowedLinks: settings.allowed_links,
     },
     engagement: {
       emailsSent: parseInt(eng.emails_sent || '0', 10),

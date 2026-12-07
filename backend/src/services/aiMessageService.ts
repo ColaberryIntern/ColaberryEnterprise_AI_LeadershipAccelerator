@@ -9,6 +9,12 @@ import {
   findBannedCopy,
   type BannedCopyHit,
 } from './content/bannedCopyMatch';
+import {
+  enterpriseColdSystemPrompt,
+  enterpriseColdUserPrompt,
+  isEnterpriseCold,
+  profileAllowedLinks,
+} from './campaignPromptProfiles/enterpriseColdProfile';
 
 export type AIChannel = 'email' | 'sms' | 'voice';
 
@@ -247,6 +253,12 @@ CRITICAL: Always address the lead by their actual name from the LEAD PROFILE bel
     ? `\n\nBRAND VOICE (published rule set v${brand.rulesVersion}; follow it over any general style preference):\n${voiceParts.join('\n')}`
     : '';
 
+  // Enterprise cold profile (2026-12-06): written as Ali, 60-110 words, no team sign-off; the
+  // campaign opts in with settings.prompt_profile. See campaignPromptProfiles/enterpriseColdProfile.
+  if (channel === 'email' && !params.eventContext && isEnterpriseCold(params.compositeContext)) {
+    return enterpriseColdSystemPrompt(campaignPrompt, voiceBlock, profileAllowedLinks(params.compositeContext!.campaign.allowedLinks));
+  }
+
   // OH1j: an Explorer Growth email written as Maya. The general rules below push a CTA, a
   // strategy-call booking link and a team sign-off; Maya to an Explorer does none of that.
   if (params.persona === 'maya_explorer' && !params.eventContext) {
@@ -390,6 +402,13 @@ export function buildUserPromptForTests(params: GenerateMessageParams): string {
 
 function buildUserPrompt(params: GenerateMessageParams): string {
   if (params.eventContext) return buildEventUserPrompt(params);
+  if (params.channel === 'email' && params.compositeContext && isEnterpriseCold(params.compositeContext)) {
+    return enterpriseColdUserPrompt(
+      params.compositeContext,
+      { ai_instructions: params.ai_instructions, tone: params.tone },
+      profileAllowedLinks(params.compositeContext.campaign.allowedLinks),
+    );
+  }
   const { lead, conversationHistory, campaignContext, cohortContext, ai_instructions, tone, context_notes, compositeContext } = params;
 
   const parts: string[] = [];

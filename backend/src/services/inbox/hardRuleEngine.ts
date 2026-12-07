@@ -113,7 +113,10 @@ export async function evaluateHardRules(email: NormalizedEmail): Promise<HardRul
     // Morning Five (sendMorningFive.js -> morningFiveEmail.subjectFor): "Your ten for Thu, Nov 12: ...".
     // Self-sent, so without this it fell to the LLM as AUTOMATION and the first send went to
     // Trash before Ali saw it (12 Nov 2026).
-    /^(\[test\]\s*)?your ten for /i.test(email.subject || '');
+    /^(\[test\]\s*)?your ten for /i.test(email.subject || '') ||
+    // Enterprise cold campaign replies, forwarded from info@ with only the person's words
+    // (campaignPromptProfiles/enterpriseColdReply). They are the point of the campaign: never archived.
+    /^campaign reply: /i.test(email.subject || '');
   if (isColaberrySystemSender && isCorySubject) {
     const reason = 'Cory briefing / Inbox COS digest - keep in INBOX';
     console.log(`${LOG_PREFIX} Cory/InboxCOS report: ${reason}`);

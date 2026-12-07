@@ -96,6 +96,10 @@ export type CancellationReason =
   | 'prep_nudge_cancelled'
   // Consent and identity
   | 'lead_opted_out'
+  // Enterprise cold (2026-12-06): the person replied, so the rest of the series stops.
+  | 'lead_replied'
+  // Enterprise cold: the AI draft failed the format screen twice, so this email is held, not sent.
+  | 'enterprise_cold_copy_held'
   | 'sms_stop_keyword'
   | 'converted_to_student'
   | 'hot_lead_escalation'

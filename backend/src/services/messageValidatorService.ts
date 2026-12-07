@@ -58,6 +58,8 @@ export function validateGeneratedMessage(
   const campaign = context?.campaign;
   const bookingUrl = context?.allowedUrls?.booking;
   const previous = context?.previousMessages || [];
+  // Enterprise cold profile: written as Ali on purpose, and its own screen owns links and length.
+  const coldProfile = campaign?.promptProfile === 'enterprise_cold';
 
   // 1. URL Validation — every URL must be from allowed domains
   const urlPattern = /https?:\/\/[^\s"'<>)]+/gi;
@@ -85,7 +87,7 @@ export function validateGeneratedMessage(
   }
 
   // 3. Ali mention check — cold campaigns should NOT mention Ali
-  if ((campaign?.type || '').includes('cold') && /\bAli\b/i.test(cleaned)) {
+  if (!coldProfile && (campaign?.type || '').includes('cold') &&/\bAli\b/i.test(cleaned)) {
     issues.push('Cold campaign message mentions Ali (cold prospects do not know him)');
     // Don't auto-fix — might be legitimate if the prompt explicitly says to
   }
@@ -115,7 +117,7 @@ export function validateGeneratedMessage(
 
   // 7. Booking link check — if step goal mentions booking, verify link is present
   const stepGoal = (campaign?.stepGoal || '').toLowerCase();
-  if (bookingUrl && (stepGoal.includes('book') || stepGoal.includes('schedule') || stepGoal.includes('strategy call'))
+  if (!coldProfile && bookingUrl && (stepGoal.includes('book') || stepGoal.includes('schedule') || stepGoal.includes('strategy call'))
     && !cleaned.includes(bookingUrl)) {
     // Auto-inject booking link at the end
     if (channel === 'email') {
