@@ -21,6 +21,10 @@ import { IllegalTransitionError } from '../../services/marketplace/opportunitySt
  *   POST /api/board/marketplace/:id/status      { to, note? } a person's move: submitted, interview, won, lost, expired, delivered
  *   POST /api/board/marketplace/:id/ticket      Open (MK2.3): its own Basecamp list + 4 to-dos + Brief; 201 first, 200 after
  *   POST /api/board/marketplace/:id/brief-post  Post Brief (MK2.3): a fresh Basecamp copy; one-minute double-click guard
+ *   GET  /api/board/marketplace/metrics         MK3.3: measured SYNAPSE efficiency (medians, counts, win rate, builds)
+ *   POST /api/board/marketplace/:id/ladder      Won (MK3.2): write the Claude Code build ladder into its list, then
+ *                                               building; also Retry ladder. Built from the person's Won scope note.
+ *   POST /api/board/marketplace/:id/sync        Retry sync (MK3.1): apply any pending Basecamp effects of its status changes
  *   POST /api/board/marketplace/:id/draft       Draft (MK2.4): { overrideAiRestriction? } -> the checked draft, posted on
  *                                               the "Draft proposal" to-do. Drafts only; nothing is ever submitted.
  *
@@ -45,6 +49,7 @@ const Card = z.object({
   budgetType: z.string(), budgetMin: z.number().nullable(), budgetMax: z.number().nullable(), proposalsCount: z.number().nullable(),
   status: z.string(), score: z.number().nullable(), band: z.string().nullable(), bcListUrl: z.string().nullable(),
   pulledBy: z.string().nullable(), postedAt: z.string().nullable(), createdAt: z.string(), contentExpired: z.boolean(),
+  bcSync: z.object({ pending: z.number(), failures: z.number(), outOfSync: z.boolean() }).strict().optional(),
 }).strict();
 const Detail = Card.extend({
   description: z.string().nullable(), skills: z.array(z.string()), client: z.record(z.string(), z.unknown()).nullable(),
@@ -55,7 +60,10 @@ const QueriesOut = z.object({ queries: z.array(z.object({ id: z.string(), name: 
   category: z.string().nullable(), minBudget: z.number().nullable() }).strict()) }).strict();
 const PasteOut = z.object({ opportunity: Detail, inserted: z.boolean(), scored: z.boolean(), scoreNote: z.string().nullable() }).strict();
 const BriefOut = z.object({ opportunity: Detail, brief: z.object({ title: z.string(), headline: z.string(), html: z.string() }).strict() }).strict();
-const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean() }).strict();
+const SyncBody = z.object({}).strict();
+const SyncOut = z.object({ pending: z.number(), failures: z.number(), outOfSync: z.boolean(), written: z.number() }).strict();
+// sync: null when it has no Basecamp list yet, or when the sync itself could not run (logged; the status still changed).
+const StatusOut = z.object({ from: z.string(), to: z.string(), same: z.boolean(), sync: SyncOut.nullable() }).strict();
 
 const bad = (res: Response, error: string) => res.status(400).json({ error, error_class: 'ValidationError' });
 const firstIssue = (e: z.ZodError) => e.issues[0]?.message ?? 'Invalid request.';
@@ -72,6 +80,24 @@ router.get('/api/board/marketplace/queries', async (_req, res) => {
   try {
     sendValidated(res, QueriesOut, { queries: await listQueries() }, 'board_marketplace_queries');
   } catch (err) { fail(res, err, 'board_marketplace_queries_failed'); }
+});
+
+const Num = z.number().nullable();
+const MetricsOut = z.object({
+  stages: z.array(z.object({ key: z.string(), label: z.string(), medianMinutes: Num, n: z.number() }).strict()),
+  counts: z.record(z.string(), z.number()), submitted: z.number(),
+  winRate: z.object({ value: Num, won: z.number(), lost: z.number() }).strict(), avgWonValue: Num,
+  builds: z.object({ medianHours: Num, n: z.number(), items: z.array(z.object({ id: z.string(), hours: z.number() }).strict()) }).strict(),
+}).strict();
+const MetricsQuery = z.object({}).strict();
+
+// MK3.3: read-only; approvers only (the average won value is internal).
+router.get('/api/board/marketplace/metrics', async (req, res) => {
+  if (!MetricsQuery.safeParse(req.query ?? {}).success) { bad(res, 'Metrics take no query.'); return; }
+  try {
+    const { loadMetrics } = await import('../../services/marketplace/marketplaceMetricsIo');
+    sendValidated(res, MetricsOut, await loadMetrics(), 'board_marketplace_metrics');
+  } catch (err) { fail(res, err, 'board_marketplace_metrics_failed'); }
 });
 
 router.post('/api/board/marketplace/pull', async (req, res) => {
@@ -117,12 +143,56 @@ router.post('/api/board/marketplace/:id/status', async (req, res) => {
   const b = StatusBody.safeParse(req.body ?? {});
   if (!b.success) { bad(res, firstIssue(b.error)); return; }
   try {
-    sendValidated(res, StatusOut, await setStatus(id, b.data.to, req.board!.email, b.data.note), 'board_marketplace_status');
+    const moved = await setStatus(id, b.data.to, req.board!.email, b.data.note);
+    sendValidated(res, StatusOut, { ...moved, sync: await syncQuietly(id) }, 'board_marketplace_status');
   } catch (err) {
     if (err instanceof OpportunityNotFoundError) { res.status(404).json({ error: 'Not found' }); return; }
     if (err instanceof IllegalTransitionError) { res.status(409).json({ error: err.message, error_class: 'IllegalTransition' }); return; }
     fail(res, err, 'board_marketplace_status_failed');
   }
+});
+
+/** MK3.1: the status is already committed; a sync problem is logged and shown, never a failed status change. */
+async function syncQuietly(id: string): Promise<z.infer<typeof SyncOut> | null> {
+  try {
+    const { syncOpportunity } = await import('../../services/marketplace/marketplaceSyncIo');
+    return await syncOpportunity(id);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'marketplace_sync_run_failed', outcome: 'failure',
+      error_class: (err as Error)?.name ?? 'UnknownError', context: { opportunity: id } }));
+    return null;
+  }
+}
+
+// Retry sync: no body. 200 { sync } (sync null = no Basecamp list yet), 404 unknown id.
+router.post('/api/board/marketplace/:id/sync', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  if (!SyncBody.safeParse(req.body ?? {}).success) { bad(res, 'Retry sync takes no body.'); return; }
+  try {
+    const { getOpportunity } = await import('../../services/marketplace/opportunityRepo');
+    if (!(await getOpportunity(id))) { res.status(404).json({ error: 'Not found' }); return; }
+    const { syncOpportunity } = await import('../../services/marketplace/marketplaceSyncIo');
+    sendValidated(res, z.object({ sync: SyncOut.nullable() }).strict(), { sync: await syncOpportunity(id) }, 'board_marketplace_sync');
+  } catch (err) { fail(res, err, 'board_marketplace_sync_failed'); }
+});
+
+const LadderOut = z.object({ kind: z.enum(['written', 'exists', 'partial']), groups: z.number().optional(), todos: z.number().optional(),
+  pending: z.array(z.string()).optional(), url: z.string().nullable() }).strict();
+const LADDER_REFUSAL: Record<string, [number, string]> = {
+  not_found: [404, 'NotFound'], not_won: [409, 'NotWon'], no_list: [409, 'NoTicket'], no_scope: [409, 'NoScope'], model_failed: [502, 'UpstreamUnavailable'],
+};
+
+// Won (MK3.2) and Retry ladder: no body. 200 written/exists/partial; 409 not won, no list, no scope; 502 model failed.
+router.post('/api/board/marketplace/:id/ladder', async (req, res) => {
+  const id = opportunityId(req, res); if (!id) return;
+  if (!SyncBody.safeParse(req.body ?? {}).success) { bad(res, 'The ladder takes no body.'); return; }
+  try {
+    const { writeLadder } = await import('../../services/marketplace/buildLadderIo');
+    const out = await writeLadder(id, req.board!.email);
+    if (!('message' in out)) { sendValidated(res, LadderOut, out, 'board_marketplace_ladder'); return; } // written, exists or partial
+    const [code, cls] = LADDER_REFUSAL[out.kind];
+    res.status(code).json({ error: out.message, error_class: cls });
+  } catch (err) { fail(res, err, 'board_marketplace_ladder_failed'); }
 });
 
 const TicketOut = z.object({ url: z.string(), opened: z.boolean(), pending: z.array(z.string()) }).strict();

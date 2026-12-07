@@ -6,6 +6,7 @@ import '../../models/MarketplaceOpportunity';
 import '../../models/MarketplaceQuery';
 import '../../models/MarketplaceOpportunityEvent';
 import '../../models/MarketplaceProposalDraft';
+import '../../models/MarketplaceBuildLadder';
 
 /**
  * Marketplace Intake store (MK1.2, CC-20261206-ab28): DDL <-> model parity, additive-only shape, the dedupe key,
@@ -16,6 +17,11 @@ describe('ensureMarketplaceSchema: DDL and models agree', () => {
 
   it('creates exactly the marketplace tables (three in MK1.2, plus proposal drafts in MK2.4)', () => {
     expect(created.map((c) => c.table).sort()).toEqual([...MARKETPLACE_TABLES].sort());
+  });
+
+  it('one build ladder spec per opportunity (MK3.2: a resumed write reuses it, never asks the model again)', () => {
+    const ladders = MARKETPLACE_STATEMENTS.find((s) => s.includes('TABLE IF NOT EXISTS marketplace_build_ladders'));
+    expect(ladders).toMatch(/UNIQUE\s*\(opportunity_id\)/);
   });
 
   it('proposal draft versions are unique per opportunity (a redraft is a new version, never a reuse)', () => {

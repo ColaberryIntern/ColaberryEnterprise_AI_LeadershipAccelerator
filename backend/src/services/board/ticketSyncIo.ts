@@ -81,6 +81,8 @@ export async function syncDeps(): Promise<SyncDeps> {
     posted: (ticketId) => store.postedKeys(ticketId),
     claim: (ticketId, key) => store.claimEvent(ticketId, key),
     release: (ticketId, key) => store.releaseEvent(ticketId, key),
+    // MK3.1: marketplace lists are kept in step with the opportunity's status (two-PDF gate closes only).
+    marketplace: async (t) => (await import('../marketplace/marketplaceSyncIo')).syncTicketForJob(t),
     post: async (todoId, html) => { await ops.postComment(todoId, html); },
     complete: (todoId) => ops.completeTodo(todoId),
   };

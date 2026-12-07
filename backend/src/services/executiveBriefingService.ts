@@ -197,6 +197,8 @@ export interface ExecutiveBriefingData {
     recent: { title: string; type: string; priority: string; status: string }[];
   };
   campaignMetrics?: CampaignMetrics;
+  /** MK3.3: the SYNAPSE marketplace line, weekly briefings only (marketplaceMetricsIo). */
+  marketplaceLine?: string | null;
 }
 
 // ─── Compile Briefing Data ──────────────────────────────────────────────────
@@ -312,6 +314,7 @@ export async function compileExecutiveBriefing(
       })),
     },
     campaignMetrics: await compileCampaignMetrics(lookback),
+    marketplaceLine: await (await import('./marketplace/marketplaceMetricsIo')).marketplaceBriefingLine(type),
   };
 }
 

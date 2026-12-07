@@ -10,6 +10,8 @@
  *   marketplace_queries             the saved searches a person picks when pressing Pull (Ali edits the list).
  *   marketplace_proposal_drafts     one row per proposal draft version (MK2.4): our draft text and its check results,
  *                                   UNIQUE (opportunity_id, version). Our words only: the letter paraphrases the job.
+ *   marketplace_build_ladders       the build spec a Won opportunity's ladder was rendered from (MK3.2), one per
+ *                                   opportunity (UNIQUE), so a resumed ladder write never asks the model again.
  *   marketplace_opportunity_events  one row per status transition (from, to, who, when): the audit trail and the
  *                                   timestamps the efficiency metrics (MK3.3) are computed from. Spec 3.2: UNIQUE
  *                                   (opportunity_id, transition_key), key '<from>-><to>#<n>' (n-th time that edge is
@@ -24,6 +26,7 @@ import { sequelize } from '../config/database';
 
 export const MARKETPLACE_TABLES: ReadonlyArray<string> = [
   'marketplace_opportunities', 'marketplace_queries', 'marketplace_opportunity_events', 'marketplace_proposal_drafts',
+  'marketplace_build_ladders',
 ];
 
 /** Every DDL statement, hoisted so a test can assert the set is additive (CREATE ... IF NOT EXISTS only). */
@@ -98,6 +101,14 @@ export const MARKETPLACE_STATEMENTS: ReadonlyArray<string> = [
      created_by TEXT NOT NULL,
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      CONSTRAINT uq_marketplace_proposal_draft_version UNIQUE (opportunity_id, version)
+   )`,
+  `CREATE TABLE IF NOT EXISTS marketplace_build_ladders (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     opportunity_id UUID NOT NULL,
+     spec JSONB NOT NULL,
+     created_by TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     CONSTRAINT uq_marketplace_build_ladder_opportunity UNIQUE (opportunity_id)
    )`,
 ];
 
