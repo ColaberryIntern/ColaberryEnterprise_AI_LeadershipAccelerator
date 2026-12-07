@@ -98,24 +98,36 @@ describe('reading the panel', () => {
   });
 
   /**
-   * The shared `admin@colaberry.com` login is a genuine super admin in production and saw every
-   * salary under the previous rule. Asserted at the controller as well as in the access unit,
-   * because this is the layer that actually hands over the payload.
+   * `admin@colaberry.com` is Ali's second admin login, not a shared account — he said so on
+   * 2026-12-06 after this layer refused him on it and he reported the panel missing. Asserted
+   * at the controller as well as in the access unit, because this is the layer that actually
+   * hands over the payload, and because the evening it cost makes it worth a regression test.
    */
-  it('refuses the shared admin@ super admin at the API, payload and all', async () => {
+  it('serves the full payload on admin@, the second login Ali uses', async () => {
     const r = res();
     await handleGetCostPanel(req({ email: 'admin@colaberry.com', role: 'super_admin' }), r);
-    expect(r.statusCode).toBe(403);
-    expect(r.body.data).toBeUndefined();
-    expect(JSON.stringify(r.body)).not.toContain('Ali Muwwakkil');
+    expect(r.statusCode).toBe(200);
+    expect(r.body.data).toBeDefined();
+    expect(r.body.data.access).toBe('full');
+    // The control: the full view really does carry per-person pay, so every refusal test above
+    // is a guard on something rather than on an empty object.
+    expect(JSON.stringify(r.body)).toContain('Ali Muwwakkil');
   });
 
-  it('refuses an ordinary admin with a reason that names the real rule', async () => {
+  /**
+   * The refusal must say WHICH ADDRESS it read. The rule decides on an address, so a message
+   * that names people instead sends the reader to check their role, which is not what decided.
+   */
+  it('refuses an ordinary admin and names the address it read', async () => {
     const r = res();
     await handleGetCostPanel(req(OTHER), r);
     expect(r.statusCode).toBe(403);
     expect(r.body.error).toBe('CostPanelForbidden');
-    expect(r.body.message).toContain('Ali and Ram by name');
+    expect(r.body.message).toContain(OTHER.email);
+    expect(r.body.message).toContain('sign in on that one');
+    // And it must not answer "so who CAN see it?" at the same time.
+    expect(r.body.message).not.toContain('ali@colaberry.com');
+    expect(r.body.message).not.toContain('ram@colaberry.com');
   });
 
   it('refuses a scoped staff login even at an allowlisted address', async () => {
