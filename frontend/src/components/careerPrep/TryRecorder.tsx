@@ -111,16 +111,21 @@ export function TryRecorder({ sessionId, segmentIndex, prompt, initials }: { ses
   return (
     <div className="cp-try" data-testid="cp-try">
       <p className="cp-try-q"><b>Question:</b> {prompt}</p>
-      <div className="cp-cam" data-testid="cp-cam" data-state={r.phase}>
-        {r.phase === 'recording' && r.stream ? <LiveView stream={r.stream} /> : (
+      <div className="cp-cam" data-testid="cp-cam" data-state={r.previewing ? 'preview' : r.phase}>
+        {(r.phase === 'recording' || r.previewing) && r.stream ? <LiveView stream={r.stream} /> : (
           <span className="cp-av lg me" aria-hidden="true">{initials || <i className="ri-user-3-line" />}</span>
         )}
         {r.phase === 'recording' && <span className="cp-rec" data-testid="cp-rec"><i aria-hidden="true" />Recording {elapsedClock(elapsed)}</span>}
         {busy && <span className="cp-cam-status" aria-live="polite">{r.phase === 'uploading' ? 'Uploading your answer...' : 'Scoring your answer...'}</span>}
+        {r.previewing && <span className="cp-cam-status" aria-live="polite" data-testid="cp-preview-note">Camera on. Press Record when you are ready.</span>}
+        {r.starting && <span className="cp-cam-status" aria-live="polite">Starting your camera...</span>}
       </div>
       <p className="cp-try-privacy cp-faint" data-testid="cp-privacy">Your recording is deleted after scoring unless you choose to save it to your profile.</p>
       <div className="cp-form-actions">
-        {r.phase === 'ready' && <button type="button" className="cp-send" onClick={r.record} data-testid="cp-record"><i className="ri-record-circle-line" aria-hidden="true" />Record</button>}
+        {r.phase === 'ready' && <button type="button" className="cp-send" onClick={r.record} disabled={r.starting} data-testid="cp-record"><i className="ri-record-circle-line" aria-hidden="true" />Record</button>}
+        {/* IC2.3: check the camera before answering; Record reuses this same camera. */}
+        {r.phase === 'ready' && !r.previewing && <button type="button" className="cp-ghost" onClick={r.cameraOn} disabled={r.starting} data-testid="cp-camera-on"><i className="ri-camera-line" aria-hidden="true" />{r.starting ? 'Starting camera...' : 'Turn on camera'}</button>}
+        {r.previewing && <button type="button" className="cp-ghost" onClick={r.cameraOff} data-testid="cp-camera-off"><i className="ri-camera-off-line" aria-hidden="true" />Turn off camera</button>}
         {r.phase === 'recording' && <button type="button" className="cp-send" onClick={r.stop} data-testid="cp-stop"><i className="ri-stop-fill" aria-hidden="true" />Stop, and score it</button>}
         {r.phase === 'unsent' && <button type="button" className="cp-send" onClick={r.resend} data-testid="cp-resend">Send again</button>}
         {(r.phase === 'failed' || r.phase === 'unsent') && <button type="button" className="cp-ghost" onClick={r.reset} data-testid="cp-rerecord">Record again</button>}

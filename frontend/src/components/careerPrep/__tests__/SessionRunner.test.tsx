@@ -350,12 +350,93 @@ describe('recording a Try (CP4.4)', () => {
     expect(h.querySelector('[data-testid="cp-try-result"]')).not.toBeNull();
   });
 
+  const named = (name: string) => Object.assign(new Error('browser text that may name a device'), { name });
+
   it('a blocked camera says how to allow it and uploads nothing', async () => {
-    (navigator.mediaDevices.getUserMedia as jest.Mock).mockRejectedValue(new Error('NotAllowedError'));
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockRejectedValue(named('NotAllowedError'));
     const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
     await click(h, 'cp-record');
-    expect(h.querySelector('[role="alert"]')?.textContent).toContain('Allow the camera and microphone');
+    expect(h.querySelector('[role="alert"]')?.textContent).toContain('The camera is blocked for this site');
+    expect(h.querySelector('[role="alert"]')?.textContent).not.toContain('device');
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  // IC2.3 (2026-12-07 internship call: "my camera's not coming on").
+  const liveStream = () => { const t = { stop: jest.fn(function stop(this: { readyState: string }) { this.readyState = 'ended'; }), readyState: 'live' }; return { t, s: { getTracks: () => [t] } }; };
+
+  it('IC2.3 Turn on camera shows the live preview first; Record reuses the same camera (one start); Stop turns it off', async () => {
+    const { t, s } = liveStream();
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockResolvedValue(s);
+    mockUpload.mockResolvedValue(done);
+    const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" initials="A" />);
+    await click(h, 'cp-camera-on');
+    const video = h.querySelector('[data-testid="cp-selfview"]') as HTMLVideoElement;
+    expect((video as unknown as { srcObject: unknown }).srcObject).toBe(s);
+    expect(h.querySelector('[data-testid="cp-cam"]')?.getAttribute('data-state')).toBe('preview');
+    expect(h.querySelector('[data-testid="cp-preview-note"]')?.textContent).toBe('Camera on. Press Record when you are ready.');
+    expect(h.querySelector('[data-testid="cp-camera-on"]')).toBeNull();
+    await click(h, 'cp-record');
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(h.querySelector('[data-testid="cp-rec"]')).not.toBeNull();
+    await click(h, 'cp-stop');
+    expect(t.stop).toHaveBeenCalled();
+    expect(h.querySelector('[data-testid="cp-selfview"]')).toBeNull();
+  });
+
+  it.each([
+    ['NotReadableError', 'Another app is using your camera (Zoom, Teams'],
+    ['NotFoundError', 'No camera or microphone was found'],
+    ['OverconstrainedError', 'could not start with these settings'],
+    ['NotAllowedError', 'The camera is blocked for this site'],
+  ])('IC2.3 Turn on camera failing with %s says what to do, and Record stays', async (name, text) => {
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockRejectedValue(named(name));
+    const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
+    await click(h, 'cp-camera-on');
+    expect(h.querySelector('[role="alert"]')?.textContent).toContain(text);
+    expect(h.querySelector('[data-testid="cp-selfview"]')).toBeNull();
+    expect(h.querySelector('[data-testid="cp-record"]')).not.toBeNull();
+    expect(h.querySelector('[data-testid="cp-camera-on"]')).not.toBeNull(); // try again
+  });
+
+  it('IC2.3 Turn off camera stops it; a double click starts the camera once', async () => {
+    const { t, s } = liveStream();
+    let resolve: (v: unknown) => void = () => undefined;
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockReturnValue(new Promise((r) => { resolve = r; }));
+    const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
+    await act(async () => { (h.querySelector('[data-testid="cp-camera-on"]') as HTMLButtonElement).click(); });
+    expect((h.querySelector('[data-testid="cp-camera-on"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(h.querySelector('[data-testid="cp-camera-on"]')?.textContent).toContain('Starting camera...');
+    await act(async () => { (h.querySelector('[data-testid="cp-record"]') as HTMLButtonElement).click(); }); // disabled: nothing
+    await act(async () => { resolve(s); }); await flush();
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+    await click(h, 'cp-camera-off');
+    expect(t.stop).toHaveBeenCalled();
+    expect(h.querySelector('[data-testid="cp-selfview"]')).toBeNull();
+    expect(h.querySelector('[data-testid="cp-camera-on"]')).not.toBeNull();
+  });
+
+  it('IC2.3 leaving the page stops the preview; a camera that starts after the page closed is stopped at once', async () => {
+    const a = liveStream();
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockResolvedValue(a.s);
+    mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
+    await click(host as HTMLDivElement, 'cp-camera-on');
+    act(() => root?.unmount()); root = null;
+    expect(a.t.stop).toHaveBeenCalled();
+    const b = liveStream();
+    let resolve: (v: unknown) => void = () => undefined;
+    (navigator.mediaDevices.getUserMedia as jest.Mock).mockReturnValue(new Promise((r) => { resolve = r; }));
+    const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
+    await act(async () => { (h.querySelector('[data-testid="cp-camera-on"]') as HTMLButtonElement).click(); });
+    act(() => root?.unmount()); root = null;
+    await act(async () => { resolve(b.s); }); await flush();
+    expect(b.t.stop).toHaveBeenCalled();
+  });
+
+  it('IC2.3 a browser with no camera support says which browser to use', async () => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
+    const h = mount(<TryRecorder sessionId="ses-1" segmentIndex={1} prompt="Q" />);
+    await click(h, 'cp-camera-on');
+    expect(h.querySelector('[role="alert"]')?.textContent).toContain('Open Career Prep in Chrome or Edge');
   });
 
   it('a failed scoring offers Record again', async () => {

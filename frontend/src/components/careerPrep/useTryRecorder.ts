@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchAttemptApi, uploadAttemptApi, type AttemptView } from './careerPrepApi';
 import { failedText } from './logic/tryFeedback';
+import { cameraErrorText } from './logic/cameraError';
 
 /**
  * Career Prep v27 (CP4.4): the recording logic behind TryRecorder. The camera is asked for only when the
@@ -12,13 +13,23 @@ import { failedText } from './logic/tryFeedback';
  * are stopped when the recording stops (and on unmount), and `stream` goes back to null. `recordingSince` is
  * when recording began (for the elapsed clock); `scoredIn` is the seconds from the upload starting to the
  * score arriving, measured here in the browser. A failed attempt says why (`failedText`), e.g. UnclearAudio.
+ *
+ * IC2.3 (2026-12-07 internship call: "my camera's not coming on"): "Turn on camera" starts a preview BEFORE Record, so
+ * the student sees the camera works before answering; Record reuses that same stream (one permission prompt, one
+ * camera). Record without a preview still asks then. The preview stops on "Turn off camera", when a recording stops, on
+ * reset and on unmount; a camera that starts after the page is gone is stopped at once. A camera that fails says why,
+ * per browser error (logic/cameraError): blocked, in use by another app (Zoom), missing, settings, unsupported.
  */
 export type RecPhase = 'ready' | 'recording' | 'uploading' | 'scoring' | 'done' | 'failed' | 'unsent';
 export interface TryRecorderApi {
   phase: RecPhase; attempt: AttemptView | null; problem: string | null;
   stream: MediaStream | null; recordingSince: number | null; scoredIn: number | null;
+  /** IC2.3: the camera is on before recording (preview), and a start is in flight. */
+  previewing: boolean; starting: boolean;
+  cameraOn: () => void; cameraOff: () => void;
   record: () => void; stop: () => void; resend: () => void; reset: () => void;
 }
+const isLive = (s: MediaStream | null): s is MediaStream => !!s && s.getTracks().some((t) => t.readyState === 'live');
 const POLL_MS = 3000;
 const MAX_POLLS = 40;
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `k${Date.now()}${Math.random().toString(16).slice(2, 10)}`);
@@ -34,8 +45,31 @@ export function useTryRecorder(sessionId: string, segmentIndex: number): TryReco
   const [scoredIn, setScoredIn] = useState<number | null>(null);
   const sentAt = useRef(0);
   const unsent = useRef<{ blob: Blob; key: string } | null>(null);
-  useEffect(() => () => stream.current?.getTracks().forEach((t) => t.stop()), []);
-  const release = () => { stream.current?.getTracks().forEach((t) => t.stop()); setLive(null); setRecordingSince(null); };
+  const [starting, setStarting] = useState(false);
+  const gone = useRef(false);
+  const startingRef = useRef<Promise<MediaStream | null> | null>(null);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; }; }, []);
+  const release = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; setLive(null); setRecordingSince(null); };
+
+  /** The camera, started once: a second click while it starts joins the first. null = it failed and `problem` says why. */
+  const acquire = (): Promise<MediaStream | null> => {
+    if (isLive(stream.current)) return Promise.resolve(stream.current);
+    if (startingRef.current) return startingRef.current;
+    setStarting(true); setProblem(null);
+    startingRef.current = (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no mediaDevices'), { name: 'TypeError' });
+        const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        if (gone.current) { s.getTracks().forEach((t) => t.stop()); return null; } // the page closed while it started
+        stream.current = s; setLive(s);
+        return s;
+      } catch (e) {
+        if (!gone.current) setProblem(cameraErrorText(e));
+        return null;
+      } finally { startingRef.current = null; if (!gone.current) setStarting(false); }
+    })();
+    return startingRef.current;
+  };
 
   const settle = (a: AttemptView) => {
     setAttempt(a);
@@ -60,24 +94,28 @@ export function useTryRecorder(sessionId: string, segmentIndex: number): TryReco
     } catch { setPhase('unsent'); setProblem('The recording did not upload. Check your connection, then send it again.'); }
   };
   const record = async () => {
-    setProblem(null);
+    if (rec.current?.state === 'recording') return;
+    const s = await acquire(); // the preview's stream when the camera is already on
+    if (!s) return;
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       const chunks: Blob[] = [];
-      const r = new MediaRecorder(stream.current);
+      const r = new MediaRecorder(s);
       r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       r.onstop = () => { release(); void send({ blob: new Blob(chunks, { type: 'video/webm' }), key: newKey() }); };
       rec.current = r;
       r.start();
-      setLive(stream.current); setRecordingSince(Date.now());
+      setRecordingSince(Date.now());
       setPhase('recording');
-    } catch { release(); setProblem('Allow the camera and microphone for this site, then press Record again.'); }
+    } catch (e) { release(); setProblem(cameraErrorText(e)); }
   };
   return {
     phase, attempt, problem, stream: live, recordingSince, scoredIn,
+    previewing: phase === 'ready' && live !== null, starting,
+    cameraOn: () => { void acquire(); },
+    cameraOff: () => { if (phase === 'ready') release(); },
     record: () => { void record(); },
     stop: () => rec.current?.stop(),
     resend: () => { if (unsent.current) void send(unsent.current); },
-    reset: () => { unsent.current = null; setAttempt(null); setProblem(null); setScoredIn(null); setPhase('ready'); },
+    reset: () => { release(); unsent.current = null; setAttempt(null); setProblem(null); setScoredIn(null); setPhase('ready'); },
   };
 }
