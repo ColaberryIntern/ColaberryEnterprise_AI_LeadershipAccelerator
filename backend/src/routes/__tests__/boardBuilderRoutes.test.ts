@@ -18,6 +18,9 @@ jest.mock('../../services/agentDomain/agentDomainProvisionedReader', () => ({
 jest.mock('../../services/agentDomain/candidateService', () => ({ listCandidates: (...a: unknown[]) => mockCandidates(...a) }));
 jest.mock('../../services/agentDomain/recordedHumans', () => ({ resolveRecordedHumans: (...a: unknown[]) => mockRecorded(...a) }));
 jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
+// IC1.4: the person's repos for story prompts (boardStories.myRepos reads boardPresence.reposFor).
+const mockRepos = jest.fn(async (..._a: unknown[]): Promise<Array<{ name: string; url: string }>> => []);
+jest.mock('../../services/board/boardPresence', () => ({ ...jest.requireActual('../../services/board/boardPresence'), reposFor: (...a: unknown[]) => mockRepos(...a) }));
 jest.mock('../../models/AgentDomainChangeRequest', () => ({ __esModule: true, default: { findByPk: (...a: unknown[]) => mockFindRequest(...a) } }));
 jest.mock('../../controllers/agentChangeRequestController', () => ({ handleFileChangeRequest: fakeHandler('file') }));
 jest.mock('../../services/agentDomain/agentChangeRequestService', () => {
@@ -69,6 +72,29 @@ describe('GET /api/board/builder: my domains, stories with one turn and a prompt
     expect(r.body.domains[0].stories[0]).toMatchObject({ storyId: 'L0-CHOOSE', isTurn: true });
     expect(r.body.domains[0].stories[0].prompt).toContain('Story L0-CHOOSE');
   });
+  it('IC1.4 + IC1.5: the prompt names my repo, and the L0 getting-ready steps of a capability come back as one row', async () => {
+    mockOwnerIds.mockResolvedValue(['om1']);
+    mockDomains.mockResolvedValue([{ domain_key: 'executive', student_project_id: 'sp1', stage: 'building' }]);
+    mockRepos.mockResolvedValue([{ name: 'bea/agent', url: 'https://github.com/bea/agent.git' }]);
+    const C = 'executive.CAP.daily_executive_briefing.';
+    const r0 = (id: string, n: number) => ({ id: 't' + n, project_id: 'sp1', story_id: C + id, title: 'Daily executive briefing · 0.' + n, status: 'not_started', position: n, verified_at: null, blocked_by: null, due_on: null, release_key: null });
+    mockStories.mockResolvedValue(new Map([['sp1', toStories([r0('L0-CHOOSE', 1), r0('L0-SCOPE-SHEET', 2), r0('L0-ASK-FOR-A-SCREEN', 3), r0('L1-BY-HAND', 4)])]]));
+    mockCandidates.mockResolvedValue({ candidates: [], reason: 'ok', scoped_to_domains: ['executive'] });
+    const r = await request(app).get('/api/board/builder').set(as(BUILDER));
+    expect(r.status).toBe(200);
+    const st = r.body.domains[0].stories;
+    expect(st.map((s: { title: string }) => s.title)).toEqual(['Get ready: Daily executive briefing (0 of 3 done)', 'Daily executive briefing · 0.4']);
+    expect(st[0].prompt).toContain('My repo: https://github.com/bea/agent.git');
+    expect(mockRepos).toHaveBeenCalledWith('builder@x.com');
+    // The repo read failing costs only the repo line, never the list.
+    mockRepos.mockRejectedValueOnce(new TypeError('db down'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const again = await request(app).get('/api/board/builder').set(as(BUILDER));
+    expect(again.status).toBe(200);
+    expect(again.body.domains[0].stories[0].prompt).toContain('the repo is the one this story belongs to');
+    warn.mockRestore();
+  });
+
   it('a person who builds nothing gets 403 and nothing is read (gate: requireBuilder)', async () => {
     const r = await request(app).get('/api/board/builder').set(as(GOV_INTERN));
     expect(r.status).toBe(403); expect(r.body.error_class).toBe('NotABuilder'); expect(mockDomains).not.toHaveBeenCalled();
