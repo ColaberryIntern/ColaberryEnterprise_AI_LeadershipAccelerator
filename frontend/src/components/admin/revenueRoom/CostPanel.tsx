@@ -50,17 +50,25 @@ function PersonRow({ p, onPatch, busy }: {
   return (
     <tr style={{ opacity: p.active ? 1 : 0.4 }} data-testid={`cost-person-${p.id}`}>
       <td>
-        {p.name}{' '}
-        <select
-          className="form-select form-select-sm d-inline-block"
-          style={{ width: 104 }}
-          value={p.confidence}
-          disabled={busy}
-          aria-label={`Confidence for ${p.name}`}
-          onChange={(e) => onPatch(p.id, { confidence: e.target.value })}
-        >
-          {CONFIDENCE.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
+        {p.name} <ConfidenceTag value={p.confidence} />
+        {/*
+          The TAG stays, and the control sits under it. Replacing the tag with the dropdown was
+          the obvious build and the wrong one: a word inside a form control does not read at a
+          glance, and telling a measured figure from a guess at a glance is the entire reason
+          this column exists. The tag is the signal; the select is only how you change it.
+        */}
+        <div className="mt-1">
+          <select
+            className="form-select form-select-sm"
+            style={{ width: 112, fontSize: '0.75rem' }}
+            value={p.confidence}
+            disabled={busy}
+            aria-label={`Confidence for ${p.name}`}
+            onChange={(e) => onPatch(p.id, { confidence: e.target.value })}
+          >
+            {CONFIDENCE.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </div>
         {p.note && <div className="small" style={{ color: 'var(--text-muted)' }}>{p.note}</div>}
       </td>
       <td style={{ color: 'var(--text-muted)' }}>{p.role}</td>
