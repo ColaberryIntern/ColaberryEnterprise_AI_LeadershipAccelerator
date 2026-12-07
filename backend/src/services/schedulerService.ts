@@ -443,12 +443,16 @@ async function generateAIContent(action: InstanceType<typeof ScheduledEmail>): P
     if (channel === 'email' && !eventCountdown && compositeContext?.campaign?.promptProfile === 'enterprise_cold') {
       const { draftEnterpriseCold } = await import('./campaignPromptProfiles/enterpriseColdDraft');
       const drafted = await draftEnterpriseCold(genParams as any, result, generateMessage);
+      // Record what this email was given (industry entry, stories offered): see enterpriseColdTrace.
+      const { coldInputsTrace } = await import('./campaignPromptProfiles/enterpriseColdTrace');
+      const coldTrace = { enterprise_cold: coldInputsTrace(compositeContext), enterprise_cold_rewrites: drafted.rewrites };
       if (!drafted.ok) {
-        await action.update({ metadata: { ...(action.metadata || {}), ai_held: drafted.problems, ai_model: drafted.result.model } } as any);
+        await action.update({ metadata: { ...(action.metadata || {}), ...coldTrace, ai_held: drafted.problems, ai_model: drafted.result.model } } as any);
         await action.reload();
         console.warn(`[Scheduler] Enterprise cold draft held for action ${action.id}: ${drafted.problems.join('; ')}`);
         return false;
       }
+      await action.update({ metadata: { ...(action.metadata || {}), ...coldTrace } } as any);
       result.subject = drafted.result.subject;
       result.body = drafted.result.body;
       result.tokens_used = drafted.result.tokens_used;
@@ -876,9 +880,12 @@ async function processScheduledActions(): Promise<void> {
         new Promise((_, reject) => setTimeout(() => reject(new Error('AI content generation timed out after 60s')), 60000)),
       ]);
 
-      // Enterprise cold: a draft that failed its screen twice is held, never sent as-is.
+      // Enterprise cold: a draft that failed its screen twice is held, never sent as-is. The
+      // held step is skipped and the next one scheduled, so one hold does not end the chapter.
       if (Array.isArray(action.metadata?.ai_held) && action.metadata.ai_held.length > 0) {
-        await cancelScheduledMessage(action, 'enterprise_cold_copy_held', { problems: action.metadata.ai_held });
+        const { holdAndContinue } = await import('./campaignPromptProfiles/enterpriseColdTrace');
+        const { scheduleNextStep } = require('./sequenceService');
+        await holdAndContinue(action, action.metadata.ai_held, { cancel: cancelScheduledMessage as any, scheduleNext: scheduleNextStep });
         continue;
       }
 

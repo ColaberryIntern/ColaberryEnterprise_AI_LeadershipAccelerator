@@ -133,7 +133,10 @@ export function enterpriseColdUserPrompt(
 // A bare closing line ("Best," / "Thanks,<br>Ali") as the last paragraph. A real sentence such as
 // "Thank you for reading." is not a sign-off (the final email is told to thank them).
 const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regards|thanks|cheers|sincerely)\s*,?\s*(<br\s*\/?>\s*)?(ali( muwwakkil)?)?\s*<\/p>\s*$/i;
-const PRETEXT = /^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
+// Case-study emails: outcome words the model adds on its own ("improving their process
+// significantly"), which no story summary states. Live-conditions run 2026-12-07: 3 of 6 did it.
+const OUTCOME_CLAIM = /\b(significantly|dramatically|substantially|greatly|vastly|improv(?:e|ed|es|ing)|boost(?:ed|s|ing)?|(?:sav(?:e|ed|es|ing)|cut(?:ting)?|reduc(?:e|ed|es|ing))\s+(?:time|hours|costs?|errors|money))\b/i;
+const PRETEXT =/^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 
 /** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
@@ -217,6 +220,8 @@ export function screenEnterpriseColdDraft(input: {
   if (input.requiredOneOf && input.requiredOneOf.length > 0) {
     const has = input.requiredOneOf.some((u) => input.body.includes(u));
     if (!has) problems.push(`the step asks for the case study link and none is included (use one of: ${input.requiredOneOf.join(' , ')})`);
+    const claimed = OUTCOME_CLAIM.exec(input.body.replace(/<[^>]+>/g, ' '));
+    if (claimed) problems.push(`claims an outcome the case study does not state ("${claimed[0]}"): say only the problem and what was built`);
   }
   const subj = normalizeSubject(input.subject);
   if (subj && (input.previousSubjects || []).some((p) => normalizeSubject(p) === subj)) {
