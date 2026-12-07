@@ -7,6 +7,8 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { buildExplorerFactSet } from './explorerGrowth/explorerFactResolver';
+import type { EnterpriseColdInputs } from './campaignPromptProfiles/enterpriseColdIndustry';
+import { loadEnterpriseColdInputs } from './campaignPromptProfiles/enterpriseColdContext';
 
 export interface CompositeContext {
   /**
@@ -49,6 +51,8 @@ export interface CompositeContext {
     promptProfile?: string;
     /** `settings.allowed_links`, raw; the profile keeps only https links on enterprise.colaberry.ai. */
     allowedLinks?: unknown;
+    /** Enterprise cold profile only (2026-12-07): earlier subjects, this person's industry entry, live case studies. */
+    enterpriseCold?: EnterpriseColdInputs;
   };
   engagement: {
     emailsSent: number;
@@ -297,6 +301,11 @@ export async function buildCompositeContext(
   } : null;
 
   // Format previous messages
+  // Enterprise cold profile only: read live at send time (earlier subjects, published stories).
+  const enterpriseColdInputs = settings.prompt_profile === 'enterprise_cold'
+    ? await loadEnterpriseColdInputs(leadId, lead.industry || '', settings.industry_playbook)
+    : null;
+
   const formattedPrev = (prevMessages as any[]).map((m: any) => ({
     channel: m.channel,
     subject: m.subject || '(no subject)',
@@ -332,6 +341,7 @@ export async function buildCompositeContext(
       stepGoal,
       promptProfile: typeof settings.prompt_profile === 'string' ? settings.prompt_profile : '',
       allowedLinks: settings.allowed_links,
+      ...(enterpriseColdInputs ? { enterpriseCold: enterpriseColdInputs } : {}),
     },
     engagement: {
       emailsSent: parseInt(eng.emails_sent || '0', 10),

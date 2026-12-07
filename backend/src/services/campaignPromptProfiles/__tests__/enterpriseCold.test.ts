@@ -58,7 +58,7 @@ describe('profile prompts', () => {
     const p = params();
     p.compositeContext.lead = { ...p.compositeContext.lead, industry: '', firstName: 'j@x.com', employeeCount: null };
     const user = buildUserPromptForTests(p);
-    expect(user).toContain('use the "other" playbook');
+    expect(user).toContain('Industry: (unknown)');
     expect(user).toContain('Hi there,');
     expect(user).not.toContain('Company size');
   });
@@ -110,7 +110,7 @@ describe('screen', () => {
     expect(screenEnterpriseColdDraft({ subject: 'last note', body: `${body}<p>Thanks,<br>Ali</p>`, links }).join(' ')).toContain('sign-off');
   });
   it('boundaries: 25 and 130 words pass, 24 and 131 fail', () => {
-    const at = (n: number) => screenEnterpriseColdDraft({ subject: 'ok', body: `<p>${words(n)}</p>`, links });
+    const at = (n: number) => screenEnterpriseColdDraft({ subject: 'ok', body: `<p>Hi ${words(n - 1)}</p>`, links });
     expect(at(25)).toEqual([]);
     expect(at(130)).toEqual([]);
     expect(at(24)[0]).toContain('24 words');

@@ -13,7 +13,7 @@ import {
   enterpriseColdSystemPrompt,
   enterpriseColdUserPrompt,
   isEnterpriseCold,
-  profileAllowedLinks,
+  profileLinksFor,
 } from './campaignPromptProfiles/enterpriseColdProfile';
 
 export type AIChannel = 'email' | 'sms' | 'voice';
@@ -256,7 +256,7 @@ CRITICAL: Always address the lead by their actual name from the LEAD PROFILE bel
   // Enterprise cold profile (2026-12-06): written as Ali, 60-110 words, no team sign-off; the
   // campaign opts in with settings.prompt_profile. See campaignPromptProfiles/enterpriseColdProfile.
   if (channel === 'email' && !params.eventContext && isEnterpriseCold(params.compositeContext)) {
-    return enterpriseColdSystemPrompt(campaignPrompt, voiceBlock, profileAllowedLinks(params.compositeContext!.campaign.allowedLinks));
+    return enterpriseColdSystemPrompt(campaignPrompt, voiceBlock, profileLinksFor(params.compositeContext));
   }
 
   // OH1j: an Explorer Growth email written as Maya. The general rules below push a CTA, a
@@ -406,7 +406,7 @@ function buildUserPrompt(params: GenerateMessageParams): string {
     return enterpriseColdUserPrompt(
       params.compositeContext,
       { ai_instructions: params.ai_instructions, tone: params.tone },
-      profileAllowedLinks(params.compositeContext.campaign.allowedLinks),
+      profileLinksFor(params.compositeContext),
     );
   }
   const { lead, conversationHistory, campaignContext, cohortContext, ai_instructions, tone, context_notes, compositeContext } = params;
