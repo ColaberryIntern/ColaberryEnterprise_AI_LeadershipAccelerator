@@ -192,6 +192,10 @@ describe('the audience', () => {
     expect(AUDIENCE_SQL).toMatch(/program_type' IN \('data_analytics_bootcamp', 'data_analytics_short_course'\)/);
     expect(AUDIENCE_SQL).toMatch(/NOT IN \('unsubscribed', 'dnd', 'do_not_contact', 'bounced'\)/);
     expect(AUDIENCE_SQL).toMatch(/NOT EXISTS \(SELECT 1 FROM unsubscribe_events/);
+    // A WITHDRAWN unsubscribe must not exclude anyone. This EXISTS bypasses
+    // `isSuppressedForChannel`, so the predicate is pinned here: without it an audit row recording
+    // a parser misfire goes on excluding somebody who never opted out, and nothing fails.
+    expect(AUDIENCE_SQL).toMatch(/unsubscribe_events u WHERE u\.lead_id = l\.id AND u\.withdrawn_at IS NULL/);
     expect(AUDIENCE_SQL).toMatch(/paysimple_payment_id IS NOT NULL AND sb\.status::text IN \('active', 'past_due'\)/);
     expect(AUDIENCE_SQL).toMatch(/NOT ILIKE '%@colaberry\.com'/);
   });

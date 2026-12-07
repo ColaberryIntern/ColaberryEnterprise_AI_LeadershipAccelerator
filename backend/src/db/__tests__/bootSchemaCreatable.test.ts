@@ -137,6 +137,14 @@ const NOT_CREATABLE_AT_BOOT: readonly string[] = [
   'student_tasks',  // seeds/seedStudentTasks.ts
   'tickets',
   'today_feed_impressions',
+  // Same case as leads and scheduled_emails above: verified to have no CREATE TABLE anywhere in
+  // src, nor in seeds/migrations; it exists only because sequelize.sync once created it. Newly
+  // ALTERed at boot by ensureUnsubscribeWithdrawalSchema (2026-12-06): three nullable
+  // ADD COLUMN IF NOT EXISTS plus one partial index, each individually try/caught so an absent
+  // table warns and continues. No CREATE is invented here deliberately -- this is an append-only
+  // COMPLIANCE audit table, and a second definition written from its Sequelize model is exactly
+  // how two definitions of an opt-out record start to disagree.
+  'unsubscribe_events',
   'visitor_sessions',
 ];
 

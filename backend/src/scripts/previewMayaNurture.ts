@@ -77,7 +77,12 @@ const AUDIENCE_SQL = `
   SELECT p.lead_id,
          l.email,
          l.status AS lead_status,
-         EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = p.lead_id) AS has_unsubscribe_event,
+         -- withdrawn_at IS NULL means the unsubscribe STANDS. A row withdrawn as a parser
+         -- misfire stays in the audit trail and stops suppressing; without this predicate the
+         -- audit row itself would go on excluding somebody who never opted out. This EXISTS
+         -- bypasses isSuppressedForChannel, so it has to carry the rule itself.
+         EXISTS (SELECT 1 FROM unsubscribe_events u
+                  WHERE u.lead_id = p.lead_id AND u.withdrawn_at IS NULL) AS has_unsubscribe_event,
          EXISTS (
            SELECT 1 FROM consent_records c
             WHERE c.subject_type = 'lead' AND c.subject_id = p.lead_id::text

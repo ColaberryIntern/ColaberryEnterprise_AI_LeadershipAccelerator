@@ -46,7 +46,7 @@ SELECT l.id AS lead_id, l.email, l.name, l.alumni_context
    AND l.alumni_context->>'program_type' IN ('data_analytics_bootcamp', 'data_analytics_short_course')
    AND COALESCE(l.email, '') <> '' AND l.email NOT ILIKE '%@colaberry.com'
    AND COALESCE(l.status::text, '') NOT IN ('unsubscribed', 'dnd', 'do_not_contact', 'bounced')
-   AND NOT EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = l.id)
+   AND NOT EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = l.id AND u.withdrawn_at IS NULL)
    AND NOT EXISTS (SELECT 1 FROM subscriptions sb JOIN enrollments en ON en.id = sb.enrollment_id
                     WHERE LOWER(en.email) = LOWER(l.email) AND sb.plan::text <> 'comp'
                       AND sb.paysimple_payment_id IS NOT NULL AND sb.status::text IN ('active', 'past_due'))
