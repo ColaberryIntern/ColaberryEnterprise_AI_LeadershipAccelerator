@@ -25,6 +25,12 @@ ${step(2, 'Or install it yourself', `<div class="hit">tab-board-school.vsix</div
 ${step(3, 'Sign in like the portal', '<small>Sign in to SYNAPSE</small><div class="in">you@example.com</div><span class="b">Email me a sign-in link</span>', 'Click the <b>SYNAPSE</b> icon in the left bar and type the email you use on the portal. We email you the same sign-in link the website sends: open it on this computer and press <b>Open in VS Code</b>. You stay signed in on this computer.')}
 ${step(4, 'Follow Setup, then Up next', '<div class="o">SETUP</div><div class="p"><span class="dot"></span>VS Code, Node, Git, Claude Code</div><div class="o">UP NEXT</div><div>Your next lesson</div>', 'Setup checks your computer and says how to fix anything missing. Then <b>Up next</b> shows your next lesson, and <b>Work it in Claude</b> opens it in a Claude Code tab.')}
 </div></section>
+<section id="what"><h2>What is inside</h2><div class="grid">
+<div class="card"><h3>Up next and your course</h3><p>Your next lesson, quiz or build step, and the whole course week by week.</p></div>
+<div class="card"><h3>Library</h3><p>Skills and prompts, each marked <b>Skill</b> or <b>Prompt</b>, with a filter for each. Install a skill in one click.</p></div>
+<div class="card"><h3>Connect</h3><p>The Colaberry Virtual School: how many people are online now, your batch, staff, and AI support (Reese, Dara and Maya) that is always on. Rooms are grouped by Support, My batch, Practice, Events and Community.</p></div>
+<div class="card"><h3>Career</h3><p>Interview practice and your interview list, next to your work.</p></div>
+</div><p class="sub" style="margin-top:14px">Already have SYNAPSE School? It offers each new version by itself. To update now, install the new file the same way.</p></section>
 <section id="help"><h2>Stuck?</h2>
 <details><summary>It says my access has ended</summary><p>SYNAPSE School is for paid or comped students. If you think that is wrong, ask your instructor or write to support from the portal.</p></details>
 <details><summary>I did not get the sign-in email</summary><p>Check spam, and use the email on your portal account. Only the newest link works. If VS Code does not open from the link, type the code shown on that page into SYNAPSE.</p></details>
