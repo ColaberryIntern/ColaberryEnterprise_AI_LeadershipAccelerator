@@ -178,6 +178,9 @@ export async function handleFileChangeRequest(req: Request, res: Response): Prom
       },
     });
     res.status(201).json(created);
+    // IC1.2: the Basecamp ticket opens now, after the 201; it never changes the answer (requestTicketOnFiling.ts).
+    void import('../services/board/requestTicketOnFiling').then((m) => m.openTicketOnFiling({ id: String(created.id), kind: String(created.kind) }))
+      .catch((e) => console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'request_ticket_on_file_failed', error_class: (e as Error)?.constructor?.name ?? 'UnknownError' })));
   } catch (err: unknown) {
     respondToError(err, res, { actorEmail, action: 'file', duration: Date.now() - startedAt });
   }
