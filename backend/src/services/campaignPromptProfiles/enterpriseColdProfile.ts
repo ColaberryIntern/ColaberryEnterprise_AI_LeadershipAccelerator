@@ -115,6 +115,10 @@ export function enterpriseColdUserPrompt(
   if (cold && cold.seriesSubjects.length > 0) {
     parts.push(`SUBJECTS ALREADY USED IN THIS SERIES (never reuse one): ${cold.seriesSubjects.map((s) => `"${s}"`).join(', ')}`);
   }
+  if (cold && (cold.othersSubjects || []).length > 0) {
+    parts.push(`SUBJECTS OTHER PEOPLE GOT TODAY (never reuse one; make this subject specific to this person): ${(cold.othersSubjects || []).map((s) => `"${s}"`).join(', ')}`);
+  }
+  if (cold) parts.push('NEVER ask them to schedule anything or book a call: the first step is the 10-minute AI interview they can do now (follow the step instructions for how to offer it).');
   if (ctx.previousMessages.length > 0) {
     parts.push('');
     parts.push('THE LAST EMAILS THEY GOT FROM US (never reuse their opening, facts or question)');
@@ -138,7 +142,11 @@ const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regard
 const OUTCOME_CLAIM = /\b(significantly|dramatically|substantially|greatly|vastly|improv(?:e|ed|es|ing)|boost(?:ed|s|ing)?|(?:sav(?:e|ed|es|ing)|cut(?:ting)?|reduc(?:e|ed|es|ing))\s+(?:time|hours|costs?|errors|money))\b/i;
 const PRETEXT =/^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
-
+// First send 2026-12-07: 3 of 15 asked "Would you like to schedule ...?" and one pitched "a
+// 10-minute call". The first step is the short interview they can do now, never a booking.
+// Allowed on purpose: "the 30-minute meeting" (a later step explains it), "we can call you at a
+// time you choose" (one step offers it) and a process such as "follow-up calls".
+const CALL_ASK = /\b(?:schedul\w*|book (?:a|some) time|(?:hop|jump) on|(?:a|an|the|that|this|our|quick|short|brief|\d+[- ]?min(?:ute)?)\s+(?:(?:quick|short|brief|intro|discovery|free)\s+)?call)\b/i;
 /** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
 export function normalizeSubject(s: string): string {
   return (s || '').toLowerCase().replace(/^\s*((re|fwd?)\s*:\s*)+/, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -210,6 +218,8 @@ export function screenEnterpriseColdDraft(input: {
   bannedRuleIds?: string[];
   /** Subjects already sent to this person in the series (any chapter). */
   previousSubjects?: string[];
+  /** Subjects this profile sent to OTHER people in the last 24 hours (loadOthersSubjects). */
+  othersSubjects?: string[];
   /** FACT BANK lines from the campaign prompt (parseFactBank). */
   facts?: string[];
   /** When the step asks for a case study: the body must link one of these. */
@@ -226,8 +236,12 @@ export function screenEnterpriseColdDraft(input: {
   const subj = normalizeSubject(input.subject);
   if (subj && (input.previousSubjects || []).some((p) => normalizeSubject(p) === subj)) {
     problems.push(`subject "${input.subject.trim()}" was already used in this series (write a new one)`);
+  } else if (subj && (input.othersSubjects || []).some((p) => normalizeSubject(p) === subj)) {
+    problems.push(`subject "${input.subject.trim()}" was already sent to someone else today (write one specific to this person)`);
   }
-  problems.push(...factProblems(input.body, input.facts || []));
+  const text = `${input.subject} ${input.body.replace(/<[^>]+>/g, ' ')}`;
+  const ask = CALL_ASK.exec(text);
+  if (ask) problems.push(`asks them to book a call or schedule something ("${ask[0]}"): the first step is the short interview they can do now, so offer to send it`);  problems.push(...factProblems(input.body, input.facts || []));
   const words = wordCount(input.body);
   if (words < WORDS_ACCEPTED.min || words > WORDS_ACCEPTED.max) {
     problems.push(`body is ${words} words (write ${WORDS_ASKED.min}-${WORDS_ASKED.max})`);

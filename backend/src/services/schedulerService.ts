@@ -75,6 +75,7 @@ import {
 } from './campaignSendWindow';
 import { voiceCallTypeForAction, voicePauseMs, dialFailureRecord } from './voice/voiceDialPolicy';
 import { mirrorToGhlInBackground } from './ghlMirrorService';
+import { pacedLimit, minutesUntil, REMAINING_STATUSES } from './campaignPacing';
 // OH1o: the wrapper (signature + legal footer) lives in its own module so Explorer Growth emails get the same one.
 import { wrapEmailHtml } from './email/campaignEmailWrapper';
 
@@ -559,40 +560,26 @@ async function calculatePacedLimit(
     const endOfDay = new Date(nowLocal);
     endOfDay.setHours(23, 59, 59, 999);
 
-    const pendingToday = await ScheduledEmail.count({
+    // Count pending AND processing: this pass has already claimed its batch (pending ->
+    // processing), so counting pending alone read 0 when the rest of the day fit in one
+    // claim and fell back to max_leads_per_cycle (the 2026-12-07 burst). See campaignPacing.
+    const remainingToday = await ScheduledEmail.count({
       where: {
         campaign_id: campaignId,
-        status: 'pending',
+        status: { [Op.in]: [...REMAINING_STATUSES] },
         scheduled_for: { [Op.lte]: endOfDay },
       },
     });
-
-    if (pendingToday === 0) {
-      pacedLimitCache.set(campaignId, { limit: fallback, ts: Date.now() });
-      return fallback;
-    }
-
-    // Calculate hours remaining in send window
-    const sendEnd = settings.send_time_end || '17:00';
-    const [endH, endM] = sendEnd.split(':').map(Number);
-    const endMinutes = endH * 60 + endM;
-    const nowMinutes = nowLocal.getHours() * 60 + nowLocal.getMinutes();
-    const minutesRemaining = Math.max(0, endMinutes - nowMinutes);
-
-    if (minutesRemaining <= 60) {
-      // Less than 1 hour left — send remaining to catch up
-      pacedLimitCache.set(campaignId, { limit: fallback, ts: Date.now() });
-      return fallback;
-    }
-
-    const hoursRemaining = minutesRemaining / 60;
-    const targetPerHour = Math.ceil(pendingToday / hoursRemaining);
-    const cyclesPerHour = 12; // scheduler runs every 5 min
-    const limit = Math.max(1, Math.ceil(targetPerHour / cyclesPerHour));
+    const limit = pacedLimit({
+      remainingToday,
+      minutesRemaining: minutesUntil(nowLocal, settings.send_time_end || '17:00'),
+      fallback,
+    });
 
     pacedLimitCache.set(campaignId, { limit, ts: Date.now() });
     return limit;
-  } catch {
+  } catch (err: any) {
+    console.warn(`[Scheduler] Pacing count failed for campaign ${campaignId}, using max_leads_per_cycle: ${err?.message}`);
     return fallback;
   }
 }
