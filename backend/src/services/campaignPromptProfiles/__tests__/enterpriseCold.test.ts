@@ -172,10 +172,10 @@ describe('replies', () => {
     return {
       sent, finished, recorded,
       findColdCampaignsForLead: async () => [{ id: 'c1', settings: {} }, { id: 'c2', settings: {} }],
-      finish: async (c) => { finished.push(c); return true; },
-      alreadyForwarded: async (_l, k) => recorded.includes(k),
-      recordForward: async (_l, k) => { recorded.push(k); },
-      send: async (m) => { sent.push(m); },
+      finish: async (c: string) => { finished.push(c); return true; },
+      alreadyForwarded: async (_l: number, k: string) => recorded.includes(k),
+      recordForward: async (_l: number, k: string) => { recorded.push(k); },
+      send: async (m: unknown) => { sent.push(m); },
       log: () => undefined,
       ...over,
     } as any;
