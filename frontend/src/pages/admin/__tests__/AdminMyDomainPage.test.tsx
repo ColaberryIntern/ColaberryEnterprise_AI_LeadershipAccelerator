@@ -43,7 +43,7 @@ jest.mock('../../../components/admin/shell', () => ({
 
 // The candidate card fetches on mount through the real axios client. Unmocked it would issue an
 // XHR from jsdom in every test here and resolve into this page's text, which would also put the
-// word "candidate" inside assertions about this page's own copy. Its own behaviour is covered in
+// word "candidate" inside assertions about this page's own copy. Its own tests live in
 // components/admin/myDomain/__tests__/CandidateBoardCard.test.tsx.
 jest.mock('../../../components/admin/myDomain/CandidateBoardCard', () => ({
   __esModule: true,

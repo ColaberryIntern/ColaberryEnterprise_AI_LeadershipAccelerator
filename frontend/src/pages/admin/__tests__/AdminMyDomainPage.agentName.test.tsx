@@ -40,7 +40,7 @@ jest.mock('../../../components/admin/shell', () => ({
 
 // The candidate card fetches on mount through the real axios client. Unmocked it would issue an
 // XHR from jsdom in every test here and resolve into this page's text, which is neither what this
-// suite is about nor something it should wait on. Its own behaviour is covered in
+// suite is about nor something it should wait on. Its own tests live in
 // components/admin/myDomain/__tests__/CandidateBoardCard.test.tsx.
 jest.mock('../../../components/admin/myDomain/CandidateBoardCard', () => ({
   __esModule: true,
