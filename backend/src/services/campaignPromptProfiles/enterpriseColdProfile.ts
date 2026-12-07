@@ -25,7 +25,8 @@ export const MAIN_SITE = 'https://enterprise.colaberry.ai';
 
 /** Body length the profile asks for, and the band the screen accepts (a little slack both ways). */
 export const WORDS_ASKED = { min: 60, max: 110 };
-export const WORDS_ACCEPTED = { min: 40, max: 130 };
+/** 25, not 40: some steps ask for two or three sentences on purpose (dry run 2026-12-07 held them). */
+export const WORDS_ACCEPTED = { min: 25, max: 130 };
 export const SUBJECT_MAX_WORDS = 6;
 
 /** True when the campaign behind this context opted into the enterprise cold profile. */
@@ -109,7 +110,9 @@ export function enterpriseColdUserPrompt(
   return parts.join('\n');
 }
 
-const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|regards|thanks|thank you|cheers|sincerely)[,.]?\s*(<br\s*\/?>\s*)?(ali)?[^<]{0,40}<\/p>\s*$/i;
+// A bare closing line ("Best," / "Thanks,<br>Ali") as the last paragraph. A real sentence such as
+// "Thank you for reading." is not a sign-off (the final email is told to thank them).
+const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regards|thanks|cheers|sincerely)\s*,?\s*(<br\s*\/?>\s*)?(ali( muwwakkil)?)?\s*<\/p>\s*$/i;
 const PRETEXT = /^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 

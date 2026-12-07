@@ -104,11 +104,16 @@ describe('screen', () => {
       expect(joined).toContain(s);
     }
   });
-  it('boundaries: 40 and 130 words pass, 39 and 131 fail', () => {
+  it('a closing sentence is not a sign-off; a bare closing line is', () => {
+    const body = `<p>Hi Jordan,</p><p>${words(40)}</p>`;
+    expect(screenEnterpriseColdDraft({ subject: 'last note', body: `${body}<p>Thank you for reading.</p>`, links })).toEqual([]);
+    expect(screenEnterpriseColdDraft({ subject: 'last note', body: `${body}<p>Thanks,<br>Ali</p>`, links }).join(' ')).toContain('sign-off');
+  });
+  it('boundaries: 25 and 130 words pass, 24 and 131 fail', () => {
     const at = (n: number) => screenEnterpriseColdDraft({ subject: 'ok', body: `<p>${words(n)}</p>`, links });
-    expect(at(40)).toEqual([]);
+    expect(at(25)).toEqual([]);
     expect(at(130)).toEqual([]);
-    expect(at(39)[0]).toContain('39 words');
+    expect(at(24)[0]).toContain('24 words');
     expect(at(131)[0]).toContain('131 words');
     expect(wordCount('<p>a &amp; b</p>')).toBe(2);
   });
