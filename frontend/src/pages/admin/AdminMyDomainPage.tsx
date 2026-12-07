@@ -4,6 +4,7 @@ import {
   fetchMyDomains, errorMessage, setAgentDisplayName, AGENT_DISPLAY_NAME_MAX,
   type MyDomainsResponse, type AgentDomainRow,
 } from '../../services/agentDomainApi';
+import CandidateBoardCard from '../../components/admin/myDomain/CandidateBoardCard';
 
 /**
  * "My Domain" — the landing an intern or a domain manager sees after bridging into the admin
@@ -92,6 +93,18 @@ export default function AdminMyDomainPage() {
               </SectionCard>
 
               {data.domains.map((d) => <DomainCard key={d.domain_key} d={d} />)}
+
+              {/*
+                The candidate list, and the control that adds to it.
+
+                Mounted INSIDE this branch rather than beside it, although the card renders its
+                own owns-nothing state. Both routes resolve ownership through the same
+                `loadMyDomains` call behind two byte-identical `myDomainKeys` helpers, so a caller
+                who gets an empty list here would get an empty scope there as well, and the two
+                cards would print two explanations of one `org_members` gap. One refusal, in the
+                card above, is the honest shape of that.
+              */}
+              <CandidateBoardCard />
             </>
           )}
         </>

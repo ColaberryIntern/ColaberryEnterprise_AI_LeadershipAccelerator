@@ -41,6 +41,15 @@ jest.mock('../../../components/admin/shell', () => ({
   ),
 }));
 
+// The candidate card fetches on mount through the real axios client. Unmocked it would issue an
+// XHR from jsdom in every test here and resolve into this page's text, which would also put the
+// word "candidate" inside assertions about this page's own copy. Its own behaviour is covered in
+// components/admin/myDomain/__tests__/CandidateBoardCard.test.tsx.
+jest.mock('../../../components/admin/myDomain/CandidateBoardCard', () => ({
+  __esModule: true,
+  default: () => <div data-testid="candidate-board" />,
+}));
+
 import AdminMyDomainPage from '../AdminMyDomainPage';
 import * as api from '../../../services/agentDomainApi';
 
@@ -163,6 +172,39 @@ describe('AF2.1 loading, failure and owns-nothing are three different states', (
     fetchMine.mockReturnValue(new Promise(() => { /* never resolves */ }));
     await render();
     expect(text()).toContain('Loading your domain');
+  });
+});
+
+describe('the candidate board is mounted exactly where ownership is already proven', () => {
+  it('appears for a caller who owns a domain', async () => {
+    fetchMine.mockResolvedValue(payload());
+    await render();
+    expect(container.querySelector('[data-testid="candidate-board"]')).not.toBeNull();
+  });
+
+  /**
+   * Not a style preference. Both routes resolve ownership through the same `loadMyDomains` call,
+   * so a caller with no domain here has no candidate scope there either, and mounting the card
+   * anyway would print a second explanation of one `org_members` gap directly beneath the first.
+   */
+  it('is absent for a caller who owns nothing, so one gap gets one explanation', async () => {
+    fetchMine.mockResolvedValue(payload({ domains: [], resolved_identities: 0 }));
+    await render();
+    expect(container.querySelector('[data-testid="candidate-board"]')).toBeNull();
+    expect(text()).toContain('No domain is assigned to you');
+  });
+
+  it('is absent while the page is still loading, and absent when it failed', async () => {
+    fetchMine.mockReturnValue(new Promise(() => { /* never resolves */ }));
+    await render();
+    expect(container.querySelector('[data-testid="candidate-board"]')).toBeNull();
+
+    await act(async () => { root.unmount(); });
+    root = createRoot(container);
+    fetchMine.mockReset();
+    fetchMine.mockRejectedValue(new Error('boom'));
+    await render();
+    expect(container.querySelector('[data-testid="candidate-board"]')).toBeNull();
   });
 });
 
