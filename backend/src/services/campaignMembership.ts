@@ -37,6 +37,11 @@ export interface OnCompleteSetting {
   action: OnCompleteAction;
   move_to_campaign_key?: string | null;
   move_to_campaign_id?: string | null;
+  /**
+   * Enterprise cold (2026-12-06): move only people who stayed quiet. Anyone who replied, bounced
+   * or unsubscribed is removed instead of moved into the next chapter.
+   */
+  only_quiet?: boolean;
 }
 
 /**
@@ -69,7 +74,7 @@ export const STALE_QUEUE_DAYS = 7;
 export function readOnComplete(settings: Record<string, any> | null | undefined): OnCompleteSetting {
   const raw = settings?.on_complete;
   if (raw && raw.action === 'move' && (raw.move_to_campaign_key || raw.move_to_campaign_id)) {
-    return { action: 'move', move_to_campaign_key: raw.move_to_campaign_key || null, move_to_campaign_id: raw.move_to_campaign_id || null };
+    return { action: 'move', move_to_campaign_key: raw.move_to_campaign_key || null, move_to_campaign_id: raw.move_to_campaign_id || null, ...(raw.only_quiet === true ? { only_quiet: true } : {}) };
   }
   return { action: 'remove' };
 }
@@ -108,12 +113,36 @@ export async function otherRunningMemberships(leadId: number, exceptCampaignId: 
  * paused_idle (paused with nothing left for them), stale_queue (everything queued for them
  * overdue by more than STALE_QUEUE_DAYS, so it will never send).
  */
-export type FinishReason = 'finished' | 'moved' | 'cleanup' | 'campaign_over' | 'paused_idle' | 'stale_queue' | 'paid';
+export type FinishReason = 'finished' | 'moved' | 'cleanup' | 'campaign_over' | 'paused_idle' | 'stale_queue' | 'paid' | 'replied';
 
 /** Why the queue is cancelled when a membership ends this way; none for the rest. */
 const CANCEL_REASON: Partial<Record<FinishReason, CancellationReason>> = {
   moved: 'moved_to_another_campaign', stale_queue: 'stale_overdue', paid: 'enrollment_already_paid',
+  replied: 'lead_replied',
 };
+
+/**
+ * True when this person may be moved by an `only_quiet` rule: not bounced or unsubscribed, and
+ * no inbound email logged from them since they joined this campaign. Fails closed (an error
+ * means "not quiet", so nobody is moved on a guess).
+ */
+export const QUIET_FOR_MOVE_SQL = `
+SELECT 1 AS ok FROM leads l
+ WHERE l.id = :leadId AND COALESCE(l.status, '') NOT IN ('bounced', 'unsubscribed')
+   AND NOT EXISTS (SELECT 1 FROM unsubscribe_events u WHERE u.lead_id = l.id)
+   AND NOT EXISTS (
+     SELECT 1 FROM communication_logs c
+      WHERE c.lead_id = l.id AND c.direction = 'inbound' AND c.channel = 'email'
+        AND c.created_at >= COALESCE((SELECT cl.enrolled_at FROM campaign_leads cl WHERE cl.campaign_id = :campaignId AND cl.lead_id = l.id LIMIT 1), '-infinity'::timestamptz))`;
+
+export async function isQuietForMove(campaignId: string, leadId: number): Promise<boolean> {
+  try {
+    const rows = await sequelize.query(QUIET_FOR_MOVE_SQL, { replacements: { campaignId, leadId }, type: QueryTypes.SELECT });
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 /** Rows touched by a raw UPDATE: Postgres hands back its Result ({ rowCount }), other dialects a number. */
 function rowsChanged(meta: unknown): number {
@@ -267,7 +296,8 @@ export async function sweepFinishedMembers(opts: { limit?: number; log?: Log } =
         const rule = readOnComplete(r.settings);
         // The "when someone finishes" move applies when the campaign ran its course for them
         // (finished, or the campaign itself ended). A paused campaign or a dead queue just removes.
-        const moving = rule.action === 'move' && (kind === 'finished' || kind === 'campaign_over');
+        const moving = rule.action === 'move' && (kind === 'finished' || kind === 'campaign_over')
+          && (!rule.only_quiet || (await isQuietForMove(r.campaign_id, Number(r.lead_id))));
         if (moving) {
           const target = await resolveTarget(rule);
           const ok = target ? await moveInto(target, Number(r.lead_id), r.event_session_id).catch(() => false) : false;

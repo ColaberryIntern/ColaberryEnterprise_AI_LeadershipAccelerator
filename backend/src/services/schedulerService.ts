@@ -418,7 +418,7 @@ async function generateAIContent(action: InstanceType<typeof ScheduledEmail>): P
       compositeContext.allowedUrls = { booking: primary, landingPage: primary, mainSite: 'https://enterprise.colaberry.ai' };
     }
 
-    const result = await generateMessage({
+    const genParams = {
       channel: channel as 'email' | 'sms' | 'voice',
       ai_instructions: action.ai_instructions,
       tone: action.metadata?.ai_tone || undefined,
@@ -434,7 +434,25 @@ async function generateAIContent(action: InstanceType<typeof ScheduledEmail>): P
       appointmentContext: eventCountdown ? undefined : appointmentContext,
       compositeContext,
       eventContext: eventCountdown,
-    });
+    };
+    const result = await generateMessage(genParams);
+
+    // Enterprise cold profile (2026-12-06): screen the draft; one rewrite with the problems
+    // stated; if it still fails, hold it (the caller cancels the step, reason
+    // enterprise_cold_copy_held) instead of sending a draft that breaks the format.
+    if (channel === 'email' && !eventCountdown && compositeContext?.campaign?.promptProfile === 'enterprise_cold') {
+      const { draftEnterpriseCold } = await import('./campaignPromptProfiles/enterpriseColdDraft');
+      const drafted = await draftEnterpriseCold(genParams as any, result, generateMessage);
+      if (!drafted.ok) {
+        await action.update({ metadata: { ...(action.metadata || {}), ai_held: drafted.problems, ai_model: drafted.result.model } } as any);
+        await action.reload();
+        console.warn(`[Scheduler] Enterprise cold draft held for action ${action.id}: ${drafted.problems.join('; ')}`);
+        return false;
+      }
+      result.subject = drafted.result.subject;
+      result.body = drafted.result.body;
+      result.tokens_used = drafted.result.tokens_used;
+    }
 
     // OH1: the AI draft of a countdown email must pass the screen (no price, offer,
     // discount or "free"; the Join link present; no other links). A draft that fails
@@ -858,6 +876,12 @@ async function processScheduledActions(): Promise<void> {
         new Promise((_, reject) => setTimeout(() => reject(new Error('AI content generation timed out after 60s')), 60000)),
       ]);
 
+      // Enterprise cold: a draft that failed its screen twice is held, never sent as-is.
+      if (Array.isArray(action.metadata?.ai_held) && action.metadata.ai_held.length > 0) {
+        await cancelScheduledMessage(action, 'enterprise_cold_copy_held', { problems: action.metadata.ai_held });
+        continue;
+      }
+
       // AL1: a "hybrid" step is Ali's approved text with one AI-written personal opening. The
       // opening is written and screened here (never throws; falls back to a plain line), and how
       // it was made is recorded on the row.
@@ -1200,6 +1224,9 @@ async function processEmailAction(action: InstanceType<typeof ScheduledEmail>): 
   // AL1: Ali's own signature already appended (no second signature), and the campaign asked for no PS line.
   let aliSigned = false;
   let hidePs = false;
+  // Enterprise cold profile: replies go to the inbound reply domain (logged, series stopped,
+  // forwarded to Ali as only their words) instead of straight to ali@ like Ali Personal Outreach.
+  let enterpriseCold = false;
   let campaignTenantId: string | null = null;
   let campaignBrandId: string | null = null;
 
@@ -1275,6 +1302,7 @@ async function processEmailAction(action: InstanceType<typeof ScheduledEmail>): 
 
       // Append Ali's signature for executive_outreach campaigns
       hidePs = settings.hide_ps === true;
+      enterpriseCold = settings.prompt_profile === 'enterprise_cold';
       if (settings.ali_signature && campaignType === 'executive_outreach') {
         const { ALI_SIGNATURE } = require('./aliPersonalOutreachService');
         emailBody = `${emailBody}${ALI_SIGNATURE}`;
@@ -1361,7 +1389,7 @@ async function processEmailAction(action: InstanceType<typeof ScheduledEmail>): 
   });
 
   const replyDomain = env.mandrillInboundDomain || 'reply.colaberry.ai'; // was .com, a domain Mandrill never receives (agent comms 2026-11-22)
-  const replyToAddr = campaignType === 'executive_outreach'
+  const replyToAddr = campaignType === 'executive_outreach' && !enterpriseCold
     ? 'ali@colaberry.com'
     : senderEmail.replace(/@[^@]+$/, '@' + replyDomain);
   const mailOptions: any = {
