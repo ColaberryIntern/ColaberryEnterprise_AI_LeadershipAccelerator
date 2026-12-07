@@ -4,6 +4,19 @@
  * Ali, 2026-12-06: *"make sure me and Ram are the only ones that can see"*. That is the whole
  * rule now, and it replaced a wider one of his own from a week earlier.
  *
+ * ── THE THIRD ADDRESS IS ALI, AND HE SAID SO ─────────────────────────────────────────────
+ *
+ * The list holds three addresses for two people. `admin@colaberry.com` reads like a shared
+ * login and was cut off on that assumption, which locked Ali out of his own panel within the
+ * hour: his browser is signed in on it, and the 403 in the nginx log is how we found out. Asked
+ * directly, 2026-12-06: *"admin@ is mine alone, add it back"*.
+ *
+ * So the entry is not an exception to "only me and Ram" — it is one of the two people, under a
+ * name that does not look like him. **It rests on a premise rather than on anything this code
+ * can check: that nobody else holds that password.** If it is ever shared, handed to a
+ * contractor, or reused by an automation, cost access travels with it silently and this rule
+ * will not notice. Revisit the entry when the credential changes hands, not on a schedule.
+ *
  * ── WHAT THAT CHANGED, AND WHY IT WAS NOT ALREADY TRUE ───────────────────────────────────
  *
  * On 2026-11-29 the instruction was *"Cost panel can only be seen by Super Admins. Taiwo can
@@ -55,7 +68,8 @@
 export type CostAccess = 'none' | 'full';
 
 /**
- * The only two identities that may see the cost panel.
+ * The only addresses that may see the cost panel: three entries, two people. See "the third
+ * address is Ali" above for why `admin@` is here and what it assumes.
  *
  * Lowercased on read, because `admin_users.email` is not case-normalized and a capitalized
  * sign-in would otherwise silently drop to `none`.
@@ -65,6 +79,7 @@ export type CostAccess = 'none' | 'full';
  */
 const COST_EMAILS: ReadonlySet<string> = new Set([
   'ali@colaberry.com',
+  'admin@colaberry.com',
   'ram@colaberry.com',
 ]);
 
@@ -114,6 +129,18 @@ export function canSeePerPerson(viewer: CostViewer | null | undefined): boolean 
  * Returned to the client on a 403 instead of a bare "Forbidden". It names the rule rather than
  * the role, because the most likely reader is a super admin who expected access and would
  * otherwise go looking at their role, which is not the thing that decides this.
+ *
+ * ── IT NAMES THE ADDRESS YOU ARE SIGNED IN AS, AND THAT IS THE POINT ─────────────────────
+ *
+ * This decides on an address, so a refusal that does not say which address was read is
+ * unactionable: the reader checks the only thing they can see, their role, finds it correct,
+ * and concludes the panel is broken. That is not hypothetical. On 2026-12-06 Ali was refused
+ * on a second admin login of his own, and the message said "limited to Ali and Ram by name" to
+ * a man named Ali — true, useless, and it cost an evening to resolve from nginx logs.
+ *
+ * The allowed addresses are NOT listed back. Telling a refused caller which accounts hold
+ * payroll hands them the list worth attacking; telling them their own address costs nothing
+ * they did not already know and is the whole of what they need to act.
  */
 export function refusalReason(viewer: CostViewer | null | undefined): string {
   if (!viewer) return 'No identity on this request.';
@@ -121,6 +148,11 @@ export function refusalReason(viewer: CostViewer | null | undefined): string {
     return 'Scoped staff logins cannot reach the cost panel, whatever sections they hold. '
       + 'It carries individual compensation.';
   }
-  return 'The cost panel is limited to Ali and Ram by name. It carries individual '
-    + 'compensation, so being a super admin is not sufficient.';
+  const email = typeof viewer.email === 'string' ? viewer.email.trim() : '';
+  const who = email
+    ? `You are signed in as ${email}.`
+    : 'This login carries no email address.';
+  return `${who} The cost panel is limited to named accounts, and this is not one of them. `
+    + 'It carries individual compensation, so being a super admin is not sufficient. '
+    + 'If you hold another admin login, sign in on that one.';
 }

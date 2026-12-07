@@ -158,10 +158,43 @@ export function CostPanelBody({ data, onPatchPerson, busy = false }: {
   );
 }
 
-/** The fetching wrapper. Renders nothing when the viewer may not see the panel. */
+/**
+ * The refusal, rendered rather than swallowed.
+ *
+ * Exported pure for the same reason `CostPanelBody` is: `renderToStaticMarkup` never runs the
+ * wrapper's effect, so a refusal state reached only through a fetch cannot be asserted. The
+ * untestable version of this is exactly the one that shipped as a blank card.
+ *
+ * `reason` is the server's own sentence, which names the address the gate read. It is NOT
+ * reworded here: a second copy of the rule in the client would be the copy that goes stale.
+ */
+export function CostPanelRefused({ reason }: { reason: string }) {
+  return (
+    <p className="small mb-0" style={{ color: 'var(--text-muted)' }} data-testid="cost-panel-forbidden">
+      {reason}
+    </p>
+  );
+}
+
+/**
+ * The fetching wrapper.
+ *
+ * ── A REFUSAL IS SHOWN, NOT SWALLOWED ────────────────────────────────────────────────────
+ *
+ * This used to `return null` on a 403, which left the board carrying a card headed "What it
+ * costs to run this" with nothing underneath it. That is indistinguishable from a panel that
+ * failed to load, and on 2026-12-06 it cost Ali an evening: refused on a second admin login of
+ * his own, he saw an empty card and reported the panel missing. The 403 body already carried
+ * the reason and the address it had read; the UI threw it away.
+ *
+ * So the refusal is rendered. It is deliberately quiet - muted body text, no alert styling -
+ * because for most admins this is a boundary working correctly rather than a fault, and an
+ * amber banner on every load would read as a broken page to people who are simply not on the
+ * list.
+ */
 export default function CostPanel() {
   const [data, setData] = useState<CostPanelData | null>(null);
-  const [forbidden, setForbidden] = useState(false);
+  const [forbidden, setForbidden] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -171,8 +204,12 @@ export default function CostPanel() {
       .then((r) => { if (alive) setData(r.data?.data ?? null); })
       .catch((e) => {
         if (!alive) return;
-        if (e?.response?.status === 403) setForbidden(true);
-        else setError(e?.response?.data?.error || 'Could not load the cost panel.');
+        // The server's own words. The fallback matters: a 403 from a proxy, or any shape this
+        // client did not expect, must still say something rather than render an empty card.
+        if (e?.response?.status === 403) {
+          setForbidden(e?.response?.data?.message
+            || 'This panel is limited to named accounts, and this login is not one of them.');
+        } else setError(e?.response?.data?.error || 'Could not load the cost panel.');
       });
     return () => { alive = false; };
   }, []);
@@ -185,9 +222,9 @@ export default function CostPanel() {
       .finally(() => setBusy(false));
   }, []);
 
-  // Not an error and not an empty state: this viewer is not entitled to the panel, so the
-  // board simply does not carry it for them.
-  if (forbidden) return null;
+  // Not an error and not an empty state: this viewer is not entitled to the panel, and is
+  // told so in the server's own words rather than left looking at an empty card.
+  if (forbidden) return <CostPanelRefused reason={forbidden} />;
   if (error) {
     return <div className="alert alert-warning mb-0" role="alert" data-testid="cost-panel-error">{error}</div>;
   }

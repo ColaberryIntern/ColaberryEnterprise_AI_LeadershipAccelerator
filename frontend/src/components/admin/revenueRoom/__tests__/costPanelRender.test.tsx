@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
-import { CostPanelBody } from '../CostPanel';
+import { CostPanelBody, CostPanelRefused } from '../CostPanel';
 import type { CostPanelData, CostPerson } from '../CostPanelView';
 
 jest.mock('../../../../utils/api', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn() } }));
@@ -122,5 +122,43 @@ describe('counts are formatted for a reader', () => {
       breakEven: [{ label: 'Break even', revenueNeeded: 1, gapFromHere: 1, membershipsAt199: 1234 }],
     }));
     expect(html).toContain('1,234');
+  });
+});
+
+/**
+ * ── THE REFUSED STATE IS A VIEW, NOT AN ABSENCE ──────────────────────────────────────────
+ *
+ * This used to render nothing, leaving the board carrying a card headed "What it costs to run
+ * this" with an empty body. On 2026-12-06 Ali hit that on a second admin login of his own and
+ * reported the panel missing; the 403 had carried the reason all along and the UI dropped it.
+ */
+describe('a refused viewer is told why', () => {
+  const REASON = 'You are signed in as sohail@colaberry.com. The cost panel is limited to '
+    + 'named accounts, and this is not one of them.';
+
+  it('shows the server’s own sentence rather than an empty card', () => {
+    const html = renderToStaticMarkup(<CostPanelRefused reason={REASON} />);
+    expect(html).toContain('sohail@colaberry.com');
+    expect(html).toContain('limited to named accounts');
+  });
+
+  it('renders something, which is the whole point', () => {
+    // The regression guard. An empty string here is the bug this component exists to prevent.
+    const html = renderToStaticMarkup(<CostPanelRefused reason={REASON} />);
+    expect(html.replace(/<[^>]*>/g, '').trim().length).toBeGreaterThan(20);
+  });
+
+  it('carries no cost figure and no person, because the server sent none', () => {
+    const html = renderToStaticMarkup(<CostPanelRefused reason={REASON} />);
+    for (const leak of ['Ali Muwwakkil', 'Kes Delele', '$', 'Break even', 'headcount']) {
+      expect(html).not.toContain(leak);
+    }
+  });
+
+  it('does not reword the rule, so the client cannot go stale against the server', () => {
+    // Whatever the server says is what appears. A client-side copy of the rule would be the
+    // copy nobody updates.
+    const odd = 'Scoped staff logins cannot reach the cost panel, whatever sections they hold.';
+    expect(renderToStaticMarkup(<CostPanelRefused reason={odd} />)).toContain(odd);
   });
 });

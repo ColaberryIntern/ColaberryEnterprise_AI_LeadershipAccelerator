@@ -8,20 +8,25 @@ import {
 /**
  * R28 — the gate on individual compensation.
  *
- * Ali, 2026-12-06: *"make sure me and Ram are the only ones that can see"*.
+ * Ali, 2026-12-06: *"make sure me and Ram are the only ones that can see"*, and then, the same
+ * evening: *"admin@ is mine alone, add it back"*.
  *
- * This file asserts the OPPOSITE of its previous version in two places, and the inversions are
- * the point. The old rule granted the full tier on `role === 'super_admin'` alone, and gave
- * Taiwo a totals-only tier by name. Measured in production the same day, that rule let THREE
- * accounts reach per-person pay — `ali@`, `ram@` and `admin@colaberry.com`, a shared login
- * belonging to nobody in particular — so a role check could not express the instruction.
+ * ── THREE ADDRESSES, TWO PEOPLE ──────────────────────────────────────────────────────────
  *
- * So: the full tier is two named addresses AND the role, there is no summary tier at all, and
- * the most valuable test here is the one that refuses a super admin.
+ * `admin@colaberry.com` reads like a shared account and was refused on that assumption, which
+ * locked Ali out of his own panel inside the hour — it is the login his browser is actually on.
+ * So the list holds a third entry that is not a third person.
+ *
+ * That makes the shape of this file important. A test named for a person would now assert
+ * nothing a reader could check, so the assertions are about the RULE: a named address plus the
+ * role, nothing else, failing closed in every direction. The most valuable test here is still
+ * the one that refuses a super admin, because the rule's whole purpose is that the role is not
+ * what decides.
  */
-describe('only two people, by name', () => {
-  it('gives Ali full access', () => {
+describe('a named address AND the role, and nothing else', () => {
+  it('gives Ali full access on either of his logins', () => {
     expect(costAccessFor({ email: 'ali@colaberry.com', role: 'super_admin' })).toBe('full');
+    expect(costAccessFor({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe('full');
   });
 
   it('gives Ram full access', () => {
@@ -29,18 +34,14 @@ describe('only two people, by name', () => {
   });
 
   /**
-   * THE REGRESSION THIS FILE EXISTS FOR. `admin@colaberry.com` is a real `super_admin` row in
-   * production and a shared login. Under the previous rule it saw every salary. If this ever
-   * returns 'full' again, the gate has gone back to trusting the role and a generic account has
-   * the payroll.
+   * THE REGRESSION THIS FILE EXISTS FOR. The previous rule granted on `role === 'super_admin'`
+   * alone, so every super admin saw every salary and any future promotion would have handed
+   * over the payroll with no deploy. If these ever return 'full', the gate has gone back to
+   * trusting the role.
    */
-  it('refuses the shared admin@ login, though it is a genuine super admin', () => {
-    expect(costAccessFor({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe('none');
-  });
-
-  it('refuses any other super admin, present or future', () => {
-    // The inversion of the old "grants on role alone, consulting no address" test.
-    for (const email of ['brand-new-hire@colaberry.com', 'someone@colaberry.com', 'ceo@colaberry.com']) {
+  it('refuses any super admin who is not on the list, present or future', () => {
+    for (const email of ['brand-new-hire@colaberry.com', 'someone@colaberry.com',
+      'ceo@colaberry.com', 'support@colaberry.com']) {
       expect(costAccessFor({ email, role: 'super_admin' })).toBe('none');
     }
     expect(costAccessFor({ email: null, role: 'super_admin' })).toBe('none');
@@ -55,9 +56,10 @@ describe('only two people, by name', () => {
 
   it('fails closed if a named account loses the role', () => {
     // The mistake this rule prefers to make: locking Ali out, never showing someone the payroll.
-    expect(costAccessFor({ email: 'ali@colaberry.com', role: 'admin' })).toBe('none');
-    expect(costAccessFor({ email: 'ram@colaberry.com', role: 'admin' })).toBe('none');
-    expect(costAccessFor({ email: 'ali@colaberry.com', role: null })).toBe('none');
+    for (const email of ['ali@colaberry.com', 'admin@colaberry.com', 'ram@colaberry.com']) {
+      expect(costAccessFor({ email, role: 'admin' })).toBe('none');
+      expect(costAccessFor({ email, role: null })).toBe('none');
+    }
   });
 
   it('leaves ram+sales alone, a separate login that was never promoted', () => {
@@ -68,7 +70,23 @@ describe('only two people, by name', () => {
   it('refuses every other role at a named address', () => {
     for (const role of ['sales', 'ai_staff', 'participant', '', 'SUPER_ADMIN', 'Super_Admin']) {
       expect(costAccessFor({ email: 'ali@colaberry.com', role })).toBe('none');
+      expect(costAccessFor({ email: 'admin@colaberry.com', role })).toBe('none');
     }
+  });
+
+  /**
+   * The list is closed. Written as a property over a wide spread of plausible company
+   * addresses so that adding a fourth entry has to be a deliberate edit to the set, not
+   * something a loosened comparison can do by accident.
+   */
+  it('grants exactly three addresses and no others', () => {
+    const granted = ['ali@colaberry.com', 'admin@colaberry.com', 'ram@colaberry.com',
+      'sohail@colaberry.com', 'taiwo@colaberry.com', 'ram+sales@colaberry.com',
+      'kes@colaberry.com', 'info@colaberry.com', 'accounting@colaberry.com',
+      'admin@colaberry.ai', 'ali@refactored.ai']
+      .filter((email) => costAccessFor({ email, role: 'super_admin' }) === 'full');
+
+    expect(granted.sort()).toEqual(['admin@colaberry.com', 'ali@colaberry.com', 'ram@colaberry.com']);
   });
 });
 
@@ -105,11 +123,12 @@ describe('deny by default', () => {
   });
 
   /**
-   * A scoped staff token is refused at ANY address, including the two named ones. Otherwise a
+   * A scoped staff token is refused at ANY address, including every named one. Otherwise a
    * section change in mgmtSectionGate.ts could silently grant payroll access from another file.
    */
   it('refuses a scoped mgmt role even at a named address with the role', () => {
     expect(costAccessFor({ email: 'ali@colaberry.com', role: 'super_admin', mgmt_role: 'owner' })).toBe('none');
+    expect(costAccessFor({ email: 'admin@colaberry.com', role: 'super_admin', mgmt_role: 'owner' })).toBe('none');
     expect(costAccessFor({ email: 'ram@colaberry.com', role: 'super_admin', mgmt_role: 'admin' })).toBe('none');
     expect(costAccessFor({ email: 'ram@colaberry.com', role: 'super_admin', mgmt_role: 'revenue' })).toBe('none');
   });
@@ -118,6 +137,7 @@ describe('deny by default', () => {
 describe('an address is matched the way the database really stores it', () => {
   it('matches regardless of case, because admin_users is not normalised', () => {
     expect(costAccessFor({ email: 'ALI@COLABERRY.COM', role: 'super_admin' })).toBe('full');
+    expect(costAccessFor({ email: 'Admin@Colaberry.com', role: 'super_admin' })).toBe('full');
     expect(costAccessFor({ email: 'Ram@Colaberry.com', role: 'super_admin' })).toBe('full');
   });
 
@@ -126,38 +146,69 @@ describe('an address is matched the way the database really stores it', () => {
     expect(costAccessFor({ email: 'ali@colaberry.com', role: '  super_admin  ' })).toBe('full');
   });
 
-  it('does not match a lookalike of either named address', () => {
+  it('does not match a lookalike of any named address', () => {
     // A substring or suffix match would hand an outside domain the payroll.
     for (const email of ['ali@colaberry.com.evil.com', 'notali@colaberry.com', 'ali@gmail.com',
-      'ram@colaberry.com.attacker.net', 'xram@colaberry.com', 'ali@colaberry.co']) {
+      'ram@colaberry.com.attacker.net', 'xram@colaberry.com', 'ali@colaberry.co',
+      'admin@colaberry.com.evil.com', 'xadmin@colaberry.com', 'admin@colaberry.co']) {
       expect(costAccessFor({ email, role: 'super_admin' })).toBe('none');
     }
   });
 });
 
 describe('what the full tier may actually do', () => {
-  it('lets only the two named accounts edit', () => {
+  it('lets only the named accounts edit', () => {
     expect(canEditCost({ email: 'ali@colaberry.com', role: 'super_admin' })).toBe(true);
+    expect(canEditCost({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe(true);
     expect(canEditCost({ email: 'ram@colaberry.com', role: 'super_admin' })).toBe(true);
-    expect(canEditCost({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe(false);
     expect(canEditCost({ email: 'taiwo@colaberry.com', role: 'admin' })).toBe(false);
-    expect(canEditCost({ email: 'sohail@colaberry.com', role: 'admin' })).toBe(false);
+    expect(canEditCost({ email: 'sohail@colaberry.com', role: 'super_admin' })).toBe(false);
   });
 
-  it('lets only the two named accounts see a person\'s pay', () => {
+  it('lets only the named accounts see a person\'s pay', () => {
     // The single most important assertion in this file.
     expect(canSeePerPerson({ email: 'ali@colaberry.com', role: 'super_admin' })).toBe(true);
+    expect(canSeePerPerson({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe(true);
     expect(canSeePerPerson({ email: 'ram@colaberry.com', role: 'super_admin' })).toBe(true);
-    expect(canSeePerPerson({ email: 'admin@colaberry.com', role: 'super_admin' })).toBe(false);
     expect(canSeePerPerson({ email: 'taiwo@colaberry.com', role: 'admin' })).toBe(false);
+    expect(canSeePerPerson({ email: 'sohail@colaberry.com', role: 'super_admin' })).toBe(false);
   });
 });
 
-describe('a refusal says something useful', () => {
-  it('names the rule rather than the role, because the role is not what decides', () => {
-    const why = refusalReason({ email: 'admin@colaberry.com', role: 'super_admin' });
-    expect(why).toContain('Ali and Ram by name');
+/**
+ * ── THE REFUSAL IS THE PART THAT FAILED A HUMAN ──────────────────────────────────────────
+ *
+ * The old message read "The cost panel is limited to Ali and Ram by name" — shown to Ali, on a
+ * login of his own, while he was looking for the panel. It was true and it was useless: it
+ * named people, and this rule decides on addresses, so the one fact he needed (which address
+ * the server had just read) was the one it withheld. It took an nginx log to recover.
+ */
+describe('a refusal says which address was read', () => {
+  it('names the signed-in address, because that is what the rule decided on', () => {
+    const why = refusalReason({ email: 'taiwo@colaberry.com', role: 'admin' });
+    expect(why).toContain('taiwo@colaberry.com');
     expect(why).toContain('being a super admin is not sufficient');
+  });
+
+  it('tells a reader with a second login what to do about it', () => {
+    expect(refusalReason({ email: 'someone@colaberry.com', role: 'super_admin' }))
+      .toContain('sign in on that one');
+  });
+
+  /**
+   * It must not answer "who CAN see this?". A refused caller learning which three accounts
+   * hold the payroll has been handed the list worth attacking.
+   */
+  it('never lists the accounts that are allowed', () => {
+    const why = refusalReason({ email: 'stranger@colaberry.com', role: 'super_admin' });
+    for (const secret of ['ali@colaberry.com', 'admin@colaberry.com', 'ram@colaberry.com']) {
+      expect(why).not.toContain(secret);
+    }
+  });
+
+  it('says so plainly when the token carries no address at all', () => {
+    const why = refusalReason({ email: null, role: 'super_admin' });
+    expect(why).toContain('no email address');
   });
 
   it('says why a scoped login is refused', () => {
