@@ -54,6 +54,9 @@ jest.mock('../../services/agentDomain/agentChangeRequestService', () => ({
   ToolRequestRefusedError,
 }));
 jest.mock('../../config/database', () => ({ sequelize: { fake: true } }));
+// IC1.2: filing opens the request's Basecamp ticket after the 201 (requestTicketOnFiling.ts).
+const mockOnFiling = jest.fn(async (..._a: unknown[]) => null);
+jest.mock('../../services/board/requestTicketOnFiling', () => ({ openTicketOnFiling: (...a: unknown[]) => mockOnFiling(...a) }));
 // AO11.4: the approver-only rule for problem reports. Undefined (the default) means allowed.
 const mockGate = jest.fn();
 jest.mock('../../services/agentDomain/reportChangeRequest', () => ({
@@ -98,6 +101,19 @@ describe('filing', () => {
     const r = res();
     await handleFileChangeRequest(req({ body: { domain_key: 'd', title: 'Rename my agent' } }), r);
     expect(statusOf(r)).toBe(201);
+  });
+
+  it('IC1.2: after the 201, the Basecamp ticket is opened for the filed request; its failure never changes the 201', async () => {
+    mockFile.mockResolvedValue({ id: 'cr-2', kind: 'change', status: 'submitted' });
+    mockOnFiling.mockClear();
+    mockOnFiling.mockRejectedValueOnce(new TypeError('basecamp down'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = res();
+    await handleFileChangeRequest(req({ body: { domain_key: 'd', title: 'Rename my agent' } }), r);
+    expect(statusOf(r)).toBe(201);
+    await new Promise((done) => setImmediate(done)); await new Promise((done) => setImmediate(done));
+    expect(mockOnFiling).toHaveBeenCalledWith({ id: 'cr-2', kind: 'change' });
+    warn.mockRestore();
   });
 
   it('400 on an unusable body, with the issues', async () => {

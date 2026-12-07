@@ -10,7 +10,7 @@ import { handleListToolRequestDecisions } from '../../controllers/toolRequestDec
 import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDomain/agentDomainProvisionedReader';
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
-import { loadStories, storyPrompt } from '../../services/board/boardStories';
+import { foldReadySteps, loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
 import { ToolRequestPayloadSchema } from '../../schemas/agentToolRequestSchema';
 import { sendValidated } from '../campusRoutes';
 import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
@@ -56,13 +56,15 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   try {
     const email = req.board!.email;
     const rows = await loadMyDomains(sequelize, email, await resolveOwnerIdentityIds(sequelize, email));
-    const [stories, cands] = await Promise.all([
+    const [stories, cands, repos] = await Promise.all([
       loadStories(rows.map((r) => String(r.student_project_id))),
       listCandidates(rows.map((r) => String(r.domain_key))),
+      myRepos(email),
     ]);
+    // IC1.4: the prompt names the builder's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
     const domains = rows.map((r) => ({
       key: String(r.domain_key), stage: r.stage, projectId: String(r.student_project_id),
-      stories: (stories.get(String(r.student_project_id)) ?? []).map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: String(r.domain_key) }) })),
+      stories: foldReadySteps((stories.get(String(r.student_project_id)) ?? []).map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: String(r.domain_key), repos }) }))),
     }));
     sendValidated(res, BuilderOut, { domains, candidates: cands.candidates as unknown[], reason: cands.reason }, 'board_builder');
   } catch (err) { fail(res, err, 'board_builder_failed'); }

@@ -4,7 +4,7 @@ import { requireGovProjectAccess } from '../../middlewares/govProjectAccess';
 import { govContractsFor } from '../../services/board/boardGovService';
 import { assignedGovProjects } from '../../services/board/govAssigned';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
-import { loadStories, storyPrompt } from '../../services/board/boardStories';
+import { loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
 import { fail, requireApprover, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
@@ -58,7 +58,7 @@ router.get('/api/board/gov/work', async (req, res) => {
     const assigned = new Set(await assignedGovProjects(who.email, who.govProjects));
     const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId));
     const storyProject = await storyProjectsFor(lines.map((l) => l.deliveryProjectId!));
-    const stories = await loadStories([...storyProject.values()]);
+    const [stories, repos] = await Promise.all([loadStories([...storyProject.values()]), myRepos(who.email)]); // IC1.4
     const contracts = await Promise.all(lines.map(async (l) => {
       let openNeeds: number | null = null;
       try { openNeeds = (await needsFor(who, l.deliveryProjectId!)).needs.length; } catch (err) {
@@ -67,7 +67,7 @@ router.get('/api/board/gov/work', async (req, res) => {
       const sp = storyProject.get(l.deliveryProjectId!);
       return {
         deliveryProjectId: l.deliveryProjectId!, title: l.title, closeDate: l.closeDate, daysLeft: l.daysLeft, openNeeds,
-        stories: (sp ? stories.get(sp) ?? [] : []).map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'gov', projectLabel: l.title }) })),
+        stories: (sp ? stories.get(sp) ?? [] : []).map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'gov', projectLabel: l.title, repos }) })),
       };
     }));
     sendValidated(res, WorkOut, { contracts }, 'board_gov_work');

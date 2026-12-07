@@ -33,6 +33,9 @@ const mockVettingView = jest.fn();
 jest.mock('../../services/board/boardDecisionBrief', () => ({ ...jest.requireActual('../../services/board/boardDecisionBrief'), loadVettingView: (...a: unknown[]) => mockVettingView(...a) }));
 jest.mock('../../services/board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockGetTicket(...a) }));
 jest.mock('../../services/board/boardStories', () => ({ ...jest.requireActual('../../services/board/boardStories'), loadStories: (...a: unknown[]) => mockStories(...a) }));
+// IC1.4: the person's repos for the gov story prompts (boardStories.myRepos reads boardPresence.reposFor); mocked, never the database.
+const mockRepos = jest.fn(async (..._a: unknown[]): Promise<Array<{ name: string; url: string }>> => []);
+jest.mock('../../services/board/boardPresence', () => ({ ...jest.requireActual('../../services/board/boardPresence'), reposFor: (...a: unknown[]) => mockRepos(...a) }));
 
 import express from 'express';
 import request from 'supertest';
@@ -77,6 +80,7 @@ describe('GET /api/board/gov/work: my contracts, their stories with one turn, my
     expect(r.body.contracts[0]).toMatchObject({ deliveryProjectId: P1, openNeeds: 1 });
     expect(r.body.contracts[0].stories[0]).toMatchObject({ storyId: 'STORY-P1', isTurn: true });
     expect(r.body.contracts[0].stories[0].prompt).toContain('proposal-readiness stories for Herriman Work Orders');
+    expect(r.body.contracts[0].stories[0].prompt).toContain('No repo is on file for me yet'); // IC1.4: none on file: ask, never guess
   });
   it('SW5.5 a contract I only review (no working role) is not on my list; the lookup is by my email and my member projects', async () => {
     mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'Herriman Work Orders', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
