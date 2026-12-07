@@ -78,8 +78,7 @@ function main() {
   const source = readJson(FIXTURE);
   if (source) { // keeps libraryEndToEnd's copies tied to the version they match (lib/boardRelease.fixtureVersion)
     const { next, differ } = fixtureVersion(source, version, (f) => readFile(path.join(src, 'extension', f)));
-    if (next) { fs.writeFileSync(FIXTURE, JSON.stringify(next, null, 2) + '
-'); extra.push(path.relative(REPO, FIXTURE).split(path.sep).join('/')); }
+    if (next) { fs.writeFileSync(FIXTURE, JSON.stringify(next, null, 2) + '\n'); extra.push(path.relative(REPO, FIXTURE).split(path.sep).join('/')); }
     else console.warn(`WARNING: fixtures/board-library no longer matches this release (${differ.join(', ')}); re-copy them and their SHA-256 into SOURCE.json, or libraryEndToEnd fails.`);
   }
   const paths = built.flatMap(({ c }) => [c.file, c.manifest].map((f) => path.relative(REPO, path.join(OUT, f)).split(path.sep).join('/')));

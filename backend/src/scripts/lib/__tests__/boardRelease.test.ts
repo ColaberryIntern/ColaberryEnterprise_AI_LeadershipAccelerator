@@ -68,3 +68,15 @@ describe('fixtureVersion', () => {
     expect(fixtureVersion(source, '1.68.3', () => null)).toEqual({ next: null, differ: ['x.js'] });
   });
 });
+
+describe('releaseBoard.js', () => {
+  // CC-20261205-sch1: a literal line break inside a string (1461479a9) stopped the one-command release from parsing at all.
+  // Nothing imports the script, so only this check catches a syntax break before someone tries to release.
+  it('parses', () => {
+    const { spawnSync } = require('child_process');
+    const path = require('path');
+    const r = spawnSync(process.execPath, ['--check', path.join(__dirname, '..', '..', 'releaseBoard.js')], { encoding: 'utf8', timeout: 30000 });
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+  });
+});
