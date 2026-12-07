@@ -7,7 +7,8 @@
  * Bounded: at most ONE extra generation per email, never a loop.
  */
 import type { GenerateMessageParams, GenerateMessageResult } from '../aiMessageService';
-import { profileAllowedLinks, rewriteInstruction, screenEnterpriseColdDraft } from './enterpriseColdProfile';
+import { parseFactBank, profileLinksFor, rewriteInstruction, screenEnterpriseColdDraft } from './enterpriseColdProfile';
+import { stepWantsCaseStudy } from './enterpriseColdIndustry';
 
 export interface ColdDraftOutcome {
   ok: boolean;
@@ -16,11 +17,13 @@ export interface ColdDraftOutcome {
   rewrites: number;
 }
 
-function screen(r: GenerateMessageResult, links: string[]): string[] {
+interface ScreenRules { links: string[]; previousSubjects: string[]; facts: string[]; requiredOneOf: string[] }
+
+function screen(r: GenerateMessageResult, rules: ScreenRules): string[] {
   return screenEnterpriseColdDraft({
     subject: r.subject || '',
     body: r.body || '',
-    links,
+    ...rules,
     bannedRuleIds: (r.copy_flags || []).map((f) => f.rule_id),
   });
 }
@@ -30,12 +33,19 @@ export async function draftEnterpriseCold(
   first: GenerateMessageResult,
   generate: (p: GenerateMessageParams) => Promise<GenerateMessageResult>,
 ): Promise<ColdDraftOutcome> {
-  const links = profileAllowedLinks(params.compositeContext?.campaign?.allowedLinks);
-  const problems = screen(first, links);
+  const rules: ScreenRules = {
+    links: profileLinksFor(params.compositeContext),
+    previousSubjects: params.compositeContext?.campaign?.enterpriseCold?.seriesSubjects || [],
+    facts: parseFactBank(params.campaignContext?.system_prompt || ''),
+    requiredOneOf: stepWantsCaseStudy(params.ai_instructions)
+      ? (params.compositeContext?.campaign?.enterpriseCold?.caseStudies || []).map((c) => c.url)
+      : [],
+  };
+  const problems = screen(first, rules);
   if (problems.length === 0) return { ok: true, result: first, problems: [], rewrites: 0 };
 
   const second = await generate({ ...params, ai_instructions: `${params.ai_instructions}${rewriteInstruction(problems)}` });
-  const left = screen(second, links);
+  const left = screen(second, rules);
   const tokens = (first.tokens_used || 0) + (second.tokens_used || 0);
   return { ok: left.length === 0, result: { ...second, tokens_used: tokens }, problems: left, rewrites: 1 };
 }

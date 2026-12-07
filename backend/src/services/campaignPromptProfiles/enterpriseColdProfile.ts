@@ -19,13 +19,15 @@
  * the go-live gate requires a Claim Registry row for each fact.
  */
 import type { CompositeContext } from '../contextGraphService';
+import { caseStudyBlock } from './enterpriseColdIndustry';
 
 export const ENTERPRISE_COLD = 'enterprise_cold';
 export const MAIN_SITE = 'https://enterprise.colaberry.ai';
 
 /** Body length the profile asks for, and the band the screen accepts (a little slack both ways). */
 export const WORDS_ASKED = { min: 60, max: 110 };
-export const WORDS_ACCEPTED = { min: 40, max: 130 };
+/** 25, not 40: some steps ask for two or three sentences on purpose (dry run 2026-12-07 held them). */
+export const WORDS_ACCEPTED = { min: 25, max: 130 };
 export const SUBJECT_MAX_WORDS = 6;
 
 /** True when the campaign behind this context opted into the enterprise cold profile. */
@@ -45,6 +47,13 @@ export function profileAllowedLinks(raw: unknown): string[] {
     .map((l) => l.trim())
     .filter((l) => /^https:\/\/enterprise\.colaberry\.ai(\/[^\s"'<>]*)?$/.test(l));
   return [...new Set([MAIN_SITE, ...ok])];
+}
+
+/** The links for this email: the campaign's allowed links plus the case studies offered to this person. */
+export function profileLinksFor(ctx: Pick<CompositeContext, 'campaign'> | undefined | null): string[] {
+  const settingsLinks = Array.isArray(ctx?.campaign?.allowedLinks) ? (ctx!.campaign.allowedLinks as unknown[]) : [];
+  const stories = (ctx?.campaign?.enterpriseCold?.caseStudies || []).map((c) => c.url);
+  return profileAllowedLinks([...settingsLinks, ...stories]);
 }
 
 export function enterpriseColdSystemPrompt(campaignPrompt: string, voiceBlock: string, links: string[]): string {
@@ -87,13 +96,25 @@ export function enterpriseColdUserPrompt(
   parts.push(`- First name: ${first && !first.includes('@') ? first : '(unknown: open with "Hi there,")'}`);
   if (lead.title) parts.push(`- Title: ${lead.title}`);
   if (lead.company) parts.push(`- Company: ${lead.company}`);
-  parts.push(`- Industry: ${lead.industry || '(unknown: use the "other" playbook)'}`);
+  parts.push(`- Industry: ${lead.industry || '(unknown)'}`);
   const size = sizeLine(lead);
   if (size) parts.push(`- Company size: ${size}`);
   if (lead.notes) parts.push(`- Notes: ${lead.notes}`);
+  const cold = campaign.enterpriseCold;
+  if (cold) {
+    parts.push('');
+    const who = cold.industry.matched ? `this person's industry (${cold.industry.label})` : 'this person (industry unknown or not in our playbook, so keep examples general)';
+    parts.push(`INDUSTRY EXAMPLES for ${who}. Use ONLY these when the step asks for an industry example or process, never examples from any other industry:`);
+    for (const ex of cold.industry.examples) parts.push(`- ${ex}`);
+    parts.push('');
+    parts.push(...caseStudyBlock(cold.caseStudies, cold.industry));
+  }
   parts.push('');
   parts.push(`THE SERIES: ${campaign.name}, email ${campaign.step + 1} of ${campaign.totalSteps || '?'}`);
   if (campaign.stepGoal) parts.push(`THIS EMAIL'S GOAL: ${campaign.stepGoal}`);
+  if (cold && cold.seriesSubjects.length > 0) {
+    parts.push(`SUBJECTS ALREADY USED IN THIS SERIES (never reuse one): ${cold.seriesSubjects.map((s) => `"${s}"`).join(', ')}`);
+  }
   if (ctx.previousMessages.length > 0) {
     parts.push('');
     parts.push('THE LAST EMAILS THEY GOT FROM US (never reuse their opening, facts or question)');
@@ -109,9 +130,67 @@ export function enterpriseColdUserPrompt(
   return parts.join('\n');
 }
 
-const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|regards|thanks|thank you|cheers|sincerely)[,.]?\s*(<br\s*\/?>\s*)?(ali)?[^<]{0,40}<\/p>\s*$/i;
+// A bare closing line ("Best," / "Thanks,<br>Ali") as the last paragraph. A real sentence such as
+// "Thank you for reading." is not a sign-off (the final email is told to thank them).
+const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regards|thanks|cheers|sincerely)\s*,?\s*(<br\s*\/?>\s*)?(ali( muwwakkil)?)?\s*<\/p>\s*$/i;
 const PRETEXT = /^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+
+/** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
+export function normalizeSubject(s: string): string {
+  return (s || '').toLowerCase().replace(/^\s*((re|fwd?)\s*:\s*)+/, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** FACT BANK lines ("F7: text [Source to name: ...]") from the campaign prompt, without the source. */
+export function parseFactBank(systemPrompt: string): string[] {
+  const out: string[] = [];
+  for (const line of (systemPrompt || '').split('\n')) {
+    const m = /^\s*-?\s*F\d+\s*[:.]\s*(.+)$/.exec(line);
+    if (m) out.push(m[1].replace(/\[[^\]]*\]\s*$/, '').trim());
+  }
+  return out;
+}
+
+const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, billion: 1e9 };
+const MONEY = /\$\s?(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|k|m|b)?\b/gi;
+const PERCENT = /(\d[\d,]*(?:\.\d+)?)\s?(%|percent\b)/gi;
+
+/** Every $ and % figure in a text, normalized ("$100M" and "$100 million" are the same figure). */
+export function figuresIn(text: string): string[] {
+  const t = text.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+  const out: string[] = [];
+  for (const m of t.matchAll(MONEY)) {
+    const n = parseFloat(m[1].replace(/,/g, '')) * (m[2] ? SCALE[m[2].toLowerCase()] : 1);
+    out.push(`$${n}`);
+  }
+  for (const m of t.matchAll(PERCENT)) out.push(`${parseFloat(m[1].replace(/,/g, ''))}%`);
+  return out;
+}
+
+/**
+ * Fact drift: every $ or % figure in the email must come from a FACT BANK line, and when that
+ * fact is dated (a year in its text), the email must carry that year too. Catches "800% in the
+ * past year" written from "800% in the first nine months of 2025" (dry run 2026-12-07).
+ * No fact bank in the campaign prompt: nothing to check against, so no problems.
+ */
+export function factProblems(body: string, facts: string[]): string[] {
+  if (facts.length === 0) return [];
+  const text = body.replace(/<[^>]+>/g, ' ');
+  const problems: string[] = [];
+  for (const fig of new Set(figuresIn(text))) {
+    const sources = facts.filter((f) => figuresIn(f).includes(fig));
+    if (sources.length === 0) {
+      problems.push(`figure ${fig} is not in the FACT BANK (use only fact bank figures, exactly)`);
+      continue;
+    }
+    const keepsDate = sources.some((f) => {
+      const years = f.match(/\b(19|20)\d{2}\b/g) || [];
+      return years.length === 0 || years.some((y) => text.includes(y));
+    });
+    if (!keepsDate) problems.push(`figure ${fig} lost its date: keep the fact's exact wording ("${sources[0].slice(0, 120)}")`);
+  }
+  return problems;
+}
 
 export function wordCount(html: string): number {
   return html.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/gi, ' ').split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w)).length;
@@ -126,8 +205,24 @@ export function screenEnterpriseColdDraft(input: {
   body: string;
   links: string[];
   bannedRuleIds?: string[];
+  /** Subjects already sent to this person in the series (any chapter). */
+  previousSubjects?: string[];
+  /** FACT BANK lines from the campaign prompt (parseFactBank). */
+  facts?: string[];
+  /** When the step asks for a case study: the body must link one of these. */
+  requiredOneOf?: string[];
 }): string[] {
   const problems: string[] = [];
+  if (!/^\s*(<p[^>]*>)?\s*(hi|hello)\b/i.test(input.body)) problems.push('does not open with "Hi {first name},"');
+  if (input.requiredOneOf && input.requiredOneOf.length > 0) {
+    const has = input.requiredOneOf.some((u) => input.body.includes(u));
+    if (!has) problems.push(`the step asks for the case study link and none is included (use one of: ${input.requiredOneOf.join(' , ')})`);
+  }
+  const subj = normalizeSubject(input.subject);
+  if (subj && (input.previousSubjects || []).some((p) => normalizeSubject(p) === subj)) {
+    problems.push(`subject "${input.subject.trim()}" was already used in this series (write a new one)`);
+  }
+  problems.push(...factProblems(input.body, input.facts || []));
   const words = wordCount(input.body);
   if (words < WORDS_ACCEPTED.min || words > WORDS_ACCEPTED.max) {
     problems.push(`body is ${words} words (write ${WORDS_ASKED.min}-${WORDS_ASKED.max})`);
