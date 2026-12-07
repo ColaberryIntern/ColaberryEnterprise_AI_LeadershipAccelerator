@@ -21,7 +21,7 @@
 const crypto = require('crypto');
 
 const TOKEN_KEY = 'tabBoard.enterpriseToken';
-const TIMEOUT_MS = 15000, RETRY_MS = [1000, 3000], STATE_TTL_MS = 10 * 60 * 1000, LIBRARY_READ_MS = 10000;
+const MAX_TIMEOUT_MS = 120000, TIMEOUT_MS = 15000, RETRY_MS = [1000, 3000], STATE_TTL_MS = 10 * 60 * 1000, LIBRARY_READ_MS = 10000;
 const LIBRARY = /^\/api\/board\/library\//;
 
 class BoardError extends Error { constructor(cls, msg, status) { super(msg); this.errorClass = cls; this.status = status || 0; } }
@@ -90,15 +90,16 @@ class Enterprise {
   }
 
   get(path) { return this.call('GET', path); }
-  post(path, body) { return this.call('POST', path, body); }
+  /** opts.timeoutMs: a longer clock for one slow write (the Marketplace Draft, MK2.5: up to two AI calls on the server). */
+  post(path, body, opts) { return this.call('POST', path, body, opts); }
 
   /** One API call. GETs retry on timeouts, 5xx and 429 (twice), except Library reads (one 10 s try); writes never retry. Only 401 signs the board out. */
-  async call(method, path, body, { anonymous = false } = {}) {
+  async call(method, path, body, { anonymous = false, timeoutMs = 0 } = {}) {
     if (!/^\/api\/board\/[A-Za-z0-9/_?=&.%-]*$/.test(path)) throw new BoardError('ValidationError', 'not a board API path');
     const base = checkBase(this.baseUrl()), token = anonymous ? null : await this.token();
     if (!anonymous && !looksLikeToken(token)) throw new BoardError('AuthError', 'not signed in to Enterprise');
     const libraryRead = method === 'GET' && LIBRARY.test(path);
-    const tries = method === 'GET' && !libraryRead ? RETRY_MS.length + 1 : 1, limit = libraryRead ? LIBRARY_READ_MS : TIMEOUT_MS;
+    const tries = method === 'GET' && !libraryRead ? RETRY_MS.length + 1 : 1, limit = timeoutMs > 0 ? Math.min(timeoutMs, MAX_TIMEOUT_MS) : libraryRead ? LIBRARY_READ_MS : TIMEOUT_MS;
     let last;
     for (let i = 0; i < tries; i++) {
       if (i) await this.wait(RETRY_MS[i - 1]);
