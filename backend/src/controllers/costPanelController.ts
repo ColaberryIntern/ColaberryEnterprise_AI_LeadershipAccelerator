@@ -7,6 +7,7 @@ import {
 } from '../services/revenueRoom/costPanelAccess';
 import { fullView } from '../services/revenueRoom/costModel';
 import {
+  ConfidenceNotVouchable,
   getCostInputs,
   setAssumption,
   setPerson,
@@ -43,6 +44,10 @@ const PersonBody = z.object({
   region: z.enum(['US', 'India', 'Other']).optional(),
   fullTime: z.boolean().optional(),
   active: z.boolean().optional(),
+  // The service decides whether this patch is ALLOWED (you may only vouch for a number you
+  // entered). The schema only decides whether it is well formed. Keeping the integrity rule in
+  // the service means it also holds for any caller that does not come through this route.
+  confidence: z.enum(['measured', 'estimate', 'unknown']).optional(),
 });
 
 /** Who is asking, as the verified token describes them. */
@@ -121,6 +126,12 @@ export async function handleSetCostPerson(req: Request, res: Response): Promise<
     const { inputs, audit } = await getCostInputs();
     res.json({ data: { ...fullView(inputs), audit, lastEdited: lastEditOf(audit) } });
   } catch (err: any) {
+    // An honest refusal. Reporting this as a 500 would send the reader hunting a fault that
+    // is not there, and reporting it as the 404 above would name the wrong cause.
+    if (err instanceof ConfidenceNotVouchable) {
+      res.status(409).json({ error: 'ConfidenceNotVouchable', detail: err.message });
+      return;
+    }
     console.error('[costPanel] person write failed', err?.message);
     res.status(500).json({ error: 'CostPanelUnavailable' });
   }

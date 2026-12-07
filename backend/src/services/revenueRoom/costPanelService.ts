@@ -9,7 +9,7 @@ import {
   SEED_PEOPLE,
   SEED_REVENUE,
 } from './costInputsSeed';
-import type { CostAssumptions, CostInputs, PayUnit, PersonCost, Region } from './costModel';
+import type { Confidence, CostAssumptions, CostInputs, PayUnit, PersonCost, Region } from './costModel';
 
 /**
  * R28 — read the cost inputs, with whatever Ali or Ram has adjusted laid over the seed.
@@ -31,11 +31,13 @@ export interface EditAudit {
 
 const VALID_UNITS: PayUnit[] = ['yr', 'mo', 'hr'];
 const VALID_REGIONS: Region[] = ['US', 'India', 'Other'];
+const VALID_CONFIDENCE: Confidence[] = ['measured', 'estimate', 'unknown'];
 
 interface AssumptionRow { key: string; value: string | number; updated_by: string | null; updated_at: string }
 interface PersonRow {
   person_id: string; amount: string | number | null; unit: string | null; region: string | null;
-  full_time: boolean | null; active: boolean | null; updated_by: string | null; updated_at: string;
+  full_time: boolean | null; active: boolean | null; confidence: string | null;
+  updated_by: string | null; updated_at: string;
 }
 
 const numOr = (v: unknown, fallback: number): number => {
@@ -68,7 +70,7 @@ export async function getPeople(): Promise<{ people: PersonCost[]; audit: EditAu
   if (!(await tableExists('cost_panel_people'))) return { people, audit };
 
   const rows = await sequelize.query<PersonRow>(
-    `SELECT person_id, amount, unit, region, full_time, active, updated_by,
+    `SELECT person_id, amount, unit, region, full_time, active, confidence, updated_by,
             updated_at::text AS updated_at
        FROM cost_panel_people`,
     { type: QueryTypes.SELECT },
@@ -82,6 +84,11 @@ export async function getPeople(): Promise<{ people: PersonCost[]; audit: EditAu
     if (r.region && VALID_REGIONS.includes(r.region as Region)) p.region = r.region as Region;
     if (r.full_time !== null) p.fullTime = Boolean(r.full_time);
     if (r.active !== null) p.active = Boolean(r.active);
+    // Checked against the allowlist for the same reason unit and region are: a value edited
+    // straight into the database must not become an arbitrary label in the panel.
+    if (r.confidence && VALID_CONFIDENCE.includes(r.confidence as Confidence)) {
+      p.confidence = r.confidence as Confidence;
+    }
     audit.push({ key: p.id, updatedBy: r.updated_by, updatedAt: r.updated_at?.slice(0, 19) ?? null });
   }
   return { people, audit };
@@ -128,9 +135,49 @@ export interface PersonPatch {
   region?: string;
   fullTime?: boolean;
   active?: boolean;
+  /** Only settable alongside, or on top of, an amount this table already holds. See setPerson. */
+  confidence?: string;
 }
 
-/** Store one person's correction. Unknown ids are refused rather than inserted. */
+/**
+ * Raised when a confidence patch is refused. A distinct class rather than a `false` return,
+ * because `false` already means "no such person" and a refusal that reports the wrong reason
+ * sends the reader looking for a bug that is not there.
+ */
+export class ConfidenceNotVouchable extends Error {
+  readonly error_class = 'ValidationError';
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfidenceNotVouchable';
+  }
+}
+
+/**
+ * Has this table already got a real amount for this person? Used only by the confidence rule
+ * below, which is why it reads one column and not the row.
+ */
+async function hasStoredAmount(personId: string): Promise<boolean> {
+  const rows = await sequelize.query<{ amount: string | number | null }>(
+    'SELECT amount FROM cost_panel_people WHERE person_id = :personId',
+    { type: QueryTypes.SELECT, replacements: { personId } },
+  );
+  return rows.length > 0 && rows[0].amount !== null;
+}
+
+/**
+ * Store one person's correction. Unknown ids are refused rather than inserted.
+ *
+ * ── YOU MAY ONLY VOUCH FOR A NUMBER YOU ENTERED ─────────────────────────────────────────
+ *
+ * A confidence patch is refused unless the same patch carries an amount, or this table
+ * already holds an amount for that person. Promoting the SEED's figure to `measured` without
+ * correcting it would be a claim about a number the claimant never supplied, and the panel's
+ * whole purpose is to say which figures are solid. Relabelling is not evidence.
+ *
+ * The weaker version of this rule, letting any full-tier editor set any label, is the one that
+ * makes the panel look more certain than the business is, which is the single most expensive
+ * way for this screen to be wrong.
+ */
 export async function setPerson(
   personId: string, patch: PersonPatch, actor: string,
 ): Promise<boolean> {
@@ -138,16 +185,27 @@ export async function setPerson(
   if (patch.unit !== undefined && !VALID_UNITS.includes(patch.unit as PayUnit)) return false;
   if (patch.region !== undefined && !VALID_REGIONS.includes(patch.region as Region)) return false;
   if (patch.amount !== undefined && !Number.isFinite(patch.amount)) return false;
+  if (patch.confidence !== undefined
+      && !VALID_CONFIDENCE.includes(patch.confidence as Confidence)) return false;
+  if (patch.confidence !== undefined && patch.amount === undefined
+      && !(await hasStoredAmount(personId))) {
+    throw new ConfidenceNotVouchable(
+      'Set the amount in the same change. A confidence may only be set on a figure this panel '
+      + 'holds, not on the seeded estimate.',
+    );
+  }
 
   await sequelize.query(
-    `INSERT INTO cost_panel_people (person_id, amount, unit, region, full_time, active, updated_by, updated_at)
-     VALUES (:personId, :amount, :unit, :region, :fullTime, :active, :actor, now())
+    `INSERT INTO cost_panel_people (person_id, amount, unit, region, full_time, active,
+            confidence, updated_by, updated_at)
+     VALUES (:personId, :amount, :unit, :region, :fullTime, :active, :confidence, :actor, now())
      ON CONFLICT (person_id) DO UPDATE SET
        amount     = COALESCE(EXCLUDED.amount, cost_panel_people.amount),
        unit       = COALESCE(EXCLUDED.unit, cost_panel_people.unit),
        region     = COALESCE(EXCLUDED.region, cost_panel_people.region),
        full_time  = COALESCE(EXCLUDED.full_time, cost_panel_people.full_time),
        active     = COALESCE(EXCLUDED.active, cost_panel_people.active),
+       confidence = COALESCE(EXCLUDED.confidence, cost_panel_people.confidence),
        updated_by = EXCLUDED.updated_by,
        updated_at = now()`,
     {
@@ -159,6 +217,7 @@ export async function setPerson(
         region: patch.region ?? null,
         fullTime: patch.fullTime ?? null,
         active: patch.active ?? null,
+        confidence: patch.confidence ?? null,
         actor,
       },
     },
