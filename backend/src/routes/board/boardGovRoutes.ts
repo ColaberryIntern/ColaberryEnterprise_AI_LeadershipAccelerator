@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { requireGovProjectAccess } from '../../middlewares/govProjectAccess';
 import { govContractsFor } from '../../services/board/boardGovService';
+import { assignedGovProjects } from '../../services/board/govAssigned';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
 import { loadStories, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
@@ -53,7 +54,9 @@ const WorkOut = z.object({ contracts: z.array(z.object({ deliveryProjectId: z.st
 router.get('/api/board/gov/work', async (req, res) => {
   try {
     const who = req.board!;
-    const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && who.govProjects.includes(c.deliveryProjectId));
+    // SW5.5: only contracts this person is ASSIGNED to (a working role), not every one they can see as a reviewer
+    const assigned = new Set(await assignedGovProjects(who.email, who.govProjects));
+    const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId));
     const storyProject = await storyProjectsFor(lines.map((l) => l.deliveryProjectId!));
     const stories = await loadStories([...storyProject.values()]);
     const contracts = await Promise.all(lines.map(async (l) => {

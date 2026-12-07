@@ -21,7 +21,9 @@ const NAME_TTL_MS = 5 * 60_000;
 const COUNT_TTL_MS = 15_000;
 
 export interface PresenceRow { email: string; seen: Date; active: Date | null }
-export interface Person { name: string; role: string; status: 'active' | 'live' | 'offline'; me: boolean; lastSeenAt: string | null }
+/** SW5.3: employee = a Colaberry employee (BoardIdentity.staff) or a lead; intern = gov or agent builder; other = neither. */
+export type PersonKind = 'employee' | 'intern' | 'other';
+export interface Person { name: string; role: string; kind: PersonKind; status: 'active' | 'live' | 'offline'; me: boolean; lastSeenAt: string | null }
 export interface PresenceStore {
   beat(sessionId: string, active: boolean): Promise<void>;
   /** One row per person, newest first: boards seen in the last 14 days that are still signed in. */
@@ -51,12 +53,21 @@ export function roleOf(who: Pick<BoardIdentity, 'isApprover' | 'agentDomains' | 
   return who.govMember ? 'Gov builder' : 'Team';
 }
 
+/**
+ * SW5.3 (Ali, 2026-12-07: a Work Connect that "only shows employees that are logged in or interns"): which group someone is
+ * in, from their current access only. Interns are never staff (BoardIdentity.staff excludes them), so the order is safe.
+ */
+export function kindOf(who: Pick<BoardIdentity, 'isApprover' | 'agentDomains' | 'govMember' | 'staff'>): PersonKind {
+  if (who.staff || who.isApprover) return 'employee';
+  return who.govMember || who.agentDomains.length ? 'intern' : 'other';
+}
+
 export function statusOf(row: PresenceRow, now: number): Person['status'] {
   if (now - row.seen.getTime() > LIVE_MS) return 'offline';
   return row.active && now - row.active.getTime() <= ACTIVE_MS ? 'active' : 'live';
 }
 
-type Known = { name: string; role: string } | null;
+type Known = { name: string; role: string; kind: PersonKind } | null;
 const names = new Map<string, { at: number; who: Known }>();
 export function __resetPresenceForTests(): void { names.clear(); counted = null; }
 
@@ -64,7 +75,7 @@ async function nameFor(email: string, now: number, resolve: (e: string) => Promi
   const hit = names.get(email);
   if (hit && now - hit.at < NAME_TTL_MS) return hit.who;
   const id = await resolve(email);
-  const who = id.known ? { name: id.name, role: roleOf(id) } : null;
+  const who = id.known ? { name: id.name, role: roleOf(id), kind: kindOf(id) } : null;
   if (names.size > 500) names.clear();
   names.set(email, { at: now, who });
   return who;

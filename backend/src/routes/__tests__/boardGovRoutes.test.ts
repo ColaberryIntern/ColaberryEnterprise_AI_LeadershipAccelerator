@@ -6,6 +6,9 @@ jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken:
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardGovService', () => ({ govContractsFor: (...a: unknown[]) => mockGovLines(...a) }));
+// SW5.5: assignment (a working role) decides /gov/work; by default every member project is assigned, as before.
+const mockAssigned = jest.fn(async (_e: string, ids: string[]) => ids);
+jest.mock('../../services/board/govAssigned', () => ({ assignedGovProjects: (...a: [string, string[]]) => mockAssigned(...a) }));
 jest.mock('../../middlewares/govProjectAccess', () => ({
   requireGovProjectAccess: () => (req: any, res: any, next: any) => {
     accessCalls.push({ admin: req.admin, projectId: req.params.projectId });
@@ -74,6 +77,14 @@ describe('GET /api/board/gov/work: my contracts, their stories with one turn, my
     expect(r.body.contracts[0]).toMatchObject({ deliveryProjectId: P1, openNeeds: 1 });
     expect(r.body.contracts[0].stories[0]).toMatchObject({ storyId: 'STORY-P1', isTurn: true });
     expect(r.body.contracts[0].stories[0].prompt).toContain('proposal-readiness stories for Herriman Work Orders');
+  });
+  it('SW5.5 a contract I only review (no working role) is not on my list; the lookup is by my email and my member projects', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'Herriman Work Orders', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
+    mockTracks.mockResolvedValue([]); mockStories.mockResolvedValue(new Map());
+    mockAssigned.mockResolvedValueOnce([]);
+    const r = await request(app).get('/api/board/gov/work').set(as(INTERN));
+    expect(r.status).toBe(200); expect(r.body.contracts).toEqual([]);
+    expect(mockAssigned).toHaveBeenLastCalledWith('omolola@gmail.com', expect.arrayContaining([P1]));
   });
   it('a failing need count is logged and shown as null, never hidden', async () => {
     mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'H', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
