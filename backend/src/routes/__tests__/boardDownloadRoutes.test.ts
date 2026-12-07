@@ -203,7 +203,8 @@ describe('when the file is missing from the image', () => {
 describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
   it('has the download, the steps, the video, and what is live or coming next; no inline script', async () => {
     const r = await request(app).get('/api/board/download');
-    for (const t of ['SYNAPSE', 'LIVE TODAY', 'COMING NEXT', 'Open my repo', 'synapse.mp4', 'captions.vtt', 'What other people can see']) expect(r.text).toContain(t);
+    for (const t of ['SYNAPSE', 'LIVE TODAY', 'COMING NEXT', 'Check Setup', 'Colaberry Virtual Office', 'synapse.mp4', 'captions.vtt', 'What other people can see']) expect(r.text).toContain(t);
+    expect(r.text).not.toMatch(/Open my repo|My repos|LIVE NOW/); // SW5.6 (1.70.3): My repos removed, live people moved to Connect
     expect(r.text.match(/<script/g)).toEqual(['<script']); expect(r.text).toContain('<script src="/api/board/download/synapse.js" defer></script>');
     expect(r.text).not.toMatch(/ on[a-z]+="/); expect(r.text).not.toMatch(/ColaberryIntern|[a-z0-9._%+-]@colaberry|\bfree\b/i); // no real address; "@colaberry.com email" is allowed
   });
@@ -253,7 +254,8 @@ describe('SYNAPSE page and live count (CC-20261201-hn2n)', () => {
 describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-hn2n)', () => {
   it('the page shows the four setup steps, read only, and links the guide; still one external script', async () => {
     const r = await request(app).get('/api/board/download');
-    for (const t of ['Connect your tools', 'Customize</b>, then <b>Connectors', 'Basecamp</b> by 37signals', '<b>Plugins</b>', 'press <b>Add</b>', 'choose <b>read only</b>', 'an owner must turn it on first', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
+    for (const t of ['Connect your tools', '<b>Setup</b> tab', 'Sign in to Gmail', 'read only', 'Check my email', 'My Basecamp to-dos', 'href="/api/board/download/guide/"']) expect(r.text).toContain(t);
+    expect(r.text).not.toMatch(/Customize|<b>Plugins<\/b>|Connectors/); // v1.68.0 replaced the claude.ai connectors; the page no longer sends anyone there
     expect(r.text.match(/<script/g)).toEqual(['<script']);
   });
   it('the setup section still shows when the video files are missing, and the page is the same every time it is built', () => {
@@ -265,7 +267,7 @@ describe('Connect your tools and the intern guide (SYNAPSE Connect, CC-20261201-
   it('serves the guide at guide/ as HTML, with no script and none of the identifiers the public build forbids', async () => {
     const r = await request(app).get('/api/board/download/guide/');
     expect(r.status).toBe(200); expect(r.headers['content-type']).toBe('text/html; charset=utf-8');
-    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).toContain('<b>Plugins</b>'); expect(r.text).not.toMatch(/<script/i);
+    expect(r.text).toContain('Connect your email and Basecamp'); expect(r.text).toContain('Sign in to Gmail'); expect(r.text).not.toMatch(/<b>Plugins<\/b>|LIVE NOW/); expect(r.text).not.toMatch(/<script/i);
     // The same patterns as checkInternVsix.js FORBIDDEN_TEXT.
     for (const bad of [/7463955/, /17454835/, /ali\.muwwakkil@/i, /alimuwwakkil@/i, /@gmail\.com/i, /ColaberryIntern\//i, /Services Upgrade/i]) expect([String(bad), bad.test(r.text)]).toEqual([String(bad), false]);
   });
