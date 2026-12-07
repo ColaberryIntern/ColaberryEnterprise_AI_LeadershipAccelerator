@@ -9,6 +9,7 @@
  * Pure: validates and plans. The script does the writes.
  */
 import { z } from 'zod';
+import { launchSchema } from './campaignChapterLaunch';
 
 const step = z.object({
   delay_days: z.number().int().min(0).max(120),
@@ -31,7 +32,12 @@ export const chapterSpecSchema = z.object({
   /** Shared settings for every chapter (prompt_profile, allowed_links, ali_signature, sender...). */
   settings: z.record(z.string(), z.unknown()),
   chapters: z.array(chapter).min(1).max(6),
+  /** Optional: what the activation gate needs (sender, objective, governance). See campaignChapterLaunch. */
+  launch: launchSchema.optional(),
 }).superRefine((spec, ctx) => {
+  if (spec.launch && !/\d/.test(JSON.stringify(spec.settings.stop_rule ?? ''))) {
+    ctx.addIssue({ code: 'custom', message: 'launch needs settings.stop_rule with a numeric threshold', path: ['settings', 'stop_rule'] });
+  }
   const keys = new Set<string>();
   spec.chapters.forEach((c, ci) => {
     if (keys.has(c.campaign_key)) ctx.addIssue({ code: 'custom', message: `duplicate campaign_key ${c.campaign_key}`, path: ['chapters', ci] });
