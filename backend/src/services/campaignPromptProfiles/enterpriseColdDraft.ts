@@ -17,7 +17,7 @@ export interface ColdDraftOutcome {
   rewrites: number;
 }
 
-interface ScreenRules { links: string[]; previousSubjects: string[]; facts: string[]; requiredOneOf: string[] }
+interface ScreenRules { links: string[]; previousSubjects: string[]; othersSubjects: string[]; facts: string[]; requiredOneOf: string[] }
 
 function screen(r: GenerateMessageResult, rules: ScreenRules): string[] {
   return screenEnterpriseColdDraft({
@@ -36,6 +36,7 @@ export async function draftEnterpriseCold(
   const rules: ScreenRules = {
     links: profileLinksFor(params.compositeContext),
     previousSubjects: params.compositeContext?.campaign?.enterpriseCold?.seriesSubjects || [],
+    othersSubjects: params.compositeContext?.campaign?.enterpriseCold?.othersSubjects || [],
     facts: parseFactBank(params.campaignContext?.system_prompt || ''),
     requiredOneOf: stepWantsCaseStudy(params.ai_instructions)
       ? (params.compositeContext?.campaign?.enterpriseCold?.caseStudies || []).map((c) => c.url)

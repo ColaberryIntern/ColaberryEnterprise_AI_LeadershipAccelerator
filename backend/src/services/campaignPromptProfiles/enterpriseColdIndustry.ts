@@ -43,6 +43,8 @@ export interface ResolvedIndustry {
 /** What the enterprise cold profile adds to the composite context (see enterpriseColdContext). */
 export interface EnterpriseColdInputs {
   seriesSubjects: string[];
+  /** Subjects this profile sent to other people in the last 24 hours (never reuse one). */
+  othersSubjects?: string[];
   industry: ResolvedIndustry;
   caseStudies: Array<CaseStudyCard & { sameIndustry: boolean }>;
 }

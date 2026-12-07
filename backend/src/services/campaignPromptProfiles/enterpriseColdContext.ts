@@ -20,6 +20,15 @@ SELECT se.subject FROM scheduled_emails se JOIN campaigns c ON c.id = se.campaig
    AND c.settings->>'prompt_profile' = :profile
  ORDER BY COALESCE(se.sent_at, se.scheduled_for) ASC LIMIT 40`;
 
+/** Subjects sent to OTHER people under this profile in the last 24 hours (2026-12-07: six
+ *  people got one of three identical subjects on the first morning). Distinct, newest first. */
+export const OTHERS_SUBJECTS_SQL = `
+SELECT se.subject FROM scheduled_emails se JOIN campaigns c ON c.id = se.campaign_id
+ WHERE se.lead_id <> :leadId AND se.status = 'sent' AND se.channel = 'email'
+   AND se.sent_at > NOW() - INTERVAL '24 hours'
+   AND c.settings->>'prompt_profile' = :profile
+ GROUP BY se.subject ORDER BY MAX(se.sent_at) DESC LIMIT 60`;
+
 /** Published, public, enterprise-surface stories with their approved title and summary. */
 export const PUBLISHED_STORIES_SQL = `
 SELECT c.slug, COALESCE(p.surface_title_override, s.content->'identity'->>'title', c.title) AS title,
@@ -47,6 +56,16 @@ export async function loadSeriesSubjects(leadId: number): Promise<string[]> {
   }
 }
 
+export async function loadOthersSubjects(leadId: number): Promise<string[]> {
+  try {
+    const rows = await sequelize.query<{ subject: string }>(OTHERS_SUBJECTS_SQL, { replacements: { leadId, profile: ENTERPRISE_COLD }, type: QueryTypes.SELECT });
+    return rows.map((r) => r.subject).filter(Boolean);
+  } catch (err) {
+    warn('enterprise_cold_others_subjects_unavailable', err);
+    return [];
+  }
+}
+
 export async function loadPublishedStories(): Promise<CaseStudyCard[]> {
   try {
     const rows = await sequelize.query<{ slug: string; title: string; summary: string; industry: string }>(PUBLISHED_STORIES_SQL, { type: QueryTypes.SELECT });
@@ -60,7 +79,7 @@ export async function loadPublishedStories(): Promise<CaseStudyCard[]> {
 
 /** Everything the profile adds for one email: never throws (each read degrades to empty). */
 export async function loadEnterpriseColdInputs(leadId: number, industry: string, playbook: unknown): Promise<EnterpriseColdInputs> {
-  const [seriesSubjects, stories] = await Promise.all([loadSeriesSubjects(leadId), loadPublishedStories()]);
+  const [seriesSubjects, othersSubjects, stories] = await Promise.all([loadSeriesSubjects(leadId), loadOthersSubjects(leadId), loadPublishedStories()]);
   const resolved = resolveIndustry(industry, playbook);
-  return { seriesSubjects, industry: resolved, caseStudies: chooseCaseStudies(stories, resolved, String(leadId)) };
+  return { seriesSubjects, othersSubjects, industry: resolved, caseStudies: chooseCaseStudies(stories, resolved, String(leadId)) };
 }
