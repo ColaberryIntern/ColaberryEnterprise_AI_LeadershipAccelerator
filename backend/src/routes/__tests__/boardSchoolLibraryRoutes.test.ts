@@ -147,6 +147,28 @@ describe('Global: mentors decide, Ali can reverse, students cannot', () => {
     expect([a.status, b.status].sort()).toEqual([200, 409]);
   });
 
+  // IC2.2 (2026-12-07 internship call: the Global share queue on the staff Enterprise page): Ali, as the board approver,
+  // decides from the same queue a mentor sees, and the approved share is in every school student's Global list.
+  it('an approver (Ali) reads the queue and approves; the share then shows as Global to another batch', async () => {
+    const { as, id, sha } = await pendingShare();
+    expect((await as(ALI).get('/api/board/school/library/pending')).body.shares.map((s: { id: string }) => s.id)).toEqual([id]);
+    expect((await as(ALI).post(`/api/board/school/library/shares/${id}/decide`).send({ decision: 'approve', sha256: sha })).body).toEqual({ id, globalStatus: 'approved' });
+    expect((await as(BEN).get('/api/board/school/library')).body.shares).toEqual([expect.objectContaining({ id, scope: 'global', globalStatus: 'approved' })]);
+    expect((await as(ALI).get('/api/board/school/library/pending')).body.shares).toEqual([]); // it has left the queue
+  });
+
+  it('deciding twice leaves one decision (the second is 409, the state unchanged); a malformed id is 404, an unknown one 409', async () => {
+    const { as, id, sha, store } = await pendingShare();
+    await as(ALI).post(`/api/board/school/library/shares/${id}/decide`).send({ decision: 'approve', sha256: sha }).expect(200);
+    const again = await as(ALI).post(`/api/board/school/library/shares/${id}/decide`).send({ decision: 'reject', sha256: sha });
+    expect(again.status).toBe(409); expect(again.body.error_class).toBe('Stale');
+    expect(store.rows[0].global_status).toBe('approved');
+    expect((await as(ALI).post('/api/board/school/library/shares/not-a-uuid/decide').send({ decision: 'approve', sha256: sha })).status).toBe(404);
+    // A well-formed id with no pending share is 409 Stale: the queue page's answer is the same either way (reload; it is gone).
+    expect((await as(ALI).post('/api/board/school/library/shares/99999999-9999-4999-8999-999999999999/decide').send({ decision: 'approve', sha256: sha })).status).toBe(409);
+    expect((await as(ALI).post(`/api/board/school/library/shares/${id}/decide`).send({ decision: 'maybe', sha256: sha })).status).toBe(400);
+  });
+
   it('a store failure is a 500 with one sentence, never the error text', async () => {
     const store = memStore(); store.visible = async () => { throw new Error('db down'); };
     const r = await appFor(store).as(ADA).get('/api/board/school/library');
