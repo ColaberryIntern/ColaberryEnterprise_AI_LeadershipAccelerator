@@ -70,7 +70,7 @@ jest.mock('../../../config/database', () => ({
 }));
 
 jest.mock('../../subscriptionService', () => ({ startCheckout: (...a: any[]) => startCheckout(...a) }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../settingsService', () => ({ getTestOverrides: jest.fn(async () => ({ enabled: false, email: '' })) }));
 jest.mock('../../devEmailGuard', () => ({ decideDevEmailRouting: jest.fn(() => ({ action: 'pass', originalRecipients: '' })) }));
 jest.mock('../../../config/featureFlags', () => ({ isDev: false }));

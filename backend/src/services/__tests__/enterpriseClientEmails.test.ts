@@ -28,7 +28,7 @@ jest.mock('../settingsService', () => ({
   getSetting: jest.fn().mockResolvedValue('ali@colaberry.com'),
   getSettingUpdatedAt: jest.fn().mockImplementation(async () => new Date(Date.now() - 60_000)),
 }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../config/featureFlags', () => ({ isDev: false }));
 jest.mock('../email/idempotentSend', () => ({ sendOnce: jest.fn(), computeIdempotencyKey: jest.fn() }));
 jest.mock('../communicationLogService', () => ({ logCommunication: jest.fn().mockResolvedValue({ id: 'log-1' }) }));

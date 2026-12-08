@@ -35,9 +35,9 @@ jest.mock('../../emailService', () => ({
 }));
 
 const mockKillSwitch = jest.fn();
-jest.mock('../../launchSafety', () => ({
+jest.mock('../../launchSafety', () => { const __m = ({
   isKillSwitchActive: () => mockKillSwitch(),
-}));
+}); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 /** Faithful stand-in: claim, call the provider, report its outcome. */
 const mockSendOnce = jest.fn(async (_id: any, send: () => Promise<any>) => {

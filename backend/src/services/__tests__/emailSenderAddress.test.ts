@@ -52,7 +52,7 @@ jest.mock('../settingsService', () => ({
 }));
 
 const mockKillSwitch = jest.fn().mockResolvedValue(false);
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 // isDev false: applyDevEmailGuard passes options straight through, so what the transport
 // receives is exactly what production would send.

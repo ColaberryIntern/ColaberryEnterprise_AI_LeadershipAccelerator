@@ -15,7 +15,7 @@ jest.mock('../../settingsService', () => ({
   getSettingUpdatedAt: (...a: unknown[]) => mockGetSettingUpdatedAt(...a),
   getSetting: jest.fn().mockResolvedValue(null),
 }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 
 import { resolveEmailRecipient, resolveDeliveryAddress } from '../../emailService';

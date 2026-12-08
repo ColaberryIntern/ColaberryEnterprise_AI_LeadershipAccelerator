@@ -10,7 +10,7 @@ jest.mock('../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../../models', () => ({ AiAgent: { findOne: jest.fn() } }));
 jest.mock('../../services/settingsService', () => ({ getSetting: jest.fn() }));
 jest.mock('../../services/aiEventService', () => ({ emitAiEvent: jest.fn().mockResolvedValue(undefined) }));
-jest.mock('../../services/launchSafety', () => ({ isKillSwitchActive: jest.fn() }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../services/systemControlService', () => ({ isSafeModeActive: jest.fn() }));
 
 const findOne = AiAgent.findOne as unknown as jest.Mock;

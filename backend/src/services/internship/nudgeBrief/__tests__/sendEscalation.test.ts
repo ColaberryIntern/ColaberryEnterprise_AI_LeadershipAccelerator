@@ -16,7 +16,7 @@ jest.mock('../../../emailService', () => ({
 }));
 
 const mockKillSwitch = jest.fn(async () => false);
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: () => mockKillSwitch() }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKillSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 /** Faithful stand-in: claim, call the provider, report its outcome. */
 jest.mock('../../../email/idempotentSend', () => ({

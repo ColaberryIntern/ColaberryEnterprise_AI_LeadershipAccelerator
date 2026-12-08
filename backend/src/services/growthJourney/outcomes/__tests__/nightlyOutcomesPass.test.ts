@@ -15,7 +15,7 @@ const m = {
   normalizeExistingOutcomes: jest.fn(),
 };
 jest.mock('../../../../models', () => ({ GrowthJourneyHandoff: { findAll: (...a: unknown[]) => m.handoffFindAll(...a) } }));
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => m.isKillSwitchActive(...a) }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => m.isKillSwitchActive(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../handoffs/slaService', () => ({ expireOverdueHandoffs: (...a: unknown[]) => m.expireOverdueHandoffs(...a) }));
 jest.mock('../handoffRatesQuery', () => ({ DEFAULT_RATES_WINDOW_DAYS: 30, loadHandoffRates: (...a: unknown[]) => m.loadHandoffRates(...a) }));
 jest.mock('../outcomeNormalizer', () => ({ normalizeExistingOutcomes: (...a: unknown[]) => m.normalizeExistingOutcomes(...a) }));
