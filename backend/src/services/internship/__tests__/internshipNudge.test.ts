@@ -15,7 +15,7 @@ const mockKillSwitch = jest.fn();
 
 jest.mock('../../email/idempotentSend', () => ({ sendOnce: (...a: unknown[]) => mockSendOnce(...a) }));
 jest.mock('../../emailService', () => ({ guardedSendMail: (...a: unknown[]) => mockGuardedSend(...a) }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: () => mockKillSwitch() }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKillSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import {
   sendNudge, renderNudge, nudgeBusinessEventId, isNudgeTemplate, NUDGE_TEMPLATES,

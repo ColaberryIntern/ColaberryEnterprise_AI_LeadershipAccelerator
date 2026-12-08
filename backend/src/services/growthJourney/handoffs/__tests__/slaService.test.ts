@@ -48,7 +48,7 @@ const isKillSwitchActive = jest.fn();
 const logEvent = jest.fn();
 
 jest.mock('../../../../models', () => ({ GrowthJourneyHandoff: { findAll: (...a: unknown[]) => findAll(...a), update: (...a: unknown[]) => update(...a) } }));
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => isKillSwitchActive(...a) }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => isKillSwitchActive(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../../ledgerService', () => ({ logEvent: (...a: unknown[]) => logEvent(...a) }));
 const redactForLogs = jest.fn((s: string) => jest.requireActual('../../../../utils/piiRedaction').redactForLogs(s));
 jest.mock('../../../../utils/piiRedaction', () => ({ redactForLogs: (s: string) => redactForLogs(s) }));

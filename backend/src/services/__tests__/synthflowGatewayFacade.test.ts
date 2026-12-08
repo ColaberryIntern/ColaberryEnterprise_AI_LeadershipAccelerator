@@ -17,7 +17,7 @@ jest.mock('../../config/env', () => ({
     synthflowAiFlotationAgentId: 'agent-flotation',
   },
 }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../settingsService', () => ({ getTestOverrides: jest.fn().mockResolvedValue({ enabled: false }) }));
 jest.mock('../voice/gateway/legacyFacade', () => ({ dispatchLegacyViaGateway: jest.fn() }));
 // triggerVoiceCall's failure event is fire-and-forget (unchanged legacy behavior); keep it off the real DB writer.

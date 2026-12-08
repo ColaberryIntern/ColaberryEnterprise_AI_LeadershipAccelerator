@@ -71,7 +71,7 @@ const convertLeadToClient = jest.fn(async (input: { leadId: number; tenantId: st
 });
 jest.mock('../../../delivery/leadConversion', () => ({ convertLeadToClient: (...a: unknown[]) => convertLeadToClient(...(a as [never])) }));
 const isKillSwitchActive = jest.fn(async () => killSwitch);
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: () => isKillSwitchActive() }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => isKillSwitchActive() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 const logEvent = jest.fn<Promise<void>, unknown[]>(async () => undefined);
 jest.mock('../../../ledgerService', () => ({ logEvent: (...a: unknown[]) => logEvent(...a) }));
 

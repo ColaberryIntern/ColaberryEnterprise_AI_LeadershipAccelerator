@@ -32,7 +32,7 @@ jest.mock('../../services/settingsService', () => ({
 }));
 
 const mockKillSwitch = jest.fn();
-jest.mock('../../services/launchSafety', () => ({ isKillSwitchActive: (...a: any[]) => mockKillSwitch(...a) }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: any[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import { buildTrainingWelcomeHtml, sendTrainingWelcome } from '../../services/emailService';
 

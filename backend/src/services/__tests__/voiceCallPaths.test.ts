@@ -7,7 +7,7 @@ const mockEnv: Record<string, unknown> = {
 };
 const mockKill = jest.fn();
 jest.mock('../../config/env', () => ({ env: mockEnv }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: () => mockKill() }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKill() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../settingsService', () => ({ getTestOverrides: async () => ({ enabled: false }) }));
 
 import { allowedVoicePaths, isVoicePathAllowed, voiceCallPathKey } from '../voice/voiceCallPaths';

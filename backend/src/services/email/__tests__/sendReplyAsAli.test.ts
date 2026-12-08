@@ -18,7 +18,7 @@ const mockBuildCampaignMessage = jest.fn((input: any) => ({ built: true, ...inpu
 let mockIsDev = false;
 
 jest.mock('../../../config/featureFlags', () => ({ get isDev() { return mockIsDev; } }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: () => mockKillSwitch() }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKillSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../idempotentSend', () => ({
   sendOnce: (...args: unknown[]) => mockSendOnce(...args),
 }));
