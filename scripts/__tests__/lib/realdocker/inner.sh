@@ -67,14 +67,16 @@ case_R9_busy() { # the lock is busy: block 3 changes nothing and exits 75
   sleep 1
   ( cd /root && env -i HOME=/root PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" CONTAINERD_ADDRESS="$CONTAINERD_ADDRESS" \
       bash --norc --noprofile -i < "$DT/recovery3.sh" ) > "$DT/rec.out" 2>/dev/null
-  kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+  pkill -P "$holder" 2>/dev/null; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+  flock -w 10 /var/lock/colaberry-deploy.lock true || stop "R9_busy: the test's lock holder did not release the lock"
   tail -1 "$DT/rec.out" | grep -qx 'rc=75' || why "block 3 did not exit 75 with the lock busy"
   ! ctr -n moby images ls -q "name==${REG}$I:main,target.digest==$A" | grep -q . || why ":main changed while the lock was busy"
 }
 
 # --- the six real mutations: each must make its named case fail -----------------------------
 mutate() { # mutate <name> <case> <copy file> <description>
-  if SUT="$3" "case_$2" > "$DT/mut.out" 2>&1; then bad "MUTATION $1 survived: $4"; sed 's/^/      /' "$DT/mut.out"
+  local rc; WHY=0; SUT="$3" "case_$2" > "$DT/mut.out" 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$WHY" -eq 0 ]; then bad "MUTATION $1 survived: $4"; sed 's/^/      /' "$DT/mut.out"
   else ok "MUTATION $1 caught by $2: $4"; grep 'why:' "$DT/mut.out" | head -1; fi
 }
 mutations() {
@@ -112,6 +114,9 @@ wrapper_selfcheck() { # the wrapper runs the real command unless a hook says oth
   out="$("$W" version -f '{{.Server.Version}}' 2>/dev/null)"; rc=$?
   [ -z "$out" ] && [ "$rc" -eq 7 ] || stop "wrapper self-check: an instead hook did not replace the command"
   [ ! -s "$DT/hooks" ] || stop "wrapper self-check: a fired hook was not removed"
+  hook instead "version -f" 'printf "%s" "${ARGS[-1]}" > "$DT/argcheck"'
+  "$W" version -f '{{.Server.Version}}' >/dev/null 2>&1
+  [ "$(cat "$DT/argcheck" 2>/dev/null)" = '{{.Server.Version}}' ] || stop "wrapper self-check: a hook cannot read the command's arguments"
   : > "$DT/hooks"; : > "$DT/calls"
   ok "wrapper self-check: real commands run, unmatched hooks wait, instead hooks replace"
 }

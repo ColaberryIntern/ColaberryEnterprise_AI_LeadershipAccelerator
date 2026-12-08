@@ -5,7 +5,9 @@ I=intelligence; N=nginx
 v() { printf '%s' "${IMG[$1:$2]}"; }
 MI="${REG}intelligence:main"
 ctag() { printf '%s%s:sha-%s' "$REG" "$1" "$(cat "$DT/head")"; }
+WHY=0
 why() {
+  WHY=1
   printf '      why: %s\n' "$*"; tail -n 6 "$DT/out" | sed 's/^/      out: /'
   if [ -s "$DT/stderr" ]; then tail -n 12 "$DT/stderr" | sed 's/^/      docker error: /'; : > "$DT/stderr"; fi
   return 1
@@ -48,14 +50,17 @@ case_R5() { # the race: both registry tags change after the check, before the pu
   reset tag
   hook before "pull $(ctag $I)" "publish $I $(v $I evil)"; deploy
   [ "$RC" -ne 0 ] || why "the deploy succeeded with an unchecked image"
+  grep -q "image ($(ctag $I)) is not $(v $I new)" "$DT/out" || why "it was not the image ID check that stopped it"
   [ "$(main_of $I)" = "$(v $I old)" ] || why ":main moved to the unchecked image"
   prune
   restart_ok $I || why "restart mode failed"
 }
 case_R6() { # a cancelled pull's result: tag moved, no protected record, error returned
   reset tag
-  hook instead "pull ${REG}$I:" "real pull \"\${@: -1}\"; ctr_rm moby-dangling@$(v $I old); exit_code 1"; deploy
+  hook instead "pull ${REG}$I:" "real pull \"\${ARGS[-1]}\"; ctr_rm moby-dangling@$(v $I old); exit_code 1"; deploy
   [ "$RC" -ne 0 ] || why "the deploy did not stop"
+  called "hook instead: real pull" || why "the simulated pull never ran, so this proves nothing"
+  [ "$("$REAL" image inspect -f '{{.Id}}' "$(ctag $I)" 2>/dev/null)" = "$(v $I new)" ] || why "the pull did not move the commit tag, so this proves nothing"
   has_rec "$(v $I old)" || why "the running image has no record at all before prune"
   ! has_dangling "$(v $I old)" || why "the simulated state is wrong: a dangling record remains"
   [ "$(main_of $I)" = "$(v $I old)" ] || why ":main is not on the running image"
@@ -64,8 +69,10 @@ case_R6() { # a cancelled pull's result: tag moved, no protected record, error r
 }
 case_R6b() { # the same result, but the pull returns success: must stop at the record check
   reset tag
-  hook instead "pull $(ctag $I)" "real pull \"\${@: -1}\"; ctr_rm moby-dangling@$(v $I old); exit_code 0"
+  hook instead "pull $(ctag $I)" "real pull \"\${ARGS[-1]}\"; ctr_rm moby-dangling@$(v $I old); exit_code 0"
   hook after "tag $(v $I new) $MI" "kill KILL"; deploy
+  called "hook instead: real pull" || why "the simulated pull never ran, so this proves nothing"
+  [ "$("$REAL" image inspect -f '{{.Id}}' "$(ctag $I)" 2>/dev/null)" = "$(v $I new)" ] || why "the pull did not move the commit tag, so this proves nothing"
   grep -q "Docker did not make a protected record" "$DT/out" || why "it did not stop at the record check"
   [ "$(main_of $I)" = "$(v $I old)" ] || why ":main moved without a confirmed record"
   prune
@@ -108,8 +115,10 @@ case_R10() { # compose fails before replacing; :main is on the checked image
 ctr_dangling_now() { local s; s="$(names_of "$1" | head -1)"; ctr -n moby images tag --local "$s" "moby-dangling@$1" >/dev/null 2>&1 || ctr -n moby images tag "$s" "moby-dangling@$1" >/dev/null 2>&1; has_dangling "$1" || stop "cannot make a dangling record with ctr"; }
 
 run_case() { # run_case <name> <description>
-  local t0=$SECONDS
-  if "case_$1"; then ok "$1 $2 ($((SECONDS - t0))s)"; else bad "$1 $2 ($((SECONDS - t0))s)"; fi
+  local t0=$SECONDS rc
+  WHY=0; "case_$1"; rc=$?
+  # A case passes only if it returned 0 AND no check inside it called `why`.
+  if [ "$rc" -eq 0 ] && [ "$WHY" -eq 0 ]; then ok "$1 $2 ($((SECONDS - t0))s)"; else bad "$1 $2 ($((SECONDS - t0))s)"; fi
 }
 
 # --- documented limits: shown, never counted as a pass for the design ----------------------

@@ -9,6 +9,7 @@ set -u
 DT="${DT:-/dt}"
 REAL=/usr/local/bin/docker
 LINE="docker $*"
+ARGS=("$@")   # hooks read the docker command's arguments from here, never from $@
 printf '%s\n' "$LINE" >> "$DT/calls"
 RC_OVERRIDE=""
 
