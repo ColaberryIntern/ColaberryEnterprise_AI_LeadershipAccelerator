@@ -97,6 +97,18 @@ export function ensureList(): Promise<{ listId: number; groups: Record<TicketKin
   return setup;
 }
 
+/**
+ * AB4.2 (1.71.0): a group in the Intern Requests list found BY NAME, created only when missing, so asking twice (or two
+ * tickets at once after a restart) finds the first one. The caller (services/board/capabilityBasecamp) also stores the id.
+ */
+export async function findOrCreateGroup(name: string): Promise<{ id: number; url: string | null }> {
+  const b = BUCKET();
+  const { listId } = await ensureList();
+  const groups = await bcGetAll<Named & { app_url?: string }>(`/buckets/${b}/todolists/${listId}/groups.json`);
+  const g = byName(groups, name) ?? await bcPost<Named & { app_url?: string }>(`/buckets/${b}/todolists/${listId}/groups.json`, { name });
+  return { id: g.id, url: g.app_url ?? null };
+}
+
 /** A to-do in this list (open or completed) whose description carries `marker`, or null. */
 export async function findTodoIn(listId: number, marker: string): Promise<string | null> {
   if (!marker) return null;

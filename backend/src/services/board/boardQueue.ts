@@ -127,9 +127,12 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
   const { replies: waiting, last } = await loadReplySignals(requesterOf);
   const { requesterNames } = await import('./boardPeople');
   const nameOf = await requesterNames([...rows.map((r) => r.requested_by_identity), ...waiting.map((w) => w.from), ...everyRequest.map((r) => r.from)]);
-  const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.map((r) => ({
+  // AB4.1 (1.71.0): a tool request filed against a capability waits for its manager ("Do I need this tool?") before it is here.
+  const { held, links, word } = await managerHolds(rows);
+  const items: Array<Omit<QueueItem, 'hoursWaiting' | 'stale'>> = rows.filter((r) => !held.has(String(r.id))).map((r) => ({
     kind: r.kind === 'tool' ? 'tool' : 'change', id: r.id, title: r.title, from: r.requested_by_identity, fromName: nameOf(r.requested_by_identity),
-    context: `agent domain ${r.domain_key}`, waitingSince: r.requested_at,
+    context: [`agent domain ${r.domain_key}`, links.get(String(r.id))?.capabilityKey ? `capability ${links.get(String(r.id))!.capabilityKey}` : '', word(links.get(String(r.id)))].filter(Boolean).join(' · '),
+    waitingSince: r.requested_at,
     decide: `/queue/${r.kind === 'tool' ? 'tool' : 'change'}/${r.id}/decide`,
     lastMessage: last.get(String(r.id)) ?? null,
   }));
@@ -156,6 +159,20 @@ export async function loadQueue(who: BoardIdentity, now = Date.now(), library?: 
   const all: QueueAllItem[] = everyRequest.map((r) => ({ ...r, fromName: nameOf(r.from), lastMessage: last.get(r.id) ?? null, ticketUrl: tickets.get(r.id) ?? null }));
   const { vettedBids } = await import('./boardVettedBids');
   return buildQueue(items, now, replies, all, await govCards(lines), await vettedBids(now));
+}
+
+type Link = import('./capabilityRequests').RequestLink;
+/** The requests held for a manager, every request's capability link, and the manager's word. A failure holds nothing back (logged). */
+async function managerHolds(rows: ReadonlyArray<{ id: string; kind: string; domain_key: string }>): Promise<{ held: Set<string>; links: Map<string, Link>; word: (l: Link | undefined) => string | null }> {
+  try {
+    const m = await import('./capabilityRequests');
+    const { DOMAINS_WITHOUT_ROLE } = await import('./roleTabs');
+    const out = await m.heldIds(rows.map((r) => ({ id: String(r.id), kind: r.kind, status: 'submitted', domain_key: r.domain_key })), DOMAINS_WITHOUT_ROLE);
+    return { ...out, word: m.managerWord };
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_queue_manager_holds_failed', error_class: (err as Error)?.constructor?.name ?? 'UnknownError' }));
+    return { held: new Set(), links: new Map(), word: () => null };
+  }
 }
 
 /**

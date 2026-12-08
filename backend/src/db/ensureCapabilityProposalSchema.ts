@@ -32,7 +32,7 @@ export const PROPOSAL_STATEMENTS = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      CONSTRAINT agent_capability_proposals_unique UNIQUE (domain_key, capability_key),
      CONSTRAINT agent_capability_proposals_source CHECK (source IN ('research','intern','manager','already_started')),
-     CONSTRAINT agent_capability_proposals_status CHECK (status IN ('draft','with_manager','with_ali','approved','sent_back','declined'))
+     CONSTRAINT agent_capability_proposals_status CHECK (status IN ('draft','with_manager','with_ali','approved','sent_back','declined','delivered'))
    )`,
   `CREATE INDEX IF NOT EXISTS agent_capability_proposals_domain_status ON agent_capability_proposals (domain_key, status)`,
   `CREATE TABLE IF NOT EXISTS agent_capability_decisions (
@@ -44,12 +44,42 @@ export const PROPOSAL_STATEMENTS = [
      decided_by VARCHAR(320) NOT NULL,
      viewing_as VARCHAR(40),
      decided_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-     CONSTRAINT agent_capability_decisions_stage CHECK (stage IN ('send','manager','final','score'))
+     CONSTRAINT agent_capability_decisions_stage CHECK (stage IN ('send','manager','final','score','handover','pause'))
    )`,
   `CREATE INDEX IF NOT EXISTS agent_capability_decisions_proposal ON agent_capability_decisions (proposal_id, decided_at)`,
+  // Release 2/3 (AB3.2 Paused, AB4.3 Delivered): additive upgrades, safe on every boot. The CHECKs are re-stated so a table made
+  // by an earlier build of this file accepts the new values.
+  `ALTER TABLE agent_capability_proposals ADD COLUMN IF NOT EXISTS paused_note TEXT`,
+  `ALTER TABLE agent_capability_proposals ADD COLUMN IF NOT EXISTS paused_by VARCHAR(320)`,
+  `ALTER TABLE agent_capability_proposals DROP CONSTRAINT IF EXISTS agent_capability_proposals_status`,
+  `ALTER TABLE agent_capability_proposals ADD CONSTRAINT agent_capability_proposals_status CHECK (status IN ('draft','with_manager','with_ali','approved','sent_back','declined','delivered'))`,
+  `ALTER TABLE agent_capability_decisions DROP CONSTRAINT IF EXISTS agent_capability_decisions_stage`,
+  `ALTER TABLE agent_capability_decisions ADD CONSTRAINT agent_capability_decisions_stage CHECK (stage IN ('send','manager','final','score','handover','pause'))`,
+  // AB4.1: a tool or change request filed against a capability, and (tools) the manager's "Do I need this tool?" before Ali.
+  // One row per request; the request itself stays in agent_domain_change_requests (decision C: no second request system).
+  `CREATE TABLE IF NOT EXISTS agent_request_capabilities (
+     request_id UUID PRIMARY KEY,
+     domain_key VARCHAR(80) NOT NULL,
+     capability_key VARCHAR(200) NOT NULL,
+     manager_verdict VARCHAR(12),
+     manager_note TEXT NOT NULL DEFAULT '',
+     manager_by VARCHAR(320),
+     manager_at TIMESTAMPTZ,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CONSTRAINT agent_request_capabilities_verdict CHECK (manager_verdict IS NULL OR manager_verdict IN ('approve','decline'))
+   )`,
+  `CREATE INDEX IF NOT EXISTS agent_request_capabilities_cap ON agent_request_capabilities (domain_key, capability_key)`,
+  // AB4.2: the ONE Basecamp group per capability, so approving twice or two tickets at once never make a second group.
+  `CREATE TABLE IF NOT EXISTS agent_capability_bc_groups (
+     domain_key VARCHAR(80) NOT NULL,
+     capability_key VARCHAR(200) NOT NULL,
+     group_id BIGINT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     PRIMARY KEY (domain_key, capability_key)
+   )`,
 ];
 
-export const PROPOSAL_TABLES = ['agent_capability_proposals', 'agent_capability_decisions'];
+export const PROPOSAL_TABLES = ['agent_capability_proposals', 'agent_capability_decisions', 'agent_request_capabilities', 'agent_capability_bc_groups'];
 
 export async function ensureCapabilityProposalSchema(run: (sql: string) => Promise<unknown> = (sql) => sequelize.query(sql)): Promise<void> {
   for (const sql of PROPOSAL_STATEMENTS) {

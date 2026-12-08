@@ -36,14 +36,20 @@ const NewProposal = z.union([
   z.object({ domainKey: Domain, title: Text(3, 200), summary: Text(40, 4000) }).strict(),
 ]);
 
+const CapRequest = z.object({ id: z.string(), title: z.string(), kind: z.string(), status: z.string(), domainKey: z.string(), capabilityKey: z.string(),
+  managerVerdict: z.string().nullable(), managerNote: z.string(), heldForManager: z.boolean() }).strict();
 const ProposalOut = z.object({ id: z.string(), domainKey: z.string(), capabilityKey: z.string(), title: z.string(), summary: z.string(), source: z.string(),
   status: z.string(), statusLabel: z.string(), proposedBy: z.string(), score: z.unknown(), scoreOverride: z.unknown(), createdAt: z.string(), updatedAt: z.string(),
-  waitingDays: z.number(), decisions: z.array(z.object({ stage: z.string(), verdict: z.string(), note: z.string(), decidedBy: z.string(), viewingAs: z.string().nullable(), decidedAt: z.string() }).strict()) }).strict();
+  waitingDays: z.number(), decisions: z.array(z.object({ stage: z.string(), verdict: z.string(), note: z.string(), decidedBy: z.string(), viewingAs: z.string().nullable(), decidedAt: z.string() }).strict()),
+  // Release 2/3 (1.71.0): Paused, the L0-L4 tracker, whether L4 verified (the hand-over), and the requests filed against it.
+  pausedNote: z.string().nullable(), tracker: z.array(z.object({ key: z.string(), label: z.string(), state: z.string(), stories: z.number(), verified: z.number() }).strict()).nullable(),
+  stage: z.string().nullable(), l4Verified: z.boolean(), requests: z.array(CapRequest) }).strict();
 const RoleOut = z.object({
   tab: z.object({ role: z.string(), label: z.string(), domains: z.array(z.string()), viewingAs: z.boolean(), canViewAs: z.boolean(),
     roles: z.array(z.object({ role: z.string(), label: z.string(), domains: z.array(z.string()) }).strict()) }).strict().nullable(),
   proposals: z.array(ProposalOut), mine: z.array(ProposalOut),
   domains: z.array(z.object({ domainKey: z.string(), builder: z.string().nullable(), roles: z.array(z.string()), holders: z.number() }).strict()),
+  toolRequests: z.array(CapRequest),
 }).strict();
 
 function refused(res: Response, err: unknown, event: string): void {
@@ -129,7 +135,10 @@ router.post('/api/board/role/proposals/:id/decide', async (req, res) => {
     const actor = actorFor(req.board!, b.data.as ?? null);
     const t = decideTransition(actor, p, b.data.verdict, b.data.note);
     if (!t) { res.json({ row: p, changed: false }); return; }
-    res.json(await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: b.data.verdict, note: b.data.note.trim(), by: req.board!.email, viewingAs: actor.finalApprover ? actor.viewingAs ?? null : null }));
+    const out = await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: b.data.verdict, note: b.data.note.trim(), by: req.board!.email, viewingAs: actor.finalApprover ? actor.viewingAs ?? null : null });
+    res.json(out);
+    // AB4.2: approved -> its ONE Basecamp group opens now (after the answer; never changes it; failures are logged).
+    if (out.changed && t.next === 'approved') void import('../../services/board/capabilityBasecamp').then((m) => m.groupOnApproval(p)).catch(() => undefined);
   } catch (err) { refused(res, err, 'board_role_decide_failed'); }
 });
 

@@ -11,7 +11,7 @@
  * Pure: who may do what, and what a decision changes. The caller loads the proposal and persists the result; a decision on
  * a proposal that already moved (a double click, two managers at once) changes nothing and says so (idempotent).
  */
-export const STATUSES = ['draft', 'with_manager', 'with_ali', 'approved', 'sent_back', 'declined'] as const;
+export const STATUSES = ['draft', 'with_manager', 'with_ali', 'approved', 'sent_back', 'declined', 'delivered'] as const;
 export type ProposalStatus = typeof STATUSES[number];
 export const SOURCES = ['research', 'intern', 'manager', 'already_started'] as const;
 export type ProposalSource = typeof SOURCES[number];
@@ -20,7 +20,7 @@ export type Verdict = typeof VERDICTS[number];
 
 /** Plain words for each status, the same on every tab (both sides always see the same status). */
 export const STATUS_LABEL: Readonly<Record<ProposalStatus, string>> = Object.freeze({
-  draft: 'Draft', with_manager: 'With manager', with_ali: 'With Ali', approved: 'Approved, ready to build', sent_back: 'Sent back', declined: 'Declined',
+  draft: 'Draft', with_manager: 'With manager', with_ali: 'With Ali', approved: 'Approved, ready to build', sent_back: 'Sent back', declined: 'Declined', delivered: 'Delivered',
 });
 
 export interface Actor {
@@ -37,7 +37,7 @@ export interface Actor {
 
 export interface ProposalState { id: string; domainKey: string; status: ProposalStatus; proposedBy: string }
 
-export interface Transition { next: ProposalStatus; stage: 'send' | 'manager' | 'final' }
+export interface Transition { next: ProposalStatus; stage: 'send' | 'manager' | 'final' | 'handover' }
 
 export class ProposalRefused extends Error {
   constructor(message: string, readonly status: number, readonly errorClass: string) { super(message); this.name = 'ProposalRefused'; }
@@ -95,4 +95,36 @@ export function canRequestAsManager(actor: Actor, domainKey: string): boolean {
 export function customKey(domainKey: string, title: string): string {
   const slug = title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80) || 'capability';
   return `${domainKey}.custom.${slug}`;
+}
+
+/**
+ * AB4.3: the hand-over (phase 5). Once L4 verifies, a manager of the domain confirms the agent does the job, watched:
+ *   confirm  approved -> delivered (the capability counts as finished; the intern may open the next capability tab)
+ *   not_yet  stays approved, at L4, with the manager's note (a note is required)
+ * A domain no role covers has no manager: Ali confirms it. Ali may also act for a manager from View as. Returns null when
+ * it was already delivered (a double click): nothing changes.
+ */
+export const HANDOVER_VERDICTS = ['confirm', 'not_yet'] as const;
+export type HandoverVerdict = typeof HANDOVER_VERDICTS[number];
+export function handoverTransition(actor: Actor, p: ProposalState, verdict: HandoverVerdict, note: string, l4Verified: boolean): Transition | null {
+  if (!(HANDOVER_VERDICTS as readonly string[]).includes(verdict)) refuse('Confirm, or Not yet with a note.', 400, 'ValidationError');
+  if (!actor.managerDomains.includes(p.domainKey) && !actor.finalApprover) refuse('Only a manager of this domain confirms the hand-over.');
+  if (p.status === 'delivered') return null;
+  if (p.status !== 'approved') refuse('It is not being built yet.', 409, 'NotBuilding');
+  if (!l4Verified) refuse('L4 has not verified yet: the agent has to do the job, watched, first.', 409, 'L4NotVerified');
+  if (verdict === 'not_yet') {
+    if (note.trim().length < 3) refuse('Say what is still missing, so the intern knows.', 400, 'ValidationError');
+    return { next: 'approved', stage: 'handover' };
+  }
+  return { next: 'delivered', stage: 'handover' };
+}
+
+/**
+ * AB3.2: Paused (section 6). A manager of the domain or Ali pauses a capability being built, with why, or resumes it. The tab
+ * stays; the tracker shows "Paused" and the reason on every tab. Only an approved (building) capability can be paused.
+ */
+export function pauseAllowed(actor: Actor, p: ProposalState, pause: boolean, note: string): void {
+  if (!actor.managerDomains.includes(p.domainKey) && !actor.finalApprover) refuse('Only a manager of this domain or Ali pauses a build.');
+  if (p.status !== 'approved') refuse('Only a capability being built can be paused.', 409, 'NotBuilding');
+  if (pause && note.trim().length < 3) refuse('Say why it is paused.', 400, 'ValidationError');
 }
