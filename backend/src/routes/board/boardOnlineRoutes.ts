@@ -62,7 +62,11 @@ router.get('/api/board/messages/:roomId', async (req, res) => {
   try {
     const me = await myEnrollment(req.board!);
     const { listDmMessages } = await import('../../services/communityRooms/dmService');
-    res.json(await listDmMessages(ctxOf(me), r.data));
+    // Only what SYNAPSE draws: the text, when, and whether I wrote it. No other person's enrollment id goes back.
+    const out = await listDmMessages(ctxOf(me), r.data);
+    const messages = ((out.messages || []) as Array<{ enrollment_id?: string; content?: string; created_at?: Date | string }>).slice(-100)
+      .map((m) => ({ content: String(m.content ?? '').slice(0, 4000), at: m.created_at ? new Date(m.created_at).toISOString() : null, mine: m.enrollment_id === me.id }));
+    res.json({ messages });
   } catch (err) { refused(res, err, 'board_messages_read_failed'); }
 });
 
