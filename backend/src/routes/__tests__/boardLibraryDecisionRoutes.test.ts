@@ -90,6 +90,8 @@ const decide = (kind: string, body: object = {}, id = V) => request(app).post(`/
   .send({ decision: 'approve', decisionKey: 'decide-key-01', sha256: sha, expectedLiveVersionId: null, audience: 'employees', ...body });
 const BODIES = [{}, { decision: 'send_back', audience: undefined, note: 'Add an example' }, { decision: 'reject', audience: undefined, note: 'Not for us' }];
 const writes = () => world.seen.filter((s) => /^\s*(UPDATE|INSERT)/.test(s));
+// 1.71.0 (AB4.1): the queue also reads which requests belong to a capability; that read is not a Library statement.
+const librarySeen = () => world.seen.filter((s) => !/agent_request_capabilities/.test(s));
 
 describe('decisions: who may decide (Q3 = B, C10)', () => {
   it.each(Object.keys(PEOPLE).filter((k) => k !== 'libraryApprover'))('%s: 409 NotAllowed for every decision, nothing read, still signed in', async (kind) => {
@@ -97,7 +99,7 @@ describe('decisions: who may decide (Q3 = B, C10)', () => {
       const r = await decide(kind, body);
       expect([r.status, r.body.error_class]).toEqual([409, 'NotAllowed']);
     }
-    expect(world.seen).toEqual([]);
+    expect(librarySeen()).toEqual([]);
     expect(mockRevoke).not.toHaveBeenCalled();
     expect((await request(app).get('/api/board/me').set(as(kind))).status).toBe(200);
   });
@@ -231,7 +233,7 @@ describe('the queue (C3, T15)', () => {
     const r = await queue('libraryApprover');
     expect(r.status).toBe(200);
     expect(r.text).toBe(BASE_QUEUE);
-    expect(world.seen).toEqual([]); // no Library statement ran
+    expect(librarySeen()).toEqual([]); // no Library statement ran
   });
   it.each(['?shares=0', '?shares=true', '?shares=1&shares=1', '?share=1'])('%s is ignored: the same bytes', async (query) => {
     expect((await queue('libraryApprover', query)).text).toBe(BASE_QUEUE);
@@ -247,11 +249,11 @@ describe('the queue (C3, T15)', () => {
       const r = await queue('govTeamMember', query);
       expect([r.status, r.text]).toEqual([200, BASE_GOV_QUEUE]);
     }
-    expect(world.seen).toEqual([]);
+    expect(librarySeen()).toEqual([]);
     // Even with the member on the Library approver list, the gov half has no shares (loadQueue returns before any source runs).
     process.env.BOARD_LIBRARY_APPROVERS = `${ALI},gina.gov@example.test`;
     try { expect((await queue('govTeamMember', '?shares=1')).text).toBe(BASE_GOV_QUEUE); } finally { process.env.BOARD_LIBRARY_APPROVERS = ALI; }
-    expect(world.seen).toEqual([]);
+    expect(librarySeen()).toEqual([]);
   });
   it('the Library approver with ?shares=1 gets the share with the sender\'s name and no email, after every other request', async () => {
     const r = await queue('libraryApprover', '?shares=1');
@@ -291,7 +293,7 @@ describe('a missing Library table (503 for Library routes only)', () => {
     expect([d.status, d.body.error_class]).toEqual([503, 'LibraryUnavailable']);
     const t = await request(app).get(`/api/board/track/library/${V}`).set(as('libraryApprover'));
     expect([t.status, t.body.error_class]).toEqual([503, 'LibraryUnavailable']);
-    expect(world.seen).toEqual([]);
+    expect(librarySeen()).toEqual([]);
     expect((await request(app).get('/api/board/queue').set(as('libraryApprover'))).status).toBe(200);
     expect((await request(app).get('/api/board/me').set(as('libraryApprover'))).status).toBe(200);
   });
@@ -307,6 +309,6 @@ describe('mount order', () => {
   it('no token: requireBoard answers 401 before any Library code', async () => {
     expect((await request(app).post(`/api/board/library/shares/${V}/decide`).send({})).status).toBe(401);
     expect((await request(app).get(`/api/board/track/library/${V}`)).status).toBe(401);
-    expect(world.seen).toEqual([]);
+    expect(librarySeen()).toEqual([]);
   });
 });
