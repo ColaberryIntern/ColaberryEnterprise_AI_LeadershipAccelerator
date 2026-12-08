@@ -8,12 +8,15 @@ describe('storyline', () => {
 
   it('reads every slide of a generated deck: title, minutes, what to say, clip, follow card, prompt, vote', () => {
     const s = storyline(html);
-    expect(s).toHaveLength(15);
+    expect(s).toHaveLength(16);
     expect(s.reduce((n, x) => n + x.min, 0)).toBe(60);
     expect(s[6]).toMatchObject({ title: 'Write the steps', prompt: 'Write the steps', vote: false });
     expect(s[10]).toMatchObject({ title: 'Trivia', vote: true, prompt: null });
     expect(s[3].clip).toMatch(/work that only happens when you remember/);
     expect(s[0].follow).toBe('Now: Stop Doing It Nightly');
+    // The closing stance vote: the storyline is what the presenter reads from, so it has
+    // to show up here too, not only in the deck.
+    expect(s[13]).toMatchObject({ title: 'The same vote again', vote: true, prompt: null });
   });
 
   it('a hand-built deck in the same format works; anything else gives no storyline, not an error', () => {
