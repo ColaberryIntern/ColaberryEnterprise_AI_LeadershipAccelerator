@@ -80,6 +80,16 @@ describe('GET /api/board/online in the office', () => {
     expect(r.body.people.map((x: { name: string }) => x.name)).not.toContain('Jackie');
     expect(r.body.people.map((x: { name: string }) => x.name)).not.toContain('Piyush');
   });
+  it('a student-only sign-in calling it directly sees no one (an empty list), and cannot open a thread with staff', async () => {
+    who['stu@gmail.com'] = { ...base, email: 'stu@gmail.com', name: 'Stu', known: false, student: { enrollmentId: 'e-stu', cohortId: 'c1', activeProjectId: null } };
+    try {
+      const r = await request(app).get('/api/board/online').set(as('stu@gmail.com'));
+      expect([200, 401, 403]).toContain(r.status);
+      if (r.status === 200) expect(r.body.people).toEqual([]);
+      const o = await request(app).post('/api/board/messages/open').set(as('stu@gmail.com')).send({ peerKey: ENR['jackie@colaberry.com'] });
+      expect(o.status).toBe(403); expect(mockOpenDm).not.toHaveBeenCalled();
+    } finally { delete who['stu@gmail.com']; }
+  });
   it('401 without a sign-in', async () => {
     expect((await request(app).get('/api/board/online')).status).toBe(401);
   });
