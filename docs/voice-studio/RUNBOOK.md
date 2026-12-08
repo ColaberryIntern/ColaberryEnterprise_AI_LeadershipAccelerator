@@ -9,7 +9,7 @@ Source of truth: [MASTER_BUILD_PROMPT.md](MASTER_BUILD_PROMPT.md) (authorized te
 - Voice log lines are JSON with `service` (voice-studio, voice-gateway or voice-postcall), `event`, `outcome`, `error_class` on failure, and `correlation_id` (the call id, or null when no call is known yet). Follow one call by its correlation_id.
 - `voice_ops_metrics` is logged every five minutes while a direct engine is on, and for a day after its last call: volume, success and failure rate, retries, and latency percentiles per provider operation.
 - Never paste a phone number, transcript or key into a ticket. Use the call id.
-- Emergency stop: the existing launch safety switch. It blocks new dials, inbound agent answers and transfers. It does not hang up a live call.
+- Global kill switch: the existing launch safety switch. It blocks new dials, inbound agent answers and transfers. It does not hang up a live call.
 
 ## What is live today
 
@@ -97,9 +97,9 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 ## Duplicate calls (`duplicate_calls`)
 
 - **Detection:** A destination was dialed more than twice in ten minutes.
-- **Containment:** Turn the emergency stop on.
+- **Containment:** Turn the global kill switch on.
 - **Diagnostics:** Reservations for that destination hash: idempotency keys and paths. Two keys for one intent is the defect.
-- **Remediation:** Fix the caller of the gateway; never delete reservations; resume with the emergency stop off.
+- **Remediation:** Fix the caller of the gateway; never delete reservations; resume with the global kill switch off.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
 
 ## Dials with an unknown outcome (`dispatch_unknown`)
@@ -137,7 +137,7 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 ## Runaway cost (`runaway_cost`)
 
 - **Detection:** Voice spend in 24 hours reached the alert level.
-- **Containment:** Turn the emergency stop on; hang up live calls.
+- **Containment:** Turn the global kill switch on; hang up live calls.
 - **Diagnostics:** Costs tab by provider; longest calls; tool loops (voice_tool_follow_up_limit).
 - **Remediation:** Owner decides when to resume and at which cap.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
@@ -161,7 +161,7 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 ## Opt-outs not recorded (`opt_out_pending`)
 
 - **Detection:** An opt-out older than 15 minutes has no record.
-- **Containment:** Turn the emergency stop on until it is recorded.
+- **Containment:** Turn the global kill switch on until it is recorded.
 - **Diagnostics:** voice_caller_opt_out lines with error_class; database health.
 - **Remediation:** The sweep retries every five minutes; confirm the unsubscribe event exists, then resume.
 - **Evidence:** call ids, the alert, the log lines and the test call that proved the fix, in the ticket.
@@ -177,7 +177,7 @@ The only outbound calls so far are Test Lab calls (`test_mode`). `call_failures`
 ## Privacy incident (reported by a person, not detected)
 
 - **Detection:** someone reports that a number, name or conversation appeared where it should not. Nothing in voice logs or alerts is allowed to carry one, so there is no counter for it.
-- **Containment:** turn the emergency stop on; take the page or export offline; do not delete evidence.
+- **Containment:** turn the global kill switch on; take the page or export offline; do not delete evidence.
 - **Diagnostics:** who could see it and for how long; which call ids; was it a log, an export or the repository (which is public)?
 - **Remediation:** remove it at the source, rotate anything secret through the owner, and tell the owner the same day. The owner decides who is notified.
 - **Evidence:** timeline, scope, what was removed and the test that now prevents it.
@@ -217,17 +217,19 @@ If it prints STOP, do not run the command. An older script ignores the mode and 
 1. In the console (full admin), set the `agent-tool` route to `disabled`, then Validate and Apply. New canary calls stop right away (`route_disabled`), with no restart.
 2. On the host, in `/opt/colaberry-accelerator`, set `ENABLE_VOICE_CALLS=false` in `.env`. Run the restart-mode check above, and only if it prints `supported`, run:
    `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_VOICE_CALLS=false ./scripts/deploy-prod.sh backend`
-   It recreates the backend from the image it is already running (no pull, no build, no new app code) and fails unless the container has the new value. It also applies every other pending `.env` change, and any committed compose file change the host pulled but never deployed (a refused normal deploy can leave one), so check both first if there is time. When the support check prints `supported`, do NOT use a plain `./scripts/deploy-prod.sh backend` here: it pulls main, and refuses to restart anything when main's newest commit has no image yet, which leaves calls ON while `.env` says off. If another deploy is running, the restart waits: up to 10 minutes for the lock, then up to 10 more for a compose `up` started outside the script. If either wait runs out it FAILS without restarting, so run it again. That is why the route comes first. **If it says there is no running container, do not start the old one:** it may still have calls ON. Keep `.env` set to false, and get engineering help to recreate the container.
+   If it prints `STOP`, use the fallback under "Before ANY restart-mode command below". The restart command recreates the backend from the image it is already running (no pull, no build, no new app code) and fails unless the container has the new value. It also applies every other pending `.env` change, and any committed compose file change the host pulled but never deployed (a refused normal deploy can leave one), so check both first if there is time. When the support check prints `supported`, do NOT use a plain `./scripts/deploy-prod.sh backend` here: it pulls main, and refuses to restart anything when main's newest commit has no image yet, which leaves calls ON while `.env` says off. If another deploy is running, the restart waits: up to 10 minutes for the lock, then up to 10 more for a compose `up` started outside the script. If either wait runs out it FAILS without restarting, so run it again. That is why the route comes first. **If it says there is no running container, do not start the old one:** it may still have calls ON. Keep `.env` set to false, and get engineering help to recreate the container.
 
 **What step 2 stops, and what it does not:** `ENABLE_VOICE_CALLS` covers only calls placed through `triggerVoiceCall` (Synthflow included). It does NOT stop the Career Prep phone mock or Test Lab calls. Calls already in progress are not confirmed to end with any stop in this section.
 
 **If a running image has no image record (deploy script from PR 4754 on):** a normal registry deploy checks every running image before it changes anything. If one has no record, it stops with `<service> is running <image>, which has NO image record. The emergency restart will fail for this service. Tell the owner now. Nothing was changed.` Tell the owner at once: restart mode (step 2) cannot work for that service, because it re-tags the running image by ID. If calls need to stop, the stops that do not need a restart stay the first action: step 1's route disable, then the global kill switch below with its warnings. Never start, continue or wait for a recovery instead of them. The recovery steps (`scripts/__tests__/lib/realdocker/recovery-blocks.md`, from PR 4754) need the owner's approval every time, for one named service and image. After any failed, disconnected or unclear deploy, do not tag or pull the earlier image by hand: that deletes its protected record.
 
 **To stop all three kinds of new calls without the kill switch:**
-1. Disable the `agent-tool` route as in step 1.
+1. In the console (full admin), set the `agent-tool` route to `disabled`, then Validate and Apply.
 2. In `.env`, set `ENABLE_VOICE_CALLS=false`, `VOICE_CAREER_PREP_MOCK_ENABLED=false` and `VOICE_TEST_ENABLED=false`.
-3. Run the support check. If it prints `supported`, use the restart command in step 2. If it prints `STOP`, use the fallback under the support check. The warnings there and in step 2 still apply. `EXPECT_ENV` checks only one setting.
-4. Run `docker exec accelerator-backend printenv ENABLE_VOICE_CALLS VOICE_CAREER_PREP_MOCK_ENABLED VOICE_TEST_ENABLED`. It must print exactly three lines, all `false`. Anything else, including an error or a missing line, means the stop is not confirmed: treat calls as still allowed.
+3. Run the support check. If it prints `supported`, run `DEPLOY_MODE=restart EXPECT_ENV=ENABLE_VOICE_CALLS=false ./scripts/deploy-prod.sh backend`. If it prints `STOP`, use the fallback under "Before ANY restart-mode command below". The warnings there and under "Emergency stop" still apply. `EXPECT_ENV` checks only `ENABLE_VOICE_CALLS`, so always do step 4.
+4. Run `docker exec accelerator-backend printenv ENABLE_VOICE_CALLS VOICE_CAREER_PREP_MOCK_ENABLED VOICE_TEST_ENABLED`. It must print exactly three lines, all `false`. Anything else, including an error or a missing line, means the stop is not confirmed: treat calls as still allowed. Keep all three settings `false`, run the support check again and repeat steps 3 and 4 once. If it is still not confirmed, get engineering help. If there is no running container, do not start the old one.
+
+These settings do not stop every inbound call. `VOICE_TEST_ENABLED=false` stops our agent from answering the test line, but a call to it can still be transferred to a staff member if `VOICE_STUDIO_ENABLED` is on, the line's fallback is `human_line`, a transfer number is set and staff are available. Other inbound lines are not covered by these settings: they follow `VOICE_STUDIO_ENABLED` and each line's own routing policy. When its flag is on, the global kill switch blocks new inbound agent answers and transfers. These checks also block them if they cannot read the flag. The live inbound setup has not been checked against this; check it, read-only, before relying on it.
 
 **Global kill switch (wider, no restart).** It blocks new phone calls of all three kinds when its flag is on and can be read. **Do not wait for it:** do the stop above first, or have a second person do it at the same time. Until you can confirm the flag is on, treat calls as still allowed.
 
@@ -238,14 +240,17 @@ If it prints STOP, do not run the command. An older script ignores the mode and 
 - **It does not disable every agent that can contact people.** It disables only the categories in `OUTBOUND_AGENT_CATEGORIES`. On 2026-11-30 only one of the eight, `outbound` (8 enabled agents), matched any agents in production. Other categories, such as `openclaw`, `admissions` and `skool`, stay enabled, although the flag may still block some of what they do. Disable agents separately if they must stop. Whether to add categories is an open owner decision.
 
 **To activate it (full admin):**
+
+**Which version is running?** Run `docker exec accelerator-backend test -f dist/services/killSwitchRequest.js && echo checked || echo "not confirmed"`. `checked` means the running image contains the request check. It does not prove that every request is handled correctly. **If it prints anything else, or you cannot run it, assume the older behavior.** Do not delay the stop above to run this check.
+
 1. Make sure nobody else is changing the switch. Someone turning it off at the same time can still leave it off.
-2. Send `POST /api/admin/system/kill-switch` with the header `Content-Type: application/json` and the JSON body `{"activate": true, "reason": "<why>"}`. **Without that header, even the correct body can turn the switch OFF and return HTTP 200.** A missing `activate`, or `false`, `null`, `0` or `""`, also turns it OFF. Other values, including the strings `"true"` and `"false"`, turn it ON if there is a reason, so use only the JSON value `true` here.
+2. Send `POST /api/admin/system/kill-switch` with the header `Content-Type: application/json` and the JSON body `{"activate": true, "reason": "<why>"}`. Send each field only once: if `activate` is repeated, only the last value counts, on any version. **On the older version, a missing JSON header can turn the switch OFF and return HTTP 200, even when the body is correct.** So can a missing `activate`, or `false`, `null`, `0` or `""`. Other values, including the strings `"true"` and `"false"`, can turn it ON if there is a reason. **On a version with the request check,** a missing header, or an `activate` value that is not exactly `true` or `false`, should get a 400 and change nothing. A clear `false` still turns the switch OFF. A 400 does not mean the switch is on. Use only the JSON value `true` here.
 3. **Read the response body; do not rely on HTTP 200 alone:**
    - **200 with `success: true` and `active: true`:** the flag read as on at that moment, and the campaign and agent steps were confirmed. `failed_steps` can still list `set_flag` or a record step. This is not the final state, so go to step 4.
-   - **200 with `active: false`:** the request turned the switch OFF. Check **both the header and the body** before sending it again.
+   - **200 with `active: false`:** the request turned the switch OFF. Check the header and body, including for a repeated `activate`, before sending it again.
    - **500 with `failed_steps`, even an empty list:** activation is not fully confirmed. Read `active` and `failed_steps`. `active: true` means the flag read as on, but a campaign or agent step was not confirmed. `active: false` means it read as off. `active: null` means it could not be read, so do not assume it is on. A listed step failed or was **not confirmed** in time; a database commit already under way at the deadline may still take effect.
-   - **500 or a proxy error without `failed_steps`:** an older backend, an unexpected error or a proxy timeout. Nothing is confirmed. On a backend without the 2026-11-30 fix, the flag may already be on and campaigns paused, but outbound agents stay enabled.
-   - **Anything else, such as 400, 401, 403 or 404:** activation is not confirmed. A 400 can mean the reason is missing or the JSON is invalid.
+   - **500 or a proxy error without `failed_steps`:** nothing is confirmed. It can come from an older backend, an unexpected error, a proxy timeout, or JSON that could not be read (such as invalid JSON, a body over 5 MB or an unsupported character set). If the JSON could not be read, the request changed nothing, but this response alone cannot prove that was the cause. On a backend without the 2026-11-30 activation fix, the flag may already be on and campaigns paused, but outbound agents stay enabled.
+   - **Anything else, such as 400, 401, 403 or 404:** activation is not confirmed. With the request check, a 400 that says "Nothing was changed" means this request changed nothing. It does not show whether the switch is on. On an older version, a 400 can mean the reason is missing.
 4. Check with `GET /api/admin/system/kill-switch`. `active: true` means it was on at that moment. `active: false` means it is off **or** could not be read: treat it as OFF. GET cannot tell those two apart, so it cannot settle an `active: null` from activation. Any other response confirms nothing.
 5. If activation is not fully confirmed, or GET does not say `active: true`, complete the stop above if you have not already. Check the header and body, then send the activation again **once** and repeat steps 3 and 4. If it is still not confirmed, get engineering help and treat calls as still allowed unless the stop above is confirmed. Do not keep retrying.
 
