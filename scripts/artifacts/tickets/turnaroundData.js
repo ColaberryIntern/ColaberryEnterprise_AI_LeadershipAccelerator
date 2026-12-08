@@ -34,7 +34,7 @@
  * $136,777 of $350,431 is 39.0%. Measure the twelve complete months to 30 November 2026
  * from scratch and $145,090 of $372,131 is also 39.0%. Two windows, two routes, the same
  * answer to three figures. That agreement is corroboration, not proof, because the
- * `ReverseNSF` dollars were totalled over the December sweep rather than the October one.
+ * `ReverseNSF` dollars were totaled over the December sweep rather than the October one.
  *
  * EVERYTHING DERIVED FROM THE RATE WAS RECOMPUTED in the same change: every `realistic`
  * value in the ISA run-off curve and every `realized` value in the live-book decay curve

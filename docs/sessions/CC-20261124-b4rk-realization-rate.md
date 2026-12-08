@@ -25,7 +25,7 @@ Two independent routes now give the same answer:
 | October window, with `ReverseNSF` dollars added back | $136,777 | $350,431 | 39.0% |
 | Twelve complete months to 2026-11-30, measured from scratch 2026-12-08 | $145,090 | $372,131 | 39.0% |
 
-That agreement is **corroboration, not proof**: the `ReverseNSF` dollars were totalled over
+That agreement is **corroboration, not proof**: the `ReverseNSF` dollars were totaled over
 the December sweep rather than the October one, so the first row's denominator is an
 adjustment, not a re-measurement.
 
