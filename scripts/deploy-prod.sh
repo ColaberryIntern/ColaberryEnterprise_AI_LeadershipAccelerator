@@ -438,23 +438,41 @@ if [ "$DEPLOY_MODE" = "registry" ]; then
   # 2. The RUNNING image must keep a record that the nightly
   #    `docker system prune -af --filter until=24h` (03:00 UTC) does not remove, or the
   #    emergency restart (restart mode tags it by ID) fails. Docker 29.2.1, containerd
-  #    image store:
-  #    - prune keeps `moby-dangling@<image>` for an existing container, and the name in
-  #      its Config.Image (`:main`). It does NOT keep `repo@sha256` records or other tags.
-  #    - a successful TAG PULL makes `moby-dangling@<old>` for the image that tag pointed
-  #      to before, whatever other records it has. A cancelled pull can move the tag and
-  #      skip that record, even after the client has gone.
-  #    - `docker tag` makes a dangling record only if the replaced name was the old
-  #      image's LAST record.
+  #    image store (moby docker-v29.2.1, containerd 2.2.1):
+  #    - F1: a successful TAG PULL makes `moby-dangling@<old>` for the image that tag
+  #      pointed to before, whatever other records it has. A failed or cancelled pull
+  #      skips that record, and a cancelled pull can still move the tag later, even
+  #      after the client has gone.
+  #    - F2: `docker tag` makes a dangling record only if the replaced name was the old
+  #      image's LAST record. Then, as a SEPARATE step, it deletes the NEW target's
+  #      dangling record, which can still happen after a timed-out client gave up.
+  #    - F3: prune keeps `moby-dangling@<image>` for an existing container, and the name
+  #      in its Config.Image (`:main`). It does NOT keep `repo@sha256` records or other
+  #      tags.
+  #    - F4: `docker tag <ID>` (what restart mode runs) finds the image through its
+  #      records. An image with NO record cannot be tagged at all, even before a prune.
   #    So the running image A keeps `:main` until its exact `moby-dangling@A` is
-  #    CONFIRMED. The script pulls the local COMMIT tag after pointing it at A, never
-  #    `:main` and never a digest.
+  #    CONFIRMED. The script pulls the local COMMIT tag, never `:main` and never a digest.
+  #    It first points that commit tag at A, so that A is the pull's "old image" and a
+  #    successful pull makes `moby-dangling@A` (F1). A cancelled or late pull can then
+  #    move only the commit tag; `:main` still protects A the whole time.
+  #    If A has NO record at all, the script stops before changing anything and says the
+  #    emergency restart will fail for that service (F4). There is no override.
+  #
+  # Why not pull by digest (PR 4593, 2026-12-01): a digest pull leaves only a
+  # `repo@sha256` record, which prune does not keep (F3). If the deploy then stopped after
+  # moving `:main` but before `up` (for example a dropped SSH connection), the running
+  # image could be pruned and the emergency restart would fail. Replaced 2026-12-08.
+  #
+  # The cleanup: root's crontab runs `docker system prune -af --filter "until=24h"` at
+  # 03:00 daily (the host is on UTC). The journal showed runs on 2026-11-30 and
+  # 2026-12-01 (checked read-only 2026-12-01). `until` uses each record's CreatedAt.
   #
   # NEVER move `:main` away from a running image before its exact dangling record is
   # confirmed, never pull `:main` or a digest here, and do NOT add `docker rmi`: on this
   # image store it can remove the repo's other tags for that image, including `:main`.
-  # After an interrupted deploy, nobody may tag or pull the earlier image by hand: that
-  # deletes its dangling record.
+  # After an interrupted deploy, nobody may tag or pull the earlier image by hand,
+  # outside the owner-approved recovery steps: either one deletes its dangling record.
   #
   # NOT HANDLED: a timed-out or killed Docker command from an EARLIER deploy can still
   # finish during a later deploy or restart, or after it succeeds. It can move `:main`,

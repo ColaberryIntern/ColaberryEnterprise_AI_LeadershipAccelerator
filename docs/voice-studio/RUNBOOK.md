@@ -221,6 +221,8 @@ If it prints STOP, do not run the command. An older script ignores the mode and 
 
 **What step 2 stops, and what it does not:** `ENABLE_VOICE_CALLS` covers only calls placed through `triggerVoiceCall` (Synthflow included). It does NOT stop the Career Prep phone mock or Test Lab calls. Calls already in progress are not confirmed to end with any stop in this section.
 
+**If a running image has no image record (deploy script from PR 4754 on):** a normal registry deploy checks every running image before it changes anything. If one has no record, it stops with `<service> is running <image>, which has NO image record. The emergency restart will fail for this service. Tell the owner now. Nothing was changed.` Tell the owner at once: restart mode (step 2) cannot work for that service, because it re-tags the running image by ID. If calls need to stop, the stops that do not need a restart stay the first action: step 1's route disable, then the global kill switch below with its warnings. Never start, continue or wait for a recovery instead of them. The recovery steps (`scripts/__tests__/lib/realdocker/recovery-blocks.md`, from PR 4754) need the owner's approval every time, for one named service and image. After any failed, disconnected or unclear deploy, do not tag or pull the earlier image by hand: that deletes its protected record.
+
 **To stop all three kinds of new calls without the kill switch:**
 1. Disable the `agent-tool` route as in step 1.
 2. In `.env`, set `ENABLE_VOICE_CALLS=false`, `VOICE_CAREER_PREP_MOCK_ENABLED=false` and `VOICE_TEST_ENABLED=false`.
