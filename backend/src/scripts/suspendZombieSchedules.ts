@@ -4,13 +4,16 @@
  *
  * WHY
  * ---
- * Measured read-only on 2026-12-07 (C10.10): of 143 legacy standing schedules charged over
- * the six complete months to 30 November 2026, 43 collected NOTHING while failing $64,500.
- * That is 30% of the book producing 89.8% of all failed dollars. Nobody cancels a schedule
+ * Measured read-only on 2026-12-08 (C10.10): of 138 legacy standing schedules charged over
+ * the six complete months to 30 November 2026, 49 collected NOTHING while failing $72,894.
+ * That is 36% of the book producing 77% of all failed dollars. Nobody cancels a schedule
  * when a customer stops paying, so the billed base is far larger than the paying base, and
  * the gateway re-presents a dead card every month forever.
  *
- * Run against production on 2026-12-07: 42 suspended, 1 already expired, 0 failed.
+ * Run against production on 2026-12-07: 42 suspended, 1 already expired, 0 failed. Run
+ * again on 2026-12-08 after `ReverseNSF` was read as the failure it is: 6 more suspended,
+ * 43 skipped as already off, 0 failed. The second run is also the proof that this script is
+ * idempotent - the 42 from the day before came back `Suspended` and were skipped untouched.
  *
  * WHAT "SUSPEND" MEANS HERE
  * ------------------------
