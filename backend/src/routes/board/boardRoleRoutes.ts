@@ -9,6 +9,8 @@ import { ProposalRefused, VERDICTS, canRequestAsManager, canSee, customKey, deci
 import { OverrideIn, ScoreUnavailable, applyOverride, openAiChat, scoreProposal, type Score } from '../../services/agentDomain/capabilityScore';
 import { draftCapability, draftSummary } from '../../services/agentDomain/capabilityDraft';
 import { parseResearchCapabilities, type CatalogEntry } from '../../services/agentDomain/researchCapabilities';
+import type { ProposalRow } from '../../services/agentDomain/capabilityProposalStore';
+import { viewAsReadOnly } from './viewAsReadOnly';
 
 /**
  * SYNAPSE role tabs and the capability approval chain (AB1.1-AB1.5, CC-20261205-sch1). Behind requireBoard.
@@ -18,15 +20,19 @@ import { parseResearchCapabilities, type CatalogEntry } from '../../services/age
  *   POST /api/board/role/proposals                the intern proposes (draft) {domainKey, capabilityKey?|title+summary}
  *   PUT  /api/board/role/proposals/:id            the intern edits a draft or sent-back proposal
  *   POST /api/board/role/proposals/:id/send       the intern sends it to their manager (or to Ali when no role covers it)
- *   POST /api/board/role/proposals/:id/decide     manager or Ali: {verdict: approve|send_back|decline, note, as?}
- *   POST /api/board/role/proposals/:id/score      the 7-question AI score (kept once made; {rescore:true} to redo)
+ *   POST /api/board/role/proposals/:id/decide     manager or Ali: {verdict: approve|send_back|decline, note}
+ *   POST /api/board/role/proposals/:id/score      the 7-question AI score (kept once made; {rescore:true} to redo). It also runs
+ *                                                 by itself when a proposal is sent on (after the answer; a failure leaves
+ *                                                 "Not scored yet" and the button)
  *   POST /api/board/role/proposals/:id/override   the manager changes scores {items:[{key,score}]}
  *   POST /api/board/role/draft                    AI draft of a manager's own request {domainKey, need}
  *   POST /api/board/role/requests                 a manager's request, straight to Ali {domainKey, capabilityKey?|title+summary}
  *   POST /api/board/role/research                 the RESEARCH-5 block fills the intern's list {domainKey, markdown}
  * Every write is idempotent (see capabilityProposalStore). Refusals: 400 bad input, 403 not yours, 404 unknown id.
+ * View as is READ ONLY (AB1.1): any write here carrying `as` is 403 ViewAsIsReadOnly (viewAsReadOnly.ts), nothing written.
  */
 const router = Router();
+router.use('/api/board/role', viewAsReadOnly);
 const store = sqlProposalStore;
 const Id = z.string().uuid();
 const Domain = z.string().regex(/^[a-z_]{2,60}$/);
@@ -42,7 +48,7 @@ const ProposalOut = z.object({ id: z.string(), domainKey: z.string(), capability
   status: z.string(), statusLabel: z.string(), proposedBy: z.string(), score: z.unknown(), scoreOverride: z.unknown(), createdAt: z.string(), updatedAt: z.string(),
   waitingDays: z.number(), decisions: z.array(z.object({ stage: z.string(), verdict: z.string(), note: z.string(), decidedBy: z.string(), viewingAs: z.string().nullable(), decidedAt: z.string() }).strict()),
   // Release 2/3 (1.71.0): Paused, the L0-L4 tracker, whether L4 verified (the hand-over), and the requests filed against it.
-  pausedNote: z.string().nullable(), tracker: z.array(z.object({ key: z.string(), label: z.string(), state: z.string(), stories: z.number(), verified: z.number() }).strict()).nullable(),
+  pausedNote: z.string().nullable(), handoverNote: z.string().nullable(), groupUrl: z.string().nullable(), tracker: z.array(z.object({ key: z.string(), label: z.string(), state: z.string(), stories: z.number(), verified: z.number() }).strict()).nullable(),
   stage: z.string().nullable(), l4Verified: z.boolean(), requests: z.array(CapRequest) }).strict();
 const RoleOut = z.object({
   tab: z.object({ role: z.string(), label: z.string(), domains: z.array(z.string()), viewingAs: z.boolean(), canViewAs: z.boolean(),
@@ -63,6 +69,25 @@ async function catalogFor(domainKey: string): Promise<CatalogEntry[]> {
     const { loadDomainMatrix } = await import('../../services/agentDomain/capabilityRecord');
     return loadDomainMatrix(domainKey).capabilities.map((c) => ({ capability_id: c.capability_id, name: c.name, business_outcome: c.business_outcome }));
   } catch { return []; } // a domain with no catalog file (website) has nothing to pick from; that is an answer, not a failure
+}
+
+/** Logs a background step that failed after the answer went out (the answer stands). */
+function logLater(event: string, err: unknown, context: Record<string, unknown>): void {
+  console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event, outcome: 'failure',
+    error_class: err instanceof ScoreUnavailable ? 'ScoreUnavailable' : (err as Error)?.name || 'UnknownError', context }));
+}
+
+/** AB1.3: score a proposal once (kept once made). Used by the button and, by itself, when a proposal is sent on. */
+export async function scoreOnce(p: ProposalRow, rescore = false): Promise<{ row: ProposalRow | null; changed: boolean }> {
+  if (p.score && !rescore) return { row: p, changed: false };
+  const outcome = (await catalogFor(p.domainKey)).find((c) => c.capability_id === p.capabilityKey)?.business_outcome ?? null;
+  const score = await scoreProposal({ domainKey: p.domainKey, title: p.title, summary: p.summary, outcome }, openAiChat);
+  return { row: await store.setScore(p.id, 'score', score), changed: true };
+}
+
+/** Fire-and-forget after the answer: the AI score, so the manager opens a scored brief. Failure = "Not scored yet" (logged). */
+export function autoScore(p: ProposalRow): Promise<void> {
+  return scoreOnce(p).then(() => undefined, (err) => logLater('capability_auto_score_failed', err, { proposalId: p.id }));
 }
 
 const asParam = (req: Request): string | null => (typeof req.query.as === 'string' && req.query.as ? req.query.as.slice(0, 40) : null);
@@ -121,24 +146,28 @@ router.post('/api/board/role/proposals/:id/send', async (req, res) => {
     if (!p) { res.status(404).json({ error: 'No such proposal.' }); return; }
     const t = sendTransition(actorFor(req.board!), p, DOMAINS_WITHOUT_ROLE);
     if (!t) { res.json({ row: p, changed: false }); return; }
-    res.json(await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: 'send', note: '', by: req.board!.email, viewingAs: null }));
+    const out = await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: 'send', note: '', by: req.board!.email, viewingAs: null });
+    res.json(out);
+    if (out.changed && out.row) void autoScore(out.row); // AB1.3: scored before the manager (or Ali) opens it
   } catch (err) { refused(res, err, 'board_role_send_failed'); }
 });
 
-const Decide = z.object({ verdict: z.enum(VERDICTS), note: z.string().max(2000).default(''), as: z.string().max(40).optional() }).strict();
+const Decide = z.object({ verdict: z.enum(VERDICTS), note: z.string().max(2000).default('') }).strict();
 router.post('/api/board/role/proposals/:id/decide', async (req, res) => {
   const id = Id.safeParse(req.params.id), b = Decide.safeParse(req.body);
   if (!id.success || !b.success) { res.status(400).json({ error: 'Approve, send back or decline, with a note when sending back or declining.' }); return; }
   try {
     const p = await store.get(id.data);
     if (!p) { res.status(404).json({ error: 'No such proposal.' }); return; }
-    const actor = actorFor(req.board!, b.data.as ?? null);
-    const t = decideTransition(actor, p, b.data.verdict, b.data.note);
+    const t = decideTransition(actorFor(req.board!), p, b.data.verdict, b.data.note);
     if (!t) { res.json({ row: p, changed: false }); return; }
-    const out = await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: b.data.verdict, note: b.data.note.trim(), by: req.board!.email, viewingAs: actor.finalApprover ? actor.viewingAs ?? null : null });
+    const out = await store.move(p.id, p.status, t.next, { stage: t.stage, verdict: b.data.verdict, note: b.data.note.trim(), by: req.board!.email, viewingAs: null });
     res.json(out);
-    // AB4.2: approved -> its ONE Basecamp group opens now (after the answer; never changes it; failures are logged).
-    if (out.changed && t.next === 'approved') void import('../../services/board/capabilityBasecamp').then((m) => m.groupOnApproval(p)).catch(() => undefined);
+    // AB4.2: approved -> its ONE Basecamp group opens now (after the answer; never changes it). groupOnApproval logs its own
+    // Basecamp failures; this catch is only for the module failing to load.
+    if (out.changed && t.next === 'approved') {
+      void import('../../services/board/capabilityBasecamp').then((m) => m.groupOnApproval(p)).catch((err) => logLater('capability_bc_group_load_failed', err, { proposalId: p.id }));
+    }
   } catch (err) { refused(res, err, 'board_role_decide_failed'); }
 });
 
@@ -153,14 +182,14 @@ async function forDecider(req: Request, res: Response): Promise<Awaited<ReturnTy
   return p;
 }
 
+const ScoreIn = z.object({ rescore: z.boolean().optional() }).strict();
 router.post('/api/board/role/proposals/:id/score', async (req, res) => {
+  const b = ScoreIn.safeParse(req.body ?? {});
+  if (!b.success) { res.status(400).json({ error: 'Score, or {rescore: true} to score again.', error_class: 'ValidationError' }); return; }
   try {
     const p = await forDecider(req, res);
     if (!p) return;
-    if (p.score && !(req.body && req.body.rescore === true)) { res.json({ row: p, changed: false }); return; }
-    const outcome = (await catalogFor(p.domainKey)).find((c) => c.capability_id === p.capabilityKey)?.business_outcome ?? null;
-    const score = await scoreProposal({ domainKey: p.domainKey, title: p.title, summary: p.summary, outcome }, openAiChat);
-    res.json({ row: await store.setScore(p.id, 'score', score), changed: true });
+    res.json(await scoreOnce(p, b.data.rescore === true));
   } catch (err) { refused(res, err, 'board_role_score_failed'); }
 });
 
@@ -194,6 +223,7 @@ router.post('/api/board/role/requests', async (req, res) => {
     if (!f) { res.status(400).json({ error: 'That capability is not on this domain\'s list.' }); return; }
     const out = await store.create({ domainKey: b.data.domainKey, ...f, source: 'manager', status: 'with_ali', proposedBy: req.board!.email });
     res.status(out.created ? 201 : 200).json(out);
+    if (out.created) void autoScore(out.row); // Ali opens it scored, like a proposal sent on by an intern
   } catch (err) { refused(res, err, 'board_role_request_failed'); }
 });
 
