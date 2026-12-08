@@ -15,13 +15,22 @@ enforces it: an external URL without a fetch date is a failure, not a style pref
 
 ## Part 1 — What exists today, and the boundary around it
 
-The existing integration is the **v1 contact API**, with one static key per sub-account:
+The existing integration is the **v2 contact API**, with one token-and-location PAIR per
+sub-account:
 
-`backend/src/services/ghlService.ts:54` → "const GHL_BASE = 'https://rest.gohighlevel.com/v1';"
-`backend/src/services/ghlService.ts:77` → "      'Authorization': `Bearer ${apiKey}`,"
-`backend/src/services/ghlService.ts:80` → "      signal: AbortSignal.timeout(15000),"
+`backend/src/services/ghl/ghlV2Transport.ts:29` → "export const GHL_V2_BASE = 'https://services.leadconnectorhq.com';"
+`backend/src/services/ghl/ghlV2Transport.ts:159` → "    Authorization: `Bearer ${credential.token}`,"
+`backend/src/services/ghl/ghlV2Transport.ts:170` → "      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),"
 
 Six contact endpoints, a 15-second timeout, and no retry.
+
+**Changed 2026-12-08.** This read "the v1 contact API, with one static key per sub-account" until
+v1 was retired on 2026-12-06. Two things about the boundary moved with it. The host and the
+now-mandatory `Version` header live in `ghl/ghlV2Transport.ts` and nowhere else, so a new adapter
+does not restate either. And a credential is no longer one self-describing key: a v2 Private
+Integration Token is not a JWT and names no sub-account, so `locationId` is stored beside the
+token and supplied on every list and search call. A token with no location resolves to nothing
+rather than to an assumed account.
 
 **DECISION 1 — the v1 contact sync is not touched.** §10 is explicit, and the risk is concrete:
 rewriting contact sync while adding calendars is how both break at once, and contact sync is
@@ -159,7 +168,7 @@ the browser receives results.
 
 **DECISION 8 — fail-closed is preserved exactly as it is**, and extended to the new calls:
 
-`backend/src/services/leads/ghlAccountRouting.ts:142` → "return { status: 'unconfigured', accountKey, settingKey };"
+`backend/src/services/leads/ghlAccountRouting.ts:156` → "    return { status: 'unconfigured', accountKey, settingKey: credential.settingKey };"
 
 A rep whose GHL configuration is incomplete gets a refusal naming what is missing — never a
 call against another brand's account. **And the one existing fail-open sub-case is closed
