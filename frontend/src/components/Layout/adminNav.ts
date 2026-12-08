@@ -205,6 +205,8 @@ export const NAV_GROUPS: NavGroup[] = [
   // flow + the gov-pursuit-morning ZIP routine); its /admin/gov-qualification route stays registered.
   { label: 'Gov Contracts', section: 'program', links: [
     { path: '/admin/gov-opportunities', label: 'Gov Opportunities', icon: 'government-line', section: 'program' },
+    // GV2.2: the gov proposals lead's section (needs, packages, filings, results). Its own 'gov_contracts' gate, like the API.
+    { path: '/admin/my-gov-contracts', label: 'Waiting on me', icon: 'inbox-line', section: 'gov_contracts' },
   ], subLists: [
     // C92: each pursuit with a build and an active intern (the sidebar and the Campus HQ building read these).
     { source: 'gov', label: 'Contracts', section: 'gov_contracts', icon: 'government-line',

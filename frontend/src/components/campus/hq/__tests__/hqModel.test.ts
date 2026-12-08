@@ -41,8 +41,10 @@ describe('the building is generated from adminNav.ts', () => {
   // the backend source rather than copying it is what made the addition show up here at all, so
   // the count is raised deliberately rather than derived from `Object.keys(ROLES).length`, which
   // would pass for any number and defeat the guard.
-  it('read the whole server role table (16 roles, owner = every section)', () => {
-    expect(Object.keys(ROLES)).toHaveLength(16);
+  it('read the whole server role table (17 roles, owner = every section)', () => {
+    // GV2.2: + gov_proposals (the gov lead), raised deliberately.
+    expect(Object.keys(ROLES)).toHaveLength(17);
+    expect(ROLES.gov_proposals).toEqual(['dashboard', 'gov_contracts']);
     expect(ROLES.owner).toContain('brands');
     expect(ROLES.mentor).toEqual(['dashboard', 'career_review']);
     // The two new roles are narrow, and this file is where a later widening would show up first.

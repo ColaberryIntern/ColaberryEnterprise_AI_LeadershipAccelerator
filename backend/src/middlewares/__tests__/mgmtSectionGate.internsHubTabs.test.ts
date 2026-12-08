@@ -36,7 +36,8 @@ describe('M3 Interns hub tab routes — classified and management-only', () => {
     const agentsSection = pathToSection('/api/admin/agent-factory') as SectionKey;
     const scoped = MGMT_ROLES.filter((r) => r !== 'owner' && r !== 'admin');
     for (const role of scoped) {
-      expect(roleCanAccessSection(role, govSection)).toBe(false);
+      // GV2.2 (M0 decision 5A): gov_proposals, the gov lead's role, is the ONE scoped role that reaches the gov routes.
+      expect(roleCanAccessSection(role, govSection)).toBe(role === 'gov_proposals');
       expect(roleCanAccessSection(role, agentsSection)).toBe(false);
     }
   });

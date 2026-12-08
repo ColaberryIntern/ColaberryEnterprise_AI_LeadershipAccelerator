@@ -17,8 +17,8 @@ export type CommunityMemberRole = 'student' | 'mentor' | 'staff';
 export type MgmtRole = 'owner' | 'admin' | 'curriculum' | 'revenue' | 'admissions' | 'support'
   | 'community_organizer' | 'mentor'
   | 'marketing' | 'platform' | 'executive' | 'lead_intake' | 'internship_review' | 'product_experience'
-  | 'recruiter' | 'communications';
-export const MGMT_ROLES: MgmtRole[] = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications'];
+  | 'recruiter' | 'communications' | 'gov_proposals';
+export const MGMT_ROLES: MgmtRole[] = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications', 'gov_proposals'];
 export const MGMT_ROLE_LABEL: Record<MgmtRole, string> = {
   owner: 'Owner', admin: 'Admin', curriculum: 'Curriculum',
   revenue: 'Revenue', admissions: 'Admissions', support: 'Support',
@@ -29,6 +29,8 @@ export const MGMT_ROLE_LABEL: Record<MgmtRole, string> = {
   product_experience: 'Product Experience',
   // AF12.27: the recruiting and communications domains.
   recruiter: 'Recruiter', communications: 'Communications',
+  // GV2.2: the gov proposals lead (Sharath): the Gov Contracts section.
+  gov_proposals: 'Gov Proposals',
 };
 
 export interface AdminCommunityMember {

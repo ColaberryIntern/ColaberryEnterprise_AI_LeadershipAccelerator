@@ -135,7 +135,7 @@ export const ALL_SECTIONS: SectionKey[] = [...SECTION_KEYS];
 // AF12.27 (2026-12-01, Ali approved): + `recruiter` and `communications`, the two newest Agent
 // Factory domain roles, for the recruiting and communications domains. Both are strict subsets of
 // `admin` and neither widens an existing definition, which is AF2.3's fourth acceptance criterion.
-export const MGMT_ROLES = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications'] as const;
+export const MGMT_ROLES = ['owner', 'admin', 'curriculum', 'revenue', 'admissions', 'support', 'community_organizer', 'mentor', 'marketing', 'platform', 'executive', 'lead_intake', 'internship_review', 'product_experience', 'recruiter', 'communications', 'gov_proposals'] as const;
 export type MgmtRole = typeof MGMT_ROLES[number];
 
 export interface MgmtRoleDef {
@@ -282,6 +282,11 @@ export const MGMT_ROLE_DEFS: Record<MgmtRole, MgmtRoleDef> = {
   // in COMMUNITY_MODERATOR_ROLES rather than through this section gate, so the moderation power
   // would have arrived invisibly with the page. This role is `community_organizer` minus that.
   communications: { role: 'communications', label: 'Communications', sections: ['dashboard', 'comms_hub'] },
+
+  // GV2.2 (M0 decision 5A, Ali 2026-12-08): the gov proposals lead (Sharath). His "Gov Contracts" section: needs waiting on
+  // him, packages to review, filings due this week, results to record (routes/admin/govSharathSectionRoutes.ts). The first
+  // scoped role to hold `gov_contracts`, deliberately; internsHubSections.test.ts names it as the one exception.
+  gov_proposals: { role: 'gov_proposals', label: 'Gov Proposals', sections: ['dashboard', 'gov_contracts'] },
 };
 
 export function isMgmtRole(role: string | undefined | null): role is MgmtRole {

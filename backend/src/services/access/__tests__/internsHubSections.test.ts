@@ -32,11 +32,16 @@ describe('mgmt-portal M0 Interns hub sections', () => {
     const scoped = MGMT_ROLES.filter((r) => r !== 'owner' && r !== 'admin');
     for (const role of scoped) {
       expect(roleCanAccessSection(role, 'agents')).toBe(false);
-      expect(roleCanAccessSection(role, 'gov_contracts')).toBe(false);
+      // GV2.2 (M0 decision 5A): gov_proposals, the gov lead's role, is the ONE scoped holder of gov_contracts, by name.
+      if (role !== 'gov_proposals') expect(roleCanAccessSection(role, 'gov_contracts')).toBe(false);
     }
     // Named explicitly: Admissions (Dhee) runs the application queue and must not pick up the
     // agent build surfaces or the government delivery projects by holding `internship`.
     expect(sectionsForRole('admissions')).not.toContain('agents');
     expect(sectionsForRole('admissions')).not.toContain('gov_contracts');
+  });
+
+  it('gov_proposals holds exactly dashboard + gov_contracts (GV2.2), never agents or internship', () => {
+    expect([...sectionsForRole('gov_proposals')].sort()).toEqual(['dashboard', 'gov_contracts']);
   });
 });
