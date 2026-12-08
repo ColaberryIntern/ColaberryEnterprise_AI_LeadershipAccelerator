@@ -1,7 +1,7 @@
 import type { DeckSlide, SessionBlueprint } from '../deckBlueprint';
 
 /**
- * A complete, valid session blueprint (15 slides, 60 minutes) for the deck tests. A fresh copy every
+ * A complete, valid session blueprint (16 slides, 60 minutes) for the deck tests. A fresh copy every
  * call, so a test can break one rule without touching the others. Not a test file itself.
  */
 const base = (kind: DeckSlide['kind'], min: number, title: string, over: Partial<DeckSlide> = {}): DeckSlide => ({
@@ -27,7 +27,8 @@ export function sampleBlueprint(): SessionBlueprint {
       base('chain', 3, 'Run it, check it, tell people', { headline: 'Every job needs three things.', steps: [{ icon: '⏰', label: 'Run it', text: 'On a schedule' }, { icon: '🔍', label: 'Check it', text: 'Against what you expect' }, { icon: '📨', label: 'Tell people', text: 'A short note' }] }),
       base('poll', 2, 'Trivia', { poll: { key: 'which-first', kind: 'trivia', q: 'What should a nightly job do first?', options: ['Send the email', 'Check its own input', 'Delete old files'], answer: 1, reveal: 'Check the input first. Bad data in means a confident wrong answer out.' } }),
       base('handson', 5, 'Read the note', { headline: 'Read the note like a manager.', prompt: prompt('Read the note') }),
-      base('hotseat', 7, 'Your turn', { headline: 'What do you do every night?', highlight: 'Move it tonight.', body: 'Two volunteers describe the shape of a nightly task. Everyone else runs the prompt for their own job.', prompt: prompt('Your own job'), clip: 'If you do it every night, you already wrote the job. You just never saved it.' }),
+      base('hotseat', 5, 'Your turn', { headline: 'What do you do every night?', highlight: 'Move it tonight.', body: 'Two volunteers describe the shape of a nightly task. Everyone else runs the prompt for their own job.', prompt: prompt('Your own job'), clip: 'If you do it every night, you already wrote the job. You just never saved it.' }),
+      base('poll', 2, 'The same vote again', { poll: { key: 'night-task-again', kind: 'poll', q: 'What do you do by hand every night?', options: ['A report', 'A check', 'An email', 'Nothing yet'], answer: null, reveal: 'Look at where the room moved. That is tonight in one picture.' } }),
       base('recap', 3, 'Recap', { headline: 'What you can do now.', bullets: ['Write the steps once', 'Let a schedule run them', 'Read the note before you trust it'] }),
       base('next', 3, 'Next Monday', { headline: 'What if it could fix what it finds?' }),
     ],

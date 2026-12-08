@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseBlueprint, type SessionBlueprint } from '../deckBlueprint';
 import { BlueprintRejected, writeBlueprint } from '../deckJob';
-import { deckWriterPrompt } from '../deckPrompts';
+import { DECK_WRITER_SYSTEM, deckWriterPrompt } from '../deckPrompts';
 import { agendaRows, assignPhotos, HOST_PHOTO, PHOTO_SET, renderDeck } from '../deckRender';
 import { deckScript } from '../deckScript';
 import { deckSurveyScript } from '../deckSurveyScript';
@@ -34,7 +34,10 @@ describe('the rules', () => {
     ['trivia without an answer', (b) => { b.slides[10].poll!.answer = null; }, /trivia needs the right answer/],
     ['an answer outside the options', (b) => { b.slides[10].poll!.answer = 7; }, /not one of the options/],
     ['two polls with one key', (b) => { b.slides[10].poll!.key = 'night-task'; }, /share a key/],
-    ['a recap without three points', (b) => { b.slides[13].bullets = ['one']; }, /three things to remember/],
+    ['only two live votes', (b) => { b.slides[10].kind = 'teach'; b.slides[10].poll = null; }, /2 live votes, at least 3/],
+    ['a closing vote that asks something else', (b) => { b.slides[13].poll!.options = ['Yes', 'No']; }, /open and close on the same question/],
+    ['the same options in a different order', (b) => { b.slides[13].poll!.options = ['A check', 'A report', 'An email', 'Nothing yet']; }, /same options in the same order/],
+    ['a recap without three points', (b) => { b.slides[14].bullets = ['one']; }, /three things to remember/],
     ['too few clip lines', (b) => { b.slides[3].clip = ''; }, /fewer than 3 clip lines/],
     ['a short sound bite', (b) => { b.soundBites[0].text = 'Too short to stand alone.'; }, /sound bite 1: 5 words/],
     ['a filler start', (b) => { b.soundBites[1].text = 'So the job runs quietly and tells you nothing at all tonight.'; }, /starts with a filler word/],
@@ -58,9 +61,52 @@ describe('the rules', () => {
   });
 });
 
+// Ali asked for an opening vote on governance, a mid-deck vote, and a closing re-ask that
+// shows the room shifting. Enforced in the validator rather than requested in the prompt,
+// because the prompt is a request and this is a requirement.
+describe('the opening and closing stance vote', () => {
+  const polls = (b: SessionBlueprint) => b.slides.map((x, k) => (x.poll ? k : -1)).filter((k) => k >= 0);
+
+  it('the sample asks the same question at the start and at the end', () => {
+    const b = sampleBlueprint();
+    expect(polls(b)).toEqual([5, 10, 13]);               // opening, mid-deck, closing
+    expect(b.slides[5].poll!.options).toEqual(b.slides[13].poll!.options);
+    expect(b.slides[5].poll!.key).not.toBe(b.slides[13].poll!.key);
+    expect(validateBlueprint(b)).toEqual([]);
+  });
+
+  it('rejects a pair that is both in the middle', () => {
+    const b = sampleBlueprint();
+    // Move the closing vote back before the hot seat: same question, wrong place.
+    const closing = b.slides.splice(13, 1)[0];
+    b.slides.splice(9, 0, closing);
+    expect(validateBlueprint(b).join('\n')).toMatch(/one vote in the first 6 slides and one in the last 4/);
+  });
+
+  it('names the remedy, including the different key, because the writer gets one repair round', () => {
+    const b = sampleBlueprint();
+    b.slides[13].poll!.options = ['Yes', 'No'];
+    const problem = validateBlueprint(b).find((x) => /open and close/.test(x))!;
+    expect(problem).toMatch(/same options in the same order/);
+    expect(problem).toMatch(/different poll key/);        // two polls sharing a key is separately rejected
+    expect(problem).toMatch(/sees its own answer change/);
+  });
+
+  it('tells the writer all of it, so the first pass is not rejected by construction', () => {
+    expect(DECK_WRITER_SYSTEM).toMatch(/At least 3 "poll" slides/);
+    expect(DECK_WRITER_SYSTEM).toMatch(/DIFFERENT keys/);
+    expect(DECK_WRITER_SYSTEM).toMatch(/identical question with the identical options/);
+    // The rule slide, and the prompt that makes the viewer author the rule themselves.
+    expect(DECK_WRITER_SYSTEM).toMatch(/states the access rule in plain words/);
+    expect(DECK_WRITER_SYSTEM).toMatch(/own answer to the opening vote/);
+    // The cold open Ali rejected: someone refusing a reasonable request by citing their own rule.
+    expect(DECK_WRITER_SYSTEM).toMatch(/genuinely happens at work/);
+  });
+});
+
 describe('the contract', () => {
   it('parses a valid answer and names the first bad field of a broken one', () => {
-    expect(parseBlueprint(JSON.parse(JSON.stringify(sampleBlueprint()))).slides).toHaveLength(15);
+    expect(parseBlueprint(JSON.parse(JSON.stringify(sampleBlueprint()))).slides).toHaveLength(16);
     const raw = JSON.parse(JSON.stringify(sampleBlueprint())); raw.slides[2].say = [];
     expect(() => parseBlueprint(raw)).toThrow(/slides\.2\.say/);
     expect(() => parseBlueprint(null)).toThrow(expect.objectContaining({ name: 'ContractViolation' }));
@@ -78,13 +124,13 @@ describe('the deck', () => {
 
   it('carries every hook the Present kit and the in-deck script use', () => {
     expect(html).toContain('<meta name="generator" content="weekly-live-studio">');
-    expect(count(html, /<section class="slide/g)).toBe(15);
+    expect(count(html, /<section class="slide/g)).toBe(16);
     for (const hook of ['data-qr', 'data-checkin', 'data-present', 'data-oh="lobby"', 'id="deckdata"', 'id="notes"', 'id="counter"', 'id="progress"', 'id="livepill"', 'id="pnbtn"']) expect(html).toContain(hook);
-    expect(count(html, /data-poll="/g)).toBe(2);
+    expect(count(html, /data-poll="/g)).toBe(3);
     expect(count(html, /data-claude /g)).toBe(4);
     expect(html).toContain('window.__KITLIVE__');
     const data = JSON.parse(/<script type="application\/json" id="deckdata">([\s\S]*?)<\/script>/.exec(html)![1]);
-    expect(data).toHaveLength(15);
+    expect(data).toHaveLength(16);
     expect(data.every((d: { follow: { heading: string } }) => d.follow.heading)).toBe(true);
     expect(data[6]).toMatchObject({ prompt: { label: 'Write the steps' }, follow: { step: 'Hands-on 1 of 3' } });
     expect(data[10].reveal).toMatch(/Check the input first/);
@@ -188,7 +234,7 @@ describe('the deck', () => {
 
   it('the guide has the clip sheet, the sound bites and a clock for every slide', () => {
     expect(guideHtml).toContain('Clip sheet for Piyush');
-    expect(count(guideHtml, /<section class="row/g)).toBe(15);
+    expect(count(guideHtml, /<section class="row/g)).toBe(16);
     expect(guideHtml).toContain('57:00');
     expect(guideHtml).toContain('Check the input first, because bad data in');
   });
