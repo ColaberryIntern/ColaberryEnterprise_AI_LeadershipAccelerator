@@ -5,9 +5,17 @@
  * embedded in campaign email, so an opt-out no longer depends on a request
  * landing in a human inbox and being swept by the Inbox COS scanner.
  *
- *   GET  /api/unsubscribe?lid=<id>&sig=<hmac>  → verify, opt out, render page
- *   POST /api/unsubscribe?lid=<id>&sig=<hmac>  → verify, opt out, 200 (mailbox
- *                                                providers POST List-Unsubscribe=One-Click)
+ *   GET  /api/unsubscribe?lid=<id>&sig=<hmac>  → verify, render a page with an
+ *                                                Unsubscribe button (NO opt-out yet)
+ *   POST /api/unsubscribe?lid=<id>&sig=<hmac>  → verify, opt out. Mailbox providers POST
+ *                                                List-Unsubscribe=One-Click and get JSON;
+ *                                                the page's button posts confirm=1 and
+ *                                                gets the "you're unsubscribed" page.
+ *
+ * Why GET no longer opts out (2026-12-08, session CC-20261125-k4vd, Ali approved): corporate
+ * mail scanners open every link in an email to check it. On 2026-12-07 a Red Carpet recipient
+ * at Q2 was unsubscribed 22 seconds after delivery by such a scan. A GET can be a robot; a
+ * POST from the button (or the RFC 8058 header) is a person or their mail provider.
  *
  * Security: the opt-out only fires for a signature that matches the lead's
  * current email (see unsubscribeTokenService). An attacker iterating `lid`
@@ -38,15 +46,16 @@ const querySchema = z.object({
 type OptOutResult =
   | { kind: 'ok' }
   | { kind: 'already' }
+  | { kind: 'valid'; lid: number; sig: string } // checkOnly: the link is good, nothing written
   | { kind: 'bad_request' }
   | { kind: 'invalid_token' }
   | { kind: 'error' };
 
 /**
- * Validate the token and perform the opt-out. Pure of any HTTP concerns so both
+ * Validate the token and (unless checkOnly) perform the opt-out. Pure of any HTTP concerns so
  * GET and POST share identical trust/idempotency logic.
  */
-async function resolveOptOut(rawQuery: unknown, via: 'get' | 'post'): Promise<OptOutResult> {
+async function resolveOptOut(rawQuery: unknown, via: 'get' | 'post', checkOnly = false): Promise<OptOutResult> {
   const parsed = querySchema.safeParse(rawQuery);
   if (!parsed.success) return { kind: 'bad_request' };
   const { lid, sig } = parsed.data;
@@ -65,6 +74,7 @@ async function resolveOptOut(rawQuery: unknown, via: 'get' | 'post'): Promise<Op
     if ((lead as any).status === 'unsubscribed') {
       return { kind: 'already' }; // idempotent: no duplicate event
     }
+    if (checkOnly) return { kind: 'valid', lid, sig };
 
     await processOptOut((lead as any).id, 'email', `One-click unsubscribe link (${via})`, 'unsub_link');
     console.log(`${LOG_PREFIX} opted out lead ${lid} via one-click ${via}`);
@@ -81,7 +91,7 @@ async function resolveOptOut(rawQuery: unknown, via: 'get' | 'post'): Promise<Op
 function renderPage(res: Response, status: number, heading: string, message: string): void {
   res.status(status);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+  res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
   res.setHeader('Cache-Control', 'no-store');
   res.send(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -102,10 +112,22 @@ const SUPPORT_LINE =
   'If you keep receiving messages, reply &ldquo;unsubscribe&rdquo; to any email or contact ' +
   '<a href="mailto:ali@colaberry.com" style="color:#2b6cb0;">ali@colaberry.com</a>.';
 
-/** GET handler — human-facing, renders a confirmation page. */
+/** The button that does the opt-out: a same-origin POST carrying the signed link. */
+function confirmForm(lid: number, sig: string): string {
+  const action = `/api/unsubscribe?lid=${encodeURIComponent(String(lid))}&amp;sig=${encodeURIComponent(sig)}`;
+  return `<form method="post" action="${action}" style="margin-top:20px;">
+      <input type="hidden" name="confirm" value="1">
+      <button type="submit" style="background:#C20E1E;color:#ffffff;border:0;border-radius:6px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;">Unsubscribe</button>
+    </form>`;
+}
+
+/** GET handler — human-facing. Checks the link and shows the Unsubscribe button; never opts out. */
 export async function handleUnsubscribeGet(req: Request, res: Response): Promise<void> {
-  const result = await resolveOptOut(req.query, 'get');
+  const result = await resolveOptOut(req.query, 'get', true);
   switch (result.kind) {
+    case 'valid':
+      return renderPage(res, 200, 'Unsubscribe from Colaberry emails?',
+        'Click the button to stop receiving marketing emails from Colaberry.' + confirmForm(result.lid, result.sig));
     case 'ok':
     case 'already':
       return renderPage(res, 200, 'You&rsquo;ve been unsubscribed',
@@ -120,10 +142,24 @@ export async function handleUnsubscribeGet(req: Request, res: Response): Promise
   }
 }
 
-/** POST handler — RFC 8058 one-click. Mailbox providers only need a 2xx. */
+/** POST handler — RFC 8058 one-click (JSON; providers only need a 2xx), or the page's button
+ *  (body confirm=1), which gets the human page back instead of JSON. */
 export async function handleUnsubscribePost(req: Request, res: Response): Promise<void> {
   const result = await resolveOptOut(req.query, 'post');
+  if (req.body && req.body.confirm === '1') {
+    if (result.kind === 'ok' || result.kind === 'already') {
+      return renderPage(res, 200, 'You&rsquo;ve been unsubscribed',
+        'You will no longer receive marketing emails from Colaberry. ' + SUPPORT_LINE);
+    }
+    if (result.kind === 'error') {
+      return renderPage(res, 503, 'Something went wrong',
+        'We hit a temporary problem processing your request. Please try again shortly. ' + SUPPORT_LINE);
+    }
+    return renderPage(res, 400, 'This link is invalid or expired',
+      'We could not process this unsubscribe link. ' + SUPPORT_LINE);
+  }
   switch (result.kind) {
+    case 'valid': // not reachable (checkOnly is false), listed so the switch stays exhaustive
     case 'ok':
     case 'already':
       res.status(200).json({ status: 'unsubscribed' });

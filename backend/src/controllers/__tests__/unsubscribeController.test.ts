@@ -34,14 +34,24 @@ beforeEach(() => {
 });
 
 describe('GET /api/unsubscribe', () => {
-  it('opts out an active lead with a valid token (happy path)', async () => {
+  it('shows the Unsubscribe button and does NOT opt out (a mail scanner opening the link is harmless)', async () => {
     findByPk.mockResolvedValue({ id: LEAD_ID, email: EMAIL, status: 'new' });
     const app = await buildApp();
     const res = await request(app).get(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`);
     expect(res.status).toBe(200);
-    expect(res.text).toMatch(/unsubscribed/i);
-    expect(processOptOut).toHaveBeenCalledTimes(1);
-    expect(processOptOut).toHaveBeenCalledWith(LEAD_ID, 'email', expect.any(String), 'unsub_link');
+    expect(res.text).toContain('<form method="post"');
+    expect(res.text).toContain(`action="/api/unsubscribe?lid=${LEAD_ID}&amp;sig=${validSig}"`);
+    expect(res.text).toContain('name="confirm" value="1"');
+    expect(res.headers['content-security-policy']).toContain("form-action 'self'");
+    expect(processOptOut).not.toHaveBeenCalled();
+  });
+
+  it('opening the link twice still writes nothing', async () => {
+    findByPk.mockResolvedValue({ id: LEAD_ID, email: EMAIL, status: 'new' });
+    const app = await buildApp();
+    await request(app).get(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`);
+    await request(app).get(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`);
+    expect(processOptOut).not.toHaveBeenCalled();
   });
 
   it('is idempotent: already-unsubscribed lead succeeds without a new opt-out', async () => {
@@ -95,6 +105,45 @@ describe('POST /api/unsubscribe (RFC 8058 one-click)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'unsubscribed' });
     expect(processOptOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('the page button (confirm=1) opts out and shows the human page', async () => {
+    findByPk.mockResolvedValue({ id: LEAD_ID, email: EMAIL, status: 'new' });
+    const app = await buildApp();
+    const res = await request(app)
+      .post(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`)
+      .type('form')
+      .send('confirm=1');
+    expect(res.status).toBe(200);
+    expect(res.text).toMatch(/been unsubscribed/);
+    expect(processOptOut).toHaveBeenCalledTimes(1);
+    expect(processOptOut).toHaveBeenCalledWith(LEAD_ID, 'email', expect.any(String), 'unsub_link');
+  });
+
+  it('pressing the button again is idempotent (no second opt-out)', async () => {
+    findByPk.mockResolvedValue({ id: LEAD_ID, email: EMAIL, status: 'unsubscribed' });
+    const app = await buildApp();
+    const res = await request(app).post(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`).type('form').send('confirm=1');
+    expect(res.status).toBe(200);
+    expect(res.text).toMatch(/been unsubscribed/);
+    expect(processOptOut).not.toHaveBeenCalled();
+  });
+
+  it('the button with a bad token shows the invalid page and writes nothing', async () => {
+    findByPk.mockResolvedValue({ id: LEAD_ID, email: EMAIL, status: 'new' });
+    const app = await buildApp();
+    const res = await request(app).post(`/api/unsubscribe?lid=${LEAD_ID}&sig=${'0'.repeat(64)}`).type('form').send('confirm=1');
+    expect(res.status).toBe(400);
+    expect(res.text).toMatch(/invalid or expired/);
+    expect(processOptOut).not.toHaveBeenCalled();
+  });
+
+  it('the button when the database is down shows a retry page, never a false success', async () => {
+    findByPk.mockRejectedValue(new Error('db down'));
+    const app = await buildApp();
+    const res = await request(app).post(`/api/unsubscribe?lid=${LEAD_ID}&sig=${validSig}`).type('form').send('confirm=1');
+    expect(res.status).toBe(503);
+    expect(res.text).toMatch(/try again/);
   });
 
   it('rejects a one-click POST with a bad token', async () => {
