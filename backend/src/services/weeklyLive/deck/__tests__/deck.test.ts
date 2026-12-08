@@ -89,6 +89,48 @@ describe('the deck', () => {
     expect(data[10].reveal).toMatch(/Check the input first/);
   });
 
+  // The cockpit was hand-added to one session's stored deck on 2026-11-30 and lived nowhere
+  // in the renderer, so every re-render deleted it. These assert on the rendered document,
+  // because reading deckScript.ts for a string it was just given proves nothing.
+  it('builds the presenter cockpit: three live panes beside the notes', () => {
+    expect(html).toContain('.cockpit{display:grid');
+    expect(html).toContain('grid-template-columns:1fr 1fr 1fr 2fr');  // the notes column plus three panes
+    for (const id of ['cbChat', 'cbView', 'cbLive']) expect(html).toContain(`id="${id}"`);
+    expect(html).toContain('function wireCockpit()');
+    expect(html).toContain('function paneDoc(');
+    expect(html).toContain('.pane iframe{');
+    // The call must actually run, right after the listeners are attached. A plain
+    // toContain('wireCockpit();') is also satisfied by a commented-out call - a mutation
+    // test that commented this line out left that weaker assertion green.
+    expect(html).toMatch(/addEventListener\('click', onPresenterClick\);\s*wireCockpit\(\);/);
+    // Opened once, wired once. A second presenter window would orphan the panes.
+    expect(count(html, /window\.open\('', 'cb-presenter/g)).toBe(1);
+    expect(count(html, /function wireCockpit\(\)/g)).toBe(1);
+    // The window is keyed on the cockpit, not on the old single-pane #pv body.
+    expect(html).toContain("querySelector('.cockpit')");
+    expect(html).not.toContain("getElementById('pv')) {");
+  });
+
+  it('puts the check-in link one click from the Zoom chat', () => {
+    const lobby = /<section class="slide[^>]*data-oh="lobby"[\s\S]*?<\/section>/.exec(html)![0];
+    // Both the link itself and a button, so either is clickable mid-class.
+    expect(lobby).toMatch(/class="url" data-checkin data-copycheckin/);
+    expect(lobby).toMatch(/<button type="button" class="runbtn" data-copycheckin>/);
+    expect(count(lobby, /data-copycheckin/g)).toBe(2);
+    // Tokens only. Production hardcoded #E3202B here; .runbtn resolves var(--cherry).
+    expect(lobby).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/);
+    // One copy implementation, routed through the deck's existing helper.
+    expect(html).toContain("closest('[data-copycheckin]')");
+    expect(count(html, /function copyText\(/g)).toBe(1);
+  });
+
+  it('keeps the survey controls the production deck predates', () => {
+    // The hand-made deck the cockpit came from has no data-psact branch. Porting it by
+    // overwriting onPresenterClick would have silently removed survey support.
+    expect(html).toContain("closest('[data-psact]')");
+    expect(html).toContain("closest('[data-reload]')");
+  });
+
   it('numbers the hands-on slides and builds the agenda from the slides', () => {
     expect(html).toContain('Hands-on 1 of 3'); expect(html).toContain('Hands-on 3 of 3');
     expect(agendaRows(sampleBlueprint().slides).map((r) => [r.title, r.min])).toEqual([

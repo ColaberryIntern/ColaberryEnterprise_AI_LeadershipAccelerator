@@ -263,6 +263,11 @@ ${deckSurveyScript()}
     if (sb) { e.stopPropagation(); surveyAct(sb.dataset.sact); return; }
     var cp = e.target.closest('[data-copy]');
     if (cp) { e.stopPropagation(); var d = DATA[i]; if (d.prompt) copyText(d.prompt.text, cp); return; }
+    // The lobby's check-in link and its button: the fastest way to get the link into the
+    // Zoom chat mid-class. Handled before the advance-the-slide fallthrough below, because
+    // the link itself is a div and would otherwise page forward instead of copying.
+    var ck = e.target.closest('[data-copycheckin]');
+    if (ck) { e.stopPropagation(); if (K.checkinUrl) copyText(K.checkinUrl, ck.tagName === 'BUTTON' ? ck : document.querySelector('button[data-copycheckin]')); return; }
     if (e.target.closest('a,button,.pcard')) return;
     if (!autoTried) { autoTried = true; if (!pw) openPresenter(); }
     if (e.clientX > innerWidth * 0.5) show(i + 1); else show(i - 1);

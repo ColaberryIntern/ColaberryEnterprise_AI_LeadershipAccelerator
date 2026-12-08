@@ -36,7 +36,8 @@ const HOWTO = '<div class="howto"><div><b>1</b>Copy it on your phone, or click O
 const LOBBY = `<div class="ways">
         <div class="way"><div class="big">📱</div><h3>On your phone</h3><div class="bigqr" data-qr style="width:min(26vh,250px);height:min(26vh,250px)"></div>
           <ol><li>Point your camera at the code</li><li>Type your name and email</li><li>Keep the page open all class</li></ol></div>
-        <div class="way"><div class="big">💻</div><h3>On your computer</h3><div class="url" data-checkin></div>
+        <div class="way"><div class="big">💻</div><h3>On your computer</h3><div class="url" data-checkin data-copycheckin title="Click to copy the link" style="cursor:copy"></div>
+          <div style="margin-top:1.2vh"><button type="button" class="runbtn" data-copycheckin>Copy link for the Zoom chat</button></div>
           <ol><li>Click the link in the Zoom chat</li><li>Type your name and email</li><li>Click <b>Open as a side window</b> so the class keeps the rest of your screen</li></ol>
           <div class="counter-row"><span>In the room</span><div class="count" data-present>0</div></div></div>
       </div>`;
