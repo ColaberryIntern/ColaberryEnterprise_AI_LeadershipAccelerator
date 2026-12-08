@@ -151,6 +151,7 @@ import factoryDownstreamRoutes from './admin/factoryDownstreamRoutes';
 import govQualificationRoutes from './admin/govQualificationRoutes';
 import govCheckNowRoutes from './admin/govCheckNowRoutes';
 import govContractsRoutes from './admin/govContractsRoutes';
+import govSharathSectionRoutes from './admin/govSharathSectionRoutes'; // GV2.2: the gov proposals lead's section
 import govContractVisibilityRoutes from './admin/govContractVisibilityRoutes';
 import placementRoutes from './admin/placementRoutes';
 import careerDeskRoutes from './admin/careerDeskRoutes';
@@ -460,6 +461,7 @@ router.use(govQualificationRoutes);
 router.use(govCheckNowRoutes);
 // Gov Contracts tab (M1): its own router gated 'gov_contracts' (NOT the factory→program prefix),
 // so the Interns-hub tab's data agrees with its section gate. mgmtSectionGate maps the prefix.
+router.use(govSharathSectionRoutes);
 router.use(govContractsRoutes);
 router.use(govContractVisibilityRoutes); // hide a contract from management lists, or show it again
 // Career Prep v27 (CP1.5): staff read of a student's prep, gated 'placement'; mgmtSectionGate maps the prefix.

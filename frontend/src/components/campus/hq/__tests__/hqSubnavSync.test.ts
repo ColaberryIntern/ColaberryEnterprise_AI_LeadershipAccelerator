@@ -29,9 +29,11 @@ describe('the building shows the sidebar sub-lists, for the same person', () => 
 
   it('the Gov Contracts floor leads with Gov Opportunities, then each Gov Contract, opening their admin pages', () => {
     const rooms = govContracts(buildHq(ALL, true, 'staff', undefined, undefined, undefined, CARDS)).rooms;
-    expect(rooms.map((r) => r.label)).toEqual(['Gov Opportunities', 'Statewide Victim-Centered']);
+    // GV2.2: 'Waiting on me' (the gov lead's section) sits after Gov Opportunities, before the per-contract sub-list.
+    expect(rooms.map((r) => r.label)).toEqual(['Gov Opportunities', 'Waiting on me', 'Statewide Victim-Centered']);
     expect(rooms[0]).toMatchObject({ path: '/admin/gov-opportunities', section: 'program' });
-    expect(rooms[1]).toMatchObject({ path: '/admin/internship/gov-contract/11111111-2222-4333-8444-555555555555', section: 'gov_contracts', open: true, newTab: true });
+    expect(rooms[1]).toMatchObject({ path: '/admin/my-gov-contracts', section: 'gov_contracts' });
+    expect(rooms[2]).toMatchObject({ path: '/admin/internship/gov-contract/11111111-2222-4333-8444-555555555555', section: 'gov_contracts', open: true, newTab: true });
   });
   it('a sub-list whose section the person does not hold is not shown (the sidebar does not show it either)', () => {
     const rooms = interns(buildHq((s) => s === 'internship', true, 'staff', undefined, undefined, undefined, CARDS)).rooms;

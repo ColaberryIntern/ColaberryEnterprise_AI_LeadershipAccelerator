@@ -905,7 +905,7 @@ async function ensureCommunityMemberRoleSchema() {
     // whose owning helper is additive-only and needs the one-off script in
     // `scripts/provisionRecruitingAndCommunications.js`. `mgmtRoleConstraintParity.test.ts` reads this
     // literal and compares it against MGMT_ROLES and the frontend's copy, in both directions.
-    `ALTER TABLE community_members ADD CONSTRAINT ck_community_members_mgmt_role CHECK (mgmt_role IS NULL OR mgmt_role IN ('owner','admin','curriculum','revenue','admissions','support','community_organizer','mentor','marketing','platform','executive','lead_intake','internship_review','product_experience','recruiter','communications'))`,
+    `ALTER TABLE community_members ADD CONSTRAINT ck_community_members_mgmt_role CHECK (mgmt_role IS NULL OR mgmt_role IN ('owner','admin','curriculum','revenue','admissions','support','community_organizer','mentor','marketing','platform','executive','lead_intake','internship_review','product_experience','recruiter','communications','gov_proposals'))`,
   ];
   for (const sql of statements) {
     try {
