@@ -194,25 +194,38 @@ describe('T214 — zero new GHL code paths', () => {
     // The standing constraint for this phase: discovery only, no scheduling.
     //
     // SCOPED TO GHL. A first draft matched `/appointments/` and flagged
-    // `routes/admin/leadRoutes.ts` — the INTERNAL admin appointment routes over a
+    // `routes/admin/leadRoutes.ts` - the INTERNAL admin appointment routes over a
     // local `appointments` table, nothing to do with GHL. Widening an allowlist to
     // make that pass is how a tripwire comes to protect nothing, so the pattern
-    // was narrowed to GHL's own calendar surfaces: the modern host (required for
-    // any calendar call — the existing client only knows the v1 contact host) and
-    // the free-slots endpoint.
+    // was narrowed to GHL's own calendar surfaces.
+    //
+    // THE PATTERN CHANGED AT API v2, AND THE OLD ONE HAD TO GO. It matched the bare
+    // modern host, `services.leadconnectorhq`, and the comment justified that by
+    // saying the host was "required for any calendar call - the existing client only
+    // knows the v1 contact host". That was true while v1 served contacts. GHL retired
+    // v1 (sunset 2026-12-31; it stopped answering on 2026-12-06), so the v2 host is
+    // now required for ORDINARY CONTACT CALLS and appears in
+    // `services/ghl/ghlV2Transport.ts` legitimately. A bare-host match can no longer
+    // tell calendar work from a contact sync, so keeping it would have meant either a
+    // permanently red suite or an allowlist that excused the whole GHL client.
+    //
+    // The tripwire is therefore narrowed to the endpoints it actually exists to catch:
+    // `free-slots` and the `/calendars/` surface. `/appointments/` is deliberately NOT
+    // matched, for the internal-routes reason above. This changes a deliberate guard,
+    // so it is called out in the PR rather than adjusted quietly.
     const { execFileSync } = require('child_process');
     const repo = path.join(__dirname, '..', '..', '..', '..', '..', '..');
     let out = '';
     try {
       // EXCLUDES ITS OWN SOURCE, by pathspec. This scan matched the pattern
-      // literal in this very file — three times — the moment the file became
+      // literal in this very file - three times - the moment the file became
       // tracked, so the suite was green while untracked and red once committed.
       // `git grep` only searches TRACKED files, which is why the false green.
       // The fix is a pathspec exclusion, NOT a narrower pattern: weakening the
       // pattern to dodge a self-match is how a tripwire stops protecting
-      // anything. The line-206 positive control proves the scan still works.
+      // anything. The positive control below proves the scan still works.
       out = execFileSync('git', [
-        'grep', '-n', '-i', '-E', 'services[.]leadconnectorhq|free-slots',
+        'grep', '-n', '-i', '-E', 'free-slots|/calendars/',
         '--', 'backend/src',
         ':!backend/src/services/growthJourney/handoffs/__tests__/ownerIsConfiguration.test.ts',
       ], { cwd: repo, encoding: 'utf8' }) as string;
@@ -227,13 +240,36 @@ describe('T214 — zero new GHL code paths', () => {
 
   it('the positive control: that scan DOES see the GHL host the client already uses', () => {
     // Without this, the assertion above would also pass if the grep were simply
-    // broken. The v1 contact host is present and legitimate; the MODERN host is
-    // the one that would signal calendar work beginning.
+    // broken. Repointed from the retired v1 host to the v2 one, which is the host
+    // the client now uses and which must appear in exactly one place.
     const { execFileSync } = require('child_process');
     const repo = path.join(__dirname, '..', '..', '..', '..', '..', '..');
     const out = execFileSync('git', [
-      'grep', '-n', '-i', 'rest[.]gohighlevel', '--', 'backend/src',
+      'grep', '-n', '-i', 'services[.]leadconnectorhq', '--', 'backend/src',
+      ':!backend/src/services/growthJourney/handoffs/__tests__/ownerIsConfiguration.test.ts',
     ], { cwd: repo, encoding: 'utf8' }) as string;
-    expect(out).toContain('ghlService.ts');
+    expect(out).toContain('ghlV2Transport.ts');
+  });
+
+  it('the RETIRED v1 host is gone as a live request host', () => {
+    // GHL v1 answers 503 `no healthy upstream` and is sunset 2026-12-31. A v1 base URL
+    // left anywhere in source is a call that can only fail, so the migration is not
+    // complete while one survives. Test fixtures that merely QUOTE the old host in an
+    // error string are not request hosts and are excluded by name.
+    const { execFileSync } = require('child_process');
+    const repo = path.join(__dirname, '..', '..', '..', '..', '..', '..');
+    let out = '';
+    try {
+      out = execFileSync('git', [
+        'grep', '-n', '-i', '-E', 'rest[.]gohighlevel',
+        '--', 'backend/src',
+        ':!backend/src/services/growthJourney/handoffs/__tests__/ownerIsConfiguration.test.ts',
+        ':!backend/src/services/__tests__/mayaSmsToolHonesty.test.ts',
+      ], { cwd: repo, encoding: 'utf8' }) as string;
+    } catch (e: unknown) {
+      if ((e as { status?: number }).status !== 1) throw e;
+      out = '';
+    }
+    expect(out.trim()).toBe('');
   });
 });

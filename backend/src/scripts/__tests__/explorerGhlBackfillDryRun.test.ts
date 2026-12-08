@@ -42,7 +42,8 @@ const { partitionCohorts, classifyOne, failedControls } = require('../explorerGh
 const fs = require('fs');
 const path = require('path');
 
-const ACCOUNT = { accountKey: 'school_of_data_analytics', apiKey: 'test-key' };
+const CREDENTIAL = { token: 'pit-school', locationId: 'ttBtJmxoLwjf18lIvvVD', accountKey: 'school_of_data_analytics' };
+const ACCOUNT = { accountKey: 'school_of_data_analytics', credential: CREDENTIAL };
 
 type Row = {
   enrollment_id: string;
@@ -192,8 +193,8 @@ describe('classifyOne reports what a live run would do, and calls nothing else',
     findContactByEmail.mockResolvedValue(null);
     findContactByPhone.mockResolvedValue(null);
     await classifyOne(row(), ACCOUNT);
-    expect(findContactByEmail).toHaveBeenCalledWith('person@example.com', 'test-key');
-    expect(findContactByPhone).toHaveBeenCalledWith('214-555-0100', 'test-key');
+    expect(findContactByEmail).toHaveBeenCalledWith('person@example.com', CREDENTIAL);
+    expect(findContactByPhone).toHaveBeenCalledWith('214-555-0100', CREDENTIAL);
   });
 });
 

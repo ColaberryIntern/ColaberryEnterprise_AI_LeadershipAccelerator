@@ -3,33 +3,34 @@
  *
  * TWO WAYS THIS CAN FAIL SILENTLY, AND WHAT STOPS EACH:
  *
- * 1. WRONG SUB-ACCOUNT. GHL v1 keys are per sub-account. The field
+ * 1. WRONG SUB-ACCOUNT. A GHL credential is per sub-account. The field
  *    `ent_lead_journey_summary` exists ONLY in School of Data Analytics;
- *    verified 2026-11-27, where the default key saw 25 custom fields and not
- *    that one. Writing with the default key would return HTTP 200 and store
- *    nothing. So the key is always resolved per lead source through
- *    `ghlApiKeyForSource`, and a lead whose route is unresolved is SKIPPED
- *    rather than written with a fallback key.
+ *    verified 2026-11-27, where the default credential saw 25 custom fields and
+ *    not that one. Writing with the default credential would return HTTP 200
+ *    and store nothing. So the credential is always resolved per lead through
+ *    the routing layer, and a lead whose route is unresolved is SKIPPED rather
+ *    than written with a fallback.
  *
- * 2. MISSING FIELD. `ghlService.createContact`'s own comment records that
- *    writing to a GHL custom field that does not exist in the destination
- *    sub-account "fails quietly". HTTP 200 is therefore not evidence that a
- *    card was stored. `verifyWriteLanded` reads one contact back, and the
- *    runner uses it as a per-run canary: if the first write of a run did not
- *    persist, the run stops instead of reporting hundreds of silent no-ops.
+ * 2. MISSING FIELD. `ghl/ghlContactsApi.ts`'s own comment records that writing
+ *    to a GHL custom field that does not exist in the destination sub-account
+ *    "fails quietly". HTTP 200 is therefore not evidence that a card was
+ *    stored. `verifyWriteLanded` reads one contact back, and the runner uses it
+ *    as a per-run canary: if the first write of a run did not persist, the run
+ *    stops instead of reporting hundreds of silent no-ops.
  *
- * This module does its own single GET rather than adding a getter to
- * `ghlService.ts`, which is 626 lines and over CLAUDE.md's 500-line hard
- * ceiling; that rule says the next change to such a file must split it first,
- * and a read helper for one caller is a bad reason to move code that sends mail.
+ * API v2: this module used to carry its own raw `fetch` against the retired v1
+ * host, which made it a fourth independent GHL client. The read-back now goes
+ * through the shared v2 transport, so there is one place a host, a version
+ * header and a non-JSON error body are handled.
  */
 import { updateContact } from '../../ghlService';
-import { resolveGhlAccountForSource } from '../../leads/ghlAccountRouting';
+import { resolveGhlAccountForLead } from '../../leads/ghlAccountRouting';
+import { ghlV2Fetch } from '../../ghl/ghlV2Transport';
+import { customFieldWrite } from '../../ghl/ghlContactsApi';
+import type { GhlCredential } from '../../ghl/ghlCredentials';
 import { getSetting } from '../../settingsService';
 
-const GHL_BASE = 'https://rest.gohighlevel.com/v1';
-
-/** No outbound call without a bound. */
+/** No outbound call without a bound. The shared transport applies its own 15s timeout. */
 export const WRITE_TIMEOUT_MS = 15000;
 
 /** The field Kes created on 2026-11-25, replacing `ent_call_activity_summary`. */
@@ -71,20 +72,23 @@ export function journeyFieldSettingFor(accountKey: string): string {
  * two sub-accounts apart and will happily verify one while writing blind to the other.
  */
 export async function resolveWriteTarget(
-  leadSource: string | null,
-): Promise<{ apiKey: string; field: string; accountKey: string } | { skip: 'no_route' | 'no_field' }> {
-  // resolveGhlAccountForSource rather than ghlApiKeyForSource: that wrapper
-  // discards the account NAME, and the field setting is per sub-account. Taking
-  // both from one resolution is what stops the credential and the field drifting
-  // to different sub-accounts, which would write a real card into the wrong CRM.
-  const route = await resolveGhlAccountForSource(leadSource);
+  lead: { id: number; source: string | null },
+): Promise<{ credential: GhlCredential; field: string; accountKey: string } | { skip: 'no_route' | 'no_field' }> {
+  // The full route resolution rather than a credential-only wrapper: that discards the account
+  // NAME, and the field setting is per sub-account. Taking both from one resolution is what
+  // stops the credential and the field drifting to different sub-accounts, which would write a
+  // real card into the wrong CRM.
+  //
+  // Brand-first, matching the sync, so the card lands in the same sub-account the contact was
+  // created in.
+  const route = await resolveGhlAccountForLead({ id: lead.id, source: lead.source });
   if (route.status !== 'ready') return { skip: 'no_route' };
 
   const field = parseJourneyField(
     await getSetting(journeyFieldSettingFor(route.account.accountKey)),
   );
   if (!field) return { skip: 'no_field' };
-  return { apiKey: route.account.apiKey, field, accountKey: route.account.accountKey };
+  return { credential: route.account, field, accountKey: route.account.accountKey };
 }
 
 /**
@@ -104,26 +108,21 @@ export async function verifyWriteLanded(
   contactId: string,
   field: string,
   expected: string,
-  apiKey: string,
+  credential: GhlCredential,
 ): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), WRITE_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${GHL_BASE}/contacts/${contactId}`, {
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      signal: controller.signal,
-    });
-    if (!res.ok) return false;
-    const body = await res.json() as { contact?: { customField?: Array<{ id?: string; value?: unknown }> } };
-    const fields = body.contact?.customField ?? [];
-    return fields.some((f) => String(f.value ?? '') === expected);
-  } catch {
-    // A failed verification is not a failed write, but it is not proof either,
-    // so the caller treats false as "do not trust this run".
-    return false;
-  } finally {
-    clearTimeout(timer);
-  }
+  const result = await ghlV2Fetch<{ contact?: { customFields?: Array<{ id?: string; key?: string; value?: unknown }> } }>(
+    `/contacts/${encodeURIComponent(contactId)}`,
+    'GET',
+    credential,
+  );
+  // A failed verification is not a failed write, but it is not proof either, so the caller
+  // treats false as "do not trust this run".
+  if (!result.success) return false;
+  // v2 reads custom fields back as `customFields: [{ id, value }]`. v1 called the same thing
+  // `customField`, and the WRITE side calls the value `fieldValue`. Three spellings for one
+  // concept, so this reads the v2 one explicitly rather than probing for whichever is present.
+  const fields = result.data?.contact?.customFields ?? [];
+  return fields.some((f) => String(f.value ?? '') === expected);
 }
 
 /**
@@ -132,19 +131,19 @@ export async function verifyWriteLanded(
  */
 export async function writeJourneySummary(
   contactId: string,
-  leadSource: string | null,
+  lead: { id: number; source: string | null },
   text: string | null,
 ): Promise<WriteOutcome> {
   if (!text) return { status: 'skipped', reason: 'nothing_to_write' };
 
-  const target = await resolveWriteTarget(leadSource);
+  const target = await resolveWriteTarget(lead);
   if ('skip' in target) return { status: 'skipped', reason: target.skip };
 
   try {
     const result = await updateContact(
       contactId,
-      { customField: { [target.field]: text } },
-      target.apiKey,
+      { customFields: [customFieldWrite(target.field, text)] },
+      target.credential,
     );
     if (!result.success) {
       return {

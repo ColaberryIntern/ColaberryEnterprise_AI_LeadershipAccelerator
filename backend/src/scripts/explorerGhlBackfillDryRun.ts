@@ -60,6 +60,7 @@ import * as crypto from 'crypto';
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../config/database';
 import { findContactByEmail, findContactByPhone } from '../services/ghlService';
+import type { GhlCredential } from '../services/ghl/ghlCredentials';
 import { resolveGhlAccountForSource } from '../services/leads/ghlAccountRouting';
 import { syntheticEmailSql } from '../services/leads/syntheticContacts';
 import { getSetting } from '../services/settingsService';
@@ -257,17 +258,17 @@ export interface ControlResult {
  * expensive: the gate that decides whether the numbers can be trusted at all.
  */
 export async function runControls(
-  accountsBySource: Map<string, { accountKey: string; apiKey: string }>
+  accountsBySource: Map<string, { accountKey: string; credential: GhlCredential }>
 ): Promise<ControlResult[]> {
-  const byAccount = new Map<string, { apiKey: string; sources: string[] }>();
+  const byAccount = new Map<string, { credential: GhlCredential; sources: string[] }>();
   for (const [source, account] of accountsBySource) {
     const entry = byAccount.get(account.accountKey);
     if (entry) entry.sources.push(source);
-    else byAccount.set(account.accountKey, { apiKey: account.apiKey, sources: [source] });
+    else byAccount.set(account.accountKey, { credential: account.credential, sources: [source] });
   }
 
   const results: ControlResult[] = [];
-  for (const [accountKey, { apiKey, sources }] of byAccount) {
+  for (const [accountKey, { credential, sources }] of byAccount) {
     let presentFound = false;
     let presentIdMatched = false;
     let controlSource: string | null = null;
@@ -280,7 +281,7 @@ export async function runControls(
       if (!control) continue;
 
       controlSource = source;
-      const hit = await findContactByEmail(control.email, apiKey);
+      const hit = await findContactByEmail(control.email, credential);
       await sleep(PACE_MS);
       presentFound = hit !== null;
       presentIdMatched = hit?.id === control.ghl_contact_id;
@@ -289,7 +290,7 @@ export async function runControls(
 
     // `.invalid` is reserved by RFC 2606 and can never resolve to a real address.
     const absent = `control-absent-${crypto.randomUUID()}@colaberry-control.invalid`;
-    const absentHit = await findContactByEmail(absent, apiKey);
+    const absentHit = await findContactByEmail(absent, credential);
     await sleep(PACE_MS);
 
     results.push({
@@ -311,14 +312,14 @@ export async function runControls(
  */
 export async function resolveAccounts(
   candidates: CandidateRow[]
-): Promise<{ ready: Map<string, { accountKey: string; apiKey: string }>; withheld: Map<string, Disposition> }> {
-  const ready = new Map<string, { accountKey: string; apiKey: string }>();
+): Promise<{ ready: Map<string, { accountKey: string; credential: GhlCredential }>; withheld: Map<string, Disposition> }> {
+  const ready = new Map<string, { accountKey: string; credential: GhlCredential }>();
   const withheld = new Map<string, Disposition>();
 
   for (const source of new Set(candidates.map((c) => c.source || ''))) {
     const outcome = await resolveGhlAccountForSource(source || null);
     if (outcome.status === 'ready') {
-      ready.set(source, { accountKey: outcome.account.accountKey, apiKey: outcome.account.apiKey });
+      ready.set(source, { accountKey: outcome.account.accountKey, credential: outcome.account });
     } else {
       withheld.set(source, `withheld_${outcome.status}` as Disposition);
     }
@@ -343,18 +344,18 @@ export function failedControls(results: ControlResult[]): ControlResult[] {
 
 export async function classifyOne(
   row: CandidateRow,
-  account: { accountKey: string; apiKey: string }
+  account: { accountKey: string; credential: GhlCredential }
 ): Promise<{ disposition: Disposition; existing_contact_id: string | null }> {
   const email = (row.email || '').trim();
   if (!email) return { disposition: 'skipped_no_email', existing_contact_id: null };
 
   try {
-    const byEmail = await findContactByEmail(email, account.apiKey);
+    const byEmail = await findContactByEmail(email, account.credential);
     await sleep(PACE_MS);
     if (byEmail) return { disposition: 'already_in_ghl_by_email', existing_contact_id: byEmail.id };
 
     if (isCallable(row)) {
-      const byPhone = await findContactByPhone(row.phone as string, account.apiKey);
+      const byPhone = await findContactByPhone(row.phone as string, account.credential);
       await sleep(PACE_MS);
       if (byPhone) return { disposition: 'already_in_ghl_by_phone', existing_contact_id: byPhone.id };
     }

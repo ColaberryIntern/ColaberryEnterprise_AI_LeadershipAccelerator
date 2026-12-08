@@ -11,6 +11,7 @@
  * read fails the contact is still stated ("In GHL") and the detail names the failure: never a guessed stage.
  */
 import { ghlGet, ghlGetOne } from './ghlClient';
+import { toE164 } from '../../ghl/ghlContactsApi';
 import { readOpportunityStage, type GhlOpportunity } from './ghlPipelines';
 import { SourceError, type PersonQuery, type SourceAdapter, type SourcePersonRef, type StatusFact } from './sourceTypes';
 
@@ -37,7 +38,6 @@ export function leadFact(c: Contact, opps: GhlOpportunity[] | { unread: string }
 }
 
 export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
-  const get = <T>(p: string) => ghlGet<T>(p, fetchImpl);
   async function find(q: PersonQuery): Promise<Contact[]> {
     if ('systemId' in q) {
       if (!/^[A-Za-z0-9]{6,64}$/.test(q.systemId)) return [];
@@ -46,14 +46,43 @@ export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
     }
     const want = 'email' in q ? q.email.trim().toLowerCase() : q.phone.replace(/\D/g, '').slice(-10);
     if ('email' in q ? !want.includes('@') : want.length < 10) return [];
-    const list = contacts(await get(`/contacts/?query=${encodeURIComponent('email' in q ? q.email.trim() : q.phone)}&limit=5`));
+    /**
+     * v2's lookup takes exactly ONE of email or phone and rejects both-or-neither with a 400,
+     * so the two cases build different query strings rather than sharing a free-text `query`.
+     * It is documented as an exact match, and the local re-verification below is kept anyway:
+     * it costs one string compare and it is the control that catches the endpoint not behaving
+     * as documented.
+     */
+    const param = 'email' in q
+      ? `email=${encodeURIComponent(q.email.trim())}`
+      : `phone=${encodeURIComponent(toE164(q.phone) ?? q.phone)}`;
+    const list = contacts(await ghlGet<unknown>(
+      (loc) => `/contacts/lookup?locationId=${encodeURIComponent(loc)}&${param}&limit=20`,
+      fetchImpl,
+    ));
     return list.filter((c) => ('email' in q
       ? (c.email ?? '').toLowerCase() === want
       : (c.phone ?? '').replace(/\D/g, '').slice(-10) === want));
   }
   return {
     id: 'ghl', name: 'GHL', recordFor: 'Lead and opportunity status', connection: 'live',
-    async health() { contacts(await get('/contacts/?limit=1')); return { status: 'ok', error_class: null }; },
+    /**
+     * Health probes the surface this adapter actually uses.
+     *
+     * v2 has no "list contacts" call that needs no criteria, and its lookup rejects a request
+     * with neither email nor phone. So the probe looks up an address that can never exist:
+     * `.invalid` is reserved by RFC 2606. A healthy account answers 200 with an empty
+     * `contacts` array, which proves the token, the location AND the response envelope in one
+     * request without reading anybody's record.
+     */
+    async health() {
+      contacts(await ghlGet<unknown>(
+        (loc) => `/contacts/lookup?locationId=${encodeURIComponent(loc)}`
+          + '&email=health-probe%40colaberry-control.invalid&limit=20',
+        fetchImpl,
+      ));
+      return { status: 'ok', error_class: null };
+    },
     async lastSyncedAt() { return new Date(); },
     async findPerson(q) { return (await find(q)).map(toRef); },
     async statusFacts(id): Promise<StatusFact[]> {
@@ -61,7 +90,9 @@ export function makeGhlAdapter(fetchImpl: typeof fetch = fetch): SourceAdapter {
       if (!c) return [];
       const readAt = new Date().toISOString();
       let opps: GhlOpportunity[] | { unread: string };
-      try { opps = c.email ? await readOpportunityStage(c.email, c.id, fetchImpl) : { unread: 'this contact has no email in GHL to look it up by' }; }
+      // v2 filters opportunities by contact id, so the email is no longer needed to find them
+      // and a contact with no email in GHL can now have its stage read like anyone else.
+      try { opps = await readOpportunityStage(c.id, fetchImpl); }
       catch (err) {
         if (!(err instanceof SourceError)) throw err;
         console.warn(JSON.stringify({ timestamp: readAt, level: 'warn', service: 'backend', event: 'admissions_ops_ghl_stage_unread', outcome: 'failure', error_class: err.error_class }));

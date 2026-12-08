@@ -103,14 +103,6 @@ export async function runJourneySummarySync(options: SyncOptions = {}): Promise<
   /** Destinations already proved to store a card, as `accountKey:field`. */
   const verifiedDestinations = new Set<string>();
 
-  /**
-   * One resolution per lead source, held for the pass. `null` means the source resolves to no
-   * writable destination, which the write itself has already counted as a skip.
-   */
-  const destinationBySource = new Map<
-    string,
-    { key: string; accountKey: string; field: string; apiKey: string } | null
-  >();
 
   for (const target of targets) {
     result.considered += 1;
@@ -122,7 +114,11 @@ export async function runJourneySummarySync(options: SyncOptions = {}): Promise<
     }
     if (dryRun) continue;
 
-    const outcome = await writeJourneySummary(target.ghlContactId, target.leadSource, text);
+    const outcome = await writeJourneySummary(
+      target.ghlContactId,
+      { id: target.leadId, source: target.leadSource },
+      text,
+    );
 
     if (outcome.status === 'skipped') {
       if (outcome.reason === 'no_route') result.skippedNoRoute += 1;
@@ -149,28 +145,32 @@ export async function runJourneySummarySync(options: SyncOptions = {}): Promise<
      * sub-accounts that happen to use the same field name as one destination, and
      * verifying one of them would wrongly vouch for the other.
      *
-     * The resolution is memoised per lead source. The first draft of this called
-     * `resolveWriteTarget` for every written lead, which is ~905 calls on today's pool, and
-     * `getSetting` has no in-process cache so each one reads the database. The pool holds
-     * six distinct sources, so memoising turns that back into six reads. Holding one view
-     * of the routing for the duration of a pass is also the more defensible behaviour: a
-     * setting edited halfway through a four-minute run would otherwise send the first half
-     * of the pool to one account and the second half to another, with one canary covering
-     * the half nobody was worried about.
+     * THE RESOLUTION IS PER LEAD, AND USED TO BE MEMOISED PER SOURCE.
+     *
+     * That memoisation was correct while a lead's destination was a function of its source
+     * alone. Routing is now BRAND-FIRST, and a brand is a property of the LEAD: two leads
+     * sharing the source `website` can belong to Colaberry Training and to AI Flotation, and
+     * therefore to different sub-accounts. Caching on the source would have handed the second
+     * brand's card to the first brand's CRM, which is precisely the silent cross-account write
+     * this module's header exists to prevent.
+     *
+     * The cost is what the old comment warned about: roughly one resolution per written lead,
+     * about 905 on today's pool, each reading a few settings and one indexed brand row. That is
+     * accepted rather than engineered around. A pass that already takes about four minutes can
+     * afford it, and a cache keyed on something that is no longer the routing key is not a
+     * saving, it is a bug.
+     *
+     * `verifiedDestinations` is unchanged and still keys on the account AND the field together,
+     * so the canary fires once per real destination however many leads resolve to it.
      */
-    const sourceKey = target.leadSource ?? '\u0000null';
-    let dest = destinationBySource.get(sourceKey);
-    if (dest === undefined) {
-      const r = await resolveWriteTarget(target.leadSource);
-      dest = 'skip' in r
-        ? null
-        : { key: `${r.accountKey}:${r.field}`, accountKey: r.accountKey, field: r.field, apiKey: r.apiKey };
-      destinationBySource.set(sourceKey, dest);
-    }
+    const r = await resolveWriteTarget({ id: target.leadId, source: target.leadSource });
+    const dest = 'skip' in r
+      ? null
+      : { key: `${r.accountKey}:${r.field}`, accountKey: r.accountKey, field: r.field, credential: r.credential };
 
     if (dest !== null && !verifiedDestinations.has(dest.key)) {
       verifiedDestinations.add(dest.key);
-      const landed = await verifyWriteLanded(target.ghlContactId, dest.field, text, dest.apiKey);
+      const landed = await verifyWriteLanded(target.ghlContactId, dest.field, text, dest.credential);
 
       if (!landed) {
         result.abortedReason = 'canary_write_did_not_persist';
