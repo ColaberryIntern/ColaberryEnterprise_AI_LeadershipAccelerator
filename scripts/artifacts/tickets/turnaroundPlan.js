@@ -10,7 +10,7 @@
  *
  * THE PLAN'S CENTRAL CLAIM, AND IT IS NOT THE ONE THE BRIEF ASSUMED. The danger is not
  * that a receivable book runs out. It is that a 124-schedule subscription book worth
- * about $13.9k a month, which would otherwise keep paying into 2028, cancels all at once
+ * about $11.0k a month, which would otherwise keep paying into 2028, cancels all at once
  * when subscribers notice the service behind it has stopped. Everything in phase one
  * exists to prevent that, and nothing else in this plan matters if it happens.
  *
@@ -81,8 +81,8 @@ const DECISIONS = [
     id: 'D4', phase: 'P1', by: '2026-11-07', owner: 'Ali',
     decision: 'Put a retention offer in front of all 124 legacy subscribers before any '
       + 'sunset announcement reaches them.',
-    detail: 'THIS IS THE HIGHEST-VALUE ACTION IN THE PLAN. The book is worth about $13.9k '
-      + 'a month realized and runs into 2028 on paper. It is not protected by its end '
+    detail: 'THIS IS THE HIGHEST-VALUE ACTION IN THE PLAN. The book is worth about $11.0k '
+      + 'a month measured and runs into 2028 on paper. It is not protected by its end '
       + 'dates; it is protected by subscribers believing they still receive something. '
       + 'Offer migration into the AI membership before they hear the program is ending.',
     costOfBeingWrong: 'HIGH AND IRREVERSIBLE. A cancellation wave cannot be recalled, and '
@@ -135,7 +135,7 @@ const DECISIONS = [
       + 'support the learners inside the book that pays four times their cost. The real '
       + 'decision lives on the salaried side, which this P&L does not show.',
     costOfBeingWrong: 'HIGHEST IN THE PLAN AND IRREVERSIBLE. People do not come back, and '
-      + 'cutting mentors to save $3,500 could strand $13,877.',
+      + 'cutting mentors to save $3,500 could strand $11,025.',
     reversible: false,
     unblocks: 'A cost base that matches the business we are becoming.',
   },
@@ -195,7 +195,7 @@ const OFFERS = [
     status: 'LIVE', role: 'The only thing anyone can buy today. 19 people pay for it.' },
   { tier: 'Legacy training subscription', price: 'mostly $250 monthly',
     who: '124 existing subscribers', what: 'The Data Analytics program and its support',
-    status: 'LIVE AND AT RISK', role: 'About $13.9k a month realized. Four times the new '
+    status: 'LIVE AND AT RISK', role: 'About $11.0k a month, measured. Three times the new '
       + 'business. Protecting it is phase one.' },
   { tier: 'Live cohort', price: '$1,788', who: 'Individuals who want teaching',
     what: 'A taught accelerator cohort with a verified project',

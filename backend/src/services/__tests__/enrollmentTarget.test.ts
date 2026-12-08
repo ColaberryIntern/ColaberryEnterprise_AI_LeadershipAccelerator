@@ -155,7 +155,9 @@ describe('flow - the rate, which is NOT the stock number divided by anything', (
 describe('the production case, 2026-11-02', () => {
   // loadedMonthlyCost 40612 = 36200 loaded payroll + 4412 remaining opex, per the
   // turnaround cost model. Mix is the measured paying base: 25 monthly, 4 annual.
-  // realizationRate 0.463 is the measured rate.
+  // realizationRate 0.390 is the measured rate, re-measured 2026-12-08. It was 0.463
+  // until `ReverseNSF` bounces were added back to the attempted-dollar denominator, and
+  // the targets below rose accordingly: a lower realization needs more members, not fewer.
   //
   // CHURN IS NOT ONE NUMBER, AND PRETENDING IT IS WOULD REPEAT THIS TICKET'S ERROR.
   // Production gives two readings in different units, and FLOW consumes a monthly rate:
@@ -178,7 +180,7 @@ describe('the production case, 2026-11-02', () => {
     currentMembers: 29,
     monthlyChurnRate,
     horizonMonths: 12,
-    realizationRate: 0.463,
+    realizationRate: 0.390,
   });
 
   it('pins the two churn readings, so neither is silently rounded', () => {
@@ -186,12 +188,12 @@ describe('the production case, 2026-11-02', () => {
     expect(churnFromObservedSurvival).toBeCloseTo(0.8485, 4);
   });
 
-  it('needs 212 members nominally and 458 once realization is applied', () => {
+  it('needs 212 members nominally and 544 once realization is applied', () => {
     // Stock does not depend on churn at all, which is why it is the stable number.
     const r = computeEnrollmentTarget(production(churnFromMedianTenure));
     expect(r.revenuePerMemberPerMonth).toBeCloseTo(5571 / 29, 10);
     expect(r.stockNominal).toBe(212);
-    expect(r.stockRealizationAdjusted).toBe(458);
+    expect(r.stockRealizationAdjusted).toBe(544);
     expect(computeEnrollmentTarget(production(churnFromObservedSurvival)).stockNominal).toBe(212);
   });
 
@@ -200,7 +202,7 @@ describe('the production case, 2026-11-02', () => {
     expect(r.flowReplacement).toBe(14); // ceil(29 * 0.4624) = ceil(13.41)
     expect(r.flowGrowth).toBe(16); // ceil((212 - 29) / 12) = ceil(15.25)
     expect(r.flowTotal).toBe(29); // ceil(13.41 + 15.25)
-    expect(r.flowTotalRealizationAdjusted).toBe(50); // ceil(13.41 + 35.75)
+    expect(r.flowTotalRealizationAdjusted).toBe(57); // ceil(13.41 + 42.92)
   });
 
   it('needs 40 a month on the observed-survival reading - the spread is the finding', () => {
@@ -208,7 +210,7 @@ describe('the production case, 2026-11-02', () => {
     expect(r.flowReplacement).toBe(25); // ceil(29 * 0.8485) = ceil(24.61)
     expect(r.flowGrowth).toBe(16);
     expect(r.flowTotal).toBe(40); // ceil(24.61 + 15.25)
-    expect(r.flowTotalRealizationAdjusted).toBe(61); // ceil(24.61 + 35.75)
+    expect(r.flowTotalRealizationAdjusted).toBe(68); // ceil(24.61 + 42.92)
   });
 
   it('shows replacement rivals growth, which a single blended target would hide', () => {

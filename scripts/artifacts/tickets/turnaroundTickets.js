@@ -56,7 +56,7 @@ const TICKETS = [
     decision: 'Whether the income line is a receivable winding down or a subscription '
       + 'book that can cancel. Those imply opposite plans.',
     reuse: 'The measured PaySimple reconciliation already in the turnaround model.',
-    haveEvidence: 'Eight months of P&L, PaySimple settlement data, a measured 46.3% '
+    haveEvidence: 'Eight months of P&L, PaySimple settlement data, a measured 39.0% '
       + 'realization rate.',
     missingEvidence: 'The QuickBooks transaction detail itself, with payee and memo.',
     outOfScope: 'Re-deriving the figures from PaySimple. This ticket is about getting the '
@@ -158,7 +158,7 @@ const TICKETS = [
     objective: 'Keep the book that funds the company paying, by giving subscribers '
       + 'somewhere to go before they hear their program is ending.',
     why: 'THIS IS THE HIGHEST-VALUE ACTION IN THE TURNAROUND PLAN. 124 live schedules '
-      + 'produce about $13,877 a month realized, roughly four times the entire new '
+      + 'produce about $11,025 a month measured, roughly three times the entire new '
       + 'business. On paper the book runs into 2028, but schedule end dates are the wrong '
       + 'risk model: a subscription book does not expire, it cancels. It is protected by '
       + 'subscribers believing they still receive something. "The program is ending" with '
@@ -166,7 +166,7 @@ const TICKETS = [
     audience: '124 existing paying subscribers, mostly on $250 a month.',
     decision: 'What they are offered, and at what price, to move into the AI membership.',
     reuse: 'The existing membership and the campaign engine. No new product.',
-    haveEvidence: 'The full schedule book, amounts, and the 46.3% realization rate.',
+    haveEvidence: 'The full schedule book, amounts, and the 39.0% realization rate.',
     missingEvidence: 'What these subscribers currently believe they receive.',
     outOfScope: 'The teach-out notice itself, which is C9.14 and must come AFTER this.',
     artifact: 'An approved retention offer and the segmented list it goes to.',
@@ -345,7 +345,7 @@ const TICKETS = [
       + 'plan against the receivable book.',
     metric: 'Monthly cost base after the decision, against the book it has to support.',
     risk: 'HIGHEST IN THE PLAN AND IRREVERSIBLE. People do not come back, and cutting ten '
-      + 'mentors to save $3,500 could strand $13,877 a month in collections.',
+      + 'mentors to save $3,500 could strand $11,025 a month in collections.',
     aliDecides: 'Ram decides. Ali supplies the split and the sequencing.',
     acceptance: [
       'The decision is taken once, in writing, with the evidence attached',

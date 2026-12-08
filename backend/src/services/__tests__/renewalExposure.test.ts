@@ -15,8 +15,14 @@ import {
   computeRenewalExposure,
 } from '../renewalExposure';
 
-/** Measured realization: 46.3% of billed dollars clear. */
-const REALIZATION = 0.463;
+/**
+ * Measured realization: 39.0% of billed dollars clear.
+ *
+ * Was 0.463 until 2026-12-08. The old rate's denominator omitted every `ReverseNSF`
+ * charge, so it flattered itself; see `turnaroundData.js`. Every pinned dollar figure
+ * below moved with it, which is the point of pinning them.
+ */
+const REALIZATION = 0.390;
 
 const rows = (n: number, row: RenewalRow): RenewalRow[] => Array.from({ length: n }, () => ({ ...row }));
 
@@ -70,20 +76,20 @@ describe('the annual cliff the ticket was raised about', () => {
       month: '2027-07',
       memberships: 3,
       nominalValue: 5364,
-      realizedValue: 2483.53,
+      realizedValue: 2091.96,
     });
     expect(r.months[1]).toEqual({
       month: '2027-11',
       memberships: 1,
       nominalValue: 1788,
-      realizedValue: 827.84,
+      realizedValue: 697.32,
     });
   });
 
-  it('is worth $3,311 realized, not $7,152 - a 2.2x difference in what is at stake', () => {
+  it('is worth $2,789 realized, not $7,152 - a 2.6x difference in what is at stake', () => {
     const r = computeRenewalExposure(annualOnly, REALIZATION);
-    expect(r.totalRealizedValue).toBe(3311.37);
-    expect(r.totalNominalValue / r.totalRealizedValue).toBeCloseTo(2.16, 2);
+    expect(r.totalRealizedValue).toBe(2789.28);
+    expect(r.totalNominalValue / r.totalRealizedValue).toBeCloseTo(2.56, 2);
   });
 });
 

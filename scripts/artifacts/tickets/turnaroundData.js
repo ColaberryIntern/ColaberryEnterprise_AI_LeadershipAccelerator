@@ -22,8 +22,31 @@
  * 3. INTAKE DID NOT STOP IN APRIL. 637 enrollments were created from July onward. The
  *    July cohort has 48 active learners and November has 37 starting on the 12th.
  *    Enrollment stopped for legacy Data Analytics, not for the business.
- * 4. LESS THAN HALF OF EVERY DRAFTED DOLLAR CLEARS. Realization is 46.3%, so planning on
- *    scheduled amounts overstates cash by roughly 2.2x.
+ * 4. LESS THAN HALF OF EVERY DRAFTED DOLLAR CLEARS. Realization is 39.0%, so planning on
+ *    scheduled amounts overstates cash by roughly 2.6x.
+ *
+ * ## The realization rate moved on 2026-12-08, from 46.3% to 39.0%
+ *
+ * The October figure was not arithmetically wrong. It was blind to one status. PaySimple
+ * reports a bank draft reversed for insufficient funds as `ReverseNSF`, and that string
+ * was in no status set our code knew, so those charges fell into an "other" bucket and
+ * left the attempted-dollar denominator entirely. Add them back to the October window and
+ * $136,777 of $350,431 is 39.0%. Measure the twelve complete months to 30 November 2026
+ * from scratch and $145,090 of $372,131 is also 39.0%. Two windows, two routes, the same
+ * answer to three figures. That agreement is corroboration, not proof, because the
+ * `ReverseNSF` dollars were totalled over the December sweep rather than the October one.
+ *
+ * EVERYTHING DERIVED FROM THE RATE WAS RECOMPUTED in the same change: every `realistic`
+ * value in the ISA run-off curve and every `realized` value in the live-book decay curve
+ * is nominal x rate, so leaving them at the old rate would have made this file disagree
+ * with itself while every self-check still passed.
+ *
+ * WHAT WAS NOT RE-MEASURED: the schedule counts and nominal amounts in LIVE_BOOK are
+ * still the 2026-10-21 pull. The 2026-12-08 processor read found 138 schedules billing
+ * and only 72 collecting anything, against the 124 recorded here, and it measured the
+ * legacy book directly at $11,025 a month rather than deriving it. Where the two
+ * disagree, the direct measurement in costInputsSeed.ts is the better number; this curve
+ * is now a shape, not a forecast.
  */
 
 /** Marks a figure that was looked for and could not be measured. */
@@ -59,6 +82,14 @@ const ONE_OFFS = [
 /* ── what account 4300 actually contains ──────────────────────────────────── */
 
 const CCPP_SRC = 'CCPP read-only SELECTs and live PaySimple schedule reads, 2026-10-21';
+
+/**
+ * The December re-measurement. Read charge by charge from PaySimple's own payment history
+ * rather than derived from a rate, and scoped to the legacy book by the fixed origin rule
+ * in backend/src/services/appOriginatedSchedules.ts.
+ */
+const PROCESSOR_SRC = 'PaySimple payment history read charge by charge over the twelve '
+  + 'complete months to 2026-11-30, measured 2026-12-08';
 
 /**
  * The account-name problem, which is the most important finding in this file.
@@ -110,15 +141,17 @@ const ACCOUNT_4300 = {
 const ISA_RUNOFF = {
   liveSchedules: 3,
   nominalRemaining: 7877,
-  realisticRemaining: 3647,
+  /* Every realistic figure below is nominal x REALIZATION.rate, recomputed at 0.390 on
+     2026-12-08. It was 3647 at the old 0.463. */
+  realisticRemaining: 3072,
   zeroBy: 'May 2027',
   curve: [
-    { month: '2026-11', nominal: 2877, realistic: 1332 },
-    { month: '2026-12', nominal: 1000, realistic: 463 },
-    { month: '2027-01', nominal: 1000, realistic: 463 },
-    { month: '2027-02', nominal: 1000, realistic: 463 },
-    { month: '2027-03', nominal: 1000, realistic: 463 },
-    { month: '2027-04', nominal: 1000, realistic: 463 },
+    { month: '2026-11', nominal: 2877, realistic: 1122 },
+    { month: '2026-12', nominal: 1000, realistic: 390 },
+    { month: '2027-01', nominal: 1000, realistic: 390 },
+    { month: '2027-02', nominal: 1000, realistic: 390 },
+    { month: '2027-03', nominal: 1000, realistic: 390 },
+    { month: '2027-04', nominal: 1000, realistic: 390 },
     { month: '2027-05', nominal: 0, realistic: 0 },
   ],
   src: CCPP_SRC,
@@ -127,28 +160,35 @@ const ISA_RUNOFF = {
 /**
  * The book that is actually paying the bills, and the assumption holding it up.
  *
- * 124 live schedules, roughly $13.9k a month realized, essentially flat through 2027
+ * 124 live schedules, roughly $11.7k a month realized, essentially flat through 2027
  * because the $250 plans are 60-month subscriptions ending in 2029 and later. Thirty have
  * no end date at all.
  *
  * THE ASSUMPTION DOING ALL THE WORK is that these subscribers keep paying after Data
  * Analytics is sunset. No dataset can settle it. It is the single largest financial risk
  * in the plan, and it is a service-delivery question rather than a finance question.
+ *
+ * READ THIS CURVE AS A SHAPE, NOT A FORECAST. Every `realized` figure is nominal x
+ * REALIZATION.rate and was recomputed at 0.390 on 2026-12-08; it had been 46.3%. The
+ * schedule counts and nominal amounts are still the 2026-10-21 pull. The December
+ * processor read found 138 schedules billing, only 72 of them collecting anything, and
+ * measured the book directly at $11,025 a month. Where the derivation and the direct
+ * measurement disagree, costInputsSeed.ts carries the measured figure and wins.
  */
 const LIVE_BOOK = {
   activeSchedules: 124,
   nominalMonthly: 29972,
-  realizedMonthly: 13877,
+  realizedMonthly: 11689,
   noEndDate: { schedules: 30, monthly: 5272 },
   decay: [
-    { month: 'Nov 2026', realized: 13877, schedules: 124 },
-    { month: 'Dec 2026', realized: 12869, schedules: 121 },
-    { month: 'Mar 2027', realized: 12753, schedules: 119 },
-    { month: 'Jun 2027', realized: 12090, schedules: 117 },
-    { month: 'Sep 2027', realized: 11743, schedules: 114 },
-    { month: 'Dec 2027', realized: 10933, schedules: 107 },
-    { month: 'Jun 2028', realized: 8271, schedules: 84 },
-    { month: 'Dec 2028', realized: 6650, schedules: 70 },
+    { month: 'Nov 2026', realized: 11689, schedules: 124 },
+    { month: 'Dec 2026', realized: 10840, schedules: 121 },
+    { month: 'Mar 2027', realized: 10742, schedules: 119 },
+    { month: 'Jun 2027', realized: 10184, schedules: 117 },
+    { month: 'Sep 2027', realized: 9892, schedules: 114 },
+    { month: 'Dec 2027', realized: 9209, schedules: 107 },
+    { month: 'Jun 2028', realized: 6967, schedules: 84 },
+    { month: 'Dec 2028', realized: 5602, schedules: 70 },
   ],
   keyRisk: 'If the program ends and service visibly stops, this book is exposed to mass '
     + 'cancellation and the real decay is far steeper than the end dates imply.',
@@ -178,14 +218,28 @@ const RECENT_ACTUALS = {
   src: CCPP_SRC,
 };
 
-/** Less than half of every drafted dollar clears. */
+/**
+ * Less than two dollars in five clears.
+ *
+ * Re-measured 2026-12-08. Was 0.463 until `ReverseNSF` was read as the bounce it is; see
+ * the realization section in this file's header for why both windows now say 39.0%.
+ */
 const REALIZATION = {
-  rate: 0.463,
-  settled: 136777,
-  attempted: 295141,
+  rate: 0.390,
+  settled: 145090,
+  attempted: 372131,
   monthlyReturns: '38 to 42 payments a month return or NSF, mostly $250 drafts',
-  implication: 'Planning on scheduled amounts overstates cash by about 2.2 times.',
-  src: CCPP_SRC,
+  implication: 'Planning on scheduled amounts overstates cash by about 2.6 times.',
+  supersedes: {
+    rate: 0.463,
+    settled: 136777,
+    attempted: 295141,
+    why: 'The attempted-dollar denominator omitted every ReverseNSF charge, because that '
+      + 'status matched no set our code knew and fell into an unread "other" bucket. '
+      + 'Adding those dollars back to the October window gives 39.0% as well.',
+    src: CCPP_SRC,
+  },
+  src: PROCESSOR_SRC,
 };
 
 /** Things that need doing this week, not this quarter. */
@@ -493,7 +547,7 @@ const OPEN_MEASUREMENTS = [
       + 'wages are invisible. No salaried decision can be made on evidence without it.',
     where: 'QuickBooks, via Aishwarya C and Durga Siralam', value: UNKNOWN },
   { what: 'Whether the 124-schedule subscription book survives the sunset',
-    why: 'It is roughly $13.9k a month realized and the single largest financial risk. No '
+    why: 'It is about $11.0k a month measured and the single largest financial risk. No '
       + 'dataset can answer it; it depends on what service subscribers still receive.',
     where: 'a business decision, informed by what delivery continues', value: UNKNOWN },
 ];

@@ -207,7 +207,7 @@ function build() {
     every source named &middot; nothing here has been decided</p>
 
   <p class="lede">The school's books look healthy. They are being held up by a
-  <strong>$13,877 a month subscription book that nobody is managing as a subscription
+  <strong>$11,025 a month subscription book that nobody is managing as a subscription
   book</strong>, attached to a program we are about to switch off. The new business earns
   ${money(gap.mrr)} a month from ${D.SUBSCRIPTIONS.distinctPayingHumans} people. The whole
   plan turns on not destroying the first while building the second.</p>
