@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weekly Live deck: what changed</title>
+<style>
+  :root{
+    --cherry:#E5121D; --ink:#0F1724; --slate:#475569; --mute:#64748B;
+    --line:#E2E8F0; --bg:#F7F9FC; --card:#FFFFFF;
+    --good:#0F7B4F; --goodbg:#E7F5EE; --warn:#9A6400; --warnbg:#FDF4E3;
+    --bad:#B3121B; --badbg:#FDECEC; --blue:#1F4E8C; --bluebg:#EAF1FA;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 28px 72px}
+
+  header{background:var(--ink);color:#fff;padding:44px 0 38px;margin-bottom:34px}
+  header .wrap{padding-bottom:0}
+  .eyebrow{font-size:11px;letter-spacing:2.4px;text-transform:uppercase;
+    color:#93A4BC;font-weight:800;margin-bottom:12px}
+  h1{margin:0 0 14px;font-size:clamp(25px,3.3vw,38px);line-height:1.17;font-weight:800;letter-spacing:-.4px}
+  h1 em{font-style:normal;color:#FF6A71}
+  .sub{color:#C6D2E2;font-size:17px;max-width:74ch;margin:0}
+  .meta{margin-top:24px;display:flex;flex-wrap:wrap;gap:10px}
+  .meta a,.meta span{font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:999px;
+    background:rgba(255,255,255,.09);color:#DCE6F2;text-decoration:none;border:1px solid rgba(255,255,255,.16)}
+  .meta a:hover{background:rgba(255,255,255,.17)}
+
+  h2{font-size:12px;letter-spacing:2.2px;text-transform:uppercase;color:var(--mute);
+    font-weight:800;margin:44px 0 16px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:16px}
+  .card h3{margin:0 0 9px;font-size:18px;font-weight:800;letter-spacing:-.2px}
+  .card p{margin:0 0 10px;color:var(--slate)}
+  .card p:last-child{margin-bottom:0}
+
+  /* the before/after diagram */
+  .flow{display:grid;grid-template-columns:1fr auto 1fr;gap:0;align-items:stretch;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}
+  .flow>div{padding:22px 24px}
+  .flow .mid{display:flex;align-items:center;justify-content:center;
+    background:var(--bg);border-left:1px solid var(--line);border-right:1px solid var(--line);
+    font-size:26px;color:var(--mute);padding:22px 16px}
+  .flow .lab{font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:800;margin-bottom:12px}
+  .was .lab{color:var(--bad)} .now .lab{color:var(--good)}
+  .step{display:flex;gap:10px;align-items:flex-start;margin-bottom:9px;font-size:14.5px;color:var(--slate)}
+  .step:last-child{margin-bottom:0}
+  .step b{flex:none;width:19px;height:19px;border-radius:50%;font-size:11px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;margin-top:2px;color:#fff}
+  .was .step b{background:var(--bad)} .now .step b{background:var(--good)}
+  .dead{color:var(--bad);font-weight:700}
+
+  /* the cockpit picture */
+  .cockpit{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;gap:8px;margin:4px 0 0}
+  .pane{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:13px 12px;min-height:104px}
+  .pane.notes{background:var(--ink);border-color:var(--ink)}
+  .pane .pt{font-size:10px;letter-spacing:1.6px;text-transform:uppercase;font-weight:800;
+    color:var(--mute);margin-bottom:7px}
+  .pane.notes .pt{color:#93A4BC}
+  .pane .pb{font-size:13px;color:var(--slate);line-height:1.4}
+  .pane.notes .pb{color:#C6D2E2}
+
+  table{width:100%;border-collapse:collapse;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}
+  th{text-align:left;font-size:10.5px;letter-spacing:1.7px;text-transform:uppercase;color:var(--mute);
+    padding:13px 16px;background:var(--bg);border-bottom:1px solid var(--line);font-weight:800}
+  td{padding:14px 16px;border-bottom:1px solid var(--line);font-size:14.5px;color:var(--slate);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td strong{color:var(--ink)}
+  code{font:13px/1.4 "SF Mono",Consolas,monospace;background:var(--bg);
+    border:1px solid var(--line);border-radius:5px;padding:1.5px 5px;color:var(--ink)}
+
+  .chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;
+    padding:3px 10px;border-radius:999px;white-space:nowrap}
+  .c-good{background:var(--goodbg);color:var(--good)}
+  .c-warn{background:var(--warnbg);color:var(--warn)}
+  .c-bad{background:var(--badbg);color:var(--bad)}
+  .c-blue{background:var(--bluebg);color:var(--blue)}
+
+  .lesson{background:var(--ink);color:#fff;border-radius:14px;padding:28px 30px;margin-bottom:16px}
+  .lesson h3{margin:0 0 12px;font-size:20px;font-weight:800;color:#fff;letter-spacing:-.2px}
+  .lesson p{color:#C6D2E2;margin:0 0 12px}
+  .lesson p:last-child{margin-bottom:0}
+  .lesson .gates{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+  .lesson .gate{font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:8px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#DCE6F2}
+  .lesson .gate span{color:#8FD16B}
+  .lesson .verdict{background:rgba(255,106,113,.13);border:1px solid rgba(255,106,113,.34);
+    border-radius:9px;padding:14px 16px;color:#FFD9DB;font-weight:700;font-size:15px}
+
+  .ladder{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:16px}
+  .rung{display:flex;align-items:center;gap:13px;padding:13px 20px;border-bottom:1px solid var(--line);font-size:14.5px}
+  .rung:last-child{border-bottom:none}
+  .rung .dot{flex:none;width:21px;height:21px;border-radius:50%;display:flex;align-items:center;
+    justify-content:center;font-size:12px;font-weight:800;color:#fff}
+  .rung.done .dot{background:var(--good)} .rung.done{color:var(--slate)}
+  .rung.here .dot{background:var(--cherry)} .rung.here{background:#FEF5F5;font-weight:700;color:var(--ink)}
+  .rung.todo .dot{background:#CBD5E1} .rung.todo{color:var(--mute)}
+
+  .you{border-left:4px solid var(--cherry)}
+  ul{margin:0;padding-left:20px;color:var(--slate)} li{margin-bottom:7px} li:last-child{margin-bottom:0}
+  footer{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);
+    color:var(--mute);font-size:13px}
+  @media(max-width:860px){
+    .flow,.cockpit{grid-template-columns:1fr}
+    .flow .mid{border:none;border-top:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(90deg)}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="eyebrow">Colaberry Live &middot; 7 December 2026 &middot; Session CC-20261015-t6q2</div>
+    <h1>The deck can be changed through the product now, instead of <em>by hand in the database</em>.</h1>
+    <p class="sub">Five changes, one pull request. The presenter cockpit and the copy button live in the
+      renderer, a save can no longer silently destroy a hand-edit, and the governance vote is a rule the
+      deck writer cannot skip rather than a request it might honour.</p>
+    <div class="meta">
+      <a href="https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4792">Pull request #4792</a>
+      <span>7 commits &middot; 16 files</span>
+      <span>62,725 tests passing</span>
+      <span>Awaiting your merge</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <h2>What was actually wrong</h2>
+
+  <div class="flow">
+    <div class="was">
+      <div class="lab">Before &middot; every save destroyed the deck</div>
+      <div class="step"><b>1</b><div>The cockpit was added <strong>by hand</strong> to the HTML stored in the database, on 30 November.</div></div>
+      <div class="step"><b>2</b><div>It existed <strong>nowhere in the renderer</strong>.</div></div>
+      <div class="step"><b>3</b><div>So a save re-rendered from the plan and <span class="dead">deleted it</span>, every time.</div></div>
+      <div class="step"><b>4</b><div>On 7 December that happened <strong>two hours before class</strong>. Recovered from a backup.</div></div>
+    </div>
+    <div class="mid">&rarr;</div>
+    <div class="now">
+      <div class="lab">After &middot; a save reproduces it</div>
+      <div class="step"><b>1</b><div>The cockpit is <strong>in the renderer</strong>, ported verbatim out of the live deck.</div></div>
+      <div class="step"><b>2</b><div>Save and Rebuild now <strong>rebuild the three panes</strong> instead of removing them.</div></div>
+      <div class="step"><b>3</b><div>A deck edited by hand is <strong>refused, not overwritten</strong>.</div></div>
+      <div class="step"><b>4</b><div>The hand-built reference moves with the renderer, so they cannot drift apart again.</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>The presenter view that was lost, now built from source</h3>
+    <p>Four columns: your notes, and the three live panes beside them.</p>
+    <div class="cockpit">
+      <div class="pane notes"><div class="pt">Your notes</div><div class="pb">Slide, clocks, what to say, next up. Arrow keys drive the room.</div></div>
+      <div class="pane"><div class="pt">Class chat</div><div class="pb">The student chat, opened full bleed, reloaded if it misses a check-in.</div></div>
+      <div class="pane"><div class="pt">What attendees see</div><div class="pb">The follow-along card exactly as the room has it.</div></div>
+      <div class="pane"><div class="pt">Live room</div><div class="pb">Questions, pulse and moments, with the Live tab already selected for you.</div></div>
+    </div>
+  </div>
+
+  <h2>The five changes</h2>
+
+  <table>
+    <tr><th style="width:27%">Change</th><th>What it means for you</th><th style="width:16%">Proof</th></tr>
+    <tr>
+      <td><strong>The cockpit is in the renderer</strong></td>
+      <td>Save and Rebuild stop being dangerous. Until this landed, <strong>Rebuild from the plan</strong> was off limits.</td>
+      <td><span class="chip c-good">tested on output</span></td>
+    </tr>
+    <tr>
+      <td><strong>Copy the check-in link</strong></td>
+      <td>One click on the lobby slide puts the link on your clipboard for the Zoom chat. Uses the brand token, not a second red.</td>
+      <td><span class="chip c-good">tested</span></td>
+    </tr>
+    <tr>
+      <td><strong>A save cannot destroy a hand-edit</strong></td>
+      <td>Studio records a fingerprint of what it wrote. If the deck changed since, it <strong>refuses and tells you what to do</strong>. Rebuild still overrides deliberately.</td>
+      <td><span class="chip c-good">4 mutations caught</span></td>
+    </tr>
+    <tr>
+      <td><strong>The class opens and closes on the same vote</strong></td>
+      <td>Who at work may read your AI chat, asked before any teaching and again at the end, same four options, so <strong>the room watches its own answer move</strong>. A plan without that pair is rejected.</td>
+      <td><span class="chip c-good">4 rejection cases</span></td>
+    </tr>
+    <tr>
+      <td><strong>Students write the rule, not copy it</strong></td>
+      <td>The first hands-on prompt turns their <em>own</em> vote into a written access rule. Plus a slide stating the rule plainly, and a cold open that has to be something that really happens at work.</td>
+      <td><span class="chip c-blue">writer prompt</span></td>
+    </tr>
+  </table>
+
+  <h2>The part worth your two minutes</h2>
+
+  <div class="lesson">
+    <h3>The port shipped broken, and every single check was green.</h3>
+    <p>The extraction dropped <strong>one character</strong>: the closing quote of a long style string. That
+      left the deck's JavaScript unterminated, so the browser threw the whole script away. No slide
+      navigation, no check-in link, no QR, no polls, no presenter window at all. Strictly worse than the
+      bug I was there to fix.</p>
+    <div class="gates">
+      <div class="gate"><span>&#10003;</span> TypeScript passed</div>
+      <div class="gate"><span>&#10003;</span> 54 tests passed</div>
+      <div class="gate"><span>&#10003;</span> The byte-for-byte reference check passed</div>
+      <div class="gate"><span>&#10003;</span> Every cockpit assertion passed</div>
+    </div>
+    <p>TypeScript cannot see inside a string. The reference check compared two files that were missing the
+      <em>same</em> character, so they agreed on being wrong. And the assertions passed because the text
+      genuinely was in the source. An independent verifier that actually tried to <strong>parse what gets
+      shipped</strong> is what found it.</p>
+    <div class="verdict">So the fix is not the character. There is now a test that compiles the deck's
+      emitted JavaScript. Putting that one character back wrong fails two tests where it previously
+      failed none.</div>
+  </div>
+
+  <div class="card">
+    <h3>Three more caught before they shipped, none of them by me</h3>
+    <ul>
+      <li><strong>Rebuild from the plan would have broken.</strong> The override flag was wired to a code path that never saves, so it could never have fired.</li>
+      <li><strong>The new fingerprint would have been silently thrown away</strong> by any unrelated settings save, quietly disarming the protection.</li>
+      <li><strong>The copy button lied.</strong> If the clipboard was blocked it still said "Copied" having copied nothing. Mid-class you would paste an empty message and learn from the room.</li>
+      <li>And one of my own tests was <strong>passing on a commented-out line</strong>. Mutation testing is what exposed it.</li>
+    </ul>
+  </div>
+
+  <h2>Where this sits</h2>
+
+  <div class="ladder">
+    <div class="rung done"><div class="dot">&#10003;</div><div>Built &mdash; 5 changes across 16 files</div></div>
+    <div class="rung done"><div class="dot">&#10003;</div><div>Tested locally &mdash; 62,725 passing, failing set identical to main, 9 mutation checks caught</div></div>
+    <div class="rung done"><div class="dot">&#10003;</div><div>Independently audited and verified &mdash; the audit and the verifier found four real defects between them</div></div>
+    <div class="rung done"><div class="dot">&#10003;</div><div>Pushed, pull request #4792 open</div></div>
+    <div class="rung here"><div class="dot">&rarr;</div><div>Waiting on your merge &mdash; I cannot merge</div></div>
+    <div class="rung todo"><div class="dot">5</div><div>Deploy backend, digest pinned</div></div>
+    <div class="rung todo"><div class="dot">6</div><div>Verify on production &mdash; a real Save and Rebuild on a rehearsal session, checking the cockpit survives in both the database <em>and</em> the page that gets served</div></div>
+  </div>
+
+  <h2>What I need from you</h2>
+
+  <div class="card you">
+    <h3>One thing now, three decisions when you have a moment</h3>
+    <p><strong>Now:</strong> merge <a href="https://github.com/ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator/pull/4792">#4792</a>.
+      I will deploy and verify on production, then confirm the cockpit survives a real Save and a real Rebuild.</p>
+    <p><strong>Not in this pull request, because they are judgement calls rather than build work:</strong></p>
+    <ul>
+      <li><strong>Tonight's deck is out of step with its plan.</strong> The stored deck carries the slide 4
+        you rewrote and the plan still holds the original. The class has aired, so re-rendering would
+        replace what actually went out. Your call which one becomes the record.</li>
+      <li><strong>Last week's replay is still held back.</strong> Two recordings unbound, 49 minutes of
+        footage after the broadcast ended, waiting on your review.</li>
+      <li><strong>The Weekly Live room still points at the closed November cohort</strong>, while these are
+        December batch events.</li>
+    </ul>
+  </div>
+
+  <footer>
+    Session CC-20261015-t6q2 &middot; branch <code>workstream/live-deck-cockpit-governance</code> &middot;
+    full record in <code>docs/sessions/CC-20261015-t6q2.md</code>.
+    Nothing in production has changed yet.
+  </footer>
+
+</div>
+</body>
+</html>

@@ -61,7 +61,15 @@ export interface Slot<T> {
 export interface OpeningCopy { title: string; body: string }
 export interface HookCopy { headline: string; caption: string }
 
-export interface CustomDeck { html: string; guideHtml: string | null }
+export interface CustomDeck {
+  html: string;
+  guideHtml: string | null;
+  /** sha256 of `html` as Studio wrote it, so Studio can tell its own output from a deck
+   *  edited by hand since (see weeklyLive/deck/deckGuard.ts). Carried through the merge
+   *  below because any kit-config save would otherwise strip it and silently disarm the
+   *  guard. Null for a deck written before Studio recorded one. */
+  htmlSha256?: string | null;
+}
 
 export interface KitConfig {
   storyBeats: CountAndOverride<StoryBeatOverride>;
@@ -200,7 +208,7 @@ function mergeSlot<T>(saved: unknown, fallback: Slot<T>): Slot<T> {
 function mergeCustomDeck(saved: unknown): CustomDeck | null {
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<CustomDeck>;
   if (typeof s.html !== 'string' || !s.html.trim()) return null;
-  return { html: s.html, guideHtml: typeof s.guideHtml === 'string' && s.guideHtml.trim() ? s.guideHtml : null };
+  return { html: s.html, guideHtml: typeof s.guideHtml === 'string' && s.guideHtml.trim() ? s.guideHtml : null, htmlSha256: typeof s.htmlSha256 === 'string' && s.htmlSha256 ? s.htmlSha256 : null };
 }
 
 /** Merge a possibly-partial/possibly-null saved config over the defaults —

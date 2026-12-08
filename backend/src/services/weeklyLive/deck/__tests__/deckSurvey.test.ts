@@ -20,7 +20,7 @@ describe('contract', () => {
   it('blueprints saved before WL5.6 (no survey field) still parse; a survey parses too', () => {
     const old = JSON.parse(JSON.stringify(sampleBlueprint()));
     expect(old.slides[0]).not.toHaveProperty('survey');
-    expect(parseBlueprint(old).slides).toHaveLength(15);
+    expect(parseBlueprint(old).slides).toHaveLength(16);
     expect(parseBlueprint(JSON.parse(JSON.stringify(withSurvey()))).slides[9].survey).toEqual(SURVEY);
   });
   it('the writer schema always asks for survey (strict mode needs every key) and the prompt explains it', () => {

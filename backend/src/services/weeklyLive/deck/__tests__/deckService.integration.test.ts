@@ -4,6 +4,8 @@
  * deck Studio did not build, never touching an adopted class, and a byte-identical rebuild.
  * SKIPS without DATABASE_URL. Never point it at production: it creates and drops tables.
  */
+import { createHash } from 'crypto';
+
 export {};
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
@@ -67,7 +69,7 @@ describeIfDb('the deck service against Postgres', () => {
     const { sid, pid, tid } = await chosen('created', { theaterEnabled: false });
     await ready(pid, tid);
     const s1 = await svc.startDeck(pid, false, jest.fn());
-    expect(s1).toMatchObject({ status: 'ready', saved: true, slides: 15, sessionId: sid });
+    expect(s1).toMatchObject({ status: 'ready', saved: true, slides: 16, sessionId: sid });
     const first = await deckOf(sid);
     expect(first).toContain(svc.STUDIO_MARK);
     expect(await one(`SELECT kit_config_json->'theaterEnabled' AS t FROM live_sessions WHERE id = '${sid}'`)).toEqual({ t: false });
@@ -80,6 +82,36 @@ describeIfDb('the deck service against Postgres', () => {
     await ready(pid, tid);
     await expect(svc.saveDeck(pid)).rejects.toMatchObject({ code: 'foreign_deck' });
     expect(await deckOf(sid)).toBe('<html>hand built</html>');
+  });
+
+  it('records the hash of the deck it wrote, in the row', async () => {
+    const { sid, pid, tid } = await chosen();
+    await ready(pid, tid);
+    await svc.startDeck(pid, false, jest.fn());
+    const row = await one<{ hash: string | null }>(`SELECT kit_config_json->'customDeck'->>'htmlSha256' AS hash FROM live_sessions WHERE id = '${sid}'`);
+    expect(row.hash).toHaveLength(64);
+    expect(row.hash).toBe(createHash('sha256').update((await deckOf(sid))!).digest('hex'));
+  });
+
+  // The regression this whole change exists for: on 2026-12-07 the cockpit was hand-added to a
+  // stored deck and the next save re-rendered over it, two hours before a live class.
+  it('refuses to overwrite a deck edited since Studio wrote it, and a rewrite still replaces it', async () => {
+    const { sid, pid, tid } = await chosen();
+    await ready(pid, tid);
+    await svc.startDeck(pid, false, jest.fn());
+    const written = (await deckOf(sid))!;
+
+    // Someone edits the stored html by hand. The recorded hash no longer describes it.
+    const edited = written.replace('</body>', '<div id="added-by-hand"></div></body>');
+    expect(edited).not.toBe(written);
+    await sequelize.query(`UPDATE live_sessions SET kit_config_json = jsonb_set(kit_config_json, '{customDeck,html}', to_jsonb($html::text)) WHERE id = '${sid}'`, { bind: { html: edited } });
+
+    await expect(svc.saveDeck(pid)).rejects.toMatchObject({ status: 409, code: 'hand_edited_deck' });
+    expect(await deckOf(sid)).toBe(edited);   // and the hand-edit is still there
+
+    // Rebuild from the plan is an explicit replace, so it goes through.
+    await svc.saveDeck(pid, { force: true });
+    expect(await deckOf(sid)).toBe(written);
   });
 
   it('leaves an adopted class alone', async () => {

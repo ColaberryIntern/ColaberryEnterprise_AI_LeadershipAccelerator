@@ -34,8 +34,22 @@ export function deckScript(): string {
     var a = s.querySelector('[data-claude]'); if (a) a.href = CLAUDE + encodeURIComponent(d.prompt.text);
   });
   function copyText(t, btn){
-    var done = function(){ if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function(){ btn.textContent = o; }, 1400); } };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, done); else done();
+    var flash = function(msg, ms){ if (btn) { var o = btn.textContent; btn.textContent = msg; setTimeout(function(){ btn.textContent = o; }, ms); } };
+    var ok = function(){ flash('Copied ✓', 1400); };
+    /* A denied or absent Clipboard API used to report success having copied nothing, which
+       mid-class is worse than saying so: Ali pastes an empty chat message and finds out from
+       the room. Try the old selection trick first, and only then admit it. */
+    var fallback = function(){
+      var a = null;
+      try {
+        a = document.createElement('textarea'); a.value = t;
+        a.style.position = 'fixed'; a.style.top = '-1000px'; a.style.opacity = '0';
+        document.body.appendChild(a); a.select();
+        return document.execCommand('copy');
+      } catch (e) { return false; } finally { if (a && a.parentNode) a.parentNode.removeChild(a); }
+    };
+    var no = function(){ if (fallback()) ok(); else flash('Could not copy. Select the link and copy it.', 2600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, no); else no();
   }
 
   /* ---- poll slides, built from data-* (same markup as the Open House) ---- */
@@ -169,24 +183,52 @@ ${deckSurveyScript()}
     '.link{background:#16233a;font-size:13px;word-break:break-all}.link .lab{color:#9fb3c8}' +
     '.next{color:#9fb3c8;font-size:14px;margin-top:12px}.next b{color:#e7eef6}' +
     '.nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 14px;background:#0b1220;border-top:1px solid #22324d}.nav button{flex:1;font-size:18px;padding:12px}' +
-    '.live{font-size:12px;color:#9fb3c8;margin-left:auto}';
+    '.live{font-size:12px;color:#9fb3c8;margin-left:auto}' + 'html,body{height:100%}body{overflow:hidden}.cockpit{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;height:100vh}.c1{position:relative;overflow-y:auto;height:100vh;min-width:0}.c1 .nav{position:sticky;left:auto;right:auto}.pane{display:flex;flex-direction:column;height:100vh;border-left:2px solid #22324d;min-width:0}.pane h4{margin:0;padding:8px 12px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9fb3c8;background:#0f1a2e;display:flex;gap:8px;align-items:center;min-height:40px;box-sizing:border-box}.pane h4 button{margin-left:auto;font-size:11px;padding:4px 10px;letter-spacing:0;text-transform:none}.pane iframe{flex:1;border:0;width:100%;background:#fff}';
   function mmss(ms){ var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  /* ---- presenter cockpit: chat, attendee view and the Studio Live tab beside the notes (Ali, 2026-11-30) ---- */
+  var cockpitTimer = null, liveOpened = false, chatStyled = false, lastChatReload = 0;
+  function paneDoc(id){ try { var f = pw.document.getElementById(id); return f && f.contentDocument; } catch (e) { return null; } }
+  function wireCockpit(){
+    var base = '';
+    try { base = new URL(K.checkinUrl || K.liveStateUrl || location.href).origin; } catch (e) { base = ''; }
+    var d = pw.document;
+    if (K.checkinUrl) { d.getElementById('cbChat').src = K.checkinUrl; d.getElementById('cbView').src = K.checkinUrl; }
+    if (base && K.sessionId) d.getElementById('cbLive').src = base + '/admin/live/studio/' + K.sessionId;
+    liveOpened = false; chatStyled = false;
+    if (cockpitTimer) clearInterval(cockpitTimer);
+    cockpitTimer = setInterval(function(){
+      if (!pw || pw.closed) { clearInterval(cockpitTimer); return; }
+      var live = paneDoc('cbLive');
+      if (live && !liveOpened) { var t = live.getElementById('ws-tab-live'); if (t) { t.click(); liveOpened = true; } }
+      var chat = paneDoc('cbChat'), view = paneDoc('cbView');
+      if (!chat) return;
+      var panel = chat.querySelector('[data-testid="chat-panel"]'), fab = chat.querySelector('[data-testid="chat-open"]');
+      if (!panel && fab) fab.click();
+      if (panel && !chatStyled && chat.head) { var st = chat.createElement('style'); st.textContent = '.cbchat-panel{position:fixed!important;inset:0!important;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border-radius:0!important;z-index:9999!important}.cbchat-close{display:none!important}'; chat.head.appendChild(st); chatStyled = true; }
+      // Checked in on the attendee pane but the chat pane still shows the form: reload it once to pick up the pass.
+      var viewIn = view && (view.querySelector('[data-testid="chat-open"]') || view.querySelector('[data-testid="chat-panel"]'));
+      if (!panel && !fab && viewIn && Date.now() - lastChatReload > 10000) { lastChatReload = Date.now(); chatStyled = false; try { chat.location.reload(); } catch (e) { pw.document.getElementById('cbChat').src = K.checkinUrl; } }
+    }, 1500);
+  }
   function openPresenter(){
     var sw = (screen && screen.availWidth) || 1440, sh = (screen && screen.availHeight) || 900;
-    var w = Math.max(340, Math.round(sw / 5));
-    pw = window.open('', 'cb-presenter-wl', 'popup=yes,width=' + w + ',height=' + sh + ',left=' + (sw - w) + ',top=0');
+    var w = sw;
+    pw = window.open('', 'cb-presenter-wl', 'popup=yes,width=' + w + ',height=' + sh + ',left=0,top=0');
+    try { if (pw) { pw.moveTo(0, 0); pw.resizeTo(w, sh); } } catch (e) { /* the browser may refuse; the window still works */ }
     if (!pw) { pnbtn.classList.remove('hide'); pnbtn.textContent = '🗒️ Pop-ups blocked: click here for the presenter window'; return; }
-    if (!pw.document.getElementById('pv')) {
+    if (!pw.document.querySelector('.cockpit')) {
       pw.document.open();
-      pw.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Presenter · Weekly Live</title><style>' + PCSS + '</style></head><body><div id="pv"></div><div class="nav"><button data-nav="-1">◀ Back</button><button class="pri" data-nav="1">Next ▶</button></div></body></html>');
+      pw.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Presenter · Weekly Live</title><style>' + PCSS + '</style></head><body><div class="cockpit"><div class="c1"><div id="pv"></div><div class="nav"><button data-nav="-1">◀ Back</button><button class="pri" data-nav="1">Next ▶</button></div></div><div class="pane"><h4>Class chat</h4><iframe id="cbChat" title="Class chat"></iframe></div><div class="pane"><h4>What attendees see<button data-reload="cbView">Reload</button></h4><iframe id="cbView" title="What attendees see"></iframe></div><div class="pane"><h4>Live room: questions, pulse, moments<button data-reload="cbLive">Reload</button></h4><iframe id="cbLive" title="Live room"></iframe></div></div></body></html>');
       pw.document.close();
       pw.document.addEventListener('keydown', onKey);
       pw.document.addEventListener('click', onPresenterClick);
+      wireCockpit();
     }
     pnbtn.classList.add('hide');
     renderPresenter();
   }
   function onPresenterClick(e){
+    var rl = e.target.closest('[data-reload]'); if (rl) { var f = pw.document.getElementById(rl.getAttribute('data-reload')); if (f) { f.src = f.src; if (f.id === 'cbLive') liveOpened = false; } return; }
     var n = e.target.closest('[data-nav]'); if (n) { show(i + Number(n.getAttribute('data-nav'))); return; }
     var li = e.target.closest('[data-say]');
     if (li) { var k = Number(li.getAttribute('data-say')); checked[i] = checked[i] || {}; checked[i][k] = !checked[i][k]; renderPresenter(); return; }
@@ -235,6 +277,11 @@ ${deckSurveyScript()}
     if (sb) { e.stopPropagation(); surveyAct(sb.dataset.sact); return; }
     var cp = e.target.closest('[data-copy]');
     if (cp) { e.stopPropagation(); var d = DATA[i]; if (d.prompt) copyText(d.prompt.text, cp); return; }
+    // The lobby's check-in link and its button: the fastest way to get the link into the
+    // Zoom chat mid-class. Handled before the advance-the-slide fallthrough below, because
+    // the link itself is a div and would otherwise page forward instead of copying.
+    var ck = e.target.closest('[data-copycheckin]');
+    if (ck) { e.stopPropagation(); if (K.checkinUrl) copyText(K.checkinUrl, ck.tagName === 'BUTTON' ? ck : document.querySelector('button[data-copycheckin]')); return; }
     if (e.target.closest('a,button,.pcard')) return;
     if (!autoTried) { autoTried = true; if (!pw) openPresenter(); }
     if (e.clientX > innerWidth * 0.5) show(i + 1); else show(i - 1);

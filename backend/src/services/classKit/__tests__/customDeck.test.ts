@@ -32,7 +32,26 @@ describe('injectCustomDeckLive', () => {
 describe('KitConfig.customDeck', () => {
   it('keeps a deck with html, and its guide', () => {
     expect(mergeKitConfig({ customDeck: { html: '<p>x</p>', guideHtml: '<p>g</p>' } }).customDeck)
-      .toEqual({ html: '<p>x</p>', guideHtml: '<p>g</p>' });
+      .toEqual({ html: '<p>x</p>', guideHtml: '<p>g</p>', htmlSha256: null });
+  });
+
+  // The merge rebuilds this object field by field, so anything it does not name is dropped.
+  // Studio's deck hash lives here, and every kit-config save goes through this function
+  // (sessionKitConfigService.ts), so leaving it out would silently disarm the guard that
+  // stops a hand-edited deck being overwritten.
+  it('carries the deck hash through, so a kit-config save does not strip it', () => {
+    const hash = 'a'.repeat(64);
+    expect(mergeKitConfig({ customDeck: { html: '<p>x</p>', guideHtml: null, htmlSha256: hash } }).customDeck)
+      .toEqual({ html: '<p>x</p>', guideHtml: null, htmlSha256: hash });
+    // A round trip through the merge twice is still the same hash.
+    const once = mergeKitConfig({ customDeck: { html: '<p>x</p>', htmlSha256: hash } });
+    expect(mergeKitConfig(once).customDeck!.htmlSha256).toBe(hash);
+  });
+
+  it('treats a malformed hash as absent rather than trusting it', () => {
+    for (const bad of [42, null, '', {}, []]) {
+      expect(mergeKitConfig({ customDeck: { html: '<p>x</p>', htmlSha256: bad } }).customDeck!.htmlSha256).toBeNull();
+    }
   });
   it('drops an empty or malformed deck back to the generated one', () => {
     expect(mergeKitConfig({ customDeck: { html: '   ' } }).customDeck).toBeNull();
@@ -40,6 +59,6 @@ describe('KitConfig.customDeck', () => {
     expect(mergeKitConfig({}).customDeck).toBeNull();
   });
   it('treats a missing guide as null', () => {
-    expect(mergeKitConfig({ customDeck: { html: '<p>x</p>' } }).customDeck).toEqual({ html: '<p>x</p>', guideHtml: null });
+    expect(mergeKitConfig({ customDeck: { html: '<p>x</p>' } }).customDeck).toEqual({ html: '<p>x</p>', guideHtml: null, htmlSha256: null });
   });
 });

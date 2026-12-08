@@ -11,6 +11,10 @@ import type { SessionBlueprint } from './deckBlueprint';
  * Pure. Returns every problem as a sentence, so a failed generation can be shown and fixed, not guessed.
  */
 export const CLASS_MINUTES = 60;
+/** The stance vote has to land while the room is still forming its view, not after the teaching. */
+export const OPENING_SLIDES = 6;
+/** And the re-ask has to land before the recap closes the class. */
+export const CLOSING_SLIDES = 4;
 export const MAX_SLIDE_MINUTES = 10;
 export const TITLE_HEADLINE_WORDS = 7;
 export const HEADLINE_WORDS = 12;
@@ -23,6 +27,30 @@ function kindOf(path: string): FieldKind | null {
   if (/\.(do|prompt\.text|prompt\.expect)$/.test(path) || /\.poll\.(key|kind)$/.test(path) || /\.kind$/.test(path)) return 'asset';
   if (/\.(say\[\d+\]|read|clip)$/.test(path) || /^soundBites/.test(path)) return 'voiceover';
   return 'onScreen';
+}
+
+const sameOptions = (a: string[], b: string[]) => a.length === b.length && a.every((o, k) => o === b[k]);
+
+/**
+ * The class has to open and close on the same question, so the room watches its own answer
+ * move. Asking once teaches; asking twice shows the shift, and the shift is the lesson.
+ *
+ * Enforced here rather than asked for in the writer's prompt because a prompt is a request
+ * and this is a requirement: LLMs are probabilistic, production is not.
+ *
+ * The message names the remedy, not just the defect. Two polls that share a key are already
+ * rejected below, and a writer re-asking the same question will reuse the key by instinct.
+ * It gets exactly one repair round, so a sentence that only reported "the pair is missing"
+ * would spend that round on a rule it was never told.
+ */
+export function stancePairProblems(s: SessionBlueprint['slides']): string[] {
+  const at = s.map((x, k) => (x.poll ? k : -1)).filter((k) => k >= 0);
+  const opening = at.filter((k) => k < OPENING_SLIDES);
+  const closing = at.filter((k) => k >= s.length - CLOSING_SLIDES);
+  if (!opening.length || !closing.length || !opening.some((a) => closing.some((b) => sameOptions(s[a].poll!.options, s[b].poll!.options)))) {
+    return [`the class must open and close on the same question: one vote in the first ${OPENING_SLIDES} slides and one in the last ${CLOSING_SLIDES}, with the same options in the same order but a different poll key, so the room sees its own answer change`];
+  }
+  return [];
 }
 
 export function validateBlueprint(bp: SessionBlueprint, ctx: LintContext = {}): string[] {
@@ -45,7 +73,8 @@ export function validateBlueprint(bp: SessionBlueprint, ctx: LintContext = {}): 
   if (handsOn.length < 2) bad.push(`${handsOn.length} hands-on slides, at least 2 needed`);
   if (!s.some((x) => x.kind === 'hotseat')) bad.push('no hot seat slide');
   const polls = s.filter((x) => x.poll);
-  if (polls.length < 2) bad.push(`${polls.length} live votes, at least 2 needed`);
+  if (polls.length < 3) bad.push(`${polls.length} live votes, at least 3 needed`);
+  for (const problem of stancePairProblems(s)) bad.push(problem);
   const surveys = s.filter((x) => x.survey);
   if (surveys.length > 2) bad.push(`${surveys.length} class surveys, at most 2`);
   const keys = [...polls.map((x) => x.poll!.key), ...surveys.map((x) => x.survey!.key)];
