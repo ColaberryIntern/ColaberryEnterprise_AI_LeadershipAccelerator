@@ -1,7 +1,7 @@
 // WC2.0 (CC-20261205-sch1): the owner-only Discord office bot form. The token is sent as botSecret, cleared from the
 // page once saved, never prefilled, and only the last 4 are ever shown. Non-owners see nothing and make no call.
 jest.mock('../../../utils/api', () => ({ __esModule: true, default: { get: jest.fn(), put: jest.fn(), post: jest.fn(), delete: jest.fn() } }));
-const mockOwner = jest.fn(() => true);
+const mockOwner = jest.fn();
 jest.mock('../../../hooks/useCoryAvailable', () => ({ useCoryAvailable: () => mockOwner() }));
 
 /* eslint-disable import/first */
@@ -17,7 +17,10 @@ const TOKEN = 'fake-office-bot-secret-for-tests_' + 'x'.repeat(24) + '-wxyz'; //
 const NONE = { saved: false, last4: null, savedAt: null, guildId: null };
 const SAVED = { saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: '123456789012345678' };
 
+// CRA runs with resetMocks: every mock's implementation is wiped before each test, so set the owner in beforeEach.
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement, root: Root;
+beforeEach(() => { mockOwner.mockReturnValue(true); });
 async function mount(): Promise<void> {
   container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
   await act(async () => { root.render(<DiscordOfficeBotPage />); });
@@ -27,7 +30,7 @@ function type(el: HTMLInputElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true }));
 }
-afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); mockOwner.mockReturnValue(true); });
+afterEach(() => { act(() => root.unmount()); container.remove(); });
 
 it('a non-owner sees only a note and no request is made', async () => {
   mockOwner.mockReturnValue(false);

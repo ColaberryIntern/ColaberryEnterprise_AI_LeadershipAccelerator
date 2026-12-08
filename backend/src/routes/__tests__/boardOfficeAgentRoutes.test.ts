@@ -27,8 +27,8 @@ const store: CorySendStore = {
   async release(id) { rows.delete(id); },
 };
 const run = jest.fn(async (c: string) => ({ message: 'Cory: ' + c }));
-const mayaDesk = jest.fn(async () => ({ onDuty: true, enrollmentId: MAYA }));
-const openMaya = jest.fn(async () => ({ roomId: 'room-maya' }));
+const mayaDesk = jest.fn(async (): Promise<{ onDuty: boolean; enrollmentId: string | null }> => ({ onDuty: true, enrollmentId: MAYA }));
+const openMaya = jest.fn(async (..._a: unknown[]) => ({ roomId: 'room-maya' }));
 const delivered = jest.fn(async () => [] as { id: string; domainKey: string; title: string }[]);
 const deps: AgentRouteDeps = { agents: { mayaDesk, delivered, env: {} }, cory: { store, run, timeoutMs: 50, sleep: async () => undefined }, openMaya };
 const app = (who: BoardIdentity) => {

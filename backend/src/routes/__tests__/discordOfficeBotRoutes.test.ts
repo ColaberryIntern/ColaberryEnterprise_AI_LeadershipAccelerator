@@ -18,7 +18,7 @@ const bearer = (email: string, role = 'admin') => 'Bearer ' + jwt.sign({ sub: 'u
 const OWNER = bearer('ali@colaberry.com'), ADMIN = bearer('kes@colaberry.com');
 
 let rows: BotRow[] = [], available = true;
-const fetchMock = jest.fn(async (url: string) => ({ ok: true, status: 200, json: async () => (String(url).includes('@me') ? { username: 'OfficeBot' } : { name: 'Colaberry' }) }));
+const fetchMock = jest.fn(async (url: string): Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }> => ({ ok: true, status: 200, json: async () => (String(url).includes('@me') ? { username: 'OfficeBot' } : { name: 'Colaberry' }) }));
 const deps = (): BotDeps => ({
   store: { get: async () => rows[0] ?? null, put: async (r) => { rows = [r]; }, clear: async () => { const h = rows.length > 0; rows = []; return h; } },
   vault: { available: () => available,
