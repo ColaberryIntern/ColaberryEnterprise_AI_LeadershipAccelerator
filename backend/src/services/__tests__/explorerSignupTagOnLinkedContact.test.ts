@@ -20,7 +20,10 @@
 const settings: Record<string, unknown> = {
   ghl_enabled: true,
   ghl_account_routes: '{}',
-  ghl_api_key: 'test-ghl-key',
+  // API v2 (Dec 7): a credential is a PAIR. A token alone resolves to nothing, because a
+  // Private Integration Token declares no location of its own.
+  ghl_v2_token: 'test-ghl-token',
+  ghl_v2_location: 'test-ghl-location',
 };
 
 jest.mock('../settingsService', () => ({
@@ -52,7 +55,8 @@ function tagsApplied(mockFetch: jest.Mock): string[] {
 }
 
 function mockOk(): jest.Mock {
-  const m = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+  // v2 transport reads text() then parses, so a stub that only offers json() returns no body.
+  const m = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}), text: async () => '{}' });
   global.fetch = m as any;
   return m;
 }
@@ -124,11 +128,12 @@ describe('a lead already linked to a GHL contact', () => {
   });
 
   it('does not abandon the remaining tags when one tag request fails', async () => {
-    // GHL v1 has no bulk tag endpoint, so each tag is its own request. One
-    // failure must not cost the others, least of all ai-explorer.
+    // We apply one tag per request, so one failure must not cost the others, least of all
+    // ai-explorer. (v2 does accept a tags array, but this code path still sends them singly
+    // so a rejected tag cannot take the rest down with it.)
     const m = jest.fn()
       .mockRejectedValueOnce(new Error('upstream 500'))
-      .mockResolvedValue({ ok: true, json: async () => ({}) });
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({}), text: async () => '{}' });
     global.fetch = m as any;
     jest.spyOn(console, 'error').mockImplementation(() => {});
 

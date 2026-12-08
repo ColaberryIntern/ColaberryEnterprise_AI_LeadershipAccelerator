@@ -38,7 +38,11 @@ const FIXED_FILES: Record<string, number> = {
   'controllers/trackingController.ts': 2,
   'controllers/calendarController.ts': 1,
   'services/calendarService.ts': 3,
-  'services/ghlService.ts': 2,
+  // GHL v2 split (Dec 7): both of ghlService.ts's call sites moved VERBATIM, on the same single
+  // line, into the extracted sync orchestrator. ghlService.ts is now a thin facade that logs no
+  // PII at all, so it is dropped rather than carried at zero - a file with no sites cannot
+  // satisfy this guard's import check. Count unchanged: 2 before, 2 after.
+  'services/ghl/ghlSyncOrchestrator.ts': 2,
   'services/apolloService.ts': 4,
   'services/automationService.ts': 1,
   'services/aliPersonalOutreachService.ts': 1,

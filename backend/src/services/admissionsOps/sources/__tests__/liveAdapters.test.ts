@@ -15,9 +15,30 @@ import { makePaysimpleAdapter } from '../paysimpleAdapter';
 import { platformAdapter } from '../platformAdapter';
 import { PaySimpleError } from '../../../paysimpleService';
 
-beforeEach(() => { jest.clearAllMocks(); mockSetting.mockResolvedValue('test-key'); });
+/**
+ * API v2 (Dec 7): a GHL credential is a PAIR, so the default stub answers per key rather than
+ * returning one value for everything. A blanket value would also have answered `ghl_v2_version`,
+ * quietly sending a nonsense Version header that the real API rejects with a 400.
+ */
+const V2_SETTINGS: Record<string, unknown> = {
+  ghl_v2_token_school_of_data_analytics: 'soda-token',
+  ghl_v2_location_school_of_data_analytics: 'soda-location',
+};
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockSetting.mockImplementation(async (k: string) => V2_SETTINGS[k]);
+});
 
-const json = (body: unknown, status = 200) => ({ status, ok: status >= 200 && status < 300, json: async () => body }) as unknown as Response;
+/**
+ * The v2 transport reads `text()` and then parses, so a stub that only offers `json()` looks
+ * like an empty body. Both are provided, and they agree.
+ */
+const json = (body: unknown, status = 200) => ({
+  status,
+  ok: status >= 200 && status < 300,
+  json: async () => body,
+  text: async () => JSON.stringify(body),
+}) as unknown as Response;
 
 describe('AO3.2 GHL adapter', () => {
   const calls: Array<{ url: string; method: string }> = [];
@@ -44,10 +65,12 @@ describe('AO3.2 GHL adapter', () => {
   it('classifies failures: 401 AuthError, 500 UpstreamUnavailable, non-JSON ContractViolation, no key NotConnected', async () => {
     await expect(makeGhlAdapter(fakeFetch(json({}, 401))).health()).rejects.toMatchObject({ error_class: 'AuthError' });
     await expect(makeGhlAdapter(fakeFetch(json({}, 503))).health()).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
-    const notJson = { status: 200, ok: true, json: async () => { throw new SyntaxError('x'); } } as unknown as Response;
+    // v2 reads text() then parses, so "not JSON" is a body that is not JSON - an edge-proxy
+    // HTML error page is the real-world case - rather than a json() that throws.
+    const notJson = { status: 200, ok: true, text: async () => '<html>502 Bad Gateway</html>', json: async () => { throw new SyntaxError('x'); } } as unknown as Response;
     await expect(makeGhlAdapter(fakeFetch(notJson)).health()).rejects.toMatchObject({ error_class: 'ContractViolation' });
     await expect(makeGhlAdapter(fakeFetch(json({ nope: 1 }))).health()).rejects.toMatchObject({ error_class: 'ContractViolation' });
-    mockSetting.mockResolvedValue(null);
+    mockSetting.mockImplementation(async () => null);
     await expect(makeGhlAdapter(fakeFetch(json({ contacts: [] }))).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
   });
 
@@ -64,23 +87,85 @@ describe('AO3.2 GHL adapter', () => {
     await expect(ghl.findPerson({ phone: '+1 555 010 0101' })).rejects.toMatchObject({ error_class: 'UpstreamUnavailable' });
   });
 
-  it('a contact with no email: "In GHL" with tags and the stage named as not read, never a guessed stage', async () => {
-    const ghl = makeGhlAdapter(fakeFetch(json({ contact: { id: 'c1abcdef', tags: ['ai-member', 'open-house'] } })));
-    const [f] = await ghl.statusFacts('c1abcdef');
-    expect(f).toMatchObject({ system: 'ghl', kind: 'lead', value: 'In GHL', detail: 'Stage not read: this contact has no email in GHL to look it up by. Tags: ai-member, open-house' });
-    expect(calls.some((c) => c.url.includes('/pipelines'))).toBe(false);
+  /**
+   * The premise of this test CHANGED with v2 and the change is an improvement, so the test now
+   * pins the new behaviour rather than the old sentence.
+   *
+   * Under v1 the stage could only be found by searching opportunities by the contact's EMAIL, so
+   * a contact with no email in GHL had its stage reported as "not read" forever. v2 filters
+   * `/opportunities/search` by `contactId`, so the email is no longer needed and this group gets
+   * its stage read like anyone else. What is still pinned is the part that matters: when the
+   * stage genuinely cannot be read, the fact says so in words and NEVER guesses a stage.
+   */
+  it('a contact with no email now gets its stage read, by contact id rather than email', async () => {
+    const byUrl = (u: string) => {
+      if (u.includes('/contacts/c1abcdef')) return json({ contact: { id: 'c1abcdef', tags: ['ai-member', 'open-house'] } });
+      if (u.includes('/opportunities/pipelines')) return json({ pipelines: [{ id: 'p1', name: 'Admissions Pipeline', stages: [{ id: 's1', name: 'Application Started' }] }] });
+      if (u.includes('/opportunities/search')) return json({ opportunities: [{ id: 'o1', pipelineId: 'p1', pipelineStageId: 's1', status: 'open', contactId: 'c1abcdef', updatedAt: '2026-12-01T10:00:00Z' }] });
+      return json({});
+    };
+    const f = jest.fn(async (url: string, init: RequestInit) => { calls.push({ url, method: init.method ?? 'GET' }); return byUrl(String(url)); }) as unknown as typeof fetch;
+    const ghl = makeGhlAdapter(f);
+    const [fact] = await ghl.statusFacts('c1abcdef');
+    expect(fact).toMatchObject({ system: 'ghl', kind: 'lead', value: 'Admissions Pipeline: Application Started', detail: 'Tags: ai-member, open-house' });
+    // The search is by contact id. No email is sent, because this contact has none.
+    expect(calls.some((c) => c.url.includes('contactId=c1abcdef'))).toBe(true);
+    expect(calls.some((c) => c.url.includes('email='))).toBe(false);
     expect(await ghl.statusFacts('bad id!')).toEqual([]);
   });
 
-  it('AO10.1: reads the School of Data Analytics key only; the old Agent Cory AI key is never a fallback', async () => {
-    mockSetting.mockImplementation(async (k: string) => (k === 'ghl_api_key' ? 'agent-cory-key' : null));
+  it('a stage that cannot be read is NAMED as unread, never guessed', async () => {
+    // The contact reads fine; the opportunity search answers with a body that is not usable.
+    const byUrl = (u: string) => (u.includes('/contacts/c1abcdef')
+      ? json({ contact: { id: 'c1abcdef', tags: ['ai-member', 'open-house'] } })
+      : json({ nope: 1 }));
+    const f = jest.fn(async (url: string, init: RequestInit) => { calls.push({ url, method: init.method ?? 'GET' }); return byUrl(String(url)); }) as unknown as typeof fetch;
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const [fact] = await makeGhlAdapter(f).statusFacts('c1abcdef');
+    expect(fact).toMatchObject({
+      system: 'ghl', kind: 'lead', value: 'In GHL',
+      detail: 'Stage not read: GHL answered with something that could not be used (ContractViolation). Tags: ai-member, open-house',
+    });
+  });
+
+  it('AO10.1: reads the School of Data Analytics credential only; the default Agent Cory AI account is never a fallback', async () => {
+    // Only the DEFAULT account is provisioned. Reading it would show the wrong person's status
+    // as if it were right, so the answer is Not connected and no request is made at all.
+    mockSetting.mockImplementation(async (k: string) =>
+      ({ ghl_v2_token: 'agent-cory-token', ghl_v2_location: 'agent-cory-location' } as Record<string, unknown>)[k]
+    );
     await expect(makeGhlAdapter(fakeFetch(json({ contacts: [] }))).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
     expect(calls).toHaveLength(0);
-    mockSetting.mockImplementation(async (k: string) => (k === 'ghl_api_key_school_of_data_analytics' ? 'soda-key' : 'agent-cory-key'));
+
+    // Half provisioned is also Not connected, and is a v2-only failure mode: a Private
+    // Integration Token names no sub-account, so a token without a location cannot address one.
+    mockSetting.mockImplementation(async (k: string) =>
+      ({ ghl_v2_token_school_of_data_analytics: 'soda-token', ghl_v2_token: 'agent-cory-token', ghl_v2_location: 'agent-cory-location' } as Record<string, unknown>)[k]
+    );
+    await expect(makeGhlAdapter(fakeFetch(json({ contacts: [] }))).health()).rejects.toMatchObject({ error_class: 'NotConnected' });
+    expect(calls).toHaveLength(0);
+
+    // Fully provisioned: the School token authenticates, and the School location is the one in
+    // the query, so a query naming one location can never be sent with another's token.
+    mockSetting.mockImplementation(async (k: string) =>
+      ({
+        ghl_v2_token_school_of_data_analytics: 'soda-token',
+        ghl_v2_location_school_of_data_analytics: 'soda-location',
+        ghl_v2_token: 'agent-cory-token',
+        ghl_v2_location: 'agent-cory-location',
+      } as Record<string, unknown>)[k]
+    );
     const seen: string[] = [];
-    const f = jest.fn(async (_u: string, init: RequestInit) => { seen.push(String((init.headers as Record<string, string>).Authorization)); return json({ contacts: [] }); }) as unknown as typeof fetch;
+    const urls: string[] = [];
+    const f = jest.fn(async (u: string, init: RequestInit) => {
+      seen.push(String((init.headers as Record<string, string>).Authorization));
+      urls.push(String(u));
+      return json({ contacts: [] });
+    }) as unknown as typeof fetch;
     await makeGhlAdapter(f).health();
-    expect(seen).toEqual(['Bearer soda-key']);
+    expect(seen).toEqual(['Bearer soda-token']);
+    expect(urls.every((u) => u.includes('locationId=soda-location'))).toBe(true);
+    expect(urls.some((u) => u.includes('agent-cory'))).toBe(false);
   });
 });
 

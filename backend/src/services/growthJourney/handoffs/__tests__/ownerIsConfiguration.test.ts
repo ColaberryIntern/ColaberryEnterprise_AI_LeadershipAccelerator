@@ -252,24 +252,50 @@ describe('T214 — zero new GHL code paths', () => {
   });
 
   it('the RETIRED v1 host is gone as a live request host', () => {
-    // GHL v1 answers 503 `no healthy upstream` and is sunset 2026-12-31. A v1 base URL
-    // left anywhere in source is a call that can only fail, so the migration is not
-    // complete while one survives. Test fixtures that merely QUOTE the old host in an
-    // error string are not request hosts and are excluded by name.
+    // GHL v1 answers 503 `no healthy upstream` and is sunset 2026-12-31. A v1 base URL left
+    // anywhere in source is a call that can only fail, so the migration is not complete while
+    // one survives.
+    //
+    // THE PATTERN MATCHES A STRING LITERAL, NOT THE DOMAIN. A bare-domain scan also hit the
+    // docblock in `ghl/ghlV2Transport.ts` that explains why v2 exists, and the line in
+    // `ghlWithheldActivity.test.ts` that asserts requests do NOT go to v1 - both of which are
+    // the migration being documented and tested, not the migration being incomplete. Excusing
+    // them by filename would mean the check stops looking at the two files most likely to
+    // regress. Requiring a QUOTE before `https://` matches a base URL as code and neither of
+    // those, and the control below proves the pattern still finds one.
+    //
+    // A SINGLE OR DOUBLE QUOTE, not a backtick. Every base URL in this repo is a quoted
+    // string constant, while a backtick before a URL is how one gets written inside a comment
+    // - including the docblock in `ghlV2Transport.ts` that names the dead host to explain why
+    // v2 exists. Including backticks made this check fail on its own documentation.
     const { execFileSync } = require('child_process');
     const repo = path.join(__dirname, '..', '..', '..', '..', '..', '..');
+    const v1Literal = String.raw`['"]https://rest[.]gohighlevel`;
     let out = '';
     try {
       out = execFileSync('git', [
-        'grep', '-n', '-i', '-E', 'rest[.]gohighlevel',
+        'grep', '-n', '-i', '-E', v1Literal,
         '--', 'backend/src',
         ':!backend/src/services/growthJourney/handoffs/__tests__/ownerIsConfiguration.test.ts',
-        ':!backend/src/services/__tests__/mayaSmsToolHonesty.test.ts',
       ], { cwd: repo, encoding: 'utf8' }) as string;
     } catch (e: unknown) {
       if ((e as { status?: number }).status !== 1) throw e;
       out = '';
     }
     expect(out.trim()).toBe('');
+  });
+
+  it('the positive control: the base-URL pattern DOES find the host we do use', () => {
+    // Same shape of pattern against the v2 host. Without this, the assertion above would also
+    // pass if `git grep` were simply broken or the escaping were wrong.
+    const { execFileSync } = require('child_process');
+    const repo = path.join(__dirname, '..', '..', '..', '..', '..', '..');
+    const v2Literal = String.raw`['"]https://services[.]leadconnectorhq`;
+    const out = execFileSync('git', [
+      'grep', '-n', '-i', '-E', v2Literal,
+      '--', 'backend/src',
+      ':!backend/src/services/growthJourney/handoffs/__tests__/ownerIsConfiguration.test.ts',
+    ], { cwd: repo, encoding: 'utf8' }) as string;
+    expect(out).toContain('ghlV2Transport.ts');
   });
 });

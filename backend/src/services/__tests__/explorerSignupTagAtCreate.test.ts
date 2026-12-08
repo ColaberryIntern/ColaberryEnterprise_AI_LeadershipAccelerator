@@ -16,8 +16,17 @@
  * PAYLOAD. A test that only asserted the tag eventually lands would pass against
  * the broken version.
  */
+// API v2 (Dec 7): a credential is a PAIR, so these are keyed rather than a blanket value.
+// A blanket value would also have answered `ghl_v2_version`, quietly sending a nonsense
+// Version header that the real API rejects with a 400.
+const settings: Record<string, unknown> = {
+  ghl_v2_token: 'test-ghl-token',
+  ghl_v2_location: 'test-ghl-location',
+  ghl_account_routes: '{}',
+};
+
 jest.mock('../settingsService', () => ({
-  getSetting: jest.fn().mockResolvedValue('test-ghl-key'),
+  getSetting: jest.fn(async (key: string) => settings[key]),
   getTestOverrides: jest.fn().mockResolvedValue({ enabled: false }),
 }));
 jest.mock('../activityService', () => ({ logActivity: jest.fn().mockResolvedValue(undefined) }));
@@ -34,6 +43,17 @@ import { provenanceTagsFor } from '../leads/ghlProvenanceTags';
 
 const PERSON = { name: 'Dana Okafor', email: 'dana@example.com', phone: '+15551234567' };
 
+/**
+ * API v2 (Dec 7): a credential is a PAIR, token plus locationId, because a Private
+ * Integration Token declares no location of its own. This replaces the bare key string
+ * these tests used to pass.
+ */
+const TEST_CREDENTIAL = {
+  token: 'test-ghl-token',
+  locationId: 'test-ghl-location',
+  accountKey: 'default',
+};
+
 /** The body we actually sent to GHL, parsed. */
 function sentPayload(mockFetch: jest.Mock): any {
   return JSON.parse(mockFetch.mock.calls[0][1].body);
@@ -42,7 +62,10 @@ function sentPayload(mockFetch: jest.Mock): any {
 function mockCreateOk(): jest.Mock {
   const m = jest.fn().mockResolvedValue({
     ok: true,
+    status: 201,
     json: async () => ({ contact: { id: 'ghl-contact-1' } }),
+    // v2 transport reads text() then parses, so json() alone yields an empty body.
+    text: async () => JSON.stringify({ contact: { id: 'ghl-contact-1' } }),
   });
   global.fetch = m as any;
   return m;
@@ -58,7 +81,7 @@ describe('an Explorer sign-up is tagged on the create call itself', () => {
   it('puts ai-explorer on the CREATE payload, not in a later request', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, undefined, 'key', EXPLORER_SIGNUP_TAGS);
+    await createContact(PERSON, undefined, TEST_CREDENTIAL, EXPLORER_SIGNUP_TAGS);
 
     // One request. The tag is in it. That is the whole point: there is no second
     // request for the workflow to race.
@@ -69,11 +92,14 @@ describe('an Explorer sign-up is tagged on the create call itself', () => {
   it('does NOT write a custom field for a classification tag', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, undefined, 'key', EXPLORER_SIGNUP_TAGS);
+    await createContact(PERSON, undefined, TEST_CREDENTIAL, EXPLORER_SIGNUP_TAGS);
 
     // A GHL custom field must exist in the destination sub-account before anything
     // can be written to it, and writing to one that does not exist fails quietly.
     // Only an interest group may carry a custom field.
+    // v2 names this `customFields` (an array), not v1's `customField` (an object). Both are
+    // asserted absent so this test cannot pass vacuously if the shape moves again.
+    expect(sentPayload(mockFetch).customFields).toBeUndefined();
     expect(sentPayload(mockFetch).customField).toBeUndefined();
   });
 });
@@ -88,7 +114,7 @@ describe('every other caller behaves exactly as it did before', () => {
   it('no interest group and no tags sends no tags key at all', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, undefined, 'key');
+    await createContact(PERSON, undefined, TEST_CREDENTIAL);
 
     // Seven of the nine sync call sites are like this - Apollo, CSV import, admin
     // created leads. An empty array here instead of an absent key would be a
@@ -99,27 +125,29 @@ describe('every other caller behaves exactly as it did before', () => {
   it('an interest group alone still sets both the tag and the custom field', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, 'voice_call', 'key');
+    await createContact(PERSON, 'voice_call', TEST_CREDENTIAL);
 
     const body = sentPayload(mockFetch);
     expect(body.tags).toEqual(['voice_call']);
-    expect(body.customField).toEqual({ interestgroup: 'voice_call' });
+    // v2 write shape: [{ key, fieldValue }], not v1's { interestgroup: 'voice_call' }.
+    expect(body.customFields).toEqual([{ key: 'interestgroup', fieldValue: 'voice_call' }]);
   });
 
   it('an interest group AND a classification tag send both, deduped, with one custom field', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, 'voice_call', 'key', EXPLORER_SIGNUP_TAGS);
+    await createContact(PERSON, 'voice_call', TEST_CREDENTIAL, EXPLORER_SIGNUP_TAGS);
 
     const body = sentPayload(mockFetch);
     expect(body.tags).toEqual(['voice_call', AI_EXPLORER_TAG]);
-    expect(body.customField).toEqual({ interestgroup: 'voice_call' });
+    // v2 write shape: [{ key, fieldValue }], not v1's { interestgroup: 'voice_call' }.
+    expect(body.customFields).toEqual([{ key: 'interestgroup', fieldValue: 'voice_call' }]);
   });
 
   it('a repeated tag is sent once', async () => {
     const mockFetch = mockCreateOk();
 
-    await createContact(PERSON, AI_EXPLORER_TAG, 'key', EXPLORER_SIGNUP_TAGS);
+    await createContact(PERSON, AI_EXPLORER_TAG, TEST_CREDENTIAL, EXPLORER_SIGNUP_TAGS);
 
     expect(sentPayload(mockFetch).tags).toEqual([AI_EXPLORER_TAG]);
   });
