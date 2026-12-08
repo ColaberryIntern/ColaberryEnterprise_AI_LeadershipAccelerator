@@ -55,7 +55,8 @@ function planGrant(row, opts) {
 
 const log = (o) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), service: 'grant-gov-proposals', ...o }));
 
-const SELECT_MEMBER = `SELECT id::text AS id, role, mgmt_role, email, display_name FROM community_members WHERE id = :id`;
+// community_members has no email column: the email lives on the linked enrollment (verified on prod 2026-12-08).
+const SELECT_MEMBER = `SELECT m.id::text AS id, m.role, m.mgmt_role, e.email, m.display_name FROM community_members m LEFT JOIN enrollments e ON e.id = m.enrollment_id WHERE m.id = :id`;
 const SELECT_CONSTRAINT = `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'ck_community_members_mgmt_role'`;
 
 /**
@@ -80,7 +81,7 @@ async function run(args, deps) {
   const at = now();
   const file = args.rollbackFile || `./grantGovProposalsRole.rollback.${args.member}.${at.replace(/[:.]/g, '-')}.json`;
   await db.transaction(async (tx) => {
-    const locked = (await tx.query(`${SELECT_MEMBER} FOR UPDATE`, { id: args.member }))[0] || null;
+    const locked = (await tx.query(`${SELECT_MEMBER} FOR UPDATE OF m`, { id: args.member }))[0] || null;
     const again = planGrant(locked, { replace: args.replace, constraintOk });
     if (again.action !== 'grant' || (again.from || null) !== (plan.from || null)) {
       throw Object.assign(new Error(`The row changed since it was read (${again.reason}). Nothing was written.`), { errorClass: 'Conflict' });
@@ -127,4 +128,4 @@ async function main() {
 // Run directly, or piped into the container (`node -`, whose module id is '[stdin]'); never when required by the tests.
 if (require.main === module || module.id === '[stdin]') main();
 
-module.exports = { planGrant, run, parseArgs, ROLE, SHARATH_MEMBER_ID };
+module.exports = { planGrant, run, parseArgs, ROLE, SHARATH_MEMBER_ID, SELECT_MEMBER };
