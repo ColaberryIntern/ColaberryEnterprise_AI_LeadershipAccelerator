@@ -9,7 +9,7 @@ import request from 'supertest';
 import boardRouter, { setBoardReady } from '../boardRoutes';
 import { officeChannelRoutes } from '../board/boardOfficeChannelRoutes';
 import { MessageRefused } from '../../services/board/boardOnline';
-import { ensureChannelRoom, officeChannelSlug, postChannel, type ChannelDeps, type ClaimRow, type ClaimStore } from '../../services/board/officeChannels';
+import { ensureChannelRoom, officeChannelSlug, postChannel, STALE_MS, type ChannelDeps, type ClaimRow, type ClaimStore } from '../../services/board/officeChannels';
 import type { OfficeRoom } from '../../services/board/officeRooms';
 import type { BoardIdentity } from '../../services/board/boardIdentity';
 
@@ -31,27 +31,30 @@ const ROOMS = [room({ id: 1, key: 'announcements', name: 'announcements' }), roo
 const C1 = '11111111-1111-4111-8111-111111111111', C2 = '22222222-2222-4222-8222-222222222222';
 
 let clock = Date.parse('2026-12-08T15:00:00Z');
-function memClaims(): ClaimStore & { rows: Map<string, ClaimRow> } {
-  const rows = new Map<string, ClaimRow>();
+/** The same contract as sqlClaimStore: a token per claim; takeOver by the STORE's clock (here `clock`, there NOW()). */
+type MemRow = ClaimRow & { token: string; at: number };
+let tok = 0;
+function memClaims(): ClaimStore & { rows: Map<string, MemRow> } {
+  const rows = new Map<string, MemRow>();
   return { rows,
-    async claim(clientId, roomKey, posterEmail) { if (rows.has(clientId)) return false; rows.set(clientId, { clientId, roomKey, posterEmail, messageId: null, createdAt: new Date(clock) }); return true; },
-    async takeOver(clientId, cutoff) { const r = rows.get(clientId); if (!r || r.messageId || !(r.createdAt < cutoff)) return false; r.createdAt = new Date(clock); return true; },
+    async claim(clientId, roomKey, posterEmail) { if (rows.has(clientId)) return null; const token = 't' + (++tok); rows.set(clientId, { clientId, roomKey, posterEmail, messageId: null, token, at: clock }); return token; },
+    async takeOver(clientId) { const r = rows.get(clientId); if (!r || r.messageId || !(clock - r.at > STALE_MS)) return null; r.token = 't' + (++tok); r.at = clock; return r.token; },
     async get(clientId) { return rows.get(clientId) ?? null; },
-    async setMessage(clientId, messageId) { const r = rows.get(clientId); if (r) r.messageId = messageId; },
-    async release(clientId) { const r = rows.get(clientId); if (r && !r.messageId) rows.delete(clientId); } };
+    async setMessage(clientId, token, messageId) { const r = rows.get(clientId); if (r && r.token === token) r.messageId = messageId; },
+    async release(clientId, token) { const r = rows.get(clientId); if (r && r.token === token && !r.messageId) rows.delete(clientId); } };
 }
 function rig() {
   const rooms = new Map<string, { id: string; defaults: Record<string, unknown> }>(), stored: Array<{ id: string; room: string; by: string; text: string; ctx: unknown }> = [];
   let n = 0;
   const deps: ChannelDeps & { claims: ReturnType<typeof memClaims> } = {
     rooms: { all: jest.fn(async () => ROOMS), setChannel: jest.fn() },
-    roomStore: { findOrCreate: jest.fn(async (slug: string, defaults: Record<string, unknown>) => { if (!rooms.has(slug)) rooms.set(slug, { id: 'room-' + slug, defaults }); return { id: rooms.get(slug)!.id }; }),
-      findBySlug: jest.fn(async (slug: string) => (rooms.has(slug) ? { id: rooms.get(slug)!.id } : null)) },
+    roomStore: { findOrCreate: jest.fn(async (slug: string, defaults: Record<string, unknown>) => { if (!rooms.has(slug)) rooms.set(slug, { id: 'room-' + slug, defaults }); const x = rooms.get(slug)!; return { id: x.id, privacy: x.defaults.privacy as string, linkedCohortId: (x.defaults.linked_cohort_id as string) ?? null }; }),
+      findBySlug: jest.fn(async (slug: string) => (rooms.has(slug) ? { id: rooms.get(slug)!.id, privacy: rooms.get(slug)!.defaults.privacy as string, linkedCohortId: null } : null)),
+      makeHidden: jest.fn(async (id: string) => { for (const x of rooms.values()) if (x.id === id) x.defaults = { ...x.defaults, privacy: 'cohort', linked_cohort_id: null }; }) },
     messages: {
       list: jest.fn(async (_ctx, roomId: string) => stored.filter((m) => m.room === roomId).map((m) => ({ id: m.id, enrollment_id: m.by, sender_name: m.by.slice(2), content: m.text, created_at: new Date('2026-12-08T15:00:00Z') }))),
       post: jest.fn(async (ctx: { enrollmentId: string }, roomId: string, text: string) => { const id = `m${++n}`; stored.push({ id, room: roomId, by: ctx.enrollmentId, text, ctx }); return { id }; }) },
     claims: memClaims(),
-    now: () => clock,
     enrollment: jest.fn(async (v: BoardIdentity) => { const id = ENR[v.email]; if (!id) throw new MessageRefused('Your email has no portal account to message from yet. Ask Ali to add you.', 409); return { id, cohortId: null }; }),
   };
   const app = (who: BoardIdentity) => {
@@ -73,9 +76,21 @@ describe('the channel room', () => {
     const r = rig();
     const a = await ensureChannelRoom(ROOMS[0], r.deps.roomStore), b = await ensureChannelRoom(ROOMS[0], r.deps.roomStore);
     expect(a).toEqual(b); expect(r.rooms.size).toBe(1);
-    expect(r.rooms.get(officeChannelSlug('announcements'))!.defaults).toMatchObject({ slug: 'office-announcements', privacy: 'private', room_type: 'persistent', status: 'active' });
-    const race = { findOrCreate: jest.fn(async () => { throw Object.assign(new Error('dup'), { name: 'SequelizeUniqueConstraintError' }); }), findBySlug: jest.fn(async () => ({ id: 'winner' })) };
+    const d = r.rooms.get(officeChannelSlug('announcements'))!.defaults;
+    expect(d).toMatchObject({ slug: 'office-announcements', privacy: 'cohort', room_type: 'persistent', status: 'active' });
+    expect(d.linked_cohort_id).toBeNull(); expect(r.deps.roomStore.makeHidden).not.toHaveBeenCalled();
+    const race = { findOrCreate: jest.fn(async () => { throw Object.assign(new Error('dup'), { name: 'SequelizeUniqueConstraintError' }); }),
+      findBySlug: jest.fn(async () => ({ id: 'winner', privacy: 'cohort', linkedCohortId: null })), makeHidden: jest.fn() };
     expect(await ensureChannelRoom(ROOMS[0], race)).toEqual({ id: 'winner' });
+  });
+  it('an existing office-* row that is private or linked to a cohort is corrected to hidden before use (dev/staging self-heal)', async () => {
+    for (const bad of [{ privacy: 'private', linkedCohortId: null }, { privacy: 'cohort', linkedCohortId: 'c1' }, { privacy: 'public', linkedCohortId: null }]) {
+      const store = { findOrCreate: jest.fn(async () => ({ id: 'old', ...bad })), findBySlug: jest.fn(), makeHidden: jest.fn(async () => undefined) };
+      expect(await ensureChannelRoom(ROOMS[0], store)).toEqual({ id: 'old' });
+      expect(store.makeHidden).toHaveBeenCalledWith('old');
+    }
+    const ok = { findOrCreate: jest.fn(async () => ({ id: 'fine', privacy: 'cohort', linkedCohortId: null })), findBySlug: jest.fn(), makeHidden: jest.fn() };
+    await ensureChannelRoom(ROOMS[0], ok); expect(ok.makeHidden).not.toHaveBeenCalled();
   });
 });
 
@@ -181,6 +196,20 @@ describe('GET/POST /api/board/office/channels/:key/messages', () => {
     const [a, b] = await Promise.all([postChannel(STAFF, 'announcements', 'x', C2, r.deps).catch((e) => e), postChannel(STAFF, 'announcements', 'x', C2, r.deps).catch((e) => e)]);
     const ok = [a, b].filter((x) => !(x instanceof Error)), refused = [a, b].filter((x) => x instanceof Error);
     expect(ok).toHaveLength(1); expect(refused[0]).toMatchObject({ status: 409, errorClass: 'AlreadySending' }); expect(r.stored).toHaveLength(1);
+  });
+  it('a slow old sender whose claim was taken over cannot delete or overwrite the new taker\'s claim', async () => {
+    const r = rig();
+    const oldToken = (await r.deps.claims.claim(C2, 'announcements', 'farhat@colaberry.com'))!;
+    clock += 130_000;
+    const b = await request(r.app(STAFF)).post(URL('announcements')).send({ text: 'x', clientId: C2 });
+    expect(b.body).toEqual({ id: 'm1', duplicate: false });
+    await r.deps.claims.release(C2, oldToken);              // the old sender's post fails late
+    await r.deps.claims.setMessage(C2, oldToken, 'm-old');  // or lands late
+    expect(r.deps.claims.rows.get(C2)).toMatchObject({ messageId: 'm1' });
+    // and an unfinished claim is only released by its own token
+    const t2 = (await r.deps.claims.claim(C1, 'announcements', 'farhat@colaberry.com'))!;
+    await r.deps.claims.release(C1, 'not-mine'); expect(r.deps.claims.rows.has(C1)).toBe(true);
+    await r.deps.claims.release(C1, t2); expect(r.deps.claims.rows.has(C1)).toBe(false);
   });
   it('postChannel directly: a claim recorded with no message id yet is "already sending", never a second post', async () => {
     const r = rig();
