@@ -149,7 +149,9 @@ import serviceEvidenceSummaryRoutes from './admin/serviceEvidenceSummaryRoutes';
 // nothing called until L10.9. Its own router for the same reason as the line above.
 import factoryDownstreamRoutes from './admin/factoryDownstreamRoutes';
 import govQualificationRoutes from './admin/govQualificationRoutes';
+import govCheckNowRoutes from './admin/govCheckNowRoutes';
 import govContractsRoutes from './admin/govContractsRoutes';
+import govSharathSectionRoutes from './admin/govSharathSectionRoutes'; // GV2.2: the gov proposals lead's section
 import govContractVisibilityRoutes from './admin/govContractVisibilityRoutes';
 import placementRoutes from './admin/placementRoutes';
 import careerDeskRoutes from './admin/careerDeskRoutes';
@@ -455,8 +457,11 @@ router.use(factoryDownstreamRoutes);
 // Gov qualification workspace (Phase 2). Paths are nested under /api/admin/factory/qualification, so
 // mgmtSectionGate's existing '/api/admin/factory' → 'program' PREFIX row already covers them.
 router.use(govQualificationRoutes);
+// GV1.1 Check now: /api/admin/factory/qualification-check-now (same 'program' prefix gate).
+router.use(govCheckNowRoutes);
 // Gov Contracts tab (M1): its own router gated 'gov_contracts' (NOT the factory→program prefix),
 // so the Interns-hub tab's data agrees with its section gate. mgmtSectionGate maps the prefix.
+router.use(govSharathSectionRoutes);
 router.use(govContractsRoutes);
 router.use(govContractVisibilityRoutes); // hide a contract from management lists, or show it again
 // Career Prep v27 (CP1.5): staff read of a student's prep, gated 'placement'; mgmtSectionGate maps the prefix.

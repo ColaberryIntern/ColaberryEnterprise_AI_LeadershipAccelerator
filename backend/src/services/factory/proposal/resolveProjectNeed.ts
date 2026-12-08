@@ -68,6 +68,15 @@ export async function resolveProjectNeed(
   if (!routed.ok) {
     return { status: 400, body: { error: routed.error, error_class: 'NeedResolutionInvalid' } };
   }
+  if (need.key === 'approval:gold' && submission.approve === true) { // GV2.3: Ali only, after Sharath's facts review
+    let no: ResolveResult | null;
+    try { no = await (await import('../govApprovalsService')).goldGateGuard(deliveryProjectId, actor.email ?? ''); } catch (err) {
+      console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'gov_gold_guard_failed', outcome: 'failure',
+        error_class: (err as Error)?.name || 'UnknownError', context: { project_id: deliveryProjectId } }));
+      return { status: 500, body: { error: 'The approval chain could not be read; the gold gate was not given.', error_class: 'ApprovalChainUnavailable' } };
+    }
+    if (no) return no;
+  }
 
   const payload = { ...routed.payload, store: routed.store, status: routed.status };
   const summary = answerSummary(routed.payload);
@@ -168,6 +177,11 @@ export async function resolveProjectNeed(
       );
     }
   } catch { /* best-effort; the current project's answer is already recorded */ }
+
+  // GV3.3: the gov lead's needs to-do recounts (every answer path lands here, Sharath's section included). Never throws.
+  void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_answered'))
+    .catch((err: unknown) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'gov-basecamp',
+      event: 'gov_needs_answered_emit_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name || 'UnknownError', context: { project_id: deliveryProjectId } })));
 
   return {
     status: 200,

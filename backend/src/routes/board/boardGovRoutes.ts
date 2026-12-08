@@ -6,7 +6,7 @@ import { assignedGovProjects } from '../../services/board/govAssigned';
 import { needsFor, resolveAs, storyProjectsFor, viewerOpts } from '../../services/board/boardGovWork';
 import { loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
 import { logFailure, sendValidated } from '../campusRoutes';
-import { fail, requireApprover, requireGovTeam } from './boardRouteKit';
+import { fail, requireGovDecider, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { DecisionOut } from './boardSchemas';
 
@@ -119,7 +119,7 @@ router.post('/api/board/gov/:projectId/rubric', requireGovTeam, async (req, res)
 
 /**
  * POST /api/board/gov/:projectId/decision (2026-12-03, Ali: "These aren't in build - We are still trying to decide on them").
- * Approvers (Ali, Kes). Body { decision: 'bid' | 'deciding' }: 'bid' = "We're bidding" (the Brief then shows the proposal as
+ * GV1.4: the gov decider only (GOV_DECIDERS, default Ali; Kes left out for now). Body { decision: 'bid' | 'deciding' }: 'bid' = "We're bidding" (the Brief then shows the proposal as
  * now); 'deciding' undoes it. Idempotent: deciding twice changes nothing.
  *   200 { deciding }   400 bad body   404 not a live contract   500 logged
  */
@@ -136,7 +136,7 @@ const DecisionBody = z.union([
 ]);
 const PassOut = z.object({ passed: z.literal(true), already: z.boolean(), internsStoodDown: z.number(),
   ticket: z.enum(['completed', 'none', 'failed']), notDone: z.array(z.string()) }).strict();
-router.post('/api/board/gov/:projectId/decision', requireApprover, async (req, res) => {
+router.post('/api/board/gov/:projectId/decision', requireGovDecider, async (req, res) => {
   const id = ProjectId.safeParse(req.params.projectId);
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
   const body = DecisionBody.safeParse(req.body ?? {});

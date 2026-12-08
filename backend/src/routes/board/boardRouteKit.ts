@@ -73,3 +73,22 @@ export function requireEIntakeViewer(req: Request, res: Response, next: NextFunc
   }
   next();
 }
+
+/**
+ * GV1.4 (Ali, 2026-12-08: "I don't want Kes to decide the bids. Leave Kes out of this right now"). Who may assign a gov bid
+ * or record bid / pass: GOV_DECIDERS (comma separated, trimmed, lower-cased), ali@colaberry.com when unset or empty.
+ * Deliberately NOT the approver list (which admits Kes). 403 for everyone else.
+ */
+export function govDeciders(raw: string | undefined = process.env.GOV_DECIDERS): string[] {
+  const list = (raw || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.length ? list : ['ali@colaberry.com'];
+}
+
+export function requireGovDecider(req: Request, res: Response, next: NextFunction): void {
+  const email = (req.board?.email || '').trim().toLowerCase();
+  if (!email || !govDeciders().includes(email)) {
+    res.status(403).json({ error: 'Only Ali decides gov bids for now.', error_class: 'NotAGovDecider' });
+    return;
+  }
+  next();
+}

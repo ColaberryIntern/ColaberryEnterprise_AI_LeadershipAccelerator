@@ -1,8 +1,8 @@
 {
   "file": "tab-board-school.vsix",
-  "version": "1.71.1",
-  "sha256": "ad3f99c7f297aacb23a918fbf31bdc1f0dd38bd8f84f10872845d19ce7c79c41",
-  "bytes": 151608,
-  "builtBy": "python package.py --school (source folder tb-1710), checked by checkSchoolVsix.js; released by backend/src/scripts/releaseBoard.js",
+  "version": "1.72.0",
+  "sha256": "6a45a063ba2d793fe863d3165048fa7b1cd899e8afa2c35738be3fa6fd11c449",
+  "bytes": 151607,
+  "builtBy": "python package.py --school (source folder tb-1720b), checked by checkSchoolVsix.js; released by backend/src/scripts/releaseBoard.js",
   "session": "CC-20261205-sch1"
 }

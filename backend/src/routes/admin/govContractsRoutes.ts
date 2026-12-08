@@ -3,6 +3,7 @@ import { requireSection, adminAllowedSections, requireFullAdmin } from '../../mi
 import { signedDocumentUpload } from '../../config/upload';
 import { resolveGovProjectActor } from '../../middlewares/govProjectAccess';
 import type { StudentGovProjectView } from '../../services/factory/govProjectProjection';
+import { goldGiven, goldRefusal } from './govGoldGuard'; // GV2.3
 
 /**
  * Admin — Government Contracts tab (mgmt-portal M1).
@@ -692,6 +693,7 @@ router.post('/api/admin/gov-contracts/:projectId/documents/:docKey/gates/:gate',
   const decision = String((req.body ?? {}).decision ?? '');
   if (decision !== 'approve' && decision !== 'return') { res.status(400).json({ error: 'decision must be "approve" or "return".' }); return; }
   try {
+    if (gate === 'gold' && decision === 'approve') { const no = await goldRefusal(req); if (no) { res.status(no.status).json(no.body); return; } } // GV2.3
     const review = await import('../../services/factory/proposal/govProposalReviewStore');
     const docId = await review.docIdFor(req.params.projectId as string, docKey);
     if (!docId) { res.status(404).json({ error: 'Not found' }); return; }
@@ -716,7 +718,9 @@ router.post('/api/admin/gov-contracts/:projectId/gold', requireSection('gov_cont
     const review = await import('../../services/factory/proposal/govProposalReviewStore');
     const isMasterAdmin = adminAllowedSections((req as any).admin ?? {}).includes('program');
     if (decision === 'go') {
+      const no = await goldRefusal(req); if (no) { res.status(no.status).json(no.body); return; } // GV2.3: Sharath's facts review first
       const result = await review.recordProjectGold(req.params.projectId as string, ctx.identityId, { isMasterAdmin });
+      if (result.approved.length && !result.skipped.length) await goldGiven(req); // GV2.3: step 3 of the approval chain
       res.json({ decision, ...result });
     } else {
       const note = String((req.body ?? {}).note ?? '').trim();
