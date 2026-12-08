@@ -4,20 +4,26 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * Measured read-only against the processor on 2026-12-07 for C10.10, scoped by origin to
- * the legacy book (see `appOriginatedSchedules.ts`): it collected $146,534 over the twelve
- * complete months to 30 November 2026 while ATTEMPTING $326,276 to do it. 55% of every
- * attempted dollar failed, and the rate has not improved in any month of that year.
+ * Measured read-only against the processor on 2026-12-08 for C10.10, scoped by origin to
+ * the legacy book (see `appOriginatedSchedules.ts`): it collected $145,090 over the twelve
+ * complete months to 30 November 2026 while ATTEMPTING $372,131 to do it. **61% of every
+ * attempted dollar failed**, and the rate has not improved in any month of that year.
+ *
+ * The figures a day earlier were $146,534 of $326,276, a 55% failure rate. Both halves of
+ * that moved for the same reason, and the reason is worth keeping: the earlier read did not
+ * recognize `ReverseNSF` (see the status sets below), so $45,855 of bounced bank drafts
+ * counted as neither collected nor failed, and the origin rule was claiming five cancelled
+ * memberships as legacy. The book is no worse than it was. It was always this bad.
  *
  * The failures are not spread evenly, and that is the whole finding. Over the six
- * complete months to 30 November, of 143 legacy schedules with any activity:
+ * complete months to 30 November, of 138 legacy schedules with any activity:
  *
- *   - 74 collected every time and failed nothing      ($69,518 collected, $0 failed)
- *   -  3 collected sometimes and failed sometimes     ($997 collected, $598 failed)
- *   - 43 collected NOTHING and are still being billed ($0 collected, $64,500 failed)
- *   - 23 collected nothing but spared the tests below ($0 collected, $6,757 failed)
+ *   - 51 collected every time and failed nothing      ($50,508 collected, $0 failed)
+ *   - 21 collected sometimes and failed sometimes     ($18,563 collected, $14,818 failed)
+ *   - 49 collected NOTHING and are still being billed ($0 collected, $72,894 failed)
+ *   - 17 collected nothing but spared the tests below ($0 collected, $7,007 failed)
  *
- * Those 43 are 30% of the book and produce 89.8% of all failed dollars. Nobody cancels a
+ * Those 49 are 36% of the book and produce 77% of all failed dollars. Nobody cancels a
  * schedule when a customer stops paying, so the billed base is far larger than the paying
  * base. This module names that group so it can be suspended.
  *
@@ -38,6 +44,25 @@
  * Anything that fails a test is reported WITH THE REASON rather than dropped, because a
  * silent exclusion is indistinguishable from a bug.
  *
+ * WHAT THE 23 SPARED SCHEDULES TURNED OUT TO BE (read 2026-12-08)
+ * --------------------------------------------------------------
+ * Every one of the 23 was read charge by charge against the processor, and its live
+ * `ScheduleStatus` read too. The strictness paid for itself twice over:
+ *
+ *   - 15 needed nothing at all. 14 were already Suspended at PaySimple and 1 Expired.
+ *     Rule 5 had caught them: "already stopped" was literally true.
+ *   -  8 were still Active. 5 of those had never collected a cent across six to
+ *      fourteen consecutive bounces and are zombies once `reversensf` is read as the
+ *      failure it is. 3 had collected before - three, three and two payments - and stay
+ *      spared: a customer who paid and then stopped is a retention question, not a
+ *      billing cleanup, and `suspendable()` still refuses them on rule 1.
+ *   -  2 of the 23 were not legacy at all. 4511909 and 4511911 bill $199, the current
+ *      membership price, in the contiguous block our own app minted. They were graded as
+ *      legacy because `appOriginatedSchedules.ts` could not see them; see that file. Both
+ *      collected nothing and both are already Suspended, so nothing was done to them -
+ *      but had rules 3 and 4 been one notch looser, this pass would have suspended two
+ *      members' schedules on the strength of a scoping bug.
+ *
  * NOT DECIDED HERE
  * ----------------
  * This module classifies. It does not call PaySimple and it does not suspend anything -
@@ -51,17 +76,33 @@
 
 import { isCollectedStatus } from './paysimpleChargeRules';
 
-/** Statuses that mean the gateway tried and got nothing. */
+/**
+ * Statuses that mean the gateway tried and got nothing.
+ *
+ * `reversensf` was added 2026-12-08 after reading every raw status the account actually
+ * emits. It is the single largest status this set was missing: 191 charges worth $55,290
+ * over the sweep, a third as many as all other failures combined. It is a bank draft
+ * reversed for insufficient funds - a bounce - and the account's own history proves it:
+ * schedule 3247540 reports the same monthly $250 bounce as `Returned` through February
+ * and as `ReverseNSF` from March onward, and four schedules carry nothing but
+ * `ReverseNSF` for thirteen and fourteen consecutive months with no collection between
+ * them. Before this, a bounce reported under that name landed in `otherCount` and BLOCKED
+ * the zombie verdict, which is why 9 of the 23 spared schedules were spared.
+ */
 export const FAILED_STATUSES = new Set([
   'failed', 'declined', 'decline', 'returned', 'rejected', 'chargeback', 'error',
+  'reversensf',
 ]);
 
 /**
  * Statuses that mean money moved and then came back. Not a failure and not a
  * collection, but proof of a live payment relationship, so it blocks a zombie verdict.
+ *
+ * `refundsettled` joined on the same 2026-12-08 read: 22 charges, $5,983. A settled
+ * refund is money that arrived and was sent back, which is exactly what this set is for.
  */
 export const RETURNED_STATUSES = new Set([
-  'refunded', 'partiallyrefunded', 'reversed', 'voided', 'void',
+  'refunded', 'partiallyrefunded', 'reversed', 'voided', 'void', 'refundsettled',
 ]);
 
 export function isFailedStatus(status: string | null | undefined): boolean {
