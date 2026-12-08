@@ -3,6 +3,7 @@ import { requireSection, adminAllowedSections, requireFullAdmin } from '../../mi
 import { signedDocumentUpload } from '../../config/upload';
 import { resolveGovProjectActor } from '../../middlewares/govProjectAccess';
 import type { StudentGovProjectView } from '../../services/factory/govProjectProjection';
+import { goldGiven, goldRefusal } from './govGoldGuard'; // GV2.3
 
 /**
  * Admin — Government Contracts tab (mgmt-portal M1).
@@ -705,16 +706,6 @@ router.post('/api/admin/gov-contracts/:projectId/documents/:docKey/gates/:gate',
     res.status(500).json({ error: 'Could not record the gate decision.' });
   }
 });
-
-// GV2.3: the gold gate passes only for Ali and only after Sharath's facts review (govApprovalsService); a given package gold
-// gate is recorded as step 3 of the contract's approval chain.
-const adminEmail = (req: Request): string => String(((req as any).admin ?? {}).email ?? '');
-async function goldRefusal(req: Request) {
-  return (await import('../../services/factory/govApprovalsService')).goldGateGuard(String(req.params.projectId), adminEmail(req));
-}
-async function goldGiven(req: Request): Promise<void> {
-  await (await import('../../services/factory/govApprovalsService')).recordGoldGiven(String(req.params.projectId), adminEmail(req), adminEmail(req));
-}
 
 // v3 (T13): the single PACKAGE Gold decision. Go records the Gold gate on every eligible document (separation of
 // duties enforced per document); No-go returns Gold on all of them with the reviewer's note, locking the package
