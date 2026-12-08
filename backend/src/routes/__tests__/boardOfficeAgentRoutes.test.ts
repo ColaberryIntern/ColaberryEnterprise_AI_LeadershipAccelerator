@@ -29,7 +29,8 @@ const store: CorySendStore = {
 const run = jest.fn(async (c: string) => ({ message: 'Cory: ' + c }));
 const mayaDesk = jest.fn(async () => ({ onDuty: true, enrollmentId: MAYA }));
 const openMaya = jest.fn(async () => ({ roomId: 'room-maya' }));
-const deps: AgentRouteDeps = { agents: { mayaDesk }, cory: { store, run, timeoutMs: 50, sleep: async () => undefined }, openMaya };
+const delivered = jest.fn(async () => [] as { id: string; domainKey: string; title: string }[]);
+const deps: AgentRouteDeps = { agents: { mayaDesk, delivered, env: {} }, cory: { store, run, timeoutMs: 50, sleep: async () => undefined }, openMaya };
 const app = (who: BoardIdentity) => {
   const a = express(); a.use(express.json());
   a.use((req, _res, next) => { req.board = { ...who, sessionId: 's1' }; next(); });
@@ -56,7 +57,7 @@ describe('auth', () => {
 describe('GET /api/board/office/agents', () => {
   it('the owner can chat with Cory; staff and interns see Cory without Chat; Maya on duty has Chat', async () => {
     const own = (await request(app(OWNER)).get('/api/board/office/agents')).body.agents;
-    expect(own.map((a: { key: string }) => a.key)).toEqual(['cory', 'maya']);
+    expect(own.map((a: { key: string }) => a.key)).toEqual(['cory', 'maya', 'inboxgenius']);
     expect(own[0]).toMatchObject({ chat: true, note: null }); expect(own[1]).toMatchObject({ chat: true });
     for (const who of [STAFF, INTERN]) {
       const ag = (await request(app(who)).get('/api/board/office/agents')).body.agents;
@@ -69,6 +70,19 @@ describe('GET /api/board/office/agents', () => {
     mayaDesk.mockRejectedValueOnce(new TypeError('desk down'));
     const r = await request(app(STAFF)).get('/api/board/office/agents');
     expect(r.status).toBe(200); expect(r.body.agents[1]).toMatchObject({ chat: false, note: 'Could not check on Maya just now.' });
+  });
+});
+
+describe('WC1.4: InboxGenius and department agents through the route', () => {
+  it('delivered agents arrive with "Chat coming"; the notice is null; a read failure is a 200 with Cory and Maya and the notice', async () => {
+    delivered.mockResolvedValueOnce([{ id: 'd1', domainKey: 'sales', title: 'Lead drafter' }]);
+    const ok = await request(app(INTERN)).get('/api/board/office/agents');
+    expect(ok.status).toBe(200); expect(ok.body.notice).toBeNull();
+    expect(ok.body.agents.at(-1)).toMatchObject({ key: 'dept-d1', chat: false, note: 'Chat coming' });
+    delivered.mockRejectedValueOnce(Object.assign(new Error('db'), { name: 'SequelizeDatabaseError' }));
+    const bad = await request(app(STAFF)).get('/api/board/office/agents');
+    expect(bad.status).toBe(200); expect(bad.body.agents.map((a: { key: string }) => a.key)).toEqual(['cory', 'maya', 'inboxgenius']);
+    expect(bad.body.notice).toMatch(/could not be read/);
   });
 });
 

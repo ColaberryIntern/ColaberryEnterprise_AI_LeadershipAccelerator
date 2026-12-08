@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import { agentsFor, coryAllowed, liveMayaDesk, type AgentDeps } from '../../services/board/officeAgents';
+import { agentsFor, coryAllowed, liveDeliveredAgents, liveMayaDesk, type AgentDeps } from '../../services/board/officeAgents';
 import { CoryRefused, corySendState, runCoryCommand, sendToCory, sqlCorySendStore, type CoryDeps, type CoryOutcome } from '../../services/board/officeCory';
 import { MessageRefused, myEnrollment } from '../../services/board/boardOnline';
 import type { BoardIdentity } from '../../services/board/boardIdentity';
@@ -20,7 +20,7 @@ import { officeLog, type OfficeCtx } from './officeLog';
 export interface AgentRouteDeps { agents: AgentDeps; cory: CoryDeps; openMaya(viewer: BoardIdentity, mayaEnrollmentId: string): Promise<{ roomId: string }> }
 
 const AgentOut = z.object({ key: z.string(), name: z.string(), title: z.string(), chat: z.boolean(), link: z.string().nullable(), note: z.string().nullable() }).strict();
-const AgentsOut = z.object({ agents: z.array(AgentOut) }).strict();
+const AgentsOut = z.object({ agents: z.array(AgentOut), notice: z.string().nullable() }).strict();
 const CoryIn = z.object({ command: z.string().trim().min(1).max(2000), clientId: z.string().uuid() }).strict();
 const ClientId = z.string().uuid();
 const CoryOut = z.discriminatedUnion('state', [
@@ -47,7 +47,7 @@ export function officeAgentRoutes(deps: AgentRouteDeps): Router {
   const router = Router();
   router.get('/api/board/office/agents', async (req, res) => {
     if (!officeViewer(req, res)) return;
-    try { sendValidated(res, AgentsOut, { agents: await agentsFor(req.board!, { ...deps.agents, log: (ev, cls) => officeLog(ctxOf(res), 'warn', ev, cls) }) }, 'board_office_agents'); } catch (err) { failOffice(res, err, 'board_office_agents_failed'); }
+    try { sendValidated(res, AgentsOut, { ...await agentsFor(req.board!, { ...deps.agents, log: (ev, cls) => officeLog(ctxOf(res), 'warn', ev, cls) }) }, 'board_office_agents'); } catch (err) { failOffice(res, err, 'board_office_agents_failed'); }
   });
 
   router.post('/api/board/office/agents/maya/open', async (req, res) => {
@@ -97,7 +97,7 @@ async function openMayaDm(viewer: BoardIdentity, mayaEnrollmentId: string): Prom
 }
 
 export default officeAgentRoutes({
-  agents: { mayaDesk: liveMayaDesk, log: (ev, cls) => officeLog(undefined, 'warn', ev, cls) },
+  agents: { mayaDesk: liveMayaDesk, delivered: liveDeliveredAgents, log: (ev, cls) => officeLog(undefined, 'warn', ev, cls) },
   cory: { store: sqlCorySendStore, run: runCoryCommand },
   openMaya: openMayaDm,
 });
