@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Required by** | `docs/requirements/COLABERRY_LIVE_BASECAMP_BOOTSTRAP_v2.md` §3.1, which requires every requirement in its §10 |
-| **Source** | Piyush Prajapati — *"Guides for Improving Video Production Quality and AI Avatar Creation"*, 2026-10-08 |
+| **Source** | Piyush Prajapati — *"Guides for Improving Video Production Quality and AI Avatar Creation"*, 2026-10-08; updated by *"OBS_Zoom_Recording_Setup_Updated.pdf"*, 2026-12-08, on ticket 10584582526 |
 | **Basecamp ticket** | L11.8 (this document) · L6.1–L6.4 (the work) |
 | **Owner** | **Piyush Prajapati** — videography, studio production, recording quality |
 | **Written** | 2026-11-03 |
@@ -106,6 +106,8 @@ follow under time pressure.
    - Display Capture for the **teaching monitor only**;
    - MX Brio camera source;
    - camera resized and positioned;
+   - **Chroma Key filter on the camera source**, keying the existing green screen so the virtual
+     office background survives the move off Zoom's own background replacement (added 2026-12-08);
    - OBS controls kept on a separate monitor where possible.
 6. **Audio:**
    - Audio Input Capture → K688;
@@ -149,6 +151,30 @@ follow under time pressure.
 MKV is the primary local format for a related reason: MKV survives a crash mid-recording where MP4
 does not, and the remux to MP4 is a cheap post step. Record MKV, ship MP4.
 
+### Why the local recording is not optional (evidence, 2026-12-08)
+
+Until the 7 December class this was a requirement with no measurement behind it. Piyush then
+looked at that night's recording and reported the facecam as **visibly soft despite the Logitech
+Brio**, which he attributes to Zoom re-compressing the camera feed.
+
+That is the first hard evidence for the split this document already describes. It matters because
+it rules out the cheap shortcut:
+
+- **The Zoom cloud recording cannot be the editor's master.** Whatever Zoom hands back has been
+  through Zoom's compressor, so the DOC 07 long-form and Shorts work inherits a soft facecam no
+  grade can recover.
+- **The OBS local recording is the master**, and step 10's baseline is what protects it.
+- **Zoom's own copy stays useful for the transcript and for a fallback**, not for picture.
+
+Piyush's updated guide, `OBS_Zoom_Recording_Setup_Updated.pdf`, is attached to Basecamp ticket
+10584582526 and is the source for DOC 13's step-by-step. It has not been transcribed into this
+document: the storage URL needs a browser session, so nobody has read it into the repo yet. Treat
+the ticket as authoritative for the procedure and this section as the reason it exists.
+
+**This raises L6.3's priority rather than adding a ticket.** The OBS scene package was already
+Piyush's open work; the 7 December recording is the cost of it staying open, paid once per class.
+The test to run before the next class is step 11, which is also already written.
+
 ---
 
 ## Relationship to the broadcast path
@@ -180,8 +206,9 @@ Two consequences for whoever sets up the studio:
 | Ali's AI workstation laptop specified and sourced | L6.4 | Ali | **DONE** |
 | **Install and validate camera, microphone, light and wired network** | **L6.2** | **Piyush** | **OPEN** |
 | **OBS scene package and Zoom audio routing with no duplicate audio** | **L6.3** | **Piyush** | **OPEN** |
-| The 5-minute Zoom + OBS recording test (step 11) | part of L6.3 | Piyush | **Not run** |
+| The 5-minute Zoom + OBS recording test (step 11) | part of L6.3 | Piyush | **Not run**. Deadline now set: before the next live class |
 | The twelve-point validation (step 12) | part of L6.3 | Piyush | **Not run** |
+| Chroma key on the camera source, so the green screen survives the move off Zoom | part of L6.3 | Piyush | **Open**, added 2026-12-08 |
 | **DOC 13, the operator manual** | L11.3 | Piyush | **Not written** — needs L6.3 |
 
 **L6.2 and L6.3 are the longest dependency chain on the board.** Together they block Test 4 (the
