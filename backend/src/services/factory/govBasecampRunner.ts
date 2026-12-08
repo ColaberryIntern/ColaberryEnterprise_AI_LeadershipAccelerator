@@ -11,7 +11,7 @@
  *   Events (govBasecamp.govEventSchema is the contract; anything else is rejected as `invalid`):
  *     phase_end          { phase: orient|draft|package, takeaway, brief?: {bytes|path, name?} }  (no brief: renderBriefPdf)
  *     needs_open         { count, dueOn? }        the gov lead's ONE to-do, title updated to N
- *     needs_answered     { remaining, dueOn? }    remaining = 0 completes it
+ *     needs_answered     { remaining, dueOn? }    remaining = 0 retitles it "Nothing waiting" (never closed: no PDFs)
  *     approval_recorded  { what: client_email|facts_review|gold_gate|contract, approvalId, approverName, approverEmail, at,
  *                          note? }  NEVER put amounts or pricing in `note`: interns follow the ticket
  *     submitted          { at, receipt, packageSummary, finalBrief? }  comment with the 3 PDFs, then the ticket closes
@@ -137,12 +137,10 @@ async function runComment(plan: CommentPlan, ev: GovEvent, t: GovTicketRef, deps
     }
   }
   if (plan.closeTicketAfter) {
-    const closed = await withRetry(async () => {
-      if ((await client.getTodo(t.todoId)).completed) return false;
-      await client.completeTodo(t.todoId);
-      return true;
-    }, deps.sleep);
-    if (closed) { writes++; outcome = 'posted'; }
+    // The house gate decides (two distinct PDFs). A refusal is not retried: firing again after more PDFs land retries it.
+    const r = await withRetry(() => client.closeTicketGated(t.todoId), deps.sleep);
+    if (r.refusal) throw new RunError(`The comment is posted but the ticket was not closed: ${r.refusal}`, 'CloseRefused');
+    if (r.closed) { writes++; outcome = 'posted'; }
   }
   return { outcome, writes };
 }
@@ -189,8 +187,6 @@ async function runNeeds(plan: NeedsPlan, ev: GovEvent, t: GovTicketRef, deps: Go
     }
     const id = todoId as string;
     if (op === 'retitle') await withRetry(() => client.retitleTodo(id, plan.title), deps.sleep);
-    if (op === 'complete') await withRetry(() => client.completeTodo(id), deps.sleep);
-    if (op === 'reopen') await withRetry(() => client.reopenTodo(id), deps.sleep);
     writes++;
   }
   return { outcome: writes ? 'posted' : 'already', writes };

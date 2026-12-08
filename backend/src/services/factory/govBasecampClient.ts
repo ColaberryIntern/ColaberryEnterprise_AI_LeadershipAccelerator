@@ -11,16 +11,17 @@
  * rotation (EXPECTED_BC_PERSON_ID, Ali). When that check says the token belongs to someone else, every write here
  * refuses with BasecampIdentityMismatch (not retried) instead of posting as the wrong person.
  *
- * BC_CLOSE_RULE_OVERRIDE: Ali's approved design (2026-12-08, "Basecamp: the same story") has two automated completions:
- * (1) the contract ticket on `submitted`, which the runner does ONLY after the comment carrying the final Brief and the
- * package summary (the 2 PDFs) plus the receipt stands, so the close rule is met in code; (2) Sharath's needs to-do,
- * a counter that "closes itself when the last need is answered" (no work product of its own).
+ * Closing: ONLY through the house gate, services/ops/basecampTickets.closeTicket (two distinct PDFs on the to-do, rules 1-3;
+ * CI's lint-bc-close enforces it). The contract ticket closes on `submitted` (receipt, final Brief, package summary) and on
+ * `result_recorded` (the final Brief plus the phase Briefs already on the ticket); a refusal is returned, never bypassed.
+ * Sharath's needs to-do carries no PDFs, so it is never closed: at zero it is retitled "Nothing waiting" (govBasecamp).
  *
  * A 401 is not retried; it starts a background token refresh (the rotation self-heal) so the NEXT fire works.
  * Every error is a GovBcError carrying the status, Retry-After and a stable error_class; no secret is ever logged.
  */
 import { getBcToken, lastBcIdentityCheck, refreshBcToken } from '../ops/basecampToken';
 import { parseNextLink } from '../ops/bcRetry';
+import { closeTicket, type BcGateApi } from '../ops/basecampTickets';
 
 export const GOV_BC_TIMEOUT_MS = 30_000;
 const MAX_PAGES = 20;
@@ -39,8 +40,8 @@ export interface GovBcClient {
   getTodo: (todoId: string) => Promise<BcTodo>;
   createTodo: (listId: string, t: { title: string; description: string; assigneeEmail: string; dueOn: string }) => Promise<string>;
   retitleTodo: (todoId: string, title: string) => Promise<void>;
-  completeTodo: (todoId: string) => Promise<void>;
-  reopenTodo: (todoId: string) => Promise<void>;
+  /** Close through the house gate (two distinct PDFs). refusal: the gate's reason, nothing closed. */
+  closeTicketGated: (todoId: string) => Promise<{ closed: boolean; refusal: string | null }>;
 }
 
 /** GV3.4: a to-do list in the same project (bucket), for the delivery build list an award approval opens. */
@@ -140,9 +141,12 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
     if (!ts) throw new GovBcError(`Basecamp project ${bucket} has no to-dos tool.`, 0, 'ContractViolation');
     return `/buckets/${bucket}/todosets/${ts}/todolists.json`;
   };
-  // The completion sub-resource: POST completes, DELETE reopens (see the BC_CLOSE_RULE_OVERRIDE note in the header).
-  // BC_CLOSE_RULE_OVERRIDE: submitted closes only after its 2-PDF comment stands; the needs to-do is a self-closing counter.
-  const completionPath = (id: string): string => `/buckets/${bucket}/todos/${id}/completion.json`;
+  // The house close gate reads and writes through THIS adapter, so its calls keep the 30 s timeout and the Ali-only check.
+  const gateApi: BcGateApi = {
+    get: async <T>(p: string) => (await (await call('GET', p)).json()) as T,
+    getAll: <T>(p: string) => getAll<T>(p),
+    post: async <T>(p: string, b: unknown) => { const t = await (await call('POST', p, { json: b })).text(); return t ? (JSON.parse(t) as T) : null; },
+  };
 
   return {
     async findCommentWithMarker(todoId, marker) {
@@ -185,8 +189,10 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
       await call('PUT', `/buckets/${bucket}/todos/${todoId}.json`, { json: { content: title, description: cur.description ?? '',
         assignee_ids: (cur.assignees ?? []).map((a) => a.id), due_on: cur.due_on ?? null } });
     },
-    async completeTodo(todoId) { await call('POST', completionPath(todoId)); },
-    async reopenTodo(todoId) { await call('DELETE', completionPath(todoId)); },
+    async closeTicketGated(todoId) {
+      const v = await closeTicket(bucket, todoId, gateApi);
+      return v.ok ? { closed: !v.already, refusal: null } : { closed: false, refusal: `rule ${v.rule}: ${v.reason}` };
+    },
     async findListWithMarker(marker) {
       const hit = (await getAll<RawList>(await todolistsPath())).find((l) => String(l.description ?? '').includes(marker));
       return hit?.id ? toList(hit) : null;

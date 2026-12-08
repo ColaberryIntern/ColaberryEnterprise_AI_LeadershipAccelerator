@@ -109,6 +109,7 @@ export function centralTime(iso: string): string {
 
 /** Pure. The to-do's title for N open needs. */
 export function needsTitle(count: number, contractTitle: string): string {
+  if (count === 0) return `Nothing waiting: every need is answered for ${contractTitle}`.slice(0, 250);
   return `Answer ${count} need${count === 1 ? '' : 's'} for ${contractTitle}`.slice(0, 250);
 }
 
@@ -141,7 +142,7 @@ export function planGovEvent(ev: GovEvent): GovPlan[] {
     const marker = govEventMarker(ev.projectId, 'needs_todo');
     return [{ kind: 'needs', key: 'needs_todo', marker, count, title: needsTitle(count, ev.contractTitle), dueOn: ev.dueOn ?? null,
       description: [
-        `<p>The open needs on "${title}" are waiting on you. Answer them in SYNAPSE (Gov Contracts); this to-do counts them and closes itself when the last one is answered.</p>`,
+        `<p>The open needs on "${title}" are waiting on you. Answer them in SYNAPSE (Gov Contracts); this to-do counts them and says "Nothing waiting" when the last one is answered.</p>`,
         markerHtml(marker),
       ].join('') }];
   }
@@ -188,17 +189,14 @@ export function planGovEvent(ev: GovEvent): GovPlan[] {
 
 /** What Basecamp holds for the needs to-do (null: none exists yet). */
 export interface TodoState { title: string; completed: boolean }
-export type NeedsOp = 'create' | 'retitle' | 'complete' | 'reopen';
+export type NeedsOp = 'create' | 'retitle';
 
 /**
- * Pure. The writes that bring the needs to-do to its desired state. count > 0: it exists, open, titled with N.
- * count = 0: it is completed (and never created just to be closed). Same state in, no writes out.
+ * Pure. The writes that bring the needs to-do to its desired state: titled with N (count > 0) or "Nothing waiting"
+ * (count = 0; never created just to say that). It is never completed: the house close gate needs two PDFs and this
+ * counter has none. Same state in, no writes out.
  */
 export function planNeedsOps(count: number, desiredTitle: string, current: TodoState | null): NeedsOp[] {
   if (!current) return count > 0 ? ['create'] : [];
-  if (count === 0) return current.completed ? [] : ['complete'];
-  const ops: NeedsOp[] = [];
-  if (current.completed) ops.push('reopen');
-  if (current.title.trim() !== desiredTitle.trim()) ops.push('retitle');
-  return ops;
+  return current.title.trim() !== desiredTitle.trim() ? ['retitle'] : [];
 }

@@ -21,6 +21,7 @@ function fakeBasecamp() {
   const calls: Method[] = [];
   const failures = new Map<Method, Error[]>();
   let seq = 0;
+  const gate: { refuse: string | null } = { refuse: null };
   const failOr = (m: Method): void => {
     calls.push(m);
     const q = failures.get(m);
@@ -38,10 +39,15 @@ function fakeBasecamp() {
     async getTodo(id) { failOr('getTodo'); const t = todos.get(id); if (!t) throw new GovBcError('nf', 404, 'NotFoundError'); return { id: t.id, title: t.title, completed: t.completed }; },
     async createTodo(listId, t) { failOr('createTodo'); const id = `N${++seq}`; todos.set(id, { id, title: t.title, completed: false, listId, description: t.description, assignee: t.assigneeEmail, dueOn: t.dueOn }); return id; },
     async retitleTodo(id, title) { failOr('retitleTodo'); todos.get(id)!.title = title; },
-    async completeTodo(id) { failOr('completeTodo'); todos.get(id)!.completed = true; },
-    async reopenTodo(id) { failOr('reopenTodo'); todos.get(id)!.completed = false; },
+    async closeTicketGated(id) {
+      failOr('closeTicketGated');
+      const t = todos.get(id)!;
+      if (t.completed) return { closed: false, refusal: null };
+      if (gate.refuse) return { closed: false, refusal: gate.refuse };
+      t.completed = true; return { closed: true, refusal: null };
+    },
   };
-  return { client, comments, todos, uploads, calls, fail: (m: Method, ...e: Error[]) => failures.set(m, [...(failures.get(m) ?? []), ...e]) };
+  return { client, comments, todos, uploads, calls, gate, fail: (m: Method, ...e: Error[]) => failures.set(m, [...(failures.get(m) ?? []), ...e]) };
 }
 
 function memStore(): GovBcEventStore & { rows: Map<string, { status: string; bcId: string | null }> } {
@@ -137,7 +143,7 @@ describe('phase_end', () => {
 });
 
 describe('needs to-do for Sharath', () => {
-  it('opens ONE to-do, updates N, closes on the last answer, and reopens the same to-do for new needs', async () => {
+  it('opens ONE to-do, updates N, says Nothing waiting on the last answer (never closed), and counts again for new needs', async () => {
     const { bc, deps } = setup();
     const base = { projectId: P, contractTitle: TITLE };
     expect((await runGovEvent({ ...base, type: 'needs_open', count: 3, dueOn: '2026-12-12' }, deps)).outcome).toBe('posted');
@@ -151,7 +157,8 @@ describe('needs to-do for Sharath', () => {
     await runGovEvent({ ...base, type: 'needs_answered', remaining: 1 }, deps);
     expect(mine()[0]).toMatchObject({ title: 'Answer 1 need for Texas DIR AI Pilot', completed: false });
     expect(await runGovEvent({ ...base, type: 'needs_answered', remaining: 0 }, deps)).toEqual({ outcome: 'posted', writes: 1 });
-    expect(mine()[0].completed).toBe(true);
+    expect(mine()[0]).toMatchObject({ title: 'Nothing waiting: every need is answered for Texas DIR AI Pilot', completed: false });
+    expect(bc.calls).not.toContain('closeTicketGated');
     expect(await runGovEvent({ ...base, type: 'needs_answered', remaining: 0 }, deps)).toEqual({ outcome: 'already', writes: 0 });
 
     await runGovEvent({ ...base, type: 'needs_open', count: 2 }, deps);
@@ -222,7 +229,7 @@ describe('submitted', () => {
     expect((await runGovEvent(submitted(), deps)).outcome).toBe('failed');
     expect(bc.todos.get('T1')!.completed).toBe(false);
     const e500 = () => new GovBcError('x', 500, 'UpstreamUnavailable');
-    bc.fail('completeTodo', e500(), e500(), e500());
+    bc.fail('closeTicketGated', e500(), e500(), e500());
     expect((await runGovEvent(submitted(), deps)).outcome).toBe('failed');
     expect(bc.comments).toHaveLength(1);
     expect(bc.todos.get('T1')!.completed).toBe(false);
@@ -321,9 +328,9 @@ describe('pure planners', () => {
     expect(planNeedsOps(2, t, null)).toEqual(['create']);
     expect(planNeedsOps(0, t, null)).toEqual([]);
     expect(planNeedsOps(2, t, { title: t, completed: false })).toEqual([]);
-    expect(planNeedsOps(2, t, { title: needsTitle(3, 'X'), completed: true })).toEqual(['reopen', 'retitle']);
-    expect(planNeedsOps(0, t, { title: t, completed: false })).toEqual(['complete']);
-    expect(planNeedsOps(0, t, { title: t, completed: true })).toEqual([]);
+    expect(planNeedsOps(2, t, { title: needsTitle(3, 'X'), completed: true })).toEqual(['retitle']);
+    expect(planNeedsOps(0, needsTitle(0, 'X'), { title: t, completed: false })).toEqual(['retitle']);
+    expect(planNeedsOps(0, needsTitle(0, 'X'), { title: needsTitle(0, 'X'), completed: false })).toEqual([]);
   });
 
   it('centralTime covers CST and CDT', () => {
@@ -336,5 +343,23 @@ describe('pure planners', () => {
     const plans = planGovEvent({ type: 'approval_recorded', projectId: P, contractTitle: TITLE, what: 'contract', approvalId: 'a',
       approverName: 'A', approverEmail: 'a@b.co', at: '2026-12-08T15:40:00Z' });
     expect(plans[0]).toMatchObject({ kind: 'comment', key: 'approval:contract:a', marker: `gov-evt:${P}:approval:contract:a` });
+  });
+});
+
+describe('closing goes through the house gate', () => {
+  it('a gate refusal posts the comment once, leaves the ticket open, fails the event, and a later fire closes it', async () => {
+    const { bc, deps } = setup();
+    bc.gate.refuse = 'rule 1: A to-do needs at least 2 visual PDFs to close; this one has 1.';
+    const ev = { projectId: P, contractTitle: TITLE, type: 'result_recorded' as const, result: 'lost' as const, reason: 'Incumbent', at: '2026-12-08T21:30:00.000Z',
+      finalBrief: { bytes: Buffer.from('%PDF-1.4 brief'), name: 'final.pdf' } };
+    const first = await runGovEvent(ev, deps);
+    expect(first.outcome).toBe('failed');
+    expect(bc.comments).toHaveLength(1);
+    expect(bc.todos.get('T1')!.completed).toBe(false);
+    bc.gate.refuse = null;
+    const again = await runGovEvent(ev, deps);
+    expect(again.outcome).toBe('posted');
+    expect(bc.comments).toHaveLength(1);
+    expect(bc.todos.get('T1')!.completed).toBe(true);
   });
 });
