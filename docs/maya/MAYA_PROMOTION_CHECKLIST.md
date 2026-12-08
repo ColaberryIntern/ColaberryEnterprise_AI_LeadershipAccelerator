@@ -176,8 +176,20 @@ again").
 **Maya only (the normal way):** revert the capability. `POST /api/admin/maya/capabilities/respondToExplorerDm/revert`
 with a note silences her DM replies on the very next message; revert the others the same way. Any admin may do this.
 
-**Everything (an incident):** the system kill switch, `POST /api/admin/system/kill-switch` with
-`{"activate": true, "reason": "<why>"}` (status: `GET` on the same path; it also shows on the Admin Trust Center).
-Every Maya capability reads **off** on the next message, and so does every other outbound agent and campaign on the
-platform: this is the platform-wide stop, not a Maya switch. `{"activate": false}` restores exactly the promoted
-states. No deploy is needed and nothing is lost.
+**Everything (an incident):** the system kill switch. A **full** admin sends
+`POST /api/admin/system/kill-switch` with the header `Content-Type: application/json` and the JSON body
+`{"activate": true, "reason": "<why>"}`, sending each field once, and reads the response as the voice runbook's
+"To activate it" steps say (`docs/voice-studio/RUNBOOK.md`). Without the JSON header the request does not activate
+the switch: an older backend can turn it OFF and answer 200, and a backend with the request check answers 400 and
+changes nothing. Status: `GET` on the same path (it also shows on the Admin Trust Center), but GET reads `false`
+when the flag cannot be read, so it is not proof that the switch is off.
+
+While the flag is on, or cannot be read, every Maya capability resolves to **off**. The switch is platform-wide,
+not a Maya switch, but it is **not** a full stop: it pauses active campaigns and disables agents only in the
+outbound categories, and some senders do not check it. No deploy is needed.
+
+The switch does not change `maya_capability_promotions`, and promotions **can still be changed during a stop**.
+To turn it off, a full admin sends the same request, with the same header, and the body `{"activate": false}`.
+That clears the flag only: it does not turn campaigns or agents back on, or restore messages cancelled during
+the stop. Afterward, each capability uses its current saved state (or its default) plus its other settings, such
+as the chat flag and the M29 gate. An earlier state is not restored.
