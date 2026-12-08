@@ -13,18 +13,36 @@
  *     2027 and one in November 2027.
  *
  * So the cliff the ticket was raised about is immaterial. The exposure that is real is the
- * 124-schedule legacy subscription book, worth roughly $13,877 a month realized - about
- * 1.9x the whole annual plan's value *every month*.
+ * legacy subscription book, worth roughly $11,507 a month realized - about 1.6x the whole
+ * annual plan's value *every month*.
+ *
+ * That figure was $13,877 here until 2026-12-07, when C10.10 measured the book at the
+ * processor scoped by origin (`paysimpleScheduleAudit.ts --scope legacy`). Three things the
+ * old number hid, all of which change how this exposure should be read:
+ *
+ *   - It is DECLINING, about 1% a month. $12,211 on a 12-month average, $11,752 over six
+ *     months, $11,507 over three, $10,592 in November alone.
+ *   - 143 schedules were being billed but only 77 ever collected. The old "124 live
+ *     schedules" counted schedules the gateway was charging, not customers paying.
+ *   - 43 of them had collected NOTHING in six months while failing $64,500. 42 were
+ *     suspended on 2026-12-07. That stops roughly $10,500 a month of failed retries and
+ *     changes realized exposure by nothing, because they were realizing nothing.
+ *
+ * Retention exposure is therefore the 77 schedules that pay, not the 143 that get billed.
+ * Budgeting a save against the larger number would overstate the addressable book by 1.9x.
  *
  * That is precisely why this module takes rows as an argument rather than querying the
  * `subscriptions` table itself. The annual plan and the legacy book live in different
  * places, and a function that only knew how to find one of them would keep reporting a
- * $7,152 cliff while the $13,877-a-month one went unmeasured.
+ * $7,152 cliff while the far larger monthly one went unmeasured.
  *
  * TWO NUMBERS, NOT ONE
  * --------------------
  * Every month reports nominal and realization-adjusted value, because **46.3% of billed
  * dollars actually clear** (measured; see `scripts/artifacts/tickets/turnaroundData.js`).
+ * The 2026-12-07 processor measurement puts it at 44.9% over the twelve complete months to
+ * 30 November ($146,534 collected of $326,276 attempted), so the 46.3% this module uses is
+ * corroborated and, if anything, a touch generous.
  * Planning a retention budget against nominal exposure overstates what is at stake by
  * roughly 2.2x, and planning against realized exposure understates what a save is worth
  * to a member. Both belong on the page.
