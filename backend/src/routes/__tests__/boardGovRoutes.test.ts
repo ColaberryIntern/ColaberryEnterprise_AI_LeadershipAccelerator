@@ -303,6 +303,9 @@ describe('deciding gov contracts: the rubric Brief until Ali or Kes presses "We\
   it('POST /decision: not an approver 403, no auth 401, bad body 400, not live 404, store error 500 with nothing leaked', async () => {
     mockGovLines.mockResolvedValue({ scope: 'all', contracts: [CONTRACT] });
     expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(RAM)).send({ decision: 'bid' })).status).toBe(403);
+    // GV1.4 (Ali 2026-12-08: "Leave Kes out"): an approver who is not the gov decider (Kes) is refused too.
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as({ ...ALI, email: 'kes@colaberry.com' })).send({ decision: 'bid' })).status).toBe(403);
+    expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as({ ...ALI, email: 'kes@colaberry.com' })).send({ decision: 'pass', reason: 'no' })).status).toBe(403);
     expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(INTERN)).send({ decision: 'bid' })).status).toBe(403);
     expect((await request(app).post(`/api/board/gov/${P1}/decision`).send({ decision: 'bid' })).status).toBe(401);
     expect((await request(app).post(`/api/board/gov/${P1}/decision`).set(as(ALI)).send({ decision: 'maybe' })).status).toBe(400);

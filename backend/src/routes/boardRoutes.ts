@@ -9,6 +9,7 @@ import { logFailure, sendValidated } from './campusRoutes';
 import { fail } from './board/boardRouteKit';
 import builderRoutes from './board/boardBuilderRoutes';
 import govWorkRoutes from './board/boardGovRoutes';
+import govAssignRoutes from './board/boardGovAssignRoutes';
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
@@ -150,6 +151,7 @@ router.get('/api/board/gov', async (req, res) => {
 // trackRoutes (which serves /api/board/track/library/:versionId) and after requireBoard (it keys on req.board.sessionId).
 router.use(['/api/board/library', '/api/board/track/library'], libraryRateLimit);
 router.use(builderRoutes);
+router.use(govAssignRoutes); // GV1.4: before govWorkRoutes so /api/board/gov/assign is never read as /:projectId
 router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
