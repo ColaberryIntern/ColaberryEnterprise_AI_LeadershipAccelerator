@@ -15,6 +15,8 @@
  *     approval_recorded  { what: client_email|facts_review|gold_gate|contract, approvalId, approverName, approverEmail, at,
  *                          note? }  NEVER put amounts or pricing in `note`: interns follow the ticket
  *     submitted          { at, receipt, packageSummary, finalBrief? }  comment with the 3 PDFs, then the ticket closes
+ *     result_recorded    { result: lost|pass, reason, at, finalBrief? }  comment with the reason + the final Brief, then
+ *                        the ticket closes (GV3.4). Won is not closed here: Ali approves it and it becomes a delivery build.
  *
  *   It NEVER throws: Basecamp being down must not fail an approval. It resolves a GovEventResult; `failed` is safe to
  *   fire again with the same event (that is the retry path), and an event fired twice posts once (`already`).
@@ -233,9 +235,8 @@ export async function runGovEvent(input: unknown, deps: GovBasecampDeps): Promis
   }
 }
 
-let briefRenderer: GovBasecampDeps['renderBriefPdf'] = async () => {
-  throw new Error('No Brief renderer is registered (GV3.1); pass the brief PDF with the event.');
-};
+// Default: the contract Brief (GV3.1) printed by boardBriefPdf (govBriefPdf.ts). A test or another build may register its own.
+let briefRenderer: GovBasecampDeps['renderBriefPdf'] = async ({ projectId }) => (await import('./govBriefPdf')).renderGovContractBriefPdf({ projectId });
 /** GV3.1 registers its brief-page-to-PDF renderer here at boot. */
 export function registerGovBriefRenderer(fn: GovBasecampDeps['renderBriefPdf']): void { briefRenderer = fn; }
 

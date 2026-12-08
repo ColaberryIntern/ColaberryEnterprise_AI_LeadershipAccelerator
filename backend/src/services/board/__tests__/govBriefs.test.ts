@@ -205,7 +205,6 @@ describe('loader', () => {
     expect(await optionalApprovalReader(async () => ({}))).toBeNull();
     expect(await optionalApprovalReader(async () => { throw new SyntaxError('bad'); })).toBeNull();
     expect(logSpy.mock.calls.some((c) => /gov_brief_approvals_reader_failed.*SyntaxError/.test(String(c[0])))).toBe(true);
-    expect(await optionalApprovalReader()).toBeNull(); // the real lookup: GV2.3 is not merged on this branch
   });
 });
 
@@ -229,5 +228,11 @@ describe('renderGovBriefHtml', () => {
   it('empty briefs say so in words', () => {
     expect(renderGovBriefHtml(buildInternBrief('O', [], NOW))).toContain('No contracts are assigned to you right now.');
     expect(renderGovBriefHtml(buildAliBrief({ contracts: [], packages: [], bids: [] }, NOW))).toContain('Nothing is stuck.');
+  });
+});
+
+describe('the GV2.3 approval reader is wired', () => {
+  it('the default loader finds govApprovalsService.whoseTurnFor', async () => {
+    expect(typeof (await optionalApprovalReader())).toBe('function');
   });
 });

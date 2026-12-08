@@ -30,7 +30,9 @@ let depsFactory: () => Promise<AwardDeps> = async () => {
   const { sqlGovAwardStore } = await import('../../services/factory/govAwardStore');
   const { ensureDeliveryList, defaultDeliveryListDeps } = await import('../../services/factory/govAwardDeliveryList');
   const listDeps = await defaultDeliveryListDeps();
-  return { store: sqlGovAwardStore(), deliveryList: (i) => ensureDeliveryList(i, listDeps) };
+  const { emitGovEvent } = await import('../../services/factory/govBasecampRunner');
+  return { store: sqlGovAwardStore(), deliveryList: (i) => ensureDeliveryList(i, listDeps),
+    closeTicket: (i) => emitGovEvent({ type: 'result_recorded', projectId: i.projectId, contractTitle: i.title, result: i.result, reason: i.reason, at: i.at }) };
 };
 /** Tests: replace the store and Basecamp with fakes. */
 export function setGovAwardDeps(f: () => Promise<AwardDeps>): void { depsFactory = f; }
@@ -61,7 +63,7 @@ const ApprovalOut = z.object({ approvedBy: z.string(), approvedAt: z.string(), a
 const Next = z.enum(['record_result', 'ali_approves', 'create_delivery_list', 'delivery_build', 'closed']);
 const StatusOut = z.object({ projectId: z.string(), title: z.string(), projectStatus: z.string(), result: ResultOut.nullable(),
   approval: ApprovalOut.nullable(), next: Next, canRecord: z.boolean(), canApprove: z.boolean() }).strict();
-const RecordOut = z.object({ created: z.boolean(), result: ResultOut, next: Next, ticket: z.enum(['open', 'close_todo']), note: z.string().nullable() }).strict();
+const RecordOut = z.object({ created: z.boolean(), result: ResultOut, next: Next, ticket: z.enum(['open', 'closed', 'close_failed']), note: z.string().nullable() }).strict();
 const ListOut = z.union([
   z.object({ state: z.enum(['created', 'already']), listId: z.string(), listUrl: z.string(), comment: z.string(), commentError: z.string().optional() }).strict(),
   z.object({ state: z.enum(['failed', 'in_flight', 'no_ticket']), errorClass: z.string(), message: z.string() }).strict(),

@@ -76,7 +76,7 @@ describe('POST result', () => {
   });
   it('Sharath records lost with a reason; a different result after that is 409', async () => {
     const r = await request(app).post(url() + '/result').set(as(SHARATH)).send({ result: 'lost', reason: 'Awarded to the incumbent' });
-    expect(r.status).toBe(201); expect(r.body).toMatchObject({ next: 'closed', ticket: 'close_todo' });
+    expect(r.status).toBe(201); expect(r.body).toMatchObject({ next: 'closed', ticket: 'open' });
     const other = await request(app).post(url() + '/result').set(as(ALI)).send({ result: 'won' });
     expect(other.status).toBe(409); expect(other.body.error_class).toBe('ResultAlreadyRecorded');
   });

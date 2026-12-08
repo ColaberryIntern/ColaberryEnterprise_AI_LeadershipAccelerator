@@ -58,6 +58,9 @@ export const govEventSchema = z.discriminatedUnion('type', [
     receipt: pdfSchema, packageSummary: pdfSchema,
     /** Absent: the runner renders the contract's final Brief with renderBriefPdf. */
     finalBrief: pdfSchema.optional() }),
+  /** GV3.4: lost or pass closes the contract ticket with the reason (won becomes a delivery build instead). */
+  z.object({ ...base, type: z.literal('result_recorded'), result: z.enum(['lost', 'pass']), reason: z.string().trim().min(1).max(600),
+    at: z.string().datetime({ offset: true }), finalBrief: pdfSchema.optional() }),
 ]);
 export type GovEvent = z.infer<typeof govEventSchema>;
 export type GovEventType = GovEvent['type'];
@@ -152,6 +155,19 @@ export function planGovEvent(ev: GovEvent): GovPlan[] {
         `<p><strong>Takeaway: ${esc(ev.approverName)} approved ${what}.</strong></p>`,
         `<p>Approved by ${esc(ev.approverName)} (${esc(ev.approverEmail)}) on ${esc(when)}${ev.note ? `: ${esc(ev.note)}` : '.'}</p>`,
         markerHtml(marker),
+      ].join('') }];
+  }
+  if (ev.type === 'result_recorded') {
+    const key = `result:${ev.result}`;
+    const marker = govEventMarker(ev.projectId, key);
+    const source: PdfSource = ev.finalBrief ? { kind: 'given', pdf: ev.finalBrief } : { kind: 'render', projectId: ev.projectId, phase: 'final' };
+    const word = ev.result === 'lost' ? 'was not awarded to us' : 'was passed on';
+    return [{ kind: 'comment', key, marker, closeTicketAfter: true,
+      attachments: [{ name: pdfName(ev.finalBrief, `${file}-final-brief`), source }],
+      render: (sgids) => [
+        `<p><strong>Takeaway: "${title}" ${word} (${esc(centralTime(ev.at))}). This ticket is now closed.</strong></p>`,
+        `<p>Reason: ${esc(ev.reason)}</p>`, '<p>Attached: the final Brief.</p>',
+        attachHtml(sgids), markerHtml(marker),
       ].join('') }];
   }
   const key = 'submitted';

@@ -9,22 +9,25 @@
  *                  the approval recorded and reports the list as failed; the same approve call retries the list only.
  *   status         where the contract stands (result, approval, list, the next step) and what this person may do.
  *
- * Lost / Pass and the gov ticket: the design closes the contract with the reason. GV3.3's event contract (govBasecamp
- * govEventSchema) has no result event: `submitted` needs the portal receipt and package PDFs and `approval_recorded` is an
- * approval, so neither fits. TODO(GV3.3 follow-up): add a `result_recorded` event to govBasecamp (comment with the reason,
- * then close, under the house close rule) and emit it from recordResult for lost/pass. Until then the result and its
- * reason are recorded here and shown on the card, and the ticket stays open; no second Basecamp writer is invented.
+ * Lost / Pass and the gov ticket: the design closes the contract with the reason. recordResult emits GV3.3's
+ * `result_recorded` event (deps.closeTicket): a comment with the reason and the final Brief, then the ticket closes. The
+ * event is idempotent, so recording the same result again retries a close that failed. A close failure never undoes the
+ * recorded result; the reply says so (ticket: close_failed).
  */
 import { allowedNext, nextStep, decideRecord, type ApprovalRecord, type NextStep, type RecordResultInput, type ResultRecord } from './govAward';
 import type { GovAwardStore } from './govAwardStore';
 import type { DeliveryListOutcome, DeliveryListInput } from './govAwardDeliveryList';
 import { centralTime } from './govBasecamp';
 
-export const RESULT_CLOSE_TODO = 'The gov ticket is not closed yet: GV3.3 has no result event to close it with (TODO). The reason is recorded here.';
+export const RESULT_CLOSE_FAILED = 'The result is recorded, but closing the Basecamp ticket failed. Record the same result again to retry the close.';
+export const RESULT_NO_TICKET = 'The result is recorded. This contract has no Basecamp ticket, so there is nothing to close.';
 
 export interface AwardDeps {
   store: GovAwardStore;
   deliveryList: (input: DeliveryListInput) => Promise<DeliveryListOutcome>;
+  /** Lost / pass: GV3.3 emitGovEvent result_recorded (comment with the reason + final Brief, then close). Never throws. */
+  closeTicket?: (input: { projectId: string; title: string; result: 'lost' | 'pass'; reason: string; at: string }) =>
+    Promise<{ outcome: string; errorClass?: string; message?: string }>;
 }
 
 export interface ResultView { result: ResultRecord['result']; reason: string | null; recordedBy: string; recordedAt: string; recordedAtCt: string }
@@ -54,7 +57,7 @@ export async function awardStatus(projectId: string, deps: AwardDeps): Promise<A
     approval: approval ? approvalView(approval) : null, next: nextStep(result, approval) };
 }
 
-export interface RecordOut { created: boolean; result: ResultView; next: NextStep; ticket: 'open' | 'close_todo'; note: string | null }
+export interface RecordOut { created: boolean; result: ResultView; next: NextStep; ticket: 'open' | 'closed' | 'close_failed'; note: string | null }
 
 /** Record won | lost | pass. Validation (and the reason rule) is the route's (RecordResultBody). */
 export async function recordResult(projectId: string, input: RecordResultInput, by: string, deps: AwardDeps): Promise<ServiceOut<RecordOut>> {
@@ -75,8 +78,24 @@ export async function recordResult(projectId: string, input: RecordResultInput, 
   }
   const closes = allowedNext(record.result) === 'closed';
   if (created) log('gov_award_result_recorded', { project_id: projectId, result: record.result });
-  return { status: created ? 201 : 200, body: { created, result: resultView(record), next: nextStep(record, await deps.store.approval(projectId)),
-    ticket: closes ? 'close_todo' : 'open', note: closes ? RESULT_CLOSE_TODO : null } };
+  const close = closes ? await closeGovTicket(projectId, record, deps) : { ticket: 'open' as const, note: null };
+  return { status: created ? 201 : 200, body: { created, result: resultView(record), next: nextStep(record, await deps.store.approval(projectId)), ...close } };
+}
+
+/** Lost / pass: close the gov ticket with the reason (idempotent; a repeat retries a failed close). */
+async function closeGovTicket(projectId: string, record: ResultRecord, deps: AwardDeps): Promise<{ ticket: RecordOut['ticket']; note: string | null }> {
+  if (!deps.closeTicket || (record.result !== 'lost' && record.result !== 'pass')) return { ticket: 'open', note: null };
+  const title = (await deps.store.project(projectId))?.name ?? 'gov contract';
+  let r: { outcome: string; errorClass?: string; message?: string };
+  try {
+    r = await deps.closeTicket({ projectId, title, result: record.result, reason: record.reason ?? 'No reason given', at: record.recordedAt });
+  } catch (err) {
+    r = { outcome: 'failed', errorClass: (err as Error)?.name || 'UnknownError', message: String((err as Error)?.message ?? err).slice(0, 200) };
+  }
+  if (r.outcome === 'posted' || r.outcome === 'already') return { ticket: 'closed', note: null };
+  if (r.outcome === 'no_ticket') return { ticket: 'open', note: RESULT_NO_TICKET };
+  log('gov_award_ticket_close_failed', { project_id: projectId, outcome: r.outcome, error_class: r.errorClass ?? null });
+  return { ticket: 'close_failed', note: RESULT_CLOSE_FAILED };
 }
 
 export interface ApproveOut {

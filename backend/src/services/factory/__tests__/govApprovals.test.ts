@@ -3,7 +3,7 @@
  * (record once, the real gold gate on step 3, Basecamp told once per NEW approval, an emit failure never undoes an approval).
  */
 import { chainView, centralTime, decide, goldGateRefusal, missingBefore, nextStep, type ApprovalRecord, type ApprovalStep, type Approver } from '../govApprovals';
-import { approveStep, getChain, goldGateGuard, recordGoldGiven, type ApprovalDeps } from '../govApprovalsService';
+import { approveStep, getChain, goldGateGuard, recordGoldGiven, whoseTurnFor, type ApprovalDeps } from '../govApprovalsService';
 
 const P = '11111111-2222-4333-8444-555555555555';
 const ALI: Approver = { email: 'ali@colaberry.com', isDecider: true, isLead: false };
@@ -208,5 +208,21 @@ describe('service', () => {
     const { deps } = fakeDeps({ list: async () => { throw new Error('db down'); } });
     await expect(approveStep(P, 'client_email', aliV, null, deps)).rejects.toThrow('db down');
     await expect(goldGateGuard(P, 'ali@colaberry.com', deps)).rejects.toThrow('db down');
+  });
+});
+
+describe('whoseTurnFor (the Brief reads it)', () => {
+  const deps = (steps: ApprovalStep[]) => ({ list: async () => steps.map((s) => rec(s)) });
+  it('null before the facts review: the work tabs and needs decide', async () => {
+    expect(await whoseTurnFor(P, deps([]))).toBeNull();
+    expect(await whoseTurnFor(P, deps(['client_email']))).toBeNull();
+  });
+  it('Ali after the facts review, Ali after the gold gate, Sharath after submitted', async () => {
+    expect(await whoseTurnFor(P, deps(['client_email', 'facts_review']))).toEqual({ who: 'ali', what: 'Give the gold gate' });
+    expect((await whoseTurnFor(P, deps(['client_email', 'facts_review', 'gold_gate'])))?.who).toBe('ali');
+    expect((await whoseTurnFor(P, deps(['client_email', 'facts_review', 'gold_gate', 'submitted'])))?.who).toBe('sharath');
+  });
+  it('a store failure propagates (the Brief logs it and shows the derived turn)', async () => {
+    await expect(whoseTurnFor(P, { list: async () => { throw new Error('db down'); } })).rejects.toThrow('db down');
   });
 });

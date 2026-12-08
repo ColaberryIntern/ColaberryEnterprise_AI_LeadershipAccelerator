@@ -11,7 +11,7 @@
  * itself failing propagates (the route answers 500). No retry: pressing Brief again is the retry. Per-contract reads run
  * at most READ_LIMIT at a time so Ali's page (every live contract) never floods the database.
  *
- * Whose turn: TODO(GV2.3) merge point: when GV2.3 lands its gov_approvals reader, optionalApprovalReader() finds it and the
+ * Whose turn: GV2.3 merged; optionalApprovalReader() loads factory/govApprovalsService.whoseTurnFor and the
  * approval chain becomes the authority; until then whose turn is derived from the stage, needs and work tabs.
  */
 import type { BoardIdentity } from './boardIdentity';
@@ -144,13 +144,13 @@ export async function loadGovBriefModel(kind: BriefKind, who: BoardIdentity, pro
 let approvalReader: Promise<ApprovalReader | null> | null = null;
 
 /**
- * TODO(GV2.3): the merge point. GV2.3 (the approval chain, built in parallel) is expected to ship services/board/govApprovals.ts
+ * GV2.3 merge point (done): factory/govApprovalsService.ts
  * exporting `whoseTurnFor(projectId): Promise<{ who: 'intern' | 'sharath' | 'ali'; what: string } | null>`. When that module
  * is present it is used; when it is absent (MODULE_NOT_FOUND) whose turn is derived. Any other load error is logged, not hidden.
  */
 export async function optionalApprovalReader(load: (m: string) => Promise<unknown> = (m) => import(m)): Promise<ApprovalReader | null> {
   try {
-    const mod = (await load('./govApprovals')) as { whoseTurnFor?: unknown };
+    const mod = (await load('../factory/govApprovalsService')) as { whoseTurnFor?: unknown };
     if (typeof mod?.whoseTurnFor === 'function') return mod.whoseTurnFor as ApprovalReader;
     log('warn', 'gov_brief_approvals_reader_shape', { reason: 'govApprovals has no whoseTurnFor; deriving whose turn' }, 'ContractViolation');
     return null;

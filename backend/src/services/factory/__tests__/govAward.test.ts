@@ -6,7 +6,7 @@
  */
 import { allowedNext, approvalNote, canApproveAward, canRecordResult, decideMove, decideRecord, deliveryListDescription, deliveryListMarker,
   deliveryListName, nextStep, RecordResultBody, type ApprovalRecord, type GovResult, type ResultRecord } from '../govAward';
-import { approveAward, awardStatus, recordResult, RESULT_CLOSE_TODO, type AwardDeps } from '../govAwardService';
+import { approveAward, awardStatus, recordResult, RESULT_CLOSE_FAILED, RESULT_NO_TICKET, type AwardDeps } from '../govAwardService';
 import { ensureDeliveryList, type DeliveryListDeps } from '../govAwardDeliveryList';
 import { GovBcError, type BcList, type GovBcListOps } from '../govBasecampClient';
 import { withRetry } from '../govBasecampRunner';
@@ -173,12 +173,36 @@ describe('recording a result', () => {
     expect(r.bc.calls).toEqual([]);
     expect((await awardStatus(P, r.deps))!.next).toBe('ali_approves');
   });
-  it('lost: recorded with its reason, closed, the ticket close is the documented TODO (no Basecamp write)', async () => {
+  it('lost: recorded with its reason; without a close dep the ticket is left open (no Basecamp write)', async () => {
     const r = rig();
     const out = await recordResult(P, { result: 'lost', reason: 'Awarded to the incumbent' }, 'sharath@colaberry.com', r.deps);
     expect(out.status).toBe(201);
-    expect(out.body).toMatchObject({ next: 'closed', ticket: 'close_todo', note: RESULT_CLOSE_TODO, result: { result: 'lost', reason: 'Awarded to the incumbent' } });
+    expect(out.body).toMatchObject({ next: 'closed', ticket: 'open', note: null, result: { result: 'lost', reason: 'Awarded to the incumbent' } });
     expect(r.bc.calls).toEqual([]); expect(r.emitted).toEqual([]);
+  });
+  it('lost / pass close the gov ticket through result_recorded; a repeat retries; won never closes', async () => {
+    const calls: unknown[] = [];
+    const outcomes = ['failed', 'posted'];
+    const r = rig();
+    const deps: AwardDeps = { ...r.deps, closeTicket: async (i) => { calls.push(i); return { outcome: outcomes.shift() ?? 'already', errorClass: 'UpstreamUnavailable' }; } };
+    const first = await recordResult(P, { result: 'lost', reason: 'Awarded to the incumbent' }, ALI, deps);
+    expect(first.body).toMatchObject({ ticket: 'close_failed', note: RESULT_CLOSE_FAILED });
+    const again = await recordResult(P, { result: 'lost', reason: 'Awarded to the incumbent' }, ALI, deps);
+    expect(again.status).toBe(200); expect(again.body).toMatchObject({ created: false, ticket: 'closed', note: null });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({ projectId: P, result: 'lost', reason: 'Awarded to the incumbent' });
+    const w = rig();
+    const wonCalls: unknown[] = [];
+    await recordResult(P, { result: 'won' }, ALI, { ...w.deps, closeTicket: async (i) => { wonCalls.push(i); return { outcome: 'posted' }; } });
+    expect(wonCalls).toEqual([]);
+  });
+  it('a close that throws or finds no ticket never undoes the recorded result', async () => {
+    const r = rig();
+    const boom = await recordResult(P, { result: 'pass', reason: 'No award this cycle' }, ALI, { ...r.deps, closeTicket: async () => { throw new Error('bc down'); } });
+    expect(boom.status).toBe(201); expect(boom.body).toMatchObject({ ticket: 'close_failed', result: { result: 'pass' } });
+    const n = rig();
+    const none = await recordResult(P, { result: 'pass', reason: 'No award this cycle' }, ALI, { ...n.deps, closeTicket: async () => ({ outcome: 'no_ticket' }) });
+    expect(none.body).toMatchObject({ ticket: 'open', note: RESULT_NO_TICKET });
   });
   it('pass: recorded with its reason, closed', async () => {
     const r = rig();

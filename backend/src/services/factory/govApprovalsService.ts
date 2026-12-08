@@ -166,3 +166,16 @@ export function liveApprovalDeps(): ApprovalDeps {
     emit: async (event) => (await import('./govBasecampRunner')).emitGovEvent(event),
   };
 }
+
+/**
+ * Whose turn the approval chain decides (read by the Brief, govBriefsLoad.optionalApprovalReader). The chain is the
+ * authority only once Sharath's facts review stands; before that the intern's work tabs and the open needs decide, so
+ * this returns null and the Brief derives the turn itself.
+ */
+export async function whoseTurnFor(projectId: string, deps: Pick<ApprovalDeps, 'list'> = liveApprovalDeps()): Promise<{ who: 'intern' | 'sharath' | 'ali'; what: string } | null> {
+  const done = new Set((await deps.list(projectId)).map((r) => r.step));
+  if (done.has('submitted')) return { who: 'sharath', what: 'Record the result when the agency announces it' };
+  if (done.has('gold_gate')) return { who: 'ali', what: 'Mark it submitted (P8) with the portal receipt' };
+  if (done.has('facts_review')) return { who: 'ali', what: 'Give the gold gate' };
+  return null;
+}
