@@ -22,6 +22,7 @@ import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
 import roleRoutes from './board/boardRoleRoutes'; // AB1.1-AB1.5: role tabs + capability approvals
 import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + messages
+import officeRoutes from './board/boardOfficeRoutes'; // WC1.1: the Work Connect office
 import buildRoutes from './board/boardBuildRoutes'; // AB3.2, AB4.1, AB4.3: pause, the manager's tool step, the hand-over
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
 import trackRoutes from './board/boardTrackRoutes';
@@ -178,6 +179,7 @@ router.use(trackRoutes);
 router.use(presenceRoutes);
 router.use(roleRoutes);
 router.use(onlineRoutes);
+router.use(officeRoutes);
 router.use(buildRoutes);
 router.use(onboardingRoutes);
 router.use(briefRoutes);
