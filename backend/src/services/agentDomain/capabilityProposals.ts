@@ -5,8 +5,8 @@
  *   Path B, the manager:  a manager's own request starts at with_ali ("counts as manager-approved")
  *   Either step:          send back (a note is required) -> sent_back -> the intern edits and sends again
  *                         decline (a reason is required) -> declined, which is final
- * A domain no role covers (website) skips the manager step. Ali may act at the manager step too, from View as; that is
- * recorded as Ali with the role he was viewing.
+ * A domain no role covers (website) skips the manager step. Ali may act at the manager step too, as himself. View as is
+ * READ ONLY (AB1.1, Ali's default A): an actor carrying viewingAs is refused every write (ViewAsIsReadOnly).
  *
  * Pure: who may do what, and what a decision changes. The caller loads the proposal and persists the result; a decision on
  * a proposal that already moved (a double click, two managers at once) changes nothing and says so (idempotent).
@@ -45,6 +45,11 @@ export class ProposalRefused extends Error {
 
 const refuse = (msg: string, code = 403, cls = 'NotYourDecision'): never => { throw new ProposalRefused(msg, code, cls); };
 
+/** View as only looks. The routes refuse `as` before this; this keeps the rule true for any other caller too. */
+export function refuseViewingAs(actor: Actor): void {
+  if (actor.viewingAs) refuse('View as is read only. Switch back to your own tab to act.', 403, 'ViewAsIsReadOnly');
+}
+
 /** Where a sent proposal goes first: the manager, unless no role covers the domain. */
 export function firstStop(domainKey: string, domainsWithoutRole: readonly string[]): ProposalStatus {
   return domainsWithoutRole.includes(domainKey) ? 'with_ali' : 'with_manager';
@@ -57,6 +62,7 @@ export function canSee(actor: Actor, p: Pick<ProposalState, 'domainKey'>): boole
 
 /** The intern sends (or re-sends) their proposal. Only from draft or sent_back, only by someone who builds the domain. */
 export function sendTransition(actor: Actor, p: ProposalState, domainsWithoutRole: readonly string[]): Transition | null {
+  refuseViewingAs(actor);
   if (!actor.buildDomains.includes(p.domainKey) && !actor.finalApprover) refuse('Only the intern building this domain sends its proposals.');
   if (p.status !== 'draft' && p.status !== 'sent_back') return null; // already on its way: nothing changes
   return { next: firstStop(p.domainKey, domainsWithoutRole), stage: 'send' };
@@ -67,6 +73,7 @@ export function sendTransition(actor: Actor, p: ProposalState, domainsWithoutRol
  * answers with the current state and records nothing. A send back or decline needs words.
  */
 export function decideTransition(actor: Actor, p: ProposalState, verdict: Verdict, note: string): Transition | null {
+  refuseViewingAs(actor);
   if (!(VERDICTS as readonly string[]).includes(verdict)) refuse('That is not a decision.', 400, 'ValidationError');
   if ((verdict === 'send_back' || verdict === 'decline') && note.trim().length < 3) refuse('Say why, so they know what to change.', 400, 'ValidationError');
   if (p.status === 'with_manager') {
@@ -101,12 +108,13 @@ export function customKey(domainKey: string, title: string): string {
  * AB4.3: the hand-over (phase 5). Once L4 verifies, a manager of the domain confirms the agent does the job, watched:
  *   confirm  approved -> delivered (the capability counts as finished; the intern may open the next capability tab)
  *   not_yet  stays approved, at L4, with the manager's note (a note is required)
- * A domain no role covers has no manager: Ali confirms it. Ali may also act for a manager from View as. Returns null when
- * it was already delivered (a double click): nothing changes.
+ * A domain no role covers has no manager: Ali confirms it (as himself; View as is read only). Returns null when it was
+ * already delivered (a double click): nothing changes.
  */
 export const HANDOVER_VERDICTS = ['confirm', 'not_yet'] as const;
 export type HandoverVerdict = typeof HANDOVER_VERDICTS[number];
 export function handoverTransition(actor: Actor, p: ProposalState, verdict: HandoverVerdict, note: string, l4Verified: boolean): Transition | null {
+  refuseViewingAs(actor);
   if (!(HANDOVER_VERDICTS as readonly string[]).includes(verdict)) refuse('Confirm, or Not yet with a note.', 400, 'ValidationError');
   if (!actor.managerDomains.includes(p.domainKey) && !actor.finalApprover) refuse('Only a manager of this domain confirms the hand-over.');
   if (p.status === 'delivered') return null;
@@ -124,6 +132,7 @@ export function handoverTransition(actor: Actor, p: ProposalState, verdict: Hand
  * stays; the tracker shows "Paused" and the reason on every tab. Only an approved (building) capability can be paused.
  */
 export function pauseAllowed(actor: Actor, p: ProposalState, pause: boolean, note: string): void {
+  refuseViewingAs(actor);
   if (!actor.managerDomains.includes(p.domainKey) && !actor.finalApprover) refuse('Only a manager of this domain or Ali pauses a build.');
   if (p.status !== 'approved') refuse('Only a capability being built can be paused.', 409, 'NotBuilding');
   if (pause && note.trim().length < 3) refuse('Say why it is paused.', 400, 'ValidationError');

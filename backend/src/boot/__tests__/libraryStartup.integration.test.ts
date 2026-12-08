@@ -50,6 +50,10 @@ const LIBRARY = ['library_events', 'library_grants', 'library_installs', 'librar
 // SYNAPSE School (CC-20261205-sch1): ensureBoardSchema also creates these, so they exist wherever it ran (database 2's
 // "main's board tables" included). Only the BOARD tables get a seeded row; the School tables start empty.
 const SCHOOL = ['board_school_handoffs', 'board_school_setup', 'board_school_shares'];
+// SYNAPSE 1.71.0 Agent Builder (CC-20261205-sch1): boardBoot.startBoard also runs ensureCapabilityProposalSchema, so these exist
+// after any start (not after ensureBoardSchema alone, so not in database 2's "main's board tables"). They start empty.
+// (A later branch that boots its own tables adds its own group here the same way.)
+const CAPABILITY = ['agent_capability_bc_groups', 'agent_capability_decisions', 'agent_capability_proposals', 'agent_request_capabilities'];
 const ORIGINAL_URL = process.env.DATABASE_URL || '';
 
 interface Booted {
@@ -157,6 +161,7 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
   const second = HAS_DB ? `${dbName(ORIGINAL_URL)}_main`.slice(0, 63) : '';
   const secondUrl = HAS_DB ? (() => { const u = new URL(ORIGINAL_URL); u.pathname = `/${second}`; return u.toString(); })() : '';
   let library1: Snapshot | null = null;
+  let capability1: Snapshot | null = null;
 
   beforeAll(async () => {
     if (!dbName(ORIGINAL_URL).startsWith('test')) throw new Error('refusing a database whose name does not start with "test"');
@@ -190,8 +195,10 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
       await startAndCheck(b);
       const first = await snapshot(b.sequelize);
       record('empty', 'after start 1', first);
-      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...LIBRARY].sort());
+      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...CAPABILITY, ...LIBRARY].sort());
+      expect(Object.values(only(first, CAPABILITY).rows).map((r) => r.n)).toEqual(CAPABILITY.map(() => 0));
       library1 = only(first, LIBRARY);
+      capability1 = only(first, CAPABILITY);
 
       // Rows for the second start to keep: a Library share through the real store, and a board session.
       const { submitShare } = await import('../../services/library/libraryStore');
@@ -228,7 +235,8 @@ describeIfDb('Startup: the board server on an empty database and on main\'s boar
       record('main_board_tables', 'after start 1', first);
       expect(only(first, [...BOARD, ...SCHOOL])).toEqual(only(main, [...BOARD, ...SCHOOL]));
       expect(first.structure).toEqual(expect.arrayContaining(main.structure)); // nothing of main's was removed or changed
-      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...LIBRARY].sort());
+      expect(first.tables).toEqual([...BOARD, ...SCHOOL, ...CAPABILITY, ...LIBRARY].sort());
+      expect(only(first, CAPABILITY).structure).toEqual(capability1?.structure);
       expect(library1).not.toBeNull();
       expect(only(first, LIBRARY).structure).toEqual(library1?.structure);
 

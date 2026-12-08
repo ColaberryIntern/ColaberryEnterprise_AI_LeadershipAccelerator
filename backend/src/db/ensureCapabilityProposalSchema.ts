@@ -51,6 +51,8 @@ export const PROPOSAL_STATEMENTS = [
   // by an earlier build of this file accepts the new values.
   `ALTER TABLE agent_capability_proposals ADD COLUMN IF NOT EXISTS paused_note TEXT`,
   `ALTER TABLE agent_capability_proposals ADD COLUMN IF NOT EXISTS paused_by VARCHAR(320)`,
+  // AB4.3: the manager's open "Not yet" note at the hand-over (cleared on confirm). Guards a double click to one decision row.
+  `ALTER TABLE agent_capability_proposals ADD COLUMN IF NOT EXISTS handover_note TEXT`,
   `ALTER TABLE agent_capability_proposals DROP CONSTRAINT IF EXISTS agent_capability_proposals_status`,
   `ALTER TABLE agent_capability_proposals ADD CONSTRAINT agent_capability_proposals_status CHECK (status IN ('draft','with_manager','with_ali','approved','sent_back','declined','delivered'))`,
   `ALTER TABLE agent_capability_decisions DROP CONSTRAINT IF EXISTS agent_capability_decisions_stage`,
@@ -77,6 +79,8 @@ export const PROPOSAL_STATEMENTS = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
      PRIMARY KEY (domain_key, capability_key)
    )`,
+  // AB4.2: the group's Basecamp page, the link back from SYNAPSE.
+  `ALTER TABLE agent_capability_bc_groups ADD COLUMN IF NOT EXISTS group_url TEXT`,
 ];
 
 export const PROPOSAL_TABLES = ['agent_capability_proposals', 'agent_capability_decisions', 'agent_request_capabilities', 'agent_capability_bc_groups'];
