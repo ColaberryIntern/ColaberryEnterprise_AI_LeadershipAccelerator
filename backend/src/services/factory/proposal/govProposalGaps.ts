@@ -103,6 +103,7 @@ export async function reconcilePlaceholderGaps(
     // Subject context for this bid, fetched once: its domain tags every record/fact born here so a reporting
     // reference is never interchangeable with a recruiting one. Deterministic; the AI classifier refines the tail.
     const projectName = needs.some((n) => !haveKeys.has(n.needKey)) ? await projectSubjectContext(deliveryProjectId) : '';
+    let opened = 0;
     for (const n of needs) {
       if (haveKeys.has(n.needKey)) continue;
       // Tag the need with its semantic group + subject before persisting (optional fields on the `need` JSONB).
@@ -116,7 +117,10 @@ export async function reconcilePlaceholderGaps(
          VALUES ($1, $2, $3, $4, $5, '[]'::jsonb, 'open', $6::jsonb, $7)`,
         { bind: [deliveryProjectId, docKey, n.need.usedIn[0]?.sectionKey ?? '', n.ask, n.need.why, JSON.stringify(n.need), n.needKey] },
       );
+      opened += 1;
     }
+    // GV3.3: a new need opened, so the gov lead's needs to-do recounts. Never throws, not awaited.
+    if (opened > 0) void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_open'));
     // A marker that is gone was answered or rewritten by the agent: close its open gap.
     for (const e of existing) {
       if (!wantKeys.has(e.need_key)) {

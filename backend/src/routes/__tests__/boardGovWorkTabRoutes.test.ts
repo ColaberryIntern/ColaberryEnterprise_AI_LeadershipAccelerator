@@ -4,6 +4,8 @@ const mockStore: Array<{ p: string; record: any }> = [];
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
+const mockEmitGov = jest.fn(async (..._a: unknown[]) => ({ outcome: 'posted' }));
+jest.mock('../../services/factory/govBasecampRunner', () => ({ emitGovEvent: (...a: unknown[]) => mockEmitGov(...a) }));
 jest.mock('../../services/board/govAssigned', () => ({ assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
 // The store, in memory, with the real one's idempotency (one record per contract and tab; the first instructions are kept).
 jest.mock('../../services/board/govWorkTabStore', () => ({
@@ -21,6 +23,7 @@ jest.mock('../../services/board/govWorkTabStore', () => ({
 import express from 'express';
 import request from 'supertest';
 import router, { setBoardReady } from '../boardRoutes';
+import { resetGovLiveEventsForTests } from '../../services/factory/govLiveEvents';
 
 /** GV2.1: a contract's work tabs, for its assigned intern and the gov decider only. */
 const app = express();
@@ -43,7 +46,7 @@ const url = (p = P) => `/api/board/gov/contracts/${p}/work-tabs`;
 
 let errSpy: jest.SpyInstance, logSpy: jest.SpyInstance;
 beforeEach(() => {
-  jest.clearAllMocks(); mockStore.length = 0; setBoardReady(true); delete process.env.GOV_DECIDERS;
+  jest.clearAllMocks(); resetGovLiveEventsForTests(); mockStore.length = 0; setBoardReady(true); delete process.env.GOV_DECIDERS;
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
   mockAssigned.mockImplementation(async (email: string, ids: string[]) => (email === 'omolola@gmail.com' ? ids.filter((i) => i === P) : []));
   mockSteps.mockResolvedValue({ title: 'City of Herriman ERP', steps: steps([]) });
@@ -113,5 +116,23 @@ describe('POST work-tabs/:tab/open', () => {
   });
   it('400 on an unknown tab (P8 is not a tab)', async () => {
     for (const t of ['submit', 'p8', 'ORIENT']) expect((await request(app).post(url() + `/${t}/open`).set(as(MINE))).status).toBe(400);
+  });
+});
+
+describe('GV3.3 phase_end call site: the work-tab read', () => {
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
+  it('Orient verified: ONE phase_end for orient, and a second read does not emit it again', async () => {
+    mockSteps.mockResolvedValue({ title: 'City of Herriman ERP', steps: steps(['STORY-P1', 'STORY-P2']) });
+    expect((await request(app).get(url()).set(as(MINE))).status).toBe(200);
+    await settle();
+    expect((await request(app).get(url()).set(as(ALI))).status).toBe(200);
+    await settle();
+    expect(mockEmitGov).toHaveBeenCalledTimes(1);
+    expect(mockEmitGov).toHaveBeenCalledWith(expect.objectContaining({ type: 'phase_end', projectId: P, contractTitle: 'City of Herriman ERP', phase: 'orient' }));
+  });
+  it('nothing verified: no event', async () => {
+    expect((await request(app).get(url()).set(as(MINE))).status).toBe(200);
+    await settle();
+    expect(mockEmitGov).not.toHaveBeenCalled();
   });
 });

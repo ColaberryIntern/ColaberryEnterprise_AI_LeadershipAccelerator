@@ -178,6 +178,9 @@ export async function resolveProjectNeed(
     }
   } catch { /* best-effort; the current project's answer is already recorded */ }
 
+  // GV3.3: the gov lead's needs to-do recounts (every answer path lands here, Sharath's section included). Never throws.
+  void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_answered'));
+
   return {
     status: 200,
     body: { resolved: key, store: routed.store, status: routed.status, unblocked: unblockedDocKeys(need) },

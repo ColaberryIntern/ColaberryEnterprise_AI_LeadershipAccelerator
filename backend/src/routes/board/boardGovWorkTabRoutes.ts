@@ -49,7 +49,10 @@ async function tabsOf(projectId: string) {
   const { contractSteps, openedTabs } = await import('../../services/board/govWorkTabStore');
   const c = await contractSteps(projectId);
   if (!c) return null;
-  return { title: c.title, tabs: computeWorkTabs({ projectId, title: c.title }, c.steps, await openedTabs(projectId)) };
+  const tabs = computeWorkTabs({ projectId, title: c.title }, c.steps, await openedTabs(projectId));
+  // GV3.3: a tab whose steps all verified hands its phase to Basecamp (one comment + Brief). Never throws, not awaited.
+  void import('../../services/factory/govLiveEvents').then((m) => m.emitPhaseEnds(projectId, c.title, tabs));
+  return { title: c.title, tabs };
 }
 
 router.get('/api/board/gov/contracts/:projectId/work-tabs', requireWorkTabUser, async (req, res) => {
