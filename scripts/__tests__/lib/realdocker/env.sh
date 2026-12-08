@@ -38,7 +38,8 @@ check_isolation() {
   "$REAL" info -f '{{.DriverStatus}}' | grep -q 'io.containerd.snapshotter.v1' || stop "not the containerd image store"
   # Both lines (client, then server) must say 2.2.1.
   [ "$(ctr version 2>/dev/null | grep -cE 'Version: +v?2\.2\.1$')" -eq 2 ] || stop "containerd/ctr is not 2.2.1: $(ctr version 2>&1 | grep Version | tr '\n' ' ')"
-  for t in bash git flock timeout pgrep sha256sum; do command -v "$t" >/dev/null || stop "missing $t"; done
+  for t in bash git flock timeout pgrep sha256sum script mkfifo; do command -v "$t" >/dev/null || stop "missing $t"; done
+  script --version 2>&1 | grep -q util-linux || stop "script is not util-linux script (R8 needs a real terminal)"
   flock --help 2>&1 | grep -q -- '--conflict-exit-code' || stop "flock has no -E"
   timeout --help 2>&1 | grep -q -- '--kill-after' || stop "timeout has no -k"
   log "versions: docker $("$REAL" version -f '{{.Server.Version}}'), $(ctr version | grep Version | tr -s ' ' | tr '\n' ' '), $(bash --version | head -1)"
@@ -139,7 +140,7 @@ reset() {
   local how="${1:-tag}" svc
   ( cd "$STACK" && "$REAL" compose -f docker-compose.production.yml down --remove-orphans >/dev/null 2>&1 )
   prune
-  : > "$DT/hooks"; : > "$DT/calls"; : > "$DT/out"; : > "$DT/pid"; : > "$DT/stderr"
+  : > "$DT/hooks"; : > "$DT/calls"; : > "$DT/out"; : > "$DT/pid"; : > "$DT/stderr"; rm -f "$DT/deploys.log"
   for svc in "${SVCS[@]}"; do
     reg_tag "$svc" "${IMG[$svc:old]}" main || stop "cannot set the registry's $svc:main"
     "$REAL" pull -q "$REG$svc:main" >/dev/null
@@ -157,13 +158,40 @@ reset() {
 }
 
 # deploy [VAR=value...]: runs the script under test (SUT) with the wrapper first in PATH; sets RC.
+# `exec` makes $DT/pid the deploy script itself, so `kill` reaches the script and nothing else.
+#   VIA=reader: output goes through a reader process that a hook can kill (close_reader).
+#   VIA=tty:    under util-linux `script`, so the deploy is a terminal's foreground group (kill_group).
+# A successful deploy appends to $DT/deploys.log (the script's REGISTRY_DEPLOY_LOG).
 deploy() {
-  ( cd "$STACK" && env PATH="$DT/bin:$PATH" REGISTRY_PREFIX="$REG" SKIP_PULL=1 LOCK_WAIT=5 HEALTH_WAIT=5 "$@" \
-      bash "${SUT:-$STACK/scripts/deploy-prod.sh}" "${SERVICES_UNDER_TEST[@]}" ) >"$DT/out" 2>&1 &
-  echo $! > "$DT/pid"
-  wait $! 2>/dev/null
-  RC=$?
+  local mode="${VIA:-plain}" extra=""
+  [ "$#" -eq 0 ] || extra="$(printf '%q ' "$@")"   # never an empty word: env would run it as the command
+  printf 'cd %q && exec env PATH=%q REGISTRY_PREFIX=%q REGISTRY_DEPLOY_LOG=%q SKIP_PULL=1 LOCK_WAIT=5 HEALTH_WAIT=5 %s bash %q %s\n' \
+    "$STACK" "$DT/bin:$PATH" "$REG" "$DT/deploys.log" "$extra" "${SUT:-$STACK/scripts/deploy-prod.sh}" \
+    "${SERVICES_UNDER_TEST[*]}" > "$DT/run.sh"
+  case "$mode" in
+    plain) bash "$DT/run.sh" >"$DT/out" 2>&1 & echo $! > "$DT/pid"; wait $! 2>/dev/null; RC=$? ;;
+    reader)
+      rm -f "$DT/fifo"; mkfifo "$DT/fifo"
+      cat "$DT/fifo" > "$DT/out" & echo $! > "$DT/reader"
+      bash "$DT/run.sh" >"$DT/fifo" 2>&1 & echo $! > "$DT/pid"; wait $! 2>/dev/null; RC=$?
+      command kill "$(cat "$DT/reader")" 2>/dev/null; wait "$(cat "$DT/reader")" 2>/dev/null ;;
+    tty)
+      # stdin stays open (a sleeping writer) so `script` waits for the deploy, not for stdin's end.
+      sleep 300 | script -qefc "bash $DT/run.sh" /dev/null >"$DT/out" 2>&1 & local s=$!
+      wait "$s" 2>/dev/null; RC=$?
+      pkill -P $$ -x sleep 2>/dev/null; true ;;
+    *) stop "unknown deploy mode $mode" ;;
+  esac
+  wait_quiet
 }
+# Docker clients the script started can outlive a killed script. Wait for them (at most 20s),
+# so every check reads the state they leave.
+wait_quiet() {
+  local i
+  for i in $(seq 1 100); do pgrep -f "$DT/bin/docker" >/dev/null || return 0; sleep 0.2; done
+  log "      note: a docker client was still running after 20s"
+}
+recorded() { [ -s "$DT/deploys.log" ]; }   # the deploy recorded itself as a success
 hook() { printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$DT/hooks"; }
 
 # restart_ok <svc>: restart mode works for it, and keeps the image it was running.
@@ -172,4 +200,10 @@ restart_ok() {
   ( cd "$STACK" && env DEPLOY_MODE=restart LOCK_WAIT=5 bash "$STACK/scripts/deploy-prod.sh" "$1" ) >"$DT/out.restart" 2>&1
   rc=$?
   [ "$rc" -eq 0 ] && [ "$(running "$1")" = "$before" ]
+}
+# restart_hooked <svc>: restart mode with the wrapper first in PATH, so hooks can act; sets RC.
+restart_hooked() {
+  ( cd "$STACK" && exec env PATH="$DT/bin:$PATH" DEPLOY_MODE=restart LOCK_WAIT=5 bash "$STACK/scripts/deploy-prod.sh" "$1" ) >"$DT/out.restart" 2>&1
+  RC=$?
+  wait_quiet
 }

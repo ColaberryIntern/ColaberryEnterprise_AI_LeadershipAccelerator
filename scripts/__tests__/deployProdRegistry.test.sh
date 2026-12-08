@@ -224,6 +224,17 @@ setup; fake json '{"containers": {"backend": {"gen": 1, "image": "'"$OLD"'", "co
 hooks "[$(on after "ps -q nginx" "[\"container\",\"nginx\",\"$NGX_OLD\"]")]"; run "" backend nginx
 check "a container found only on the 2nd read is protected like any other" \
   '[ $RC -eq 0 ] && has_dangling "$NGX_OLD" && [ "$(running nginx)" = "$NGX" ]'
+STOPPED='{"containers": {"backend": {"gen": 1, "image": "'"$OLD"'", "config_image": "repo/backend:main", "running": true}, "nginx": {"gen": 1, "image": "'"$NGX_OLD"'", "config_image": "repo/nginx:main", "running": false}}}'
+setup; fake json "$STOPPED"
+hooks "[{\"when\":\"after\",\"match\":\"ps -q nginx\",\"nth\":2,\"do\":[[\"container\",\"nginx\",\"$NGX_OLD\"]]}]"; run "" backend nginx
+check "a container found only on the 3rd read is protected like any other" \
+  '[ $RC -eq 0 ] && has_dangling "$NGX_OLD" && [ "$(running nginx)" = "$NGX" ] && [ "$(fake calls | grep -c "ps -q nginx")" -ge 3 ]'
+
+# A container that exists but is not running is NOT protected by this design (a listed limit):
+# `ps -q` does not show it, so the service is deployed with only the image check.
+setup; fake json "$STOPPED"; run "" backend nginx
+check "a container that exists but is not running gets only the image check; its image is not protected" \
+  '[ $RC -eq 0 ] && said "running no container" && ! called "docker tag $NGX_OLD" && [ "$(running nginx)" = "$NGX" ]'
 
 # --- the deploy log cannot be written (a full disk) --------------------------------------------
 if "$PY" -c 'import os,sys; sys.exit(0 if os.name == "posix" else 1)' 2>/dev/null; then

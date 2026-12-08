@@ -33,7 +33,7 @@ trap cleanup EXIT
 # Fixed inputs: this branch's script, the PR 4593 script for the contrast case, the helpers.
 git -C "$HERE/../.." show f4366faa01f474dbe75e9c0ce20ab968397ec530:scripts/deploy-prod.sh > "$WORK/deploy-prod.f4366.sh" \
   || refuse "cannot read the PR 4593 script (f4366faa0); CI must fetch full history"
-cp "$HERE/../deploy-prod.sh" "$HERE/lib/realdocker/"{docker-wrapper.sh,env.sh,regtag.sh,cases.sh,inner.sh,recovery-blocks.md} "$WORK/"
+cp "$HERE/../deploy-prod.sh" "$HERE/lib/realdocker/"{docker-wrapper.sh,env.sh,regtag.sh,cases.sh,cases_late.sh,interrupts.sh,r9_fail.sh,inner.sh,recovery-blocks.md} "$WORK/"
 
 OUTER_ID="$(docker info -f '{{.ID}}')"
 docker run -d --privileged --name "$RUN" --label "deploytest=$RUN" -v "$RUN:/var/lib/docker" "$DIND" --debug >/dev/null \

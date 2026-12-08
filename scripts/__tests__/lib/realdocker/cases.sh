@@ -14,11 +14,16 @@ why() {
 }
 
 case_R1() { # a normal two-service deploy
-  reset tag; deploy
+  reset tag
+  hook before "tag $(v $I new) $MI" "rec_snap $DT/r1snap $(v $I old) $(v $N old)"; deploy
   [ "$RC" -eq 0 ] || why "deploy exit $RC"
+  [ "$(cat "$DT/r1snap" 2>/dev/null)" = "$(v $I old) yes"$'\n'"$(v $N old) yes" ] \
+    || why "the old images' dangling records were not both there before the first :main move: [$(tr '\n' ' ' < "$DT/r1snap" 2>/dev/null)]"
   [ "$(running $I)" = "$(v $I new)" ] && [ "$(running $N)" = "$(v $N new)" ] || why "not running the checked images"
+  [ "$(main_of $I)" = "$(v $I new)" ] && [ "$(main_of $N)" = "$(v $N new)" ] || why ":main is not on the checked images"
   has_dangling "$(v $I old)" && has_dangling "$(v $N old)" || why "an old image has no protected record"
-  ! names_of "$(v $I new)" | grep -q '@sha256' || why "a digest record was made"
+  ! names_of "$(v $I new)" | grep -q '@sha256' && ! names_of "$(v $N new)" | grep -q '@sha256' || why "a digest record was made"
+  recorded || why "a successful deploy was not recorded"
   called "pull $(ctag $I)" && ! called "pull $MI" || why "pulled the wrong reference"
 }
 case_R2() { # transition from a PR 4593 state; killed after :main moved, before compose
@@ -64,8 +69,10 @@ case_R6() { # a cancelled pull's result: tag moved, no protected record, error r
   has_rec "$(v $I old)" || why "the running image has no record at all before prune"
   ! has_dangling "$(v $I old)" || why "the simulated state is wrong: a dangling record remains"
   [ "$(main_of $I)" = "$(v $I old)" ] || why ":main is not on the running image"
+  ! recorded || why "a stopped deploy was recorded as a success"
   prune
   restart_ok $I || why "restart mode failed"
+  retry_keeps
 }
 case_R6b() { # the same result, but the pull returns success: must stop at the record check
   reset tag
@@ -77,6 +84,24 @@ case_R6b() { # the same result, but the pull returns success: must stop at the r
   [ "$(main_of $I)" = "$(v $I old)" ] || why ":main moved without a confirmed record"
   prune
   restart_ok $I || why "restart mode failed"
+  retry_keeps
+}
+# retry_keeps: after a stopped deploy, run it again with no hooks. It may stop or deploy, but
+# the running image stays protected: if it stops, :main is still on A; if it deploys, :main and
+# the container are on the checked image. Either way restart mode works after prune.
+retry_keeps() {
+  local A; A="$(v $I old)"
+  : > "$DT/hooks"; rm -f "$DT/deploys.log"; deploy
+  log "      retry: exit $RC, running $(running $I | cut -c8-19), :main $(main_of $I | cut -c8-19)"
+  if [ "$RC" -eq 0 ]; then
+    [ "$(running $I)" = "$(v $I new)" ] && [ "$(main_of $I)" = "$(v $I new)" ] || why "retry: exit 0, but not on the checked image"
+    recorded || why "retry: a successful deploy was not recorded"
+  else
+    [ "$(running $I)" = "$A" ] && [ "$(main_of $I)" = "$A" ] || why "retry: it stopped, but :main is not on the running image"
+    ! recorded || why "retry: a stopped deploy was recorded as a success"
+  fi
+  prune
+  restart_ok $I || why "retry: restart mode failed after prune"
 }
 case_R7b() { # C1 in step 3.1: the tag reads back, but timed out with its deletion pending
   reset tag; ctr_dangling_now "$(v $I old)"
@@ -125,8 +150,11 @@ run_case() { # run_case <name> <description>
 limits() {
   reset tag; ctr_dangling_now "$(v $I old)"
   hook after "tag $(v $I new) $MI" "ctr_rm moby-dangling@$(v $I old); kill KILL"; deploy
-  if ! has_rec "$(v $I old)"; then ok "R7e LIMIT confirmed: an earlier command's late deletion after :main moves leaves no record"
-  else bad "R7e the documented limit did not reproduce as described"; fi
+  local rs=works; restart_ok $I || rs=fails
+  if ! has_rec "$(v $I old)" && [ "$rs" = fails ]; then
+    ok "R7e LIMIT confirmed: an earlier command's late deletion after :main moves leaves no record; restart mode then $rs"
+  else bad "R7e the documented limit did not reproduce as described (record: $(recs "$(v $I old)"), restart $rs)"; fi
+  r7e_restart
   reset elsewhere; hook instead "tag $(v $I old) $MI" "exit_code 124"; deploy; prune
   if ! has_rec "$(v $I old)"; then ok "R7c LIMIT confirmed: with only a digest record, a timed-out step 2 leaves it to prune"
   else bad "R7c the digest-only limit did not reproduce as described"; fi
@@ -134,25 +162,4 @@ limits() {
   "$REAL" tag "$(v $I old)" "${REG}$I:by-hand" >/dev/null 2>&1; prune
   if ! restart_ok $I; then ok "R10 manual tag confirmed: tagging the earlier image by hand loses its protection"
   else bad "R10 tagging by hand did not lose the protection: the warning may be wrong"; fi
-}
-
-# --- R8: realistic interruptions -----------------------------------------------------------
-interruptions() {
-  local p
-  for p in "tag $(v $I old) $(ctag $I)" "pull $(ctag $I)" "tag $(v $I new) $MI"; do
-    reset tag; hook after "$p" "kill KILL"; deploy; prune
-    if restart_ok $I; then ok "R8 killed after '${p:0:30}': restart works after prune"; else bad "R8 killed after '${p:0:30}'"; fi
-    reset tag; hook after "$p" "kill TERM"; deploy; prune
-    if restart_ok $I; then ok "R8 TERM after '${p:0:30}': restart works after prune"; else bad "R8 TERM after '${p:0:30}'"; fi
-  done
-  reset tag; hook before "pull $(ctag $I)" "cancel_pull 0.2"; deploy
-  [ "$(main_of $I)" = "$(v $I old)" ] || [ "$RC" -eq 0 ] || bad "R8 cancelled real pull moved :main without finishing"
-  prune
-  if restart_ok $I; then ok "R8 the real pull client killed mid-pull: restart works after prune"; else bad "R8 real pull client killed"; fi
-  reset tag; mount -t tmpfs -o size=128k tmpfs /tmp
-  hook after "tag $(v $I old) $(ctag $I)" "dd if=/dev/zero of=/tmp/fill bs=4k >/dev/null 2>&1; true"; deploy
-  umount /tmp 2>/dev/null
-  log "      full disk: deploy exit $RC, running $(running $I | cut -c1-19)"
-  prune
-  if restart_ok $I; then ok "R8 log disk full before the pull: whatever ran, restart works after prune"; else bad "R8 log disk full"; fi
 }

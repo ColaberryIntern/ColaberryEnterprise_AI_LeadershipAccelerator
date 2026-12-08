@@ -4,6 +4,9 @@
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/env.sh"
 . "$HERE/cases.sh"
+. "$HERE/cases_late.sh"
+. "$HERE/interrupts.sh"
+. "$HERE/r9_fail.sh"
 
 # The plan's recovery blocks, checked against hashes taken from the approved plan
 # (40b4e60b7468b61f) before this test was written. Never computed from this file.
@@ -73,27 +76,48 @@ case_R9_busy() { # the lock is busy: block 3 changes nothing and exits 75
   ! ctr -n moby images ls -q "name==${REG}$I:main,target.digest==$A" | grep -q . || why ":main changed while the lock was busy"
 }
 
-# --- the six real mutations: each must make its named case fail -----------------------------
-mutate() { # mutate <name> <case> <copy file> <description>
-  local rc; WHY=0; SUT="$3" "case_$2" > "$DT/mut.out" 2>&1; rc=$?
+# --- the six real mutations: each must make its named case fail FOR ITS NAMED REASON (G5) ---------
+# The first `why` the case prints must match <reason>; failing some other check is not a catch.
+mutate() { # mutate <name> <case> <copy file> <description> <reason ERE>
+  local rc first; WHY=0; SUT="$3" "case_$2" > "$DT/mut.out" 2>&1; rc=$?
+  first="$(grep -m1 'why:' "$DT/mut.out")"
   if [ "$rc" -eq 0 ] && [ "$WHY" -eq 0 ]; then bad "MUTATION $1 survived: $4"; sed 's/^/      /' "$DT/mut.out"
-  else ok "MUTATION $1 caught by $2: $4"; grep 'why:' "$DT/mut.out" | head -1; fi
+  elif grep -qE -- "$5" <<<"$first"; then ok "MUTATION $1 caught by $2 for its named reason: $4"; printf '%s\n' "$first"
+  else bad "MUTATION $1 failed $2 for another reason: $4"; sed 's/^/      /' "$DT/mut.out"; fi
+}
+# Version 1's order, modelled from the finished script with two named, checked text changes:
+# it pulls :main itself, and step 3.1's temporary commit tag is left out. The diff goes in the log.
+make_v1() {
+  local S="$STACK/scripts/deploy-prod.sh" M="$DT/mut"; mkdir -p "$M"
+  sub_once "$S" 'COMMIT_TAG="${IMAGE}:sha-${HEAD_SHA}"' 'COMMIT_TAG="${IMAGE}:main"' > "$M/v1a" &&
+    sub_once "$M/v1a" '      set_tag "$A" "$COMMIT_TAG" "$NOT_MOVED"' '      :' > "$M/v1.sh" || stop "v1 copy"
+  [ "$(changed_lines "$S" "$M/v1.sh")" -eq 2 ] || stop "the v1 copy must differ in exactly two lines"
+  diff "$S" "$M/v1.sh" | sed 's/^/      v1 copy: /'
 }
 mutations() {
   local S="$STACK/scripts/deploy-prod.sh" M="$DT/mut"; mkdir -p "$M"
-  mutate digest-pull R2 "$DT/src/deploy-prod.f4366.sh" "pull by digest, then docker tag :main (the PR 4593 script)"
-  sub_once "$S" 'COMMIT_TAG="${IMAGE}:sha-${HEAD_SHA}"' 'COMMIT_TAG="${IMAGE}:main"' > "$M/v1a" &&
-    sub_once "$M/v1a" '      set_tag "$A" "$COMMIT_TAG" "$NOT_MOVED"' '      :' > "$M/v1.sh" || stop "v1 copy"
-  diff "$S" "$M/v1.sh" | sed 's/^/      v1 copy: /'
-  mutate pull-main-no-record R6 "$M/v1.sh" "pull :main directly with no confirmed record (version 1's order)"
+  make_v1
+  mutate digest-pull R2 "$DT/src/deploy-prod.f4366.sh" "pull by digest, then docker tag :main (the PR 4593 script)" \
+    'lost every record|restart mode failed'
+  # Version 1's order: caught when, run through R6's simulated pull result, A is left with no
+  # record before any prune, `docker tag <A>` fails, and restart mode fails (case_R6v1).
+  WHY=0; case_R6v1 > "$DT/mut.out" 2>&1
+  if [ "$?" -eq 0 ] && [ "$WHY" -eq 0 ]; then
+    ok "MUTATION pull-main-no-record caught by R6 (version 1's order): before any prune A has no record, docker tag <A> fails, restart mode fails"
+    grep 'v1:' "$DT/mut.out"
+  else bad "MUTATION pull-main-no-record: version 1's order did not lose A as R6 requires"; sed 's/^/      /' "$DT/mut.out"; fi
   sub_once "$S" '      [ "$ST" = found ] ||' '      true ||' > "$M/norec.sh" || stop "norec copy"
-  mutate no-record-check R6b "$M/norec.sh" "the protected-record check after the pull removed"
+  mutate no-record-check R6b "$M/norec.sh" "the protected-record check after the pull removed" \
+    'did not stop at the record check'
   sub_once "$S" '    [ -n "$ID" ] && [ "$ID" = "${PINNED[$n]}" ] ||' '    true ||' > "$M/noid.sh" || stop "noid copy"
-  mutate no-id-check R5 "$M/noid.sh" "the image ID check before :main moves removed"
+  mutate no-id-check R5 "$M/noid.sh" "the image ID check before :main moves removed" \
+    'image ID check|unchecked image'
   sub_once "$S" '      [ "$M" = "$A" ] || set_tag "$A" "${IMAGE}:main" "$NOT_MOVED"' '      :' > "$M/nostep2.sh" || stop "nostep2 copy"
-  mutate no-step-2 R4 "$M/nostep2.sh" "step 2 (point :main at the running image) removed"
+  mutate no-step-2 R4 "$M/nostep2.sh" "step 2 (point :main at the running image) removed" \
+    'step 2 did not run|not on the running image after step 2'
   sub_once "$S" 'timeout -k 5 60 docker tag "$1" "$2" >>"$BUILD_LOG" 2>&1 || rc=$?' 'timeout -k 5 60 docker tag "$1" "$2" >>"$BUILD_LOG" 2>&1 || true' > "$M/ignore.sh" || stop "ignore copy"
-  mutate ignore-tag-exit R7b "$M/ignore.sh" "a nonzero docker tag exit ignored (step 3.1's C1)"
+  mutate ignore-tag-exit R7b "$M/ignore.sh" "a nonzero docker tag exit ignored (step 3.1's C1)" \
+    'timed-out tag|pulled after a failed tag'
   # R7b's contrast: with the exit ignored, the late deletion leaves the running image with NO record.
   if ! SUT="$M/ignore.sh" case_R7b >/dev/null 2>&1 && ! has_rec "$(v $I old)" && ! restart_ok $I; then
     ok "R7b CONTRAST: ignoring that exit leaves the running image with no record, and restart fails"
@@ -117,8 +141,14 @@ wrapper_selfcheck() { # the wrapper runs the real command unless a hook says oth
   hook instead "version -f" 'printf "%s" "${ARGS[-1]}" > "$DT/argcheck"'
   "$W" version -f '{{.Server.Version}}' >/dev/null 2>&1
   [ "$(cat "$DT/argcheck" 2>/dev/null)" = '{{.Server.Version}}' ] || stop "wrapper self-check: a hook cannot read the command's arguments"
+  : > "$DT/hooks"
+  hook instead "version -f" 'chain instead "info -f" "exit_code 5"; exit_code 6'
+  "$W" version -f '{{.Server.Version}}' >/dev/null 2>&1; rc=$?
+  [ "$rc" -eq 6 ] && grep -qx 'instead|info -f|exit_code 5' "$DT/hooks" || stop "wrapper self-check: chain did not arm the next hook"
+  "$W" info -f '{{.ID}}' >/dev/null 2>&1; rc=$?
+  [ "$rc" -eq 5 ] && [ ! -s "$DT/hooks" ] || stop "wrapper self-check: a chained hook did not fire once"
   : > "$DT/hooks"; : > "$DT/calls"
-  ok "wrapper self-check: real commands run, unmatched hooks wait, instead hooks replace"
+  ok "wrapper self-check: real commands run, unmatched hooks wait, instead hooks replace, chained hooks fire once"
 }
 
 main() {
@@ -132,13 +162,24 @@ main() {
   run_case R3 "CONTRAST: the PR 4593 script, killed after its tag, loses the running image"
   run_case R4 "step 2 points :main back at the running image before anything else"
   run_case R5 "the race: an image published after the check never becomes :main"
-  run_case R6 "a cancelled pull's result: :main still protects the running image"
-  run_case R6b "the same result reported as success: stops at the record check"
+  run_case R6 "a cancelled pull's result: :main still protects the running image; a retry keeps it protected"
+  run_case R6b "the same result reported as success: stops at the record check; a retry keeps it protected"
+  run_case R7a "R7a: killed during the pull, the commit tag moves after exit: :main keeps A"
+  run_case R7a2 "R7a: the commit tag moves after step 3.1's read-back: stops unless 3.3 confirms A's record"
+  run_case R7a3 "R7a: ...and A's new record is removed: stops at step 3.3 with :main on A"
   run_case R7b "C1 in step 3.1: a timed-out tag stops before the pull"
   run_case R7c "C1 in step 2: a timed-out tag stops before the commit tag changes"
+  run_case R7c2 "R7c: digest-only start, the late tag lands before prune: :main protects A"
   run_case R7d "step 5 times out: no compose, the running image survives"
+  run_case R7d1 "R7d: 1st service, timeout before :main moves, the move lands after exit"
+  run_case R7d2 "R7d: 2nd service, timeout before :main moves, the move lands after exit"
+  run_case R7d3 "R7d: 1st service, :main moves first, then a timeout is reported"
+  run_case R7d4 "R7d: 2nd service, :main moves first, then a timeout is reported"
   run_case R9 "no record: deploy stops, restart fails, the plan's recovery blocks fix it"
   run_case R9_busy "recovery block 3 with the lock busy: exit 75, nothing changed"
+  run_case R9_moved "recovery: the container changes before block 3: block 3 refuses, :main stays"
+  run_case R9_pullfail "recovery: block 2's download fails: stop, nothing changed"
+  run_case R9_tagtimeout "recovery: block 3's tag takes effect, then times out: stop"
   run_case R10 "compose fails before replacing: the old image keeps its protected record"
   limits
   interruptions
