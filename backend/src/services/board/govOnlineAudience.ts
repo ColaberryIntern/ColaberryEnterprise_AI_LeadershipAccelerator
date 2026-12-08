@@ -20,7 +20,9 @@ import { govDeciders } from '../../routes/board/boardRouteKit';
  * backend/src/services/board/onlineNow.ts (`type Audience = (viewer: OnlinePerson, person: OnlinePerson) => boolean`,
  * `registerAudience`, `canSeePerson`). When it merges: import its OnlinePerson and Audience here, delete the local
  * OnlinePerson below, and register this rule once at boot with `registerAudience(govAudience)` (e.g. in boardOnline.ts or
- * boot/boardBoot.ts). The gov-only routes in routes/board/boardGovOnlineRoutes.ts can then fold into /api/board/online.
+ * boot/boardBoot.ts). The gov-only routes in routes/board/boardGovOnlineRoutes.ts can then fold into /api/board/online, BUT
+ * only after excluding Kes for gov people: AGENT_AUDIENCES admits approvers both ways (Ali AND Kes), and audiences OR
+ * together, so folding as-is would show Kes to gov interns (M0 decision 6A keeps Kes out of gov).
  */
 
 /**

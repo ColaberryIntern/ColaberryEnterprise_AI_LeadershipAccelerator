@@ -87,9 +87,9 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
     }
     const u = url(path);
     const headers: Record<string, string> = { Authorization: `Bearer ${getBcToken()}`, 'User-Agent': ua, Accept: 'application/json' };
-    let payload: string | Uint8Array | undefined;
+    let payload: string | Blob | undefined; // Blob: a Uint8Array body does not type-check as BodyInit under TS 5.9
     if (body?.json !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body.json); }
-    if (body?.bytes) { headers['Content-Type'] = body.type ?? 'application/octet-stream'; headers['Content-Length'] = String(body.bytes.length); payload = new Uint8Array(body.bytes); }
+    if (body?.bytes) { headers['Content-Type'] = body.type ?? 'application/octet-stream'; headers['Content-Length'] = String(body.bytes.length); payload = new Blob([new Uint8Array(body.bytes)]); }
     let r: Response;
     try {
       r = await fetchImpl(u, { method, headers, body: payload, signal: AbortSignal.timeout(GOV_BC_TIMEOUT_MS) });
