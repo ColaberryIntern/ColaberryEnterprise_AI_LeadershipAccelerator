@@ -692,6 +692,7 @@ router.post('/api/admin/gov-contracts/:projectId/documents/:docKey/gates/:gate',
   const decision = String((req.body ?? {}).decision ?? '');
   if (decision !== 'approve' && decision !== 'return') { res.status(400).json({ error: 'decision must be "approve" or "return".' }); return; }
   try {
+    if (gate === 'gold' && decision === 'approve') { const no = await goldRefusal(req); if (no) { res.status(no.status).json(no.body); return; } } // GV2.3
     const review = await import('../../services/factory/proposal/govProposalReviewStore');
     const docId = await review.docIdFor(req.params.projectId as string, docKey);
     if (!docId) { res.status(404).json({ error: 'Not found' }); return; }
@@ -705,6 +706,16 @@ router.post('/api/admin/gov-contracts/:projectId/documents/:docKey/gates/:gate',
   }
 });
 
+// GV2.3: the gold gate passes only for Ali and only after Sharath's facts review (govApprovalsService); a given package gold
+// gate is recorded as step 3 of the contract's approval chain.
+const adminEmail = (req: Request): string => String(((req as any).admin ?? {}).email ?? '');
+async function goldRefusal(req: Request) {
+  return (await import('../../services/factory/govApprovalsService')).goldGateGuard(String(req.params.projectId), adminEmail(req));
+}
+async function goldGiven(req: Request): Promise<void> {
+  await (await import('../../services/factory/govApprovalsService')).recordGoldGiven(String(req.params.projectId), adminEmail(req), adminEmail(req));
+}
+
 // v3 (T13): the single PACKAGE Gold decision. Go records the Gold gate on every eligible document (separation of
 // duties enforced per document); No-go returns Gold on all of them with the reviewer's note, locking the package
 // until a new version reopens Gold. The human executive gate — admin-only; interns never approve Gold.
@@ -716,7 +727,9 @@ router.post('/api/admin/gov-contracts/:projectId/gold', requireSection('gov_cont
     const review = await import('../../services/factory/proposal/govProposalReviewStore');
     const isMasterAdmin = adminAllowedSections((req as any).admin ?? {}).includes('program');
     if (decision === 'go') {
+      const no = await goldRefusal(req); if (no) { res.status(no.status).json(no.body); return; } // GV2.3: Sharath's facts review first
       const result = await review.recordProjectGold(req.params.projectId as string, ctx.identityId, { isMasterAdmin });
+      if (result.approved.length && !result.skipped.length) await goldGiven(req); // GV2.3: step 3 of the approval chain
       res.json({ decision, ...result });
     } else {
       const note = String((req.body ?? {}).note ?? '').trim();
