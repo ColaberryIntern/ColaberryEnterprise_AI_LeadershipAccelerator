@@ -92,6 +92,16 @@ describe('GET /api/board/role', () => {
     who = MGR;
     expect((await request(app).get('/api/board/role?as=revenue')).status).toBe(403);
   });
+  it('OWN1: the server keeps no view-as state: every ?as= read is the role, a plain read is the owner, and a non-owner never views as', async () => {
+    who = ALI;
+    for (let i = 0; i < 3; i++) expect((await request(app).get('/api/board/role?as=revenue')).body.tab).toMatchObject({ label: 'Revenue', viewingAs: true });
+    expect((await request(app).get('/api/board/role')).body.tab).toMatchObject({ viewingAs: false });
+    expect((await request(app).get('/api/board/role?as=revenue')).body.tab).toMatchObject({ viewingAs: true });
+    who = MGR;
+    expect((await request(app).get('/api/board/role?as=revenue')).status).toBe(403);
+    const plain = await request(app).get('/api/board/role');
+    expect(plain.status).toBe(200); expect(plain.body.tab ? plain.body.tab.viewingAs : false).toBe(false);
+  });
 });
 
 describe('the chain through the routes', () => {
