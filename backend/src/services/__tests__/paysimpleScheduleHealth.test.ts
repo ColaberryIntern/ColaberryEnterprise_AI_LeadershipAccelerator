@@ -58,6 +58,70 @@ describe('status sets', () => {
     // A failure is not a return: nothing ever moved.
     expect(isReturnedStatus('Failed')).toBe(false);
   });
+
+  it('reads ReverseNSF as the bounce it is', () => {
+    // The status this set was missing, and by far the largest: 191 charges worth $55,290
+    // on the 2026-12-08 read, a third as many as every other failure combined. A bank
+    // draft reversed for insufficient funds is a failure. While it sat unrecognized it
+    // counted as a pending charge and BLOCKED the zombie verdict, which is why 9 of the
+    // 23 spared schedules were spared.
+    expect(isFailedStatus('ReverseNSF')).toBe(true);
+    expect(isFailedStatus('reversensf')).toBe(true);
+    expect(isFailedStatus(' REVERSENSF ')).toBe(true);
+    // And it is not a return: the money never arrived, so there was nothing to send back.
+    expect(isReturnedStatus('ReverseNSF')).toBe(false);
+  });
+
+  it('reads RefundSettled as money that moved and came back', () => {
+    // 22 charges, $5,983, on the same read. A settled refund is the definition of this
+    // set, and it still blocks a zombie verdict: a refund means a live relationship.
+    expect(isReturnedStatus('RefundSettled')).toBe(true);
+    expect(isReturnedStatus('refundsettled')).toBe(true);
+    expect(isFailedStatus('RefundSettled')).toBe(false);
+  });
+
+  it('still refuses to guess at a status it has never seen', () => {
+    // The point of adding two statuses is NOT that unknown statuses are now safe to
+    // assume about. Anything new must keep landing in otherCount and keep blocking, so
+    // the next status PaySimple invents costs a month of failed retries rather than
+    // somebody's membership.
+    expect(isFailedStatus('SomethingPaySimpleAddsIn2027')).toBe(false);
+    expect(isReturnedStatus('SomethingPaySimpleAddsIn2027')).toBe(false);
+    expect(isFailedStatus('Pending')).toBe(false);
+    expect(isFailedStatus('InProcess')).toBe(false);
+  });
+
+  it('grades a schedule that only ever reported ReverseNSF as a zombie', () => {
+    // Four real schedules looked like this: a $250 or $149 draft bouncing every month for
+    // thirteen or fourteen months with nothing collected in between. Before ReverseNSF
+    // was read as a failure, every one of them was reported as inconclusive.
+    const res = classifySchedules(sixMonths('bouncer', 'ReverseNSF'), opts());
+    const only = res.schedules[0];
+    expect(only.failedCount).toBe(6);
+    expect(only.otherCount).toBe(0);
+    expect(only.collectedCount).toBe(0);
+    expect(only.verdict).toBe('zombie');
+    expect(only.blockedBy).toEqual([]);
+    expect(suspendable(res.schedules).map((s) => s.scheduleId)).toEqual(['bouncer']);
+  });
+
+  it('leaves a schedule that collected before ReverseNSF took over for a human', () => {
+    // The other three still-active schedules looked like this: real payments, then a run
+    // of bounces. Rule 1 holds, so the pass that suspends the dead ones never touches a
+    // customer who has actually paid us - that is a retention question, not billing.
+    const payments = [
+      charge('paid-then-bounced', 'Settled', '2026-06-05T09:00:00Z'),
+      charge('paid-then-bounced', 'Settled', '2026-07-05T09:00:00Z'),
+      ...['08', '09', '10', '11'].map((m) =>
+        charge('paid-then-bounced', 'ReverseNSF', `2026-${m}-05T09:00:00Z`)),
+    ];
+    const res = classifySchedules(payments, opts());
+    const only = res.schedules[0];
+    expect(only.collectedCount).toBe(2);
+    expect(only.failedCount).toBe(4);
+    expect(only.verdict).toBe('intermittent');
+    expect(suspendable(res.schedules)).toEqual([]);
+  });
 });
 
 describe('classifySchedules grades the three groups', () => {

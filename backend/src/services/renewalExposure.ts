@@ -13,22 +13,25 @@
  *     2027 and one in November 2027.
  *
  * So the cliff the ticket was raised about is immaterial. The exposure that is real is the
- * legacy subscription book, worth roughly $11,507 a month realized - about 1.6x the whole
+ * legacy subscription book, worth roughly $11,025 a month realized - about 1.5x the whole
  * annual plan's value *every month*.
  *
  * That figure was $13,877 here until 2026-12-07, when C10.10 measured the book at the
- * processor scoped by origin (`paysimpleScheduleAudit.ts --scope legacy`). Three things the
- * old number hid, all of which change how this exposure should be read:
+ * processor scoped by origin (`paysimpleScheduleAudit.ts --scope legacy`). It read $11,507
+ * for one day and then $11,025 from 2026-12-08, when two scoping errors were found and
+ * fixed - see `appOriginatedSchedules.ts` and `paysimpleScheduleHealth.ts`. Three things
+ * the old number hid, all of which change how this exposure should be read:
  *
- *   - It is DECLINING, about 1% a month. $12,211 on a 12-month average, $11,752 over six
- *     months, $11,507 over three, $10,592 in November alone.
- *   - 143 schedules were being billed but only 77 ever collected. The old "124 live
+ *   - It is DECLINING, about 1% a month. $12,091 on a 12-month average, $11,512 over six
+ *     months, $11,025 over three, $10,592 in November alone.
+ *   - 138 schedules are being billed but only 72 ever collect. The old "124 live
  *     schedules" counted schedules the gateway was charging, not customers paying.
- *   - 43 of them had collected NOTHING in six months while failing $64,500. 42 were
- *     suspended on 2026-12-07. That stops roughly $10,500 a month of failed retries and
- *     changes realized exposure by nothing, because they were realizing nothing.
+ *   - 49 of them had collected NOTHING in six months while failing $72,894. 48 are now
+ *     suspended, 42 on 2026-12-07 and 6 on 2026-12-08. That stops roughly $11,900 a month
+ *     of failed retries and changes realized exposure by nothing, because they were
+ *     realizing nothing.
  *
- * Retention exposure is therefore the 77 schedules that pay, not the 143 that get billed.
+ * Retention exposure is therefore the 72 schedules that pay, not the 138 that get billed.
  * Budgeting a save against the larger number would overstate the addressable book by 1.9x.
  *
  * That is precisely why this module takes rows as an argument rather than querying the
@@ -40,9 +43,20 @@
  * --------------------
  * Every month reports nominal and realization-adjusted value, because **46.3% of billed
  * dollars actually clear** (measured; see `scripts/artifacts/tickets/turnaroundData.js`).
- * The 2026-12-07 processor measurement puts it at 44.9% over the twelve complete months to
- * 30 November ($146,534 collected of $326,276 attempted), so the 46.3% this module uses is
- * corroborated and, if anything, a touch generous.
+ *
+ * THAT 46.3% IS NOW KNOWN TO BE OPTIMISTIC, and this module still uses it. The 2026-12-07
+ * processor read appeared to corroborate it at 44.9%, but that read did not recognize
+ * `ReverseNSF` - a bank draft reversed for insufficient funds, and the single largest
+ * failure status on the account - so it counted $45,855 of bounced drafts as neither
+ * collected nor failed. Re-measured on 2026-12-08 with that status read correctly:
+ * **$145,090 collected of $372,131 attempted over the twelve complete months to 30
+ * November, which is 39.0%**, and 55.4% of individual charges fail.
+ *
+ * So every realization-adjusted figure this module produces reads roughly 19% high. The
+ * constant was deliberately NOT changed here: it belongs to `turnaroundData.js`, it is
+ * measured on a different basis, and moving a reported exposure number is a decision with
+ * an owner rather than a side effect of a billing cleanup. Treat the adjusted column as an
+ * upper bound until that constant is re-measured.
  * Planning a retention budget against nominal exposure overstates what is at stake by
  * roughly 2.2x, and planning against realized exposure understates what a save is worth
  * to a member. Both belong on the page.

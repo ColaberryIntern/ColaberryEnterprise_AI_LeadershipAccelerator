@@ -48,7 +48,7 @@
 import { writeFileSync } from 'fs';
 import { listRecentPayments, PaySimplePayment } from '../services/paysimpleService';
 import { normalizeScheduleId } from '../services/paysimpleChargeRules';
-import { appOriginatedScheduleIds } from '../services/appOriginatedSchedules';
+import { appOriginatedScheduleIds, appOriginatedPaymentIds } from '../services/appOriginatedSchedules';
 import { sequelize } from '../config/database';
 import {
   classifySchedules,
@@ -93,6 +93,8 @@ export interface AuditArtifact {
   scope: 'all' | 'legacy';
   /** Schedule ids excluded by `--scope legacy`, so the artifact records its own scoping. */
   appOriginatedSchedules: string[];
+  /** App-recorded charges dropped from a legacy schedule, by payment id rather than schedule. */
+  appRecordedChargesDropped: number;
   cashWindow: { start: string; end: string; months: number };
   healthWindow: { start: string; end: string; months: number };
   thresholds: typeof DEFAULT_THRESHOLDS;
@@ -142,11 +144,16 @@ async function main(): Promise<void> {
     return;
   }
 
-  const payments: SchedulePayment[] = raw.map((p) => ({
+  // The payment id rides along so `--scope legacy` can drop an individual charge our app
+  // recorded on a schedule it did not create. The health rules never read it; it is an
+  // extra property on a structurally compatible object, which is why SchedulePayment does
+  // not need widening for it.
+  const payments: Array<SchedulePayment & { paymentId: string }> = raw.map((p) => ({
     scheduleId: normalizeScheduleId(p.RecurringScheduleId),
     status: p.Status,
     amount: p.Amount,
     paymentDate: p.PaymentDate,
+    paymentId: String(p.Id ?? '').trim(),
   }));
 
   // Coverage check. The sweep pages most-recent-first and stops once it passes `since`,
@@ -170,18 +177,28 @@ async function main(): Promise<void> {
   // Scoping happens AFTER the coverage check, never before: the check proves the sweep
   // reached back far enough, and a filter that removed the oldest charge would make a
   // complete sweep look truncated.
-  let scoped = payments;
+  let scoped: Array<SchedulePayment & { paymentId: string }> = payments;
   let appIds: string[] = [];
+  let appPaymentCount = 0;
   if (scope === 'legacy') {
     const ids = await appOriginatedScheduleIds();
+    // Both halves of the scope-by-origin rule, not just the schedule half. A charge our
+    // app recorded is ours even when it sat on a schedule our app did not create, and
+    // counting it as legacy double-counts it against the panel line that already has it.
+    // Measured 2026-12-08: exactly one such charge, $250 on legacy schedule 3988812.
+    const paymentIds = await appOriginatedPaymentIds();
     appIds = [...ids].sort();
     const before = scoped.length;
     // Keep only charges on a standing schedule that is not ours. One-off charges are
     // dropped too: a subscription book is schedules, and the one-offs on this account are
     // hosted-page checkouts and manual charges, which belong on other lines.
     scoped = scoped.filter((p) => p.scheduleId !== null && !ids.has(p.scheduleId));
+    const beforePaymentFilter = scoped.length;
+    scoped = scoped.filter((p) => !paymentIds.has(p.paymentId));
+    appPaymentCount = beforePaymentFilter - scoped.length;
     console.log(`Scope "legacy": ${appIds.length} app-originated schedule(s) excluded.`);
     console.log(`${before - scoped.length} of ${before} charges dropped (ours, or one-offs).`);
+    console.log(`  of those, ${appPaymentCount} were app-recorded charges on a legacy schedule.`);
     console.log('');
   }
 
@@ -262,6 +279,7 @@ async function main(): Promise<void> {
       generatedAt: now.toISOString(),
       scope,
       appOriginatedSchedules: appIds,
+      appRecordedChargesDropped: appPaymentCount,
       cashWindow: { start: cashStart.toISOString(), end: windowEnd.toISOString(), months: cashMonths },
       healthWindow: { start: healthStart.toISOString(), end: windowEnd.toISOString(), months: healthMonths },
       thresholds: DEFAULT_THRESHOLDS,

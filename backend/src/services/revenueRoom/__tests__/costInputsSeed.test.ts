@@ -8,6 +8,12 @@ import { SEED_REVENUE, SEED_LINES } from '../costInputsSeed';
  * that is the largest single number in a funding conversation. Nothing failed when it went
  * stale, and nothing failed when it was corrected, which is the whole problem.
  *
+ * It moved again on 2026-12-08, to $11,025, and that second move is why these pins are
+ * worth their upkeep: the $11,507 measurement was arithmetically right and still wrong,
+ * because `appOriginatedSchedules.ts` could not see a membership schedule our own app had
+ * cancelled, so $481/mo of membership cash was being counted as legacy. A measured number
+ * is only as good as its scope, and the scope is the part that fails silently.
+ *
  * So the measured figures are pinned here. A future change to one has to break this test
  * first, which makes it a decision with a new measurement behind it rather than a
  * drive-by edit.
@@ -19,25 +25,33 @@ describe('SEED_REVENUE measured figures are pinned', () => {
     return found;
   }
 
-  it('holds the legacy DA book at the figure measured on 2026-12-07', () => {
-    // $11,507/mo: the three complete months to 30 November 2026, scoped by origin to
-    // schedules our app did not create. Reproduce with:
+  it('holds the legacy DA book at the figure measured on 2026-12-08', () => {
+    // $11,025/mo: the three complete months to 30 November 2026, scoped by origin to
+    // schedules our app did not create AND charges our app did not record. Reproduce with:
     //   paysimpleScheduleAudit.ts --scope legacy --months 12
     // The book is declining about 1% a month, so a longer average reads high: the
-    // 12-month average was $12,211 and November alone was $10,592.
-    expect(line('legacy_da').monthly).toBe(11507);
+    // 12-month average was $12,091 and November alone was $10,592.
+    expect(line('legacy_da').monthly).toBe(11025);
   });
 
   it('keeps the measurement date in the legacy DA note', () => {
     // Without the date nobody can tell whether the number is this quarter's or last
     // year's, which is exactly how it sat 18% high for months.
-    expect(line('legacy_da').note).toContain('2026-12-07');
+    expect(line('legacy_da').note).toContain('2026-12-08');
+  });
+
+  it('says what the previous figure was and why it changed', () => {
+    // A number that moves twice in two days reads like a mistake unless the note carries
+    // the reason. The reason is the scope, not the arithmetic, and the next person to
+    // reconcile this against QuickBooks needs to know which.
+    expect(line('legacy_da').note).toContain('11,507');
+    expect(line('legacy_da').note).toMatch(/membership/i);
   });
 
   it('records that suspending the dead schedules does not move this line', () => {
-    // 42 schedules were suspended on 2026-12-07. They collected nothing, so revenue is
-    // unchanged - and someone reconciling afterwards needs to know that was expected
-    // rather than go looking for $10,500 that was never arriving.
+    // 47 schedules were suspended across 7 and 8 December. They collected nothing, so
+    // revenue is unchanged - and someone reconciling afterwards needs to know that was
+    // expected rather than go looking for $11,600 that was never arriving.
     expect(line('legacy_da').note).toMatch(/changes this line by nothing/i);
   });
 
