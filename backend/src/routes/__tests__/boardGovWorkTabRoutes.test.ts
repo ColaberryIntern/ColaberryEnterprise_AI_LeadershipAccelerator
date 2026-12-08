@@ -5,6 +5,7 @@ jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken:
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 const mockEmitGov = jest.fn(async (..._a: unknown[]) => ({ outcome: 'posted' }));
+jest.mock('../../services/board/ticketStore', () => ({ getTicket: async () => ({ todoId: 'T1', listId: 'L1', bucket: 'B' }) }));
 jest.mock('../../services/factory/govBasecampRunner', () => ({ emitGovEvent: (...a: unknown[]) => mockEmitGov(...a) }));
 jest.mock('../../services/board/govAssigned', () => ({ assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
 // The store, in memory, with the real one's idempotency (one record per contract and tab; the first instructions are kept).

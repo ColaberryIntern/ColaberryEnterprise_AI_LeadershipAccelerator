@@ -14,12 +14,17 @@
  * to-do asks them to answer. Idempotency is the runner's: the needs to-do is state-driven (same count, no writes) and each
  * phase comment carries its marker (posted once per contract and phase). phase_end also keeps an in-process memo so a tab
  * read does not re-ask Basecamp for a phase already handed over; after a restart the runner's marker answers 'already'.
- * Failure: every error is logged with its class and swallowed here, by design (the caller's work already succeeded).
+ * Gate: only a project with a gov Basecamp ticket (ticketStore 'gov') emits; any other project (a non-gov delivery project, or
+ * a gov contract not yet assigned) is skipped silently, so the runner never logs NoTicket for it.
+ * Failure: every error is logged with its class and swallowed here, by design (the caller's work already succeeded). Each
+ * call site also .catches the dynamic import itself (logged with its error_class), so nothing escapes as an unhandled rejection.
  */
 import type { WorkTabKey } from '../board/govWorkTabs';
 
 export interface GovLiveDeps {
   emit(event: unknown): Promise<{ outcome: string }>;
+  /** True when the project has a gov contract ticket in Basecamp (the only projects the events are for). */
+  hasTicket(projectId: string): Promise<boolean>;
   title(projectId: string): Promise<string | null>;
   openNeeds(projectId: string): Promise<number>;
 }
@@ -27,6 +32,7 @@ export interface GovLiveDeps {
 export function defaultGovLiveDeps(): GovLiveDeps {
   return {
     emit: async (event) => (await import('./govBasecampRunner')).emitGovEvent(event),
+    hasTicket: async (projectId) => Boolean(await (await import('../board/ticketStore')).getTicket('gov', projectId)),
     title: async (projectId) => {
       const { default: DeliveryProject } = await import('../../models/DeliveryProject');
       const p = await DeliveryProject.findByPk(projectId, { attributes: ['id', 'name'] });
@@ -45,6 +51,7 @@ function logFailure(event: string, projectId: string, err: unknown): void {
 /** The gov lead's needs to-do, retitled to the current open count. Never throws. */
 export async function emitNeedsCount(projectId: string, type: 'needs_open' | 'needs_answered', deps: GovLiveDeps = defaultGovLiveDeps()): Promise<void> {
   try {
+    if (!(await deps.hasTicket(projectId))) return; // not a ticketed gov contract: nothing to update, nothing to log
     const title = await deps.title(projectId);
     if (!title) return;
     const count = await deps.openNeeds(projectId);
@@ -63,8 +70,12 @@ const PHASE_TAKEAWAY: Readonly<Record<WorkTabKey, string>> = {
 
 /** One phase_end per tab whose steps all verified. Returns how many events it handed to the runner. Never throws. */
 export async function emitPhaseEnds(projectId: string, contractTitle: string, tabs: ReadonlyArray<{ key: WorkTabKey; state: string }>,
-  deps: Pick<GovLiveDeps, 'emit'> = defaultGovLiveDeps()): Promise<number> {
+  deps: Pick<GovLiveDeps, 'emit' | 'hasTicket'> = defaultGovLiveDeps()): Promise<number> {
   let n = 0;
+  if (!tabs.some((t) => t.state === 'done' && !handedOver.has(`${projectId}:${t.key}`))) return 0;
+  try {
+    if (!(await deps.hasTicket(projectId))) return 0; // no gov ticket yet: skip quietly, a later read retries
+  } catch (err) { logFailure('gov_phase_end_emit_failed', projectId, err); return 0; }
   for (const t of tabs) {
     const memo = `${projectId}:${t.key}`;
     if (t.state !== 'done' || handedOver.has(memo)) continue;

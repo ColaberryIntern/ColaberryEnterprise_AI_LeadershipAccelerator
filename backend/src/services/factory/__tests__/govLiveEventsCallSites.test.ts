@@ -10,6 +10,8 @@ const mockQuery = jest.fn();
 const mockCollect = jest.fn();
 const mockLeadNeeds = jest.fn(async (..._a: unknown[]) => [{ key: 'fact:duns' }]);
 jest.mock('../govBasecampRunner', () => ({ emitGovEvent: (...a: unknown[]) => mockEmit(...a) }));
+const mockTicket = jest.fn(async (..._a: unknown[]): Promise<object | null> => ({ todoId: 'T1', listId: 'L1', bucket: 'B' }));
+jest.mock('../../board/ticketStore', () => ({ getTicket: (...a: unknown[]) => mockTicket(...a) }));
 jest.mock('../govSharathSectionData', () => ({ leadNeeds: (...a: unknown[]) => mockLeadNeeds(...a) }));
 jest.mock('../../../models/DeliveryProject', () => ({ __esModule: true, default: { findByPk: async () => ({ id: 'dp-1', name: 'City of Herriman ERP' }) } }));
 jest.mock('../../../models/GovQualification', () => ({ __esModule: true, default: { findOne: async () => null, findAll: async () => [] } }));
@@ -55,5 +57,19 @@ describe('needs_open: reconcilePlaceholderGaps', () => {
     await reconcilePlaceholderGaps('dp-1', 'cover', '<p>All facts filled.</p>');
     await settle();
     expect(mockEmit).not.toHaveBeenCalled();
+  });
+});
+
+describe('a project with no gov ticket (not a gov contract, or not assigned yet)', () => {
+  it('answering its need emits nothing and logs no NoTicket failure', async () => {
+    mockTicket.mockResolvedValueOnce(null);
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const r = await resolveProjectNeed('dp-1', 'fact:duns', { value: '12-345' }, { email: 'sharath@colaberry.com', canApprove: false });
+    expect(r.status).toBe(200);
+    await settle();
+    expect(mockEmit).not.toHaveBeenCalled();
+    expect(mockTicket).toHaveBeenCalledWith('gov', 'dp-1');
+    expect(logSpy.mock.calls.some((c) => /NoTicket|"outcome":"failure"/.test(String(c[0])))).toBe(false);
+    logSpy.mockRestore();
   });
 });

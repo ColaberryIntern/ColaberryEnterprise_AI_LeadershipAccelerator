@@ -51,7 +51,9 @@ async function tabsOf(projectId: string) {
   if (!c) return null;
   const tabs = computeWorkTabs({ projectId, title: c.title }, c.steps, await openedTabs(projectId));
   // GV3.3: a tab whose steps all verified hands its phase to Basecamp (one comment + Brief). Never throws, not awaited.
-  void import('../../services/factory/govLiveEvents').then((m) => m.emitPhaseEnds(projectId, c.title, tabs));
+  void import('../../services/factory/govLiveEvents').then((m) => m.emitPhaseEnds(projectId, c.title, tabs))
+    .catch((err: unknown) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'gov-basecamp',
+      event: 'gov_phase_end_emit_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name || 'UnknownError', context: { project_id: projectId } })));
   return { title: c.title, tabs };
 }
 

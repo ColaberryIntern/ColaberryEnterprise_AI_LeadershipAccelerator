@@ -179,7 +179,9 @@ export async function resolveProjectNeed(
   } catch { /* best-effort; the current project's answer is already recorded */ }
 
   // GV3.3: the gov lead's needs to-do recounts (every answer path lands here, Sharath's section included). Never throws.
-  void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_answered'));
+  void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_answered'))
+    .catch((err: unknown) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'gov-basecamp',
+      event: 'gov_needs_answered_emit_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name || 'UnknownError', context: { project_id: deliveryProjectId } })));
 
   return {
     status: 200,

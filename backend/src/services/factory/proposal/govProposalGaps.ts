@@ -120,7 +120,11 @@ export async function reconcilePlaceholderGaps(
       opened += 1;
     }
     // GV3.3: a new need opened, so the gov lead's needs to-do recounts. Never throws, not awaited.
-    if (opened > 0) void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_open'));
+    if (opened > 0) {
+      void import('../govLiveEvents').then((m) => m.emitNeedsCount(deliveryProjectId, 'needs_open'))
+        .catch((err: unknown) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'gov-basecamp',
+          event: 'gov_needs_open_emit_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name || 'UnknownError', context: { project_id: deliveryProjectId } })));
+    }
     // A marker that is gone was answered or rewritten by the agent: close its open gap.
     for (const e of existing) {
       if (!wantKeys.has(e.need_key)) {
