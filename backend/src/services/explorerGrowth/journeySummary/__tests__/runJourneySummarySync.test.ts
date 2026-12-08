@@ -44,7 +44,7 @@ beforeEach(() => {
   mockWrite.mockResolvedValue({ status: 'written' });
   mockVerify.mockResolvedValue(true);
   mockResolve.mockResolvedValue({
-    apiKey: 'k',
+    credential: { token: 'pit-k', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'default' },
     field: 'ent_lead_journey_summary',
     accountKey: 'school_of_data_analytics',
   });
@@ -65,14 +65,16 @@ describe('runJourneySummarySync', () => {
 
   describe('the canary', () => {
     /**
-     * Two sub-accounts, resolved by lead source, both configured and both working. Used by the
+     * Two sub-accounts, both configured and both working. Keyed on the lead's source here only
+     * because these fixtures predate brand routing; the production resolver is brand-first and
+     * is handed the whole lead. Used by the
      * tests below that care about how many DESTINATIONS a run touches.
      */
     const twoAccounts = () => {
-      mockResolve.mockImplementation(async (leadSource) =>
-        leadSource === 'ccpp_alumni'
-          ? { apiKey: 'k2', field: 'ent_lead_journey_summary', accountKey: 'agent_cory_ai' }
-          : { apiKey: 'k1', field: 'ent_lead_journey_summary', accountKey: 'school_of_data_analytics' });
+      mockResolve.mockImplementation(async (lead) =>
+        lead.source === 'ccpp_alumni'
+          ? { credential: { token: 'pit-k2', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'agent_cory_ai' }, field: 'ent_lead_journey_summary', accountKey: 'agent_cory_ai' }
+          : { credential: { token: 'pit-k1', locationId: 'ttBtJmxoLwjf18lIvvVD', accountKey: 'school_of_data_analytics' }, field: 'ent_lead_journey_summary', accountKey: 'school_of_data_analytics' });
     };
 
     it('verifies once per sub-account, not once per lead', async () => {
@@ -100,8 +102,13 @@ describe('runJourneySummarySync', () => {
       expect(r.abortedReason).toBeNull();
       // Each verification used its OWN account's key, which is the pairing that stops a
       // credential and a field drifting to different sub-accounts.
-      const keysUsed = mockVerify.mock.calls.map((c) => c[3]).sort();
-      expect(keysUsed).toEqual(['k1', 'k2']);
+      // The credential is a pair now, so compare the account each verification was aimed at.
+      const accountsVerified = mockVerify.mock.calls.map((c) => c[3].accountKey).sort();
+      expect(accountsVerified).toEqual(['agent_cory_ai', 'school_of_data_analytics']);
+      // And each carried its OWN location, which is what proves the two reads went to two
+      // different sub-accounts rather than twice to one.
+      expect(mockVerify.mock.calls.map((c) => c[3].locationId).sort())
+        .toEqual(['JFWwp8q7l6T12NWTIOKG', 'ttBtJmxoLwjf18lIvvVD']);
     });
 
     it('CATCHES a SECOND sub-account that does not store the card, which it used to miss', async () => {
@@ -109,7 +116,7 @@ describe('runJourneySummarySync', () => {
       // returns success and stores nothing. Under one-canary-per-run the first verification
       // passed and every later write to the broken account was counted as written.
       twoAccounts();
-      mockVerify.mockImplementation(async (_contactId, _field, _expected, apiKey) => apiKey === 'k1');
+      mockVerify.mockImplementation(async (_contactId, _field, _expected, credential) => credential.token === 'pit-k1');
       mockLoad.mockResolvedValue([
         target(1, {}),
         { ...target(2), leadSource: 'ccpp_alumni' },
@@ -125,9 +132,25 @@ describe('runJourneySummarySync', () => {
       expect(mockVerify).toHaveBeenCalledTimes(2);
     });
 
-    it('resolves each lead source once, not once per written lead', async () => {
-      // `getSetting` has no in-process cache, so resolving per lead would be one database
-      // read per contact on a pool of roughly a thousand.
+    /**
+     * THIS TEST'S PREMISE CHANGED, AND THE OLD BEHAVIOUR IS NOW A BUG.
+     *
+     * It used to assert "resolves each lead source once, not once per written lead", because
+     * the destination was a function of the SOURCE and `getSetting` has no in-process cache,
+     * so resolving per lead meant a database read per contact over a pool of roughly a
+     * thousand.
+     *
+     * Routing is brand-first now, and a brand is a property of the LEAD. Two leads sharing the
+     * source `website` can belong to Colaberry Training and to AI Flotation, and so to
+     * different sub-accounts. A cache keyed on source would have handed the second brand's
+     * card to the first brand's CRM: a silent cross-account write, which is the exact failure
+     * this module's header exists to prevent.
+     *
+     * So the cache is gone and the cost is accepted. What must still hold is the thing the
+     * cache was never responsible for: the CANARY fires once per real destination, however
+     * many leads resolve to it.
+     */
+    it('resolves per LEAD, because two leads with one source can be two brands', async () => {
       twoAccounts();
       mockLoad.mockResolvedValue([
         target(1), target(2), target(3),
@@ -137,8 +160,18 @@ describe('runJourneySummarySync', () => {
 
       await runJourneySummarySync({ now: NOW });
 
-      expect(mockResolve).toHaveBeenCalledTimes(2);
-      expect(mockResolve.mock.calls.map((c) => c[0]).sort()).toEqual(['ccpp_alumni', 'open_house']);
+      // Once per lead, not once per source.
+      expect(mockResolve).toHaveBeenCalledTimes(5);
+      // And it is asked about the LEAD, so brand routing has something to route on.
+      expect(mockResolve.mock.calls.map((c) => c[0])).toEqual([
+        { id: 1, source: 'open_house' },
+        { id: 2, source: 'open_house' },
+        { id: 3, source: 'open_house' },
+        { id: 4, source: 'ccpp_alumni' },
+        { id: 5, source: 'ccpp_alumni' },
+      ]);
+      // The canary still fires once per destination, which is the property that mattered.
+      expect(mockVerify).toHaveBeenCalledTimes(2);
     });
 
     it('treats the same field in two accounts as two destinations', async () => {

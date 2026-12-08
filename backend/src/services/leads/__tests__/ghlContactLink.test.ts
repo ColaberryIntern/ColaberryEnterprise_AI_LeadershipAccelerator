@@ -1,8 +1,10 @@
-import { locationIdFromApiKey, ghlContactUrl } from '../ghlContactLink';
+import { locationIdFromApiKey, ghlContactUrl, ghlContactUrlForLead } from '../ghlContactLink';
 
 const resolveGhlAccountForSource = jest.fn();
+const resolveGhlAccountForLead = jest.fn();
 jest.mock('../ghlAccountRouting', () => ({
   resolveGhlAccountForSource: (...a: unknown[]) => resolveGhlAccountForSource(...a),
+  resolveGhlAccountForLead: (...a: unknown[]) => resolveGhlAccountForLead(...a),
 }));
 
 /**
@@ -15,7 +17,7 @@ jest.mock('../ghlAccountRouting', () => ({
  * and the UI shows nothing.
  */
 
-/** A v1 key is a JWT; only the payload matters here, so the signature is a placeholder. */
+/** A LEGACY v1 key is a JWT; only the payload matters here, so the signature is a placeholder. */
 function keyFor(payload: Record<string, unknown>): string {
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
   return `header.${b64}.signature`;
@@ -24,9 +26,26 @@ function keyFor(payload: Record<string, unknown>): string {
 const SCHOOL = 'ttBtJmxoLwjf18lIvvVD';
 const CORY = 'JFWwp8q7l6T12NWTIOKG';
 
+/**
+ * A ready route under API v2 carries the location as its own field.
+ *
+ * Under v1 the link layer decoded the location out of the key on every call. It no longer can:
+ * a v2 Private Integration Token is not a JWT. The credential layer resolves and FORMAT-CHECKS
+ * the location once (`ghl/ghlCredentials.ts`), so by the time a route is `ready` its
+ * `locationId` is known good, and the "unreadable location" case cannot reach this module at
+ * all - it surfaces as a withheld route, which the refusals below already cover.
+ */
+function readyRoute(accountKey: string, locationId: string) {
+  return {
+    status: 'ready',
+    routedBy: 'source_group',
+    account: { token: 'pit-token-never-in-a-url', locationId, accountKey },
+  };
+}
+
 beforeEach(() => jest.clearAllMocks());
 
-describe('reading the location out of a key', () => {
+describe('reading the location out of a LEGACY key, which is now the provisioning fallback', () => {
   it('returns the location the key is scoped to', () => {
     expect(locationIdFromApiKey(keyFor({ location_id: SCHOOL, version: 1 }))).toBe(SCHOOL);
   });
@@ -46,20 +65,14 @@ describe('reading the location out of a key', () => {
 
 describe('the contact URL follows the routing, not a hardcoded account', () => {
   it('points a training lead at the school location', async () => {
-    resolveGhlAccountForSource.mockResolvedValue({
-      status: 'ready',
-      account: { apiKey: keyFor({ location_id: SCHOOL }), accountKey: 'school_of_data_analytics' },
-    });
+    resolveGhlAccountForSource.mockResolvedValue(readyRoute('school_of_data_analytics', SCHOOL));
 
     const url = await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc');
     expect(url).toBe(`https://app.gohighlevel.com/v2/location/${SCHOOL}/contacts/detail/6NtBjNn8kjgKGMx5cIxc`);
   });
 
   it('points another brand at the default location', async () => {
-    resolveGhlAccountForSource.mockResolvedValue({
-      status: 'ready',
-      account: { apiKey: keyFor({ location_id: CORY }), accountKey: 'default' },
-    });
+    resolveGhlAccountForSource.mockResolvedValue(readyRoute('default', CORY));
 
     const url = await ghlContactUrl('ai-flotation', '6NtBjNn8kjgKGMx5cIxc');
     expect(url).toContain(`/location/${CORY}/`);
@@ -74,10 +87,7 @@ describe('the contact URL follows the routing, not a hardcoded account', () => {
 });
 
 describe('what it refuses to link to', () => {
-  const ready = {
-    status: 'ready',
-    account: { apiKey: keyFor({ location_id: SCHOOL }), accountKey: 'school_of_data_analytics' },
-  };
+  const ready = readyRoute('school_of_data_analytics', SCHOOL);
 
   it('no contact id means no link - the person was never synced', async () => {
     resolveGhlAccountForSource.mockResolvedValue(ready);
@@ -95,10 +105,16 @@ describe('what it refuses to link to', () => {
     }
   });
 
-  it('a key with no readable location means no link', async () => {
-    resolveGhlAccountForSource.mockResolvedValue({
-      status: 'ready', account: { apiKey: 'garbage', accountKey: 'default' },
-    });
+  /**
+   * This used to be "a key with no readable location means no link", and it tested a decode
+   * that happened here. The decode moved to the credential layer at v2, which refuses to
+   * report a credential ready unless it has a format-checked location, so an unreadable
+   * location now arrives as one of the withheld statuses above rather than as a ready route
+   * carrying rubbish. The check did not disappear; it moved, and
+   * `ghl/__tests__/ghlCredentials.test.ts` is where it is now pinned.
+   */
+  it('cannot be handed a ready route without a location, by construction', async () => {
+    resolveGhlAccountForSource.mockResolvedValue({ status: 'unconfigured' });
     expect(await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc')).toBeNull();
   });
 
@@ -108,10 +124,45 @@ describe('what it refuses to link to', () => {
     expect(await ghlContactUrl('free_signup', 'short')).toBeNull();
   });
 
-  it('does not put the api key anywhere in the url', async () => {
+  it('does not put the credential anywhere in the url', async () => {
     resolveGhlAccountForSource.mockResolvedValue(ready);
     const url = await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc');
-    expect(url).not.toContain('header.');
-    expect(url).not.toContain('signature');
+    expect(url).not.toContain('pit-token-never-in-a-url');
+  });
+});
+
+/**
+ * The lead-aware link, and why it exists.
+ *
+ * Routing is brand-first now, so for any lead whose brand overrides its source group the
+ * source-only answer can disagree with where the contact was actually written. A link that
+ * disagrees with the write is the dead end this whole module exists to prevent, so wherever the
+ * lead id is to hand the caller should use this.
+ */
+describe('the lead-aware contact URL', () => {
+  it('uses the same brand-first routing the sync used', async () => {
+    resolveGhlAccountForLead.mockResolvedValue(readyRoute('school_of_data_analytics', SCHOOL));
+
+    const url = await ghlContactUrlForLead({
+      id: 4242, source: 'website', ghl_contact_id: '6NtBjNn8kjgKGMx5cIxc',
+    });
+
+    expect(resolveGhlAccountForLead).toHaveBeenCalledWith({ id: 4242, source: 'website' });
+    expect(url).toBe(`https://app.gohighlevel.com/v2/location/${SCHOOL}/contacts/detail/6NtBjNn8kjgKGMx5cIxc`);
+  });
+
+  it('withholds a link for every non-ready route, exactly as the source-only version does', async () => {
+    for (const status of ['unconfigured', 'no_credentials', 'routes_unreadable', 'brand_unreadable']) {
+      resolveGhlAccountForLead.mockResolvedValue({ status });
+      // eslint-disable-next-line no-await-in-loop
+      expect(await ghlContactUrlForLead({
+        id: 1, source: 'website', ghl_contact_id: '6NtBjNn8kjgKGMx5cIxc',
+      })).toBeNull();
+    }
+  });
+
+  it('no contact id means no link', async () => {
+    resolveGhlAccountForLead.mockResolvedValue(readyRoute('default', CORY));
+    expect(await ghlContactUrlForLead({ id: 1, source: 'website', ghl_contact_id: null })).toBeNull();
   });
 });

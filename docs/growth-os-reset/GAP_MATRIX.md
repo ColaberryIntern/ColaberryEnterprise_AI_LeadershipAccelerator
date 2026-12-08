@@ -227,7 +227,11 @@ adding one; this is making two existing vocabularies agree.
 **Intent:** §10 lists eleven adapter capabilities.
 **Current:** `ABSENT` for all of them; six contact endpoints on the v1 API.
 
-`backend/src/services/ghlService.ts:54` → "const GHL_BASE = 'https://rest.gohighlevel.com/v1';"
+`backend/src/services/ghl/ghlV2Transport.ts:29` → "export const GHL_V2_BASE = 'https://services.leadconnectorhq.com';"
+
+**Updated 2026-12-08:** "six contact endpoints on the v1 API" was true until v1 was retired on
+2026-12-06. The same six endpoints now run on v2, which needs a token-and-location pair rather
+than a self-describing key. The capability gap this row names is unchanged.
 
 **Disposition: BUILD — Phase 4**, as a bounded adapter. **KEEP the v1 contact sync
 untouched** — §10 says so explicitly, and rewriting it while adding calendars is how both
@@ -249,7 +253,7 @@ external boundary.
 **Current:** both routed source groups resolve to `unconfigured` and are withheld.
 **Disposition: CONFIGURE — Phase 4**, and **KEEP fail-closed**:
 
-`backend/src/services/leads/ghlAccountRouting.ts:142` → "return { status: 'unconfigured', accountKey, settingKey };"
+`backend/src/services/leads/ghlAccountRouting.ts:156` → "    return { status: 'unconfigured', accountKey, settingKey: credential.settingKey };"
 
 ### F5 — A corrupt route map fails open to the default account
 **CLOSED by T214, 2026-10-08** — brought forward from Phase 4 because T214 was already in the

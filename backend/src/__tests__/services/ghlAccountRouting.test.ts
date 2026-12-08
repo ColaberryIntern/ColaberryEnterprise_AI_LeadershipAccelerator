@@ -21,27 +21,71 @@ jest.mock('../../services/settingsService', () => ({
 import {
   resolveGhlAccountForSource,
   parseRoutes,
-  apiKeySettingFor,
   DEFAULT_ACCOUNT,
   ROUTES_SETTING,
 } from '../../services/leads/ghlAccountRouting';
+import {
+  v2TokenSettingFor,
+  v2LocationSettingFor,
+} from '../../services/ghl/ghlCredentials';
 
 /** Drives getSetting from a plain settings map. */
 function settings(map: Record<string, unknown>) {
   mockGetSetting.mockImplementation((k: string) => Promise.resolve(map[k]));
 }
 
+/** A location id of the shape GHL actually issues, so the format check is exercised. */
+const LOC = 'JFWwp8q7l6T12NWTIOKG';
+const SCHOOL_LOC = 'ttBtJmxoLwjf18lIvvVD';
+
+/**
+ * Provision an account the way API v2 requires: a token AND a location.
+ *
+ * Under v1 one setting was enough, because the key was a JWT that named its own sub-account. A
+ * v2 Private Integration Token declares nothing, so the location is stored beside it. Every
+ * fixture below goes through this helper so that requirement cannot be half-applied in one test
+ * and forgotten in another.
+ */
+function provisioned(accountKey: string, token: string, location = LOC) {
+  return {
+    [v2TokenSettingFor(accountKey)]: token,
+    [v2LocationSettingFor(accountKey)]: location,
+  };
+}
+
+/** The credential a ready outcome should carry for an account provisioned above. */
+function credential(accountKey: string, token: string, location = LOC) {
+  return { token, locationId: location, accountKey };
+}
+
 beforeEach(() => mockGetSetting.mockReset());
 
-describe('apiKeySettingFor', () => {
-  it('keeps the historical key name for the default account', () => {
-    // Renaming this would orphan the credential already in production.
-    expect(apiKeySettingFor(DEFAULT_ACCOUNT)).toBe('ghl_api_key');
+describe('the credential setting names', () => {
+  /**
+   * THIS CONTRACT DELIBERATELY CHANGED AT API v2, and the old test said it must not.
+   *
+   * It asserted `ghl_api_key` for the default account, reasoning that "renaming this would
+   * orphan the credential already in production". That reasoning was right while v1 lived. v1
+   * was retired on 2026-12-31 and stopped answering on 2026-12-06, so the v1 keys ARE orphaned,
+   * by GHL rather than by us, and a v2 Private Integration Token is a different credential that
+   * must not be stored under the same name.
+   *
+   * It must not, specifically, because the legacy `ghl_api_key` is still READ: it is the
+   * fallback that supplies an already-provisioned account's location, decoded from the old
+   * key's JWT. Overwriting it with a PIT would destroy the location at the same moment it
+   * became required.
+   */
+  it('keeps the v2 token under its own name, leaving the legacy key readable', () => {
+    expect(v2TokenSettingFor(DEFAULT_ACCOUNT)).toBe('ghl_v2_token');
+    expect(v2TokenSettingFor(DEFAULT_ACCOUNT)).not.toBe('ghl_api_key');
   });
 
-  it('namespaces every other account', () => {
-    expect(apiKeySettingFor('school_of_data_analytics')).toBe(
-      'ghl_api_key_school_of_data_analytics'
+  it('namespaces every other account, for both halves of the credential', () => {
+    expect(v2TokenSettingFor('school_of_data_analytics')).toBe(
+      'ghl_v2_token_school_of_data_analytics'
+    );
+    expect(v2LocationSettingFor('school_of_data_analytics')).toBe(
+      'ghl_v2_location_school_of_data_analytics'
     );
   });
 });
@@ -99,13 +143,14 @@ describe('parseRoutes', () => {
 describe('resolveGhlAccountForSource', () => {
   it('uses the default account for an unrouted source', async () => {
     // Every source behaved this way before routing existed; unrouted must not change.
-    settings({ [ROUTES_SETTING]: {}, ghl_api_key: 'default-key' });
+    settings({ [ROUTES_SETTING]: {}, ...provisioned(DEFAULT_ACCOUNT, 'default-token') });
 
     const r = await resolveGhlAccountForSource('apollo');
 
     expect(r).toEqual({
       status: 'ready',
-      account: { apiKey: 'default-key', accountKey: DEFAULT_ACCOUNT },
+      routedBy: 'default',
+      account: credential(DEFAULT_ACCOUNT, 'default-token'),
     });
   });
 
@@ -124,7 +169,7 @@ describe('resolveGhlAccountForSource', () => {
     expect(r.status).toBe('unconfigured');
     expect(r).toMatchObject({
       accountKey: 'school_of_data_analytics',
-      settingKey: 'ghl_api_key_school_of_data_analytics',
+      settingKey: v2TokenSettingFor('school_of_data_analytics'),
     });
     expect(JSON.stringify(r)).not.toContain('default-key-for-agent-cory');
   });
@@ -153,29 +198,31 @@ describe('resolveGhlAccountForSource', () => {
     // reach the default account.
     settings({
       [ROUTES_SETTING]: { webinar: 'school_of_data_analytics' },
-      ghl_api_key: 'default-key',
+      ...provisioned(DEFAULT_ACCOUNT, 'default-token'),
     });
 
     const r = await resolveGhlAccountForSource('open_house');
 
     expect(r).toEqual({
       status: 'ready',
-      account: { apiKey: 'default-key', accountKey: DEFAULT_ACCOUNT },
+      routedBy: 'default',
+      account: credential(DEFAULT_ACCOUNT, 'default-token'),
     });
   });
 
   it('routes to the sub-account once its key is provisioned', async () => {
     settings({
       [ROUTES_SETTING]: { open_house: 'school_of_data_analytics' },
-      ghl_api_key: 'default-key',
-      ghl_api_key_school_of_data_analytics: 'school-key',
+      ...provisioned(DEFAULT_ACCOUNT, 'default-token'),
+      ...provisioned('school_of_data_analytics', 'school-token', SCHOOL_LOC),
     });
 
     const r = await resolveGhlAccountForSource('open_house');
 
     expect(r).toEqual({
       status: 'ready',
-      account: { apiKey: 'school-key', accountKey: 'school_of_data_analytics' },
+      routedBy: 'source_group',
+      account: credential('school_of_data_analytics', 'school-token', SCHOOL_LOC),
     });
   });
 
@@ -184,8 +231,8 @@ describe('resolveGhlAccountForSource', () => {
     // Routing on the group key rather than the raw source is what makes that safe.
     settings({
       [ROUTES_SETTING]: { training_colaberry: 'school_of_data_analytics' },
-      ghl_api_key: 'default-key',
-      ghl_api_key_school_of_data_analytics: 'school-key',
+      ...provisioned(DEFAULT_ACCOUNT, 'default-token'),
+      ...provisioned('school_of_data_analytics', 'school-token', SCHOOL_LOC),
     });
 
     for (const raw of [
@@ -202,21 +249,21 @@ describe('resolveGhlAccountForSource', () => {
   });
 
   it('reports no_credentials when even the default key is missing', async () => {
-    settings({ [ROUTES_SETTING]: {}, ghl_api_key: '' });
+    settings({ [ROUTES_SETTING]: {}, ...provisioned(DEFAULT_ACCOUNT, '') });
     expect(await resolveGhlAccountForSource('apollo')).toEqual({ status: 'no_credentials' });
   });
 
   it('trims a padded key rather than sending whitespace as a bearer token', async () => {
-    settings({ [ROUTES_SETTING]: {}, ghl_api_key: '  padded-key  ' });
+    settings({ [ROUTES_SETTING]: {}, ...provisioned(DEFAULT_ACCOUNT, '  padded-token  ') });
     const r = await resolveGhlAccountForSource('apollo');
-    expect(r).toMatchObject({ status: 'ready', account: { apiKey: 'padded-key' } });
+    expect(r).toMatchObject({ status: 'ready', account: { token: 'padded-token' } });
   });
 
   it('withholds rather than defaulting when a key is only whitespace', async () => {
     settings({
       [ROUTES_SETTING]: { open_house: 'school_of_data_analytics' },
-      ghl_api_key: 'default-key',
-      ghl_api_key_school_of_data_analytics: '   ',
+      ...provisioned(DEFAULT_ACCOUNT, 'default-token'),
+      ...provisioned('school_of_data_analytics', '   ', SCHOOL_LOC),
     });
     expect((await resolveGhlAccountForSource('open_house')).status).toBe('unconfigured');
   });
@@ -234,7 +281,7 @@ describe('resolveGhlAccountForSource', () => {
     // The objection is answered rather than ignored: the withholding is logged
     // per lead and writes a `status: 'withheld'` activity row, so a typo in the
     // setting surfaces instead of silently stopping every sync.
-    settings({ [ROUTES_SETTING]: 'not json at all', ghl_api_key: 'default-key' });
+    settings({ [ROUTES_SETTING]: 'not json at all', ...provisioned(DEFAULT_ACCOUNT, 'default-token') });
     const r = await resolveGhlAccountForSource('open_house');
     expect(r).toEqual({ status: 'routes_unreadable', settingKey: ROUTES_SETTING });
   });
@@ -242,13 +289,13 @@ describe('resolveGhlAccountForSource', () => {
   it('still uses the default account when NO routes are configured', async () => {
     // The control that keeps the fix from becoming "withhold everything": an
     // absent map is not a corrupt one, and every source still syncs.
-    settings({ [ROUTES_SETTING]: '', ghl_api_key: 'default-key' });
+    settings({ [ROUTES_SETTING]: '', ...provisioned(DEFAULT_ACCOUNT, 'default-token') });
     const r = await resolveGhlAccountForSource('open_house');
     expect(r).toMatchObject({ status: 'ready', account: { accountKey: DEFAULT_ACCOUNT } });
   });
 
   it('handles a null source without throwing', async () => {
-    settings({ [ROUTES_SETTING]: {}, ghl_api_key: 'default-key' });
+    settings({ [ROUTES_SETTING]: {}, ...provisioned(DEFAULT_ACCOUNT, 'default-token') });
     expect((await resolveGhlAccountForSource(null)).status).toBe('ready');
     expect((await resolveGhlAccountForSource(undefined)).status).toBe('ready');
   });

@@ -22,19 +22,24 @@ export type GhlMirrorEvent = 'email_sent' | 'reply_received' | 'call_finished';
 export const GHL_MIRROR_SETTING = 'ghl_mirror_enabled';
 export const MAX_NOTE_BODY_CHARS = 500;
 
+import type { GhlCredential } from './ghl/ghlCredentials';
+
 type LeadLike = InstanceType<typeof Lead> | { id: number; ghl_contact_id?: string | null; [k: string]: any };
 
 export interface GhlMirrorDeps {
   getSetting: (key: string) => Promise<any>;
   findLead: (leadId: number) => Promise<LeadLike | null>;
   syncLeadToGhl: (lead: any, interestGroup?: string, force?: boolean, bypassEnabledCheck?: boolean) => Promise<{ contactId: string | null }>;
-  addContactNote: (contactId: string, note: string, apiKey?: string) => Promise<void>;
+  addContactNote: (contactId: string, note: string, credential?: GhlCredential) => Promise<void>;
   /**
-   * The API key of the GHL account this lead routes to (the same routing syncLeadToGhl
+   * The credential for the GHL account this lead routes to (the same routing syncLeadToGhl
    * uses), or null when the destination is unconfigured/unknown: then no note is written,
    * rather than landing in the default account where the contact does not exist.
+   *
+   * Resolved BRAND-FIRST, exactly as the sync resolves it, so a mirrored note cannot land in
+   * a different sub-account than the contact it is about.
    */
-  resolveApiKey: (lead: LeadLike) => Promise<string | null>;
+  resolveCredential: (lead: LeadLike) => Promise<GhlCredential | null>;
 }
 
 const defaultDeps: GhlMirrorDeps = {
@@ -50,14 +55,14 @@ const defaultDeps: GhlMirrorDeps = {
     const { syncLeadToGhl } = await import('./ghlService');
     return syncLeadToGhl(lead, interestGroup, force, bypass);
   },
-  async addContactNote(contactId, note, apiKey) {
+  async addContactNote(contactId, note, credential) {
     const { addContactNote } = await import('./ghlService');
-    return addContactNote(contactId, note, apiKey);
+    return addContactNote(contactId, note, credential);
   },
-  async resolveApiKey(lead) {
-    const { resolveGhlAccountForSource } = await import('./leads/ghlAccountRouting');
-    const route = await resolveGhlAccountForSource((lead as any)?.source);
-    return route.status === 'ready' ? route.account.apiKey : null;
+  async resolveCredential(lead) {
+    const { resolveGhlAccountForLead } = await import('./leads/ghlAccountRouting');
+    const route = await resolveGhlAccountForLead({ id: lead.id, source: (lead as any)?.source });
+    return route.status === 'ready' ? route.account : null;
   },
 };
 
@@ -147,13 +152,13 @@ export async function mirrorToGhl(input: GhlMirrorInput, deps: GhlMirrorDeps = d
     if (!(await mirrorEnabled(deps))) return { mirrored: false, reason: 'disabled' };
     const lead = input.lead || (input.leadId ? await deps.findLead(input.leadId) : null);
     if (!lead) return { mirrored: false, reason: 'no_lead' };
-    const apiKey = await deps.resolveApiKey(lead);
-    if (!apiKey) return { mirrored: false, reason: 'no_account' };
+    const credential = await deps.resolveCredential(lead);
+    if (!credential) return { mirrored: false, reason: 'no_account' };
     // No interest group: a mirror note must not retag the contact or set its interestgroup
     // field, which GHL workflows key on.
     const contactId = await resolveGhlContactId(lead, undefined, deps);
     if (!contactId) return { mirrored: false, reason: 'no_contact' };
-    await deps.addContactNote(contactId, formatMirrorNote(input.event, input.subject, input.body), apiKey);
+    await deps.addContactNote(contactId, formatMirrorNote(input.event, input.subject, input.body), credential);
     return { mirrored: true, contactId };
   } catch (err: any) {
     console.warn(`[GHL Mirror] ${input.event} note failed for lead ${input.leadId ?? (input.lead as any)?.id}: ${err?.message}`);
