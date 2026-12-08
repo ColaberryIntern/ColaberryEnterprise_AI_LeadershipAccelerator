@@ -17,13 +17,17 @@ import { QueryTypes } from 'sequelize';
  * (or error) is written to the claim, and a poll or a re-send returns it.
  * Retry: at most once, after RETRY_DELAY_MS, and only on errors this call can throw transiently (a database connection
  * error, or a network errno from the model call). Anything else fails at once.
+ * Stuck: a claim still 'working' after STUCK_MS (well past TIMEOUT_MS: the process died, or the engine never settled) is
+ * failed when it is next read, so the page stops polling and a re-send runs it again. If writing the result (settle) throws,
+ * the claim is released instead, so it never sits 'working' forever.
  * Claims older than 24 h are pruned on insert. Failure of the store itself propagates (the route answers 503).
  */
-export const TIMEOUT_MS = 30_000, RETRY_DELAY_MS = 1_000;
+export const TIMEOUT_MS = 30_000, RETRY_DELAY_MS = 1_000, STUCK_MS = 120_000;
+export const STUCK_ERROR = 'Cory took too long on that one. Send it again to retry.';
 const TRANSIENT_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ECONNREFUSED']);
 
 export interface CoryReply { message: string }
-export interface ClaimRow { email: string; reply: CoryReply | null; error: string | null }
+export interface ClaimRow { email: string; reply: CoryReply | null; error: string | null; createdAt: number }
 export type CoryOutcome =
   | { state: 'done'; reply: CoryReply; duplicate: boolean }
   | { state: 'working' }
@@ -42,6 +46,7 @@ export interface CoryDeps {
   run(command: string): Promise<CoryReply>;
   sleep?(ms: number): Promise<void>;
   timeoutMs?: number;
+  now?(): number;
   log?(level: 'info' | 'warn' | 'error', event: string, errorClass?: string): void;
 }
 
@@ -63,27 +68,40 @@ async function runWithRetry(command: string, deps: CoryDeps): Promise<CoryReply>
   }
 }
 
-function fromRow(row: ClaimRow): CoryOutcome {
+const isStuck = (row: ClaimRow, now: number) => !row.reply && !row.error && now - row.createdAt > STUCK_MS;
+
+function fromRow(row: ClaimRow, now: number): CoryOutcome {
   if (row.reply) return { state: 'done', reply: row.reply, duplicate: true };
   if (row.error) return { state: 'failed', error: row.error, errorClass: 'CoryFailed' };
+  if (isStuck(row, now)) return { state: 'failed', error: STUCK_ERROR, errorClass: 'CoryStuck' };
   return { state: 'working' };
+}
+
+/** Write the result; if that write fails, release the claim so it cannot stay 'working'. Never throws. */
+async function settleOrRelease(clientId: string, reply: CoryReply | null, error: string | null, deps: CoryDeps): Promise<void> {
+  try { await deps.store.settle(clientId, reply, error); } catch (err) {
+    deps.log?.('error', 'office_cory_settle_failed', classOf(err));
+    try { await deps.store.release(clientId); } catch (err2) { deps.log?.('error', 'office_cory_release_failed', classOf(err2)); }
+  }
 }
 
 /** Send one command for `email` under `clientId`. */
 export async function sendToCory(email: string, clientId: string, command: string, deps: CoryDeps): Promise<CoryOutcome> {
+  const now = deps.now ?? Date.now;
   let claimed = await deps.store.claim(clientId, email);
   if (!claimed) {
     const row = await deps.store.get(clientId);
     if (row && row.email !== email) throw new CoryRefused('That message id belongs to someone else.', 409);
-    if (row && !row.error) return fromRow(row);
-    if (row) await deps.store.release(clientId); // it failed last time: this send is the retry
+    const prior = row ? fromRow(row, now()) : null;
+    if (prior && prior.state !== 'failed') return prior;
+    if (row) await deps.store.release(clientId); // it failed (or got stuck) last time: this send is the retry
     claimed = await deps.store.claim(clientId, email);
-    if (!claimed) { const again = await deps.store.get(clientId); return again ? fromRow(again) : { state: 'working' }; }
+    if (!claimed) { const again = await deps.store.get(clientId); return again ? fromRow(again, now()) : { state: 'working' }; }
   }
 
   const running = runWithRetry(command, deps).then(
-    async (reply) => { await deps.store.settle(clientId, reply, null); return reply; },
-    async (err) => { await deps.store.settle(clientId, null, 'Cory could not answer that just now.'); throw err; },
+    async (reply) => { await settleOrRelease(clientId, reply, null, deps); return reply; },
+    async (err) => { await settleOrRelease(clientId, null, 'Cory could not answer that just now.', deps); throw err; },
   );
   running.catch(() => undefined); // settled into the claim; the caller sees it below or on a poll
   let timer: NodeJS.Timeout | undefined;
@@ -99,10 +117,12 @@ export async function sendToCory(email: string, clientId: string, command: strin
 }
 
 /** What a send under `clientId` came to, for its owner; null when there is no such send. */
-export async function corySendState(email: string, clientId: string, store: CorySendStore): Promise<CoryOutcome | null> {
+export async function corySendState(email: string, clientId: string, store: CorySendStore, now: () => number = Date.now): Promise<CoryOutcome | null> {
   const row = await store.get(clientId);
   if (!row || row.email !== email) return null;
-  return fromRow(row);
+  // A stuck claim is written as failed, so a re-send releases it and runs again. A reply that lands later still wins.
+  if (isStuck(row, now())) await store.settle(clientId, null, STUCK_ERROR);
+  return fromRow(row, now());
 }
 
 let ready: Promise<void> | null = null;
@@ -127,9 +147,10 @@ export const sqlCorySendStore: CorySendStore = {
   },
   async get(clientId) {
     const s = await db();
-    const rows = await s.query<{ email: string; reply: CoryReply | null; error: string | null }>(
-      'SELECT email, reply, error FROM office_cory_sends WHERE client_id = :clientId', { replacements: { clientId }, type: QueryTypes.SELECT });
-    return rows[0] ? { email: rows[0].email, reply: rows[0].reply ?? null, error: rows[0].error ?? null } : null;
+    const rows = await s.query<{ email: string; reply: CoryReply | null; error: string | null; created_at: Date | string }>(
+      'SELECT email, reply, error, created_at FROM office_cory_sends WHERE client_id = :clientId', { replacements: { clientId }, type: QueryTypes.SELECT });
+    const r = rows[0];
+    return r ? { email: r.email, reply: r.reply ?? null, error: r.error ?? null, createdAt: new Date(r.created_at).getTime() } : null;
   },
   async settle(clientId, reply, error) {
     const s = await db();

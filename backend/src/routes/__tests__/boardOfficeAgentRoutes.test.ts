@@ -9,7 +9,7 @@ import request from 'supertest';
 import boardRouter, { setBoardReady } from '../boardRoutes';
 import { officeAgentRoutes, type AgentRouteDeps } from '../board/boardOfficeAgentRoutes';
 import type { BoardIdentity } from '../../services/board/boardIdentity';
-import type { ClaimRow, CorySendStore } from '../../services/board/officeCory';
+import { STUCK_MS, type ClaimRow, type CorySendStore } from '../../services/board/officeCory';
 
 /** WC1.3: the office AI agents routes. Cory's run/claim logic is tested in officeCory.test.ts. */
 const base: BoardIdentity = { email: 'x@colaberry.com', name: 'x', known: true, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [] };
@@ -21,7 +21,7 @@ const ID = '11111111-1111-4111-8111-111111111111', MAYA = '22222222-2222-4222-82
 
 const rows = new Map<string, ClaimRow>();
 const store: CorySendStore = {
-  async claim(id, email) { if (rows.has(id)) return false; rows.set(id, { email, reply: null, error: null }); return true; },
+  async claim(id, email) { if (rows.has(id)) return false; rows.set(id, { email, reply: null, error: null, createdAt: Date.now() }); return true; },
   async get(id) { return rows.get(id) ?? null; },
   async settle(id, reply, error) { const r = rows.get(id); if (r) rows.set(id, { ...r, reply, error }); },
   async release(id) { rows.delete(id); },
@@ -125,5 +125,38 @@ describe('Cory', () => {
   it('the claim store down is a 503', async () => {
     const claim = store.claim; store.claim = async () => { throw Object.assign(new Error('db'), { name: 'SequelizeConnectionError' }); };
     try { expect((await request(app(OWNER)).post('/api/board/office/cory').send({ command: 'x', clientId: ID })).status).toBe(503); } finally { store.claim = claim; }
+  });
+});
+
+describe('hardening: validated responses, correlation ids, stuck claims', () => {
+  const lines = (spy: jest.SpyInstance) => spy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } }).filter(Boolean);
+  it('echoes a valid X-Correlation-ID and puts it, with duration_ms, on the log line; a bad one is replaced', async () => {
+    const cid = '55555555-5555-4555-8555-555555555555';
+    const r = await request(app(OWNER)).post('/api/board/office/cory').set('X-Correlation-ID', cid).send({ command: 'hi', clientId: ID });
+    expect(r.headers['x-correlation-id']).toBe(cid);
+    const line = lines(logSpy).find((l) => l.event === 'board_office_cory');
+    expect(line).toMatchObject({ correlation_id: cid, outcome: 'success', context: { state: 'done' } });
+    expect(typeof line.duration_ms).toBe('number');
+    const bad = await request(app(OWNER)).get('/api/board/office/agents').set('X-Correlation-ID', 'not-a-uuid');
+    expect(bad.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+  it('a Cory failure logs warn with its class and the correlation id; the reply text is never logged', async () => {
+    run.mockRejectedValueOnce(new TypeError('engine bug'));
+    await request(app(OWNER)).post('/api/board/office/cory').send({ command: 'secret plan', clientId: ID });
+    const all = [...lines(logSpy), ...lines(errSpy)];
+    expect(all.find((l) => l.event === 'board_office_cory')).toMatchObject({ level: 'warn', error_class: 'TypeError' });
+    expect(JSON.stringify(all)).not.toContain('secret plan');
+    expect(all.every((l) => 'correlation_id' in l && 'duration_ms' in l)).toBe(true);
+  });
+  it('the Maya open response is validated: a malformed room from the DM service fails loud, never a bad 200', async () => {
+    openMaya.mockResolvedValueOnce({ roomId: '' });
+    expect((await request(app(STAFF)).post('/api/board/office/agents/maya/open')).status).toBe(500);
+  });
+  it('a claim stuck past STUCK_MS polls as 502 failed (CoryStuck), and the same id can be sent again', async () => {
+    rows.set(ID, { email: OWNER.email, reply: null, error: null, createdAt: Date.now() - STUCK_MS - 5 });
+    const p = await request(app(OWNER)).get('/api/board/office/cory/' + ID);
+    expect(p.status).toBe(502); expect(p.body).toMatchObject({ state: 'failed', error_class: 'CoryStuck' });
+    const again = await request(app(OWNER)).post('/api/board/office/cory').send({ command: 'retry', clientId: ID });
+    expect(again.status).toBe(200); expect(run).toHaveBeenCalledTimes(1);
   });
 });

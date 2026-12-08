@@ -4,6 +4,7 @@ import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
 import { officeAudienceOf, officeFor, sqlOfficeRoomStore, type OfficeRoomStore, type Viewer } from '../../services/board/officeRooms';
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
+import { officeCtx, officeLog, type OfficeCtx } from './officeLog';
 
 /**
  * Work Connect office (WC1.1, CC-20261205-sch1). Behind requireBoard (401 without a board sign-in).
@@ -28,6 +29,7 @@ const RoomId = z.coerce.number().int().positive();
 
 /** The office audience of the signed-in person, or a 403 already sent. Shared by the agent and channel routes. */
 export function officeViewer(req: Request, res: Response): Viewer | null {
+  officeCtx(req, res);
   const v = officeAudienceOf(req.board!);
   if (!v) res.status(403).json({ error: 'The Work office is for Colaberry staff and interns.', error_class: 'NotInTheOffice' });
   return v;
@@ -37,7 +39,7 @@ export function officeViewer(req: Request, res: Response): Viewer | null {
 export function failOffice(res: Response, err: unknown, event: string): void {
   const name = (err as Error)?.name || '';
   if (name.startsWith('Sequelize') && !res.headersSent) {
-    console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event, outcome: 'failure', error_class: name, context: {} }));
+    officeLog(res.locals.officeCtx as OfficeCtx | undefined, 'error', event, name);
     res.status(503).json({ error: 'The office could not be read just now. Try again in a minute.', error_class: name });
     return;
   }
@@ -53,6 +55,7 @@ export function officeRoutes(deps: OfficeRouteDeps): Router {
   });
 
   router.put('/api/board/office/rooms/:id/channel', async (req, res) => {
+    officeCtx(req, res);
     if (!isCoryAuthorizedIdentity({ email: req.board!.email })) { res.status(403).json({ error: 'Only the owner can set a room\'s Discord channel.', error_class: 'NotOwner' }); return; }
     const id = RoomId.safeParse(req.params.id), body = ChannelIn.safeParse(req.body);
     if (!id.success || !body.success) { res.status(400).json({ error: 'A room id and a Discord channel id (17 to 20 digits) are needed.', error_class: 'ValidationError' }); return; }

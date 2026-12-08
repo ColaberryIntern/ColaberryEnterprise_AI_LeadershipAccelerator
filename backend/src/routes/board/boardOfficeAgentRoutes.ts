@@ -6,6 +6,7 @@ import { MessageRefused, myEnrollment } from '../../services/board/boardOnline';
 import type { BoardIdentity } from '../../services/board/boardIdentity';
 import { sendValidated } from '../campusRoutes';
 import { failOffice, officeViewer } from './boardOfficeRoutes';
+import { officeLog, type OfficeCtx } from './officeLog';
 
 /**
  * The AI agents of the Work Connect office (WC1.3, CC-20261205-sch1). Behind requireBoard (401); a student-only sign-in 403.
@@ -22,20 +23,31 @@ const AgentOut = z.object({ key: z.string(), name: z.string(), title: z.string()
 const AgentsOut = z.object({ agents: z.array(AgentOut) }).strict();
 const CoryIn = z.object({ command: z.string().trim().min(1).max(2000), clientId: z.string().uuid() }).strict();
 const ClientId = z.string().uuid();
-const logJson = (level: 'info' | 'warn' | 'error', event: string, errorClass?: string) => (level === 'error' ? console.error : console.log)(JSON.stringify({
-  timestamp: new Date().toISOString(), level, service: 'backend', event, outcome: level === 'info' ? 'success' : 'failure', ...(errorClass ? { error_class: errorClass } : {}), context: {} }));
+const CoryOut = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('done'), reply: z.object({ message: z.string() }).strict(), duplicate: z.boolean() }).strict(),
+  z.object({ state: z.literal('working') }).strict(),
+  z.object({ state: z.literal('failed'), error: z.string(), error_class: z.string() }).strict(),
+]);
+const MayaOpenOut = z.object({ roomId: z.string().min(1) }).strict();
+type CoryBody = z.infer<typeof CoryOut>;
 
-function sendOutcome(res: Response, out: CoryOutcome): void {
-  if (out.state === 'done') { res.json({ state: 'done', reply: out.reply, duplicate: out.duplicate }); return; }
-  if (out.state === 'working') { res.status(202).json({ state: 'working' }); return; }
-  res.status(502).json({ state: 'failed', error: out.error, error_class: out.errorClass });
+const ctxOf = (res: Response) => res.locals.officeCtx as OfficeCtx | undefined;
+/** The Cory deps for this request: its log lines carry the request's correlation id and duration. */
+const withLog = (cory: CoryDeps, res: Response): CoryDeps => ({ ...cory, log: (level, event, cls) => officeLog(ctxOf(res), level, event, cls) });
+
+function sendOutcome(res: Response, out: CoryOutcome, event: string): void {
+  let body: CoryBody;
+  if (out.state === 'done') body = { state: 'done', reply: out.reply, duplicate: out.duplicate };
+  else if (out.state === 'working') { res.status(202); body = { state: 'working' }; } else { res.status(502); body = { state: 'failed', error: out.error, error_class: out.errorClass }; }
+  officeLog(ctxOf(res), out.state === 'failed' ? 'warn' : 'info', event, out.state === 'failed' ? out.errorClass : undefined, { state: out.state });
+  sendValidated(res, CoryOut, body, event);
 }
 
 export function officeAgentRoutes(deps: AgentRouteDeps): Router {
   const router = Router();
   router.get('/api/board/office/agents', async (req, res) => {
     if (!officeViewer(req, res)) return;
-    try { sendValidated(res, AgentsOut, { agents: await agentsFor(req.board!, deps.agents) }, 'board_office_agents'); } catch (err) { failOffice(res, err, 'board_office_agents_failed'); }
+    try { sendValidated(res, AgentsOut, { agents: await agentsFor(req.board!, { ...deps.agents, log: (ev, cls) => officeLog(ctxOf(res), 'warn', ev, cls) }) }, 'board_office_agents'); } catch (err) { failOffice(res, err, 'board_office_agents_failed'); }
   });
 
   router.post('/api/board/office/agents/maya/open', async (req, res) => {
@@ -43,7 +55,9 @@ export function officeAgentRoutes(deps: AgentRouteDeps): Router {
     try {
       const desk = await deps.agents.mayaDesk(req.board!);
       if (!desk.onDuty || !desk.enrollmentId) { res.status(409).json({ error: 'Maya is not taking chats right now. Try again soon.', error_class: 'MayaOffDuty' }); return; }
-      res.json(await deps.openMaya(req.board!, desk.enrollmentId));
+      const room = await deps.openMaya(req.board!, desk.enrollmentId);
+      officeLog(ctxOf(res), 'info', 'board_office_maya_open');
+      sendValidated(res, MayaOpenOut, { roomId: String(room.roomId) }, 'board_office_maya_open');
     } catch (err) {
       if (err instanceof MessageRefused) { res.status(err.status).json({ error: err.message, error_class: 'MessageRefused' }); return; }
       if ((err as Error)?.name === 'DmError') { res.status(400).json({ error: (err as Error).message, error_class: 'DmError' }); return; }
@@ -56,7 +70,7 @@ export function officeAgentRoutes(deps: AgentRouteDeps): Router {
     if (!coryAllowed(req.board!)) { res.status(403).json({ error: 'Chat with Cory is for Ali for now.', error_class: 'NotCoryAuthorized' }); return; }
     const b = CoryIn.safeParse(req.body);
     if (!b.success) { res.status(400).json({ error: 'Write a message (up to 2,000 characters).', error_class: 'ValidationError' }); return; }
-    try { sendOutcome(res, await sendToCory(req.board!.email, b.data.clientId, b.data.command, deps.cory)); } catch (err) {
+    try { sendOutcome(res, await sendToCory(req.board!.email, b.data.clientId, b.data.command, withLog(deps.cory, res)), 'board_office_cory'); } catch (err) {
       if (err instanceof CoryRefused) { res.status(err.status).json({ error: err.message, error_class: 'CoryRefused' }); return; }
       failOffice(res, err, 'board_office_cory_failed');
     }
@@ -70,7 +84,7 @@ export function officeAgentRoutes(deps: AgentRouteDeps): Router {
     try {
       const out = await corySendState(req.board!.email, id.data, deps.cory.store);
       if (!out) { res.status(404).json({ error: 'No such message.', error_class: 'NotFound' }); return; }
-      sendOutcome(res, out);
+      sendOutcome(res, out, 'board_office_cory_poll');
     } catch (err) { failOffice(res, err, 'board_office_cory_poll_failed'); }
   });
   return router;
@@ -83,7 +97,7 @@ async function openMayaDm(viewer: BoardIdentity, mayaEnrollmentId: string): Prom
 }
 
 export default officeAgentRoutes({
-  agents: { mayaDesk: liveMayaDesk, log: (ev, cls) => logJson('warn', ev, cls) },
-  cory: { store: sqlCorySendStore, run: runCoryCommand, log: logJson },
+  agents: { mayaDesk: liveMayaDesk, log: (ev, cls) => officeLog(undefined, 'warn', ev, cls) },
+  cory: { store: sqlCorySendStore, run: runCoryCommand },
   openMaya: openMayaDm,
 });
