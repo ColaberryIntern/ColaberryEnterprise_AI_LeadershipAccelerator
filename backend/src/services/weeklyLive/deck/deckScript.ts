@@ -34,8 +34,22 @@ export function deckScript(): string {
     var a = s.querySelector('[data-claude]'); if (a) a.href = CLAUDE + encodeURIComponent(d.prompt.text);
   });
   function copyText(t, btn){
-    var done = function(){ if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function(){ btn.textContent = o; }, 1400); } };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, done); else done();
+    var flash = function(msg, ms){ if (btn) { var o = btn.textContent; btn.textContent = msg; setTimeout(function(){ btn.textContent = o; }, ms); } };
+    var ok = function(){ flash('Copied ✓', 1400); };
+    /* A denied or absent Clipboard API used to report success having copied nothing, which
+       mid-class is worse than saying so: Ali pastes an empty chat message and finds out from
+       the room. Try the old selection trick first, and only then admit it. */
+    var fallback = function(){
+      var a = null;
+      try {
+        a = document.createElement('textarea'); a.value = t;
+        a.style.position = 'fixed'; a.style.top = '-1000px'; a.style.opacity = '0';
+        document.body.appendChild(a); a.select();
+        return document.execCommand('copy');
+      } catch (e) { return false; } finally { if (a && a.parentNode) a.parentNode.removeChild(a); }
+    };
+    var no = function(){ if (fallback()) ok(); else flash('Could not copy. Select the link and copy it.', 2600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, no); else no();
   }
 
   /* ---- poll slides, built from data-* (same markup as the Open House) ---- */
@@ -169,7 +183,7 @@ ${deckSurveyScript()}
     '.link{background:#16233a;font-size:13px;word-break:break-all}.link .lab{color:#9fb3c8}' +
     '.next{color:#9fb3c8;font-size:14px;margin-top:12px}.next b{color:#e7eef6}' +
     '.nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 14px;background:#0b1220;border-top:1px solid #22324d}.nav button{flex:1;font-size:18px;padding:12px}' +
-    '.live{font-size:12px;color:#9fb3c8;margin-left:auto}' + 'html,body{height:100%}body{overflow:hidden}.cockpit{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;height:100vh}.c1{position:relative;overflow-y:auto;height:100vh;min-width:0}.c1 .nav{position:sticky;left:auto;right:auto}.pane{display:flex;flex-direction:column;height:100vh;border-left:2px solid #22324d;min-width:0}.pane h4{margin:0;padding:8px 12px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9fb3c8;background:#0f1a2e;display:flex;gap:8px;align-items:center;min-height:40px;box-sizing:border-box}.pane h4 button{margin-left:auto;font-size:11px;padding:4px 10px;letter-spacing:0;text-transform:none}.pane iframe{flex:1;border:0;width:100%;background:#fff};
+    '.live{font-size:12px;color:#9fb3c8;margin-left:auto}' + 'html,body{height:100%}body{overflow:hidden}.cockpit{display:grid;grid-template-columns:1fr 1fr 1fr 2fr;height:100vh}.c1{position:relative;overflow-y:auto;height:100vh;min-width:0}.c1 .nav{position:sticky;left:auto;right:auto}.pane{display:flex;flex-direction:column;height:100vh;border-left:2px solid #22324d;min-width:0}.pane h4{margin:0;padding:8px 12px;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#9fb3c8;background:#0f1a2e;display:flex;gap:8px;align-items:center;min-height:40px;box-sizing:border-box}.pane h4 button{margin-left:auto;font-size:11px;padding:4px 10px;letter-spacing:0;text-transform:none}.pane iframe{flex:1;border:0;width:100%;background:#fff}';
   function mmss(ms){ var s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   /* ---- presenter cockpit: chat, attendee view and the Studio Live tab beside the notes (Ali, 2026-11-30) ---- */
   var cockpitTimer = null, liveOpened = false, chatStyled = false, lastChatReload = 0;

@@ -5,6 +5,7 @@ import { BlueprintRejected, writeBlueprint } from '../deckJob';
 import { deckWriterPrompt } from '../deckPrompts';
 import { agendaRows, assignPhotos, HOST_PHOTO, PHOTO_SET, renderDeck } from '../deckRender';
 import { deckScript } from '../deckScript';
+import { deckSurveyScript } from '../deckSurveyScript';
 import { deckCss } from '../deckStyles';
 import { validateBlueprint } from '../validateBlueprint';
 import { sampleBlueprint } from './sampleBlueprint';
@@ -87,6 +88,40 @@ describe('the deck', () => {
     expect(data.every((d: { follow: { heading: string } }) => d.follow.heading)).toBe(true);
     expect(data[6]).toMatchObject({ prompt: { label: 'Write the steps' }, follow: { step: 'Hands-on 1 of 3' } });
     expect(data[10].reveal).toMatch(/Check the input first/);
+  });
+
+  // This renderer emits JavaScript as a string inside a template literal, so tsc cannot see
+  // into it and neither can the byte-for-byte pin below: a syntax error in the emitted
+  // script leaves every other test green while the deck is dead in the browser.
+  //
+  // That is not hypothetical. The first version of the cockpit port dropped the closing
+  // quote of the PCSS string. tsc passed, the pin passed (the hand-built mirror had the same
+  // missing character), every cockpit assertion passed because the text was present in the
+  // source, and the emitted <script> was an unterminated string literal that the browser
+  // discarded whole: no navigation, no check-in link, no polls, no presenter window.
+  //
+  // So: parse what we actually ship. new Function compiles without executing, which is all
+  // that is needed here.
+  // Asserted against the emitters rather than by pulling <script> bodies out of the rendered
+  // HTML with a regex: the deck script legitimately contains the text "</script>" inside a
+  // string (there is a test below for exactly that), so a non-greedy match truncates the
+  // body and reports a syntax error that is the test's fault, not the renderer's.
+  it('emits JavaScript that actually parses', () => {
+    const body = /^<script>([\s\S]*)<\/script>\s*$/.exec(deckScript());
+    expect(body).not.toBeNull();
+    expect(() => new Function(body![1])).not.toThrow();  // eslint-disable-line no-new-func
+    // deckSurveyScript is a fragment spliced into the deck script rather than a script of
+    // its own, so parsing the deck script covers it. Assert that it really is in there,
+    // otherwise this test would quietly stop covering the survey code.
+    expect(body![1]).toContain('live class survey');
+    expect(deckScript()).toContain(deckSurveyScript().trim().slice(0, 60));
+  });
+
+  it('closes every string it opens in the presenter stylesheet', () => {
+    // The specific shape of the regression above: an odd number of quotes in the PCSS chain.
+    const pcss = /var PCSS = ([\s\S]*?);\r?\n\s*function mmss/.exec(html);
+    expect(pcss).not.toBeNull();
+    expect(count(pcss![1], /'/g) % 2).toBe(0);
   });
 
   // The cockpit was hand-added to one session's stored deck on 2026-11-30 and lived nowhere
