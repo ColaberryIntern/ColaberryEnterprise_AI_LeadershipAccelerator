@@ -76,6 +76,7 @@ function setup(over: Partial<GovBasecampDeps> = {}) {
     client: () => bc.client,
     store,
     renderBriefPdf: async ({ phase }) => { renders.push(phase); return PDF(`brief-${phase}`); },
+    renderResultSummaryPdf: async ({ result }) => { renders.push(`result-${result}`); return PDF(`result-${result}`); },
     readFile: async (p) => { if (p === '/tmp/receipt.pdf') return PDF('receipt'); throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
     sleep: async (ms) => { sleeps.push(ms); },
     now: () => new Date('2026-12-08T15:40:00Z'),
@@ -361,5 +362,38 @@ describe('closing goes through the house gate', () => {
     expect(again.outcome).toBe('posted');
     expect(bc.comments).toHaveLength(1);
     expect(bc.todos.get('T1')!.completed).toBe(true);
+  });
+});
+
+describe('GV3.4 result_recorded: two distinct PDFs, so the house gate closes the ticket', () => {
+  /** The gate's rule 1, as the house gate applies it: at least two distinct PDFs on the ticket's comments. */
+  function pdfGate(bc: ReturnType<typeof fakeBasecamp>) {
+    const real = bc.client.closeTicketGated.bind(bc.client);
+    bc.client.closeTicketGated = async (id) => {
+      const names = new Set(bc.uploads.filter((n) => /\.pdf$/i.test(n)));
+      if (names.size < 2) return { closed: false, refusal: `rule 1: A to-do needs at least 2 visual PDFs to close; this one has ${names.size}.` };
+      return real(id);
+    };
+  }
+  it('a contract passed BEFORE submission (no receipt, no package, no given Brief) closes cleanly', async () => {
+    const { bc, deps, renders } = setup();
+    pdfGate(bc);
+    const r = await runGovEvent({ type: 'result_recorded', projectId: P, contractTitle: TITLE, result: 'pass', reason: 'Out of scope for us',
+      at: '2026-12-08T21:30:00.000Z' }, deps);
+    expect(r.outcome).toBe('posted');
+    expect(bc.uploads).toEqual(['Texas-DIR-AI-Pilot-final-brief.pdf', 'Texas-DIR-AI-Pilot-result-summary.pdf']);
+    expect(renders).toEqual(['final', 'result-pass']);
+    expect(bc.comments).toHaveLength(1);
+    expect(bc.comments[0].html).toContain('Attached: the final Brief and the result summary.');
+    expect((bc.comments[0].html.match(/<bc-attachment/g) ?? []).length).toBe(2);
+    expect(bc.todos.get('T1')!.completed).toBe(true);
+  });
+  it('a failed result summary render posts nothing and leaves the event retryable', async () => {
+    const { bc, deps } = setup({ renderResultSummaryPdf: async () => { throw new Error('chrome down'); } });
+    const r = await runGovEvent({ type: 'result_recorded', projectId: P, contractTitle: TITLE, result: 'lost', reason: 'Incumbent',
+      at: '2026-12-08T21:30:00.000Z' }, deps);
+    expect(r.outcome).toBe('failed');
+    expect(bc.comments).toHaveLength(0);
+    expect(bc.todos.get('T1')!.completed).toBe(false);
   });
 });

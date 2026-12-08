@@ -66,7 +66,9 @@ export type GovEvent = z.infer<typeof govEventSchema>;
 export type GovEventType = GovEvent['type'];
 
 /** Where a PDF comes from when the plan runs. */
-export type PdfSource = { kind: 'given'; pdf: PdfInput } | { kind: 'render'; projectId: string; phase: GovPhase | 'final' };
+export type PdfSource = { kind: 'given'; pdf: PdfInput } | { kind: 'render'; projectId: string; phase: GovPhase | 'final' }
+  /** GV3.4: the result summary page, built from the event alone (renders even for a contract passed before submission). */
+  | { kind: 'result_summary'; projectId: string; contractTitle: string; result: 'lost' | 'pass'; reason: string; at: string };
 export interface PlannedAttachment { name: string; source: PdfSource }
 
 /** One comment, posted once per key. `render` builds the HTML once the attachments' sgids are known. */
@@ -164,10 +166,13 @@ export function planGovEvent(ev: GovEvent): GovPlan[] {
     const source: PdfSource = ev.finalBrief ? { kind: 'given', pdf: ev.finalBrief } : { kind: 'render', projectId: ev.projectId, phase: 'final' };
     const word = ev.result === 'lost' ? 'was not awarded to us' : 'was passed on';
     return [{ kind: 'comment', key, marker, closeTicketAfter: true,
-      attachments: [{ name: pdfName(ev.finalBrief, `${file}-final-brief`), source }],
+      // Two distinct PDFs, so the house close gate (rule 1) closes the ticket: the final Brief and the result summary.
+      attachments: [{ name: pdfName(ev.finalBrief, `${file}-final-brief`), source },
+        { name: `${file}-result-summary.pdf`, source: { kind: 'result_summary', projectId: ev.projectId, contractTitle: ev.contractTitle,
+          result: ev.result, reason: ev.reason, at: ev.at } }],
       render: (sgids) => [
         `<p><strong>Takeaway: "${title}" ${word} (${esc(centralTime(ev.at))}). This ticket is now closed.</strong></p>`,
-        `<p>Reason: ${esc(ev.reason)}</p>`, '<p>Attached: the final Brief.</p>',
+        `<p>Reason: ${esc(ev.reason)}</p>`, '<p>Attached: the final Brief and the result summary.</p>',
         attachHtml(sgids), markerHtml(marker),
       ].join('') }];
   }

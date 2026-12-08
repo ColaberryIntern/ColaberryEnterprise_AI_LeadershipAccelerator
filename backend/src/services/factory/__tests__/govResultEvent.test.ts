@@ -3,6 +3,7 @@
  * the final Brief) and the default Brief renderer (govBriefPdf) the runner uses when an event carries no PDF.
  */
 import { govEventSchema, planGovEvent } from '../govBasecamp';
+import { resultSummaryHtml } from '../govResultSummaryPdf';
 import { BriefUnavailable, deciderIdentity, renderGovContractBriefPdf, type GovBriefPdfDeps } from '../govBriefPdf';
 
 const P = '11111111-2222-4333-8444-555555555555';
@@ -17,7 +18,12 @@ describe('result_recorded', () => {
     if (c.kind !== 'comment') throw new Error('expected a comment');
     expect(c.closeTicketAfter).toBe(true);
     expect(c.key).toBe('result:lost');
-    expect(c.attachments).toEqual([{ name: 'County-IT-final-brief.pdf', source: { kind: 'render', projectId: P, phase: 'final' } }]);
+    // Two distinct PDFs (the house gate's rule 1): the final Brief and the result summary built from the event.
+    expect(c.attachments).toEqual([
+      { name: 'County-IT-final-brief.pdf', source: { kind: 'render', projectId: P, phase: 'final' } },
+      { name: 'County-IT-result-summary.pdf', source: { kind: 'result_summary', projectId: P, contractTitle: 'County <IT>', result: 'lost',
+        reason: 'Awarded to the incumbent', at: AT } },
+    ]);
     const html = c.render(['sg1']);
     expect(html).toContain('Takeaway: "County &lt;IT&gt;" was not awarded to us');
     expect(html).toContain('Reason: Awarded to the incumbent');
@@ -60,5 +66,16 @@ describe('govBriefPdf', () => {
   it('the decider follows GOV_DECIDERS', () => {
     expect(deciderIdentity(P, ' Boss@x.com , ali@colaberry.com').email).toBe('boss@x.com');
     expect(deciderIdentity(P, '').email).toBe('ali@colaberry.com');
+  });
+});
+
+describe('govResultSummaryPdf', () => {
+  it('takeaway first, the result, the reason and the Central time, all escaped', () => {
+    const html = resultSummaryHtml({ projectId: P, contractTitle: 'County <IT>', result: 'lost', reason: 'Price & incumbent', at: AT });
+    expect(html.indexOf('<h1>')).toBeLessThan(html.indexOf('<table>'));
+    expect(html).toContain('<h1>&quot;County &lt;IT&gt;&quot; was not awarded to us.</h1>');
+    expect(html).toContain('Price &amp; incumbent');
+    expect(html).toContain('Dec 8, 2026, 3:30 PM CT');
+    expect(resultSummaryHtml({ projectId: P, contractTitle: 'X', result: 'pass', reason: 'r', at: AT })).toContain('We passed on &quot;X&quot;.');
   });
 });

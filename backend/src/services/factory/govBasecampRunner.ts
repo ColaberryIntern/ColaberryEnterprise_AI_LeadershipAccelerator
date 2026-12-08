@@ -42,6 +42,7 @@ import { govEventSchema, planGovEvent, planNeedsOps, type CommentPlan, type GovE
   type TodoState } from './govBasecamp';
 import { GovBcError, httpGovBcClient, type GovBcClient } from './govBasecampClient';
 import { sqlGovBcEventStore, type GovBcEventStore } from './govBasecampStore';
+import type { ResultSummaryInput } from './govResultSummaryPdf';
 import { govLeadEmail } from '../board/govTeam';
 
 export const MAX_ATTEMPTS = 3;
@@ -59,6 +60,8 @@ export interface GovBasecampDeps {
   store: GovBcEventStore;
   /** GV3.1's brief page as PDF bytes ('final' = the contract Brief at submission). */
   renderBriefPdf: (input: { projectId: string; phase: GovPhase | 'final' }) => Promise<Buffer>;
+  /** GV3.4: the result summary page for a lost / pass result (govResultSummaryPdf). */
+  renderResultSummaryPdf: (input: ResultSummaryInput) => Promise<Buffer>;
   readFile: (path: string) => Promise<Buffer>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
@@ -101,9 +104,12 @@ async function loadPdf(source: PdfSource, deps: GovBasecampDeps): Promise<Buffer
   let bytes: Buffer;
   try {
     if (source.kind === 'render') bytes = await deps.renderBriefPdf({ projectId: source.projectId, phase: source.phase });
-    else bytes = source.pdf.bytes ?? await deps.readFile(source.pdf.path as string);
+    else if (source.kind === 'result_summary') {
+      const { kind: _kind, ...input } = source;
+      bytes = await deps.renderResultSummaryPdf(input);
+    } else bytes = source.pdf.bytes ?? await deps.readFile(source.pdf.path as string);
   } catch (err) {
-    throw new RunError(`Could not get the PDF: ${(err as Error)?.message ?? err}`, source.kind === 'render' ? 'BriefRenderError' : 'PdfReadError');
+    throw new RunError(`Could not get the PDF: ${(err as Error)?.message ?? err}`, source.kind === 'given' ? 'PdfReadError' : 'BriefRenderError');
   }
   if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new RunError('The PDF is empty.', 'PdfInvalid');
   if (bytes.length > MAX_PDF_BYTES) throw new RunError('The PDF is over 50 MB.', 'PdfTooLarge');
@@ -247,6 +253,7 @@ export function defaultGovBasecampDeps(): GovBasecampDeps {
     client: (bucket) => httpGovBcClient(bucket),
     store: sqlGovBcEventStore(),
     renderBriefPdf: (i) => briefRenderer(i),
+    renderResultSummaryPdf: async (i) => (await import('./govResultSummaryPdf')).renderResultSummaryPdf(i),
     readFile: (p) => fs.readFile(p),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => new Date(),
