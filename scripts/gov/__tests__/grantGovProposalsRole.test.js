@@ -3,7 +3,7 @@
 // transaction; a second run is a no-op; refusals write nothing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planGrant, run, parseArgs, SHARATH_MEMBER_ID } = require('../grantGovProposalsRole');
+const { planGrant, run, parseArgs, SHARATH_MEMBER_ID, SELECT_MEMBER } = require('../grantGovProposalsRole');
 
 const ID = SHARATH_MEMBER_ID;
 const OK_DEF = "CHECK (((mgmt_role IS NULL) OR ((mgmt_role)::text = ANY (ARRAY['owner'::text, 'gov_proposals'::text]))))";
@@ -15,7 +15,7 @@ function fakeDb({ row, def = OK_DEF, failUpdate = false } = {}) {
   const exec = (sql, params) => {
     state.calls.push(sql.split('\n')[0].slice(0, 60));
     if (/pg_constraint/.test(sql)) return def ? [{ def }] : [];
-    if (/^SELECT id::text/.test(sql)) return state.row && params.id === state.row.id ? [{ ...state.row }] : [];
+    if (/^SELECT m.id::text/.test(sql)) return state.row && params.id === state.row.id ? [{ ...state.row }] : [];
     if (/^UPDATE community_members/.test(sql)) {
       if (failUpdate || !state.row || (state.row.mgmt_role || null) !== params.from) return [];
       state.row.mgmt_role = params.role;
@@ -119,3 +119,14 @@ test('--apply --replace records the old role for rollback', quiet(async () => {
   assert.equal(JSON.parse(files[0]).old_mgmt_role, 'marketing');
   assert.match(JSON.parse(files[0]).rollback_sql, /SET mgmt_role = 'marketing'/);
 }));
+
+// Regression (prod 2026-12-08): community_members has no email column, so a dry run died with
+// 'column "email" does not exist'. The email comes from the linked enrollment; the row lock names the member table
+// (FOR UPDATE cannot apply to the nullable side of the LEFT JOIN).
+test('the member query reads email from enrollments, never from community_members', () => {
+  assert.match(SELECT_MEMBER, /FROM community_members m LEFT JOIN enrollments e ON e\.id = m\.enrollment_id/);
+  assert.match(SELECT_MEMBER, /\be\.email\b/);
+  assert.doesNotMatch(SELECT_MEMBER, /(^|[\s,])email\b(?!.*e\.email)/);
+  const src = require('fs').readFileSync(require.resolve('../grantGovProposalsRole'), 'utf8');
+  assert.match(src, /FOR UPDATE OF m`/);
+});
