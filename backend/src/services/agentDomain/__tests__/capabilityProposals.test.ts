@@ -1,4 +1,4 @@
-import { decideTransition, sendTransition, firstStop, canRequestAsManager, customKey, ProposalRefused, type Actor, type ProposalState } from '../capabilityProposals';
+import { decideTransition, sendTransition, handoverTransition, pauseAllowed, firstStop, canRequestAsManager, customKey, ProposalRefused, type Actor, type ProposalState } from '../capabilityProposals';
 import { parseResearchCapabilities } from '../researchCapabilities';
 import { normalizeScore, applyOverride, scoreProposal, ScoreUnavailable, QUESTIONS } from '../capabilityScore';
 import { draftCapability, draftSummary } from '../capabilityDraft';
@@ -40,8 +40,17 @@ describe('capability approval chain (AB1.2)', () => {
     expect(decideTransition(mgr, p('with_ali'), 'approve', '')).toBeNull(); // not theirs any more: no change, no error
     expect(code(() => decideTransition(otherMgr, p('with_ali'), 'approve', ''))).toBe(403);
   });
-  it('Ali can act at the manager step (View as) and it still needs his final approval', () => {
-    expect(decideTransition({ ...ali, viewingAs: 'marketing' }, p('with_manager'), 'approve', '')).toEqual({ next: 'with_ali', stage: 'manager' });
+  it('Ali acts at the manager step as himself, and it still needs his final approval', () => {
+    expect(decideTransition(ali, p('with_manager'), 'approve', '')).toEqual({ next: 'with_ali', stage: 'manager' });
+  });
+  it('View as is read only (AB1.1): every write from it is refused 403 ViewAsIsReadOnly', () => {
+    const viewing = { ...ali, viewingAs: 'marketing' };
+    const cls = (fn: () => unknown) => { try { fn(); } catch (e) { return `${(e as ProposalRefused).status} ${(e as ProposalRefused).errorClass}`; } return 'allowed'; };
+    expect(cls(() => decideTransition(viewing, p('with_manager'), 'approve', ''))).toBe('403 ViewAsIsReadOnly');
+    expect(cls(() => decideTransition(viewing, p('with_ali'), 'approve', ''))).toBe('403 ViewAsIsReadOnly');
+    expect(cls(() => sendTransition(viewing, p('draft'), NO_ROLE))).toBe('403 ViewAsIsReadOnly');
+    expect(cls(() => handoverTransition(viewing, p('approved'), 'confirm', '', true))).toBe('403 ViewAsIsReadOnly');
+    expect(cls(() => pauseAllowed(viewing, p('approved'), true, 'reason here'))).toBe('403 ViewAsIsReadOnly');
   });
   it('deciding twice: the second finds it already moved and changes nothing', () => {
     expect(decideTransition(mgr, p('approved'), 'approve', '')).toBeNull();

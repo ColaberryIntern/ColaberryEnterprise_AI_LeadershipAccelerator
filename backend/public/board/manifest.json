@@ -1,8 +1,8 @@
 {
   "file": "tab-board-intern.vsix",
   "version": "1.72.0",
-  "sha256": "9c0c70e125e9d79b45c8088ce5c7ef1aeaacf5ce17009cbe07a749bd77b53215",
-  "bytes": 432914,
-  "builtBy": "python package.py --intern (source folder tb-1720ab), checked by checkInternVsix.js; released by backend/src/scripts/releaseBoard.js",
+  "sha256": "dc92fbddb98f48834a6aa17a498c18abfab34a5d9eb1707092d4b9e375931b9e",
+  "bytes": 434998,
+  "builtBy": "python package.py --intern (source folder tb-1720b), checked by checkInternVsix.js; released by backend/src/scripts/releaseBoard.js",
   "session": "CC-20261205-sch1"
 }

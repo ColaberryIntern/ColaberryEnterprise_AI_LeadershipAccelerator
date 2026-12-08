@@ -22,7 +22,13 @@ const decisions: any[] = [];
 const store: any = {
   get: jest.fn(async (id: string) => rows.get(id) ?? null),
   move: jest.fn(async (id: string, from: string, to: string, d: any) => { const r = rows.get(id); if (r.status !== from) return { row: null, changed: false }; r.status = to; decisions.push({ id, ...d }); return { row: r, changed: true }; }),
-  note: jest.fn(async (id: string, status: string, d: any) => { const r = rows.get(id); if (r.status !== status) return { row: null, changed: false }; decisions.push({ id, ...d }); return { row: r, changed: true }; }),
+  // Same guard as the SQL: the status, and the note not already this one (a double click on "Not yet" writes one row).
+  note: jest.fn(async (id: string, status: string, d: any) => { const r = rows.get(id); if (r.status !== status || r.handoverNote === d.note) return { row: null, changed: false }; r.handoverNote = d.note; decisions.push({ id, ...d }); return { row: r, changed: true }; }),
+  create: jest.fn(async (p: any) => {
+    const old = [...rows.values()].find((r) => r.domainKey === p.domainKey && r.capabilityKey === p.capabilityKey);
+    if (old) return { row: old, created: false };
+    const row = { id: '00000000-0000-4000-8000-0000000000c1', ...p }; rows.set(row.id, row); return { row, created: true };
+  }),
   pause: jest.fn(async (id: string, note: string | null, d: any) => {
     const r = rows.get(id); if ((note == null) === (r.pausedNote == null)) return { row: null, changed: false };
     r.pausedNote = note; decisions.push({ id, stage: 'pause', note, ...d }); return { row: r, changed: true };
@@ -90,10 +96,25 @@ describe('the hand-over (AB4.3)', () => {
     expect(r.body.changed).toBe(false);
     expect(decisions).toHaveLength(1);
   });
-  it('Ali may confirm, from View as, recorded with the role he viewed', async () => {
+  it('"Not yet" pressed twice with the same note writes one decision', async () => {
+    who = MGR;
+    const send = () => request(app).post(`/api/board/role/proposals/${P}/handover`).send({ verdict: 'not_yet', note: 'It skipped the Friday report.' });
+    expect((await send()).body.changed).toBe(true);
+    expect((await send()).body.changed).toBe(false);
+    expect(decisions).toHaveLength(1);
+    expect(rows.get(P).handoverNote).toBe('It skipped the Friday report.');
+  });
+  it('Ali confirms as himself; from View as he is refused and nothing is written (AB1.1)', async () => {
     who = ALI;
-    await request(app).post(`/api/board/role/proposals/${P}/handover`).send({ verdict: 'confirm', as: 'marketing' });
-    expect(decisions[0]).toMatchObject({ by: ALI.email, viewingAs: 'marketing' });
+    const r = await request(app).post(`/api/board/role/proposals/${P}/handover`).send({ verdict: 'confirm', as: 'marketing' });
+    expect(r.status).toBe(403);
+    expect(r.body.error_class).toBe('ViewAsIsReadOnly');
+    expect((await request(app).post(`/api/board/role/proposals/${P}/pause?as=marketing`).send({ pause: true, note: 'stop it' })).status).toBe(403);
+    expect((await request(app).post(`/api/board/role/tool-requests/${REQ}/decide`).send({ verdict: 'approve', as: 'marketing' })).status).toBe(403);
+    expect(decisions).toHaveLength(0);
+    expect(rows.get(P).status).toBe('approved');
+    await request(app).post(`/api/board/role/proposals/${P}/handover`).send({ verdict: 'confirm' });
+    expect(decisions[0]).toMatchObject({ by: ALI.email, viewingAs: null });
   });
   it('bad input is a 400 and an unknown id a 404', async () => {
     who = MGR;
@@ -137,5 +158,26 @@ describe("the manager's tool step (AB4.1)", () => {
     who = SALES;
     expect((await request(app).post(`/api/board/role/tool-requests/${REQ}/decide`).send({ verdict: 'approve' })).status).toBe(403);
     expect((await request(app).post('/api/board/role/tool-requests/00000000-0000-4000-8000-0000000000bb/decide').send({ verdict: 'approve' })).status).toBe(404);
+  });
+});
+
+describe('Already started (AB1.2)', () => {
+  const body = { domainKey: 'marketing', capabilityKey: 'marketing.funnel_started', title: 'Funnel analysis' };
+  it('a capability whose L0-L4 stories exist enters as already_started, at the manager; twice = one row', async () => {
+    who = INTERN;
+    facts.mockImplementationOnce(async () => ({ requests: [], stories: new Map([['marketing', [st('marketing.CAP.funnel_started.L0-CHOOSE', true)]]]) }));
+    const r = await request(app).post('/api/board/role/already-started').send(body);
+    expect(r.status).toBe(201);
+    expect(r.body.row).toMatchObject({ source: 'already_started', status: 'with_manager', proposedBy: INTERN.email });
+    facts.mockImplementationOnce(async () => ({ requests: [], stories: new Map([['marketing', [st('marketing.CAP.funnel_started.L0-CHOOSE', true)]]]) }));
+    expect((await request(app).post('/api/board/role/already-started').send(body)).status).toBe(200);
+    expect([...rows.values()].filter((x) => x.source === 'already_started')).toHaveLength(1);
+  });
+  it('not started (no stories) is a 409; another domain 403; bad input 400', async () => {
+    who = INTERN;
+    const r = await request(app).post('/api/board/role/already-started').send({ ...body, capabilityKey: 'marketing.nothing_here' });
+    expect([r.status, r.body.error_class]).toEqual([409, 'NotStarted']);
+    expect((await request(app).post('/api/board/role/already-started').send({ ...body, domainKey: 'sales' })).status).toBe(403);
+    expect((await request(app).post('/api/board/role/already-started').send({ domainKey: 'marketing' })).status).toBe(400);
   });
 });

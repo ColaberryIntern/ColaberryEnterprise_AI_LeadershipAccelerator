@@ -15,12 +15,14 @@ export interface ProposalRow {
   proposedBy: string; score: unknown; scoreOverride: unknown; createdAt: string; updatedAt: string;
   /** AB3.2: why the build is paused, or null when it is not. */
   pausedNote: string | null;
+  /** AB4.3: the manager's open "Not yet" note at the hand-over, or null. */
+  handoverNote: string | null;
 }
 export interface DecisionRow { stage: string; verdict: string; note: string; decidedBy: string; viewingAs: string | null; decidedAt: string }
 
 const COLS = `id::text AS "id", domain_key AS "domainKey", capability_key AS "capabilityKey", title, summary, source, status,
   proposed_by AS "proposedBy", score, score_override AS "scoreOverride", created_at AS "createdAt", updated_at AS "updatedAt",
-  paused_note AS "pausedNote"`;
+  paused_note AS "pausedNote", handover_note AS "handoverNote"`;
 const iso = (r: ProposalRow): ProposalRow => ({ ...r, createdAt: new Date(r.createdAt).toISOString(), updatedAt: new Date(r.updatedAt).toISOString() });
 
 export interface ProposalStore {
@@ -31,7 +33,10 @@ export interface ProposalStore {
   edit(id: string, fields: { title: string; summary: string }): Promise<ProposalRow | null>;
   setScore(id: string, column: 'score' | 'score_override', value: unknown): Promise<ProposalRow | null>;
   decisions(ids: readonly string[]): Promise<Map<string, DecisionRow[]>>;
-  /** AB4.3 "Not yet": a decision row only, the status stays (guarded: only while it is still `status`). */
+  /**
+   * AB4.3 "Not yet": the note and its decision row; the status stays. Guarded on the status AND on the note not already being
+   * this one, so a double click (same note) writes one row; a new note later is a new decision.
+   */
   note(id: string, status: ProposalStatus, d: { stage: string; verdict: string; note: string; by: string; viewingAs: string | null }): Promise<{ row: ProposalRow | null; changed: boolean }>;
   /** AB3.2: pause (note) or resume (null) a capability being built, with its decision row, in one transaction. */
   pause(id: string, note: string | null, d: { by: string; viewingAs: string | null }): Promise<{ row: ProposalRow | null; changed: boolean }>;
@@ -59,7 +64,7 @@ export const sqlProposalStore: ProposalStore = {
   },
   async move(id, from, to, d) {
     return sequelize.transaction(async (transaction) => {
-      const rows = await select(`UPDATE agent_capability_proposals SET status = :to, updated_at = NOW() WHERE id = :id AND status = :from RETURNING ${COLS}`,
+      const rows = await select(`UPDATE agent_capability_proposals SET status = :to, handover_note = NULL, updated_at = NOW() WHERE id = :id AND status = :from RETURNING ${COLS}`,
         { id, from, to }, transaction);
       if (!rows[0]) return { row: null, changed: false };
       await sequelize.query(`INSERT INTO agent_capability_decisions (proposal_id, stage, verdict, note, decided_by, viewing_as)
@@ -78,7 +83,8 @@ export const sqlProposalStore: ProposalStore = {
   },
   async note(id, status, d) {
     return sequelize.transaction(async (transaction) => {
-      const rows = await select(`UPDATE agent_capability_proposals SET updated_at = NOW() WHERE id = :id AND status = :status RETURNING ${COLS}`, { id, status }, transaction);
+      const rows = await select(`UPDATE agent_capability_proposals SET handover_note = :note, updated_at = NOW()
+        WHERE id = :id AND status = :status AND handover_note IS DISTINCT FROM :note RETURNING ${COLS}`, { id, status, note: d.note }, transaction);
       if (!rows[0]) return { row: null, changed: false };
       await sequelize.query(`INSERT INTO agent_capability_decisions (proposal_id, stage, verdict, note, decided_by, viewing_as)
         VALUES (:id, :stage, :verdict, :note, :by, :viewingAs)`, { replacements: { id, ...d }, transaction });
