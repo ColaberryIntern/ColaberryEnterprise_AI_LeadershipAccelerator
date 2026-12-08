@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { requireCoryAuthorized } from '../../middlewares/authMiddleware';
 import { isVaultAvailable, open, seal } from '../../services/security/credentialVault';
-import { botStatus, clearBot, OfficeBotError, saveBot, sqlBotStore, testBot, type BotDeps } from '../../services/discord/officeBotConfig';
+import { botStatus, clearBot, OfficeBotError, saveBot, sqlBotStore, testBot, TEST_TIMEOUT_MS, type BotDeps } from '../../services/discord/officeBotConfig';
 import { sendValidated } from '../campusRoutes';
 
 /**
@@ -26,7 +26,8 @@ const logLine = (level: 'info' | 'warn' | 'error', event: string, fields: { stat
     outcome: level === 'info' ? 'success' : 'failure', ...fields, context: {} }));
 
 export const liveBotDeps = (): BotDeps => ({
-  store: sqlBotStore, vault: { available: isVaultAvailable, seal, open }, fetch: (...a) => fetch(...a), log: logLine,
+  store: sqlBotStore, vault: { available: isVaultAvailable, seal, open }, // Bounded twice: discordGet passes its own 10 s abort signal; a caller that passes none still gets this one.
+  fetch: (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(TEST_TIMEOUT_MS) }), log: logLine,
 });
 
 function failBot(res: Response, err: unknown, event: string, log: BotDeps['log']): void {
