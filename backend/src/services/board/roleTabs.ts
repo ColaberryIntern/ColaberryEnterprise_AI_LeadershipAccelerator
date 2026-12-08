@@ -18,6 +18,7 @@ export const ROLE_DOMAINS: Readonly<Record<MgmtRole, readonly string[]>> = Objec
   admissions: ['admissions'], curriculum: ['curriculum'], marketing: ['marketing'], platform: ['platform'],
   executive: ['executive'], product_experience: ['product_experience'], communications: ['communications'],
   recruiter: ['recruiting'], internship_review: ['internship'], revenue: ['sales'], support: ['learner_success'],
+  gov_proposals: [], // GV2.2: the gov proposals lead decides gov packages (Gov Contracts section), no agent domain
 });
 
 /** Domains no role covers (website): their proposals go straight to the final approver. */

@@ -7,11 +7,12 @@ const ALI = { email: 'ali@colaberry.com', mgmtRole: 'owner', agentDomains: [] as
 const MKT = { email: 'sohail@colaberry.com', mgmtRole: 'marketing', agentDomains: [] as string[] };
 
 describe('roleTabs (AB1.1)', () => {
-  it('maps every one of the 16 roles, with M0 1A: Revenue -> sales, Support -> learner_success', () => {
+  it('maps every one of the 17 roles, with M0 1A: Revenue -> sales, Support -> learner_success', () => {
     expect(Object.keys(ROLE_DOMAINS).sort()).toEqual([...MGMT_ROLES].sort());
     expect(ROLE_DOMAINS.revenue).toEqual(['sales']);
     expect(ROLE_DOMAINS.support).toEqual(['learner_success']);
     expect(ROLE_DOMAINS.recruiter).toEqual(['recruiting']);
+    expect(ROLE_DOMAINS.gov_proposals).toEqual([]); // GV2.2: no agent domain
   });
 
   it('a marketing holder sees a "Marketing" tab with no View as', () => {
@@ -19,11 +20,11 @@ describe('roleTabs (AB1.1)', () => {
     expect(t).toMatchObject({ role: 'marketing', label: 'Marketing', domains: ['marketing'], viewingAs: false, canViewAs: false, roles: [] });
   });
 
-  it('Ali sees "Owner" with all 16 roles in View as, and every domain', () => {
+  it('Ali sees "Owner" with all 17 roles in View as, and every domain', () => {
     const t = roleTabFor(ALI, ALL)!;
     expect(t.label).toBe('Owner');
     expect(t.canViewAs).toBe(true);
-    expect(t.roles).toHaveLength(16);
+    expect(t.roles).toHaveLength(17);
     expect(t.domains).toEqual([...ALL].sort());
   });
 

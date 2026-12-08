@@ -16,7 +16,7 @@ import { govDeciders } from '../../routes/board/boardRouteKit';
  *
  * Pure: identities in, yes or no out (the decider list is read from GOV_DECIDERS, or passed in by makeGovAudience).
  *
- * MERGE POINT (workstream/agent-builder-r1, AB2.1): that branch owns the shared Online now panel in
+ * MERGE POINT (agent-builder-r1, AB2.1; DONE 2026-12-08: shared types, registerAudience in boardRoutes): that branch owns the shared Online now panel in
  * backend/src/services/board/onlineNow.ts (`type Audience = (viewer: OnlinePerson, person: OnlinePerson) => boolean`,
  * `registerAudience`, `canSeePerson`). When it merges: import its OnlinePerson and Audience here, delete the local
  * OnlinePerson below, and register this rule once at boot with `registerAudience(govAudience)` (e.g. in boardOnline.ts or
@@ -25,20 +25,9 @@ import { govDeciders } from '../../routes/board/boardRouteKit';
  * together, so folding as-is would show Kes to gov interns (M0 decision 6A keeps Kes out of gov).
  */
 
-/**
- * LOCAL copy, structurally identical to onlineNow.OnlinePerson on workstream/agent-builder-r1 (RoleViewer + isApprover + known).
- * Delete it when that branch merges (see MERGE POINT above).
- */
-export interface OnlinePerson {
-  email: string;
-  mgmtRole?: string | null;
-  agentDomains: readonly string[];
-  isApprover: boolean;
-  known: boolean;
-}
-
-/** Same shape as onlineNow.Audience. */
-export type Audience = (viewer: OnlinePerson, person: OnlinePerson) => boolean;
+// Merge point DONE (agent-builder-r1 is on main): the shared types; boardRoutes registers govAudience once at load.
+import type { Audience, OnlinePerson } from './onlineNow';
+export type { Audience, OnlinePerson };
 
 /** The management role Sharath holds (added to mgmtRoles by another GV build). */
 export const GOV_PROPOSALS_ROLE = 'gov_proposals';
