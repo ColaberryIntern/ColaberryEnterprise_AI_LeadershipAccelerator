@@ -9,6 +9,7 @@ import { govAudience, govRoleOf, makeGovAudience, type OnlinePerson } from '../g
 import { __resetGovOnlineForTests, centralTime, enrollmentsFor, govCard, govLeadEmails, GovMessageRefused, govOnlineFor, openGovConversation,
   type GovOnlineDeps, type GovPerson } from '../govOnline';
 import type { PresenceRow } from '../boardPresence';
+import type { govContractsFor, GovContractLine } from '../boardGovService';
 
 /**
  * GV3.2 (design "Online now + messages"): who on the gov team sees whom, the DM gate (an intern can never open a thread with
@@ -186,10 +187,12 @@ describe('openGovConversation', () => {
 });
 
 describe('govCard: the live stage of a [govc:<id>] card', () => {
-  const line = (id: string, stage: string) => ({ key: 'k', title: 'TxDOT Grants', agency: null, stage, closeDate: null, daysLeft: 4, buildPct: null,
+  const line = (id: string, stage: GovContractLine['stage']): GovContractLine => ({ key: 'k', title: 'TxDOT Grants', agency: null, stage, closeDate: null, daysLeft: 4, buildPct: null,
     verified: null, total: null, interns: [], deliveryProjectId: id, updatedAt: null });
   it('shows the contract\'s current stage, and a later read shows the new one', async () => {
-    const list = jest.fn().mockResolvedValueOnce({ scope: 'member', contracts: [line(P1, 'ready_to_assign')] })
+    // Typed as the real reader (govContractsFor), so the mock checks against its contract.
+    const list = jest.fn<ReturnType<typeof govContractsFor>, Parameters<typeof govContractsFor>>()
+      .mockResolvedValueOnce({ scope: 'member', contracts: [line(P1, 'ready_to_assign')] })
       .mockResolvedValueOnce({ scope: 'member', contracts: [line(P1, 'in_build')] });
     expect(await govCard(OMO, P1, list)).toEqual({ projectId: P1, title: 'TxDOT Grants', stage: 'ready_to_assign', stageLabel: 'Ready to assign: waiting for interns', daysLeft: 4 });
     expect((await govCard(OMO, P1, list))!.stageLabel).toBe('In build: the proposal is being written');

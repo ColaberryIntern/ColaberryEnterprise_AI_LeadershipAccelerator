@@ -4,6 +4,7 @@ import { resolveBoardIdentity, type BoardIdentity } from './boardIdentity';
 import { sqlPresenceStore, statusOf, type PresenceStore } from './boardPresence';
 import type { govContractsFor, GovContractLine } from './boardGovService';
 import { withTimeout } from './govAssignServer';
+import { centralTime } from './onlineNow';
 import { GOV_PROPOSALS_ROLE, govRoleOf, makeGovAudience, type GovRole, type OnlinePerson } from './govOnlineAudience';
 
 /**
@@ -24,8 +25,8 @@ import { GOV_PROPOSALS_ROLE, govRoleOf, makeGovAudience, type GovRole, type Onli
  * and the panel keeps its last list). No retry here: the panel's next poll (30 s) is the retry. Opening twice is idempotent
  * (openDm finds the same sorted-pair room).
  *
- * MERGE POINT: when workstream/agent-builder-r1 merges, enrollmentsFor and centralTime here duplicate boardOnline.enrollmentsFor
- * and onlineNow.centralTime; switch to those and register govAudience (see govOnlineAudience.ts).
+ * Shared with the Agent Builder Online now (AB2.1): enrollments come from boardOnline.enrollmentsFor and times from
+ * onlineNow.centralTime; boardRoutes registers govAudience on the shared panel.
  */
 export interface GovOnlineEntry { peerKey: string | null; name: string; relation: string; status: 'active' | 'live' | 'offline'; lastSeen: string | null }
 export interface GovCard { projectId: string; title: string; stage: string; stageLabel: string; daysLeft: number | null }
@@ -49,15 +50,12 @@ async function select<T>(sql: string, replacements: Record<string, unknown>): Pr
   return withTimeout(sequelize.query(sql, { replacements, type: QueryTypes.SELECT }) as Promise<T[]>, READ_MS, 'database read');
 }
 
-/** Latest enrollment per email: the portal identity a DM uses. */
+/** Latest enrollment per email (boardOnline.enrollmentsFor), lower-cased and de-duplicated first, under the 10 s read bound. */
 export async function enrollmentsFor(emails: string[]): Promise<Map<string, { id: string; cohortId: string | null }>> {
-  const out = new Map<string, { id: string; cohortId: string | null }>();
   const list = [...new Set(emails.map((e) => e.toLowerCase()))];
-  if (!list.length) return out;
-  const rows = await select<{ email: string; id: string; cohortId: string | null }>(`SELECT DISTINCT ON (lower(email)) lower(email) AS "email",
-    id::text AS "id", cohort_id::text AS "cohortId" FROM enrollments WHERE lower(email) IN (:emails) ORDER BY lower(email), created_at DESC`, { emails: list });
-  for (const r of rows) out.set(r.email, { id: r.id, cohortId: r.cohortId });
-  return out;
+  if (!list.length) return new Map();
+  const shared = (await import('./boardOnline')).enrollmentsFor;
+  return withTimeout(shared(list), READ_MS, 'enrollment read');
 }
 
 /** Who holds the gov_proposals management role (Sharath), lower-case emails. Staff rows only, like boardIdentity.staffGrant. */
@@ -110,9 +108,8 @@ async function identity(email: string, now: number, deps: GovOnlineDeps): Promis
 }
 
 const RELATION: Record<Exclude<GovRole, null>, string> = { decider: 'Decides the gov bids', lead: 'Gov proposals lead', intern: 'Gov intern' };
-const CENTRAL = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-/** "Dec 8, 9:40 AM CT". */
-export const centralTime = (d: Date): string => `${CENTRAL.format(d)} CT`;
+/** "Dec 8, 9:40 AM CT" (onlineNow.centralTime). */
+export { centralTime };
 
 /** The gov people this viewer may see, online first. emailByPeer stays server-side: it is the gate for opening a thread. */
 export async function govOnlineFor(viewer: GovPerson, deps: GovOnlineDeps = liveDeps, now = Date.now()):
