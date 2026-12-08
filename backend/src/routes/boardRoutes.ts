@@ -15,6 +15,7 @@ import govSectionRoutes from './board/boardGovSectionRoutes'; // GV2.2: the gov 
 import govOnlineRoutes from './board/boardGovOnlineRoutes'; // GV3.2: gov Online now + messages
 import govApprovalRoutes from './board/boardGovApprovalRoutes'; // GV2.3: the approval chain for one contract
 import govBriefsRoutes from './board/boardGovBriefsRoutes'; // GV3.1: the Brief buttons
+import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
@@ -161,6 +162,7 @@ router.use(govBriefsRoutes); // GV3.1: before govWorkRoutes so /api/board/gov/br
 router.use(govAssignRoutes); // GV1.4: before govWorkRoutes so /api/board/gov/assign is never read as /:projectId
 router.use(govWorkTabRoutes);
 router.use(govApprovalRoutes);
+router.use(govAwardRoutes); // GV3.4: before govWorkRoutes (its /api/board/gov/:projectId routes)
 router.use(govSectionRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);

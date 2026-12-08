@@ -43,6 +43,14 @@ export interface GovBcClient {
   reopenTodo: (todoId: string) => Promise<void>;
 }
 
+/** GV3.4: a to-do list in the same project (bucket), for the delivery build list an award approval opens. */
+export interface BcList { id: string; url: string }
+export interface GovBcListOps {
+  /** An active list in the project's to-dos whose description carries `marker`, or null. */
+  findListWithMarker: (marker: string) => Promise<BcList | null>;
+  createList: (name: string, descriptionHtml: string) => Promise<BcList>;
+}
+
 /** One failed Basecamp call. status 0 = no HTTP answer (timeout, network, identity refusal). */
 export class GovBcError extends Error {
   constructor(message: string, public status: number, public errorClass: string, public retryAfterSec: number | null = null) {
@@ -76,7 +84,7 @@ interface RawTodo { id?: number; content?: string; title?: string; completed?: b
 interface RawComment { id?: number; content?: string }
 
 /** The production client for one Basecamp project (bucket), acting with the platform token (Ali). */
-export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient {
+export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient & GovBcListOps {
   const api = `https://3.basecampapi.com/${env.BASECAMP_ACCOUNT_ID || '3945211'}`;
   const ua = env.BASECAMP_USER_AGENT || 'Colaberry AI Ops Command Center (ali@colaberry.com)';
   const url = (p: string): string => (p.startsWith('http') ? p : `${api}${p}`);
@@ -122,6 +130,16 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
 
   const toTodo = (t: RawTodo): BcTodo => ({ id: String(t.id), title: String(t.content ?? t.title ?? ''), completed: Boolean(t.completed) });
   const rawTodo = async (id: string): Promise<RawTodo> => (await call('GET', `/buckets/${bucket}/todos/${id}.json`)).json() as Promise<RawTodo>;
+  interface RawList { id?: number; description?: string; app_url?: string }
+  const toList = (l: RawList): BcList => ({ id: String(l.id),
+    url: String(l.app_url ?? `https://3.basecamp.com/${env.BASECAMP_ACCOUNT_ID || '3945211'}/buckets/${bucket}/todolists/${l.id}`) });
+  // GV3.4: the project's to-dos tool (todoset) holds its lists.
+  const todolistsPath = async (): Promise<string> => {
+    const project = (await (await call('GET', `/projects/${bucket}.json`)).json()) as { dock?: { name?: string; id?: number }[] };
+    const ts = (project.dock ?? []).find((d) => d.name === 'todoset')?.id;
+    if (!ts) throw new GovBcError(`Basecamp project ${bucket} has no to-dos tool.`, 0, 'ContractViolation');
+    return `/buckets/${bucket}/todosets/${ts}/todolists.json`;
+  };
   // The completion sub-resource: POST completes, DELETE reopens (see the BC_CLOSE_RULE_OVERRIDE note in the header).
   // BC_CLOSE_RULE_OVERRIDE: submitted closes only after its 2-PDF comment stands; the needs to-do is a self-closing counter.
   const completionPath = (id: string): string => `/buckets/${bucket}/todos/${id}/completion.json`;
@@ -169,5 +187,14 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
     },
     async completeTodo(todoId) { await call('POST', completionPath(todoId)); },
     async reopenTodo(todoId) { await call('DELETE', completionPath(todoId)); },
+    async findListWithMarker(marker) {
+      const hit = (await getAll<RawList>(await todolistsPath())).find((l) => String(l.description ?? '').includes(marker));
+      return hit?.id ? toList(hit) : null;
+    },
+    async createList(name, descriptionHtml) {
+      const made = (await (await call('POST', await todolistsPath(), { json: { name, description: descriptionHtml } })).json()) as RawList;
+      if (!made?.id) throw new GovBcError('Basecamp did not return the new list.', 0, 'ContractViolation');
+      return toList(made);
+    },
   };
 }
