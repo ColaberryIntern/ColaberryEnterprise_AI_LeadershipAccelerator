@@ -1,0 +1,173 @@
+/**
+ * govBasecampClient (GV3.3): the Basecamp calls the gov contract automation needs, as an interface the runner takes
+ * injected, plus the production adapter over Basecamp's API.
+ *
+ * Why its own adapter rather than services/ops/basecampClient: that client retries internally (up to 5 times, and
+ * refreshes the token on a 401 then retries). GV3.3's contract is ONE attempt per call with a 30 s timeout, and the
+ * runner owns the retry policy (max 3 attempts, exponential backoff, Retry-After honored on 429, no retry on another 4xx),
+ * so the two layers would multiply. Token and identity come from services/ops/basecampToken.
+ *
+ * Posts ONLY as Ali: the token is the platform's Basecamp token, whose identity basecampToken verifies on every
+ * rotation (EXPECTED_BC_PERSON_ID, Ali). When that check says the token belongs to someone else, every write here
+ * refuses with BasecampIdentityMismatch (not retried) instead of posting as the wrong person.
+ *
+ * BC_CLOSE_RULE_OVERRIDE: Ali's approved design (2026-12-08, "Basecamp: the same story") has two automated completions:
+ * (1) the contract ticket on `submitted`, which the runner does ONLY after the comment carrying the final Brief and the
+ * package summary (the 2 PDFs) plus the receipt stands, so the close rule is met in code; (2) Sharath's needs to-do,
+ * a counter that "closes itself when the last need is answered" (no work product of its own).
+ *
+ * A 401 is not retried; it starts a background token refresh (the rotation self-heal) so the NEXT fire works.
+ * Every error is a GovBcError carrying the status, Retry-After and a stable error_class; no secret is ever logged.
+ */
+import { getBcToken, lastBcIdentityCheck, refreshBcToken } from '../ops/basecampToken';
+import { parseNextLink } from '../ops/bcRetry';
+
+export const GOV_BC_TIMEOUT_MS = 30_000;
+const MAX_PAGES = 20;
+const ALI_PERSON_ID = 17454835;
+
+export interface BcTodo { id: string; title: string; completed: boolean }
+
+export interface GovBcClient {
+  /** The comment on this recording whose content carries `marker`, or null. */
+  findCommentWithMarker: (todoId: string, marker: string) => Promise<string | null>;
+  postComment: (todoId: string, html: string) => Promise<string>;
+  /** Upload PDF bytes; returns the attachable_sgid a comment embeds. */
+  uploadPdf: (name: string, bytes: Buffer) => Promise<string>;
+  /** A to-do in the list (open or completed) whose description carries `marker`, or null. */
+  findTodoWithMarker: (listId: string, marker: string) => Promise<BcTodo | null>;
+  getTodo: (todoId: string) => Promise<BcTodo>;
+  createTodo: (listId: string, t: { title: string; description: string; assigneeEmail: string; dueOn: string }) => Promise<string>;
+  retitleTodo: (todoId: string, title: string) => Promise<void>;
+  completeTodo: (todoId: string) => Promise<void>;
+  reopenTodo: (todoId: string) => Promise<void>;
+}
+
+/** One failed Basecamp call. status 0 = no HTTP answer (timeout, network, identity refusal). */
+export class GovBcError extends Error {
+  constructor(message: string, public status: number, public errorClass: string, public retryAfterSec: number | null = null) {
+    super(message);
+    this.name = 'GovBcError';
+  }
+}
+
+/** Pure. A stable error_class for an HTTP status. */
+export function classifyStatus(status: number): string {
+  if (status === 429) return 'RateLimitError';
+  if (status === 401 || status === 403) return 'AuthError';
+  if (status === 404) return 'NotFoundError';
+  if (status >= 500) return 'UpstreamUnavailable';
+  return 'ValidationError';
+}
+
+/** Pure. Retry-After in seconds (Basecamp sends seconds), or null. */
+export function parseRetryAfter(v: string | null): number | null {
+  const n = Number.parseInt(String(v ?? ''), 10);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+const log = (event: string, context: Record<string, unknown>, errorClass?: string): void => {
+  console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'gov-basecamp', event,
+    outcome: 'failure', ...(errorClass ? { error_class: errorClass } : {}), context }));
+};
+
+interface RawTodo { id?: number; content?: string; title?: string; completed?: boolean; description?: string;
+  assignees?: { id: number }[]; due_on?: string | null }
+interface RawComment { id?: number; content?: string }
+
+/** The production client for one Basecamp project (bucket), acting with the platform token (Ali). */
+export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient {
+  const api = `https://3.basecampapi.com/${env.BASECAMP_ACCOUNT_ID || '3945211'}`;
+  const ua = env.BASECAMP_USER_AGENT || 'Colaberry AI Ops Command Center (ali@colaberry.com)';
+  const url = (p: string): string => (p.startsWith('http') ? p : `${api}${p}`);
+
+  async function call(method: string, path: string, body?: { json?: unknown; bytes?: Buffer; type?: string }): Promise<Response> {
+    if (method !== 'GET' && lastBcIdentityCheck()?.outcome === 'mismatch') {
+      throw new GovBcError(`Refusing ${method}: the Basecamp token is not Ali's.`, 0, 'BasecampIdentityMismatch');
+    }
+    const u = url(path);
+    const headers: Record<string, string> = { Authorization: `Bearer ${getBcToken()}`, 'User-Agent': ua, Accept: 'application/json' };
+    let payload: string | Uint8Array | undefined;
+    if (body?.json !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body.json); }
+    if (body?.bytes) { headers['Content-Type'] = body.type ?? 'application/octet-stream'; headers['Content-Length'] = String(body.bytes.length); payload = new Uint8Array(body.bytes); }
+    let r: Response;
+    try {
+      r = await fetchImpl(u, { method, headers, body: payload, signal: AbortSignal.timeout(GOV_BC_TIMEOUT_MS) });
+    } catch (err) {
+      const name = (err as { name?: string })?.name;
+      const timeout = name === 'TimeoutError' || name === 'AbortError';
+      throw new GovBcError(`BC ${method} ${path} ${timeout ? 'timed out' : 'failed'}`, 0, timeout ? 'TimeoutError' : 'UpstreamUnavailable');
+    }
+    if (r.ok) return r;
+    const text = await r.text().catch(() => '');
+    if (r.status === 401) {
+      refreshBcToken().catch((e) => log('gov_basecamp_token_refresh_failed', { message: (e as Error)?.message }, 'AuthError'));
+    }
+    throw new GovBcError(`BC ${method} ${path} -> ${r.status} ${text.slice(0, 200)}`, r.status, classifyStatus(r.status),
+      parseRetryAfter(r.headers.get('Retry-After')));
+  }
+
+  async function getAll<T>(path: string): Promise<T[]> {
+    const out: T[] = [];
+    let next: string | null = url(path);
+    for (let page = 0; next && page < MAX_PAGES; page++) {
+      const r: Response = await call('GET', next);
+      const items = (await r.json()) as T[];
+      if (Array.isArray(items)) out.push(...items);
+      next = parseNextLink(r.headers.get('Link'));
+    }
+    if (next) log('gov_basecamp_pagination_capped', { path, pages: MAX_PAGES }, 'PaginationCapped');
+    return out;
+  }
+
+  const toTodo = (t: RawTodo): BcTodo => ({ id: String(t.id), title: String(t.content ?? t.title ?? ''), completed: Boolean(t.completed) });
+  const rawTodo = async (id: string): Promise<RawTodo> => (await call('GET', `/buckets/${bucket}/todos/${id}.json`)).json() as Promise<RawTodo>;
+  // The completion sub-resource: POST completes, DELETE reopens (see the BC_CLOSE_RULE_OVERRIDE note in the header).
+  // BC_CLOSE_RULE_OVERRIDE: submitted closes only after its 2-PDF comment stands; the needs to-do is a self-closing counter.
+  const completionPath = (id: string): string => `/buckets/${bucket}/todos/${id}/completion.json`;
+
+  return {
+    async findCommentWithMarker(todoId, marker) {
+      const all = await getAll<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
+      const hit = all.find((c) => String(c.content ?? '').includes(marker));
+      return hit?.id ? String(hit.id) : null;
+    },
+    async postComment(todoId, html) {
+      const made = (await (await call('POST', `/buckets/${bucket}/recordings/${todoId}/comments.json`, { json: { content: html } })).json()) as RawComment;
+      if (!made?.id) throw new GovBcError('Basecamp did not return the new comment.', 0, 'ContractViolation');
+      return String(made.id);
+    },
+    async uploadPdf(name, bytes) {
+      const r = await call('POST', `/attachments.json?name=${encodeURIComponent(name)}`, { bytes, type: 'application/pdf' });
+      const sgid = ((await r.json()) as { attachable_sgid?: string }).attachable_sgid;
+      if (!sgid) throw new GovBcError('Basecamp did not return an attachable_sgid.', 0, 'ContractViolation');
+      return sgid;
+    },
+    async findTodoWithMarker(listId, marker) {
+      for (const completed of ['false', 'true']) {
+        const todos = await getAll<RawTodo>(`/buckets/${bucket}/todolists/${listId}/todos.json?completed=${completed}`);
+        const hit = todos.find((t) => String(t.description ?? '').includes(marker));
+        if (hit?.id) return toTodo(hit);
+      }
+      return null;
+    },
+    async getTodo(todoId) { return toTodo(await rawTodo(todoId)); },
+    async createTodo(listId, t) {
+      const people = await getAll<{ id: number; email_address?: string }>(`/projects/${bucket}/people.json`);
+      const who = people.find((p) => String(p.email_address ?? '').trim().toLowerCase() === t.assigneeEmail.trim().toLowerCase())?.id;
+      if (!who) log('gov_basecamp_assignee_missing', { bucket, assignee: t.assigneeEmail, fallback: 'ali' }, 'AssigneeNotInProject');
+      const made = (await (await call('POST', `/buckets/${bucket}/todolists/${listId}/todos.json`, { json: {
+        content: t.title, description: t.description, assignee_ids: [who ?? ALI_PERSON_ID], due_on: t.dueOn } })).json()) as RawTodo;
+      if (!made?.id) throw new GovBcError('Basecamp did not return the new to-do.', 0, 'ContractViolation');
+      return String(made.id);
+    },
+    async retitleTodo(todoId, title) {
+      // Basecamp's to-do PUT clears any field it is not sent, so the current description, assignees and due date go back.
+      const cur = await rawTodo(todoId);
+      await call('PUT', `/buckets/${bucket}/todos/${todoId}.json`, { json: { content: title, description: cur.description ?? '',
+        assignee_ids: (cur.assignees ?? []).map((a) => a.id), due_on: cur.due_on ?? null } });
+    },
+    async completeTodo(todoId) { await call('POST', completionPath(todoId)); },
+    async reopenTodo(todoId) { await call('DELETE', completionPath(todoId)); },
+  };
+}
