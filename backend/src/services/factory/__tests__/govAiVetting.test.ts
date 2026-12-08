@@ -307,6 +307,28 @@ describe('runGovAiVettingCatchup', () => {
     bundleFindOne.mockResolvedValue(null);
     expect((await runGovAiVettingCatchup()).backfilled).toBe(0);
   });
+  it('GV1.1: a row the morning check-now already COMPLETED is never re-run overnight (no claim, no model call)', async () => {
+    // The table, as the SQL filters see it: one completed row (checked this morning), its ZIP still on file.
+    const row = { tenant_id: 'ten-1', qualification_key: 'gws:done', sha256: 'sha-done', status: 'completed', attempts: 1 };
+    query.mockImplementation(async (sql: string) => {
+      const s = String(sql);
+      if (/^\s*SELECT tenant_id, qualification_key, sha256 FROM gov_ai_vettings/.test(s)) {
+        // The pending read's own predicate: queued, or running and stale. A completed row matches neither.
+        expect(s).toMatch(/status = 'queued' OR \(status = 'running' AND updated_at </);
+        return [row].filter((r) => r.status === 'queued' || r.status === 'running');
+      }
+      return [];
+    });
+    lookupContainer.mockResolvedValue({ tenant: { id: 'ten-1' } });
+    qualFindAll.mockResolvedValue([zipRec('done')]);
+    vettingFindOne.mockResolvedValue({ id: 'row-done', status: 'completed' }); // the backfill sees the row and leaves it
+    bundleFindOne.mockResolvedValue({ id: 'b' });
+    expect(await runGovAiVettingCatchup()).toEqual({ retried: 0, backfilled: 0 });
+    expect(goNoGo).not.toHaveBeenCalled();
+    expect(fitCall).not.toHaveBeenCalled();
+    expect(vettingUpdate).not.toHaveBeenCalled();
+    expect(query.mock.calls.some(([s]) => /SET status = 'running'/.test(String(s)))).toBe(false); // never claimed
+  });
   describe('what the daily cap goes to first', () => {
     const backfilledKeys = () => query.mock.calls.map(([, o]: any[]) => o?.replacements?.qualificationKey).filter(Boolean);
     beforeEach(() => {

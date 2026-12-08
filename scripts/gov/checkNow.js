@@ -75,7 +75,8 @@ async function main(argv) {
     console.log('still checking: ' + results.filter((r) => r.band === 'checking').length + ' of ' + results.length);
     await new Promise((res) => setTimeout(res, POLL_MS));
   }
-  fs.writeFileSync(out, Page.renderPage(results, { when: new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }) + ' CT' }));
+  fs.writeFileSync(out, Page.renderPage(results, { when: new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' }) + ' CT',
+    base: API, starts: started.results || [] }));
   const count = (b) => results.filter((r) => r.band === b).length;
   console.log(`Recommended ${count('recommended')} · Maybe ${count('maybe')} · Pass ${count('pass')} · Checking ${count('checking')} · No ZIP ${count('no_zip')}`);
   console.log('page: ' + out);

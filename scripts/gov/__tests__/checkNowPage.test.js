@@ -44,3 +44,29 @@ test('renderPage groups by band, shows counts and the action, escapes hostile te
 test('renderPage says when some bids are still checking', () => {
   assert.match(Page.renderPage([{ key: K1, band: 'checking', reasons: ['running'] }]), /still checking/);
 });
+
+test('GV1.2: every card carries a Brief link to that bid\'s workspace (escaped key, given base, production by default)', () => {
+  const html = Page.renderPage([{ key: K1, band: 'recommended', title: 'A', reasons: [] }, { key: K2, band: 'pass', title: 'B', reasons: [] }],
+    { base: 'https://staging.example/' });
+  assert.equal((html.match(/>Brief<\/a>/g) || []).length, 2);
+  assert.ok(html.includes('href="https://staging.example/admin/gov-qualification?gws=' + encodeURIComponent(K1) + '"'));
+  assert.equal(Page.briefUrl(undefined, K2), 'https://enterprise.colaberry.ai/admin/gov-qualification?gws=' + encodeURIComponent(K2));
+});
+
+test('GV1.1: a check that failed or is exhausted renders "Check failed: <reason>, retry"', () => {
+  const html = Page.renderPage([
+    { key: K1, band: 'checking', title: 'Failed start', reasons: [] },
+    { key: K2, band: 'maybe', title: 'Exhausted', reasons: [] },
+  ], { starts: [{ key: K1, state: 'failed', errorClass: 'TimeoutError' }, { key: K2, state: 'exhausted' }] });
+  assert.match(html, /Check failed: it could not start \(TimeoutError\), retry: run checkNow\.js again\./);
+  assert.match(html, /Check failed: every attempt on this ZIP is used up, retry: upload the ZIP again/);
+  // a status read failure (the server's errorClass on the row) says the same, and a healthy start says nothing
+  assert.match(Page.failureLine(null, { errorClass: 'SequelizeConnectionError' }), /^Check failed: the result could not be read \(SequelizeConnectionError\), retry/);
+  assert.equal(Page.failureLine({ state: 'started' }, { band: 'checking' }), null);
+  assert.equal(Page.failureLine({ state: 'done' }, { band: 'recommended' }), null);
+  assert.doesNotMatch(Page.renderPage([{ key: K1, band: 'recommended', reasons: [] }], { starts: [{ key: K1, state: 'started' }] }), /Check failed/);
+});
+
+test('the failure reason is escaped', () => {
+  assert.match(Page.renderPage([{ key: K1, band: 'checking', reasons: [] }], { starts: [{ key: K1, state: 'failed', errorClass: '<img onerror=x>' }] }), /\(&lt;img onerror=x&gt;\)/);
+});

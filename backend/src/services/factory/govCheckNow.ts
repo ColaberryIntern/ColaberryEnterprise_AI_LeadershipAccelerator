@@ -44,19 +44,23 @@ function log(event: string, outcome: 'success' | 'failure' | 'partial', context:
 }
 const errClass = (err: unknown): string => (err as Error)?.constructor?.name || 'Error';
 
+/** The two rows realDeps reads, as Postgres returns them (attempts may arrive as a string from a bigint driver). */
+interface BundleShaRow { sha256: string }
+interface VettingStateRow { status: string; attempts: number | string; stale: boolean | null }
+
 async function realDeps(): Promise<Deps> {
   const { sequelize } = await import('../../config/database');
   const vet = await import('./govAiVetting');
   const { centralToday } = await import('./opportunities/govOpportunitySweep');
   return {
     async newestBundle(tenantId, key) {
-      const rows: any[] = await sequelize.query(
+      const rows = await sequelize.query<BundleShaRow>(
         `SELECT sha256 FROM gov_source_bundles WHERE tenant_id = :tenantId AND qualification_key = :key ORDER BY created_at DESC LIMIT 1`,
         { replacements: { tenantId, key }, type: QueryTypes.SELECT });
       return rows[0] ? { sha256: String(rows[0].sha256) } : null;
     },
     async vettingRow(tenantId, key, sha256) {
-      const rows: any[] = await sequelize.query(
+      const rows = await sequelize.query<VettingStateRow>(
         `SELECT status, attempts, (status = 'running' AND updated_at < NOW() - make_interval(mins => :stale)) AS stale
            FROM gov_ai_vettings WHERE tenant_id = :tenantId AND qualification_key = :key AND sha256 = :sha256 LIMIT 1`,
         { replacements: { tenantId, key, sha256, stale: vet.STALE_MINUTES }, type: QueryTypes.SELECT });
