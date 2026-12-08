@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { handleFileChangeRequest } from '../../controllers/agentChangeRequestController';
 import { ActorNotResolvedError, listMyChangeRequests } from '../../services/agentDomain/agentChangeRequestService';
@@ -11,6 +12,7 @@ import { loadMyDomains, resolveOwnerIdentityIds } from '../../services/agentDoma
 import { listCandidates } from '../../services/agentDomain/candidateService';
 import { resolveRecordedHumans } from '../../services/agentDomain/recordedHumans';
 import { foldReadySteps, loadStories, myRepos, storyPrompt } from '../../services/board/boardStories';
+import { buildWorkTabs, commandCenterLink, type CapabilityLike } from '../../services/board/workTabs';
 import { ToolRequestPayloadSchema } from '../../schemas/agentToolRequestSchema';
 import { sendValidated } from '../campusRoutes';
 import { asBoardPerson, fail, requireBuilder } from './boardRouteKit';
@@ -46,8 +48,14 @@ const Story = z.object({
   verified: z.boolean(), verifiedAt: z.string().nullable(), dueOn: z.string().nullable(), blockedBy: z.array(z.string()),
   release: z.string().nullable(), isTurn: z.boolean(), prompt: z.string(),
 }).strict();
+const Stage = z.object({ key: z.string(), label: z.string(), state: z.enum(['done', 'current', 'todo']), stories: z.number(), verified: z.number() }).strict();
+const WorkTabOut = z.object({ id: z.string(), kind: z.enum(['story000', 'research', 'capability']), title: z.string(), open: z.boolean(), why: z.string().nullable(),
+  finished: z.boolean(), prompt: z.string(), proposalId: z.string().nullable(), capabilityKey: z.string().nullable(), tracker: z.array(Stage).nullable(),
+  stage: z.string().nullable(), paused: z.string().nullable(), storyTaskId: z.string().nullable() }).strict();
 const BuilderOut = z.object({
-  domains: z.array(z.object({ key: z.string(), stage: z.string().nullable(), projectId: z.string(), stories: z.array(Story) }).strict()),
+  domains: z.array(z.object({ key: z.string(), stage: z.string().nullable(), projectId: z.string(), stories: z.array(Story),
+    // AB3.1-AB3.3 (1.71.0): the three kinds of work tab with their gates, and STORY-000's Command Center link once verified.
+    workTabs: z.array(WorkTabOut), commandCenterUrl: z.string().nullable() }).strict()),
   candidates: z.array(z.unknown()),
   reason: z.string(),
 }).strict();
@@ -56,19 +64,54 @@ router.get('/api/board/builder', requireBuilder, async (req, res) => {
   try {
     const email = req.board!.email;
     const rows = await loadMyDomains(sequelize, email, await resolveOwnerIdentityIds(sequelize, email));
-    const [stories, cands, repos] = await Promise.all([
+    const [stories, cands, repos, caps, ccUrls] = await Promise.all([
       loadStories(rows.map((r) => String(r.student_project_id))),
       listCandidates(rows.map((r) => String(r.domain_key))),
       myRepos(email),
+      capabilitiesOrNone(rows.map((r) => String(r.domain_key))),
+      commandCentersOrNone(rows.map((r) => String(r.student_project_id))),
     ]);
     // IC1.4: the prompt names the builder's repo; IC1.5: the L0 getting-ready steps of a capability show as one row.
-    const domains = rows.map((r) => ({
-      key: String(r.domain_key), stage: r.stage, projectId: String(r.student_project_id),
-      stories: foldReadySteps((stories.get(String(r.student_project_id)) ?? []).map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: String(r.domain_key), repos }) }))),
-    }));
+    const domains = rows.map((r) => {
+      const key = String(r.domain_key), list = stories.get(String(r.student_project_id)) ?? [];
+      const workTabs = buildWorkTabs(key, list, caps.filter((c) => c.domainKey === key), repos, (s) => storyPrompt(s, { program: 'agent', projectLabel: key, repos }));
+      const s000 = workTabs.find((t) => t.kind === 'story000');
+      return {
+        key, stage: r.stage, projectId: String(r.student_project_id),
+        stories: foldReadySteps(list.map((s) => ({ ...s, prompt: storyPrompt(s, { program: 'agent', projectLabel: key, repos }) }))),
+        workTabs, commandCenterUrl: commandCenterLink(!!s000?.finished, ccUrls.get(String(r.student_project_id))),
+      };
+    });
     sendValidated(res, BuilderOut, { domains, candidates: cands.candidates as unknown[], reason: cands.reason }, 'board_builder');
   } catch (err) { fail(res, err, 'board_builder_failed'); }
 });
+
+/** The domains' capability proposals with their decisions. A failed read costs the capability tabs, never the page (logged). */
+async function capabilitiesOrNone(domains: string[]): Promise<Array<CapabilityLike & { domainKey: string }>> {
+  try {
+    const { sqlProposalStore } = await import('../../services/agentDomain/capabilityProposalStore');
+    const rows = await sqlProposalStore.list(domains);
+    const decisions = await sqlProposalStore.decisions(rows.map((r) => r.id));
+    return rows.map((r) => ({ ...r, decisions: decisions.get(r.id) ?? [] }));
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_builder_capabilities_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name ?? 'UnknownError' }));
+    return [];
+  }
+}
+
+/** Each project's Command Center address (projects.project_variables.command_center_url). A failed read: none shown (logged). */
+async function commandCentersOrNone(projectIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!projectIds.length) return out;
+  try {
+    const rows = (await sequelize.query(`SELECT id::text AS "id", NULLIF(project_variables->>'command_center_url', '') AS "url" FROM projects WHERE id IN (:ids)`,
+      { replacements: { ids: projectIds }, type: QueryTypes.SELECT })) as Array<{ id: string; url: string | null }>;
+    for (const r of rows) if (r.url) out.set(r.id, r.url);
+  } catch (err) {
+    console.warn(JSON.stringify({ level: 'warn', service: 'backend', event: 'board_builder_command_center_failed', outcome: 'failure', error_class: (err as Error)?.constructor?.name ?? 'UnknownError' }));
+  }
+  return out;
+}
 
 /**
  * The "new reply" signal for a list of requests. A failed read costs the signal, never the list: the builder still
@@ -97,7 +140,34 @@ router.get('/api/board/builder/requests', requireBuilder, async (req, res) => {
   }
 });
 router.post('/api/board/builder/requests/draft', requireBuilder, asBoardPerson(handleDraftToolRequest));
-router.post('/api/board/builder/requests', requireBuilder, asBoardPerson(handleFileChangeRequest));
+router.post('/api/board/builder/requests', requireBuilder, withCapability, asBoardPerson(handleFileChangeRequest));
+
+/**
+ * AB4.1 (1.71.0): a request may name the capability it is for (`capability_key`). It must be one this domain is building or
+ * has delivered (approved by the manager and Ali); anything else is a 400 and nothing is filed. The key is taken off the body
+ * (the filing schema is strict and unchanged) and linked the moment the 201 leaves, before its Basecamp ticket opens.
+ */
+export async function withCapability(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (body.capability_key === undefined) { next(); return; }
+  const key = z.string().trim().min(3).max(200).safeParse(body.capability_key);
+  const domain = typeof body.domain_key === 'string' ? body.domain_key : '';
+  delete body.capability_key;
+  if (!key.success || !domain) { res.status(400).json({ error: 'Name the capability this request is for.', error_class: 'ValidationError' }); return; }
+  try {
+    const { sqlProposalStore } = await import('../../services/agentDomain/capabilityProposalStore');
+    const cap = (await sqlProposalStore.list([domain])).find((p) => p.capabilityKey === key.data && (p.status === 'approved' || p.status === 'delivered'));
+    if (!cap) { res.status(400).json({ error: 'That capability is not approved for this domain, so nothing was filed.', error_class: 'CapabilityNotApproved' }); return; }
+    const { linkRequest } = await import('../../services/board/capabilityRequests');
+    const send = res.json.bind(res);
+    res.json = ((out: unknown) => {
+      const id = res.statusCode === 201 && out && typeof out === 'object' ? (out as { id?: unknown }).id : undefined;
+      if (id) linkRequest(String(id), domain, key.data).catch(() => undefined); // logged inside; the request stands
+      return send(out);
+    }) as Response['json'];
+    next();
+  } catch (err) { fail(res, err, 'board_request_capability_failed'); }
+}
 
 /** The requester of THIS row, or an approver. Anyone else: 404, the same answer as a row that does not exist. */
 export async function requireOwnRequestOrApprover(req: Request, res: Response, next: NextFunction): Promise<void> {

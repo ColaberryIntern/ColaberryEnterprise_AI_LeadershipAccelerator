@@ -137,7 +137,8 @@ export async function ensureTicketWith(kind: TicketKind, id: string, actorEmail:
 }
 
 /** Production I/O. Dynamic imports so the route tests can mock each piece. */
-export async function defaultDeps(): Promise<EnsureDeps> {
+/** requestId (1.71.0, AB4.2): a request filed against a capability opens its ticket in that capability's group. */
+export async function defaultDeps(requestId?: string): Promise<EnsureDeps> {
   const ops = await import('../ops/internRequestTickets');
   const store = await import('./ticketStore');
   return {
@@ -157,7 +158,11 @@ export async function defaultDeps(): Promise<EnsureDeps> {
       return { r, detail, thread, requesterName };
     },
     findLegacy: (kind, id) => ops.findTicket(kind, id),
-    open: (kind, input) => ops.openTicket(kind, input),
+    open: async (kind, input) => {
+      const { groupForRequest } = await import('./capabilityBasecamp');
+      const group = requestId ? await groupForRequest(requestId) : null;
+      return group != null ? ops.openTicketIn(group, input) : ops.openTicket(kind, input);
+    },
     save: (t) => store.saveTicket(t),
     bucket: () => ops.ticketBucket(),
   };
@@ -170,7 +175,7 @@ export async function ensureRequestTicket(kind: TicketKind, id: string, actorEma
   const key = `${kind}:${id}`;
   const running = inflight.get(key);
   if (running) return running;
-  const p = (async () => ensureTicketWith(kind, id, actorEmail, await defaultDeps()))();
+  const p = (async () => ensureTicketWith(kind, id, actorEmail, await defaultDeps(id)))();
   inflight.set(key, p);
   try { return await p; } finally { inflight.delete(key); }
 }

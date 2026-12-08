@@ -18,6 +18,9 @@ import govBriefsRoutes from './board/boardGovBriefsRoutes'; // GV3.1: the Brief 
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
+import roleRoutes from './board/boardRoleRoutes'; // AB1.1-AB1.5: role tabs + capability approvals
+import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + messages
+import buildRoutes from './board/boardBuildRoutes'; // AB3.2, AB4.1, AB4.3: pause, the manager's tool step, the hand-over
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
 import trackRoutes from './board/boardTrackRoutes';
 import downloadRoutes from './board/boardDownloadRoutes';
@@ -92,6 +95,7 @@ const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
   govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), staff: z.boolean().optional(),
+  mgmtRole: z.string().nullable().optional(), // AB1.1: the role tab
   student: z.object({ enrollmentId: z.string(), cohortId: z.string().nullable(), activeProjectId: z.string().nullable() }).strict().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
   key: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
@@ -168,6 +172,9 @@ router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
+router.use(roleRoutes);
+router.use(onlineRoutes);
+router.use(buildRoutes);
 router.use(onboardingRoutes);
 router.use(briefRoutes);
 router.use(eIntakeRoutes);

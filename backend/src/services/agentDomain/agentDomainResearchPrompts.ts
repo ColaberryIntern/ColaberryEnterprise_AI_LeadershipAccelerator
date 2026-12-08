@@ -272,6 +272,9 @@ const TEMPLATES: Readonly<Record<string, Template>> = Object.freeze({
         'Starting autonomy and ceiling for each, with the reason for the ceiling.',
         'The named human who approves each one.',
         'An explicit statement, per task, of what would make you switch it off.',
+        'AB1.5: end the file with ONE fenced block whose language is `capabilities`, a JSON list of the three: for a catalog'
+          + ' capability `{"capability_id": "<id from the brief>", "why": "..."}`, for a new one `{"title": "...", "summary":'
+          + ' "...", "why": "..."}`. SYNAPSE reads this block to fill your capability list; your manager and Ali approve from it.',
       ),
       L(
         '',

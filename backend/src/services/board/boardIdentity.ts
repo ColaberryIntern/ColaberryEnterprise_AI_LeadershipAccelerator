@@ -47,6 +47,8 @@ export interface BoardIdentity {
    * sections alone do not count.
    */
   staff?: boolean;
+  /** AB1.1 (CC-20261205-sch1): the management role this person holds (community_members.mgmt_role), when they hold one. */
+  mgmtRole?: string | null;
   /**
    * SE1.1 (CC-20261205-sch1): an ENTITLED student of the accelerator (paid, comped or staff, by hasFullCurriculumAccess on
    * the enrollment the portal signs into; services/board/schoolAccess.ts). Present only for such a student; every
@@ -118,7 +120,7 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
   const known = isApprover || govTeam || !!staff || !!admin || govMember || agentDomains.length > 0;
   const name = (staff && staff.name) || (admin && admin.name) || (school && school.name) || (await deps.enrolledName(email)) || fallbackName;
   const isStaff = !!staff && COMPANY.test(email);
-  const out: BoardIdentity = { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff };
+  const out: BoardIdentity = { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff, ...(staff ? { mgmtRole: staff.role } : {}) };
   if (school) out.student = { enrollmentId: school.enrollmentId, cohortId: school.cohortId, activeProjectId: school.activeProjectId };
   return out;
 }
