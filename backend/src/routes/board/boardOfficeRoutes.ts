@@ -5,6 +5,7 @@ import { officeAudienceOf, officeFor, sqlOfficeRoomStore, type OfficeRoomStore, 
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
 import { officeCtx, officeLog, type OfficeCtx } from './officeLog';
+import { savedGuildId } from '../../services/discord/officeBotConfig';
 
 /**
  * Work Connect office (WC1.1, CC-20261205-sch1). Behind requireBoard (401 without a board sign-in).
@@ -67,5 +68,5 @@ export function officeRoutes(deps: OfficeRouteDeps): Router {
   return router;
 }
 
-/** Until WC2.0 saves the server id, Join opens Discord itself. */
-export default officeRoutes({ store: sqlOfficeRoomStore, serverId: async () => null });
+/** WC2.0: Join links use the server id saved in the owner's bot form; none saved (or unreadable) → Join opens Discord itself. */
+export default officeRoutes({ store: sqlOfficeRoomStore, serverId: () => savedGuildId() });
