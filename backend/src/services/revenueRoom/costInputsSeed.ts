@@ -77,7 +77,7 @@ export const SEED_LINES: LineCost[] = [
 ];
 
 export const SEED_REVENUE: RevenueLine[] = [
-  { key: 'legacy_da', label: 'Legacy DA subscription book', monthly: 13877, note: '124 live schedules, mostly $250/mo, 46.3% realization. About four times the entire new business, and the teach-out is about to tell them the program is ending.' },
+  { key: 'legacy_da', label: 'Legacy DA subscription book', monthly: 11507, note: 'Measured at the processor 2026-12-07, scoped by origin: $11,507/mo over the three complete months to 30 November. Declining: $12,211 on a 12-month average, $11,752 over six months, $10,592 in November alone, so the 12-month figure overstates today by 6%. 143 schedules billed, only 77 collecting anything; 42 dead ones were suspended on 7 Dec, which stops $10,500/mo of failed retries and changes this line by nothing. Still about 3x the entire new business.' },
   { key: 'membership', label: 'AI Accelerator membership', monthly: 3581, note: '19 payers. The only engine that earns. New paid enrollments fell 63, 35, 5, 1 across July to October.' },
   { key: 'isa', label: 'Real ISA placement fees', monthly: 2150, note: 'Traceable placement cash is $17,211 over eight months from four students.' },
   { key: 'enterprise', label: 'Enterprise / B2B seats', monthly: 0, note: 'Shipped. Zero companies have ever bought.' },
