@@ -1,7 +1,6 @@
-/** AB4.1, AB4.2 (CC-20261205-sch1): requests filed against a capability, the manager's tool step, and the ONE Basecamp group. */
+/** AB4.1 (CC-20261205-sch1): requests filed against a capability and the manager's tool step. The Basecamp group: capabilityBasecamp.test.ts. */
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 import { groupByCapability, heldForManager, heldIds, linkFor, linkRequest, managerDecide, managerWord, type RequestLink } from '../capabilityRequests';
-import { ensureCapabilityGroup, groupName, groupOnApproval, type GroupDeps } from '../capabilityBasecamp';
 
 /** A fake agent_request_capabilities table behind the same SQL the module sends. */
 function fakeTable() {
@@ -86,52 +85,5 @@ describe("the manager's tool step (decision 5A)", () => {
     expect(g.get('marketing.funnel')!.map((x) => x.id)).toEqual(['a', 'b', 'c']);
     expect(g.get('marketing.digest')!.map((x) => x.id)).toEqual(['d']);
     expect(g.get('')!.map((x) => x.id)).toEqual(['e']);
-  });
-});
-
-describe('ONE Basecamp group per capability (mocked Basecamp)', () => {
-  function deps(over: Partial<GroupDeps> = {}) {
-    const stored = new Map<string, number>();
-    const d: GroupDeps & { made: string[] } = {
-      made: [],
-      stored: jest.fn(async (dk, ck) => stored.get(`${dk}|${ck}`) ?? null),
-      findOrCreate: jest.fn(async (name) => { d.made.push(name); return { id: 777 }; }),
-      save: jest.fn(async (dk, ck, id) => { if (!stored.has(`${dk}|${ck}`)) stored.set(`${dk}|${ck}`, id); return stored.get(`${dk}|${ck}`)!; }),
-      ...over,
-    };
-    return d;
-  }
-  it('creates the group once; approving twice creates one group', async () => {
-    const d = deps();
-    expect(await ensureCapabilityGroup('marketing', 'marketing.funnel', 'Funnel analysis', d)).toBe(777);
-    expect(await ensureCapabilityGroup('marketing', 'marketing.funnel', 'Funnel analysis', d)).toBe(777);
-    expect(d.findOrCreate).toHaveBeenCalledTimes(1);
-    expect(d.made).toEqual(['Capability: Funnel analysis [marketing.funnel]']);
-  });
-  it('an existing stored group is used without calling Basecamp', async () => {
-    const d = deps({ stored: jest.fn(async () => 42) });
-    expect(await ensureCapabilityGroup('marketing', 'marketing.funnel', 'x', d)).toBe(42);
-    expect(d.findOrCreate).not.toHaveBeenCalled();
-  });
-  it('two at once share one call', async () => {
-    const d = deps();
-    const [a, b] = await Promise.all([ensureCapabilityGroup('m', 'm.f', 'F', d), ensureCapabilityGroup('m', 'm.f', 'F', d)]);
-    expect([a, b]).toEqual([777, 777]);
-    expect(d.findOrCreate).toHaveBeenCalledTimes(1);
-  });
-  it('a 429 that outlasts the client\'s retries stores nothing; the next approval tries again and succeeds', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    let n = 0;
-    const d = deps({ findOrCreate: jest.fn(async () => { if (++n === 1) throw Object.assign(new Error('429'), { name: 'BcRateLimitError' }); return { id: 9 }; }) });
-    expect(await groupOnApproval({ domainKey: 'm', capabilityKey: 'm.f', title: 'F' }, d)).toBeNull();
-    expect(d.save).not.toHaveBeenCalled();
-    expect(await groupOnApproval({ domainKey: 'm', capabilityKey: 'm.f', title: 'F' }, d)).toBe(9);
-    expect(warn.mock.calls.some((c) => String(c[0]).includes('capability_bc_group_failed'))).toBe(true);
-    warn.mockRestore(); log.mockRestore();
-  });
-  it('the group name is one line and keeps two same-titled capabilities apart', () => {
-    expect(groupName('A\n  title', 'm.a')).toBe('Capability: A title [m.a]');
-    expect(groupName('Same', 'm.one')).not.toBe(groupName('Same', 'm.two'));
   });
 });
