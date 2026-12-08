@@ -51,7 +51,20 @@ describe('save / status / clear', () => {
   it('savedGuildId: the saved server, null when none, null when the store fails', async () => {
     const d = deps(); expect(await savedGuildId(d.store)).toBeNull();
     await saveBot(TOKEN, GUILD, 'a', d); expect(await savedGuildId(d.store)).toBe(GUILD);
-    expect(await savedGuildId({ ...d.store, get: async () => { throw new Error('db'); } })).toBeNull();
+    const log = jest.fn();
+    expect(await savedGuildId({ ...d.store, get: async () => { throw new Error('db'); } }, log)).toBeNull();
+    expect(log).toHaveBeenCalledWith({ event: 'discord_office_bot_guild_read_failed', error_class: 'StoreReadFailed' });
+    class SequelizeConnectionError extends Error { name = 'SequelizeConnectionError'; }
+    expect(await savedGuildId({ ...d.store, get: async () => { throw new SequelizeConnectionError('down'); } }, log)).toBeNull();
+    expect(log).toHaveBeenLastCalledWith({ event: 'discord_office_bot_guild_read_failed', error_class: 'SequelizeConnectionError' });
+    expect(log).toHaveBeenCalledTimes(2);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(await savedGuildId({ ...d.store, get: async () => { throw new Error('db'); } })).toBeNull();
+      const line = JSON.parse(warn.mock.calls[0][0] as string);
+      expect(line).toMatchObject({ level: 'warn', service: 'backend', event: 'discord_office_bot_guild_read_failed', error_class: 'StoreReadFailed', outcome: 'failure' });
+      expect(typeof line.timestamp).toBe('string');
+    } finally { warn.mockRestore(); }
   });
 });
 
@@ -63,7 +76,7 @@ describe('test connection', () => {
     expect(calls.map((c) => c[0])).toEqual(['https://discord.com/api/v10/users/@me', `https://discord.com/api/v10/guilds/${GUILD}`]);
     for (const c of calls) { expect(c[1].headers.Authorization).toBe('Bot ' + TOKEN); expect(c[1].signal).toBeDefined(); }
   });
-  it.each([[401, 'The bot token was refused.', 'AuthError'], [403, 'The bot is not in that server.', 'NotInServer'], [404, 'The bot is not in that server.', 'NotInServer'], [500, 'Discord answered 500.', 'UpstreamError']])(
+  it.each([[401, 'The bot token was refused.', 'AuthError'], [403, 'The bot is not in that server.', 'NotInServer'], [404, 'The bot is not in that server.', 'NotInServer'], [429, 'Discord is limiting requests. Try again in a minute.', 'RateLimitError'], [500, 'Discord answered 500.', 'UpstreamError']])(
     'Discord %i → %s, one try, logged with status and class only', async (status, msg, cls) => {
       const d = deps({ fetch: jest.fn(async () => json(status as number, {})) as unknown as typeof fetch }); await saveBot(TOKEN, GUILD, 'a', d);
       await expect(testBot(d)).rejects.toMatchObject({ message: msg, errorClass: cls, status: 502 });

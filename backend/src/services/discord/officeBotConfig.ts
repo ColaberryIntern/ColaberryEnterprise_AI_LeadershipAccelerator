@@ -9,7 +9,7 @@ import type { SealedCredential, CredentialContext } from '../security/credential
  *   status()                  { saved, last4, savedAt, guildId }: never the token, never the sealed columns.
  *   clear()                   deletes the row (the R2 kill switch).
  *   test()                    one try, no retry (the owner presses again): GET /users/@me, then /guilds/<id>, each with
- *                             `Authorization: Bot <token>` and a 10 s abort. 401 → refused, 403/404 → not in that server,
+ *                             `Authorization: Bot <token>` and a 10 s abort. 401 → refused, 403/404 → not in that server, 429 → RateLimitError,
  *                             timeout → no answer in 10 s, anything else → Discord error with its status.
  * The token is opened only inside test() and is never logged: log lines carry an event, a status code and an error_class.
  */
@@ -66,10 +66,12 @@ async function discordGet<T>(path: string, token: string, deps: BotDeps): Promis
     throw new OfficeBotError('Discord could not be reached.', 502, 'UpstreamUnavailable');
   } finally { clearTimeout(timer); }
   if (r.ok) return (await r.json()) as T;
-  const cls = r.status === 401 ? 'AuthError' : r.status === 403 || r.status === 404 ? 'NotInServer' : 'UpstreamError';
+  const cls = r.status === 401 ? 'AuthError' : r.status === 403 || r.status === 404 ? 'NotInServer' : r.status === 429 ? 'RateLimitError' : 'UpstreamError';
   deps.log?.('warn', 'discord_office_bot_test_failed', { status: r.status, error_class: cls });
   if (r.status === 401) throw new OfficeBotError('The bot token was refused.', 502, cls);
   if (r.status === 403 || r.status === 404) throw new OfficeBotError('The bot is not in that server.', 502, cls);
+  // 429: no automatic retry here (the owner presses Test again); the message says to wait rather than to fix the token.
+  if (r.status === 429) throw new OfficeBotError('Discord is limiting requests. Try again in a minute.', 502, cls);
   throw new OfficeBotError(`Discord answered ${r.status}.`, 502, cls);
 }
 
@@ -106,7 +108,24 @@ export const sqlBotStore: BotStore = {
   async clear() { return (await (await model()).destroy({ where: { id: 1 } })) > 0; },
 };
 
-/** The saved server id, or null (none saved, or the store unreadable). Used by the office's Join links. */
-export async function savedGuildId(store: BotStore = sqlBotStore): Promise<string | null> {
-  try { return (await store.get())?.guildId ?? null; } catch { return null; }
+type GuildReadLog = (fields: { event: string; error_class: string }) => void;
+/** Structured warn line on stdout (no token is ever in scope here: only the server id is read). */
+const stdoutWarn: GuildReadLog = (fields) =>
+  console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', outcome: 'failure', ...fields }));
+
+/** A stable class for a store failure: the error's own name, or StoreReadFailed for a bare Error. */
+const storeErrorClass = (err: unknown): string => {
+  const name = (err as Error)?.name;
+  return name && name !== 'Error' ? name : 'StoreReadFailed';
+};
+
+/**
+ * The saved server id, or null (none saved, or the store unreadable). Used by the office's Join links. A store failure
+ * degrades to null (Join links fall back to no server) but is logged, never swallowed.
+ */
+export async function savedGuildId(store: BotStore = sqlBotStore, log: GuildReadLog = stdoutWarn): Promise<string | null> {
+  try { return (await store.get())?.guildId ?? null; } catch (err) {
+    log({ event: 'discord_office_bot_guild_read_failed', error_class: storeErrorClass(err) });
+    return null;
+  }
 }
