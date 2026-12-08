@@ -14,6 +14,7 @@ import govWorkTabRoutes from './board/boardGovWorkTabRoutes'; // GV2.1: a contra
 import govSectionRoutes from './board/boardGovSectionRoutes'; // GV2.2: the gov proposals lead's section
 import govOnlineRoutes from './board/boardGovOnlineRoutes'; // GV3.2: gov Online now + messages
 import { registerAudience } from '../services/board/onlineNow';
+import { officeAudience } from '../services/board/officeAudience';
 import { govAudience } from '../services/board/govOnlineAudience';
 import govApprovalRoutes from './board/boardGovApprovalRoutes'; // GV2.3: the approval chain for one contract
 import govBriefsRoutes from './board/boardGovBriefsRoutes'; // GV3.1: the Brief buttons
@@ -168,6 +169,8 @@ router.use(builderRoutes);
 router.use(govOnlineRoutes);
 // GV3.2 merge point: the shared Online now panel (AB2.1) also shows the gov team to each other (interns <-> Sharath, Ali).
 registerAudience(govAudience);
+// WC2.1: the Work Connect office: every employee sees every employee (staff with staff only; interns unchanged).
+registerAudience(officeAudience);
 router.use(govBriefsRoutes); // GV3.1: before govWorkRoutes so /api/board/gov/brief is never read as /:projectId
 router.use(govAssignRoutes); // GV1.4: before govWorkRoutes so /api/board/gov/assign is never read as /:projectId
 router.use(govWorkTabRoutes);

@@ -155,7 +155,7 @@ describe('the chain through the routes', () => {
 describe('Online now + messages', () => {
   it('lists people with names and peer keys, never emails', async () => {
     who = INTERN;
-    mockOnline.mockResolvedValue({ people: [{ peerKey: null, name: 'Sohail', relation: 'Your manager · Marketing', status: 'live', lastSeen: null }], emailByPeer: new Map() });
+    mockOnline.mockResolvedValue({ people: [{ peerKey: null, name: 'Sohail', relation: 'Your manager · Marketing', kind: 'employee', status: 'live', lastSeen: null }], emailByPeer: new Map() });
     const r = await request(app).get('/api/board/online');
     expect(r.status).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain('@');
