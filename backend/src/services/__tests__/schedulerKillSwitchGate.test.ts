@@ -109,6 +109,14 @@ describe('2.2 the pass gate comes first', () => {
     expect(mk.setSetting).toHaveBeenCalledWith('scheduler_heartbeat', expect.any(String));
   });
 
+  it('a stopped pass whose heartbeat write fails stays non-blocking but logs one classified JSON line', async () => {
+    mk.open.mockResolvedValue(null);
+    mk.setSetting.mockRejectedValueOnce(new Error('db down'));
+    await expect(processScheduledActions()).resolves.toBeUndefined();
+    const line = (console.error as jest.Mock).mock.calls.flat().map(String).find((s) => s.includes('scheduler_heartbeat_write_failed'))!;
+    expect(JSON.parse(line)).toMatchObject({ event: 'scheduler_heartbeat_write_failed', outcome: 'failure', error_class: expect.any(String) });
+  });
+
   it('flag off: today\'s path runs (positive control: the claim is issued and the row is processed)', async () => {
     const r = row('r1');
     claim([r]);
