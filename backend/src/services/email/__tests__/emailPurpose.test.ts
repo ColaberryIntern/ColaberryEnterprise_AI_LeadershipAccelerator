@@ -24,7 +24,9 @@ import { isAutomatedSendBlocked } from '../../automatedSendStop';
 const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 jest.spyOn(console, 'error').mockImplementation(() => {});
 
-const INTERNAL = 'ops@colaberry.com';
+// Built from the policy constant so no internal address is written into the (public) repo.
+const DOMAIN = INTERNAL_EMAIL_DOMAINS[0];
+const INTERNAL = `ops@${DOMAIN}`;
 const OUTSIDE = 'pat@example.test';
 
 type Flag = 'on' | 'off' | 'unreadable';
@@ -46,8 +48,9 @@ describe('the purpose set (D10)', () => {
     expect(EMAIL_PURPOSES.filter((p) => !EXEMPT_EMAIL_PURPOSES.has(p))).toEqual(['automated']);
   });
 
-  it('the internal domain list is the documented policy constant (D13)', () => {
-    expect(INTERNAL_EMAIL_DOMAINS).toEqual(['colaberry.com']);
+  it('the internal domain list is one exact domain, no wildcard (D13)', () => {
+    expect(INTERNAL_EMAIL_DOMAINS).toHaveLength(1);
+    expect(DOMAIN).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
   });
 });
 
@@ -83,7 +86,7 @@ describe('decideEmailSend: exempt purposes never read the switch (X1)', () => {
 
   it.each(['on', 'off', 'unreadable'] as Flag[])('staff to internal recipients only, flag %s: sends, no read', async (flag) => {
     setFlag(flag);
-    const v = await decideEmailSend('staff', { to: [INTERNAL, 'Ali <ALI@Colaberry.com>'], cc: 'x@colaberry.com', bcc: { address: 'y@colaberry.com' } });
+    const v = await decideEmailSend('staff', { to: [INTERNAL, `Ops Desk <OPS2@${DOMAIN.toUpperCase()}>`], cc: `x@${DOMAIN}`, bcc: { address: `y@${DOMAIN}` } });
     expect(v).toEqual({ send: true, effectivePurpose: 'staff' });
     expect(mockStrict).not.toHaveBeenCalled();
   });
@@ -95,8 +98,8 @@ describe('decideEmailSend: staff to an outside address is automated (D13)', () =
     ['internal to, outside cc', { to: INTERNAL, cc: OUTSIDE }],
     ['internal to, outside bcc', { to: INTERNAL, bcc: [OUTSIDE] }],
     ['a list in one string', { to: `${INTERNAL}, ${OUTSIDE}` }],
-    ['a subdomain is not internal', { to: 'a@mail.colaberry.com' }],
-    ['a look-alike domain', { to: 'a@colaberry.com.example.test' }],
+    ['a subdomain is not internal', { to: `a@mail.${DOMAIN}` }],
+    ['a look-alike domain', { to: `a@${DOMAIN}.example.test` }],
     ['no recipients at all', {}],
   ])('%s: blocked with the flag on, and logged', async (_label, fields) => {
     setFlag('on');
