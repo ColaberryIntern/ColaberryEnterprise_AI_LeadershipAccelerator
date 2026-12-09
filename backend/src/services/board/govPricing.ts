@@ -57,6 +57,9 @@ const COMPOUND = /(?:unit|total|labou?r|hourly|daily|weekly|monthly|annual|yearl
 const NOT_MONEY_COMPACT = /rate(?:limit\w*|s?limit\w*)|ceiling(?:height|tile|fan|light|type)\w*/g;
 /** GP2d: a total, run together or not (total, grandTotal, sub_total, LINETOTAL); totalPages is a count, not money. */
 const TOTAL_KEY = /^(?:grand|sub|line|net|gross|overall)?totals?$/;
+/** GP2e: an award on its own (award, awards, award_value) and a maximum value; awardDate / awardNumber / awardee are not money. */
+const AWARD_KEY = /^awards?(?:amount|amt|value|total)?$/;
+const MAX_VALUE = /maximum(?:contract)?value/; // "max contract value" is already caught by the contract-value rule
 
 export function isPricingKey(key: string): boolean {
   const words = wordsOf(key);
@@ -65,6 +68,7 @@ export function isPricingKey(key: string): boolean {
   const nte = (/\bnot to exceed\b/.test(words.join(' ')) || compact.includes('nottoexceed')) && !sizeLimit;
   const run = compact.replace(NOT_MONEY_COMPACT, '');
   return pricingWords(words, KEY_WORDS) || nte || STRONG_ROOT.test(run) || COMPOUND.test(run) || TOTAL_KEY.test(compact)
+    || AWARD_KEY.test(compact) || MAX_VALUE.test(compact)
     || /(estimated|contract|award|total|annual)[\s_-]?value/i.test(String(key));
 }
 
@@ -77,7 +81,9 @@ export function isPricingLabel(s: string): boolean {
   const nteCount = (text.match(/not[\s_-]to[\s_-]exceed|\bnte\b/gi) || []).length;
   // "nte" is a pricing word only when it is not a size limit; leave it to NTE_MONEY below.
   const plain = words.filter((w) => w !== 'nte');
-  return pricingWords(plain, LABEL_WORDS) || (nteCount > 0 && NTE_MONEY.test(text));
+  // GP2e: 'Award' alone (or 'Award amount / value / total'), and 'Maximum (contract) value'; 'Award date' is not pricing.
+  const award = words.length > 0 && AWARD_KEY.test(words.join(''));
+  return pricingWords(plain, LABEL_WORDS) || (nteCount > 0 && NTE_MONEY.test(text)) || award || MAX_VALUE.test(words.join(''));
 }
 
 const SYM = String.raw`[$€£¥₹＄]`;

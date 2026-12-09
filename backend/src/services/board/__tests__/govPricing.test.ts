@@ -83,6 +83,24 @@ describe('GP2e: award / subtotal / totals / maximum value / "per unit" followed 
     'price per page limit: 10 pages', 'Subtotal of 3 items'])('keeps "%s"', (s) => {
     expect(MONEY.test(s)).toBe(false);
   });
+  it.each(['award', 'Awards', 'award_value', 'awardTotal', 'maximumValue', 'maximum_contract_value', 'MaxContractValue'])('key "%s" is pricing', (k) => {
+    expect(isPricingKey(k)).toBe(true);
+  });
+  it.each(['awardDate', 'award_number', 'awardee', 'awardNotice', 'maxPages', 'maximumPages', 'maxValueLength'])('key "%s" is not pricing', (k) => {
+    expect(isPricingKey(k)).toBe(false);
+  });
+  it.each(['Award', 'Award amount', 'Maximum value', 'Maximum contract value'])('label "%s" is pricing', (l) => {
+    expect(isPricingLabel(l)).toBe(true);
+  });
+  it.each(['Award date', 'Award notice', 'Awardee name', 'Maximum pages'])('label "%s" is not pricing', (l) => {
+    expect(isPricingLabel(l)).toBe(false);
+  });
+  it('label/value: an Award or Maximum value label hides its value from a non-approver; an Award date keeps it', () => {
+    expect(stripPricing({ label: 'Award', value: 250000 })).toEqual({ label: 'Award' });
+    expect(stripPricing({ label: 'Maximum value', value: '500000' })).toEqual({ label: 'Maximum value' });
+    expect(stripPricing({ label: 'Award date', value: '2027-01-15' })).toEqual({ label: 'Award date', value: '2027-01-15' });
+    expect(stripPricing({ award: 250000, awardDate: '2027-01-15' })).toEqual({ awardDate: '2027-01-15' });
+  });
 });
 
 describe('GP2d (2): a label/value SIZE limit keeps its value; an NTE label with a bare number stays pricing', () => {
