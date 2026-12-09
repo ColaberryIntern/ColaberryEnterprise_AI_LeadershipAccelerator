@@ -40,6 +40,7 @@ import { rosterWithEveryStoryOwned } from './storyOwners';
 import { gateWaitingAgents } from './waitingGates';
 import { bullet, fmt, good, type TabContext } from './commandCenterTabContext';
 import { agentsTab } from './commandCenterAgentsTab';
+import { roiTab } from './commandCenterRoiTab';
 
 
 function tabsIntro(_c: TabContext): string[] {
@@ -414,5 +415,6 @@ export function commandCenterTabSections(source: BuildPlan, schedule?: Schedule 
     ...agentsTab(c),
     ...knowledgeBaseTab(c),
     ...dataModelTab(c),
+    ...roiTab(c),
   ];
 }
