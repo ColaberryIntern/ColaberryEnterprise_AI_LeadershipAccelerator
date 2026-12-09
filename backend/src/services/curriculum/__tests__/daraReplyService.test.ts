@@ -30,7 +30,9 @@ jest.mock('../daraTools', () => ({
   executeDaraTool: jest.fn(),
 }));
 jest.mock('../../agentBlueprint/agentActivityLogService', () => ({ logAgentActivity: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 import RoomMembership from '../../../models/RoomMembership';
 import RoomMessage from '../../../models/RoomMessage';
 import { getDaraEnrollmentId, getDaraAdminUserId, getDaraAgentId, isDaraEnabled } from '../daraIdentitySeed';
@@ -78,6 +80,7 @@ const mockCreateCompletion = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   mockIsDaraEnabled.mockResolvedValue(true);
   mockAuthorizeTicketDispatch.mockResolvedValue({ decisionId: null, verdict: 'would_allow', reason: 'ok', allowed: true });
   mockGetDaraEnrollmentId.mockResolvedValue(DARA_ID);
@@ -415,5 +418,40 @@ describe('maybeTriggerDaraReply', () => {
       expect(mockExecuteStaffTool).not.toHaveBeenCalled();
       expect(mockExecuteDaraTool).toHaveBeenCalledWith('student_pacing', {}, expect.objectContaining({ studentEnrollmentId: STUDENT_ID }));
     });
+  });
+});
+
+describe('maybeTriggerDaraReply under the kill switch (stop guard R4)', () => {
+  beforeEach(() => mockMembershipFindOne.mockResolvedValue({ id: 'membership-1' }));
+
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop A: no ticket, no model call, no send, no fallback', async (_l, verdict) => {
+    stopDouble.always(verdict);
+    await maybeTriggerDaraReply(ROOM_ID, STUDENT_ID);
+    expect(mockEnsureTicket).not.toHaveBeenCalled();
+    expect(mockCreateCompletion).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockSendDmMessage).not.toHaveBeenCalled();
+    expect(mockLogAgentActivity).not.toHaveBeenCalled();
+  });
+
+  it('switch turned on between stop A and stop B: model ran, nothing sent, no failure logged, no fallback', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    await maybeTriggerDaraReply(ROOM_ID, STUDENT_ID);
+    expect(mockCreateCompletion).toHaveBeenCalledTimes(1);
+    expect(mockSendDmMessage).not.toHaveBeenCalled();
+    expect(mockLogAgentActivity).not.toHaveBeenCalled();
+    expect(stopDouble.calls).toEqual(['dara_reply', 'dara_reply']);
+  });
+
+  it('a model failure while stopped sends no fallback DM', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    mockCreateCompletion.mockRejectedValue(new Error('OpenAI is down'));
+    await maybeTriggerDaraReply(ROOM_ID, STUDENT_ID);
+    expect(mockSendDmMessage).not.toHaveBeenCalled();
+  });
+
+  it('switch off: one reply is sent (control)', async () => {
+    await maybeTriggerDaraReply(ROOM_ID, STUDENT_ID);
+    expect(mockSendDmMessage).toHaveBeenCalledTimes(1);
   });
 });

@@ -3,6 +3,8 @@ import RoomBooking from '../../models/RoomBooking';
 import { ROOM_EVENTS } from './roomEvents';
 import { getMeetingProvider } from './meetingProvider';
 import { postSystemMessage } from './roomMessageService';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 // Side-effect handlers for community-room domain events. EVERY handler must be
 // idempotent — the outbox may deliver the same event more than once. A handler
@@ -47,6 +49,15 @@ async function deliverReminder(event: RoomOutboxEvent): Promise<void> {
   const booking = await RoomBooking.findByPk(event.aggregate_id);
   if (!booking) return; // aggregate removed
   if (DEAD_STATES.includes(booking.state)) return; // don't remind for a session that's over/cancelled
+
+  // Stop guard: an automated notice. While stopped it is DROPPED (returning marks the
+  // outbox event processed, never a retry): a reminder posted after the stop would be
+  // late (rule 6). The person's own RSVP is unaffected.
+  const stop = await readAutomatedSendStop('room_rsvp_reminder');
+  if (stop.stopped) {
+    logAutomatedSendHeld('room_rsvp_reminder', 'B', stop.cause, { booking_id: booking.id });
+    return;
+  }
 
   const window = (event.payload?.window as string) === '24h' ? '24h' : '1h';
   const message = window === '24h'
