@@ -220,6 +220,22 @@ jobs:
       - name: node --test scripts/gov/__tests__/
         run: node --test scripts/gov/__tests__/
 
+  send-as-ali-tests:
+    name: Send-as-Ali guards
+    runs-on: ubuntu-latest
+    # sendAsAli.js is the only path that sends mail as Ali, and its guards are the reason a body
+    # written in HTML, a double sign-off, a click-tracker link or a wrong signature cannot reach a
+    # client or a staff member. The suite has existed since C122 but nothing ever ran it, so every
+    # guard was one careless edit away from silently doing nothing. Plain node:test, no deps, no
+    # network, no DB.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test .claude/skills/inbox-zero/scripts/
+        run: node --test .claude/skills/inbox-zero/scripts/
+
   guards:
     # DO NOT RENAME. This job also runs the Explorer copy lint now, so the name
     # reads short — but "Secret scan + route-auth lint" is a REQUIRED status
