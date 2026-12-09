@@ -1,0 +1,234 @@
+/**
+ * EI2 (CC-20261205-sch1): 📤 Post Brief. The Brief is a fixed server template: every value escaped, every amount kept
+ * off Basecamp (govPricing MONEY and bare figures like "48000"), no contact details, emails, calls or pilot options.
+ * Posted once per Brief per Central day; a timed-out post is looked up before the claim is released.
+ */
+import {
+  scrubLine, HIDDEN, briefHtml, briefKey, briefMarker, centralDay, postBrief, BriefPostFailed, type BriefPostDeps,
+} from '../intakeBriefPost';
+import { intakeBcEvents, resetIntakeBcEventsSchema, INTAKE_BC_EVENTS_DDL, type IntakeQ } from '../intakeBcEvents';
+import type { ClientFile } from '../enterpriseClientFile';
+
+const NOW = new Date('2026-12-08T18:00:00Z'); // Dec 8, noon Central
+const ID = '11111111-2222-4333-8444-555555555555';
+
+function file(over: Partial<Record<string, unknown>> = {}): ClientFile {
+  return {
+    base: {
+      company: 'Middlesex Glass', fullName: 'Jamie Morse', role: 'Controller', stage: 'Interviewed', department: 'Finance',
+      peopleCount: 4, hoursPerYear: 338, startTiming: 'January', service: 'Finance automation',
+      process: 'Month-end close takes two weeks of spreadsheets.', email: 'jamie@middlesex.example', phone: '555-0101',
+      writeup: [{ dimension: 'Pain', value: 'Manual reconciliations' }],
+      pilotOptions: [{ name: 'Pilot A', price: '$48,000' }], proposal: { total: '$120,000' },
+      ...over,
+    } as unknown as ClientFile['base'],
+    clientResearch: null,
+    build: { state: 'started', startedAt: null, reason: null, attempts: 1, failures: 0 },
+    portal: null,
+    emails: [{ at: '2026-12-05T10:00:00Z', from: 'jamie@middlesex.example', subject: 'Re: options', text: 'Our budget is $50k' }],
+    calls: [{ at: '2026-12-05T11:00:00Z', direction: 'outbound', status: 'done', transcript: 'TRANSCRIPT-SECRET-WORDS' }],
+    timeline: [
+      { at: '2026-12-04T15:10:00Z', what: 'Intake submitted' },
+      { at: '2026-12-05T10:00:00Z', what: 'Email from jamie@middlesex.example' },
+      { at: '2026-12-06T10:00:00Z', what: 'Options sent at $48,000' },
+    ],
+    urls: { enterprise: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}`, basecampList: null, basecampProject: null, website: null },
+  };
+}
+
+describe('scrubLine: amounts never reach Basecamp', () => {
+  it.each([
+    ['$48,000 a year', true], ['48000', true], ['about 48,000', true], ['budget 120000.50', true], ['USD 5k', true],
+    ['$50k', true], ['4 people, 6 hours a week', false], ['Started in 2026', false], ['Month-end close', false],
+  ])('%s → hidden %s', (s, hidden) => {
+    expect(scrubLine(s) === HIDDEN).toBe(hidden);
+  });
+  it('collapses whitespace and caps length', () => {
+    expect(scrubLine('  a \n\n b  ')).toBe('a b');
+    expect(scrubLine('x'.repeat(500))).toHaveLength(300);
+  });
+  it('null and undefined are empty', () => { expect(scrubLine(null)).toBe(''); expect(scrubLine(undefined)).toBe(''); });
+});
+
+describe('briefHtml: the fixed template', () => {
+  const html = briefHtml(file(), NOW);
+  it('carries the brief fields', () => {
+    for (const s of ['Middlesex Glass', 'Jamie Morse, Controller', 'Finance', '<strong>People doing the work:</strong> 4',
+      '<strong>Hours a year:</strong> 338', 'Month-end close', 'Manual reconciliations', 'started', 'Intake submitted', 'Dec 8, 2026']) {
+      expect(html).toContain(s);
+    }
+    expect(html).toContain(`<a href="https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}">Enterprise record</a>`);
+  });
+  it('leaves out amounts, contact details, emails, calls, pilot options and the proposal', () => {
+    for (const s of ['48,000', '48000', '120,000', '$50k', 'jamie@middlesex.example', '555-0101', 'TRANSCRIPT-SECRET-WORDS', 'Pilot A', 'budget']) {
+      expect(html).not.toContain(s);
+    }
+    expect(html).toContain(HIDDEN); // the money timeline line is replaced, not dropped silently
+  });
+  it('escapes every value: no markup from the customer reaches Basecamp', () => {
+    const h = briefHtml(file({ company: '<script>alert(1)</script>', process: 'a "quoted" & <b>bold</b> \'line\'' }), NOW);
+    expect(h).not.toContain('<script>');
+    expect(h).not.toContain('<b>bold</b>');
+    expect(h).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(h).toContain('a &quot;quoted&quot; &amp; &lt;b&gt;bold&lt;/b&gt; &#39;line&#39;');
+  });
+  it('a non-https record link is left out', () => {
+    const f = file(); f.urls.enterprise = 'javascript:alert(1)';
+    expect(briefHtml(f, NOW)).not.toContain('Enterprise record');
+  });
+  it('an unreadable customer record still posts a short Brief', () => {
+    const f = file(); f.base = { unavailable: 'SectionReadError' };
+    const h = briefHtml(f, NOW);
+    expect(h).toContain('could not be read');
+    expect(h).not.toContain('Jamie');
+  });
+  it('blank fields say "not stated"', () => {
+    expect(briefHtml(file({ department: '', peopleCount: null }), NOW)).toContain('<strong>Department:</strong> not stated');
+  });
+});
+
+describe('briefKey: once per Brief per Central day', () => {
+  it('same Brief, same Central day → same key; next day or changed Brief → new key', () => {
+    const h = briefHtml(file(), NOW);
+    expect(briefKey(h, NOW)).toBe(briefKey(h, new Date('2026-12-09T05:59:00Z'))); // 11:59 PM Central, Dec 8
+    expect(briefKey(h, NOW)).not.toBe(briefKey(h, new Date('2026-12-09T06:01:00Z')));
+    expect(briefKey(h, NOW)).not.toBe(briefKey(h + 'x', NOW));
+    expect(briefKey(h, NOW)).toMatch(/^brief:2026-12-08:[0-9a-f]{16}$/);
+  });
+  it('centralDay is the Central calendar day', () => {
+    expect(centralDay(new Date('2026-12-09T05:00:00Z'))).toBe('2026-12-08');
+  });
+});
+
+function deps(over: Partial<BriefPostDeps> = {}) {
+  const claimed = new Set<string>();
+  const posts: string[] = [];
+  const calls = { claim: 0, release: 0, find: 0, logs: [] as Array<[string, string | undefined]> };
+  const d: BriefPostDeps = {
+    identity: () => 'match',
+    claim: async (_i, k) => { calls.claim++; if (claimed.has(k)) return false; claimed.add(k); return true; },
+    release: async (_i, k) => { calls.release++; claimed.delete(k); },
+    post: async (h) => { posts.push(h); },
+    findMarker: async (m) => { calls.find++; return posts.some((p) => p.includes(m)); },
+    log: (e, _c, cls) => { calls.logs.push([e, cls]); },
+    ...over,
+  };
+  return { d, posts, calls, claimed };
+}
+const timeout = () => Object.assign(new Error('timed out'), { error_class: 'TimeoutError' });
+
+describe('postBrief', () => {
+  it('posts once, ending with the visible marker, and never looks it up first', async () => {
+    const { d, posts, calls } = deps();
+    const out = await postBrief(ID, file(), NOW, d);
+    expect(out).toEqual({ posted: true, key: expect.stringMatching(/^brief:2026-12-08:/) });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toContain(`ref ${briefMarker((out as { key: string }).key)}`);
+    expect(calls.find).toBe(0);
+  });
+  it('idempotent: the same Brief pressed twice posts once ("just posted")', async () => {
+    const { d, posts } = deps();
+    await postBrief(ID, file(), NOW, d);
+    expect(await postBrief(ID, file(), NOW, d)).toEqual({ posted: false, reason: 'just_posted' });
+    expect(posts).toHaveLength(1);
+  });
+  it('a changed Brief posts again', async () => {
+    const { d, posts } = deps();
+    await postBrief(ID, file(), NOW, d);
+    await postBrief(ID, file({ stage: 'Proposal' }), NOW, d);
+    expect(posts).toHaveLength(2);
+  });
+  it('identity mismatch: nothing is claimed or posted, and it is logged', async () => {
+    const { d, posts, calls } = deps({ identity: () => 'mismatch' });
+    expect(await postBrief(ID, file(), NOW, d)).toEqual({ posted: false, reason: 'identity_mismatch' });
+    expect(posts).toHaveLength(0);
+    expect(calls.claim).toBe(0);
+    expect(calls.logs).toEqual([['intake_brief_post_refused', 'BasecampIdentityMismatch']]);
+  });
+  it.each(['unknown', null] as const)('identity %s still posts (only a known mismatch refuses)', async (v) => {
+    const { d, posts } = deps({ identity: () => v });
+    await postBrief(ID, file(), NOW, d);
+    expect(posts).toHaveLength(1);
+  });
+  it('a plain failure releases the claim, never looks, and throws; pressing again posts', async () => {
+    let fail = true;
+    const { d, posts, calls } = deps();
+    const real = d.post;
+    d.post = async (h) => { if (fail) throw Object.assign(new Error('500'), { error_class: 'UpstreamUnavailable' }); return real(h); };
+    const err = await postBrief(ID, file(), NOW, d).catch((e) => e);
+    expect(err).toBeInstanceOf(BriefPostFailed);
+    expect(err.errorClass).toBe('UpstreamUnavailable');
+    expect(err.timedOut).toBe(false);
+    expect(calls.find).toBe(0);
+    expect(calls.release).toBe(1);
+    fail = false;
+    expect((await postBrief(ID, file(), NOW, d)).posted).toBe(true);
+    expect(posts).toHaveLength(1);
+  });
+  it('a timeout that landed is found by its marker: kept as posted, claim kept, never posted twice', async () => {
+    const { d, posts, calls } = deps();
+    d.post = async (h) => { posts.push(h); throw timeout(); };
+    expect((await postBrief(ID, file(), NOW, d)).posted).toBe(true);
+    expect(calls.find).toBe(1);
+    expect(calls.release).toBe(0);
+    expect(await postBrief(ID, file(), NOW, d)).toEqual({ posted: false, reason: 'just_posted' });
+    expect(posts).toHaveLength(1);
+  });
+  it('a timeout that did not land releases and throws timedOut', async () => {
+    const { d, calls } = deps({ post: async () => { throw timeout(); } });
+    const err = await postBrief(ID, file(), NOW, d).catch((e) => e);
+    expect(err.timedOut).toBe(true);
+    expect(calls.release).toBe(1);
+    expect(calls.logs.map((l) => l[0])).toEqual(['intake_brief_post_failed']);
+  });
+  it('a timeout whose lookup also fails releases, logs both, and throws timedOut', async () => {
+    const { d, calls } = deps({ post: async () => { throw timeout(); }, findMarker: async () => { throw Object.assign(new Error('x'), { name: 'BcPaginationLimitError' }); } });
+    const err = await postBrief(ID, file(), NOW, d).catch((e) => e);
+    expect(err.timedOut).toBe(true);
+    expect(calls.release).toBe(1);
+    expect(calls.logs).toEqual([['intake_brief_lookup_failed', 'BcPaginationLimitError'], ['intake_brief_post_failed', 'TimeoutError']]);
+  });
+});
+
+describe('intakeBcEvents: the once-only ledger', () => {
+  beforeEach(() => resetIntakeBcEventsSchema());
+  function fakeQ() {
+    const rows = new Set<string>();
+    const sqls: string[] = [];
+    const q: IntakeQ = async <T>(sql: string, r: Record<string, unknown>) => {
+      sqls.push(sql);
+      const k = `${r.intakeId}|${r.key}`;
+      if (/^INSERT/.test(sql)) { if (rows.has(k)) return [] as T[]; rows.add(k); return [{ event_key: r.key }] as unknown as T[]; }
+      if (/^DELETE/.test(sql)) rows.delete(k);
+      return [] as T[];
+    };
+    return { q, rows, sqls };
+  }
+  it('claims once per (intake, key); release lets it claim again; the table is created first, once', async () => {
+    const { q, sqls } = fakeQ();
+    const ev = intakeBcEvents(q);
+    expect(await ev.claim(ID, 'k')).toBe(true);
+    expect(await ev.claim(ID, 'k')).toBe(false);
+    expect(await ev.claim(ID, 'k2')).toBe(true);
+    await ev.release(ID, 'k');
+    expect(await ev.claim(ID, 'k')).toBe(true);
+    expect(sqls[0]).toBe(INTAKE_BC_EVENTS_DDL);
+    expect(sqls.filter((s) => s === INTAKE_BC_EVENTS_DDL)).toHaveLength(1);
+    expect(sqls.find((s) => /^INSERT/.test(s))).toMatch(/ON CONFLICT \(intake_id, event_key\) DO NOTHING RETURNING/);
+  });
+  it('a failed CREATE is retried on the next call, and the error propagates', async () => {
+    let n = 0;
+    const { q: inner } = fakeQ();
+    const q: IntakeQ = async <T>(sql: string, r: Record<string, unknown>, t?: 'select' | 'raw') => {
+      if (sql === INTAKE_BC_EVENTS_DDL && n++ === 0) throw new Error('db down');
+      return inner<T>(sql, r, t);
+    };
+    const ev = intakeBcEvents(q);
+    await expect(ev.claim(ID, 'k')).rejects.toThrow('db down');
+    expect(await ev.claim(ID, 'k')).toBe(true);
+  });
+  it('the DDL is additive and keyed on (intake_id, event_key)', () => {
+    expect(INTAKE_BC_EVENTS_DDL).toMatch(/^CREATE TABLE IF NOT EXISTS intake_bc_events/);
+    expect(INTAKE_BC_EVENTS_DDL).toContain('PRIMARY KEY (intake_id, event_key)');
+  });
+});

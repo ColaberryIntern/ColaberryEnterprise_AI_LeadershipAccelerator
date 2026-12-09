@@ -10,9 +10,17 @@ import { sendValidated } from '../campusRoutes';
  *                                         the Basecamp to-do list each intake already has, so the board can link it)
  *   GET  /api/board/e-intake/:id          one customer's whole file and its plain-text rendering (no signed links)
  *   POST /api/board/e-intake/:id/links    fresh Command Center and demo links, made on this click, never logged or stored
+ *   GET  /api/board/e-intake/:id/links    EI2: what the card's buttons point at (Basecamp list or project, the Enterprise
+ *                                         record, whether a Command Center exists and why not). Read only; NO signed link
+ *                                         is minted here (clientDemoView links:false): the POST above mints on the click.
+ *   POST /api/board/e-intake/:id/brief-post  EI2 📤 Post Brief: an EMPTY body (strict); the server renders the Brief from
+ *                                         the client file (intakeBriefPost.ts) and posts it once on the intake's Basecamp
+ *                                         list. 409 NoTicket (no list), 502 BasecampIdentityMismatch (nothing posted),
+ *                                         502 when Basecamp did not take it (claim released; pressing again retries).
  *
  * Every route sits behind requireBoard (boardRoutes) and requireEIntakeViewer. 401 no token, 403 anyone but Ali,
- * 404 unknown or malformed id, 500 logged with its class and one safe sentence. Reads only: nothing here writes.
+ * 404 unknown or malformed id, 500 logged with its class and one safe sentence. Only brief-post writes (one Basecamp
+ * comment and one intake_bc_events row).
  */
 const router = Router();
 const BASE = '/api/board/e-intake';
@@ -91,6 +99,76 @@ router.post(`${BASE}/:id/links`, requireEIntakeViewer, async (req: Request, res:
     res.set('Cache-Control', 'no-store');
     sendValidated(res, LinksOut, v, 'board_e_intake_links');
   } catch (err) { fail(res, err, 'board_e_intake_links_failed'); }
+});
+
+const IntakeLinksOut = z.object({
+  ticket: z.object({ url: z.string().url(), label: z.enum(['Basecamp list', 'Basecamp project']) }).strict().nullable(),
+  record: z.object({ url: z.string().url() }).strict(),
+  commandCenter: z.object({ available: z.boolean(), reason: z.string().nullable() }).strict(),
+}).strict();
+const BriefPostIn = z.object({}).strict();
+const BriefPostOut = z.object({ posted: z.boolean(), message: z.string() }).strict();
+
+router.get(`${BASE}/:id/links`, requireEIntakeViewer, async (req: Request, res: Response) => {
+  try {
+    const i = await loadIntake(req, res);
+    if (!i) return;
+    const { basecampListUrl, basecampProjectUrl } = await import('../../services/enterpriseIntake/enterpriseClientDetail');
+    const { clientDemoView } = await import('../../services/enterpriseIntake/enterpriseIntakeDemo');
+    const { env } = await import('../../config/env');
+    const list = basecampListUrl(i), project = basecampProjectUrl(i);
+    const ticket = list ? { url: list, label: 'Basecamp list' as const } : project ? { url: project, label: 'Basecamp project' as const } : null;
+    const v = await clientDemoView(i, new Date(), { links: false }); // the state only: nothing is minted here
+    const available = v.state === 'ready';
+    res.set('Cache-Control', 'no-store');
+    sendValidated(res, IntakeLinksOut, {
+      ticket,
+      record: { url: `${(env.frontendUrl || 'https://enterprise.colaberry.ai').replace(/\/+$/, '')}/admin/enterprise-clients/${i.id}` },
+      commandCenter: { available, reason: available ? null : v.message },
+    }, 'board_e_intake_link_targets');
+  } catch (err) { fail(res, err, 'board_e_intake_link_targets_failed'); }
+});
+
+router.post(`${BASE}/:id/brief-post`, requireEIntakeViewer, async (req: Request, res: Response) => {
+  const body = BriefPostIn.safeParse(req.body ?? {});
+  if (!body.success) { res.status(400).json({ error: 'Post Brief takes no content: the server writes the Brief.', error_class: 'ValidationError' }); return; }
+  try {
+    const i = await loadIntake(req, res);
+    if (!i) return;
+    const { intakeBasecampEnabled } = await import('../../services/enterpriseIntake/enterpriseIntakeBasecamp');
+    if (!intakeBasecampEnabled() || !i.bc_todolist_id) {
+      res.status(409).json({ error: 'This customer has no Basecamp list yet.', error_class: 'NoTicket' }); return;
+    }
+    const { clientFileFor } = await import('../../services/enterpriseIntake/enterpriseClientFile');
+    const { postBrief, BriefPostFailed } = await import('../../services/enterpriseIntake/intakeBriefPost');
+    const { intakeBcEvents } = await import('../../services/enterpriseIntake/intakeBcEvents');
+    const { bcPost, bcGetAll } = await import('../../services/ops/basecampClient');
+    const { lastBcIdentityCheck } = await import('../../services/ops/basecampToken');
+    const { env } = await import('../../config/env');
+    const path = `/buckets/${env.enterpriseIntakeBcProjectId}/recordings/${i.bc_todolist_id}/comments.json`;
+    const events = intakeBcEvents();
+    try {
+      const out = await postBrief(i.id, await clientFileFor(i, env.frontendUrl), new Date(), {
+        identity: () => lastBcIdentityCheck()?.outcome ?? null,
+        claim: (id, key) => events.claim(id, key),
+        release: (id, key) => events.release(id, key),
+        post: async (html) => { await bcPost(path, { content: html }); },
+        findMarker: async (marker) => (await bcGetAll<{ content?: string }>(path)).some((c) => String(c?.content ?? '').includes(marker)),
+        log: (event, context, errorClass) => console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend',
+          event, outcome: 'failure', error_class: errorClass, context })),
+      });
+      if (!out.posted && out.reason === 'identity_mismatch') {
+        res.status(502).json({ error: 'Basecamp is not signed in as Ali, so nothing was posted.', error_class: 'BasecampIdentityMismatch' }); return;
+      }
+      sendValidated(res, BriefPostOut, out.posted
+        ? { posted: true, message: 'The Brief is on the customer\'s Basecamp list.' }
+        : { posted: false, message: 'This Brief was just posted. Nothing has changed since.' }, 'board_e_intake_brief_post');
+    } catch (err) {
+      if (!(err instanceof BriefPostFailed)) throw err;
+      res.status(502).json({ error: err.timedOut ? 'Basecamp did not answer in time. It may have posted: check the list before pressing again.'
+        : 'Basecamp did not take the Brief. Nothing was posted; press again to retry.', error_class: err.errorClass });
+    }
+  } catch (err) { fail(res, err, 'board_e_intake_brief_post_failed'); }
 });
 
 export default router;
