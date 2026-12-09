@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import SeoV2 from '../../components/publicV2/SeoV2';
 import Icon from '../../components/publicV2/Icon';
 import { getUTMParams } from '../../services/utmService';
-import { identifyVisitor } from '../../utils/tracker';
+import { identifyVisitor, trackEvent } from '../../utils/tracker';
 import { createIntake } from '../../services/enterpriseIntakeApi';
 import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import DemoPilotIntake from './DemoPilotIntake';
+import { PrivacyNote, SampleDemo } from './DemoPilotTrust';
+import { DEMO_PILOT_EVENTS, funnelProps } from './demoPilotFunnel';
 import {
   DEPARTMENTS,
   EMPTY,
@@ -48,8 +50,19 @@ export function DemoPilotV2(): React.ReactElement {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
+  // W50: funnel events, each once per visit (see demoPilotFunnel).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!token) trackEvent(DEMO_PILOT_EVENTS.view, funnelProps(getUTMParams()));
+    // Only the first render of the form page counts as a view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void => {
+    if (!started.current) {
+      started.current = true;
+      trackEvent(DEMO_PILOT_EVENTS.start, funnelProps(getUTMParams(), { first_field: e.target.name }));
+    }
     const { name, value, type } = e.target;
     const checked = (e.target as HTMLInputElement).checked;
     setForm((p) => ({ ...p, [name]: type === 'checkbox' ? checked : value }));
@@ -75,6 +88,7 @@ export function DemoPilotV2(): React.ReactElement {
           pageUrl: window.location.href,
         }),
       );
+      trackEvent(DEMO_PILOT_EVENTS.submit, funnelProps(utm, { service: form.service }));
       identifyVisitor(form.email.trim(), {
         name: form.fullName.trim(),
         company: form.company.trim(),
@@ -160,6 +174,7 @@ export function DemoPilotV2(): React.ReactElement {
                 Tell us about one process and two numbers. Then talk to our AI for 10 minutes, so our
                 first meeting starts with your pilot options.
               </p>
+              <SampleDemo onOpen={() => trackEvent(DEMO_PILOT_EVENTS.sample, funnelProps(getUTMParams()))} />
               <h2 id="cbv2-dp-next" className="cbv2-sr-only">
                 What happens after you send this
               </h2>
@@ -180,38 +195,10 @@ export function DemoPilotV2(): React.ReactElement {
               <h2 id="cbv2-dp-form" className="cbv2-sr-only">
                 Book a demo pilot
               </h2>
-              <div className="cbv2-fgrid5">
-                {field('fullName', 'dp-name', 'Your name', { autoComplete: 'name' })}
-                {field('email', 'dp-email', 'Work email', { type: 'email', autoComplete: 'email' })}
-              </div>
-              <div className="cbv2-fgrid5">
-                {field('company', 'dp-company', 'Company', { autoComplete: 'organization' })}
-                {field('role', 'dp-role', 'Your role', { autoComplete: 'organization-title' })}
-              </div>
-              <div className="cbv2-fgrid5">
-                {field('website', 'dp-website', <>Company website <small>optional</small></>, {
-                  autoComplete: 'url',
-                  placeholder: 'e.g. acme.com',
-                })}
-                {field('phone', 'dp-phone', 'Mobile number', {
-                  type: 'tel',
-                  inputMode: 'tel',
-                  autoComplete: 'tel',
-                  required: true,
-                })}
-              </div>
-              {/* PH1: always shown beside the phone, unticked, never required. It is also the
-                  grant the AI interview call rests on: no tick, no "Call me now". */}
-              <div className="cbv2-consent5">
-                <input
-                  type="checkbox"
-                  id="dp-phone-consent"
-                  name="callConsent"
-                  checked={form.callConsent}
-                  onChange={change}
-                />
-                <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
-              </div>
+              {/* W50: the process first, while they are interested; contact details last
+                  (email and phone are the most-abandoned fields on a form, so they come once the
+                  visitor has already invested in the answer). */}
+              <p className="cbv2-dpx-part">Part 1 of 2 · Your process</p>
 
               {/* R23 Phase 5: an answer is required and the stored value is the plan key.
                   "Not sure yet" is a real answer, so requiring one asks for a click, not a
@@ -306,6 +293,40 @@ export function DemoPilotV2(): React.ReactElement {
                 placeholder: 'e.g. our CFO and IT lead',
               })}
 
+              <p className="cbv2-dpx-part cbv2-dpx-part--two">Part 2 of 2 · How we reach you</p>
+              <div className="cbv2-fgrid5">
+                {field('fullName', 'dp-name', 'Your name', { autoComplete: 'name' })}
+                {field('email', 'dp-email', 'Work email', { type: 'email', autoComplete: 'email' })}
+              </div>
+              <div className="cbv2-fgrid5">
+                {field('company', 'dp-company', 'Company', { autoComplete: 'organization' })}
+                {field('role', 'dp-role', 'Your role', { autoComplete: 'organization-title' })}
+              </div>
+              <div className="cbv2-fgrid5">
+                {field('website', 'dp-website', <>Company website <small>optional</small></>, {
+                  autoComplete: 'url',
+                  placeholder: 'e.g. acme.com',
+                })}
+                {field('phone', 'dp-phone', 'Mobile number', {
+                  type: 'tel',
+                  inputMode: 'tel',
+                  autoComplete: 'tel',
+                  required: true,
+                })}
+              </div>
+              {/* PH1: always shown beside the phone, unticked, never required. It is also the
+                  grant the AI interview call rests on: no tick, no "Call me now". */}
+              <div className="cbv2-consent5">
+                <input
+                  type="checkbox"
+                  id="dp-phone-consent"
+                  name="callConsent"
+                  checked={form.callConsent}
+                  onChange={change}
+                />
+                <label htmlFor="dp-phone-consent">{PHONE_CONSENT_TEXT}</label>
+              </div>
+
               <div className="cbv2-consent5">
                 <input
                   type="checkbox"
@@ -325,6 +346,8 @@ export function DemoPilotV2(): React.ReactElement {
                   {serverError}
                 </p>
               ) : null}
+
+              <PrivacyNote />
 
               <button className="cbv2-btn cbv2-btn--primary cbv2-fcard5__go" type="submit" disabled={submitting}>
                 {submitting ? 'Sending…' : 'Book my demo pilot'}
