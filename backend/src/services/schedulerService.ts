@@ -53,7 +53,6 @@ import { sendSessionReminder, sendMissedSessionEmail, sendAbsenceAlert } from '.
 // wrong for it.
 import { classInstant } from './centralDate';
 import { hoursUntil, openHouseEventIdOf, reminderWindowFor } from './openHouseReminderPolicy';
-import { listRegistrationsAwaitingReminder, markRegistrationReminded } from './openHouseReminders';
 import LiveSession from '../models/LiveSession';
 import RoomBooking from '../models/RoomBooking';
 import CommunityRoom from '../models/CommunityRoom';
@@ -63,6 +62,8 @@ import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomS
 import { instrumentCronJob } from './cronInstrumentation';
 import { heldBySendStop } from './scheduling/schedulerSendStop';
 import { readSessionReminderStopA, remindCohortSession } from './scheduling/cohortSessionReminders';
+import { remindOpenHouseRegistrations } from './scheduling/openHouseRegistrationReminders';
+import type { AutomatedSendStopVerdict } from './automatedSendStop';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
@@ -3181,7 +3182,7 @@ export function startScheduler(): void {
    *     already under way — sends to nobody and says so in the log. A missed
    *     reminder can be re-sent by hand; mail that went out cannot be recalled.
    */
-  async function runOpenHouseReminderSweep(session: any): Promise<void> {
+  async function runOpenHouseReminderSweep(session: any, stopA: AutomatedSendStopVerdict): Promise<void> {
     const eventId = openHouseEventIdOf(session);
     if (!eventId) return; // unreachable from the call site; kept so this is safe alone
 
@@ -3205,58 +3206,10 @@ export function startScheduler(): void {
     const window = reminderWindowFor(hoursUntil(startsAt, new Date()));
     if (!window) return; // too early, or already started
 
-    const pending = await listRegistrationsAwaitingReminder(eventId, window);
-    if (pending.length === 0) return;
-
-    // Suppression is checked where the account is known. A registration with no
-    // enrollment still gets its reminder: they asked for this specific event, and
-    // the note is transactional rather than marketing.
-    const withAccounts = pending.filter((r) => r.enrollment_id);
-    const enrollments = withAccounts.length
-      ? await Enrollment.findAll({ where: { id: withAccounts.map((r) => r.enrollment_id as string) } })
-      : [];
-    const suppressedIds = new Set(
-      enrollments.filter((e: any) => isNotificationSuppressed(e)).map((e: any) => String(e.id)),
-    );
-
-    let sent = 0;
-    let withheld = 0;
-    for (const r of pending) {
-      if (r.enrollment_id && suppressedIds.has(String(r.enrollment_id))) {
-        // Stamped anyway: the decision for this window has been made for this
-        // person, and leaving it null would re-evaluate them every thirty minutes.
-        await markRegistrationReminded(r.registration_id, window);
-        withheld += 1;
-        continue;
-      }
-      // Stop guard (R4 stop B): NOT stamped and not sent; the sweep stops here.
-      if (await heldBySendStop('open_house_reminder', 'B', { session_id: String(session.id) })) break;
-      try {
-        await sendSessionReminder({
-          to: r.email,
-          fullName: r.name || '',
-          sessionTitle: session.title,
-          sessionNumber: session.session_number,
-          sessionDate: session.session_date,
-          startTime: session.start_time,
-          sessionId: String(session.id),
-          meetingLink: session.meeting_link || null,
-          materialsJson: session.materials_json || null,
-          isOneHour: window === '1h',
-          isOpenHouse: true,
-        });
-        // Stamped immediately after the send, per recipient, so an interrupted
-        // sweep re-sends at most the one in flight rather than the whole list.
-        await markRegistrationReminded(r.registration_id, window);
-        sent += 1;
-      } catch (err: any) {
-        // NOT stamped: a failed send is retried on the next tick while the window
-        // is still open. That is the one case where a duplicate is possible, and
-        // it is the right trade against silence.
-        console.error(`[Scheduler] Open House ${window} reminder failed for ${redactForLogs(r.email)}:`, err.message);
-      }
-    }
-    console.log(`[Scheduler] Open House ${eventId}: ${window} reminder sent to ${sent}, withheld from ${withheld} paused`);
+    // Recipient loop (moved to scheduling/openHouseRegistrationReminders.ts, X4): paused
+    // accounts withheld, stop B per send, per-registration stamps; a hold by the stop
+    // (A or B) stamps the held registrations so nothing is released later (X5).
+    await remindOpenHouseRegistrations(session, eventId, window, stopA);
   }
 
   // Session reminders: check every 30 minutes. Arming is persisted on the session
@@ -3265,11 +3218,11 @@ export function startScheduler(): void {
   // sweep re-mailed the whole cohort — see ensureSessionReminderSchema.ts.
   cron.schedule('*/30 * * * *', () => {
     instrumentCronJob('SessionReminders', async () => {
-      // Stop guard (R4 stop A): while stopped, no reminder is sent; a cohort session the
-      // stop holds is ARMED anyway (terminal hold, X5; see cohortSessionReminders.ts).
+      // Stop guard (R4 stop A): while stopped, no reminder is sent; a cohort session or
+      // Open House registration the stop holds is stamped anyway (terminal hold, X5; see
+      // cohortSessionReminders.ts / openHouseRegistrationReminders.ts).
       // Meet links are still ensured (not contact).
       const reminderStopA = await readSessionReminderStopA();
-      const remindersStopped = reminderStopA.stopped;
       // 24-hour reminders
       const upcoming24h = await getUpcomingSessions(24);
       for (const session of upcoming24h) {
@@ -3287,7 +3240,7 @@ export function startScheduler(): void {
         // registrants are Explorers, and that cohort held 957 accounts against 2
         // registrations on 2026-11-10.
         if (openHouseEventIdOf(session)) {
-          if (!remindersStopped) await runOpenHouseReminderSweep(session);
+          await runOpenHouseReminderSweep(session, reminderStopA);
           continue;
         }
         // Cohort reminder (moved to cohortSessionReminders.ts, X4): per-session

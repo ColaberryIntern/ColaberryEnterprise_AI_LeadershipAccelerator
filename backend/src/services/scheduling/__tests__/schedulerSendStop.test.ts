@@ -64,7 +64,12 @@ describe('schedulerService call sites (static)', () => {
     expect(found).toBe(true);
   }
 
-  it('Open House reminders check the stop before each send', () => guardedBefore('open_house_reminder', 'sendSessionReminder('));
+  it('Open House reminders go through openHouseRegistrationReminders with the tick-level stop A verdict', () => {
+    // Behaviour (stop A / stop B / stamping) is tested in openHouseRegistrationReminders.test.ts.
+    expect(src).toContain('await runOpenHouseReminderSweep(session, reminderStopA);');
+    expect(src).toContain('await remindOpenHouseRegistrations(session, eventId, window, stopA);');
+    expect(src).not.toContain('sendSessionReminder({'); // no direct reminder send left in the scheduler
+  });
   it('missed-session mail is gated on the stop', () => {
     expect(src).toMatch(/const missedStopped = await heldBySendStop\('missed_session_email'[\s\S]{0,120}if \(!missedStopped\) await sendMissedSessionEmail\(/);
   });
