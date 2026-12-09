@@ -15,8 +15,8 @@ jest.mock('nodemailer', () => ({
   default: { createTransport: () => ({ sendMail: (...a: unknown[]) => mockSendMail(...a) }) },
 }));
 jest.mock('../../config/env', () => ({
-  env: { mandrillApiKey: 'test-key', smtpUser: '', smtpPass: '', emailFrom: 'info@colaberry.com', frontendUrl: 'https://app.example.test',
-    trainingWelcomeFromName: 'Colaberry', trainingWelcomeFromEmail: 'info@colaberry.com' },
+  env: { mandrillApiKey: 'test-key', smtpUser: '', smtpPass: '', emailFrom: 'sender@example.test', frontendUrl: 'https://app.example.test',
+    trainingWelcomeFromName: 'Colaberry', trainingWelcomeFromEmail: 'sender@example.test' },
 }));
 jest.mock('../../services/settingsService', () => ({
   getTestOverrides: jest.fn().mockResolvedValue({ enabled: false, email: '', phone: '' }),
@@ -33,10 +33,12 @@ jest.mock('../../services/launchSafety', () => ({
 jest.mock('../../services/communicationLogService', () => ({ logCommunication: jest.fn().mockResolvedValue({}) }));
 
 import * as emailService from '../../services/emailService';
-import type { EmailPurpose } from '../../services/email/emailPurpose';
+import { INTERNAL_EMAIL_DOMAINS, type EmailPurpose } from '../../services/email/emailPurpose';
 import { readSendOutcome } from '../../services/email/sendOutcome';
 
 const OUTSIDE = 'pat@example.test';
+// Built from the policy constant so no internal address is written into the (public) repo.
+const INTERNAL = `ops@${INTERNAL_EMAIL_DOMAINS[0]}`;
 type Flag = 'on' | 'off' | 'unreadable';
 function setFlag(f: Flag): void {
   mockStrict.mockReset();
@@ -45,7 +47,7 @@ function setFlag(f: Flag): void {
 }
 
 beforeEach(() => {
-  mockSendMail.mockReset().mockResolvedValue({ messageId: 'm1', accepted: [OUTSIDE], rejected: [], response: '250 ok', envelope: { from: 'info@colaberry.com', to: [OUTSIDE] } });
+  mockSendMail.mockReset().mockResolvedValue({ messageId: 'm1', accepted: [OUTSIDE], rejected: [], response: '250 ok', envelope: { from: 'sender@example.test', to: [OUTSIDE] } });
   warn.mockClear();
   setFlag('off');
 });
@@ -60,7 +62,7 @@ describe('guardedSendMail by purpose', () => {
   ];
   it.each(cases)('%s with the flag %s: sent=%s', async (purpose, flag, sent, response) => {
     setFlag(flag);
-    const info = await emailService.guardedSendMail({ to: OUTSIDE, from: 'info@colaberry.com', subject: 's', text: 't' }, purpose);
+    const info = await emailService.guardedSendMail({ to: OUTSIDE, from: 'sender@example.test', subject: 's', text: 't' }, purpose);
     expect(mockSendMail).toHaveBeenCalledTimes(sent ? 1 : 0);
     if (!sent) {
       expect(info.response).toBe(response);
@@ -76,9 +78,9 @@ describe('guardedSendMail by purpose', () => {
 
   it('staff to an internal address sends with the flag on; to an outside address it is held (D13)', async () => {
     setFlag('on');
-    await emailService.guardedSendMail({ to: 'ops@colaberry.com', from: 'info@colaberry.com', subject: 's', text: 't' }, 'staff');
+    await emailService.guardedSendMail({ to: INTERNAL, from: 'sender@example.test', subject: 's', text: 't' }, 'staff');
     expect(mockSendMail).toHaveBeenCalledTimes(1);
-    const held = await emailService.guardedSendMail({ to: ['ops@colaberry.com', OUTSIDE], from: 'info@colaberry.com', subject: 's', text: 't' }, 'staff');
+    const held = await emailService.guardedSendMail({ to: [INTERNAL, OUTSIDE], from: 'sender@example.test', subject: 's', text: 't' }, 'staff');
     expect(mockSendMail).toHaveBeenCalledTimes(1);
     expect(held.response).toBe('blocked_by_kill_switch');
   });
