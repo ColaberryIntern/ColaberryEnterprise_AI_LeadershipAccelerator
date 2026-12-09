@@ -17,7 +17,8 @@
 import { env } from '../../config/env';
 import { emailHeaders, guardedSendMail, htmlToPlainText, resolveEmailRecipient } from '../emailService';
 import { redactForLogs } from '../../utils/piiRedaction';
-import { assertAutomatedSendAllowed } from '../automatedSendStop';
+import { AutomatedSendBlockedError, assertAutomatedSendAllowed } from '../automatedSendStop';
+import { killSwitchBlockCause, type EmailPurpose } from '../email/emailPurpose';
 
 export const ALI_INBOX = 'ali@colaberry.com';
 
@@ -32,7 +33,7 @@ export class EmailNotSent extends Error {
 const escapeHtml = (v: unknown): string =>
   String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-async function send(tag: string, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
+async function send(tag: string, purpose: EmailPurpose, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
   if (!env.mandrillApiKey) throw new EmailNotSent('SMTP not configured');
   const r = await resolveEmailRecipient(options.to, options.subject, { neverRedirect: options.neverRedirect });
   const info = await guardedSendMail({
@@ -84,11 +85,11 @@ export async function sendInterviewReminder(d: ReminderData): Promise<void> {
   // contact is stopped (or the switch is unreadable). The caller maps that to "claim released, attempt
   // not counted". Ali's brief below goes to staff and is exempt.
   await assertAutomatedSendAllowed('enterprise_interview_reminder');
-  await send('enterprise-interview-reminder', { to: d.to, subject: REMINDER_SUBJECT, html: buildReminderHtml(d), neverRedirect: true });
+  await send('enterprise-interview-reminder', 'automated', { to: d.to, subject: REMINDER_SUBJECT, html: buildReminderHtml(d), neverRedirect: true });
 }
 
 // --- 2. Ali's meeting brief (the HTML is built by enterpriseIntakeAliBrief) ---
 
 export async function sendAliBrief(subject: string, html: string): Promise<void> {
-  await send('enterprise-ali-brief', { to: ALI_INBOX, subject, html, neverRedirect: false });
+  await send('enterprise-ali-brief', 'staff', { to: ALI_INBOX, subject, html, neverRedirect: false });
 }

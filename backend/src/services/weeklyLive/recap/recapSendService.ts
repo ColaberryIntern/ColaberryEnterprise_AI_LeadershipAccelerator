@@ -6,6 +6,8 @@ import { lintRecapSummary, LintViolation } from './recapLint';
 import { loadRecipientPlan } from './recapRecipients';
 import { mintOptOutToken, mintRecapToken } from './recapToken';
 import * as store from './recapStore';
+import { AutomatedSendBlockedError, isAutomatedSendBlocked } from '../../automatedSendStop';
+import { killSwitchBlockCause } from '../../email/emailPurpose';
 
 /**
  * Send the recap (WL1.3). Three modes:

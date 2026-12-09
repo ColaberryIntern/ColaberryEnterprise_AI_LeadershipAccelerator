@@ -117,7 +117,7 @@ export async function postHubBugReport(req: Request, res: Response): Promise<voi
       text: buildPlainTextBody(input),
       html: buildHtmlBody(input),
       attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
-    });
+    }, 'staff');
 
     const outcome = readSendOutcome(info);
     if (!outcome.delivered) {

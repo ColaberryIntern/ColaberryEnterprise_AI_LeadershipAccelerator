@@ -150,7 +150,7 @@ function defaultDeps(): ColdReplyDeps {
     },
     send: async (mail) => {
       const { guardedSendMail } = await import('../emailService');
-      await guardedSendMail({ ...mail, headers: { 'X-Colaberry-Event': 'enterprise-cold-reply' } });
+      await guardedSendMail({ ...mail, headers: { 'X-Colaberry-Event': 'enterprise-cold-reply' } }, 'staff');
     },
     log: (event, context) => process.stdout.write(`${JSON.stringify({ timestamp: new Date().toISOString(), level: context.outcome === 'failure' ? 'error' : 'info', service: 'enterprise-cold', event, ...context })}\n`),
   };

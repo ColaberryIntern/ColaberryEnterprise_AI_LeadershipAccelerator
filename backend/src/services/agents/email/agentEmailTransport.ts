@@ -39,7 +39,7 @@ export async function sendAgentEmail(input: { identity: AgentEmailIdentity; to: 
       text: htmlToPlainText(input.html),
       // Threads the reply under the message it answers, in the person's mail client.
       headers: { ...emailHeaders(`agent-email-${input.identity.slug}`), ...(input.inReplyTo ? { 'In-Reply-To': input.inReplyTo, References: input.inReplyTo } : {}) },
-    });
+    }, 'automated');
     const response = String((info as { response?: string })?.response || '');
     if (response.startsWith('blocked_')) return { ok: false, error: response, errorClass: 'SendBlocked' };
     const rejected = (info as { rejected?: unknown[] })?.rejected;

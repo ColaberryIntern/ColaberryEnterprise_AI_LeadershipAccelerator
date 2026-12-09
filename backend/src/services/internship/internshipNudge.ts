@@ -1,6 +1,7 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
 import { readAutomatedSendStop } from '../automatedSendStop';
+import { blockedSendResult } from '../email/emailPurpose';
 
 /**
  * internshipNudge — the one message a manager can send an intern from the console.
@@ -142,7 +143,7 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
     return { outcome: 'dry_run', subject: rendered.subject, to: input.to, businessEventId };
   }
 
-  return sendOnce(
+  const result = await sendOnce(
     {
       recipient: input.to,
       subject: rendered.subject,

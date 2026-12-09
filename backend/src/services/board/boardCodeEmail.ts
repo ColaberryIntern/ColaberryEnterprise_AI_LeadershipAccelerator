@@ -13,6 +13,6 @@ export async function sendBoardSignInCode(email: string, code: string): Promise<
     + `<p>Type it into the Tab Board in VS Code. It works once and expires in 10 minutes.</p>`
     + `<p style="color:#5f5f5f;font-size:13px">If you did not try to sign in, ignore this email; nothing happens without the code.</p>`
     + `<p>- Colaberry Enterprise</p></div>`;
-  const r = await sendRawEmail({ to: [email], subject: `Your Tab Board code: ${code}`, html, text, fromName: 'Colaberry Enterprise', tag: 'tab-board-signin-code' });
+  const r = await sendRawEmail({ to: [email], subject: `Your Tab Board code: ${code}`, html, text, fromName: 'Colaberry Enterprise', tag: 'tab-board-signin-code', purpose: 'login' });
   return r.ok;
 }

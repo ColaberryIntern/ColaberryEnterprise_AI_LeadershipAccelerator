@@ -58,7 +58,7 @@ async function mailNotice(id: string, enrollmentId: string, input: FeedbackInput
   const info = await guardedSendMail({
     from: env.emailFrom, to: to.join(','), subject: feedbackSubject(input), text: feedbackText(id, who, input),
     attachments: input.screenshot ? [{ filename: input.screenshot.filename, content: input.screenshot.buffer }] : undefined,
-  });
+  }, 'staff');
   const outcome = readSendOutcome(info);
   if (!outcome.delivered) warn('career_prep_feedback_not_mailed', 'UpstreamUnavailable', { id, reason: outcome.reason });
   return outcome.delivered;

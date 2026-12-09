@@ -52,7 +52,7 @@ async function deliver(id: string, c: store.SendContext, text: string): Promise<
   const routed = await resolveEmailRecipient(to, c.subject);
   const info = await guardedSendMail({ from: `"${fromName(c.display_name, c.company)}" <${env.emailFrom}>`, to: routed.to, replyTo: String(c.member_email),
     subject: routed.subject, text,
-    headers: { 'X-MC-Tags': 'employer-follow-up', 'X-MC-Metadata': JSON.stringify({ follow_up_id: id }), 'X-MC-Track': 'clicks_textonly' } });
+    headers: { 'X-MC-Tags': 'employer-follow-up', 'X-MC-Metadata': JSON.stringify({ follow_up_id: id }), 'X-MC-Track': 'clicks_textonly' } }, 'automated');
   return info?.messageId ? { ok: true, messageId: String(info.messageId) } : { ok: false, errorClass: 'SendBlocked', error: 'blocked by kill switch or dev guard' };
 }
 

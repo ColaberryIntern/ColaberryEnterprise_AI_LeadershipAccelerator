@@ -165,7 +165,7 @@ export async function sendCertReviewEmail(
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('cert-question-review'),
-  });
+  }, 'staff');
 
   return { subject: r.subject, messageId: info?.messageId };
 }
@@ -359,7 +359,7 @@ export async function sendTriageReportEmail(
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('cert-question-triage'),
-  });
+  }, 'staff');
 
   return { subject: r.subject, messageId: info?.messageId };
 }
