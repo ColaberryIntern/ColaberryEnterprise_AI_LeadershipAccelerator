@@ -89,6 +89,7 @@ jest.mock('../../communityRooms/meetingProvider', () => ({ getMeetingProvider: (
 jest.mock('../../caseStudy/caseStudySurfaceProfiles', () => ({ getCaseStudySurfaceProfile: () => ({ publicBaseUrl: 'https://hire.refactored.ai' }) }));
 jest.mock('../../careerPrep/careerPrepFlag', () => ({ careerPrepEnabled: async () => false }));
 jest.mock('../../settingsService', () => ({ getSetting: async () => null }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { finishBooking, finishInBackground, MAX_CONFIRM_ATTEMPTS } from '../bookingConfirm';
 import { sweepBookingConfirms } from '../bookingConfirmSweep';
@@ -120,6 +121,19 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+
+describe('stop guard R4: booking mail while automated sending is stopped', () => {
+  it('every invite is held (not failed): the booking finishes with nothing sent, so nothing goes out after the stop', async () => {
+    const { stopDouble, ON: STOP_ON } = require('../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(STOP_ON);
+    try {
+      const r = await finishBooking('iv-1', { now: NOW, read: ON, learnerAllowed: allowed });
+      expect(r).toMatchObject({ status: 'done', learner: 'held', employer: 'held' });
+      expect(mockMail).not.toHaveBeenCalled();
+      expect(mockLedger.size).toBe(0);
+    } finally { stopDouble.reset(); }
+  });
+});
 
 describe('finishBooking: room and invites after the commit', () => {
   it('one room with recording OFF; the learner and every employer recipient get one message each; done', async () => {

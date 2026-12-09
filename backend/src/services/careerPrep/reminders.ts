@@ -3,6 +3,7 @@ import { sequelize } from '../../config/database';
 import { env } from '../../config/env';
 import { guardedSendMail, resolveEmailRecipient } from '../emailService';
 import { getSetting } from '../settingsService';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import { careerPrepEnabled } from './careerPrepFlag';
 import { afterQuietHours, inQuietHours, reminderTime, type ReminderKind } from './reminderTime';
 import { NotFoundError } from './sessions';
@@ -65,7 +66,14 @@ const killed = async (read: (k: string) => Promise<unknown>): Promise<boolean> =
   try { const v = await read(KILL_SWITCH); return v === true || v === 'true'; } catch { return true; }
 };
 
-export interface SendDeps { read?: (k: string) => Promise<unknown>; enabled?: (e: string) => Promise<boolean>; mail?: (to: string, name: string | null) => Promise<void> }
+export interface SendDeps {
+  read?: (k: string) => Promise<unknown>;
+  enabled?: (e: string) => Promise<boolean>;
+  mail?: (to: string, name: string | null) => Promise<void>;
+  /** Stop guard (R4): the system-wide automated-send stop (shared strict reader). True = stopped. */
+  stop?: () => Promise<boolean>;
+}
+const systemStop = async (): Promise<boolean> => (await readAutomatedSendStop('cora_reminder')).stopped;
 type Due = { id: string; enrollment_id: string; email: string | null; full_name: string | null };
 
 /** One pass of the sender. Returns how many reminders went out. */
@@ -73,6 +81,14 @@ export const STALE_HOURS = 12;
 
 export async function sendDueReminders(now = new Date(), deps: SendDeps = {}): Promise<number> {
   if (await killed(deps.read ?? getSetting)) return 0;
+  // Stop guard (R4 stop A, plan X5): while automated contact is stopped, every reminder already due
+  // takes the terminal not-sent `skipped` (error_class kill_switch) BEFORE any claim, so nothing held
+  // goes out when the switch turns off. Reminders not yet due are untouched.
+  if (await (deps.stop ?? systemStop)()) {
+    await sequelize.query(`UPDATE prep_reminders SET status = 'skipped', error_class = 'kill_switch' WHERE status = 'pending' AND send_at <= :now`,
+      { replacements: { now } });
+    return 0;
+  }
   await sequelize.query(`UPDATE prep_reminders SET status = 'skipped', error_class = 'Stale' WHERE status = 'pending' AND send_at < :cut`,
     { replacements: { cut: new Date(now.getTime() - STALE_HOURS * 3_600_000) } });
   if (inQuietHours(now)) {
@@ -91,6 +107,8 @@ export async function sendDueReminders(now = new Date(), deps: SendDeps = {}): P
 async function deliver(d: Due, deps: SendDeps): Promise<number> {
   const mark = (status: string, errorClass: string | null) => sequelize.query('UPDATE prep_reminders SET status = :s, error_class = :c WHERE id = :id', { replacements: { s: status, c: errorClass, id: d.id } });
   if (!(await (deps.enabled ?? careerPrepEnabled)(String(d.enrollment_id))) || !d.email) { await mark('skipped', d.email ? 'NotEnabled' : 'NoEmail'); return 0; }
+  // Stop guard (R4 stop B): the claim already wrote `sent`; a stop here corrects it to `skipped`/kill_switch.
+  if (await (deps.stop ?? systemStop)()) { await mark('skipped', 'kill_switch'); return 0; }
   try { await (deps.mail ?? mailReminder)(d.email, d.full_name); return 1; } catch (err) {
     await mark('failed', String((err as Error)?.name || 'UpstreamUnavailable').slice(0, 40));
     console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'career_prep_reminder_failed', outcome: 'failure', error_class: (err as Error)?.name || 'UpstreamUnavailable' }));

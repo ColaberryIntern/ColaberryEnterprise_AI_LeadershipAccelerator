@@ -74,6 +74,7 @@ jest.mock('../../emailService', () => ({ guardedSendMail: (m: unknown) => mockMa
 jest.mock('../../caseStudy/caseStudySurfaceProfiles', () => ({ getCaseStudySurfaceProfile: () => ({ publicBaseUrl: 'https://hire.refactored.ai' }) }));
 jest.mock('../../careerPrep/careerPrepFlag', () => ({ careerPrepEnabled: async () => true }));
 jest.mock('../../settingsService', () => ({ getSetting: async () => true }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { confirmBooking } from '../bookingService';
 import { finishBooking } from '../bookingConfirm';

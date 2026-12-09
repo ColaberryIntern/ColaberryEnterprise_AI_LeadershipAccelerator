@@ -5,6 +5,7 @@ import { sendOnce, type ProviderResult } from '../email/idempotentSend';
 import { isSwitchOn, SWITCHES, type Read } from './darkSwitches';
 import { draftProblem, fromName, linkIn, MAX_TRIES, mergeBody, mergedProblem, nextAttemptAt } from './followUpRules';
 import * as store from './followUpStore';
+import { readAutomatedSendStop } from '../automatedSendStop';
 
 /**
  * Career Prep v27, CP10.3 (kit F8): sends the employers' follow-ups when they come due. Every 5 minutes (Central), at
@@ -29,6 +30,10 @@ import * as store from './followUpStore';
  * clicks_textonly): Mandrill's open pixel needs HTML, so opens of plain-text mail cannot be measured and are never
  * claimed. Test mode: the recipient redirect.
  */
+/** Stop guard (R4): true while automated contact is stopped (shared strict reader; unreadable = stopped). */
+export type SystemStop = () => Promise<boolean>;
+const systemStop: SystemStop = async () => (await readAutomatedSendStop('employer_follow_up')).stopped;
+
 export const BATCH = 20;
 export const STALE_MS = 15 * 60_000;
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
@@ -61,11 +66,13 @@ function stopReason(c: store.SendContext): store.Finish | null {
 }
 
 /** Send one claimed row (attempt = this try's number). Never throws for a send failure; a database error propagates. */
-export async function sendClaimed(id: string, attempt: number, now: Date, read?: Read): Promise<Outcome> {
+export async function sendClaimed(id: string, attempt: number, now: Date, read?: Read, systemStopped: SystemStop = systemStop): Promise<Outcome> {
   const c = await store.sendContext(id);
   if (!c || c.status !== 'sending') return 'gone';
   const end = async (f: store.Finish, out: Outcome): Promise<Outcome> => ((await store.finish(id, f)) ? out : 'gone');
   if (!(await isSwitchOn(SWITCHES.employerMail, read))) return end({ status: 'held', reason: 'employer_mail_off' }, 'held');
+  // Stop guard (R4 stop B): the system-wide stop, just before the send. Terminal `held`/kill_switch (never retry/failed).
+  if (await systemStopped()) return end({ status: 'held', reason: 'kill_switch' }, 'held');
   if (attempt > MAX_TRIES) return end({ status: 'failed', reason: 'Abandoned' }, 'failed');
   const stop = stopReason(c);
   if (stop) return end(stop, stop.status === 'cancelled' ? 'cancelled' : 'failed');
@@ -86,16 +93,23 @@ export async function sendClaimed(id: string, attempt: number, now: Date, read?:
   return next ? end({ status: 'scheduled', nextAttemptAt: next, errorClass }, 'retry') : end({ status: 'failed', reason: errorClass }, 'failed');
 }
 
-export async function runFollowUpPass(now = new Date(), read?: Read): Promise<Record<Outcome, number>> {
+export async function runFollowUpPass(now = new Date(), read?: Read, stop: SystemStop = systemStop): Promise<Record<Outcome, number>> {
   const out: Record<Outcome, number> = { sent: 0, retry: 0, failed: 0, cancelled: 0, held: 0, gone: 0 };
   if (!(await isSwitchOn(SWITCHES.employerMail, read))) {
     out.held = (await store.holdDue(now, new Date(now.getTime() - STALE_MS), BATCH)).length;
     if (out.held) log('info', 'employer_follow_up_held', { held: out.held, reason: 'held: employer email is switched off' });
     return out;
   }
+  // Stop guard (R4 stop A, plan X5): the system-wide automated-send stop. Due rows take the existing terminal
+  // `held` with status_reason kill_switch (no claim, no attempt used) and are never sent later.
+  if (await stop()) {
+    out.held = (await store.holdDue(now, new Date(now.getTime() - STALE_MS), BATCH, 'kill_switch')).length;
+    if (out.held) log('info', 'employer_follow_up_held', { held: out.held, reason: 'held: automated sending is stopped (kill switch)' });
+    return out;
+  }
   for (const r of await store.claimDue(now, new Date(now.getTime() - STALE_MS), BATCH)) {
     try {
-      out[await sendClaimed(r.id, r.attempts, now, read)] += 1;
+      out[await sendClaimed(r.id, r.attempts, now, read, stop)] += 1;
     } catch (err) {
       log('warn', 'employer_follow_up_item_failed', { follow_up_id: r.id }, errClass(err));
     }

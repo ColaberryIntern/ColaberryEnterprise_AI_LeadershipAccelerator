@@ -8,6 +8,15 @@ import { getSetting } from '../settingsService';
 import { careerPrepEnabled, careerPrepEnrollmentIds } from '../careerPrep/careerPrepFlag';
 import { BROKEN_AFTER_MS } from './inboxHealth';
 import { isSwitchOn, SWITCHES } from './darkSwitches';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
+
+/** Stop guard (R4): stateless crons (X5) skip the whole pass while automated contact is stopped; nothing is written. */
+async function passStopped(source: string): Promise<boolean> {
+  const stop = await readAutomatedSendStop(source);
+  if (stop.stopped) logAutomatedSendHeld(source, 'A', stop.cause);
+  return stop.stopped;
+}
 
 /**
  * Career Prep v27, CP6.1c (kit F2): the daily forwarding test and the "forwarding broken" alert.
@@ -123,6 +132,7 @@ async function restoreTest(prev: Prev, token: string): Promise<void> {
 /** The scheduler's daily pass: one test per verified inbox of every Career Prep learner, never a same-day retry. */
 export async function runDailyTests(now = new Date(), deps: TestDeps = {}): Promise<number> {
   if (!(await testsEnabled(deps.read))) return 0;
+  if (await passStopped('cora_inbox_test')) return 0;
   const ids = await (deps.enabledIds ?? careerPrepEnrollmentIds)();
   if (!ids.length) return 0;
   const [rows] = await sequelize.query('SELECT enrollment_id FROM job_search_inboxes WHERE verified_at IS NOT NULL AND enrollment_id IN (:ids)', { replacements: { ids } });
@@ -181,6 +191,8 @@ async function alertOne(s: Spell, now: Date, deps: TestDeps): Promise<number> {
 /** Mark new broken spells, then send each spell's one alert. Returns how many alerts went out. */
 export async function sendBrokenAlerts(now = new Date(), deps: TestDeps = {}): Promise<number> {
   if (!(await testsEnabled(deps.read))) return 0;
+  // D19: the alert goes to the learner's own address (enrollments.email, alertOne below), so it is automated contact.
+  if (await passStopped('cora_inbox_broken_alert')) return 0;
   await sequelize.query(
     `UPDATE job_search_inboxes SET broken_since = last_test_at WHERE broken_since IS NULL AND verified_at IS NOT NULL
        AND last_test_at IS NOT NULL AND last_test_ms IS NULL AND last_test_at < :cut`, { replacements: { cut: new Date(now.getTime() - BROKEN_AFTER_MS) } });
