@@ -136,3 +136,62 @@ describe('POST /api/admin/approval-requests/bulk-approve', () => {
     expect(mockBulkApprove).not.toHaveBeenCalled();
   });
 });
+
+// Stop-guard R1: a kill-switch refusal is a plain 409/503 the admin page shows as-is, never a 500 or a stack.
+describe('kill switch refusals (R1)', () => {
+  const auth = () => ({ Authorization: `Bearer ${superAdminToken()}` });
+
+  it.each([
+    ['blocked_by_kill_switch', 409, /kill switch is on/],
+    ['held_by_kill_switch', 409, /held by the kill switch/],
+    ['kill_switch_unreadable', 503, /could not be read/],
+  ])('approve: %s -> %i with a plain message and no stack', async (outcome, status, msg) => {
+    mockApprove.mockResolvedValue({ outcome });
+
+    const res = await request(buildApp()).post('/api/admin/approval-requests/a1/approve').set(auth()).send({});
+
+    expect(res.status).toBe(status);
+    expect(res.body.error).toMatch(msg);
+    expect(JSON.stringify(res.body)).not.toMatch(/at .*\.ts:\d+/);
+  });
+
+  it.each([
+    [['blocked_by_kill_switch', 'blocked_by_kill_switch'], 409],
+    [['kill_switch_unreadable', 'kill_switch_unreadable'], 503],
+    [['held_by_kill_switch', 'blocked_by_kill_switch'], 409],
+  ])('bulk: every id refused by the switch (%j) -> %i, the body still lists the skips', async (reasons, status) => {
+    mockBulkApprove.mockResolvedValue({ approved: [], skipped: reasons.map((reason, i) => ({ id: `a${i}`, reason })) });
+
+    const res = await request(buildApp()).post('/api/admin/approval-requests/bulk-approve').set(auth()).send({ ids: ['a0', 'a1'] });
+
+    expect(res.status).toBe(status);
+    expect(typeof res.body.error).toBe('string');
+    expect(res.body.skipped).toHaveLength(2);
+  });
+
+  it('bulk: a mixed batch (one approved, one refused) stays 200', async () => {
+    mockBulkApprove.mockResolvedValue({ approved: ['a0'], skipped: [{ id: 'a1', reason: 'blocked_by_kill_switch' }] });
+
+    const res = await request(buildApp()).post('/api/admin/approval-requests/bulk-approve').set(auth()).send({ ids: ['a0', 'a1'] });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('bulk: refused for an ordinary reason (not_found) stays 200', async () => {
+    mockBulkApprove.mockResolvedValue({ approved: [], skipped: [{ id: 'a1', reason: 'not_found' }] });
+    const res = await request(buildApp()).post('/api/admin/approval-requests/bulk-approve').set(auth()).send({ ids: ['a1'] });
+    expect(res.status).toBe(200);
+  });
+
+  it('reject is unaffected: 200', async () => {
+    mockReject.mockResolvedValue({ outcome: 'rejected', row: { id: 'a1', status: 'rejected' } });
+    const res = await request(buildApp()).post('/api/admin/approval-requests/a1/reject').set(auth()).send({});
+    expect(res.status).toBe(200);
+  });
+
+  it('auth: a refusal path still needs a token (401, service never called)', async () => {
+    const res = await request(buildApp()).post('/api/admin/approval-requests/a1/approve').send({});
+    expect(res.status).toBe(401);
+    expect(mockApprove).not.toHaveBeenCalled();
+  });
+});
