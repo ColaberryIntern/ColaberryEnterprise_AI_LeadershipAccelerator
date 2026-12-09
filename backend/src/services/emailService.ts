@@ -6,7 +6,8 @@ import {
   isTestModeExpired, testModeAgeHours, TEST_MODE_MAX_AGE_HOURS,
 } from './email/testModeWindow';
 import { maybeRaiseTestModeAlarm, ALARM_SETTING_KEY } from './email/testModeAlarm';
-import { isKillSwitchActive } from './launchSafety';
+import { blockedSendResult, type EmailPurpose } from './email/emailPurpose';
+import { decideEmailSend, throwIfKillSwitchBlocked } from './email/emailSendVerdict';
 import type { DigestData } from './digestService';
 import { redactForLogs } from '../utils/piiRedaction';
 import { sessionDayLabel } from './centralDate';
@@ -56,11 +57,19 @@ const transporter = env.mandrillApiKey
 /**
  * SECURITY (TBI audit P0-2): the global kill switch previously did NOT stop outbound email —
  * it only flipped a DB flag the send paths never read. Every send in this module now routes
- * through this guard, so an active kill switch actually blocks delivery. Fail-open if the
- * switch state cannot be read (a transient settings-DB error must not halt all transactional
- * mail). Returns a SentMessageInfo-shaped stub when blocked so callers keep working.
+ * through this guard, so an active kill switch actually blocks delivery.
+ *
+ * PURPOSE (stop-guard release 5): every caller names why it sends (`email/emailPurpose.ts`).
+ * login, security, billing and internal-only staff mail never read the switch and keep working
+ * during a stop; automated mail is blocked while the switch is on AND when it cannot be read
+ * (fail closed). Returns a SentMessageInfo-shaped stub when blocked, with `response`
+ * `blocked_by_kill_switch` or `blocked_by_kill_switch_unreadable` and an empty messageId: a
+ * caller must read that as NOT sent (`readSendOutcome`, `killSwitchBlockCause`).
  */
-export async function guardedSendMail(options: nodemailer.SendMailOptions): Promise<nodemailer.SentMessageInfo> {
+export async function guardedSendMail(
+  options: nodemailer.SendMailOptions,
+  purpose: EmailPurpose,
+): Promise<nodemailer.SentMessageInfo> {
   // BRAND PREFLIGHT (Component E): MEASURED, DELIBERATELY NOT YET ENABLED.
   //
   // This is the one transport chokepoint for all 30 senders in this file plus
@@ -117,15 +126,20 @@ export async function guardedSendMail(options: nodemailer.SendMailOptions): Prom
     if (fallback) options = { ...options, from: fallback };
   }
 
-  if (await isKillSwitchActive()) {
+  const verdict = await decideEmailSend(purpose, options);
+  if (!verdict.send) {
     const to = Array.isArray(options.to) ? options.to.join(',') : String(options.to ?? '');
-    console.warn(`[Email] BLOCKED by kill switch — not sending to ${redactForLogs(to)} (subject: ${options.subject ?? ''})`);
+    console.warn(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'warn', service: 'backend',
+      event: 'email.blocked_by_kill_switch', outcome: 'partial', error_class: 'AutomatedSendBlocked',
+      context: { purpose, cause: verdict.cause, to: redactForLogs(to), subject: String(options.subject ?? '').slice(0, 120) },
+    }));
     return {
       messageId: '',
       accepted: [],
       rejected: to ? [to] : [],
       pending: [],
-      response: 'blocked_by_kill_switch',
+      response: verdict.response,
       envelope: { from: '', to: [] },
     } as unknown as nodemailer.SentMessageInfo;
   }
@@ -240,9 +254,9 @@ async function resolveTestRedirect(): Promise<string | null> {
  * mailbox it is complaining about. In the 2026-10-16 incident every alert that should
  * have reported the problem was swallowed exactly that way.
  *
- * Known remaining gap, deliberately not fixed here: the kill switch still suppresses
- * this, because `guardedSendMail` returns early when it is active. That is the same
- * shape of defect for a different flag and wants its own change.
+ * Release 5: this is `staff` mail, so the kill switch no longer suppresses it while every
+ * admin recipient is internal (INTERNAL_EMAIL_DOMAINS). An outside recipient makes it
+ * `automated`, and a stop still holds it.
  */
 async function raiseTestModeAlarm(enabledAt: Date | null, sink: string): Promise<void> {
   await maybeRaiseTestModeAlarm(enabledAt, sink, TEST_MODE_MAX_AGE_HOURS, {
@@ -259,7 +273,7 @@ async function raiseTestModeAlarm(enabledAt: Date | null, sink: string): Promise
         subject: message.subject,
         html: message.html,
         text: message.text,
-      });
+      }, 'staff');
     },
   });
 }
@@ -343,7 +357,7 @@ export async function sendGovOpportunitySweepEmail(data: { subject: string; html
     to: r.to,
     subject: r.subject,
     html: data.html,
-  });
+  }, 'staff');
 }
 
 export interface PreRenderedEmail {
@@ -477,6 +491,12 @@ export interface TrainingWelcomeData {
    * also a login" and have nothing to do with which words it carries.
    */
   template?: 'standard' | 'explorer';
+  /**
+   * Release 5: the same email is a login for a fresh signup (`login`, keeps working
+   * during a stop) and a bulk mailing for a recovery sweep (`automated`, stopped).
+   * Required, so every caller decides.
+   */
+  purpose: 'login' | 'automated';
 }
 
 function escapeHtml(s: string): string {
@@ -564,13 +584,13 @@ export async function sendCommunityReplyEmail(data: CommunityReplyEmailData): Pr
       // Per-event key: the same comment can never mail twice.
       'X-MC-Metadata': JSON.stringify({ comment_id: data.eventId }),
     },
-  });
+  }, 'automated');
   const sent = Boolean(info.messageId);
   console.log(`[Email] Community reply ${sent ? 'sent' : 'BLOCKED (kill switch)'} to: ${redactForLogs(r.to)} | comment: ${data.eventId}`);
   return { sent, messageId: info.messageId };
 }
 
-export function buildTrainingWelcomeHtml(data: TrainingWelcomeData): string {
+export function buildTrainingWelcomeHtml(data: Omit<TrainingWelcomeData, 'purpose'>): string {
   // The Explorer welcome is its own layout and its own copy, in its own module.
   // Delegated at the top rather than branching through the body below, so the
   // standard template stays exactly the markup it has always been and neither
@@ -686,7 +706,7 @@ export async function sendTrainingWelcome(data: TrainingWelcomeData): Promise<{ 
     // message and trips inbox-manager "automation" hard rules that archive it out of
     // the inbox. Just the Mandrill tag for reporting.
     headers: { 'X-MC-Tags': 'training-welcome' },
-  });
+  }, data.purpose);
   // guardedSendMail returns an empty messageId when the global kill switch blocks
   // the send — treat that as not-sent so callers can log/retry instead of assuming
   // delivery.
@@ -722,7 +742,7 @@ export async function sendEnrollmentConfirmation(data: EnrollmentConfirmationDat
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('enrollment-confirmation'),
-  });
+  }, 'billing');
 
   console.log(`[Email] Enrollment confirmation sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
 }
@@ -800,7 +820,7 @@ export async function sendInvoiceRequestConfirmation(data: InvoiceRequestConfirm
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('invoice-request-confirmation'),
-  });
+  }, 'billing');
 
   console.log(`[Email] Invoice request confirmation sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -887,7 +907,7 @@ export async function sendHighIntentAlert(data: HighIntentAlertData): Promise<vo
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('high-intent-alert'),
-  });
+  }, 'staff');
 
   console.log(`[Email] High-intent alert sent for: ${redactForLogs(data.name)} (score: ${data.score}) | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
 }
@@ -951,7 +971,7 @@ export async function sendNewLeadAlert(params: {
       html: alert.html,
       text: alert.text,
       headers: emailHeaders('new-lead-alert'),
-    });
+    }, 'staff');
     console.log(`[Email] New lead alert sent for lead ${params.lead.id} | msgId: ${info.messageId}`);
     return { sent: true, messageId: info.messageId, to: r.to };
   } catch (err: any) {
@@ -989,7 +1009,7 @@ export async function sendSponsorshipKitEmail(data: SponsorshipKitEmailData): Pr
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('sponsorship-kit'),
-  });
+  }, 'automated');
 
   console.log(`[Email] Sponsorship kit email sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
 }
@@ -1083,7 +1103,7 @@ export async function sendStrategyCallConfirmation(data: StrategyCallConfirmatio
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('strategy-call-confirmation'),
-  });
+  }, 'automated');
 
   console.log(`[Email] Strategy call confirmation sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
   return html;
@@ -1190,7 +1210,7 @@ export async function sendIntelligenceBrief(data: IntelligenceBriefData): Promis
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('intelligence-brief'),
-  });
+  }, 'staff');
 
   console.log(`[Email] Intelligence brief sent for: ${redactForLogs(data.name)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
 }
@@ -1593,7 +1613,7 @@ export async function sendDigestEmail(data: DigestData): Promise<void> {
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('admin-digest'),
-  });
+  }, 'staff');
 
   console.log(`[Email] ${periodLabel} digest sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
 }
@@ -1815,7 +1835,7 @@ export async function sendSessionReminder(data: SessionReminderData): Promise<vo
       html,
       text: htmlToPlainText(html),
       headers: emailHeaders('accelerator-session-reminder'),
-    });
+    }, 'automated');
   } catch (err: any) {
     // Log the failure before rethrowing. The scheduler's per-recipient .catch()
     // swallows this into a console line, so without a row here a failed reminder
@@ -1938,7 +1958,7 @@ export async function sendMissedSessionEmail(data: MissedSessionData): Promise<v
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-missed-session'),
-  });
+  }, 'automated');
 
   console.log(`[Email] Missed session email sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -2054,7 +2074,7 @@ export async function sendAbsenceAlert(data: AbsenceAlertData): Promise<void> {
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-absence-alert'),
-  });
+  }, 'staff');
 
   console.log(`[Email] Absence alert sent for: ${redactForLogs(data.enrollmentName)} | msgId: ${info.messageId}`);
 }
@@ -2113,7 +2133,7 @@ export async function sendPortalMagicLink(data: PortalMagicLinkData): Promise<vo
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-portal-magic-link'),
-  });
+  }, 'login');
 
   console.log(`[Email] Portal magic link sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -2161,7 +2181,7 @@ export async function sendEnterpriseClientLink(data: EnterpriseClientLinkData): 
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('enterprise-client-link'),
-  });
+  }, 'login');
   console.log(`[Email] Enterprise client link sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
 
@@ -2203,7 +2223,7 @@ export async function sendOrgInviteEmail(data: OrgInviteData): Promise<void> {
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-org-invite'),
-  });
+  }, 'login');
 
   console.log(`[Email] Org invite sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -2320,7 +2340,8 @@ export async function sendOrgWelcomeEmail(data: OrgWelcomeData): Promise<void> {
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-org-welcome'),
-  });
+    // Release 5: a sign-in link makes this a login (same rule as `neverRedirect` above).
+  }, data.signInToken ? 'login' : 'automated');
 
   console.log(`[Email] Org welcome sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -2579,7 +2600,7 @@ export async function sendAlertEmail(to: string, alert: { type: string; severity
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('alert-notification'),
-  });
+  }, 'staff');
 
   console.log(`[Email] Alert email sent to: ${redactForLogs(r.to)} | type: ${alert.type} | msgId: ${info.messageId}`);
 }
@@ -2658,7 +2679,7 @@ export async function sendTicketApprovalEmail(data: {
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('ai-workforce-ticket-approval'),
-  });
+  }, 'staff');
 
   console.log(`[Email] Ticket approval email sent to: ${redactForLogs(r.to)} | ticket: ${data.ticketId} | msgId: ${info.messageId}`);
 }
@@ -2684,7 +2705,7 @@ export async function sendTicketReplyConfirmation(data: {
     subject: r.subject,
     text,
     headers: emailHeaders('ai-workforce-ticket-reply-confirmation'),
-  });
+  }, 'staff');
   console.log(`[Email] Ticket reply confirmation sent to: ${redactForLogs(r.to)} | ticket #${data.ticketNumber} | msgId: ${info.messageId}`);
 }
 
@@ -2710,7 +2731,9 @@ export async function sendRawEmail(input: {
   replyTo?: string;
   /** Mandrill X-MC-Tags value, for per-campaign reporting. */
   tag?: string;
-}): Promise<{ ok: boolean; error?: string; messageId?: string }> {
+  /** Why this is sent (release 5). Required: the caller decides, tsc enforces. */
+  purpose: EmailPurpose;
+}): Promise<{ ok: boolean; error?: string; messageId?: string; errorClass?: 'AutomatedSendBlocked' }> {
   if (!transporter) {
     console.warn('[Email] SMTP not configured. Skipping send to:', input.to.join(', '));
     return { ok: false, error: 'SMTP not configured' };
@@ -2728,7 +2751,7 @@ export async function sendRawEmail(input: {
       html: input.html,
       text: input.text,
       headers: emailHeaders(input.tag ?? 'incident-notification'),
-    });
+    }, input.purpose);
     // guardedSendMail resolves (doesn't throw) when the kill switch blocks the
     // send — callers of this adapter (e.g. the incident subscriber) treat
     // ok:true as "actually delivered," so a blocked send must report false,
@@ -2861,7 +2884,7 @@ export async function sendBriefingEmail(to: string, data: ExecutiveBriefingData)
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('executive-briefing'),
-  });
+  }, 'staff');
 
   console.log(`[Email] ${isWeekly ? 'Weekly' : 'Daily'} briefing sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -2963,7 +2986,7 @@ export async function sendCurriculumImpactDigest(
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('curriculum-impact-alert'),
-  });
+  }, 'staff');
 
   console.log(
     `[Email] Curriculum impact digest sent to: ${redactForLogs(r.to)} | items: ${items.length} | msgId: ${info.messageId}`,
@@ -3015,7 +3038,7 @@ export async function sendInterviewResult(data: InterviewResultEmailData): Promi
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-interview-result'),
-  });
+  }, 'automated');
 
   console.log(`[Email] Interview result sent to: ${redactForLogs(r.to)} | week: ${data.week_number} | score: ${data.total_score} | msgId: ${info.messageId}`);
 }
@@ -3048,7 +3071,7 @@ export async function sendCommunityDigestEmail(data: CommunityDigestEmailData): 
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('community-digest'),
-  });
+  }, 'automated');
 
   console.log(`[Email] Community digest sent to: ${redactForLogs(r.to)} | date: ${data.digestDate} | msgId: ${info.messageId}`);
 }
@@ -3126,7 +3149,7 @@ export async function sendSponsorMagicLink(data: SponsorMagicLinkData): Promise<
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('accelerator-sponsor-magic-link'),
-  });
+  }, 'login');
 
   console.log(`[Email] Sponsor magic link sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
 }
@@ -3211,7 +3234,7 @@ export async function sendDeliveryClientMagicLink(
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('delivery-client-magic-link'),
-  });
+  }, 'login');
 
   // Address redacted, link omitted entirely.
   console.log(
