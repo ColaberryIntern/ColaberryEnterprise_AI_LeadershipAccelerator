@@ -9,9 +9,28 @@ jest.mock('../../emailService', () => ({
   htmlToPlainText: (h: string) => h.replace(/<[^>]+>/g, ''),
   emailHeaders: (tag: string) => ({ 'X-Tag': tag }),
 }));
+jest.mock('../../automatedSendStop', () =>
+  require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
 import { EmailNotSent, REMINDER_SUBJECT, buildReminderHtml, sendAliBrief, sendInterviewReminder } from '../enterpriseIntakeEmails';
+import { stopDouble, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
+
+describe('stop guard R4', () => {
+  afterEach(() => stopDouble.reset());
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('%s: the client reminder throws AutomatedSendBlocked and nothing is sent', async (_l, v) => {
+    stopDouble.always(v);
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it("Ali's brief goes to staff and is exempt", async () => {
+    stopDouble.always(ON);
+    await sendAliBrief('Meeting Monday: Acme', '<p>x</p>');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+  });
+});
 
 const DATA = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', link: 'https://enterprise.colaberry.ai/demo-pilot?intake=x', meetingWhen: 'Monday, November 23 at 9:00 AM Central' };
 

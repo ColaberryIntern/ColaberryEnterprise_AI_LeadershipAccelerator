@@ -100,6 +100,12 @@ export type MayaEmailOutcome =
    * It does not apply to `review` mode: composing at 1 AM is fine when a human sends it at 9.
    */
   | 'outside_send_window'
+  /**
+   * Stop guard R4 stop B: automated contact stopped between the ledger claim and the send. The
+   * row stays undelivered with detail `kill_switch`, which is this ledger's terminal not-sent
+   * state (there is no retry after a claim), so nothing is released when the stop clears.
+   */
+  | 'held'
   | 'sent'
   | 'send_failed'
   | 'error';
@@ -551,6 +557,20 @@ export async function sendMayaEmailForPurpose(
         ...base, lead_id: leadId, idempotency_key: idempotencyKey,
       });
       return { outcome: 'recorded_shadow', mode: 'shadow', idempotencyKey };
+    }
+
+    // Stop guard R4 stop B. `deps.mode()` above is stop A (strict kill-switch read in
+    // mayaPromotion.resolveMayaMode), but the ledger claim sits between it and the provider.
+    const { readAutomatedSendStop } = await import('../automatedSendStop');
+    const stop = await readAutomatedSendStop('maya_email');
+    if (stop.stopped) {
+      log('maya_email_held_kill_switch', 'failure', {
+        ...base, lead_id: leadId, idempotency_key: idempotencyKey, cause: stop.cause,
+      });
+      await deps.markFailed(idempotencyKey, 'kill_switch').catch((e: unknown) => log(
+        'maya_email_mark_failed_failed', 'failure', { ...base, idempotency_key: idempotencyKey }, e,
+      ));
+      return { outcome: 'held', mode: 'live', idempotencyKey };
     }
 
     const sent = await deps.send({
