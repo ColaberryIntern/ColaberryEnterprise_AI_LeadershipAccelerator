@@ -17,6 +17,7 @@
 import { env } from '../../config/env';
 import { emailHeaders, guardedSendMail, htmlToPlainText, resolveEmailRecipient } from '../emailService';
 import { redactForLogs } from '../../utils/piiRedaction';
+import { assertAutomatedSendAllowed } from '../automatedSendStop';
 
 export const ALI_INBOX = 'ali@colaberry.com';
 
@@ -79,6 +80,10 @@ export function buildReminderHtml(d: ReminderData): string {
 }
 
 export async function sendInterviewReminder(d: ReminderData): Promise<void> {
+  // Stop guard R4 stop B: the client-facing reminder throws AutomatedSendBlockedError while automated
+  // contact is stopped (or the switch is unreadable). The caller maps that to "claim released, attempt
+  // not counted". Ali's brief below goes to staff and is exempt.
+  await assertAutomatedSendAllowed('enterprise_interview_reminder');
   await send('enterprise-interview-reminder', { to: d.to, subject: REMINDER_SUBJECT, html: buildReminderHtml(d), neverRedirect: true });
 }
 
