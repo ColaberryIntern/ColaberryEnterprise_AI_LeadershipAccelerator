@@ -6,8 +6,14 @@ import { getStrategy, isPostCreationAllowed, isHumanExecution } from './openclaw
 import { checkCircuitBreaker } from './openclawCircuitBreaker';
 import { isRateLimited } from './openclawRateLimiter';
 import type { AgentExecutionResult, AgentAction } from '../types';
+import { checkSocialPosting, isPostingBlocked, type SocialPostingBlockCause } from '../../socialPostingGuard';
+import { holdOpenclawPostTask, holdQueuedOpenclawPosts, postingHeldAction } from './openclawPostingHold';
 
 const MAX_RETRIES = 3;
+
+/** A kill-switch hold from attemptPosting: not a failure (no retry, no fallback, no manual queue). */
+type HeldAttempt = { success: false; blocked: true; cause: SocialPostingBlockCause; error: string };
+const isHeldAttempt = (r: { success: boolean }): r is HeldAttempt => (r as Partial<HeldAttempt>).blocked === true;
 
 /**
  * OpenClaw Posting Agent
@@ -26,6 +32,15 @@ export async function runOpenclawBrowserWorkerAgent(
   const maxDelay = config.max_delay_ms || 15000;
 
   try {
+    // Kill switch (plan R3/X2): checked before ANY state change, including the orphan sweep.
+    // A block holds the queue (X5) and is a skipped run, not an error (errors[] marks a failed run).
+    const runGate = await checkSocialPosting('openclaw', 'before_claim');
+    if (!runGate.allowed) {
+      const held = await holdQueuedOpenclawPosts(runGate.cause);
+      actions.push(postingHeldAction('', runGate.cause, held));
+      return { agent_name: 'OpenclawBrowserWorkerAgent', campaigns_processed: 0, actions_taken: actions, errors: [], duration_ms: Date.now() - start, entities_processed: 0 };
+    }
+
     // ── Recovery sweep: re-queue orphaned ready_to_post responses on auto platforms ──
     await recoverOrphanedResponses(actions);
 
@@ -41,6 +56,11 @@ export async function runOpenclawBrowserWorkerAgent(
 
     for (const task of tasks) {
       try {
+        const taskGate = await checkSocialPosting('openclaw', 'before_claim');
+        if (!taskGate.allowed) {
+          actions.push(postingHeldAction(task.id, taskGate.cause, await holdQueuedOpenclawPosts(taskGate.cause)));
+          break;
+        }
         await task.update({ status: 'running', started_at: new Date(), updated_at: new Date() });
 
         const responseId = task.input_data?.response_id;
@@ -123,8 +143,20 @@ export async function runOpenclawBrowserWorkerAgent(
 
         const retryCount = task.input_data?.retry_count || 0;
 
+        // The flag can flip during the delay above: check again immediately before the submit.
+        const submitGate = await checkSocialPosting(response.platform, 'before_submit');
         // Attempt posting: API → browser fallback
-        const postResult = await attemptPosting(response, signal, config, minDelay, maxDelay);
+        const postResult = submitGate.allowed
+          ? await attemptPosting(response, signal, config, minDelay, maxDelay)
+          : ({ success: false, blocked: true, cause: submitGate.cause, error: 'kill_switch_hold' } as HeldAttempt);
+
+        if (isHeldAttempt(postResult)) {
+          // A hold: no retry used, no browser fallback, no manual queue, signal untouched (X5).
+          await holdOpenclawPostTask(task, response, postResult.cause);
+          const rest = await holdQueuedOpenclawPosts(postResult.cause);
+          actions.push(postingHeldAction(response.id, postResult.cause, rest + 1));
+          break;
+        }
 
         if (postResult.success) {
           // Successfully posted
@@ -250,13 +282,15 @@ async function attemptPosting(
   config: Record<string, any>,
   minDelay: number,
   maxDelay: number,
-): Promise<{ success: true; post_url: string; method: string } | { success: false; error: string }> {
+): Promise<{ success: true; post_url: string; method: string } | { success: false; error: string } | HeldAttempt> {
   // Try API posting first
   if (hasPlatformCredentials(response.platform)) {
     try {
       const result = await postToPlatform(response, signal);
       return { success: true, post_url: result.post_url, method: 'api' };
     } catch (apiErr: any) {
+      // A kill-switch hold must never fall back to the browser (it used to: trace-r3 1b).
+      if (isPostingBlocked(apiErr)) return { success: false, blocked: true, cause: apiErr.cause_code, error: apiErr.message };
       console.warn(`[OpenClaw Posting] API post failed for ${response.platform}: ${apiErr.message}`);
 
       // Try browser fallback if available
@@ -274,6 +308,7 @@ async function attemptPosting(
           });
           return { success: true, post_url: browserResult.post_url, method: 'browser' };
         } catch (browserErr: any) {
+          if (isPostingBlocked(browserErr)) return { success: false, blocked: true, cause: browserErr.cause_code, error: browserErr.message };
           return { success: false, error: `API: ${apiErr.message}; Browser: ${browserErr.message}` };
         }
       }
@@ -296,6 +331,7 @@ async function attemptPosting(
       });
       return { success: true, post_url: browserResult.post_url, method: 'browser' };
     } catch (browserErr: any) {
+      if (isPostingBlocked(browserErr)) return { success: false, blocked: true, cause: browserErr.cause_code, error: browserErr.message };
       return { success: false, error: `Browser: ${browserErr.message}` };
     }
   }

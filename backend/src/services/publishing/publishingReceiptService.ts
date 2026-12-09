@@ -3,6 +3,7 @@ import type { Actor } from '../content/contentWorkflowService';
 import { WorkflowError } from '../content/contentWorkflowService';
 import type { PublishingJobState } from './publishingQueueQuery';
 import { reconcileItemStatus } from './publishingWorker';
+import { clearedHoldSnapshot, isJobHeld } from './publishingHold';
 
 /**
  * publishingReceiptService — what a person does to the queue and its receipts.
@@ -74,10 +75,13 @@ export async function retryJob(jobId: string, actor: Actor): Promise<PublishingJ
   const job = await PublishingJob.findByPk(jobId);
   if (!job) throw new WorkflowError('Job not found', 404, 'NotFound');
   const state = job.state as PublishingJobState;
-  if (state !== 'dead_lettered' && state !== 'failed') {
-    throw new WorkflowError(`Only failed or dead-lettered jobs can be retried; this one is ${state}.`, 409, 'NotRetryable');
+  // A job held by the kill switch (stop-guard X5 marker) is released only here, by a person.
+  const held = isJobHeld(job) && (state === 'pending' || state === 'retrying');
+  if (state !== 'dead_lettered' && state !== 'failed' && !held) {
+    throw new WorkflowError(`Only failed, dead-lettered or kill-switch-held jobs can be retried; this one is ${state}.`, 409, 'NotRetryable');
   }
   await job.update({
+    policy_snapshot: clearedHoldSnapshot(job.policy_snapshot),
     state: 'pending' as PublishingJobState,
     next_retry_at: null,
     dead_lettered_at: null,

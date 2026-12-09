@@ -6,7 +6,7 @@ import { Op } from 'sequelize';
  * NOT a Sequelize emulator. It implements exactly the surface the services under test call
  * (findByPk, findOne, findAll, findOrCreate, count, create, static update, instance update,
  * set) and exactly the where-operators those calls use (equality, IN via array or Op.in, Op.lte,
- * Op.ne, Op.is, Op.or). Anything else throws, so a service that starts using an operator the
+ * Op.ne, Op.is, Op.or, Op.and, Op.not, and flat JSONB Op.contains). Anything else throws, so a service that starts using an operator the
  * fake does not model fails loudly here rather than passing on a silently-ignored clause.
  *
  * The point of the exercise: the end-to-end test drives the REAL services - composer,
@@ -31,6 +31,15 @@ function matches(row: Row, where: Row | undefined): boolean {
       if (!(cond as Row[]).some((alt) => matches(row, alt))) return false;
       continue;
     }
+    // Op.and / Op.not: used by the worker's "due and not held by the kill switch" read.
+    if (key === Op.and) {
+      if (!(cond as Row[]).every((part) => matches(row, part))) return false;
+      continue;
+    }
+    if (key === Op.not) {
+      if (matches(row, cond as Row)) return false;
+      continue;
+    }
     if (typeof key === 'symbol') throw new Error(`fakeModels: unsupported top-level operator ${String(key)}`);
     const value = row[key as string];
     if (cond !== null && typeof cond === 'object' && !(cond instanceof Date) && !Array.isArray(cond)) {
@@ -40,6 +49,12 @@ function matches(row: Row, where: Row | undefined): boolean {
         else if (opKey === Op.ne) { if (value === bound) return false; }
         else if (opKey === Op.is) { if (bound === null && value !== null && value !== undefined) return false; }
         else if (opKey === Op.in) { if (!(bound as unknown[]).includes(value)) return false; }
+        // JSONB @> for a flat object: every bound key equals the row's value (postgres semantics
+        // for top-level scalar keys; a NULL column never contains anything).
+        else if (opKey === Op.contains) {
+          if (value === null || value === undefined) return false;
+          if (!Object.entries(bound as Row).every(([k, v]) => (value as Row)[k] === v)) return false;
+        }
         else throw new Error(`fakeModels: unsupported operator ${String(opKey)} on ${String(key)}`);
       }
       continue;
