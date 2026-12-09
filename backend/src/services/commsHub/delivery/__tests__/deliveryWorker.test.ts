@@ -8,6 +8,7 @@ jest.mock('../../connectors', () => {
   const types = jest.requireActual('../../connectors/types');
   return { ...types, connectorFor: jest.fn() };
 });
+jest.mock('../../../automatedSendStop', () => require('../../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { ConnectorPermanentError, type Connector, type ConnectorDelivery } from '../../connectors/types';
 import { atCentral } from '../../messages/promotionPlan';
@@ -90,6 +91,28 @@ describe('happy path', () => {
     const again = await runDeliveryTick(deps, at(60_000));
     expect(again.attempted).toBe(0);
     expect(ch.calls).toHaveLength(2);
+  });
+});
+
+describe('stop guard R4: the system-wide automated-send stop', () => {
+  it('each delivery becomes skipped/kill_switch (terminal, not a hold back to pending); flag off releases nothing', async () => {
+    const { repo, ch, deps } = setup({ destinations: 2 });
+    const r = await runDeliveryTick({ ...deps, stop: async () => true }, T0);
+    expect(r.sent).toBe(0);
+    expect(ch.calls).toHaveLength(0);
+    expect(repo.deliveries.map((d) => [d.status, d.error])).toEqual([['skipped', 'kill_switch'], ['skipped', 'kill_switch']]);
+    const after = await runDeliveryTick({ ...deps, stop: async () => false }, at(60_000));
+    expect(after.attempted).toBe(0);
+    expect(ch.calls).toHaveLength(0);
+  });
+  it('the default reader is the shared strict one (unreadable = stopped)', async () => {
+    const { stopDouble, UNREADABLE } = require('../../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(UNREADABLE);
+    try {
+      const { ch, deps } = setup();
+      await runDeliveryTick(deps, T0);
+      expect(ch.calls).toHaveLength(0);
+    } finally { stopDouble.reset(); }
   });
 });
 
