@@ -1,5 +1,5 @@
 import { sequelize } from '../../../../config/database';
-import { upsertRecap, claimSend } from '../recapStore';
+import { upsertRecap, claimSend, holdSend } from '../recapStore';
 
 /**
  * The SQL contracts the recap depends on, asserted on the statement text (the CI Postgres tier runs
@@ -34,4 +34,15 @@ it('claimSend claims only queued or failed rows under the attempt cap, atomicall
   expect(sql).toContain("status IN ('queued', 'failed') AND attempts < :max RETURNING id");
   q.mockResolvedValueOnce([] as never);
   expect(await claimSend('s1', 'a@x.com')).toBe(false);
+});
+
+it('release 5: holdSend moves only the in-flight row to skipped/kill_switch, which claimSend never re-claims', async () => {
+  await holdSend('s1', 'a@x.com');
+  const sql = String(q.mock.calls[0][0]).replace(/\s+/g, ' ');
+  expect(sql).toContain("SET status = 'skipped', skip_reason = 'kill_switch', error_class = 'AutomatedSendBlocked'");
+  expect(sql).toContain("AND status = 'sending'");
+  expect(sql).not.toContain("'sent'");
+  // Flag off releases nothing: the claim statement only takes queued|failed rows.
+  await claimSend('s1', 'a@x.com');
+  expect(String(q.mock.calls[1][0])).not.toContain('skipped');
 });

@@ -192,14 +192,25 @@ export async function runLeadAutomation(lead: LeadData): Promise<void> {
         metadata: { form_type: lead.form_type, day0: true },
       }).catch((err) => console.error('[Automation] sent outcome failed:', err.message));
     } catch (error: any) {
-      console.error('[Automation] Lead email failed:', error.message);
-      await logAutomation({
-        type: 'email',
-        related_type: 'lead',
-        related_id: relatedId,
-        status: 'failed',
-        provider_response: error.message,
-      });
+      if (isAutomatedSendBlocked(error)) {
+        // Release 5 fix B8: held by the kill switch. Not a success (no `contacted`, no `sent`
+        // outcome, Step 0 stays unsent) and not a failure; automation_logs has no truthful
+        // status (X3), so one structured line, like the D17 voice-call block.
+        console.warn(JSON.stringify({
+          timestamp: new Date().toISOString(), level: 'warn', service: 'backend',
+          event: 'automated_email.blocked', outcome: 'partial', error_class: 'AutomatedSendBlocked',
+          context: { source: 'lead_initial_email', related_type: 'lead', related_id: relatedId, cause: error.cause_code },
+        }));
+      } else {
+        console.error('[Automation] Lead email failed:', error.message);
+        await logAutomation({
+          type: 'email',
+          related_type: 'lead',
+          related_id: relatedId,
+          status: 'failed',
+          provider_response: error.message,
+        });
+      }
     }
   }
 

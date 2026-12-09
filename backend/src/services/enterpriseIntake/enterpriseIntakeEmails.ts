@@ -44,7 +44,11 @@ async function send(tag: string, purpose: EmailPurpose, options: { to: string; s
     html: options.html,
     text: htmlToPlainText(options.html),
     headers: emailHeaders(tag),
-  });
+  }, purpose);
+  // Release 5: a kill-switch block at the transport (the switch turned on after stop B) is the
+  // same hold as stop B, so it throws the same class and the caller restores claim and attempt.
+  const blockCause = killSwitchBlockCause(info);
+  if (blockCause) throw new AutomatedSendBlockedError(tag, blockCause);
   const response = String((info as { response?: string })?.response || '');
   if (response.startsWith('blocked_')) throw new EmailNotSent(response);
   console.log(JSON.stringify({ level: 'info', service: 'enterprise-intake-email', event: `${tag}_sent`, outcome: 'success',

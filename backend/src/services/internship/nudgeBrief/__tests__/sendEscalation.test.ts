@@ -20,9 +20,10 @@ jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: ()
 
 /** Faithful stand-in: claim, call the provider, report its outcome. */
 jest.mock('../../../email/idempotentSend', () => ({
-  sendOnce: async (_id: unknown, send: () => Promise<{ ok: boolean; messageId?: string }>) => {
+  // Passes the provider's error class through, as the real sendOnce does (release 5 needs it).
+  sendOnce: async (_id: unknown, send: () => Promise<{ ok: boolean; messageId?: string; errorClass?: string }>) => {
     const r = await send();
-    return r.ok ? { outcome: 'sent', messageId: r.messageId } : { outcome: 'failed', errorClass: 'E', error: 'e' };
+    return r.ok ? { outcome: 'sent', messageId: r.messageId } : { outcome: 'failed', errorClass: r.errorClass ?? 'E', error: 'e' };
   },
 }));
 
@@ -112,6 +113,16 @@ describe('it does not get in the way of ordinary mail', () => {
     expect(out.outcome).toBe('sent');
     expect(mockGuardedSendMail).toHaveBeenCalledWith(
       expect.objectContaining({ to: 'test@example.test', bcc: 'ali@colaberry.com' }),
+      'automated',
     );
   });
+
+  // Release 5 fix B5: the stop check passed, then the transport returned its kill-switch stub. That
+  // used to be `ok: true`, so the ledger recorded `sent`. It is a hold.
+  it.each(['blocked_by_kill_switch', 'blocked_by_kill_switch_unreadable'])(
+    'a %s stub at the transport is held (skipped), never sent', async (response) => {
+      mockGuardedSendMail.mockResolvedValueOnce({ messageId: '', response } as never);
+      const out = await sendBrief({ brief: brief(), body: brief().body, subject: 's', dryRun: false, now: NOW });
+      expect(out).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
+    });
 });

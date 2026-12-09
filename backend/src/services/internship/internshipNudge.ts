@@ -159,11 +159,20 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
           text: rendered.text,
           // Ali gets a copy of everything that goes out, per the standing rule.
           bcc: 'ali@colaberry.com',
-        } as any);
+        } as any, 'automated');
+        // Release 5 fix B4: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return { ok: false, error: String(err?.message ?? err), errorClass: err?.name || 'MailTransportError' };
       }
     },
   );
+  // Held, not failed: the same answer as the check above.
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: result.idempotencyKey };
+  }
+  return result;
 }

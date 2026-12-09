@@ -317,7 +317,12 @@ export async function dispatchDueReportRuns(now: Date = new Date()): Promise<Dis
         purpose: 'automated',
       });
 
-      if (sendResult.ok) {
+      if (sendResult.errorClass === 'AutomatedSendBlocked') {
+        // The switch turned on between stop B and the transport: the same hold as stop B,
+        // so the claim is undone the same way rather than recorded as a failure.
+        await run.destroy();
+        result.skipped++;
+      } else if (sendResult.ok) {
         await run.update({ delivery_status: 'sent', delivered_at: new Date(), content_snapshot: rendered.snapshot });
         result.dispatched++;
       } else {

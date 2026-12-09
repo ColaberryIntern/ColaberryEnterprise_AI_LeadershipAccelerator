@@ -138,4 +138,31 @@ describe('sendDueReminders (CP4.5)', () => {
     const marks = mockQuery.mock.calls.slice(2).map((c) => c[1].replacements);
     expect(marks).toEqual(expect.arrayContaining([{ s: 'failed', c: 'SmtpError', id: 'r1' }, { s: 'skipped', c: 'NotEnabled', id: 'r2' }]));
   });
+
+  /**
+   * Release 5 fix B7. Stop B passed, then the transport returned its kill-switch stub. The claim had
+   * already written `sent`; before release 5 `mailReminder` resolved and the row stayed `sent`.
+   */
+  it.each(['blocked_by_kill_switch', 'blocked_by_kill_switch_unreadable'])(
+    'B7: a %s stub at the transport ends skipped/kill_switch, never sent or failed', async (response) => {
+      const { guardedSendMail, resolveEmailRecipient } = jest.requireMock('../../emailService');
+      (resolveEmailRecipient as jest.Mock).mockImplementation(async (to: string, subject: string) => ({ to, subject }));
+      (guardedSendMail as jest.Mock).mockResolvedValue({ messageId: '', response });
+      mockQuery.mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[due()], 1]);
+      // The real mailReminder (no `mail` override), so the transport's answer is what is read.
+      const d = { read: jest.fn(async () => null), enabled: jest.fn(async () => true), stop: jest.fn(async () => false) };
+      expect(await sendDueReminders(DAY, d)).toBe(0);
+      expect(mockQuery.mock.calls[2][1].replacements).toEqual({ s: 'skipped', c: 'kill_switch', id: 'r1' });
+      expect((guardedSendMail as jest.Mock).mock.calls[0][1]).toBe('automated');
+    });
+
+  it('B7 control: a delivered reminder stays sent (no correction written)', async () => {
+    const { guardedSendMail, resolveEmailRecipient } = jest.requireMock('../../emailService');
+    (resolveEmailRecipient as jest.Mock).mockImplementation(async (to: string, subject: string) => ({ to, subject }));
+    (guardedSendMail as jest.Mock).mockResolvedValue({ messageId: 'M1', response: '250 ok' });
+    mockQuery.mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[due()], 1]);
+    const d = { read: jest.fn(async () => null), enabled: jest.fn(async () => true), stop: jest.fn(async () => false) };
+    expect(await sendDueReminders(DAY, d)).toBe(1);
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
 });

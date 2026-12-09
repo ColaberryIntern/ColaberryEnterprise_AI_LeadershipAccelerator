@@ -301,6 +301,19 @@ describe('dispatchDueReportRuns', () => {
       expect(mockRunCreate).not.toHaveBeenCalled();
       expect(mockSendRawEmail).not.toHaveBeenCalled();
     });
+
+    it('release 5: a transport block after stop B is undone like stop B, not recorded as failed', async () => {
+      const update = jest.fn().mockResolvedValue(undefined);
+      const destroy = jest.fn().mockResolvedValue(undefined);
+      mockSubFindAll.mockResolvedValue([fakeSubscription()]);
+      mockRunCreate.mockResolvedValue({ update, destroy });
+      mockSendRawEmail.mockResolvedValue({ ok: false, error: 'blocked by kill switch', errorClass: 'AutomatedSendBlocked' });
+      const result = await dispatchDueReportRuns(CHICAGO_MONDAY);
+      expect(result).toEqual({ dispatched: 0, skipped: 1, failed: 0 });
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+      expect(mockSendRawEmail).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'automated' }));
+    });
   });
 });
 

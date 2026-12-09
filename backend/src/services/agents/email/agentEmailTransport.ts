@@ -41,6 +41,9 @@ export async function sendAgentEmail(input: { identity: AgentEmailIdentity; to: 
       headers: { ...emailHeaders(`agent-email-${input.identity.slug}`), ...(input.inReplyTo ? { 'In-Reply-To': input.inReplyTo, References: input.inReplyTo } : {}) },
     }, 'automated');
     const response = String((info as { response?: string })?.response || '');
+    // Release 5: a kill-switch block is `AutomatedSendBlocked` (a hold the outbound queue maps to
+    // `withdrawn`), not the generic `SendBlocked` the dev guard keeps.
+    if (response.startsWith('blocked_by_kill_switch')) return { ok: false, error: response, errorClass: 'AutomatedSendBlocked' };
     if (response.startsWith('blocked_')) return { ok: false, error: response, errorClass: 'SendBlocked' };
     const rejected = (info as { rejected?: unknown[] })?.rejected;
     if (Array.isArray(rejected) && rejected.length && !(info as { accepted?: unknown[] })?.accepted?.length) {

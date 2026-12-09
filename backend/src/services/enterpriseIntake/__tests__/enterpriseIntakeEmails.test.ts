@@ -4,7 +4,7 @@ const mockResolve = jest.fn();
 
 jest.mock('../../../config/env', () => ({ env: mockEnv }));
 jest.mock('../../emailService', () => ({
-  guardedSendMail: (o: any) => mockSendMail(o),
+  guardedSendMail: (...a: any[]) => mockSendMail(...a),
   resolveEmailRecipient: (...a: any[]) => mockResolve(...a),
   htmlToPlainText: (h: string) => h.replace(/<[^>]+>/g, ''),
   emailHeaders: (tag: string) => ({ 'X-Tag': tag }),
@@ -29,6 +29,13 @@ describe('stop guard R4', () => {
     stopDouble.always(ON);
     await sendAliBrief('Meeting Monday: Acme', '<p>x</p>');
     expect(mockSendMail).toHaveBeenCalledTimes(1);
+    // Release 5: the transport purpose agrees with R4's classification.
+    expect(mockSendMail.mock.calls[0][1]).toBe('staff');
+  });
+
+  it('release 5: the client reminder goes out as automated', async () => {
+    await sendInterviewReminder(DATA);
+    expect(mockSendMail.mock.calls[0][1]).toBe('automated');
   });
 });
 
@@ -65,7 +72,13 @@ describe('interview reminder', () => {
     mockEnv.mandrillApiKey = '';
     await expect(sendInterviewReminder(DATA)).rejects.toBeInstanceOf(EmailNotSent);
     mockEnv.mandrillApiKey = 'k';
+    // Release 5: a kill-switch stub at the transport is the same hold as stop B, so it throws the
+    // shared hold class (the caller restores claim and attempt), not EmailNotSent (a counted failure).
     mockSendMail.mockResolvedValue({ response: 'blocked_by_kill_switch' });
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    mockSendMail.mockResolvedValue({ response: 'blocked_by_kill_switch_unreadable' });
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked', cause_code: 'unreadable' });
+    mockSendMail.mockResolvedValue({ response: 'blocked_by_dev_email_guard' });
     await expect(sendInterviewReminder(DATA)).rejects.toBeInstanceOf(EmailNotSent);
     mockSendMail.mockRejectedValue(new Error('ECONNRESET'));
     await expect(sendInterviewReminder(DATA)).rejects.toThrow('ECONNRESET');
