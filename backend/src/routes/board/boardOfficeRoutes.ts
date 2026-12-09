@@ -27,7 +27,7 @@ const OfficeOut = z.object({
   live: z.boolean(), note: z.string(),
   categories: z.array(z.object({ key: z.enum(['teams', 'conference', 'offices', 'channels']), label: z.string(),
     rooms: z.array(z.object({ id: z.number(), key: z.string(), name: z.string(), topic: z.string().nullable(), kind: z.enum(['voice', 'text']), join: JoinOut,
-      occupants: z.array(z.object({ name: z.string(), mapped: z.boolean(), peerKey: z.string().nullable(), muted: z.boolean() }).strict()).optional(),
+      occupants: z.array(z.object({ name: z.string(), mapped: z.boolean(), peerKey: z.string().uuid().nullable(), muted: z.boolean() }).strict()).optional(),
       since: z.string().nullable().optional() }).strict()) }).strict()),
 }).strict();
 const ChannelIn = z.object({ channelId: z.string().regex(/^\d{17,20}$/) }).strict();
