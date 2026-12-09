@@ -32,6 +32,19 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 const { classify } = require('./lib/interviewPrepData');
 const { buildCombined } = require('./lib/interviewPrepNudges');
 const { resolveEmails, groupByPerson } = require('./lib/interviewPrepPeople');
+const { readAutomatedSendStop } = require('./lib/automatedSendStop');
+
+/**
+ * Stop guard R4 (D18): asked once, before the per-person loop. Stopped (flag on OR unreadable)
+ * means: no student email, no state write, exit 0 with `held`. Stateless (X5): the next 05:30 run
+ * plans afresh from CCPP, so only nudges still due then go out.
+ */
+async function heldByStop(read = readAutomatedSendStop) {
+  const stop = await read('interview_prep_nudges');
+  if (!stop.stopped) return false;
+  console.log(JSON.stringify({ level: 'warn', service: 'host-script', event: 'interview_prep_nudges.held', outcome: 'held', context: { cause: stop.cause, reason: 'kill_switch' } }));
+  return true;
+}
 
 const DRY = process.argv.includes('--dry');
 const FORCE = process.argv.includes('--force');
@@ -120,6 +133,10 @@ async function main() {
   }
 
   // LIVE: send each person ONE combined email to all their addresses, idempotently.
+  if (await heldByStop()) {
+    console.log(`[InterviewPrepNudges] held: automated contact is stopped; ${plan.length} person email(s) not sent, state unchanged`);
+    return;
+  }
   const state = readState();
   const sent = [];
   for (const { person, combined } of plan) {
@@ -167,5 +184,8 @@ function planHtml(mode, plan, today) {
       <td style="padding:6px 9px;font-size:11px;font-weight:700;color:#6b7280;">Subject</td></tr>${rows}</table></div>`;
 }
 
-main().catch((e) => { console.error('[InterviewPrepNudges] FATAL', e); process.exit(1); });
-module.exports = { buildPlan };
+// Run only when invoked as a script (stop guard R4: lets the test require heldByStop without a run).
+if (require.main === module) {
+  main().catch((e) => { console.error('[InterviewPrepNudges] FATAL', e); process.exit(1); });
+}
+module.exports = { buildPlan, heldByStop };

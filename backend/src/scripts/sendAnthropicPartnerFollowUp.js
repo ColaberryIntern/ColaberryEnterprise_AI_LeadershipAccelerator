@@ -58,6 +58,20 @@ const ledgerLib = require(path.resolve(__dirname, './lib/anthropicFollowUpLedger
 const { detectReplyOrBlock } = require(path.resolve(__dirname, './lib/anthropicReplyWatch'));
 const { validateBeforeSend } = require(path.resolve(__dirname, './lib/mandrillPreflight'));
 const { sendMailWithRetry } = require(path.resolve(__dirname, './lib/sendMailWithRetry'));
+const { readAutomatedSendStop } = require(path.resolve(__dirname, './lib/automatedSendStop'));
+
+/**
+ * Stop guard R4 (D18). Asked after the reply check and BEFORE the ledger claim, so a held day
+ * writes nothing: the note is not consumed, no claim blocks the day, and the next weekday tick
+ * after the stop sends the same next note only if the campaign is still running (no reply, not
+ * halted). Flag on OR unreadable both hold.
+ */
+async function heldByStop(read = readAutomatedSendStop) {
+  const stop = await read('anthropic_partner_followup');
+  if (!stop.stopped) return false;
+  console.log(JSON.stringify({ level: 'warn', service: 'host-script', event: 'anthropic_followup.held', outcome: 'held', context: { cause: stop.cause, reason: 'kill_switch' } }));
+  return true;
+}
 
 const ZONE = 'America/Chicago';
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -279,6 +293,11 @@ async function main() {
     return;
   }
 
+  if (await heldByStop()) {
+    log(`held: automated contact is stopped; note ${decision.dayNumber} not sent, ledger unchanged`);
+    return;
+  }
+
   // Claim BEFORE the send. If we crash mid-send the day stays blocked, which is
   // the right way to be wrong.
   ledgerLib.claim(ledger, {
@@ -322,7 +341,7 @@ async function main() {
 
 // The schedule and clock helpers are the parts most likely to be silently wrong,
 // so they are exported and unit tested rather than only exercised by cron.
-module.exports = { centralNow, WINDOW, CAMPAIGN_SINCE, TO, CC, BCC, SEQUENCE_LENGTH };
+module.exports = { centralNow, WINDOW, CAMPAIGN_SINCE, TO, CC, BCC, SEQUENCE_LENGTH, heldByStop };
 
 if (require.main === module) {
   main().catch(async (e) => {
