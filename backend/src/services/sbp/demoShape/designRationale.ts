@@ -475,7 +475,8 @@ function columnReasons(screenKey: string, entity: EntityView): Reason[] {
     const extra = field.unit ? ` in ${field.unit}`
       : field.ref ? ` pointing at ${field.ref}`
         : field.max !== null ? ` against a ceiling of ${field.max}`
-          : '';
+          : field.maxFrom ? ` against each row's own ${field.maxFrom}`
+            : '';
     /*
      * The column's own name and its own attributes are IN the reason.
      *
@@ -488,7 +489,11 @@ function columnReasons(screenKey: string, entity: EntityView): Reason[] {
     const own: string[] = [];
     if (field.unit) own.push(`it is measured in ${field.unit}`);
     if (field.max !== null) own.push(`it states a ceiling of ${field.max}, so it gets a reference line`);
-    if (field.warn !== null) own.push(`it states a warning level of ${field.warn}`);
+    // A per-row ceiling is as much a decision as a stated one, and naming the column it comes
+    // from is what keeps two such columns from reading as the same reason (see the note above).
+    else if (field.maxFrom) own.push(`each row states its own ceiling in ${field.maxFrom}, so the reference line moves per row`);
+    if (field.warn !== null && field.maxFrom === null) own.push(`it states a warning level of ${field.warn}`);
+    if (field.warnFrom) own.push(`each row states its own warning level in ${field.warnFrom}`);
     if (field.ref) own.push(`it points at the ${field.ref} entity`);
     if (field.tones) own.push(`the business named a tone per value, so those tones are used rather than invented`);
     else if (field.labels) own.push('the business named words per value, so those words are shown instead of the raw value');

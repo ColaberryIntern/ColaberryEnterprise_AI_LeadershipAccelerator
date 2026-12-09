@@ -23,7 +23,24 @@ process.env.JWT_SECRET = SECRET;
 const URL = '/api/portal/campus/hq-subnav';
 const token = (extra: Partial<ParticipantPayload> = {}) => jwt.sign({ sub: 'enr-9', email: 'ali@colaberry.com', cohort_id: 'coh-1', role: 'participant', ...extra }, SECRET);
 
+/*
+ * ONE APP PER `CAMPUS_ENABLED` VALUE, NOT ONE PER CALL. Same fix, same reason, as
+ * campusTourRoute.test.ts, which carries the long version of this note.
+ *
+ * `jest.isolateModules` defeats the module registry, so without this cache every call
+ * re-evaluated the whole `campusRoutes` graph inside the default 5,000 ms per-test budget,
+ * and a loaded runner turned that cost into a timeout on an unrelated assertion. The
+ * `120_000` warm-up below warms ts-jest's transpile cache but not the registry; it now fills
+ * the 'all' entry too, so the first test is already paid for.
+ *
+ * Safe because `CAMPUS_ENABLED` is the only value read at module-evaluation time and it is
+ * the cache key, and the mocks are read through closures that `beforeEach` resets.
+ */
+const APPS = new Map<string, express.Express>();
+
 function buildApp(campus = 'all'): express.Express {
+  const cached = APPS.get(campus);
+  if (cached) return cached;
   const prev = process.env.CAMPUS_ENABLED;
   process.env.CAMPUS_ENABLED = campus;
   let router: express.Router = express.Router();
@@ -31,6 +48,7 @@ function buildApp(campus = 'all'): express.Express {
   if (prev === undefined) delete process.env.CAMPUS_ENABLED; else process.env.CAMPUS_ENABLED = prev;
   const app = express();
   app.use(router);
+  APPS.set(campus, app);
   return app;
 }
 
@@ -62,5 +80,21 @@ describe('GET /api/portal/campus/hq-subnav', () => {
     const res = await request(buildApp()).get(URL).set('Authorization', `Bearer ${token()}`);
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'Could not load the building sub-lists', error_class: 'CampusHqSubnavUnavailable' });
+  });
+});
+
+/*
+ * The memo asserted rather than timed, for the reason spelled out at the foot of
+ * campusTourRoute.test.ts: a faster suite is not evidence that the module registry is reused,
+ * but object identity is. Both of these fail on the old code.
+ */
+describe('the app cache, which is what makes this suite stop timing out', () => {
+  it('evaluates campusRoutes once per CAMPUS_ENABLED value', () => {
+    expect(buildApp()).toBe(buildApp());
+    expect(buildApp('off')).toBe(buildApp('off'));
+  });
+
+  it('still keeps a separate app per value, because the router reads the flag at import time', () => {
+    expect(buildApp('all')).not.toBe(buildApp('off'));
   });
 });

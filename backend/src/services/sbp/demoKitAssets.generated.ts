@@ -920,6 +920,8 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             // field and a spec that already carries one should get its reference line today.
             max: (_a = num(r.max)) !== null && _a !== void 0 ? _a : num(r.target),
             warn: num(r.warn),
+            maxFrom: str(r.max_from),
+            warnFrom: str(r.warn_from),
             ref: str(r.ref),
             labels: isRecord(r.labels) ? r.labels : null,
             tones: isRecord(r.tones) ? r.tones : null,
@@ -1114,13 +1116,40 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * limit, and leaving it out would have made the kind renderable but invisible to every tile and
      * every target bar, which is the quiet half of "we added a field type".
      */
+    /**
+     * The sibling field a \`maxFrom\` or \`warnFrom\` points at, when it points at something a number
+     * can actually be measured against.
+     *
+     * A DANGLING REFERENCE RESOLVES TO NO CEILING AT ALL, never to a throw and never to a guess.
+     * A spec is a model's output read at request time, so a reference to a field that was renamed
+     * must cost at worst one picture; and a ceiling invented to stand in for a broken reference
+     * would be precisely the threshold-nobody-declared this module exists to refuse. The author
+     * hears about it instead from \`visualFieldProblems\`, at the door where the spec is written.
+     *
+     * The source must be an EXPLICITLY numeric field. A \`private\` field has no value to read, and
+     * a field declared as text or enum holding digits is an authoring mistake, not a ceiling; an
+     * unset type is left out for the same reason, because "it might be numeric" is how a column
+     * of words ends up drawn as a limit.
+     */
+    function siblingLimit(entity, key) {
+        if (!key)
+            return null;
+        const src = entity.fields.find((f) => f.key === key);
+        if (!src)
+            return null;
+        return src.type === 'number' || src.type === 'money' || src.type === 'meter' ? src : null;
+    }
+    /** True when this field has a ceiling at all: one stated number, or a per-row sibling. */
+    function hasCeiling(entity, field) {
+        return field.max !== null || siblingLimit(entity, field.maxFrom) !== null;
+    }
     function measuredFields(entity) {
-        return entity.fields.filter((f) => f.type !== 'private' && f.max !== null
+        return entity.fields.filter((f) => f.type !== 'private' && hasCeiling(entity, f)
             && (f.type === 'meter' || f.type === 'number' || f.type === 'money'));
     }
     /** Numeric fields with no stated ceiling. Compared against each other rather than a target. */
     function plainNumberFields(entity) {
-        return entity.fields.filter((f) => f.type === 'number' && f.max === null);
+        return entity.fields.filter((f) => f.type === 'number' && !hasCeiling(entity, f));
     }
     function enumFields(entity) {
         return entity.fields.filter((f) => f.type === 'enum');
@@ -1208,9 +1237,26 @@ table.matrix td { font-variant-numeric: tabular-nums; }
      * over, so the two never double-count one row. A field with no \`warn\` returns \`warned: 0\`
      * rather than guessing a fraction of the ceiling: an amber band nobody declared is an invented
      * threshold wearing a color.
+     *
+     * ## Per-row ceilings
+     *
+     * With \`maxFrom\`, each row is judged against ITS OWN ceiling, read from the sibling column.
+     * Two consequences, both deliberate:
+     *
+     * A row whose own ceiling is missing or unreadable is SKIPPED, exactly like a row with no
+     * value. It is not counted as under the line. "Nobody is late" and "we could not tell whether
+     * anybody is late" are different facts, and only the first of them is worth a tile.
+     *
+     * An absolute \`warn\` is IGNORED once the ceiling is per row, and amber then comes only from
+     * \`warnFrom\`. An amber line fixed at eight, applied to rows whose ceilings are seven and
+     * seven hundred, is not a cautious reading of the data; it is a threshold nobody declared
+     * wearing a color, which is the thing the paragraph above refuses. \`visualFieldProblems\`
+     * reports the dead \`warn\` so the author is told rather than left to wonder.
      */
     function rowsPastLimit(entity, field) {
-        if (field.max === null)
+        const perRowMax = siblingLimit(entity, field.maxFrom);
+        const perRowWarn = perRowMax ? siblingLimit(entity, field.warnFrom) : null;
+        if (field.max === null && perRowMax === null)
             return { over: 0, warned: 0 };
         let over = 0;
         let warned = 0;
@@ -1218,9 +1264,13 @@ table.matrix td { font-variant-numeric: tabular-nums; }
             const v = num(r[field.key]);
             if (v === null)
                 continue;
-            if (v > field.max)
+            const limit = perRowMax ? num(r[perRowMax.key]) : field.max;
+            if (limit === null)
+                continue;
+            const warnAt = perRowMax ? (perRowWarn ? num(r[perRowWarn.key]) : null) : field.warn;
+            if (v > limit)
                 over += 1;
-            else if (field.warn !== null && v >= field.warn)
+            else if (warnAt !== null && v >= warnAt)
                 warned += 1;
         }
         return { over, warned };
