@@ -111,6 +111,14 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     throw new Error(`UnsupportedChannel: ${row.channel} is not deliverable from this queue`);
   }
 
+  // Stop guard (R4 stop B, every row). Lazy, like the Explorer guard below. Throws
+  // AutomatedSendBlockedError; approveOutbound and Maya's autoDeliver map that class to the terminal
+  // not-sent `withdrawn` (reason kill_switch), never `failed` (plan X5). It runs BEFORE the Explorer
+  // guard on purpose (trace row 57): that guard also reads the kill switch, but a block there is
+  // recorded as `failed`, so the hold must win first. Only DB reads sit between here and the provider.
+  const { assertAutomatedSendAllowed } = await import('../automatedSendStop');
+  await assertAutomatedSendAllowed('outbound_queue');
+
   // OH1o: an Explorer Growth email is re-checked against every guard at the moment of approval (kill
   // switch, unsubscribe, the 24-hour rule, the Open House hold, the brain cadence, the send switch).
   // Lazy, like everything else this module reaches: the approve path's import graph stays as pinned.
@@ -120,12 +128,6 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     const block = await explorerSendBlock(row);
     if (block) throw new ExplorerSendBlockedError(block);
   }
-
-  // Stop guard (R4 stop B, every row): the last check before the provider. Lazy, like the Explorer guard
-  // above. Throws AutomatedSendBlockedError; approveOutbound and Maya's autoDeliver map that class to the
-  // terminal not-sent `withdrawn` (reason kill_switch), never `failed` (plan X5).
-  const { assertAutomatedSendAllowed } = await import('../automatedSendStop');
-  await assertAutomatedSendAllowed('outbound_queue');
 
   // Agent comms: the identity the message went out as, resolved ONCE inside the send and reused for
   // the record, so nothing after a delivered send can query, throw, or mark it failed.
