@@ -9,6 +9,8 @@ import { syncLeadToGhl } from './ghlService';
 import { getSetting } from './settingsService';
 import { buildConversationHistory, generateMessage } from './aiMessageService';
 import { redactForLogs } from '../utils/piiRedaction';
+import { readAutomatedSendStop } from './automatedSendStop';
+import { isKillSwitchSkip, logVoiceCallBlocked } from './voiceCallBlockLog';
 
 interface LogParams {
   type: 'email' | 'voice_call' | 'alert';
@@ -82,7 +84,13 @@ export async function runEnrollmentAutomation(enrollment: EnrollmentData): Promi
   // check. It now dials only with a current express voice consent for that number or lead
   // (the same ledger the campaign gate reads). Fail closed: no answer, no call.
   let voiceConsented = false;
-  if (enrollment.phone) {
+  // Stop guard (X2 stop A): before the consent lookup and the model call. A stopped
+  // welcome call is not retried later (X5 stateless: nothing written, nothing sent).
+  const welcomeStop = enrollment.phone ? await readAutomatedSendStop('welcome_call') : null;
+  if (welcomeStop?.stopped) {
+    logVoiceCallBlocked('welcome_call', 'enrollment', enrollment.id, welcomeStop.cause);
+  }
+  if (enrollment.phone && !welcomeStop?.stopped) {
     try {
       const { evaluateConsent } = await import('./consentService');
       const lead = enrollment.email ? await Lead.findOne({ where: { email: enrollment.email } as any }) : null;
@@ -114,6 +122,11 @@ export async function runEnrollmentAutomation(enrollment: EnrollmentData): Promi
           step_goal: 'Welcome new enrollment, confirm details, answer questions',
         },
       });
+      // D17: triggerVoiceCall's kill-switch skip is a block, never a success row.
+      if (isKillSwitchSkip(result)) {
+        logVoiceCallBlocked('welcome_call', 'enrollment', enrollment.id, 'flag_on');
+        return;
+      }
       await logAutomation({
         type: 'voice_call',
         related_type: 'enrollment',
@@ -195,7 +208,12 @@ export async function runLeadAutomation(lead: LeadData): Promise<void> {
     ? env.enableVoiceCallForOverview && lead.phone
     : env.enableVoiceCalls && lead.phone;
 
-  if (shouldCall && lead.phone) {
+  // Stop guard (X2 stop A): before the history read and the model call.
+  const interestStop = shouldCall && lead.phone ? await readAutomatedSendStop('interest_call') : null;
+  if (interestStop?.stopped) {
+    logVoiceCallBlocked('interest_call', 'lead', relatedId, interestStop.cause);
+  }
+  if (shouldCall && lead.phone && !interestStop?.stopped) {
     try {
       // Build dynamic prompt with lead context and conversation history
       const conversationHistory = await buildConversationHistory(lead.id);
@@ -232,14 +250,20 @@ export async function runLeadAutomation(lead: LeadData): Promise<void> {
             : 'Introduce program, understand career goals, qualify interest',
         },
       });
-      await logAutomation({
-        type: 'voice_call',
-        related_type: 'lead',
-        related_id: relatedId,
-        status: result.success ? 'success' : 'failed',
-        provider_response: JSON.stringify(result.data || result.error),
-      });
-      if (result.success) {
+      // D17: a kill-switch skip is a block: no success row and no pipeline advance.
+      const blocked = isKillSwitchSkip(result);
+      if (blocked) {
+        logVoiceCallBlocked('interest_call', 'lead', relatedId, 'flag_on');
+      } else {
+        await logAutomation({
+          type: 'voice_call',
+          related_type: 'lead',
+          related_id: relatedId,
+          status: result.success ? 'success' : 'failed',
+          provider_response: JSON.stringify(result.data || result.error),
+        });
+      }
+      if (result.success && !blocked) {
         // Auto-advance pipeline: new_lead → contacted
         advancePipelineStage(lead.id, 'contacted', 'initial_voice_call').catch((err) =>
           console.error('[Automation] Pipeline advance failed:', err.message)
