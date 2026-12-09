@@ -12,7 +12,8 @@ describe('(1) run-together keys', () => {
   });
   it.each(['rateLimit', 'rate_limit', 'ratelimit', 'RATELIMIT', 'rateLimiter', 'ceiling_height', 'ceilingHeight', 'CEILINGHEIGHT', 'refreshRate',
     'errorRate', 'conversion_rate', 'value', 'feedback', 'costume', 'amounted', 'priceless', 'generate', 'accurate', 'separate', 'coffee',
-    'maxValue', 'min_value', 'page_limit_not_to_exceed', 'wordsNotToExceed', 'contractCeilingHeight', 'contractratelimit', 'CONTRACTCEILINGHEIGHT'])('%s is not pricing', (k) => {
+    // maxValue moved to pricing (coordinator, GP4 nits, 2026-12-08); min_value and maxValueLength stay visible.
+    'maxValueLength', 'min_value', 'page_limit_not_to_exceed', 'wordsNotToExceed', 'contractCeilingHeight', 'contractratelimit', 'CONTRACTCEILINGHEIGHT'])('%s is not pricing', (k) => {
     expect(isPricingKey(k)).toBe(false);
   });
 });
@@ -83,16 +84,16 @@ describe('GP2e: award / subtotal / totals / maximum value / "per unit" followed 
     'price per page limit: 10 pages', 'Subtotal of 3 items'])('keeps "%s"', (s) => {
     expect(MONEY.test(s)).toBe(false);
   });
-  it.each(['award', 'Awards', 'award_value', 'awardTotal', 'maximumValue', 'maximum_contract_value', 'MaxContractValue'])('key "%s" is pricing', (k) => {
+  it.each(['award', 'Awards', 'award_value', 'awardTotal', 'maximumValue', 'maximum_contract_value', 'MaxContractValue', 'maxValue', 'max_value'])('key "%s" is pricing', (k) => {
     expect(isPricingKey(k)).toBe(true);
   });
-  it.each(['awardDate', 'award_number', 'awardee', 'awardNotice', 'maxPages', 'maximumPages', 'maxValueLength'])('key "%s" is not pricing', (k) => {
+  it.each(['awardDate', 'award_number', 'awardee', 'awardNotice', 'maxPages', 'maximumPages', 'maxValueLength', 'sliderMaxValue'])('key "%s" is not pricing', (k) => {
     expect(isPricingKey(k)).toBe(false);
   });
-  it.each(['Award', 'Award amount', 'Maximum value', 'Maximum contract value'])('label "%s" is pricing', (l) => {
+  it.each(['Award', 'Award amount', 'Maximum value', 'Maximum contract value', 'Max value'])('label "%s" is pricing', (l) => {
     expect(isPricingLabel(l)).toBe(true);
   });
-  it.each(['Award date', 'Award notice', 'Awardee name', 'Maximum pages'])('label "%s" is not pricing', (l) => {
+  it.each(['Award date', 'Award notice', 'Awardee name', 'Maximum pages', 'Max value length', 'Max pages'])('label "%s" is not pricing', (l) => {
     expect(isPricingLabel(l)).toBe(false);
   });
   it('label/value: an Award or Maximum value label hides its value from a non-approver; an Award date keeps it', () => {

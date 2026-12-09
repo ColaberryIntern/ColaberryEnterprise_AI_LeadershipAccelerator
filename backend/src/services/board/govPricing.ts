@@ -59,7 +59,7 @@ const NOT_MONEY_COMPACT = /rate(?:limit\w*|s?limit\w*)|ceiling(?:height|tile|fan
 const TOTAL_KEY = /^(?:grand|sub|line|net|gross|overall)?totals?$/;
 /** GP2e: an award on its own (award, awards, award_value) and a maximum value; awardDate / awardNumber / awardee are not money. */
 const AWARD_KEY = /^awards?(?:amount|amt|value|total)?$/;
-const MAX_VALUE = /maximum(?:contract)?value/; // "max contract value" is already caught by the contract-value rule
+const MAX_VALUE = /^max(?:imum)?(?:contract)?values?$/; // the whole key or label: maxValueLength / maxPages are not money
 
 export function isPricingKey(key: string): boolean {
   const words = wordsOf(key);
