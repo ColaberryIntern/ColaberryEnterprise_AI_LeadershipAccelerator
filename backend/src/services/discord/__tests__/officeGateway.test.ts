@@ -458,3 +458,18 @@ describe('room sync wiring (WC3.3)', () => {
     expect((rooms.mock.calls[0] as unknown as [import('../roomSync').GuildSnapshot])[0].bot).toBeNull();
   });
 });
+
+describe('heartbeat ACKs keep the live view fresh (WC3.4 fold-in of the WC3.5 grader note)', () => {
+  it('start, hello, ready, then ~95 s of nothing but op 11 frames: still live (the last event was an ACK, not READY)', async () => {
+    const { liveInputsFromHealth, liveState } = await import('../../board/officeRooms');
+    const { gw, last } = harness();
+    expect(await gw.start()).toBe('started');
+    hello(last()); ready(last());
+    jest.advanceTimersByTime(41_250); last().recv({ op: 11 }); // beat 1 answered at ~41 s
+    jest.advanceTimersByTime(41_250); last().recv({ op: 11 }); // beat 2 answered at ~82.5 s
+    jest.advanceTimersByTime(12_500); // ~95 s since READY: past the 90 s window if only dispatches counted
+    expect(last().sent.filter((p) => p.op === 1)).toHaveLength(2);
+    expect(liveState(liveInputsFromHealth(gw.health()), Date.now())).toBe(true);
+    expect(Date.now() - Date.parse(gw.health().lastEventAt!)).toBe(12_500);
+  });
+});

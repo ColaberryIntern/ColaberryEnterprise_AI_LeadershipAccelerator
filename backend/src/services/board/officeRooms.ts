@@ -1,5 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import type { BoardIdentity } from './boardIdentity';
+import type { GatewayHealth } from '../discord/officeGateway';
+import type { RoomPresence } from '../discord/officeOccupants';
 
 /**
  * The Work Connect office rooms (WC1.1, Work Connect R1, CC-20261205-sch1).
@@ -7,6 +9,7 @@ import type { BoardIdentity } from './boardIdentity';
  * The rooms copy the Colaberry Virtual Office Discord (docs/synapse/SYNAPSE_WORK_CONNECT_OFFICE.html): Teams, Conference
  * rooms, Offices (voice) and Channels (text). Join opens Discord itself (Ali 2026-12-08, option A); live occupants arrive in
  * Release 2 with the read-only bot: `live` is true only while liveState() says so (WC3.5), otherwise the note says paused.
+ * While live, a voice room with people in it also carries them (WC3.4, officeOccupants.ts).
  *
  * Audience: a room is for `staff` or for `everyone` (staff and interns). officeAudienceOf() decides who the caller is:
  * staff (BoardIdentity.staff or an approver), intern (known on Enterprise but not staff), or neither (a student-only or
@@ -125,10 +128,15 @@ export const sqlOfficeRoomStore: OfficeRoomStore = {
   },
 };
 
+export interface OfficeRoomView {
+  id: number; key: string; name: string; topic: string | null; kind: 'voice' | 'text'; join: JoinLink;
+  /** WC3.4: only while live, only on a voice room with someone in it. */
+  occupants?: RoomPresence['occupants']; since?: string | null;
+}
 export interface OfficeView {
   server: { name: string; joined: boolean };
   live: boolean; note: string;
-  categories: { key: OfficeCategory; label: string; rooms: { id: number; key: string; name: string; topic: string | null; kind: 'voice' | 'text'; join: JoinLink }[] }[];
+  categories: { key: OfficeCategory; label: string; rooms: OfficeRoomView[] }[];
 }
 
 export const LIVE_NOTE = 'Live view paused: who is in each room shows once the office bot is connected.';
@@ -148,18 +156,50 @@ export function liveState(i: LiveInputs, now: number): boolean {
 }
 /** Nothing known about the bot (no gateway in this process): paused. */
 export const NOT_LIVE: LiveInputs = { configured: false, breakerOpen: false, lastEventAt: null };
-export interface OfficeDeps { store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number }
 
-/** The office for one caller: only rooms they may see, grouped in the design's order. */
+/**
+ * WC3.5: what liveState() needs, from this process's gateway. Configured = the gateway is running (connecting, live or
+ * waiting out its breaker); dormant, stopped or stopped by a fatal close (failed_auth / failed_config) is not. Any breaker
+ * state but CLOSED counts as open (a half-open try has not proved anything yet). (Moved here from the route in WC3.4 so the
+ * gateway's own tests can use it; the route re-exports it.)
+ */
+export function liveInputsFromHealth(h: Pick<GatewayHealth, 'state' | 'breaker' | 'lastEventAt'>): LiveInputs {
+  const t = h.lastEventAt === null ? null : Date.parse(h.lastEventAt);
+  return { configured: h.state === 'connecting' || h.state === 'live' || h.state === 'breaker_open', breakerOpen: h.breaker !== 'CLOSED',
+    lastEventAt: t === null || Number.isNaN(t) ? null : t };
+}
+
+export interface OfficeDeps {
+  store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number;
+  /** WC3.4: who is in each voice channel of this server (channel id → people), read only while live. */
+  presence?: (guildId: string) => Promise<Map<string, RoomPresence>>;
+  /** Told when the presence read fails (the office then answers paused). */
+  warn?: (event: string, err: unknown) => void;
+}
+
+/**
+ * The office for one caller: only rooms they may see, grouped in the design's order. WC3.4: while live, each voice room
+ * someone is in carries its occupants and since (the earliest first_seen_at). Hidden and other-audience rooms are dropped
+ * BEFORE presence is attached, so their occupants are never sent. A presence read that fails is logged (warn) and the
+ * office answers paused (live false, the paused note, no occupants): the same as a bot that is not connected.
+ */
 export async function officeFor(viewer: Viewer, deps: OfficeDeps): Promise<OfficeView> {
   const [rooms, serverId] = await Promise.all([deps.store.all(), deps.serverId()]);
   const visible = rooms.filter((r) => canSeeRoom(viewer, r));
-  const live = liveState((deps.live ?? (() => NOT_LIVE))(), (deps.now ?? Date.now)());
+  let live = liveState((deps.live ?? (() => NOT_LIVE))(), (deps.now ?? Date.now)());
+  let presence = new Map<string, RoomPresence>();
+  if (live && serverId && deps.presence) {
+    try { presence = await deps.presence(serverId); } catch (err) { (deps.warn ?? (() => undefined))('board_office_occupants_failed', err); live = false; }
+  }
+  const view = (r: OfficeRoom): OfficeRoomView => {
+    const base: OfficeRoomView = { id: r.id, key: r.key, name: r.name, topic: r.topic, kind: r.kind, join: joinLink(r.channelId, serverId) };
+    const p = live && r.kind === 'voice' && r.channelId ? presence.get(r.channelId) : undefined;
+    return p && p.occupants.length ? { ...base, occupants: p.occupants, since: p.since } : base;
+  };
   return {
     server: { name: 'Colaberry Virtual Office', joined: !!serverId },
     live, note: live ? '' : LIVE_NOTE,
-    categories: CATEGORY_ORDER.map((key) => ({ key, label: CATEGORY_LABEL[key],
-      rooms: visible.filter((r) => r.category === key).map((r) => ({ id: r.id, key: r.key, name: r.name, topic: r.topic, kind: r.kind, join: joinLink(r.channelId, serverId) })) }))
+    categories: CATEGORY_ORDER.map((key) => ({ key, label: CATEGORY_LABEL[key], rooms: visible.filter((r) => r.category === key).map(view) }))
       .filter((c) => c.rooms.length > 0),
   };
 }

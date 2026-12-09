@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
-import { officeAudienceOf, officeFor, sqlOfficeRoomStore, type LiveInputs, type OfficeRoomStore, type Viewer } from '../../services/board/officeRooms';
-import { officeGatewayHealth, type GatewayHealth } from '../../services/discord/officeGateway';
+import { liveInputsFromHealth, officeAudienceOf, officeFor, sqlOfficeRoomStore, type LiveInputs, type OfficeDeps, type OfficeRoomStore, type Viewer } from '../../services/board/officeRooms';
+import { officeGatewayHealth } from '../../services/discord/officeGateway';
+import { roomPresence, sqlOccupantSources } from '../../services/discord/officeOccupants';
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
 import { officeCtx, officeLog, type OfficeCtx } from './officeLog';
@@ -17,14 +18,17 @@ import { savedGuildId } from '../../services/discord/officeBotConfig';
  *   PUT /api/board/office/rooms/:id/channel {channelId}   owner only (Ali / super_admin): the Discord channel id of a room,
  *                                                  until the Release 2 bot fills them. Idempotent (same id twice = same row).
  */
-export interface OfficeRouteDeps { store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number }
+export interface OfficeRouteDeps { store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number; presence?: OfficeDeps['presence'] }
+export { liveInputsFromHealth };
 
 const JoinOut = z.object({ app: z.string(), web: z.string() }).strict();
 const OfficeOut = z.object({
   server: z.object({ name: z.string(), joined: z.boolean() }).strict(),
   live: z.boolean(), note: z.string(),
   categories: z.array(z.object({ key: z.enum(['teams', 'conference', 'offices', 'channels']), label: z.string(),
-    rooms: z.array(z.object({ id: z.number(), key: z.string(), name: z.string(), topic: z.string().nullable(), kind: z.enum(['voice', 'text']), join: JoinOut }).strict()) }).strict()),
+    rooms: z.array(z.object({ id: z.number(), key: z.string(), name: z.string(), topic: z.string().nullable(), kind: z.enum(['voice', 'text']), join: JoinOut,
+      occupants: z.array(z.object({ name: z.string(), mapped: z.boolean(), peerKey: z.string().nullable(), muted: z.boolean() }).strict()).optional(),
+      since: z.string().nullable().optional() }).strict()) }).strict()),
 }).strict();
 const ChannelIn = z.object({ channelId: z.string().regex(/^\d{17,20}$/) }).strict();
 const RoomId = z.coerce.number().int().positive();
@@ -53,7 +57,9 @@ export function officeRoutes(deps: OfficeRouteDeps): Router {
   router.get('/api/board/office', async (req, res) => {
     const viewer = officeViewer(req, res);
     if (!viewer) return;
-    try { sendValidated(res, OfficeOut, await officeFor(viewer, deps), 'board_office'); } catch (err) { failOffice(res, err, 'board_office_failed'); }
+    const ctx = res.locals.officeCtx as OfficeCtx | undefined;
+    const warn = (event: string, err: unknown) => officeLog(ctx, 'warn', event, (err as Error)?.name || 'UpstreamUnavailable');
+    try { sendValidated(res, OfficeOut, await officeFor(viewer, { ...deps, warn }), 'board_office'); } catch (err) { failOffice(res, err, 'board_office_failed'); }
   });
 
   router.put('/api/board/office/rooms/:id/channel', async (req, res) => {
@@ -69,16 +75,7 @@ export function officeRoutes(deps: OfficeRouteDeps): Router {
   return router;
 }
 
-/**
- * WC3.5: what liveState() needs, from this process's gateway. Configured = the gateway is running (connecting, live or
- * waiting out its breaker); dormant, stopped or stopped by a fatal close (failed_auth / failed_config) is not. Any breaker
- * state but CLOSED counts as open (a half-open try has not proved anything yet).
- */
-export function liveInputsFromHealth(h: Pick<GatewayHealth, 'state' | 'breaker' | 'lastEventAt'>): LiveInputs {
-  const t = h.lastEventAt === null ? null : Date.parse(h.lastEventAt);
-  return { configured: h.state === 'connecting' || h.state === 'live' || h.state === 'breaker_open', breakerOpen: h.breaker !== 'CLOSED',
-    lastEventAt: t === null || Number.isNaN(t) ? null : t };
-}
 
 /** WC2.0: Join links use the server id saved in the owner's bot form; none saved (or unreadable) → Join opens Discord itself. */
-export default officeRoutes({ store: sqlOfficeRoomStore, serverId: () => savedGuildId(), live: () => liveInputsFromHealth(officeGatewayHealth()) });
+export default officeRoutes({ store: sqlOfficeRoomStore, serverId: () => savedGuildId(), live: () => liveInputsFromHealth(officeGatewayHealth()),
+  presence: (guildId) => roomPresence(guildId, sqlOccupantSources) });

@@ -113,6 +113,44 @@ describe('GET /api/board/office: live or paused (WC3.5)', () => {
     expect((await request(a).get('/api/board/office')).body.live).toBe(true);
     expect(roomNames((await request(a).get('/api/board/office')).body)).toEqual(['Rainmakers', 'Lounge']); // the hidden room stays out
   });
+  it('WC3.4: live data reaches the page through the response schema; a hidden room\'s people are never sent', async () => {
+    const G = '123456789012345678', CV = '223456789012345678', CH = '323456789012345678';
+    (fakeStore.all as jest.Mock).mockImplementation(async () => [...ROOMS, room({ id: 4, name: 'Boston', category: 'conference', audience: 'everyone', channelId: CV }),
+      room({ id: 5, name: 'Secret voice', category: 'offices', audience: 'everyone', hidden: true, channelId: CH })]);
+    const presence = jest.fn(async () => new Map([
+      [CV, { occupants: [{ name: 'Farhat Beig', mapped: true, peerKey: '11111111-1111-4111-8111-111111111111', muted: true }, { name: 'gamer_42', mapped: false, peerKey: null, muted: false }], since: '2026-12-08T17:50:00.000Z' }],
+      [CH, { occupants: [{ name: 'Hidden Hal', mapped: false, peerKey: null, muted: false }], since: '2026-12-08T17:00:00.000Z' }]]));
+    const a = express(); a.use(express.json());
+    a.use((req, _res, next) => { req.board = { ...INTERN, sessionId: 's1' }; next(); });
+    a.use(officeRoutes({ store: fakeStore, serverId: async () => G, live: () => ({ configured: true, breakerOpen: false, lastEventAt: NOW }), now: () => NOW, presence }));
+    const r = await request(a).get('/api/board/office');
+    expect(r.status).toBe(200); expect(r.body.live).toBe(true);
+    const boston = r.body.categories.flatMap((c: { rooms: unknown[] }) => c.rooms).find((x: { name: string }) => x.name === 'Boston');
+    expect(boston).toMatchObject({ since: '2026-12-08T17:50:00.000Z', occupants: [{ name: 'Farhat Beig', mapped: true, muted: true }, { name: 'gamer_42', mapped: false, peerKey: null }] });
+    expect(JSON.stringify(r.body)).not.toMatch(/Hidden Hal|Secret voice/);
+    expect(errSpy).not.toHaveBeenCalled(); // the response schema accepted it
+  });
+  it('WC3.4: dormant → live:false, no occupants, and the presence source is never read', async () => {
+    const presence = jest.fn(async () => new Map());
+    const a = express(); a.use(express.json());
+    a.use((req, _res, next) => { req.board = { ...STAFF, sessionId: 's1' }; next(); });
+    a.use(officeRoutes({ store: fakeStore, serverId: async () => '123456789012345678', live: () => ({ configured: false, breakerOpen: false, lastEventAt: null }), now: () => NOW, presence }));
+    const r = await request(a).get('/api/board/office');
+    expect(r.body.live).toBe(false); expect(JSON.stringify(r.body)).not.toContain('occupants'); expect(presence).not.toHaveBeenCalled();
+  });
+  it('WC3.4: a presence read that fails → 200 paused, one warn line with the error class and the correlation id', async () => {
+    const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    const a = express(); a.use(express.json());
+    a.use((req, _res, next) => { req.board = { ...STAFF, sessionId: 's1' }; next(); });
+    a.use(officeRoutes({ store: fakeStore, serverId: async () => '123456789012345678', live: () => ({ configured: true, breakerOpen: false, lastEventAt: NOW }), now: () => NOW,
+      presence: async () => { throw Object.assign(new Error('down'), { name: 'SequelizeConnectionError' }); } }));
+    const r = await request(a).get('/api/board/office');
+    expect(r.status).toBe(200); expect(r.body).toMatchObject({ live: false }); expect(r.body.note).toContain('Live view paused');
+    const lines = logSpy.mock.calls.map((c) => JSON.parse(String(c[0]))).filter((l) => l.event === 'board_office_occupants_failed');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ level: 'warn', error_class: 'SequelizeConnectionError', correlation_id: r.headers['x-correlation-id'] });
+    logSpy.mockRestore();
+  });
   it('liveInputsFromHealth: running states are configured; dormant, stopped and fatal states are not; any breaker but CLOSED is open', () => {
     const at = '2026-12-08T17:59:30.000Z';
     expect(liveInputsFromHealth({ state: 'live', breaker: 'CLOSED', lastEventAt: at })).toEqual({ configured: true, breakerOpen: false, lastEventAt: Date.parse(at) });

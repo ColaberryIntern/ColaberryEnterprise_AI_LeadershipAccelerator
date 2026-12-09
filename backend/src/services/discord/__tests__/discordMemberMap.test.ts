@@ -63,3 +63,32 @@ describe('memoryMemberMapStore', () => {
     expect(await s.clear(U1)).toBe(false);
   });
 });
+
+describe('resolveMembers: WC3.4 carry-forwards', () => {
+  it('(1) two current members claiming the same staff name with no override: neither is staff', () => {
+    const r = resolveMembers([{ userId: U1, displayName: 'Farhat Beig' }, { userId: U2, displayName: ' farhat  beig' }], new Map(), STAFF);
+    expect(r.get(U1)).toEqual({ email: null, via: null });
+    expect(r.get(U2)).toEqual({ email: null, via: null });
+  });
+  it('(1) the same member listed twice is one claimant, not two', () => {
+    const r = resolveMembers([{ userId: U1, displayName: 'Farhat Beig' }, { userId: U1, displayName: 'Farhat Beig' }], new Map(), STAFF);
+    expect(r.get(U1)).toEqual({ email: 'farhat@colaberry.com', via: 'name' });
+  });
+  it('(1) a member with a valid override is not a claimant of its display name; the other one still maps by name', () => {
+    const r = resolveMembers([{ userId: U1, displayName: 'Farhat Beig' }, { userId: U2, displayName: 'Farhat Beig' }], new Map([[U1, 'ali@colaberry.com']]), STAFF);
+    expect(r.get(U1)).toEqual({ email: 'ali@colaberry.com', via: 'override' });
+    expect(r.get(U2)).toEqual({ email: 'farhat@colaberry.com', via: 'name' });
+  });
+  it('(2) an override to an email not on the staff roster is stale: unmapped, and does not fall back to a name match', () => {
+    expect(one('Farhat Beig', new Map([[U1, 'left.company@colaberry.com']]))).toEqual({ email: null, via: 'stale_override' });
+    expect(one('gamer_42', new Map([[U1, 'someone@gmail.com']]))).toEqual({ email: null, via: 'stale_override' });
+  });
+  it('(2) a stale override does not claim its email, and its member still counts as a name claimant', () => {
+    const r = resolveMembers([{ userId: U1, displayName: 'Farhat Beig' }, { userId: U2, displayName: 'Farhat Beig' }], new Map([[U1, 'gone@colaberry.com']]), STAFF);
+    expect(r.get(U1)).toEqual({ email: null, via: 'stale_override' });
+    expect(r.get(U2)).toEqual({ email: null, via: null });
+  });
+  it('(2) the roster check is case-blind', () => {
+    expect(one('x', new Map([[U1, 'FARHAT@Colaberry.com']]))).toEqual({ email: 'farhat@colaberry.com', via: 'override' });
+  });
+});

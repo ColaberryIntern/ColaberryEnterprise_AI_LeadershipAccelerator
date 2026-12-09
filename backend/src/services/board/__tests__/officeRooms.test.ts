@@ -1,7 +1,7 @@
 const mockQuery = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
 
-import { canSeeRoom, joinLink, LIVE_NOTE, LIVE_WINDOW_MS, liveState, officeAudienceOf, officeFor, SEED, sqlOfficeRoomStore, type LiveInputs, type OfficeRoom, type OfficeRoomStore } from '../officeRooms';
+import { canSeeRoom, joinLink, LIVE_NOTE, liveInputsFromHealth, LIVE_WINDOW_MS, liveState, officeAudienceOf, officeFor, SEED, sqlOfficeRoomStore, type LiveInputs, type OfficeRoom, type OfficeRoomStore } from '../officeRooms';
 
 /** WC1.1: the office rooms service (rule, Join link, seed idempotency). The routes are tested in boardOfficeRoutes.test.ts. */
 const G = '123456789012345678', C = '223456789012345678';
@@ -123,7 +123,7 @@ describe('officeFor and the live view (WC3.5)', () => {
     expect(await officeFor('staff', deps)).toMatchObject({ live: true, note: '' });
     expect(await officeFor('staff', { store: store(), serverId: async () => G })).toMatchObject({ live: false, note: LIVE_NOTE }); // no live source = dormant
   });
-  it('live or not, the rooms are the same and hidden rooms are never sent (no occupants exist before WC3.4)', async () => {
+  it('live or not, the rooms are the same and hidden rooms are never sent (no presence source: no occupants)', async () => {
     const live = await officeFor('intern', { store: store(), serverId: async () => G, live: () => ({ configured: true, breakerOpen: false, lastEventAt: NOW }), now: () => NOW });
     const paused = await officeFor('intern', { store: store(), serverId: async () => G });
     expect(live.categories).toEqual(paused.categories);
@@ -131,3 +131,68 @@ describe('officeFor and the live view (WC3.5)', () => {
     expect(JSON.stringify(live)).not.toContain('occupants');
   });
 });
+
+describe('officeFor and the people in each room (WC3.4)', () => {
+  const NOW = Date.UTC(2026, 11, 8, 18, 0, 0);
+  const CH_HIDDEN = '323456789012345678', CH_STAFF = '423456789012345678', CH_TEXT = '523456789012345678';
+  const R = [
+    room({ name: 'Rainmakers', category: 'teams', audience: 'staff', channelId: CH_STAFF }),
+    room({ name: 'Conference Room (Boston)', category: 'conference', audience: 'everyone', channelId: C }),
+    room({ name: 'Lounge', category: 'offices', audience: 'everyone' }),
+    room({ name: 'Secret voice', category: 'offices', audience: 'everyone', hidden: true, channelId: CH_HIDDEN }),
+    room({ name: 'announcements', category: 'channels', kind: 'text', audience: 'everyone', channelId: CH_TEXT }),
+  ];
+  const person = (name: string) => ({ name, mapped: false, peerKey: null, muted: false });
+  const P = new Map([
+    [C, { occupants: [person('Ivy')], since: '2026-12-08T17:50:00.000Z' }],
+    [CH_STAFF, { occupants: [person('Staff Only Sam')], since: '2026-12-08T17:40:00.000Z' }],
+    [CH_HIDDEN, { occupants: [person('Hidden Hal')], since: '2026-12-08T17:30:00.000Z' }],
+    [CH_TEXT, { occupants: [person('Texty')], since: '2026-12-08T17:30:00.000Z' }],
+  ]);
+  const LIVE = () => ({ configured: true, breakerOpen: false, lastEventAt: NOW - 1_000 });
+  const deps = (o: Partial<Parameters<typeof officeFor>[1]> = {}) => ({ store: store(R), serverId: async () => G, live: LIVE, now: () => NOW, presence: jest.fn(async () => P), ...o });
+  const rooms = (v: Awaited<ReturnType<typeof officeFor>>) => Object.fromEntries(v.categories.flatMap((c) => c.rooms).map((r) => [r.name, r]));
+
+  it('live: a voice room with people carries occupants and since; an empty one carries neither', async () => {
+    const d = deps();
+    const r = rooms(await officeFor('staff', d));
+    expect(d.presence).toHaveBeenCalledWith(G);
+    expect(r['Conference Room (Boston)']).toMatchObject({ occupants: [person('Ivy')], since: '2026-12-08T17:50:00.000Z' });
+    expect(r.Rainmakers.occupants).toEqual([person('Staff Only Sam')]);
+    expect(r.Lounge).not.toHaveProperty('occupants'); expect(r.Lounge).not.toHaveProperty('since');
+  });
+  it('a hidden room\'s people are never sent, nor a staff room\'s to an intern, nor a text channel\'s', async () => {
+    const staff = JSON.stringify(await officeFor('staff', deps()));
+    expect(staff).not.toMatch(/Hidden Hal|Secret voice|Texty/);
+    const intern = JSON.stringify(await officeFor('intern', deps()));
+    expect(intern).not.toMatch(/Hidden Hal|Staff Only Sam|Rainmakers|Texty/);
+    expect(intern).toContain('Ivy');
+  });
+  it('paused (dormant or stale): no presence read and no occupants', async () => {
+    for (const live of [() => NOT_LIVE_INPUTS, () => ({ configured: true, breakerOpen: false, lastEventAt: NOW - 91_000 })]) {
+      const d = deps({ live });
+      const v = await officeFor('staff', d);
+      expect(v.live).toBe(false); expect(d.presence).not.toHaveBeenCalled(); expect(JSON.stringify(v)).not.toContain('occupants');
+    }
+  });
+  it('no saved server id: no presence read', async () => {
+    const d = deps({ serverId: async () => null });
+    await officeFor('staff', d);
+    expect(d.presence).not.toHaveBeenCalled();
+  });
+  it('a presence read that fails: warned once, answered paused with the note, rooms intact', async () => {
+    const warn = jest.fn(), err = Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' });
+    const v = await officeFor('staff', deps({ presence: jest.fn(async () => { throw err; }), warn }));
+    expect(v).toMatchObject({ live: false, note: LIVE_NOTE });
+    expect(warn).toHaveBeenCalledTimes(1); expect(warn).toHaveBeenCalledWith('board_office_occupants_failed', err);
+    expect(Object.keys(rooms(v))).toEqual(['Rainmakers', 'Conference Room (Boston)', 'Lounge', 'announcements']);
+    expect(JSON.stringify(v)).not.toContain('occupants');
+  });
+  it('a presence read that fails with no warn given still answers paused', async () => {
+    expect((await officeFor('staff', deps({ presence: async () => { throw new Error('x'); } }))).live).toBe(false);
+  });
+  it('liveInputsFromHealth moved here keeps its rules (also re-exported by the route)', () => {
+    expect(liveInputsFromHealth({ state: 'live', breaker: 'CLOSED', lastEventAt: '2026-12-08T18:00:00.000Z' })).toEqual({ configured: true, breakerOpen: false, lastEventAt: NOW });
+  });
+});
+const NOT_LIVE_INPUTS: LiveInputs = { configured: false, breakerOpen: false, lastEventAt: null };
