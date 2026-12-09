@@ -13,6 +13,8 @@ jest.mock('../../models/CommunityDigestLog', () => ({ findOrCreate: jest.fn() })
 jest.mock('../../models/Enrollment', () => ({}));
 jest.mock('../../services/communityCalendarService', () => ({ getUpcomingEvents: jest.fn() }));
 jest.mock('../../services/emailService', () => ({ sendCommunityDigestEmail: jest.fn() }));
+jest.mock('../../services/automatedSendStop', () =>
+  require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { Op } from 'sequelize';
 import { runDailyDigest } from '../../services/communityDigestService';
@@ -22,6 +24,7 @@ import CommunityNotification from '../../models/CommunityNotification';
 import CommunityDigestLog from '../../models/CommunityDigestLog';
 import { getUpcomingEvents } from '../../services/communityCalendarService';
 import { sendCommunityDigestEmail } from '../../services/emailService';
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../services/__tests__/helpers/automatedSendStopDouble';
 
 const findAllMembers = CommunityMember.findAll as jest.Mock;
 const countPosts = CommunityPost.count as jest.Mock;
@@ -32,6 +35,8 @@ const sendCommunityDigestEmailMock = sendCommunityDigestEmail as jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
+  stopDouble.always(CLEAR);
   countPosts.mockResolvedValue(0);
   countNotifications.mockResolvedValue(0);
   getUpcomingEventsMock.mockResolvedValue([]);
@@ -46,6 +51,47 @@ const now = new Date('2026-07-14T08:00:00.000Z');
 // catch a sender that ignores the opt-out.
 const memberA: any = { id: 'member-a', enrollment_id: 'enr-a', enrollment: { id: 'enr-a', cohort_id: 'cohort-1', email: 'ada@example.com', full_name: 'Ada Lovelace', status: 'active', notifications_paused_at: null } };
 const memberB: any = { id: 'member-b', enrollment_id: 'enr-b', enrollment: { id: 'enr-b', cohort_id: 'cohort-1', email: 'grace@example.com', full_name: 'Grace Hopper', status: 'active', notifications_paused_at: null } };
+
+describe('stop guard (R4)', () => {
+  it('stopped: claims no digest-log row and sends nothing', async () => {
+    stopDouble.always(ON);
+    findAllMembers.mockResolvedValue([memberA, memberB]);
+    const result = await runDailyDigest(now);
+    expect(result).toEqual({ sent: 0, skipped: 0, errors: 0 });
+    expect(findOrCreateDigestLog).not.toHaveBeenCalled();
+    expect(sendCommunityDigestEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('unreadable stop also holds', async () => {
+    stopDouble.always(UNREADABLE);
+    findAllMembers.mockResolvedValue([memberA]);
+    await runDailyDigest(now);
+    expect(findOrCreateDigestLog).not.toHaveBeenCalled();
+    expect(sendCommunityDigestEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('a stop landing mid-batch claims nothing for the members after it', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    findAllMembers.mockResolvedValue([memberA, memberB]);
+    findOrCreateDigestLog.mockResolvedValue([{ update: jest.fn() }, true]);
+    const result = await runDailyDigest(now);
+    expect(result.sent).toBe(1);
+    expect(findOrCreateDigestLog).toHaveBeenCalledTimes(1);
+    expect(sendCommunityDigestEmailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('flag off releases nothing held: the next run sends only that run\'s own digest', async () => {
+    stopDouble.always(ON);
+    findAllMembers.mockResolvedValue([memberA]);
+    await runDailyDigest(now);
+    stopDouble.always(CLEAR);
+    findOrCreateDigestLog.mockResolvedValue([{ update: jest.fn() }, true]);
+    const next = new Date('2026-07-15T08:00:00.000Z');
+    await runDailyDigest(next);
+    expect(sendCommunityDigestEmailMock).toHaveBeenCalledTimes(1);
+    expect(sendCommunityDigestEmailMock).toHaveBeenCalledWith(expect.objectContaining({ digestDate: '2026-07-15' }));
+  });
+});
 
 describe('runDailyDigest', () => {
   it('happy path: sends one digest per member with an unsent log row for today', async () => {

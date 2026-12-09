@@ -131,6 +131,14 @@ describe('a send has to be asked for', () => {
     expect(live).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
     expect(mockGuardedSendMail).not.toHaveBeenCalled();
   });
+
+  it('stop guard R4: an UNREADABLE switch is a stop, not a send', async () => {
+    mockKillSwitch.mockRejectedValue(new Error('settings table unreachable'));
+    const live = await sendOneNudge('hr', { dryRun: false });
+    expect(live).toMatchObject({ outcome: 'skipped', reason: 'kill_switch_active' });
+    expect(mockSendOnce).not.toHaveBeenCalled();
+    expect(mockGuardedSendMail).not.toHaveBeenCalled();
+  });
 });
 
 // ─────────────────────────── the two callers disagree on purpose ───────────────────────────

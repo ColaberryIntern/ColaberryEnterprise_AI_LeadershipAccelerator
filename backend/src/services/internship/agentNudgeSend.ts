@@ -2,7 +2,7 @@ import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import {
   composeNudge, decideNudge,
   type AgentNudgeState, type ComposedNudge, type NudgeDecision,
@@ -141,7 +141,8 @@ async function deliver(
   const businessEventId = agentNudgeEventId(state.domain, now);
   const base = { domain: state.domain, email: state.email, decision };
 
-  if (await isKillSwitchActive()) {
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_agent_nudge')).stopped) {
     return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
   }
 

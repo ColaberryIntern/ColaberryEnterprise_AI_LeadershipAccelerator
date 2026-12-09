@@ -1,6 +1,6 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
 
 /**
  * internshipNudge — the one message a manager can send an intern from the console.
@@ -133,7 +133,8 @@ export async function sendNudge(input: NudgeInput): Promise<NudgeResult> {
 
   // Checked BEFORE the dry-run branch so a dry run reports the stop too, rather than cheerfully
   // previewing a message the system would refuse to send.
-  if (await isKillSwitchActive()) {
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_nudge')).stopped) {
     return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: '' };
   }
 
