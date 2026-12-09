@@ -103,7 +103,9 @@ const PINNED_NON_AUTOMATED: Record<string, string> = {
   'services/emailService.ts::sendCurriculumImpactDigest::guardedSendMail': "'staff'",
   'services/emailService.ts::sendSponsorMagicLink::guardedSendMail': "'login'",
   'services/emailService.ts::sendDeliveryClientMagicLink::guardedSendMail': "'login'",
-  'services/enrollmentService.ts::createExplorerEnrollment::sendPortalWelcome': "'login'",
+  // Login by default; the admin bulk Open House sync passes 'automated'
+  // (openHouseSyncWelcomePurpose.test.ts).
+  'services/enrollmentService.ts::createExplorerEnrollment::sendPortalWelcome': "input.welcomePurpose ?? 'login'",
   'services/enterpriseIntake/enterpriseIntakeEmails.ts::send::guardedSendMail': 'purpose',
   'services/freeSignupService.ts::createFreeAccount::sendPortalWelcome': "'login'",
   'services/govStudio/studioBugReport.ts::handleGovStudioBugReport::guardedSendMail': "'staff'",

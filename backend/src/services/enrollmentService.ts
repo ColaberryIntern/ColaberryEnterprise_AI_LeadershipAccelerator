@@ -380,6 +380,13 @@ export async function createExplorerEnrollment(input: {
    * attribution cannot later be told apart from a real measurement.
    */
   sourceSlug?: string;
+  /**
+   * Stop guard R5: what the welcome email is. Defaults to 'login' (the person just
+   * registered and the email carries their sign-in link). The admin bulk Open House
+   * sync passes 'automated', so a run during a kill-switch stop does not mail a whole
+   * attendee list.
+   */
+  welcomePurpose?: 'login' | 'automated';
 }): Promise<{ enrollment: Enrollment; created: boolean; cohort_id: string }> {
   const email = input.email.toLowerCase().trim();
   if (!email) throw new AppError('email is required', 400);
@@ -575,7 +582,8 @@ export async function createExplorerEnrollment(input: {
       // No subjectOverride: the template carries its own.
       template: 'explorer',
       // Release 5: sent the moment the person registers and carries their sign-in link.
-      purpose: 'login',
+      // The bulk admin sync passes 'automated' (see `welcomePurpose`).
+      purpose: input.welcomePurpose ?? 'login',
     });
     // Preserved verbatim from the old block: a genuine failure still names the
     // enrollment and the redacted address. A SKIP is not a failure - it means the
