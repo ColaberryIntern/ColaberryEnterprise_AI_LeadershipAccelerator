@@ -38,7 +38,7 @@ export interface AskDeps {
   release(ticketId: string, key: string): Promise<void>;
   log(event: string, context: Record<string, unknown>, errorClass?: string): void;
 }
-export interface Asker { email: string; isApprover: boolean; isGovLead: boolean }
+export interface Asker { email: string; name?: string; isApprover: boolean; isGovLead: boolean }
 export type AskOutcome =
   | { posted: true; commentId: string; mentioned: number; unmentioned: number }
   | { posted: false; reason: 'already_asked' }
@@ -69,11 +69,20 @@ export function internsToMention(askerEmail: string, members: readonly AskMember
   return [...out];
 }
 
-/** Pure. The comment: mentions, the escaped question (line breaks kept), the marker line. */
-export function askHtml(question: string, sgids: readonly string[], clientId: string): string {
+/** Pure. Who asked, for the comment: the display name, else the email's local part. */
+export function askerName(asker: Pick<Asker, 'email' | 'name'>): string {
+  const n = String(asker.name ?? '').trim();
+  return (n || String(asker.email ?? '').split('@')[0] || 'Someone').slice(0, 120);
+}
+
+/**
+ * Pure. The comment: mentions, who asked (GP3a: the post goes out on Ali's token, so it says whose question it is), the
+ * escaped question (line breaks kept), the marker line.
+ */
+export function askHtml(question: string, sgids: readonly string[], clientId: string, from = 'Someone'): string {
   const mentions = sgids.map((s) => `<bc-attachment sgid="${esc(s)}" content-type="application/vnd.basecamp.mention"></bc-attachment>`).join(' ');
   const body = esc(question.trim()).replace(/\r?\n/g, '<br>');
-  return `<div>${mentions ? `${mentions} ` : ''}<strong>Question:</strong> ${body}</div><p><em>ref ${esc(askMarker(clientId))}</em></p>`;
+  return `<div>${mentions ? `${mentions} ` : ''}<strong>Question from ${esc(from)} (via the board):</strong> ${body}</div><p><em>ref ${esc(askMarker(clientId))}</em></p>`;
 }
 
 export async function postAsk(projectId: string, asker: Asker, input: { question: string; clientId: string }, deps: AskDeps): Promise<AskOutcome> {
@@ -97,7 +106,7 @@ export async function postAsk(projectId: string, asker: Asker, input: { question
       unmentioned++;
       deps.log('gov_ask_mention_missing', { project: projectId, bucket: ticket.bucket }, 'MentionNotInProject');
     }
-    const commentId = await bc.postComment(ticket.todoId, askHtml(input.question, sgids, input.clientId));
+    const commentId = await bc.postComment(ticket.todoId, askHtml(input.question, sgids, input.clientId, askerName(asker)));
     return { posted: true, commentId, mentioned: sgids.length, unmentioned };
   } catch (err) {
     await deps.release(ticket.id, key);

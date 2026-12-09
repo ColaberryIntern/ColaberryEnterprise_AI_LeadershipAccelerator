@@ -91,7 +91,8 @@ export const MONEY = new RegExp([
   String.raw`\d[\d.,]*\s?${SYM}`, // 40.000 €, 40,000€
   // A pricing word, then (":", "=", "-", "of", "is", "was", "at") a number that is not a count of pages, minutes, people ...
   // GP2d: + not to exceed / NTE / ceiling / amount / total / contract|award|estimated|total value / hourly.
-  String.raw`(?:\b(?:price[ds]?|pricing|costs?|fees?|budget|salary|compensation|wages?|rate|nte|ceiling|amount|total|hourly|(?:contract|award|estimated|total)\s+value)\b|not[\s_-]to[\s_-]exceed)\s*(?::|=|-|\bof\b|\bis\b|\bwas\b|\bat\b)?\s*${SYM}?\d[\d.,]*(?![\d.,])(?:\s?(?:k|m|bn)\b)?(?!${NOT_MONEY_UNIT})`,
+  // GP2e: + award / subtotal / totals / max(imum) value ("maximum contract value" is caught by "contract value"), and "per <unit>" between the word and the number.
+  String.raw`(?:\b(?:price[ds]?|pricing|costs?|fees?|budget|salary|compensation|wages?|rate|nte|ceiling|amount|totals?|subtotals?|award|hourly|(?:contract|award|estimated|total|max(?:imum)?)\s+value)\b|not[\s_-]to[\s_-]exceed)(?:\s+per\s+[a-z]+)?\s*(?::|=|-|\bof\b|\bis\b|\bwas\b|\bat\b)?\s*${SYM}?\d[\d.,]*(?![\d.,])(?:\s?(?:k|m|bn)\b)?(?!${NOT_MONEY_UNIT})`,
 ].join('|'), 'i');
 
 /** Fields that NAME a value ({ label: 'Total cost', value: 48000 }) and the fields that carry it (both case-insensitive). */

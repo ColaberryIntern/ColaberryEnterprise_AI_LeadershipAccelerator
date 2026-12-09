@@ -66,7 +66,7 @@ describe('intern brief', () => {
 });
 
 const section = (o: Partial<GovSectionOut> = {}): GovSectionOut => ({ generatedAt: '', generatedAtCt: '', week: { from: '2026-12-08', to: '2026-12-13' },
-  needs: [], packages: [], filings: [], results: [], problems: [], ...o });
+  needs: [], packages: [], filings: [], results: [], problems: [], unreadable: [], ...o });
 const need = (i: number) => ({ projectId: 'p1', contract: 'Alpha', key: `k${i}`, ask: `Ask ${i}`, why: '', kind: 'fact', format: '', blocking: (i ? 'score' : 'fatal') as 'score' | 'fatal',
   options: [], recordFields: [], example: null, waitingSince: null, waitingSinceCt: 'Dec 2, 4:00 AM CT', daysWaiting: 6 });
 

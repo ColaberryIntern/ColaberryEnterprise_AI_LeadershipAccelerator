@@ -73,6 +73,18 @@ describe('GP2d (1): not to exceed / NTE / ceiling / amount / total / value / hou
   });
 });
 
+describe('GP2e: award / subtotal / totals / maximum value / "per unit" followed by a number', () => {
+  it.each(['Award: 250000', 'Contract award 250,000', 'Subtotal: 900', 'Totals: 48000', 'price per unit 40', 'maximum value 500000',
+    'Maximum contract value: 2,000,000', 'max value 75000', 'cost per hour: 85', 'fee per month 1200'])('hides "%s"', (s) => {
+    expect(MONEY.test(s)).toBe(true);
+    expect(maskMoney(s)).toBe(PRICING_HIDDEN);
+  });
+  it.each(['not to exceed 20 pages', 'not to exceed 10 MB', 'Ceiling height 12 ft', 'Amount of training hours: 40', 'Award date to be announced',
+    'price per page limit: 10 pages', 'Subtotal of 3 items'])('keeps "%s"', (s) => {
+    expect(MONEY.test(s)).toBe(false);
+  });
+});
+
 describe('GP2d (2): a label/value SIZE limit keeps its value; an NTE label with a bare number stays pricing', () => {
   it('a size word in the label, or a size unit in the value, keeps the value', () => {
     expect(stripPricing({ label: 'Page limit not to exceed', value: 20 })).toEqual({ label: 'Page limit not to exceed', value: 20 });

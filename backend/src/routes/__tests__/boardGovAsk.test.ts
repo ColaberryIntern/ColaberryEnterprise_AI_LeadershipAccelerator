@@ -21,12 +21,12 @@ import { askHtml, internsToMention, mayAsk, type AskDeps, type AskMember } from 
 const app = express(); app.use(express.json()); app.use(router);
 const base = { name: 'x', known: true, sections: [] as string[], govMember: false, govProjects: [] as string[], agentDomains: [] as string[] };
 const P = '22222222-2222-4222-8222-222222222222';
-const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true, govTeam: true };
-const SHARATH = { ...base, email: 'sharath@colaberry.com', isApprover: false, govTeam: true, isGovLead: true };
+const ALI = { ...base, name: 'Ali Muwwakkil', email: 'ali@colaberry.com', isApprover: true, govTeam: true };
+const SHARATH = { ...base, name: 'Sharath', email: 'sharath@colaberry.com', isApprover: false, govTeam: true, isGovLead: true };
 const RAM = { ...base, email: 'ram@colaberry.com', isApprover: false, govTeam: true };
 const OWNER = { ...base, email: 'owner@colaberry.com', isApprover: false, govTeam: true };
 const INTERN = { ...base, email: 'ama@colaberry.com', isApprover: false, govTeam: false, govMember: true, govProjects: [P] };
-const as = (who: { email: string }) => { mockVerifyBoard.mockResolvedValue({ email: who.email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
+const as = (who: { email: string; name?: string }) => { mockVerifyBoard.mockResolvedValue({ email: who.email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 const CID = '33333333-3333-4333-8333-333333333333';
 const url = `/api/board/gov/${P}/ask`;
 
@@ -137,6 +137,30 @@ describe('the post', () => {
     expect(html.trim().endsWith(`<p><em>ref gov-ask:${CID}</em></p>`)).toBe(true);
     expect(f.bc.postComment.mock.calls[0][0]).toBe('777');
   });
+  it('GP3a: the post says who asked (it goes out on Ali\'s token): Sharath\'s says Sharath; Ali\'s names only Ali', async () => {
+    const f = fakeDeps(); mockDeps = f.deps;
+    await request(app).post(url).set(as(SHARATH)).send({ question: 'q', clientId: CID });
+    expect(f.posted[0]).toContain('<strong>Question from Sharath (via the board):</strong>');
+    const g = fakeDeps(); mockDeps = g.deps;
+    await request(app).post(url).set(as(ALI)).send({ question: 'q', clientId: CID });
+    expect(g.posted[0]).toContain('Question from Ali Muwwakkil (via the board)');
+    expect(g.posted[0]).not.toContain('Sharath');
+  });
+  it('GP3a: the asker\'s name is escaped; no name falls back to the email\'s local part', async () => {
+    const f = fakeDeps(); mockDeps = f.deps;
+    await request(app).post(url).set(as({ ...SHARATH, name: '<img src=x onerror=alert(1)>' })).send({ question: 'q', clientId: CID });
+    expect(f.posted[0]).not.toContain('<img'); expect(f.posted[0]).toContain('&lt;img');
+    const g = fakeDeps(); mockDeps = g.deps;
+    await request(app).post(url).set(as({ ...SHARATH, name: '  ' })).send({ question: 'q', clientId: CID });
+    expect(g.posted[0]).toContain('Question from sharath (via the board)');
+  });
+  it('GP3a: a Basecamp timeout says it may have posted and that pressing again is safe', async () => {
+    const f = fakeDeps(); mockDeps = f.deps;
+    f.bc.postComment.mockImplementationOnce(async () => { throw new GovBcError('timed out', 0, 'TimeoutError'); });
+    const r = await request(app).post(url).set(as(ALI)).send({ question: 'q', clientId: CID });
+    expect(r.status).toBe(502); expect(r.body.error).toMatch(/It may have posted; pressing Ask again is safe/);
+    expect(r.body.error).not.toMatch(/Nothing was posted/);
+  });
   it('an assigned member who is not in the Basecamp project is posted without a mention and logged', async () => {
     const f = fakeDeps(); mockDeps = f.deps;
     await request(app).post(url).set(as(OWNER)).send({ question: 'q', clientId: CID });
@@ -209,7 +233,7 @@ describe('govAsk pure parts', () => {
     expect(internsToMention('x', [{ email: 'a@x.com', role: 'builder' }, { email: 'A@x.com', role: 'architect' }])).toEqual(['a@x.com']);
   });
   it('askHtml with no one to mention starts with the question', () => {
-    expect(askHtml(' q ', [], CID)).toBe(`<div><strong>Question:</strong> q</div><p><em>ref gov-ask:${CID}</em></p>`);
+    expect(askHtml(' q ', [], CID, 'Kes')).toBe(`<div><strong>Question from Kes (via the board):</strong> q</div><p><em>ref gov-ask:${CID}</em></p>`);
   });
   it('no one to mention → the project people are never read', async () => {
     const f = fakeDeps({ members: async () => [{ email: 'ali@colaberry.com', role: 'delivery_owner' }] }); mockDeps = f.deps;

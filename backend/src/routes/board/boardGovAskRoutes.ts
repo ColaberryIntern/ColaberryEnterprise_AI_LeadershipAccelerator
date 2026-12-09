@@ -33,7 +33,7 @@ router.post('/api/board/gov/:projectId/ask', requireGovTeam, async (req, res) =>
   try {
     const { postAsk, defaultAskDeps } = await import('../../services/board/govAsk');
     const who = req.board!;
-    const out = await postAsk(id.data, { email: who.email, isApprover: !!who.isApprover, isGovLead: !!who.isGovLead }, input.data, defaultAskDeps());
+    const out = await postAsk(id.data, { email: who.email, name: who.name, isApprover: !!who.isApprover, isGovLead: !!who.isGovLead }, input.data, defaultAskDeps());
     if (!out.posted && out.reason === 'not_owner') {
       res.status(403).json({ error: 'Only this contract\'s owner, the gov lead or an approver can ask.', error_class: 'NotContractOwner' }); return;
     }
@@ -46,7 +46,10 @@ router.post('/api/board/gov/:projectId/ask', requireGovTeam, async (req, res) =>
     if (err instanceof GovBcError) {
       console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'board_gov_ask_bc_failed',
         outcome: 'failure', error_class: err.errorClass, context: { status: err.status } }));
-      res.status(502).json({ error: 'Basecamp did not take the question. Nothing was posted; try again.', error_class: err.errorClass }); return;
+      // GP3a: a timeout may have landed: say so (pressing again is safe: the marker check never posts twice).
+      const error = err.errorClass === 'TimeoutError' ? 'Basecamp did not answer in time. It may have posted; pressing Ask again is safe.'
+        : 'Basecamp did not take the question. Nothing was posted; try again.';
+      res.status(502).json({ error, error_class: err.errorClass }); return;
     }
     fail(res, err, 'board_gov_ask_failed');
   }
