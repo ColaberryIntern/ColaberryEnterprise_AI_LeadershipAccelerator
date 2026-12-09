@@ -2765,11 +2765,17 @@ export async function sendRawEmail(input: {
     // send — callers of this adapter (e.g. the incident subscriber) treat
     // ok:true as "actually delivered," so a blocked send must report false,
     // not silently look like success.
-    if (info.response === 'blocked_by_kill_switch') {
-      return { ok: false, error: 'blocked by kill switch' };
-    }
-    if (info.response === 'blocked_by_dev_email_guard') {
-      return { ok: false, error: 'blocked by dev email guard' };
+    // PREFIX, not an exact string (release 5): the guard now has more than one block
+    // response (`blocked_by_kill_switch_unreadable`), and an exact match let any new one
+    // fall through to ok:true. Every `blocked_by_*` stub is a non-delivery.
+    const response = typeof info?.response === 'string' ? info.response : '';
+    if (response.startsWith('blocked_by_')) {
+      return {
+        ok: false,
+        error: response.replace(/^blocked_by_/, 'blocked by ').replace(/_/g, ' '),
+        // A kill-switch hold is not a failure (plan X1): callers check this class first.
+        ...(response.startsWith('blocked_by_kill_switch') ? { errorClass: 'AutomatedSendBlocked' as const } : {}),
+      };
     }
     console.log(`[Email] Raw send to: ${input.to.join(', ')} | msgId: ${info.messageId}`);
     // The provider's message id is RETURNED, not merely logged. An idempotent
