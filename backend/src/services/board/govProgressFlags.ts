@@ -41,3 +41,11 @@ export function progressFlags(row: ProgressRow | null, now: Date): ProgressFlags
   const stale = !!at && !Number.isNaN(at.getTime()) && workingDaysSince(at, now) >= STALE_WORKING_DAYS;
   return { noUpdateSince: stale ? at!.toISOString() : null, updatesPaused: (row?.failures ?? 0) >= UPDATES_PAUSED_AFTER };
 }
+
+/** GP4 attempt 2: the same flags for a contract that may be finished. Stale only while it is still being worked (not
+ * submitted, no outcome): once it is submitted or decided, silence is expected. Paused shows either way. Shared by the
+ * record (govProjectRecord) and the queue's cards (govProgressCards). */
+export function liveFlags(row: ProgressRow | null, now: Date, working: boolean): ProgressFlags {
+  const f = progressFlags(row, now);
+  return working ? f : { ...f, noUpdateSince: null };
+}

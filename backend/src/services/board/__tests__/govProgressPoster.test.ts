@@ -1,4 +1,4 @@
-import { CAP_PER_HOUR, ctMidnight, digestText, eventText, runGovProgress, type Activity, type Cursor, type DoneTab, type ProgressDeps } from '../govProgressPoster';
+import { CAP_PER_HOUR, ctMidnight, digestText, eventText, progressMarker, runGovProgress, withRef, type Activity, type Cursor, type DoneTab, type ProgressDeps } from '../govProgressPoster';
 import { ctParts, progressFlags, workingDaysSince } from '../govProgressFlags';
 
 /**
@@ -22,6 +22,10 @@ function world(o: { acts?: Activity[]; done?: DoneTab[]; cursor?: Cursor | null;
     logs: [] as Array<[string, string, string | undefined]>,
     now: o.now ?? T0,
     failPost: 0 as number | ((html: string) => Error | null),
+    bc: [] as string[], // every comment that reached Basecamp, full HTML (marker included)
+    landThenTimeout: 0, // GP4 attempt 2: the next N posts reach Basecamp and still throw TimeoutError
+    findFails: 0, // the next N marker lookups throw
+    identity: 'match' as 'match' | 'mismatch' | 'unknown',
   };
   const deps: ProgressDeps = {
     enabled: () => true,
@@ -39,8 +43,15 @@ function world(o: { acts?: Activity[]; done?: DoneTab[]; cursor?: Cursor | null;
       const err = typeof f === 'function' ? f(html) : f > 0 ? Object.assign(new Error('BC 503'), { errorClass: 'UpstreamUnavailable' }) : null;
       if (typeof f === 'number' && f > 0) state.failPost = f - 1;
       if (err) throw err;
-      state.posts.push(html); return 'c' + state.posts.length;
+      state.bc.push(html); state.posts.push(html.replace(/<br><em>ref .*<\/em>$/, ''));
+      if (state.landThenTimeout > 0) { state.landThenTimeout--; throw Object.assign(new Error('BC POST timed out'), { errorClass: 'TimeoutError' }); }
+      return 'c' + state.posts.length;
     },
+    findMarker: async (_t, marker) => {
+      if (state.findFails > 0) { state.findFails--; throw Object.assign(new Error('BC GET timed out'), { errorClass: 'TimeoutError' }); }
+      return state.bc.some((h) => h.includes(marker));
+    },
+    identity: async () => state.identity,
     now: () => state.now,
     log: (level, event, _c, ec) => { state.logs.push([level, event, ec]); },
   };
@@ -109,8 +120,10 @@ describe('the rate cap', () => {
   it('a fold an overlapping run already claimed: the cursor moves past those events and overflow clears', async () => {
     const w = world({ acts: [tab('w1', 1), ver('v1', 2)], cursor: { lastScanAt: at(0), lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: true, failures: 0 } });
     w.state.keys.set('prog:fold:doc_version:v1', new Date(T0.getTime() - 3 * 3_600_000));
-    await runGovProgress(w.deps);
+    const s = await runGovProgress(w.deps);
     expect(w.state.posts).toHaveLength(0);
+    expect(s.folded).toBe(0); // the other run counted it, not this one
+    expect([...w.state.keys.keys()].filter((k) => k.startsWith('progf:'))).toEqual([]);
     expect(w.state.cursor).toMatchObject({ overflow: false, lastScanAt: at(2) });
   });
   it('what was posted in the last hour counts against the cap', async () => {
@@ -253,5 +266,100 @@ describe('the stale flag: 2 working days, Monday to Friday, Central', () => {
   it('the Central date decides the day (late evening Central is still that day)', () => {
     expect(ctParts(ct('2026-12-09T05:30:00Z')).ymd).toBe('2026-12-08'); // 23:30 CT Tue
     expect(ctParts(ct('2026-12-09T05:30:00Z')).weekday).toBe(2);
+  });
+});
+
+describe('GP4 attempt 2: a post that timed out may have landed (the ref marker)', () => {
+  it('every progress, fold and digest comment ends with its visible "ref [gov-prog:<claim key>]" marker', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    await runGovProgress(w.deps);
+    expect(w.state.bc[0]).toMatch(/<br><em>ref \[gov-prog:prog:tab_started:w1\]<\/em>$/);
+    expect(progressMarker('digest:2026-12-08')).toBe('[gov-prog:digest:2026-12-08]');
+    expect(withRef('x', 'prog:fold:bundle:b1')).toBe('x<br><em>ref [gov-prog:prog:fold:bundle:b1]</em>');
+  });
+  it('TimeoutError but the comment is there: no second post, the claim is kept, the cursor advances, no failure', async () => {
+    const w = world({ acts: [tab('w1', 1), ver('v1', 2)] });
+    w.state.landThenTimeout = 1;
+    const s = await runGovProgress(w.deps);
+    expect(s).toMatchObject({ posted: 2, failed: 0 });
+    expect(w.state.bc).toHaveLength(2);
+    expect(w.state.keys.has('prog:tab_started:w1')).toBe(true);
+    expect(w.state.cursor).toMatchObject({ lastScanAt: at(2), failures: 0 });
+    await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(2); // never posted twice
+  });
+  it('TimeoutError and the lookup fails too: released, and the next run looks BEFORE posting and finds it', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.state.landThenTimeout = 1; w.state.findFails = 1;
+    let s = await runGovProgress(w.deps);
+    expect(s.failed).toBe(1); expect(w.state.keys.has('prog:tab_started:w1')).toBe(false);
+    expect(w.state.cursor).toMatchObject({ lastScanAt: at(1), failures: 1 });
+    s = await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(1); // found by its marker, not posted again
+    expect(s).toMatchObject({ posted: 1, failed: 0 });
+    expect(w.state.keys.has('prog:tab_started:w1')).toBe(true);
+    expect(w.state.cursor!.failures).toBe(0);
+  });
+  it('a plain failure (not a timeout) never looks: released, and the retry posts once', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.state.failPost = 1;
+    const find = jest.spyOn(w.deps, 'findMarker');
+    await runGovProgress(w.deps);
+    expect(find).not.toHaveBeenCalled();
+    await runGovProgress(w.deps);
+    expect(find).toHaveBeenCalledTimes(1); // the retry run looks first: not there, so it posts
+    expect(w.state.bc).toHaveLength(1);
+  });
+  it('a timed-out fold and a timed-out digest are kept the same way', async () => {
+    const w = world({ acts: [tab('w1', 1)], cursor: { lastScanAt: at(0), lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: true, failures: 0 } });
+    w.state.landThenTimeout = 1;
+    const s = await runGovProgress(w.deps);
+    expect(s.folded).toBe(1); expect(w.state.keys.has('progf:tab_started:w1')).toBe(true);
+    const d = world({ now: new Date('2026-12-08T23:30:00.000Z'), acts: [{ ...ver('v1', 0), at: '2026-12-08T18:00:00.000Z' }],
+      cursor: { lastScanAt: '2026-12-08T20:00:00.000Z', lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: false, failures: 0 } });
+    d.state.landThenTimeout = 1;
+    expect((await runGovProgress(d.deps)).digests).toBe(1);
+    expect(d.state.cursor!.lastDigestOn).toBe('2026-12-08');
+    await runGovProgress(d.deps);
+    expect(d.state.bc).toHaveLength(1);
+  });
+});
+
+describe('GP4 attempt 2: the digest boundary is 17:00 Central', () => {
+  const day = (iso: string) => world({ now: new Date(iso), acts: [{ ...ver('v1', 0), at: '2026-12-08T18:00:00.000Z' }],
+    cursor: { lastScanAt: '2026-12-08T20:00:00.000Z', lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: false, failures: 0 } });
+  it('16:59 Central: no digest', async () => {
+    expect((await runGovProgress(day('2026-12-08T22:59:00.000Z').deps)).digests).toBe(0); // CST = UTC-6
+  });
+  it('17:00 Central: the digest', async () => {
+    expect((await runGovProgress(day('2026-12-08T23:00:00.000Z').deps)).digests).toBe(1);
+  });
+});
+
+describe('GP4 attempt 2: posts only on a confirmed Ali token', () => {
+  it.each(['unknown', 'mismatch'] as const)('identity %s: nothing posted, one warn, the cursor does not move', async (who) => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.state.identity = who;
+    const before = { ...w.state.cursor! };
+    const s = await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(0); expect(s.contracts).toBe(0);
+    expect(w.state.logs.filter(([l, e]) => l === 'warn' && e === 'gov_progress_identity_unconfirmed')).toHaveLength(1);
+    expect(w.state.cursor).toEqual(before);
+    w.state.identity = 'match';
+    await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(1);
+  });
+  it('a failing identity check counts as unknown', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.deps.identity = async () => { throw new Error('profile down'); };
+    await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(0);
+  });
+  it('no contracts: the identity is not even asked', async () => {
+    const w = world();
+    w.deps.contracts = async () => [];
+    const id = jest.spyOn(w.deps, 'identity');
+    await runGovProgress(w.deps);
+    expect(id).not.toHaveBeenCalled();
   });
 });

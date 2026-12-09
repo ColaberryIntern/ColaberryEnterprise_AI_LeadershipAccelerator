@@ -6,7 +6,7 @@ jest.mock('../govRetired', () => ({
   }),
 }));
 
-import { progressStore, defaultProgressDeps, resetProgressSchema, CURSOR_DDL } from '../govProgressStore';
+import { progressStore, defaultProgressDeps, progressIdentity, resetProgressSchema, CURSOR_DDL } from '../govProgressStore';
 import { sqlRetiredIds } from '../govRetired';
 
 /** GP4 store: which contracts count as in progress, the lazy cursor table, the activity readers (titles and first names
@@ -133,5 +133,54 @@ describe('the GOV_PROGRESS_POSTS backstop', () => {
     expect(defaultProgressDeps({ GOV_PROGRESS_POSTS: 'on' }).enabled()).toBe(true);
     expect(defaultProgressDeps({ GOV_PROGRESS_POSTS: 'off' }).enabled()).toBe(false);
     expect(defaultProgressDeps({ GOV_PROGRESS_POSTS: ' OFF ' }).enabled()).toBe(false);
+  });
+});
+
+describe('GP4 attempt 2: progressIdentity (the unattended poster posts only on a confirmed token)', () => {
+  const ops = (first: unknown, after: unknown = first, refresh: () => Promise<string> = async () => 'tok') => {
+    let n = 0;
+    return { lastBcIdentityCheck: jest.fn(() => (n++ === 0 ? first : after) as never), refreshBcToken: jest.fn(refresh) };
+  };
+  it('a verdict on record is used as it is, with no new check', async () => {
+    const m = ops({ outcome: 'match' }); expect(await progressIdentity(m)).toBe('match'); expect(m.refreshBcToken).not.toHaveBeenCalled();
+    const x = ops({ outcome: 'mismatch' }); expect(await progressIdentity(x)).toBe('mismatch'); expect(x.refreshBcToken).not.toHaveBeenCalled();
+  });
+  it('none on record, or unknown: the check runs first, then is read again', async () => {
+    const a = ops(null, { outcome: 'match' }); expect(await progressIdentity(a)).toBe('match'); expect(a.refreshBcToken).toHaveBeenCalledTimes(1);
+    const b = ops({ outcome: 'unknown' }, { outcome: 'mismatch' }); expect(await progressIdentity(b)).toBe('mismatch');
+    const c = ops(null, null); expect(await progressIdentity(c)).toBe('unknown');
+  });
+  it('a check that throws stays unknown', async () => {
+    const t = ops(null, { outcome: 'match' }, async () => { throw new Error('CCPP down'); });
+    expect(await progressIdentity(t)).toBe('unknown');
+  });
+});
+
+describe('GP4 attempt 2: progressRows (the queue cards, one read)', () => {
+  it('no ids → no query at all', async () => {
+    const { q, calls } = fakeQ(() => []);
+    expect(await progressStore(q).progressRows([])).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+  it('ONE bounded, parameterized read for every id (after the lazy table); working = not submitted and outcome pending', async () => {
+    const B = '22222222-2222-4222-8222-222222222222';
+    const { q, calls } = fakeQ((sql) => (sql.includes('FROM delivery_projects p') ? [
+      { pid: PID, last: '2026-12-04T20:00:00Z', failures: 3, submitted: null, outcome: 'pending' },
+      { pid: B, last: null, failures: null, submitted: '2026-12-01T00:00:00Z', outcome: null },
+    ] : []));
+    expect(await progressStore(q).progressRows([PID, B])).toEqual([
+      { projectId: PID, lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 3, working: true },
+      { projectId: B, lastActivityAt: null, failures: 0, working: false },
+    ]);
+    const read = calls.filter((c) => c.sql.includes('FROM delivery_projects p'));
+    expect(read).toHaveLength(1);
+    expect(read[0].rep).toEqual({ ids: [PID, B] });
+    expect(read[0].sql).toMatch(/LIMIT \d+/);
+    expect(read[0].sql).toContain("v.author_kind <> 'system'");
+    expect(calls[0].sql).toBe(CURSOR_DDL);
+  });
+  it('a decided outcome is not working', async () => {
+    const { q } = fakeQ((sql) => (sql.includes('FROM delivery_projects p') ? [{ pid: PID, last: null, failures: 0, submitted: null, outcome: 'won' }] : []));
+    expect((await progressStore(q).progressRows([PID]))[0].working).toBe(false);
   });
 });

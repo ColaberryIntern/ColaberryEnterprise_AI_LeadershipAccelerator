@@ -18,7 +18,11 @@ import { centralTime } from './govWorkTabs';
  * and every name and title still goes through maskMoney.
  *
  * Idempotency: each event is claimed first by a unique key (claimEvent: 'prog:<kind>:<sourceId>'); a failed post is
- * released, so the next run retries it. Rate cap: CAP_PER_HOUR posts per contract per rolling hour; what does not fit
+ * released, so the next run retries it. Every comment ends with the visible marker "ref [gov-prog:<claimKey>]" (attempt 2):
+ * a post that TIMED OUT may still have landed, so the marker is looked up before the claim is given back, and on a
+ * contract whose last run failed it is looked up before every post; found → kept as posted, never posted twice.
+ * Identity: the run posts only when the Basecamp token is confirmed to be Ali's (deps.identity, checked first when
+ * unknown); otherwise it skips with one 'gov_progress_identity_unconfirmed' warn. Rate cap: CAP_PER_HOUR posts per contract per rolling hour; what does not fit
  * waits, and the next run with room folds everything waiting into ONE "+N more updates" comment (each folded event is
  * then marked 'progf:<kind>:<sourceId>', never posted again). Nothing is lost, nothing floods.
  * The cursor (gov_progress_cursor) advances only past events that were posted, folded or already handled. A contract's
@@ -58,6 +62,10 @@ export interface ProgressDeps {
   claim(ticketId: string, key: string): Promise<boolean>;
   release(ticketId: string, key: string): Promise<void>;
   post(ticket: ProgressTicket, html: string): Promise<string>;
+  /** GP4 attempt 2: is a comment carrying this marker already on the to-do? (httpGovBcClient.findCommentWithMarker) */
+  findMarker(ticket: ProgressTicket, marker: string): Promise<boolean>;
+  /** GP4 attempt 2: the Basecamp token's identity, checked first when unknown. Only 'match' posts. */
+  identity(): Promise<'match' | 'mismatch' | 'unknown'>;
   now(): Date;
   log(level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): void;
 }
@@ -66,6 +74,34 @@ export interface RunSummary { contracts: number; posted: number; folded: number;
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const clean = (s: string | null | undefined, fallback: string): string => esc(maskMoney(String(s ?? '').trim()) || fallback);
 const errorClass = (err: unknown): string => (err as { errorClass?: string; name?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
+
+/** GP4 attempt 2: the visible marker every progress, fold and digest comment ends with (Basecamp drops hidden markup).
+ * Bracketed so one key is never a prefix match of another. */
+export const progressMarker = (claimKey: string): string => `[gov-prog:${claimKey}]`;
+export const withRef = (text: string, claimKey: string): string => `${text}<br><em>ref ${esc(progressMarker(claimKey))}</em>`;
+
+type Outcome = 'posted' | 'held' | 'failed';
+/**
+ * Claim, post (with its marker), and on a TimeoutError look for the marker before giving the claim back: a post that
+ * timed out may have landed. `retrying` (the contract's last run failed): look for the marker BEFORE posting too, so a
+ * post released after a timeout whose check also failed is never posted twice. Marker found → kept, counted as posted.
+ */
+async function postOnce(c: ProgressContract, key: string, text: string, retrying: boolean, deps: ProgressDeps, event: string): Promise<Outcome> {
+  if (!(await deps.claim(c.ticket.id, key))) return 'held'; // an overlapping run has it
+  const marker = progressMarker(key);
+  try {
+    if (retrying && await deps.findMarker(c.ticket, marker)) return 'posted';
+    await deps.post(c.ticket, withRef(text, key));
+    return 'posted';
+  } catch (err) {
+    if (errorClass(err) === 'TimeoutError') {
+      try { if (await deps.findMarker(c.ticket, marker)) return 'posted'; } catch { /* unknown: released below, checked again next run */ }
+    }
+    await deps.release(c.ticket.id, key);
+    deps.log('warn', event, { project: c.projectId, key }, errorClass(err));
+    return 'failed';
+  }
+}
 
 export const eventKey = (a: Pick<Activity, 'kind' | 'id'>): string => `prog:${a.kind}:${a.id}`;
 export const foldedKey = (a: Pick<Activity, 'kind' | 'id'>): string => `progf:${a.kind}:${a.id}`;
@@ -126,28 +162,23 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
   const pending = events.filter((a) => !isHandled(a));
   const handledNow: Activity[] = events.filter(isHandled);
   let overflow = cur.overflow, failed = false, posted = false;
+  const retrying = cur.failures > 0; // the last run failed: a released post may have landed, so look before posting
 
   const room = pending.length ? CAP_PER_HOUR - await deps.recentPosts(c.ticket.id, new Date(now.getTime() - 3_600_000).toISOString()) : 0;
   if (pending.length && room > 0 && cur.overflow) {
     const last = pending[pending.length - 1];
-    const key = `prog:fold:${last.kind}:${last.id}`;
-    if (await deps.claim(c.ticket.id, key)) {
-      try {
-        await deps.post(c.ticket, foldText(pending.length, pending[0].at));
-        posted = true; sum.folded += pending.length;
-        for (const a of pending) await deps.claim(c.ticket.id, foldedKey(a));
-        handledNow.push(...pending); overflow = false;
-      } catch (err) { await deps.release(c.ticket.id, key); failed = true; deps.log('warn', 'gov_progress_post_failed', { project: c.projectId }, errorClass(err)); }
-    } else { handledNow.push(...pending); overflow = false; }
+    const r = await postOnce(c, `prog:fold:${last.kind}:${last.id}`, foldText(pending.length, pending[0].at), retrying, deps, 'gov_progress_post_failed');
+    if (r === 'failed') failed = true;
+    else {
+      if (r === 'posted') { posted = true; sum.folded += pending.length; for (const a of pending) await deps.claim(c.ticket.id, foldedKey(a)); }
+      handledNow.push(...pending); overflow = false;
+    }
   } else if (pending.length && room > 0) {
     for (const a of pending.slice(0, room)) {
-      const key = eventKey(a);
-      if (!(await deps.claim(c.ticket.id, key))) { handledNow.push(a); continue; }
-      try { await deps.post(c.ticket, eventText(a)); posted = true; sum.posted++; handledNow.push(a); } catch (err) {
-        await deps.release(c.ticket.id, key); failed = true;
-        deps.log('warn', 'gov_progress_post_failed', { project: c.projectId, kind: a.kind }, errorClass(err));
-        break;
-      }
+      const r = await postOnce(c, eventKey(a), eventText(a), retrying, deps, 'gov_progress_post_failed');
+      if (r === 'failed') { failed = true; break; }
+      if (r === 'posted') { posted = true; sum.posted++; }
+      handledNow.push(a);
     }
     overflow = !failed && pending.length > room;
   }
@@ -157,12 +188,11 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
   if (!failed && today.hour >= DIGEST_HOUR_CT && lastDigestOn !== today.ymd) {
     const todays = [...(await deps.activity(c.projectId, ctMidnight(today.ymd).toISOString())), ...doneEvents];
     const text = digestText(todays);
-    if (text && await deps.claim(c.ticket.id, `digest:${today.ymd}`)) {
-      try { await deps.post(c.ticket, text); posted = true; sum.digests++; lastDigestOn = today.ymd; } catch (err) {
-        await deps.release(c.ticket.id, `digest:${today.ymd}`); failed = true;
-        deps.log('warn', 'gov_progress_digest_failed', { project: c.projectId }, errorClass(err));
-      }
-    } else if (text) lastDigestOn = today.ymd; // already claimed by an earlier run
+    if (text) {
+      const r = await postOnce(c, `digest:${today.ymd}`, text, retrying, deps, 'gov_progress_digest_failed');
+      if (r === 'failed') failed = true;
+      else { if (r === 'posted') { posted = true; sum.digests++; } lastDigestOn = today.ymd; } // 'held': an earlier run has it
+    }
   }
 
   const failures = failed ? cur.failures + 1 : posted ? 0 : cur.failures;
@@ -182,6 +212,12 @@ export async function runGovProgress(deps: ProgressDeps): Promise<RunSummary> {
   const sum: RunSummary = { contracts: 0, posted: 0, folded: 0, digests: 0, failed: 0, skipped: 0 };
   if (!deps.enabled()) { deps.log('info', 'gov_progress_disabled', {}); return sum; }
   const contracts = await deps.contracts();
+  // GP4 attempt 2: unattended, so it posts only on a confirmed Ali token. Unknown → checked first (deps.identity);
+  // still not 'match' → the whole run is skipped with one warn, and nothing moves (the next run tries again).
+  if (contracts.length) {
+    const who = await deps.identity().catch(() => 'unknown' as const);
+    if (who !== 'match') { deps.log('warn', 'gov_progress_identity_unconfirmed', { identity: who, contracts: contracts.length }, 'BasecampIdentityUnconfirmed'); return sum; }
+  }
   for (const c of contracts) {
     sum.contracts++;
     try { await runProject(c, deps, sum); } catch (err) {

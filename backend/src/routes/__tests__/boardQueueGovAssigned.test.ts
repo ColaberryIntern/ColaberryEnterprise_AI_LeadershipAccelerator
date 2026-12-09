@@ -1,11 +1,12 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
-const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn(), mockNeedRows = jest.fn(), mockRetired = jest.fn();
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn(), mockNeedRows = jest.fn(), mockRetired = jest.fn(), mockProgressRows = jest.fn();
 jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: (...a: unknown[]) => mockRetired(...a) })); // GP5
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardQueue', () => ({ ...jest.requireActual('../../services/board/boardQueue'), loadQueue: (...a: unknown[]) => mockLoadQueue(...a) }));
 jest.mock('../../services/board/govNeedCounts', () => ({ ...jest.requireActual('../../services/board/govNeedCounts'), sqlNeedRows: (...a: unknown[]) => mockNeedRows(...a) }));
+jest.mock('../../services/board/govProgressCards', () => ({ ...jest.requireActual('../../services/board/govProgressCards'), sqlProgressRows: (...a: unknown[]) => mockProgressRows(...a) })); // GP4 attempt 2
 jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
 
 import express from 'express';
@@ -28,7 +29,7 @@ const queue = (gov: unknown[]) => ({ items: [], staleCount: 0, replies: [], all:
 const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 
 let errSpy: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); mockRetired.mockResolvedValue([]); mockNeedRows.mockResolvedValue({ gaps: [], versions: [], resolved: [] }); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { jest.clearAllMocks(); mockRetired.mockResolvedValue([]); mockNeedRows.mockResolvedValue({ gaps: [], versions: [], resolved: [] }); mockProgressRows.mockResolvedValue([]); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 const lines = () => errSpy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } }).filter(Boolean);
 
@@ -127,5 +128,38 @@ describe('GET /api/board/queue: need counts on every gov card (GP1b)', () => {
     mockLoadQueue.mockResolvedValue(queue([]));
     await request(app).get('/api/board/queue').set(as(ALI));
     expect(mockNeedRows).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/board/queue: progress flags on every gov card, unopened (GP4 attempt 2)', () => {
+  const row = (projectId: string, o: object = {}) => ({ projectId, lastActivityAt: null, failures: 0, working: true, ...o });
+  it('the flags per card from ONE batched read of every card project; the schema accepts them', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockResolvedValue([A]);
+    mockProgressRows.mockResolvedValue([row(A, { failures: 3 }), row(B, { lastActivityAt: '2026-01-02T20:00:00.000Z' })]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => [g.title, g.progress])).toEqual([
+      ['Contract A', { noUpdateSince: null, updatesPaused: true }],
+      ['Contract B', { noUpdateSince: '2026-01-02T20:00:00.000Z', updatesPaused: false }]]);
+    expect(mockProgressRows).toHaveBeenCalledTimes(1); expect(mockProgressRows).toHaveBeenCalledWith([A, B]);
+    expect(lines().filter((l) => /board_queue/.test(l.event))).toEqual([]);
+  });
+  it('a failed read: no progress on any card, the cards as before (counts kept), ONE warn line', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockResolvedValue([A]); mockProgressRows.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => ['progress' in g, g.openNeeds])).toEqual([[false, 0], [false, 0]]);
+    const warns = lines().filter((l) => l.event === 'gov_progress_flags_failed');
+    expect(warns).toHaveLength(1); expect(warns[0]).toMatchObject({ level: 'warn', error_class: 'SequelizeConnectionError' });
+  });
+  it('an empty queue makes no progress read; two polls give the same flags', async () => {
+    mockLoadQueue.mockResolvedValue(queue([]));
+    await request(app).get('/api/board/queue').set(as(ALI));
+    expect(mockProgressRows).not.toHaveBeenCalled();
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A')])); mockAssigned.mockResolvedValue([]); mockProgressRows.mockResolvedValue([row(A, { failures: 4 })]);
+    const one = (await request(app).get('/api/board/queue').set(as(ALI))).body.gov, two = (await request(app).get('/api/board/queue').set(as(ALI))).body.gov;
+    expect(two).toEqual(one); expect(one[0].progress).toEqual({ noUpdateSince: null, updatesPaused: true });
   });
 });

@@ -1,6 +1,6 @@
 import type { BcFeed } from './govBcFeed';
 import { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, stripPricing } from './govPricing';
-import { progressFlags, type ProgressFlags, type ProgressRow } from './govProgressFlags';
+import { liveFlags, type ProgressFlags, type ProgressRow } from './govProgressFlags';
 
 /**
  * govProjectRecord (GP2, CC-20261205-sch1): one gov contract's full proposal record for the board's Active projects card
@@ -180,6 +180,5 @@ export async function loadGovProjectRecord(projectId: string, viewer: { isApprov
   if (!progress) return record;
   // Stale only while the contract is still being worked (the poster's own rule): once it is submitted or decided, silence is expected.
   const working = !record.submission?.submittedAt && !record.outcome;
-  const flags = progressFlags(progress, now());
-  return { ...record, progress: working ? flags : { ...flags, noUpdateSince: null } };
+  return { ...record, progress: liveFlags(progress, now(), working) };
 }

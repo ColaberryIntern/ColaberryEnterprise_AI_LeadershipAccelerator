@@ -16,6 +16,8 @@ const READ_TIMEOUT_MS = 10_000;
 const LIMIT = 200;
 
 type Q = <T>(sql: string, replacements: Record<string, unknown>) => Promise<T[]>;
+/** GP4 attempt 2: one queue card's flag inputs. working = not submitted and no outcome yet (stale only then). */
+export interface ProgressCardRow extends ProgressRow { projectId: string; working: boolean }
 
 async function within<T>(p: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -130,6 +132,29 @@ export function progressStore(q: Q = defaultQ) {
           WHERE ticket_id = :ticketId AND event_key LIKE 'prog:%' AND posted_at > :since`, { ticketId, since });
       return Number(r[0]?.n ?? 0);
     },
+    /**
+     * GP4 attempt 2: the queue's cards, ONE read for every listed contract: last activity (the same four sources as
+     * progressRow), the poster's failure streak, and whether the contract is still being worked.
+     */
+    async progressRows(ids: readonly string[]): Promise<ProgressCardRow[]> {
+      if (!ids.length) return [];
+      await ensureCursorTable(q);
+      const rows = await q<{ pid: string; last: string | null; failures: number | null; submitted: string | null; outcome: string | null }>(`SELECT p.id::text AS pid,
+          GREATEST(
+            (SELECT max(opened_at) FROM gov_work_tabs w WHERE w.delivery_project_id = p.id),
+            (SELECT max(v.created_at) FROM gov_proposal_document_versions v JOIN gov_proposal_documents d ON d.id = v.document_id
+              WHERE d.delivery_project_id = p.id AND v.author_kind <> 'system'),
+            (SELECT max(resolved_at) FROM gov_proposal_document_gaps g WHERE g.delivery_project_id = p.id),
+            (SELECT max(b.created_at) FROM gov_source_bundles b WHERE b.qualification_key IN
+              (SELECT canonical_opportunity_id FROM gov_qualifications WHERE delivery_project_id = p.id))) AS last,
+          c.failures, s.externally_submitted_at AS submitted, s.outcome
+        FROM delivery_projects p
+        LEFT JOIN gov_progress_cursor c ON c.delivery_project_id = p.id
+        LEFT JOIN gov_submission s ON s.delivery_project_id = p.id
+        WHERE p.id::text IN (:ids) LIMIT ${LIMIT}`, { ids: [...ids] });
+      return rows.map((r) => ({ projectId: String(r.pid), lastActivityAt: r.last ? iso(r.last) : null, failures: Number(r.failures ?? 0) || 0,
+        working: !r.submitted && (!r.outcome || r.outcome === 'pending') }));
+    },
     /** GP4: the contract record's flag inputs. */
     async progressRow(projectId: string): Promise<ProgressRow> {
       await ensureCursorTable(q);
@@ -144,6 +169,20 @@ export function progressStore(q: Q = defaultQ) {
       return { lastActivityAt: r?.last ? iso(r.last) : null, failures: Number(r?.failures ?? 0) || 0 };
     },
   };
+}
+
+type IdentityOps = Pick<typeof import('../ops/basecampToken'), 'lastBcIdentityCheck' | 'refreshBcToken'>;
+/**
+ * GP4 attempt 2: the token's identity for the unattended poster. A verdict already on record is used as it is; with none
+ * (or 'unknown') the check is run first (refreshBcToken re-reads the rotation source and verifies who the token is), then
+ * read again. A failed check stays 'unknown', so the poster skips the run.
+ */
+export async function progressIdentity(ops?: IdentityOps): Promise<'match' | 'mismatch' | 'unknown'> {
+  const t = ops ?? await import('../ops/basecampToken');
+  const seen = t.lastBcIdentityCheck();
+  if (seen && seen.outcome !== 'unknown') return seen.outcome;
+  try { await t.refreshBcToken(); } catch { return 'unknown'; }
+  return t.lastBcIdentityCheck()?.outcome ?? 'unknown';
 }
 
 /** The production deps: this store, the board_ticket_events claim, and httpGovBcClient (as Ali). */
@@ -161,6 +200,9 @@ export function defaultProgressDeps(env: NodeJS.ProcessEnv = process.env): Progr
     claim: async (t, k) => (await import('./ticketStore')).claimEvent(t, k),
     release: async (t, k) => (await import('./ticketStore')).releaseEvent(t, k),
     post: async (ticket, html) => (await import('../factory/govBasecampClient')).httpGovBcClient(ticket.bucket).postComment(ticket.todoId, html),
+    findMarker: async (ticket, marker) =>
+      !!(await (await import('../factory/govBasecampClient')).httpGovBcClient(ticket.bucket).findCommentWithMarker(ticket.todoId, marker)),
+    identity: () => progressIdentity(),
     now: () => new Date(),
     log(level, event, context, errorClass) {
       const line = JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event,
