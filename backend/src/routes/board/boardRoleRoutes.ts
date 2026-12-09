@@ -112,10 +112,13 @@ router.get('/api/board/role/catalog', async (req, res) => {
   sendValidated(res, CatalogOut, { domainKey: d.data, capabilities: (await catalogFor(d.data)).map((c) => ({ capabilityKey: c.capability_id, title: c.name, outcome: c.business_outcome, status: c.status })) }, 'board_role_catalog');
 });
 
-/** Shared by the intern's proposal and the manager's request: a catalog pick or a written one, never both. */
+/** Shared by the intern's proposal and the manager's request: a catalog pick or a written one, never both.
+ *  OWN2b (A35): a catalog pick that is already built is refused with 409 AlreadyBuilt, before anything is stored or scored, so
+ *  no client (1.72 included) can request it. */
 async function fieldsFor(body: z.infer<typeof NewProposal>): Promise<{ capabilityKey: string; title: string; summary: string } | null> {
   if ('capabilityKey' in body) {
     const c = (await catalogFor(body.domainKey)).find((x) => x.capability_id === body.capabilityKey);
+    if (c && c.status === 'implemented') throw new ProposalRefused('That capability is already built, so there is nothing to request.', 409, 'AlreadyBuilt');
     return c ? { capabilityKey: c.capability_id, title: c.name.slice(0, 200), summary: c.business_outcome.slice(0, 4000) } : null;
   }
   return { capabilityKey: customKey(body.domainKey, body.title), title: body.title, summary: body.summary };

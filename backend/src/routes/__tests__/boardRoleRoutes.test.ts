@@ -112,6 +112,24 @@ describe('GET /api/board/role', () => {
       expect((await request(app).get('/api/board/role/catalog?domain=marketing')).status).toBe(403);
     } finally { mockExtraCaps = []; }
   });
+  it('OWN2b (A35): an already-built catalog pick is refused 409 AlreadyBuilt on proposals and requests; nothing stored, nothing scored', async () => {
+    mockExtraCaps = [{ capability_id: 'marketing.seo', name: 'SEO audit', business_outcome: 'Finds broken pages.', implementation_state: 'implemented' },
+      { capability_id: 'marketing.ads', name: 'Ad spend watch', business_outcome: 'Flags waste.', implementation_state: 'partial' }];
+    try {
+      who = INTERN;
+      const p = await request(app).post('/api/board/role/proposals').send({ domainKey: 'marketing', capabilityKey: 'marketing.seo' });
+      expect([p.status, p.body.error_class]).toEqual([409, 'AlreadyBuilt']);
+      who = MGR;
+      const r = await request(app).post('/api/board/role/requests').send({ domainKey: 'marketing', capabilityKey: 'marketing.seo' });
+      expect([r.status, r.body.error_class]).toEqual([409, 'AlreadyBuilt']);
+      await settle();
+      expect(rows.size).toBe(0);
+      expect(mockChat).not.toHaveBeenCalled();
+      expect((await request(app).post('/api/board/role/requests').send({ domainKey: 'marketing', capabilityKey: 'marketing.ads' })).status).toBe(201);
+      who = INTERN;
+      expect((await request(app).post('/api/board/role/proposals').send({ domainKey: 'marketing', capabilityKey: 'marketing.funnel' })).status).toBe(201);
+    } finally { mockExtraCaps = []; }
+  });
   it('OWN1: the server keeps no view-as state: every ?as= read is the role, a plain read is the owner, and a non-owner never views as', async () => {
     who = ALI;
     for (let i = 0; i < 3; i++) expect((await request(app).get('/api/board/role?as=revenue')).body.tab).toMatchObject({ label: 'Revenue', viewingAs: true });
