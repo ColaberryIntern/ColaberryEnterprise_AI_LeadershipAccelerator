@@ -87,7 +87,7 @@ afterEach(() => {
 });
 
 describe('a tile covered by an open drawer', () => {
-  it('plays while in view with nothing covering it (the behaviour being preserved)', async () => {
+  it('plays while in view with nothing covering it (the behavior being preserved)', async () => {
     await act(async () => { fire!(true); });
     expect(isPlaying()).toBe(true);
   });

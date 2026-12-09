@@ -82,7 +82,7 @@ export const BUILD_ARTIFACT_MIMES: Record<string, string> = {
   'application/zip': '.zip',
   // Windows Chrome and Edge label a .zip `application/x-zip-compressed`, not
   // `application/zip`. The extension fallback below already catches it, but a
-  // file should not depend on the fallback to be recognised for what it is.
+  // file should not depend on the fallback to be recognized for what it is.
   'application/x-zip-compressed': '.zip',
   // The Week 4 Prompt Library lab tells a student to produce `eval.jsonl` test
   // cases and a Python scorer (`eval_prompt.py`, `scripts/gate_library.py` — see
@@ -131,7 +131,7 @@ export const BUILD_ARTIFACT_ACCEPTED_LABEL =
  * at all. And it is the extension that survives onto the uploads volume, because
  * multer's filename builder prefers `path.extname(originalname)`.
  *
- * Nothing legitimate is lost: every type in the label is recognised by its
+ * Nothing legitimate is lost: every type in the label is recognized by its
  * extension, which is the signal we trust in the first place.
  */
 export function isAcceptedBuildArtifact(

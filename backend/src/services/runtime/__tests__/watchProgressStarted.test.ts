@@ -6,7 +6,7 @@
  * "Not started" pip. The row is created with status 'available' and the update
  * that saved the watch analytics never touched `status`, so the server could
  * know a card was 23% watched and still describe it as untouched.
- * TimelineCard.tsx has labelled 'in_progress' correctly for a while; it was
+ * TimelineCard.tsx has labeled 'in_progress' correctly for a while; it was
  * simply never handed the status.
  *
  * THE BUG THE OBVIOUS FIX WOULD HAVE ADDED. The watch route is
