@@ -146,7 +146,23 @@ const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 // 10-minute call". The first step is the short interview they can do now, never a booking.
 // Allowed on purpose: "the 30-minute meeting" (a later step explains it), "we can call you at a
 // time you choose" (one step offers it) and a process such as "follow-up calls".
-const CALL_ASK = /\b(?:schedul\w*|book (?:a|some) time|(?:hop|jump) on|(?:a|an|the|that|this|our|quick|short|brief|\d+[- ]?min(?:ute)?)\s+(?:(?:quick|short|brief|intro|discovery|free)\s+)?call)\b/i;
+// 2026-12-08 preview of email 2: "we ... schedule a 30-minute meeting a day later" DESCRIBES the
+// meeting and was held, which would have skipped the email. So booking words count only inside
+// a question (the ask); pitching "a 10-minute call" counts anywhere (the first step is not a call).
+const CALL_PITCH = /\b(?:a|an|the|that|this|our|quick|short|brief|\d+[- ]?min(?:ute)?)\s+(?:(?:quick|short|brief|intro|discovery|free)\s+)?call\b/i;
+const BOOKING_WORDS = /\b(?:schedul\w*|book (?:a|some) time|(?:hop|jump) on|set up a (?:time|call|meeting))\b/i;
+
+/** The call pitch, or a booking word inside a question; null when the draft has neither. */
+export function callOrBookingAsk(text: string): string | null {
+  const pitch = CALL_PITCH.exec(text);
+  if (pitch) return pitch[0];
+  for (const sentence of text.split(/(?<=[.?!])\s+/)) {
+    if (!sentence.includes('?')) continue;
+    const hit = BOOKING_WORDS.exec(sentence);
+    if (hit) return hit[0];
+  }
+  return null;
+}
 /** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
 export function normalizeSubject(s: string): string {
   return (s || '').toLowerCase().replace(/^\s*((re|fwd?)\s*:\s*)+/, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -240,8 +256,9 @@ export function screenEnterpriseColdDraft(input: {
     problems.push(`subject "${input.subject.trim()}" was already sent to someone else today (write one specific to this person)`);
   }
   const text = `${input.subject} ${input.body.replace(/<[^>]+>/g, ' ')}`;
-  const ask = CALL_ASK.exec(text);
-  if (ask) problems.push(`asks them to book a call or schedule something ("${ask[0]}"): the first step is the short interview they can do now, so offer to send it`);  problems.push(...factProblems(input.body, input.facts || []));
+  const ask = callOrBookingAsk(text);
+  if (ask) problems.push(`asks them to book a call or schedule something ("${ask}"): the first step is the short interview they can do now, so offer to send it`);
+  problems.push(...factProblems(input.body, input.facts || []));
   const words = wordCount(input.body);
   if (words < WORDS_ACCEPTED.min || words > WORDS_ACCEPTED.max) {
     problems.push(`body is ${words} words (write ${WORDS_ASKED.min}-${WORDS_ASKED.max})`);

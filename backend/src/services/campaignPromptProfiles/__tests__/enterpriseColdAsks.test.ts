@@ -20,6 +20,8 @@ describe('asks for a call or a booking', () => {
     'Would you like to schedule that call?',
     'Could we hop on a quick call this week?',
     'Can I book some time with you?',
+    'It takes ten minutes. Shall we set up a time this week?',
+    'We will send the plan. When would you like to schedule the interview?',
   ])('holds: %s', (closing) => {
     expect(screen('one process', closing)).toContain('book a call or schedule');
   });
@@ -29,6 +31,8 @@ describe('asks for a call or a booking', () => {
     'It takes about 10 minutes, now or we can call you at a time you choose.',
     'The 30-minute meeting comes a day later, with the homework done.',
     'Should I send you the link?',
+    // 2026-12-08 email 2 preview (Bank of Hawaii): describes the meeting, asks for nothing.
+    'We rank AI options by likely payback and schedule a 30-minute meeting a day later to discuss the findings. Would you like me to send you the details for the interview?',
   ])('allows: %s', (closing) => {
     expect(screen('one process', closing)).toBe('');
   });
