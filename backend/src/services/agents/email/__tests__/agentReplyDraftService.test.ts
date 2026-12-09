@@ -2,6 +2,8 @@ const mockAgentSend = jest.fn();
 const mockLogComm = jest.fn();
 const mockIdentityForSlug = jest.fn();
 jest.mock('../agentEmailTransport', () => ({ sendAgentEmail: (...a: unknown[]) => mockAgentSend(...a) }));
+// Stop guard R4: outbound delivery now asks the automated-send stop; clear unless a test says otherwise.
+jest.mock('../../../automatedSendStop', () => require('../../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../agentEmailIdentity', () => ({
   identityForSlug: (...a: unknown[]) => mockIdentityForSlug(...a),
   resolveAgentEmailIdentity: jest.fn(),

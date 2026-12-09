@@ -6,6 +6,8 @@
  * the QR posted twice.
  */
 
+// Stop guard R4: the QR room notice asks the automated-send stop; clear unless a test says otherwise.
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../models', () => ({
   __esModule: true,
   CommunityRoom: { findOne: jest.fn() },
