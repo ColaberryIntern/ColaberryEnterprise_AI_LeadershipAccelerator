@@ -26,7 +26,6 @@ import { getAssignedTestimonialDurationS } from '../timeline/networkVideoService
 import { getAssignedPodcastDurationS } from '../timeline/podcastMediaService';
 import { accumulateWatch, requiredWatchPct, meetsWatchRequirement, withAuthoritativeDuration, WatchBeat, WatchState } from './watchProgressMath';
 import { isCardServable } from '../timeline/curriculumScope';
-import { assertCardUnlocked } from '../timeline/timelineGatingService';
 import { resumePointOf, WatchResumePoint } from './watchResumePoint';
 
 export { DEFAULT_WATCH_PCT, MAX_DELTA_PER_BEAT_S, accumulateWatch, requiredWatchPct, meetsWatchRequirement, isWatchableCard } from './watchProgressMath';
@@ -66,6 +65,14 @@ export async function resolveAuthoritativeDurationS(card: TimelineCard, enrollme
 export async function recordWatchBeat(enrollmentId: string, cardId: string, beat: WatchBeat) {
   const card = await TimelineCard.findByPk(cardId);
   if (!card || !isCardServable(card.visibility)) throw Object.assign(new Error('Card not available'), { status: 404 });
+  // Imported HERE, not at the top of the file, matching runtimeService.openCard
+  // and progressionService: timelineGatingService reaches models/index, whose
+  // import runs every Sequelize association in the app as a side effect. A
+  // static import drags that into every consumer of this module - it broke
+  // watchVerdict.test.ts, which mocks TimelineCard as a plain object, with
+  // "TimelineCard.default.hasMany is not a function". The deferred import keeps
+  // this module's load graph as small as it was.
+  const { assertCardUnlocked } = await import('../timeline/timelineGatingService');
   await assertCardUnlocked(enrollmentId, card);
 
   const [progress] = await TimelineCardProgress.findOrCreate({
