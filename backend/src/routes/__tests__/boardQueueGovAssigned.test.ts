@@ -1,0 +1,77 @@
+jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn();
+jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
+jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
+jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
+jest.mock('../../services/board/boardQueue', () => ({ ...jest.requireActual('../../services/board/boardQueue'), loadQueue: (...a: unknown[]) => mockLoadQueue(...a) }));
+jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
+
+import express from 'express';
+import request from 'supertest';
+import router, { setBoardReady } from '../boardRoutes';
+import { markAssigned } from '../../services/board/govAssigned';
+
+/**
+ * GP1 (CC-20261205-sch1): each gov card on GET /api/board/queue says whether the viewer is assigned to it. Assigned → Work
+ * (as before); not assigned (a reviewer-only contract) → the Enterprise tab's "Active projects". A failed read keeps every
+ * contract on Work, so none vanishes.
+ */
+const app = express(); app.use(express.json()); app.use(router);
+const base = { name: 'x', known: true, sections: ['gov_contracts'], govMember: false, govProjects: [] as string[], agentDomains: [] as string[] };
+const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true, govTeam: true };
+const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
+const card = (projectId: string, title: string) => ({ projectId, title, agency: null, stage: 'in_build', closeDate: null, daysLeft: null, priority: false,
+  interns: ['Om'], ticketUrl: null, deciding: false, bidId: null });
+const queue = (gov: unknown[]) => ({ items: [], staleCount: 0, replies: [], all: [], gov, vetted: [], elsewhere: [] });
+const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
+
+let errSpy: jest.SpyInstance;
+beforeEach(() => { jest.clearAllMocks(); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+afterEach(() => errSpy.mockRestore());
+const lines = () => errSpy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } }).filter(Boolean);
+
+describe('GET /api/board/queue: assignedToMe (GP1)', () => {
+  it('401 without a board sign-in; nothing read', async () => {
+    expect((await request(app).get('/api/board/queue')).status).toBe(401);
+    expect(mockLoadQueue).not.toHaveBeenCalled(); expect(mockAssigned).not.toHaveBeenCalled();
+  });
+  it('assigned (a working role) → true; reviewer-only → false; ONE read for the whole list, by the viewer\'s email', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockResolvedValue([A]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => [g.title, g.assignedToMe])).toEqual([['Contract A', true], ['Contract B', false]]);
+    expect(mockAssigned).toHaveBeenCalledTimes(1); expect(mockAssigned).toHaveBeenCalledWith('ali@colaberry.com', [A, B]);
+    expect(lines().filter((l) => l.event === 'board_queue')).toEqual([]); // the response schema accepted assignedToMe
+  });
+  it('a database error → every card assigned (stays on Work) and ONE warn line', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => g.assignedToMe)).toEqual([true, true]);
+    const warns = lines().filter((l) => l.event === 'gov_assigned_read_failed');
+    expect(warns).toHaveLength(1); expect(warns[0]).toMatchObject({ level: 'warn', error_class: 'SequelizeConnectionError' });
+  });
+  it('an empty list makes no assignment read', async () => {
+    mockLoadQueue.mockResolvedValue(queue([]));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200); expect(r.body.gov).toEqual([]); expect(mockAssigned).not.toHaveBeenCalled();
+  });
+});
+
+describe('markAssigned (pure over its reader)', () => {
+  it('keeps every field and adds assignedToMe; the two sets never overlap', async () => {
+    const out = await markAssigned([card(A, 'A'), card(B, 'B')], 'x@colaberry.com', async () => [B]);
+    expect(out.map((c) => c.assignedToMe)).toEqual([false, true]);
+    expect(out[0]).toEqual({ ...card(A, 'A'), assignedToMe: false });
+    const work = out.filter((c) => c.assignedToMe).map((c) => c.projectId), active = out.filter((c) => !c.assignedToMe).map((c) => c.projectId);
+    expect(work.filter((id) => active.includes(id))).toEqual([]);
+  });
+  it('a reader answer naming a project not in the list adds nothing', async () => {
+    expect((await markAssigned([card(A, 'A')], 'x', async () => ['zzz'])).map((c) => c.assignedToMe)).toEqual([false]);
+  });
+  it('no warn given: a read error still marks every card assigned', async () => {
+    expect((await markAssigned([card(A, 'A')], 'x', async () => { throw new Error('x'); })).map((c) => c.assignedToMe)).toEqual([true]);
+  });
+});

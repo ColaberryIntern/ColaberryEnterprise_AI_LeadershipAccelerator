@@ -4,10 +4,11 @@ import { handleDecideChangeRequest } from '../../controllers/agentChangeRequestC
 import { handleDecideToolRequest } from '../../controllers/toolRequestDecisionController';
 import { loadQueue } from '../../services/board/boardQueue';
 import { libraryQueueItems } from '../../services/library/libraryQueue';
-import { sendValidated } from '../campusRoutes';
+import { logFailure, sendValidated } from '../campusRoutes';
 import { DecisionOut, LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
+import { assignedGovProjects, markAssigned } from '../../services/board/govAssigned';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -42,7 +43,8 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
 // 2026-12-02: one card per live gov contract (Needs you; priority at 5 days or fewer).
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
   daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable(),
-  deciding: z.boolean(), bidId: z.string().nullable() }).strict(); // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
+  deciding: z.boolean(), bidId: z.string().nullable(), // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
+  assignedToMe: z.boolean() }).strict(); // GP1: false → the Enterprise tab's "Active projects"; true → Work, as before
 // 2026-12-02: the morning report's vetted bids (no project yet): a card each, its tab decides whether to pursue.
 const VettedCard = z.object({ id: z.string(), title: z.string(), agency: z.string().nullable(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   priority: z.boolean(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueBasis: z.string().nullable(), category: z.string().nullable(),
@@ -61,7 +63,9 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
   const shares = req.query.shares === '1';
   try {
     const out = shares ? await loadQueue(req.board!, Date.now(), (who) => libraryQueueItems(who)) : await loadQueue(req.board!);
-    sendValidated(res, QueueOut, out, 'board_queue');
+    // GP1: one assignment read for the whole list; a failed read keeps every contract on Work (assignedToMe true) + one warn.
+    const gov = await markAssigned(out.gov, req.board!.email, (e, ids) => assignedGovProjects(e, ids), (event, err) => logFailure(event, err, 'warn'));
+    sendValidated(res, QueueOut, { ...out, gov }, 'board_queue');
   } catch (err) { fail(res, err, 'board_queue_failed'); }
 });
 

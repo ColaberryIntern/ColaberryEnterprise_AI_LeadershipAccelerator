@@ -45,7 +45,7 @@ describe('identity: matched by email, sections from the platform, approvers from
     govMemberProjects: async () => [], agentDomains: async () => [], enrolledName: async () => null, ...over,
   });
   it('an unknown email is known:false with no sections; case and spaces do not matter', async () => {
-    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], govTeam: false, staff: false });
+    expect(await resolveBoardIdentity(' Stranger@X.com ', deps())).toEqual({ email: 'stranger@x.com', name: 'stranger', known: false, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], govTeam: false, isGovDecider: false, staff: false });
   });
   it('v1.40.0 gov team: Ram and the gov lead are known, on the gov team, see every contract (gov_contracts) and are not approvers', async () => {
     for (const email of ['Ram@Colaberry.com', 'sharath@colaberry.com']) {
@@ -108,6 +108,19 @@ describe('identity: matched by email, sections from the platform, approvers from
   it('Kes approves only when the ONE platform list names them (Ali 2026-11-30: "me and Kes"), matched case-insensitively', async () => {
     const kes = await resolveBoardIdentity('kes@colaberry.com', deps({ approvers: () => ['ali@colaberry.com', 'Kes@Colaberry.com'] }));
     expect(kes).toMatchObject({ known: true, isApprover: true });
+  });
+  it('GP1: isGovDecider follows GOV_DECIDERS (default Ali), not the approver list: Kes, an approver, is not a decider', async () => {
+    const before = process.env.GOV_DECIDERS;
+    try {
+      delete process.env.GOV_DECIDERS;
+      const both = deps({ approvers: () => ['ali@colaberry.com', 'kes@colaberry.com'] });
+      expect((await resolveBoardIdentity('Ali@Colaberry.com', both)).isGovDecider).toBe(true);
+      const kes = await resolveBoardIdentity('kes@colaberry.com', both);
+      expect(kes).toMatchObject({ isApprover: true, isGovDecider: false });
+      process.env.GOV_DECIDERS = ' Kes@Colaberry.com ';
+      expect((await resolveBoardIdentity('kes@colaberry.com', both)).isGovDecider).toBe(true);
+      expect((await resolveBoardIdentity('ali@colaberry.com', both)).isGovDecider).toBe(false);
+    } finally { if (before === undefined) delete process.env.GOV_DECIDERS; else process.env.GOV_DECIDERS = before; }
   });
   it('the live approver list is the platform one (TOOL_GRANT_APPROVERS), not a board-only setting', () => {
     const before = { t: process.env.TOOL_GRANT_APPROVERS, b: process.env.BOARD_APPROVERS };
