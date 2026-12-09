@@ -192,6 +192,14 @@ const ciConfig: Config = {
     'src/services/timeline/__tests__/typeRegistry\\.test\\.ts',
     'src/intelligence/systemStateEngine/__tests__/phase10_5\\.test\\.ts',
   ],
+  // CI-only per-test timeout. The full suite (about 4,000 suites) on a shared GitHub runner
+  // pushes route suites whose first test cold-requires a large module tree past jest's 5 s
+  // default. On 2026-12-09 (PR #4802) six different route suites timed out across five runs
+  // (careerPrepRoutes, careerPrepCoraRoute, careerPrepFeedbackRoutes, campusTeamRoute,
+  // campusMyProgressRoute, campusTourRoute on main), each passing alone in well under 5 s.
+  // Raising it here replaces per-file jest.setTimeout whack-a-mole. A genuine hang still fails,
+  // at 20 s instead of 5 s. Local runs (jest.config.ts) keep the 5 s default.
+  testTimeout: 20000,
 };
 
 export default ciConfig;
