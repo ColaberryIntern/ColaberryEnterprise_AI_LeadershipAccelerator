@@ -241,12 +241,19 @@ async function sendNewOutreach(
     return { enrollmentId, signalType, action: 'skipped', reason: 'held_for_approval' };
   }
 
-  // Kill switch (stop-guard R1, X2): read again immediately before the send. In
-  // shadow mode `allowed` is always true, so without this Reese would DM a
-  // student while the switch is on. Same bookkeeping as a hold: work unit
-  // 'blocked', no ReeseOutreach row, and returned BEFORE the try below so the
-  // block is never recorded as a failed send. The approval row the bridge may
-  // have written is expired by the timeout sweep (approvalRequestTimeoutJob.ts).
+  // Kill switch (stop-guard R1, X2): read again immediately before the send, with
+  // the strict reader (on OR unreadable = stopped). In shadow mode `allowed` is
+  // always true, so without this Reese would DM a student while the switch is on.
+  // Like a hold it marks the work unit 'blocked' and writes no ReeseOutreach row;
+  // unlike a hold it writes no recordHeldAction row. It returns BEFORE the try
+  // below, so the block is never recorded as a failed send.
+  // The bridge above wrote an approval row only if it would have denied. The
+  // timeout sweep (approvalRequestTimeoutJob.ts) expires only rows with
+  // reason_code 'kill_switch_active' (flag seen on at authorization). A row with
+  // any other reason stays pending: during the stop the sweep only extends it,
+  // and after the stop a person or the timer can approve it, and the replay then
+  // sends this message. If the flag was unreadable at authorization (that check
+  // reads it leniently) or turned on after it, there may be no row at all.
   if ((await readAutomatedSendStop('reese_autonomous_outreach')).stopped) {
     if (workUnitId) await updateWorkUnitStatus(workUnitId, 'blocked');
     return { enrollmentId, signalType, action: 'skipped', reason: KILL_SWITCH_HOLD_REASON };

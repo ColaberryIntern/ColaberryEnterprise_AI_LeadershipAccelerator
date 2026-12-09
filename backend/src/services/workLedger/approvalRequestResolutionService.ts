@@ -69,7 +69,7 @@ type Decision = { status: 'approved' | 'rejected'; decided_by: string; decided_a
  * is then reloaded so the caller can report its real status.
  */
 async function decidePending(row: InstanceType<typeof ApprovalRequest>, decision: Decision): Promise<boolean> {
-  const [count] = await ApprovalRequest.update(decision, { where: { id: row.id, status: 'pending' } as any });
+  const [count] = await ApprovalRequest.update(decision, { where: { id: row.id, status: 'pending' } });
   if (count === 0) {
     await row.reload();
     return false;
@@ -87,7 +87,7 @@ async function decidePending(row: InstanceType<typeof ApprovalRequest>, decision
 async function expireAfterPartwayStop(row: InstanceType<typeof ApprovalRequest>, stop: ApprovalStopOutcome): Promise<void> {
   const [count] = await ApprovalRequest.update(
     { status: 'expired', decision_channel: KILL_SWITCH_PARTWAY_CHANNEL },
-    { where: { id: row.id, status: 'approved', replayed_at: null } as any },
+    { where: { id: row.id, status: 'approved', replayed_at: null } },
   );
   if (count === 1) row.set({ status: 'expired', decision_channel: KILL_SWITCH_PARTWAY_CHANNEL });
   console.warn(JSON.stringify({
