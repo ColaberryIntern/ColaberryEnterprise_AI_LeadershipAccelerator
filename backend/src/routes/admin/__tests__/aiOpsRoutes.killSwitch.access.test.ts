@@ -8,7 +8,7 @@
 jest.mock('../../../config/database', () => require('./killSwitchRouteHarness').mockModules.database());
 jest.mock('../../../services/killSwitchActivation', () => require('./killSwitchRouteHarness').mockModules.killSwitchActivation());
 jest.mock('../../../services/killSwitchRequest', () => require('./killSwitchRouteHarness').mockModules.killSwitchRequest());
-jest.mock('../../../services/launchSafety', () => { const __m = require('./killSwitchRouteHarness').mockModules.launchSafety(); return { ...__m, isKillSwitchActiveStrict: () => (__m.isKillSwitchActive as () => unknown)() }; });
+jest.mock('../../../services/launchSafety', () => require('./killSwitchRouteHarness').mockModules.launchSafety(/* includes isKillSwitchActiveStrict; checked at runtime by installHarness */));
 jest.mock('../../../services/aiEventService', () => require('./killSwitchRouteHarness').mockModules.aiEventService());
 jest.mock('../../../controllers/aiOpsController', () => require('./killSwitchRouteHarness').mockModules.aiOpsController());
 jest.mock('../../../services/agentPermissionService', () => require('./killSwitchRouteHarness').mockModules.agentPermissionService());

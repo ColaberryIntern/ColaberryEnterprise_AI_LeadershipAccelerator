@@ -70,10 +70,15 @@ export const mockModules = {
     ...jest.requireActual('../../../services/killSwitchRequest'),
     parseKillSwitchRequest: (...a: unknown[]) => mocks.parse(...a),
   }),
-  launchSafety: (): Record<string, unknown> => ({
-    deactivateKillSwitch: (...a: unknown[]) => mocks.deactivate(...a),
-    isKillSwitchActive: fn(), activateWarRoom: fn(), deactivateWarRoom: fn(), getWarRoomStatus: fn(), getThrottleMetrics: fn(),
-  }),
+  /** Provides the strict reader too (launchSafetyMocks.guard); it answers whatever `isKillSwitchActive` answers. */
+  launchSafety: (): Record<string, unknown> => {
+    const isKillSwitchActive = fn();
+    return {
+      deactivateKillSwitch: (...a: unknown[]) => mocks.deactivate(...a),
+      isKillSwitchActive, isKillSwitchActiveStrict: () => isKillSwitchActive(),
+      activateWarRoom: fn(), deactivateWarRoom: fn(), getWarRoomStatus: fn(), getThrottleMetrics: fn(),
+    };
+  },
   aiEventService: (): Record<string, unknown> => ({ emitAiEvent: (...a: unknown[]) => mocks.emitAiEvent(...a) }),
   aiOpsController: (): Record<string, unknown> => Object.fromEntries([
     'handleGetOverview', 'handleGetAgents', 'handleUpdateAgent', 'handleRunAgent', 'handleGetActivity', 'handleGetHealth',
@@ -185,6 +190,11 @@ export function installHarness(router: Router): Harness {
   });
 
   beforeAll(async () => {
+    // The guard test only reads the jest.mock text; this proves the mock the suite really got has the strict reader.
+    const launchSafety = jest.requireMock('../../../services/launchSafety') as Record<string, unknown>;
+    if (typeof launchSafety.isKillSwitchActiveStrict !== 'function') {
+      throw new Error('launchSafety mock lacks isKillSwitchActiveStrict: use mockModules.launchSafety()');
+    }
     net.Socket.prototype.connect = function guardedConnect(this: net.Socket, ...args: unknown[]) {
       const target = connectTarget(args);
       if (target.path || !LOOPBACK.has(target.host) || target.port !== port) {
