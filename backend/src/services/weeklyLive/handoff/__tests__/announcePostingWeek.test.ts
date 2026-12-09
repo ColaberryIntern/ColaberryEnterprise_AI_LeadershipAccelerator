@@ -9,16 +9,18 @@ import { POSTING_WEEK_MARKER, contentTodoTitle } from '../contentTodo';
  */
 const TARGET = { bucket: 49210714, list: 10496600129, assignee: 53082893, mentions: [47335940] };
 
-function fake(over: Partial<AnnounceDeps> = {}) {
-  const deps = {
+/** Every dep is a jest mock, so a test can assert on it as well as pass it in. */
+type Fake = AnnounceDeps & Record<keyof AnnounceDeps, jest.Mock>;
+
+function fake(over: Partial<AnnounceDeps> = {}): Fake {
+  return {
     liveTarget: jest.fn(() => TARGET),
     findTodoByTitle: jest.fn(async () => 10588760451 as number | null),
     listComments: jest.fn(async () => [] as { id: number; content: string }[]),
     personSgid: jest.fn(async (id: number) => `sg-${id}`),
     postComment: jest.fn(async () => 10589828349),
     ...over,
-  };
-  return deps as unknown as AnnounceDeps & typeof deps;
+  } as unknown as Fake;
 }
 
 describe('which to-do it lands on', () => {

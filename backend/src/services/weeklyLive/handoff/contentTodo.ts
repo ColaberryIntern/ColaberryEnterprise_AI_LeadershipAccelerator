@@ -40,7 +40,7 @@ const mention = (sgid: string) => `<bc-attachment sgid="${esc(sgid)}" content-ty
 
 /** The rules every piece carries. Kept here so the wording cannot drift between episodes. */
 export const CONTENT_RULES: readonly string[] = [
-  'Never say a price is zero: no "free", "$0", "no cost" or "no charge" anywhere. The recording may contain these words, so cut them.',
+  'Never advertise the class as costing nothing. The house wording is "$0 to start" or "No card needed" and nothing else, in the video, the caption, the thumbnail and the on-screen type alike. The recording may contain other wording, so cut it. Texas Workforce Commission rule 807.172(d).',
   'No Anthropic or Claude logos, and nothing that suggests a partnership.',
   'No statistics on graphics, including run costs and vote counts.',
   'No attendee faces, names, voices or chat messages. The transcript is internal only.',

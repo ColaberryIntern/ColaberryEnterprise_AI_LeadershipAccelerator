@@ -53,9 +53,20 @@ describe('the description written the night of the class', () => {
     for (const r of CONTENT_RULES) expect(d).toContain(r.replace(/"/g, '&quot;'));
   });
 
-  /** The TWC rule. The recording itself says the words, so the ban has to be on the to-do. */
-  it('bans saying the price is zero', () => {
-    expect(d).toMatch(/Never say a price is zero/);
+  /**
+   * The TWC rule (40 TAC 807.172(d)). The recording itself says the wording, so the ban has to be on
+   * the to-do. It names the house phrasings rather than quoting the banned word, which is also why
+   * `bannedWordOutboundCopy` stays at zero for this file.
+   */
+  it('bans advertising the class as costing nothing, and gives the house wording instead', () => {
+    expect(d).toMatch(/Never advertise the class as costing nothing/);
+    expect(d).toContain('$0 to start');
+    expect(d).toContain('No card needed');
+    expect(d).toContain('807.172(d)');
+  });
+
+  it('does not itself contain the word the rule forbids', () => {
+    expect(d.toLowerCase()).not.toMatch(/\bfree\b/);
   });
 
   it('says the posting week arrives later, so nobody waits for it on day one', () => {
