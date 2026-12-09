@@ -106,11 +106,16 @@ async function buildPlan() {
   return { plan, totalPersons: persons.length };
 }
 
-async function main() {
-  const mode = readMode();
+/**
+ * @param {object} [deps]  test seams only; production runs with the defaults.
+ *   readStop, buildPlan, readMode, readState, writeState, sendStudent
+ */
+async function main(deps = {}) {
+  const d = { readStop: readAutomatedSendStop, buildPlan, readMode, readState, writeState, sendStudent, ...deps };
+  const mode = d.readMode();
   const today = todayCT();
   console.log(`[InterviewPrepNudges] mode=${mode} dry=${DRY} force=${FORCE} fixture=${FIXTURE || '(live)'}`);
-  const { plan } = await buildPlan();
+  const { plan } = await d.buildPlan();
 
   // de-dup summary
   const totalInterviews = plan.reduce((s, x) => s + x.combined.count, 0);
@@ -133,22 +138,22 @@ async function main() {
   }
 
   // LIVE: send each person ONE combined email to all their addresses, idempotently.
-  if (await heldByStop()) {
+  if (await heldByStop(d.readStop)) {
     console.log(`[InterviewPrepNudges] held: automated contact is stopped; ${plan.length} person email(s) not sent, state unchanged`);
     return;
   }
-  const state = readState();
+  const state = d.readState();
   const sent = [];
   for (const { person, combined } of plan) {
     const tos = person.emails.length ? person.emails : [];
     if (!tos.length) { console.warn(`[InterviewPrepNudges] no email for ${person.name}; skipped`); continue; }
     const prev = state[person.key];
     if (!FORCE && prev && prev.lastBeatSig === combined.beatSig && prev.lastDate === today) continue;
-    await sendStudent(tos, combined);
+    await d.sendStudent(tos, combined);
     sent.push({ name: person.name, to: tos, beats: combined.beats, subject: combined.subject });
     state[person.key] = { lastBeatSig: combined.beatSig, lastDate: today, sentTo: tos, name: person.name };
   }
-  writeState(state);
+  d.writeState(state);
   // No separate Ali confirmation email: the daily Interview Prep report already
   // shows Ali the plan, and a second "we sent it" note would duplicate his inbox
   // (per Ali's de-dup rule, 2026-06-10). Failures still surface via the reporting
@@ -188,4 +193,4 @@ function planHtml(mode, plan, today) {
 if (require.main === module) {
   main().catch((e) => { console.error('[InterviewPrepNudges] FATAL', e); process.exit(1); });
 }
-module.exports = { buildPlan, heldByStop };
+module.exports = { buildPlan, heldByStop, main };

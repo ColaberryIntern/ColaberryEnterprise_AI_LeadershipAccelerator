@@ -25,7 +25,7 @@ import { evaluateBehavioralTriggers } from './behavioralTriggerService';
 import { recomputeActiveOpportunityScores } from './opportunityScoringService';
 import { getSetting } from './settingsService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { partitionNotifiable, isNotificationSuppressed, isSessionStudentEmailOff } from './notifications/enrollmentNotificationSuppression';
+import { isNotificationSuppressed, isSessionStudentEmailOff } from './notifications/enrollmentNotificationSuppression';
 import { staleCutoff, resolveMaxAgeDays, CLAIM_CANDIDATES_SQL, isRetryableGateBlock } from './scheduledActionPolicy';
 import {
   renewClaim, recoverStaleActions as recoverStaleActionsLeased, recoveryLogLines,
@@ -62,6 +62,7 @@ import { attachClassNotesForSession } from './sessionClassNotesService';
 import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomService';
 import { instrumentCronJob } from './cronInstrumentation';
 import { heldBySendStop } from './scheduling/schedulerSendStop';
+import { readSessionReminderStopA, remindCohortSession } from './scheduling/cohortSessionReminders';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
@@ -3264,10 +3265,11 @@ export function startScheduler(): void {
   // sweep re-mailed the whole cohort — see ensureSessionReminderSchema.ts.
   cron.schedule('*/30 * * * *', () => {
     instrumentCronJob('SessionReminders', async () => {
-      // Stop guard (R4 stop A): while stopped, no reminder is sent and nothing is armed;
-      // Meet links are still ensured (not contact). Stateless (X5): a reminder whose
-      // window passed during the stop is never sent.
-      const remindersStopped = await heldBySendStop('session_reminders', 'A');
+      // Stop guard (R4 stop A): while stopped, no reminder is sent; a cohort session the
+      // stop holds is ARMED anyway (terminal hold, X5; see cohortSessionReminders.ts).
+      // Meet links are still ensured (not contact).
+      const reminderStopA = await readSessionReminderStopA();
+      const remindersStopped = reminderStopA.stopped;
       // 24-hour reminders
       const upcoming24h = await getUpcomingSessions(24);
       for (const session of upcoming24h) {
@@ -3276,7 +3278,6 @@ export function startScheduler(): void {
         await ensureSessionMeetLink(session).catch((err: any) =>
           console.error(`[Scheduler] Meet link ensure failed for session ${session.id}:`, err.message)
         );
-        if (remindersStopped) continue;
         // OH-6: an Open House is reminded from its REGISTRATIONS, never from the
         // cohort, and is handled entirely here — this sweep's 24h query is a
         // superset of the 1h one, so the window is decided once, below.
@@ -3286,47 +3287,12 @@ export function startScheduler(): void {
         // registrants are Explorers, and that cohort held 957 accounts against 2
         // registrations on 2026-11-10.
         if (openHouseEventIdOf(session)) {
-          await runOpenHouseReminderSweep(session);
+          if (!remindersStopped) await runOpenHouseReminderSweep(session);
           continue;
         }
-        if (session.reminder_24h_sent_at) continue; // Already sent, and it survives restarts
-        // Per-session opt-out (email_trigger_config.student_email === false): no mail.
-        if (isSessionStudentEmailOff(session)) {
-          console.log(`[Scheduler] Session ${session.session_number}: student email off for this session, 24h reminder not sent`);
-          continue;
-        }
-        const enrollments = await Enrollment.findAll({
-          where: { cohort_id: session.cohort_id, status: 'active' },
-        });
-        // Withhold from anyone whose notifications are paused. NOTE: arming
-        // below still keys off the FULL roster, not this filtered list — a
-        // cohort where everyone is paused must still arm, or this session is
-        // re-entered every tick forever.
-        const { notifiable, suppressed } = partitionNotifiable(enrollments);
-        if (suppressed.length > 0) {
-          console.log(`[Scheduler] Session ${session.session_number}: withheld 24h reminder from ${suppressed.length} paused enrollment(s)`);
-        }
-        let stopped24h = false;
-        for (const e of notifiable) {
-          // Stop guard (R4 stop B): a stop mid-loop leaves the session un-armed.
-          if (await heldBySendStop('session_reminders', 'B', { session_id: String(session.id) })) { stopped24h = true; break; }
-          await sendSessionReminder({
-            to: e.email,
-            fullName: e.full_name,
-            sessionTitle: session.title,
-            sessionNumber: session.session_number,
-            sessionDate: session.session_date,
-            startTime: session.start_time,
-            sessionId: String(session.id),
-            meetingLink: session.meeting_link || null,
-            materialsJson: session.materials_json || null,
-            isOneHour: false,
-          }).catch((err: any) => console.error(`[Scheduler] Session reminder failed for ${redactForLogs(e.email)}:`, err.message));
-        }
-        if (enrollments.length > 0 && !stopped24h) {
-          await session.update({ reminder_24h_sent_at: new Date() });
-          console.log(`[Scheduler] Sent 24h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
-        }
+        // Cohort reminder (moved to cohortSessionReminders.ts, X4): per-session
+        // opt-out, paused members withheld, stop B per send, armed once decided.
+        await remindCohortSession(session, '24h', reminderStopA);
       }
 
       // 1-hour reminders
@@ -3336,40 +3302,7 @@ export function startScheduler(): void {
         // query returns. Skipped rather than re-entered so an Open House cannot
         // be swept twice in one tick.
         if (openHouseEventIdOf(session)) continue;
-        if (remindersStopped) continue;
-        if (session.reminder_1h_sent_at) continue; // Already sent, and it survives restarts
-        if (isSessionStudentEmailOff(session)) {
-          console.log(`[Scheduler] Session ${session.session_number}: student email off for this session, 1h reminder not sent`);
-          continue;
-        }
-        const enrollments = await Enrollment.findAll({
-          where: { cohort_id: session.cohort_id, status: 'active' },
-        });
-        // Same withholding as the 24h sweep; arming still keys off the full roster.
-        const { notifiable, suppressed } = partitionNotifiable(enrollments);
-        if (suppressed.length > 0) {
-          console.log(`[Scheduler] Session ${session.session_number}: withheld 1h reminder from ${suppressed.length} paused enrollment(s)`);
-        }
-        let stopped1h = false;
-        for (const e of notifiable) {
-          if (await heldBySendStop('session_reminders', 'B', { session_id: String(session.id) })) { stopped1h = true; break; }
-          await sendSessionReminder({
-            to: e.email,
-            fullName: e.full_name,
-            sessionTitle: session.title,
-            sessionNumber: session.session_number,
-            sessionDate: session.session_date,
-            startTime: session.start_time,
-            sessionId: String(session.id),
-            meetingLink: session.meeting_link || null,
-            materialsJson: session.materials_json || null,
-            isOneHour: true,
-          }).catch((err: any) => console.error(`[Scheduler] Session 1h reminder failed for ${redactForLogs(e.email)}:`, err.message));
-        }
-        if (enrollments.length > 0 && !stopped1h) {
-          await session.update({ reminder_1h_sent_at: new Date() });
-          console.log(`[Scheduler] Sent 1h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
-        }
+        await remindCohortSession(session, '1h', reminderStopA);
       }
     }).catch((err: any) => {
       console.error('[Scheduler] Session reminder error:', err.message);

@@ -83,6 +83,30 @@ describe('post-call and voicemail-fallback SMS', () => {
     expect(stopDouble.calls).toEqual(['post_call_sms']);
   });
 
+  it('post-call SMS: switch turns on after the summary -> stop B holds the send, writes nothing', async () => {
+    const { logActivity } = jest.requireMock('../activityService') as { logActivity: jest.Mock };
+    const warn = console.warn as jest.Mock;
+    stopDouble.sequence(CLEAR, ON);
+    await sendPostCallSms(7, 'transcript', 'call-1');
+    expect(mockLeadFindByPk).toHaveBeenCalled(); // got past stop A
+    expect(mockSendSms).not.toHaveBeenCalled();
+    // Stateless sender (X5): the held text leaves no activity row and no comm log, so nothing re-sends it.
+    expect(logActivity).not.toHaveBeenCalled();
+    expect(mockLogComm).not.toHaveBeenCalled();
+    expect(stopDouble.calls).toEqual(['post_call_sms', 'post_call_sms']);
+    const held = warn.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } })
+      .filter((l) => l && l.event === 'automated_send.held');
+    expect(held).toEqual([expect.objectContaining({ context: expect.objectContaining({ source: 'post_call_sms', stage: 'B', lead_id: 7 }) })]);
+  });
+
+  it('post-call SMS: switch clear -> sends once and records the activity (control)', async () => {
+    const { logActivity } = jest.requireMock('../activityService') as { logActivity: jest.Mock };
+    await sendPostCallSms(7, 'transcript', 'call-1');
+    expect(mockSendSms).toHaveBeenCalledTimes(1);
+    expect(mockSendSms.mock.calls[0][0]).toBe('ghl-1');
+    expect(logActivity).toHaveBeenCalledTimes(1);
+  });
+
   it('voicemail fallback: switch on -> nothing sent', async () => {
     stopDouble.always(UNREADABLE);
     await sendVoicemailFallbackSms(7);

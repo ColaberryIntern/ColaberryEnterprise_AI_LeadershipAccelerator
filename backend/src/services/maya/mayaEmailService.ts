@@ -7,6 +7,7 @@ import { isNonRoutableAddress } from '../email/reservedDomains';
 import { computeIdempotencyKey } from '../email/idempotencyKey';
 import { appendMayaEmailFooter, mayaUnsubscribeUrl } from './mayaEmailFooter';
 import { isWithinSendWindow } from '../campaignSendWindow';
+import { heldByMayaEmailStop } from './mayaEmailStopB';
 
 /**
  * MR2 - `sendEmail`: the first Maya capability whose action leaves the platform.
@@ -559,17 +560,8 @@ export async function sendMayaEmailForPurpose(
       return { outcome: 'recorded_shadow', mode: 'shadow', idempotencyKey };
     }
 
-    // Stop guard R4 stop B. `deps.mode()` above is stop A (strict kill-switch read in
-    // mayaPromotion.resolveMayaMode), but the ledger claim sits between it and the provider.
-    const { readAutomatedSendStop } = await import('../automatedSendStop');
-    const stop = await readAutomatedSendStop('maya_email');
-    if (stop.stopped) {
-      log('maya_email_held_kill_switch', 'failure', {
-        ...base, lead_id: leadId, idempotency_key: idempotencyKey, cause: stop.cause,
-      });
-      await deps.markFailed(idempotencyKey, 'kill_switch').catch((e: unknown) => log(
-        'maya_email_mark_failed_failed', 'failure', { ...base, idempotency_key: idempotencyKey }, e,
-      ));
+    // Stop guard R4 stop B (mayaEmailStopB.ts): between the ledger claim and the provider.
+    if (await heldByMayaEmailStop(idempotencyKey, deps.markFailed, log, { ...base, lead_id: leadId })) {
       return { outcome: 'held', mode: 'live', idempotencyKey };
     }
 

@@ -2,9 +2,10 @@
 // .js twin (lib/automatedSendStop.js) before anything is written or sent.
 //
 // Behaviour: heldByStop() answers from the reader it is given (flag on and unreadable both hold).
-// Placement: a static read of each script proves the question is asked BEFORE the first write
-// (the ledger claim / the state file) and before the transport, so a held run leaves nothing
-// behind and the next run after the stop sends only work that is still due (X5, stateless).
+// Interview prep: main() is driven with injected seams: a stopped read exits before the state file
+// and the transport, a clear read proceeds. Anthropic follow-up: a static read proves the question
+// is asked BEFORE the ledger claim and the transport. Either way a held run leaves nothing behind
+// and the next run after the stop sends only work that is still due (X5, stateless).
 
 const fs = require('fs');
 const path = require('path');
@@ -39,17 +40,40 @@ describe.each([
   });
 });
 
-describe('placement: asked before the first write and the transport', () => {
-  test('interview prep: before the state file is read/written and before any student send', () => {
-    const s = src('dailyInterviewPrepNudges.js');
-    const live = s.indexOf('// LIVE: send each person');
-    const gate = s.indexOf('await heldByStop()', live);
-    expect(live).toBeGreaterThan(-1);
-    expect(gate).toBeGreaterThan(live);
-    expect(gate).toBeLessThan(s.indexOf('const state = readState();', live));
-    expect(gate).toBeLessThan(s.indexOf('await sendStudent(', live));
-    expect(gate).toBeLessThan(s.indexOf('writeState(state);', live));
+describe('interview prep main(): behaviour of the live-mode gate (injected seams, nothing real sent)', () => {
+  const plan = [
+    { person: { key: 'p1', name: 'Pat One', emails: ['p1@example.test'] }, combined: { beatSig: 'b1', beats: ['T-3'], subject: 's1', count: 1 } },
+    { person: { key: 'p2', name: 'Sam Two', emails: ['p2@example.test'] }, combined: { beatSig: 'b2', beats: ['T-1'], subject: 's2', count: 1 } },
+  ];
+  const seams = (readStop) => ({
+    readStop: jest.fn(readStop),
+    readMode: () => 'live',
+    buildPlan: jest.fn(async () => ({ plan, totalPersons: plan.length })),
+    readState: jest.fn(() => ({})),
+    writeState: jest.fn(),
+    sendStudent: jest.fn(async () => undefined),
   });
+
+  test.each([['flag on', ON], ['unreadable', UNREADABLE]])('%s: exits without sending and without touching the state file', async (_l, v) => {
+    const d = seams(async () => v);
+    await prep.main(d);
+    expect(d.readStop).toHaveBeenCalledWith('interview_prep_nudges');
+    expect(d.sendStudent).not.toHaveBeenCalled();
+    expect(d.readState).not.toHaveBeenCalled();
+    expect(d.writeState).not.toHaveBeenCalled();
+  });
+
+  test('clear: proceeds, sends one combined email per person and records state (control)', async () => {
+    const d = seams(async () => CLEAR);
+    await prep.main(d);
+    expect(d.sendStudent).toHaveBeenCalledTimes(2);
+    expect(d.sendStudent.mock.calls.map((c) => c[0])).toEqual([['p1@example.test'], ['p2@example.test']]);
+    expect(d.writeState).toHaveBeenCalledTimes(1);
+    expect(Object.keys(d.writeState.mock.calls[0][0])).toEqual(['p1', 'p2']);
+  });
+});
+
+describe('placement: asked before the first write and the transport', () => {
 
   test('anthropic follow-up: after the reply check, before the ledger claim and the send', () => {
     const s = src('sendAnthropicPartnerFollowUp.js');

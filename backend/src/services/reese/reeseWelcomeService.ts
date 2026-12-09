@@ -66,6 +66,7 @@ import { recordHeldAction, recordSentAction } from './reeseGovernedActionLog';
 import { belongsToEnterpriseClient } from '../enterpriseIntake/enterpriseClientMembership';
 import { readAutomatedSendStop } from '../automatedSendStop';
 import { logAutomatedSendHeld } from '../automatedSendHeldLog';
+import { classifyError } from '../../utils/errorClassifier';
 
 // C126 (Ali 2026-11-07, option "A"): welcomes borrowed outreach's R3, and R3
 // always requires approval (agentAutonomy.ts high_risk_tier). Production had
@@ -304,7 +305,13 @@ async function sendOnce(
     // terminal outcome 'held' (never retried, same finality as an ABAC hold), detail 'kill_switch'.
     const stopB = await readAutomatedSendStop('reese_welcome');
     if (stopB.stopped) {
-      await claim.update({ outcome: 'held', detail: 'kill_switch' }).catch(() => {});
+      // A failed write is logged, not swallowed: the claim row already exists, so the
+      // welcome is still never re-sent; the log says its outcome may read as un-held.
+      await claim.update({ outcome: 'held', detail: 'kill_switch' }).catch((err: unknown) => console.error(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'error', service: 'backend',
+        event: 'reese_welcome.held_mark_failed', outcome: 'failure', error_class: classifyError(err),
+        context: { enrollment_id: enrollmentId, kind, intended_outcome: 'held', detail: 'kill_switch' },
+      })));
       logAutomatedSendHeld('reese_welcome', 'B', stopB.cause, { enrollment_id: enrollmentId, kind });
       return { kind, outcome: 'held_kill_switch' };
     }
