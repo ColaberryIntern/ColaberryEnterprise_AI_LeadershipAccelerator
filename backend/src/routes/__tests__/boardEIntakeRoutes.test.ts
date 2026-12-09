@@ -42,10 +42,10 @@ app.use(routes);
 const ROW = {
   id: ID, company: 'Middlesex Glass', full_name: 'Jamie Morse', role: 'Controller', createdAt: new Date('2026-12-04T15:10:00Z'),
   interviewed_at: new Date('2026-12-04T15:20:00Z'), understanding_id: 'u-1', demo_started_at: new Date('2026-12-04T15:26:00Z'), demo_reason: null,
-  bc_todolist_id: '9001', department: 'Finance', people_count: 4, hours_per_week: '6.5',
+  bc_todolist_id: '9001', department: 'Finance', people_count: 4, hours_per_week: '6.5', updatedAt: new Date('2026-12-08T16:00:00Z'),
 };
 const OLDER = { ...ROW, id: '22222222-2222-4333-8444-555555555555', company: 'Northwind Millwork Test', createdAt: new Date('2026-12-04T14:00:00Z'), interviewed_at: null, understanding_id: null, demo_started_at: null,
-  bc_todolist_id: null, department: '', people_count: null, hours_per_week: null };
+  bc_todolist_id: null, department: '', people_count: null, hours_per_week: null, updatedAt: null };
 const READY = { state: 'ready', message: 'ready', commandCenterUrl: 'https://enterprise.colaberry.ai/cc/x?token=SIGNED', demoUrl: 'https://enterprise.colaberry.ai/cc/x/demo?token=SIGNED', linkExpiresAt: '2026-12-05T03:00:00Z' };
 const get = (p: string, email?: string) => { const r = request(app).get(p); return email ? r.set('x-board-email', email) : r; };
 const post = (p: string, email?: string) => { const r = request(app).post(p); return email ? r.set('x-board-email', email) : r; };
@@ -111,10 +111,10 @@ describe('the list', () => {
     expect(res.body.intakes.map((x: any) => x.company)).toEqual(['Middlesex Glass', 'Northwind Millwork Test']);
     expect(res.body.intakes[0]).toEqual({ id: ID, company: 'Middlesex Glass', contact: 'Jamie Morse', role: 'Controller', stage: 'Interviewed',
       buildState: 'started', lastActivity: '2026-12-04T15:26:00.000Z', createdAt: '2026-12-04T15:10:00.000Z',
-      basecampUrl: 'https://3.basecamp.com/3945211/buckets/49670056/todolists/9001', department: 'Finance', peopleCount: 4, hoursPerYear: 338 });
+      basecampUrl: 'https://3.basecamp.com/3945211/buckets/49670056/todolists/9001', department: 'Finance', peopleCount: 4, hoursPerYear: 338, updatedAt: '2026-12-08T16:00:00.000Z' });
     expect(res.body.intakes[1].buildState).toBe('not_interviewed');
     // Boundary: an intake without a BC list or numbers yet carries nulls, never an empty string or NaN.
-    expect(res.body.intakes[1]).toMatchObject({ basecampUrl: null, department: null, peopleCount: null, hoursPerYear: null });
+    expect(res.body.intakes[1]).toMatchObject({ basecampUrl: null, department: null, peopleCount: null, hoursPerYear: null, updatedAt: null });
     expect(mockFindAll).toHaveBeenCalledWith({ order: [['created_at', 'DESC']], limit: 500 });
     // The only link in the list is the Basecamp list; nothing signed.
     expect(JSON.stringify(res.body)).not.toMatch(/token=/);

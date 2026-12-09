@@ -30,6 +30,8 @@ const ListRow = z.object({
   stage: z.string(), buildState: z.string(), lastActivity: z.string().nullable(), createdAt: z.string().nullable(),
   // CC-20261201-4x3a (Ali 2026-12-04): the details go into the tab's prompt and the card links the intake's existing BC list.
   basecampUrl: z.string().url().nullable(), department: z.string().nullable(), peopleCount: z.number().nullable(), hoursPerYear: z.number().nullable(),
+  // EI3 (CC-20261205-sch1): when the record last changed, so a customer's tab rewrites its file only when there is news.
+  updatedAt: z.string().nullable(),
 }).strict();
 const ListOut = z.object({ intakes: z.array(ListRow) }).strict();
 const FileOut = z.object({ file: z.record(z.string(), z.unknown()), text: z.string() }).strict();
@@ -69,6 +71,7 @@ router.get(BASE, requireEIntakeViewer, async (_req: Request, res: Response) => {
         buildState: buildStatusOf(i).state, lastActivity: dates.length ? dates[dates.length - 1] : null, createdAt: isoOrNull(i.createdAt),
         basecampUrl: basecampListUrl(i), department: i.department || null, peopleCount: numOrNull(i.people_count),
         hoursPerYear: i.hours_per_week === null || i.hours_per_week === undefined ? null : Math.round(Number(i.hours_per_week) * 52),
+        updatedAt: isoOrNull(i.updatedAt),
       };
     });
     res.set('Cache-Control', 'no-store');
