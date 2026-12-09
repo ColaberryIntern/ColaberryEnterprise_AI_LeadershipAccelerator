@@ -1,0 +1,312 @@
+import { EventEmitter } from 'events';
+import { createOfficeGateway, defaultGatewayDeps, parseVoiceState, restartOfficeGateway, startOfficeGateway, stopOfficeGateway, type GatewayDeps, type SocketLike } from '../officeGateway';
+import { backoffMs, BREAKER_COOLDOWN_MS, evaluateBreaker, GATEWAY_URL, INTENTS } from '../officeGatewayPolicy';
+import { memoryPresenceStore, type PresenceStore } from '../voicePresenceStore';
+import type { BotRow } from '../officeBotConfig';
+
+/** WC3.1 (CC-20261205-sch1): the read-only office gateway against a fake socket and fake timers. No network, no database. */
+const TOKEN = 'fake-gateway-secret-for-tests_' + 'y'.repeat(30); // NOT token-shaped (secret scanners stay quiet)
+const GUILD = '111111111111111111', OTHER = '999999999999999999';
+const CH_A = '200000000000000001', CH_B = '200000000000000002';
+const U1 = '300000000000000001', U2 = '300000000000000002', U3 = '300000000000000003';
+const T0 = new Date('2026-12-08T15:00:00Z');
+
+// `any` justification (test double): the fake records whatever the gateway sends and calls any listener shape it was given.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+class FakeSocket implements SocketLike {
+  sent: any[] = []; closes: number[] = []; private h: Record<string, Array<(...a: any[]) => void>> = {};
+  constructor(readonly url: string) {}
+  on(ev: string, fn: (...a: any[]) => void) { (this.h[ev] ??= []).push(fn); return this; }
+  send(d: string) { this.sent.push(JSON.parse(d)); }
+  close(code = 1000) { this.closes.push(code); }
+  emit(ev: string, ...a: unknown[]) { for (const f of this.h[ev] ?? []) f(...a); }
+  recv(p: unknown) { this.emit('message', typeof p === 'string' ? p : JSON.stringify(p)); }
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+const row = (o: Partial<BotRow> = {}): BotRow => ({ ciphertext: 'c', iv: 'i', auth_tag: 't', wrapped_data_key: 'w', key_id: 'k', encrypted_at: 'x', last4: 'yyyy', guildId: GUILD, savedAt: T0, savedBy: 'owner', ...o });
+
+function harness(o: { saved?: BotRow | null; presence?: PresenceStore; proc?: EventEmitter; log?: GatewayDeps['log'] } = {}) {
+  const sockets: FakeSocket[] = [], logs: Array<[string, string, Record<string, unknown>]> = [];
+  const presence = o.presence ?? memoryPresenceStore();
+  const proc = o.proc ?? new EventEmitter();
+  const deps: GatewayDeps = {
+    store: { get: async () => (o.saved === undefined ? row() : o.saved) },
+    vault: { available: () => true, open: () => TOKEN },
+    presence, proc, rand: () => 0.5,
+    socket: (url) => { const s = new FakeSocket(url); sockets.push(s); return s; },
+    log: o.log ?? ((level, event, fields) => { logs.push([level, event, fields]); }),
+  };
+  const gw = createOfficeGateway(deps);
+  const last = () => sockets[sockets.length - 1];
+  return { gw, sockets, logs, presence, proc, last, deps };
+}
+const hello = (s: FakeSocket, every = 41_250) => s.recv({ op: 10, d: { heartbeat_interval: every } });
+const ready = (s: FakeSocket, seq = 1) => s.recv({ op: 0, s: seq, t: 'READY', d: { session_id: 'sess-1', resume_gateway_url: 'wss://resume.example.test' } });
+const failConnect = async (s: FakeSocket, code = 1006) => { s.emit('close', code); await Promise.resolve(); };
+
+/** A recorded session: the snapshot, a move, a leave, a mute, another server's event, and noise. */
+const SESSION: unknown[] = [
+  { op: 0, s: 2, t: 'GUILD_CREATE', d: { id: GUILD, members: [{ user: { id: U1, username: 'ivy', global_name: 'Ivy Intern' } }, { user: { id: U2, username: 'kes' }, nick: 'Kes' }, { user: { id: U3, username: 'sam' } }],
+    voice_states: [{ user_id: U1, channel_id: CH_A }, { user_id: U2, channel_id: CH_A, self_mute: true }, { user_id: U3, channel_id: CH_B }] } },
+  { op: 0, s: 3, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: U1, channel_id: CH_B, member: { user: { id: U1, global_name: 'Ivy Intern' } } } },
+  { op: 0, s: 4, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: U3, channel_id: null } },
+  { op: 0, s: 5, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: U2, channel_id: CH_A, self_mute: true, mute: true, member: { nick: 'Kes' } } },
+  { op: 0, s: 6, t: 'VOICE_STATE_UPDATE', d: { guild_id: OTHER, user_id: U3, channel_id: CH_A } },
+  { op: 0, s: 7, t: 'TYPING_START', d: {} },
+];
+
+let exitSpy: jest.SpyInstance, killSpy: jest.SpyInstance;
+beforeEach(() => {
+  jest.useFakeTimers({ now: T0 });
+  exitSpy = jest.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+  killSpy = jest.spyOn(process, 'kill').mockImplementation((() => true) as never);
+});
+afterEach(() => { stopOfficeGateway(); jest.useRealTimers(); exitSpy.mockRestore(); killSpy.mockRestore(); });
+
+describe('policy (pure)', () => {
+  it('backoff: 1 s, 2 s, 4 s ... capped at 60 s, jitter ±20% and never past the cap', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 20].map((n) => backoffMs(n, () => 0.5))).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000]);
+    expect(backoffMs(2, () => 0)).toBe(3200);
+    expect(backoffMs(2, () => 0.9999)).toBe(4800);
+    expect(backoffMs(9, () => 0.9999)).toBe(60000);
+    expect(backoffMs(9, () => 0)).toBe(48000);
+  });
+  it('breaker: closed below 5, open for 10 minutes, then half-open', () => {
+    const t = T0.getTime();
+    expect(evaluateBreaker(4, null, t)).toBe('CLOSED');
+    expect(evaluateBreaker(5, null, t)).toBe('OPEN');
+    expect(evaluateBreaker(5, t, t + BREAKER_COOLDOWN_MS - 1)).toBe('OPEN');
+    expect(evaluateBreaker(5, t, t + BREAKER_COOLDOWN_MS)).toBe('HALF_OPEN');
+  });
+  it('INTENTS is Guilds + Guild Voice States, nothing else', () => expect(INTENTS).toBe(129));
+});
+
+describe('connection', () => {
+  it('identifies with intents 129, heartbeats at the hello interval, and goes live on READY', async () => {
+    const { gw, sockets, last } = harness();
+    expect(await gw.start()).toBe('started');
+    expect(sockets.map((s) => s.url)).toEqual([GATEWAY_URL]);
+    hello(last());
+    expect(last().sent[0]).toEqual({ op: 2, d: { token: TOKEN, intents: 129, properties: { os: 'linux', browser: 'colaberry-office', device: 'colaberry-office' } } });
+    jest.advanceTimersByTime(41_249); expect(last().sent).toHaveLength(1);
+    jest.advanceTimersByTime(1); expect(last().sent[1]).toEqual({ op: 1, d: null });
+    ready(last()); last().recv({ op: 11 });
+    jest.advanceTimersByTime(41_250); expect(last().sent[2]).toEqual({ op: 1, d: 1 });
+    last().recv({ op: 1 }); expect(last().sent[3]).toEqual({ op: 1, d: 1 }); // Discord asked for a beat now
+    expect(gw.health()).toMatchObject({ state: 'live', breaker: 'CLOSED', failures: 0 });
+  });
+  it('a beat with no ACK since the last one closes the zombie socket (4000) and resumes', async () => {
+    const { gw, sockets, last } = harness();
+    await gw.start(); hello(last(), 1000); ready(last());
+    jest.advanceTimersByTime(1000); // beat 1, no ack
+    jest.advanceTimersByTime(1000);
+    expect(last().closes).toEqual([4000]);
+    last().emit('close', 4000); jest.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(2);
+    hello(last()); expect(last().sent[0]).toEqual({ op: 6, d: { token: TOKEN, session_id: 'sess-1', seq: 1 } });
+  });
+  it('op 7 resumes at the resume url; RESUMED is live; op 9 (not resumable) and a non-resumable close identify afresh', async () => {
+    const { gw, sockets, last } = harness();
+    await gw.start(); hello(last()); ready(last(), 4);
+    last().recv({ op: 7 }); expect(last().closes).toEqual([4000]);
+    last().emit('close', 4000);
+    jest.advanceTimersByTime(999); expect(sockets).toHaveLength(1);
+    jest.advanceTimersByTime(1); expect(last().url).toBe('wss://resume.example.test/?v=10&encoding=json');
+    hello(last()); expect(last().sent[0]).toEqual({ op: 6, d: { token: TOKEN, session_id: 'sess-1', seq: 4 } });
+    last().recv({ op: 0, s: 5, t: 'RESUMED', d: null }); expect(gw.health().state).toBe('live');
+    last().recv({ op: 9, d: false }); last().emit('close', 4000); jest.advanceTimersByTime(1000);
+    expect(last().url).toBe(GATEWAY_URL); hello(last()); expect(last().sent[0].op).toBe(2);
+    ready(last(), 1); last().emit('close', 4009); jest.advanceTimersByTime(1000);
+    hello(last()); expect(last().sent[0].op).toBe(2);
+  });
+  it('failed connects back off 1, 2, 4, 8 s; the 5th opens the breaker for 10 min; a failed half-open try re-opens it; READY closes it', async () => {
+    const { gw, sockets, last, logs } = harness();
+    await gw.start();
+    for (const wait of [1000, 2000, 4000, 8000]) {
+      await failConnect(last());
+      jest.advanceTimersByTime(wait - 1); const n = sockets.length;
+      jest.advanceTimersByTime(1); expect(sockets.length).toBe(n + 1);
+    }
+    await failConnect(last()); // the 5th
+    expect(logs.filter(([, e]) => e === 'discord_gateway_breaker_open')).toHaveLength(1);
+    expect(gw.health()).toMatchObject({ state: 'breaker_open', breaker: 'OPEN', failures: 5 });
+    const n = sockets.length;
+    jest.advanceTimersByTime(BREAKER_COOLDOWN_MS - 1); expect(sockets.length).toBe(n);
+    jest.advanceTimersByTime(1); expect(sockets.length).toBe(n + 1); // one half-open try
+    await failConnect(last());
+    expect(logs.filter(([, e]) => e === 'discord_gateway_breaker_open')).toHaveLength(2);
+    jest.advanceTimersByTime(BREAKER_COOLDOWN_MS - 1); expect(sockets.length).toBe(n + 1);
+    jest.advanceTimersByTime(1); hello(last()); ready(last());
+    expect(gw.health()).toMatchObject({ state: 'live', breaker: 'CLOSED', failures: 0 });
+    last().emit('close', 1006); jest.advanceTimersByTime(1000); // a live session that drops is not a failure
+    expect(gw.health().failures).toBe(0);
+  });
+});
+
+describe('presence', () => {
+  async function replay(presence: PresenceStore) {
+    jest.setSystemTime(T0);
+    const h = harness({ presence });
+    await h.gw.start(); hello(h.last()); ready(h.last());
+    for (const [i, f] of SESSION.entries()) { jest.setSystemTime(T0.getTime() + (i + 1) * 1000); h.last().recv(f); }
+    await h.gw.settled();
+    h.gw.stop();
+    return h;
+  }
+  it('a replayed session gives occupants per channel: a move updates both channels; a leave removes; another server is ignored', async () => {
+    const presence = memoryPresenceStore();
+    await replay(presence);
+    const occ = await presence.occupants(GUILD);
+    expect(Object.keys(occ).sort()).toEqual([CH_A, CH_B]);
+    expect(occ[CH_A].map((o) => [o.displayName, o.selfMute, o.serverMute])).toEqual([['Kes', true, true]]);
+    expect(occ[CH_B].map((o) => [o.userId, o.displayName, o.firstSeenAt.toISOString()])).toEqual([[U1, 'Ivy Intern', new Date(T0.getTime() + 2000).toISOString()]]);
+    expect(await presence.occupants(OTHER)).toEqual({});
+  });
+  it('replaying the same session twice gives the same store state', async () => {
+    const presence = memoryPresenceStore();
+    await replay(presence);
+    const once = JSON.stringify([...presence.rows().entries()]);
+    await replay(presence);
+    expect(JSON.stringify([...presence.rows().entries()])).toBe(once);
+  });
+  it('a snapshot removes a ghost the gateway missed leaving (while it was down), and leaves another server alone', async () => {
+    const presence = memoryPresenceStore();
+    const ghost = '300000000000000009';
+    await presence.apply({ guildId: GUILD, userId: ghost, channelId: CH_A, displayName: 'Gone', selfMute: false, serverMute: false }, T0);
+    await presence.apply({ guildId: OTHER, userId: ghost, channelId: CH_A, displayName: 'Elsewhere', selfMute: false, serverMute: false }, T0);
+    const { gw, last } = harness({ presence });
+    await gw.start(); hello(last()); ready(last());
+    last().recv(SESSION[0]); await gw.settled();
+    const occ = await presence.occupants(GUILD);
+    expect(Object.values(occ).flat().map((o) => o.userId).sort()).toEqual([U1, U2, U3]);
+    expect((await presence.occupants(OTHER))[CH_A].map((o) => o.userId)).toEqual([ghost]);
+  });
+  it('a malformed frame or event is ignored with a warn MalformedEvent line, and the next good event still lands', async () => {
+    const { gw, last, logs, presence } = harness();
+    await gw.start(); hello(last()); ready(last());
+    for (const bad of ['{not json', JSON.stringify({ d: 1 }), { op: 0, s: 8, t: 'VOICE_STATE_UPDATE', d: { user_id: U1, channel_id: CH_A } },
+      { op: 0, s: 9, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: 'not-a-snowflake', channel_id: CH_A } },
+      { op: 0, s: 10, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: U1, channel_id: { x: 1 } } },
+      { op: 0, s: 11, t: 'GUILD_CREATE', d: { id: GUILD } }, { op: 10, d: { heartbeat_interval: -5 } }]) last().recv(bad);
+    await gw.settled();
+    const warns = logs.filter(([l]) => l === 'warn');
+    expect(warns).toHaveLength(7);
+    expect(warns.every(([, , f]) => f.error_class === 'MalformedEvent')).toBe(true);
+    expect(await presence.occupants(GUILD)).toEqual({});
+    last().recv({ op: 0, s: 12, t: 'VOICE_STATE_UPDATE', d: { guild_id: GUILD, user_id: U1, channel_id: CH_A } });
+    await gw.settled();
+    expect(Object.keys(await presence.occupants(GUILD))).toEqual([CH_A]);
+  });
+  it('a store failure is one warn line with its class; the gateway carries on', async () => {
+    const mem = memoryPresenceStore();
+    const presence: PresenceStore = { ...mem, apply: jest.fn().mockRejectedValueOnce(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })).mockImplementation(mem.apply) };
+    const { gw, last, logs } = harness({ presence });
+    await gw.start(); hello(last()); ready(last());
+    last().recv(SESSION[1]); last().recv(SESSION[3]); await gw.settled();
+    expect(logs.filter(([, e]) => e === 'discord_gateway_store_failed').map(([, , f]) => f.error_class)).toEqual(['SequelizeConnectionError']);
+    expect(Object.keys(await mem.occupants(GUILD))).toEqual([CH_A]);
+  });
+  it('parseVoiceState: names fall back nick → global name → username → the snapshot members; bad ids are null', () => {
+    expect(parseVoiceState({ user_id: U1, channel_id: CH_A, member: { nick: 'N', user: { global_name: 'G', username: 'u' } } }, GUILD)?.displayName).toBe('N');
+    expect(parseVoiceState({ user_id: U1, channel_id: CH_A }, GUILD, new Map([[U1, 'From members']]))?.displayName).toBe('From members');
+    expect(parseVoiceState({ user_id: U1, channel_id: 'x' }, GUILD)).toBeNull();
+    expect(parseVoiceState(null, GUILD)).toBeNull();
+  });
+});
+
+describe('dormant', () => {
+  it('no saved bot (or no server id): no socket, nothing registered, exactly one info line and nothing at warn or error', async () => {
+    for (const saved of [null, row({ guildId: '' })]) {
+      const proc = new EventEmitter();
+      const { gw, sockets, logs } = harness({ saved, proc });
+      expect(await gw.start()).toBe('dormant');
+      expect(sockets).toHaveLength(0);
+      expect(logs).toEqual([['info', 'discord_gateway_dormant', {}]]);
+      expect(proc.listenerCount('SIGTERM')).toBe(0);
+      expect(gw.health().state).toBe('dormant');
+      expect(jest.getTimerCount()).toBe(0);
+    }
+  });
+  it('through the process singleton and the real stdout logger: one console.log line, no warn, no error', async () => {
+    const out = jest.spyOn(console, 'log').mockImplementation(() => undefined), warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined), err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const socket = jest.fn();
+      expect(await startOfficeGateway({ ...defaultGatewayDeps(), store: { get: async () => null }, socket })).toBe('dormant');
+      expect(socket).not.toHaveBeenCalled();
+      expect(out.mock.calls.map((c) => JSON.parse(String(c[0])).event)).toEqual(['discord_gateway_dormant']);
+      expect(JSON.parse(String(out.mock.calls[0][0]))).toMatchObject({ level: 'info', service: 'backend' });
+      expect(warn).not.toHaveBeenCalled(); expect(err).not.toHaveBeenCalled();
+    } finally { out.mockRestore(); warn.mockRestore(); err.mockRestore(); }
+  });
+});
+
+describe('SIGTERM and stop', () => {
+  it('closes the socket (1000), clears every timer, schedules no reconnect, lets the voice drain run, never exits', async () => {
+    const proc = new EventEmitter(), voiceDrain = jest.fn();
+    proc.on('SIGTERM', voiceDrain); // stands in for sessionWorker's drain (voiceRuntime installs it)
+    const { gw, sockets, last } = harness({ proc });
+    await gw.start(); hello(last()); ready(last());
+    expect(jest.getTimerCount()).toBe(1); // the heartbeat
+    proc.emit('SIGTERM');
+    expect(last().closes).toEqual([1000]);
+    expect(voiceDrain).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    last().emit('close', 1000); jest.advanceTimersByTime(10 * 60_000);
+    expect(sockets).toHaveLength(1);
+    expect(exitSpy).not.toHaveBeenCalled(); expect(killSpy).not.toHaveBeenCalled();
+    expect(proc.listenerCount('SIGTERM')).toBe(1); // only the voice drain is left
+    gw.stop(); expect(last().closes).toEqual([1000]); // idempotent
+    expect(gw.health().state).toBe('stopped');
+  });
+  it('stop() (a restart, not a SIGTERM) removes its own SIGTERM listener; start-stop cycles never pile listeners up', async () => {
+    const proc = new EventEmitter(), voiceDrain = jest.fn();
+    proc.on('SIGTERM', voiceDrain);
+    for (let i = 0; i < 3; i++) {
+      const { gw } = harness({ proc });
+      await gw.start();
+      expect(proc.listenerCount('SIGTERM')).toBe(2);
+      gw.stop();
+      expect(proc.listenerCount('SIGTERM')).toBe(1);
+    }
+    proc.emit('SIGTERM');
+    expect(voiceDrain).toHaveBeenCalledTimes(1);
+  });
+  it('a SIGTERM while a reconnect is waiting cancels it', async () => {
+    const proc = new EventEmitter();
+    const { gw, sockets, last } = harness({ proc });
+    await gw.start(); await failConnect(last());
+    expect(jest.getTimerCount()).toBe(1);
+    proc.emit('SIGTERM');
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(60_000); expect(sockets).toHaveLength(1);
+    expect(exitSpy).not.toHaveBeenCalled();
+  });
+  it('two quick restarts leave exactly one open socket (one gateway per process)', async () => {
+    const { deps, sockets } = harness();
+    const a = restartOfficeGateway(deps), b = restartOfficeGateway(deps);
+    expect(await a).toBe('started'); expect(await b).toBe('started');
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0].closes).toEqual([1000]); expect(sockets[1].closes).toEqual([]);
+    expect(await startOfficeGateway(deps)).toBe('already');
+  });
+});
+
+describe('the token never reaches a log line', () => {
+  it('a full simulated session through the real stdout logger: identify, beats, resume, failures, the breaker, malformed input, SIGTERM', async () => {
+    const lines: string[] = [];
+    const spies = (['log', 'warn', 'error', 'info'] as const).map((k) => jest.spyOn(console, k).mockImplementation((...a: unknown[]) => { lines.push(a.map(String).join(' ')); }));
+    try {
+      const proc = new EventEmitter();
+      const { gw, last } = harness({ proc, log: defaultGatewayDeps().log });
+      await gw.start(); hello(last(), 1000); ready(last());
+      for (const f of SESSION) last().recv(f);
+      last().recv('{bad'); jest.advanceTimersByTime(2000); // zombie close
+      last().emit('close', 4000); jest.advanceTimersByTime(1000); hello(last());
+      for (let i = 0; i < 6; i++) { await failConnect(last()); jest.advanceTimersByTime(BREAKER_COOLDOWN_MS); }
+      await gw.settled(); proc.emit('SIGTERM');
+      expect(lines.length).toBeGreaterThan(10);
+      for (const l of lines) expect(l).not.toContain(TOKEN);
+      expect(JSON.stringify(gw.health())).not.toContain(TOKEN);
+    } finally { spies.forEach((s) => s.mockRestore()); }
+  });
+});

@@ -26,7 +26,8 @@ const deps = (): BotDeps => ({
     open: (rec) => Buffer.from(rec.ciphertext.split('').reverse().join(''), 'base64').toString() },
   fetch: fetchMock as unknown as typeof fetch, now: () => new Date('2026-12-08T15:00:00Z'),
 });
-const app = () => { const a = express(); a.use(express.json()); a.use(auditMiddleware); a.use(discordOfficeBotRoutes(deps)); return a; };
+const restartMock = jest.fn(async (): Promise<unknown> => 'dormant');
+const app = () => { const a = express(); a.use(express.json()); a.use(auditMiddleware); a.use(discordOfficeBotRoutes(deps, restartMock)); return a; };
 const flush = () => new Promise((r) => setImmediate(r));
 let logSpy: jest.SpyInstance, errSpy: jest.SpyInstance;
 beforeEach(() => { rows = []; available = true; jest.clearAllMocks(); logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -71,6 +72,32 @@ describe('the form', () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
     const bad = await request(app()).post(PATH + '/test').set('Authorization', OWNER);
     expect(bad.status).toBe(502); expect(bad.body).toEqual({ error: 'The bot token was refused.', error_class: 'AuthError' });
+  });
+});
+
+describe('WC3.1: save and clear restart the office gateway', () => {
+  it('a save and a clear each restart it once; a refused or failed write does not; GET and Test never do', async () => {
+    expect((await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD })).status).toBe(200);
+    expect(restartMock).toHaveBeenCalledTimes(1);
+    await request(app()).get(PATH).set('Authorization', OWNER);
+    await request(app()).post(PATH + '/test').set('Authorization', OWNER);
+    expect(restartMock).toHaveBeenCalledTimes(1);
+    expect((await request(app()).delete(PATH).set('Authorization', OWNER)).status).toBe(200);
+    expect(restartMock).toHaveBeenCalledTimes(2);
+    await request(app()).put(PATH).set('Authorization', OWNER).send({ token: TOKEN, guildId: GUILD });
+    await request(app()).put(PATH).set('Authorization', ADMIN).send({ botSecret: TOKEN, guildId: GUILD });
+    available = false;
+    expect((await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD })).status).toBe(503);
+    expect(restartMock).toHaveBeenCalledTimes(2);
+  });
+  it('a restart that fails still answers the save, with one warn line carrying only its class', async () => {
+    restartMock.mockRejectedValueOnce(Object.assign(new Error('boom ' + TOKEN), { name: 'SequelizeConnectionError' }));
+    expect((await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD })).status).toBe(200);
+    await flush();
+    const lines = logSpy.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('discord_gateway_restart_failed'));
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({ level: 'warn', error_class: 'SequelizeConnectionError' });
+    expect(lines[0]).not.toContain(TOKEN);
   });
 });
 

@@ -13,7 +13,7 @@ import { sendValidated } from '../campusRoutes';
  *
  *   GET    /api/admin/discord-office-bot        { saved, last4, savedAt, guildId }   (never the token)
  *   PUT    /api/admin/discord-office-bot        { botSecret, guildId } → the status   (same token twice = one row)
- *   DELETE /api/admin/discord-office-bot        clears it (the Release 2 kill switch)
+ *   DELETE /api/admin/discord-office-bot        clears it (the Release 2 kill switch; WC3.1: save and clear restart the gateway)
  *   POST   /api/admin/discord-office-bot/test   { ok, botName, guildName } | 502/504 with the reason
  * 401 without a token, 403 for anyone but the owner (requireCoryAuthorized), 503 when the vault is unavailable.
  */
@@ -39,7 +39,14 @@ function failBot(res: Response, err: unknown, event: string, log: BotDeps['log']
 
 const ownerEmail = (req: Request): string => req.admin?.email || 'owner'; // set by requireCoryAuthorized
 
-export function discordOfficeBotRoutes(deps: () => BotDeps = liveBotDeps): Router {
+/** WC3.1: a save or a clear restarts the office gateway (a clear leaves it dormant). Loaded lazily: the form never needs `ws`. */
+export const liveRestart = async (): Promise<unknown> => (await import('../../services/discord/officeGateway')).restartOfficeGateway();
+/** Fire and forget: the owner's answer never waits on Discord; a failure is one warn line with its class. */
+function kick(restart: () => Promise<unknown>): void {
+  restart().catch((err) => logLine('warn', 'discord_gateway_restart_failed', { error_class: (err as Error)?.name || 'UnknownError' }));
+}
+
+export function discordOfficeBotRoutes(deps: () => BotDeps = liveBotDeps, restart: () => Promise<unknown> = liveRestart): Router {
   const router = Router();
   router.get('/api/admin/discord-office-bot', requireCoryAuthorized, async (_req, res) => {
     const d = deps();
@@ -49,11 +56,13 @@ export function discordOfficeBotRoutes(deps: () => BotDeps = liveBotDeps): Route
     const body = SaveIn.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: 'A bot token (50 to 100 letters, digits, dots, dashes or underscores) and a server id (17 to 20 digits) are needed.', error_class: 'ValidationError' }); return; }
     const d = deps();
-    try { sendValidated(res, StatusOut, await saveBot(body.data.botSecret, body.data.guildId, ownerEmail(req), d), 'discord_office_bot_save'); } catch (err) { failBot(res, err, 'discord_office_bot_save_failed', d.log); }
+    try { sendValidated(res, StatusOut, await saveBot(body.data.botSecret, body.data.guildId, ownerEmail(req), d), 'discord_office_bot_save'); } catch (err) { failBot(res, err, 'discord_office_bot_save_failed', d.log); return; }
+    kick(restart);
   });
   router.delete('/api/admin/discord-office-bot', requireCoryAuthorized, async (_req, res) => {
     const d = deps();
-    try { sendValidated(res, StatusOut, await clearBot(d), 'discord_office_bot_clear'); } catch (err) { failBot(res, err, 'discord_office_bot_clear_failed', d.log); }
+    try { sendValidated(res, StatusOut, await clearBot(d), 'discord_office_bot_clear'); } catch (err) { failBot(res, err, 'discord_office_bot_clear_failed', d.log); return; }
+    kick(restart);
   });
   router.post('/api/admin/discord-office-bot/test', requireCoryAuthorized, async (_req, res) => {
     const d = deps();
