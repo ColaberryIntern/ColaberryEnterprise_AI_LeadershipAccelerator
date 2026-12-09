@@ -28,9 +28,11 @@ jest.mock('../../config/database', () => {
     ? [{ domainKey: 'marketing', builder: 'Sarbjit Kaur' }, { domainKey: 'sales', builder: 'Victoria' }] : [{ role: 'marketing', n: 2 }]));
   return { sequelize };
 });
+// OWN2b: extra matrix records for the catalog status test (the mock factory may read `mock`-prefixed variables).
+let mockExtraCaps: Array<Record<string, string>> = [];
 jest.mock('../../services/agentDomain/capabilityRecord', () => ({ loadDomainMatrix: (d: string) => {
   if (d !== 'marketing') throw new Error('none');
-  return { capabilities: [{ capability_id: 'marketing.funnel', name: 'Funnel analysis', business_outcome: 'Know which step leaks.' }] };
+  return { capabilities: [{ capability_id: 'marketing.funnel', name: 'Funnel analysis', business_outcome: 'Know which step leaks.' }, ...mockExtraCaps] };
 } }));
 const mockChat = jest.fn();
 jest.mock('../../services/agentDomain/capabilityScore', () => ({ ...jest.requireActual('../../services/agentDomain/capabilityScore'), openAiChat: (...a: unknown[]) => mockChat(...a) }));
@@ -91,6 +93,24 @@ describe('GET /api/board/role', () => {
     expect((await request(app).get('/api/board/role?as=ceo')).status).toBe(400);
     who = MGR;
     expect((await request(app).get('/api/board/role?as=revenue')).status).toBe(403);
+  });
+  it('OWN2b: the catalog carries each capability\'s implementation status (unknown when the record has none), schema-checked', async () => {
+    mockExtraCaps = [{ capability_id: 'marketing.seo', name: 'SEO audit', business_outcome: 'Finds broken pages.', implementation_state: 'implemented' },
+      { capability_id: 'marketing.ads', name: 'Ad spend watch', business_outcome: 'Flags waste.', implementation_state: 'partial' },
+      { capability_id: 'marketing.odd', name: 'Odd one', business_outcome: 'A record with a state the schema does not know.', implementation_state: 'shipped-ish' }];
+    try {
+      who = MGR;
+      const r = await request(app).get('/api/board/role/catalog?domain=marketing');
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ domainKey: 'marketing', capabilities: [
+        { capabilityKey: 'marketing.funnel', title: 'Funnel analysis', outcome: 'Know which step leaks.', status: 'unknown' },
+        { capabilityKey: 'marketing.seo', title: 'SEO audit', outcome: 'Finds broken pages.', status: 'implemented' },
+        { capabilityKey: 'marketing.ads', title: 'Ad spend watch', outcome: 'Flags waste.', status: 'partial' },
+        { capabilityKey: 'marketing.odd', title: 'Odd one', outcome: 'A record with a state the schema does not know.', status: 'unknown' }] });
+      expect((await request(app).get('/api/board/role/catalog?domain=Marketing!')).status).toBe(400);
+      who = SALES;
+      expect((await request(app).get('/api/board/role/catalog?domain=marketing')).status).toBe(403);
+    } finally { mockExtraCaps = []; }
   });
   it('OWN1: the server keeps no view-as state: every ?as= read is the role, a plain read is the owner, and a non-owner never views as', async () => {
     who = ALI;

@@ -16,7 +16,8 @@ import { viewAsReadOnly } from './viewAsReadOnly';
  * SYNAPSE role tabs and the capability approval chain (AB1.1-AB1.5, CC-20261205-sch1). Behind requireBoard.
  *
  *   GET  /api/board/role[?as=<role>]              the caller's role tab + their own build's proposals (as: View as accounts only)
- *   GET  /api/board/role/catalog?domain=          a domain's capability list, to pick from (builders and its managers)
+ *   GET  /api/board/role/catalog?domain=          a domain's capability list, to pick from (builders and its managers), each with
+ *                                                 its implementation status (OWN2b: absent | partial | implemented | unknown)
  *   POST /api/board/role/proposals                the intern proposes (draft) {domainKey, capabilityKey?|title+summary}
  *   PUT  /api/board/role/proposals/:id            the intern edits a draft or sent-back proposal
  *   POST /api/board/role/proposals/:id/send       the intern sends it to their manager (or to Ali when no role covers it)
@@ -50,6 +51,9 @@ const ProposalOut = z.object({ id: z.string(), domainKey: z.string(), capability
   // Release 2/3 (1.71.0): Paused, the L0-L4 tracker, whether L4 verified (the hand-over), and the requests filed against it.
   pausedNote: z.string().nullable(), handoverNote: z.string().nullable(), groupUrl: z.string().nullable(), tracker: z.array(z.object({ key: z.string(), label: z.string(), state: z.string(), stories: z.number(), verified: z.number() }).strict()).nullable(),
   stage: z.string().nullable(), l4Verified: z.boolean(), requests: z.array(CapRequest) }).strict();
+const IMPL_STATES = ['absent', 'partial', 'implemented', 'unknown'] as const;
+const CatalogOut = z.object({ domainKey: z.string(), capabilities: z.array(z.object({ capabilityKey: z.string(), title: z.string(), outcome: z.string(),
+  status: z.enum(IMPL_STATES) }).strict()) }).strict();
 const RoleOut = z.object({
   tab: z.object({ role: z.string(), label: z.string(), domains: z.array(z.string()), viewingAs: z.boolean(), canViewAs: z.boolean(),
     roles: z.array(z.object({ role: z.string(), label: z.string(), domains: z.array(z.string()) }).strict()) }).strict().nullable(),
@@ -64,10 +68,14 @@ function refused(res: Response, err: unknown, event: string): void {
   fail(res, err, event);
 }
 
-async function catalogFor(domainKey: string): Promise<CatalogEntry[]> {
+/** OWN2b: the matrix's implementation_state rides along, so the picker can set aside what is already built. A record without
+ *  one (older matrices, test doubles) is 'unknown', which the picker treats as requestable. */
+type CatalogRow = CatalogEntry & { status: (typeof IMPL_STATES)[number] };
+async function catalogFor(domainKey: string): Promise<CatalogRow[]> {
   try {
     const { loadDomainMatrix } = await import('../../services/agentDomain/capabilityRecord');
-    return loadDomainMatrix(domainKey).capabilities.map((c) => ({ capability_id: c.capability_id, name: c.name, business_outcome: c.business_outcome }));
+    return loadDomainMatrix(domainKey).capabilities.map((c) => ({ capability_id: c.capability_id, name: c.name, business_outcome: c.business_outcome,
+      status: (IMPL_STATES as readonly string[]).includes(c.implementation_state) ? c.implementation_state : 'unknown' }));
   } catch { return []; } // a domain with no catalog file (website) has nothing to pick from; that is an answer, not a failure
 }
 
@@ -101,7 +109,7 @@ router.get('/api/board/role/catalog', async (req, res) => {
   if (!d.success) { res.status(400).json({ error: 'Name a domain.' }); return; }
   const actor = actorFor(req.board!);
   if (!canSee(actor, { domainKey: d.data })) { res.status(403).json({ error: 'That domain is not yours.', error_class: 'NotYourDomain' }); return; }
-  res.json({ domainKey: d.data, capabilities: (await catalogFor(d.data)).map((c) => ({ capabilityKey: c.capability_id, title: c.name, outcome: c.business_outcome })) });
+  sendValidated(res, CatalogOut, { domainKey: d.data, capabilities: (await catalogFor(d.data)).map((c) => ({ capabilityKey: c.capability_id, title: c.name, outcome: c.business_outcome, status: c.status })) }, 'board_role_catalog');
 });
 
 /** Shared by the intern's proposal and the manager's request: a catalog pick or a written one, never both. */
