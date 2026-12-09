@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { classifyError } from '../../../utils/errorClassifier';
 import { connectorFor, ConnectorHoldError, ConnectorPermanentError, type Connector } from '../connectors';
 import type { CommsHubChannel } from '../../../models/CommsHubDraft';
 import { quietUntil } from './quietHours';
@@ -37,7 +38,12 @@ async function systemStop(): Promise<boolean> {
   try {
     const { readAutomatedSendStop } = await import('../../automatedSendStop');
     return (await readAutomatedSendStop('comms_hub_delivery')).stopped;
-  } catch {
+  } catch (err: unknown) {
+    // The reader never throws, so this is a load failure: still stopped (fail closed), but visible.
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'automated_send_stop.unloadable',
+      outcome: 'failure', error_class: classifyError(err), context: { source: 'comms_hub_delivery' },
+    }));
     return true;
   }
 }

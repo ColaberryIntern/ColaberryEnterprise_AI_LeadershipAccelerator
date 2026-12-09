@@ -5,6 +5,7 @@ import OpenclawSession from '../../../models/OpenclawSession';
 import { getFacebookCookiesForBrowser } from './openclawFacebookService';
 import { BROWSER_PROFILES_DIR, SCREENSHOTS_DIR, clearStaleLocks, randomDelay, type BrowserPostConfig, type BrowserPostResult } from './openclawBrowserShared';
 import { assertSocialPostingAllowed, isPostingBlocked } from '../../socialPostingGuard';
+import { closeContextAfterHold } from './openclawHeldContextClose';
 
 // ── Facebook Groups Browser Strategy ─────────────────────────────────────────
 // Auth: Cookie-based (c_user + xs) injected into persistent browser profile
@@ -118,7 +119,7 @@ export async function postToFacebookGroupBrowser(
     return { post_url: postUrl, screenshot_path: screenshotPath, session_id: session.id };
   } catch (err: any) {
     // A kill-switch hold is not a session failure: no 'crashed', no health penalty.
-    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
+    if (isPostingBlocked(err)) { await closeContextAfterHold(context, 'facebook'); throw err; }
     if (page && !page.isClosed()) {
       try {
         const errFile = path.join(SCREENSHOTS_DIR, `facebook_error_${Date.now()}.png`);

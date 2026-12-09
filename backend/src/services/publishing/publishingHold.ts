@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, type Transaction } from 'sequelize';
 import { ContentItem, PlatformDeliveryEvent, PublishingJob } from '../../models';
 import { canTransition } from '../content/contentWorkflow';
 import { KILL_SWITCH_HOLD_KEY } from '../socialPostingGuard';
@@ -41,7 +41,7 @@ export function isJobHeld(job: { policy_snapshot?: Record<string, any> | null })
   return job.policy_snapshot?.[KILL_SWITCH_HOLD_KEY] === true;
 }
 
-type Tx = { transaction?: unknown };
+type Tx = { transaction?: Transaction };
 
 /**
  * Run `work` in one transaction when the models are bound to a Sequelize instance (production),
@@ -50,7 +50,7 @@ type Tx = { transaction?: unknown };
  */
 async function inTransaction<T>(work: (opts: Tx) => Promise<T>): Promise<T> {
   const seq = (PublishingJob as unknown as { sequelize?: { transaction?: (fn: (t: unknown) => Promise<T>) => Promise<T> } }).sequelize;
-  return seq?.transaction ? seq.transaction((t) => work({ transaction: t })) : work({});
+  return seq?.transaction ? seq.transaction((t) => work({ transaction: t as Transaction })) : work({});
 }
 
 async function holdEvent(job: PublishingJob, mode: PublishingHoldMode, cause: string, now: Date, opts: Tx = {}): Promise<void> {
@@ -59,7 +59,7 @@ async function holdEvent(job: PublishingJob, mode: PublishingHoldMode, cause: st
     http_status: null, provider_code: null,
     message: `Held by the kill switch (${cause}); waiting for a person (${mode === 'marked' ? 'Retry' : 'Schedule or Publish now'}).`,
     payload_redacted: { mode, cause }, correlation_id: job.id, occurred_at: now,
-  } as any, opts as any);
+  }, opts);
 }
 
 /**

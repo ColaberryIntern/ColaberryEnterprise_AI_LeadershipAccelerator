@@ -6,6 +6,7 @@ import { getRedditCookiesForBrowser } from './openclawRedditService';
 import { BROWSER_PROFILES_DIR, SCREENSHOTS_DIR, clearStaleLocks, randomDelay, type BrowserPostConfig, type BrowserPostResult } from './openclawBrowserShared';
 import { postToFacebookGroupBrowser } from './openclawFacebookBrowserPosting';
 import { assertSocialPostingAllowed, isPostingBlocked } from '../../socialPostingGuard';
+import { closeContextAfterHold } from './openclawHeldContextClose';
 
 /**
  * Check which platforms support browser-based posting.
@@ -185,7 +186,7 @@ async function postToDevtoBrowser(
     };
   } catch (err: any) {
     // A kill-switch hold is not a session failure: no 'crashed', no health penalty.
-    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
+    if (isPostingBlocked(err)) { await closeContextAfterHold(context, 'devto'); throw err; }
     // Take error screenshot if possible
     if (page && !page.isClosed()) {
       try {
@@ -596,7 +597,7 @@ async function postToRedditBrowser(
     await context.close();
     return { post_url: `${postUrl}#comment-${Date.now()}`, screenshot_path: screenshotPath, session_id: session.id };
   } catch (err: any) {
-    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
+    if (isPostingBlocked(err)) { await closeContextAfterHold(context, 'reddit'); throw err; }
     if (page && !page.isClosed()) {
       try {
         const errFile = path.join(SCREENSHOTS_DIR, `reddit_error_${Date.now()}.png`);
