@@ -11,6 +11,8 @@ import { resolveMayaMode } from './mayaPromotion';
 import { classifyNonAuthoritativeTopic } from './mayaTopicGuard';
 import { governedTopicReply, person360Block, withAiDisclosure } from './mayaDmGovernance';
 import { mayaMemoryBlock } from './mayaMemory';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { logAutomatedSendHeld } from '../automatedSendHeldLog';
 
 /**
  * C121 — the ONLY place a Maya-authored portal DM is produced. Ali, 2026-11-06: "I think we should probably put Maya in
@@ -203,6 +205,14 @@ export async function maybeTriggerMayaReply(roomId: string, senderEnrollmentId: 
       return;
     }
 
+    // Stop guard (X2 stop B): resolveMayaMode (strict) was stop A; the model call ran since.
+    // A block returns, so the fallback line in the catch cannot run for it.
+    const stopB = await readAutomatedSendStop('maya_reply');
+    if (stopB.stopped) {
+      logAutomatedSendHeld('maya_reply', 'B', stopB.cause, { room_id: roomId });
+      return;
+    }
+
     // Dynamic import breaks the dmService <-> mayaReplyService cycle (same convention as Reese and Dara).
     const { sendDmMessage } = await import('../communityRooms/dmService');
     await sendDmMessage({ enrollmentId: mayaEnrollmentId, cohortId: null, isAdmin: false }, roomId, reply);
@@ -213,7 +223,8 @@ export async function maybeTriggerMayaReply(roomId: string, senderEnrollmentId: 
     // One deterministic line, never LLM-generated. Its own send re-enters this function, where the loop guard stops it.
     try {
       const mayaEnrollmentId = await getMayaEnrollmentId();
-      if (live && mayaRoom && mayaEnrollmentId && senderEnrollmentId !== mayaEnrollmentId) {
+      if (live && mayaRoom && mayaEnrollmentId && senderEnrollmentId !== mayaEnrollmentId
+        && !(await readAutomatedSendStop('maya_reply_fallback')).stopped) {
         const { sendDmMessage } = await import('../communityRooms/dmService');
         await sendDmMessage({ enrollmentId: mayaEnrollmentId, cohortId: null, isAdmin: false }, roomId, MAYA_REPLY_FAILURE_MESSAGE);
       }

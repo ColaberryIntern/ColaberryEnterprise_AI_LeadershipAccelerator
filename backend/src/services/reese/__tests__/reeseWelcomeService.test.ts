@@ -33,6 +33,8 @@ jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn(), rec
 // W47: whether this login belongs to an Enterprise Client's company. Default false: today's behaviour.
 const mockIsClient = jest.fn();
 jest.mock('../../enterpriseIntake/enterpriseClientMembership', () => ({ belongsToEnterpriseClient: (...a: unknown[]) => mockIsClient(...a) }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
 import ReeseWelcome from '../../../models/ReeseWelcome';
 import Enrollment from '../../../models/Enrollment';
@@ -80,6 +82,7 @@ const outcomes = (rs: Array<{ kind: string; outcome: string }>) =>
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   delete process.env.REESE_WELCOME_ENABLED;
   process.env.REESE_WELCOME_EPOCH = EPOCH;
   mockIsReeseEnabled.mockResolvedValue(true);
@@ -102,6 +105,31 @@ afterEach(() => {
   else process.env.REESE_WELCOME_ENABLED = ORIGINAL_FLAG;
   if (ORIGINAL_EPOCH === undefined) delete process.env.REESE_WELCOME_EPOCH;
   else process.env.REESE_WELCOME_EPOCH = ORIGINAL_EPOCH;
+});
+
+describe('kill switch (stop guard R4, X5)', () => {
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop A: no row written, no DM', async (_l, v) => {
+    stopDouble.always(v);
+    expect(outcomes(await maybeSendWelcomes(PERSON))).toEqual({ account: 'held_kill_switch' });
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockInitiate).not.toHaveBeenCalled();
+  });
+
+  it('switch turned on before stop B: the claim becomes the terminal "held" with detail kill_switch, no DM', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    const row = claimRow();
+    mockCreate.mockImplementation(async () => row);
+    expect(outcomes(await maybeSendWelcomes(PERSON))).toEqual({ account: 'held_kill_switch', student: 'not_applicable' });
+    expect(row.update).toHaveBeenCalledWith({ outcome: 'held', detail: 'kill_switch' });
+    expect(mockInitiate).not.toHaveBeenCalled();
+  });
+
+  it('flag off afterwards: the held claim is never sent (the claim makes it already_sent)', async () => {
+    mockFindOne.mockResolvedValue({ outcome: 'held', detail: 'kill_switch' });
+    expect(outcomes(await maybeSendWelcomes(PERSON))).toEqual({ account: 'already_sent', student: 'not_applicable' });
+    expect(mockInitiate).not.toHaveBeenCalled();
+  });
 });
 
 /**
