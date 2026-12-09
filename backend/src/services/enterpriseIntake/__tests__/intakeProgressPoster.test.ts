@@ -123,6 +123,20 @@ describe('intakeProgressPoster: what it posts', () => {
     expect(tabKey({ kind: 'tab_opened', state: '', at_minute: '2026-12-09T16:00:00.000Z' })).toBe('tab:tab_opened:-:2026-12-09T16:00:00.000Z');
   });
 
+  it('a key claimed outside the run (another process, after the read) is held: nothing posted, not a failure', async () => {
+    const w = world();
+    await w.run();
+    w.add('tab_opened');
+    const key = tabKey(w.rows[w.rows.length - 1]);
+    const claim = w.deps.claim;
+    w.deps.claim = async (id, k) => { if (k === key) { w.claims.set(`${id}|${k}`, 0); return false; } return claim(id, k); };
+    const sum = await w.run();
+    expect(w.comments).toEqual([]);
+    expect(sum).toMatchObject({ posted: 0, failed: 0 });
+    expect(w.cursors.get(ID)!.failures).toBe(0);
+    expect(w.logs.filter(([, e]) => e === 'intake_progress_post_failed')).toEqual([]);
+  });
+
   it('first scan: a Command Center already ready is history, claimed and never posted', async () => {
     const w = world();
     w.state.cc = 'proj-old';
