@@ -90,6 +90,20 @@ export async function briefFeed(id: string): Promise<import('./govBcFeed').BcFee
   }
 }
 
+/**
+ * GP5: what Post Brief puts on a gov contract's to-do is its PACKAGE BRIEF (the same page the board's Brief opens, built on
+ * the server from the team view of the record, never the page a client sends). Null: not a gov contract (404). A record that
+ * cannot be read throws, so the claim is released and the press answers 500 ("press again"): the error page is never posted.
+ */
+export async function govPackageSubject(id: string, deps?: import('./govPackageBriefLoad').PackageDeps): Promise<BriefSubject | null> {
+  const { loadPackageBrief, defaultPackageDeps } = await import('./govPackageBriefLoad');
+  const out = await loadPackageBrief(id, deps ?? defaultPackageDeps());
+  if (out.status === 'not_found') return null;
+  if (out.status === 'unavailable') throw Object.assign(new Error('the contract record could not be read'), { name: 'UpstreamUnavailable' });
+  const { render } = out;
+  return { type: 'package', render: () => render };
+}
+
 export async function defaultBriefDeps(): Promise<BriefDeps> {
   const store = await import('./ticketStore');
   const ops = await import('../ops/internRequestTickets');
@@ -98,10 +112,7 @@ export async function defaultBriefDeps(): Promise<BriefDeps> {
   return {
     ticket: (type, id) => store.getTicket(type, id),
     load: async (type, id) => {
-      if (type === 'gov') {
-        const brief = await loadTeamGovBrief(id);
-        return brief ? { type: 'gov', brief, basecamp: await briefFeed(id) } : null;
-      }
+      if (type === 'gov') return govPackageSubject(id);
       if (type === 'marketplace') { // MK2.3: the Basecamp copy (our data only); marketplace posts normally use marketplaceBriefDeps
         const { loadBriefData } = await import('../marketplace/marketplaceBriefData');
         const { marketplaceBriefSubject } = await import('../marketplace/marketplaceBrief');

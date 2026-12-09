@@ -15,6 +15,7 @@ import { DecisionOut } from './boardSchemas';
  *
  *   GET  /api/board/gov/work                              my contracts: R0/R1 stories (one is my turn, each with a Claude
  *                                                         Code prompt) and how many needs are open for me
+ *   GET  /api/board/gov/:projectId/brief?view=package     GP5: the contract's Package Brief page (boardGovPagesRoutes)
  *   GET  /api/board/gov/:projectId/brief                  the contract's live proposal dashboard (boardGovBrief): stage,
  *                                                         waiting on, next steps, days left, open needs, readiness, stories
  *   POST /api/board/gov/:projectId/ticket                 gov team: the contract's own shared Basecamp list + to-do (govTicket),
@@ -56,7 +57,9 @@ router.get('/api/board/gov/work', async (req, res) => {
     const who = req.board!;
     // SW5.5: only contracts this person is ASSIGNED to (a working role), not every one they can see as a reviewer
     const assigned = new Set(await assignedGovProjects(who.email, who.govProjects));
-    const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId));
+    const { withoutRetired, sqlRetiredIds } = await import('../../services/board/govRetired'); // GP5: a retired contract leaves Work
+    const lines = await withoutRetired((await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId)),
+      (c) => c.deliveryProjectId, (ids) => sqlRetiredIds(ids), (event, err) => logFailure(event, err, 'warn'));
     const storyProject = await storyProjectsFor(lines.map((l) => l.deliveryProjectId!));
     const [stories, repos] = await Promise.all([loadStories([...storyProject.values()]), myRepos(who.email)]); // IC1.4
     const contracts = await Promise.all(lines.map(async (l) => {
@@ -84,6 +87,8 @@ const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.
   deciding: z.boolean().optional(), rubric: RubricOut.nullable().optional() }).strict();
 
 router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
+  // GP5: ?view=package is the contract's Package Brief page (the card's one Brief, and what Post Brief posts).
+  if (req.query.view === 'package') { await (await import('./boardGovPagesRoutes')).sendPackageBrief(String(req.params.projectId), res); return; }
   try {
     // 2026-12-02: ?view=team is the Brief as the contract's Basecamp list may show it (the board posts it there; interns follow).
     const brief = req.query.view === 'team'

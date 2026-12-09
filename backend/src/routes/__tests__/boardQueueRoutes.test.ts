@@ -25,6 +25,7 @@ jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../.
 const mockAssigned = jest.fn(async () => [] as string[]);
 jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => (mockAssigned as any)(...a) })); // GP1
 jest.mock('../../services/board/govNeedCounts', () => ({ ...jest.requireActual('../../services/board/govNeedCounts'), sqlNeedRows: async () => ({ gaps: [], versions: [], resolved: [] }) })); // GP1b
+jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: async () => [] })); // GP5
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
@@ -215,10 +216,13 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({})).status).toBe(201);
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(RAM)).send({})).status).toBe(201);
     expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'manual', 'ram@colaberry.com', undefined);
-    // The board's own Brief page, and the first post right after the ticket opens.
+    // GP5: a gov contract posts the server's Package Brief; a page the client sends is still validated but never forwarded.
     const PAGE = '<!doctype html><html><body>brief</body></html>';
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'initial' })).status).toBe(201);
-    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'initial', 'ali@colaberry.com', PAGE);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'initial', 'ali@colaberry.com', undefined);
+    // An intern request still posts the board's own page.
+    expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({ html: PAGE })).status).toBe(201);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('request', RID, 'manual', 'ali@colaberry.com', PAGE);
     const n = mockBriefPost.mock.calls.length;
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: '<script>x</script>' })).status).toBe(400);
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'later' })).status).toBe(400);

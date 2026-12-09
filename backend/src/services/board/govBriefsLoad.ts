@@ -2,7 +2,8 @@
  * govBriefsLoad (GV3.1): reads the live data for the four Briefs and hands it to the pure builders in govBriefs.ts.
  * Session CC-20261205-sch1. Read only: nothing here writes.
  *
- * Access is the route's (boardGovBriefsRoutes.ts). The SCOPE is enforced here as well, so it cannot be widened by a caller:
+ * GP5 (A12): the board route GET /api/board/gov/brief?kind= is removed; the Brief PDF (govBasecampRunner) still uses this.
+ * Access was the route's; the caller decides who reads now. The SCOPE is enforced here as well, so it cannot be widened by a caller:
  * the intern Brief reads only the caller's own contracts (listed through their membership-scoped contract list AND assigned
  * through a working role, govAssigned.ts), never anyone else's.
  *

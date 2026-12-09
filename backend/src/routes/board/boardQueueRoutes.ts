@@ -10,6 +10,7 @@ import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRou
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { assignedGovProjects, markAssigned } from '../../services/board/govAssigned';
 import { sqlNeedRows, withNeedCounts } from '../../services/board/govNeedCounts';
+import { sqlRetiredIds, withoutRetired } from '../../services/board/govRetired';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -66,7 +67,9 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
   try {
     const out = shares ? await loadQueue(req.board!, Date.now(), (who) => libraryQueueItems(who)) : await loadQueue(req.board!);
     // GP1: one assignment read for the whole list; a failed read keeps every contract on Work (assignedToMe true) + one warn.
-    const assigned = await markAssigned(out.gov, req.board!.email, (e, ids) => assignedGovProjects(e, ids), (event, err) => logFailure(event, err, 'warn'));
+    // GP5: retired contracts (own head no_bid) leave Work and Active projects; a failed read filters nothing + one warn.
+    const live = await withoutRetired(out.gov, (c) => c.projectId, (ids) => sqlRetiredIds(ids), (event, err) => logFailure(event, err, 'warn'));
+    const assigned = await markAssigned(live, req.board!.email, (e, ids) => assignedGovProjects(e, ids), (event, err) => logFailure(event, err, 'warn'));
     // GP1b: every card's open + blocking need counts for this viewer, ONE batched read; a failed read leaves them unset + one warn.
     const gov = await withNeedCounts(assigned, req.board!, (ids) => sqlNeedRows(ids), (event, err) => logFailure(event, err, 'warn'));
     sendValidated(res, QueueOut, { ...out, gov }, 'board_queue');

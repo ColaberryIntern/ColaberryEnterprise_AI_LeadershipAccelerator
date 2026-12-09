@@ -1,5 +1,6 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
-const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn(), mockNeedRows = jest.fn();
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn(), mockNeedRows = jest.fn(), mockRetired = jest.fn();
+jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: (...a: unknown[]) => mockRetired(...a) })); // GP5
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
@@ -27,7 +28,7 @@ const queue = (gov: unknown[]) => ({ items: [], staleCount: 0, replies: [], all:
 const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 
 let errSpy: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); mockNeedRows.mockResolvedValue({ gaps: [], versions: [], resolved: [] }); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { jest.clearAllMocks(); mockRetired.mockResolvedValue([]); mockNeedRows.mockResolvedValue({ gaps: [], versions: [], resolved: [] }); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 const lines = () => errSpy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } }).filter(Boolean);
 
@@ -103,6 +104,24 @@ describe('GET /api/board/queue: need counts on every gov card (GP1b)', () => {
     const one = await request(app).get('/api/board/queue').set(as(ALI));
     const two = await request(app).get('/api/board/queue').set(as(ALI));
     expect(one.body.gov[0]).toMatchObject({ openNeeds: 0, blockingNeeds: 0 }); expect(two.body.gov).toEqual(one.body.gov);
+  });
+  it('GP5: a retired contract is absent from both Work (assigned) and Active projects (not assigned); ONE retired read', async () => {
+    const C = '33333333-3333-4333-8333-333333333333';
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Online Learning Management System'), card(B, 'Mine'), card(C, 'Theirs')]));
+    mockAssigned.mockResolvedValue([A, B]); mockRetired.mockResolvedValue([A]);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.body.gov.map((c: { title: string; assignedToMe: boolean }) => [c.title, c.assignedToMe])).toEqual([['Mine', true], ['Theirs', false]]);
+    expect(mockRetired).toHaveBeenCalledTimes(1);
+    expect(mockRetired).toHaveBeenCalledWith([A, B, C]);
+    expect(mockNeedRows.mock.calls[0][0]).not.toContain(A);
+  });
+  it('GP5: own head bid with a sibling entity no_bid (the reader returns nothing) → visible; a failed read hides nothing + one warn', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Sibling passed'), card(B, 'Other')])); mockAssigned.mockResolvedValue([]);
+    expect((await request(app).get('/api/board/queue').set(as(ALI))).body.gov).toHaveLength(2);
+    mockRetired.mockRejectedValueOnce(new Error('db'));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.body.gov).toHaveLength(2);
+    expect(lines().filter((l) => l.event === 'gov_retired_read_failed')).toHaveLength(1);
   });
   it('an empty queue makes no needs read', async () => {
     mockLoadQueue.mockResolvedValue(queue([]));

@@ -24,8 +24,9 @@ const handler = (type: SubjectType, param: string) => async (req: Request, res: 
   if (!id.success) { res.status(404).json({ error: 'Not found' }); return; }
   const body = Body.safeParse(req.body ?? {});
   if (!body.success) { res.status(400).json({ error: 'Send the Brief page (at most 3 MB) and, optionally, why.', error_class: 'ValidationError' }); return; }
-  const html = body.data.html;
-  if (html !== undefined && !/^\s*<!doctype html>/i.test(html)) { res.status(400).json({ error: 'That is not a Brief page.', error_class: 'ValidationError' }); return; }
+  // GP5: a gov contract posts its server-built Package Brief (one design); a page a client sends is ignored for gov.
+  const html = type === 'gov' ? undefined : body.data.html;
+  if (body.data.html !== undefined && !/^\s*<!doctype html>/i.test(body.data.html)) { res.status(400).json({ error: 'That is not a Brief page.', error_class: 'ValidationError' }); return; }
   try {
     const { postBrief } = await import('../../services/board/boardBriefTicket');
     const out = await postBrief(type, id.data, body.data.reason ?? 'manual', req.board!.email, html);

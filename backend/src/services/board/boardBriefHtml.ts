@@ -16,7 +16,9 @@ export type BriefSubject =
   | { type: 'gov'; brief: Omit<GovBrief, 'decision'>; basecamp?: BcFeed | null }
   // MK2.2 (Marketplace Intake): a marketplace opportunity renders itself (services/marketplace/marketplaceBrief.ts), so this
   // file never imports the marketplace modules (they import esc/briefDocument from here; no cycle).
-  | { type: 'marketplace'; render(now: Date): BriefRender };
+  | { type: 'marketplace'; render(now: Date): BriefRender }
+  // GP5: a gov contract's Package Brief renders itself (govPackageBrief.ts), so Post Brief posts exactly the page Brief opens.
+  | { type: 'package'; render(now: Date): BriefRender };
 
 export interface BriefRender { title: string; html: string; headline: string }
 
@@ -92,7 +94,7 @@ ${basecampSection(s.basecamp)}<h2>Scope</h2><p>This list is ONLY for this contra
 
 /** The page and its one-line headline. */
 export function briefPage(s: BriefSubject, now: Date): BriefRender {
-  if (s.type === 'marketplace') return s.render(now);
+  if (s.type === 'marketplace' || s.type === 'package') return s.render(now);
   const asOf = centralStamp(now);
   return s.type === 'request' ? requestPage(s, asOf) : govPage(s, asOf);
 }

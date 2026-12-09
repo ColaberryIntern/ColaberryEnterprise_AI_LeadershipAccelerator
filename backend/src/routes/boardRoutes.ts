@@ -18,7 +18,7 @@ import { registerAudience } from '../services/board/onlineNow';
 import { officeAudience } from '../services/board/officeAudience';
 import { govAudience } from '../services/board/govOnlineAudience';
 import govApprovalRoutes from './board/boardGovApprovalRoutes'; // GV2.3: the approval chain for one contract
-import govBriefsRoutes from './board/boardGovBriefsRoutes'; // GV3.1: the Brief buttons
+import govPagesRoutes from './board/boardGovPagesRoutes'; // GP5: the Needs summary (the Package Brief is /gov/:projectId/brief?view=package)
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
@@ -102,7 +102,7 @@ const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), isGovDecider: z.boolean().optional(), staff: z.boolean().optional(),
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), isGovDecider: z.boolean().optional(), isGovLead: z.boolean().optional(), staff: z.boolean().optional(),
   mgmtRole: z.string().nullable().optional(), // AB1.1: the role tab
   student: z.object({ enrollmentId: z.string(), cohortId: z.string().nullable(), activeProjectId: z.string().nullable() }).strict().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
@@ -174,7 +174,7 @@ router.use(govOnlineRoutes);
 registerAudience(govAudience);
 // WC2.1: the Work Connect office: every employee sees every employee (staff with staff only; interns unchanged).
 registerAudience(officeAudience);
-router.use(govBriefsRoutes); // GV3.1: before govWorkRoutes so /api/board/gov/brief is never read as /:projectId
+router.use(govPagesRoutes); // GP5: before govWorkRoutes so /api/board/gov/needs-summary is never read as /:projectId (GV3.1's /gov/brief?kind= is removed: 404)
 router.use(govAssignRoutes); // GV1.4: before govWorkRoutes so /api/board/gov/assign is never read as /:projectId
 router.use(govWorkTabRoutes);
 router.use(govApprovalRoutes);

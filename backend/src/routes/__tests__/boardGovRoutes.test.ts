@@ -1,6 +1,8 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockResolve = jest.fn();
 const mockResume = jest.fn(), mockTracks = jest.fn(), mockStories = jest.fn(), accessCalls: unknown[] = [];
+const mockRetired = jest.fn(); // GP5
+jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: (...a: unknown[]) => mockRetired(...a) }));
 let accessAllows = true;
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
@@ -59,7 +61,7 @@ const NEEDS = [need('fact:staff_count'), need('fact:pricing:hourly_rate'), need(
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => {
-  jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true);
+  jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true); mockRetired.mockResolvedValue([]);
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockNeeds.mockResolvedValue(NEEDS); mockResume.mockResolvedValue(undefined);
   mockDecided.mockResolvedValue(new Map()); mockLoadRubric.mockResolvedValue(null); mockSetDecision.mockResolvedValue(undefined);
@@ -89,6 +91,21 @@ describe('GET /api/board/gov/work: my contracts, their stories with one turn, my
     const r = await request(app).get('/api/board/gov/work').set(as(INTERN));
     expect(r.status).toBe(200); expect(r.body.contracts).toEqual([]);
     expect(mockAssigned).toHaveBeenLastCalledWith('omolola@gmail.com', expect.arrayContaining([P1]));
+  });
+  it('GP5: a retired contract (own head no_bid) leaves my Work list; a failed retired read hides nothing', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [
+      { key: 'a', title: 'Online Learning Management System', deliveryProjectId: P1, closeDate: null, daysLeft: null },
+      { key: 'b', title: 'Live', deliveryProjectId: P2, closeDate: null, daysLeft: null }] });
+    mockAssigned.mockImplementation(async (_e: string, ids: string[]) => ids);
+    mockTracks.mockResolvedValue([]); mockStories.mockResolvedValue(new Map());
+    mockRetired.mockResolvedValueOnce([P1]);
+    const BOTH = { ...INTERN, govProjects: [P1, P2] };
+    const r = await request(app).get('/api/board/gov/work').set(as(BOTH));
+    expect(r.body.contracts.map((c: { deliveryProjectId: string }) => c.deliveryProjectId)).toEqual([P2]);
+    mockRetired.mockRejectedValueOnce(new Error('db'));
+    const again = await request(app).get('/api/board/gov/work').set(as(BOTH));
+    expect(again.body.contracts).toHaveLength(2);
+    expect(errSpy.mock.calls.some((c) => String(c[0]).includes('gov_retired_read_failed'))).toBe(true);
   });
   it('a failing need count is logged and shown as null, never hidden', async () => {
     mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'H', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
