@@ -113,6 +113,20 @@ describe('httpGovBcClient', () => {
       : res(200, [{ id: 1, content: 'other' }], { Link: '<https://3.basecampapi.com/1/x.json?page=2>; rel="next"' })));
     expect(await httpGovBcClient('b', f as unknown as typeof fetch).findCommentWithMarker('9', 'gov-evt:p:k')).toBe('3');
   });
+
+  it('GP4 attempt 3: past the page cap, "not found" is unknown (PaginationCapped), never "not posted"; found within it is sure', async () => {
+    const many = (hitOn: number | null) => jest.fn(async (u: string) => {
+      const n = Number(/page=(\d+)/.exec(u)?.[1] ?? 1);
+      return res(200, [{ id: n, content: n === hitOn ? 'ref gov-prog:x' : 'other' }], { Link: `<https://3.basecampapi.com/1/x.json?page=${n + 1}>; rel="next"` });
+    });
+    const capped = many(null);
+    await expect(httpGovBcClient('b', capped as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x'))
+      .rejects.toMatchObject({ name: 'GovBcError', errorClass: 'PaginationCapped', status: 0 });
+    expect(capped).toHaveBeenCalledTimes(20);
+    expect(await httpGovBcClient('b', many(7) as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x')).toBe('7');
+    const short = jest.fn(async () => res(200, [{ id: 1, content: 'other' }]));
+    expect(await httpGovBcClient('b', short as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x')).toBeNull();
+  });
 });
 
 describe('httpGovBcClient feed reads (GP2)', () => {

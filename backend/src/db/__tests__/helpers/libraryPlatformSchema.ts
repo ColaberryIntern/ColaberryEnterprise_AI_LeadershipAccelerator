@@ -28,7 +28,10 @@ import type { Sequelize } from 'sequelize';
  *      agent_domain_tool_request_messages, which no loaded model creates; CI run 2 recorded 42P01);
  *      ensureGovProposalDocumentGapsSchema(); ensureGovOpportunityDismissalSchema() (ADDED under D8's rule after main's
  *      vetted bids: the gov queue reads gov_opportunity_dismissals, which no loaded model creates; CI recorded 42P01);
- *      ensureGovSourceBundleSchema() (the same, for gov_source_bundles; every other table on that path was checked)
+ *      ensureGovSourceBundleSchema() (the same, for gov_source_bundles; every other table on that path was checked);
+ *      ensureGovSubmissionSchema() (ADDED under D8's rule for GP4 attempt 2: the queue's progress flags read gov_submission,
+ *      which server.ts boot creates and no loaded model does; CI 48296506132 recorded 42P01. gov_work_tabs and
+ *      gov_progress_cursor are lazy and ensured by the read itself)
  *   5  startBoard(): the board's tables, then the Library's
  * It then confirms every table and column in REQUIRED exists, and fails naming each one that does not. Changing this
  * order, or adding a real model or schema function, follows D8's rule.
@@ -67,10 +70,13 @@ export const REQUIRED: Record<string, string[]> = {
   delivery_project_members: ['platform_identity_id', 'status'], agent_domain_projects: ['domain_key'], agent_domain_build_authorizations: [],
   project_lifecycle_states: [], ai_agents: [], student_task_lists: [], student_tasks: ['story_id', 'verified_at'],
   agent_domain_change_requests: [], agent_domain_tool_request_messages: ['change_request_id', 'author_identity', 'posted_at'],
-  runtime_mentor_turns: ['enrollment_id', 'mode', 'question'], runtime_portfolio_artifacts: ['enrollment_id', 'kind', 'title'], tenants: [], organizations: [], delivery_engagements: [], gov_qualifications: [], gov_ai_vettings: [],
-  contract_tracks: [], projects: [], gov_proposal_document_gaps: ['need', 'need_key', 'resolution_payload'], gov_proposal_documents: [],
-  gov_proposal_document_versions: [], gov_proposal_gate_reviews: [], cohort_memberships: [], cohorts: [],
+  runtime_mentor_turns: ['enrollment_id', 'mode', 'question'], runtime_portfolio_artifacts: ['enrollment_id', 'kind', 'title'], tenants: [], organizations: [], delivery_engagements: [], gov_qualifications: ['delivery_project_id', 'canonical_opportunity_id'], gov_ai_vettings: [],
+  contract_tracks: [], projects: [], gov_proposal_document_gaps: ['need', 'need_key', 'resolution_payload', 'delivery_project_id', 'resolved_at'], gov_proposal_documents: ['id', 'delivery_project_id'],
+  gov_proposal_document_versions: ['document_id', 'author_kind', 'created_at'], gov_proposal_gate_reviews: [], cohort_memberships: [], cohorts: [],
   library_items: ['live_version_id'], library_versions: ['approved_audience', 'status'], library_grants: [], library_installs: [], library_events: [],
+  // GP4 attempt 2/3: the queue's progress flags (govProgressStore.progressRows) read these; gov_work_tabs and gov_progress_cursor
+  // are lazy and created by that read, so they are not required here.
+  delivery_projects: ['id'], gov_submission: ['delivery_project_id', 'outcome', 'externally_submitted_at'], gov_source_bundles: ['qualification_key', 'created_at'],
 };
 
 export interface PlatformSchema {
@@ -241,6 +247,9 @@ async function runSetupSteps(sequelize: Sequelize, step: (name: string) => void)
   step('ensureGovSourceBundleSchema');
   const { ensureGovSourceBundleSchema } = await import('../../ensureGovSourceBundleSchema');
   await ensureGovSourceBundleSchema();
+  step('ensureGovSubmissionSchema');
+  const { ensureGovSubmissionSchema } = await import('../../ensureGovSubmissionSchema');
+  await ensureGovSubmissionSchema();
   step('startBoard');
   const { startBoard } = await import('../../../boot/boardBoot');
   await startBoard();

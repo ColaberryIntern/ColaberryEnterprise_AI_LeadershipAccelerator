@@ -21,6 +21,12 @@ import { centralTime } from './govWorkTabs';
  * released, so the next run retries it. Every comment ends with the visible marker "ref [gov-prog:<claimKey>]" (attempt 2):
  * a post that TIMED OUT may still have landed, so the marker is looked up before the claim is given back, and on a
  * contract whose last run failed it is looked up before every post; found → kept as posted, never posted twice.
+ * A lookup that cannot be sure (more comments than the client reads: PaginationCapped) counts as a failure: nothing is
+ * posted that run (attempt 3).
+ * AT-MOST-ONCE, by design: if the process dies between the claim and the post (a deploy's SIGTERM, an OOM), the claim
+ * stays and that one note is never posted. It is not retried, because the claim cannot tell "never sent" from "sent, the
+ * answer lost", and a missing progress note is cheaper than a duplicate on a customer-visible to-do. The cursor still
+ * passes it; the digest and the next events carry the story on. No claim TTL (attempt 3 decision, logged in the ledger).
  * Identity: the run posts only when the Basecamp token is confirmed to be Ali's (deps.identity, checked first when
  * unknown); otherwise it skips with one 'gov_progress_identity_unconfirmed' warn. Rate cap: CAP_PER_HOUR posts per contract per rolling hour; what does not fit
  * waits, and the next run with room folds everything waiting into ONE "+N more updates" comment (each folded event is

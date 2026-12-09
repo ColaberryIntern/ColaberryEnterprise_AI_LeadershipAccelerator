@@ -84,13 +84,13 @@ describe('GP2e: award / subtotal / totals / maximum value / "per unit" followed 
     'price per page limit: 10 pages', 'Subtotal of 3 items'])('keeps "%s"', (s) => {
     expect(MONEY.test(s)).toBe(false);
   });
-  it.each(['award', 'Awards', 'award_value', 'awardTotal', 'maximumValue', 'maximum_contract_value', 'MaxContractValue', 'maxValue', 'max_value'])('key "%s" is pricing', (k) => {
+  it.each(['award', 'Awards', 'award_value', 'awardTotal', 'maximumValue', 'maximum_contract_value', 'MaxContractValue', 'maxValue', 'max_value', 'estimatedMaximumValue', 'totalMaximumValue', 'contractMaximumValue', 'awardMaximumValue', 'estimated_maximum_value'])('key "%s" is pricing', (k) => {
     expect(isPricingKey(k)).toBe(true);
   });
   it.each(['awardDate', 'award_number', 'awardee', 'awardNotice', 'maxPages', 'maximumPages', 'maxValueLength', 'sliderMaxValue'])('key "%s" is not pricing', (k) => {
     expect(isPricingKey(k)).toBe(false);
   });
-  it.each(['Award', 'Award amount', 'Maximum value', 'Maximum contract value', 'Max value'])('label "%s" is pricing', (l) => {
+  it.each(['Award', 'Award amount', 'Maximum value', 'Maximum contract value', 'Max value', 'Estimated maximum value', 'Total maximum value', 'Contract maximum value'])('label "%s" is pricing', (l) => {
     expect(isPricingLabel(l)).toBe(true);
   });
   it.each(['Award date', 'Award notice', 'Awardee name', 'Maximum pages', 'Max value length', 'Max pages'])('label "%s" is not pricing', (l) => {
@@ -101,6 +101,14 @@ describe('GP2e: award / subtotal / totals / maximum value / "per unit" followed 
     expect(stripPricing({ label: 'Maximum value', value: '500000' })).toEqual({ label: 'Maximum value' });
     expect(stripPricing({ label: 'Award date', value: '2027-01-15' })).toEqual({ label: 'Award date', value: '2027-01-15' });
     expect(stripPricing({ award: 250000, awardDate: '2027-01-15' })).toEqual({ awardDate: '2027-01-15' });
+  });
+  it('GP4 nits attempt 3: every "maximum value" shape is hidden; size and slider limits stay visible', () => {
+    expect(stripPricing({ estimatedMaximumValue: 9e5, totalMaximumValue: 1, contractMaximumValue: 2, awardMaximumValue: 3, maxValue: 4,
+      maxValueLength: 200, sliderMaxValue: 10, maxPages: 30 })).toEqual({ maxValueLength: 200, sliderMaxValue: 10, maxPages: 30 });
+    expect(stripPricing({ label: 'Estimated maximum value', value: '900000' })).toEqual({ label: 'Estimated maximum value' });
+    expect(stripPricing({ label: 'Total maximum value', value: '900000' })).toEqual({ label: 'Total maximum value' });
+    expect(stripPricing({ label: 'Max value', value: '5' })).toEqual({ label: 'Max value' });
+    expect(stripPricing({ label: 'Max value length', value: '200' })).toEqual({ label: 'Max value length', value: '200' });
   });
 });
 

@@ -1,6 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import type { Activity, Cursor, DoneTab, ProgressContract, ProgressDeps } from './govProgressPoster';
 import type { ProgressRow } from './govProgressFlags';
+import { WORK_TABS_DDL } from './govWorkTabsDdl';
 
 /**
  * govProgressStore (GP4, CC-20261205-sch1): the database side of the gov progress poster.
@@ -40,7 +41,8 @@ export const CURSOR_DDL = `CREATE TABLE IF NOT EXISTS gov_progress_cursor (
 
 let ready: Promise<void> | null = null;
 async function ensureCursorTable(q: Q): Promise<void> {
-  if (!ready) ready = q(CURSOR_DDL, {}).then(() => undefined).catch((err) => { ready = null; throw err; });
+  // gov_work_tabs is lazy too (govWorkTabsDdl.ts): ensured here, or every read that names it fails 42P01 until a tab is opened.
+  if (!ready) ready = (async () => { await q(CURSOR_DDL, {}); for (const sql of WORK_TABS_DDL) await q(sql, {}); })().catch((err) => { ready = null; throw err; });
   await ready;
 }
 /** Tests only. */
@@ -93,6 +95,7 @@ export function progressStore(q: Q = defaultQ) {
         doneTabs: c.doneTabs.join(','), overflow: c.overflow, failures: c.failures });
     },
     async activity(projectId: string, since: string): Promise<Activity[]> {
+      await ensureCursorTable(q); // gov_work_tabs may not exist yet (govWorkTabsDdl.ts)
       const p = { projectId, since };
       const [tabs, versions, gaps, bundles] = await Promise.all([
         q<{ id: string; at: string; who: string; tab: string }>(`SELECT id::text AS id, opened_at AS at, lower(opened_by) AS who, tab FROM gov_work_tabs

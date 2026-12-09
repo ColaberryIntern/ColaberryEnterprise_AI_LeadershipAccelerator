@@ -138,6 +138,10 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
   }
 
   async function getAll<T>(path: string, maxPages = MAX_PAGES): Promise<T[]> {
+    return (await pages<T>(path, maxPages)).items;
+  }
+  /** Every page up to maxPages; capped: there were more pages than were read. */
+  async function pages<T>(path: string, maxPages = MAX_PAGES): Promise<{ items: T[]; capped: boolean }> {
     const out: T[] = [];
     let next: string | null = url(path);
     for (let page = 0; next && page < maxPages; page++) {
@@ -147,7 +151,7 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
       next = parseNextLink(r.headers.get('Link'));
     }
     if (next) log('gov_basecamp_pagination_capped', { path, pages: maxPages }, 'PaginationCapped');
-    return out;
+    return { items: out, capped: !!next };
   }
 
   const toTodo = (t: RawTodo): BcTodo => ({ id: String(t.id), title: String(t.content ?? t.title ?? ''), completed: Boolean(t.completed) });
@@ -185,10 +189,15 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
       return people.filter((p) => p.email_address && p.attachable_sgid)
         .map((p) => ({ email: String(p.email_address).trim().toLowerCase(), sgid: String(p.attachable_sgid) }));
     },
+    // GP4 attempt 3: Basecamp lists comments oldest first, and only MAX_PAGES are read. On a busy to-do a recent marker can sit
+    // past the cap, so "not found" there is not "not posted": it throws PaginationCapped (unknown), and every caller (the
+    // progress poster, Ask, the factory runner) then posts nothing rather than post twice. Found anywhere: the answer is sure.
     async findCommentWithMarker(todoId, marker) {
-      const all = await getAll<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
-      const hit = all.find((c) => String(c.content ?? '').includes(marker));
-      return hit?.id ? String(hit.id) : null;
+      const { items, capped } = await pages<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
+      const hit = items.find((c) => String(c.content ?? '').includes(marker));
+      if (hit?.id) return String(hit.id);
+      if (capped) throw new GovBcError(`More than ${MAX_PAGES} pages of comments: could not tell whether this note was already posted.`, 0, 'PaginationCapped');
+      return null;
     },
     async postComment(todoId, html) {
       const made = (await (await call('POST', `/buckets/${bucket}/recordings/${todoId}/comments.json`, { json: { content: html } })).json()) as RawComment;

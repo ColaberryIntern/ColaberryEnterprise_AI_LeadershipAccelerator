@@ -8,6 +8,9 @@ jest.mock('../govRetired', () => ({
 
 import { progressStore, defaultProgressDeps, progressIdentity, resetProgressSchema, CURSOR_DDL } from '../govProgressStore';
 import { sqlRetiredIds } from '../govRetired';
+import { WORK_TABS_DDL } from '../govWorkTabsDdl';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 
 /** GP4 store: which contracts count as in progress, the lazy cursor table, the activity readers (titles and first names
  * only, never document content), and the kill switch. A fake query function stands in for Postgres. */
@@ -61,6 +64,27 @@ describe('the cursor table', () => {
     expect(await s.cursor(PID)).toBeNull();
     expect(calls.filter((c) => c.sql === CURSOR_DDL)).toHaveLength(2);
   });
+  it('the lazy gov_work_tabs table is ensured (with the work-tab store\'s own DDL) before any read that names it', async () => {
+    for (const read of [(s: ReturnType<typeof progressStore>) => s.progressRows([PID]), (s: ReturnType<typeof progressStore>) => s.progressRow(PID),
+      (s: ReturnType<typeof progressStore>) => s.activity(PID, '2026-12-08T15:00:00.000Z')]) {
+      resetProgressSchema();
+      const { q, calls } = fakeQ(() => []);
+      await read(progressStore(q));
+      const firstRead = calls.findIndex((c) => /FROM gov_work_tabs/.test(c.sql) || /\bgov_work_tabs w\b/.test(c.sql));
+      expect(firstRead).toBeGreaterThan(-1);
+      for (const ddl of WORK_TABS_DDL) {
+        const at = calls.findIndex((c) => c.sql === ddl);
+        expect(at).toBeGreaterThan(-1);
+        expect(at).toBeLessThan(firstRead);
+      }
+    }
+  });
+  it('the work-tab store creates its table from the same statements (one DDL, never two that drift)', () => {
+    const src = readFileSync(join(__dirname, '..', 'govWorkTabStore.ts'), 'utf8');
+    expect(src).toContain('for (const sql of WORK_TABS_DDL) await sequelize.query(sql);');
+    expect(src).not.toMatch(/CREATE TABLE IF NOT EXISTS gov_work_tabs/);
+    expect(WORK_TABS_DDL[0]).toMatch(/^CREATE TABLE IF NOT EXISTS gov_work_tabs \(/);
+  });
   it('maps a row to ISO times, a tab list and a failure count', async () => {
     const { q } = fakeQ((sql) => (sql.startsWith('SELECT last_scan_at')
       ? [{ last_scan_at: '2026-12-08 15:00:00+00', last_activity_at: null, last_digest_on: '2026-12-07', done_tabs: ['orient'], overflow: true, failures: '2' }] : []));
@@ -97,7 +121,9 @@ describe('activity(): titles and first names only', () => {
   it('never reads document content, gap text or file names; system-authored versions are skipped; every read is bounded', async () => {
     const { q, calls } = fakeQ(rows);
     await progressStore(q).activity(PID, '2026-12-08T00:00:00.000Z');
-    for (const c of calls) {
+    const reads = calls.filter((c) => !/^\s*CREATE /.test(c.sql)); // the lazy tables' DDL is not a read
+    expect(reads.length).toBeGreaterThanOrEqual(4);
+    for (const c of reads) {
       expect(c.sql.replace(/::text\b/g, '')).not.toMatch(/\b(content|body|text|question|answer|file_name|filename|path)\b/i);
       expect(c.sql).toMatch(/LIMIT \d+/);
     }

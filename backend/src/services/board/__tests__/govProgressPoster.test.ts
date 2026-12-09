@@ -25,6 +25,7 @@ function world(o: { acts?: Activity[]; done?: DoneTab[]; cursor?: Cursor | null;
     bc: [] as string[], // every comment that reached Basecamp, full HTML (marker included)
     landThenTimeout: 0, // GP4 attempt 2: the next N posts reach Basecamp and still throw TimeoutError
     findFails: 0, // the next N marker lookups throw
+    findClass: 'TimeoutError', // ...with this error class
     identity: 'match' as 'match' | 'mismatch' | 'unknown',
   };
   const deps: ProgressDeps = {
@@ -48,7 +49,7 @@ function world(o: { acts?: Activity[]; done?: DoneTab[]; cursor?: Cursor | null;
       return 'c' + state.posts.length;
     },
     findMarker: async (_t, marker) => {
-      if (state.findFails > 0) { state.findFails--; throw Object.assign(new Error('BC GET timed out'), { errorClass: 'TimeoutError' }); }
+      if (state.findFails > 0) { state.findFails--; throw Object.assign(new Error('BC GET failed'), { errorClass: state.findClass }); }
       return state.bc.some((h) => h.includes(marker));
     },
     identity: async () => state.identity,
@@ -299,6 +300,19 @@ describe('GP4 attempt 2: a post that timed out may have landed (the ref marker)'
     expect(s).toMatchObject({ posted: 1, failed: 0 });
     expect(w.state.keys.has('prog:tab_started:w1')).toBe(true);
     expect(w.state.cursor!.failures).toBe(0);
+  });
+  it('GP4 attempt 3: a lookup past the page cap (PaginationCapped, unknown) posts nothing that run; a sure answer later posts once', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.state.failPost = 1;
+    await runGovProgress(w.deps); // fails plainly, so the next run is a retry and looks first
+    w.state.findFails = 1; w.state.findClass = 'PaginationCapped';
+    const s = await runGovProgress(w.deps);
+    expect(s).toMatchObject({ posted: 0, failed: 1 });
+    expect(w.state.bc).toHaveLength(0);
+    expect(w.state.keys.has('prog:tab_started:w1')).toBe(false);
+    expect(w.state.logs.some(([lvl, , ec]) => lvl === 'warn' && ec === 'PaginationCapped')).toBe(true);
+    await runGovProgress(w.deps);
+    expect(w.state.bc).toHaveLength(1);
   });
   it('a plain failure (not a timeout) never looks: released, and the retry posts once', async () => {
     const w = world({ acts: [tab('w1', 1)] });

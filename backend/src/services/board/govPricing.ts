@@ -59,7 +59,9 @@ const NOT_MONEY_COMPACT = /rate(?:limit\w*|s?limit\w*)|ceiling(?:height|tile|fan
 const TOTAL_KEY = /^(?:grand|sub|line|net|gross|overall)?totals?$/;
 /** GP2e: an award on its own (award, awards, award_value) and a maximum value; awardDate / awardNumber / awardee are not money. */
 const AWARD_KEY = /^awards?(?:amount|amt|value|total)?$/;
-const MAX_VALUE = /^max(?:imum)?(?:contract)?values?$/; // the whole key or label: maxValueLength / maxPages are not money
+// GP4 nits (attempt 3): 'maximum value' anywhere (estimatedMaximumValue, totalMaximumValue, 'Estimated maximum value'), and
+// the short 'max value' only as the whole key or label, so maxValueLength, sliderMaxValue and maxPages are not money.
+const MAX_VALUE = /maximum(?:contract)?value|^max(?:contract)?values?$/;
 
 export function isPricingKey(key: string): boolean {
   const words = wordsOf(key);
