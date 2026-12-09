@@ -5,6 +5,7 @@ import OpenclawSession from '../../../models/OpenclawSession';
 import { getRedditCookiesForBrowser } from './openclawRedditService';
 import { BROWSER_PROFILES_DIR, SCREENSHOTS_DIR, clearStaleLocks, randomDelay, type BrowserPostConfig, type BrowserPostResult } from './openclawBrowserShared';
 import { postToFacebookGroupBrowser } from './openclawFacebookBrowserPosting';
+import { assertSocialPostingAllowed, isPostingBlocked } from '../../socialPostingGuard';
 
 /**
  * Check which platforms support browser-based posting.
@@ -25,6 +26,8 @@ export async function postViaBrowser(
   commentBody: string,
   config: BrowserPostConfig,
 ): Promise<BrowserPostResult> {
+  // Before any session row is created or the browser launches.
+  await assertSocialPostingAllowed(platform, 'before_browser');
   if (platform === 'devto') {
     return postToDevtoBrowser(articleUrl, commentBody, config);
   }
@@ -120,6 +123,7 @@ async function postToDevtoBrowser(
     await randomDelay(config.min_delay_ms, config.max_delay_ms);
 
     // 5. Post comment via fetch with async_info CSRF token
+    await assertSocialPostingAllowed('devto', 'before_submit');
     const postResult = await page.evaluate(`(async () => {
       const resp = await fetch('/comments', {
         method: 'POST',
@@ -180,6 +184,8 @@ async function postToDevtoBrowser(
       session_id: session.id,
     };
   } catch (err: any) {
+    // A kill-switch hold is not a session failure: no 'crashed', no health penalty.
+    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
     // Take error screenshot if possible
     if (page && !page.isClosed()) {
       try {
@@ -534,6 +540,7 @@ async function postToRedditBrowser(
     await randomDelay(config.min_delay_ms, config.max_delay_ms);
 
     // Click the submit/save button
+    await assertSocialPostingAllowed('reddit', 'before_submit');
     const submitted = await page.evaluate(`(() => {
       // Old Reddit: button with text "save" or class "save"
       const btns = document.querySelectorAll('button[type="submit"], .save-form button, button.btn');
@@ -589,6 +596,7 @@ async function postToRedditBrowser(
     await context.close();
     return { post_url: `${postUrl}#comment-${Date.now()}`, screenshot_path: screenshotPath, session_id: session.id };
   } catch (err: any) {
+    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
     if (page && !page.isClosed()) {
       try {
         const errFile = path.join(SCREENSHOTS_DIR, `reddit_error_${Date.now()}.png`);

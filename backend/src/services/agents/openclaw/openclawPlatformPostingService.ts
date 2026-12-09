@@ -1,6 +1,7 @@
 import axios from 'axios';
 import crypto from 'crypto';
-import { type PostResult, assertPostingAllowed } from './openclawPostingShared';
+import type { PostResult } from './openclawPostingShared';
+import { assertSocialPostingAllowed } from '../../socialPostingGuard';
 
 // Article publishers moved to openclawArticlePublishingService.ts; re-exported so existing imports keep working.
 export { publishArticleToDevTo, publishArticleToHashnode } from './openclawArticlePublishingService';
@@ -14,7 +15,7 @@ export async function postToDevTo(
   bodyMarkdown: string,
   articleUrl?: string,
 ): Promise<PostResult> {
-  await assertPostingAllowed('Dev.to');
+  await assertSocialPostingAllowed('devto', 'before_submit');
 
   const apiKey = process.env.DEVTO_API_KEY;
   if (!apiKey) throw new Error('DEVTO_API_KEY not configured');
@@ -32,6 +33,8 @@ export async function postToDevTo(
     // Other errors (rate limit etc.) — proceed anyway
   }
 
+  // Second check: the GET above is a network round trip the flag can flip during.
+  await assertSocialPostingAllowed('devto', 'before_submit');
   const resp = await axios.post(
     'https://dev.to/api/v1/comments',
     {
@@ -80,7 +83,7 @@ export async function postToHashnode(
   contentMarkdown: string,
   articleUrl?: string,
 ): Promise<PostResult> {
-  await assertPostingAllowed('Hashnode');
+  await assertSocialPostingAllowed('hashnode', 'before_submit');
 
   const token = process.env.HASHNODE_ACCESS_TOKEN;
   if (!token) throw new Error('HASHNODE_ACCESS_TOKEN not configured');
@@ -198,6 +201,7 @@ export async function postToDiscourse(
   content: string,
   forumEnvPrefix?: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('discourse', 'before_submit');
   // Try forum-specific env vars, fall back to generic
   const prefix = forumEnvPrefix || 'DISCOURSE';
   const apiKey = process.env[`${prefix}_API_KEY`] || process.env.DISCOURSE_API_KEY;
@@ -238,6 +242,7 @@ export async function postToTwitter(
   tweetId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('twitter', 'before_submit');
   const apiKey = process.env.TWITTER_API_KEY;
   const apiSecret = process.env.TWITTER_API_SECRET;
   const accessToken = process.env.TWITTER_ACCESS_TOKEN;
@@ -297,6 +302,7 @@ export async function postToBluesky(
   content: string,
   parentCid?: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('bluesky', 'before_submit');
   const handle = process.env.BLUESKY_HANDLE;
   const appPassword = process.env.BLUESKY_APP_PASSWORD;
   if (!handle || !appPassword) throw new Error('BLUESKY_HANDLE and BLUESKY_APP_PASSWORD not configured');
@@ -322,6 +328,7 @@ export async function postToBluesky(
 
   // Create reply record
   const rkey = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+  await assertSocialPostingAllowed('bluesky', 'before_submit'); // after the session/thread round trips
   const resp = await axios.post('https://bsky.social/xrpc/com.atproto.repo.createRecord', {
     repo: did,
     collection: 'app.bsky.feed.post',
@@ -357,6 +364,7 @@ export async function postToYouTube(
   videoId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('youtube', 'before_submit');
   const clientId = process.env.YOUTUBE_CLIENT_ID;
   const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
   const refreshToken = process.env.YOUTUBE_REFRESH_TOKEN;
@@ -375,6 +383,7 @@ export async function postToYouTube(
   if (!accessToken) throw new Error('YouTube token refresh failed');
 
   // Post comment
+  await assertSocialPostingAllowed('youtube', 'before_submit'); // after the token refresh round trip
   const resp = await axios.post(
     'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet',
     {
@@ -408,6 +417,7 @@ export async function postToProductHunt(
   postId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('producthunt', 'before_submit');
   const token = process.env.PRODUCTHUNT_ACCESS_TOKEN;
   if (!token) throw new Error('PRODUCTHUNT_ACCESS_TOKEN not configured');
 
