@@ -73,7 +73,7 @@ check "deploying again after that late change still protects the running image f
 
 setup; faults "{\"pull:$NTAG\": \"fail\"}"; run "" backend nginx
 check "a failed second pull moves no :main for either service and runs no compose" \
-  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ] && ! called " up -d "'
+  '[ $RC -ne 0 ] && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ] && ! called " up -d " && said "FAILED: could not pull"'
 
 # --- step 2: :main must point at the running image first ----------------------------------
 setup; fake apply "[\"set\",\"repo/backend@$OLD\",\"$OLD\"]"; fake apply "[\"set\",\"repo/backend:main\",\"$OTHER\"]"
@@ -93,6 +93,16 @@ check "...and restart mode really does fail there" 'restart_fails backend'
 setup; faults '{"ctr": "fail"}'; run "" backend
 check "ctr cannot be reached: says it could not check, and changes nothing" \
   '[ $RC -ne 0 ] && said "cannot check" && ! said "has NO image record" && ! called "docker tag" && ! called "docker pull"'
+
+# Step 4's ID read answers 0 but EMPTY: an empty ID is never a match, so nothing moves.
+setup; hooks "[$(on after "docker pull $BTAG" "[\"fault\",\"image_inspect:$BTAG\",\"empty\"]")]"; run "" backend
+check "an empty image ID at step 4 is refused: :main stays on the running image, no compose" \
+  '[ $RC -ne 0 ] && said "the downloaded backend image" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d "'
+
+# ctr fails only AFTER the pull: step 3.3 must say it could not check (not "no record"), and move nothing.
+setup; hooks "[$(on after "docker pull $BTAG" '["fault","ctr","fail"]')]"; run "" backend
+check "ctr fails at step 3.3: says it cannot check the protected record, and :main stays on the running image" \
+  '[ $RC -ne 0 ] && said "cannot check the protected record" && ! said "Docker did not make a protected record" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d "'
 
 # --- every docker tag must exit 0 AND read back (C1) ------------------------------------
 setup; fake apply "[\"set\",\"moby-dangling@$OLD\",\"$OLD\"]"; faults "{\"tag:$BTAG\": \"timeout_pending\"}"; run "" backend
@@ -139,6 +149,13 @@ check "the recheck before :main moves notices a lost record, and moves nothing" 
   '[ $RC -ne 0 ] && said "protected record for backend" && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ]'
 prune
 check "...and both running images survive prune and restart" 'restart_ok backend && restart_ok nginx'
+
+# The same for the SECOND service: its record is lost after its own step 3.3 confirmed it
+# (the 3rd read of repo/nginx:main), so only the recheck before step 5 can see it.
+setup; hooks "[{\"when\":\"after\",\"match\":\"image inspect -f {{.Id}} repo/nginx:main\",\"nth\":3,\"do\":[[\"delete\",\"moby-dangling@$NGX_OLD\"]]}]"
+run "" backend nginx
+check "the recheck before :main moves covers the second service too, and moves nothing" \
+  '[ $RC -ne 0 ] && said "protected record for nginx" && [ "$(rec repo/backend:main)" = "$OLD" ] && [ "$(rec repo/nginx:main)" = "$NGX_OLD" ]'
 
 setup; faults '{"tag:repo/nginx:main": "fail_before"}'; run "" backend nginx
 check "the second :main move fails: compose does not run" \

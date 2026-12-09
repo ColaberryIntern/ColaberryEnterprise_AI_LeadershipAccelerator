@@ -13,9 +13,13 @@ cat > "$T/bin/docker" <<EOF
 #!/usr/bin/env bash
 echo "docker \$*" >> "$T/calls"
 case "\$1" in ps) cat "$T/names" 2>/dev/null; exit 0 ;; esac
+[ -f "$T/allok" ] && exit 0   # the planned-commands case: every command "succeeds", none runs
 exit 99
 EOF
 chmod +x "$T/bin/docker"
+# git is stubbed too, so a copy of this folder outside a repository can still be checked.
+printf '#!/usr/bin/env bash\necho "git $*" >> "%s/calls.git"\necho "# stub of an older deploy-prod.sh"\n' "$T" > "$T/bin/git"
+chmod +x "$T/bin/git"
 STUB_PATH="$T/bin:$PATH"
 [ "$(PATH="$STUB_PATH" command -v docker)" = "$T/bin/docker" ] || { echo "FAIL  the stub is not the docker that would run"; exit 1; }
 
@@ -53,6 +57,53 @@ grep -q '^\[ ! -e /opt/colaberry-accelerator \] || refuse' "$SUT" \
   || { echo "FAIL  the production directory check is missing"; FAILS=$((FAILS + 1)); }
 [ "$(grep -n 'refuse "/opt/colaberry-accelerator' "$SUT" | cut -d: -f1)" -lt "$(grep -n '^NAMES=' "$SUT" | cut -d: -f1)" ] \
   && echo "PASS  ...and before the first docker call" || { echo "FAIL  the directory check is after a docker call"; FAILS=$((FAILS + 1)); }
+
+# Planned commands: with every check passed and a stub that answers 0, record every Docker
+# command the real test WOULD run, and run none. Each must be one the design allows: no host
+# socket, no prune and no other endpoint on the runner's Docker, and only this run's container
+# and volume removed. The PATH holds no real Docker client (proved first), only the stub.
+planned_path() { # the stub first, then the system tools, with no real docker anywhere in it
+  local d real="" sys="$T/sys"
+  local IFS=:
+  for d in $PATH; do [ -n "$d" ] && [ -x "$d/docker" ] && real=1; done
+  unset IFS
+  if [ -z "$real" ]; then printf '%s' "$STUB_PATH"; return; fi
+  mkdir -p "$sys"
+  for d in bash dirname mktemp cp rm seq sleep grep cat env; do ln -sf "$(command -v "$d")" "$sys/$d"; done
+  printf '%s' "$T/bin:$sys"
+}
+PLANNED_PATH="$(planned_path)"
+if [ "$(PATH="$PLANNED_PATH" type -ap docker)" != "$T/bin/docker" ]; then
+  echo "FAIL  planned commands: cannot prove that only the stub docker is reachable"; FAILS=$((FAILS + 1))
+else
+  : > "$T/calls"; printf '\n' > "$T/names"; touch "$T/allok"
+  env -i PATH="$PLANNED_PATH" HOME="$T" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+    DEPLOY_REAL_DOCKER_TEST=throwaway-github-runner GITHUB_RUN_ID=7 bash "$SUT" > "$T/out" 2>&1
+  RC=$?; rm -f "$T/allok"
+  RUNNAME="$(sed -n 's/^docker run .*--name \([^ ]*\) .*/\1/p' "$T/calls" | head -1)"
+  planned_bad() {
+    local l
+    [[ "$RUNNAME" =~ ^deploytest-7-[0-9]+$ ]] || { echo "no run of a deploytest container"; return; }
+    while IFS= read -r l; do
+      case "$l" in *docker.sock*|*" -H "*|*" --host"*|*" --context"*|*prune*) echo "forbidden: $l"; continue ;; esac
+      case "$l" in
+        "docker ps -a --format {{.Names}}"|"docker info -f {{.ID}}") ;;
+        "docker run -d --privileged --name $RUNNAME --label deploytest=$RUNNAME -v $RUNNAME:/var/lib/docker docker:29.2.1-dind@sha256:"*" --debug")
+          [ "$(wc -w <<<"$l")" -eq 12 ] || echo "extra run options: $l" ;;
+        "docker exec $RUNNAME docker info"|"docker exec $RUNNAME mkdir -p /dt/src"|"docker exec $RUNNAME apk add "*) ;;
+        "docker exec -e OUTER_ID= $RUNNAME bash /dt/src/inner.sh") ;;
+        "docker cp "*" $RUNNAME:/dt/src/") ;;
+        "docker rm -f $RUNNAME"|"docker volume rm $RUNNAME") ;;
+        *) echo "not allowed: $l" ;;
+      esac
+    done < "$T/calls"
+    grep -qx "docker rm -f $RUNNAME" "$T/calls" && grep -qx "docker volume rm $RUNNAME" "$T/calls" || echo "this run's container and volume are not removed"
+  }
+  BAD="$(planned_bad)"
+  check "planned commands: only this run's dind container is made, used and removed; no host socket, prune or other endpoint" \
+    '[ $RC -eq 0 ] && [ -z "$BAD" ] && grep -q "^docker exec -e OUTER_ID= $RUNNAME bash /dt/src/inner.sh$" "$T/calls"'
+  [ -z "$BAD" ] || printf '      %s\n' "$BAD"
+fi
 
 echo
 [ "$FAILS" -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }

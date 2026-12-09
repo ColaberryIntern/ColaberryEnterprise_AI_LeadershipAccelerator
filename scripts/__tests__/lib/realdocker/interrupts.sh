@@ -12,14 +12,25 @@
 #            D with :main on D. No running container is its own result, and never passes.
 # Every case then prunes and checks that restart mode works on whatever is running.
 
-r8_result() { # r8_result <name> <want>
-  local name="$1" want="$2" A D now up=no rep=no last
+r8_result() { # r8_result <name> <want> [the hook action that must have fired]
+  local name="$1" want="$2" need="${3:-}" A D now up=no rep=no last
   A="$(v $I old)"; D="$(v $I new)"
+  if [ -n "$need" ] && ! grep -q "^hook [a-z]*: $need" "$DT/calls"; then
+    bad "R8 $name: the interruption never happened at this point, so this proves nothing"
+    log "      calls: $(grep -E '^(hook|docker (tag|pull))' "$DT/calls" | cut -c1-60 | tr '\n' ';')"
+    log "      out: $(tail -n 3 "$DT/out" | tr '\n' ';')"
+    return
+  fi
   called " up -d " && up=yes
   now="$(running $I)"
   [ -n "$now" ] && [ "$now" != "$A" ] && rep=yes
   last="$(grep -E '^docker (tag|pull|compose .* up)' "$DT/calls" | tail -1 | cut -c1-70)"
-  log "      R8 $name: last docker step '${last:-none}'; up ran: $up; replaced: $rep; image $(printf '%s' "$now" | cut -c8-19); exit $RC"
+  log "      R8 $name: last docker step '${last:-none}'; up ran: $up; replaced: $rep; image $(printf '%s' "$now" | cut -c8-19); exit $RC${READER:+; reader $READER}"
+  if [ -n "$READER" ]; then
+    log "      calls: $(grep -E '^(hook|docker (tag|pull|image inspect))' "$DT/calls" | cut -c1-70 | tr '\n' ';')"
+    log "      out: $(tail -n 3 "$DT/out" | tr '\n' ';')"
+  fi
+  READER=""
   if [ "$RC" -ne 0 ] && recorded; then bad "R8 $name: a failed deploy was recorded as a success"; return; fi
   if [ "$RC" -eq 0 ] && [ "$want" != any ]; then bad "R8 $name: the deploy finished after a fixed stop point"; return; fi
   case "$now" in
@@ -61,43 +72,43 @@ interruptions() {
     [ "$via" = reader ] && { w2=any; w31=any; wp=any; w33=any; w5=any; }
     r8_start elsewhere   # step 2 runs only when :main is not on A
     hook after "tag $A $MI" "chain after \"image inspect -f {{.Id}} $MI\" \"$act\""; VIA=$via deploy
-    r8_result "$lab after step 2" $w2
+    r8_result "$lab after step 2" $w2 "$act"
     r8_start tag
     hook after "image inspect -f {{.Id}} $CT" "$act"; VIA=$via deploy
-    r8_result "$lab after step 3.1" $w31
+    r8_result "$lab after step 3.1" $w31 "$act"
     r8_start tag
     hook instead "pull $CT" "$act; sleep 1; real pull \"\${ARGS[-1]}\""; VIA=$via deploy
-    r8_result "$lab during the real pull" $wp
+    r8_result "$lab during the real pull" $wp "$act"
     r8_start tag
     hook after "pull $CT" "chain after \"image inspect -f {{.Id}} $MI\" \"$act\""; VIA=$via deploy
-    r8_result "$lab after step 3.3" $w33
+    r8_result "$lab after step 3.3" $w33 "$act"
     r8_start tag
     hook after "tag $D $MI" "$act"; VIA=$via deploy
-    r8_result "$lab after the first :main move" $w5
+    r8_result "$lab after the first :main move" $w5 "$act"
   done
   # During the pull: TERM to the script alone.
   r8_start tag
   hook instead "pull $CT" "kill TERM; sleep 1; real pull \"\${ARGS[-1]}\""; deploy
-  r8_result "TERM during the real pull" main
+  r8_result "TERM during the real pull" main "kill TERM"
   # During the pull: HUP and INT to the whole foreground group of a real terminal.
   for sig in HUP INT; do
     r8_start tag
     hook instead "pull $CT" "kill_group $sig"; VIA=tty deploy
     called "hook instead: kill_group $sig" || bad "R8 $sig to the group: the signal was never sent"
-    r8_result "$sig to the terminal's foreground group during the pull" main
+    r8_result "$sig to the terminal's foreground group during the pull" main "kill_group $sig"
   done
   # During the pull: only the real docker pull client is killed.
   r8_start tag
   hook instead "pull $CT" 'kill_client "${ARGS[@]}"'; deploy
   called "client killed" || bad "R8 client kill: the client was never killed"
-  r8_result "only the docker pull client killed" main
+  r8_result "only the docker pull client killed" main "kill_client"
   # The deploy log's disk (a small, separate /tmp) fills: before the pull, and before the first :main move.
   r8_start tag; mount -t tmpfs -o size=128k tmpfs /tmp || stop "cannot mount a small /tmp"
   hook after "image inspect -f {{.Id}} $CT" "$(fill_tmp)"; deploy
   umount -l /tmp 2>/dev/null
-  r8_result "the log disk fills before the pull" any
+  r8_result "the log disk fills before the pull" any "dd if=/dev/zero"
   r8_start tag; mount -t tmpfs -o size=128k tmpfs /tmp || stop "cannot mount a small /tmp"
   hook before "tag $D $MI" "$(fill_tmp)"; deploy
   umount -l /tmp 2>/dev/null
-  r8_result "the log disk fills before the first :main move" any
+  r8_result "the log disk fills before the first :main move" any "dd if=/dev/zero"
 }

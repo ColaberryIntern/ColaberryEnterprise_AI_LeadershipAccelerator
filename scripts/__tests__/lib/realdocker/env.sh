@@ -174,7 +174,11 @@ deploy() {
       rm -f "$DT/fifo"; mkfifo "$DT/fifo"
       cat "$DT/fifo" > "$DT/out" & echo $! > "$DT/reader"
       bash "$DT/run.sh" >"$DT/fifo" 2>&1 & echo $! > "$DT/pid"; wait $! 2>/dev/null; RC=$?
-      command kill "$(cat "$DT/reader")" 2>/dev/null; wait "$(cat "$DT/reader")" 2>/dev/null ;;
+      # Whether the reader was still there when the script ended: a reader that went away
+      # without close_reader would make the case test something other than its named point.
+      if command kill -0 "$(cat "$DT/reader")" 2>/dev/null; then READER=alive
+        command kill "$(cat "$DT/reader")" 2>/dev/null; wait "$(cat "$DT/reader")" 2>/dev/null
+      else wait "$(cat "$DT/reader")" 2>/dev/null; READER="gone (reader exit $?)"; fi ;;
     tty)
       # stdin stays open (a sleeping writer) so `script` waits for the deploy, not for stdin's end.
       sleep 300 | script -qefc "bash $DT/run.sh" /dev/null >"$DT/out" 2>&1 & local s=$!

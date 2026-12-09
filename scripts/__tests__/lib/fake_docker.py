@@ -247,6 +247,8 @@ def docker(s, args):
             print(s.get("status", "running"))
         return 0
     if args[:2] == ["image", "inspect"]:
+        if fault(s, "image_inspect:" + args[-1]) == "empty":  # answers 0 with no ID
+            return 0
         print(resolve(s, args[-1]))
         return 0
     if args[0] == "tag":
