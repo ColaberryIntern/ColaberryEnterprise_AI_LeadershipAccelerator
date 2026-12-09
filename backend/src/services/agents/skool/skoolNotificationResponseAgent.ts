@@ -8,6 +8,7 @@
  */
 import { Op } from 'sequelize';
 import { getInstrumentedOpenAI } from '../../openaiInstrumented';
+import { checkSocialPosting } from '../../socialPostingGuard';
 
 const LOG_PREFIX = '[Skool][NotifResponse]';
 
@@ -123,6 +124,10 @@ export async function runSkoolNotificationResponse(): Promise<{
   if (process.env.SKOOL_ENABLED !== 'true') {
     return result;
   }
+
+  // Kill switch (plan R3, D9): automated DM replies stop before login. Stateless sender (X5):
+  // nothing is written; after the stop only messages still unanswered are considered.
+  if (!(await checkSocialPosting('skool_dm', 'before_claim')).allowed) return result;
 
   let chromium: any;
   try {
@@ -379,6 +384,7 @@ export async function runSkoolNotificationResponse(): Promise<{
     const { getSystemPrompt } = require('./skoolPlatformStrategy');
 
     for (const q of toReply) {
+      if (!(await checkSocialPosting('skool_dm', 'before_generate')).allowed) break;
       try {
         // Generate reply
         const systemPrompt = getSystemPrompt('dev-help'); // Use dev-help tone for replies
@@ -419,6 +425,7 @@ export async function runSkoolNotificationResponse(): Promise<{
               await msgInput.click();
               await msgInput.fill(reply);
               await page.waitForTimeout(500);
+              if (!(await checkSocialPosting('skool_dm', 'before_submit')).allowed) break;
               await page.keyboard.press('Enter');
               await page.waitForTimeout(2000);
               result.replied++;
