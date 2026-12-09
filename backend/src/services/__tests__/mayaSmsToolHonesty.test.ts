@@ -183,14 +183,16 @@ describe('a provider rejection is reported as a failure', () => {
   });
 
   it('does not put the provider error text in the summary the model relays', async () => {
-    // It can carry a URL, a contact id or an upstream payload.
+    // It can carry a URL, a contact id or an upstream payload. The host here is v2's, since
+    // v1 was retired on 2026-12-06; the assertion below matches on the shared second-level
+    // domain so it holds whichever host the transport is pointed at.
     mockSendSmsViaGhl.mockResolvedValue({
-      success: false, error: 'POST https://rest.gohighlevel.com/v1/contacts/abc123 -> 401',
+      success: false, error: 'PUT https://services.leadconnectorhq.com/contacts/abc123 -> 401',
     });
 
     const res = await sendSmsSummary({}, VISITOR, CONVO);
 
-    expect(res.summary).not.toMatch(/gohighlevel|abc123|401/i);
+    expect(res.summary).not.toMatch(/leadconnectorhq|gohighlevel|abc123|401/i);
   });
 
   it('keeps the provider error where an operator can find it', async () => {

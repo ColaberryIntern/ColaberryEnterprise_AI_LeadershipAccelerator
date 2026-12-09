@@ -76,8 +76,9 @@ export interface EnrollmentTargetInput {
   horizonMonths: number;
   /**
    * Fraction of billed dollars that actually clear, greater than 0 and at most 1. Measured
-   * at 0.463 for the legacy book. No default: a realization rate of 1 is a claim, not a
-   * neutral starting point.
+   * at 0.390 for the legacy book; it was 0.463 until 2026-12-08, when `ReverseNSF` bounces
+   * were added back to the attempted-dollar denominator. No default: a realization rate of
+   * 1 is a claim, not a neutral starting point.
    */
   realizationRate: number;
 }

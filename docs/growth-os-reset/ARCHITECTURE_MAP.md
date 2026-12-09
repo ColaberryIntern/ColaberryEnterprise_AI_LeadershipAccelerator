@@ -142,8 +142,12 @@ open handoff's value; and the human's own moves are not race-safe.
 
 **Intended (§10):** a bounded modern adapter for calendars, users and appointments, leaving
 the stable contact sync alone.
-**Owned by:** `backend/src/services/ghlService.ts:54` → "const GHL_BASE = 'https://rest.gohighlevel.com/v1';"
-**Routing:** `backend/src/services/leads/ghlAccountRouting.ts:132` → "const accountKey = routes[group] || DEFAULT_ACCOUNT;"
+**Owned by:** `backend/src/services/ghl/ghlV2Transport.ts:29` → "export const GHL_V2_BASE = 'https://services.leadconnectorhq.com';"
+**Routing:** `backend/src/services/leads/ghlAccountRouting.ts:179` → "  const routed = routes[group];"
+**Moved 2026-12-08:** v1 was retired on 2026-12-06 and the contact path is now v2. The host and
+the now-mandatory `Version` header moved out of `ghlService.ts` into `ghl/ghlV2Transport.ts`,
+which is the only place either appears, and routing gained a brand layer that wins over the
+source group. See `docs/sessions/CC-20261109-k2w7-ghl-v2-brand-routing.md`.
 **Missing:** everything §10 asks for. No calendar, user-listing, free-slot or appointment
 code exists — `ABSENT` for all four. Six contact endpoints, one static key per sub-account,
 no retry.

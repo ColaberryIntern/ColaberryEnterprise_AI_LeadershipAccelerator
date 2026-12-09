@@ -17,7 +17,7 @@ function makeDeps(overrides: Partial<GhlMirrorDeps> = {}, enabled: any = true) {
     findLead: jest.fn().mockResolvedValue({ id: 7, source: 'open_house', ghl_contact_id: 'ghl-7' }),
     syncLeadToGhl: jest.fn().mockResolvedValue({ contactId: 'ghl-new' }),
     addContactNote: jest.fn().mockResolvedValue(undefined),
-    resolveApiKey: jest.fn().mockResolvedValue('key-school'),
+    resolveCredential: jest.fn().mockResolvedValue({ token: 'pit-school', locationId: 'ttBtJmxoLwjf18lIvvVD', accountKey: 'school_of_data_analytics' }),
     ...overrides,
   };
   return deps;
@@ -27,7 +27,7 @@ const ghlCalls = (d: GhlMirrorDeps) =>
   (d.findLead as jest.Mock).mock.calls.length
   + (d.syncLeadToGhl as jest.Mock).mock.calls.length
   + (d.addContactNote as jest.Mock).mock.calls.length
-  + (d.resolveApiKey as jest.Mock).mock.calls.length;
+  + (d.resolveCredential as jest.Mock).mock.calls.length;
 
 describe('mirrorToGhl: the switch', () => {
   it.each([false, 'false', null, undefined, 'yes'])('setting %p: no GHL call at all', async (value) => {
@@ -63,9 +63,11 @@ describe('mirrorToGhl: on', () => {
     const res = await mirrorToGhl({ event, leadId: 7, subject: 'Subj', body: 'Hello there' }, d);
     expect(res).toEqual({ mirrored: true, contactId: 'ghl-7' });
     expect(d.addContactNote).toHaveBeenCalledTimes(1);
-    const [contactId, note, apiKey] = (d.addContactNote as jest.Mock).mock.calls[0];
+    const [contactId, note, credential] = (d.addContactNote as jest.Mock).mock.calls[0];
     expect(contactId).toBe('ghl-7');
-    expect(apiKey).toBe('key-school');
+    // The note must carry the SAME sub-account the contact lives in. A v2 credential is a
+    // token and a location, and the location is what actually addresses the sub-account.
+    expect(credential).toEqual({ token: 'pit-school', locationId: 'ttBtJmxoLwjf18lIvvVD', accountKey: 'school_of_data_analytics' });
     expect(note).toContain('Subject: Subj');
     expect(note).toContain('Hello there');
     expect(d.syncLeadToGhl).not.toHaveBeenCalled();
@@ -86,7 +88,7 @@ describe('mirrorToGhl: on', () => {
   });
 
   it('unrouted account: no sync, no note', async () => {
-    const d = makeDeps({ resolveApiKey: jest.fn().mockResolvedValue(null) });
+    const d = makeDeps({ resolveCredential: jest.fn().mockResolvedValue(null) });
     expect(await mirrorToGhl({ event: 'email_sent', leadId: 7 }, d)).toEqual({ mirrored: false, reason: 'no_account' });
     expect(d.addContactNote).not.toHaveBeenCalled();
     expect(d.syncLeadToGhl).not.toHaveBeenCalled();
