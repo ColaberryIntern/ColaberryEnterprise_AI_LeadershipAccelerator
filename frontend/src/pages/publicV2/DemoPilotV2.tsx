@@ -7,7 +7,7 @@ import { identifyVisitor, trackEvent } from '../../utils/tracker';
 import { createIntake } from '../../services/enterpriseIntakeApi';
 import { PHONE_CONSENT_TEXT } from '../../config/consentText';
 import DemoPilotIntake from './DemoPilotIntake';
-import { PrivacyNote, SampleDemo } from './DemoPilotTrust';
+import { PrivacyNote, SampleBuild } from './DemoPilotTrust';
 import { DEMO_PILOT_EVENTS, funnelProps } from './demoPilotFunnel';
 import {
   DEPARTMENTS,
@@ -54,8 +54,7 @@ export function DemoPilotV2(): React.ReactElement {
   const started = useRef(false);
   useEffect(() => {
     if (!token) trackEvent(DEMO_PILOT_EVENTS.view, funnelProps(getUTMParams()));
-    // Only the first render of the form page counts as a view.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Only the first render of the form page counts as a view, so this runs once.
   }, []);
 
   const change = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): void => {
@@ -174,7 +173,7 @@ export function DemoPilotV2(): React.ReactElement {
                 Tell us about one process and two numbers. Then talk to our AI for 10 minutes, so our
                 first meeting starts with your pilot options.
               </p>
-              <SampleDemo onOpen={() => trackEvent(DEMO_PILOT_EVENTS.sample, funnelProps(getUTMParams()))} />
+              <SampleBuild onOpen={(which) => trackEvent(DEMO_PILOT_EVENTS.sample, funnelProps(getUTMParams(), { which }))} />
               <h2 id="cbv2-dp-next" className="cbv2-sr-only">
                 What happens after you send this
               </h2>

@@ -1,5 +1,5 @@
 /**
- * W50 - /demo-pilot converts (Ali, 2026-12-09, Q1 A): the sample demo before any ask, the process
+ * W50 - /demo-pilot converts (Ali, 2026-12-09, Q1 A): a sample Command Center, then its demo, before any ask; the process
  * before the contact details, a privacy note by the button, funnel events with their source, and
  * redirects that keep the source tag.
  */
@@ -16,7 +16,7 @@ jest.mock('react-router-dom', () => {
   };
 });
 import { DemoPilotV2 } from '../DemoPilotV2';
-import { PRIVACY_POINTS, SAMPLE_DEMO_SRC } from '../DemoPilotTrust';
+import { PRIVACY_POINTS, SAMPLE_CC_SRC, SAMPLE_DEMO_SRC } from '../DemoPilotTrust';
 import { DEMO_PILOT_EVENTS, funnelProps } from '../demoPilotFunnel';
 import RedirectKeepingQuery from '../../../components/publicV2/RedirectKeepingQuery';
 
@@ -28,22 +28,28 @@ const html = (): string =>
   );
 const textOf = (h: string): string => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
-describe('W50: the sample demo comes before any ask', () => {
-  it('shows the sample image, labelled as sample data, before the form starts', () => {
+describe('W50: the sample build comes before any ask, Command Center first', () => {
+  it('shows the Command Center, then the demo, both before the form starts', () => {
     const h = html();
-    const img = h.indexOf(SAMPLE_DEMO_SRC);
-    expect(img).toBeGreaterThan(-1);
-    expect(img).toBeLessThan(h.indexOf('<form'));
-    expect(textOf(h)).toContain('It is sample data, not a client');
+    const cc = h.indexOf(SAMPLE_CC_SRC);
+    const demo = h.indexOf(SAMPLE_DEMO_SRC);
+    expect(cc).toBeGreaterThan(-1);
+    // Ali, 2026-12-09: the Command Center is how they imagine the business; the demo is how it runs.
+    expect(cc).toBeLessThan(demo);
+    expect(demo).toBeLessThan(h.indexOf('<form'));
   });
 
-  it('describes the image for screen readers, including that it is simulated', () => {
+  it('labels both as sample work for a fictional company', () => {
+    const t = textOf(html());
+    expect(t).toContain('This one is for a fictional millwork company');
+    expect(t).toContain('Sample data, not a client');
+    expect(html()).toMatch(/alt="Sample Command Center for a fictional company/);
     expect(html()).toMatch(/alt="Sample demo:[^"]*Simulated, not live/);
   });
 
-  it('names no client and states no figure in the caption', () => {
-    const cap = textOf(html().split('cbv2-dpx-sample-cap')[1] || '');
-    expect(cap).not.toMatch(/\$\s?\d|\d+%/);
+  it('states no figure in the sample captions', () => {
+    const block = textOf(html().split('What you get back')[1]?.split('<form')[0] || '');
+    expect(block).not.toMatch(/\$\s?\d|\d+%/);
   });
 });
 
