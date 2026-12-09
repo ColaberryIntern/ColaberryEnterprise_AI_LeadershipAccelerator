@@ -6,9 +6,16 @@
  * route takes an empty body), so no HTML or text from the board can reach Basecamp. The Basecamp feed (EI4a) is not in
  * it yet (build note 2). Kept OUT of Basecamp on purpose, because that list is read by more people than Ali:
  *   - every amount: pricing never goes to Basecamp. The pilot options, the options email and the proposal are left out
- *     whole, and every free-text line that names money (govPricing MONEY, or a bare figure like "48000") is replaced;
- *   - contact details (email, phone), emails and calls with them, transcripts.
- * Every value is HTML-escaped into the template; numbers we compute ourselves (people, hours a year) are not scrubbed.
+ *     whole, and every free-text line that names money is replaced WHOLE by HIDDEN (scrubLine). Money is govPricing's
+ *     MONEY (symbols, codes, pricing words) plus, for an intake's own words (EI2 attempt 2): a scaled figure ("48k",
+ *     "48 thousand", "2 million"; a bare "m" only on 2+ digits, so the company "3M" stays), a bare figure of 5+ digits or
+ *     with thousands commas ("48000", "48,000"), and a figure of 4+ digits next to pay / spend / budget / cost / price /
+ *     fee / rate / monthly / annually / a year / per ("we pay 9000 monthly");
+ *   - contact details: every email address and phone number INSIDE any free-text field is replaced by "[contact hidden]"
+ *     (scrubLine runs on every field the template prints: name, role, department, start, service, process, the write-up,
+ *     every timeline line including the lost reason); emails and calls with them and transcripts are not in it at all.
+ * Every value is HTML-escaped into the template; numbers we compute ourselves (people, hours a year) are printed only when
+ * they are finite numbers, else "—".
  *
  * Idempotency: claimed first in intake_bc_events (lazy, PRIMARY KEY (intake_id, event_key)) by
  * 'brief:<YYYY-MM-DD Central>:<sha256(html)[0:16]>': the same Brief twice a day posts once ("just posted"); a changed
@@ -24,16 +31,33 @@ import { MONEY } from '../board/govPricing';
 import { isUnavailable, type ClientFile } from './enterpriseClientFile';
 
 export const HIDDEN = '[left out: amounts stay off Basecamp]';
+export const CONTACT_HIDDEN = '[contact hidden]';
 const BARE_AMOUNT = /\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b|\b\d{5,}(?:\.\d+)?\b/;
+// A scaled figure: 48k, 48K, 4.5 mm, 2bn, 48 thousand, 2 million. "m" alone only after 2+ digits or a decimal (3M is a company).
+const SCALED = /\b\d[\d.,]*\s?(?:k|mm|bn|thousand|million|billion)\b|\b(?:\d{2,}|\d+\.\d+)\s?m\b/i;
+const MONEY_WORD = String.raw`(?:\b(?:pay|pays|paid|paying|spend|spends|spent|spending|budget(?:s|ed)?|costs?|costing|price[ds]?|fees?|rates?|monthly|annually|yearly|per)\b|\ba\s+(?:year|month)\b)`;
+// A figure of 4+ digits within a few words of a money word, either side ("we pay 9000 monthly", "9000 a month").
+const NEAR_MONEY = new RegExp(`${MONEY_WORD}[^.;\\n]{0,40}?\\b\\d{4,}\\b|\\b\\d{4,}\\b[^.;\\n]{0,40}?${MONEY_WORD}`, 'i');
+const EMAIL = /[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[a-z]{2,}/gi;
+// 214-555-1234, (214) 555-1234, 214.555.1234, +1 214 555 1234, 2145551234.
+const PHONE = /(?:\+?\d{1,2}[\s.-]?)?(?:\(\d{3}\)|\b\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/g;
 const LINE_CAP = 300;
 
 const esc = (v: unknown): string => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 
-/** Pure. One line of customer or AI text, safe for Basecamp: an amount anywhere in it hides the whole line. */
-export function scrubLine(v: unknown): string {
-  const s = String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, LINE_CAP);
-  return MONEY.test(s) || BARE_AMOUNT.test(s) ? HIDDEN : s;
+/** Pure. Does this text name an amount (govPricing MONEY, or one of the intake rules above)? */
+export function namesAmount(s: string): boolean {
+  return MONEY.test(s) || BARE_AMOUNT.test(s) || SCALED.test(s) || NEAR_MONEY.test(s);
 }
+
+/** Pure. One line of customer or AI text, safe for Basecamp: emails and phone numbers in it are replaced, then an amount
+ * anywhere in what is left hides the whole line. */
+export function scrubLine(v: unknown): string {
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim().replace(EMAIL, CONTACT_HIDDEN).replace(PHONE, CONTACT_HIDDEN).slice(0, LINE_CAP);
+  return namesAmount(s) ? HIDDEN : s;
+}
+/** Pure. A count we print ourselves: a finite number, else "—" (never NaN). */
+const count = (n: unknown): string => (n === null || n === undefined || n === '' || !Number.isFinite(Number(n)) ? '—' : String(Number(n)));
 
 export const centralDay = (d: Date): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 const when = (iso: string | null | undefined): string => {
@@ -56,8 +80,8 @@ export function briefHtml(f: ClientFile, now: Date): string {
       li('Stage', scrubLine(b.stage)),
       li('Contact', scrubLine([b.fullName, b.role].filter(Boolean).join(', '))),
       li('Department', scrubLine(b.department)),
-      li('People doing the work', b.peopleCount == null ? '' : String(Number(b.peopleCount))),
-      li('Hours a year', b.hoursPerYear == null ? '' : String(Number(b.hoursPerYear))),
+      li('People doing the work', count(b.peopleCount)),
+      li('Hours a year', count(b.hoursPerYear)),
       li('Wants to start', scrubLine(b.startTiming)),
       li('Service', scrubLine(b.service)),
       '</ul>');

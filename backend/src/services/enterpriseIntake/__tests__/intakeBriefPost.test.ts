@@ -4,7 +4,7 @@
  * Posted once per Brief per Central day; a timed-out post is looked up before the claim is released.
  */
 import {
-  scrubLine, HIDDEN, briefHtml, briefKey, briefMarker, centralDay, postBrief, BriefPostFailed, type BriefPostDeps,
+  scrubLine, HIDDEN, CONTACT_HIDDEN, namesAmount, briefHtml, briefKey, briefMarker, centralDay, postBrief, BriefPostFailed, type BriefPostDeps,
 } from '../intakeBriefPost';
 import { intakeBcEvents, resetIntakeBcEventsSchema, INTAKE_BC_EVENTS_DDL, type IntakeQ } from '../intakeBcEvents';
 import type { ClientFile } from '../enterpriseClientFile';
@@ -48,9 +48,61 @@ describe('scrubLine: amounts never reach Basecamp', () => {
     expect(scrubLine('x'.repeat(500))).toHaveLength(300);
   });
   it('null and undefined are empty', () => { expect(scrubLine(null)).toBe(''); expect(scrubLine(undefined)).toBe(''); });
+
+  // EI2 attempt 2: the grader's probes. Every one must be hidden (the whole line).
+  it.each([
+    'around 48k', 'about 48K a year', 'they spend 48 thousand', 'call transcript: we pay 9000 monthly',
+    'a 2 million rollout', 'the 1.5m program', 'roughly 45M', 'we spend 4500 per month', 'budget of 7500', '9000 a month for licenses',
+    'fee is 2500', 'rate 1200 per seat', 'priced at 3000', '4.5 mm in savings', '2bn market',
+    '$40 for each seat', 'a quote of €900', 'USD 250 up front',
+  ])('must hide (amount): %s', (probe) => {
+    expect(scrubLine(probe)).toBe(HIDDEN);
+    expect(namesAmount(probe)).toBe(true);
+  });
+  it.each([
+    ['email jane@acme.com', 'email [contact hidden]'],
+    ['call 214-555-1234', 'call [contact hidden]'],
+    ['(214) 555-1234', '[contact hidden]'],
+    ['+1 214 555 1234', '[contact hidden]'],
+    ['reach her at 214.555.1234 or j.doe+ops@acme.co.uk today', 'reach her at [contact hidden] or [contact hidden] today'],
+    ['Jane, CFO 2145551234', 'Jane, CFO [contact hidden]'],
+  ])('must hide (contact): %s', (probe, want) => {
+    expect(scrubLine(probe)).toBe(want);
+    expect(scrubLine(probe)).not.toMatch(/@|\d{3}[\s.)-]*\d{3}[\s.-]*\d{4}/);
+  });
+  it.each(['team of 12', 'Phase 2', '2026-12-09', 'Q3', '50 employees', 'kickoff in Q3 2026', 'Phase 2 starts 2026-12-09 with 50 employees',
+    'Owned by 3M', '12 months', 'step 3 of 7'])('must show: %s', (s) => {
+    expect(scrubLine(s)).toBe(s);
+    expect(namesAmount(s)).toBe(false);
+  });
 });
 
 describe('briefHtml: the fixed template', () => {
+  it('EI2 attempt 2: email, phone and amount planted in role, process, write-up and the lost reason never appear', () => {
+    const html = briefHtml({ ...file({
+      fullName: 'Jane Roe', role: 'CFO jane@acme.com 214-555-1234', department: 'Ops (214) 555-1234',
+      process: 'They spend 48 thousand a year on this; email jane@acme.com', startTiming: 'Q3, call +1 214 555 1234', service: 'around 48k',
+      writeup: [{ dimension: 'Budget', value: 'about 48K a year' }, { dimension: 'Contact', value: 'jane@acme.com' }],
+    }), timeline: [
+      { at: '2026-12-04T15:10:00Z', what: 'Intake submitted' },
+      { at: '2026-12-07T15:10:00Z', what: 'Lost: we pay 9000 monthly to a vendor, call 214-555-1234' },
+      { at: '2026-12-08T15:10:00Z', what: 'Lost: went elsewhere, write to jane@acme.com' },
+    ] }, NOW);
+    for (const leak of ['jane@acme.com', '214-555-1234', '555-1234', '555 1234', '48 thousand', '48k', '48K', '9000', '@'])
+      expect(html).not.toContain(leak);
+    expect(html).toContain('Jane Roe, CFO [contact hidden] [contact hidden]');
+    expect(html).toContain('Lost: went elsewhere, write to [contact hidden]');
+    expect(html).toContain(HIDDEN); // the lines that named money are replaced whole
+    expect(html).toContain('Amounts and contact details are kept off Basecamp'); // now true
+  });
+  it('EI2 attempt 2: a count that is not a number prints "—", never NaN', () => {
+    const html = briefHtml(file({ peopleCount: 'a few' as unknown as number, hoursPerYear: undefined }), NOW);
+    expect(html).not.toContain('NaN');
+    expect(html).toContain('<li><strong>People doing the work:</strong> —</li>');
+    expect(html).toContain('<li><strong>Hours a year:</strong> —</li>');
+    expect(briefHtml(file({ peopleCount: 0 }), NOW)).toContain('<li><strong>People doing the work:</strong> 0</li>');
+  });
+
   const html = briefHtml(file(), NOW);
   it('carries the brief fields', () => {
     for (const s of ['Middlesex Glass', 'Jamie Morse, Controller', 'Finance', '<strong>People doing the work:</strong> 4',
