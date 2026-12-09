@@ -15,6 +15,7 @@ import { GROWTH_JOURNEY_AGENT_ENTRIES } from './agentRegistry/growthJourneyAgent
 import { AGENT_DOMAIN_PLAN_SYNC_ENTRIES } from './agentRegistry/agentDomainPlanSyncAgents';
 import { BOARD_TICKET_SYNC_ENTRIES } from './agentRegistry/boardTicketSyncAgents';
 import { GOV_PROGRESS_ENTRIES } from './agentRegistry/govProgressAgents';
+import { INTAKE_PROGRESS_ENTRIES } from './agentRegistry/intakeProgressAgents';
 import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from './agentRegistry/weeklyLiveBuzzWatchAgents';
 import { MARKETPLACE_CONTENT_PURGE_ENTRIES } from './agentRegistry/marketplaceContentPurgeAgents';
 import { DOMAIN_AGENT_ENTRIES } from './agentRegistry/domainAgents';
@@ -3106,6 +3107,7 @@ const AGENT_REGISTRY: AgentSeedEntry[] = [
   ...WEEKLY_LIVE_BUZZ_WATCH_ENTRIES,
   ...MARKETPLACE_CONTENT_PURGE_ENTRIES,
   ...GOV_PROGRESS_ENTRIES,
+  ...INTAKE_PROGRESS_ENTRIES,
   {
     agent_name: 'workforce_intelligence_engine',
     agent_type: 'ticket_creator_identity',

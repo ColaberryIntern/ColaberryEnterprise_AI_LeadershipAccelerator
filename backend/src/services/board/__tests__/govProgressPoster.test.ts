@@ -163,6 +163,12 @@ describe('Basecamp down', () => {
     expect(w.state.posts).toHaveLength(0); expect(w.state.keys.size).toBe(0);
     expect(w.state.logs.some(([, e, c]) => e === 'gov_progress_post_failed' && c === 'BasecampIdentityMismatch')).toBe(true);
   });
+  it('the logged class is errorClass or the name; a snake error_class is not read (bcTimeBudget snake:false)', async () => {
+    const w = world({ acts: [tab('w1', 1)] });
+    w.state.failPost = () => Object.assign(new Error('x'), { error_class: 'RateLimitError' });
+    await runGovProgress(w.deps);
+    expect(w.state.logs.some(([, e, c]) => e === 'gov_progress_post_failed' && c === 'Error')).toBe(true);
+  });
   it('a read failure skips the contract (logged), the run goes on', async () => {
     const w = world({ acts: [tab('w1', 1)] });
     w.deps.activity = async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); };

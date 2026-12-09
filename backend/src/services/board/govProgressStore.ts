@@ -2,6 +2,7 @@ import { QueryTypes } from 'sequelize';
 import type { Activity, Cursor, DoneTab, ProgressContract, ProgressDeps } from './govProgressPoster';
 import type { ProgressRow } from './govProgressFlags';
 import { WORK_TABS_DDL } from './govWorkTabsDdl';
+import { within as withinBudget, FeedTimeout } from './bcTimeBudget';
 
 /**
  * govProgressStore (GP4, CC-20261205-sch1): the database side of the gov progress poster.
@@ -20,14 +21,7 @@ type Q = <T>(sql: string, replacements: Record<string, unknown>) => Promise<T[]>
 /** GP4 attempt 2: one queue card's flag inputs. working = not submitted and no outcome yet (stale only then). */
 export interface ProgressCardRow extends ProgressRow { projectId: string; working: boolean }
 
-async function within<T>(p: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const t = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error('gov progress read timed out'), { name: 'TimeoutError' })), READ_TIMEOUT_MS);
-    timer.unref?.();
-  });
-  try { return await Promise.race([p, t]); } finally { if (timer) clearTimeout(timer); }
-}
+const within = <T>(p: Promise<T>): Promise<T> => withinBudget(p, READ_TIMEOUT_MS, () => new FeedTimeout('gov progress read timed out'));
 
 const defaultQ: Q = async <T>(sql: string, replacements: Record<string, unknown>) => {
   const { sequelize } = await import('../../config/database');

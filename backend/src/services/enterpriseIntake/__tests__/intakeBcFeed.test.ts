@@ -103,6 +103,15 @@ describe('intakeBcFeed', () => {
     expect(w2.warns).toEqual([['intake_bc_feed_failed', { intake_id: ID, error_class: 'UpstreamUnavailable', served: 'stale' }]]);
     expect(w.warns.map((x) => x[1].served)).toEqual(['unavailable']);
   });
+
+  it('the warn names a class, never the message: a bare Error is UpstreamUnavailable, a named one keeps its name', async () => {
+    for (const [err, cls] of [[new Error('https://3.basecamp.com/x'), 'UpstreamUnavailable'], [Object.assign(new Error('x'), { name: 'AuthError' }), 'AuthError']] as const) {
+      const w = world();
+      w.deps.getAll = (async () => { throw err; }) as IntakeFeedDeps['getAll'];
+      await w.feed.feed(ID, LIST);
+      expect(w.warns.map((x) => x[1].error_class)).toEqual([cls]);
+    }
+  });
   it('a read over the 10 s budget is a TimeoutError: unavailable with no copy', async () => {
     jest.useFakeTimers();
     try {

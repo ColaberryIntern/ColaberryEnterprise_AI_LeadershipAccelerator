@@ -16,6 +16,7 @@
  * Not handled: an edit made in Basecamp shows after at most 120 s; a restart drops the cache.
  */
 import { htmlToText } from '../board/govBcFeed';
+import { within, errorClassOf } from '../board/bcTimeBudget';
 
 export interface IntakeFeedItem { kind: 'comment' | 'open' | 'completed'; id: string; at: string; who: string; text: string }
 export interface IntakeBcFeed { items: IntakeFeedItem[]; stale?: true; staleSince?: string; unavailable?: true; noTicket?: true }
@@ -41,16 +42,7 @@ export const INTAKE_FEED_DONE_DAYS = 14;
 const PAGES = 3;
 
 const iso = (d: unknown): string => { const t = new Date(String(d ?? '')); return Number.isNaN(t.getTime()) ? '' : t.toISOString(); };
-const errorClass = (err: unknown): string => {
-  const e = err as { error_class?: string; errorClass?: string; name?: string } | null;
-  return e?.error_class || e?.errorClass || (e?.name && e.name !== 'Error' ? e.name : '') || 'UpstreamUnavailable';
-};
-class FeedTimeout extends Error { constructor() { super('Basecamp read over budget'); this.name = 'TimeoutError'; } }
-async function within<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const t = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new FeedTimeout()), ms); timer.unref?.(); });
-  try { return await Promise.race([p, t]); } finally { if (timer) clearTimeout(timer); }
-}
+const errorClass = (err: unknown): string => errorClassOf(err, { plainError: false, fallback: 'UpstreamUnavailable' });
 
 export function createIntakeBcFeed(deps: IntakeFeedDeps) {
   const now = deps.now ?? Date.now;

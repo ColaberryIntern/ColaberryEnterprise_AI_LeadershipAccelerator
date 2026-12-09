@@ -1,6 +1,7 @@
 import { maskMoney } from './govPricing';
 import { ctParts, UPDATES_PAUSED_AFTER } from './govProgressFlags';
 import { centralTime } from './govWorkTabs';
+import { errorClassOf } from './bcTimeBudget';
 
 /**
  * govProgressPoster (GP4, CC-20261205-sch1; Ali: "make sure the interns gov project is updating bc consistently while the
@@ -84,7 +85,7 @@ export interface RunSummary { contracts: number; posted: number; folded: number;
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const clean = (s: string | null | undefined, fallback: string): string => esc(maskMoney(String(s ?? '').trim()) || fallback);
-const errorClass = (err: unknown): string => (err as { errorClass?: string; name?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
+const errorClass = (err: unknown): string => errorClassOf(err, { snake: false });
 
 /** GP4 attempt 2: the visible marker every progress, fold and digest comment ends with (Basecamp drops hidden markup).
  * Bracketed so one key is never a prefix match of another. */

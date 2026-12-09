@@ -4174,6 +4174,7 @@ export function startScheduler(): void {
   void import('./scheduling/govProgressCrons').then((m) => m.registerGovProgressCrons()); // GP4: gov progress notes on Basecamp
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
+  void import('./scheduling/intakeProgressCrons').then((m) => m.registerIntakeProgressCrons()); // EI4b: E-Intake progress notes on Basecamp
 }
 
 // ---------------------------------------------------------------------------

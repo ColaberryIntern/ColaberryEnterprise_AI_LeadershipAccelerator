@@ -1,4 +1,5 @@
 import type { GovBcFeedOps } from '../factory/govBasecampClient';
+import { within, errorClassOf } from './bcTimeBudget';
 
 /**
  * govBcFeed (GP2, CC-20261205-sch1): "From Basecamp" for one gov contract. The contract's gov ticket (board_tickets) names
@@ -52,19 +53,8 @@ export function htmlToText(html: string, cap = TEXT_CAP): string {
   return text.length > cap ? `${text.slice(0, cap - 1)}…` : text;
 }
 
-/** Errors as a stable class for the warn line (never the message, which may carry a URL). */
-function errorClass(err: unknown): string {
-  const e = err as { errorClass?: string; name?: string } | null;
-  return e?.errorClass || e?.name || 'UnknownError';
-}
-
-class FeedTimeout extends Error { constructor() { super('Basecamp read over budget'); this.name = 'TimeoutError'; } }
-
-async function within<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const t = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new FeedTimeout()), ms); timer.unref?.(); });
-  try { return await Promise.race([p, t]); } finally { if (timer) clearTimeout(timer); }
-}
+/** Errors as a stable class for the warn line (never the message, which may carry a URL). within: bcTimeBudget.ts. */
+const errorClass = (err: unknown): string => errorClassOf(err, { snake: false });
 
 export function createGovBcFeed(deps: FeedDeps) {
   const now = deps.now ?? Date.now;

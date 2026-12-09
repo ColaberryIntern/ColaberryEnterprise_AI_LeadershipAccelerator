@@ -72,6 +72,13 @@ describe('govBcFeed', () => {
     expect(r.warn.mock.calls[0][2]).toMatchObject({ error_class: 'UpstreamUnavailable', served: 'unavailable' });
   });
 
+  it('the class comes from errorClass or the name (a snake error_class is not read), never the message', async () => {
+    const err = Object.assign(new Error('https://3.basecamp.com/x'), { error_class: 'RateLimitError' });
+    const r = rig({}, { recentComments: jest.fn(async () => { throw err; }) });
+    await r.feed.feed('p1');
+    expect(r.warn.mock.calls[0][2]).toMatchObject({ error_class: 'Error' });
+  });
+
   it('a ticket read that fails is a failure like any other (unavailable, not a throw)', async () => {
     const r = rig({ ticket: jest.fn(async () => { throw new Error('db'); }) });
     expect(await r.feed.feed('p1')).toEqual({ items: [], unavailable: true });

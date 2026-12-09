@@ -36,6 +36,7 @@
  */
 import { createHash } from 'crypto';
 import { MONEY } from '../board/govPricing';
+import { errorClassOf } from '../board/bcTimeBudget';
 import { isUnavailable, type ClientFile } from './enterpriseClientFile';
 
 export const HIDDEN = '[left out: amounts stay off Basecamp]';
@@ -152,8 +153,6 @@ export interface BriefPostDeps {
 }
 export type BriefPostOutcome = { posted: true; key: string } | { posted: false; reason: 'just_posted' | 'identity_mismatch' };
 
-const errorClassOf = (err: unknown): string => (err as { error_class?: string; errorClass?: string; name?: string })?.error_class
-  || (err as { errorClass?: string })?.errorClass || (err as Error)?.name || 'UnknownError';
 
 /** Post one Brief. The caller has already checked that the intake has a Basecamp list. Throws on a failed post. */
 export async function postBrief(intakeId: string, file: ClientFile, now: Date, deps: BriefPostDeps): Promise<BriefPostOutcome> {
