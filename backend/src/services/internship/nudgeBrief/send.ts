@@ -19,7 +19,7 @@
  */
 import { guardedSendMail } from '../../emailService';
 import { sendOnce, type SendOnceResult } from '../../email/idempotentSend';
-import { isKillSwitchActive } from '../../launchSafety';
+import { readAutomatedSendStop } from '../../automatedSendStop';
 import { checkEscalation } from './escalationGate';
 import { briefProblems } from './types';
 import type { NudgeBrief } from './types';
@@ -112,7 +112,8 @@ export async function sendBrief({ brief, body, subject, dryRun, now = new Date()
 
   // Checked before the dry-run branch: a preview that renders a message the system would refuse to
   // send is worse than no preview.
-  if (await isKillSwitchActive()) return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_nudge_brief')).stopped) return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
 
   const businessEventId = briefEventId(brief.enrollmentId, now);
   if (dryRun) return { ...base, outcome: 'dry_run', subject, businessEventId };

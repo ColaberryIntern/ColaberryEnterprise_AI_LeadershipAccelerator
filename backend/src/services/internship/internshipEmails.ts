@@ -1,6 +1,6 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
-import { isKillSwitchActive } from '../launchSafety';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import { buildStudentFacingReason, type InternshipReasonCode } from './internshipReasonCodes';
 
 /**
@@ -221,7 +221,8 @@ export async function sendDecisionEmail(params: {
   const nowMs = params.nowMs ?? Date.now();
 
   // The global stop must actually stop outbound mail, not merely flip a flag.
-  if (await isKillSwitchActive()) {
+  // Stop guard R4: strict reader, so an unreadable switch counts as stopped (it used to read "off").
+  if ((await readAutomatedSendStop('internship_decision_email')).stopped) {
     return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: '' };
   }
 
