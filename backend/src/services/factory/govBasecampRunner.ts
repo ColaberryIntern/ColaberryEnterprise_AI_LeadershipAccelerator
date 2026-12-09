@@ -41,7 +41,7 @@ import { promises as fs } from 'fs';
 import { govEventSchema, planGovEvent, planNeedsOps, type CommentPlan, type GovEvent, type GovPhase, type NeedsPlan, type PdfSource,
   type TodoState } from './govBasecamp';
 import { GovBcError, httpGovBcClient, type GovBcClient } from './govBasecampClient';
-import { sqlGovBcEventStore, type GovBcEventStore } from './govBasecampStore';
+import { sqlGovBcEventStore, won, type GovBcEventStore } from './govBasecampStore';
 import type { ResultSummaryInput } from './govResultSummaryPdf';
 import { govLeadEmail } from '../board/govTeam';
 
@@ -123,22 +123,34 @@ async function runComment(plan: CommentPlan, ev: GovEvent, t: GovTicketRef, deps
   const claim = await deps.store.claim(ev.projectId, plan.key);
   if (claim === 'busy') return { outcome: 'in_flight', writes };
   let outcome: GovEventOutcome = claim === 'done' ? 'already' : 'posted';
-  if (claim === 'claimed') {
+  if (won(claim)) {
+    // GP4 attempt 4: look for the marker only when an earlier write of THIS key may have landed: a stale takeover, or a
+    // retry after this call's own post failed. A fresh claim skips the lookup (nothing with this key exists yet), so a
+    // to-do with hundreds of comments never blocks a post. A post that TIMED OUT keeps its pending row (not released):
+    // the next fire after STALE_MINUTES takes it over as 'reclaimed' and looks first, so it is never posted twice.
+    let mayHaveLanded = claim === 'reclaimed', timedOut = false;
     try {
       // PDFs only for a claimed write (a duplicate renders nothing); a render or file failure releases the claim.
       const pdfs = await Promise.all(plan.attachments.map(async (a) => ({ name: a.name, bytes: await loadPdf(a.source, deps) })));
       const id = await withRetry(async () => {
-        const existing = await client.findCommentWithMarker(t.todoId, plan.marker);
-        if (existing) { outcome = 'already'; return existing; }
+        if (mayHaveLanded) {
+          const existing = await client.findCommentWithMarker(t.todoId, plan.marker);
+          if (existing) { outcome = 'already'; return existing; }
+        }
         const sgids: string[] = [];
         for (const p of pdfs) { sgids.push(await client.uploadPdf(p.name, p.bytes)); writes++; }
-        const made = await client.postComment(t.todoId, plan.render(sgids));
+        let made: string;
+        try { made = await client.postComment(t.todoId, plan.render(sgids)); } catch (e) {
+          mayHaveLanded = true; // a retry looks first
+          if (e instanceof GovBcError && e.errorClass === 'TimeoutError') timedOut = true; // once, for the whole call
+          throw e;
+        }
         writes++;
         return made;
       }, deps.sleep);
       await deps.store.markDone(ev.projectId, plan.key, id);
     } catch (err) {
-      await deps.store.release(ev.projectId, plan.key);
+      if (!timedOut) await deps.store.release(ev.projectId, plan.key); // a timed-out post stays pending: see above
       throw err;
     }
   }
@@ -165,7 +177,7 @@ async function runNeeds(plan: NeedsPlan, ev: GovEvent, t: GovTicketRef, deps: Go
     if (found) {
       todoId = found.id; state = found;
       // A to-do created by a run whose ledger write failed: adopt it into the ledger.
-      if ((await deps.store.claim(ev.projectId, plan.key)) === 'claimed') await deps.store.markDone(ev.projectId, plan.key, found.id);
+      if (won(await deps.store.claim(ev.projectId, plan.key))) await deps.store.markDone(ev.projectId, plan.key, found.id);
     }
   }
   const ops = planNeedsOps(plan.count, plan.title, state);
@@ -174,7 +186,7 @@ async function runNeeds(plan: NeedsPlan, ev: GovEvent, t: GovTicketRef, deps: Go
   for (const op of ops) {
     if (op === 'create') {
       const claim = await deps.store.claim(ev.projectId, plan.key);
-      if (claim !== 'claimed') return { outcome: claim === 'busy' ? 'in_flight' : 'already', writes };
+      if (!won(claim)) return { outcome: claim === 'busy' ? 'in_flight' : 'already', writes };
       try {
         const due = plan.dueOn ?? new Date(deps.now().getTime() + NEEDS_DUE_DAYS * 86400_000).toISOString().slice(0, 10);
         const id = await withRetry(async () => {

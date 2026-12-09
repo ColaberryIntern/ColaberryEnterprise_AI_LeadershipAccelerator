@@ -301,28 +301,25 @@ describe('GP4 attempt 2: a post that timed out may have landed (the ref marker)'
     expect(w.state.keys.has('prog:tab_started:w1')).toBe(true);
     expect(w.state.cursor!.failures).toBe(0);
   });
-  it('GP4 attempt 3: a lookup past the page cap (PaginationCapped, unknown) posts nothing that run; a sure answer later posts once', async () => {
-    const w = world({ acts: [tab('w1', 1)] });
-    w.state.failPost = 1;
-    await runGovProgress(w.deps); // fails plainly, so the next run is a retry and looks first
-    w.state.findFails = 1; w.state.findClass = 'PaginationCapped';
-    const s = await runGovProgress(w.deps);
-    expect(s).toMatchObject({ posted: 0, failed: 1 });
-    expect(w.state.bc).toHaveLength(0);
-    expect(w.state.keys.has('prog:tab_started:w1')).toBe(false);
-    expect(w.state.logs.some(([lvl, , ec]) => lvl === 'warn' && ec === 'PaginationCapped')).toBe(true);
-    await runGovProgress(w.deps);
-    expect(w.state.bc).toHaveLength(1);
-  });
-  it('a plain failure (not a timeout) never looks: released, and the retry posts once', async () => {
+  it('GP4 attempt 4: a plain failure (not a timeout) never looks, and neither does the retry: nothing with that key can have landed', async () => {
     const w = world({ acts: [tab('w1', 1)] });
     w.state.failPost = 1;
     const find = jest.spyOn(w.deps, 'findMarker');
     await runGovProgress(w.deps);
-    expect(find).not.toHaveBeenCalled();
+    expect(w.state.cursor).toMatchObject({ failures: 1, unsure: [] });
     await runGovProgress(w.deps);
-    expect(find).toHaveBeenCalledTimes(1); // the retry run looks first: not there, so it posts
+    expect(find).not.toHaveBeenCalled(); // attempt 3 looked up every post once failures > 0
     expect(w.state.bc).toHaveLength(1);
+    expect(w.state.cursor).toMatchObject({ failures: 0, unsure: [] });
+  });
+  it('GP4 attempt 4: only the unsure key is looked up; the other events of that run are posted straight away', async () => {
+    const w = world({ acts: [tab('w1', 1), ver('v1', 2)] });
+    w.state.cursor = { ...w.state.cursor!, failures: 1, unsure: ['prog:tab_started:w1'] };
+    const find = jest.spyOn(w.deps, 'findMarker');
+    expect(await runGovProgress(w.deps)).toMatchObject({ posted: 2, failed: 0 });
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(find.mock.calls[0][1]).toBe(progressMarker('prog:tab_started:w1'));
+    expect(w.state.cursor).toMatchObject({ failures: 0, unsure: [] });
   });
   it('a timed-out fold and a timed-out digest are kept the same way', async () => {
     const w = world({ acts: [tab('w1', 1)], cursor: { lastScanAt: at(0), lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: true, failures: 0 } });

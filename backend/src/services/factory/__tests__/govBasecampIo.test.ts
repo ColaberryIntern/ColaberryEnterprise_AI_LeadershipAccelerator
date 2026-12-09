@@ -24,11 +24,12 @@ describe('sqlGovBcEventStore', () => {
     expect(seen[0]).toContain('ON CONFLICT (project_id, event_key) DO NOTHING');
   });
 
-  it('reports done, busy, and takes over a stale pending row', async () => {
+  it('reports done, busy, and takes over a stale pending row as reclaimed (its earlier write may have landed)', async () => {
     expect(await sqlGovBcEventStore(fakeQuery([[], [], [{ status: 'done' }]]).q).claim('p', 'k')).toBe('done');
     expect(await sqlGovBcEventStore(fakeQuery([[], [], [{ status: 'pending' }]]).q).claim('p', 'k')).toBe('busy');
     const stale = fakeQuery([[], [{ id: '1' }]]);
-    expect(await sqlGovBcEventStore(stale.q).claim('p', 'k')).toBe('claimed');
+    expect(await sqlGovBcEventStore(stale.q).claim('p', 'k')).toBe('reclaimed');
+    expect(await sqlGovBcEventStore(fakeQuery([[{ id: '1' }]]).q).claim('p', 'k')).toBe('claimed');
     expect(stale.seen[1]).toContain("status = 'pending'");
   });
 
@@ -114,15 +115,17 @@ describe('httpGovBcClient', () => {
     expect(await httpGovBcClient('b', f as unknown as typeof fetch).findCommentWithMarker('9', 'gov-evt:p:k')).toBe('3');
   });
 
-  it('GP4 attempt 3: past the page cap, "not found" is unknown (PaginationCapped), never "not posted"; found within it is sure', async () => {
+  it('GP4 attempt 4: past the page cap it answers "not found" (logged), never throws; found within it is found', async () => {
     const many = (hitOn: number | null) => jest.fn(async (u: string) => {
       const n = Number(/page=(\d+)/.exec(u)?.[1] ?? 1);
       return res(200, [{ id: n, content: n === hitOn ? 'ref gov-prog:x' : 'other' }], { Link: `<https://3.basecampapi.com/1/x.json?page=${n + 1}>; rel="next"` });
     });
     const capped = many(null);
-    await expect(httpGovBcClient('b', capped as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x'))
-      .rejects.toMatchObject({ name: 'GovBcError', errorClass: 'PaginationCapped', status: 0 });
+    const spies = (['warn', 'log', 'error'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
+    expect(await httpGovBcClient('b', capped as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x')).toBeNull();
     expect(capped).toHaveBeenCalledTimes(20);
+    expect(spies.flatMap((s) => s.mock.calls).map((c) => String(c[0])).join('\n')).toContain('gov_basecamp_pagination_capped');
+    spies.forEach((s) => s.mockRestore());
     expect(await httpGovBcClient('b', many(7) as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x')).toBe('7');
     const short = jest.fn(async () => res(200, [{ id: 1, content: 'other' }]));
     expect(await httpGovBcClient('b', short as unknown as typeof fetch).findCommentWithMarker('9', 'gov-prog:x')).toBeNull();

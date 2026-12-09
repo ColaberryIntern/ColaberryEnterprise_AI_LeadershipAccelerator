@@ -53,6 +53,7 @@ function fakeDeps(over: Partial<AskDeps> = {}) {
     client: () => bc,
     claim: async (t, k) => { if (claimed.has(t + k)) return false; claimed.add(t + k); return true; },
     release: jest.fn(async (t: string, k: string) => { claimed.delete(t + k); }),
+    flagged: async (t, k) => claimed.has(t + k),
     log: (e) => { logs.push(e); },
     ...over,
   };

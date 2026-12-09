@@ -19,10 +19,11 @@ import { centralTime } from './govWorkTabs';
  *
  * Idempotency: each event is claimed first by a unique key (claimEvent: 'prog:<kind>:<sourceId>'); a failed post is
  * released, so the next run retries it. Every comment ends with the visible marker "ref [gov-prog:<claimKey>]" (attempt 2):
- * a post that TIMED OUT may still have landed, so the marker is looked up before the claim is given back, and on a
- * contract whose last run failed it is looked up before every post; found → kept as posted, never posted twice.
- * A lookup that cannot be sure (more comments than the client reads: PaginationCapped) counts as a failure: nothing is
- * posted that run (attempt 3).
+ * a post that TIMED OUT may still have landed, so the marker is looked up before the claim is given back; found → kept
+ * as posted. Not found (or the look failed) → released, and the KEY is remembered in the cursor's 'unsure' list: the next
+ * run looks for that key's marker before posting it, so it is never posted twice. Attempt 4 (diagnostic): ONLY unsure keys
+ * are looked up. A fresh key is posted straight away, however many comments the to-do has (attempt 3 looked up every
+ * post once a contract had one failure, and a busy to-do stopped all its posts).
  * AT-MOST-ONCE, by design: if the process dies between the claim and the post (a deploy's SIGTERM, an OOM), the claim
  * stays and that one note is never posted. It is not retried, because the claim cannot tell "never sent" from "sent, the
  * answer lost", and a missing progress note is cheaper than a duplicate on a customer-visible to-do. The cursor still
@@ -54,7 +55,11 @@ export interface ProgressTicket { id: string; bucket: string; todoId: string }
 export interface ProgressContract { projectId: string; title: string; ticket: ProgressTicket }
 export interface Cursor {
   lastScanAt: string; lastActivityAt: string | null; lastDigestOn: string | null; doneTabs: string[]; overflow: boolean; failures: number;
+  /** GP4 attempt 4: keys whose post timed out and was not seen on Basecamp; each is looked up before it is posted again. */
+  unsure?: string[];
 }
+/** At most this many unsure keys are kept (oldest dropped). */
+export const UNSURE_MAX = 50;
 export interface ProgressDeps {
   enabled(): boolean;
   contracts(): Promise<ProgressContract[]>;
@@ -89,19 +94,21 @@ export const withRef = (text: string, claimKey: string): string => `${text}<br><
 type Outcome = 'posted' | 'held' | 'failed';
 /**
  * Claim, post (with its marker), and on a TimeoutError look for the marker before giving the claim back: a post that
- * timed out may have landed. `retrying` (the contract's last run failed): look for the marker BEFORE posting too, so a
- * post released after a timeout whose check also failed is never posted twice. Marker found → kept, counted as posted.
+ * timed out may have landed. Not seen → released AND added to 'unsure'; an unsure key is looked up BEFORE it is posted
+ * again. Only unsure keys are ever looked up first. Marker found → kept, counted as posted.
  */
-async function postOnce(c: ProgressContract, key: string, text: string, retrying: boolean, deps: ProgressDeps, event: string): Promise<Outcome> {
+async function postOnce(c: ProgressContract, key: string, text: string, unsure: Set<string>, deps: ProgressDeps, event: string): Promise<Outcome> {
   if (!(await deps.claim(c.ticket.id, key))) return 'held'; // an overlapping run has it
   const marker = progressMarker(key);
   try {
-    if (retrying && await deps.findMarker(c.ticket, marker)) return 'posted';
+    if (unsure.has(key) && await deps.findMarker(c.ticket, marker)) { unsure.delete(key); return 'posted'; }
     await deps.post(c.ticket, withRef(text, key));
+    unsure.delete(key);
     return 'posted';
   } catch (err) {
     if (errorClass(err) === 'TimeoutError') {
-      try { if (await deps.findMarker(c.ticket, marker)) return 'posted'; } catch { /* unknown: released below, checked again next run */ }
+      try { if (await deps.findMarker(c.ticket, marker)) { unsure.delete(key); return 'posted'; } } catch { /* unknown: unsure below */ }
+      unsure.add(key); // it may still land: the next run looks before posting it
     }
     await deps.release(c.ticket.id, key);
     deps.log('warn', event, { project: c.projectId, key }, errorClass(err));
@@ -157,7 +164,7 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
   const cur = await deps.cursor(c.projectId);
   if (!cur) { // first scan: a baseline, nothing replayed
     const done = await deps.doneTabs(c.projectId);
-    await deps.saveCursor(c.projectId, { lastScanAt: nowIso, lastActivityAt: null, lastDigestOn: null, doneTabs: done.map((t) => t.key), overflow: false, failures: 0 });
+    await deps.saveCursor(c.projectId, { lastScanAt: nowIso, lastActivityAt: null, lastDigestOn: null, doneTabs: done.map((t) => t.key), overflow: false, failures: 0, unsure: [] });
     return;
   }
   const [acts, done, handled] = await Promise.all([deps.activity(c.projectId, cur.lastScanAt), deps.doneTabs(c.projectId), deps.handledKeys(c.ticket.id)]);
@@ -168,12 +175,12 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
   const pending = events.filter((a) => !isHandled(a));
   const handledNow: Activity[] = events.filter(isHandled);
   let overflow = cur.overflow, failed = false, posted = false;
-  const retrying = cur.failures > 0; // the last run failed: a released post may have landed, so look before posting
+  const unsure = new Set(cur.unsure ?? []); // keys whose earlier post may have landed: only these are looked up first
 
   const room = pending.length ? CAP_PER_HOUR - await deps.recentPosts(c.ticket.id, new Date(now.getTime() - 3_600_000).toISOString()) : 0;
   if (pending.length && room > 0 && cur.overflow) {
     const last = pending[pending.length - 1];
-    const r = await postOnce(c, `prog:fold:${last.kind}:${last.id}`, foldText(pending.length, pending[0].at), retrying, deps, 'gov_progress_post_failed');
+    const r = await postOnce(c, `prog:fold:${last.kind}:${last.id}`, foldText(pending.length, pending[0].at), unsure, deps, 'gov_progress_post_failed');
     if (r === 'failed') failed = true;
     else {
       if (r === 'posted') { posted = true; sum.folded += pending.length; for (const a of pending) await deps.claim(c.ticket.id, foldedKey(a)); }
@@ -181,7 +188,7 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
     }
   } else if (pending.length && room > 0) {
     for (const a of pending.slice(0, room)) {
-      const r = await postOnce(c, eventKey(a), eventText(a), retrying, deps, 'gov_progress_post_failed');
+      const r = await postOnce(c, eventKey(a), eventText(a), unsure, deps, 'gov_progress_post_failed');
       if (r === 'failed') { failed = true; break; }
       if (r === 'posted') { posted = true; sum.posted++; }
       handledNow.push(a);
@@ -195,7 +202,7 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
     const todays = [...(await deps.activity(c.projectId, ctMidnight(today.ymd).toISOString())), ...doneEvents];
     const text = digestText(todays);
     if (text) {
-      const r = await postOnce(c, `digest:${today.ymd}`, text, retrying, deps, 'gov_progress_digest_failed');
+      const r = await postOnce(c, `digest:${today.ymd}`, text, unsure, deps, 'gov_progress_digest_failed');
       if (r === 'failed') failed = true;
       else { if (r === 'posted') { posted = true; sum.digests++; } lastDigestOn = today.ymd; } // 'held': an earlier run has it
     }
@@ -210,7 +217,7 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
     lastActivityAt: maxAt(acts.map((a) => a.at), cur.lastActivityAt ?? '') || null,
     lastDigestOn,
     doneTabs: [...new Set([...cur.doneTabs, ...handledNow.filter((a) => a.kind === 'tab_done').map((a) => a.id)])],
-    overflow, failures,
+    overflow, failures, unsure: [...unsure].filter((k) => !k.includes(',')).slice(-UNSURE_MAX),
   });
 }
 

@@ -38,11 +38,13 @@ export const CURSOR_DDL = `CREATE TABLE IF NOT EXISTS gov_progress_cursor (
   delivery_project_id uuid PRIMARY KEY, last_scan_at timestamptz NOT NULL, last_activity_at timestamptz,
   last_digest_on text, done_tabs text[] NOT NULL DEFAULT '{}', overflow boolean NOT NULL DEFAULT false,
   failures integer NOT NULL DEFAULT 0, updated_at timestamptz NOT NULL DEFAULT NOW())`;
+/** GP4 attempt 4: the keys whose post may have landed (govProgressPoster 'unsure'). Additive; a table made before it gets it here. */
+export const CURSOR_UNSURE_DDL = `ALTER TABLE gov_progress_cursor ADD COLUMN IF NOT EXISTS unsure text[] NOT NULL DEFAULT '{}'`;
 
 let ready: Promise<void> | null = null;
 async function ensureCursorTable(q: Q): Promise<void> {
   // gov_work_tabs is lazy too (govWorkTabsDdl.ts): ensured here, or every read that names it fails 42P01 until a tab is opened.
-  if (!ready) ready = (async () => { await q(CURSOR_DDL, {}); for (const sql of WORK_TABS_DDL) await q(sql, {}); })().catch((err) => { ready = null; throw err; });
+  if (!ready) ready = (async () => { await q(CURSOR_DDL, {}); await q(CURSOR_UNSURE_DDL, {}); for (const sql of WORK_TABS_DDL) await q(sql, {}); })().catch((err) => { ready = null; throw err; });
   await ready;
 }
 /** Tests only. */
@@ -50,7 +52,7 @@ export function resetProgressSchema(): void { ready = null; }
 
 const iso = (v: unknown): string => new Date(v as string).toISOString();
 
-interface CursorRow { last_scan_at: string; last_activity_at: string | null; last_digest_on: string | null; done_tabs: string[] | null; overflow: boolean; failures: number }
+interface CursorRow { last_scan_at: string; last_activity_at: string | null; last_digest_on: string | null; done_tabs: string[] | null; overflow: boolean; failures: number; unsure?: string[] | null }
 
 /** In progress = a gov ticket, no external submission yet, outcome still 'pending' (gov_submission.outcome is NOT NULL
  * DEFAULT 'pending', so a row that exists but is undecided must still count; no row at all counts too). Retired drops out. */
@@ -80,19 +82,20 @@ export function progressStore(q: Q = defaultQ) {
     },
     async cursor(projectId: string): Promise<Cursor | null> {
       await ensureCursorTable(q);
-      const r = (await q<CursorRow>(`SELECT last_scan_at, last_activity_at, last_digest_on, done_tabs, overflow, failures
+      const r = (await q<CursorRow>(`SELECT last_scan_at, last_activity_at, last_digest_on, done_tabs, overflow, failures, unsure
           FROM gov_progress_cursor WHERE delivery_project_id = :projectId`, { projectId }))[0];
       return r ? { lastScanAt: iso(r.last_scan_at), lastActivityAt: r.last_activity_at ? iso(r.last_activity_at) : null, lastDigestOn: r.last_digest_on,
-        doneTabs: Array.isArray(r.done_tabs) ? r.done_tabs : [], overflow: !!r.overflow, failures: Number(r.failures) || 0 } : null;
+        doneTabs: Array.isArray(r.done_tabs) ? r.done_tabs : [], overflow: !!r.overflow, failures: Number(r.failures) || 0,
+        unsure: Array.isArray(r.unsure) ? r.unsure : [] } : null;
     },
     async saveCursor(projectId: string, c: Cursor): Promise<void> {
       await ensureCursorTable(q);
-      await q(`INSERT INTO gov_progress_cursor (delivery_project_id, last_scan_at, last_activity_at, last_digest_on, done_tabs, overflow, failures, updated_at)
-          VALUES (:projectId, :lastScanAt, :lastActivityAt, :lastDigestOn, string_to_array(:doneTabs, ','), :overflow, :failures, NOW())
+      await q(`INSERT INTO gov_progress_cursor (delivery_project_id, last_scan_at, last_activity_at, last_digest_on, done_tabs, overflow, failures, unsure, updated_at)
+          VALUES (:projectId, :lastScanAt, :lastActivityAt, :lastDigestOn, string_to_array(:doneTabs, ','), :overflow, :failures, string_to_array(:unsure, ','), NOW())
         ON CONFLICT (delivery_project_id) DO UPDATE SET last_scan_at = EXCLUDED.last_scan_at, last_activity_at = EXCLUDED.last_activity_at,
-          last_digest_on = EXCLUDED.last_digest_on, done_tabs = EXCLUDED.done_tabs, overflow = EXCLUDED.overflow, failures = EXCLUDED.failures, updated_at = NOW()`,
+          last_digest_on = EXCLUDED.last_digest_on, done_tabs = EXCLUDED.done_tabs, overflow = EXCLUDED.overflow, failures = EXCLUDED.failures, unsure = EXCLUDED.unsure, updated_at = NOW()`,
       { projectId, lastScanAt: c.lastScanAt, lastActivityAt: c.lastActivityAt, lastDigestOn: c.lastDigestOn,
-        doneTabs: c.doneTabs.join(','), overflow: c.overflow, failures: c.failures });
+        doneTabs: c.doneTabs.join(','), overflow: c.overflow, failures: c.failures, unsure: (c.unsure ?? []).join(',') });
     },
     async activity(projectId: string, since: string): Promise<Activity[]> {
       await ensureCursorTable(q); // gov_work_tabs may not exist yet (govWorkTabsDdl.ts)

@@ -6,7 +6,7 @@ jest.mock('../govRetired', () => ({
   }),
 }));
 
-import { progressStore, defaultProgressDeps, progressIdentity, resetProgressSchema, CURSOR_DDL } from '../govProgressStore';
+import { progressStore, defaultProgressDeps, progressIdentity, resetProgressSchema, CURSOR_DDL, CURSOR_UNSURE_DDL } from '../govProgressStore';
 import { sqlRetiredIds } from '../govRetired';
 import { WORK_TABS_DDL } from '../govWorkTabsDdl';
 import { readFileSync } from 'fs';
@@ -87,16 +87,26 @@ describe('the cursor table', () => {
   });
   it('maps a row to ISO times, a tab list and a failure count', async () => {
     const { q } = fakeQ((sql) => (sql.startsWith('SELECT last_scan_at')
-      ? [{ last_scan_at: '2026-12-08 15:00:00+00', last_activity_at: null, last_digest_on: '2026-12-07', done_tabs: ['orient'], overflow: true, failures: '2' }] : []));
+      ? [{ last_scan_at: '2026-12-08 15:00:00+00', last_activity_at: null, last_digest_on: '2026-12-07', done_tabs: ['orient'], overflow: true, failures: '2', unsure: ['prog:x:1'] }] : []));
     expect(await progressStore(q).cursor(PID)).toEqual({ lastScanAt: '2026-12-08T15:00:00.000Z', lastActivityAt: null,
-      lastDigestOn: '2026-12-07', doneTabs: ['orient'], overflow: true, failures: 2 });
+      lastDigestOn: '2026-12-07', doneTabs: ['orient'], overflow: true, failures: 2, unsure: ['prog:x:1'] });
   });
   it('saveCursor upserts by contract and sends the tab list as one string', async () => {
     const { q, calls } = fakeQ(() => []);
     await progressStore(q).saveCursor(PID, { lastScanAt: '2026-12-08T15:00:00.000Z', lastActivityAt: null, lastDigestOn: null, doneTabs: ['orient', 'draft'], overflow: false, failures: 0 });
     const up = calls.find((c) => c.sql.includes('INSERT INTO gov_progress_cursor'))!;
     expect(up.sql).toContain('ON CONFLICT (delivery_project_id) DO UPDATE');
-    expect(up.rep).toMatchObject({ projectId: PID, doneTabs: 'orient,draft', overflow: false, failures: 0 });
+    expect(up.rep).toMatchObject({ projectId: PID, doneTabs: 'orient,draft', overflow: false, failures: 0, unsure: '' });
+  });
+  it('GP4 attempt 4: the unsure keys are saved and kept on update; the column is added to a table made before it', async () => {
+    const { q, calls } = fakeQ(() => []);
+    await progressStore(q).saveCursor(PID, { lastScanAt: '2026-12-08T15:00:00.000Z', lastActivityAt: null, lastDigestOn: null, doneTabs: [], overflow: false, failures: 1, unsure: ['prog:tab_started:w1', 'digest:2026-12-08'] });
+    const up = calls.find((c) => c.sql.includes('INSERT INTO gov_progress_cursor'))!;
+    expect(up.rep).toMatchObject({ unsure: 'prog:tab_started:w1,digest:2026-12-08' });
+    expect(up.sql).toContain("string_to_array(:unsure, ',')");
+    expect(up.sql).toContain('unsure = EXCLUDED.unsure');
+    expect(calls.findIndex((c) => c.sql === CURSOR_UNSURE_DDL)).toBe(1); // right after the CREATE, before any read
+    expect(CURSOR_UNSURE_DDL).toMatch(/^ALTER TABLE gov_progress_cursor ADD COLUMN IF NOT EXISTS unsure text\[\] NOT NULL DEFAULT '\{\}'$/);
   });
 });
 
@@ -121,7 +131,7 @@ describe('activity(): titles and first names only', () => {
   it('never reads document content, gap text or file names; system-authored versions are skipped; every read is bounded', async () => {
     const { q, calls } = fakeQ(rows);
     await progressStore(q).activity(PID, '2026-12-08T00:00:00.000Z');
-    const reads = calls.filter((c) => !/^\s*CREATE /.test(c.sql)); // the lazy tables' DDL is not a read
+    const reads = calls.filter((c) => !/^\s*(CREATE|ALTER) /.test(c.sql)); // the lazy tables' DDL is not a read
     expect(reads.length).toBeGreaterThanOrEqual(4);
     for (const c of reads) {
       expect(c.sql.replace(/::text\b/g, '')).not.toMatch(/\b(content|body|text|question|answer|file_name|filename|path)\b/i);

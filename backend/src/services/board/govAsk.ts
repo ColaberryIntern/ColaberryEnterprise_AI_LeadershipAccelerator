@@ -36,8 +36,14 @@ export interface AskDeps {
   client(bucket: string): AskBc | Promise<AskBc>;
   claim(ticketId: string, key: string): Promise<boolean>;
   release(ticketId: string, key: string): Promise<void>;
+  /** GP4 attempt 4: is this key's row there (board_ticket_events)? Used only for the may-have-landed flag. */
+  flagged(ticketId: string, key: string): Promise<boolean>;
   log(event: string, context: Record<string, unknown>, errorClass?: string): void;
 }
+
+/** The flag a timed-out Ask leaves, so the next press of THAT draft looks for its marker before posting. */
+export const landedFlag = (key: string): string => `${key}:may-have-landed`;
+const isTimeout = (err: unknown): boolean => (err as { errorClass?: string })?.errorClass === 'TimeoutError';
 export interface Asker { email: string; name?: string; isApprover: boolean; isGovLead: boolean }
 export type AskOutcome =
   | { posted: true; commentId: string; mentioned: number; unmentioned: number }
@@ -92,9 +98,14 @@ export async function postAsk(projectId: string, asker: Asker, input: { question
   if (!ticket) return { posted: false, reason: 'no_ticket' };
   const key = `ask:${input.clientId}`;
   if (!(await deps.claim(ticket.id, key))) return { posted: false, reason: 'already_asked' };
+  // GP4 attempt 4: a claim just won means nothing with this key was posted, so there is nothing to look for, UNLESS an
+  // earlier press of this same draft timed out (it may have landed): that press left a flag, and only then do we look.
+  const flag = landedFlag(key);
   try {
     const bc = await deps.client(ticket.bucket);
-    if (await bc.findCommentWithMarker(ticket.todoId, askMarker(input.clientId))) return { posted: false, reason: 'already_asked' };
+    if (await deps.flagged(ticket.id, flag)) {
+      if (await bc.findCommentWithMarker(ticket.todoId, askMarker(input.clientId))) return { posted: false, reason: 'already_asked' };
+    }
     const wanted = internsToMention(asker.email, members);
     const people = wanted.length ? await bc.projectPeople() : [];
     const sgidOf = new Map(people.map((p) => [norm(p.email), p.sgid]));
@@ -109,6 +120,7 @@ export async function postAsk(projectId: string, asker: Asker, input: { question
     const commentId = await bc.postComment(ticket.todoId, askHtml(input.question, sgids, input.clientId, askerName(asker)));
     return { posted: true, commentId, mentioned: sgids.length, unmentioned };
   } catch (err) {
+    if (isTimeout(err)) await deps.claim(ticket.id, flag).catch(() => false); // remember: the next press looks first
     await deps.release(ticket.id, key);
     throw err;
   }
@@ -134,6 +146,7 @@ export function defaultAskDeps(): AskDeps {
     client: async (bucket) => (await import('../factory/govBasecampClient')).httpGovBcClient(bucket),
     claim: async (t, k) => (await import('./ticketStore')).claimEvent(t, k),
     release: async (t, k) => (await import('./ticketStore')).releaseEvent(t, k),
+    flagged: async (t, k) => (await (await import('./ticketStore')).postedKeys(t)).has(k),
     log(event, context, errorClass) {
       // eslint-disable-next-line no-console
       console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event,
