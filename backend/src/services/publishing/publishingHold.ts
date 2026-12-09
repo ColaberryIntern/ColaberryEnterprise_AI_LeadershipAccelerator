@@ -41,13 +41,25 @@ export function isJobHeld(job: { policy_snapshot?: Record<string, any> | null })
   return job.policy_snapshot?.[KILL_SWITCH_HOLD_KEY] === true;
 }
 
-async function holdEvent(job: PublishingJob, mode: PublishingHoldMode, cause: string, now: Date): Promise<void> {
+type Tx = { transaction?: unknown };
+
+/**
+ * Run `work` in one transaction when the models are bound to a Sequelize instance (production),
+ * so cancelling the jobs and moving the item back to `approved` land together or not at all.
+ * The in-memory test fake has no `sequelize`, so there it runs directly.
+ */
+async function inTransaction<T>(work: (opts: Tx) => Promise<T>): Promise<T> {
+  const seq = (PublishingJob as unknown as { sequelize?: { transaction?: (fn: (t: unknown) => Promise<T>) => Promise<T> } }).sequelize;
+  return seq?.transaction ? seq.transaction((t) => work({ transaction: t })) : work({});
+}
+
+async function holdEvent(job: PublishingJob, mode: PublishingHoldMode, cause: string, now: Date, opts: Tx = {}): Promise<void> {
   await PlatformDeliveryEvent.create({
     publishing_job_id: job.id, provider: job.provider, direction: 'internal', event_type: 'kill_switch_hold',
     http_status: null, provider_code: null,
     message: `Held by the kill switch (${cause}); waiting for a person (${mode === 'marked' ? 'Retry' : 'Schedule or Publish now'}).`,
     payload_redacted: { mode, cause }, correlation_id: job.id, occurred_at: now,
-  } as any);
+  } as any, opts as any);
 }
 
 /**
@@ -57,19 +69,22 @@ async function holdEvent(job: PublishingJob, mode: PublishingHoldMode, cause: st
 export async function holdPublishingJob(job: PublishingJob, previous: PublishingJobState, cause: string, now: Date): Promise<PublishingHoldMode> {
   const item = await ContentItem.findByPk(job.content_item_id);
   if (item && item.status === 'scheduled' && canTransition('scheduled', 'approved')) {
-    const siblings = await PublishingJob.findAll({
-      where: { content_item_id: job.content_item_id, state: { [Op.in]: HOLDABLE_JOB_STATES as PublishingJobState[] } },
-    });
-    const all = siblings.some((s) => s.id === job.id) ? siblings : [job, ...siblings];
-    for (const s of all) {
-      await s.update({
-        state: 'cancelled' as PublishingJobState, claimed_by: null, claimed_at: null, next_retry_at: null,
-        policy_snapshot: { ...(s.policy_snapshot || {}), kill_switch_hold_record: { cause, at: now.toISOString(), mode: 'item_returned_to_approved' } },
+    return inTransaction(async (opts) => {
+      const siblings = await PublishingJob.findAll({
+        where: { content_item_id: job.content_item_id, state: { [Op.in]: HOLDABLE_JOB_STATES as PublishingJobState[] } },
+        ...(opts as object),
       });
-      await holdEvent(s, 'item_returned_to_approved', cause, now);
-    }
-    await item.update({ status: 'approved' });
-    return 'item_returned_to_approved';
+      const all = siblings.some((s) => s.id === job.id) ? siblings : [job, ...siblings];
+      for (const s of all) {
+        await s.update({
+          state: 'cancelled' as PublishingJobState, claimed_by: null, claimed_at: null, next_retry_at: null,
+          policy_snapshot: { ...(s.policy_snapshot || {}), kill_switch_hold_record: { cause, at: now.toISOString(), mode: 'item_returned_to_approved' } },
+        }, opts as object);
+        await holdEvent(s, 'item_returned_to_approved', cause, now, opts);
+      }
+      await item.update({ status: 'approved' }, opts as object);
+      return 'item_returned_to_approved' as const;
+    });
   }
   await job.update({
     state: previous, claimed_by: null, claimed_at: null,
