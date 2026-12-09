@@ -62,6 +62,7 @@ import previewRoutes from './admin/previewRoutes';
 import alertRoutes from './admin/alertRoutes';
 import careerReviewRoutes from './admin/careerReviewRoutes';
 import openclawRoutes from './admin/openclawRoutes';
+import skoolHoldRoutes from './admin/skoolHoldRoutes';
 import reportingRoutes from './admin/reportingRoutes';
 import governanceCenterRoutes from './admin/governanceCenterRoutes';
 import executiveAwarenessRoutes from './admin/executiveAwarenessRoutes';
@@ -344,6 +345,7 @@ router.use(previewRoutes);
 router.use(alertRoutes);
 router.use(careerReviewRoutes);
 router.use(openclawRoutes);
+router.use(skoolHoldRoutes); // stop-guard R3: a person releases a kill-switch-held Skool post
 router.use(reportingRoutes);
 router.use(governanceCenterRoutes);
 router.use(executiveAwarenessRoutes);

@@ -13,8 +13,8 @@ import { KILL_SWITCH_HOLD_KEY, type SocialPostingBlockCause } from '../../social
  * So the X5 fallback applies: the row keeps `approved` and gets the metadata marker
  * `kill_switch_hold: true` (metadata is an existing JSONB column). The browser worker's query
  * excludes marked rows (`notHeldWhere`), so nothing held posts when the switch turns off.
- * Only a person clears the marker. NOTE (reported as not handled): no admin action for
- * Skool responses exists today, so clearing it is a manual data fix until one is built.
+ * Only a person clears the marker: POST /api/admin/skool/responses/:id/release-hold
+ * (routes/admin/skoolHoldRoutes.ts), which removes exactly the three hold keys below.
  */
 
 type SkoolRow = { id: string; post_status?: string; metadata?: Record<string, any> | null; update: (v: Record<string, unknown>) => Promise<unknown> };
@@ -34,6 +34,12 @@ export function notHeldWhere(): Record<string | symbol, unknown> {
 
 export function isSkoolHeld(row: { metadata?: Record<string, any> | null }): boolean {
   return row.metadata?.[KILL_SWITCH_HOLD_KEY] === true;
+}
+
+/** Metadata with exactly the three hold keys removed; every other key is kept. */
+export function clearedSkoolHoldMetadata(metadata: Record<string, any> | null | undefined): Record<string, any> {
+  const { [KILL_SWITCH_HOLD_KEY]: _h, kill_switch_hold_cause: _c, kill_switch_held_at: _a, ...rest } = metadata || {};
+  return rest;
 }
 
 async function markHeld(row: SkoolRow, cause: SocialPostingBlockCause, at: string): Promise<void> {
