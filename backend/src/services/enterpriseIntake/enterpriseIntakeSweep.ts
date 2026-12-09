@@ -29,6 +29,7 @@ export const STEPS: Step[] = [
   { name: 'research', run: async () => (await import('./enterpriseIntakeResearch')).syncEnterpriseResearch() },
   { name: 'client_accounts', run: async () => (await import('./enterpriseClientAccount')).syncClientAccounts() },
   { name: 'client_demos', run: async () => (await import('./enterpriseIntakeDemo')).syncClientDemos() },
+  { name: 'ready_emails', run: async () => (await import('./enterpriseIntakeReadyEmail')).syncDemoReadyEmails() },
   { name: 'comms', run: async () => (await import('./enterpriseIntakeSync')).syncEnterpriseComms() },
   { name: 'reminders', run: async () => (await import('./enterpriseIntakeReminders')).syncInterviewReminders() },
   { name: 'meeting_posts', run: async () => (await import('./enterpriseIntakeMeetingPost')).syncMeetingPosts() },

@@ -87,3 +87,44 @@ export async function sendInterviewReminder(d: ReminderData): Promise<void> {
 export async function sendAliBrief(subject: string, html: string): Promise<void> {
   await send('enterprise-ali-brief', { to: ALI_INBOX, subject, html, neverRedirect: false });
 }
+
+// --- 3. "Your Command Center and demo are ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
+//
+// The button is a SIGN-IN link to their own account, never the Command Center or demo link: those
+// expire after 12 hours and are never emailed. Their account page mints fresh ones on every visit.
+// NEVER REDIRECTED in test mode: it carries a login.
+
+export interface DemoReadyData {
+  to: string;
+  fullName: string;
+  company: string;
+  /** /portal/verify?token=...&next=/portal/client, which lands on /ai-project. */
+  signInLink: string;
+  /** False when only the Command Center built; the email then does not promise a demo. */
+  hasDemo: boolean;
+}
+
+export const demoReadySubject = (hasDemo: boolean): string =>
+  hasDemo ? 'Your Command Center and demo are ready' : 'Your Command Center is ready';
+
+export function buildDemoReadyHtml(d: DemoReadyData): string {
+  const first = escapeHtml(String(d.fullName || '').trim().split(/\s+/)[0] || 'there');
+  const company = escapeHtml(d.company || 'your company');
+  const what = d.hasDemo ? 'Command Center and working demo' : 'Command Center';
+  return [
+    '<div style="font-family: arial, sans-serif; font-size: 15px; color: #1a202c; line-height: 1.6; max-width: 560px">',
+    `<p>Hi ${first},</p>`,
+    `<p>Your ${what} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview.</p>`,
+    '<p>The Command Center shows the process you described, split into the steps AI does and the points where a person verifies, validates or approves.'
+      + (d.hasDemo ? ' The demo runs that process so you can try it.' : '') + '</p>',
+    `<p><a href="${escapeHtml(d.signInLink)}" style="display:inline-block;background:#C20E1E;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Open my ${d.hasDemo ? 'Command Center and demo' : 'Command Center'}</a></p>`,
+    '<p>The button signs you in to your Colaberry account. From there you can also invite colleagues to look at it with you.</p>',
+    '<p style="color:#4a5568;font-size:13px">The sign-in link works for at least 7 days. After that, request a new one at enterprise.colaberry.ai/portal/login.</p>',
+    '<p>Colaberry</p>',
+    '</div>',
+  ].join('\n');
+}
+
+export async function sendDemoReady(d: DemoReadyData): Promise<void> {
+  await send('enterprise-demo-ready', { to: d.to, subject: demoReadySubject(d.hasDemo), html: buildDemoReadyHtml(d), neverRedirect: true });
+}
