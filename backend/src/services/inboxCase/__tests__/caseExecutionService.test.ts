@@ -17,6 +17,7 @@ const mockEmailArchiveExecutor = jest.fn(async () => ({ message_id: 'archived-1'
 const mockFailingExecutor = jest.fn(async () => {
   throw Object.assign(new Error('provider unavailable'), { error_class: 'ProviderTimeoutError' });
 });
+const mockEmailSendExecutor = jest.fn<Promise<unknown>, any[]>();
 
 jest.mock('../caseActionExecutors', () => ({
   ACTION_EXECUTORS: {
@@ -24,6 +25,7 @@ jest.mock('../caseActionExecutors', () => ({
     MARK_WAITING: (...args: any[]) => mockMarkWaitingExecutor(...args),
     EMAIL_LABEL: (...args: any[]) => mockEmailArchiveExecutor(...args),
     BASECAMP_COMMENT: (...args: any[]) => mockFailingExecutor(...args),
+    EMAIL_SEND: (...args: any[]) => mockEmailSendExecutor(...args),
   },
   ClassifiedExecutionError: class ClassifiedExecutionError extends Error {
     error_class: string;
@@ -44,9 +46,15 @@ jest.mock('../caseTicketService', () => ({
   postCaseProgressNote: jest.fn(async () => {}),
 }));
 
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+
 import { executeApprovedActions, reconcileStuckActions, MaxRetriesExceededError } from '../caseExecutionService';
+import { stopDouble, CLEAR, ON } from '../../__tests__/helpers/automatedSendStopDouble';
 
 beforeEach(() => {
+  stopDouble.reset();
+  mockEmailSendExecutor.mockReset();
+  mockEmailSendExecutor.mockResolvedValue({ message_id: 'm1' });
   fakeInboxCase.rows.clear();
   fakeInboxCaseAction.rows.clear();
   fakeInboxCaseItem.rows.clear();
@@ -108,6 +116,51 @@ describe('executeApprovedActions — happy path', () => {
     await seedAction(c.id, { status: 'REJECTED' });
     const result = await executeApprovedActions(c.id, 'ali@colaberry.com');
     expect(result.executed).toBe(0);
+  });
+});
+
+describe('stop guard R4: EMAIL_SEND while automated sending is stopped', () => {
+  it('stop A: the email stays APPROVED, no attempt used, never FAILED; its archive waits; Basecamp work still runs', async () => {
+    stopDouble.always(ON);
+    const c = await seedCase();
+    const send = await seedAction(c.id, { action_type: 'EMAIL_SEND' });
+    const archive = await seedAction(c.id, { action_type: 'EMAIL_LABEL', depends_on_action_ids: [send.id] });
+    const note = await seedAction(c.id, { action_type: 'NO_ACTION' });
+
+    const result = await executeApprovedActions(c.id, 'ali@colaberry.com');
+
+    expect(mockEmailSendExecutor).not.toHaveBeenCalled();
+    expect(send.status).toBe('APPROVED');
+    expect(send.attempt_count).toBe(0);
+    expect(archive.status).toBe('APPROVED');
+    expect(note.status).toBe('SUCCEEDED');
+    expect(result.failed).toBe(0);
+    expect(c.state).not.toBe('FAILED');
+  });
+
+  it('stop B: a block thrown by the executor is reverted to APPROVED with the attempt given back', async () => {
+    stopDouble.sequence(CLEAR);
+    mockEmailSendExecutor.mockRejectedValue(Object.assign(new Error('Automated send stopped (flag_on) for inbox_case_email'), { error_class: 'AutomatedSendBlocked' }));
+    const c = await seedCase();
+    const send = await seedAction(c.id, { action_type: 'EMAIL_SEND' });
+
+    const result = await executeApprovedActions(c.id, 'ali@colaberry.com');
+
+    expect(send.status).toBe('APPROVED');
+    expect(send.attempt_count).toBe(0);
+    expect(result.failed).toBe(0);
+  });
+
+  it('flag off releases nothing on its own: only the next Execute run (a person) sends it', async () => {
+    stopDouble.always(ON);
+    const c = await seedCase();
+    const send = await seedAction(c.id, { action_type: 'EMAIL_SEND' });
+    await executeApprovedActions(c.id, 'ali@colaberry.com');
+    stopDouble.reset();
+    expect(mockEmailSendExecutor).not.toHaveBeenCalled();
+    await executeApprovedActions(c.id, 'ali@colaberry.com');
+    expect(mockEmailSendExecutor).toHaveBeenCalledTimes(1);
+    expect(send.status).toBe('SUCCEEDED');
   });
 });
 

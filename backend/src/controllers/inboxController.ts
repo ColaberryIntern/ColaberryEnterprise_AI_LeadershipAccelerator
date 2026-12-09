@@ -231,6 +231,11 @@ export async function handleApproveDraft(req: Request, res: Response) {
     const draft = await approveDraft(draftId, edited_body || undefined, approvedBy);
     res.json({ success: true, draft });
   } catch (err: any) {
+    // Stop guard R4: automated sending is stopped. Nothing changed; the draft still awaits approval.
+    if (err?.error_class === 'AutomatedSendBlocked') {
+      res.status(409).json({ error: 'kill_switch_active', detail: 'Automated sending is stopped. The draft was not sent and is still awaiting approval.' });
+      return;
+    }
     console.error('[InboxCOS] ApproveDraft error:', err.message);
     res.status(500).json({ error: err.message });
   }

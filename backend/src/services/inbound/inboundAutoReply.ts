@@ -2,6 +2,7 @@ import { env } from '../../config/env';
 import { CommunicationLog, type Lead } from '../../models';
 import { logCommunication } from '../communicationLogService';
 import { redactForLogs } from '../../utils/piiRedaction';
+import { logAutomatedSendHeld, type HeldStage } from '../automatedSendHeldLog';
 
 /**
  * The Mandrill inbound auto-reply, out of `mandrillWebhookController.ts`
@@ -57,8 +58,30 @@ async function journeyAutoReplySkipIfOn(leadId: number): Promise<string | null> 
   return journeyAutoReplySkip(leadId);
 }
 
+/**
+ * Stop guard (R4, plan X1/X2). The shared strict reader, required LAZILY for the
+ * same reason as the journey guard above: its import chain constructs the
+ * Sequelize instance, which the webhook controllers' suites do not have. A reader
+ * that cannot be loaded counts as stopped (fail closed, X1). Stateless sender
+ * (X5): a reply held here writes nothing and is never sent later.
+ */
+async function autoReplyStopped(stage: HeldStage, leadId: number): Promise<boolean> {
+  let verdict: { stopped: boolean; cause: 'flag_on' | 'unreadable' | 'clear' };
+  try {
+    const { readAutomatedSendStop } = require('../automatedSendStop') as typeof import('../automatedSendStop');
+    verdict = await readAutomatedSendStop('inbound_auto_reply');
+  } catch (err: unknown) {
+    console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'automated_send_stop.unloadable', outcome: 'failure', error_class: (err as { name?: string })?.name || 'UnknownError', context: { source: 'inbound_auto_reply', lead_id: leadId } }));
+    verdict = { stopped: true, cause: 'unreadable' };
+  }
+  if (verdict.stopped && verdict.cause !== 'clear') logAutomatedSendHeld('inbound_auto_reply', stage, verdict.cause, { lead_id: leadId });
+  return verdict.stopped;
+}
+
 export async function sendInboundAutoReply(args: InboundAutoReplyArgs): Promise<void> {
   const { lead, campaignId, body, subject, fromEmail, inReplyTo } = args;
+  // Stop guard (X2 stop A): before the model call and anything else.
+  if (await autoReplyStopped('A', lead.id)) return;
   const skip = await journeyAutoReplySkipIfOn(lead.id);
   if (skip) {
     console.log(JSON.stringify({ level: 'info', service: 'growth-journey', event: 'inbound_auto_reply_skipped', outcome: 'success', context: { lead_id: lead.id, reason: skip } }));
@@ -107,6 +130,8 @@ export async function sendInboundAutoReply(args: InboundAutoReplyArgs): Promise<
     });
 
     if (result.body) {
+      // Stop guard (X2 stop B): immediately before the transport; no outbound log row.
+      if (await autoReplyStopped('B', lead.id)) return;
       const replySubject = subject.startsWith('Re:') ? subject : 'Re: ' + subject;
       const mailer = nodemailer.createTransport({
         host: 'smtp.mandrillapp.com', port: 587, secure: false,

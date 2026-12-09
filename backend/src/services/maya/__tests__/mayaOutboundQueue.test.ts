@@ -231,6 +231,19 @@ describe('T6 approving is a person deciding one exact message', () => {
     expect(deliver).not.toHaveBeenCalled();
   });
 
+  it('stop guard R4: a kill-switch block in delivery is withdrawn/kill_switch, never failed, and nothing releases it', async () => {
+    const id = await queued();
+    deliver.mockRejectedValue(Object.assign(new Error('Automated send stopped (flag_on) for outbound_queue'), { error_class: 'AutomatedSendBlocked' }));
+    const res = await approveOutbound(id, 'ali@colaberry.com', undefined, deps());
+    expect(res).toMatchObject({ ok: false, status: 'withdrawn' });
+    expect(store[0]).toMatchObject({ status: 'withdrawn', failure_reason: 'kill_switch' });
+    // Flag off afterwards: approving again does not deliver the held row.
+    deliver.mockReset();
+    const again = await approveOutbound(id, 'ali@colaberry.com', undefined, deps());
+    expect(again).toMatchObject({ ok: false, refusal: 'not_awaiting_approval' });
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
   it('a failed delivery records the failure and is NOT retried', async () => {
     const id = await queued();
     deliver.mockRejectedValue(new TypeError('provider refused'));
