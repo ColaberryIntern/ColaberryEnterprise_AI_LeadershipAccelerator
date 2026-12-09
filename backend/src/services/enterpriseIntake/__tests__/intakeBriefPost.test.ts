@@ -1,195 +1,205 @@
 /**
- * EI2 (CC-20261205-sch1): 📤 Post Brief. The Brief is a fixed server template: every value escaped, every amount kept
- * off Basecamp (govPricing MONEY, scaled and spelled-out amounts, figures near a money word), no contact details (US,
- * international and trunk-0 phones, extensions, emails), no calls or pilot options. Identifiers (ISO 27001, ZIP 75201,
- * order 12345) and a bare 5-digit number with no money near it are NOT amounts.
- * Posted once per Brief per Central day; a timed-out post is looked up before the claim is released.
+ * EI2 (CC-20261205-sch1): 📤 Post Brief. Attempt 4 (option A): the Brief posts ONLY the allowlisted structured fields
+ * (company name, stage, service, build state, dates, counts, the record link). No free-text field the customer or the
+ * AI wrote can reach Basecamp, whatever it holds: every known leak from attempts 1-3 is planted in every free-text
+ * field below and none may appear. Posted once per Brief per Central day; a timed-out post is looked up before the
+ * claim is released.
  */
 import {
-  scrubLine, HIDDEN, CONTACT_HIDDEN, namesAmount, briefHtml, briefKey, briefMarker, centralDay, postBrief, BriefPostFailed, type BriefPostDeps,
+  briefFacts, briefHtml, briefKey, briefMarker, centralDay, postBrief, BriefPostFailed, BRIEF_FIELDS, type BriefPostDeps,
 } from '../intakeBriefPost';
 import { intakeBcEvents, resetIntakeBcEventsSchema, INTAKE_BC_EVENTS_DDL, type IntakeQ } from '../intakeBcEvents';
 import type { ClientFile } from '../enterpriseClientFile';
 
 const NOW = new Date('2026-12-08T18:00:00Z'); // Dec 8, noon Central
 const ID = '11111111-2222-4333-8444-555555555555';
+const RECORD = `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}`;
 
-function file(over: Partial<Record<string, unknown>> = {}): ClientFile {
+function file(over: Partial<Record<string, unknown>> = {}, rest: Partial<ClientFile> = {}): ClientFile {
   return {
     base: {
-      company: 'Middlesex Glass', fullName: 'Jamie Morse', role: 'Controller', stage: 'Interviewed', department: 'Finance',
-      peopleCount: 4, hoursPerYear: 338, startTiming: 'January', service: 'Finance automation',
+      company: 'Middlesex Glass', fullName: 'Jamie Morse', role: 'Controller', stage: 'Interviewed', engagement: 'build',
+      department: 'Finance', peopleCount: 4, hoursPerYear: 338, startTiming: 'January', service: 'Finance automation',
       process: 'Month-end close takes two weeks of spreadsheets.', email: 'jamie@middlesex.example', phone: '555-0101',
+      createdAt: new Date('2026-12-04T15:10:00Z'),
       writeup: [{ dimension: 'Pain', value: 'Manual reconciliations' }],
       pilotOptions: [{ name: 'Pilot A', price: '$48,000' }], proposal: { total: '$120,000' },
+      plan: { interviewMode: null, interviewScheduledFor: null, meeting: null, files: [{ name: 'close-checklist.xlsx', size: 10, chars: 5, uploadedAt: null }], aliBriefSentAt: null },
       ...over,
     } as unknown as ClientFile['base'],
     clientResearch: null,
     build: { state: 'started', startedAt: null, reason: null, attempts: 1, failures: 0 },
-    portal: null,
-    emails: [{ at: '2026-12-05T10:00:00Z', from: 'jamie@middlesex.example', subject: 'Re: options', text: 'Our budget is $50k' }],
+    portal: {
+      enabled: true, stage: null, trainingSeats: null,
+      sections: {
+        Meetings: [{ title: 'Meeting', status: 'booked', date: '2026-12-10T16:00:00Z' }],
+        Requests: [
+          { title: 'Send the GL export', status: 'open', date: '2026-12-12T00:00:00Z' },
+          { title: 'Signed NDA', status: 'accepted', date: '2026-12-09T00:00:00Z' },
+        ],
+        Files: [{ title: 'gl.csv', status: null, date: '2026-12-05T00:00:00Z' }],
+      },
+    },
+    emails: [
+      { at: '2026-12-05T10:00:00Z', from: 'jamie@middlesex.example', subject: 'Re: options', text: 'Our budget is $50k' },
+      { at: '2026-12-06T10:00:00Z', from: 'ali@colaberry.com', subject: 'Options', text: 'Here are the options' },
+    ],
     calls: [{ at: '2026-12-05T11:00:00Z', direction: 'outbound', status: 'done', transcript: 'TRANSCRIPT-SECRET-WORDS' }],
     timeline: [
       { at: '2026-12-04T15:10:00Z', what: 'Intake submitted' },
-      { at: '2026-12-05T10:00:00Z', what: 'Email from jamie@middlesex.example' },
       { at: '2026-12-06T10:00:00Z', what: 'Options sent at $48,000' },
     ],
-    urls: { enterprise: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}`, basecampList: null, basecampProject: null, website: null },
+    urls: { enterprise: RECORD, basecampList: null, basecampProject: null, website: null },
+    ...rest,
   };
 }
+const html = (f: ClientFile) => briefHtml(briefFacts(f, NOW), NOW);
 
-describe('scrubLine: amounts never reach Basecamp', () => {
-  it.each([
-    ['$48,000 a year', true], ['48000', false /* EI2 attempt 3: a bare figure alone is not an amount */], ['48000.00', true], ['about 48,000', true], ['budget 120000.50', true], ['USD 5k', true],
-    ['$50k', true], ['4 people, 6 hours a week', false], ['Started in 2026', false], ['Month-end close', false],
-  ])('%s → hidden %s', (s, hidden) => {
-    expect(scrubLine(s) === HIDDEN).toBe(hidden);
-  });
-  it('collapses whitespace and caps length', () => {
-    expect(scrubLine('  a \n\n b  ')).toBe('a b');
-    expect(scrubLine('x'.repeat(500))).toHaveLength(300);
-  });
-  it('null and undefined are empty', () => { expect(scrubLine(null)).toBe(''); expect(scrubLine(undefined)).toBe(''); });
+/** Every leak the graders found in attempts 1-3, plus the plain ones. */
+const LEAKS = [
+  '98765 43210', '(020) 7946 0958', '+44 20 7946 0958', '0207 946 0958', '+49 30 1234567', '0049 30 1234567',
+  '+33 1 42 68 53 00', '+91 98765 43210', '214-555-1234 x4321', 'ext. 4321',
+  'Rs 50000', 'Rs. 4,50,000', '₦50000', '₹75000', '5 lakh', '2 crore', '€48.000', '£12,500',
+  'quote of 48000', 'invoice 7781 for 9000', 'worth 250000', 'revenue 3400000', 'salary 120000',
+  '$48,000', '48k', 'forty-eight thousand dollars', 'half a million', '48 grand',
+  'jamie@middlesex.example', 'cfo.private@gmail.com',
+];
+const stuffed = (field: string) => `FT_${field}_TOKEN ${LEAKS.join(' | ')}`;
 
-  // EI2 attempt 2: the grader's probes. Every one must be hidden (the whole line).
-  it.each([
-    'around 48k', 'about 48K a year', 'they spend 48 thousand', 'call transcript: we pay 9000 monthly',
-    'a 2 million rollout', 'the 1.5m program', 'roughly 45M', 'we spend 4500 per month', 'budget of 7500', '9000 a month for licenses',
-    'fee is 2500', 'rate 1200 per seat', 'priced at 3000', '4.5 mm in savings', '2bn market',
-    '$40 for each seat', 'a quote of €900', 'USD 250 up front',
-    // EI2 attempt 3
-    '48 grand', 'they spend 48 grand', '500 bucks a seat', 'forty-eight thousand dollars', 'roughly forty-eight thousand dollars',
-    'paid 48000', 'budget: 15000', 'half a million', 'five hundred bucks a month', 'a seven figure deal', 'two million',
-    '48000 USD', 'we pay 12000 for order 12345', 'a couple grand', 'a few grand', 'a 6-figure budget',
-    'we pay forty eight hundred a month', '48000 in US dollars', '12000 or so bucks', '48000 in usd', 'they spend about 48,5k', 'costs us 12000', '$1.2M',
-  ])('must hide (amount): %s', (probe) => {
-    expect(scrubLine(probe)).toBe(HIDDEN);
-    expect(namesAmount(probe)).toBe(true);
+/** The same file with every free-text field (and every non-enum value in an enum slot) holding every leak. */
+function leakyFile(): ClientFile {
+  const s = stuffed;
+  return file({
+    fullName: s('fullName'), role: s('role'), department: s('department'), startTiming: s('startTiming'), service: s('service'),
+    process: s('process'), email: s('email'), phone: s('phone'), website: s('website'), requiredReturn: s('requiredReturn'),
+    otherDeciders: s('otherDeciders'), transcript: s('transcript'), research: s('research'), lostReason: s('lostReason'),
+    stage: s('stage'), engagement: s('engagement'), interviewedVia: s('interviewedVia'),
+    writeup: [{ dimension: s('writeupDimension'), value: s('writeupValue') }],
+    pilotOptions: [{ name: s('pilotName'), price: s('pilotPrice') }],
+    optionsEmail: { subject: s('optionsSubject'), body: s('optionsBody'), sentAt: null },
+    proposal: { subject: s('proposalSubject'), body: s('proposalBody'), draftedAt: null, sentAt: null },
+    plan: { interviewMode: s('interviewMode'), interviewScheduledFor: null, meeting: { start: '2026-12-11T15:00:00Z', end: null, link: s('meetingLink') },
+      files: [{ name: s('fileName'), size: 1, chars: 1, uploadedAt: null }], aliBriefSentAt: null },
+  }, {
+    clientResearch: { summary: s('clientResearch') },
+    build: { state: 'started', startedAt: null, reason: s('buildReason'), attempts: 1, failures: 0 },
+    portal: { enabled: true, stage: s('portalStage'), trainingSeats: null, sections: {
+      Meetings: [{ title: s('meetingTitle'), status: s('meetingStatus'), date: '2026-12-10T16:00:00Z' }],
+      Requests: [{ title: s('requestTitle'), status: 'open', date: '2026-12-12T00:00:00Z' }],
+      Files: [{ title: s('portalFile'), status: null, date: null }],
+      Invoices: [{ title: s('invoiceTitle'), status: 'sent', date: null }],
+    } },
+    emails: [{ at: '2026-12-05T10:00:00Z', from: s('emailFrom'), subject: s('emailSubject'), text: s('emailText') }],
+    calls: [{ at: '2026-12-05T11:00:00Z', direction: 'outbound', status: 'done', transcript: s('callTranscript') }],
+    timeline: [{ at: '2026-12-06T10:00:00Z', what: s('timelineWhat') }],
   });
-  it.each([
-    ['email jane@acme.com', 'email [contact hidden]'],
-    ['call 214-555-1234', 'call [contact hidden]'],
-    ['(214) 555-1234', '[contact hidden]'],
-    ['+1 214 555 1234', '[contact hidden]'],
-    ['reach her at 214.555.1234 or j.doe+ops@acme.co.uk today', 'reach her at [contact hidden] or [contact hidden] today'],
-    ['Jane, CFO 2145551234', 'Jane, CFO [contact hidden]'],
-    // EI2 attempt 3: international, trunk-0 and extensions.
-    ['+44 20 7946 0958', '[contact hidden]'],
-    ['0207 946 0958', '[contact hidden]'],
-    ['London office 020 7946 0958 after 9', 'London office [contact hidden] after 9'],
-    ['ext. 4321 at 214-555-1234', '[contact hidden] at [contact hidden]'],
-    ['214-555-1234 x4321', '[contact hidden]'],
-    ['call 214-555-1234, extension 12', 'call [contact hidden], [contact hidden]'],
-    ['+33 1 42 68 53 00', '[contact hidden]'],
-    ['+49 (30) 1234-5678', '[contact hidden]'],
-    ['+91 98765 43210', '[contact hidden]'],
-    ['0044 20 7946 0958', '[contact hidden]'],
-    ['+44 (0)20 7946 0958', '[contact hidden]'],
-    ['mobile 07700 900123', 'mobile [contact hidden]'],
-    ['Tel +1 (214) 555-1234 ext. 99', 'Tel [contact hidden] [contact hidden]'],
-  ])('must hide (contact): %s', (probe, want) => {
-    expect(scrubLine(probe)).toBe(want);
-    expect(scrubLine(probe)).not.toMatch(/@|\d{3}[\s.)-]*\d{3}[\s.-]*\d{4}|7946|4321|0958/);
+}
+
+describe('EI2 attempt 4: only the allowlisted fields reach Basecamp', () => {
+  it('the allowlist is exactly these fields: a new field fails here until it is reviewed', () => {
+    expect(BRIEF_FIELDS).toEqual([
+      'readable', 'company', 'stage', 'engagement', 'build', 'created', 'lastActivity', 'nextStep',
+      'emails', 'meetings', 'docs', 'openAsks', 'record',
+    ]);
+    expect(Object.keys(briefFacts(file(), NOW))).toEqual(BRIEF_FIELDS);
+    expect(Object.keys(briefFacts(leakyFile(), NOW))).toEqual(BRIEF_FIELDS);
   });
-  it.each(['team of 12', 'Phase 2', '2026-12-09', 'Q3', '50 employees', 'kickoff in Q3 2026', 'Phase 2 starts 2026-12-09 with 50 employees',
-    'Owned by 3M', '12 months', 'step 3 of 7',
-    // EI2 attempt 3: identifiers and plain counts are not amounts or phones.
-    'ISO 27001', 'ZIP 75201', 'order 12345 shipped', 'rate limit 1000', 'founded 1998', 'room 214', 'version 3.2',
-    'Grand Prairie, TX 75050', 'ticket 88213 closed', 'NAICS 541511', 'UEI ABC123DEF456', 'case #20481', 'SOC 2 Type II',
-    'a thousand thanks', 'the team of twenty', 'API rate limit 1000 per minute', 'Python 3.11', 'ISO 9001:2015', 'Suite 1200',
-    '2026-12-09 10:30', 'Order #12345 shipped', 'Grand opening in March', 'version 10.2.1', '1000 users', 'signed on 09-12-2026', 'call back 0800 12 34',
-    'certified per ISO 27001', 'order 12345 per the contract', 'ticket 48213 on the rate card review'])('must show: %s', (s) => {
-    expect(scrubLine(s)).toBe(s);
-    expect(namesAmount(s)).toBe(false);
+  it('every free-text field stuffed with every known leak: no leak and no field token appears in the posted body', async () => {
+    const posts: string[] = [];
+    const d: BriefPostDeps = { identity: () => 'match', claim: async () => true, release: async () => undefined,
+      post: async (h) => { posts.push(h); }, findMarker: async () => false, log: () => undefined };
+    await postBrief(ID, leakyFile(), NOW, d);
+    expect(posts).toHaveLength(1);
+    const body = posts[0];
+    for (const leak of LEAKS) expect(body).not.toContain(leak);
+    expect(body).not.toMatch(/FT_\w+_TOKEN/);
+    expect(body).not.toMatch(/@/); // no email address of any kind
+    // No long figure in what a reader sees: only our record link's UUID and the ref marker's hash hold digit runs.
+    const visible = body.replace(/<a href="[^"]*">/g, '').replace(/\[intake-brief:[^\]]*\]/g, '');
+    expect(visible).not.toMatch(/\d{5,}/);
+  });
+  it('the facts themselves carry no free text: enum slots holding text become null, never the raw string', () => {
+    const f = briefFacts(leakyFile(), NOW);
+    expect(JSON.stringify(f)).not.toMatch(/FT_\w+_TOKEN/);
+    expect(f.stage).toBeNull();
+    expect(f.engagement).toBeNull();
   });
 });
 
-describe('briefHtml: the fixed template', () => {
-  it('EI2 attempt 2: email, phone and amount planted in role, process, write-up and the lost reason never appear', () => {
-    const html = briefHtml({ ...file({
-      fullName: 'Jane Roe', role: 'CFO jane@acme.com 214-555-1234', department: 'Ops (214) 555-1234',
-      process: 'They spend 48 thousand a year on this; email jane@acme.com', startTiming: 'Q3, call +1 214 555 1234', service: 'around 48k',
-      writeup: [{ dimension: 'Budget', value: 'about 48K a year' }, { dimension: 'Contact', value: 'jane@acme.com' }],
-    }), timeline: [
-      { at: '2026-12-04T15:10:00Z', what: 'Intake submitted' },
-      { at: '2026-12-07T15:10:00Z', what: 'Lost: we pay 9000 monthly to a vendor, call 214-555-1234' },
-      { at: '2026-12-08T15:10:00Z', what: 'Lost: went elsewhere, write to jane@acme.com' },
-    ] }, NOW);
-    for (const leak of ['jane@acme.com', '214-555-1234', '555-1234', '555 1234', '48 thousand', '48k', '48K', '9000', '@'])
-      expect(html).not.toContain(leak);
-    expect(html).toContain('Jane Roe, CFO [contact hidden] [contact hidden]');
-    expect(html).toContain('Lost: went elsewhere, write to [contact hidden]');
-    expect(html).toContain(HIDDEN); // the lines that named money are replaced whole
-    expect(html).toContain('Amounts and contact details are kept off Basecamp'); // now true
+describe('briefHtml: the structured Brief', () => {
+  it('happy path: renders every structured field', () => {
+    const h = html(file());
+    expect(h).toContain('📋 Brief · Dec 8, 2026');
+    expect(h).toContain('<strong>Company:</strong> Middlesex Glass');
+    expect(h).toContain('<strong>Stage:</strong> Interviewed');
+    expect(h).toContain('<strong>Service:</strong> Build');
+    expect(h).toContain('<strong>Command Center and demo:</strong> started');
+    expect(h).toContain('<strong>Came in:</strong> Dec 4, 2026');
+    expect(h).toContain('<strong>Last activity:</strong> Dec 6, 2026');
+    expect(h).toContain('<strong>Next date:</strong> Dec 10, 2026 (meeting)');
+    expect(h).toContain('<strong>Emails:</strong> 2');
+    expect(h).toContain('<strong>Meetings:</strong> 1');
+    expect(h).toContain('<strong>Documents:</strong> 2'); // one form upload + one portal file
+    expect(h).toContain('<strong>Open requests:</strong> 1'); // the accepted one is not open
+    expect(h).toContain(`<a href="${RECORD}">Customer record</a>`);
+    expect(h).not.toContain('could not be read');
   });
-  it('EI2 attempt 3: "+44 20 7946 0958" in the role and in a Lost line never appears', () => {
-    const html = briefHtml({ ...file({ fullName: 'Jane Roe', role: 'Director, +44 20 7946 0958' }), timeline: [
-      { at: '2026-12-07T15:10:00Z', what: 'Lost: chose a UK vendor, call +44 20 7946 0958 or 0207 946 0958 ext. 4321' },
-    ] }, NOW);
-    for (const leak of ['7946', '0958', '4321', '+44']) expect(html).not.toContain(leak);
-    expect(html).toContain('Jane Roe, Director, [contact hidden]');
-    expect(html).toContain('Lost: chose a UK vendor, call [contact hidden] or [contact hidden] [contact hidden]');
+  it('leaves out every free-text value of an ordinary customer too', () => {
+    const h = html(file());
+    for (const v of ['Jamie Morse', 'Controller', 'Finance', 'January', 'Month-end', 'Manual reconciliations', 'jamie@', '555-0101',
+      '$48,000', '$120,000', '$50k', 'TRANSCRIPT', 'Re: options', 'Options sent', 'Send the GL export', 'close-checklist', 'gl.csv']) {
+      expect(h).not.toContain(v);
+    }
   });
-  it('EI2 attempt 3: the Brief title, every bullet value and the write-up dimension are scrubbed AND escaped', () => {
-    const plant = (label: string) => `<i>${label}</i> jane@acme.com 214-555-1234`;
-    const html = briefHtml(file({
-      company: plant('co'), stage: plant('st'), fullName: plant('fn'), role: plant('ro'), department: plant('de'),
-      startTiming: plant('sta'), service: plant('se'), process: plant('pr'),
-      writeup: [{ dimension: plant('dim'), value: plant('val') }],
+  it('a missing optional field leaves its row out: no "undefined", "null", "NaN" or empty bullet', () => {
+    const h = html(file({ company: '   ', stage: null, engagement: undefined, createdAt: null, plan: undefined }, {
+      portal: null, emails: { unavailable: 'TimeoutError' }, timeline: [], urls: { enterprise: 'http://insecure.example/x', basecampList: null, basecampProject: null, website: null },
+      build: { state: 'mystery' as never, startedAt: null, reason: null, attempts: 0, failures: 0 },
+    }));
+    expect(h).not.toMatch(/undefined|null|NaN|<li><\/li>|<strong>[^<]*:<\/strong>\s*</);
+    for (const label of ['Company', 'Stage', 'Service', 'Command Center', 'Came in', 'Last activity', 'Next date', 'Emails', 'Meetings', 'Open requests', 'Customer record']) {
+      expect(h).not.toContain(label);
+    }
+    expect(h).toContain('<strong>Documents:</strong> 0');
+  });
+  it('an unreadable customer record still posts a short Brief with what we have', () => {
+    const h = html(file({}, { base: { unavailable: 'TimeoutError' } as ClientFile['base'] }));
+    expect(h).toContain('The customer record could not be read just now.');
+    expect(h).toContain('<strong>Emails:</strong> 2');
+    expect(h).not.toMatch(/undefined|null|NaN|Company:/);
+  });
+  it('a count read up to its cap says "+"', () => {
+    const many = Array.from({ length: 25 }, (_, n) => ({ at: '2026-12-05T10:00:00Z', from: 'x', subject: 'x', text: String(n) }));
+    expect(html(file({}, { emails: many }))).toContain('<strong>Emails:</strong> 25+');
+  });
+  it('the company name is escaped and capped: no markup from the customer reaches Basecamp', () => {
+    const h = html(file({ company: `<img src=x onerror=alert(1)> Acme & "Co" ${'y'.repeat(300)}` }));
+    expect(h).not.toContain('<img');
+    expect(h).toContain('&lt;img src=x onerror=alert(1)&gt; Acme &amp; &quot;Co&quot;');
+    expect(h).not.toContain('y'.repeat(121));
+  });
+  it('next date: the earliest future one; past dates and accepted requests do not count', () => {
+    const f = briefFacts(file({ plan: { interviewScheduledFor: '2026-12-01T15:00:00Z', meeting: { start: '2026-12-09T15:00:00Z', end: null, link: 'x' }, files: [] } }, {
+      portal: { enabled: true, stage: null, trainingSeats: null, sections: { Requests: [{ title: 'a', status: 'accepted', date: '2026-12-08T19:00:00Z' }] } },
     }), NOW);
-    expect(html).not.toContain('@'); expect(html).not.toContain('555-1234'); expect(html).not.toMatch(/<i>/);
-    for (const label of ['co', 'st', 'fn', 'ro', 'de', 'sta', 'se', 'pr', 'dim', 'val'])
-      expect(html).toContain(`&lt;i&gt;${label}&lt;/i&gt; [contact hidden] [contact hidden]`);
-    expect(html).toContain('<div><strong>📋 Brief: &lt;i&gt;co&lt;/i&gt; [contact hidden] [contact hidden] · ');
-    expect(html).toContain('<li><strong>&lt;i&gt;dim&lt;/i&gt; [contact hidden] [contact hidden]:</strong> &lt;i&gt;val&lt;/i&gt; [contact hidden] [contact hidden]</li>');
+    expect(f.nextStep).toEqual({ at: '2026-12-09T15:00:00.000Z', kind: 'meeting' });
+    expect(briefFacts(file({ plan: { interviewScheduledFor: '2026-12-09T14:00:00Z', meeting: null, files: [] } }, { portal: null }), NOW).nextStep)
+      .toEqual({ at: '2026-12-09T14:00:00.000Z', kind: 'interview' });
   });
-  it('EI2 attempt 2: a count that is not a number prints "—", never NaN', () => {
-    const html = briefHtml(file({ peopleCount: 'a few' as unknown as number, hoursPerYear: undefined }), NOW);
-    expect(html).not.toContain('NaN');
-    expect(html).toContain('<li><strong>People doing the work:</strong> —</li>');
-    expect(html).toContain('<li><strong>Hours a year:</strong> —</li>');
-    expect(briefHtml(file({ peopleCount: 0 }), NOW)).toContain('<li><strong>People doing the work:</strong> 0</li>');
-  });
-
-  const html = briefHtml(file(), NOW);
-  it('carries the brief fields', () => {
-    for (const s of ['Middlesex Glass', 'Jamie Morse, Controller', 'Finance', '<strong>People doing the work:</strong> 4',
-      '<strong>Hours a year:</strong> 338', 'Month-end close', 'Manual reconciliations', 'started', 'Intake submitted', 'Dec 8, 2026']) {
-      expect(html).toContain(s);
+  it('a non-https or non-record link is left out', () => {
+    for (const enterprise of ['http://enterprise.colaberry.ai/admin/enterprise-clients/' + ID, 'javascript:alert(1)', 'https://evil.example/phish']) {
+      expect(html(file({}, { urls: { enterprise, basecampList: null, basecampProject: null, website: null } }))).not.toContain('Customer record');
     }
-    expect(html).toContain(`<a href="https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}">Enterprise record</a>`);
   });
-  it('leaves out amounts, contact details, emails, calls, pilot options and the proposal', () => {
-    for (const s of ['48,000', '48000', '120,000', '$50k', 'jamie@middlesex.example', '555-0101', 'TRANSCRIPT-SECRET-WORDS', 'Pilot A', 'budget']) {
-      expect(html).not.toContain(s);
-    }
-    expect(html).toContain(HIDDEN); // the money timeline line is replaced, not dropped silently
-  });
-  it('escapes every value: no markup from the customer reaches Basecamp', () => {
-    const h = briefHtml(file({ company: '<script>alert(1)</script>', process: 'a "quoted" & <b>bold</b> \'line\'' }), NOW);
-    expect(h).not.toContain('<script>');
-    expect(h).not.toContain('<b>bold</b>');
-    expect(h).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(h).toContain('a &quot;quoted&quot; &amp; &lt;b&gt;bold&lt;/b&gt; &#39;line&#39;');
-  });
-  it('a non-https record link is left out', () => {
-    const f = file(); f.urls.enterprise = 'javascript:alert(1)';
-    expect(briefHtml(f, NOW)).not.toContain('Enterprise record');
-  });
-  it('an unreadable customer record still posts a short Brief', () => {
-    const f = file(); f.base = { unavailable: 'SectionReadError' };
-    const h = briefHtml(f, NOW);
-    expect(h).toContain('could not be read');
-    expect(h).not.toContain('Jamie');
-  });
-  it('blank fields say "not stated"', () => {
-    expect(briefHtml(file({ department: '', peopleCount: null }), NOW)).toContain('<strong>Department:</strong> not stated');
+  it('idempotent: the same intake twice gives the identical body', () => {
+    expect(html(file())).toBe(html(file()));
+    expect(html(leakyFile())).toBe(html(leakyFile()));
   });
 });
 
 describe('briefKey: once per Brief per Central day', () => {
   it('same Brief, same Central day → same key; next day or changed Brief → new key', () => {
-    const h = briefHtml(file(), NOW);
+    const h = html(file());
     expect(briefKey(h, NOW)).toBe(briefKey(h, new Date('2026-12-09T05:59:00Z'))); // 11:59 PM Central, Dec 8
     expect(briefKey(h, NOW)).not.toBe(briefKey(h, new Date('2026-12-09T06:01:00Z')));
     expect(briefKey(h, NOW)).not.toBe(briefKey(h + 'x', NOW));
@@ -235,7 +245,7 @@ describe('postBrief', () => {
   it('a changed Brief posts again', async () => {
     const { d, posts } = deps();
     await postBrief(ID, file(), NOW, d);
-    await postBrief(ID, file({ stage: 'Proposal' }), NOW, d);
+    await postBrief(ID, file({ stage: 'Proposal sent' }), NOW, d);
     expect(posts).toHaveLength(2);
   });
   it('identity mismatch: nothing is claimed or posted, and it is logged', async () => {
