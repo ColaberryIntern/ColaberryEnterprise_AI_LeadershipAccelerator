@@ -6,9 +6,11 @@
  * (`killSwitchRestore.ts`) applies the decisions inside its own transaction.
  *
  * THE RULES (owner decisions D4, D5; design rule 6):
+ *  - Never early: no row is released before its original time. A row still due in the future
+ *    keeps that time and uses no catch-up slot; a countdown row gets max(now, original).
  *  - Pace: `perHour` sends per campaign, default 30, allowed 1..120 (120 is today's ceiling:
- *    12 scheduler passes an hour x 10 claimed per campaign, `campaignPacing.ts`). Slot k of a
- *    campaign is `now + k * 3600 / perHour` seconds. Slots are never in the past.
+ *    12 scheduler passes an hour x 10 claimed per campaign, `campaignPacing.ts`). Slot k of the
+ *    rows that came due during the stop is `now + k * 3600 / perHour` seconds. Never in the past.
  *  - 14-day limit: a row whose slot would land more than `maxAgeDays` after its ORIGINAL time
  *    is expired, never sent late. `maxAgeDays <= 0` disables expiry (same as `resolveMaxAgeDays`).
  *    An expired row does not use a slot.
@@ -65,14 +67,19 @@ function tooOld(row: CatchUpRow, slot: Date, maxAgeDays: number): boolean {
   return maxAgeDays > 0 && slot.getTime() > row.originalScheduledFor.getTime() + maxAgeDays * DAY_MS;
 }
 
-/** Plan one campaign's rows. Countdown rows first (unpaced), then drips in original order. */
+/**
+ * Plan one campaign's rows. Countdown rows first (unpaced), then drips in original order.
+ * NO ROW IS EVER RELEASED BEFORE ITS ORIGINAL TIME: the hold also covers the not-yet-due rows
+ * of a paused campaign (a drip due in 10 days, a T-1d reminder for an event weeks away), and
+ * those keep their own time. Only rows that came due during the stop are paced.
+ */
 function planCampaign(rows: CatchUpRow[], opts: CatchUpOptions): CatchUpDecision[] {
   const now = opts.now.getTime();
   const intervalMs = Math.round((3600 * 1000) / opts.perHour);
   const out: CatchUpDecision[] = [];
 
   for (const row of rows.filter((r) => r.eventCountdown).sort(byOriginalTime)) {
-    const slot = new Date(now);
+    const slot = new Date(Math.max(now, row.originalScheduledFor.getTime()));
     if (row.eventStartsAt && row.eventStartsAt.getTime() <= slot.getTime()) {
       out.push({ id: row.id, action: 'drop_late_event', slot });
     } else if (tooOld(row, slot, opts.maxAgeDays)) {
@@ -84,7 +91,13 @@ function planCampaign(rows: CatchUpRow[], opts: CatchUpOptions): CatchUpDecision
 
   let used = 0;
   for (const row of rows.filter((r) => !r.eventCountdown).sort(byOriginalTime)) {
-    const slot = new Date(now + used * intervalMs);
+    const original = row.originalScheduledFor.getTime();
+    if (original > now) {
+      // Still in the future: keeps its own time and uses no catch-up slot.
+      out.push({ id: row.id, action: 'release', slot: new Date(original) });
+      continue;
+    }
+    const slot = new Date(Math.max(now + used * intervalMs, original));
     if (tooOld(row, slot, opts.maxAgeDays)) {
       out.push({ id: row.id, action: 'expire', slot });
       continue;

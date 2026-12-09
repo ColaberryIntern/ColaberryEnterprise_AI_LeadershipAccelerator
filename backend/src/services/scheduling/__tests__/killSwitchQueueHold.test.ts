@@ -23,8 +23,9 @@ const sqls = () => m.query.mock.calls.map(([s]) => String(s));
 const touchedQueue = () => sqls().some((s) => /scheduled_emails/.test(s));
 
 /** Route each query by its text. */
-function db(opts: { snapshots?: unknown[]; heldDone?: boolean; snapshotSince?: boolean; heldCampaigns?: unknown[] } = {}) {
+function db(opts: { snapshots?: unknown[]; heldDone?: boolean; snapshotSince?: boolean; heldCampaigns?: unknown[]; holdFails?: boolean } = {}) {
   m.query.mockImplementation(async (sql: string) => {
+    if (opts.holdFails && sql.includes("'blocked_reason', 'kill_switch'")) throw new Error('hold update failed');
     if (sql.includes('pg_advisory_xact_lock')) return [[], {}];
     if (sql.includes('NOT EXISTS (SELECT 1 FROM event_ledger h')) return opts.snapshots ?? [];
     if (sql.includes('jsonb_array_elements')) return opts.heldCampaigns ?? [];
@@ -91,10 +92,24 @@ describe('openQueuePass', () => {
     expect(sqls().some((s) => s.includes('UPDATE scheduled_emails'))).toBe(false);
   });
 
-  it('flag OFF and the hold fails: the pass does NOT run (not holding = not sending)', async () => {
-    db({ snapshots: [{ activation_id: 'a1', payload: { campaigns: [] } }] });
-    m.query.mockImplementationOnce(async () => { throw new Error('boom'); });
+  it('flag OFF with an un-held snapshot: the hold UPDATE runs, then the marker, BEFORE the pass is opened', async () => {
+    db({ snapshots: [{ activation_id: 'a1', payload: { campaigns: [{ id: 'c1' }] } }] });
+    const pass = await openQueuePass();
+    expect(pass).not.toBeNull();
+    const all = sqls();
+    const hold = all.findIndex((s) => s.includes("SET status = 'paused'") && s.includes("'blocked_reason', 'kill_switch'"));
+    const marker = all.findIndex((s) => s.includes('INSERT INTO event_ledger'));
+    const heldLoad = all.findIndex((s) => s.includes('jsonb_array_elements'));
+    expect(hold).toBeGreaterThanOrEqual(0);
+    expect(hold).toBeLessThan(marker);
+    expect(marker).toBeLessThan(heldLoad); // the hold finished before the pass got its campaign map
+  });
+
+  it('flag OFF and the hold UPDATE itself fails: the pass does NOT run (not holding = not sending)', async () => {
+    db({ snapshots: [{ activation_id: 'a1', payload: { campaigns: [] } }], holdFails: true });
     expect(await openQueuePass()).toBeNull();
+    expect(sqls().some((s) => s.includes('jsonb_array_elements'))).toBe(false); // failed at the hold, not later
+    expect((console.error as jest.Mock).mock.calls.flat().join('')).toContain('kill_switch.queue_hold_failed');
   });
 
   it('flag OFF: the paused-but-not-restored campaigns are returned for the per-row guard', async () => {

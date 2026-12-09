@@ -17,6 +17,7 @@ import { cancelPrepNudge, enrollInNoShowRecovery } from './strategyPrepService';
 import { cancelScheduledMessage } from './scheduling/cancelScheduledMessage';
 import { openQueuePass, readStopForQueue, releaseBatchForStop, holdClaimedRow } from './scheduling/killSwitchQueueHold';
 import { assertAutomatedSendAllowed, isAutomatedSendBlocked } from './automatedSendStop';
+import { classifyError } from '../utils/errorClassifier';
 import { advancePipelineStage } from './pipelineService';
 import { detectSignalsForRecentSessions } from './behavioralSignalService';
 import { recomputeRecentIntentScores } from './intentScoringService';
@@ -597,7 +598,14 @@ async function processScheduledActions(): Promise<void> {
     try {
       const { setSetting } = require('./settingsService');
       await setSetting('scheduler_heartbeat', new Date().toISOString());
-    } catch { /* heartbeat write failure is non-blocking */ }
+    } catch (err: unknown) {
+      // Non-blocking, but never silent (the readSchedulerPause pattern in launchSafety.ts).
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'error', service: 'backend',
+        event: 'scheduler_heartbeat_write_failed', outcome: 'failure', error_class: classifyError(err),
+        context: { stopped_pass: true },
+      }));
+    }
     return;
   }
 

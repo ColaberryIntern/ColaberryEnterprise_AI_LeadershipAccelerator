@@ -71,6 +71,42 @@ describe('the 14-day limit, from the ORIGINAL time', () => {
   });
 });
 
+describe('never released before its original time (review fix 1)', () => {
+  const ahead = (days: number) => new Date(NOW.getTime() + days * DAY);
+
+  it('a drip due in 10 days keeps its own time', () => {
+    expect(plan([row('drip10', { originalScheduledFor: ahead(10) })])).toEqual([{ id: 'drip10', action: 'release', slot: ahead(10) }]);
+  });
+
+  it('a T-1d countdown for an event 21 days out keeps its own time', () => {
+    const out = plan([row('t1d', { eventCountdown: true, originalScheduledFor: ahead(20), eventStartsAt: ahead(21) })]);
+    expect(out).toEqual([{ id: 't1d', action: 'release', slot: ahead(20) }]);
+  });
+
+  it("a lead's T-7d, T-1d and T-1h reminders stay spread out, not sent at once", () => {
+    const ev = ahead(21);
+    const out = plan([
+      row('t7d', { eventCountdown: true, originalScheduledFor: ahead(14), eventStartsAt: ev }),
+      row('t1d', { eventCountdown: true, originalScheduledFor: ahead(20), eventStartsAt: ev }),
+      row('t1h', { eventCountdown: true, originalScheduledFor: new Date(ev.getTime() - 3_600_000), eventStartsAt: ev }),
+    ]);
+    expect(out.map((d) => d.slot.getTime())).toEqual([ahead(14).getTime(), ahead(20).getTime(), ev.getTime() - 3_600_000]);
+  });
+
+  it('mixed: past-due rows are paced from now; future rows keep their time and use no slot', () => {
+    const out = plan([
+      row('past1', { originalScheduledFor: ago(2) }),
+      row('soon', { originalScheduledFor: new Date(NOW.getTime() + 60_000) }),
+      row('past2', { originalScheduledFor: ago(1) }),
+      row('later', { originalScheduledFor: ahead(3) }),
+    ]);
+    const at = (id: string) => out.find((d) => d.id === id)!.slot.getTime();
+    expect([at('past1'), at('past2')]).toEqual([NOW.getTime(), NOW.getTime() + 120_000]);
+    expect([at('soon'), at('later')]).toEqual([NOW.getTime() + 60_000, ahead(3).getTime()]);
+    expect(out.every((d) => d.action === 'release')).toBe(true);
+  });
+});
+
 describe('late event reminders (D5)', () => {
   it('a countdown whose event has started is dropped', () => {
     expect(plan([row('late', { eventCountdown: true, eventStartsAt: ago(0.1) })])[0].action).toBe('drop_late_event');
