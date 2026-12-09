@@ -103,7 +103,7 @@ export async function sendMayaEmail(args: MayaEmailTransportArgs): Promise<Provi
             },
           }
         : {}),
-    });
+    }, 'automated');
   } catch (err: unknown) {
     // A throw includes the case where no transporter is configured at all: `guardedSendMail`
     // ends in `transporter!.sendMail(...)`, a non-null assertion, so an unconfigured

@@ -1,6 +1,7 @@
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
 import { readAutomatedSendStop } from '../automatedSendStop';
+import { blockedSendResult } from '../email/emailPurpose';
 import { buildStudentFacingReason, type InternshipReasonCode } from './internshipReasonCodes';
 
 /**
@@ -239,7 +240,7 @@ export async function sendDecisionEmail(params: {
   // stops protecting anyone. One decision email of each template per application.
   const businessEventId = `internship-${params.template}-${params.applicationId}`;
 
-  return sendOnce(
+  const result = await sendOnce(
     {
       recipient: params.to,
       subject: rendered.subject,

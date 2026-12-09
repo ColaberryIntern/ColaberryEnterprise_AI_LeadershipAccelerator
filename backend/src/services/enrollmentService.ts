@@ -574,6 +574,8 @@ export async function createExplorerEnrollment(input: {
       //
       // No subjectOverride: the template carries its own.
       template: 'explorer',
+      // Release 5: sent the moment the person registers and carries their sign-in link.
+      purpose: 'login',
     });
     // Preserved verbatim from the old block: a genuine failure still names the
     // enrollment and the redacted address. A SKIP is not a failure - it means the

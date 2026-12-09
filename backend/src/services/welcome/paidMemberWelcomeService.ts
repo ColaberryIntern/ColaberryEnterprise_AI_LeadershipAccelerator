@@ -231,7 +231,7 @@ export async function welcomeOnePaidMember(enrollment: any, execute: boolean): P
       // No List-Unsubscribe: this is transactional, and that header trips inbox-manager rules
       // that archive the mail out of the recipient's inbox. Same reasoning as the training welcome.
       headers: { 'X-MC-Tags': 'paid-member-welcome' },
-    });
+    }, 'automated');
     const messageId = info?.messageId ? String(info.messageId) : null;
     // The kill switch in guardedSendMail returns a stub with an empty messageId, so this is also
     // how "the switch was on and nothing went out" is detected.

@@ -198,7 +198,7 @@ const SENDERS: Array<{ name: string; run: () => Promise<unknown> }> = [
     html: '<p>Reviewed and approved before this call was made.</p>',
   }) },
   { name: 'sendTrainingWelcome', run: () => emailService.sendTrainingWelcome({
-    to: 'new@example.com', fullName: 'Jordan Ellis', portalLink: 'https://enterprise.colaberry.ai/portal?token=x',
+    to: 'new@example.com', fullName: 'Jordan Ellis', portalLink: 'https://enterprise.colaberry.ai/portal?token=x', purpose: 'login',
   }) },
   { name: 'sendEnrollmentConfirmation', run: () => emailService.sendEnrollmentConfirmation({
     to: 'student@example.com', fullName: 'Jordan Ellis', cohortName: 'Cohort 12',

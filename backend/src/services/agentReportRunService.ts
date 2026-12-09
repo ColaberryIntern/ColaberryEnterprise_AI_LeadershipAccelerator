@@ -313,6 +313,8 @@ export async function dispatchDueReportRuns(now: Date = new Date()): Promise<Dis
         text: rendered.text,
         fromName: `${rendered.agentName} - Agent Reports`,
         tag: 'agent_report_subscription',
+        // Release 5: recipients are org members or the creator, not only staff (R4 D19 row 56).
+        purpose: 'automated',
       });
 
       if (sendResult.ok) {

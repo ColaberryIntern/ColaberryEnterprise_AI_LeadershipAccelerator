@@ -9,7 +9,7 @@ import { syncLeadToGhl } from './ghlService';
 import { getSetting } from './settingsService';
 import { buildConversationHistory, generateMessage } from './aiMessageService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { readAutomatedSendStop } from './automatedSendStop';
+import { isAutomatedSendBlocked, readAutomatedSendStop } from './automatedSendStop';
 import { isKillSwitchSkip, logVoiceCallBlocked } from './voiceCallBlockLog';
 
 interface LogParams {

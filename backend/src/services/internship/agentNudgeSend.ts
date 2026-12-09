@@ -3,6 +3,7 @@ import { sequelize } from '../../config/database';
 import { guardedSendMail } from '../emailService';
 import { sendOnce, type SendOnceResult } from '../email/idempotentSend';
 import { readAutomatedSendStop } from '../automatedSendStop';
+import { blockedSendResult } from '../email/emailPurpose';
 import {
   composeNudge, decideNudge,
   type AgentNudgeState, type ComposedNudge, type NudgeDecision,

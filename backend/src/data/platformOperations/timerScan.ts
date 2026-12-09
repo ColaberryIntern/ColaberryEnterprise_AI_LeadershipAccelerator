@@ -35,7 +35,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/aiOpsScheduler.ts", line: 709, kind: "cron", schedule: null, reportsAs: null },
   { file: "backend/src/services/aiOpsScheduler.ts", line: 928, kind: "cron", schedule: "* * * * *", reportsAs: null },
   { file: "backend/src/services/broadcast/broadcastHealthLoop.ts", line: 99, kind: "cron", schedule: null, reportsAs: null },
-  { file: "backend/src/services/careerPrep/reminders.ts", line: 133, kind: "cron", schedule: "*/5 * * * *", reportsAs: null },
+  { file: "backend/src/services/careerPrep/reminders.ts", line: 139, kind: "cron", schedule: "*/5 * * * *", reportsAs: null },
   { file: "backend/src/services/careerPrep/rollup.ts", line: 71, kind: "cron", schedule: "30 1 * * *", reportsAs: null },
   { file: "backend/src/services/careerPrep/savedAnswers.ts", line: 89, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/commsHub/delivery/commsHubWorkerLoop.ts", line: 66, kind: "cron", schedule: null, reportsAs: null },

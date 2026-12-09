@@ -77,7 +77,7 @@ export async function postOpsBugReport(req: Request, res: Response): Promise<voi
     const info = await guardedSendMail({
       from: env.emailFrom, to: to.join(','), subject: buildSubject(input, { tag: OPS_BUG_TAG }),
       text: buildPlainTextBody(input), html: buildHtmlBody(input), attachments: shot ? [{ filename: shot.filename, content: shot.buffer }] : undefined,
-    });
+    }, 'staff');
     const outcome = readSendOutcome(info);
     if (!outcome.delivered) {
       await markBugReportFailed(reportId, outcome.reason ?? 'not delivered', shot);

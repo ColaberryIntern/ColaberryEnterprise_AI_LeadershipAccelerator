@@ -46,18 +46,27 @@ describe('sendTrainingWelcome — guardedSendMail', () => {
   it('sends (via guardedSendMail) when the kill switch is off', async () => {
     mockKillSwitch.mockResolvedValue(false);
     mockSendMail.mockResolvedValue({ messageId: 'm1', accepted: ['a@b.com'], rejected: [] });
-    const res = await sendTrainingWelcome({ to: 'a@b.com', fullName: 'Jane Doe', portalLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' });
+    const res = await sendTrainingWelcome({ purpose: 'login', to: 'a@b.com', fullName: 'Jane Doe', portalLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' });
     expect(res.sent).toBe(true);
     expect(res.messageId).toBe('m1');
     expect(mockSendMail).toHaveBeenCalledTimes(1);
     expect(mockSendMail.mock.calls[0][0].from).toContain('training@colaberry.com');
   });
 
-  it('does NOT send and reports sent:false when the kill switch is active', async () => {
+  it('does NOT send and reports sent:false when the kill switch is active (automated sweep)', async () => {
     mockKillSwitch.mockResolvedValue(true);
-    const res = await sendTrainingWelcome({ to: 'a@b.com', fullName: 'Jane', portalLink: 'https://x/portal/verify?token=t' });
+    const res = await sendTrainingWelcome({ purpose: 'automated', to: 'a@b.com', fullName: 'Jane', portalLink: 'https://x/portal/verify?token=t' });
     expect(res.sent).toBe(false);
     expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it('still sends a login welcome while the kill switch is active, without reading it', async () => {
+    mockKillSwitch.mockResolvedValue(true);
+    mockSendMail.mockResolvedValue({ messageId: 'm2', accepted: ['a@b.com'], rejected: [] });
+    const res = await sendTrainingWelcome({ purpose: 'login', to: 'a@b.com', fullName: 'Jane', portalLink: 'https://x/portal/verify?token=t' });
+    expect(res.sent).toBe(true);
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    expect(mockKillSwitch).not.toHaveBeenCalled();
   });
 });
 

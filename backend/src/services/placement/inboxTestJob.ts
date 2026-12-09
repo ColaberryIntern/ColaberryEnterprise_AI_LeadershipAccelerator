@@ -77,7 +77,7 @@ export function testDecision(row: { last_test_at: Date | null; last_test_ms: num
 async function transport(to: string, subject: string, text: string): Promise<ProviderResult> {
   const r = await resolveEmailRecipient(to, subject);
   const info = await guardedSendMail({ from: `"Cora at Colaberry" <${env.emailFrom}>`, to: r.to, subject: r.subject, text,
-    headers: { 'X-MC-Tags': 'career-prep-inbox' } });
+    headers: { 'X-MC-Tags': 'career-prep-inbox' } }, 'automated');
   return info?.messageId ? { ok: true, messageId: String(info.messageId) } : { ok: false, errorClass: 'SendBlocked', error: 'blocked by kill switch or dev guard' };
 }
 
