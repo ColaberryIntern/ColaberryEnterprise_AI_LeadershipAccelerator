@@ -56,12 +56,12 @@ export async function cancelFollowUp(clientId: string, id: string): Promise<bool
  * includes a row left `sending` since before `staleBefore` (a pass that died): it is never resumed after an off-to-on
  * flip; only a row claimed while the switch is on can be sent.
  */
-export async function holdDue(now: Date, staleBefore: Date, limit: number): Promise<string[]> {
-  return (await q<{ id: string }>(`UPDATE employer_follow_ups SET status = 'held', status_reason = 'employer_mail_off', updated_at = NOW()
+export async function holdDue(now: Date, staleBefore: Date, limit: number, reason: 'employer_mail_off' | 'kill_switch' = 'employer_mail_off'): Promise<string[]> {
+  return (await q<{ id: string }>(`UPDATE employer_follow_ups SET status = 'held', status_reason = :reason, updated_at = NOW()
     WHERE id IN (SELECT id FROM employer_follow_ups
       WHERE (status = 'scheduled' AND send_on <= :now) OR (status = 'sending' AND last_attempt_at < :staleBefore)
       ORDER BY send_on LIMIT ${limit} FOR UPDATE SKIP LOCKED)
-    RETURNING id`, { now, staleBefore })).map((r) => String(r.id));
+    RETURNING id`, { now, staleBefore, reason })).map((r) => String(r.id));
 }
 
 /**

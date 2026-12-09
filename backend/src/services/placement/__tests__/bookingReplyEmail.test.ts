@@ -2,6 +2,7 @@ jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn(), tr
 jest.mock('../../emailService', () => ({ guardedSendMail: jest.fn(), resolveEmailRecipient: jest.fn() }));
 jest.mock('../../email/idempotentSend', () => ({ sendOnce: jest.fn() }));
 jest.mock('../../settingsService', () => ({ getSetting: async () => null }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { bookingReplyEmail, candidateFirstName, FROM_NAME } from '../bookingReplyEmail';
 import { bookingLink } from '../bookingReply';

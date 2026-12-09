@@ -4,6 +4,7 @@ import { guardedSendMail, resolveEmailRecipient } from '../emailService';
 import { sendOnce, type ProviderResult } from '../email/idempotentSend';
 import { getCaseStudySurfaceProfile } from '../caseStudy/caseStudySurfaceProfiles';
 import { isSwitchOn, SWITCHES, type Read } from './darkSwitches';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import { newBookingToken } from './bookingToken';
 import { BOOKING_SUBJECT, bookingReplyEmail, FROM_NAME } from './bookingReplyEmail';
 import { canMove } from './interviewStates';
@@ -119,12 +120,23 @@ export async function sendBookingLink(interviewId: string, opts: { round?: strin
     await recordBookingEvent(r.id, 'held', round, { reason: 'held: employer email is switched off' });
     return { status: 'held' };
   }
+  // Stop guard (R4 stop A, plan X5/D24): the system-wide stop. The existing keyed `booking_link_held` row for this
+  // round is the terminal not-sent state (the sweep never resends a held round); no try is counted.
+  if ((await readAutomatedSendStop('cora_booking_link')).stopped) {
+    await recordBookingEvent(r.id, 'held', round, { reason: 'kill_switch' });
+    return { status: 'held' };
+  }
   if (!r.contact_email || !EMAIL.test(r.contact_email) || !r.job_address) {
     await bookingToReview(r.id, round, 'no_contact', !r.job_address ? 'no job-search address to reply to' : 'no employer email address');
     return { status: 'no_contact' };
   }
   const attempt = await countAttempt(r.id, now);
   if (!attempt) return { status: 'not_new' };
+  // Stop guard (R4 stop B): immediately before the ledger claim and the provider. Same terminal held row.
+  if ((await readAutomatedSendStop('cora_booking_link')).stopped) {
+    await recordBookingEvent(r.id, 'held', round, { reason: 'kill_switch' });
+    return { status: 'held' };
+  }
   const res = await sendOnce({ recipient: r.contact_email, subject: BOOKING_SUBJECT, businessEventId: `placement_interview:${r.id}:booking_link${round === 'first' ? '' : `:${round}`}` },
     () => deliver(r, round, now)).catch((err: unknown) => ({ outcome: 'failed' as const, errorClass: errClass(err) }));
   if (res.outcome === 'sent' || (res.outcome === 'skipped' && res.reason === 'already_sent')) {

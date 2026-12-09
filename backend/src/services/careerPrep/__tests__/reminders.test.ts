@@ -2,6 +2,7 @@ const mockQuery = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
 jest.mock('../../emailService', () => ({ guardedSendMail: jest.fn(), resolveEmailRecipient: jest.fn() }));
 jest.mock('../../settingsService', () => ({ getSetting: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { listReminders, scheduleReminder, sendDueReminders } from '../reminders';
 import { afterQuietHours, centralClock, centralToInstant, inQuietHours, reminderTime, TooLateError } from '../reminderTime';
@@ -76,7 +77,28 @@ describe('scheduleReminder (CP4.5)', () => {
 describe('sendDueReminders (CP4.5)', () => {
   const DAY = new Date('2026-11-17T00:00:00Z'); // 6:00 PM CST
   const due = (over: Record<string, unknown> = {}) => ({ id: 'r1', enrollment_id: 'e1', email: 'ali@example.com', full_name: 'Ali Muwwakkil', ...over });
-  const deps = (over: Record<string, unknown> = {}) => ({ read: jest.fn(async () => null), enabled: jest.fn(async () => true), mail: jest.fn(async () => undefined), ...over });
+  const deps = (over: Record<string, unknown> = {}) => ({ read: jest.fn(async () => null), enabled: jest.fn(async () => true), mail: jest.fn(async () => undefined), stop: jest.fn(async () => false), ...over });
+
+  it('stop guard A: system stop on -> due reminders become skipped/kill_switch before any claim; nothing sent', async () => {
+    const d = deps({ stop: jest.fn(async () => true) });
+    expect(await sendDueReminders(DAY, d)).toBe(0);
+    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(mockQuery.mock.calls[0][0]).toContain("SET status = 'skipped', error_class = 'kill_switch' WHERE status = 'pending' AND send_at <= :now");
+    expect(d.mail).not.toHaveBeenCalled();
+  });
+  it('stop guard B: the stop turns on after the claim -> the claimed row is corrected to skipped/kill_switch, not sent', async () => {
+    mockQuery.mockResolvedValueOnce([[], 0]).mockResolvedValueOnce([[due()], 1]);
+    const stop = jest.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const d = deps({ stop });
+    expect(await sendDueReminders(DAY, d)).toBe(0);
+    expect(d.mail).not.toHaveBeenCalled();
+    expect(mockQuery.mock.calls[2][1].replacements).toEqual({ s: 'skipped', c: 'kill_switch', id: 'r1' });
+  });
+  it('flag off releases nothing: a held reminder is skipped, so the next pass has nothing pending to send', async () => {
+    await sendDueReminders(DAY, deps({ stop: jest.fn(async () => true) }));
+    // The only write was pending -> skipped; no row was left pending for a later pass.
+    expect(mockQuery.mock.calls.every((c) => !String(c[0]).includes("SET status = 'sent'"))).toBe(true);
+  });
 
   it('kill switch on: nothing is claimed and nothing is sent', async () => {
     const d = deps({ read: jest.fn(async () => true) });

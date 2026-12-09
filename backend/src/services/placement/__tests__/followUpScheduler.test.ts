@@ -12,9 +12,9 @@ type Row = {
 const mockRows = new Map<string, Row>();
 const mockCalls = { claimLimit: [] as number[], throwFinishOnce: false, throwContextFor: '' };
 jest.mock('../followUpStore', () => ({
-  holdDue: async (now: Date, stale: Date, limit: number) => [...mockRows.values()].filter((r) => (r.status === 'scheduled' && r.send_on <= now)
+  holdDue: async (now: Date, stale: Date, limit: number, reason = 'employer_mail_off') => [...mockRows.values()].filter((r) => (r.status === 'scheduled' && r.send_on <= now)
     || (r.status === 'sending' && r.last_attempt_at !== null && r.last_attempt_at < stale)).slice(0, limit)
-    .map((r) => { r.status = 'held'; r.status_reason = 'employer_mail_off'; return r.id; }),
+    .map((r) => { r.status = 'held'; r.status_reason = reason; return r.id; }),
   claimDue: async (now: Date, stale: Date, limit: number) => {
     mockCalls.claimLimit.push(limit);
     return [...mockRows.values()].filter((r) => (r.status === 'scheduled' && r.send_on <= now && (!r.next_attempt_at || r.next_attempt_at <= now))
@@ -53,6 +53,8 @@ jest.mock('../../email/idempotentSend', () => ({
 }));
 const mockMail = jest.fn();
 jest.mock('../../emailService', () => ({ guardedSendMail: (m: unknown) => mockMail(m), resolveEmailRecipient: async (to: string, subject: string) => ({ to, subject }) }));
+
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { BATCH, runFollowUpPass, STALE_MS } from '../followUpScheduler';
 import { centralInstant } from '../followUpRules';
@@ -108,6 +110,36 @@ describe('the dark switch', () => {
     expect((await runFollowUpPass(NOW, async () => { n += 1; return n === 1; })).held).toBe(1);
     expect(mockMail).not.toHaveBeenCalled(); expect(mockSendOnce).not.toHaveBeenCalled();
     expect(r.status).toBe('held');
+  });
+});
+
+describe('stop guard R4: the system-wide automated-send stop', () => {
+  const stopped = async () => true;
+  const clear = async () => false;
+  it('stop A: due rows are held with reason kill_switch, no claim, no transport; flag off later sends nothing held', async () => {
+    const due = seed(); const later = seed({ send_on: at(3_600_000) }, 'f0000000-0000-4000-8000-000000000002');
+    expect((await runFollowUpPass(NOW, on, stopped)).held).toBe(1);
+    expect([due.status, due.status_reason, due.attempts, later.status]).toEqual(['held', 'kill_switch', 0, 'scheduled']);
+    expect(mockSendOnce).not.toHaveBeenCalled();
+    await runFollowUpPass(at(60_000), on, clear);
+    expect(mockMail).not.toHaveBeenCalled();
+    expect(due.status).toBe('held');
+  });
+  it('stop B: clear for the pass, stopped at send time -> held/kill_switch, never retry or failed', async () => {
+    const r = seed();
+    let n = 0;
+    expect((await runFollowUpPass(NOW, on, async () => { n += 1; return n > 1; })).held).toBe(1);
+    expect([r.status, r.status_reason]).toEqual(['held', 'kill_switch']);
+    expect(mockSendOnce).not.toHaveBeenCalled();
+  });
+  it('the default reader is the shared strict one (unreadable = stopped)', async () => {
+    const { stopDouble, UNREADABLE } = require('../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(UNREADABLE);
+    try {
+      const r = seed();
+      await runFollowUpPass(NOW, on);
+      expect([r.status, r.status_reason]).toEqual(['held', 'kill_switch']);
+    } finally { stopDouble.reset(); }
   });
 });
 

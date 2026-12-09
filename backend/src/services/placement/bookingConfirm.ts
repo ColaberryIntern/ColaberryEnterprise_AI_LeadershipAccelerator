@@ -8,6 +8,7 @@ import { careerPrepEnabled } from '../careerPrep/careerPrepFlag';
 import { linkPlacementInterview } from '../careerPrep/placementLink';
 import type { InterviewType } from '../careerPrep/readiness';
 import { isSwitchOn, SWITCHES, type Read } from './darkSwitches';
+import { readAutomatedSendStop } from '../automatedSendStop';
 import { candidateRoomUrl, roomPageUrl } from './roomLink';
 import { FROM_NAME } from './bookingReplyEmail';
 import { employerBookedEmail, learnerBookedEmail, type ConfirmFacts, type ConfirmMail } from './bookingConfirmEmail';
@@ -118,6 +119,14 @@ async function linkPrep(r: Row, startsAt: Date): Promise<'ok' | 'failed'> {
 
 /** One message, one recipient, through the send ledger, with the .ics when given (reminders: bookingScheduler.ts). */
 export async function sendOne(to: string, mail: ConfirmMail, eventId: string, ics: string | null, replyTo: string | null, tag = 'career-prep-booking-confirmed'): Promise<Part> {
+  // Stop guard (R4 stop B, plan X5/D24): every Cora booking mail (confirmations, reminders, nudges) passes here.
+  // While automated contact is stopped it is `held`: callers record it as finished (terminal, not sent, never a
+  // failure or a used try), so nothing goes out when the switch turns off. Before the ledger claim.
+  const stop = await readAutomatedSendStop('cora_booking_mail');
+  if (stop.stopped) {
+    log('warn', 'placement_booking_mail_held', { event_id: eventId, reason: 'kill_switch', cause: stop.cause }, 'AutomatedSendBlocked');
+    return 'held';
+  }
   const res = await sendOnce({ recipient: to, subject: mail.subject, businessEventId: eventId }, async () => {
     const routed = await resolveEmailRecipient(to, mail.subject);
     const info = await guardedSendMail({ from: `"${FROM_NAME}" <${env.emailFrom}>`, to: routed.to, subject: routed.subject, text: mail.text,
@@ -150,7 +159,11 @@ async function notifyEmployer(r: Row, f: ConfirmFacts, key: string, start: strin
   const page = roomPageUrl(r.id, new Date(f.startsAt.getTime() + f.minutes * 60_000));
   const file = ics(r, f, page, now);
   let out: Part = 'sent';
-  for (const addr of to) if ((await sendOne(addr, employerBookedEmail(f, page), key, file, r.job_address)) === 'failed') out = 'failed';
+  for (const addr of to) {
+    const part = await sendOne(addr, employerBookedEmail(f, page), key, file, r.job_address);
+    if (part === 'failed') out = 'failed';
+    else if (part === 'held' && out !== 'failed') out = 'held'; // stop guard R4: never reported as sent
+  }
   return out;
 }
 
