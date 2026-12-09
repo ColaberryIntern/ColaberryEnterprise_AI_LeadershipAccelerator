@@ -8,6 +8,7 @@ import portalApi, { keepaliveConfig } from '../../utils/portalApi';
 import { getPodcastMuted, setPodcastMuted } from '../../utils/podcastMutePreference';
 import { runtimeApi } from '../../pages/portal/runtime/runtimeApi';
 import { ambientMediaOf } from './ambientMedia';
+import { useInlinePlaybackSuspended } from './inlinePlaybackSuspension';
 import RitualBody from './RitualBody';
 import CardBody from './CardBody';
 import { useMediaBeats, type WatchBeatPayload } from './useMediaBeats';
@@ -254,6 +255,8 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
   const inlineAudioRef = useRef<HTMLAudioElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
+  // True while a drawer/overlay is covering the feed (see inlinePlaybackSuspension).
+  const playbackSuspended = useInlinePlaybackSuspended();
   // Points are NEVER collected on the tile — every points card opens the drawer,
   // where the type's completion gate lives. The tile only PREVIEWS progress (the
   // video watch %); the drawer owns the Collect button.
@@ -403,8 +406,14 @@ const TimelineCard: React.FC<Props> = ({ card, onOpen, onLike, onComplete, onWor
     return () => obs.disconnect();
   }, [playable, podcastAudio, locked]);
   useEffect(() => {
-    if ((playable || !!podcastAudio) && !locked) setPlayingInline(inView);
-  }, [inView, playable, podcastAudio, locked]);
+    if (!((playable || !!podcastAudio) && !locked)) return;
+    // An open drawer or other overlay covers this tile. It is still
+    // geometrically in the viewport, so `inView` stays true and this effect used
+    // to restart the preview the Open button had just stopped - the reported
+    // "video keeps playing behind the open card". Suspension wins over inView.
+    if (playbackSuspended) { setPlayingInline(false); return; }
+    setPlayingInline(inView);
+  }, [inView, playable, podcastAudio, locked, playbackSuspended]);
   const ownPoster =
     (card.image && card.image.trim()) ||
     card.video?.poster ||
