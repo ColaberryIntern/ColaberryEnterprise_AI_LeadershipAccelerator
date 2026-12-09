@@ -10,6 +10,8 @@ import { detectStopKeyword, processOptOut } from '../services/unsubscribeEnforce
 import { redactForLogs } from '../utils/piiRedaction';
 import { recordReplyClassification } from '../services/growthJourney/replyClassificationHook';
 import { env } from '../config/env';
+import { readAutomatedSendStop } from '../services/automatedSendStop';
+import { logAutomatedSendHeld } from '../services/automatedSendHeldLog';
 import { ghlWebhookAuthEnforced, ghlWebhookTokenOk, presentedToken } from '../services/ghlWebhookAuth';
 
 export async function handleGhlSmsReply(req: Request, res: Response): Promise<void> {
@@ -158,6 +160,16 @@ export async function handleGhlSmsReply(req: Request, res: Response): Promise<vo
       metadata: { ghl_contact_id: contactId, campaign_tag: campaignTag || null },
     }).catch((err) => console.warn('[GHL Webhook] Comm log failed:', err.message));
 
+    // Stop guard (X2 stop A): the inbound is recorded above; while automated contact is
+    // stopped nothing is composed or sent, and 200 tells GHL not to retry. Nothing
+    // replies to this message after the stop (X5: stateless, not re-sent).
+    const stopA = await readAutomatedSendStop('ghl_sms_auto_reply');
+    if (stopA.stopped) {
+      logAutomatedSendHeld('ghl_sms_auto_reply', 'A', stopA.cause, { lead_id: lead.id });
+      res.status(200).json({ received: true, matched: true, lead_id: lead.id, held: true, reason: 'kill_switch' });
+      return;
+    }
+
     // Check if lead has an active simulation — resume it with the reply
     try {
       const activeSim = await CampaignSimulation.findOne({
@@ -231,6 +243,14 @@ export async function handleGhlSmsReply(req: Request, res: Response): Promise<vo
 
       smsComposed = aiResult.body;
       console.log(`[GHL Webhook] AI composed reply (${smsComposed.length} chars): ${smsComposed.substring(0, 100)}`);
+
+      // Stop guard (X2 stop B): immediately before the provider call. No outbound log, no note.
+      const stopB = await readAutomatedSendStop('ghl_sms_auto_reply');
+      if (stopB.stopped) {
+        logAutomatedSendHeld('ghl_sms_auto_reply', 'B', stopB.cause, { lead_id: lead.id });
+        res.status(200).json({ received: true, matched: true, lead_id: lead.id, held: true, reason: 'kill_switch' });
+        return;
+      }
 
       // Push composed reply to GHL — updates cory_sms_composed which triggers GHL send workflow
       const ghlResult = await sendSmsViaGhl(contactId, smsComposed);
