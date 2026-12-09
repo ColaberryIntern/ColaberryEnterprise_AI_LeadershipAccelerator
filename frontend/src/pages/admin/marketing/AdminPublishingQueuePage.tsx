@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader, SectionCard, StatusBadge } from '../../../components/admin/shell';
 import api from '../../../utils/api';
-import { cancelJob, errorMessage, retryJob, runQueueNow, type PublishingJob } from '../../../services/contentComposerApi';
+import { cancelJob, errorMessage, isKillSwitchHeld, retryJob, runQueueNow, type PublishingJob } from '../../../services/contentComposerApi';
 import { formatCentral } from './centralTime';
 import { useMarketingBrand } from './MarketingBrandContext';
 
@@ -100,12 +100,16 @@ export default function AdminPublishingQueuePage() {
             <thead><tr><th>Network</th><th>State</th><th>Due (Central)</th><th>Attempts</th><th>Reason</th><th /></tr></thead>
             <tbody>
               {jobs.map((j) => {
-                const retryable = j.state === 'failed' || j.state === 'dead_lettered';
+                const held = isKillSwitchHeld(j);
+                const retryable = j.state === 'failed' || j.state === 'dead_lettered' || held;
                 const cancellable = j.state !== 'published' && j.state !== 'cancelled';
                 return (
                   <tr key={j.id} data-testid={`job-${j.id}`}>
                     <td>{j.provider}</td>
-                    <td><StatusBadge label={j.state.replace(/_/g, ' ')} tone={tone(j.state)} /></td>
+                    <td>
+                      <StatusBadge label={j.state.replace(/_/g, ' ')} tone={tone(j.state)} />
+                      {held && <div className="small text-warning" data-testid={`held-${j.id}`}>Held by kill switch</div>}
+                    </td>
                     <td className="small">{formatCentral(j.publish_at) ?? '-'}</td>
                     <td className="small">{j.attempts}/{j.max_attempts}</td>
                     <td className="small">
