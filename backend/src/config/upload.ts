@@ -2,27 +2,17 @@ import crypto from 'crypto';
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
+import {
+  DOCUMENT_MIMES,
+  DOCUMENT_ACCEPTED_LABEL,
+  BUILD_ARTIFACT_MIMES,
+  BUILD_ARTIFACT_ACCEPTED_LABEL,
+  isAcceptedBuildArtifact,
+} from './buildArtifactAccepts';
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.resolve('/app/uploads/strategy-prep');
 
-const ALLOWED_MIMES: Record<string, string> = {
-  'application/pdf': '.pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
-  'application/msword': '.doc',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
-  'application/vnd.ms-powerpoint': '.ppt',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
-  'application/vnd.ms-excel': '.xls',
-  'application/rtf': '.rtf',
-  'text/rtf': '.rtf',
-  'text/plain': '.txt',
-  'text/markdown': '.md',
-  'text/csv': '.csv',
-  'image/png': '.png',
-  'image/jpeg': '.jpg',
-  'image/gif': '.gif',
-  'image/webp': '.webp',
-};
+const ALLOWED_MIMES = DOCUMENT_MIMES;
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 
@@ -44,7 +34,7 @@ function fileFilter(
   if (ALLOWED_MIMES[file.mimetype]) {
     cb(null, true);
   } else {
-    cb(new Error('Accepted file types: PDF, Word, PowerPoint, Excel, RTF, Text, Markdown, CSV, PNG, JPG, GIF, WEBP'));
+    cb(new Error(`Accepted file types: ${DOCUMENT_ACCEPTED_LABEL}`));
   }
 }
 
@@ -76,49 +66,16 @@ export { MAX_FILE_SIZE as DOCUMENT_UPLOAD_MAX_BYTES };
 // student to commit the recording to their own repo, so a file this endpoint
 // accepts but GitHub rejects would be a trap of our own making. Anything larger
 // gets the same advice the lab gives: shorten it or compress it.
-const BUILD_ARTIFACT_MIMES: Record<string, string> = {
-  ...ALLOWED_MIMES,
-  'video/mp4': '.mp4',
-  'video/quicktime': '.mov',
-  'video/webm': '.webm',
-  'audio/mpeg': '.mp3',
-  'audio/mp4': '.m4a',
-  'audio/wav': '.wav',
-  'application/zip': '.zip',
-  // Windows Chrome and Edge label a .zip `application/x-zip-compressed`, not
-  // `application/zip`. The extension fallback below already catches it, but a
-  // file should not depend on the fallback to be recognised for what it is.
-  'application/x-zip-compressed': '.zip',
-
-  // ── THE FILES THE LABS THEMSELVES ASK FOR ───────────────────────────────────
-  // Reported by the QA tester 2026-11-24: the Week 4 Prompt Library lab tells a
-  // student to produce `eval.jsonl` test cases and a Python scorer
-  // (`eval_prompt.py`, `scripts/gate_library.py` — see data/classTeachWeeks.ts),
-  // and then the upload step refused both. The lab asked for work it would not
-  // take. YAML and JSON are here for the same reason: the prompt front-matter
-  // and config the same labs generate.
-  //
-  // DELIBERATELY ABSENT: .html, .svg and .js. Those are the extensions that turn
-  // into script if a file is ever served inline, and an allowlist that waves
-  // through the dangerous ones to be generous has stopped being an allowlist.
-  // The Deep Dive field guide takes .html through its own config, which stores
-  // it in the database and renders it deliberately.
-  'application/x-ndjson': '.jsonl',
-  'application/jsonl': '.jsonl',
-  'text/x-python': '.py',
-  'application/json': '.json',
-  'application/x-yaml': '.yaml',
-  'text/yaml': '.yml',
-};
-
-// Browsers are unreliable about media mime types — a .mov often arrives as
-// application/octet-stream, and .md as an empty string. The extension is the
-// fallback so a correct file is never rejected for a header we cannot control.
-const BUILD_ARTIFACT_EXT_FALLBACK = new Set(
-  [...Object.values(BUILD_ARTIFACT_MIMES)],
-);
-
-const MAX_BUILD_ARTIFACT_SIZE = 100 * 1024 * 1024; // 100MB — GitHub's own file limit
+// The accepted-type list itself now lives in ./buildArtifactAccepts, imported
+// above. It was duplicated in services/runtime/buildArtifactService.ts until
+// 2026-12-09 and the two copies disagreed for two weeks; that module's header
+// records why. Everything below is multer wiring only.
+//
+// THE CAP IS 100MB BECAUSE GITHUB'S IS. Step 7 of each rebuilt lab tells the
+// student to commit the recording to their own repo, so a file this endpoint
+// accepts but GitHub rejects would be a trap of our own making. Anything larger
+// gets the same advice the lab gives: shorten it or compress it.
+const MAX_BUILD_ARTIFACT_SIZE = 100 * 1024 * 1024; // 100MB - GitHub's own file limit
 
 const buildArtifactStorage = multer.diskStorage({
   destination: (_req, _file, cb) => { cb(null, UPLOAD_DIR); },
@@ -128,22 +85,9 @@ const buildArtifactStorage = multer.diskStorage({
   },
 });
 
-/** The human list, in one place, so the thrown error and the UI cannot drift apart. */
-export const BUILD_ARTIFACT_ACCEPTED_LABEL =
-  'PDF, Word, PowerPoint, Excel, RTF, Text, Markdown, CSV, JSON, JSONL, YAML, Python, images, MP4, MOV, WEBM, MP3, M4A, WAV, ZIP';
-
-/**
- * PURE — would the build-artifact endpoint take this file?
- *
- * Exported and pure because it was neither, and that is why nobody noticed the
- * Week 4 lab could not submit its own output: the rule lived inside a multer
- * callback where no test could reach it, so the accepted list could change, or
- * fail to change, in silence.
- */
-export function isAcceptedBuildArtifact(mimetype: string | undefined, originalname: string): boolean {
-  const ext = path.extname(originalname || '').toLowerCase();
-  return Boolean((mimetype && BUILD_ARTIFACT_MIMES[mimetype]) || BUILD_ARTIFACT_EXT_FALLBACK.has(ext));
-}
+// Re-exported so existing importers (and config/__tests__/buildArtifactAccepts.test.ts)
+// keep resolving them here; ./buildArtifactAccepts is the definition.
+export { isAcceptedBuildArtifact, BUILD_ARTIFACT_ACCEPTED_LABEL };
 
 function buildArtifactFilter(
   _req: Express.Request,

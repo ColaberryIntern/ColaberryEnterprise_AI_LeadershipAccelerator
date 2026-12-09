@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { suspendInlinePlayback } from './inlinePlaybackSuspension';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { TimelineFeedCard } from './TimelineCard';
 import CardDetailBody, { type CompleteOpts } from './CardDetailBody';
@@ -36,9 +37,16 @@ const CardDetailDrawer: React.FC<Props> = ({ card, onClose, onComplete, preview,
     // drawer AND the classroom page both scrolling.
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Stop the media tiles playing behind the drawer. The Open button already
+    // pauses the tile it was clicked on, but the tile's own viewport effect set
+    // it straight back: it is still geometrically in the viewport, just covered.
+    // See inlinePlaybackSuspension for why this is a signal from here rather
+    // than a prop threaded down to the tile.
+    const releasePlayback = suspendInlinePlayback();
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prevOverflow;
+      releasePlayback();
     };
   }, [card, onClose]);
 

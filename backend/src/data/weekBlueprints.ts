@@ -449,7 +449,20 @@ export const WEEK_BLUEPRINTS: WeekBlueprintContent[] = [
   {
     week: 7,
     title: 'Subagents + Multi-Agent Team',
-    anthropic_course_minutes: 35, // Introduction to Subagents — 4 lessons (Claude Academy, measured 2026-11-25). STILL AN ESTIMATE: Academy publishes a lesson count for this course but no duration, so there is nothing to replace the estimate with. The only one of the seven left unmeasured.
+    // Introduction to Subagents — 4 lessons. NOT A MEASUREMENT, and deliberately
+    // not dressed as one: Academy publishes a lesson count for this course but
+    // still no duration, so there is nothing to measure against. The only one of
+    // the seven without a published figure.
+    //
+    // 45, not the earlier 35, because 45 is what the LIVE Week 7 course card has
+    // said since Swati set it by hand on the backend (confirmed on prod
+    // 2026-12-09: estimated_time = 45 on the published anthropic_skills_jar card).
+    // Code said 35, so a forced re-publish of Week 7 - or a run of
+    // seedSkilljarCards - would have silently walked the live card back to 35.
+    // Matching the operator's figure is the only option that makes the two agree
+    // without inventing a duration Academy has not published. If Academy ever
+    // publishes one, that measurement replaces this and the provenance note goes.
+    anthropic_course_minutes: 45,
     difficulty: 'stretch',
     estimated_hours: 7,
     purpose:
