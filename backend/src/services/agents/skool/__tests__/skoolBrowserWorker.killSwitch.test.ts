@@ -15,8 +15,8 @@ jest.mock('../../../launchSafety', () => ({
 type Row = Record<string, any> & { update: jest.Mock };
 const mockRows: Row[] = [];
 function mkRow(id: string): Row {
-  const r = { id, post_status: 'approved', response_type: 'reply', body: `body ${id}`, signal_id: 'sig', metadata: {} as Record<string, any> } as Row;
-  r.update = jest.fn(async (p: Record<string, any>) => Object.assign(r, p));
+  const r: Row = { id, post_status: 'approved', response_type: 'reply', body: `body ${id}`, signal_id: 'sig', metadata: {} as Record<string, any>, update: jest.fn() };
+  r.update.mockImplementation(async (p: Record<string, any>) => Object.assign(r, p));
   return r;
 }
 jest.mock('../../../../config/database', () => ({ sequelize: { query: jest.fn(async () => [{ count: 0 }]), literal: (s: string) => s } }));
