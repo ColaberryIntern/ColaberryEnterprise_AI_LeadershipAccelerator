@@ -269,6 +269,9 @@ def ctr(s, args):
     rest = args[args.index("ls") + 1:]
     quiet = "-q" in rest
     rest = [a for a in rest if a != "-q"]
+    filt = rest[0] if rest else ""
+    if fault(s, "ctr:" + filt) == "fail":  # only this one filter fails
+        die("ctr: cannot access socket")
     rows = sorted(s["records"].items())
     for f in (rest[0].split(",") if rest else []):
         m = re.match(r"^(name|target\.digest)==(.+)$", f)
@@ -280,6 +283,8 @@ def ctr(s, args):
         print("REF TYPE DIGEST SIZE PLATFORMS LABELS")
     for n, t in rows:
         print(n if quiet else "%s application/vnd.oci.image.manifest.v1+json %s 1.0 MiB linux/amd64 -" % (n, t))
+    if fault(s, "ctr_extra:" + filt):  # an unexpected extra line in the output
+        print("repo/unexpected:line")
     return 0
 
 

@@ -38,6 +38,8 @@ onlyps() { [ "$(cat "$T/calls")" = "docker ps -a --format {{.Names}}" ]; }
 
 run ""
 check "no GitHub variables: refused before any Docker command" '[ $RC -eq 2 ] && nodocker'
+run "" RUNNER_ENVIRONMENT=github-hosted DEPLOY_REAL_DOCKER_TEST=throwaway-github-runner
+check "no GitHub variables (only GITHUB_ACTIONS missing, the rest set): refused before any Docker command" '[ $RC -eq 2 ] && nodocker'
 run "" GITHUB_ACTIONS=true
 check "not a GitHub-hosted runner: refused before any Docker command" '[ $RC -eq 2 ] && nodocker'
 run "" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=self-hosted DEPLOY_REAL_DOCKER_TEST=throwaway-github-runner

@@ -163,7 +163,7 @@ reset() {
 #   VIA=tty:    under util-linux `script`, so the deploy is a terminal's foreground group (kill_group).
 # A successful deploy appends to $DT/deploys.log (the script's REGISTRY_DEPLOY_LOG).
 deploy() {
-  local mode="${VIA:-plain}" extra=""
+  local mode="${VIA:-plain}" extra=""; READER=""
   [ "$#" -eq 0 ] || extra="$(printf '%q ' "$@")"   # never an empty word: env would run it as the command
   printf 'cd %q && exec env PATH=%q REGISTRY_PREFIX=%q REGISTRY_DEPLOY_LOG=%q SKIP_PULL=1 LOCK_WAIT=5 HEALTH_WAIT=5 %s bash %q %s\n' \
     "$STACK" "$DT/bin:$PATH" "$REG" "$DT/deploys.log" "$extra" "${SUT:-$STACK/scripts/deploy-prod.sh}" \

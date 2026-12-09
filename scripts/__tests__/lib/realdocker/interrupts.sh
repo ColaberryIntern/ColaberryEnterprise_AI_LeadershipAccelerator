@@ -26,7 +26,7 @@ r8_result() { # r8_result <name> <want> [the hook action that must have fired]
   [ -n "$now" ] && [ "$now" != "$A" ] && rep=yes
   last="$(grep -E '^docker (tag|pull|compose .* up)' "$DT/calls" | tail -1 | cut -c1-70)"
   log "      R8 $name: last docker step '${last:-none}'; up ran: $up; replaced: $rep; image $(printf '%s' "$now" | cut -c8-19); exit $RC${READER:+; reader $READER}"
-  if [ -n "$READER" ]; then
+  if [ -n "${READER:-}" ]; then
     log "      calls: $(grep -E '^(hook|docker (tag|pull|image inspect))' "$DT/calls" | cut -c1-70 | tr '\n' ';')"
     log "      out: $(tail -n 3 "$DT/out" | tr '\n' ';')"
   fi

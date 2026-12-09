@@ -139,6 +139,16 @@ check "CONTRAST: ignoring that exit leaves the running image with NO record (res
   'no_record "$OLD" && restart_fails backend'
 rm -f "$UNSAFE"
 
+# ctr failing on just the :main read must stop the deploy, not read as "no :main".
+setup; faults '{"ctr:name==repo/backend:main": "fail"}'; run "" backend
+check "ctr fails only on the :main read: stops before any tag, :main unchanged" \
+  '[ $RC -ne 0 ] && said "cannot read repo/backend:main" && ! called "docker tag" && [ "$(rec repo/backend:main)" = "$OLD" ]'
+
+# A record read that returns the record plus another line is not "found".
+setup; faults "{\"ctr_extra:name==moby-dangling@$OLD,target.digest==$OLD\": \"yes\"}"; run "" backend
+check "a record read with an extra line is not counted as found: stops, :main stays on the running image" \
+  '[ $RC -ne 0 ] && said "cannot check the protected record for backend" && [ "$(rec repo/backend:main)" = "$OLD" ] && ! called " up -d "'
+
 # --- step 5 and the checks before it ----------------------------------------------------
 setup; hooks "[$(on before "docker tag $GOOD repo/backend:main" "[\"delete\",\"moby-dangling@$OLD\"]")]"; run "" backend
 check "CONTROL: a record deleted just BEFORE :main moves is made again by Docker" \
@@ -171,8 +181,8 @@ check "...and the running image survives prune and restart" 'restart_ok backend'
 
 # --- compose and what runs afterwards -----------------------------------------------------
 setup; faults '{"up": "fail_before"}'; run "" backend
-check "compose fails before replacing: not recorded, and the old image keeps its record" \
-  '[ $RC -ne 0 ] && said "It keeps its protected record" && [ ! -e "$T/registry.log" ]'
+check "compose fails before replacing: not recorded, :main stays on the checked image, and the old image keeps its record" \
+  '[ $RC -ne 0 ] && said "It keeps its protected record" && [ ! -e "$T/registry.log" ] && [ "$(rec repo/backend:main)" = "$GOOD" ] && has_dangling "$OLD"'
 prune
 check "...and that still-running image survives prune and restart" 'restart_ok backend'
 
