@@ -9,6 +9,7 @@ import { DecisionOut, LastMessageOut } from './boardSchemas';
 import { asBoardPerson, fail, requireApprover, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { assignedGovProjects, markAssigned } from '../../services/board/govAssigned';
+import { sqlNeedRows, withNeedCounts } from '../../services/board/govNeedCounts';
 
 /**
  * The approver's queue on the Tab Board (TB1.4, CC-20261130-u0st). Approvers only (TOOL_GRANT_APPROVERS: Ali + Kes).
@@ -44,7 +45,8 @@ const AllItem = z.object({ kind: z.enum(['tool', 'change']), id: z.string(), tit
 const GovCard = z.object({ projectId: z.string(), title: z.string(), agency: z.string().nullable(), stage: z.string(), closeDate: z.string().nullable(),
   daysLeft: z.number().nullable(), priority: z.boolean(), interns: z.array(z.string()), ticketUrl: z.string().nullable(),
   deciding: z.boolean(), bidId: z.string().nullable(), // 2026-12-03: true until Ali or Kes decides to bid (services/board/boardGovDecision)
-  assignedToMe: z.boolean() }).strict(); // GP1: false → the Enterprise tab's "Active projects"; true → Work, as before
+  assignedToMe: z.boolean(), // GP1: false → the Enterprise tab's "Active projects"; true → Work, as before
+  openNeeds: z.number().int().nonnegative().optional(), blockingNeeds: z.number().int().nonnegative().optional() }).strict(); // GP1b: absent = not known (read failed)
 // 2026-12-02: the morning report's vetted bids (no project yet): a card each, its tab decides whether to pursue.
 const VettedCard = z.object({ id: z.string(), title: z.string(), agency: z.string().nullable(), closeDate: z.string().nullable(), daysLeft: z.number().nullable(),
   priority: z.boolean(), fitScore: z.number().nullable(), estimatedValue: z.number().nullable(), valueBasis: z.string().nullable(), category: z.string().nullable(),
@@ -64,7 +66,9 @@ router.get('/api/board/queue', requireGovTeam, async (req, res) => {
   try {
     const out = shares ? await loadQueue(req.board!, Date.now(), (who) => libraryQueueItems(who)) : await loadQueue(req.board!);
     // GP1: one assignment read for the whole list; a failed read keeps every contract on Work (assignedToMe true) + one warn.
-    const gov = await markAssigned(out.gov, req.board!.email, (e, ids) => assignedGovProjects(e, ids), (event, err) => logFailure(event, err, 'warn'));
+    const assigned = await markAssigned(out.gov, req.board!.email, (e, ids) => assignedGovProjects(e, ids), (event, err) => logFailure(event, err, 'warn'));
+    // GP1b: every card's open + blocking need counts for this viewer, ONE batched read; a failed read leaves them unset + one warn.
+    const gov = await withNeedCounts(assigned, req.board!, (ids) => sqlNeedRows(ids), (event, err) => logFailure(event, err, 'warn'));
     sendValidated(res, QueueOut, { ...out, gov }, 'board_queue');
   } catch (err) { fail(res, err, 'board_queue_failed'); }
 });

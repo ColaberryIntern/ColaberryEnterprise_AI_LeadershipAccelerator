@@ -1,9 +1,10 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
-const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn();
+const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockLoadQueue = jest.fn(), mockAssigned = jest.fn(), mockNeedRows = jest.fn();
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
 jest.mock('../../services/board/boardIdentity', () => ({ resolveBoardIdentity: (...a: unknown[]) => mockIdentity(...a) }));
 jest.mock('../../services/board/boardQueue', () => ({ ...jest.requireActual('../../services/board/boardQueue'), loadQueue: (...a: unknown[]) => mockLoadQueue(...a) }));
+jest.mock('../../services/board/govNeedCounts', () => ({ ...jest.requireActual('../../services/board/govNeedCounts'), sqlNeedRows: (...a: unknown[]) => mockNeedRows(...a) }));
 jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => mockAssigned(...a) }));
 
 import express from 'express';
@@ -26,7 +27,7 @@ const queue = (gov: unknown[]) => ({ items: [], staleCount: 0, replies: [], all:
 const as = (who: object) => { mockVerifyBoard.mockResolvedValue({ email: (who as any).email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 
 let errSpy: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { jest.clearAllMocks(); mockNeedRows.mockResolvedValue({ gaps: [], versions: [], resolved: [] }); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 const lines = () => errSpy.mock.calls.map((c) => { try { return JSON.parse(String(c[0])); } catch { return null; } }).filter(Boolean);
 
@@ -73,5 +74,39 @@ describe('markAssigned (pure over its reader)', () => {
   });
   it('no warn given: a read error still marks every card assigned', async () => {
     expect((await markAssigned([card(A, 'A')], 'x', async () => { throw new Error('x'); })).map((c) => c.assignedToMe)).toEqual([true]);
+  });
+});
+
+describe('GET /api/board/queue: need counts on every gov card (GP1b)', () => {
+  const need = (key: string, blocking: 'fatal' | 'score') => ({ kind: 'fact', key, ask: key, why: '', usedIn: [{ docKey: 'd' }], format: 'text', blocking });
+  const ROWS = { gaps: [{ pid: A, need: need('a', 'fatal'), suggestions: [] }, { pid: A, need: need('b', 'score'), suggestions: [] }, { pid: B, need: need('c', 'score'), suggestions: [] }], versions: [], resolved: [] };
+  it('open + blocking per card from ONE batched read of every card project', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockResolvedValue([A]); mockNeedRows.mockResolvedValue(ROWS);
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => [g.title, g.openNeeds, g.blockingNeeds])).toEqual([['Contract A', 2, 1], ['Contract B', 1, 0]]);
+    expect(mockNeedRows).toHaveBeenCalledTimes(1); expect(mockNeedRows).toHaveBeenCalledWith([A, B]);
+    expect(lines().filter((l) => /board_queue/.test(l.event))).toEqual([]); // the schema accepted the counts
+  });
+  it('a failed read: counts unset, the cards as before, ONE warn line', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A'), card(B, 'Contract B')]));
+    mockAssigned.mockResolvedValue([A]); mockNeedRows.mockRejectedValue(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }));
+    const r = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(r.status).toBe(200);
+    expect(r.body.gov.map((g: any) => ['openNeeds' in g, 'blockingNeeds' in g, g.assignedToMe])).toEqual([[false, false, true], [false, false, false]]);
+    const warns = lines().filter((l) => l.event === 'gov_need_counts_failed');
+    expect(warns).toHaveLength(1); expect(warns[0]).toMatchObject({ level: 'warn', error_class: 'SequelizeConnectionError' });
+  });
+  it('zero needs → 0 and 0; two polls give the same counts', async () => {
+    mockLoadQueue.mockResolvedValue(queue([card(A, 'Contract A')])); mockAssigned.mockResolvedValue([]);
+    const one = await request(app).get('/api/board/queue').set(as(ALI));
+    const two = await request(app).get('/api/board/queue').set(as(ALI));
+    expect(one.body.gov[0]).toMatchObject({ openNeeds: 0, blockingNeeds: 0 }); expect(two.body.gov).toEqual(one.body.gov);
+  });
+  it('an empty queue makes no needs read', async () => {
+    mockLoadQueue.mockResolvedValue(queue([]));
+    await request(app).get('/api/board/queue').set(as(ALI));
+    expect(mockNeedRows).not.toHaveBeenCalled();
   });
 });
