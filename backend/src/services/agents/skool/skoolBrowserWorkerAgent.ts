@@ -1,5 +1,7 @@
 import { Op } from 'sequelize';
 import { sequelize } from '../../../config/database';
+import { checkSocialPosting, assertSocialPostingAllowed, isPostingBlocked } from '../../socialPostingGuard';
+import { holdApprovedSkoolResponses, notHeldWhere } from './skoolPostingHold';
 
 // Models loaded via require with try/catch since they may not be compiled yet
 let SkoolResponse: any;
@@ -50,6 +52,14 @@ export async function runSkoolBrowserWorker(): Promise<{
     return { posted, failed };
   }
 
+  // Kill switch (plan R3/X2): before any state change, browser launch or login. A block holds
+  // every approved post (X5 marker; see skoolPostingHold.ts) and is neither posted nor failed.
+  const runGate = await checkSocialPosting('skool', 'before_claim');
+  if (!runGate.allowed) {
+    await holdApprovedSkoolResponses(SkoolResponse, runGate.cause);
+    return { posted, failed };
+  }
+
   // Check daily post count using America/Chicago day boundary so the cap
   // doesn't reset at server-local UTC midnight (which clipped CT evening posts
   // into the "next day" bucket).
@@ -73,6 +83,7 @@ export async function runSkoolBrowserWorker(): Promise<{
   const approvedResponses = await SkoolResponse.findAll({
     where: {
       post_status: 'approved',
+      ...notHeldWhere(), // a kill-switch hold waits for a person, never for the next tick
     },
     order: [['created_at', 'ASC']],
     limit: maxThisRun,
@@ -143,6 +154,12 @@ export async function runSkoolBrowserWorker(): Promise<{
         console.log(`[Skool][BrowserWorker] Waiting ${Math.round(delay / 1000)}s before posting...`);
         await page.waitForTimeout(delay);
 
+        const submitGate = await checkSocialPosting('skool', 'before_submit');
+        if (!submitGate.allowed) {
+          await holdApprovedSkoolResponses(SkoolResponse, submitGate.cause, approvedResponses);
+          break;
+        }
+
         if (response.response_type === 'reply') {
           await postReply(page, response);
         } else {
@@ -169,6 +186,11 @@ export async function runSkoolBrowserWorker(): Promise<{
         posted++;
         console.log(`[Skool][BrowserWorker] Response ${response.id} POSTED successfully`);
       } catch (err: any) {
+        // A hold is not a failure: no 'failed' status, no attempts +1 (design rule 3).
+        if (isPostingBlocked(err)) {
+          await holdApprovedSkoolResponses(SkoolResponse, err.cause_code, approvedResponses);
+          break;
+        }
         console.error(`[Skool][BrowserWorker] Failed to post response ${response.id}:`, err.message);
 
         await response.update({
@@ -214,9 +236,9 @@ export async function runSkoolBrowserWorker(): Promise<{
     }
   } catch (err: any) {
     console.error('[Skool][BrowserWorker] Browser session error:', err.message);
-    // Mark remaining unprocessed responses as failed
+    // Mark remaining unprocessed responses as failed (never a kill-switch hold)
     for (const response of approvedResponses) {
-      if (response.post_status === 'approved') {
+      if (response.post_status === 'approved' && !isPostingBlocked(err) && response.metadata?.kill_switch_hold !== true) {
         await response.update({
           post_status: 'failed',
           metadata: {
@@ -291,6 +313,7 @@ async function postReply(page: any, response: any): Promise<void> {
     throw new Error('Reply/submit button not found');
   }
 
+  await assertSocialPostingAllowed('skool', 'before_submit');
   await submitBtn.click();
   await page.waitForTimeout(3000);
   console.log(`[Skool][BrowserWorker] Reply submitted to ${signal.post_url}`);
@@ -392,6 +415,7 @@ async function postNewPost(page: any, response: any): Promise<void> {
     throw new Error('Post button not found');
   }
 
+  await assertSocialPostingAllowed('skool', 'before_submit');
   await postBtn.click();
   await page.waitForTimeout(3000);
   console.log(`[Skool][BrowserWorker] New post submitted: "${title.slice(0, 50)}..."`);
