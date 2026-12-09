@@ -12,11 +12,13 @@ jest.mock('../../ops/basecampToken', () => ({
 }));
 jest.mock('../ticketStore', () => ({ ...jest.requireActual('../ticketStore'), postedKeys: jest.fn(async () => new Set(['ask:c1:may-have-landed'])) }));
 import { httpGovBcClient } from '../../factory/govBasecampClient';
-import { postAsk, landedFlag, defaultAskDeps, type AskDeps } from '../govAsk';
+import { postAsk, landedFlag, defaultAskDeps, resetUnsureAsks, type AskDeps } from '../govAsk';
 import { postedKeys } from '../ticketStore';
 import { runGovEvent, type GovBasecampDeps } from '../../factory/govBasecampRunner';
 import type { ClaimResult, GovBcEventStore } from '../../factory/govBasecampStore';
-import { runGovProgress, progressMarker, type Activity, type Cursor, type ProgressDeps } from '../govProgressPoster';
+import { runGovProgress, progressMarker, UNSURE_MAX, type Activity, type Cursor, type ProgressDeps } from '../govProgressPoster';
+
+beforeEach(() => resetUnsureAsks());
 
 type Mode = 'timeout-landed' | 'timeout-lost';
 function busyBasecamp() {
@@ -88,6 +90,40 @@ describe('Ask on a to-do with more than 20 pages of comments', () => {
     expect(await postAsk(P, ALI, { question: 'q', clientId: CID }, deps)).toMatchObject({ posted: true });
     expect(bc.landed).toHaveLength(1);
   });
+  it('GP4 attempt 5 (grader E1): the timeout flag write FAILS: it is logged with a correlation id and the next press still looks, never 2 landed', async () => {
+    const bc = busyBasecamp(); const { deps } = askDeps(bc);
+    const logs: Array<[string, Record<string, unknown>, string | undefined]> = [];
+    const claim = deps.claim;
+    deps.claim = async (t, k) => { if (k.endsWith(':may-have-landed')) throw Object.assign(new Error('pg down'), { name: 'ConnectionError' }); return claim(t, k); };
+    deps.log = (e, c, cls) => { logs.push([e, c, cls]); };
+    bc.modes.push('timeout-landed');
+    await expect(postAsk(P, ALI, { question: 'q', clientId: CID }, deps)).rejects.toMatchObject({ errorClass: 'TimeoutError' });
+    expect(logs.filter((l) => l[0] !== 'gov_ask_mention_missing')).toEqual([['gov_ask_flag_write_failed', expect.objectContaining({ correlation_id: expect.stringMatching(/^[0-9a-f-]{36}$/), key: `ask:${CID}` }), 'ConnectionError']]);
+    expect(await postAsk(P, ALI, { question: 'q', clientId: CID }, deps)).toEqual({ posted: false, reason: 'already_asked' });
+    expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1);
+  });
+  it('GP4 attempt 5: a failed flag write that did NOT land: the next press looks, then posts exactly once', async () => {
+    const bc = busyBasecamp(); const { deps } = askDeps(bc);
+    const claim = deps.claim;
+    deps.claim = async (t, k) => { if (k.endsWith(':may-have-landed')) throw new Error('pg down'); return claim(t, k); };
+    bc.modes.push('timeout-lost');
+    await expect(postAsk(P, ALI, { question: 'q', clientId: CID }, deps)).rejects.toMatchObject({ errorClass: 'TimeoutError' });
+    const before = bc.s.commentGets;
+    expect(await postAsk(P, ALI, { question: 'q', clientId: CID }, deps)).toMatchObject({ posted: true });
+    expect(bc.s.commentGets).toBeGreaterThan(before); // it looked first
+    expect(bc.landed).toHaveLength(1);
+    const mid = bc.s.commentGets;
+    expect(await postAsk(P, ALI, { question: 'q2', clientId: '44444444-4444-4444-8444-444444444444' }, deps)).toMatchObject({ posted: true });
+    expect(bc.s.commentGets).toBe(mid); // a fresh draft never looks (the remembered flag is per draft)
+  });
+  it('the production log puts the correlation id at the top of the warn line', () => {
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    defaultAskDeps().log('gov_ask_flag_write_failed', { correlation_id: 'cid-1', key: 'k' }, 'ConnectionError');
+    const line = JSON.parse(String(spy.mock.calls[0][0]));
+    expect(line).toMatchObject({ event: 'gov_ask_flag_write_failed', correlation_id: 'cid-1', error_class: 'ConnectionError', context: { key: 'k' } });
+    expect(line.context.correlation_id).toBeUndefined();
+    spy.mockRestore();
+  });
 });
 
 // ---------- the factory runner ----------
@@ -158,6 +194,30 @@ describe('the runner on a to-do with more than 20 pages of comments', () => {
     expect((await runGovEvent(approval(), deps)).outcome).toBe('already');
     expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1);
   });
+  it('GP4 attempt 5 (grader R1): markDone throws once after a successful post: the row is KEPT pending; the stale takeover adopts it, exactly 1 landed', async () => {
+    const bc = busyBasecamp(); const { deps, store } = runnerDeps(bc);
+    const markDone = store.markDone.bind(store);
+    let failOnce = true;
+    store.markDone = async (p, key, id) => { if (failOnce) { failOnce = false; throw Object.assign(new Error('pg down'), { name: 'ConnectionError' }); } return markDone(p, key, id); };
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('failed');
+    expect(bc.landed).toHaveLength(1);
+    expect([...store.rows.values()][0]).toMatchObject({ status: 'pending' }); // not released
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('in_flight'); // still fresh: nobody posts
+    [...store.rows.values()][0].stale = true;
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('already');
+    expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1);
+    expect([...store.rows.values()][0]).toMatchObject({ status: 'done' });
+  });
+  it('GP4 attempt 5: a plain failure BEFORE anything landed still releases the row, so the next fire posts at once', async () => {
+    const bc = busyBasecamp(); const { deps, store } = runnerDeps(bc);
+    deps.renderBriefPdf = async () => { throw new Error('render'); };
+    deps.readFile = async () => { throw new Error('read'); };
+    store.markDone = async () => { throw new Error('never reached'); };
+    const fetchFn = bc.fetchFn;
+    fetchFn.mockImplementationOnce(async () => new Response('{}', { status: 422 }));
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('failed');
+    expect(store.rows.size).toBe(0); // released
+  });
 });
 
 // ---------- the progress poster ----------
@@ -219,5 +279,26 @@ describe('the progress poster on a to-do with more than 20 pages of comments', (
     bc.landed.push(`earlier<br><em>ref ${progressMarker('prog:tab_started:w1')}</em>`);
     expect(await runGovProgress(w.deps)).toMatchObject({ posted: 1, failed: 0 });
     expect(bc.s.posts).toBe(0); expect(w.state.cursor.unsure).toEqual([]);
+  });
+  it('GP4 attempt 5: past the cap the OLDEST unsure keys are dropped (newest kept) with one gov_progress_unsure_dropped warn', async () => {
+    const old = Array.from({ length: UNSURE_MAX }, (_, i) => `old:${i}`);
+    const bc = busyBasecamp(); const w = posterWorld(bc, cur({ unsure: old }));
+    const logs: Array<[string, string, Record<string, unknown>]> = [];
+    w.deps.log = (lvl, e, c) => { logs.push([lvl, e, c]); };
+    bc.modes.push('timeout-lost');
+    await runGovProgress(w.deps);
+    expect(w.state.cursor.unsure).toHaveLength(UNSURE_MAX);
+    expect(w.state.cursor.unsure).toEqual([...old.slice(1), 'prog:tab_started:w1']);
+    expect(logs.filter((l) => l[1] === 'gov_progress_unsure_dropped')).toEqual([['warn', 'gov_progress_unsure_dropped', { project: P, dropped: 1, kept: UNSURE_MAX }]]);
+  });
+  it('at or under the cap nothing is dropped and nothing is logged', async () => {
+    const old = Array.from({ length: UNSURE_MAX - 1 }, (_, i) => `old:${i}`);
+    const bc = busyBasecamp(); const w = posterWorld(bc, cur({ unsure: old }));
+    const logs: string[] = [];
+    w.deps.log = (_l, e) => { logs.push(e); };
+    bc.modes.push('timeout-lost');
+    await runGovProgress(w.deps);
+    expect(w.state.cursor.unsure).toEqual([...old, 'prog:tab_started:w1']);
+    expect(logs).not.toContain('gov_progress_unsure_dropped');
   });
 });

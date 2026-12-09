@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { ASSIGNED_ROLES } from './govAssigned';
 import { DELIVERY_ROLES } from '../../modules/delivery/deliveryRoles';
 
@@ -15,9 +16,12 @@ import { DELIVERY_ROLES } from '../../modules/delivery/deliveryRoles';
  * of govBasecamp.ts: Basecamp's rich text drops hidden content, so a hidden marker could not be found again).
  *
  * Idempotency: claimEvent(ticket, 'ask:<clientId>'). The extension makes one clientId per Ask draft and keeps it across
- * retries, so a double press or a network retry posts once ({ posted: false, reason: 'already_asked' }). Before posting,
- * Basecamp is searched for the marker, so a POST that timed out but landed is never doubled. Any failure after the claim
- * releases it, so pressing again can post.
+ * retries, so a double press or a network retry posts once ({ posted: false, reason: 'already_asked' }). A claim just won
+ * posts without a lookup (GP4). A POST that TIMED OUT may have landed, so it leaves the flag row '<key>:may-have-landed'
+ * and the next press of that draft searches Basecamp for the marker first: a landed one is never doubled. If writing that
+ * flag fails, it is logged (gov_ask_flag_write_failed, with its error_class and a correlation id) and remembered in this
+ * process (UNSURE_ASKS, at most 500), so the next press still looks. Any failure after the claim releases it, so pressing
+ * again can post. Known gap: a flag write that fails AND a process restart before the next press (one duplicate possible).
  *
  * Failure: every Basecamp error propagates (the route answers 502 with its error_class); the claim is released first.
  * Not handled: a person renamed in Basecamp keeps their mention (the sgid is stable); a member with no email is skipped.
@@ -44,6 +48,12 @@ export interface AskDeps {
 /** The flag a timed-out Ask leaves, so the next press of THAT draft looks for its marker before posting. */
 export const landedFlag = (key: string): string => `${key}:may-have-landed`;
 const isTimeout = (err: unknown): boolean => (err as { errorClass?: string })?.errorClass === 'TimeoutError';
+/** GP4 attempt 5: may-have-landed flags whose row could not be written, kept in this process so the next press looks. */
+const UNSURE_ASKS = new Set<string>();
+export const UNSURE_ASKS_MAX = 500;
+const unsureKey = (ticketId: string, flag: string): string => `${ticketId}|${flag}`;
+/** Tests only. */
+export function resetUnsureAsks(): void { UNSURE_ASKS.clear(); }
 export interface Asker { email: string; name?: string; isApprover: boolean; isGovLead: boolean }
 export type AskOutcome =
   | { posted: true; commentId: string; mentioned: number; unmentioned: number }
@@ -100,11 +110,11 @@ export async function postAsk(projectId: string, asker: Asker, input: { question
   if (!(await deps.claim(ticket.id, key))) return { posted: false, reason: 'already_asked' };
   // GP4 attempt 4: a claim just won means nothing with this key was posted, so there is nothing to look for, UNLESS an
   // earlier press of this same draft timed out (it may have landed): that press left a flag, and only then do we look.
-  const flag = landedFlag(key);
+  const flag = landedFlag(key), memo = unsureKey(ticket.id, flag);
   try {
     const bc = await deps.client(ticket.bucket);
-    if (await deps.flagged(ticket.id, flag)) {
-      if (await bc.findCommentWithMarker(ticket.todoId, askMarker(input.clientId))) return { posted: false, reason: 'already_asked' };
+    if (UNSURE_ASKS.has(memo) || await deps.flagged(ticket.id, flag)) {
+      if (await bc.findCommentWithMarker(ticket.todoId, askMarker(input.clientId))) { UNSURE_ASKS.delete(memo); return { posted: false, reason: 'already_asked' }; }
     }
     const wanted = internsToMention(asker.email, members);
     const people = wanted.length ? await bc.projectPeople() : [];
@@ -118,9 +128,17 @@ export async function postAsk(projectId: string, asker: Asker, input: { question
       deps.log('gov_ask_mention_missing', { project: projectId, bucket: ticket.bucket }, 'MentionNotInProject');
     }
     const commentId = await bc.postComment(ticket.todoId, askHtml(input.question, sgids, input.clientId, askerName(asker)));
+    UNSURE_ASKS.delete(memo);
     return { posted: true, commentId, mentioned: sgids.length, unmentioned };
   } catch (err) {
-    if (isTimeout(err)) await deps.claim(ticket.id, flag).catch(() => false); // remember: the next press looks first
+    if (isTimeout(err)) { // it may have landed: remember, so the next press of this draft looks first
+      try { await deps.claim(ticket.id, flag); } catch (e) {
+        if (UNSURE_ASKS.size >= UNSURE_ASKS_MAX) UNSURE_ASKS.delete(UNSURE_ASKS.values().next().value as string);
+        UNSURE_ASKS.add(memo);
+        deps.log('gov_ask_flag_write_failed', { correlation_id: randomUUID(), project: projectId, ticket: ticket.id, key },
+          (e as { name?: string })?.name && (e as Error).name !== 'Error' ? (e as Error).name : 'FlagWriteFailed');
+      }
+    }
     await deps.release(ticket.id, key);
     throw err;
   }
@@ -149,8 +167,9 @@ export function defaultAskDeps(): AskDeps {
     flagged: async (t, k) => (await (await import('./ticketStore')).postedKeys(t)).has(k),
     log(event, context, errorClass) {
       // eslint-disable-next-line no-console
+      const { correlation_id: cid, ...rest } = context as Record<string, unknown> & { correlation_id?: string };
       console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event,
-        outcome: 'partial', error_class: errorClass, context }));
+        ...(cid ? { correlation_id: cid } : {}), outcome: 'partial', error_class: errorClass, context: rest }));
     },
   };
 }

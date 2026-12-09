@@ -58,7 +58,7 @@ export interface Cursor {
   /** GP4 attempt 4: keys whose post timed out and was not seen on Basecamp; each is looked up before it is posted again. */
   unsure?: string[];
 }
-/** At most this many unsure keys are kept (oldest dropped). */
+/** At most this many unsure keys are kept (oldest dropped, with one gov_progress_unsure_dropped warn per run). */
 export const UNSURE_MAX = 50;
 export interface ProgressDeps {
   enabled(): boolean;
@@ -212,12 +212,16 @@ export async function runProject(c: ProgressContract, deps: ProgressDeps, sum: R
   if (failed) { sum.failed++; if (failures === UPDATES_PAUSED_AFTER) deps.log('error', 'gov_progress_stalled', { project: c.projectId, failures }, 'UpstreamUnavailable'); }
   // The cursor stops AT the oldest activity still waiting (the read is >=, keys dedupe), else moves to the newest seen.
   const waiting = acts.filter((a) => !handledNow.includes(a)).sort(byTime);
+  const unsureKept = [...unsure].filter((k) => !k.includes(','));
+  if (unsureKept.length > UNSURE_MAX) { // GP4 attempt 5: the oldest are dropped; say so once (a dropped key posts without a look)
+    deps.log('warn', 'gov_progress_unsure_dropped', { project: c.projectId, dropped: unsureKept.length - UNSURE_MAX, kept: UNSURE_MAX }, 'UnsureCapReached');
+  }
   await deps.saveCursor(c.projectId, {
     lastScanAt: waiting.length ? waiting[0].at : maxAt(acts.map((a) => a.at), cur.lastScanAt),
     lastActivityAt: maxAt(acts.map((a) => a.at), cur.lastActivityAt ?? '') || null,
     lastDigestOn,
     doneTabs: [...new Set([...cur.doneTabs, ...handledNow.filter((a) => a.kind === 'tab_done').map((a) => a.id)])],
-    overflow, failures, unsure: [...unsure].filter((k) => !k.includes(',')).slice(-UNSURE_MAX),
+    overflow, failures, unsure: unsureKept.slice(-UNSURE_MAX),
   });
 }
 
