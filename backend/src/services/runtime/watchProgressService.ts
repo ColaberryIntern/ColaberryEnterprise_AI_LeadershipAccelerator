@@ -26,6 +26,7 @@ import { getAssignedTestimonialDurationS } from '../timeline/networkVideoService
 import { getAssignedPodcastDurationS } from '../timeline/podcastMediaService';
 import { accumulateWatch, requiredWatchPct, meetsWatchRequirement, withAuthoritativeDuration, WatchBeat, WatchState } from './watchProgressMath';
 import { isCardServable } from '../timeline/curriculumScope';
+import { assertCardUnlocked } from '../timeline/timelineGatingService';
 import { resumePointOf, WatchResumePoint } from './watchResumePoint';
 
 export { DEFAULT_WATCH_PCT, MAX_DELTA_PER_BEAT_S, accumulateWatch, requiredWatchPct, meetsWatchRequirement, isWatchableCard } from './watchProgressMath';
@@ -46,10 +47,26 @@ export async function resolveAuthoritativeDurationS(card: TimelineCard, enrollme
   return null;
 }
 
-/** Record one heartbeat and return the gate status for the UI. */
+/**
+ * Record one heartbeat and return the gate status for the UI.
+ *
+ * WHY THIS ASSERTS THE LOCK. The route (POST /api/portal/runtime/cards/:cardId/
+ * watch) is `requireParticipant` plus a rate limit, and this function used to
+ * check only `visibility`. So any enrolled participant could POST beats at a
+ * card they had not unlocked and accrue watch time against it. Harmless while
+ * nothing read back from it — but the status write below turns that into a
+ * privilege escalation, because `assertCardUnlocked` and the feed in
+ * timelineService both treat an `in_progress` row as a card legitimately
+ * reached, and stop evaluating the lock. One POST would have permanently
+ * unlocked any servable card, the week>0 paywall included. The gate comes
+ * first, so the status can only ever be written for a card the student may
+ * actually open. It is idempotent for a card already reached and fails open on
+ * unrelated errors, so a legitimate player is unaffected.
+ */
 export async function recordWatchBeat(enrollmentId: string, cardId: string, beat: WatchBeat) {
   const card = await TimelineCard.findByPk(cardId);
   if (!card || !isCardServable(card.visibility)) throw Object.assign(new Error('Card not available'), { status: 404 });
+  await assertCardUnlocked(enrollmentId, card);
 
   const [progress] = await TimelineCardProgress.findOrCreate({
     where: { card_id: cardId, enrollment_id: enrollmentId },
@@ -62,7 +79,23 @@ export async function recordWatchBeat(enrollmentId: string, cardId: string, beat
   const analytics = progress.analytics && typeof progress.analytics === 'object' ? { ...progress.analytics } : {};
   const watch = accumulateWatch(analytics.watch, beat, undefined, authoritativeDurationS);
   analytics.watch = watch;
-  await progress.update({ analytics, started_at: progress.started_at || new Date() });
+
+  // A student who has watched part of a video has started the card. This row was
+  // created with status 'available' and nothing ever moved it, so a card the
+  // server itself knew was 23% watched still rendered the "Not started" pip
+  // (TimelineCard.tsx already labels 'in_progress' correctly - it was never given
+  // the status). Reported by the QA tester; the same promote-on-engagement shape
+  // certificateService and badgeLinkService already use.
+  //
+  // Only on real progress, so a zero-delta keepalive from a paused player does
+  // not mark a card started. Only from 'available', so 'completed' is never
+  // walked backwards.
+  const starting = progress.status === 'available' && watch.watched_s > 0;
+  await progress.update({
+    analytics,
+    started_at: progress.started_at || new Date(),
+    ...(starting ? { status: 'in_progress' as const } : {}),
+  });
 
   const required = requiredWatchPct(card, await typeCompletionRules(card.type));
   if (required == null) return { watched_pct: watch.watched_pct, required_pct: null, met: true };
