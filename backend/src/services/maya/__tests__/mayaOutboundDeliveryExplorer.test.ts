@@ -52,4 +52,16 @@ describe('deliverOutboundRow for an Explorer Growth email', () => {
     await deliverOutboundRow({ ...row, composed_by: 'site_chat:sendDocument' });
     expect(mockBlock).not.toHaveBeenCalled();
   });
+  it('stop guard R4 (trace row 57): a stop is a hold that wins BEFORE the Explorer guard can record it as failed', async () => {
+    const { stopDouble, ON } = require('../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(ON);
+    try {
+      mockBlock.mockResolvedValue('kill_switch');
+      await expect(deliverOutboundRow(row)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+      expect(mockBlock).not.toHaveBeenCalled();
+      expect(mockSendOnce).not.toHaveBeenCalled();
+    } finally {
+      stopDouble.reset();
+    }
+  });
 });
