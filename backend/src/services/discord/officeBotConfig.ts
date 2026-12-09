@@ -108,6 +108,19 @@ export const sqlBotStore: BotStore = {
   async clear() { return (await (await model()).destroy({ where: { id: 1 } })) > 0; },
 };
 
+/**
+ * WC3.1b: the gateway's read at board boot. It never CREATES the table: no table means no bot was ever saved (dormant),
+ * so a board boot leaves the schema exactly as it found it (libraryStartup.integration checks the table set). Once the
+ * table exists (the owner opened or saved the form), this is the ordinary read.
+ */
+export const sqlBotReadOnlyStore: Pick<BotStore, 'get'> = {
+  async get() {
+    const { sequelize } = await import('../../config/database');
+    const [rows] = await sequelize.query("SELECT to_regclass('public.discord_office_bot') IS NOT NULL AS present");
+    return (rows as Array<{ present: boolean }>)[0]?.present ? sqlBotStore.get() : null;
+  },
+};
+
 type GuildReadLog = (fields: { event: string; error_class: string }) => void;
 /** Structured warn line on stdout (no token is ever in scope here: only the server id is read). */
 const stdoutWarn: GuildReadLog = (fields) =>

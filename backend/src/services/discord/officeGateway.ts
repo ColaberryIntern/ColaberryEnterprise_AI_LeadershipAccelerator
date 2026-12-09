@@ -1,7 +1,7 @@
 import { isVaultAvailable, open } from '../security/credentialVault';
-import { sqlBotStore, VAULT_CONTEXT, type BotStore, type Vault } from './officeBotConfig';
+import { sqlBotReadOnlyStore, VAULT_CONTEXT, type BotStore, type Vault } from './officeBotConfig';
 import { sqlPresenceStore, type PresenceStore, type VoiceState } from './voicePresenceStore';
-import { BACKOFF_MAX_MS, BREAKER_COOLDOWN_MS, BREAKER_FAILS, GATEWAY_URL, INTENTS, NON_RESUMABLE, backoffMs, evaluateBreaker, type BreakerState } from './officeGatewayPolicy';
+import { BACKOFF_MAX_MS, BREAKER_COOLDOWN_MS, BREAKER_FAILS, FATAL_CLOSE, GATEWAY_URL, INTENTS, NON_RESUMABLE, backoffMs, evaluateBreaker, type BreakerState, type FatalState } from './officeGatewayPolicy';
 
 /**
  * WC3.1 (CC-20261205-sch1): a READ-ONLY Discord gateway client for the Work Connect office: who is in which voice channel.
@@ -18,6 +18,9 @@ import { BACKOFF_MAX_MS, BREAKER_COOLDOWN_MS, BREAKER_FAILS, GATEWAY_URL, INTENT
  *   - 5 consecutive failures open the breaker for 10 min; then one half-open try; another failure re-opens it.
  *   - A live session that drops reconnects (resuming) after ~1 s and is not a failure.
  *   - No heartbeat ACK before the next beat (a zombie socket): close 4000 and resume.
+ *   - WC3.1b: a FATAL close (4004 refused token, 4010-4014; officeGatewayPolicy FATAL_CLOSE) STOPS the gateway: one error
+ *     line with the code, health state failed_auth / failed_config (shown on the owner's bot form), and no further socket
+ *     until restartOfficeGateway(), which a save or clear of the bot form triggers. 4007 and 4009 re-IDENTIFY as before.
  *   - A malformed frame or event is ignored with a warn line (MalformedEvent); a store error is logged and skipped (the next
  *     GUILD_CREATE snapshot repairs it).
  *   - SIGTERM: ONLY closes the socket (1000), clears the timers and stops reconnecting. It never calls process.exit or
@@ -43,7 +46,9 @@ export interface GatewayDeps {
   now?(): number;
   rand?(): number;
 }
-export interface GatewayHealth { state: 'dormant' | 'connecting' | 'live' | 'breaker_open' | 'stopped'; breaker: BreakerState; failures: number; lastEventAt: string | null }
+export const GATEWAY_STATES = ['dormant', 'connecting', 'live', 'breaker_open', 'stopped', 'failed_auth', 'failed_config'] as const;
+/** closeCode: the fatal close code behind failed_auth / failed_config, else null. */
+export interface GatewayHealth { state: (typeof GATEWAY_STATES)[number]; breaker: BreakerState; failures: number; lastEventAt: string | null; closeCode: number | null }
 
 // `any` justification: Discord frames are untrusted JSON of many shapes. Every field is type-checked where it is read
 // (typeof / SNOWFLAKE / Array.isArray), so this alias only spares a cast per field; nothing unchecked reaches the store.
@@ -68,6 +73,7 @@ export function createOfficeGateway(deps: GatewayDeps) {
   let seq: number | null = null, sessionId: string | null = null, resumeUrl: string | null = null;
   let failures = 0, openedAt: number | null = null, attempt = 0, lastEventAt: number | null = null;
   let writes: Promise<void> = Promise.resolve();
+  let failed: FatalState | null = null, failedCode: number | null = null;
   const malformed = (what: string) => deps.log('warn', 'discord_gateway_malformed_' + what, { error_class: 'MalformedEvent' });
   const send = (s: SocketLike, p: unknown) => { try { s.send(JSON.stringify(p)); } catch (err) { deps.log('warn', 'discord_gateway_send_failed', { error_class: errClass(err) }); } };
   const clearHeartbeat = () => { if (hb) clearInterval(hb); hb = null; };
@@ -82,6 +88,12 @@ export function createOfficeGateway(deps: GatewayDeps) {
   }
 
   function closed(code: number, ready: boolean) {
+    const fatal = FATAL_CLOSE.get(code);
+    if (fatal) {
+      failed = fatal; failedCode = code;
+      deps.log('error', 'discord_gateway_fatal_close', { code, error_class: fatal === 'failed_auth' ? 'AuthError' : 'ConfigError' });
+      return shutdown();
+    }
     if (NON_RESUMABLE.has(code)) forgetSession();
     if (ready) { attempt = 0; deps.log('info', 'discord_gateway_reconnecting', { code }); return schedule(backoffMs(0, rand)); }
     failures++;
@@ -191,20 +203,26 @@ export function createOfficeGateway(deps: GatewayDeps) {
   /** Idempotent. Closes the socket (1000), clears every timer, never reconnects, never ends the process. */
   function stop() {
     if (!started) return;
+    shutdown();
+    deps.log('info', 'discord_gateway_stopped', {});
+  }
+
+  /** stop() without its log line: also the end of a fatal close (which logs its own one error line). */
+  function shutdown() {
     started = false; stopping = true; live = false; token = '';
+    forgetSession();
     clearHeartbeat();
     if (retry) clearTimeout(retry);
     retry = null;
     proc.removeListener('SIGTERM', onTerm);
     const s = ws; ws = null;
     if (s) { try { s.close(1000); } catch (err) { deps.log('warn', 'discord_gateway_close_failed', { error_class: errClass(err) }); } }
-    deps.log('info', 'discord_gateway_stopped', {});
   }
 
   function health(): GatewayHealth {
     const breaker = evaluateBreaker(failures, openedAt, now());
-    const state = !started ? (stopping ? 'stopped' : 'dormant') : live ? 'live' : breaker === 'OPEN' ? 'breaker_open' : 'connecting';
-    return { state, breaker, failures, lastEventAt: lastEventAt === null ? null : new Date(lastEventAt).toISOString() };
+    const state = failed ?? (!started ? (stopping ? 'stopped' : 'dormant') : live ? 'live' : breaker === 'OPEN' ? 'breaker_open' : 'connecting');
+    return { state, breaker, failures, lastEventAt: lastEventAt === null ? null : new Date(lastEventAt).toISOString(), closeCode: failedCode };
   }
 
   /** Writes still queued (tests and the presence route wait on this). */
@@ -215,7 +233,7 @@ export function createOfficeGateway(deps: GatewayDeps) {
 const stdoutLog: GatewayLog = (level, event, fields) => {
   const line = JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event, outcome: level === 'info' ? 'success' : 'failure',
     ...(fields.error_class ? { error_class: fields.error_class } : {}), ...(fields.code !== undefined ? { context: { code: fields.code } } : {}) });
-  (level === 'info' ? console.log : console.warn)(line);
+  (level === 'info' ? console.log : level === 'error' ? console.error : console.warn)(line);
 };
 
 /**
@@ -227,7 +245,7 @@ type WsCtor = new (url: string, opts: { handshakeTimeout: number }) => SocketLik
 const wsClass = (): WsCtor => require('ws') as WsCtor;
 
 export function defaultGatewayDeps(): GatewayDeps {
-  return { store: sqlBotStore, vault: { available: isVaultAvailable, open }, presence: sqlPresenceStore, log: stdoutLog,
+  return { store: sqlBotReadOnlyStore, vault: { available: isVaultAvailable, open }, presence: sqlPresenceStore, log: stdoutLog,
     socket: (url) => new (wsClass())(url, { handshakeTimeout: 15_000 }) };
 }
 
@@ -253,5 +271,5 @@ export function restartOfficeGateway(deps: GatewayDeps = defaultGatewayDeps()) {
 }
 export function stopOfficeGateway() { current?.stop(); current = null; }
 export function officeGatewayHealth(): GatewayHealth {
-  return current ? current.health() : { state: 'dormant', breaker: 'CLOSED', failures: 0, lastEventAt: null };
+  return current ? current.health() : { state: 'dormant', breaker: 'CLOSED', failures: 0, lastEventAt: null, closeCode: null };
 }

@@ -8,7 +8,7 @@ import request from 'supertest';
 import { auditMiddleware } from '../../middlewares/auditMiddleware';
 import { isSecretKey, REDACTED } from '../../middlewares/auditRedaction';
 import DiscordOfficeBot from '../../models/DiscordOfficeBot';
-import { discordOfficeBotRoutes } from '../admin/discordOfficeBotRoutes';
+import { discordOfficeBotRoutes, type GatewayView } from '../admin/discordOfficeBotRoutes';
 import type { BotDeps, BotRow } from '../../services/discord/officeBotConfig';
 
 /** WC2.0: the owner-only bot form through the REAL auditMiddleware; the token never leaves the vault in any shape. */
@@ -27,10 +27,12 @@ const deps = (): BotDeps => ({
   fetch: fetchMock as unknown as typeof fetch, now: () => new Date('2026-12-08T15:00:00Z'),
 });
 const restartMock = jest.fn(async (): Promise<unknown> => 'dormant');
-const app = () => { const a = express(); a.use(express.json()); a.use(auditMiddleware); a.use(discordOfficeBotRoutes(deps, restartMock)); return a; };
+let gatewayView: GatewayView = { state: 'dormant', closeCode: null };
+const gatewayMock = jest.fn(async () => gatewayView);
+const app = () => { const a = express(); a.use(express.json()); a.use(auditMiddleware); a.use(discordOfficeBotRoutes(deps, restartMock, gatewayMock)); return a; };
 const flush = () => new Promise((r) => setImmediate(r));
 let logSpy: jest.SpyInstance, errSpy: jest.SpyInstance;
-beforeEach(() => { rows = []; available = true; jest.clearAllMocks(); logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
+beforeEach(() => { rows = []; available = true; gatewayView = { state: 'dormant', closeCode: null }; jest.clearAllMocks(); logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => { logSpy.mockRestore(); errSpy.mockRestore(); });
 
 describe('auth', () => {
@@ -44,10 +46,27 @@ describe('auth', () => {
 });
 
 describe('the form', () => {
+  it('WC3.1b: GET shows a refused token (failed_auth, 4004) and a bad intents setting (failed_config, 4014); PUT/DELETE bodies unchanged', async () => {
+    await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
+    gatewayView = { state: 'failed_auth', closeCode: 4004 };
+    const g = await request(app()).get(PATH).set('Authorization', OWNER);
+    expect(g.status).toBe(200); expect(g.body.gateway).toEqual({ state: 'failed_auth', closeCode: 4004 });
+    expect(JSON.stringify(g.body)).not.toContain(TOKEN);
+    gatewayView = { state: 'failed_config', closeCode: 4014 };
+    expect((await request(app()).get(PATH).set('Authorization', OWNER)).body.gateway).toEqual({ state: 'failed_config', closeCode: 4014 });
+    const p = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
+    expect(p.body).not.toHaveProperty('gateway');
+  });
+  it('WC3.1b: a gateway state outside the contract fails loud outside production (a 500, never sent as is)', async () => {
+    gatewayView = { state: 'exploded' as never, closeCode: null };
+    const r = await request(app()).get(PATH).set('Authorization', OWNER);
+    expect(r.status).toBe(500); expect(JSON.stringify(r.body)).not.toContain('exploded');
+  });
+
   it('save → status shows last 4, server and time; GET agrees; save twice = one row; clear empties', async () => {
     const s = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
     expect(s.status).toBe(200); expect(s.body).toEqual({ saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: GUILD });
-    expect((await request(app()).get(PATH).set('Authorization', OWNER)).body).toEqual(s.body);
+    expect((await request(app()).get(PATH).set('Authorization', OWNER)).body).toEqual({ ...s.body, gateway: { state: 'dormant', closeCode: null } });
     await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
     expect(rows).toHaveLength(1); expect(rows[0].savedBy).toBe('ali@colaberry.com');
     expect((await request(app()).delete(PATH).set('Authorization', OWNER)).body).toEqual({ saved: false, last4: null, savedAt: null, guildId: null });

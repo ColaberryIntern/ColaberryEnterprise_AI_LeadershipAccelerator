@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 329,
+ "total": 330,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 94,
-  "MENTION": 153
+  "MENTION": 154
  },
  "rows": [
   {
@@ -895,6 +895,14 @@
    "role": "CONSUMER",
    "callTypes": [],
    "envVars": []
+  },
+  {
+   "path": "backend/src/services/discord/officeGateway.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STATE_UPDATE"
+   ]
   },
   {
    "path": "backend/src/services/email/mayaEmailTransport.ts",

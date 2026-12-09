@@ -9,7 +9,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import api from '../../../utils/api';
-import DiscordOfficeBotPage from '../DiscordOfficeBotPage';
+import DiscordOfficeBotPage, { gatewayLine } from '../DiscordOfficeBotPage';
 /* eslint-enable import/first */
 
 const get = api.get as jest.Mock, put = api.put as jest.Mock, post = api.post as jest.Mock, del = api.delete as jest.Mock;
@@ -75,4 +75,38 @@ it('test shows the connection; a refusal shows the server reason; clear empties 
   del.mockResolvedValueOnce({ data: NONE });
   await act(async () => { btn('Clear').click(); });
   expect(q('[data-testid="bot-none"]')).not.toBeNull();
+});
+
+describe('WC3.1b: the gateway state on the form', () => {
+  it('a refused token (failed_auth, 4004) says so and asks for a new token', async () => {
+    get.mockResolvedValueOnce({ data: { ...SAVED, gateway: { state: 'failed_auth', closeCode: 4004 } } });
+    await mount();
+    const line = container.querySelector('[data-testid="bot-gateway"]')!;
+    expect(line.className).toContain('alert-danger');
+    expect(line.textContent).toContain('Discord refused the bot token (close code 4004)');
+    expect(line.textContent).toContain('Paste a new token and save');
+  });
+  it('failed_config (4014) points at the intents; live and breaker_open have their own lines; dormant says nothing', () => {
+    expect(gatewayLine({ state: 'failed_config', closeCode: 4014 })!.text).toContain("Discord refused the bot's settings (close code 4014)");
+    expect(gatewayLine({ state: 'failed_auth', closeCode: 4011 })!.text).toContain("refused the bot's connection (close code 4011)");
+    expect(gatewayLine({ state: 'live', closeCode: null })).toEqual({ kind: 'success', text: 'Live: the office shows who is in each room.' });
+    expect(gatewayLine({ state: 'breaker_open', closeCode: null })!.kind).toBe('warning');
+    expect(gatewayLine({ state: 'dormant', closeCode: null })).toBeNull();
+    expect(gatewayLine(undefined)).toBeNull();
+  });
+  it('"Check status" reads the state again (after a save restarts the gateway)', async () => {
+    get.mockResolvedValueOnce({ data: { ...SAVED, gateway: { state: 'failed_auth', closeCode: 4004 } } })
+      .mockResolvedValueOnce({ data: { ...SAVED, gateway: { state: 'live', closeCode: null } } });
+    await mount();
+    const check = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Check status')!;
+    await act(async () => { check.click(); });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-testid="bot-gateway"]')!.textContent).toContain('Live');
+  });
+  it('nothing saved: no gateway line and no Check status', async () => {
+    get.mockResolvedValueOnce({ data: { ...NONE, gateway: { state: 'dormant', closeCode: null } } });
+    await mount();
+    expect(container.querySelector('[data-testid="bot-gateway"]')).toBeNull();
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Check status')).toBe(false);
+  });
 });

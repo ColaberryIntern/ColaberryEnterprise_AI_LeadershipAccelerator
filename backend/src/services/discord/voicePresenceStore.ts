@@ -3,8 +3,9 @@
  *
  * One row per (guild_id, user_id). apply(): a join or a mute change upserts; a MOVE to another channel also resets
  * first_seen_at (the time shown is "in this room since"); leaving (channel null) deletes the row. replaceGuild(): the
- * GUILD_CREATE snapshot (sent on every connect and resume): rows not in it are removed, the rest applied, so a missed
- * leave while the gateway was down never leaves a ghost. Applying the same events twice gives the same rows (idempotent),
+ * GUILD_CREATE snapshot, sent after every fresh IDENTIFY: rows not in it are removed, the rest applied, so a missed leave
+ * while the gateway was down never leaves a ghost. A RESUME gets no GUILD_CREATE: Discord replays the events missed since
+ * the last sequence number instead, and those go through apply(). Applying the same events twice gives the same rows (idempotent),
  * because first_seen_at only changes when the channel does.
  *
  * Failure: a store error propagates to the gateway, which logs it (warn, error_class) and carries on with the next event;

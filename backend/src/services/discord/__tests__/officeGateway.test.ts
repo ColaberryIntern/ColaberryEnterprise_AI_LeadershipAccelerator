@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { createOfficeGateway, defaultGatewayDeps, parseVoiceState, restartOfficeGateway, startOfficeGateway, stopOfficeGateway, type GatewayDeps, type SocketLike } from '../officeGateway';
+import { createOfficeGateway, defaultGatewayDeps, officeGatewayHealth, parseVoiceState, restartOfficeGateway, startOfficeGateway, stopOfficeGateway, type GatewayDeps, type SocketLike } from '../officeGateway';
 import { backoffMs, BREAKER_COOLDOWN_MS, evaluateBreaker, GATEWAY_URL, INTENTS } from '../officeGatewayPolicy';
 import { memoryPresenceStore, type PresenceStore } from '../voicePresenceStore';
 import type { BotRow } from '../officeBotConfig';
@@ -307,6 +307,96 @@ describe('the token never reaches a log line', () => {
       expect(lines.length).toBeGreaterThan(10);
       for (const l of lines) expect(l).not.toContain(TOKEN);
       expect(JSON.stringify(gw.health())).not.toContain(TOKEN);
+    } finally { spies.forEach((s) => s.mockRestore()); }
+  });
+});
+
+describe('fatal close codes (WC3.1b): Discord says do not reconnect', () => {
+  const errors = (logs: Array<[string, string, Record<string, unknown>]>) => logs.filter(([l]) => l === 'error');
+
+  it('a 4004 (token refused) stops: one error line with the code, failed_auth, and no second socket over many breaker windows', async () => {
+    const { gw, sockets, logs, last, proc } = harness();
+    await gw.start(); hello(last());
+    expect(proc.listenerCount('SIGTERM')).toBe(1);
+    await failConnect(last(), 4004);
+    jest.advanceTimersByTime(10 * BREAKER_COOLDOWN_MS + 60 * 60_000);
+    expect(sockets).toHaveLength(1);
+    expect(errors(logs)).toEqual([['error', 'discord_gateway_fatal_close', { code: 4004, error_class: 'AuthError' }]]);
+    expect(logs.filter(([, e]) => e === 'discord_gateway_connect_failed' || e === 'discord_gateway_reconnecting')).toEqual([]);
+    expect(gw.health()).toMatchObject({ state: 'failed_auth', closeCode: 4004 });
+    expect(proc.listenerCount('SIGTERM')).toBe(0); // nothing left registered
+    expect(JSON.stringify(gw.health())).not.toContain(TOKEN);
+  });
+  it('a 4004 after READY (a token revoked mid-session) stops the same way', async () => {
+    const { gw, sockets, logs, last } = harness();
+    await gw.start(); hello(last()); ready(last());
+    last().emit('close', 4004);
+    jest.advanceTimersByTime(60 * 60_000);
+    expect(sockets).toHaveLength(1);
+    expect(errors(logs)).toHaveLength(1);
+    expect(gw.health()).toMatchObject({ state: 'failed_auth', closeCode: 4004 });
+  });
+  it.each([[4010, 'failed_auth'], [4011, 'failed_auth'], [4012, 'failed_auth'], [4013, 'failed_config'], [4014, 'failed_config']])(
+    'close %i stops as %s with one error line', async (code, state) => {
+      const { gw, sockets, logs, last } = harness();
+      await gw.start(); hello(last());
+      await failConnect(last(), code);
+      jest.advanceTimersByTime(30 * 60_000);
+      expect(sockets).toHaveLength(1);
+      expect(errors(logs)).toEqual([['error', 'discord_gateway_fatal_close', { code, error_class: state === 'failed_auth' ? 'AuthError' : 'ConfigError' }]]);
+      expect(gw.health()).toMatchObject({ state, closeCode: code });
+    });
+  it('4007 and 4009 are not fatal: both re-identify (fresh session), before and after READY', async () => {
+    const { gw, sockets, logs, last } = harness();
+    await gw.start(); hello(last()); ready(last(), 3);
+    last().emit('close', 4007); jest.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(2); expect(last().url).toBe(GATEWAY_URL);
+    hello(last()); expect(last().sent[0].op).toBe(2);
+    await failConnect(last(), 4009); jest.advanceTimersByTime(1000);
+    expect(sockets).toHaveLength(3); hello(last()); expect(last().sent[0].op).toBe(2);
+    expect(errors(logs)).toEqual([]);
+    expect(gw.health()).toMatchObject({ state: 'connecting', closeCode: null });
+  });
+  it('an ordinary stop() still writes exactly one discord_gateway_stopped line; a second stop() writes none', async () => {
+    const { gw, logs, last } = harness();
+    await gw.start(); hello(last()); ready(last());
+    gw.stop(); gw.stop();
+    expect(logs.filter(([, e]) => e === 'discord_gateway_stopped')).toEqual([['info', 'discord_gateway_stopped', {}]]);
+    expect(gw.health()).toMatchObject({ state: 'stopped', closeCode: null });
+  });
+  it('stop() after a fatal close is a no-op and keeps the failed state for the owner to see', async () => {
+    const { gw, logs, last } = harness();
+    await gw.start(); hello(last());
+    await failConnect(last(), 4004);
+    gw.stop();
+    expect(logs.filter(([, e]) => e === 'discord_gateway_stopped')).toEqual([]);
+    expect(gw.health().state).toBe('failed_auth');
+  });
+  it('through the process singleton: failed_auth shows in officeGatewayHealth(); startOfficeGateway does not retry; a save (restart) connects cleanly', async () => {
+    const { deps, sockets } = harness();
+    expect(await startOfficeGateway(deps)).toBe('started');
+    hello(sockets[0]); await failConnect(sockets[0], 4004);
+    expect(officeGatewayHealth()).toMatchObject({ state: 'failed_auth', closeCode: 4004 });
+    expect(await startOfficeGateway(deps)).toBe('already');
+    jest.advanceTimersByTime(60 * 60_000);
+    expect(sockets).toHaveLength(1);
+    expect(await restartOfficeGateway(deps)).toBe('started'); // what a WC2.0 save or clear calls
+    expect(sockets).toHaveLength(2);
+    hello(sockets[1]); expect(sockets[1].sent[0].op).toBe(2); ready(sockets[1]);
+    expect(officeGatewayHealth()).toMatchObject({ state: 'live', closeCode: null, failures: 0 });
+  });
+  it('the real stdout logger writes the fatal line to console.error, with the code and no token', async () => {
+    const spies = [jest.spyOn(console, 'log').mockImplementation(() => undefined), jest.spyOn(console, 'warn').mockImplementation(() => undefined),
+      jest.spyOn(console, 'error').mockImplementation(() => undefined)];
+    try {
+      const { deps, sockets } = harness();
+      const real = defaultGatewayDeps().log;
+      const gw = createOfficeGateway({ ...deps, log: real });
+      await gw.start(); hello(sockets[0]); await failConnect(sockets[0], 4004);
+      const errLines = spies[2].mock.calls.map((c) => String(c[0]));
+      expect(errLines).toHaveLength(1);
+      expect(JSON.parse(errLines[0])).toMatchObject({ level: 'error', event: 'discord_gateway_fatal_close', error_class: 'AuthError', context: { code: 4004 } });
+      expect(errLines[0]).not.toContain(TOKEN);
     } finally { spies.forEach((s) => s.mockRestore()); }
   });
 });
