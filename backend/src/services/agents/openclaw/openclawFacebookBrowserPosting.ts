@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import OpenclawSession from '../../../models/OpenclawSession';
 import { getFacebookCookiesForBrowser } from './openclawFacebookService';
 import { BROWSER_PROFILES_DIR, SCREENSHOTS_DIR, clearStaleLocks, randomDelay, type BrowserPostConfig, type BrowserPostResult } from './openclawBrowserShared';
+import { assertSocialPostingAllowed, isPostingBlocked } from '../../socialPostingGuard';
 
 // ── Facebook Groups Browser Strategy ─────────────────────────────────────────
 // Auth: Cookie-based (c_user + xs) injected into persistent browser profile
@@ -116,6 +117,8 @@ export async function postToFacebookGroupBrowser(
     await context.close();
     return { post_url: postUrl, screenshot_path: screenshotPath, session_id: session.id };
   } catch (err: any) {
+    // A kill-switch hold is not a session failure: no 'crashed', no health penalty.
+    if (isPostingBlocked(err)) { if (context) await context.close().catch(() => {}); throw err; }
     if (page && !page.isClosed()) {
       try {
         const errFile = path.join(SCREENSHOTS_DIR, `facebook_error_${Date.now()}.png`);
@@ -190,6 +193,7 @@ async function facebookCommentOnPost(page: Page, content: string, config: Browse
   await randomDelay(config.min_delay_ms, config.max_delay_ms);
 
   // Submit: press Enter (Facebook submits comments on Enter)
+  await assertSocialPostingAllowed('facebook_groups', 'before_submit');
   await page.keyboard.press('Enter');
   await randomDelay(3000, 5000);
 
@@ -267,6 +271,7 @@ async function facebookCreateGroupPost(page: Page, content: string, config: Brow
   await randomDelay(config.min_delay_ms, config.max_delay_ms);
 
   // Click the "Post" button
+  await assertSocialPostingAllowed('facebook_groups', 'before_submit');
   const submitted = await page.evaluate(`(() => {
     const selectors = [
       'div[role="dialog"] div[aria-label="Post"][role="button"]',

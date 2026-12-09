@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { type PostResult, assertPostingAllowed } from './openclawPostingShared';
+import type { PostResult } from './openclawPostingShared';
+import { assertSocialPostingAllowed } from '../../socialPostingGuard';
 
 // ─── Article Publishing (Tier 2: Original Articles) ─────────────────────────
 
@@ -14,7 +15,7 @@ export async function publishArticleToDevTo(
   tags: string[] = ['ai', 'machinelearning', 'programming'],
   series?: string,
 ): Promise<PostResult> {
-  await assertPostingAllowed('Dev.to article');
+  await assertSocialPostingAllowed('devto_article', 'before_submit');
 
   const apiKey = process.env.DEVTO_API_KEY;
   if (!apiKey) throw new Error('DEVTO_API_KEY not configured');
@@ -59,6 +60,7 @@ export async function publishArticleToHashnode(
   tags: string[] = ['artificial-intelligence', 'machine-learning'],
   publicationId?: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('hashnode_article', 'before_submit');
   const token = process.env.HASHNODE_ACCESS_TOKEN;
   const pubId = publicationId || process.env.HASHNODE_PUBLICATION_ID;
   if (!token) throw new Error('HASHNODE_ACCESS_TOKEN not configured');
