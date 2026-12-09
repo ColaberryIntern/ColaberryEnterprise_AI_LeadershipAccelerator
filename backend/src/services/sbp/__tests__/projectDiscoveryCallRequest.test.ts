@@ -43,6 +43,7 @@ jest.mock('../../synthflowService', () => ({
 }));
 jest.mock('../planStore', () => ({ getIntake: (...a: any[]) => mockGetIntake(...a) }));
 jest.mock('../intakeTruthStore', () => ({ loadIntakeTruth: (...a: any[]) => mockLoadTruth(...a) }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import {
   CALL_CONSENT_TEXT,
@@ -51,6 +52,7 @@ import {
   requestProjectDiscoveryCall,
 } from '../projectDiscoveryCallRequest';
 import type { UnderstandingItem } from '../../delivery/projectUnderstanding';
+import { stopDouble, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 
 const PROJECT = '11111111-1111-1111-1111-111111111111';
 const ENROLLMENT = '22222222-2222-2222-2222-222222222222';
@@ -80,6 +82,7 @@ function rowFrom(attrs: any) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockEnv.enableVoiceCalls = false;
@@ -245,6 +248,22 @@ describe('the dial branch, reachable only with an agent configured', () => {
     const row = await mockCreate.mock.results[0].value;
     expect(row.update).toHaveBeenCalledWith({ decision: 'dial_skipped:feature_disabled' });
     expect(row.placed_at).toBeNull();
+  });
+
+  it('stop guard: kill switch on -> row held:kill_switch, no dial', async () => {
+    stopDouble.always(ON);
+    const out = await requestProjectDiscoveryCall(INPUT);
+    expect(out).toMatchObject({ placed: false, reason: 'dial_skipped', requestId: 'req-1' });
+    const row = await mockCreate.mock.results[0].value;
+    expect(row.update).toHaveBeenCalledWith({ decision: 'held:kill_switch' });
+    expect(mockTrigger).not.toHaveBeenCalled();
+    expect(stopDouble.calls).toEqual(['project_discovery_call']);
+  });
+
+  it('stop guard: an unreadable switch holds the call too', async () => {
+    stopDouble.always(UNREADABLE);
+    await requestProjectDiscoveryCall(INPUT);
+    expect(mockTrigger).not.toHaveBeenCalled();
   });
 
   it('an upstream failure is dial_failed, with the row marked, not placed', async () => {

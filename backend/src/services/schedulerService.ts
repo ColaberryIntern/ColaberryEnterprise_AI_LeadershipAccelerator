@@ -58,6 +58,7 @@ import { ingestRecordingForSession, ingestRecordingForBooking, ingestRecordingFo
 import { attachClassNotesForSession } from './sessionClassNotesService';
 import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomService';
 import { instrumentCronJob } from './cronInstrumentation';
+import { heldBySendStop } from './scheduling/schedulerSendStop';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
@@ -3176,6 +3177,8 @@ export function startScheduler(): void {
         withheld += 1;
         continue;
       }
+      // Stop guard (R4 stop B): NOT stamped and not sent; the sweep stops here.
+      if (await heldBySendStop('open_house_reminder', 'B', { session_id: String(session.id) })) break;
       try {
         await sendSessionReminder({
           to: r.email,
@@ -3210,6 +3213,10 @@ export function startScheduler(): void {
   // sweep re-mailed the whole cohort — see ensureSessionReminderSchema.ts.
   cron.schedule('*/30 * * * *', () => {
     instrumentCronJob('SessionReminders', async () => {
+      // Stop guard (R4 stop A): while stopped, no reminder is sent and nothing is armed;
+      // Meet links are still ensured (not contact). Stateless (X5): a reminder whose
+      // window passed during the stop is never sent.
+      const remindersStopped = await heldBySendStop('session_reminders', 'A');
       // 24-hour reminders
       const upcoming24h = await getUpcomingSessions(24);
       for (const session of upcoming24h) {
@@ -3218,6 +3225,7 @@ export function startScheduler(): void {
         await ensureSessionMeetLink(session).catch((err: any) =>
           console.error(`[Scheduler] Meet link ensure failed for session ${session.id}:`, err.message)
         );
+        if (remindersStopped) continue;
         // OH-6: an Open House is reminded from its REGISTRATIONS, never from the
         // cohort, and is handled entirely here — this sweep's 24h query is a
         // superset of the 1h one, so the window is decided once, below.
@@ -3247,7 +3255,10 @@ export function startScheduler(): void {
         if (suppressed.length > 0) {
           console.log(`[Scheduler] Session ${session.session_number}: withheld 24h reminder from ${suppressed.length} paused enrollment(s)`);
         }
+        let stopped24h = false;
         for (const e of notifiable) {
+          // Stop guard (R4 stop B): a stop mid-loop leaves the session un-armed.
+          if (await heldBySendStop('session_reminders', 'B', { session_id: String(session.id) })) { stopped24h = true; break; }
           await sendSessionReminder({
             to: e.email,
             fullName: e.full_name,
@@ -3261,7 +3272,7 @@ export function startScheduler(): void {
             isOneHour: false,
           }).catch((err: any) => console.error(`[Scheduler] Session reminder failed for ${redactForLogs(e.email)}:`, err.message));
         }
-        if (enrollments.length > 0) {
+        if (enrollments.length > 0 && !stopped24h) {
           await session.update({ reminder_24h_sent_at: new Date() });
           console.log(`[Scheduler] Sent 24h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
         }
@@ -3274,6 +3285,7 @@ export function startScheduler(): void {
         // query returns. Skipped rather than re-entered so an Open House cannot
         // be swept twice in one tick.
         if (openHouseEventIdOf(session)) continue;
+        if (remindersStopped) continue;
         if (session.reminder_1h_sent_at) continue; // Already sent, and it survives restarts
         if (isSessionStudentEmailOff(session)) {
           console.log(`[Scheduler] Session ${session.session_number}: student email off for this session, 1h reminder not sent`);
@@ -3287,7 +3299,9 @@ export function startScheduler(): void {
         if (suppressed.length > 0) {
           console.log(`[Scheduler] Session ${session.session_number}: withheld 1h reminder from ${suppressed.length} paused enrollment(s)`);
         }
+        let stopped1h = false;
         for (const e of notifiable) {
+          if (await heldBySendStop('session_reminders', 'B', { session_id: String(session.id) })) { stopped1h = true; break; }
           await sendSessionReminder({
             to: e.email,
             fullName: e.full_name,
@@ -3301,7 +3315,7 @@ export function startScheduler(): void {
             isOneHour: true,
           }).catch((err: any) => console.error(`[Scheduler] Session 1h reminder failed for ${redactForLogs(e.email)}:`, err.message));
         }
-        if (enrollments.length > 0) {
+        if (enrollments.length > 0 && !stopped1h) {
           await session.update({ reminder_1h_sent_at: new Date() });
           console.log(`[Scheduler] Sent 1h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
         }
@@ -3361,8 +3375,10 @@ export function startScheduler(): void {
             console.log(`[Scheduler] Withheld missed-session mail for a paused enrollment on session ${session.session_number}`);
             continue;
           }
-          // Send missed session recap
-          await sendMissedSessionEmail({
+          // Send missed session recap. Stop guard (R4 stop B): skipped while stopped (not
+          // sent later); the staff absence alert below is unaffected.
+          const missedStopped = await heldBySendStop('missed_session_email', 'B', { session_id: String(session.id) });
+          if (!missedStopped) await sendMissedSessionEmail({
             to: enrollment.email,
             fullName: enrollment.full_name,
             sessionTitle: session.title,
@@ -3625,6 +3641,8 @@ export function startScheduler(): void {
               console.log(`[HotLead] Marked ${redactForLogs(lead.name)} as hot; call withheld (hot_lead_voice_enabled is off)`);
               continue;
             }
+            // Stop guard (R4 stop A): the lead is still marked hot; no prompt is built, no call.
+            if (await heldBySendStop('hot_lead_call', 'A', { lead_id: lead.lead_id })) continue;
             const gate = await evaluateSend({ leadId: lead.lead_id, channel: 'voice' as SendChannel, toPhone: lead.phone, source: 'scheduler' });
             if (!gate.allowed) {
               console.log(`[HotLead] Marked ${redactForLogs(lead.name)} as hot; call blocked by send gate (${gate.blockedReason})`);
@@ -3728,6 +3746,8 @@ export function startScheduler(): void {
           else if (phone.length === 11 && phone.startsWith('1')) phone = '+' + phone;
           else if (!phone.startsWith('+')) phone = '+' + phone;
 
+          // Stop guard (R4 stop B): immediately before the dial; no call counted.
+          if (await heldBySendStop('hot_lead_call', 'B', { lead_id: lead.lead_id })) continue;
           const result = await triggerVoiceCall({
             name: lead.name,
             phone,

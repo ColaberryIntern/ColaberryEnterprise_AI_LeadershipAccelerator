@@ -13,11 +13,24 @@ import { env } from '../config/env';
 import { getTestOverrides } from './settingsService';
 import { redactForLogs } from '../utils/piiRedaction';
 import { resolveGhlContactId } from './ghlMirrorService';
+import { readAutomatedSendStop } from './automatedSendStop';
+import { logAutomatedSendHeld } from './automatedSendHeldLog';
+
+// STOP GUARD (R4). Both texts read the shared stop first (stop A: before the GHL
+// contact sync and the model call) and again immediately before sendSmsViaGhl
+// (stop B). A stopped text writes nothing (no activity row, no `failed` comm log)
+// and is not sent later: these are stateless senders (plan X5).
+async function heldByStop(source: string, stage: 'A' | 'B', leadId: number): Promise<boolean> {
+  const stop = await readAutomatedSendStop(source);
+  if (stop.stopped) logAutomatedSendHeld(source, stage, stop.cause, { lead_id: leadId });
+  return stop.stopped;
+}
 
 // ─── Post-Call SMS Summary ──────────────────────────────────────────────────
 // Summarizes the voice call transcript and sends an SMS with a CTA via GHL.
 
 export async function sendPostCallSms(leadId: number, transcript: string, callId: string): Promise<void> {
+  if (await heldByStop('post_call_sms', 'A', leadId)) return;
   const lead = await Lead.findByPk(leadId);
   if (!lead) {
     console.warn(`[PostCallSMS] Lead ${leadId} not found`);
@@ -55,6 +68,7 @@ export async function sendPostCallSms(leadId: number, transcript: string, callId
 
   // Summarize transcript via AI
   const smsBody = await summarizeTranscriptForSms(firstName, transcript);
+  if (await heldByStop('post_call_sms', 'B', leadId)) return;
   console.log(`[PostCallSMS] Sending SMS to lead ${leadId} (${smsBody.length} chars): ${redactForLogs(smsBody).substring(0, 80)}...`);
 
   const result = await sendSmsViaGhl(ghlContactId, smsBody);
@@ -122,6 +136,7 @@ RULES:
 // Sends a quick SMS when Maya's hot lead call goes to voicemail.
 
 export async function sendVoicemailFallbackSms(leadId: number): Promise<void> {
+  if (await heldByStop('voicemail_fallback_sms', 'A', leadId)) return;
   const lead = await Lead.findByPk(leadId);
   if (!lead) return;
 
@@ -150,6 +165,7 @@ export async function sendVoicemailFallbackSms(leadId: number): Promise<void> {
 
   const smsBody = `Hi ${firstName}, this is Maya from Colaberry Enterprise AI. I just tried to give you a call — I noticed you've been engaging with our content about building AI systems and wanted to connect personally. Feel free to reply here or book a 30-min strategy call: https://enterprise.colaberry.ai/ai-architect - Maya, Colaberry`;
 
+  if (await heldByStop('voicemail_fallback_sms', 'B', leadId)) return;
   const result = await sendSmsViaGhl(ghlContactId, smsBody);
   if (result.success) {
     console.log(`[VM-SMS] Voicemail fallback SMS sent to lead ${leadId} (${redactForLogs(firstName)})`);

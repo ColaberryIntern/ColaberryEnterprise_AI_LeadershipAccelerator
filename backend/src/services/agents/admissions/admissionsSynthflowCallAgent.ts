@@ -8,8 +8,25 @@ import { runAdmissionsCallGovernanceAgent } from './admissionsCallGovernanceAgen
 import { logAgentActivity } from '../../aiEventService';
 import { evaluateSend } from '../../communicationSafetyService';
 import type { AgentExecutionResult, AgentAction } from '../types';
+import { readAutomatedSendStop } from '../../automatedSendStop';
+import { logAutomatedSendHeld } from '../../automatedSendHeldLog';
 
 const AGENT_NAME = 'AdmissionsSynthflowCallAgent';
+
+/** Stop guard (R4): a stopped call writes no call log and no comm log; the action is 'skipped'. */
+function stoppedAction(visitorId: string, callType: string, cause: string): AgentAction {
+  return {
+    campaign_id: '',
+    action: 'call_blocked_by_safety',
+    reason: `Call stopped by the kill switch (${cause})`,
+    confidence: 1.0,
+    before_state: { call_type: callType },
+    after_state: { blocked: true, reason: 'kill_switch' },
+    result: 'skipped',
+    entity_type: 'visitor',
+    entity_id: visitorId,
+  };
+}
 
 /**
  * Initiate Synthflow voice calls after governance approval.
@@ -28,6 +45,14 @@ export async function runAdmissionsSynthflowCallAgent(
 
     if (!visitor_id || !reason) {
       errors.push('visitor_id and reason are required');
+      return buildResult(actions, errors, startTime);
+    }
+
+    // Stop guard (X2 stop A): before the governance agent and any log write.
+    const stopA = await readAutomatedSendStop('admissions_call');
+    if (stopA.stopped) {
+      logAutomatedSendHeld('admissions_call', 'A', stopA.cause, { visitor_id });
+      actions.push(stoppedAction(visitor_id, call_type, stopA.cause));
       return buildResult(actions, errors, startTime);
     }
 
@@ -121,6 +146,14 @@ export async function runAdmissionsSynthflowCallAgent(
 
     // Use test redirect phone if in test mode
     const targetPhone = sendDecision.redirect?.phone || phone;
+
+    // Stop guard (X2 stop B): immediately before the dial.
+    const stopB = await readAutomatedSendStop('admissions_call');
+    if (stopB.stopped) {
+      logAutomatedSendHeld('admissions_call', 'B', stopB.cause, { visitor_id });
+      actions.push(stoppedAction(visitor_id, call_type, stopB.cause));
+      return buildResult(actions, errors, startTime);
+    }
 
     // Step 4: Trigger Synthflow call
     const callResult = await triggerVoiceCall({
