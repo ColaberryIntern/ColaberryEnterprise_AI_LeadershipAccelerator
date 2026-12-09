@@ -5,6 +5,7 @@ import { archiveMessage as archiveHotmailMessage, isConfigured as isHotmailConfi
 import { bcPost, bcPut } from '../ops/basecampClient';
 import { closeTicket } from '../ops/basecampTickets';
 import { lintAliEmail, normalizeAliEmailText, normalizeAliSubject, STYLE_KIT_URL } from '../email/aliEmailStyle';
+import { assertAutomatedSendAllowed } from '../automatedSendStop';
 
 // Per-action-type executors for the durable-outbox action executor
 // (caseExecutionService.ts). Each function performs exactly ONE external
@@ -76,6 +77,9 @@ function buildRawMimeReply(params: { to: string; subject: string; body: string; 
 }
 
 export async function executeEmailSend(action: InboxCaseAction, item: InboxCaseItem | null): Promise<Record<string, unknown>> {
+  // Stop guard (R4 stop B): first line. AutomatedSendBlockedError; caseExecutionService turns it
+  // back into APPROVED (no attempt used), never FAILED.
+  await assertAutomatedSendAllowed('inbox_case_email');
   if (!item) throw new ClassifiedExecutionError('ValidationError', 'EMAIL_SEND action has no target item');
   const gmail = item.provider === 'gmail_personal' ? getPersonalGmailClient() : getColaberryGmailClient();
   if (!gmail) throw new ClassifiedExecutionError('ProviderNotConfiguredError', `Gmail client not configured for ${item.provider}`);

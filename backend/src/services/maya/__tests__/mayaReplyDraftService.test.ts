@@ -113,6 +113,12 @@ describe('maybeDraftMayaReply', () => {
     expect(deps.autoDeliver).toHaveBeenCalledTimes(1);
   });
 
+  it('stop guard R4: an auto-send held by the kill switch is reported as kill_switch, not send_failed', async () => {
+    const deps = makeDeps({ autoReplyEnabled: jest.fn(async () => true), autoDeliver: jest.fn(async () => ({ ok: false, status: 'held_kill_switch' })) });
+    const r = await maybeDraftMayaReply(INPUT, {}, deps);
+    expect(r).toMatchObject({ outcome: 'kill_switch', handled: true, queueId: 'q-1' });
+  });
+
   it('an Explorer is drafted but never auto-sent, even with the setting on', async () => {
     const deps = makeDeps({ autoReplyEnabled: jest.fn(async () => true) });
     const r = await maybeDraftMayaReply({ ...INPUT, explorer: true }, {}, deps);

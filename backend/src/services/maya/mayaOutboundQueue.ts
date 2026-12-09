@@ -297,6 +297,20 @@ export async function approveOutbound(
     });
     return { ok: true, id, status: 'sent' };
   } catch (err: unknown) {
+    // Stop guard R4 (plan X5): a kill-switch block inside delivery is held, not failed. Matched by the
+    // error's `error_class` tag (no import, so this module's import graph is unchanged). The row takes
+    // the terminal not-sent `withdrawn` with reason kill_switch; nothing releases it automatically.
+    if ((err as { error_class?: unknown } | null)?.error_class === 'AutomatedSendBlocked') {
+      await MayaOutboundApproval.update(
+        { status: 'withdrawn', failure_reason: 'kill_switch', updated_at: deps.now() },
+        { where: { id, status: 'sending' } },
+      );
+      log('maya_outbound_held_kill_switch', 'failure', {
+        correlation_id: row.correlation_id, error_class: 'AutomatedSendBlocked',
+        context: { id, capability: row.capability, channel: row.channel, recipient_ref: row.recipient_ref },
+      });
+      return { ok: false, id, status: 'withdrawn', message: 'Automated sending is stopped (kill switch). Nothing was sent.' };
+    }
     const errorClass = classifyError(err);
     await MayaOutboundApproval.update(
       { status: 'failed', failure_reason: errorClass, updated_at: deps.now() },

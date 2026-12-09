@@ -159,5 +159,6 @@ jest.mock('../../inbox/inboxSyncService', () => ({
 }));
 jest.mock('../../inbox/graphMailService', () => ({ isConfigured: () => false, archiveMessage: jest.fn() }));
 jest.mock('../../ops/basecampClient', () => ({ bcPost: jest.fn(), bcPut: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 beforeEach(() => { sent.length = 0; });

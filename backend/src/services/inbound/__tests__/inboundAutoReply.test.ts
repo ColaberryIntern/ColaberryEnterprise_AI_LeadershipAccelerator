@@ -21,8 +21,10 @@ jest.mock('../../../models', () => ({
 }));
 // The guard imports the open-status list as a value from the model file, whose Model.init needs the real database module.
 jest.mock('../../../models/GrowthJourneyExecution', () => ({ OPEN_EXECUTION_STATUSES: ['pending_review', 'approved', 'enrolling', 'enrolled', 'in_progress'] }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { sendInboundAutoReply } from '../inboundAutoReply';
+import { stopDouble, CLEAR, ON } from '../../__tests__/helpers/automatedSendStopDouble';
 
 /**
  * T515b - the skip in the extracted auto-reply: a lead the journey is
@@ -111,5 +113,32 @@ describe('the guard fails closed, and is inert with the master off', () => {
     expect(m.ownershipFindOne).not.toHaveBeenCalled();
     expect(m.sendMail).toHaveBeenCalledTimes(1);
     expect(skipLine()).toBeUndefined();
+  });
+});
+
+describe('stop guard R4: the auto-reply stops with the kill switch', () => {
+  beforeEach(() => { stopDouble.reset(); jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+
+  it('stop A: switch on -> no model call, no send, no outbound log row', async () => {
+    stopDouble.always(ON);
+    await sendInboundAutoReply(args());
+    expect(m.generateMessage).not.toHaveBeenCalled();
+    expect(m.sendMail).not.toHaveBeenCalled();
+    expect(m.logCommunication).not.toHaveBeenCalled();
+  });
+
+  it('stop B: switch turns on after the model call -> no send, no outbound log row', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    await sendInboundAutoReply(args());
+    expect(m.generateMessage).toHaveBeenCalledTimes(1);
+    expect(m.sendMail).not.toHaveBeenCalled();
+    expect(m.logCommunication).not.toHaveBeenCalled();
+  });
+
+  it('flag off afterwards sends nothing on its own (stateless: nothing was kept to release)', async () => {
+    stopDouble.always(ON);
+    await sendInboundAutoReply(args());
+    stopDouble.reset();
+    expect(m.sendMail).not.toHaveBeenCalled();
   });
 });

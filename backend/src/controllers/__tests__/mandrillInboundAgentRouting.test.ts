@@ -73,6 +73,7 @@ jest.mock('../../services/agents/email/agentEmailIdentity', () => ({
   agentForRecipient: async (a: unknown) => (String(a).toLowerCase().startsWith('maya@reply.colaberry.ai') ? MAYA : null),
   isAgentOwnAddress: (a: unknown) => /@reply\.colaberry\.ai$|^maya@colaberry\.com$/i.test(String(a)),
 }));
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../services/agents/email/agentReplyDraftService', () => ({
   draftAgentReply: (...a: unknown[]) => m.agentDraft(...a),
   defaultDraftDeps: () => ({}),

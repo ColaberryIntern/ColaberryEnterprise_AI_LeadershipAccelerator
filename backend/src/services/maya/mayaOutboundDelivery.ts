@@ -121,6 +121,12 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     if (block) throw new ExplorerSendBlockedError(block);
   }
 
+  // Stop guard (R4 stop B, every row): the last check before the provider. Lazy, like the Explorer guard
+  // above. Throws AutomatedSendBlockedError; approveOutbound and Maya's autoDeliver map that class to the
+  // terminal not-sent `withdrawn` (reason kill_switch), never `failed` (plan X5).
+  const { assertAutomatedSendAllowed } = await import('../automatedSendStop');
+  await assertAutomatedSendAllowed('outbound_queue');
+
   // Agent comms: the identity the message went out as, resolved ONCE inside the send and reused for
   // the record, so nothing after a delivered send can query, throw, or mark it failed.
   let sentAsIdentity: import('../agents/email/agentEmailIdentity').AgentEmailIdentity | null = null;

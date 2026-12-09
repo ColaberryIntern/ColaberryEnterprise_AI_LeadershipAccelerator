@@ -20,6 +20,8 @@ jest.mock('../../explorerGrowth/send/explorerSendGuards', () => {
   };
 });
 
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
+
 import { deliverOutboundRow } from '../mayaOutboundDelivery';
 
 const row: any = {
