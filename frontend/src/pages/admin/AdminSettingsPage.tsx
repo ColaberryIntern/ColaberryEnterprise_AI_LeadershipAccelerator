@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../utils/api';
+import { settingsPatchPayload } from '../../utils/adminSettingsPayload';
 import { PageHeader, StatusBadge, SectionCard } from '../../components/admin/shell';
 import { TrustSignal } from '../../components/admin/shell/trust';
 import { EventLedgerContent } from './AdminEventLedgerPage';
@@ -698,7 +699,8 @@ function AdminSettingsPage() {
     setSaving(true);
     setSaved(false);
     try {
-      const res = await api.patch('/api/admin/settings', settings);
+      // Never send system_kill_switch: only the kill-switch control may change it (stop-guard rule 8).
+      const res = await api.patch('/api/admin/settings', settingsPatchPayload(settings));
       setSettings(res.data.settings);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

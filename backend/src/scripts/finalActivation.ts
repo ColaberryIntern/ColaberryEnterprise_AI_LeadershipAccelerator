@@ -25,8 +25,9 @@ import AgentTask from '../models/AgentTask';
 import { logAiEvent } from '../services/aiEventService';
 import { getSetting, setSetting } from '../services/settingsService';
 import { activateCampaign } from '../services/campaignService';
+import { readAutomatedSendStop } from '../services/automatedSendStop';
+import { checkFinalActivationAllowed } from './lib/finalActivationStopGate';
 import {
-  isKillSwitchActive,
   activateWarRoom,
   getWarRoomStatus,
   getThrottleMetrics,
@@ -125,9 +126,10 @@ async function verifyAndClearSystemModes(): Promise<ActivationReport['system_mod
   } catch { /* setting may not exist */ }
   console.log(`  SANDBOX_MODE: ${sandboxMode ? 'ENABLED (will clear)' : 'OFF'}`);
 
-  // Check KILL_SWITCH
-  const killSwitch = await isKillSwitchActive();
-  console.log(`  KILL_SWITCH: ${killSwitch ? 'ACTIVE (will clear)' : 'OFF'}`);
+  // Check KILL_SWITCH (strict). main() refuses before this point while it is on
+  // or unreadable (rule 8), and this script never writes it.
+  const killSwitch = (await readAutomatedSendStop('final_activation')).stopped;
+  console.log(`  KILL_SWITCH: ${killSwitch ? 'ACTIVE (run refused)' : 'OFF'}`);
 
   // Clear all blocking modes
   let cleared = false;
@@ -139,11 +141,6 @@ async function verifyAndClearSystemModes(): Promise<ActivationReport['system_mod
   if (sandboxMode) {
     await setSetting('sandbox_mode', false);
     console.log('  Cleared: sandbox_mode → false');
-    cleared = true;
-  }
-  if (killSwitch) {
-    await setSetting('system_kill_switch', false);
-    console.log('  Cleared: system_kill_switch → false');
     cleared = true;
   }
 
@@ -666,8 +663,7 @@ async function postActivationValidation(): Promise<{ valid: boolean; checks: Rec
   console.log(`  Test mode cleared: ${checks.test_mode_cleared}`);
 
   // 2. Kill switch off
-  const ks = await isKillSwitchActive();
-  checks.kill_switch_off = !ks;
+  checks.kill_switch_off = !(await readAutomatedSendStop('final_activation')).stopped;
   console.log(`  Kill switch off: ${checks.kill_switch_off}`);
 
   // 3. Agents enabled
@@ -720,7 +716,7 @@ function generateFinalReport(report: ActivationReport): void {
   ─── System Modes ───
   Test mode was: ${report.system_mode.test_mode ? 'ENABLED → CLEARED' : 'already off'}
   Sandbox mode was: ${report.system_mode.sandbox_mode ? 'ENABLED → CLEARED' : 'already off'}
-  Kill switch was: ${report.system_mode.kill_switch ? 'ACTIVE → CLEARED' : 'already off'}
+  Kill switch was: ${report.system_mode.kill_switch ? 'ACTIVE (not changed by this script)' : 'off'}
 
   ─── Communications ───
   Email: ${report.communications.email}
@@ -785,6 +781,13 @@ async function main() {
 
   await sequelize.authenticate();
   console.log('  Database connected');
+
+  // Stop guard rule 8: refuse at the start while the kill switch is on or unreadable.
+  const gate = await checkFinalActivationAllowed();
+  if (!gate.allowed) {
+    await sequelize.close();
+    return;
+  }
 
   await logAiEvent('FinalActivation', 'FINAL_ACTIVATION_STARTED', 'system', undefined, {
     timestamp: new Date().toISOString(),
