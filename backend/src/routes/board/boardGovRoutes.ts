@@ -9,6 +9,7 @@ import { logFailure, sendValidated } from '../campusRoutes';
 import { fail, requireGovDecider, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { DecisionOut } from './boardSchemas';
+import { viewedAs } from './boardGovProjectRoutes';
 
 /**
  * Gov Contracts on the Tab Board (TB1.3, CC-20261130-u0st). Behind the board sign-in.
@@ -20,7 +21,7 @@ import { DecisionOut } from './boardSchemas';
  *                                                         waiting on, next steps, days left, open needs, readiness, stories
  *   POST /api/board/gov/:projectId/ticket                 gov team: the contract's own shared Basecamp list + to-do (govTicket),
  *                                                         opened on the first click, the stored one after that
- *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals)
+ *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals); ?as=<role> = that view
  *   POST /api/board/gov/:projectId/needs/:key/resolve     answer one (intern: only a key in my list; facts go PENDING)
  *   GET  /api/board/gov/:projectId/collection-form        Sharath's collection form (HTML draft) from MY visible needs
  *   POST /api/board/gov/:projectId/collection-form        the filled form's answers, each through resolveProjectNeed
@@ -187,8 +188,9 @@ router.post('/api/board/gov/:projectId/ticket', requireGovTeam, async (req, res)
   } catch (err) { fail(res, err, 'board_gov_ticket_failed'); }
 });
 
+// GP2c: under View as (?as=<role>, anything but 'owner'), the needs are the viewed role's: no pricing, no approvals. It never widens.
 router.get('/api/board/gov/:projectId/needs', requireGovProject, async (req, res) => {
-  try { res.json(await needsFor(req.board!, String(req.params.projectId))); } catch (err) { fail(res, err, 'board_gov_needs_failed'); }
+  try { res.json(await needsFor(viewedAs(req), String(req.params.projectId))); } catch (err) { fail(res, err, 'board_gov_needs_failed'); }
 });
 
 router.post('/api/board/gov/:projectId/needs/:key/resolve', requireGovProject, async (req, res) => {

@@ -1,4 +1,5 @@
 import type { BcFeed } from './govBcFeed';
+import { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, stripPricing } from './govPricing';
 
 /**
  * govProjectRecord (GP2, CC-20261205-sch1): one gov contract's full proposal record for the board's Active projects card
@@ -67,46 +68,8 @@ export interface GovProjectRecord {
 }
 
 export const EXTRACTION_CAP_BYTES = 200 * 1024;
-export const PRICING_HIDDEN = '[pricing hidden]';
-
-// GP2b (grader probe, 2026-12-08): ceilings, not-to-exceed, labor rates and pay (salary, compensation, wage) are pricing too.
-const PRICING_WORDS = new Set(['price', 'prices', 'priced', 'pricing', 'cost', 'costs', 'amount', 'amounts', 'budget', 'budgets',
-  'fee', 'fees', 'dollar', 'dollars', 'usd', 'eur', 'gbp', 'rate', 'rates', 'ceiling', 'ceilings', 'nte', 'salary', 'salaries',
-  'compensation', 'wage', 'wages']);
-/**
- * A key names pricing when one of its words (camelCase / snake_case / kebab split) is a pricing word, it says "not to
- * exceed", or it names a contract value. A bare "value" (or "values") is deliberately NOT pricing: extraction and
- * requirements JSON use it for every kind of field (a form field's value, an evaluation criterion's value, a choice's
- * value), so hiding it would blank most of the record. Money inside such a field is still caught by MONEY below.
- */
-export function isPricingKey(key: string): boolean {
-  const words = String(key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  return words.some((w) => PRICING_WORDS.has(w)) || /\bnot to exceed\b/.test(words.join(' '))
-    || /(estimated|contract|award|total|annual)[\s_-]?value/i.test(String(key));
-}
-/**
- * Money in a string: a currency sign before a number ($ € £), a currency code before a number ("USD 250,000"), or a
- * number (with an optional k / m / bn / thousand / million / billion) followed by a currency word ("250k dollars",
- * "1.5 million dollars", "48,000 USD", "40,000 euros", "900 pounds").
- */
-export const MONEY = /[$\u20ac\u00a3]\s?\d|\b(?:usd|eur|gbp)\s?[$\u20ac\u00a3]?\d|\d[\d,]*(?:\.\d+)?\s?(?:k|m|bn|thousand|million|billion)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?)\b/i;
-/** A document, gap or section about pricing: price / pricing / cost(s) / budget(s) / rate(s) / fee(s) / not-to-exceed / pay. */
-export const isPricingLabel = (s: string): boolean =>
-  /(?:^|[^a-z])(price|prices|pricing|cost|costs|budget|budgets|rate|rates|fee|fees|nte|ceiling|salary|salaries|compensation|wage|wages)(?:[^a-z]|$)/i.test(String(s ?? ''))
-  || /not[\s_-]to[\s_-]exceed/i.test(String(s ?? ''));
-
-/** Deep copy without pricing: pricing keys dropped, dollar-amount strings hidden. Approvers never go through this. */
-export function stripPricing(v: unknown, depth = 0): unknown {
-  if (depth > 40) return null;
-  if (typeof v === 'string') return MONEY.test(v) ? PRICING_HIDDEN : v;
-  if (Array.isArray(v)) return v.map((x) => stripPricing(x, depth + 1));
-  if (v && typeof v === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v as Record<string, unknown>)) if (!isPricingKey(k)) out[k] = stripPricing(x, depth + 1);
-    return out;
-  }
-  return v;
-}
+// GP2c: the pricing rules moved to govPricing.ts (one responsibility); re-exported so existing imports keep working.
+export { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, stripPricing };
 
 /** The extraction JSON capped at `cap` bytes: whole when it fits, else the top-level keys that fit, in order. */
 export function capJson(v: unknown, cap = EXTRACTION_CAP_BYTES): { data: unknown; truncated: boolean; bytes: number } {

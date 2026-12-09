@@ -135,6 +135,18 @@ describe('needs: members through the REAL access middleware, as themselves; appr
     expect(r.body.needs).toHaveLength(3);
     expect((await request(app).get('/api/board/gov/nope/needs').set(as(ALI))).status).toBe(404);
   });
+  it('GP2c: View as: ?as=<role> narrows the approver to that view (no pricing, no approvals); ?as=owner keeps everything', async () => {
+    const keys = async (q: string) => (await request(app).get(`/api/board/gov/${P2}/needs${q}`).set(as(ALI))).body.needs.map((n: any) => n.key);
+    expect(await keys('?as=gov_lead')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=a&as=b')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=owner')).toHaveLength(3);
+    expect(await keys('')).toHaveLength(3);
+  });
+  it('GP2c: ?as= never widens an intern (?as=owner still hides pricing and approvals)', async () => {
+    const r = await request(app).get(`/api/board/gov/${P1}/needs?as=owner`).set(as(INTERN));
+    expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);
+  });
 });
 
 describe('resolve: the portal rule for interns, canApprove for approvers, auto-resume after', () => {
