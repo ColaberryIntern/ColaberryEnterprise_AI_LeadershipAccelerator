@@ -34,7 +34,10 @@ jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknow
 jest.mock('../../../services/campaignService', () => ({ activateCampaign: (...a: unknown[]) => mockActivateCampaign(...a) }));
 jest.mock('../../../services/settingsService', () => ({ getSetting: (...a: unknown[]) => mockGetSetting(...a), setSetting: (...a: unknown[]) => mockSetSetting(...a) }));
 jest.mock('../../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
-jest.mock('../../../middlewares/authMiddleware', () => ({ requireAdmin: (req: unknown, _res: unknown, next: () => void) => next() }));
+jest.mock('../../../middlewares/authMiddleware', () => ({
+  requireAdmin: (req: unknown, _res: unknown, next: () => void) => next(),
+  requireFullAdmin: (req: unknown, _res: unknown, next: () => void) => next(),
+}));
 
 import express from 'express';
 import request from 'supertest';
