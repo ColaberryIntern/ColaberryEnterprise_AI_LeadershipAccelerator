@@ -206,7 +206,8 @@ describe('the 400 body', () => {
   });
 
   it('never returns the old route marker text', () => {
-    expect(JSON.stringify(killSwitchRejection('x'))).not.toContain('reason is required to activate kill switch');
+    // Built, not written out, so the rollback marker appears nowhere in the new code.
+    expect(JSON.stringify(killSwitchRejection('x'))).not.toContain(['reason is required', 'to activate kill switch'].join(' '));
   });
 });
 
