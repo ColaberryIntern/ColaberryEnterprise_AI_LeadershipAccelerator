@@ -97,12 +97,15 @@ export const BUILD_ARTIFACT_MIMES: Record<string, string> = {
 };
 
 /**
- * Browsers are unreliable about mime types — a .mov often arrives as
- * application/octet-stream, a .md as an empty string, and a .py or .jsonl almost
- * always as application/octet-stream. The extension is the fallback so a correct
- * file is never rejected for a header we cannot control.
+ * The accepted extensions, derived from the mime map so the two can never list
+ * different things.
+ *
+ * The extension is what actually decides, because browsers are unreliable about
+ * mime types: a .mov often arrives as application/octet-stream, a .md as an empty
+ * string, and a .py or .jsonl almost always as application/octet-stream. A
+ * correct file must never be rejected over a header we do not control.
  */
-export const BUILD_ARTIFACT_EXT_FALLBACK: ReadonlySet<string> = new Set(
+export const BUILD_ARTIFACT_EXTENSIONS: ReadonlySet<string> = new Set(
   Object.values(BUILD_ARTIFACT_MIMES),
 );
 
@@ -118,14 +121,24 @@ export const BUILD_ARTIFACT_ACCEPTED_LABEL =
  * same file, because a student who gets past one and is refused by the other sees
  * an upload that "worked" and then vanished.
  *
- * Accepts on EITHER a known mime or a known extension, deliberately. See
- * BUILD_ARTIFACT_EXT_FALLBACK for why the extension alone has to be enough.
+ * THE EXTENSION DECIDES WHENEVER THERE IS ONE. The mime only breaks the tie for
+ * a file with no extension at all. The older rule accepted on EITHER a known mime
+ * or a known extension, which sounds generous and is not: the uploader controls
+ * the Content-Type header as freely as the filename, so `payload.html` announced
+ * as `text/markdown` was accepted, while the same file announced honestly as
+ * `text/html` was refused. The denylist of .html, .svg and .js therefore bound
+ * only an uploader who chose to be truthful, which is to say it did not bind one
+ * at all. And it is the extension that survives onto the uploads volume, because
+ * multer's filename builder prefers `path.extname(originalname)`.
+ *
+ * Nothing legitimate is lost: every type in the label is recognised by its
+ * extension, which is the signal we trust in the first place.
  */
 export function isAcceptedBuildArtifact(
   mimetype: string | undefined | null,
   originalname: string | null | undefined,
 ): boolean {
   const ext = path.extname(originalname || '').toLowerCase();
-  const byMime = Boolean(mimetype && BUILD_ARTIFACT_MIMES[mimetype]);
-  return byMime || BUILD_ARTIFACT_EXT_FALLBACK.has(ext);
+  if (ext) return BUILD_ARTIFACT_EXTENSIONS.has(ext);
+  return Boolean(mimetype && BUILD_ARTIFACT_MIMES[mimetype]);
 }

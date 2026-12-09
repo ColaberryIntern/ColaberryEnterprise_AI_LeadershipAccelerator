@@ -52,6 +52,33 @@ describe('build-artifact accept gate', () => {
     expect(isAcceptedBuildArtifact('text/markdown', 'report.md.exe')).toBe(false);
   });
 
+  /**
+   * Found by this suite on 2026-12-09, in the rule as it already stood.
+   *
+   * The accept rule used to pass a file on EITHER a known mime or a known
+   * extension. An uploader writes the Content-Type header, so claiming
+   * `text/markdown` carried `payload.html` straight past a denylist that
+   * refused the very same file when it declared itself honestly. The name, not
+   * the header, is what lands on the uploads volume. The extension now decides
+   * whenever there is one.
+   *
+   * The stale duplicate gate in buildArtifactService was accidentally covering
+   * for this - its documents-only list refused .html whatever the mime claimed.
+   * Deleting the duplicate removed that cover, so the real rule had to hold on
+   * its own.
+   */
+  it('refuses a dangerous extension even when the mime header claims otherwise', () => {
+    expect(isAcceptedBuildArtifact('text/markdown', 'payload.html')).toBe(false);
+    expect(isAcceptedBuildArtifact('application/pdf', 'payload.svg')).toBe(false);
+    expect(isAcceptedBuildArtifact('text/plain', 'payload.js')).toBe(false);
+    expect(isAcceptedBuildArtifact('video/mp4', 'payload.exe')).toBe(false);
+  });
+
+  it('lets the mime decide only when the name carries no extension at all', () => {
+    expect(isAcceptedBuildArtifact('video/mp4', 'screen-recording')).toBe(true);
+    expect(isAcceptedBuildArtifact('application/octet-stream', 'screen-recording')).toBe(false);
+  });
+
   it('still refuses the extensions that become script when served inline', () => {
     for (const [mime, name] of [
       ['text/html', 'report.html'],
