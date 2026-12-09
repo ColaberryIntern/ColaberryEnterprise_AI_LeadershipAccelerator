@@ -1,6 +1,8 @@
 /**
  * EI2 (CC-20261205-sch1): 📤 Post Brief. The Brief is a fixed server template: every value escaped, every amount kept
- * off Basecamp (govPricing MONEY and bare figures like "48000"), no contact details, emails, calls or pilot options.
+ * off Basecamp (govPricing MONEY, scaled and spelled-out amounts, figures near a money word), no contact details (US,
+ * international and trunk-0 phones, extensions, emails), no calls or pilot options. Identifiers (ISO 27001, ZIP 75201,
+ * order 12345) and a bare 5-digit number with no money near it are NOT amounts.
  * Posted once per Brief per Central day; a timed-out post is looked up before the claim is released.
  */
 import {
@@ -38,7 +40,7 @@ function file(over: Partial<Record<string, unknown>> = {}): ClientFile {
 
 describe('scrubLine: amounts never reach Basecamp', () => {
   it.each([
-    ['$48,000 a year', true], ['48000', true], ['about 48,000', true], ['budget 120000.50', true], ['USD 5k', true],
+    ['$48,000 a year', true], ['48000', false /* EI2 attempt 3: a bare figure alone is not an amount */], ['48000.00', true], ['about 48,000', true], ['budget 120000.50', true], ['USD 5k', true],
     ['$50k', true], ['4 people, 6 hours a week', false], ['Started in 2026', false], ['Month-end close', false],
   ])('%s → hidden %s', (s, hidden) => {
     expect(scrubLine(s) === HIDDEN).toBe(hidden);
@@ -55,6 +57,11 @@ describe('scrubLine: amounts never reach Basecamp', () => {
     'a 2 million rollout', 'the 1.5m program', 'roughly 45M', 'we spend 4500 per month', 'budget of 7500', '9000 a month for licenses',
     'fee is 2500', 'rate 1200 per seat', 'priced at 3000', '4.5 mm in savings', '2bn market',
     '$40 for each seat', 'a quote of €900', 'USD 250 up front',
+    // EI2 attempt 3
+    '48 grand', 'they spend 48 grand', '500 bucks a seat', 'forty-eight thousand dollars', 'roughly forty-eight thousand dollars',
+    'paid 48000', 'budget: 15000', 'half a million', 'five hundred bucks a month', 'a seven figure deal', 'two million',
+    '48000 USD', 'we pay 12000 for order 12345', 'a couple grand', 'a few grand', 'a 6-figure budget',
+    'we pay forty eight hundred a month', '48000 in US dollars', '12000 or so bucks', '48000 in usd', 'they spend about 48,5k', 'costs us 12000', '$1.2M',
   ])('must hide (amount): %s', (probe) => {
     expect(scrubLine(probe)).toBe(HIDDEN);
     expect(namesAmount(probe)).toBe(true);
@@ -66,12 +73,32 @@ describe('scrubLine: amounts never reach Basecamp', () => {
     ['+1 214 555 1234', '[contact hidden]'],
     ['reach her at 214.555.1234 or j.doe+ops@acme.co.uk today', 'reach her at [contact hidden] or [contact hidden] today'],
     ['Jane, CFO 2145551234', 'Jane, CFO [contact hidden]'],
+    // EI2 attempt 3: international, trunk-0 and extensions.
+    ['+44 20 7946 0958', '[contact hidden]'],
+    ['0207 946 0958', '[contact hidden]'],
+    ['London office 020 7946 0958 after 9', 'London office [contact hidden] after 9'],
+    ['ext. 4321 at 214-555-1234', '[contact hidden] at [contact hidden]'],
+    ['214-555-1234 x4321', '[contact hidden]'],
+    ['call 214-555-1234, extension 12', 'call [contact hidden], [contact hidden]'],
+    ['+33 1 42 68 53 00', '[contact hidden]'],
+    ['+49 (30) 1234-5678', '[contact hidden]'],
+    ['+91 98765 43210', '[contact hidden]'],
+    ['0044 20 7946 0958', '[contact hidden]'],
+    ['+44 (0)20 7946 0958', '[contact hidden]'],
+    ['mobile 07700 900123', 'mobile [contact hidden]'],
+    ['Tel +1 (214) 555-1234 ext. 99', 'Tel [contact hidden] [contact hidden]'],
   ])('must hide (contact): %s', (probe, want) => {
     expect(scrubLine(probe)).toBe(want);
-    expect(scrubLine(probe)).not.toMatch(/@|\d{3}[\s.)-]*\d{3}[\s.-]*\d{4}/);
+    expect(scrubLine(probe)).not.toMatch(/@|\d{3}[\s.)-]*\d{3}[\s.-]*\d{4}|7946|4321|0958/);
   });
   it.each(['team of 12', 'Phase 2', '2026-12-09', 'Q3', '50 employees', 'kickoff in Q3 2026', 'Phase 2 starts 2026-12-09 with 50 employees',
-    'Owned by 3M', '12 months', 'step 3 of 7'])('must show: %s', (s) => {
+    'Owned by 3M', '12 months', 'step 3 of 7',
+    // EI2 attempt 3: identifiers and plain counts are not amounts or phones.
+    'ISO 27001', 'ZIP 75201', 'order 12345 shipped', 'rate limit 1000', 'founded 1998', 'room 214', 'version 3.2',
+    'Grand Prairie, TX 75050', 'ticket 88213 closed', 'NAICS 541511', 'UEI ABC123DEF456', 'case #20481', 'SOC 2 Type II',
+    'a thousand thanks', 'the team of twenty', 'API rate limit 1000 per minute', 'Python 3.11', 'ISO 9001:2015', 'Suite 1200',
+    '2026-12-09 10:30', 'Order #12345 shipped', 'Grand opening in March', 'version 10.2.1', '1000 users', 'signed on 09-12-2026', 'call back 0800 12 34',
+    'certified per ISO 27001', 'order 12345 per the contract', 'ticket 48213 on the rate card review'])('must show: %s', (s) => {
     expect(scrubLine(s)).toBe(s);
     expect(namesAmount(s)).toBe(false);
   });
@@ -94,6 +121,27 @@ describe('briefHtml: the fixed template', () => {
     expect(html).toContain('Lost: went elsewhere, write to [contact hidden]');
     expect(html).toContain(HIDDEN); // the lines that named money are replaced whole
     expect(html).toContain('Amounts and contact details are kept off Basecamp'); // now true
+  });
+  it('EI2 attempt 3: "+44 20 7946 0958" in the role and in a Lost line never appears', () => {
+    const html = briefHtml({ ...file({ fullName: 'Jane Roe', role: 'Director, +44 20 7946 0958' }), timeline: [
+      { at: '2026-12-07T15:10:00Z', what: 'Lost: chose a UK vendor, call +44 20 7946 0958 or 0207 946 0958 ext. 4321' },
+    ] }, NOW);
+    for (const leak of ['7946', '0958', '4321', '+44']) expect(html).not.toContain(leak);
+    expect(html).toContain('Jane Roe, Director, [contact hidden]');
+    expect(html).toContain('Lost: chose a UK vendor, call [contact hidden] or [contact hidden] [contact hidden]');
+  });
+  it('EI2 attempt 3: the Brief title, every bullet value and the write-up dimension are scrubbed AND escaped', () => {
+    const plant = (label: string) => `<i>${label}</i> jane@acme.com 214-555-1234`;
+    const html = briefHtml(file({
+      company: plant('co'), stage: plant('st'), fullName: plant('fn'), role: plant('ro'), department: plant('de'),
+      startTiming: plant('sta'), service: plant('se'), process: plant('pr'),
+      writeup: [{ dimension: plant('dim'), value: plant('val') }],
+    }), NOW);
+    expect(html).not.toContain('@'); expect(html).not.toContain('555-1234'); expect(html).not.toMatch(/<i>/);
+    for (const label of ['co', 'st', 'fn', 'ro', 'de', 'sta', 'se', 'pr', 'dim', 'val'])
+      expect(html).toContain(`&lt;i&gt;${label}&lt;/i&gt; [contact hidden] [contact hidden]`);
+    expect(html).toContain('<div><strong>📋 Brief: &lt;i&gt;co&lt;/i&gt; [contact hidden] [contact hidden] · ');
+    expect(html).toContain('<li><strong>&lt;i&gt;dim&lt;/i&gt; [contact hidden] [contact hidden]:</strong> &lt;i&gt;val&lt;/i&gt; [contact hidden] [contact hidden]</li>');
   });
   it('EI2 attempt 2: a count that is not a number prints "—", never NaN', () => {
     const html = briefHtml(file({ peopleCount: 'a few' as unknown as number, hoursPerYear: undefined }), NOW);
