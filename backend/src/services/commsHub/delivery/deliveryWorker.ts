@@ -28,6 +28,18 @@ export interface WorkerDeps {
   repo: DeliveryRepo;
   connector: (channel: CommsHubChannel) => Connector;
   log: (level: 'info' | 'warn' | 'error', event: string, ctx: Record<string, unknown>) => void;
+  /** Stop guard (R4): true while automated contact is stopped. Defaults to the shared strict reader. */
+  stop?: () => Promise<boolean>;
+}
+
+/** The shared strict reader, loaded lazily (keeps this module's import graph); a load failure counts as stopped (X1). */
+async function systemStop(): Promise<boolean> {
+  try {
+    const { readAutomatedSendStop } = await import('../../automatedSendStop');
+    return (await readAutomatedSendStop('comms_hub_delivery')).stopped;
+  } catch {
+    return true;
+  }
 }
 
 export interface TickResult { paused: boolean; started: number; attempted: number; sent: number; finished: Record<string, string> }
@@ -71,6 +83,9 @@ export async function deliverOne(deps: WorkerDeps, d: ClaimedDelivery, now: Date
   return deps.repo.withSendLock(d, now, async (ctx) => {
     const held = preSendCheck(ctx, now);
     if (held) return held;
+    // Stop guard (R4 stop B, plan X5): NOT the hub's `hold` (that returns the row to pending and it would go out
+    // when the switch turns off). A flag block is the terminal not-sent `skipped` with reason kill_switch.
+    if (await (deps.stop ?? systemStop)()) return { kind: 'skip', status: 'skipped', reason: 'kill_switch' };
     try {
       const sending = deps.connector(d.channel).send({
         deliveryId: d.id, messageId: d.message_id, since: d.first_claimed_at, previousError: d.previous_error ?? null,

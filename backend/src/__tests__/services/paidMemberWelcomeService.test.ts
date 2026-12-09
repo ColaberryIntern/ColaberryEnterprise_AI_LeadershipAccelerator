@@ -27,6 +27,8 @@ jest.mock('../../services/emailService', () => ({
   resolveEmailRecipient: jest.fn(async (to: string, subject: string) => ({ to, subject })),
 }));
 jest.mock('../../services/communicationLogService', () => ({ logCommunication: jest.fn() }));
+jest.mock('../../services/automatedSendStop', () =>
+  require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../services/communityRooms/cohortRoomService', () => ({
   ensureRoomForCohort: jest.fn().mockResolvedValue({ id: 'room-1' }),
 }));
@@ -44,6 +46,7 @@ import {
   runPaidMemberWelcomeSweep,
   welcomeOnePaidMember,
 } from '../../services/welcome/paidMemberWelcomeService';
+import { stopDouble, CLEAR, ON, UNREADABLE } from '../../services/__tests__/helpers/automatedSendStopDouble';
 
 const findAllMembers = Enrollment.findAll as unknown as jest.Mock;
 const findCohort = Cohort.findByPk as unknown as jest.Mock;
@@ -67,6 +70,8 @@ const member = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
+  stopDouble.always(CLEAR);
   (env as any).paidMemberWelcomeEnabled = true;
   (env as any).paidMemberWelcomeSince = '2026-11-10T05:00:00Z';
   newPayers.mockResolvedValue([{ id: 'enr-1' }, { id: 'enr-2' }]);
@@ -75,6 +80,60 @@ beforeEach(() => {
   ensureRoom.mockResolvedValue({ id: 'room-1' });
   send.mockResolvedValue({ messageId: 'msg-1' });
   (resolveEmailRecipient as unknown as jest.Mock).mockImplementation(async (to: string, subject: string) => ({ to, subject }));
+});
+
+describe('stop guard (R4): automated contact stopped', () => {
+  it('stop B: a stopped welcome is held, not sent and not recorded', async () => {
+    stopDouble.always(ON);
+    const row = await welcomeOnePaidMember(member(), true);
+    expect(row.outcome).toBe('held');
+    expect(row.error).toBe('kill_switch');
+    expect(send).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('an unreadable stop also holds', async () => {
+    stopDouble.always(UNREADABLE);
+    const row = await welcomeOnePaidMember(member(), true);
+    expect(row.outcome).toBe('held');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('stop A: an executing sweep reads and writes nothing while stopped', async () => {
+    stopDouble.always(ON);
+    const report = await runPaidMemberWelcomeSweep({ execute: true });
+    expect(report).toEqual({ executed: false, rows: [] });
+    expect(newPayers).not.toHaveBeenCalled();
+    expect(findAllMembers).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('stop between A and B: the member is held, not sent', async () => {
+    stopDouble.sequence(CLEAR, ON);
+    findAllMembers.mockResolvedValue([member()]);
+    const report = await runPaidMemberWelcomeSweep({ execute: true });
+    expect(report.rows.map((r) => r.outcome)).toEqual(['held']);
+    expect(send).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('flag off releases nothing extra: only the members still unwelcomed are mailed, once', async () => {
+    stopDouble.always(ON);
+    findAllMembers.mockResolvedValue([member()]);
+    await runPaidMemberWelcomeSweep({ execute: true });
+    stopDouble.always(CLEAR);
+    welcomed.mockResolvedValueOnce(false).mockResolvedValue(true);
+    findAllMembers.mockResolvedValue([member(), member({ id: 'enr-2', email: 'lee@example.com' })]);
+    const report = await runPaidMemberWelcomeSweep({ execute: true });
+    expect(report.rows.map((r) => r.outcome)).toEqual(['sent', 'already-welcomed']);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('dry run is unaffected by the stop', async () => {
+    stopDouble.always(ON);
+    const row = await welcomeOnePaidMember(member(), false);
+    expect(row.outcome).toBe('would-send');
+  });
 });
 
 describe('the dedup key, which is the whole trap in this ticket', () => {
