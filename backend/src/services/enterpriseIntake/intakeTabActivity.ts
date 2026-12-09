@@ -7,13 +7,14 @@
  * (intake_id, kind, state, at_minute), at_minute = date_trunc('minute', now()) set by the server (a primary key cannot
  * hold an expression), INSERT ... ON CONFLICT DO NOTHING: the same report twice in one minute is one row.
  *
- * The ask is SCRUBBED before it is stored (scrubAsk): it is the one free text that can reach Basecamp, and that list is
- * read by more people than Ali, so amounts, email addresses and links never get there. The client never sends HTML; the
- * poster HTML-escapes what it posts.
+ * The ask is SCRUBBED before it is stored (scrubAsk: no amount, email address or link) and is read only by the in-app
+ * board. It NEVER reaches Basecamp: the progress poster posts fixed text and structured fields only (EI4b attempt 2,
+ * coordinator 2026-12-09). The client never sends HTML.
  * Failure: a database error propagates (the route answers 500, logged with its class); nothing retries here (the
- * extension reports the next transition). Every query has a 10 s statement timeout.
+ * extension reports the next transition). Every query has a 10 s timeout (bcTimeBudget.within).
  */
 import { QueryTypes } from 'sequelize';
+import { within as withinBudget, FeedTimeout } from '../board/bcTimeBudget';
 import type { IntakeQ } from './intakeBcEvents';
 
 export const ASK_CAP = 160;
@@ -39,7 +40,8 @@ const AMOUNT_RES: RegExp[] = [
   /\b\d{5,}\b/g,                                                                                // 48000 (a bare figure)
 ];
 
-/** PURE. The ask as it may be stored and posted: no amount, email or link; one line; at most ASK_CAP characters. */
+/** PURE. The ask as it may be stored for the in-app board (never posted): no amount, email or link; one line; at most
+ * ASK_CAP characters. */
 export function scrubAsk(v: unknown): string {
   let s = String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ');
   s = s.replace(LINK_RE, '[link]').replace(EMAIL_RE, '[email]').replace(DOMAIN_RE, '[link]');
@@ -59,14 +61,7 @@ let ready: Promise<void> | null = null;
 export function resetIntakeTabActivitySchema(): void { ready = null; }
 
 export function intakeTabActivity(q: IntakeQ = defaultQ) {
-  const within = <T>(p: Promise<T>): Promise<T> => {
-    let timer: NodeJS.Timeout | undefined;
-    const t = new Promise<never>((_r, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error('intake_tab_activity query timed out'), { name: 'TimeoutError' })), TIMEOUT_MS);
-      timer.unref?.();
-    });
-    return Promise.race([p, t]).finally(() => { if (timer) clearTimeout(timer); });
-  };
+  const within = <T>(p: Promise<T>): Promise<T> => withinBudget(p, TIMEOUT_MS, () => new FeedTimeout('intake_tab_activity query timed out'));
   const ensure = async (): Promise<void> => {
     if (!ready) ready = within(q(INTAKE_TAB_ACTIVITY_DDL, {}, 'raw')).then(() => undefined).catch((err) => { ready = null; throw err; });
     await ready;

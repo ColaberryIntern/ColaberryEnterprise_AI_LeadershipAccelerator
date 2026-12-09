@@ -7,6 +7,7 @@
  * Every query has a 10 s statement timeout.
  */
 import { QueryTypes } from 'sequelize';
+import { within as withinBudget, FeedTimeout } from '../board/bcTimeBudget';
 
 export type IntakeQ = <T>(sql: string, replacements: Record<string, unknown>, type?: 'select' | 'raw') => Promise<T[]>;
 
@@ -26,14 +27,7 @@ let ready: Promise<void> | null = null;
 export function resetIntakeBcEventsSchema(): void { ready = null; }
 
 export function intakeBcEvents(q: IntakeQ = defaultQ) {
-  const within = <T>(p: Promise<T>): Promise<T> => {
-    let timer: NodeJS.Timeout | undefined;
-    const t = new Promise<never>((_r, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error('intake_bc_events query timed out'), { name: 'TimeoutError' })), TIMEOUT_MS);
-      timer.unref?.();
-    });
-    return Promise.race([p, t]).finally(() => { if (timer) clearTimeout(timer); });
-  };
+  const within = <T>(p: Promise<T>): Promise<T> => withinBudget(p, TIMEOUT_MS, () => new FeedTimeout('intake_bc_events query timed out'));
   const ensure = async (): Promise<void> => {
     if (!ready) ready = within(q(INTAKE_BC_EVENTS_DDL, {}, 'raw')).then(() => undefined).catch((err) => { ready = null; throw err; });
     await ready;

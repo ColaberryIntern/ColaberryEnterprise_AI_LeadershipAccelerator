@@ -118,6 +118,16 @@ describe('EI2 attempt 4: only the allowlisted fields reach Basecamp', () => {
     const visible = body.replace(/<a href="[^"]*">/g, '').replace(/\[intake-brief:[^\]]*\]/g, '');
     expect(visible).not.toMatch(/\d{5,}/);
   });
+  it('a request due before every meeting is the next date: "(request due)", and none of its title or any leak', () => {
+    const lf = leakyFile();
+    const portal = lf.portal as Exclude<ClientFile['portal'], null | { unavailable: string }>;
+    portal.sections.Requests = [{ title: stuffed('earlyRequestTitle'), status: 'submitted', date: '2026-12-09T15:00:00Z' }];
+    const h = html(lf);
+    expect(h).toContain('<strong>Next date:</strong> Dec 9, 2026 (request due)');
+    expect(h).not.toMatch(/FT_\w+_TOKEN/);
+    for (const leak of LEAKS) expect(h).not.toContain(leak);
+    expect(briefFacts(lf, NOW).nextStep).toEqual({ at: '2026-12-09T15:00:00.000Z', kind: 'request_due' });
+  });
   it('the facts themselves carry no free text: enum slots holding text become null, never the raw string', () => {
     const f = briefFacts(leakyFile(), NOW);
     expect(JSON.stringify(f)).not.toMatch(/FT_\w+_TOKEN/);

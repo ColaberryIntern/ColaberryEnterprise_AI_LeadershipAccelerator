@@ -1,8 +1,11 @@
 /**
- * EI4b (CC-20261205-sch1): intakeTabActivity. The ask scrub (the one free text that can reach Basecamp) and the table's
- * once-per-minute writes and reads.
+ * EI4b (CC-20261205-sch1): intakeTabActivity. The ask scrub (stored for the in-app board only; never posted to Basecamp)
+ * and the table's once-per-minute writes and reads. EI4b attempt 2: every intake store query times out through
+ * bcTimeBudget.within (intake_tab_activity, intake_bc_events, intake_progress_cursor).
  */
 import { scrubAsk, ASK_CAP, intakeTabActivity, resetIntakeTabActivitySchema, INTAKE_TAB_ACTIVITY_DDL } from '../intakeTabActivity';
+import { intakeBcEvents, resetIntakeBcEventsSchema, type IntakeQ } from '../intakeBcEvents';
+import { intakeProgressStore, resetIntakeProgressSchema } from '../intakeProgressStore';
 
 describe('scrubAsk', () => {
   it.each([
@@ -99,5 +102,24 @@ describe('intakeTabActivity', () => {
     expect(await t.latest([])).toEqual(new Map());
     answer = [{ intake_id: ID }];
     expect(await t.activeSince('2026-12-07T00:00:00.000Z')).toEqual([ID]);
+  });
+});
+
+describe('EI4b attempt 2: a hung query times out through bcTimeBudget.within, in every intake store', () => {
+  const hang: IntakeQ = () => new Promise<never>(() => undefined);
+  beforeEach(() => { resetIntakeTabActivitySchema(); resetIntakeBcEventsSchema(); resetIntakeProgressSchema(); jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+  it.each([
+    ['intake_tab_activity', 'intake_tab_activity query timed out', () => intakeTabActivity(hang).since('i-1', null)],
+    ['intake_bc_events', 'intake_bc_events query timed out', () => intakeBcEvents(hang).claim('i-1', 'k')],
+    ['intake_progress_cursor', 'intake progress query timed out', () => intakeProgressStore(hang, '1').cursor('i-1')],
+  ])('%s: rejects as TimeoutError at 10 s, not before', async (_t, message, call) => {
+    let settled: unknown = 'pending';
+    const p = (call as () => Promise<unknown>)().then(() => 'resolved', (e) => e);
+    void p.then((v) => { settled = v; });
+    await jest.advanceTimersByTimeAsync(9_999);
+    expect(settled).toBe('pending');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(await p).toMatchObject({ name: 'TimeoutError', message });
   });
 });

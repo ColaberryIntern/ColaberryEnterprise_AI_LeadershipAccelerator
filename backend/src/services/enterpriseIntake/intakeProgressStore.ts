@@ -10,6 +10,7 @@
  * Failure: every query has a 10 s timeout; an error propagates to the poster, which skips that intake for the run.
  */
 import { QueryTypes } from 'sequelize';
+import { within as withinBudget, FeedTimeout } from '../board/bcTimeBudget';
 import { INTAKE_BC_EVENTS_DDL, intakeBcEvents, type IntakeQ } from './intakeBcEvents';
 import { intakeTabActivity } from './intakeTabActivity';
 import type { IntakeCursor, IntakeProgressDeps, ProgressIntake } from './intakeProgressPoster';
@@ -33,15 +34,10 @@ let ready: Promise<void> | null = null;
 /** Tests only. */
 export function resetIntakeProgressSchema(): void { ready = null; }
 
-export function intakeProgressStore(q: IntakeQ = defaultQ, bucket: string | null = null) {
-  const within = <T>(p: Promise<T>): Promise<T> => {
-    let timer: NodeJS.Timeout | undefined;
-    const t = new Promise<never>((_r, reject) => {
-      timer = setTimeout(() => reject(Object.assign(new Error('intake progress query timed out'), { name: 'TimeoutError' })), TIMEOUT_MS);
-      timer.unref?.();
-    });
-    return Promise.race([p, t]).finally(() => { if (timer) clearTimeout(timer); });
-  };
+/** frontendUrl: the site the Customer record link points at (FRONTEND_URL); null leaves the link out of every post. */
+export function intakeProgressStore(q: IntakeQ = defaultQ, bucket: string | null = null, frontendUrl: string | null = null) {
+  const recordUrl = (id: string): string | null => (frontendUrl ? `${frontendUrl.replace(/\/+$/, '')}/admin/enterprise-clients/${id}` : null);
+  const within = <T>(p: Promise<T>): Promise<T> => withinBudget(p, TIMEOUT_MS, () => new FeedTimeout('intake progress query timed out'));
   const ensure = async (): Promise<void> => {
     if (!ready) ready = (async () => { await within(q(INTAKE_CURSOR_DDL, {}, 'raw')); await within(q(INTAKE_BC_EVENTS_DDL, {}, 'raw')); })()
       .catch((err) => { ready = null; throw err; });
@@ -52,12 +48,13 @@ export function intakeProgressStore(q: IntakeQ = defaultQ, bucket: string | null
     async intakes(now: Date): Promise<ProgressIntake[]> {
       if (!bucket) return [];
       const active = await intakeTabActivity(q).activeSince(new Date(now.getTime() - ACTIVE_WINDOW_MS).toISOString());
-      const rows = await within(q<{ id: string; bc_todolist_id: string; understanding_id: string | null }>(
-        `SELECT id, bc_todolist_id, understanding_id FROM enterprise_intakes
+      const rows = await within(q<{ id: string; bc_todolist_id: string; understanding_id: string | null; company: string | null }>(
+        `SELECT id, bc_todolist_id, understanding_id, company FROM enterprise_intakes
           WHERE bc_todolist_id IS NOT NULL AND signed_at IS NULL AND lost_at IS NULL
             AND (demo_started_at IS NOT NULL ${active.length ? 'OR id IN (:active)' : ''})
           ORDER BY id LIMIT 200`, active.length ? { active } : {}));
-      return rows.map((r) => ({ id: String(r.id), bucket, listId: String(r.bc_todolist_id), understandingId: r.understanding_id ? String(r.understanding_id) : null }));
+      return rows.map((r) => ({ id: String(r.id), bucket, listId: String(r.bc_todolist_id), understandingId: r.understanding_id ? String(r.understanding_id) : null,
+        company: r.company ? String(r.company) : null, recordUrl: recordUrl(String(r.id)) }));
     },
     async cursor(intakeId: string): Promise<IntakeCursor | null> {
       await ensure();
@@ -97,9 +94,10 @@ export function intakeProgressStore(q: IntakeQ = defaultQ, bucket: string | null
 }
 
 /** The production deps: this store, intake_bc_events claims, ops basecampClient (as Ali, identity confirmed first). */
-export function defaultIntakeProgressDeps(env: NodeJS.ProcessEnv = process.env): IntakeProgressDeps {
+/** q: tests only (a fake query runner); production uses the shared sequelize. */
+export function defaultIntakeProgressDeps(env: NodeJS.ProcessEnv = process.env, q: IntakeQ = defaultQ): IntakeProgressDeps {
   const project = String(env.BASECAMP_ENTERPRISE_INTAKE_PROJECT_ID ?? '').trim() || null;
-  const s = intakeProgressStore(defaultQ, project);
+  const s = intakeProgressStore(q, project, String(env.FRONTEND_URL ?? '').trim() || null);
   const events = intakeBcEvents();
   const comments = (i: ProgressIntake) => `/buckets/${i.bucket}/recordings/${i.listId}/comments.json`;
   return {

@@ -26,13 +26,20 @@ describe('intakeProgressStore', () => {
     answers.push((s) => (/SELECT DISTINCT intake_id/.test(s) ? [{ intake_id: ID }] : undefined));
     answers.push((s) => (/FROM enterprise_intakes/.test(s) ? [{ id: ID, bc_todolist_id: 9001, understanding_id: 'u-1' }] : undefined));
     const out = await intakeProgressStore(q, '49670056').intakes(new Date('2026-12-09T16:00:00Z'));
-    expect(out).toEqual([{ id: ID, bucket: '49670056', listId: '9001', understandingId: 'u-1' }]);
+    expect(out).toEqual([{ id: ID, bucket: '49670056', listId: '9001', understandingId: 'u-1', company: null, recordUrl: null }]);
     const active = calls.find(([s]) => /SELECT DISTINCT intake_id/.test(s))!;
     expect(active[1]).toEqual({ since: '2026-12-07T16:00:00.000Z' }); // 2 days back
     const [sql, r] = calls.find(([s]) => /FROM enterprise_intakes/.test(s))!;
     expect(sql).toMatch(/bc_todolist_id IS NOT NULL AND signed_at IS NULL AND lost_at IS NULL/);
     expect(sql).toMatch(/demo_started_at IS NOT NULL OR id IN \(:active\)/);
     expect(r).toEqual({ active: [ID] });
+  });
+
+  it('EI4b attempt 2: each intake carries its company and its Customer record link (FRONTEND_URL), for the post footer', async () => {
+    answers.push((s) => (/FROM enterprise_intakes/.test(s) ? [{ id: ID, bc_todolist_id: 9001, understanding_id: null, company: 'Middlesex Glass' }] : undefined));
+    const out = await intakeProgressStore(q, '49670056', 'https://enterprise.colaberry.ai/').intakes(new Date());
+    expect(out[0]).toMatchObject({ company: 'Middlesex Glass', recordUrl: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}` });
+    expect(calls.find(([s]) => /FROM enterprise_intakes/.test(s))![0]).toMatch(/SELECT id, bc_todolist_id, understanding_id, company FROM enterprise_intakes/);
   });
 
   it('with no recent activity the query names no empty IN list', async () => {
@@ -80,6 +87,14 @@ describe('intakeProgressStore', () => {
 });
 
 describe('defaultIntakeProgressDeps', () => {
+  it('EI4b attempt 2: FRONTEND_URL becomes each intake\'s Customer record link; unset leaves it out', async () => {
+    answers.push((s) => (/FROM enterprise_intakes/.test(s) ? [{ id: ID, bc_todolist_id: 9001, understanding_id: null, company: 'Acme' }] : undefined));
+    const [one] = await defaultIntakeProgressDeps({ BASECAMP_ENTERPRISE_INTAKE_PROJECT_ID: '49670056', FRONTEND_URL: ' https://enterprise.colaberry.ai ' } as any, q).intakes();
+    expect(one).toMatchObject({ company: 'Acme', recordUrl: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}` });
+    answers.push((s) => (/FROM enterprise_intakes/.test(s) ? [{ id: ID, bc_todolist_id: 9001, understanding_id: null, company: 'Acme' }] : undefined));
+    const [two] = await defaultIntakeProgressDeps({ BASECAMP_ENTERPRISE_INTAKE_PROJECT_ID: '49670056' } as any, q).intakes();
+    expect(two.recordUrl).toBeNull();
+  });
   it('INTAKE_PROGRESS_POSTS=off (any case, spaces) disables; anything else enables', () => {
     expect(defaultIntakeProgressDeps({ INTAKE_PROGRESS_POSTS: ' OFF ' } as any).enabled()).toBe(false);
     expect(defaultIntakeProgressDeps({} as any).enabled()).toBe(true);

@@ -1,10 +1,11 @@
 /**
  * EI4b (CC-20261205-sch1): IntakeProgressPoster on an in-memory world (claims, rows, cursor, Basecamp comments).
  * Each source once; a re-run posts nothing; the hourly cap folds; Basecamp down retries and pauses; digests on active
- * days only; identity first; the ask scrubbed and escaped at post time.
+ * days only; identity first. EI4b attempt 2: a post never carries the ask (fixed text, the time, the company and the
+ * record link only); the digest posts at 17:00 CT, not 16:59; the stall is logged once however long it lasts.
  */
 import {
-  runIntakeProgress, tabText, tabKey, digestText, foldedKey, intakeMarker, CAP_PER_HOUR,
+  runIntakeProgress, tabText, tabKey, digestText, foldedKey, intakeMarker, intakeFooter, CAP_PER_HOUR, COMPANY_CAP,
   type IntakeProgressDeps, type IntakeCursor, type ProgressIntake,
 } from '../intakeProgressPoster';
 import type { TabActivityRow } from '../intakeTabActivity';
@@ -68,13 +69,13 @@ describe('intakeProgressPoster: what it posts', () => {
     await w.run();
     expect(w.comments.map((c) => c.html.split('<br>')[0])).toEqual([
       '🖥️ Ali opened the work tab · Dec 9, 10:00 AM CT', '📋 Brief opened · Dec 9, 10:00 AM CT',
-      '⏳ The work tab is waiting on Ali: Which pilot first? · Dec 9, 10:01 AM CT']);
+      '⏳ The work tab is waiting on Ali. · Dec 9, 10:01 AM CT']);
     for (const c of w.comments) expect(c.html).toMatch(/<br><em>ref \[intake-prog:tab:[a-z_]+:[a-z-]+:2026-12-09T16:0[01]:00\.000Z\]<\/em>$/);
     w.tick(60_000); w.add('tab_state', 'stopped', 'Drafted the options'); w.state.cc = 'proj-7';
     w.tick(3_600_000); // a fresh hour of room
     await w.run();
     expect(w.comments.slice(3).map((c) => c.html.split('<br>')[0])).toEqual([
-      '✅ The work tab finished a step: Drafted the options · Dec 9, 10:02 AM CT', '🧭 The Command Center is ready']);
+      '✅ The work tab finished a step. · Dec 9, 10:02 AM CT', '🧭 The Command Center is ready']);
     expect(w.comments[4].html).toContain(intakeMarker('cc_ready:proj-7'));
     const n = w.comments.length;
     await w.run(); await w.run();
@@ -82,20 +83,43 @@ describe('intakeProgressPoster: what it posts', () => {
     expect(w.comments.some((c) => /working/i.test(c.html))).toBe(false);
   });
 
-  it('the ask is scrubbed and escaped AT POST TIME, even if a raw one reached the table', async () => {
-    const w = world();
+  it('EI4b attempt 2: no part of the ask reaches Basecamp, in the needs, stopped or digest posts; each carries the footer', async () => {
+    const RECORD = `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}`;
+    const ASK = 'price 750 per seat, Fee: 4500, call 214-555-0199, 48 grand, Jamie Morse, bit.ly/abc';
+    const w = world({ intakes: [{ ...I, company: 'Middlesex Glass', recordUrl: RECORD }] });
     await w.run();
-    w.add('tab_state', 'needs', '<script>x</script> quote $48,000 to jamie@middlesexglass.com via https://a.co/x');
+    w.add('tab_state', 'needs', ASK); w.tick(60_000); w.add('tab_state', 'stopped', ASK);
     await w.run();
-    const html = w.comments[0].html;
-    expect(html).toContain('&lt;script&gt;x&lt;/script&gt; quote [amount] to [email] via [link]');
-    expect(html).not.toMatch(/<script|48|@middlesex|https:\/\/a\.co/);
+    w.at(Date.parse('2026-12-09T23:00:00Z')); // 17:00 CT: the digest
+    await w.run();
+    expect(w.comments.map((c) => c.html.split('<br>')[0])).toEqual([
+      '⏳ The work tab is waiting on Ali. · Dec 9, 10:00 AM CT', '✅ The work tab finished a step. · Dec 9, 10:01 AM CT',
+      '🗓️ Today in the work tab: 1 wait on Ali, 1 step finished.']);
+    const tokens = ASK.split(/[\s,]+/).filter(Boolean);
+    expect(tokens).toHaveLength(13);
+    for (const c of w.comments) {
+      for (const t of tokens) expect(c.html).not.toContain(t);
+      expect(c.html).toContain(`<br>Middlesex Glass · <a href="${RECORD}">Customer record</a><br><em>ref `);
+    }
+  });
+
+  it('intakeFooter: company (escaped, capped) and an https record link, each only when present and valid', () => {
+    const RECORD = `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}`;
+    expect(intakeFooter({ company: '  Acme  & <Co> ', recordUrl: RECORD })).toBe(`<br>Acme &amp; &lt;Co&gt; · <a href="${RECORD}">Customer record</a>`);
+    expect(intakeFooter({ company: 'Acme', recordUrl: null })).toBe('<br>Acme');
+    expect(intakeFooter({ company: null, recordUrl: RECORD })).toBe(`<br><a href="${RECORD}">Customer record</a>`);
+    expect(intakeFooter({})).toBe('');
+    expect(intakeFooter({ company: '   ' })).toBe('');
+    for (const bad of [RECORD.replace('https', 'http'), 'javascript:alert(1)', 'https://evil.example/phish', `${RECORD}/x`]) {
+      expect(intakeFooter({ company: 'Acme', recordUrl: bad })).toBe('<br>Acme');
+    }
+    expect(intakeFooter({ company: 'y'.repeat(300) })).toBe(`<br>${'y'.repeat(COMPANY_CAP)}`);
   });
 
   it('a needs or stopped with no ask ends in a full stop; an unknown kind posts nothing', () => {
-    expect(tabText({ kind: 'tab_state', state: 'needs', ask: null, at_minute: '2026-12-09T16:00:00.000Z' })).toBe('⏳ The work tab is waiting on Ali. · Dec 9, 10:00 AM CT');
-    expect(tabText({ kind: 'tab_state', state: 'working', ask: 'x', at_minute: '2026-12-09T16:00:00.000Z' })).toBeNull();
-    expect(tabText({ kind: 'other' as any, state: '', ask: null, at_minute: '2026-12-09T16:00:00.000Z' })).toBeNull();
+    expect(tabText({ kind: 'tab_state', state: 'needs', at_minute: '2026-12-09T16:00:00.000Z' })).toBe('⏳ The work tab is waiting on Ali. · Dec 9, 10:00 AM CT');
+    expect(tabText({ kind: 'tab_state', state: 'working', at_minute: '2026-12-09T16:00:00.000Z' })).toBeNull();
+    expect(tabText({ kind: 'other' as any, state: '', at_minute: '2026-12-09T16:00:00.000Z' })).toBeNull();
     expect(tabKey({ kind: 'tab_opened', state: '', at_minute: '2026-12-09T16:00:00.000Z' })).toBe('tab:tab_opened:-:2026-12-09T16:00:00.000Z');
   });
 
@@ -136,18 +160,18 @@ describe('intakeProgressPoster: the cap', () => {
 });
 
 describe('intakeProgressPoster: failure', () => {
-  it('Basecamp down: released, the cursor stays, the next run posts it; 3 failed runs log intake_progress_stalled once', async () => {
+  it('Basecamp down: released, the cursor stays, the next run posts it; the stall is logged once, at run 3, not again at 4 or 5', async () => {
     const w = world();
     await w.run();
     w.add('tab_opened');
-    w.state.postFails = 3;
-    for (let r = 0; r < 3; r++) { await w.run(); w.tick(15 * 60_000); }
+    w.state.postFails = 5;
+    for (let r = 0; r < 5; r++) { await w.run(); w.tick(15 * 60_000); }
     expect(w.comments).toEqual([]);
     expect(w.claims.size).toBe(0);
-    expect(w.cursors.get(ID)!.failures).toBe(3);
+    expect(w.cursors.get(ID)!.failures).toBe(5);
     expect(w.cursors.get(ID)!.lastActivityAt).toBe('2026-12-09T16:00:00.000Z');
     expect(w.logs.filter(([, e]) => e === 'intake_progress_stalled')).toEqual([['error', 'intake_progress_stalled', { intake_id: ID, failures: 3 }, 'UpstreamUnavailable']]);
-    expect(w.logs.filter(([, e]) => e === 'intake_progress_post_failed')).toHaveLength(3);
+    expect(w.logs.filter(([, e]) => e === 'intake_progress_post_failed')).toHaveLength(5);
     await w.run();
     expect(w.comments).toHaveLength(1);
     expect(w.cursors.get(ID)!.failures).toBe(0);
@@ -243,6 +267,20 @@ describe('intakeProgressPoster: the digest', () => {
     expect(w.cursors.get(ID)!.lastDigestOn).toBe('2026-12-09');
   });
 
+  it('the digest hour is 17:00 CT exactly: a run at 16:59 posts none, the run at 17:00 posts one', async () => {
+    const w = world();
+    await w.run();
+    w.add('tab_opened');
+    await w.run();
+    w.at(Date.parse('2026-12-09T22:59:00Z')); // 16:59 CT
+    await w.run();
+    expect(w.comments.filter((c) => c.html.startsWith('🗓️'))).toHaveLength(0);
+    expect(w.cursors.get(ID)!.lastDigestOn).toBeNull();
+    w.at(Date.parse('2026-12-09T23:00:00Z')); // 17:00 CT
+    await w.run();
+    expect(w.comments.filter((c) => c.html.startsWith('🗓️'))).toHaveLength(1);
+    expect(w.cursors.get(ID)!.lastDigestOn).toBe('2026-12-09');
+  });
   it('digestText: null on a quiet day; plural words', () => {
     expect(digestText([])).toBeNull();
     expect(digestText([{ kind: 'brief_opened', state: '' }, { kind: 'brief_opened', state: '' }, { kind: 'tab_state', state: 'stopped' }]))

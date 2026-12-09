@@ -2,7 +2,7 @@ import { ctParts, UPDATES_PAUSED_AFTER } from '../board/govProgressFlags';
 import { ctMidnight } from '../board/govProgressPoster';
 import { centralTime } from '../board/govWorkTabs';
 import { errorClassOf } from '../board/bcTimeBudget';
-import { scrubAsk, type TabActivityRow } from './intakeTabActivity';
+import type { TabActivityRow } from './intakeTabActivity';
 
 /**
  * intakeProgressPoster (EI4b, CC-20261205-sch1; Ali 2026-12-08: "everything done automatically updates Basecamp ... a
@@ -12,13 +12,17 @@ import { scrubAsk, type TabActivityRow } from './intakeTabActivity';
  * lost, it posts one short comment per NEW event on the list, as Ali (identity confirmed first, or the run is skipped):
  *   tab_opened             "🖥️ Ali opened the work tab · Dec 8, 3:40 PM CT"
  *   brief_opened           "📋 Brief opened · …"
- *   tab_state needs        "⏳ The work tab is waiting on Ali: <scrubbed ask> · …"
- *   tab_state stopped      "✅ The work tab finished a step: <scrubbed ask> · …"
+ *   tab_state needs        "⏳ The work tab is waiting on Ali. · …"
+ *   tab_state stopped      "✅ The work tab finished a step. · …"
  *   cc_ready:<project id>  "🧭 The Command Center is ready" (the first time a build is ready for the intake)
  * ONLY these. 'working' is never posted (noise): it only counts as activity. Everything someone else already posts is
  * left out (the sweep: write-up, files, research, emails, calls, meetings; the action notes: options sent, proposal
  * drafted / sent, signed, lost; the stage, a list rename; Post Brief, itself a post): the disjointness test proves it.
- * The ask is scrubbed again at post time (no amounts, emails, links) and every value is HTML-escaped.
+ * EI4b attempt 2 (coordinator 2026-12-09, the EI2 option-A rule): a post NEVER carries the tab's ask or any other free
+ * text. Every post is fixed text plus structured fields only: the time, and a footer with the intake's company name
+ * (whitespace collapsed, capped at COMPANY_CAP, HTML-escaped) and its Customer record link (an https
+ * /admin/enterprise-clients/<uuid> URL, else left out). The digest is counts and fixed text. The (scrubbed) ask stays
+ * in intake_tab_activity for the in-app board only.
  *
  * Idempotency: each event is claimed first in intake_bc_events by a unique key (tab:<kind>:<state>:<minute ISO>,
  * cc_ready:<project id>, fold:<key>, digest:<YYYY-MM-DD>); a failed post is released so the next run retries. Every comment
@@ -40,8 +44,10 @@ import { scrubAsk, type TabActivityRow } from './intakeTabActivity';
 export const CAP_PER_HOUR = 4;
 export const DIGEST_HOUR_CT = 17;
 export const UNSURE_MAX = 50;
+export const COMPANY_CAP = 120;
 
-export interface ProgressIntake { id: string; bucket: string; listId: string; understandingId: string | null }
+/** company and recordUrl: the structured footer every post carries (absent → left out). */
+export interface ProgressIntake { id: string; bucket: string; listId: string; understandingId: string | null; company?: string | null; recordUrl?: string | null }
 export interface IntakeCursor { lastActivityAt: string | null; lastDigestOn: string | null; failures: number; overflow: boolean; unsure: string[] }
 export interface IntakeProgressDeps {
   enabled(): boolean;
@@ -72,18 +78,24 @@ const isoOf = (v: unknown): string => { const d = new Date(v as string); return 
 
 export const intakeMarker = (key: string): string => `[intake-prog:${key}]`;
 export const withRef = (text: string, key: string): string => `${text}<br><em>ref ${esc(intakeMarker(key))}</em>`;
+const RECORD_URL = /^https:\/\/[a-z0-9.-]+(?::\d+)?\/admin\/enterprise-clients\/[0-9a-f-]{36}$/i;
+/** PURE. The structured footer: the company name and the Customer record link, each only when present and valid. */
+export function intakeFooter(i: Pick<ProgressIntake, 'company' | 'recordUrl'>): string {
+  const company = String(i.company ?? '').replace(/\s+/g, ' ').trim().slice(0, COMPANY_CAP);
+  const parts = [company ? esc(company) : '', i.recordUrl && RECORD_URL.test(i.recordUrl) ? `<a href="${esc(i.recordUrl)}">Customer record</a>` : ''].filter(Boolean);
+  return parts.length ? `<br>${parts.join(' · ')}` : '';
+}
 export const foldedKey = (key: string): string => `f:${key}`;
 export const tabKey = (r: Pick<TabActivityRow, 'kind' | 'state' | 'at_minute'>): string => `tab:${r.kind}:${r.state || '-'}:${isoOf(r.at_minute)}`;
 
-/** PURE. One tab row's comment, or null when it is not posted ('working', an unknown kind). */
-export function tabText(r: Pick<TabActivityRow, 'kind' | 'state' | 'ask' | 'at_minute'>): string | null {
+/** PURE. One tab row's comment, or null when it is not posted ('working', an unknown kind). Fixed text and the time: it
+ * never reads the ask (the type does not even take it). */
+export function tabText(r: Pick<TabActivityRow, 'kind' | 'state' | 'at_minute'>): string | null {
   const when = ` · ${esc(centralTime(isoOf(r.at_minute)))}`;
-  const ask = scrubAsk(r.ask);
-  const tail = ask ? `: ${esc(ask)}` : '.';
   if (r.kind === 'tab_opened') return `🖥️ Ali opened the work tab${when}`;
   if (r.kind === 'brief_opened') return `📋 Brief opened${when}`;
-  if (r.kind === 'tab_state' && r.state === 'needs') return `⏳ The work tab is waiting on Ali${tail}${when}`;
-  if (r.kind === 'tab_state' && r.state === 'stopped') return `✅ The work tab finished a step${tail}${when}`;
+  if (r.kind === 'tab_state' && r.state === 'needs') return `⏳ The work tab is waiting on Ali.${when}`;
+  if (r.kind === 'tab_state' && r.state === 'stopped') return `✅ The work tab finished a step.${when}`;
   return null;
 }
 export const CC_READY_TEXT = '🧭 The Command Center is ready';
@@ -108,7 +120,7 @@ async function postOnce(i: ProgressIntake, key: string, text: string, unsure: Se
   const marker = intakeMarker(key);
   try {
     if (unsure.has(key) && await deps.findMarker(i, marker)) { unsure.delete(key); return 'posted'; }
-    await deps.post(i, withRef(text, key));
+    await deps.post(i, withRef(text + intakeFooter(i), key));
     unsure.delete(key);
     return 'posted';
   } catch (err) {
