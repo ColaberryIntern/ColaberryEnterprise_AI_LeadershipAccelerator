@@ -92,18 +92,17 @@ function planCampaign(rows: CatchUpRow[], opts: CatchUpOptions): CatchUpDecision
   let used = 0;
   for (const row of rows.filter((r) => !r.eventCountdown).sort(byOriginalTime)) {
     const original = row.originalScheduledFor.getTime();
-    if (original > now) {
-      // Still in the future: keeps its own time and uses no catch-up slot.
-      out.push({ id: row.id, action: 'release', slot: new Date(original) });
-      continue;
-    }
-    const slot = new Date(Math.max(now + used * intervalMs, original));
-    if (tooOld(row, slot, opts.maxAgeDays)) {
+    // Never before its own time. A row still due in the future keeps that time (the max picks
+    // it) and uses no catch-up slot; only rows that came due during the stop are paced.
+    const cameDue = original <= now;
+    const paced = cameDue ? now + used * intervalMs : 0;
+    const slot = new Date(Math.max(paced, original));
+    if (cameDue && tooOld(row, slot, opts.maxAgeDays)) {
       out.push({ id: row.id, action: 'expire', slot });
       continue;
     }
     out.push({ id: row.id, action: 'release', slot });
-    used += 1;
+    if (cameDue) used += 1;
   }
   return out;
 }
