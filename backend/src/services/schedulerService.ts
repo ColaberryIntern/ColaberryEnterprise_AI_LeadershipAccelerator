@@ -15,6 +15,8 @@ import { recordActionOutcome } from './interactionService';
 import { computeInsights } from './icpInsightService';
 import { cancelPrepNudge, enrollInNoShowRecovery } from './strategyPrepService';
 import { cancelScheduledMessage } from './scheduling/cancelScheduledMessage';
+import { openQueuePass, readStopForQueue, releaseBatchForStop, holdClaimedRow } from './scheduling/killSwitchQueueHold';
+import { assertAutomatedSendAllowed, isAutomatedSendBlocked } from './automatedSendStop';
 import { advancePipelineStage } from './pipelineService';
 import { detectSignalsForRecentSessions } from './behavioralSignalService';
 import { recomputeRecentIntentScores } from './intentScoringService';
@@ -587,6 +589,18 @@ async function calculatePacedLimit(
 async function processScheduledActions(): Promise<void> {
   const processorId = `proc_${process.pid}_${Date.now()}`;
 
+  // Stop guard R2: the kill switch is read FIRST, strictly. On or unreadable, this pass touches
+  // nothing (no reconcile, expiry, claim, AI or send). Off, it first holds what a stop left
+  // behind (scheduling/killSwitchQueueHold.ts), so turning the flag off never releases anything.
+  const pass = await openQueuePass();
+  if (!pass) {
+    try {
+      const { setSetting } = require('./settingsService');
+      await setSetting('scheduler_heartbeat', new Date().toISOString());
+    } catch { /* heartbeat write failure is non-blocking */ }
+    return;
+  }
+
   // Self-heal sends stranded in 'pending' after the email actually went out (e.g. a restart
   // between send and status-update). Runs each cycle; ~0 rows in steady state. This is what
   // unclogs the fetch when the queue fills with already-sent rows.
@@ -616,7 +630,8 @@ async function processScheduledActions(): Promise<void> {
                   || jsonb_build_object('expired_stale_at', NOW(),
                                         'expired_reason', :reason,
                                         'blocked_reason', 'auto_expired_stale')
-          WHERE status = 'pending' AND scheduled_for < :cutoff`,
+          WHERE status = 'pending'
+            AND COALESCE((metadata->>'original_scheduled_for')::timestamptz, scheduled_for) < :cutoff`,
         { replacements: { cutoff, reason: `auto-expired: >${maxAgeDays}d past scheduled_for` } }
       );
       const expiredCount = (expiredMeta as any)?.rowCount ?? 0;
@@ -736,6 +751,13 @@ async function processScheduledActions(): Promise<void> {
       continue;
     }
 
+    // Stop guard R2 (trace 2.4): the switch may have turned on partway through this batch.
+    const rowStop = await readStopForQueue();
+    if (rowStop !== 'off') {
+      await releaseBatchForStop(processorId, rowStop);
+      break;
+    }
+
     // Load campaign settings (cached)
     let campaignSettings: Record<string, any> = {};
     if (action.campaign_id && !campaignCache[campaignId]) {
@@ -751,6 +773,13 @@ async function processScheduledActions(): Promise<void> {
     // Guard: skip actions for non-active campaigns (archived, paused, completed, draft)
     const cachedCampaign = campaignCache[campaignId];
     if (cachedCampaign && cachedCampaign.status !== 'active') {
+      // Stop guard R2 (trace 2.5): a campaign the kill switch paused is HELD, not cancelled.
+      const heldBy = cachedCampaign.status === 'paused' ? pass.heldCampaigns.get(String(action.campaign_id)) : undefined;
+      if (heldBy) {
+        await holdClaimedRow(action.id, heldBy);
+        console.log(`[Scheduler] Held action ${action.id}: campaign ${campaignId} was paused by the kill switch`);
+        continue;
+      }
       await cancelScheduledMessage(action, `campaign_${cachedCampaign.status}`);
       console.log(`[Scheduler] Cancelled action ${action.id} — campaign ${campaignId} is ${cachedCampaign.status}`);
       continue;
@@ -985,6 +1014,10 @@ async function processScheduledActions(): Promise<void> {
         }
       }
 
+      // Stop guard R2 (trace 2.7): read the switch again just before the provider call. A block
+      // throws AutomatedSendBlockedError, which the catch below hands back without an attempt.
+      await assertAutomatedSendAllowed('campaign_queue');
+
             // Step 3: Send via appropriate channel
       switch (channel) {
         case 'email':
@@ -1084,6 +1117,12 @@ async function processScheduledActions(): Promise<void> {
         await new Promise((r) => setTimeout(r, voicePause));
       }
     } catch (error: any) {
+      // Stop guard R2: a kill-switch block is never a retry, a fallback or a failure. The row and
+      // the rest of the batch go back to pending untouched; the next pass holds them.
+      if (isAutomatedSendBlocked(error)) {
+        await releaseBatchForStop(processorId, error.cause_code);
+        break;
+      }
       console.error(`[Scheduler] Failed to process action ${action.id} (${channel}):`, error.message);
 
       const newAttempts = (action.attempts_made || 0) + 1;
@@ -1582,6 +1621,9 @@ async function processVoiceAction(action: InstanceType<typeof ScheduledEmail>): 
     step_goal: action.metadata?.step_goal as string || undefined,
   };
 
+  // Stop guard R2 (D25): checked BEFORE triggerVoiceCall, whose own lenient kill-switch skip
+  // returns success and would be recorded as 'sent' below.
+  await assertAutomatedSendAllowed('campaign_queue_voice');
   const result = await triggerVoiceCall({ name, phone, callType, prompt, context });
 
   if (result.success) {
@@ -1648,6 +1690,7 @@ async function processVoiceAction(action: InstanceType<typeof ScheduledEmail>): 
 
 /** Test seam (OH1m): the voice step handler, exercised with its dependencies mocked. */
 export { processVoiceAction as __processVoiceActionForTests };
+export { processScheduledActions as __processScheduledActionsForTests };
 
 async function processSmsAction(action: InstanceType<typeof ScheduledEmail>): Promise<void> {
   const phone = action.to_phone;

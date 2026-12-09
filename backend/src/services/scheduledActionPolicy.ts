@@ -73,7 +73,9 @@ export const CLAIM_CANDIDATES_SQL = `
 // row goes back to pending and is sent on a later run. Before OH1s it was
 // cancelled for good, so a burst past the 20-per-minute global limit silently
 // dropped real messages.
-const RETRYABLE_GATE_REASONS = new Set(['global_rate_limit_exceeded', 'scheduler_paused']);
+// 'kill_switch' (stop-guard R2, trace 2.6): a stop is "not now". The row goes back to pending
+// and the next pass after the stop HOLDS it for a person to restore; it is never cancelled.
+const RETRYABLE_GATE_REASONS = new Set(['global_rate_limit_exceeded', 'scheduler_paused', 'kill_switch']);
 
 export function isRetryableGateBlock(reason: string | null | undefined): boolean {
   return !!reason && RETRYABLE_GATE_REASONS.has(reason);
