@@ -22,6 +22,8 @@ import {
 } from '../../models';
 
 import { requireAdmin } from '../../middlewares/authMiddleware';
+import { requireSocialPostingAllowed } from '../../middlewares/requireSocialPostingAllowed';
+import { isPostingBlocked } from '../../services/socialPostingGuard';
 
 const router = Router();
 
@@ -333,7 +335,7 @@ router.get(`${BASE}/responses`, async (req: Request, res: Response) => {
   }
 });
 
-router.post(`${BASE}/responses/:id/approve`, async (req: Request, res: Response) => {
+router.post(`${BASE}/responses/:id/approve`, requireSocialPostingAllowed, async (req: Request, res: Response) => {
   try {
     const response = await OpenclawResponse.findByPk(req.params.id as string);
     if (!response) return res.status(404).json({ error: 'Response not found' });
@@ -550,7 +552,7 @@ router.post(`${BASE}/responses/verify-all-posted`, async (_req: Request, res: Re
 
 // ── Flush All Queued Responses ──────────────────────────────────
 
-router.post(`${BASE}/responses/flush-all`, async (_req: Request, res: Response) => {
+router.post(`${BASE}/responses/flush-all`, requireSocialPostingAllowed, async (_req: Request, res: Response) => {
   try {
     // Find all approved/ready_to_post responses that don't have pending post tasks
     const flushable = await sequelize.query(`
@@ -612,7 +614,7 @@ router.post(`${BASE}/responses/flush-all`, async (_req: Request, res: Response) 
 
 // ── Admin-Triggered Browser Posting (HUMAN_EXECUTION platforms) ──
 
-router.post(`${BASE}/responses/:id/post-via-browser`, async (req: Request, res: Response) => {
+router.post(`${BASE}/responses/:id/post-via-browser`, requireSocialPostingAllowed, async (req: Request, res: Response) => {
   try {
     const response = await OpenclawResponse.findByPk(req.params.id as string);
     if (!response) return res.status(404).json({ error: 'Response not found' });
@@ -664,6 +666,7 @@ router.post(`${BASE}/responses/:id/post-via-browser`, async (req: Request, res: 
       method: 'browser',
     });
   } catch (err: any) {
+    if (isPostingBlocked(err)) return res.status(409).json({ error: err.message, blocked: true, reason: err.cause_code });
     console.error('[OpenClaw] Browser posting error:', err);
     res.status(500).json({ error: err.message });
   }
@@ -1743,7 +1746,7 @@ router.post(`${BASE}/authority-content/generate-articles`, async (req: Request, 
   }
 });
 
-router.post(`${BASE}/authority-content/:id/publish`, async (req: Request, res: Response) => {
+router.post(`${BASE}/authority-content/:id/publish`, requireSocialPostingAllowed, async (req: Request, res: Response) => {
   try {
     const post = await AuthorityContent.findByPk(req.params.id as string);
     if (!post) return res.status(404).json({ error: 'Not found' });
@@ -1784,6 +1787,7 @@ router.post(`${BASE}/authority-content/:id/publish`, async (req: Request, res: R
 
     res.json({ success: true, authority_content: post, publish_result: postResult });
   } catch (err: any) {
+    if (isPostingBlocked(err)) return res.status(409).json({ error: err.message, blocked: true, reason: err.cause_code });
     res.status(500).json({ error: err.message });
   }
 });
