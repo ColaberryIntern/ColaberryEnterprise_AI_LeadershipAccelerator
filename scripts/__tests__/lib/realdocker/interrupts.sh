@@ -10,6 +10,9 @@
 #   dangling A's container still runs, and A has its confirmed dangling record
 #   any      either A still runs with :main or its dangling record, or the deploy finished on
 #            D with :main on D. No running container is its own result, and never passes.
+#   closed   the reader-closed cases, pinned to the state CI run 48202078460 observed at all
+#            five points: exit 141 (SIGPIPE at the first write after the first :main move),
+#            `up` not run, A still runs, :main on D, and A has its confirmed dangling record.
 # Every case then prunes and checks that restart mode works on whatever is running.
 
 r8_result() { # r8_result <name> <want> [the hook action that must have fired]
@@ -32,6 +35,17 @@ r8_result() { # r8_result <name> <want> [the hook action that must have fired]
   fi
   READER=""
   if [ "$RC" -ne 0 ] && recorded; then bad "R8 $name: a failed deploy was recorded as a success"; return; fi
+  if [ "$want" = closed ]; then
+    [ "$RC" -eq 141 ] || { bad "R8 $name: expected exit 141 (SIGPIPE on the closed reader), got $RC"; return; }
+    [ "$up" = no ] || { bad "R8 $name: up ran after the reader closed"; return; }
+    [ "$now" = "$A" ] || { bad "R8 $name: A is not the running image: $(printf '%s' "$now" | cut -c8-19)"; return; }
+    [ "$(main_of $I)" = "$D" ] || { bad "R8 $name: :main is not on D: $(main_of $I | cut -c8-19)"; return; }
+    has_dangling "$A" || { bad "R8 $name: A has no confirmed dangling record: [$(recs "$A")]"; return; }
+    prune
+    if has_rec "$A" && restart_ok $I; then ok "R8 $name: exit 141, up not run, A runs, :main on D, A dangling; A survives prune and restart"
+    else bad "R8 $name: A did not survive prune and restart"; fi
+    return
+  fi
   if [ "$RC" -eq 0 ] && [ "$want" != any ]; then bad "R8 $name: the deploy finished after a fixed stop point"; return; fi
   case "$now" in
     "$A")
@@ -69,7 +83,7 @@ interruptions() {
   for act in "kill KILL" close_reader; do
     local via=plain lab=KILL; [ "$act" = close_reader ] && { via=reader; lab=reader-closed; }
     local w2=main w31=main wp=main w33=both w5=dangling
-    [ "$via" = reader ] && { w2=any; w31=any; wp=any; w33=any; w5=any; }
+    [ "$via" = reader ] && { w2=closed; w31=closed; wp=closed; w33=closed; w5=closed; }
     r8_start elsewhere   # step 2 runs only when :main is not on A
     hook after "tag $A $MI" "chain after \"image inspect -f {{.Id}} $MI\" \"$act\""; VIA=$via deploy
     r8_result "$lab after step 2" $w2 "$act"
