@@ -18,6 +18,7 @@ import {
   CommunicationLog,
 } from '../models';
 import { getSetting } from './settingsService';
+import { QUEUED_OR_HELD_WHERE } from './scheduling/killSwitchHeld';
 import { emitAlert } from './alertService';
 import { logAiEvent } from './aiEventService';
 import { rebuildCampaignQueue } from './campaignRecoveryService';
@@ -197,10 +198,12 @@ async function checkEmptyQueues(
 
     if (activeLeadCount === 0) continue;
 
+    // A campaign whose only rows are held by the kill switch is waiting for a person, not
+    // stalled (stop-guard R2, trace 2.8): no automatic rebuild next to held rows.
     const pendingActions = await ScheduledEmail.count({
       where: {
         campaign_id: campaign.id,
-        status: { [Op.in]: ['pending', 'processing'] },
+        ...QUEUED_OR_HELD_WHERE,
       },
     });
 

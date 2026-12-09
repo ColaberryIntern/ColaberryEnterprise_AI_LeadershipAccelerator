@@ -14,6 +14,7 @@
  * failed_steps means "not confirmed", not "did not happen". Nothing orders an activation against a
  * deactivation made at the same moment. Sends already in progress are not stopped.
  */
+import { randomUUID } from 'crypto';
 import type { Transaction } from 'sequelize';
 import { sequelize } from '../config/database';
 import AiSystemEvent from '../models/AiSystemEvent';
@@ -21,6 +22,7 @@ import EventLedger from '../models/EventLedger';
 import SystemSetting from '../models/SystemSetting';
 import { classifyError } from '../utils/errorClassifier';
 import { KILL_SWITCH_KEY, OUTBOUND_AGENT_CATEGORIES } from './launchSafety';
+import { KS_EVENTS } from './scheduling/killSwitchHeld';
 
 export type KillSwitchStep = 'set_flag' | 'pause_campaigns' | 'disable_agents' | 'record_flag_change' | 'record_event';
 
@@ -98,6 +100,30 @@ async function updateCount(transaction: Transaction, sql: string, replacements: 
 }
 
 /**
+ * Stop guard R2 (trace 2.1, D21): pause the active campaigns AND record which ones, in ONE
+ * transaction. The snapshot is what lets a person restore exactly the campaigns the switch
+ * paused (and nothing a person paused). Both commit or neither does: a crash or a locked ledger
+ * cannot leave a pause with no record. The ledger write is a single INSERT, within the step's
+ * existing lock/statement limits. Rows of `scheduled_emails` are NOT held here (thousands of
+ * JSONB writes inside an 8-second stop step could make the pause itself fail); the queue holds
+ * them on its first pass after the stop (scheduling/killSwitchQueueHold.ts).
+ */
+async function pauseCampaignsWithSnapshot(transaction: Transaction, activationId: string): Promise<number> {
+  const [rows, result] = await sequelize.query(
+    `UPDATE campaigns SET status = 'paused', updated_at = NOW() WHERE status = 'active' RETURNING id, updated_at`,
+    { transaction },
+  ) as [Array<{ id: unknown; updated_at: unknown }> | undefined, { rowCount?: number | null } | undefined];
+  const campaigns = (rows ?? []).map((r) => ({
+    id: String(r.id), updated_at: r.updated_at instanceof Date ? r.updated_at.toISOString() : String(r.updated_at),
+  }));
+  await EventLedger.create({
+    event_type: KS_EVENTS.snapshot, actor: 'system', entity_type: 'system', entity_id: activationId,
+    payload: { activation_id: activationId, kind: 'activation', activated_at: new Date().toISOString(), campaigns },
+  } as never, { transaction });
+  return result?.rowCount ?? campaigns.length;
+}
+
+/**
  * Activate the global kill switch: set the flag, pause all active campaigns, disable agents in
  * OUTBOUND_AGENT_CATEGORIES, then record it. See the header for what happens when a step fails.
  */
@@ -107,6 +133,7 @@ export async function activateKillSwitch(
   limits: KillSwitchLimits = KILL_SWITCH_LIMITS,
 ): Promise<KillSwitchActivation> {
   const failed: KillSwitchStep[] = [];
+  const activationId = randomUUID();
   const step = async <T>(name: KillSwitchStep, work: (t: Transaction) => Promise<T>): Promise<T | null> => {
     try {
       return await limited(limits, work);
@@ -119,8 +146,7 @@ export async function activateKillSwitch(
 
   const [flag, paused, disabled] = await Promise.all([
     step('set_flag', writeFlag),
-    step('pause_campaigns', (t) => updateCount(t,
-      `UPDATE campaigns SET status = 'paused', updated_at = NOW() WHERE status = 'active'`)),
+    step('pause_campaigns', (t) => pauseCampaignsWithSnapshot(t, activationId)),
     // IN, never = ANY(:categories): Sequelize expands an array replacement to a list ('a', 'b'), and
     // Postgres rejects ANY('a', 'b') as a syntax error, so this step used to fail every time.
     step('disable_agents', (t) => updateCount(t,
@@ -146,7 +172,7 @@ export async function activateKillSwitch(
     } as never, { transaction })),
     step('record_event', (transaction) => AiSystemEvent.create({
       source: 'LaunchSafety', event_type: 'CRITICAL_SYSTEM_EVENT', entity_type: 'system',
-      details: { action: 'kill_switch_activated', reason, activated_by: activatedBy, ...result, failed_steps: stopFailures },
+      details: { action: 'kill_switch_activated', reason, activated_by: activatedBy, activation_id: activationId, ...result, failed_steps: stopFailures },
     }, { transaction })),
   ]);
 
