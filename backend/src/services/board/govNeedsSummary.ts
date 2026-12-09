@@ -13,11 +13,16 @@ import { MONEY, PRICING_HIDDEN } from './govProjectRecord';
  * Order: contracts with a blocking need first, then by their oldest need; inside a contract, blocking needs first, then
  * oldest first. Email-ready: a single column, inline styles only, no <script>, no event attributes, no external CSS, no
  * class names a mail client would drop. Belt and braces on pricing: any text holding a money amount reads "[pricing hidden]".
+ *
+ * GP5b: a contract whose needs could not be read is never silently dropped: it gets a "Could not be read: <contract>" line
+ * (page and text), and an empty list then does not claim "Nothing is waiting on anyone".
  */
 export interface SummaryGroup { projectId: string; contract: string; needs: SectionNeed[] }
 export interface NeedsSummary { html: string; text: string; contracts: number; needs: number }
 
 export const NOTHING_WAITING = 'Nothing is waiting on anyone.';
+export const NOTHING_READ = 'No open needs on the contracts that could be read.';
+export const COULD_NOT_READ = 'Could not be read:';
 
 const at = (n: SectionNeed): number => (n.waitingSince ? Date.parse(n.waitingSince) : Infinity);
 const isBlocking = (n: SectionNeed): boolean => n.blocking === 'fatal';
@@ -51,18 +56,23 @@ const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 
 const FONT = 'font-family:Arial,Helvetica,sans-serif;color:#1a2433';
 
-/** PURE: the page and its text. `asOf` is the Central stamp shown at the top. */
-export function needsSummary(needs: readonly SectionNeed[], asOf: string): NeedsSummary {
+/** PURE: the page and its text. `asOf` is the Central stamp shown at the top; `unreadable` = contracts whose needs failed. */
+export function needsSummary(needs: readonly SectionNeed[], asOf: string, unreadable: readonly string[] = []): NeedsSummary {
   const groups = groupNeeds(needs);
   const total = groups.reduce((s, g) => s + g.needs.length, 0);
   const blocking = groups.reduce((s, g) => s + g.needs.filter(isBlocking).length, 0);
   const lead = total
     ? `${total} open need${total === 1 ? '' : 's'} on ${groups.length} contract${groups.length === 1 ? '' : 's'}${blocking ? `, ${blocking} blocking` : ''}.`
-    : NOTHING_WAITING;
+    : unreadable.length ? NOTHING_READ : NOTHING_WAITING;
   const html: string[] = [`<div style="${FONT};font-size:14px;line-height:1.5;max-width:640px">`,
     `<h2 style="${FONT};font-size:18px;margin:0 0 4px">Gov contracts: needs summary</h2>`,
     `<p style="margin:0 0 12px;color:#5b6b7f">As of ${esc(asOf)} (Central). ${esc(lead)}</p>`];
   const text: string[] = ['Gov contracts: needs summary', `As of ${asOf} (Central). ${lead}`, ''];
+  for (const c of unreadable) {
+    html.push(`<p style="margin:0 0 8px;color:#b42318"><b>${COULD_NOT_READ}</b> ${esc(clean(c))}</p>`);
+    text.push(`${COULD_NOT_READ} ${clean(c)}`);
+  }
+  if (unreadable.length) text.push('');
   for (const g of groups) {
     html.push(`<h3 style="${FONT};font-size:15px;margin:16px 0 6px;border-bottom:1px solid #d9e1ea;padding-bottom:3px">${esc(clean(g.contract))}</h3>`);
     text.push(clean(g.contract));

@@ -115,13 +115,19 @@ describe('items', () => {
 
 describe('loadPackageBrief', () => {
   const deps = (over: Partial<PackageDeps> = {}): PackageDeps => ({
-    record: async () => record(DOCS), hints: async () => NO_HINTS, portalUrl: () => PORTAL, now: () => NOW, warn: jest.fn(), ...over,
+    record: async () => record(DOCS), retired: async () => false, hints: async () => NO_HINTS, portalUrl: () => PORTAL, now: () => NOW, warn: jest.fn(), ...over,
+  });
+  it('GP5b: a retired contract → status retired, and its record is never read', async () => {
+    const rec = jest.fn(async () => record(DOCS));
+    const out = await loadPackageBrief(PID, deps({ retired: async (id) => id === PID, record: rec }));
+    expect(out.status).toBe('retired');
+    expect(rec).not.toHaveBeenCalled();
   });
   it('record unavailable → a readable page (status unavailable), one warn, never a throw', async () => {
     const d = deps({ record: async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); } });
     const out = await loadPackageBrief(PID, d);
     expect(out.status).toBe('unavailable');
-    expect(out.status !== 'not_found' && out.render.html).toContain(RECORD_UNAVAILABLE);
+    expect('render' in out && out.render.html).toContain(RECORD_UNAVAILABLE);
     expect(d.warn).toHaveBeenCalledWith('gov_package_brief_record_failed', expect.any(Error));
   });
   it('no record → not_found', async () => {
@@ -139,7 +145,7 @@ describe('loadPackageBrief', () => {
 });
 
 describe('Post Brief posts the Package Brief, once', () => {
-  const pkgDeps: PackageDeps = { record: async () => record(DOCS), hints: async () => NO_HINTS, portalUrl: () => PORTAL, now: () => NOW, warn: jest.fn() };
+  const pkgDeps: PackageDeps = { record: async () => record(DOCS), retired: async () => false, hints: async () => NO_HINTS, portalUrl: () => PORTAL, now: () => NOW, warn: jest.fn() };
   function briefDeps(): BriefDeps & { comments: string[]; uploads: string[] } {
     const claimed = new Set<string>();
     const comments: string[] = [], uploads: string[] = [];
@@ -161,6 +167,16 @@ describe('Post Brief posts the Package Brief, once', () => {
     expect(await postBriefWith('gov', PID, 'manual', 'ali@colaberry.com', d)).toBe('already');
     expect(d.comments).toHaveLength(1);
     expect(d.uploads.find((u) => u.startsWith('<!doctype'))).toContain('1 of 3 ready');
+  });
+  it('GP5b: a retired contract is never posted (not_found, claim released, nothing uploaded)', async () => {
+    const d = briefDeps();
+    const release = jest.fn(async () => undefined);
+    d.release = release;
+    d.load = async (_t, id) => govPackageSubject(id, { ...pkgDeps, retired: async () => true });
+    expect(await postBriefWith('gov', PID, 'manual', 'a', d)).toBe('not_found');
+    expect(d.comments).toHaveLength(0);
+    expect(d.uploads).toHaveLength(0);
+    expect(release).toHaveBeenCalled();
   });
   it('an unreadable record is never posted as an error page: it throws (claim released, press again)', async () => {
     const d = briefDeps();

@@ -39,7 +39,7 @@ router.get('/api/board/gov/needs-summary', requireNeedsSummary, async (req, res)
     const section = await buildGovSection(sectionDeps({ email: who.email, sections }));
     if (!section) { res.status(503).json({ error: 'The government contracts workspace is not configured.', error_class: 'UpstreamUnavailable' }); return; }
     const { needsSummary } = await import('../../services/board/govNeedsSummary');
-    sendValidated(res, SummaryOut, needsSummary(section.needs, section.generatedAtCt), 'board_gov_needs_summary');
+    sendValidated(res, SummaryOut, needsSummary(section.needs, section.generatedAtCt, section.unreadable), 'board_gov_needs_summary');
   } catch (err) { fail(res, err, 'board_gov_needs_summary_failed'); }
 });
 
@@ -51,6 +51,7 @@ export async function sendPackageBrief(projectId: string, res: Response): Promis
     const { loadPackageBrief, defaultPackageDeps } = await import('../../services/board/govPackageBriefLoad');
     const out = await loadPackageBrief(projectId, defaultPackageDeps());
     if (out.status === 'not_found') { res.status(404).json({ error: 'Not found' }); return; }
+    if (out.status === 'retired') { res.status(404).json({ error: 'This contract is retired.', error_class: 'Retired' }); return; }
     sendValidated(res, PackageOut, { status: out.status, title: out.render.title, html: out.render.html }, 'board_gov_package_brief');
   } catch (err) { fail(res, err, 'board_gov_package_brief_failed'); }
 }

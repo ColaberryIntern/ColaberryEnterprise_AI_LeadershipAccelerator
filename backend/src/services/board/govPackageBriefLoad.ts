@@ -12,20 +12,25 @@ import { packageBriefPage, packageModel, splitSectionOrder, unavailablePage, typ
  *     not be read just now"); the route answers 200 with it, never a 500. One 'gov_package_brief_record_failed' warn.
  *   - the order hints read fails                   → the documents' own order (tier 3) + one 'gov_package_order_failed' warn.
  *   - no qualification names the project            → status 'not_found' (the route's 404).
+ *   - GP5b: the contract is RETIRED (govRetired)      → status 'retired' before any record read (route 404 "This contract is
+ *     retired."; Post Brief treats it as not found, so it is never posted). The retired read failing = not retired + one warn
+ *     (govRetired's fail-visible rule).
  */
 export interface PackageDeps {
   record(projectId: string): Promise<GovProjectRecord | null>;
+  retired(projectId: string): Promise<boolean>;
   hints(projectId: string, record: GovProjectRecord): Promise<PackageOrderHints>;
   portalUrl(projectId: string): string;
   now(): Date;
   warn(event: string, err: unknown): void;
 }
-export type PackageLoad = { status: 'ok' | 'unavailable'; render: BriefRender } | { status: 'not_found' };
+export type PackageLoad = { status: 'ok' | 'unavailable'; render: BriefRender } | { status: 'not_found' } | { status: 'retired' };
 
 const NO_HINTS: PackageOrderHints = { sectionOrder: null, requirementOrder: [], docRequirements: new Map() };
 
 export async function loadPackageBrief(projectId: string, deps: PackageDeps): Promise<PackageLoad> {
   const asOf = centralStamp(deps.now());
+  if (await deps.retired(projectId)) return { status: 'retired' };
   let record: GovProjectRecord | null;
   try { record = await deps.record(projectId); } catch (err) {
     deps.warn('gov_package_brief_record_failed', err);
@@ -64,6 +69,10 @@ export function defaultPackageDeps(): PackageDeps {
       const { sqlRecordSource } = await import('./govProjectRecordSql');
       const { govBcFeed } = await import('./govBcFeed');
       return loadGovProjectRecord(projectId, { isApprover: false }, sqlRecordSource(), (id) => govBcFeed().feed(id));
+    },
+    async retired(projectId) {
+      const { retiredProjectIds, sqlRetiredIds } = await import('./govRetired');
+      return (await retiredProjectIds([projectId], (ids) => sqlRetiredIds(ids))).has(projectId.toLowerCase());
     },
     async hints(projectId, record) {
       const { sequelize } = await import('../../config/database');

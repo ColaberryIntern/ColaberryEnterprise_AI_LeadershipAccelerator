@@ -2,7 +2,7 @@
  * GP2c (CC-20261205-sch1): the grader's pricing probes (2026-12-08) and the over-match guards. Every probe a non-approver
  * could have seen is now hidden; every near miss stays visible.
  */
-import { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, stripPricing } from '../govPricing';
+import { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, maskMoney, stripPricing } from '../govPricing';
 import * as viaRecord from '../govProjectRecord';
 
 describe('(1) run-together keys', () => {
@@ -54,6 +54,57 @@ describe('(4) not to exceed: money vs a size limit', () => {
   it.each(['Not to exceed amount', 'NTE', 'not-to-exceed $50,000', 'Budget Narrative', 'Rates', 'Price Proposal', 'Labor rates', 'Fee schedule',
     'Price ceiling', 'Salary table'])('%p is a pricing label', (s) => {
     expect(isPricingLabel(s)).toBe(true);
+  });
+});
+
+describe('GP2d (1): not to exceed / NTE / ceiling / amount / total / value / hourly followed by a number', () => {
+  it.each(['Not-to-exceed amount 500000', 'not to exceed 500,000', 'NTE 500000', 'NTE: 500,000', 'Contract ceiling: 2000000',
+    'ceiling of 2,000,000', 'amount: 500000', 'Award amount: 250000', 'hourly: 85', 'The contract value is 1,200,000', 'Total: 48,000',
+    'Estimated value: 75,000', 'not_to_exceed=90000', 'total value of 3000000'])('hides "%s"', (s) => {
+    expect(MONEY.test(s)).toBe(true);
+    expect(stripPricing({ note: s })).toEqual({ note: PRICING_HIDDEN });
+    expect(maskMoney(s)).toBe(PRICING_HIDDEN);
+  });
+  it.each(['not to exceed 20 pages', 'not to exceed 10 MB', 'Ceiling height 12 ft', 'Amount of training hours: 40',
+    'NTE 15 pages', 'Total: 12 pages', 'not to exceed 2 GB per file', 'Page limit not to exceed 20 pages'])('keeps "%s"', (s) => {
+    expect(MONEY.test(s)).toBe(false);
+    expect(stripPricing({ note: s })).toEqual({ note: s });
+    expect(maskMoney(s)).toBe(s);
+  });
+});
+
+describe('GP2d (2): a label/value SIZE limit keeps its value; an NTE label with a bare number stays pricing', () => {
+  it('a size word in the label, or a size unit in the value, keeps the value', () => {
+    expect(stripPricing({ label: 'Page limit not to exceed', value: 20 })).toEqual({ label: 'Page limit not to exceed', value: 20 });
+    expect(stripPricing({ label: 'Proposal length not to exceed', value: '20 pages' })).toEqual({ label: 'Proposal length not to exceed', value: '20 pages' });
+    expect(stripPricing({ label: 'Not to exceed', value: '30 minutes' })).toEqual({ label: 'Not to exceed', value: '30 minutes' });
+    expect(stripPricing({ label: 'Proposal length not to exceed', value: 20 })).toEqual({ label: 'Proposal length not to exceed', value: 20 }); // length is a size word
+    expect(isPricingKey('proposalLengthNotToExceed')).toBe(false);
+  });
+  it('an NTE label with a bare number and no size word drops the value', () => {
+    expect(stripPricing({ label: 'Not to exceed', value: 500000 })).toEqual({ label: 'Not to exceed' });
+    expect(stripPricing({ label: 'NTE', answer: '500000' })).toEqual({ label: 'NTE' });
+    expect(stripPricing({ label: 'Not to exceed', value: '20 widgets' })).toEqual({ label: 'Not to exceed' });
+  });
+  it('a label that is pricing for another reason drops the value even with a size word', () => {
+    expect(stripPricing({ label: 'Price per page not to exceed', value: 20 })).toEqual({ label: 'Price per page not to exceed' });
+  });
+});
+
+describe('GP2d (3): label fields in any case; totals', () => {
+  it.each([[{ Label: 'Total cost', Value: 48000 }, { Label: 'Total cost' }], [{ LABEL: 'Budget', VALUE: 9 }, { LABEL: 'Budget' }],
+    [{ Name: 'Unit price', Amount: 5 }, { Name: 'Unit price' }], [{ label: 'Total', value: 48000 }, { label: 'Total' }],
+    [{ Question: 'Grand total', Answer: '9000' }, { Question: 'Grand total' }]])('%j drops the value', (input, want) => {
+    expect(stripPricing(input)).toEqual(want);
+  });
+  it.each(['total', 'Total', 'grandTotal', 'subtotal', 'sub_total', 'lineTotal', 'LINETOTAL', 'GRAND_TOTAL', 'totals'])('%s is a pricing key', (k) => {
+    expect(isPricingKey(k)).toBe(true);
+  });
+  it.each(['totalPages', 'total_words', 'totalCount', 'pageTotalLimit'])('%s is not a pricing key', (k) => {
+    expect(isPricingKey(k)).toBe(false);
+  });
+  it('a non-pricing label keeps its value in any case', () => {
+    expect(stripPricing({ Label: 'Staff count', Value: 12 })).toEqual({ Label: 'Staff count', Value: 12 });
   });
 });
 

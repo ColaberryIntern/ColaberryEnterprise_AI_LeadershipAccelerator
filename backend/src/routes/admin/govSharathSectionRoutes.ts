@@ -36,7 +36,7 @@ const Filing = z.object({ projectId: z.string(), contract: z.string(), agency: z
 const Result = z.object({ projectId: z.string(), contract: z.string(), agency: z.string().nullable(), submittedAt: z.string().nullable(),
   submittedAtCt: z.string().nullable(), externalRef: z.string().nullable() }).strict();
 export const SectionOut = z.object({ generatedAt: z.string(), generatedAtCt: z.string(), week: z.object({ from: z.string(), to: z.string() }).strict(),
-  needs: z.array(Need), packages: z.array(Pkg), filings: z.array(Filing), results: z.array(Result), problems: z.array(z.string()) }).strict();
+  needs: z.array(Need), packages: z.array(Pkg), filings: z.array(Filing), results: z.array(Result), problems: z.array(z.string()), unreadable: z.array(z.string()) }).strict();
 
 function viewer(req: Request): { email: string; sections: string[] } {
   const admin = req.admin ?? ({} as NonNullable<Request['admin']>);

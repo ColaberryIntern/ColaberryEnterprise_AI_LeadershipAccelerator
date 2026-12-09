@@ -2,7 +2,7 @@
  * GP5.2 (CC-20261205-sch1): the Needs summary page. Grouping and order, the age text, the empty page, no pricing and no
  * script / event attributes (it is pasted into an email).
  */
-import { ageText, groupNeeds, needsSummary, NOTHING_WAITING } from '../govNeedsSummary';
+import { ageText, groupNeeds, needsSummary, NOTHING_READ, NOTHING_WAITING } from '../govNeedsSummary';
 import type { SectionNeed } from '../../factory/govSharathSection';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a', B = 'bbbbbbbb-0000-4000-8000-00000000000b';
@@ -67,5 +67,28 @@ describe('needsSummary', () => {
   it('idempotent: the same needs give the same page', () => {
     const n = [need(A, 'Alpha', 'k1', 'fatal', 3)];
     expect(needsSummary(n, 'x')).toEqual(needsSummary(n, 'x'));
+  });
+});
+
+describe('GP5b: contracts whose needs could not be read', () => {
+  it('each gets a "Could not be read" line in the page and the text; an empty list does not claim nothing is waiting', () => {
+    const out = needsSummary([], 'Dec 8, 9:00 AM CT', ['State Data Portal', '<b>Bad</b> $40,000 bid']);
+    expect(out.text).toContain('Could not be read: State Data Portal');
+    expect(out.html).toContain('<b>Could not be read:</b> State Data Portal');
+    expect(out.text).not.toContain(NOTHING_WAITING);
+    expect(out.text).toContain(NOTHING_READ);
+    expect(out.html).not.toContain('<b>Bad</b>');
+    expect(out.text).toContain('Could not be read: [pricing hidden]');
+    expect(out).toMatchObject({ contracts: 0, needs: 0 });
+  });
+  it('alongside open needs: the line comes first and the needs still list', () => {
+    const out = needsSummary([need(A, 'County LMS', 'w9', 'fatal', 3)], 'x', ['State Data Portal']);
+    expect(out.text.indexOf('Could not be read: State Data Portal')).toBeLessThan(out.text.indexOf('County LMS'));
+    expect(out.text).toContain('1 open need on 1 contract');
+  });
+  it('no unreadable contracts → no such line, and the empty page still says nothing is waiting', () => {
+    const out = needsSummary([], 'x');
+    expect(out.text).not.toContain('Could not be read');
+    expect(out.text).toContain(NOTHING_WAITING);
   });
 });

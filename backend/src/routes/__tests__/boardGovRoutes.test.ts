@@ -143,6 +143,19 @@ describe('needs: members through the REAL access middleware, as themselves; appr
     expect(await keys('?as=owner')).toHaveLength(3);
     expect(await keys('')).toHaveLength(3);
   });
+  it('GP2d (4): a non-approver\'s needs carry no money in ask / why / options / suggestions / quote; an approver\'s are untouched', async () => {
+    const money = need('fact:delivery_window', { ask: 'Confirm the NTE: 500,000 window', why: 'The contract value is 1,200,000',
+      options: ['Total: 48,000', 'none'], suggestions: ['$90/hr'], source: { quote: 'ceiling of 2,000,000', file: 'rfp.pdf' } });
+    mockNeeds.mockResolvedValue([need('fact:staff_count'), money]);
+    const intern = (await request(app).get(`/api/board/gov/${P1}/needs`).set(as(INTERN))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(intern).toMatchObject({ ask: '[pricing hidden]', why: '[pricing hidden]', options: ['[pricing hidden]', 'none'], suggestions: ['[pricing hidden]'],
+      source: { quote: '[pricing hidden]', file: 'rfp.pdf' } });
+    const viewed = (await request(app).get(`/api/board/gov/${P2}/needs?as=gov_lead`).set(as(ALI))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(viewed.ask).toBe('[pricing hidden]');
+    const ali = (await request(app).get(`/api/board/gov/${P2}/needs`).set(as(ALI))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(ali.ask).toBe('Confirm the NTE: 500,000 window');
+    expect(ali.source.quote).toBe('ceiling of 2,000,000');
+  });
   it('GP2c: ?as= never widens an intern (?as=owner still hides pricing and approvals)', async () => {
     const r = await request(app).get(`/api/board/gov/${P1}/needs?as=owner`).set(as(INTERN));
     expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);

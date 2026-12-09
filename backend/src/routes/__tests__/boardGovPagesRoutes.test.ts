@@ -27,7 +27,7 @@ const INTERN = { ...base, email: 'ama@colaberry.com', isApprover: false, govTeam
 const as = (who: { email: string }) => { mockVerifyBoard.mockResolvedValue({ email: who.email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
 const NEED = { projectId: P, contract: 'County LMS', key: 'k', ask: 'Upload the W-9', why: '', kind: 'fact', format: 'text', blocking: 'fatal',
   options: [], recordFields: [], example: null, waitingSince: '2026-12-05T00:00:00.000Z', waitingSinceCt: null, daysWaiting: 3 };
-const SECTION = { generatedAt: 'x', generatedAtCt: 'Dec 8, 9:00 AM CT', week: { from: 'a', to: 'b' }, needs: [NEED], packages: [], filings: [], results: [], problems: [] };
+const SECTION = { generatedAt: 'x', generatedAtCt: 'Dec 8, 9:00 AM CT', week: { from: 'a', to: 'b' }, needs: [NEED], packages: [], filings: [], results: [], problems: [], unreadable: [] as string[] };
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => { jest.clearAllMocks(); delete process.env.BOARD_GOV_LEAD_EMAIL; setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -63,6 +63,14 @@ describe('GET /api/board/gov/needs-summary', () => {
     expect(r.body.text).toContain('Nothing is waiting on anyone.');
     expect(mockSection.mock.calls[0][0].viewer.sections).toContain('gov_contracts');
   });
+  it('GP5b: a contract whose needs could not be read is named, in the page and the text (never silently dropped)', async () => {
+    mockSection.mockResolvedValue({ ...SECTION, problems: ['The needs for "State Data Portal" could not be read just now.'], unreadable: ['State Data Portal'] });
+    const r = await request(app).get(url).set(as(SHARATH));
+    expect(r.status).toBe(200);
+    expect(r.body.text).toContain('Could not be read: State Data Portal');
+    expect(r.body.html).toContain('Could not be read:</b> State Data Portal');
+    expect(r.body.text).toContain('- [BLOCKING] Upload the W-9');
+  });
   it('BOARD_GOV_LEAD_EMAIL moves the lead: Sharath is then refused', async () => {
     process.env.BOARD_GOV_LEAD_EMAIL = 'lead@colaberry.com';
     expect((await request(app).get(url).set(as(SHARATH))).status).toBe(403);
@@ -94,6 +102,12 @@ describe('GET /api/board/gov/:projectId/brief?view=package', () => {
     expect(r.status).toBe(200);
     expect(r.body.status).toBe('unavailable');
     expect(r.body.html).toContain('This contract’s record could not be read just now');
+  });
+  it('GP5b: a retired contract → 404 "This contract is retired." (no page)', async () => {
+    mockPackage.mockResolvedValue({ status: 'retired' });
+    const r = await request(app).get(url).set(as(ALI));
+    expect(r.status).toBe(404);
+    expect(r.body).toEqual({ error: 'This contract is retired.', error_class: 'Retired' });
   });
   it('404 when no qualification names the project', async () => {
     mockPackage.mockResolvedValue({ status: 'not_found' });

@@ -18,6 +18,7 @@ import { registerAudience } from '../services/board/onlineNow';
 import { officeAudience } from '../services/board/officeAudience';
 import { govAudience } from '../services/board/govOnlineAudience';
 import govApprovalRoutes from './board/boardGovApprovalRoutes'; // GV2.3: the approval chain for one contract
+import govAskRoutes from './board/boardGovAskRoutes'; // GP3: Ask, a question to the interns on the contract's Basecamp to-do
 import govPagesRoutes from './board/boardGovPagesRoutes'; // GP5: the Needs summary (the Package Brief is /gov/:projectId/brief?view=package)
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
@@ -181,6 +182,7 @@ router.use(govApprovalRoutes);
 router.use(govAwardRoutes); // GV3.4: before govWorkRoutes (its /api/board/gov/:projectId routes)
 router.use(govSectionRoutes);
 router.use(govProjectRoutes);
+router.use(govAskRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);

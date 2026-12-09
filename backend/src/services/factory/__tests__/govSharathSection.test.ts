@@ -136,7 +136,7 @@ describe('the four lists', () => {
   it('empty: no contracts gives four empty lists and reads nothing else', async () => {
     const needSince = jest.fn();
     const out = await buildGovSection(sectionFake({ contracts: async () => [], needSince }));
-    expect(out).toMatchObject({ needs: [], packages: [], filings: [], results: [], problems: [] });
+    expect(out).toMatchObject({ needs: [], packages: [], filings: [], results: [], problems: [], unreadable: [] });
     expect(needSince).not.toHaveBeenCalled();
   });
   it('many: 300 needs across contracts stay oldest first', async () => {
@@ -151,6 +151,7 @@ describe('the four lists', () => {
     const out = await buildGovSection(sectionFake({ needs: async (pid) => { if (pid === P1) throw new Error('x'); return [need('c')]; } }));
     expect(out!.needs.map((n) => n.key)).toEqual(['c']);
     expect(out!.problems).toEqual(['The needs for "Alpha" could not be read just now.']);
+    expect(out!.unreadable).toEqual(['Alpha']); // GP5b: the Needs summary names it
   });
   it('packages: only those at the review point (every eligible document passes, gold not given)', () => {
     const doc = (projectId: string, docKey: string, passes: boolean, goldApproved = false, superseded = false) =>

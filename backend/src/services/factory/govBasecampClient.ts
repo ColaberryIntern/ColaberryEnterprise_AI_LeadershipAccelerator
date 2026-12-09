@@ -66,6 +66,11 @@ export interface GovBcFeedOps {
 }
 const FEED_PAGES = 3;
 
+/** GP3 (Ask): the project's people with the attachable_sgid a Basecamp @mention embeds. GET only. */
+export interface GovBcAskOps {
+  projectPeople: () => Promise<{ email: string; sgid: string }[]>;
+}
+
 /** One failed Basecamp call. status 0 = no HTTP answer (timeout, network, identity refusal). */
 export class GovBcError extends Error {
   constructor(message: string, public status: number, public errorClass: string, public retryAfterSec: number | null = null) {
@@ -101,7 +106,7 @@ interface RawDone { id?: number; content?: string; title?: string; updated_at?: 
 const iso = (v: unknown): string => { const d = new Date(String(v ?? '')); return Number.isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString(); };
 
 /** The production client for one Basecamp project (bucket), acting with the platform token (Ali). */
-export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient & GovBcListOps & GovBcFeedOps {
+export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient & GovBcListOps & GovBcFeedOps & GovBcAskOps {
   const api = `https://3.basecampapi.com/${env.BASECAMP_ACCOUNT_ID || '3945211'}`;
   const ua = env.BASECAMP_USER_AGENT || 'Colaberry AI Ops Command Center (ali@colaberry.com)';
   const url = (p: string): string => (p.startsWith('http') ? p : `${api}${p}`);
@@ -174,6 +179,11 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
       const done = await getAll<RawDone>(`/buckets/${bucket}/todolists/${listId}/todos.json?completed=true`, FEED_PAGES);
       return done.filter((t) => t?.id).map((t) => ({ id: String(t.id), at: iso(t.completion?.created_at ?? t.updated_at),
         who: String(t.completion?.creator?.name ?? 'Someone'), title: String(t.content ?? t.title ?? '') }));
+    },
+    async projectPeople() {
+      const people = await getAll<{ email_address?: string; attachable_sgid?: string }>(`/projects/${bucket}/people.json`);
+      return people.filter((p) => p.email_address && p.attachable_sgid)
+        .map((p) => ({ email: String(p.email_address).trim().toLowerCase(), sgid: String(p.attachable_sgid) }));
     },
     async findCommentWithMarker(todoId, marker) {
       const all = await getAll<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
