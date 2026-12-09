@@ -20,7 +20,7 @@ import { runGovProgress, progressMarker, UNSURE_MAX, type Activity, type Cursor,
 
 beforeEach(() => resetUnsureAsks());
 
-type Mode = 'timeout-landed' | 'timeout-lost';
+type Mode = 'timeout-landed' | 'timeout-lost' | '502-landed';
 function busyBasecamp() {
   const landed: string[] = []; // the comments WE posted: shown on page 1
   const modes: Mode[] = [];
@@ -31,6 +31,7 @@ function busyBasecamp() {
       const content = String(JSON.parse(String(init.body)).content);
       const mode = modes.shift();
       if (mode !== 'timeout-lost') landed.push(content);
+      if (mode === '502-landed') return new Response('{}', { status: 502 }); // Basecamp made it, then answered 502
       if (mode) throw Object.assign(new Error('timed out'), { name: 'TimeoutError' });
       return new Response(JSON.stringify({ id: 9000 + landed.length }), { status: 201 });
     }
@@ -207,6 +208,19 @@ describe('the runner on a to-do with more than 20 pages of comments', () => {
     expect((await runGovEvent(approval(), deps)).outcome).toBe('already');
     expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1);
     expect([...store.rows.values()][0]).toMatchObject({ status: 'done' });
+  });
+  it('R6: a 502 that LANDED; the retry adopts it by its marker; markDone then fails once: still pending; the stale takeover says already, 1 landed', async () => {
+    const bc = busyBasecamp(); const { deps, store } = runnerDeps(bc);
+    const markDone = store.markDone.bind(store);
+    let failOnce = true;
+    store.markDone = async (p, key, id) => { if (failOnce) { failOnce = false; throw Object.assign(new Error('pg down'), { name: 'ConnectionError' }); } return markDone(p, key, id); };
+    bc.modes.push('502-landed');
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('failed');
+    expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1); // the retry found it and did not post again
+    expect([...store.rows.values()][0]).toMatchObject({ status: 'pending' }); // adopted, so not released
+    [...store.rows.values()][0].stale = true;
+    expect((await runGovEvent(approval(), deps)).outcome).toBe('already');
+    expect(bc.landed).toHaveLength(1); expect(bc.s.posts).toBe(1);
   });
   it('GP4 attempt 5: a plain failure BEFORE anything landed still releases the row, so the next fire posts at once', async () => {
     const bc = busyBasecamp(); const { deps, store } = runnerDeps(bc);
