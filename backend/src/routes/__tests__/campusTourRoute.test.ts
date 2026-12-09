@@ -28,7 +28,32 @@ const URL = '/api/portal/campus/tour/complete';
 const token = (extra: Partial<ParticipantPayload> = {}) =>
   jwt.sign({ sub: 'enr-7', email: 'explorer@example.com', cohort_id: 'coh-1', role: 'participant', ...extra }, SECRET);
 
+/*
+ * ONE APP PER `CAMPUS_ENABLED` VALUE, NOT ONE PER CALL.
+ *
+ * `jest.isolateModules` defeats the module registry, so without this cache every call
+ * re-evaluated the whole `campusRoutes` module graph from scratch. Every test calls buildApp
+ * inline in its own body, so each one paid that cost inside the default 5,000 ms per-test
+ * budget, and on a loaded CI runner one of them crossed it. The failure then read as a
+ * timeout on an unrelated assertion rather than as what it was, which is why it looked like a
+ * flake instead of a cost.
+ *
+ * The `120_000` on the warm-up below is the fossil of someone meeting the same wall: it warms
+ * ts-jest's transpile cache but NOT the module registry, so every test still re-evaluated.
+ * The warm-up now also fills the 'all' entry, so the first test is already paid for.
+ *
+ * Memoizing is safe here, and that was checked rather than assumed. The only thing
+ * `campusRoutes` reads at module-evaluation time is `CAMPUS_ENABLED`, which is exactly the
+ * cache key, so each distinct value still gets its own evaluated module. The mocks are read
+ * through closures over module-level bindings (`campusAudienceFor: () => mockAudience()`), so
+ * a reused router still sees whatever `beforeEach` reset.
+ */
+const APPS = new Map<string, express.Express>();
+
 function buildApp(campus: string | undefined = 'all'): express.Express {
+  const key = campus === undefined ? '(unset)' : campus;
+  const cached = APPS.get(key);
+  if (cached) return cached;
   const prev = process.env.CAMPUS_ENABLED;
   if (campus === undefined) delete process.env.CAMPUS_ENABLED; else process.env.CAMPUS_ENABLED = campus;
   let router: express.Router = express.Router();
@@ -37,6 +62,7 @@ function buildApp(campus: string | undefined = 'all'): express.Express {
   const app = express();
   app.use(express.json());
   app.use(router);
+  APPS.set(key, app);
   return app;
 }
 
@@ -102,5 +128,26 @@ describe('POST /api/portal/campus/tour/complete', () => {
     const res = await post(buildApp(), { tour: 'explorer' }, token({ read_only: true, impersonated_by: 'admin-1' }));
     expect(res.status).toBe(403);
     expect(mockHandoffCalls).toEqual([]);
+  });
+});
+
+/*
+ * THE MEMO ITSELF, ASSERTED RATHER THAN TIMED.
+ *
+ * These two tests exist because "the suite got faster" is not a falsifiable claim about this
+ * fix: a loaded machine, a warm disk or simply raising the per-test timeout would all make the
+ * number move without the module registry ever being reused. What is actually being claimed is
+ * that one `CAMPUS_ENABLED` value is evaluated once and that distinct values stay distinct, and
+ * that is a fact about object identity, which a test can pin exactly. Both fail on the old code,
+ * where every call returned a freshly built app.
+ */
+describe('the app cache, which is what makes this suite stop timing out', () => {
+  it('evaluates campusRoutes once per CAMPUS_ENABLED value', () => {
+    expect(buildApp()).toBe(buildApp());
+    expect(buildApp('off')).toBe(buildApp('off'));
+  });
+
+  it('still keeps a separate app per value, because the router reads the flag at import time', () => {
+    expect(buildApp('all')).not.toBe(buildApp('off'));
   });
 });
