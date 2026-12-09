@@ -1,6 +1,7 @@
 import { isVaultAvailable, open } from '../security/credentialVault';
 import { sqlBotReadOnlyStore, VAULT_CONTEXT, type BotStore, type Vault } from './officeBotConfig';
 import { sqlPresenceStore, type PresenceStore, type VoiceState } from './voicePresenceStore';
+import { guildMirror, syncRooms, type GuildSnapshot } from './roomSync';
 import { BACKOFF_MAX_MS, BREAKER_COOLDOWN_MS, BREAKER_FAILS, FATAL_CLOSE, GATEWAY_URL, INTENTS, NON_RESUMABLE, backoffMs, evaluateBreaker, type BreakerState, type FatalState } from './officeGatewayPolicy';
 
 /**
@@ -9,6 +10,8 @@ import { BACKOFF_MAX_MS, BREAKER_COOLDOWN_MS, BREAKER_FAILS, FATAL_CLOSE, GATEWA
  * Dormant until the owner saves a bot token AND a server id (WC2.0): no socket, nothing registered, one info line
  * `discord_gateway_dormant`. Started: IDENTIFY with intents 129, heartbeat at the hello interval, RESUME after op 7, op 9
  * (resumable) or a resumable close; GUILD_CREATE and VOICE_STATE_UPDATE feed voicePresenceStore, one at a time, in order.
+ * WC3.3: GUILD_CREATE and CHANNEL_CREATE / UPDATE / DELETE also keep a picture of the server's channels and roles
+ * (roomSync.guildMirror), and every change but a delete syncs the office rooms (roomSync.syncRooms) through the same queue.
  *
  * The token is opened from the vault here only, kept in this closure, and sent only inside IDENTIFY / RESUME frames. No log
  * line carries it: every line is an event, an error_class and at most a close code.
@@ -40,6 +43,8 @@ export interface GatewayDeps {
   store: Pick<BotStore, 'get'>;
   vault: Pick<Vault, 'available' | 'open'>;
   presence: PresenceStore;
+  /** WC3.3: keep the office rooms in step with the server (GUILD_CREATE, CHANNEL_CREATE / UPDATE). Absent → no room sync. */
+  rooms?(guild: GuildSnapshot, internRoleId: string | null): Promise<unknown>;
   socket(url: string): SocketLike;
   log: GatewayLog;
   proc?: Pick<NodeJS.EventEmitter, 'once' | 'removeListener'>;
@@ -74,6 +79,8 @@ export function createOfficeGateway(deps: GatewayDeps) {
   let failures = 0, openedAt: number | null = null, attempt = 0, lastEventAt: number | null = null;
   let writes: Promise<void> = Promise.resolve();
   let failed: FatalState | null = null, failedCode: number | null = null;
+  let botUserId: string | null = null, internRoleId: string | null = null, mirror = guildMirror('');
+  const syncRoomsNow = () => { if (!deps.rooms) return; const snap = mirror.snapshot(); write(async () => { await deps.rooms!(snap, internRoleId); }); };
   const malformed = (what: string) => deps.log('warn', 'discord_gateway_malformed_' + what, { error_class: 'MalformedEvent' });
   const send = (s: SocketLike, p: unknown) => { try { s.send(JSON.stringify(p)); } catch (err) { deps.log('warn', 'discord_gateway_send_failed', { error_class: errClass(err) }); } };
   const clearHeartbeat = () => { if (hb) clearInterval(hb); hb = null; };
@@ -111,6 +118,7 @@ export function createOfficeGateway(deps: GatewayDeps) {
     if (t === 'READY') {
       if (typeof d?.session_id !== 'string') return malformed('ready');
       sessionId = d.session_id;
+      botUserId = typeof d.user?.id === 'string' && SNOWFLAKE.test(d.user.id) ? d.user.id : null;
       resumeUrl = typeof d.resume_gateway_url === 'string' && /^wss:\/\/[^\s?#]+$/.test(d.resume_gateway_url) ? d.resume_gateway_url + '/?v=10&encoding=json' : null;
       return ready();
     }
@@ -126,7 +134,13 @@ export function createOfficeGateway(deps: GatewayDeps) {
       const states: VoiceState[] = [];
       for (const raw of d.voice_states) { const s = parseVoiceState(raw, guildId, names); if (s) states.push(s); else malformed('voice_state'); }
       const at = new Date(now());
-      return write(() => deps.presence.replaceGuild(guildId, states, at));
+      write(() => deps.presence.replaceGuild(guildId, states, at));
+      if (mirror.guildCreate(d, botUserId)) syncRoomsNow();
+      return;
+    }
+    if (t === 'CHANNEL_CREATE' || t === 'CHANNEL_UPDATE' || t === 'CHANNEL_DELETE') {
+      if (d && typeof d === 'object' && mirror.channelEvent(t, d)) syncRoomsNow(); // a delete only updates the picture: nothing is removed
+      return;
     }
     if (t === 'VOICE_STATE_UPDATE') {
       if (typeof d?.guild_id !== 'string') return malformed('voice_state_update');
@@ -193,6 +207,7 @@ export function createOfficeGateway(deps: GatewayDeps) {
     if (!row || !row.guildId) { deps.log('info', 'discord_gateway_dormant', {}); return 'dormant'; }
     if (!deps.vault.available()) { deps.log('warn', 'discord_gateway_vault_unavailable', { error_class: 'VaultUnavailable' }); return 'dormant'; }
     token = deps.vault.open(row, VAULT_CONTEXT);
+    internRoleId = row.internRoleId ?? null; mirror = guildMirror(row.guildId);
     guildId = row.guildId; started = true; stopping = false;
     proc.once('SIGTERM', onTerm); // only once started: the dormant gateway registers nothing
     deps.log('info', 'discord_gateway_starting', {});
@@ -245,7 +260,7 @@ type WsCtor = new (url: string, opts: { handshakeTimeout: number }) => SocketLik
 const wsClass = (): WsCtor => require('ws') as WsCtor;
 
 export function defaultGatewayDeps(): GatewayDeps {
-  return { store: sqlBotReadOnlyStore, vault: { available: isVaultAvailable, open }, presence: sqlPresenceStore, log: stdoutLog,
+  return { store: sqlBotReadOnlyStore, vault: { available: isVaultAvailable, open }, presence: sqlPresenceStore, rooms: (g, role) => syncRooms(g, role), log: stdoutLog,
     socket: (url) => new (wsClass())(url, { handshakeTimeout: 15_000 }) };
 }
 

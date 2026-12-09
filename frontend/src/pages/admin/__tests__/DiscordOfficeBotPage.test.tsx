@@ -110,3 +110,29 @@ describe('WC3.1b: the gateway state on the form', () => {
     expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Check status')).toBe(false);
   });
 });
+
+describe('WC3.3-a: the optional intern role id', () => {
+  const ROLE = '345678901234567890';
+  const submit = async () => { await act(async () => { (container.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); };
+  it('is prefilled from the status and sent with the save', async () => {
+    get.mockResolvedValueOnce({ data: { ...SAVED, internRoleId: ROLE } }); put.mockResolvedValueOnce({ data: { ...SAVED, internRoleId: ROLE } });
+    await mount();
+    expect((q('#bot-intern-role') as HTMLInputElement).value).toBe(ROLE);
+    await act(async () => { type(q('#bot-secret') as HTMLInputElement, TOKEN); });
+    await submit();
+    expect(put).toHaveBeenCalledWith('/api/admin/discord-office-bot', { botSecret: TOKEN, guildId: SAVED.guildId, internRoleId: ROLE });
+  });
+  it('left empty, the save carries no internRoleId field at all', async () => {
+    get.mockResolvedValueOnce({ data: NONE }); put.mockResolvedValueOnce({ data: SAVED });
+    await mount();
+    await act(async () => { type(q('#bot-secret') as HTMLInputElement, TOKEN); type(q('#bot-guild') as HTMLInputElement, SAVED.guildId); type(q('#bot-intern-role') as HTMLInputElement, '   '); });
+    await submit();
+    expect(put.mock.calls[0][1]).toEqual({ botSecret: TOKEN, guildId: SAVED.guildId });
+  });
+  it('the field is labelled and described for screen readers', async () => {
+    get.mockResolvedValueOnce({ data: NONE });
+    await mount();
+    expect(container.querySelector('label[for="bot-intern-role"]')!.textContent).toContain('Intern role id');
+    expect(q('#bot-intern-role')!.getAttribute('aria-describedby')).toBe('bot-intern-role-help');
+  });
+});

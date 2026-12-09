@@ -13,7 +13,7 @@ import { useCoryAvailable } from '../../hooks/useCoryAvailable';
  * Save and Clear answer without it (the restart runs after the answer); "Check status" reads it again.
  */
 export type GatewayState = 'dormant' | 'connecting' | 'live' | 'breaker_open' | 'stopped' | 'failed_auth' | 'failed_config';
-interface BotStatus { saved: boolean; last4: string | null; savedAt: string | null; guildId: string | null; gateway?: { state: GatewayState; closeCode: number | null } }
+interface BotStatus { saved: boolean; last4: string | null; savedAt: string | null; guildId: string | null; internRoleId?: string | null; gateway?: { state: GatewayState; closeCode: number | null } }
 
 /** Pure: the one line the page shows for the gateway's state, or null when there is nothing to say. */
 export function gatewayLine(g: BotStatus['gateway']): { kind: 'success' | 'danger' | 'warning' | 'secondary'; text: string } | null {
@@ -40,11 +40,12 @@ export default function DiscordOfficeBotPage(): React.ReactElement {
   const [status, setStatus] = useState<BotStatus | null>(null);
   const [secret, setSecret] = useState('');
   const [guildId, setGuildId] = useState('');
+  const [internRoleId, setInternRoleId] = useState(''); // WC3.3-a: optional; empty = room audiences stay as seeded
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ kind: 'success' | 'danger'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { const r = await api.get<BotStatus>('/api/admin/discord-office-bot'); setStatus(r.data); setGuildId(r.data.guildId || ''); }
+    try { const r = await api.get<BotStatus>('/api/admin/discord-office-bot'); setStatus(r.data); setGuildId(r.data.guildId || ''); setInternRoleId(r.data.internRoleId || ''); }
     catch (e) { setNote({ kind: 'danger', text: errorText(e, 'The bot settings could not be read.') }); }
   }, []);
   useEffect(() => { if (owner) void load(); }, [owner, load]);
@@ -59,7 +60,8 @@ export default function DiscordOfficeBotPage(): React.ReactElement {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     void act(async () => {
-      const r = await api.put<BotStatus>('/api/admin/discord-office-bot', { botSecret: secret.trim(), guildId: guildId.trim() });
+      const role = internRoleId.trim();
+      const r = await api.put<BotStatus>('/api/admin/discord-office-bot', { botSecret: secret.trim(), guildId: guildId.trim(), ...(role ? { internRoleId: role } : {}) });
       setStatus(r.data); setSecret(''); // the token leaves the page as soon as it is saved
       return 'Saved.';
     });
@@ -92,6 +94,9 @@ export default function DiscordOfficeBotPage(): React.ReactElement {
           placeholder={status?.saved ? 'Paste a new token to replace the saved one' : 'Paste the bot token'} />
         <label className="form-label" htmlFor="bot-guild">Server id</label>
         <input id="bot-guild" className="form-control mb-3" inputMode="numeric" value={guildId} onChange={(e) => setGuildId(e.target.value)} placeholder="17 to 20 digits" />
+        <label className="form-label" htmlFor="bot-intern-role">Intern role id <span className="text-muted small">(optional)</span></label>
+        <input id="bot-intern-role" className="form-control mb-1" inputMode="numeric" value={internRoleId} onChange={(e) => setInternRoleId(e.target.value)} placeholder="17 to 20 digits" aria-describedby="bot-intern-role-help" />
+        <p id="bot-intern-role-help" className="form-text mt-0 mb-3">The Discord role your interns hold. Rooms that role can see are shown to interns; leave it empty to keep the rooms as they are.</p>
         <div className="d-flex gap-2">
           <button type="submit" className="btn btn-primary" disabled={busy || !secret.trim() || !guildId.trim()}>Save</button>
           <button type="button" className="btn btn-outline-secondary" disabled={busy || !status?.saved} onClick={() => void test()}>Test connection</button>

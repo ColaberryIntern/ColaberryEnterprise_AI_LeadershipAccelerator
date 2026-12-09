@@ -23,6 +23,8 @@ export interface DiscordOfficeBotAttributes {
   guild_id: string;
   saved_at: Date;
   saved_by: string;
+  /** WC3.3-a: the Discord role interns hold (room audiences follow it); null = audiences stay as seeded. */
+  intern_role_id?: string | null;
 }
 
 class DiscordOfficeBot extends Model<DiscordOfficeBotAttributes> implements DiscordOfficeBotAttributes {
@@ -36,6 +38,7 @@ class DiscordOfficeBot extends Model<DiscordOfficeBotAttributes> implements Disc
   declare guild_id: string;
   declare saved_at: Date;
   declare saved_by: string;
+  declare intern_role_id: string | null;
 
   /** Metadata only. The sealed columns never leave this object. */
   toJSON(): Record<string, unknown> {
@@ -57,6 +60,7 @@ DiscordOfficeBot.init(
     guild_id: { type: DataTypes.STRING(20), allowNull: false },
     saved_at: { type: DataTypes.DATE, allowNull: false },
     saved_by: { type: DataTypes.STRING(320), allowNull: false },
+    intern_role_id: { type: DataTypes.STRING(20), allowNull: true },
   },
   { sequelize, tableName: 'discord_office_bot', timestamps: false },
 );
@@ -66,5 +70,8 @@ export const DISCORD_OFFICE_BOT_DDL = `CREATE TABLE IF NOT EXISTS discord_office
   id integer PRIMARY KEY CHECK (id = 1), ciphertext text NOT NULL, iv varchar(64) NOT NULL, auth_tag varchar(64) NOT NULL,
   wrapped_data_key text NOT NULL, key_id varchar(64) NOT NULL, last4 varchar(4) NOT NULL, guild_id varchar(20) NOT NULL,
   saved_at timestamptz NOT NULL, saved_by varchar(320) NOT NULL)`;
+
+/** WC3.3-a: additive, run after the DDL on every first use (a table made before WC3.3 gains the column). */
+export const DISCORD_OFFICE_BOT_ALTER = 'ALTER TABLE discord_office_bot ADD COLUMN IF NOT EXISTS intern_role_id varchar(20)';
 
 export default DiscordOfficeBot;

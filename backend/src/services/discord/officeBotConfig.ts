@@ -21,7 +21,7 @@ export class OfficeBotError extends Error {
   constructor(message: string, readonly status: number, readonly errorClass: string) { super(message); this.name = 'OfficeBotError'; }
 }
 
-export interface BotRow extends SealedCredential { last4: string; guildId: string; savedAt: Date; savedBy: string }
+export interface BotRow extends SealedCredential { last4: string; guildId: string; savedAt: Date; savedBy: string; internRoleId?: string | null }
 export interface BotStore { get(): Promise<BotRow | null>; put(row: BotRow): Promise<void>; clear(): Promise<boolean> }
 export interface Vault { available(): boolean; seal(plain: string, ctx: CredentialContext): SealedCredential; open(rec: SealedCredential, ctx: CredentialContext): string }
 export interface BotDeps {
@@ -32,26 +32,28 @@ export interface BotDeps {
   timeoutMs?: number;
   log?(level: 'info' | 'warn' | 'error', event: string, fields: { status?: number; error_class?: string }): void;
 }
-export interface BotStatus { saved: boolean; last4: string | null; savedAt: string | null; guildId: string | null }
+export interface BotStatus { saved: boolean; last4: string | null; savedAt: string | null; guildId: string | null; internRoleId: string | null }
 export interface BotTest { ok: true; botName: string; guildName: string }
 
-export async function saveBot(token: string, guildId: string, by: string, deps: BotDeps): Promise<BotStatus> {
+/** WC3.3-a: internRoleId is optional; a save without it stores null (room audiences stay as seeded). */
+export async function saveBot(token: string, guildId: string, by: string, deps: BotDeps, internRoleId: string | null = null): Promise<BotStatus> {
   if (!deps.vault.available()) throw new OfficeBotError('The credential vault is unavailable, so nothing was saved.', 503, 'VaultUnavailable');
   const sealed = deps.vault.seal(token, VAULT_CONTEXT);
-  await deps.store.put({ ...sealed, last4: token.slice(-4), guildId, savedAt: (deps.now ?? (() => new Date()))(), savedBy: by });
+  await deps.store.put({ ...sealed, last4: token.slice(-4), guildId, savedAt: (deps.now ?? (() => new Date()))(), savedBy: by, internRoleId });
   deps.log?.('info', 'discord_office_bot_saved', {});
   return botStatus(deps);
 }
 
 export async function botStatus(deps: Pick<BotDeps, 'store'>): Promise<BotStatus> {
   const row = await deps.store.get();
-  return row ? { saved: true, last4: row.last4, savedAt: row.savedAt.toISOString(), guildId: row.guildId } : { saved: false, last4: null, savedAt: null, guildId: null };
+  return row ? { saved: true, last4: row.last4, savedAt: row.savedAt.toISOString(), guildId: row.guildId, internRoleId: row.internRoleId ?? null }
+    : { saved: false, last4: null, savedAt: null, guildId: null, internRoleId: null };
 }
 
 export async function clearBot(deps: BotDeps): Promise<BotStatus> {
   await deps.store.clear();
   deps.log?.('info', 'discord_office_bot_cleared', {});
-  return { saved: false, last4: null, savedAt: null, guildId: null };
+  return { saved: false, last4: null, savedAt: null, guildId: null, internRoleId: null };
 }
 
 async function discordGet<T>(path: string, token: string, deps: BotDeps): Promise<T> {
@@ -88,8 +90,9 @@ export async function testBot(deps: BotDeps): Promise<BotTest> {
 
 let ready: Promise<void> | null = null;
 async function model() {
-  const { default: DiscordOfficeBot, DISCORD_OFFICE_BOT_DDL } = await import('../../models/DiscordOfficeBot');
-  if (!ready) ready = DiscordOfficeBot.sequelize!.query(DISCORD_OFFICE_BOT_DDL).then(() => undefined).catch((err) => { ready = null; throw err; });
+  const { default: DiscordOfficeBot, DISCORD_OFFICE_BOT_DDL, DISCORD_OFFICE_BOT_ALTER } = await import('../../models/DiscordOfficeBot');
+  if (!ready) ready = DiscordOfficeBot.sequelize!.query(DISCORD_OFFICE_BOT_DDL).then(() => DiscordOfficeBot.sequelize!.query(DISCORD_OFFICE_BOT_ALTER))
+    .then(() => undefined).catch((err) => { ready = null; throw err; });
   await ready;
   return DiscordOfficeBot;
 }
@@ -99,11 +102,11 @@ export const sqlBotStore: BotStore = {
     const r = await (await model()).findByPk(1);
     if (!r) return null;
     return { ciphertext: r.ciphertext, iv: r.iv, auth_tag: r.auth_tag, wrapped_data_key: r.wrapped_data_key, key_id: r.key_id,
-      encrypted_at: r.saved_at.toISOString(), last4: r.last4, guildId: r.guild_id, savedAt: r.saved_at, savedBy: r.saved_by };
+      encrypted_at: r.saved_at.toISOString(), last4: r.last4, guildId: r.guild_id, savedAt: r.saved_at, savedBy: r.saved_by, internRoleId: r.intern_role_id ?? null };
   },
   async put(row) {
     await (await model()).upsert({ id: 1, ciphertext: row.ciphertext, iv: row.iv, auth_tag: row.auth_tag, wrapped_data_key: row.wrapped_data_key,
-      key_id: row.key_id, last4: row.last4, guild_id: row.guildId, saved_at: row.savedAt, saved_by: row.savedBy });
+      key_id: row.key_id, last4: row.last4, guild_id: row.guildId, saved_at: row.savedAt, saved_by: row.savedBy, intern_role_id: row.internRoleId ?? null });
   },
   async clear() { return (await (await model()).destroy({ where: { id: 1 } })) > 0; },
 };

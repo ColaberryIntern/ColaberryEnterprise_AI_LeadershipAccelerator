@@ -39,7 +39,7 @@ export const TIMER_SCAN: TimerScan = {
   { file: "backend/src/services/careerPrep/rollup.ts", line: 71, kind: "cron", schedule: "30 1 * * *", reportsAs: null },
   { file: "backend/src/services/careerPrep/savedAnswers.ts", line: 89, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/commsHub/delivery/commsHubWorkerLoop.ts", line: 66, kind: "cron", schedule: null, reportsAs: null },
-  { file: "backend/src/services/discord/officeGateway.ts", line: 172, kind: "interval", schedule: null, reportsAs: null },
+  { file: "backend/src/services/discord/officeGateway.ts", line: 186, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/inbox/inboxScheduler.ts", line: 33, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/inbox/inboxScheduler.ts", line: 44, kind: "interval", schedule: null, reportsAs: null },
   { file: "backend/src/services/inbox/inboxScheduler.ts", line: 55, kind: "interval", schedule: null, reportsAs: null },

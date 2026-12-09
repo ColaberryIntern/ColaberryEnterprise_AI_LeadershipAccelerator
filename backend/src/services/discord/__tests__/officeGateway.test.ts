@@ -25,14 +25,14 @@ class FakeSocket implements SocketLike {
 /* eslint-enable @typescript-eslint/no-explicit-any */
 const row = (o: Partial<BotRow> = {}): BotRow => ({ ciphertext: 'c', iv: 'i', auth_tag: 't', wrapped_data_key: 'w', key_id: 'k', encrypted_at: 'x', last4: 'yyyy', guildId: GUILD, savedAt: T0, savedBy: 'owner', ...o });
 
-function harness(o: { saved?: BotRow | null; presence?: PresenceStore; proc?: EventEmitter; log?: GatewayDeps['log'] } = {}) {
+function harness(o: { saved?: BotRow | null; presence?: PresenceStore; proc?: EventEmitter; log?: GatewayDeps['log']; rooms?: GatewayDeps['rooms'] } = {}) {
   const sockets: FakeSocket[] = [], logs: Array<[string, string, Record<string, unknown>]> = [];
   const presence = o.presence ?? memoryPresenceStore();
   const proc = o.proc ?? new EventEmitter();
   const deps: GatewayDeps = {
     store: { get: async () => (o.saved === undefined ? row() : o.saved) },
     vault: { available: () => true, open: () => TOKEN },
-    presence, proc, rand: () => 0.5,
+    presence, proc, rand: () => 0.5, ...(o.rooms ? { rooms: o.rooms } : {}),
     socket: (url) => { const s = new FakeSocket(url); sockets.push(s); return s; },
     log: o.log ?? ((level, event, fields) => { logs.push([level, event, fields]); }),
   };
@@ -398,5 +398,63 @@ describe('fatal close codes (WC3.1b): Discord says do not reconnect', () => {
       expect(JSON.parse(errLines[0])).toMatchObject({ level: 'error', event: 'discord_gateway_fatal_close', error_class: 'AuthError', context: { code: 4004 } });
       expect(errLines[0]).not.toContain(TOKEN);
     } finally { spies.forEach((s) => s.mockRestore()); }
+  });
+});
+
+describe('room sync wiring (WC3.3)', () => {
+  const ROLE = '333333333333333332', BOTU = '222222222222222222', C_TEAMS = '400000000000000001';
+  const vch = (id: string, name: string) => ({ id, type: 2, name, parent_id: C_TEAMS, position: 0, permission_overwrites: [] });
+  const GC = (o: Record<string, unknown> = {}) => ({ op: 0, s: 2, t: 'GUILD_CREATE', d: { id: GUILD, voice_states: [], roles: [{ id: GUILD, permissions: '1024' }],
+    members: [{ user: { id: BOTU }, roles: ['333333333333333333'] }], channels: [{ id: C_TEAMS, type: 4, name: 'Teams', parent_id: null, position: 0 }, vch('500000000000000001', 'Rainmakers')], ...o } });
+  const readyAs = (s: FakeSocket) => s.recv({ op: 0, s: 1, t: 'READY', d: { session_id: 'sess-1', resume_gateway_url: 'wss://resume.example.test', user: { id: BOTU } } });
+
+  it('GUILD_CREATE syncs once with the bot user, its roles and the saved intern role; CHANNEL_CREATE / UPDATE sync again; a delete and another server do not', async () => {
+    const rooms = jest.fn(async () => undefined);
+    const { gw, last } = harness({ rooms, saved: row({ internRoleId: ROLE }) });
+    await gw.start(); hello(last()); readyAs(last());
+    last().recv(GC()); await gw.settled();
+    expect(rooms).toHaveBeenCalledTimes(1);
+    const [snap, role] = rooms.mock.calls[0] as unknown as [import('../roomSync').GuildSnapshot, string | null];
+    expect(role).toBe(ROLE);
+    expect(snap.bot).toEqual({ userId: BOTU, roleIds: ['333333333333333333'] });
+    expect(snap.channels.map((c) => c.name)).toEqual(['Teams', 'Rainmakers']);
+    last().recv({ op: 0, s: 3, t: 'CHANNEL_CREATE', d: { ...vch('500000000000000002', 'New Pod'), guild_id: GUILD } });
+    last().recv({ op: 0, s: 4, t: 'CHANNEL_UPDATE', d: { ...vch('500000000000000001', 'Rainmakers 2'), guild_id: GUILD } });
+    await gw.settled();
+    expect(rooms).toHaveBeenCalledTimes(3);
+    expect((rooms.mock.calls[2] as unknown as [import('../roomSync').GuildSnapshot])[0].channels.map((c) => c.name)).toEqual(['Teams', 'Rainmakers 2', 'New Pod']);
+    last().recv({ op: 0, s: 5, t: 'CHANNEL_DELETE', d: { ...vch('500000000000000002', 'New Pod'), guild_id: GUILD } });
+    last().recv({ op: 0, s: 6, t: 'CHANNEL_CREATE', d: { ...vch('500000000000000003', 'x'), guild_id: OTHER } });
+    last().recv({ op: 0, s: 7, t: 'CHANNEL_UPDATE', d: null });
+    last().recv(GC({ id: OTHER }));
+    await gw.settled();
+    expect(rooms).toHaveBeenCalledTimes(3);
+  });
+  it('no intern role saved: the sync gets null; no rooms dep: GUILD_CREATE still feeds presence and nothing throws', async () => {
+    const rooms = jest.fn(async () => undefined);
+    const a = harness({ rooms });
+    await a.gw.start(); hello(a.last()); readyAs(a.last()); a.last().recv(GC()); await a.gw.settled();
+    expect((rooms.mock.calls[0] as unknown as [unknown, string | null])[1]).toBeNull();
+    const b = harness();
+    await b.gw.start(); hello(b.last()); readyAs(b.last());
+    b.last().recv(GC({ voice_states: [{ user_id: U1, channel_id: CH_A }] })); await b.gw.settled();
+    expect(Object.keys(await b.presence.occupants(GUILD))).toEqual([CH_A]);
+  });
+  it('a room sync failure is one warn line with its class; presence and the next sync carry on', async () => {
+    const rooms = jest.fn().mockRejectedValueOnce(Object.assign(new Error('down'), { name: 'SequelizeConnectionError' })).mockResolvedValue(undefined);
+    const { gw, logs, last, presence } = harness({ rooms });
+    await gw.start(); hello(last()); readyAs(last());
+    last().recv(GC({ voice_states: [{ user_id: U1, channel_id: CH_A }] }));
+    last().recv({ op: 0, s: 3, t: 'CHANNEL_CREATE', d: { ...vch('500000000000000002', 'New Pod'), guild_id: GUILD } });
+    await gw.settled();
+    expect(logs.filter(([l]) => l === 'warn')).toEqual([['warn', 'discord_gateway_store_failed', { error_class: 'SequelizeConnectionError' }]]);
+    expect(rooms).toHaveBeenCalledTimes(2);
+    expect(Object.keys(await presence.occupants(GUILD))).toEqual([CH_A]);
+  });
+  it('without a bot user in READY, the snapshot has no bot (visibility not judged)', async () => {
+    const rooms = jest.fn(async () => undefined);
+    const { gw, last } = harness({ rooms });
+    await gw.start(); hello(last()); ready(last()); last().recv(GC()); await gw.settled();
+    expect((rooms.mock.calls[0] as unknown as [import('../roomSync').GuildSnapshot])[0].bot).toBeNull();
   });
 });

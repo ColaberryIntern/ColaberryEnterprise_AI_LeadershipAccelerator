@@ -12,14 +12,17 @@ import { GATEWAY_STATES, officeGatewayHealth, type GatewayHealth } from '../../s
  * PURPOSE: it normalises to `botsecret`, which auditRedaction's existing 'secret' entry redacts to '[redacted]'. A body
  * with any other field (a bare `token`) fails the strict schema with 400, and a 4xx writes no audit row at all.
  *
- *   GET    /api/admin/discord-office-bot        { saved, last4, savedAt, guildId, gateway: { state, closeCode } }   (never the token)
- *   PUT    /api/admin/discord-office-bot        { botSecret, guildId } → the status   (same token twice = one row)
+ *   GET    /api/admin/discord-office-bot        { saved, last4, savedAt, guildId, internRoleId, gateway: { state, closeCode } }   (never the token)
+ *   PUT    /api/admin/discord-office-bot        { botSecret, guildId, internRoleId? } → the status   (same token twice = one row)
  *   DELETE /api/admin/discord-office-bot        clears it (the Release 2 kill switch; WC3.1: save and clear restart the gateway)
  *   POST   /api/admin/discord-office-bot/test   { ok, botName, guildName } | 502/504 with the reason
  * 401 without a token, 403 for anyone but the owner (requireCoryAuthorized), 503 when the vault is unavailable.
  */
-const SaveIn = z.object({ botSecret: z.string().regex(/^[A-Za-z0-9._-]{50,100}$/), guildId: z.string().regex(/^\d{17,20}$/) }).strict();
-const StatusOut = z.object({ saved: z.boolean(), last4: z.string().nullable(), savedAt: z.string().nullable(), guildId: z.string().nullable() }).strict();
+// WC3.3-a: an optional intern role id (17 to 20 digits); absent → room audiences stay as seeded.
+const SaveIn = z.object({ botSecret: z.string().regex(/^[A-Za-z0-9._-]{50,100}$/), guildId: z.string().regex(/^\d{17,20}$/),
+  internRoleId: z.string().regex(/^\d{17,20}$/).optional() }).strict();
+const StatusOut = z.object({ saved: z.boolean(), last4: z.string().nullable(), savedAt: z.string().nullable(), guildId: z.string().nullable(),
+  internRoleId: z.string().nullable() }).strict();
 /** WC3.1b: the GET also says how the gateway is doing, so the owner sees "token refused" and fixes it in this form. */
 const StatusWithGatewayOut = StatusOut.extend({ gateway: z.object({ state: z.enum(GATEWAY_STATES), closeCode: z.number().int().nullable() }).strict() }).strict();
 export type GatewayView = Pick<GatewayHealth, 'state' | 'closeCode'>;
@@ -68,7 +71,7 @@ export function discordOfficeBotRoutes(deps: () => BotDeps = liveBotDeps, restar
     const body = SaveIn.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: 'A bot token (50 to 100 letters, digits, dots, dashes or underscores) and a server id (17 to 20 digits) are needed.', error_class: 'ValidationError' }); return; }
     const d = deps();
-    try { sendValidated(res, StatusOut, await saveBot(body.data.botSecret, body.data.guildId, ownerEmail(req), d), 'discord_office_bot_save'); } catch (err) { failBot(res, err, 'discord_office_bot_save_failed', d.log); return; }
+    try { sendValidated(res, StatusOut, await saveBot(body.data.botSecret, body.data.guildId, ownerEmail(req), d, body.data.internRoleId ?? null), 'discord_office_bot_save'); } catch (err) { failBot(res, err, 'discord_office_bot_save_failed', d.log); return; }
     kick(restart);
   });
   router.delete('/api/admin/discord-office-bot', requireCoryAuthorized, async (_req, res) => {

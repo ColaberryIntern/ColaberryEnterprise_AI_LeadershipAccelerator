@@ -24,10 +24,21 @@ const deps = (o: Partial<BotDeps> = {}): BotDeps & { store: ReturnType<typeof me
 } as BotDeps & { store: ReturnType<typeof memStore>; log: jest.Mock });
 
 describe('save / status / clear', () => {
+  it('WC3.3-a: saveBot with an intern role id stores it and status returns it; without one it is null; clear empties it', async () => {
+    const d = deps(), ROLE = '345678901234567890';
+    expect((await saveBot(TOKEN, GUILD, 'a', d, ROLE)).internRoleId).toBe(ROLE);
+    expect(d.store.rows[0].internRoleId).toBe(ROLE);
+    expect((await botStatus(d)).internRoleId).toBe(ROLE);
+    expect((await saveBot(TOKEN, GUILD, 'a', d)).internRoleId).toBeNull();
+    expect(d.store.rows).toHaveLength(1);
+    await saveBot(TOKEN, GUILD, 'a', d, ROLE);
+    expect((await clearBot(d)).internRoleId).toBeNull();
+    expect((await botStatus(d)).internRoleId).toBeNull();
+  });
   it('seals with the discord-office/bot_token context, stores no plaintext, and status shows only last 4, server and time', async () => {
     const d = deps();
     const st = await saveBot(TOKEN, GUILD, 'ali@colaberry.com', d);
-    expect(st).toEqual({ saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: GUILD });
+    expect(st).toEqual({ saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: GUILD, internRoleId: null });
     expect((d.vault.seal as jest.Mock).mock.calls[0][1]).toEqual({ accountId: 'discord-office', credentialType: 'bot_token' });
     expect(JSON.stringify(d.store.rows)).not.toContain(TOKEN);
     expect(JSON.stringify(await botStatus(d))).not.toContain(TOKEN);
@@ -43,9 +54,9 @@ describe('save / status / clear', () => {
   });
   it('nothing saved → saved:false; clear removes it', async () => {
     const d = deps();
-    expect(await botStatus(d)).toEqual({ saved: false, last4: null, savedAt: null, guildId: null });
+    expect(await botStatus(d)).toEqual({ saved: false, last4: null, savedAt: null, guildId: null, internRoleId: null });
     await saveBot(TOKEN, GUILD, 'a', d);
-    expect(await clearBot(d)).toEqual({ saved: false, last4: null, savedAt: null, guildId: null });
+    expect(await clearBot(d)).toEqual({ saved: false, last4: null, savedAt: null, guildId: null, internRoleId: null });
     expect(d.store.rows).toHaveLength(0);
   });
   it('savedGuildId: the saved server, null when none, null when the store fails', async () => {

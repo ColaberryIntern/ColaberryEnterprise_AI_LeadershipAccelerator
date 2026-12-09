@@ -46,6 +46,26 @@ describe('auth', () => {
 });
 
 describe('the form', () => {
+  it('WC3.3-a: a save with an intern role id stores and returns it; a save without it stores null; GET agrees', async () => {
+    const ROLE = '345678901234567890';
+    const s = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD, internRoleId: ROLE });
+    expect(s.status).toBe(200); expect(s.body.internRoleId).toBe(ROLE); expect(rows[0].internRoleId).toBe(ROLE);
+    expect((await request(app()).get(PATH).set('Authorization', OWNER)).body.internRoleId).toBe(ROLE);
+    const t = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
+    expect(t.body.internRoleId).toBeNull(); expect(rows).toHaveLength(1); expect(rows[0].internRoleId).toBeNull();
+  });
+  it('WC3.3-a: a bad intern role id is 400 with nothing stored; the strict schema still rejects unknown fields', async () => {
+    for (const internRoleId of ['123', '1'.repeat(21), 'abcdefghijklmnopqr', '', 12345678901234567890, null]) {
+      const r = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD, internRoleId });
+      expect(r.status).toBe(400); expect(r.body.error_class).toBe('ValidationError');
+    }
+    for (const extra of [{ internRole: '345678901234567890' }, { interns: true }]) {
+      expect((await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD, ...extra })).status).toBe(400);
+    }
+    expect(rows).toHaveLength(0);
+    for (const id of ['1'.repeat(17), '9'.repeat(20)]) expect((await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD, internRoleId: id })).status).toBe(200);
+  });
+
   it('WC3.1b: GET shows a refused token (failed_auth, 4004) and a bad intents setting (failed_config, 4014); PUT/DELETE bodies unchanged', async () => {
     await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
     gatewayView = { state: 'failed_auth', closeCode: 4004 };
@@ -65,11 +85,11 @@ describe('the form', () => {
 
   it('save → status shows last 4, server and time; GET agrees; save twice = one row; clear empties', async () => {
     const s = await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
-    expect(s.status).toBe(200); expect(s.body).toEqual({ saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: GUILD });
+    expect(s.status).toBe(200); expect(s.body).toEqual({ saved: true, last4: 'wxyz', savedAt: '2026-12-08T15:00:00.000Z', guildId: GUILD, internRoleId: null });
     expect((await request(app()).get(PATH).set('Authorization', OWNER)).body).toEqual({ ...s.body, gateway: { state: 'dormant', closeCode: null } });
     await request(app()).put(PATH).set('Authorization', OWNER).send({ botSecret: TOKEN, guildId: GUILD });
     expect(rows).toHaveLength(1); expect(rows[0].savedBy).toBe('ali@colaberry.com');
-    expect((await request(app()).delete(PATH).set('Authorization', OWNER)).body).toEqual({ saved: false, last4: null, savedAt: null, guildId: null });
+    expect((await request(app()).delete(PATH).set('Authorization', OWNER)).body).toEqual({ saved: false, last4: null, savedAt: null, guildId: null, internRoleId: null });
     expect(rows).toHaveLength(0);
   });
   it('400 with nothing stored for a bad token, a bad server id, a missing field, or a bare `token` field', async () => {
