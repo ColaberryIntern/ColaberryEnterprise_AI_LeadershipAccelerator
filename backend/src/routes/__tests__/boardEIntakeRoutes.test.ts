@@ -7,6 +7,8 @@ const mockFindByPk = jest.fn();
 const mockFile = jest.fn();
 const mockText = jest.fn();
 const mockDemo = jest.fn();
+const mockFeed = jest.fn();
+jest.mock('../../services/enterpriseIntake/intakeBcFeed', () => ({ intakeBcFeed: () => ({ feed: (...a: any[]) => mockFeed(...a) }) }));
 jest.mock('../../models/EnterpriseIntake', () => ({ __esModule: true, default: { findAll: (...a: any[]) => mockFindAll(...a), findByPk: (...a: any[]) => mockFindByPk(...a) } }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeSync', () => ({ stageOf: () => 'Interviewed' }));
 jest.mock('../../services/enterpriseIntake/enterpriseClientFile', () => ({
@@ -62,6 +64,7 @@ beforeEach(() => {
   mockFile.mockResolvedValue({ base: { company: 'Middlesex Glass' }, urls: { enterprise: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}` } });
   mockText.mockReturnValue('# Middlesex Glass: Enterprise customer file');
   mockDemo.mockResolvedValue(READY);
+  mockFeed.mockResolvedValue({ items: [{ kind: 'comment', id: '1', at: '2026-12-08T15:00:00.000Z', who: 'Ali', text: 'Call booked' }] });
 });
 
 describe('who may use E-Intake', () => {
@@ -151,6 +154,27 @@ describe('one customer', () => {
     expect(mockFile).toHaveBeenCalledWith(ROW, 'https://enterprise.colaberry.ai');
     expect(JSON.stringify(res.body)).not.toContain('token=');
     expect(mockDemo).not.toHaveBeenCalled();
+    // EI4a: Latest from Basecamp, read for the intake's own list in the Enterprise Intake project.
+    expect(res.body.basecamp).toEqual({ items: [{ kind: 'comment', id: '1', at: '2026-12-08T15:00:00.000Z', who: 'Ali', text: 'Call booked' }] });
+    expect(mockFeed).toHaveBeenCalledWith(ID, { bucket: '49670056', listId: '9001' });
+  });
+
+  it('EI4a: no Basecamp list → the feed is asked with no list (noTicket); a stale or unavailable feed passes through', async () => {
+    mockFindByPk.mockResolvedValue({ ...ROW, bc_todolist_id: null });
+    mockFeed.mockResolvedValue({ items: [], noTicket: true });
+    let res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(mockFeed).toHaveBeenLastCalledWith(ID, null);
+    expect(res.body.basecamp).toEqual({ items: [], noTicket: true });
+    mockFeed.mockResolvedValue({ items: [], stale: true, staleSince: '2026-12-08T15:00:00.000Z' });
+    res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(res.body.basecamp).toEqual({ items: [], stale: true, staleSince: '2026-12-08T15:00:00.000Z' });
+  });
+
+  it('EI4a: the feed contract is strict: an extra key (say raw HTML) is a contract violation, never passed on', async () => {
+    mockFeed.mockResolvedValue({ items: [], html: '<b>x</b>' });
+    const res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('<b>x</b>');
   });
 
   it('a signed link stored anywhere in the file is cut from the JSON too, the rest kept', async () => {

@@ -8,7 +8,8 @@ import { sendValidated } from '../campusRoutes';
  *
  *   GET  /api/board/e-intake              the customers, newest first (no signed links; build state from stored columns;
  *                                         the Basecamp to-do list each intake already has, so the board can link it)
- *   GET  /api/board/e-intake/:id          one customer's whole file and its plain-text rendering (no signed links)
+ *   GET  /api/board/e-intake/:id          one customer's whole file and its plain-text rendering (no signed links), and EI4a's
+ *                                         basecamp: the list's latest comments and to-dos as text (intakeBcFeed; 120 s cache)
  *   POST /api/board/e-intake/:id/links    fresh Command Center and demo links, made on this click, never logged or stored
  *   GET  /api/board/e-intake/:id/links    EI2: what the card's buttons point at (Basecamp list or project, the Enterprise
  *                                         record, whether a Command Center exists and why not). Read only; NO signed link
@@ -34,7 +35,11 @@ const ListRow = z.object({
   updatedAt: z.string().nullable(),
 }).strict();
 const ListOut = z.object({ intakes: z.array(ListRow) }).strict();
-const FileOut = z.object({ file: z.record(z.string(), z.unknown()), text: z.string() }).strict();
+// EI4a: "Latest from Basecamp" (intakeBcFeed): plain text only, never HTML or a URL.
+const FeedItem = z.object({ kind: z.enum(['comment', 'open', 'completed']), id: z.string(), at: z.string(), who: z.string(), text: z.string() }).strict();
+const BasecampFeed = z.object({ items: z.array(FeedItem), stale: z.literal(true).optional(), staleSince: z.string().optional(),
+  unavailable: z.literal(true).optional(), noTicket: z.literal(true).optional() }).strict();
+const FileOut = z.object({ file: z.record(z.string(), z.unknown()), text: z.string(), basecamp: BasecampFeed }).strict();
 const LinksOut = z.object({
   state: z.string(), message: z.string(), commandCenterUrl: z.string().nullable(), demoUrl: z.string().nullable(), linkExpiresAt: z.string().nullable(),
 }).strict();
@@ -86,9 +91,11 @@ router.get(`${BASE}/:id`, requireEIntakeViewer, async (req: Request, res: Respon
     const { clientFileFor } = await import('../../services/enterpriseIntake/enterpriseClientFile');
     const { renderClientFileText, stripSignedLinksDeep } = await import('../../services/enterpriseIntake/enterpriseClientFileText');
     const { env } = await import('../../config/env');
-    const file = await clientFileFor(i, env.frontendUrl);
+    const { intakeBcFeed } = await import('../../services/enterpriseIntake/intakeBcFeed');
+    const list = i.bc_todolist_id && env.enterpriseIntakeBcProjectId ? { bucket: String(env.enterpriseIntakeBcProjectId), listId: String(i.bc_todolist_id) } : null;
+    const [file, basecamp] = await Promise.all([clientFileFor(i, env.frontendUrl), intakeBcFeed().feed(i.id, list)]); // the feed never throws
     res.set('Cache-Control', 'no-store');
-    sendValidated(res, FileOut, { file: stripSignedLinksDeep(file) as unknown as Record<string, unknown>, text: renderClientFileText(file) }, 'board_e_intake_file');
+    sendValidated(res, FileOut, { file: stripSignedLinksDeep(file) as unknown as Record<string, unknown>, text: renderClientFileText(file), basecamp }, 'board_e_intake_file');
   } catch (err) { fail(res, err, 'board_e_intake_file_failed'); }
 });
 
