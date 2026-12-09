@@ -6,7 +6,7 @@ import { officeRoutes } from '../../../routes/board/boardOfficeRoutes';
 import { SEED, type OfficeRoom } from '../../board/officeRooms';
 import type { BoardIdentity } from '../../board/boardIdentity';
 import { ADMINISTRATOR, canView, VIEW_CHANNEL } from '../discordPermissions';
-import { categoryOf, guildMirror, looseKey, memoryRoomSyncStore, planSync, syncRooms, type GuildSnapshot } from '../roomSync';
+import { applySync, categoryOf, guildMirror, looseKey, memoryRoomSyncStore, planSync, syncRooms, type GuildSnapshot } from '../roomSync';
 
 /** WC3.3 (CC-20261205-sch1): the office rooms follow the Discord server. A recorded GUILD_CREATE, no network, no database. */
 const G = '111111111111111111', BOT = '222222222222222222', RAM = '222222222222222223';
@@ -239,5 +239,27 @@ describe('rules pinned by mutation survivors (WC3.3)', () => {
     expect(store.all()[0].channelId).toBe('599999999999999999');
     await store.link(2, '500000000000000099');
     expect(store.all()[1].channelId).toBe('500000000000000099');
+  });
+});
+
+describe('privacy is never lost to the rename guard (coordinator hardening on WC3.3)', () => {
+  it('the store: a rename onto a taken name is refused, but hidden and audience still land', async () => {
+    const store = memoryRoomSyncStore(seeded());
+    const lounge = byName(store.all(), 'Lounge');
+    await store.update(lounge.id, { name: 'War Room', audience: 'staff', hidden: true });
+    expect(store.all().find((r) => r.id === lounge.id)).toMatchObject({ name: 'Lounge', audience: 'staff', hidden: true });
+    expect(store.all().filter((r) => r.name === 'War Room')).toHaveLength(1);
+  });
+  it('a race: the plan renames to a name that is free when planned, another room takes it before apply; the hide still lands', async () => {
+    const rooms = seeded().map((r) => (r.name === 'Lounge' ? { ...r, channelId: '500000000000000003' } : r));
+    const d = { ...GUILD_CREATE, channels: [...GUILD_CREATE.channels.filter((c) => (c as { id?: string } | null)?.id !== '500000000000000003'),
+      ch('500000000000000003', 2, 'Quiet Room', '400000000000000003', [everyoneDeny])] }; // the bot lost access: hide
+    const plan = planSync(snapshot(d as never), rooms, INTERN_ROLE);
+    const u = plan.update.find((x) => x.id === rooms.find((r) => r.name === 'Lounge')!.id)!;
+    expect(u).toMatchObject({ name: 'Quiet Room', hidden: true });
+    const store = memoryRoomSyncStore(rooms);
+    await store.add({ key: 'racer', name: 'Quiet Room', category: 'offices', kind: 'voice', sort: 99, audience: 'staff', hidden: false, channelId: '599999999999999990' });
+    await applySync(plan, store);
+    expect(store.all().find((r) => r.id === u.id)).toMatchObject({ name: 'Lounge', hidden: true, audience: 'staff' });
   });
 });

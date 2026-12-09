@@ -116,7 +116,12 @@ export function memoryRoomSyncStore(seed: OfficeRoom[]): RoomSyncStore & { all()
     all: () => rows,
     async rooms() { return rows.map((r) => ({ ...r })); },
     async link(id, channelId) { const r = rows.find((x) => x.id === id); if (r && (r.channelId === null || r.channelId === channelId)) r.channelId = channelId; },
-    async update(id, f) { const r = rows.find((x) => x.id === id); if (r && !rows.some((x) => x.id !== id && x.category === r.category && x.name === f.name)) Object.assign(r, f); },
+    async update(id, f) {
+      const r = rows.find((x) => x.id === id);
+      if (!r) return;
+      r.hidden = f.hidden; r.audience = f.audience; // privacy first, never behind the rename guard
+      if (!rows.some((x) => x.id !== id && x.category === r.category && x.name === f.name)) r.name = f.name;
+    },
     async add(a) {
       if (rows.some((x) => x.key === a.key || (x.category === a.category && x.name === a.name))) return;
       rows.push({ id: rows.reduce((m, x) => Math.max(m, x.id), 0) + 1, key: a.key, name: a.name, topic: null, category: a.category, kind: a.kind,
@@ -135,10 +140,17 @@ export const sqlRoomSyncStore: RoomSyncStore = {
   async link(id, channelId) {
     await (await db()).query('UPDATE office_rooms SET channel_id = :channelId WHERE id = :id AND (channel_id IS NULL OR channel_id = :channelId)', { replacements: { id, channelId } });
   },
+  /**
+   * Two statements, privacy first and on its own: hidden and audience are written unconditionally, then the rename is
+   * attempted behind its own collision guard. Deliberately NOT one transaction: a rename that is refused or even throws
+   * (a racing insert of the same name) can never take a hide or an audience change down with it.
+   */
   async update(id, f) {
-    await (await db()).query(`UPDATE office_rooms SET name = :name, audience = :audience, hidden = :hidden WHERE id = :id
+    const s = await db();
+    await s.query('UPDATE office_rooms SET audience = :audience, hidden = :hidden WHERE id = :id', { replacements: { id, audience: f.audience, hidden: f.hidden } });
+    await s.query(`UPDATE office_rooms SET name = :name WHERE id = :id AND name <> :name
       AND NOT EXISTS (SELECT 1 FROM office_rooms o WHERE o.id <> :id AND o.name = :name AND o.category = (SELECT category FROM office_rooms WHERE id = :id))`,
-    { replacements: { id, ...f } });
+    { replacements: { id, name: f.name } });
   },
   async add(a) {
     await (await db()).query(`INSERT INTO office_rooms (key, name, topic, category, kind, sort, audience, hidden, channel_id)

@@ -1,7 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
-import { officeAudienceOf, officeFor, sqlOfficeRoomStore, type OfficeRoomStore, type Viewer } from '../../services/board/officeRooms';
+import { officeAudienceOf, officeFor, sqlOfficeRoomStore, type LiveInputs, type OfficeRoomStore, type Viewer } from '../../services/board/officeRooms';
+import { officeGatewayHealth, type GatewayHealth } from '../../services/discord/officeGateway';
 import { sendValidated } from '../campusRoutes';
 import { fail } from './boardRouteKit';
 import { officeCtx, officeLog, type OfficeCtx } from './officeLog';
@@ -16,12 +17,12 @@ import { savedGuildId } from '../../services/discord/officeBotConfig';
  *   PUT /api/board/office/rooms/:id/channel {channelId}   owner only (Ali / super_admin): the Discord channel id of a room,
  *                                                  until the Release 2 bot fills them. Idempotent (same id twice = same row).
  */
-export interface OfficeRouteDeps { store: OfficeRoomStore; serverId: () => Promise<string | null> }
+export interface OfficeRouteDeps { store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number }
 
 const JoinOut = z.object({ app: z.string(), web: z.string() }).strict();
 const OfficeOut = z.object({
   server: z.object({ name: z.string(), joined: z.boolean() }).strict(),
-  live: z.literal(false), note: z.string(),
+  live: z.boolean(), note: z.string(),
   categories: z.array(z.object({ key: z.enum(['teams', 'conference', 'offices', 'channels']), label: z.string(),
     rooms: z.array(z.object({ id: z.number(), key: z.string(), name: z.string(), topic: z.string().nullable(), kind: z.enum(['voice', 'text']), join: JoinOut }).strict()) }).strict()),
 }).strict();
@@ -68,5 +69,16 @@ export function officeRoutes(deps: OfficeRouteDeps): Router {
   return router;
 }
 
+/**
+ * WC3.5: what liveState() needs, from this process's gateway. Configured = the gateway is running (connecting, live or
+ * waiting out its breaker); dormant, stopped or stopped by a fatal close (failed_auth / failed_config) is not. Any breaker
+ * state but CLOSED counts as open (a half-open try has not proved anything yet).
+ */
+export function liveInputsFromHealth(h: Pick<GatewayHealth, 'state' | 'breaker' | 'lastEventAt'>): LiveInputs {
+  const t = h.lastEventAt === null ? null : Date.parse(h.lastEventAt);
+  return { configured: h.state === 'connecting' || h.state === 'live' || h.state === 'breaker_open', breakerOpen: h.breaker !== 'CLOSED',
+    lastEventAt: t === null || Number.isNaN(t) ? null : t };
+}
+
 /** WC2.0: Join links use the server id saved in the owner's bot form; none saved (or unreadable) → Join opens Discord itself. */
-export default officeRoutes({ store: sqlOfficeRoomStore, serverId: () => savedGuildId() });
+export default officeRoutes({ store: sqlOfficeRoomStore, serverId: () => savedGuildId(), live: () => liveInputsFromHealth(officeGatewayHealth()) });

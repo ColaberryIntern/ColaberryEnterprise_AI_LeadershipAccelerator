@@ -1,7 +1,7 @@
 const mockQuery = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => mockQuery(...a) } }));
 
-import { canSeeRoom, joinLink, officeAudienceOf, officeFor, SEED, sqlOfficeRoomStore, type OfficeRoom, type OfficeRoomStore } from '../officeRooms';
+import { canSeeRoom, joinLink, LIVE_NOTE, LIVE_WINDOW_MS, liveState, officeAudienceOf, officeFor, SEED, sqlOfficeRoomStore, type LiveInputs, type OfficeRoom, type OfficeRoomStore } from '../officeRooms';
 
 /** WC1.1: the office rooms service (rule, Join link, seed idempotency). The routes are tested in boardOfficeRoutes.test.ts. */
 const G = '123456789012345678', C = '223456789012345678';
@@ -86,5 +86,48 @@ describe('the seed', () => {
     expect(sqls.filter((s) => s.startsWith('SELECT'))).toHaveLength(2);
     // values are bound, never interpolated
     expect(inserts.every((s) => !s.includes('Rainmakers'))).toBe(true);
+  });
+});
+
+describe('liveState (WC3.5, pure)', () => {
+  const NOW = Date.UTC(2026, 11, 8, 18, 0, 0);
+  const at = (secondsAgo: number): LiveInputs => ({ configured: true, breakerOpen: false, lastEventAt: NOW - secondsAgo * 1000 });
+  it('the 90 s boundary: 89 s and 90 s are live, 91 s is paused', () => {
+    expect(LIVE_WINDOW_MS).toBe(90_000);
+    expect(liveState(at(89), NOW)).toBe(true);
+    expect(liveState(at(90), NOW)).toBe(true);
+    expect(liveState(at(91), NOW)).toBe(false);
+    expect(liveState({ ...at(90), lastEventAt: NOW - 90_001 }, NOW)).toBe(false);
+  });
+  it('breaker open → paused; not configured (dormant) → paused, however fresh the last event', () => {
+    expect(liveState({ ...at(1), breakerOpen: true }, NOW)).toBe(false);
+    expect(liveState({ ...at(1), configured: false }, NOW)).toBe(false);
+  });
+  it('no event yet, a NaN time, or an event "from the future" (a clock that ran backwards) → paused', () => {
+    expect(liveState({ ...at(0), lastEventAt: null }, NOW)).toBe(false);
+    expect(liveState({ ...at(0), lastEventAt: Number.NaN }, NOW)).toBe(false);
+    expect(liveState(at(-5), NOW)).toBe(false);
+    expect(liveState(at(0), NOW)).toBe(true);
+  });
+});
+
+describe('officeFor and the live view (WC3.5)', () => {
+  const NOW = Date.UTC(2026, 11, 8, 18, 0, 0);
+  it('live → live:true and no paused note; stale or dormant → live:false with the paused note; recovers on the next poll', async () => {
+    let inputs: LiveInputs = { configured: true, breakerOpen: false, lastEventAt: NOW - 5_000 };
+    const deps = { store: store(), serverId: async () => G, live: () => inputs, now: () => NOW };
+    expect(await officeFor('staff', deps)).toMatchObject({ live: true, note: '' });
+    inputs = { ...inputs, lastEventAt: NOW - 91_000 };
+    expect(await officeFor('staff', deps)).toMatchObject({ live: false, note: LIVE_NOTE });
+    inputs = { ...inputs, lastEventAt: NOW - 1_000 }; // the next event landed
+    expect(await officeFor('staff', deps)).toMatchObject({ live: true, note: '' });
+    expect(await officeFor('staff', { store: store(), serverId: async () => G })).toMatchObject({ live: false, note: LIVE_NOTE }); // no live source = dormant
+  });
+  it('live or not, the rooms are the same and hidden rooms are never sent (no occupants exist before WC3.4)', async () => {
+    const live = await officeFor('intern', { store: store(), serverId: async () => G, live: () => ({ configured: true, breakerOpen: false, lastEventAt: NOW }), now: () => NOW });
+    const paused = await officeFor('intern', { store: store(), serverId: async () => G });
+    expect(live.categories).toEqual(paused.categories);
+    expect(JSON.stringify(live)).not.toContain('Ram private');
+    expect(JSON.stringify(live)).not.toContain('occupants');
   });
 });

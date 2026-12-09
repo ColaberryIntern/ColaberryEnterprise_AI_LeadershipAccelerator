@@ -6,7 +6,7 @@ import type { BoardIdentity } from './boardIdentity';
  *
  * The rooms copy the Colaberry Virtual Office Discord (docs/synapse/SYNAPSE_WORK_CONNECT_OFFICE.html): Teams, Conference
  * rooms, Offices (voice) and Channels (text). Join opens Discord itself (Ali 2026-12-08, option A); live occupants arrive in
- * Release 2 with the read-only bot, so every answer here says live:false.
+ * Release 2 with the read-only bot: `live` is true only while liveState() says so (WC3.5), otherwise the note says paused.
  *
  * Audience: a room is for `staff` or for `everyone` (staff and interns). officeAudienceOf() decides who the caller is:
  * staff (BoardIdentity.staff or an approver), intern (known on Enterprise but not staff), or neither (a student-only or
@@ -127,19 +127,37 @@ export const sqlOfficeRoomStore: OfficeRoomStore = {
 
 export interface OfficeView {
   server: { name: string; joined: boolean };
-  live: false; note: string;
+  live: boolean; note: string;
   categories: { key: OfficeCategory; label: string; rooms: { id: number; key: string; name: string; topic: string | null; kind: 'voice' | 'text'; join: JoinLink }[] }[];
 }
 
 export const LIVE_NOTE = 'Live view paused: who is in each room shows once the office bot is connected.';
 
+/**
+ * WC3.5 (CC-20261205-sch1): is the live view on? Pure. Live ONLY when the bot is configured (saved and not stopped by a
+ * fatal close), its breaker is closed, and the gateway heard from Discord within the last 90 s (heartbeat ACKs count, and
+ * they arrive every ~41 s, so a healthy socket never ages out). Anything else, including a clock that runs backwards,
+ * is "paused": the office answers with Join links only. It recovers on the next poll after an event lands.
+ */
+export const LIVE_WINDOW_MS = 90_000;
+export interface LiveInputs { configured: boolean; breakerOpen: boolean; lastEventAt: number | null }
+export function liveState(i: LiveInputs, now: number): boolean {
+  if (!i.configured || i.breakerOpen || i.lastEventAt === null) return false;
+  const age = now - i.lastEventAt; // NaN (a bad time) fails both comparisons below: paused
+  return age >= 0 && age <= LIVE_WINDOW_MS;
+}
+/** Nothing known about the bot (no gateway in this process): paused. */
+export const NOT_LIVE: LiveInputs = { configured: false, breakerOpen: false, lastEventAt: null };
+export interface OfficeDeps { store: OfficeRoomStore; serverId: () => Promise<string | null>; live?: () => LiveInputs; now?: () => number }
+
 /** The office for one caller: only rooms they may see, grouped in the design's order. */
-export async function officeFor(viewer: Viewer, deps: { store: OfficeRoomStore; serverId: () => Promise<string | null> }): Promise<OfficeView> {
+export async function officeFor(viewer: Viewer, deps: OfficeDeps): Promise<OfficeView> {
   const [rooms, serverId] = await Promise.all([deps.store.all(), deps.serverId()]);
   const visible = rooms.filter((r) => canSeeRoom(viewer, r));
+  const live = liveState((deps.live ?? (() => NOT_LIVE))(), (deps.now ?? Date.now)());
   return {
     server: { name: 'Colaberry Virtual Office', joined: !!serverId },
-    live: false, note: LIVE_NOTE,
+    live, note: live ? '' : LIVE_NOTE,
     categories: CATEGORY_ORDER.map((key) => ({ key, label: CATEGORY_LABEL[key],
       rooms: visible.filter((r) => r.category === key).map((r) => ({ id: r.id, key: r.key, name: r.name, topic: r.topic, kind: r.kind, join: joinLink(r.channelId, serverId) })) }))
       .filter((c) => c.rooms.length > 0),

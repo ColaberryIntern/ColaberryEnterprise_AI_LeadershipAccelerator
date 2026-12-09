@@ -54,7 +54,7 @@ describeIfDb('office room sync against Postgres', () => {
   });
 
   // Runs after the test above, on the table it synced (the order is part of the test: a second file-level sync stays a no-op).
-  it('the SQL guards: a link never overwrites another channel id; an add that collides does nothing; a rename onto a taken name does nothing', async () => {
+  it('the SQL guards: a link never overwrites another channel id; an add that collides does nothing; a rename onto a taken name is refused BUT its hide and audience still land', async () => {
     await S.syncRooms(guild(CHANNELS), INTERN);
     const [[rain]] = (await sequelize.query("SELECT id FROM office_rooms WHERE name = 'Rainmakers'")) as [Array<{ id: number }>, unknown];
     await S.sqlRoomSyncStore.link(rain.id, '599999999999999999');
@@ -62,8 +62,19 @@ describeIfDb('office room sync against Postgres', () => {
     await S.sqlRoomSyncStore.add({ key: 'dc-500000000000000002', name: 'Other', category: 'teams', kind: 'voice', sort: 99, audience: 'staff', hidden: false, channelId: '599999999999999997' });
     await S.sqlRoomSyncStore.update(rain.id, { name: 'New Pod', audience: 'everyone', hidden: true });
     const r = await rows();
-    expect(r.find((x) => x.name === 'Rainmakers')).toMatchObject({ channel_id: '500000000000000001', audience: 'staff', hidden: false });
+    expect(r.find((x) => x.name === 'Rainmakers')).toMatchObject({ channel_id: '500000000000000001', audience: 'everyone', hidden: true }); // privacy is never lost to the rename guard
     expect(r.filter((x) => x.name === 'Rainmakers')).toHaveLength(1);
     expect(r.find((x) => x.name === 'Other')).toBeUndefined();
+  });
+
+  // Coordinator hardening: privacy is never lost to the rename guard.
+  it('a rename that collides leaves the name, and the hide lands; a free rename and an un-hide both land', async () => {
+    const [[lounge]] = (await sequelize.query("SELECT id FROM office_rooms WHERE name = 'Lounge'")) as [Array<{ id: number }>, unknown];
+    await S.sqlRoomSyncStore.update(lounge.id, { name: 'War Room', audience: 'staff', hidden: true });
+    let [[row]] = (await sequelize.query('SELECT name, audience, hidden FROM office_rooms WHERE id = :id', { replacements: { id: lounge.id } })) as [Array<Record<string, unknown>>, unknown];
+    expect(row).toEqual({ name: 'Lounge', audience: 'staff', hidden: true });
+    await S.sqlRoomSyncStore.update(lounge.id, { name: 'Quiet Lounge', audience: 'everyone', hidden: false });
+    [[row]] = (await sequelize.query('SELECT name, audience, hidden FROM office_rooms WHERE id = :id', { replacements: { id: lounge.id } })) as [Array<Record<string, unknown>>, unknown];
+    expect(row).toEqual({ name: 'Quiet Lounge', audience: 'everyone', hidden: false });
   });
 });
