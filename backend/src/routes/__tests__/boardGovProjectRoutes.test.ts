@@ -65,7 +65,7 @@ describe('GET /api/board/gov/:projectId/project (GP2)', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ projectId: P, title: 'City IT', includesPricing: true, bundle: { files: [{ name: 'rfp.zip', size: 10, kind: 'zip' }] } });
     expect(r.body.requirements.estimatedValue).toBe(9);
-    expect(mockLoad.mock.calls[0][0]).toBe(P); expect(mockLoad.mock.calls[0][1]).toMatchObject({ email: 'ali@colaberry.com', isApprover: true });
+    expect(mockLoad.mock.calls[0][0]).toBe(P); expect(mockLoad.mock.calls[0][1]).toEqual({ isApprover: true });
     expect(mockFeed).toHaveBeenCalledWith(P);
     expect(errSpy).not.toHaveBeenCalled();
   });
@@ -86,5 +86,26 @@ describe('GET /api/board/gov/:projectId/project (GP2)', () => {
   it('a body off the declared shape fails loud outside production', async () => {
     mockLoad.mockResolvedValue({ ...record(true), stored_name: '/var/uploads/x.zip' });
     expect((await request(app).get(url).set(as(ALI))).status).toBe(500);
+  });
+});
+
+describe('GP2b: View as narrows pricing to the viewed role', () => {
+  const pricingOf = async (q: string) => {
+    mockLoad.mockImplementation(async (_id: string, who: { isApprover: boolean }) => record(who.isApprover));
+    const r = await request(app).get(url + q).set(as(ALI));
+    expect(r.status).toBe(200);
+    return [mockLoad.mock.calls.at(-1)![1].isApprover, r.body.includesPricing, 'estimatedValue' in r.body.requirements];
+  };
+  it('an approver previewing another role sees what that role sees: no pricing', async () => {
+    for (const q of ['?as=gov_lead', '?as=intern', '?as=', '?as=a&as=b']) expect([q, ...(await pricingOf(q))]).toEqual([q, false, false, false]);
+  });
+  it('no ?as, or ?as=owner (his own tab): pricing as before', async () => {
+    expect(await pricingOf('')).toEqual([true, true, true]);
+    expect(await pricingOf('?as=owner')).toEqual([true, true, true]);
+  });
+  it('View as never widens: a non-approver with ?as=owner still gets no pricing', async () => {
+    mockLoad.mockImplementation(async (_id: string, who: { isApprover: boolean }) => record(who.isApprover));
+    const r = await request(app).get(url + '?as=owner').set(as(RAM));
+    expect(r.body.includesPricing).toBe(false);
   });
 });

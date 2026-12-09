@@ -39,7 +39,7 @@ describeIfDb('govProjectRecordSql against Postgres', () => {
     await run(`CREATE TABLE IF NOT EXISTS gov_proposal_documents (id uuid PRIMARY KEY, delivery_project_id uuid, doc_key text, title text, status text, admin_only boolean,
       order_index int, superseded boolean)`);
     await run(`CREATE TABLE IF NOT EXISTS gov_proposal_document_versions (id serial PRIMARY KEY, document_id uuid, version int, created_at timestamptz, passes boolean, page_count int)`);
-    await run(`CREATE TABLE IF NOT EXISTS gov_proposal_gate_reviews (id serial PRIMARY KEY, document_id uuid, status text, decided_at timestamptz, updated_at timestamptz)`);
+    await run(`CREATE TABLE IF NOT EXISTS gov_proposal_gate_reviews (id serial PRIMARY KEY, document_id uuid, gate text, status text, decided_at timestamptz, updated_at timestamptz)`);
     await run(`CREATE TABLE IF NOT EXISTS gov_proposal_document_gaps (id serial PRIMARY KEY, delivery_project_id uuid, doc_key text, section_key text, question text,
       resolution text, answer text, resolved_at timestamptz, created_at timestamptz DEFAULT now())`);
     await run(`CREATE TABLE IF NOT EXISTS platform_identities (id uuid PRIMARY KEY, primary_email text, display_name text)`);
@@ -57,7 +57,7 @@ describeIfDb('govProjectRecordSql against Postgres', () => {
     await run(`INSERT INTO gov_proposal_documents VALUES (:D1, :P, 'technical', 'Technical', 'drafted', false, 1, false), (:D2, :P, 'forms', 'Forms', 'not_started', false, 2, false),
       (:D3, :P, 'old', 'Old', 'drafted', false, 0, true)`, { D1, D2, D3, P });
     await run(`INSERT INTO gov_proposal_document_versions (document_id, version, created_at, passes, page_count) VALUES (:D1, 1, '2026-12-01', false, 2), (:D1, 2, '2026-12-02', true, 4)`, { D1 });
-    await run(`INSERT INTO gov_proposal_gate_reviews (document_id, status, decided_at, updated_at) VALUES (:D1, 'pending', null, '2026-12-01'), (:D1, 'approved', '2026-12-03', '2026-12-03')`, { D1 });
+    await run(`INSERT INTO gov_proposal_gate_reviews (document_id, gate, status, decided_at, updated_at) VALUES (:D1, 'silver', 'pending', null, '2026-12-01'), (:D1, 'gold', 'approved', '2026-12-03', '2026-12-03')`, { D1 });
     await run(`INSERT INTO gov_proposal_document_gaps (delivery_project_id, doc_key, section_key, question, resolution) VALUES (:P, 'technical', 's', 'Q?', 'open'), (:O, 'x', 'y', 'Other?', 'open')`, { P, O: OTHER });
     await run(`INSERT INTO platform_identities VALUES (:I1, 'ama@colaberry.com', 'Ama'), (:I2, 'gone@colaberry.com', 'Gone')`, { I1, I2 });
     await run(`INSERT INTO delivery_project_members (delivery_project_id, platform_identity_id, delivery_role, status, revoked_at) VALUES
@@ -83,7 +83,7 @@ describeIfDb('govProjectRecordSql against Postgres', () => {
   it('documents: not superseded, ordered, with the latest version and latest gate review', async () => {
     const docs = await S.sqlRecordSource().documents(P);
     expect(docs.map((d) => d.doc_key)).toEqual(['technical', 'forms']);
-    expect(docs[0]).toMatchObject({ version: 2, passes: true, page_count: 4, gate_status: 'approved' });
+    expect(docs[0]).toMatchObject({ version: 2, passes: true, page_count: 4, gate_status: 'approved', gate_name: 'gold' });
     expect(docs[1]).toMatchObject({ version: null, gate_status: null });
   });
 

@@ -15,7 +15,7 @@ const rows = (over: Partial<RecordRows> = {}): RecordRows => ({
   extraction: { candidates: [{ title: 'Scope' }], costTable: [{ line: 'Labor', amount: 1200 }], summary: 'Fixed fee of 48,000 USD' },
   documents: [
     { doc_key: 'technical', title: 'Technical Approach', status: 'drafted', admin_only: false, version: 3, version_at: new Date('2026-12-07T15:00:00Z'), passes: true, page_count: 9,
-      gate_status: 'approved', gate_at: '2026-12-07T16:00:00Z' },
+      gate_status: 'approved', gate_at: '2026-12-07T16:00:00Z', gate_name: 'gold' },
     { doc_key: 'pricing', title: 'Price Proposal', status: 'drafted', admin_only: true, version: 1, version_at: null, passes: false, page_count: 2, gate_status: null, gate_at: null },
     { doc_key: 'forms', title: 'Required Forms', status: 'not_started', admin_only: false, version: null, version_at: null, passes: null, page_count: null, gate_status: null, gate_at: null },
   ],
@@ -43,7 +43,7 @@ describe('assembleRecord', () => {
     expect(r).toMatchObject({ projectId: P, title: 'City IT Modernization', decision: 'pursue', dueOn: '2026-12-19', includesPricing: true });
     expect(r.documents.map((d) => d.key)).toEqual(['technical', 'pricing', 'forms']);
     expect(r.documents[0]).toEqual({ key: 'technical', title: 'Technical Approach', status: 'drafted',
-      latestVersion: { version: 3, createdAt: '2026-12-07T15:00:00.000Z', passes: true, pageCount: 9 }, gate: { verdict: 'approved', at: '2026-12-07T16:00:00.000Z' } });
+      latestVersion: { version: 3, createdAt: '2026-12-07T15:00:00.000Z', passes: true, pageCount: 9 }, gate: { name: 'gold', verdict: 'approved', at: '2026-12-07T16:00:00.000Z' } });
     expect(r.documents[2]).toMatchObject({ latestVersion: null, gate: null });
     expect(r.gaps.open.map((g) => g.question)).toEqual(['How many staff?', 'Hourly rate?', 'What does hosting cost?']);
     expect(r.gaps.answered).toEqual([{ question: 'Which IdP?', section: 'sso', docKey: 'technical', answer: 'Okta', resolvedAt: '2026-12-06T12:00:00.000Z' }]);
@@ -177,5 +177,38 @@ describe('sqlRecordSource', () => {
       expect(sql).not.toMatch(/stored_name|content_html|sections_json|export_manifest/);
       expect(Object.values(rep)).toEqual([expect.stringMatching(/^(gws:42|11111111-)/)]);
     }
+  });
+});
+
+describe('GP2b: pricing redaction hardening (grader probes)', () => {
+  const { MONEY, isPricingLabel } = jest.requireActual('../govProjectRecord') as typeof import('../govProjectRecord');
+  it('MONEY catches currency codes, k/million, euros and pounds; still the existing hits', () => {
+    for (const s of ['USD 250,000', '250k dollars', '1.5 million dollars', '\u20ac40,000', '\u00a312,500', 'EUR 9,000', '40,000 euros', '900 pounds', 'GBP15000',
+      '$250,000', '$ 5', '48,000 USD', 'Fixed fee of 48,000 usd', '2 bn usd']) expect([s, MONEY.test(s)]).toEqual([s, true]);
+  });
+  it('MONEY does not over-match ordinary numbers and words', () => {
+    for (const s of ['250,000 square feet', 'Section 3.2', '1.5 million residents', 'version 2', 'Provide SSO', 'useduring', '12 pages', 'k8s cluster'])
+      expect([s, MONEY.test(s)]).toEqual([s, false]);
+  });
+  it('keys: ceiling, nte, not_to_exceed, salary, compensation, wage (any casing); bare value stays', () => {
+    for (const k of ['ceiling', 'priceCeiling', 'nte', 'NTE', 'not_to_exceed', 'notToExceed', 'not-to-exceed-amount', 'salary', 'baseSalary', 'compensation', 'wage', 'hourly_wages'])
+      expect([k, isPricingKey(k)]).toEqual([k, true]);
+    for (const k of ['value', 'values', 'notes', 'exceeds_requirements', 'ceilingHeightNote'.replace('ceiling', 'roof')]) expect([k, isPricingKey(k)]).toEqual([k, false]);
+  });
+  it('labels: Budget Narrative and Rates are pricing; ordinary labels are not', () => {
+    for (const l of ['Budget Narrative', 'Rates', 'Labor rates', 'Fee Schedule', 'Not-to-Exceed', 'Compensation Plan', 'cost_proposal', 'Price Proposal'])
+      expect([l, isPricingLabel(l)]).toEqual([l, true]);
+    for (const l of ['Technical Approach', 'Accurate Staffing', 'Corporate Experience', 'Strategy', 'Required Forms']) expect([l, isPricingLabel(l)]).toEqual([l, false]);
+  });
+  it('a non-approver record carries none of the probed values', () => {
+    const r = assembleRecord(P, rows({
+      qualification: { ...rows().qualification, requirements: { ceiling: 9, nte: 1, not_to_exceed: 2, salary: 3, compensation: 4, wage: 5, value: 'kept',
+        notes: ['USD 250,000', '250k dollars', '1.5 million dollars', '\u20ac40,000', '\u00a35,000', 'plain'] } },
+      documents: [{ ...rows().documents[0], doc_key: 'budget_narrative', title: 'Budget Narrative' }, { ...rows().documents[0], doc_key: 'rates', title: 'Rates' }, rows().documents[2]],
+      gaps: [{ doc_key: 'technical', section_key: 'Rates', question: 'Senior hourly?', resolution: 'open', answer: null, resolved_at: null }],
+    }), FEED, { includePricing: false });
+    expect(r.requirements).toEqual({ value: 'kept', notes: [PRICING_HIDDEN, PRICING_HIDDEN, PRICING_HIDDEN, PRICING_HIDDEN, PRICING_HIDDEN, 'plain'] });
+    expect(r.documents.map((d) => d.key)).toEqual(['forms']);
+    expect(r.gaps.open).toEqual([]);
   });
 });

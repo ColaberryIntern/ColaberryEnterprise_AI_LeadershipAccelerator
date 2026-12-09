@@ -160,3 +160,16 @@ describe('GP2: "Latest from Basecamp" on the gov Brief', () => {
     }
   });
 });
+
+describe('GP2b: briefFeed', () => {
+  it('returns null and warns when the feed cannot be read at all; the feed otherwise', async () => {
+    jest.resetModules();
+    const feed = jest.fn().mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'TimeoutError' })).mockResolvedValueOnce({ items: [] });
+    jest.doMock('../govBcFeed', () => ({ govBcFeed: () => ({ feed }) }));
+    const { briefFeed } = await import('../boardBriefTicket');
+    expect(await briefFeed('p1')).toBeNull();
+    expect(warnSpy.mock.calls.map((c) => JSON.parse(String(c[0])).event)).toContain('board_brief_feed_failed');
+    expect(await briefFeed('p1')).toEqual({ items: [] });
+    jest.dontMock('../govBcFeed');
+  });
+});

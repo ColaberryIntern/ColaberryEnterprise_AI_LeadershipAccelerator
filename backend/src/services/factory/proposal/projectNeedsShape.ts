@@ -50,7 +50,7 @@ export interface NeedVersionRow { doc_key: string; superseded: boolean; findings
 
 /**
  * PURE (GP1b): one project's open needs from its rows: open gap needs, current-version findings + Gold state, and the
- * need keys already resolved. collectProjectNeeds and the batched collectNeedsForProjects both shape through here, so a
+ * need keys already resolved. collectProjectNeeds (one project) and the board's batched need counts (services/board/govNeedCounts.ts, needCountsFrom) both shape through here, so a
  * card's count and the card's list can never disagree.
  */
 export function needsFromRows(gaps: Array<{ need: unknown; suggestions: unknown }>, versions: NeedVersionRow[], resolvedKeys: Set<string>): HumanNeed[] {

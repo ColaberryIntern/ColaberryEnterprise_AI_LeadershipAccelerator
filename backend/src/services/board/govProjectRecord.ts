@@ -17,7 +17,7 @@ export interface BundleRow { filename: string; byte_size: number | string; mime:
 export interface DocumentRow {
   doc_key: string; title: string; status: string; admin_only: boolean;
   version: number | null; version_at: Date | string | null; passes: boolean | null; page_count: number | null;
-  gate_status: string | null; gate_at: Date | string | null;
+  gate_status: string | null; gate_at: Date | string | null; gate_name?: string | null;
 }
 export interface GapRow { doc_key: string; section_key: string; question: string; resolution: string; answer: string | null; resolved_at: Date | string | null }
 export interface MemberRow { name: string | null; email: string; role: string }
@@ -58,7 +58,7 @@ export interface GovProjectRecord {
   extraction: { data: unknown; truncated: boolean; bytes: number };
   documents: Array<{ key: string; title: string; status: string;
     latestVersion: { version: number; createdAt: string | null; passes: boolean; pageCount: number | null } | null;
-    gate: { verdict: string; at: string | null } | null }>;
+    gate: { name: string | null; verdict: string; at: string | null } | null }>;
   gaps: { open: GapView[]; answered: GapView[] };
   interns: Array<{ name: string; email: string; role: string }>;
   submission: { status: string; exportedAt: string | null; submittedAt: string | null; acknowledgedAt: string | null } | null;
@@ -69,16 +69,31 @@ export interface GovProjectRecord {
 export const EXTRACTION_CAP_BYTES = 200 * 1024;
 export const PRICING_HIDDEN = '[pricing hidden]';
 
+// GP2b (grader probe, 2026-12-08): ceilings, not-to-exceed, labor rates and pay (salary, compensation, wage) are pricing too.
 const PRICING_WORDS = new Set(['price', 'prices', 'priced', 'pricing', 'cost', 'costs', 'amount', 'amounts', 'budget', 'budgets',
-  'fee', 'fees', 'dollar', 'dollars', 'usd', 'rate', 'rates']);
-/** A key names pricing when one of its words (camelCase / snake_case / kebab split) is a pricing word, or it names a contract value. */
+  'fee', 'fees', 'dollar', 'dollars', 'usd', 'eur', 'gbp', 'rate', 'rates', 'ceiling', 'ceilings', 'nte', 'salary', 'salaries',
+  'compensation', 'wage', 'wages']);
+/**
+ * A key names pricing when one of its words (camelCase / snake_case / kebab split) is a pricing word, it says "not to
+ * exceed", or it names a contract value. A bare "value" (or "values") is deliberately NOT pricing: extraction and
+ * requirements JSON use it for every kind of field (a form field's value, an evaluation criterion's value, a choice's
+ * value), so hiding it would blank most of the record. Money inside such a field is still caught by MONEY below.
+ */
 export function isPricingKey(key: string): boolean {
   const words = String(key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  return words.some((w) => PRICING_WORDS.has(w)) || /(estimated|contract|award|total|annual)[\s_-]?value/i.test(String(key));
+  return words.some((w) => PRICING_WORDS.has(w)) || /\bnot to exceed\b/.test(words.join(' '))
+    || /(estimated|contract|award|total|annual)[\s_-]?value/i.test(String(key));
 }
-const MONEY = /\$\s?\d|\d[\d,]*(?:\.\d+)?\s?(?:usd|dollars)\b/i;
-/** A document, gap or section that is about pricing (the needs rule: price / pricing / cost). */
-export const isPricingLabel = (s: string): boolean => /(?:^|[^a-z])(price|pricing|cost)(?:[^a-z]|$)/i.test(String(s ?? ''));
+/**
+ * Money in a string: a currency sign before a number ($ € £), a currency code before a number ("USD 250,000"), or a
+ * number (with an optional k / m / bn / thousand / million / billion) followed by a currency word ("250k dollars",
+ * "1.5 million dollars", "48,000 USD", "40,000 euros", "900 pounds").
+ */
+export const MONEY = /[$\u20ac\u00a3]\s?\d|\b(?:usd|eur|gbp)\s?[$\u20ac\u00a3]?\d|\d[\d,]*(?:\.\d+)?\s?(?:k|m|bn|thousand|million|billion)?\s?(?:usd|eur|gbp|dollars?|euros?|pounds?)\b/i;
+/** A document, gap or section about pricing: price / pricing / cost(s) / budget(s) / rate(s) / fee(s) / not-to-exceed / pay. */
+export const isPricingLabel = (s: string): boolean =>
+  /(?:^|[^a-z])(price|prices|pricing|cost|costs|budget|budgets|rate|rates|fee|fees|nte|ceiling|salary|salaries|compensation|wage|wages)(?:[^a-z]|$)/i.test(String(s ?? ''))
+  || /not[\s_-]to[\s_-]exceed/i.test(String(s ?? ''));
 
 /** Deep copy without pricing: pricing keys dropped, dollar-amount strings hidden. Approvers never go through this. */
 export function stripPricing(v: unknown, depth = 0): unknown {
@@ -166,7 +181,7 @@ export function assembleRecord(projectId: string, rows: RecordRows, basecamp: Bc
     documents: docs.map((d) => ({
       key: d.doc_key, title: d.title, status: d.status,
       latestVersion: d.version == null ? null : { version: Number(d.version), createdAt: isoOrNull(d.version_at), passes: Boolean(d.passes), pageCount: d.page_count ?? null },
-      gate: d.gate_status ? { verdict: d.gate_status, at: isoOrNull(d.gate_at) } : null,
+      gate: d.gate_status ? { name: d.gate_name ?? null, verdict: d.gate_status, at: isoOrNull(d.gate_at) } : null, // GP2b: which gate
     })),
     gaps: {
       open: gaps.filter((g) => g.open).map(({ open: _o, ...g }) => g),

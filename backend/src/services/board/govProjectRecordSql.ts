@@ -41,11 +41,11 @@ export function sqlRecordSource(q: Q = defaultQ): RecordSource {
     },
     documents: (projectId) => q<DocumentRow>(`SELECT d.doc_key, d.title, d.status, d.admin_only,
           v.version, v.created_at AS version_at, v.passes, v.page_count,
-          gr.status AS gate_status, COALESCE(gr.decided_at, gr.updated_at) AS gate_at
+          gr.gate AS gate_name, gr.status AS gate_status, COALESCE(gr.decided_at, gr.updated_at) AS gate_at
         FROM gov_proposal_documents d
         LEFT JOIN LATERAL (SELECT version, created_at, passes, page_count FROM gov_proposal_document_versions
           WHERE document_id = d.id ORDER BY version DESC LIMIT 1) v ON true
-        LEFT JOIN LATERAL (SELECT status, decided_at, updated_at FROM gov_proposal_gate_reviews
+        LEFT JOIN LATERAL (SELECT gate, status, decided_at, updated_at FROM gov_proposal_gate_reviews
           WHERE document_id = d.id ORDER BY updated_at DESC LIMIT 1) gr ON true
         WHERE d.delivery_project_id = :projectId AND d.superseded = false
         ORDER BY d.order_index, d.doc_key LIMIT 200`, { projectId }),
