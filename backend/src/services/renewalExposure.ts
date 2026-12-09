@@ -41,24 +41,25 @@
  *
  * TWO NUMBERS, NOT ONE
  * --------------------
- * Every month reports nominal and realization-adjusted value, because **46.3% of billed
+ * Every month reports nominal and realization-adjusted value, because **39.0% of billed
  * dollars actually clear** (measured; see `scripts/artifacts/tickets/turnaroundData.js`).
  *
- * THAT 46.3% IS NOW KNOWN TO BE OPTIMISTIC, and this module still uses it. The 2026-12-07
- * processor read appeared to corroborate it at 44.9%, but that read did not recognize
+ * THAT RATE WAS 46.3% UNTIL 2026-12-08, and it was optimistic. The 2026-12-07 processor
+ * read appeared to corroborate the old figure at 44.9%, but that read did not recognize
  * `ReverseNSF` - a bank draft reversed for insufficient funds, and the single largest
  * failure status on the account - so it counted $45,855 of bounced drafts as neither
  * collected nor failed. Re-measured on 2026-12-08 with that status read correctly:
  * **$145,090 collected of $372,131 attempted over the twelve complete months to 30
  * November, which is 39.0%**, and 55.4% of individual charges fail.
  *
- * So every realization-adjusted figure this module produces reads roughly 19% high. The
- * constant was deliberately NOT changed here: it belongs to `turnaroundData.js`, it is
- * measured on a different basis, and moving a reported exposure number is a decision with
- * an owner rather than a side effect of a billing cleanup. Treat the adjusted column as an
- * upper bound until that constant is re-measured.
+ * Every realization-adjusted figure this module produced before that change read roughly
+ * 19% high. The constant was held at 46.3% for one day rather than moved silently, because
+ * it belongs to `turnaroundData.js` and a reported exposure number has an owner. Ali made
+ * that call on 2026-12-08 and the constant now reads 0.390 there, with every figure
+ * derived from it recomputed in the same change.
+ *
  * Planning a retention budget against nominal exposure overstates what is at stake by
- * roughly 2.2x, and planning against realized exposure understates what a save is worth
+ * roughly 2.6x, and planning against realized exposure understates what a save is worth
  * to a member. Both belong on the page.
  *
  * WHAT IT DOES NOT DO

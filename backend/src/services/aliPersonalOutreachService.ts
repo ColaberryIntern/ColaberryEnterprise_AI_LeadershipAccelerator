@@ -16,14 +16,22 @@ const MAX_ENROLL_PER_DAY = 50;
 export const CAMPAIGN_NAME = 'Ali Personal Outreach';
 export const CAMPAIGN_TYPE = 'executive_outreach';
 
-/** Ali's signature — plain text style like Gmail, not a styled corporate block */
+/**
+ * Ali's signature, appended to every executive_outreach campaign with settings.ali_signature
+ * (Ali Personal Outreach and the Red Carpet chapters). Plain text like Gmail, never a styled block:
+ * Ali chose this 2026-12-09 over his full HTML signature because, in cold email, a logo image and
+ * extra buttons hurt inbox placement, draw security-scanner clicks and compete with the one ask.
+ * The site and address are deliberately NOT <a> links (no extra tracked links). The postal address
+ * must stay: this is the only place these emails carry it (CAN-SPAM).
+ */
 export const ALI_SIGNATURE = `
 <br><br>
 --<br>
 Ali Muwwakkil<br>
-Managing Director<br>
-Data Scientist | Forward Deployed AI Engineer<br>
-200 Chisholm Place, Suite 200 Plano, TX 75075`;
+Managing Director | Forward Deployed Engineer<br>
+Colaberry Inc. &middot; We Build AI Systems. We Build AI Talent.<br>
+ali@colaberry.com &middot; enterprise.colaberry.ai<br>
+200 Chisholm Place, Suite 200, Plano, TX 75075`;
 
 /**
  * Find high-intent leads who haven't been enrolled in Ali Personal Outreach yet.

@@ -15,7 +15,27 @@
 const fs = require('fs');
 
 const KIT = '/tmp/ali-signature';
-const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director / Forward Deployed AI Engineer', 'Colaberry Inc.', '', '200 Chisholm Place, Suite 200, Plano, TX 75075', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Design Your AI Organization: https://advisor.colaberry.ai/advisory'].join('\n');
+/**
+ * The signature this build of the sender is meant to use, as a sha256 of ali_signature.html with
+ * line endings normalised to LF.
+ *
+ * WHY. The kit that actually sends lives at /root/ali-signature on the prod host and is copied up
+ * by hand; it does not move with a merge or a deploy. On 2026-12-05 the host was found still
+ * signing Ali "AI Systems Architect", a title retired on 2026-11-17. It had been wrong for three
+ * weeks and was noticed by eye, not by a check. The failure that catches is the PARTIAL copy: this
+ * file updated and the signature beside it not, or the reverse. Those two now cannot disagree
+ * without the send stopping and saying so.
+ *
+ * It cannot catch a host where EVERY file is equally old, because nothing on the host knows what
+ * the repo says. verifyKit.sh is the half that catches that, by comparing from the repo side.
+ */
+const EXPECTED_SIG_SHA256 = '4c1105afc886506b85b174f89ced7f73a7601abdab7cb185791b5e08c1d1c3cc';
+const sigFingerprint = (html) => require('crypto').createHash('sha256').update(String(html).replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+// The text half of multipart/alternative. It mirrors ali_signature.html line for line, because a reader whose client
+// shows the text part must see the same person, the same promise and the same two offers, not an older signature.
+// 9 Dec 2026: rebranded with the HTML block. The postal address came out on Ali's instruction; this path is his 1:1
+// and staff mail. The campaign senders keep theirs, because commercial mail needs it under CAN-SPAM.
+const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director | Forward Deployed AI Engineer', 'Colaberry Inc.', '', 'We Build AI Systems. We Build AI Talent.', 'Reimagining how humans and AI work together.', 'AI training, business process redesign & custom AI software.', '', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Transform Your Business with AI: https://enterprise.colaberry.ai', 'Become a Forward Deployed AI Engineer: https://myfreeaiclass.com'].join('\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // 4 Dec 2026 (Ali: "You are sending out fake links. Prevent that from happening"). Two faults, both fixed here:
 //  1. Sentence punctuation after a URL became part of the link: "...open-house." pointed at /open-house. (a dead page).
@@ -88,6 +108,15 @@ async function main() {
   const fails = bodyGuards(body, j);
   if (fails.length) { console.log(JSON.stringify({ error: 'guard', fails })); process.exit(1); }
   const sigHtml = fs.readFileSync(`${KIT}/ali_signature.html`, 'utf8');
+  const sigSha = sigFingerprint(sigHtml);
+  if (sigSha !== EXPECTED_SIG_SHA256) {
+    console.log(JSON.stringify({
+      error: 'the signature on this host is not the one this sender expects',
+      expected: EXPECTED_SIG_SHA256.slice(0, 16), found: sigSha.slice(0, 16),
+      fix: 'copy .claude/skills/inbox-zero/{assets/ali_signature.html,assets/ali_signature_logo.png,scripts/sendAsAli.js} to /root/ali-signature together, then retry',
+    }));
+    process.exit(1);
+  }
   const cid = (sigHtml.match(/cid:([^"']+)/) || [])[1];
   const paragraphs = renderBody(body);
   const rendered = renderedGuards(paragraphs);
@@ -106,7 +135,7 @@ async function main() {
   const attachments = [{ filename: 'colaberry-logo.png', path: `${KIT}/ali_signature_logo.png`, cid, contentDisposition: 'inline' }, ...(j.attachments || []).map((a) => ({ filename: a.filename, path: a.path }))];
   const bcc = [j.bcc, 'ali@colaberry.com'].filter(Boolean).join(', ');
   const links = [...paragraphs.matchAll(/href="([^"]*)"/gi)].map((m) => m[1]);
-  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, click_tracking: 'off', links, html_signature: /alt="Colaberry"/.test(html), logo_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
+  const summary = { to: j.to, cc: j.cc || null, bcc, subject: j.subject, threaded: !!headers.inReplyTo, click_tracking: 'off', links, html_signature: /alt="Colaberry"/.test(html), signature_sha: sigSha.slice(0, 16), signature_title: (sigHtml.match(/Managing Director[^<]*/) || [''])[0], logo_cid: cid, attachments: attachments.slice(1).map((a) => a.filename) };
   if (j.dry) { console.log(JSON.stringify({ dry: true, ...summary })); console.log('\n' + text); process.exit(0); }
   const nodemailer = require('nodemailer');
   const t = nodemailer.createTransport({ host: 'smtp.mandrillapp.com', port: 587, secure: false, auth: { user: 'apikey', pass: process.env.MANDRILL_API_KEY } });
@@ -115,7 +144,7 @@ async function main() {
   process.exit(0);
 }
 
-module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS };
+module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS, PLAIN_SIG, EXPECTED_SIG_SHA256, sigFingerprint };
 
 if (process.env.SEND_JSON) {
   main().catch((e) => { console.log(JSON.stringify({ error: e.message.slice(0, 300) })); process.exit(1); });

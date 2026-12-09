@@ -24,7 +24,9 @@ jest.mock('../../services/settingsService', () => ({
   getTestOverrides: jest.fn().mockResolvedValue({ enabled: false }),
 }));
 jest.mock('../../services/leads/ghlAccountRouting', () => ({
-  resolveGhlAccountForSource: jest.fn().mockResolvedValue({ status: 'ready', account: { apiKey: 'k', accountKey: 'default' } }),
+  resolveGhlAccountForSource: jest.fn().mockResolvedValue({ status: 'ready', routedBy: 'default', account: { token: 'pit-k', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'default' } }),
+  // Routing is brand-first now, so this is the entry point the mirror actually calls.
+  resolveGhlAccountForLead: jest.fn().mockResolvedValue({ status: 'ready', routedBy: 'default', account: { token: 'pit-k', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'default' } }),
 }));
 jest.mock('../../services/growthJourney/classificationService', () => ({ classifySubject: jest.fn().mockResolvedValue({ status: 'skipped' }) }));
 jest.mock('../../services/workforce/ticketReplyService', () => ({ handleTicketReplyEmail: jest.fn() }));
@@ -105,9 +107,9 @@ describe('GHL mirror on an inbound email reply', () => {
     await handleMandrillInbound(req, res);
     await flush();
     expect(addContactNote).toHaveBeenCalledTimes(1);
-    const [contactId, note, apiKey] = addContactNote.mock.calls[0];
+    const [contactId, note, credential] = addContactNote.mock.calls[0];
     expect(contactId).toBe('ghl-501');
-    expect(apiKey).toBe('k');
+    expect(credential).toEqual({ token: 'pit-k', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'default' });
     expect(note).toContain('Email reply received');
     expect(note).toContain('Yes, see you there');
     expect(res.status).toHaveBeenCalledWith(200);

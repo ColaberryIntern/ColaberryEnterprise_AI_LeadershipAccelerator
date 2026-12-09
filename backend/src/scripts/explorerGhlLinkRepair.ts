@@ -73,6 +73,7 @@ import {
   planLinks,
 } from './lib/explorerGhlLinkPlan';
 import { getSetting } from '../services/settingsService';
+import type { GhlCredential } from '../services/ghl/ghlCredentials';
 
 const CORRELATION_ID = crypto.randomUUID();
 
@@ -206,7 +207,7 @@ const digits = (v: string | null): string => (v || '').replace(/\D/g, '');
 /** Run Phase 1's matcher over the candidates and keep only the ones found in GoHighLevel. */
 async function collectMatches(
   candidates: CandidateRow[],
-  ready: Map<string, { accountKey: string; apiKey: string }>
+  ready: Map<string, { accountKey: string; credential: GhlCredential }>
 ): Promise<{ matches: MatchRow[]; unmatched: number; unresolved: number }> {
   const matches: MatchRow[] = [];
   let unmatched = 0;

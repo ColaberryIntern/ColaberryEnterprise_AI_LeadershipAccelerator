@@ -19,8 +19,13 @@ jest.mock('../settingsService', () => ({
   getTestOverrides: (...a: unknown[]) => getTestOverrides(...a),
 }));
 jest.mock('../leads/ghlAccountRouting', () => ({
+  // The orchestrator resolves BRAND-FIRST now, so this is the function it calls. The
+  // source-only one is mocked to the same spy so a regression back to it still routes
+  // through these fixtures rather than silently reaching the real module.
+  resolveGhlAccountForLead: (...a: unknown[]) => resolveRoute(...a),
   resolveGhlAccountForSource: (...a: unknown[]) => resolveRoute(...a),
   ROUTES_SETTING: 'ghl_account_routes',
+  BRAND_ROUTES_SETTING: 'ghl_brand_routes',
 }));
 jest.mock('../activityService', () => ({ logActivity: (...a: unknown[]) => logActivity(...a) }));
 
@@ -117,7 +122,11 @@ describe('T214 — an unreadable route map is withheld, and SAYS SO', () => {
     // The control. Without it, "a row is written" would also hold for a run that
     // logs a withheld row on every sync, which would make the signal useless.
     resolveRoute.mockResolvedValue({
-      status: 'ready', account: { apiKey: 'k', accountKey: 'default' },
+      status: 'ready',
+      routedBy: 'default',
+      // A v2 credential is a token AND a location: the location rides the request now, so a
+      // fixture without one would not exercise the real URL shape.
+      account: { token: 'pit-k', locationId: 'JFWwp8q7l6T12NWTIOKG', accountKey: 'default' },
     });
     await syncLeadToGhl(lead as never).catch(() => undefined);
     const withheld = logActivity.mock.calls.filter(
@@ -130,15 +139,23 @@ describe('T214 — an unreadable route map is withheld, and SAYS SO', () => {
     // a production CRM, one of them a contact-CREATE POST.
     expect(fetchSpy).toHaveBeenCalled();
     for (const call of fetchSpy.mock.calls) {
-      expect(String(call[0])).toContain('rest.gohighlevel.com');
+      // v1 is retired. Every request must go to the v2 host, and must name the location the
+      // credential is scoped to, because v2 takes it from the caller.
+      expect(String(call[0])).toContain('services.leadconnectorhq.com');
+      expect(String(call[0])).not.toContain('rest.gohighlevel.com');
     }
   });
 
   it('reaches no network on ANY withheld reason — the nothing-sends guarantee', async () => {
     for (const route of [
       { status: 'routes_unreadable', settingKey: 'ghl_account_routes' },
-      { status: 'unconfigured', accountKey: 'x', settingKey: 'ghl_api_key_x' },
+      { status: 'routes_unreadable', settingKey: 'ghl_brand_routes' },
+      { status: 'unconfigured', accountKey: 'x', settingKey: 'ghl_v2_token_x' },
       { status: 'no_credentials' },
+      // Added with brand routing: a brand we could not READ is not a brand we do not have.
+      // If this fell through to the source map instead of withholding, a training lead would
+      // land in the Agent Cory AI dialer, which is the bug brand routing exists to fix.
+      { status: 'brand_unreadable' },
     ]) {
       fetchSpy.mockClear();
       resolveRoute.mockResolvedValue(route);

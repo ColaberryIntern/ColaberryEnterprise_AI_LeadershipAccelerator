@@ -12,6 +12,7 @@
  *   node scripts/backfillBuildManifests.js --dry-run        # preview manifests, no POST
  *   node scripts/backfillBuildManifests.js --since 7.days   # tighter window
  *   node scripts/backfillBuildManifests.js --max 100        # cap commit count
+ *   node scripts/backfillBuildManifests.js --commits a1b2,c3d4  # only these commits
  *
  * Env:
  *   CAPTURE_BASE   override base URL (default https://enterprise.colaberry.ai)
@@ -35,6 +36,7 @@ const TOKEN = process.env.CAPTURE_TOKEN
   || (fs.existsSync(TOKEN_FILE) ? fs.readFileSync(TOKEN_FILE, 'utf8').trim() : null);
 
 const PROJECT_ID = 'fcce50ef-fe01-471d-a3ff-cd6948d092c2';
+const GH_REPO = process.env.GH_REPO || 'ColaberryIntern/ColaberryEnterprise_AI_LeadershipAccelerator';
 const REPO_PATH_RX = /^(?!\/)(?!.*\.\.\/)[A-Za-z0-9._\-/]+$/;
 
 // ─── CLI parsing ───────────────────────────────────────────────────────
@@ -44,8 +46,14 @@ const sinceFlag = args.indexOf('--since');
 const sinceArg = sinceFlag >= 0 ? args[sinceFlag + 1] : '14.days';
 const maxFlag = args.indexOf('--max');
 const maxArg = maxFlag >= 0 ? parseInt(args[maxFlag + 1], 10) : 100;
+// --commits lets one session emit only its own commits. Without it the walk is
+// time-boxed and picks up other sessions' commits landing in the same window.
+const commitsFlag = args.indexOf('--commits');
+const commitsArg = commitsFlag >= 0 && args[commitsFlag + 1]
+  ? args[commitsFlag + 1].split(',').map(c => c.trim()).filter(Boolean)
+  : null;
 
-if (!TOKEN) {
+if (!TOKEN && require.main === module) {
   console.error('[backfill] No JWT at scripts/.ali_jwt.txt and no CAPTURE_TOKEN env. Aborting.');
   process.exit(2);
 }
@@ -57,14 +65,82 @@ function git(argv) {
   return execFileSync('git', argv, { encoding: 'utf8', cwd: REPO_ROOT }).trim();
 }
 
+// ─── Real CI conclusion per commit ─────────────────────────────────
+// This used to be a hardcoded { check: 'tsc', status: 'pass' } on the reasoning
+// that "every recent sprint passed tsc". That is not true commit by commit, and
+// a backfill that asserts it writes unverified passes into the portal's state
+// map. We read the commit's own typecheck conclusions from GitHub instead, and
+// report 'skipped' when they cannot be determined rather than guessing a pass.
+const ciCache = new Map();
+
+function ghJq(endpoint, jq) {
+  return execFileSync('gh', ['api', endpoint, '--jq', jq], {
+    encoding: 'utf8', cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'ignore'],
+  }).trim();
+}
+
+// Typecheck conclusions recorded against one sha, as a list like ['success',...].
+function typecheckConclusions(sha) {
+  const out = ghJq(
+    `repos/${GH_REPO}/commits/${sha}/check-runs`,
+    '[.check_runs[]|select(.name|test("typecheck";"i"))|.conclusion//"pending"]|join(",")',
+  );
+  return out ? out.split(',').filter(Boolean) : [];
+}
+
+function verdict(parts, where) {
+  // An empty list is no evidence, and [].every() is vacuously true - without
+  // this guard "nothing failed" would read as a pass, which is the exact
+  // defect this function replaced.
+  if (!parts.length) {
+    return { check: 'tsc', status: 'skipped', details: `no typecheck conclusions ${where}` };
+  }
+  if (parts.every(c => c === 'success')) {
+    return { check: 'tsc', status: 'pass', details: `${parts.length} typecheck checks succeeded ${where}` };
+  }
+  if (parts.some(c => c === 'failure' || c === 'timed_out')) {
+    return { check: 'tsc', status: 'fail', details: `typecheck ${where}: ${parts.join(', ')}` };
+  }
+  return { check: 'tsc', status: 'skipped', details: `typecheck not concluded ${where}: ${parts.join(', ')}` };
+}
+
+function tscResultFor(hash) {
+  if (ciCache.has(hash)) return ciCache.get(hash);
+  const short = hash.slice(0, 7);
+  let result;
+  try {
+    const own = typecheckConclusions(hash);
+    if (own.length) {
+      result = verdict(own, `at commit ${short}`);
+    } else {
+      // CI records check-runs only against the head of each push, so an
+      // intermediate commit has none of its own. Its change was still checked,
+      // at the head of the pull request that carried it - attribute that, and
+      // name where the evidence came from so the claim stays auditable.
+      const head = ghJq(`repos/${GH_REPO}/commits/${hash}/pulls`, '.[0].head.sha//""');
+      const num = ghJq(`repos/${GH_REPO}/commits/${hash}/pulls`, '.[0].number//""');
+      const viaHead = head && head !== hash ? typecheckConclusions(head) : [];
+      result = viaHead.length
+        ? verdict(viaHead, `at PR #${num} head ${head.slice(0, 7)}, which carried ${short}`)
+        : { check: 'tsc', status: 'skipped', details: `no typecheck run recorded for ${short} or its pull request head` };
+    }
+  } catch (err) {
+    result = { check: 'tsc', status: 'skipped', details: `typecheck state unavailable for ${short} (${err.code || 'gh lookup failed'})` };
+  }
+  ciCache.set(hash, result);
+  return result;
+}
+
 function getCommits() {
   const sinceISO = sinceArg.replace('.', ' '); // "14.days" → "14 days"
-  const raw = git([
-    'log', '--no-merges',
-    `--since=${sinceISO} ago`,
-    '--pretty=format:%H|%aI|%s',
-    `--max-count=${maxArg}`,
-  ]);
+  const raw = commitsArg
+    ? git(['log', '--no-walk', '--no-merges', '--pretty=format:%H|%aI|%s', ...commitsArg])
+    : git([
+      'log', '--no-merges',
+      `--since=${sinceISO} ago`,
+      '--pretty=format:%H|%aI|%s',
+      `--max-count=${maxArg}`,
+    ]);
   if (!raw) return [];
   return raw.split('\n').map(line => {
     const [hash, isoDate, ...rest] = line.split('|');
@@ -179,12 +255,8 @@ function buildManifest(commit, changed) {
     }
   }
 
-  // Validation: every recent sprint passed tsc, so assert that.
-  const validation_results = [{
-    check: 'tsc',
-    status: 'pass',
-    details: `tsc --noEmit passed at commit ${commit.hash.slice(0, 7)}`,
-  }];
+  // Validation: read what CI actually concluded for this commit.
+  const validation_results = [tscResultFor(commit.hash)];
 
   // System impact hint based on the commit subject.
   const subject = commit.subject.toLowerCase();
@@ -246,7 +318,11 @@ function postManifest(manifest) {
 }
 
 // ─── Main ──────────────────────────────────────────────────────────────
-(async () => {
+// Exported for scripts/__tests__/backfillBuildManifests.test.sh. The CLI below
+// runs only as a program, so requiring this file does not emit anything.
+module.exports = { verdict };
+
+if (require.main === module) (async () => {
   console.log(`\n┌─────────────────────────────────────────────────────────────────────┐`);
   console.log(`│  BUILD MANIFEST BACKFILL                                             │`);
   console.log(`│  ${(dryRun ? 'DRY RUN' : 'LIVE').padEnd(67)}│`);
@@ -270,7 +346,8 @@ function postManifest(manifest) {
     process.stdout.write(`  ${c.hash.slice(0, 7)}  ${c.subject.slice(0, 58).padEnd(58)}  ${String(totalFiles).padStart(3)} files  `);
 
     if (dryRun) {
-      console.log(`(dry-run)`);
+      const v = manifest.validation_results[0];
+      console.log(`(dry-run)  tsc=${v.status}`);
       ok += 1;
       continue;
     }

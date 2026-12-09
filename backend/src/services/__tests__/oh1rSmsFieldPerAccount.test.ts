@@ -4,6 +4,9 @@
  * text the scheduler wrote there was saved on the contact and never sent. Pinned here: each
  * account's text field comes from `ghl_sms_field_<account>`, absent means the historical field,
  * an unreadable value means no target (never a guess), and sendSmsViaGhl writes the field given.
+ *
+ * Rewritten for API v2 (Dec 7): the target now carries a credential PAIR (token plus locationId)
+ * instead of a bare key. The field-selection behaviour this file pins is unchanged.
  */
 const settings: Record<string, unknown> = {};
 jest.mock('../settingsService', () => ({ getSetting: jest.fn(async (k: string) => settings[k]) }));
@@ -13,21 +16,35 @@ import { ghlSmsTargetForSource, parseSmsField, DEFAULT_SMS_FIELD } from '../lead
 describe('ghlSmsTargetForSource', () => {
   beforeEach(() => {
     for (const k of Object.keys(settings)) delete settings[k];
-    settings.ghl_api_key = 'default-key';
-    settings.ghl_api_key_school_of_data_analytics = 'school-key';
+    settings.ghl_v2_token = 'default-token';
+    settings.ghl_v2_location = 'default-location';
+    settings.ghl_v2_token_school_of_data_analytics = 'school-token';
+    settings.ghl_v2_location_school_of_data_analytics = 'school-location';
     settings.ghl_account_routes = JSON.stringify({ open_house: 'school_of_data_analytics' });
     settings.ghl_sms_field_school_of_data_analytics = 'support_issue_ticket_4';
   });
 
-  it("gives an open house lead the School key and the School workflow's field", async () => {
+  it("gives an open house lead the School credential and the School workflow's field", async () => {
     expect(await ghlSmsTargetForSource('open_house')).toEqual({
-      apiKey: 'school-key', accountKey: 'school_of_data_analytics', smsField: 'support_issue_ticket_4',
+      credential: {
+        token: 'school-token',
+        locationId: 'school-location',
+        accountKey: 'school_of_data_analytics',
+      },
+      accountKey: 'school_of_data_analytics',
+      smsField: 'support_issue_ticket_4',
     });
   });
 
   it('keeps the default account on cory_sms_composed when no field is configured', async () => {
     expect(await ghlSmsTargetForSource('apollo')).toEqual({
-      apiKey: 'default-key', accountKey: 'default', smsField: 'cory_sms_composed',
+      credential: {
+        token: 'default-token',
+        locationId: 'default-location',
+        accountKey: 'default',
+      },
+      accountKey: 'default',
+      smsField: 'cory_sms_composed',
     });
   });
 
@@ -55,16 +72,30 @@ describe('parseSmsField', () => {
 });
 
 describe('sendSmsViaGhl', () => {
-  const fetchMock = jest.fn(async (..._args: any[]) => ({ ok: true, status: 200, json: async () => ({}), text: async () => '' }));
-  beforeAll(() => { (global as any).fetch = fetchMock; settings.ghl_api_key = 'default-key'; });
+  const fetchMock = jest.fn(async (..._args: any[]) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({}),
+    text: async () => '{}',
+  }));
+  beforeAll(() => {
+    (global as any).fetch = fetchMock;
+    settings.ghl_v2_token = 'default-token';
+    settings.ghl_v2_location = 'default-location';
+  });
 
-  it('writes the field it is given, with the key it is given', async () => {
+  it('writes the field it is given, with the credential it is given', async () => {
     const { sendSmsViaGhl } = await import('../ghlService');
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    await sendSmsViaGhl('contact-1', 'Hi, the Open House starts at 6:30 PM today.', 'school-key', 'support_issue_ticket_4');
+    await sendSmsViaGhl(
+      'contact-1',
+      'Hi, the Open House starts at 6:30 PM today.',
+      { token: 'school-token', locationId: 'school-location', accountKey: 'school_of_data_analytics' },
+      'support_issue_ticket_4'
+    );
     const [url, init] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1] as [string, any];
     expect(url).toContain('/contacts/contact-1');
-    expect(JSON.stringify(init.headers)).toContain('school-key');
+    expect(JSON.stringify(init.headers)).toContain('school-token');
     expect(init.body).toContain('support_issue_ticket_4');
     expect(init.body).not.toContain('cory_sms_composed');
   });

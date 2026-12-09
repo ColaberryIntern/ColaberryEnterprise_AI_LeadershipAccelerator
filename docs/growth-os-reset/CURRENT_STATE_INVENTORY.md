@@ -52,8 +52,8 @@ A file named in prose without a line number is **not** evidence. Only the cited 
 The evidence, one citation per line:
 
 - Claim 1 — `backend/src/models/Lead.ts:102` → "declare ghl_contact_id: string | null;"
-- Claim 2 — `backend/src/services/leads/ghlAccountRouting.ts:132` → "const accountKey = routes[group] || DEFAULT_ACCOUNT;"
-- Claim 3 — `backend/src/services/ghlService.ts:54` → "const GHL_BASE = 'https://rest.gohighlevel.com/v1';"
+- Claim 2 — `backend/src/services/leads/ghlAccountRouting.ts:179` → "  const routed = routes[group];"
+- Claim 3 — `backend/src/services/ghl/ghlV2Transport.ts:29` → "export const GHL_V2_BASE = 'https://services.leadconnectorhq.com';" (v1 retired 2026-12-06; the host and the now-mandatory `Version` header moved to `ghl/ghlV2Transport.ts`, the only place either appears)
 - Claim 4 — `backend/src/routes/calendarRoutes.ts:6` → "router.get('/api/calendar/availability', handleGetAvailability);"
 - Claim 4 — `backend/src/services/calendarService.ts:228` → "export async function createBooking(data: BookingInput, target: CalendarTarget = defaultCalendar()): Promise<BookingResult> {"
 - Claim 5 — `backend/src/models/GrowthJourneyHandoff.ts:67` → "export const OWNER_QUEUES"
@@ -83,7 +83,7 @@ constraints require. But "supports different sub-accounts" overstates what is li
 Fail-closed is confirmed at the deciding line — a lead routed to a non-default account
 with no key returns this rather than the default account's credential:
 
-`backend/src/services/leads/ghlAccountRouting.ts:142` → "return { status: 'unconfigured', accountKey, settingKey };"
+`backend/src/services/leads/ghlAccountRouting.ts:156` → "    return { status: 'unconfigured', accountKey, settingKey: credential.settingKey };"
 
 The type-level guarantee is stronger than the runtime one: the result union only carries an
 `apiKey` on the ready branch, so a caller cannot reach a credential on the unconfigured

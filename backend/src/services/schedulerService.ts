@@ -1687,8 +1687,8 @@ async function processSmsAction(action: InstanceType<typeof ScheduledEmail>): Pr
     const { ghlSmsTargetForSource } = await import('./leads/ghlAccountRouting');
     const target = await ghlSmsTargetForSource(lead?.source);
     if (!target) throw new Error(`GHL SMS not sent: no usable GHL account or text field for lead source "${lead?.source || ''}"`);
-    const apiKey = target.apiKey;
-    const result = await sendSmsViaGhl(ghlContactId, action.body || '', apiKey, target.smsField);
+    const credential = target.credential;
+    const result = await sendSmsViaGhl(ghlContactId, action.body || '', credential, target.smsField);
     if (!result.success) {
       console.warn(`[Scheduler] GHL SMS failed for lead ${action.lead_id}: ${result.error}`);
       // OH1: a text GHL never received was being recorded as sent. Throw, so the
@@ -1698,7 +1698,7 @@ async function processSmsAction(action: InstanceType<typeof ScheduledEmail>): Pr
     await addContactNote(
       ghlContactId,
       `📱 SMS Sent: ${action.subject || 'Campaign message'}\n${(action.body || '').substring(0, 500)}`,
-      apiKey,
+      credential,
     ).catch(() => {});
     console.log(`[Scheduler] SMS sent via GHL for lead ${action.lead_id}: ${action.subject}`);
   } else if (ghlEnabled) {

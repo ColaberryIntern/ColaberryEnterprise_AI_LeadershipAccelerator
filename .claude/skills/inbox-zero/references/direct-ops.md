@@ -48,6 +48,20 @@ commission copy was archived and restored the same hour). He clears it himself.
 handed to its owner with a due date: then the email leaves the inbox, and only then. Archive the
 whole thread and re-fetch; report "out of your inbox" only when `still_in_inbox` is 0.
 
+**Check whether a peer already answered, and never trust a plain search for it.** Several tabs work
+this mailbox at once, so before replying to anything, run `gmailReplied.js` on the thread
+(`TID=<threadId>`). It reports `ANSWERED` / `NOT ANSWERED` / `ANSWERED, THEY REPLIED AGAIN` and
+prints every message's real location. **A default Gmail search excludes TRASH and SPAM, and Ali
+bins his own BCC receipts within minutes, so the normal resting place of a sent reply is Trash and
+a plain search reports that nobody ever answered.** Measured 2026-12-08: all 5 outbound messages to
+one correspondent, and 2 sent 20 minutes earlier, were already in Trash and a plain search found
+none of them. That false negative nearly sent one person a second reply from Ali the same evening.
+Mandrill sends DO carry Gmail's SENT label (the BCC copy is delivered to ali@ and Gmail labels its
+own address in From), so SENT is reliable and Trash is the only blind spot. Reading the thread
+beats searching either way: a search matches text, the thread shows the actual outbound message.
+Searching by correspondent instead (`Q=`) is widened to `in:anywhere` automatically and forces
+`includeSpamTrash`; do not remove either.
+
 **Basecamp mail is handled in Basecamp.** Read the notification with `gmailRead.js` (it resolves the
 recording link through Mandrill's tracking wrapper), read the recording and its comments through
 the API, answer with `bcComment.js` as Ali (identity check on person 17454835, mention by sgid,
