@@ -27,6 +27,8 @@ jest.mock('../reeseWorkLedgerEvents', () => ({ emitReeseLedgerEvent: jest.fn() }
 jest.mock('../../workGraph/workGraphService', () => ({ createWorkUnit: jest.fn(), updateWorkUnitStatus: jest.fn() }));
 jest.mock('../reeseGovernedActionLog', () => ({ recordHeldAction: jest.fn() }));
 jest.mock('../reeseOutreachHolds', () => ({ hasLiveHeldOutreachWithin: jest.fn(), countLiveHeldOutreachToday: jest.fn() }));
+// Stop-guard R1: the real shared reader (automatedSendStop.ts) runs; only the strict flag read is mocked.
+jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(), isKillSwitchActiveStrict: jest.fn() }));
 
 import ReeseOutreach from '../../../models/ReeseOutreach';
 import { createTicket } from '../../ticketService';
@@ -49,6 +51,9 @@ import { createWorkUnit, updateWorkUnitStatus } from '../../workGraph/workGraphS
 import { runReeseAutonomousOutreachSweep, countAutonomousSendsToday, DAILY_SEND_CAP, CADENCE_DAYS } from '../reeseAutonomousOutreachService';
 import { hasLiveHeldOutreachWithin, countLiveHeldOutreachToday } from '../reeseOutreachHolds';
 
+import { isKillSwitchActiveStrict } from '../../launchSafety';
+
+const mockStrict = isKillSwitchActiveStrict as unknown as jest.Mock;
 const mockHasLiveHeld = hasLiveHeldOutreachWithin as unknown as jest.Mock;
 const mockCountLiveHeldToday = countLiveHeldOutreachToday as unknown as jest.Mock;
 
@@ -100,6 +105,73 @@ beforeEach(() => {
   mockUpdateWorkUnitStatus.mockResolvedValue(undefined);
   mockHasLiveHeld.mockResolvedValue(false);
   mockCountLiveHeldToday.mockResolvedValue(0);
+  mockStrict.mockResolvedValue(false);
+});
+
+describe('runReeseAutonomousOutreachSweep — kill switch (stop-guard R1)', () => {
+  const SIGNAL = { daysSinceActive: 9, completionPct: 5, totalCards: 4, reasons: ['No activity in 9 days'] };
+  beforeEach(() => {
+    mockEvaluateInactivity.mockResolvedValue(SIGNAL);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ['ON', () => mockStrict.mockResolvedValue(true)],
+    ['UNREADABLE', () => mockStrict.mockRejectedValue(new Error('db down'))],
+  ])('flag %s: the sweep returns empty, with no AI call, ticket, authorization or DM', async (_l, set) => {
+    set();
+
+    const result = await runReeseAutonomousOutreachSweep(false);
+
+    expect(result).toEqual({ dryRun: false, evaluated: 0, sent: 0, skipped: 0, decisions: [] });
+    expect(mockGenerateMessage).not.toHaveBeenCalled();
+    expect(mockCreateTicket).not.toHaveBeenCalled();
+    expect(mockAuthorizeTicketDispatch).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(mockGetPilotCohortStudentIds).not.toHaveBeenCalled();
+  });
+
+  it('flag OFF: unchanged behaviour (DM sent)', async () => {
+    const result = await runReeseAutonomousOutreachSweep(false);
+    expect(result.sent).toBe(1);
+    expect(mockInitiateDm).toHaveBeenCalledTimes(1);
+  });
+
+  it('turned ON partway, before a signal\'s AI generation: that signal is skipped with no AI call, ticket or row', async () => {
+    mockStrict.mockResolvedValueOnce(false).mockResolvedValue(true); // sweep start clear, per-signal check on
+
+    const result = await runReeseAutonomousOutreachSweep(false);
+
+    expect(result.decisions[0]).toEqual(expect.objectContaining({ action: 'skipped', reason: 'held_by_kill_switch' }));
+    expect(mockGenerateMessage).not.toHaveBeenCalled();
+    expect(mockCreateTicket).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+  });
+
+  it('turned ON between authorization (shadow allowed:true) and the send: no DM, no ReeseOutreach row, work unit blocked', async () => {
+    // sweep start, per-signal start: clear; immediately before initiateDm: on.
+    mockStrict.mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+
+    const result = await runReeseAutonomousOutreachSweep(false);
+
+    expect(mockAuthorizeTicketDispatch).toHaveBeenCalledTimes(1);
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+    expect(mockReeseOutreachCreate).not.toHaveBeenCalled();
+    expect(mockUpdateWorkUnitStatus).toHaveBeenCalledWith('wu-1', 'blocked');
+    expect(mockUpdateWorkUnitStatus).not.toHaveBeenCalledWith('wu-1', 'failed');
+    expect(result.decisions[0]).toEqual(expect.objectContaining({ action: 'skipped', reason: 'held_by_kill_switch' }));
+    expect(result.sent).toBe(0);
+  });
+
+  it('dry run is unaffected by the flag (it writes and sends nothing)', async () => {
+    mockStrict.mockResolvedValue(true);
+    const result = await runReeseAutonomousOutreachSweep(true);
+    expect(result.sent).toBe(1);
+    expect(mockStrict).not.toHaveBeenCalled();
+    expect(mockInitiateDm).not.toHaveBeenCalled();
+  });
 });
 
 describe('runReeseAutonomousOutreachSweep — held sends count (13 Nov 2026: 851 auto-approved DMs to 52 students)', () => {
