@@ -15,7 +15,11 @@
 const fs = require('fs');
 
 const KIT = '/tmp/ali-signature';
-const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director / Forward Deployed AI Engineer', 'Colaberry Inc.', '', '200 Chisholm Place, Suite 200, Plano, TX 75075', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Design Your AI Organization: https://advisor.colaberry.ai/advisory'].join('\n');
+// The text half of multipart/alternative. It mirrors ali_signature.html line for line, because a reader whose client
+// shows the text part must see the same person, the same promise and the same two offers, not an older signature.
+// 9 Dec 2026: rebranded with the HTML block. The postal address came out on Ali's instruction; this path is his 1:1
+// and staff mail. The campaign senders keep theirs, because commercial mail needs it under CAN-SPAM.
+const PLAIN_SIG = ['Ali Muwwakkil', 'Managing Director | Forward Deployed AI Engineer', 'Colaberry Inc.', '', 'We Build AI Systems. We Build AI Talent.', 'Reimagining how humans and AI work together.', 'AI training, business process redesign & custom AI software.', '', 'ali@colaberry.com  |  enterprise.colaberry.ai', 'Transform Your Business with AI: https://enterprise.colaberry.ai', 'Become a Forward Deployed AI Engineer: https://myfreeaiclass.com'].join('\n');
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // 4 Dec 2026 (Ali: "You are sending out fake links. Prevent that from happening"). Two faults, both fixed here:
 //  1. Sentence punctuation after a URL became part of the link: "...open-house." pointed at /open-house. (a dead page).
@@ -115,7 +119,7 @@ async function main() {
   process.exit(0);
 }
 
-module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS };
+module.exports = { bodyGuards, renderBody, renderedGuards, MAIL_HEADERS, PLAIN_SIG };
 
 if (process.env.SEND_JSON) {
   main().catch((e) => { console.log(JSON.stringify({ error: e.message.slice(0, 300) })); process.exit(1); });
