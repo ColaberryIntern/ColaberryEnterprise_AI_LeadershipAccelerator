@@ -129,3 +129,33 @@ test('a body carrying the title is still refused as an already-signed body', () 
   const fails = bodyGuards(`Hi there,\n\nSomething.\n\nAli Muwwakkil\n${TITLE}`, { to: 'a@b.com', subject: 's' });
   assert.ok(fails.some((f) => /already contains a signature/.test(f)), fails.join(' | '));
 });
+
+// ---------------------------------------------------------------------------------------------
+// The drift half. The kit that actually sends lives on the prod host and is copied up by hand, so
+// the repo being right proves nothing on its own. EXPECTED_SIG_SHA256 is what makes a half-updated
+// host stop instead of sending an old block; these keep that constant honest in the repo, which is
+// the only place it can be kept honest automatically.
+// ---------------------------------------------------------------------------------------------
+const { EXPECTED_SIG_SHA256, sigFingerprint } = require('./sendAsAli');
+
+test('the expected fingerprint matches the signature committed beside it', () => {
+  assert.strictEqual(sigFingerprint(SIG), EXPECTED_SIG_SHA256,
+    'ali_signature.html changed and EXPECTED_SIG_SHA256 in sendAsAli.js was not updated with it; every send would refuse');
+});
+
+test('the fingerprint ignores line endings, so a Windows checkout is not read as drift', () => {
+  assert.strictEqual(sigFingerprint(SIG.replace(/\n/g, '\r\n')), sigFingerprint(SIG.replace(/\r\n/g, '\n')));
+});
+
+test('any edit to the signature changes the fingerprint', () => {
+  assert.notStrictEqual(sigFingerprint(SIG.replace('Colaberry Inc.', 'Colaberry')), EXPECTED_SIG_SHA256);
+});
+
+test('verifyKit.sh exists, is read only, and names the three files that must move together', () => {
+  const sh = fs.readFileSync(path.join(__dirname, 'verifyKit.sh'), 'utf8');
+  for (const f of ['ali_signature.html', 'sendAsAli.js', 'ali_signature_logo.png']) assert.ok(sh.includes(f), f);
+  // A verifier that writes is not a verifier. It must never mutate the host.
+  assert.doesNotMatch(sh, /\bscp\s+[^\n]*\$HOST|\brm\s+-|\bdocker\s+(cp|exec)/);
+  // Exit 0 must mean "checked and in sync", never "could not reach the host".
+  assert.ok(sh.includes('exit 2'), 'unreachable host must not be reported as in sync');
+});
