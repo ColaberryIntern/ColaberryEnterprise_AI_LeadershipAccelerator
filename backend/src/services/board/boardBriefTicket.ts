@@ -82,6 +82,14 @@ export async function loadTeamGovBrief(id: string): Promise<Omit<import('./board
   return brief;
 }
 
+/** GP2: the contract's "From Basecamp" feed for the Brief (the board's one cache). Any failure → null: no section, the Brief still posts. */
+export async function briefFeed(id: string): Promise<import('./govBcFeed').BcFeed | null> {
+  try { return await (await import('./govBcFeed')).govBcFeed().feed(id); } catch (err) {
+    log('warn', 'board_brief_feed_failed', { outcome: 'partial', error_class: (err as Error)?.name ?? 'UnknownError', context: { id } });
+    return null;
+  }
+}
+
 export async function defaultBriefDeps(): Promise<BriefDeps> {
   const store = await import('./ticketStore');
   const ops = await import('../ops/internRequestTickets');
@@ -92,7 +100,7 @@ export async function defaultBriefDeps(): Promise<BriefDeps> {
     load: async (type, id) => {
       if (type === 'gov') {
         const brief = await loadTeamGovBrief(id);
-        return brief ? { type: 'gov', brief } : null;
+        return brief ? { type: 'gov', brief, basecamp: await briefFeed(id) } : null;
       }
       if (type === 'marketplace') { // MK2.3: the Basecamp copy (our data only); marketplace posts normally use marketplaceBriefDeps
         const { loadBriefData } = await import('../marketplace/marketplaceBriefData');

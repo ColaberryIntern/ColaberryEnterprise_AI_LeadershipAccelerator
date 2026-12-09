@@ -12,6 +12,7 @@ import govWorkRoutes from './board/boardGovRoutes';
 import govAssignRoutes from './board/boardGovAssignRoutes';
 import govWorkTabRoutes from './board/boardGovWorkTabRoutes'; // GV2.1: a contract's three gated work tabs
 import govSectionRoutes from './board/boardGovSectionRoutes'; // GV2.2: the gov proposals lead's section
+import govProjectRoutes from './board/boardGovProjectRoutes'; // GP2: one contract's full proposal record + From Basecamp
 import govOnlineRoutes from './board/boardGovOnlineRoutes'; // GV3.2: gov Online now + messages
 import { registerAudience } from '../services/board/onlineNow';
 import { officeAudience } from '../services/board/officeAudience';
@@ -179,6 +180,7 @@ router.use(govWorkTabRoutes);
 router.use(govApprovalRoutes);
 router.use(govAwardRoutes); // GV3.4: before govWorkRoutes (its /api/board/gov/:projectId routes)
 router.use(govSectionRoutes);
+router.use(govProjectRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);

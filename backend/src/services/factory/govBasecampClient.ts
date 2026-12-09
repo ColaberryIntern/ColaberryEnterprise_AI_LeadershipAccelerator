@@ -52,6 +52,20 @@ export interface GovBcListOps {
   createList: (name: string, descriptionHtml: string) => Promise<BcList>;
 }
 
+/**
+ * GP2 (CC-20261205-sch1): the read-only feed the board's "From Basecamp" shows for one contract. GET only, so the identity
+ * guard is not involved; every call keeps the 30 s abort. Raw HTML comes back as-is: govBcFeed reduces it to text.
+ */
+export interface BcFeedComment { id: string; at: string; who: string; html: string }
+export interface BcFeedTodo { id: string; at: string; who: string; title: string }
+export interface GovBcFeedOps {
+  /** The latest `limit` comments on this recording, newest first. */
+  recentComments: (todoId: string, limit: number) => Promise<BcFeedComment[]>;
+  /** Completed to-dos in this list (at most FEED_PAGES pages), with when and by whom each was completed. */
+  completedTodos: (listId: string) => Promise<BcFeedTodo[]>;
+}
+const FEED_PAGES = 3;
+
 /** One failed Basecamp call. status 0 = no HTTP answer (timeout, network, identity refusal). */
 export class GovBcError extends Error {
   constructor(message: string, public status: number, public errorClass: string, public retryAfterSec: number | null = null) {
@@ -82,10 +96,12 @@ const log = (event: string, context: Record<string, unknown>, errorClass?: strin
 
 interface RawTodo { id?: number; content?: string; title?: string; completed?: boolean; description?: string;
   assignees?: { id: number }[]; due_on?: string | null }
-interface RawComment { id?: number; content?: string }
+interface RawComment { id?: number; content?: string; created_at?: string; creator?: { name?: string } }
+interface RawDone { id?: number; content?: string; title?: string; updated_at?: string; completion?: { created_at?: string; creator?: { name?: string } } }
+const iso = (v: unknown): string => { const d = new Date(String(v ?? '')); return Number.isNaN(d.getTime()) ? new Date(0).toISOString() : d.toISOString(); };
 
 /** The production client for one Basecamp project (bucket), acting with the platform token (Ali). */
-export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient & GovBcListOps {
+export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): GovBcClient & GovBcListOps & GovBcFeedOps {
   const api = `https://3.basecampapi.com/${env.BASECAMP_ACCOUNT_ID || '3945211'}`;
   const ua = env.BASECAMP_USER_AGENT || 'Colaberry AI Ops Command Center (ali@colaberry.com)';
   const url = (p: string): string => (p.startsWith('http') ? p : `${api}${p}`);
@@ -116,16 +132,16 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
       parseRetryAfter(r.headers.get('Retry-After')));
   }
 
-  async function getAll<T>(path: string): Promise<T[]> {
+  async function getAll<T>(path: string, maxPages = MAX_PAGES): Promise<T[]> {
     const out: T[] = [];
     let next: string | null = url(path);
-    for (let page = 0; next && page < MAX_PAGES; page++) {
+    for (let page = 0; next && page < maxPages; page++) {
       const r: Response = await call('GET', next);
       const items = (await r.json()) as T[];
       if (Array.isArray(items)) out.push(...items);
       next = parseNextLink(r.headers.get('Link'));
     }
-    if (next) log('gov_basecamp_pagination_capped', { path, pages: MAX_PAGES }, 'PaginationCapped');
+    if (next) log('gov_basecamp_pagination_capped', { path, pages: maxPages }, 'PaginationCapped');
     return out;
   }
 
@@ -149,6 +165,16 @@ export function httpGovBcClient(bucket: string, fetchImpl: typeof fetch = fetch,
   };
 
   return {
+    async recentComments(todoId, limit) {
+      const all = await getAll<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
+      return all.filter((c) => c?.id).map((c) => ({ id: String(c.id), at: iso(c.created_at), who: String(c.creator?.name ?? 'Someone'), html: String(c.content ?? '') }))
+        .sort((a, b) => b.at.localeCompare(a.at)).slice(0, Math.max(0, limit));
+    },
+    async completedTodos(listId) {
+      const done = await getAll<RawDone>(`/buckets/${bucket}/todolists/${listId}/todos.json?completed=true`, FEED_PAGES);
+      return done.filter((t) => t?.id).map((t) => ({ id: String(t.id), at: iso(t.completion?.created_at ?? t.updated_at),
+        who: String(t.completion?.creator?.name ?? 'Someone'), title: String(t.content ?? t.title ?? '') }));
+    },
     async findCommentWithMarker(todoId, marker) {
       const all = await getAll<RawComment>(`/buckets/${bucket}/recordings/${todoId}/comments.json`);
       const hit = all.find((c) => String(c.content ?? '').includes(marker));

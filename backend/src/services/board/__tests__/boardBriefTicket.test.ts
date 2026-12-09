@@ -129,3 +129,34 @@ describe('briefPage (pure)', () => {
       .toBe('<div><strong>📋 Updated Brief</strong>, posted by &lt;b&gt; (now Central).</div><div>&lt;i&gt;</div><bc-attachment sgid="s&quot;1"></bc-attachment>');
   });
 });
+
+describe('GP2: "Latest from Basecamp" on the gov Brief', () => {
+  const at = '2026-12-02T20:00:00.000Z';
+  const items = Array.from({ length: 7 }, (_, i) => ({ kind: 'comment' as const, id: String(i), at, who: `P${i}`, text: `note ${i}` }));
+  const withFeed = (basecamp: unknown): BriefSubject => ({ ...(gov as Extract<BriefSubject, { type: 'gov' }>), basecamp: basecamp as never });
+
+  it('present: the last 5 items, escaped (a <img onerror> comment is text, never markup)', () => {
+    const feed = { items: [{ kind: 'comment' as const, id: 'x', at, who: 'Ama <b>', text: '<img src=x onerror=alert(1)>' }, ...items] };
+    const { html } = briefPage(withFeed(feed), NOW);
+    expect(html).toContain('<h2>Latest from Basecamp</h2>');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('Ama &lt;b&gt;');
+    expect(html).toContain('note 3'); expect(html).not.toContain('note 4');
+  });
+  it('stale: the section says so', () => {
+    const { html } = briefPage(withFeed({ items, stale: true, staleSince: at }), NOW);
+    expect(html).toMatch(/could not be reached just now; this is the copy read Dec 2, 2026, 2:00 PM/);
+  });
+  it('a completed to-do says so; an empty feed says nothing is new', () => {
+    expect(briefPage(withFeed({ items: [{ kind: 'completed', id: 't', at, who: 'Ama', text: 'Tab 2' }] }), NOW).html).toContain('completed a to-do');
+    expect(briefPage(withFeed({ items: [] }), NOW).html).toContain('Nothing on the Basecamp to-do in the last 14 days.');
+  });
+  it('absent when the feed failed, is unavailable, or there is no ticket; the Brief still renders', () => {
+    for (const f of [null, undefined, { items: [], unavailable: true }, { items: [], noTicket: true }]) {
+      const { html } = briefPage(withFeed(f), NOW);
+      expect(html).not.toContain('Latest from Basecamp');
+      expect(html).toContain('<h2>Open needs</h2>');
+    }
+  });
+});

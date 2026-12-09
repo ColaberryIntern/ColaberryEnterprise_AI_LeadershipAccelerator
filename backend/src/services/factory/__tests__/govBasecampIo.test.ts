@@ -114,3 +114,32 @@ describe('httpGovBcClient', () => {
     expect(await httpGovBcClient('b', f as unknown as typeof fetch).findCommentWithMarker('9', 'gov-evt:p:k')).toBe('3');
   });
 });
+
+describe('httpGovBcClient feed reads (GP2)', () => {
+  const res = (body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status: 200, headers });
+  beforeEach(() => { (token.lastBcIdentityCheck as jest.Mock).mockReturnValue({ outcome: 'mismatch' }); }); // GETs still read
+
+  it('recentComments: every page, newest first, capped, GET only', async () => {
+    const f = jest.fn(async (u: string, init: RequestInit) => {
+      expect(init.method).toBe('GET');
+      return String(u).includes('page=2')
+        ? res([{ id: 3, created_at: '2026-12-08T10:00:00Z', content: '<b>new</b>', creator: { name: 'Ama' } }])
+        : res([{ id: 1, created_at: '2026-12-01T10:00:00Z', content: 'old' }, { id: 2, created_at: '2026-12-05T10:00:00Z', content: 'mid', creator: { name: 'Obi' } }],
+          { Link: '<https://3.basecampapi.com/1/x.json?page=2>; rel="next"' });
+    });
+    const out = await httpGovBcClient('b', f as unknown as typeof fetch).recentComments('9', 2);
+    expect(out).toEqual([{ id: '3', at: '2026-12-08T10:00:00.000Z', who: 'Ama', html: '<b>new</b>' }, { id: '2', at: '2026-12-05T10:00:00.000Z', who: 'Obi', html: 'mid' }]);
+    expect(String(f.mock.calls[0][0])).toContain('/buckets/b/recordings/9/comments.json');
+  });
+
+  it('completedTodos: the completed list, when and by whom (falls back to updated_at), at most 3 pages', async () => {
+    let n = 0;
+    const f = jest.fn(async () => { n += 1; return res([{ id: n, content: `T${n}`, completion: n === 1 ? { created_at: '2026-12-07T10:00:00Z', creator: { name: 'Ama' } } : undefined,
+      updated_at: '2026-12-06T10:00:00Z' }], { Link: `<https://3.basecampapi.com/1/x.json?page=${n + 1}>; rel="next"` }); });
+    const out = await httpGovBcClient('b', f as unknown as typeof fetch).completedTodos('77');
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(String((f.mock.calls[0] as unknown[])[0])).toContain('/buckets/b/todolists/77/todos.json?completed=true');
+    expect(out[0]).toEqual({ id: '1', at: '2026-12-07T10:00:00.000Z', who: 'Ama', title: 'T1' });
+    expect(out[1]).toEqual({ id: '2', at: '2026-12-06T10:00:00.000Z', who: 'Someone', title: 'T2' });
+  });
+});
