@@ -23,10 +23,12 @@ export interface CapabilityAttributes {
   // BPOS fields
   process_type?: string;
   autonomy_level?: string;
-  confidence_score?: number;
-  success_rate?: number;
-  failure_rate?: number;
-  approval_dependency_pct?: number;
+  // `| null` as well as optional: the columns are nullable with no default,
+  // and null is a meaningful value here meaning NOT ASSESSED, distinct from 0.
+  confidence_score?: number | null;
+  success_rate?: number | null;
+  failure_rate?: number | null;
+  approval_dependency_pct?: number | null;
   linked_agents?: string[];
   linked_backend_services?: string[];
   linked_frontend_components?: string[];
@@ -105,10 +107,16 @@ class Capability extends Model<CapabilityAttributes> implements CapabilityAttrib
   declare kind: 'service' | 'page' | 'agent' | 'component';
   declare process_type: string;
   declare autonomy_level: string;
-  declare confidence_score: number;
-  declare success_rate: number;
-  declare failure_rate: number;
-  declare approval_dependency_pct: number;
+  // Nullable on purpose, and now typed to say so. The columns are
+  // `allowNull: true` with no default, and in production every row is null
+  // because the only writer has never completed a run. These were declared as
+  // plain `number`, so the compiler could not see a single unguarded read and
+  // `(x || 0) * 100` quietly rendered "0%" where the truth was "unknown".
+  // NULL MEANS NOT ASSESSED. It does not mean zero. Render it as absent.
+  declare confidence_score: number | null;
+  declare success_rate: number | null;
+  declare failure_rate: number | null;
+  declare approval_dependency_pct: number | null;
   declare linked_agents: string[];
   declare linked_backend_services: string[];
   declare linked_frontend_components: string[];

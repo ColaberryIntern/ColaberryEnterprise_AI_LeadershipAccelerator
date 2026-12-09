@@ -25,6 +25,21 @@ export interface ProjectContext {
   projectName?: string;
 }
 
+/**
+ * Render a 0-1 rate as a percentage, or say plainly that there is no figure.
+ *
+ * These prompts are copied into Claude Code and acted on, so a fabricated
+ * number does not stay inside this system: it becomes a premise in generated
+ * code and in commit rationale. This previously read `(rate || 0) * 100`,
+ * which turned "never assessed" into a confident "0%" - and because every
+ * capability row in production is null, EVERY generated prompt asserted 0%.
+ *
+ * `== null` rather than falsy on purpose, so a genuine measured 0 renders 0%.
+ */
+export function ratePct(rate: number | null | undefined): string {
+  return rate == null ? 'not assessed' : `${(rate * 100).toFixed(0)}%`;
+}
+
 function buildCodebaseSection(ctx: ProjectContext): string {
   if (!ctx.repoFileTree || ctx.repoFileTree.length === 0) {
     return '# CODEBASE\n\nNo repo file tree available. Study the codebase manually before making changes.\n';
@@ -175,7 +190,7 @@ export async function generateImprovementPrompt(
     hitl_adjustment: () => ({
       target: 'hitl_adjustment',
       title: `Adjust HITL controls for ${process.name}`,
-      prompt_text: `${project}${codebase}# OBJECTIVE\n\nAdjust the Human-in-the-Loop controls for "${process.name}".\n\nCurrent HITL config: ${JSON.stringify(process.hitl_config || {})}\nCurrent autonomy level: ${process.autonomy_level}\nApproval dependency: ${((process.approval_dependency_pct || 0) * 100).toFixed(0)}%\n\nRecommendations:\n- If approval rate is too high, consider raising auto-approve confidence threshold\n- If failure rate is high, add more checkpoints\n- Ensure external actions always require approval`,
+      prompt_text: `${project}${codebase}# OBJECTIVE\n\nAdjust the Human-in-the-Loop controls for "${process.name}".\n\nCurrent HITL config: ${JSON.stringify(process.hitl_config || {})}\nCurrent autonomy level: ${process.autonomy_level}\nApproval dependency: ${ratePct(process.approval_dependency_pct)}\n\nRecommendations:\n- If approval rate is too high, consider raising auto-approve confidence threshold\n- If failure rate is high, add more checkpoints\n- Ensure external actions always require approval\n- If a figure above says "not assessed", do NOT treat it as zero or infer a direction from it`,
       estimated_complexity: 'small',
       affected_files: [],
     }),
@@ -183,7 +198,7 @@ export async function generateImprovementPrompt(
     autonomy_upgrade: () => ({
       target: 'autonomy_upgrade',
       title: `Upgrade autonomy for ${process.name}`,
-      prompt_text: `${project}${codebase}# OBJECTIVE\n\nUpgrade the autonomy level of "${process.name}" from ${process.autonomy_level}.\n\nCurrent metrics:\n- Success rate: ${((process.success_rate || 0) * 100).toFixed(0)}%\n- Failure rate: ${((process.failure_rate || 0) * 100).toFixed(0)}%\n- Confidence: ${((process.confidence_score || 0) * 100).toFixed(0)}%\n\nTo qualify for next level, improve:\n1. Success rate above threshold\n2. Better error handling to reduce failures\n3. Better monitoring to catch issues early\n4. Rollback capability for all agent actions`,
+      prompt_text: `${project}${codebase}# OBJECTIVE\n\nUpgrade the autonomy level of "${process.name}" from ${process.autonomy_level}.\n\nCurrent metrics:\n- Success rate: ${ratePct(process.success_rate)}\n- Failure rate: ${ratePct(process.failure_rate)}\n- Confidence: ${ratePct(process.confidence_score)}\n\nIf a figure above says "not assessed", there is no measured run history for this capability. Do NOT treat it as zero, and do not claim an improvement you cannot measure.\n\nTo qualify for next level, improve:\n1. Success rate above threshold\n2. Better error handling to reduce failures\n3. Better monitoring to catch issues early\n4. Rollback capability for all agent actions`,
       estimated_complexity: 'medium',
       affected_files: [],
     }),
