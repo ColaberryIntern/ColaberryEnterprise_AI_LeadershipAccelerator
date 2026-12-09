@@ -51,10 +51,32 @@ export function isWithinCallSchedule(settings: Record<string, any>): boolean {
 }
 
 /**
+ * True when today, in `tz`, is one of the campaign's `no_send_dates` ("YYYY-MM-DD").
+ * 2026-12-09 (session CC-20261125-k4vd, Ali "Q2 A"): the Red Carpet series would otherwise send
+ * ~140 emails on Christmas Day and ~150 on New Year's Day. An email due on a no-send date is
+ * deferred like any out-of-window email and goes out on the next sending day; the zombie
+ * expiry (14 days) is far longer than any holiday run. Malformed entries are ignored.
+ */
+export function isNoSendDate(settings: Record<string, any>, now: Date = new Date()): boolean {
+  const dates = settings?.no_send_dates;
+  if (!Array.isArray(dates) || dates.length === 0) return false;
+  try {
+    const tz = settings.send_timezone || settings.call_timezone || 'America/Chicago';
+    // en-CA formats as YYYY-MM-DD.
+    const today = now.toLocaleDateString('en-CA', { timeZone: tz });
+    return dates.some((d) => typeof d === 'string' && d.trim() === today);
+  } catch {
+    return false; // bad time zone: fall back to the normal window rules
+  }
+}
+
+/**
  * Check if current time is within the email/SMS send window.
  * Uses send_time_start/end if configured, otherwise defaults to 08:00-17:00 CT.
+ * A campaign's no_send_dates are outside the window all day.
  */
 export function isWithinSendWindow(settings: Record<string, any>): boolean {
+  if (isNoSendDate(settings)) return false;
   return isWithinScheduleWindow(
     settings.send_timezone || settings.call_timezone || 'America/Chicago',
     settings.send_time_start || '08:00',
