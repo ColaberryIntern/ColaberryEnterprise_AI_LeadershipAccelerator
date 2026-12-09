@@ -321,6 +321,12 @@ function settingIsOn(v: unknown): boolean {
   return v === true || v === 'true';
 }
 
+/**
+ * Test-only: the real dependency set, so the real `autoDeliver` (claim, stop guard, delivery) has
+ * coverage. Same convention as `__mayaEmailDepsForTests` in mayaEmailService.
+ */
+export function __mayaReplyDraftDepsForTests(): MayaReplyDraftDeps { return defaultDeps(); }
+
 function defaultDeps(): MayaReplyDraftDeps {
   return {
     loadCampaign: async (campaignId) => {
