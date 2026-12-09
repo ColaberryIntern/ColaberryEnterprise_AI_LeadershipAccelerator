@@ -26,6 +26,7 @@ import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + mes
 import officeRoutes from './board/boardOfficeRoutes'; // WC1.1: the Work Connect office
 import officeAgentRoutes from './board/boardOfficeAgentRoutes'; // WC1.3: the office AI agents (Cory, Maya)
 import officeChannelRoutes from './board/boardOfficeChannelRoutes'; // WC2.2: office text channels as chat
+import officeMemberRoutes from './board/boardOfficeMemberRoutes'; // WC3.2: owner maps a Discord member to a staff member
 import buildRoutes from './board/boardBuildRoutes'; // AB3.2, AB4.1, AB4.3: pause, the manager's tool step, the hand-over
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
 import trackRoutes from './board/boardTrackRoutes';
@@ -187,6 +188,7 @@ router.use(onlineRoutes);
 router.use(officeRoutes);
 router.use(officeAgentRoutes);
 router.use(officeChannelRoutes);
+router.use(officeMemberRoutes);
 router.use(buildRoutes);
 router.use(onboardingRoutes);
 router.use(briefRoutes);
