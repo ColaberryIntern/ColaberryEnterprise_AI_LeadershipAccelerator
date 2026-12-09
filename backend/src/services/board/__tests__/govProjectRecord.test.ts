@@ -161,6 +161,34 @@ describe('loadGovProjectRecord', () => {
   it('a read error propagates (the route answers 500)', async () => {
     await expect(loadGovProjectRecord(P, { isApprover: true }, src({ gaps: jest.fn(async () => { throw new Error('db'); }) }), async () => FEED)).rejects.toThrow('db');
   });
+  // GP4: the progress flags ride on the record.
+  const TUE = () => new Date('2026-12-08T18:00:00Z'); // Tuesday noon Central
+  it('GP4: last activity Friday, now Tuesday → "no update" since Friday; 3 failed runs → paused', async () => {
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => ({ lastActivityAt: '2026-12-04T20:00:00.000Z', failures: 3 })) }), async () => FEED, TUE);
+    expect(r?.progress).toEqual({ noUpdateSince: '2026-12-04T20:00:00.000Z', updatesPaused: true });
+  });
+  it('GP4: activity Monday → not stale; 2 failures → not paused', async () => {
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => ({ lastActivityAt: '2026-12-07T20:00:00.000Z', failures: 2 })) }), async () => FEED, TUE);
+    expect(r?.progress).toEqual({ noUpdateSince: null, updatesPaused: false });
+  });
+  it('GP4: a submitted or decided contract is never "no update" (silence is expected), but paused still shows', async () => {
+    const quiet = jest.fn(async () => ({ lastActivityAt: '2026-11-02T20:00:00.000Z', failures: 3 }));
+    const sub = { ...rows().submission!, externally_submitted_at: '2026-11-03T00:00:00Z' };
+    const a = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet, submission: jest.fn(async () => sub) }), async () => FEED, TUE);
+    expect(a?.progress).toEqual({ noUpdateSince: null, updatesPaused: true });
+    const won = { ...rows().submission!, outcome: 'won' };
+    const b = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet, submission: jest.fn(async () => won) }), async () => FEED, TUE);
+    expect(b?.progress?.noUpdateSince).toBeNull();
+    const c = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: quiet }), async () => FEED, TUE);
+    expect(c?.progress?.noUpdateSince).toBe('2026-11-02T20:00:00.000Z');
+  });
+  it('GP4: a failed progress read leaves the flags out (unknown) and never fails the record; no reader → no flags', async () => {
+    const r = await loadGovProjectRecord(P, { isApprover: true }, src({ progress: jest.fn(async () => { throw new Error('db'); }) }), async () => FEED, TUE);
+    expect(r).not.toBeNull();
+    expect(r && 'progress' in r).toBe(false);
+    const n = await loadGovProjectRecord(P, { isApprover: true }, src(), async () => FEED, TUE);
+    expect(n && 'progress' in n).toBe(false);
+  });
 });
 
 describe('sqlRecordSource', () => {

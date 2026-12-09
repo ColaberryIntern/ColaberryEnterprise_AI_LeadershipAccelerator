@@ -4171,6 +4171,7 @@ export function startScheduler(): void {
   });
   console.log('[Scheduler] Community digest: daily at 08:00 UTC');
   // Last on purpose: a line added here shifts no other timer's line in timerScan.ts.
+  void import('./scheduling/govProgressCrons').then((m) => m.registerGovProgressCrons()); // GP4: gov progress notes on Basecamp
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
 }

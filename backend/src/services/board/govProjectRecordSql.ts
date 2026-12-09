@@ -55,6 +55,7 @@ export function sqlRecordSource(q: Q = defaultQ): RecordSource {
         FROM delivery_project_members m JOIN platform_identities i ON i.id = m.platform_identity_id
         WHERE m.delivery_project_id = :projectId AND m.status = 'active' AND m.revoked_at IS NULL
         ORDER BY m.granted_at LIMIT 100`, { projectId }),
+    progress: async (projectId) => (await import('./govProgressStore')).progressStore().progressRow(projectId), // GP4
     async submission(projectId) {
       const r = await q<SubmissionRow>(`SELECT status, outcome, exported_at, externally_submitted_at, acknowledged_at,
           outcome_note, outcome_recorded_at, close_date

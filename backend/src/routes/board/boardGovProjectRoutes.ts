@@ -37,6 +37,7 @@ export const RecordOut = z.object({
   outcome: z.object({ result: z.string(), note: z.string().nullable(), recordedAt: Iso }).strict().nullable(),
   basecamp: z.object({ items: z.array(FeedItem), stale: z.literal(true).optional(), staleSince: z.string().optional(),
     unavailable: z.literal(true).optional(), noTicket: z.literal(true).optional() }).strict(),
+  progress: z.object({ noUpdateSince: z.string().nullable(), updatesPaused: z.boolean() }).strict().optional(), // GP4
 }).strict();
 
 /**

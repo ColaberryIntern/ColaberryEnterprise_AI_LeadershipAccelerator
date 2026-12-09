@@ -3,7 +3,7 @@
  * block an item, the empty and all-missing cases, the unavailable record (a readable 200 page, never a 500), and Post Brief
  * pressed twice posting once (the existing claim).
  */
-import { packageBriefPage, packageModel, packageOrder, splitSectionOrder, unavailablePage, RECORD_UNAVAILABLE, type PackageOrderHints } from '../govPackageBrief';
+import { packageBriefPage, packageModel, packageOrder, progressLines, splitSectionOrder, unavailablePage, RECORD_UNAVAILABLE, type PackageOrderHints } from '../govPackageBrief';
 import { loadPackageBrief, requirementOrderOf, sectionOrderRule, type PackageDeps } from '../govPackageBriefLoad';
 import { postBriefWith, govPackageSubject, type BriefDeps } from '../boardBriefTicket';
 import type { GovProjectRecord } from '../govProjectRecord';
@@ -183,5 +183,29 @@ describe('Post Brief posts the Package Brief, once', () => {
     d.load = async (_t, id) => govPackageSubject(id, { ...pkgDeps, record: async () => { throw new Error('down'); } });
     await expect(postBriefWith('gov', PID, 'manual', 'a', d)).rejects.toThrow('could not be read');
     expect(d.comments).toHaveLength(0);
+  });
+});
+
+describe('GP4: progress lines on the Package Brief', () => {
+  it('stale → "No update in 2 working days" with the last activity in Central; paused → "Basecamp updates paused"', () => {
+    const m = packageModel(record(DOCS, { progress: { noUpdateSince: '2026-12-04T20:00:00.000Z', updatesPaused: true } }), NO_HINTS, PORTAL);
+    expect(m.progress).toEqual({ noUpdateSince: '2026-12-04T20:00:00.000Z', updatesPaused: true });
+    const html = packageBriefPage(m, 'x').html;
+    expect(html).toContain('No update in 2 working days');
+    expect(html).toContain('Basecamp updates paused');
+    expect(html).toMatch(/last activity [^<]*2:00 PM/);
+  });
+  it('clear or unknown flags → nothing', () => {
+    expect(progressLines({ progress: { noUpdateSince: null, updatesPaused: false } })).toBe('');
+    expect(progressLines({})).toBe('');
+    const m = packageModel(record(DOCS), NO_HINTS, PORTAL);
+    expect('progress' in m).toBe(false);
+    const html = packageBriefPage(m, 'x').html;
+    expect(html).not.toContain('No update in');
+    expect(html).not.toContain('updates paused');
+  });
+  it('only one line when only one flag is set', () => {
+    expect(progressLines({ progress: { noUpdateSince: null, updatesPaused: true } })).not.toContain('No update');
+    expect(progressLines({ progress: { noUpdateSince: '2026-12-04T20:00:00.000Z', updatesPaused: false } })).not.toContain('paused');
   });
 });

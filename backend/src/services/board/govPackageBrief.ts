@@ -1,6 +1,7 @@
 import { briefDocument, esc, type BriefRender } from './boardBriefHtml';
 import type { BcFeed } from './govBcFeed';
 import type { GovProjectRecord } from './govProjectRecord';
+import { centralTime } from './govWorkTabs';
 
 /**
  * govPackageBrief (GP5.3, CC-20261205-sch1; Ali: "Ali brief should be something that includes all of the files and the final
@@ -35,6 +36,8 @@ export interface PackageItem {
 export interface PackageModel {
   projectId: string; title: string; dueOn: string | null; ready: number; total: number; orderSource: OrderSource;
   items: PackageItem[]; files: Array<{ name: string; size: number; kind: string }>; basecamp: BcFeed;
+  /** GP4: the record's progress flags (absent = unknown). */
+  progress?: { noUpdateSince: string | null; updatesPaused: boolean };
 }
 
 const norm = (s: string): string => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -87,7 +90,7 @@ export function packageModel(record: GovProjectRecord, hints: PackageOrderHints,
     return { key: o.key, title: o.title, status: o.status, done, created, version: o.latestVersion?.version ?? null,
       versionAt: o.latestVersion?.createdAt ?? null, link: done ? portalUrl : null, blockingGaps: created ? [] : gapsFor(o.key, o.title) };
   });
-  return { projectId: record.projectId, title: record.title, dueOn: record.dueOn, ready: items.filter((i) => i.done).length,
+  return { ...(record.progress ? { progress: record.progress } : {}), projectId: record.projectId, title: record.title, dueOn: record.dueOn, ready: items.filter((i) => i.done).length,
     total: items.length, orderSource: source, items, files: record.bundle.files, basecamp: record.basecamp };
 }
 
@@ -119,10 +122,21 @@ function basecampBlock(b: BcFeed): string {
   return stale + b.items.slice(0, 8).map((i) => `<div class="msg"><div class="who">${esc([i.who, when(i.at), i.kind === 'completed' ? 'completed a to-do' : ''].filter(Boolean).join(' · '))}</div>${esc(i.text)}</div>`).join('');
 }
 
+/** GP4: the stale and paused lines under the title (nothing when the flags are unknown or clear). */
+export function progressLines(m: Pick<PackageModel, 'progress'>): string {
+  const p = m.progress;
+  if (!p) return '';
+  const out: string[] = [];
+  if (p.noUpdateSince) out.push(`<p style="color:#b42318;margin:4px 0"><b>No update in 2 working days</b> · last activity ${esc(centralTime(p.noUpdateSince))}</p>`);
+  if (p.updatesPaused) out.push('<p style="color:#b42318;margin:4px 0"><b>Basecamp updates paused</b> · the automatic progress notes could not post; they resume on their own</p>');
+  return out.join('');
+}
+
 /** PURE: the page. */
 export function packageBriefPage(m: PackageModel, asOf: string): BriefRender {
   const pct = m.total ? Math.round((m.ready / m.total) * 100) : 0;
-  const head = `<h1>${esc(m.title)}</h1><p class="sub">Package Brief${m.dueOn ? ` · due ${esc(m.dueOn)}` : ''}</p>`;
+  const head = `<h1>${esc(m.title)}</h1><p class="sub">Package Brief${m.dueOn ? ` · due ${esc(m.dueOn)}` : ''}</p>`
+    + progressLines(m);
   const bar = `<div class="kpis"><div class="kpi"><b>${m.ready} of ${m.total} ready</b><span>submission package</span></div>`
     + `<div class="kpi"><b>${esc(m.dueOn ?? 'No date')}</b><span>due</span></div></div><div class="bar"><i style="width:${pct}%"></i></div>`;
   const rows = m.items.length ? `<p class="who">${ORDER_NOTE[m.orderSource]}</p>${m.items.map(itemRow).join('')}`

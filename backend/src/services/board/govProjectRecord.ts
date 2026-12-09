@@ -1,5 +1,6 @@
 import type { BcFeed } from './govBcFeed';
 import { MONEY, PRICING_HIDDEN, isPricingKey, isPricingLabel, stripPricing } from './govPricing';
+import { progressFlags, type ProgressFlags, type ProgressRow } from './govProgressFlags';
 
 /**
  * govProjectRecord (GP2, CC-20261205-sch1): one gov contract's full proposal record for the board's Active projects card
@@ -45,6 +46,8 @@ export interface RecordSource {
   gaps(projectId: string): Promise<GapRow[]>;
   members(projectId: string): Promise<MemberRow[]>;
   submission(projectId: string): Promise<SubmissionRow | null>;
+  /** GP4: the last activity + the progress poster's failure streak (optional: a source without it shows no flags). */
+  progress?(projectId: string): Promise<ProgressRow>;
 }
 
 export interface GapView { question: string; section: string; docKey: string; answer: string | null; resolvedAt: string | null }
@@ -65,6 +68,8 @@ export interface GovProjectRecord {
   submission: { status: string; exportedAt: string | null; submittedAt: string | null; acknowledgedAt: string | null } | null;
   outcome: { result: string; note: string | null; recordedAt: string | null } | null;
   basecamp: BcFeed;
+  /** GP4: "No update in 2 working days" (noUpdateSince) and "Basecamp updates paused"; absent when unknown. */
+  progress?: ProgressFlags;
 }
 
 export const EXTRACTION_CAP_BYTES = 200 * 1024;
@@ -161,13 +166,20 @@ export function assembleRecord(projectId: string, rows: RecordRows, basecamp: Bc
 
 /** One contract's record for a viewer. Null: no gov qualification names this delivery project (the route's 404). */
 export async function loadGovProjectRecord(projectId: string, viewer: { isApprover: boolean }, src: RecordSource,
-  feed: (projectId: string) => Promise<BcFeed>): Promise<GovProjectRecord | null> {
+  feed: (projectId: string) => Promise<BcFeed>, now: () => Date = () => new Date()): Promise<GovProjectRecord | null> {
   const qualification = await src.qualification(projectId);
   if (!qualification) return null;
-  const [bundles, extraction, documents, gaps, members, submission, basecamp] = await Promise.all([
+  // GP4: the flags never fail the record: a failed read leaves them out (unknown), never a false "all quiet".
+  const progressRead = src.progress ? src.progress(projectId).catch(() => null) : Promise.resolve(null);
+  const [bundles, extraction, documents, gaps, members, submission, basecamp, progress] = await Promise.all([
     src.bundles(qualification.key), src.extraction(qualification.key), src.documents(projectId), src.gaps(projectId),
-    src.members(projectId), src.submission(projectId), feed(projectId),
+    src.members(projectId), src.submission(projectId), feed(projectId), progressRead,
   ]);
-  return assembleRecord(projectId, { qualification, bundles, extraction, documents, gaps, members, submission }, basecamp,
+  const record = assembleRecord(projectId, { qualification, bundles, extraction, documents, gaps, members, submission }, basecamp,
     { includePricing: viewer.isApprover });
+  if (!progress) return record;
+  // Stale only while the contract is still being worked (the poster's own rule): once it is submitted or decided, silence is expected.
+  const working = !record.submission?.submittedAt && !record.outcome;
+  const flags = progressFlags(progress, now());
+  return { ...record, progress: working ? flags : { ...flags, noUpdateSince: null } };
 }
