@@ -111,6 +111,9 @@ async function deliver(d: Due, deps: SendDeps): Promise<number> {
   // Stop guard (R4 stop B): the claim already wrote `sent`; a stop here corrects it to `skipped`/kill_switch.
   if (await (deps.stop ?? systemStop)()) { await mark('skipped', 'kill_switch'); return 0; }
   try { await (deps.mail ?? mailReminder)(d.email, d.full_name); return 1; } catch (err) {
+    // Release 5 fix B7: the transport held it (the switch turned on after stop B). The same
+    // terminal not-sent state as stop B, never `sent` (the claim's value) and never `failed`.
+    if (isAutomatedSendBlocked(err)) { await mark('skipped', 'kill_switch'); return 0; }
     await mark('failed', String((err as Error)?.name || 'UpstreamUnavailable').slice(0, 40));
     console.warn(JSON.stringify({ timestamp: new Date().toISOString(), level: 'warn', service: 'backend', event: 'career_prep_reminder_failed', outcome: 'failure', error_class: (err as Error)?.name || 'UpstreamUnavailable' }));
     return 0;
@@ -122,8 +125,10 @@ export async function mailReminder(to: string, fullName: string | null): Promise
   const first = (fullName ?? '').trim().split(/\s+/)[0];
   const r = await resolveEmailRecipient(to, 'Your Career Prep session');
   const link = `${env.frontendUrl}/portal/career/room`;
-  await guardedSendMail({ from: `"Cora at Colaberry" <${env.emailFrom}>`, to: r.to, subject: r.subject,
-    text: `Hi${first ? ` ${first}` : ''},\n\nThis is the reminder you asked for: your Career Prep session with Cora is ready when you are.\n\n${link}\n\nCora, your interview coach` });
+  const info = await guardedSendMail({ from: `"Cora at Colaberry" <${env.emailFrom}>`, to: r.to, subject: r.subject,
+    text: `Hi${first ? ` ${first}` : ''},\n\nThis is the reminder you asked for: your Career Prep session with Cora is ready when you are.\n\n${link}\n\nCora, your interview coach` }, 'automated');
+  const blockCause = killSwitchBlockCause(info);
+  if (blockCause) throw new AutomatedSendBlockedError('cora_reminder', blockCause);
 }
 
 let started = false;

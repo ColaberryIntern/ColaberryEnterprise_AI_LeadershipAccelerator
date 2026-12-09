@@ -408,7 +408,11 @@ export async function sendPreRenderedEmail(params: PreRenderedEmail): Promise<Pr
       html: params.html,
       text: htmlToPlainText(params.html),
       ...(params.replyTo ? { replyTo: params.replyTo } : {}),
-    });
+    }, 'automated');
+    // Release 5 fix B1: a blocked stub used to come back as ok:true with an empty
+    // messageId, and the ledger recorded it as sent.
+    const blocked = blockedSendResult(info);
+    if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
     return { ok: true, messageId: String(info?.messageId ?? '') };
   } catch (err: unknown) {
     return {
@@ -846,7 +850,9 @@ export async function sendInterestEmail(data: InterestEmailData): Promise<string
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('interest-email'),
-  });
+  }, 'automated');
+  // Release 5 fix B8: a held send throws, so the caller cannot log success or advance the lead.
+  throwIfKillSwitchBlocked(info, 'interest_email');
 
   console.log(`[Email] Interest email sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
   return html;
@@ -873,7 +879,8 @@ export async function sendExecutiveOverviewEmail(data: ExecutiveOverviewEmailDat
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('executive-overview'),
-  });
+  }, 'automated');
+  throwIfKillSwitchBlocked(info, 'executive_overview_email');
 
   console.log(`[Email] Executive overview email sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId} | accepted: ${info.accepted} | rejected: ${info.rejected}`);
   return html;
@@ -2417,7 +2424,7 @@ interface AdmissionsDocumentParams {
  */
 export type AdmissionsDocumentOutcome =
   | { outcome: 'sent'; messageId: string }
-  | { outcome: 'refused'; reason: 'no_document_to_send' | 'smtp_not_configured' };
+  | { outcome: 'refused'; reason: 'no_document_to_send' | 'smtp_not_configured' | 'kill_switch' };
 
 export interface RenderedAdmissionsDocument {
   subject: string;
@@ -2539,7 +2546,9 @@ export async function sendAdmissionsDocument(
     html,
     text: htmlToPlainText(html),
     headers: emailHeaders('admissions-document'),
-  });
+  }, 'automated');
+  // Release 5 fix B9 (no live caller today): a held send is refused, never `sent` with an empty id.
+  if (blockedSendResult(info)?.errorClass === 'AutomatedSendBlocked') return { outcome: 'refused', reason: 'kill_switch' };
 
   console.log(`[Email] Admissions document (${params.documentType}) sent to: ${redactForLogs(r.to)} | msgId: ${info.messageId}`);
   return { outcome: 'sent', messageId: info.messageId };

@@ -76,6 +76,37 @@ it('stop guard B: an unreadable switch blocks a non-Maya row too', async () => {
   expect(mockSend).not.toHaveBeenCalled();
 });
 
+/**
+ * Release 5 fix B1. Stop B passed, then the switch turned on before the transport. The transport now
+ * reports the block as `AutomatedSendBlocked` (before release 5 `sendPreRenderedEmail` returned
+ * ok:true with an empty id, so the ledger said sent and the reply was recorded on the lead).
+ * deliverOutboundRow throws the hold class, which the queue maps to `withdrawn` (kill_switch).
+ */
+it.each([
+  ['send_document (pre-rendered path)', 'send_document', 'flag'],
+  ['send_document, unreadable', 'send_document', 'unreadable'],
+  ['maya_reply (agent identity path)', 'maya_reply:7', 'flag'],
+])('B1: a transport block on %s is a hold, never sent or recorded', async (_l, composedBy, kind) => {
+  const response = kind === 'unreadable' ? 'blocked_by_kill_switch_unreadable' : 'blocked_by_kill_switch';
+  mockSend.mockResolvedValue({ ok: false, error: response, errorClass: 'AutomatedSendBlocked' });
+  mockAgentSend.mockResolvedValue({ ok: false, error: response, errorClass: 'AutomatedSendBlocked' });
+  const row = { ...base, composed_by: composedBy, recipient_ref: 'lead:7' } as any;
+  await expect(deliverOutboundRow(row)).rejects.toMatchObject({
+    error_class: 'AutomatedSendBlocked', cause_code: kind === 'unreadable' ? 'unreadable' : 'flag_on',
+  });
+  expect(mockLedger.size).toBe(0);
+  expect(mockLogComm).not.toHaveBeenCalled();
+  expect(mockActivity).not.toHaveBeenCalled();
+});
+
+it('B1 control: a provider rejection is still a failure, not a hold', async () => {
+  mockSend.mockResolvedValue({ ok: false, error: 'nope', errorClass: 'ProviderRejected' });
+  const row = { ...base, composed_by: 'send_document', recipient_ref: 'lead:7' } as any;
+  const err = await deliverOutboundRow(row).catch((e) => e);
+  expect(err).toBeInstanceOf(Error);
+  expect((err as { error_class?: string }).error_class).toBeUndefined();
+});
+
 it('a Maya campaign reply goes out AS Maya and is recorded on the lead with agent_name', async () => {
   const row = { ...base, composed_by: 'maya_reply:7', recipient_ref: 'lead:7' } as any;
   expect(isMayaReplyRow(row)).toBe(true);

@@ -255,7 +255,11 @@ export async function sendDecisionEmail(params: {
           subject: rendered.subject,
           html: rendered.html,
           text: rendered.text,
-        });
+        }, 'automated');
+        // Release 5 fix B2: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return {
@@ -266,4 +270,9 @@ export async function sendDecisionEmail(params: {
       }
     },
   );
+  // The same answer the check above gives, so a caller sees one shape for "held by the stop".
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    return { outcome: 'skipped', reason: 'kill_switch_active', idempotencyKey: result.idempotencyKey };
+  }
+  return result;
 }

@@ -82,6 +82,20 @@ export async function finishSend(sessionId: string, emailLower: string, ok: bool
   );
 }
 
+/**
+ * Stop guard (release 5, plan X5): a claimed row the kill switch held ends in the existing terminal
+ * not-sent state `skipped` with reason `kill_switch`. Never `sent` or `failed`; `claimSend` never
+ * re-claims a skipped row, so nothing releases it automatically after the stop.
+ */
+export async function holdSend(sessionId: string, emailLower: string): Promise<void> {
+  await sequelize.query(
+    `UPDATE weekly_live_recap_sends
+        SET status = 'skipped', skip_reason = 'kill_switch', error_class = 'AutomatedSendBlocked', updated_at = NOW()
+      WHERE session_id = :sid AND email_lower = :em AND status = 'sending'`,
+    { replacements: { sid: sessionId, em: emailLower } },
+  );
+}
+
 export async function sendCounts(sessionId: string): Promise<Record<SendStatus, number>> {
   const r = await sequelize.query<{ status: SendStatus; n: string }>(
     'SELECT status, COUNT(*) AS n FROM weekly_live_recap_sends WHERE session_id = :sid GROUP BY status',

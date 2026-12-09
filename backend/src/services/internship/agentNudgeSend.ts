@@ -164,7 +164,11 @@ async function deliver(
           // makes "have we answered them" answerable later: the BCC is ingested and becomes the
           // `last_we_wrote` the measuring query reads.
           bcc: 'ali@colaberry.com',
-        } as any);
+        } as any, 'automated');
+        // Release 5 fix B3: a blocked stub (the switch turned on after the check above) is not a
+        // send. It used to return ok:true and the ledger recorded it as sent.
+        const blocked = blockedSendResult(info);
+        if (blocked) return { ok: false, error: blocked.error, errorClass: blocked.errorClass };
         return { ok: true, messageId: (info as any)?.messageId };
       } catch (err: any) {
         return {
@@ -176,6 +180,10 @@ async function deliver(
     },
   );
 
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    // Held, not failed: the same answer as the check above.
+    return { ...base, outcome: 'skipped', reason: 'kill_switch_active' };
+  }
   if (result.outcome === 'sent') {
     logNudge('agent_nudge_sent', 'success', {
       domain: state.domain, variant: nudge.variant, business_event_id: businessEventId,

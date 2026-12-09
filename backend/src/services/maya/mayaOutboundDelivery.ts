@@ -197,5 +197,12 @@ export async function deliverOutboundRow(row: MayaOutboundApproval): Promise<Out
     // chase, because chasing it would mean approving it again.
     return { providerRef: null };
   }
+  if (result.outcome === 'failed' && result.errorClass === 'AutomatedSendBlocked') {
+    // Release 5 fix B1: the switch turned on between stop B above and the transport. The same
+    // hold as stop B, so the same class: the queue writes `withdrawn` (kill_switch), never `sent`
+    // or `failed`. The ledger claim is `failed`, which only lets a person's later send re-claim it.
+    const { AutomatedSendBlockedError } = await import('../automatedSendStop');
+    throw new AutomatedSendBlockedError('outbound_queue', String(result.error ?? '').endsWith('_unreadable') ? 'unreadable' : 'flag_on');
+  }
   throw new Error(`${result.errorClass ?? 'DeliveryFailed'}: ${result.error ?? 'provider did not accept the message'}`);
 }
