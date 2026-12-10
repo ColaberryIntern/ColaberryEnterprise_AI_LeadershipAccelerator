@@ -1,4 +1,6 @@
 import type { CostAssumptions, LineCost, PersonCost, RevenueLine } from './costModel';
+import { loadPeopleRoster } from './costPeopleRoster';
+import type { RosterSource } from './costPeopleRoster';
 
 /**
  * R28 — the starting numbers, and where each one came from.
@@ -19,38 +21,26 @@ import type { CostAssumptions, LineCost, PersonCost, RevenueLine } from './costM
  * returned no compensation figure for any of the fourteen salaried staff. Paychex holds them.
  */
 
-/** Scope: Colaberry Training, the people who report to Ali. Boston sales is excluded. */
-export const SEED_PEOPLE: PersonCost[] = [
-  { id: 'ali', name: 'Ali Muwwakkil', role: 'Managing Director', region: 'US', amount: 8000, unit: 'mo', fullTime: true, active: true, confidence: 'measured', note: 'Stated by Ali 2026-11-29: $8k base, no commission. His 2025 Colaberry 1099-NEC was $33,000.' },
+/**
+ * Scope: Colaberry Training, the people who report to Ali. Boston sales is excluded.
+ *
+ * The roster itself is NOT in this file, and must never be put back. It is twenty-three real
+ * people by name, each beside a monthly pay figure, two of them annotated with the date they
+ * were laid off - and this repository is public. It is supplied at runtime instead. See
+ * `costPeopleRoster.ts` for the three places it is read from, and why an access check on the
+ * endpoint never addressed this.
+ *
+ * On a checkout that was never given a roster this is an empty array and
+ * `PEOPLE_ROSTER_SOURCE` reads `not-configured`. Those two have to be read together: an empty
+ * roster means nobody told this deployment who works here, which is a different claim from
+ * nobody costing anything, and the panel must not render the first as the second.
+ */
+const ROSTER = loadPeopleRoster();
 
-  { id: 'kes', name: 'Kes Delele', role: 'AI Systems Architect', region: 'India', amount: 4000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'swati', name: 'Swati Raman', role: 'Curriculum + TWC Compliance', region: 'India', amount: 2500, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'taiwo', name: 'Taiwo Oludimimu', role: 'Admissions Operations Lead', region: 'Other', amount: 2000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'dhee', name: 'Dheeraj Garg', role: 'Operations Assistant', region: 'India', amount: 1200, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'roselen', name: 'Roselen', role: 'Enrollment & Subscriptions', region: 'Other', amount: 1800, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'robelyn', name: 'Robelyn Florague', role: 'Delivery staff', region: 'Other', amount: 1500, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'jackie', name: 'Jackie Chalk', role: 'Community / Event Manager', region: 'US', amount: 5000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate', note: 'Produces the monthly commission workbook. Not a commission recipient.' },
+export const SEED_PEOPLE: PersonCost[] = ROSTER.people;
 
-  { id: 'sohail', name: 'Sohail Syed', role: 'Marketing Lead', region: 'India', amount: 3500, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'aleem', name: 'Mohammed Abdul Aleem', role: 'Creative Director', region: 'India', amount: 3000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'tejesh', name: 'Sai Tejesh Kowtharapu', role: 'Website Lead', region: 'India', amount: 2500, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-  { id: 'piyush', name: 'Piyush Prajapati', role: 'Videography / studio', region: 'India', amount: 1800, unit: 'mo', fullTime: true, active: true, confidence: 'estimate' },
-
-  { id: 'balamurali', name: 'Balamurali', role: 'Customer Support', region: 'India', amount: 1000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate', note: 'Confirm this reports to Ali.' },
-  { id: 'balakrishna', name: 'Balakrishna K', role: 'Customer Support', region: 'India', amount: 1000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate', note: 'Confirm this reports to Ali.' },
-  { id: 'farhat', name: 'Farhat', role: 'Customer Support', region: 'Other', amount: 1000, unit: 'mo', fullTime: true, active: true, confidence: 'estimate', note: 'Billed hourly with 1.5x overtime; the rate itself was asked for in email and never answered.' },
-
-  { id: 'interns', name: '13 active interns', role: 'Agent domain builders', region: 'Other', amount: 0, unit: 'mo', fullTime: true, active: true, confidence: 'measured', note: 'Measured at zero. The offer letter states the internship is unpaid, and interns buy their own Claude Code subscription and API key.' },
-
-  // Out of scope, kept visible so an exclusion is auditable rather than silent.
-  { id: 'lahme', name: 'David Lahme', role: 'VP Sales / BD Lead', region: 'US', amount: 9000, unit: 'mo', fullTime: true, active: false, confidence: 'estimate', note: 'Boston sales, excluded by Ali.' },
-  { id: 'mcbride', name: 'John McBride', role: 'VP Sales / Relationships', region: 'US', amount: 9000, unit: 'mo', fullTime: true, active: false, confidence: 'estimate', note: 'Boston sales, excluded by Ali.' },
-  { id: 'ntaylor', name: 'Nate Taylor', role: 'Sales rep', region: 'US', amount: 5500, unit: 'mo', fullTime: true, active: false, confidence: 'estimate', note: 'Boston sales, excluded by Ali.' },
-  { id: 'william', name: "William O'Connell", role: 'Sales rep', region: 'US', amount: 5500, unit: 'mo', fullTime: true, active: false, confidence: 'estimate', note: 'Boston sales, excluded by Ali.' },
-  { id: 'ram', name: 'Ram Katamaraja', role: 'CEO', region: 'US', amount: 16000, unit: 'mo', fullTime: true, active: false, confidence: 'estimate', note: 'Ali reports to him, not the reverse.' },
-  { id: 'mika', name: 'Mika Hopson', role: 'AVP Student Success', region: 'US', amount: 0, unit: 'mo', fullTime: true, active: false, confidence: 'measured', note: 'Laid off 2026-05-29. Still present in the live staff ID list in code.' },
-  { id: 'shveta', name: 'Shveta', role: 'Tech Career Advising', region: 'US', amount: 0, unit: 'mo', fullTime: true, active: false, confidence: 'measured', note: 'Laid off 2026-05-29.' },
-];
+/** Which of the three sources the roster in memory came from, or `not-configured`. */
+export const PEOPLE_ROSTER_SOURCE: RosterSource = ROSTER.source;
 
 export const SEED_LINES: LineCost[] = [
   { key: 'meta', label: 'Meta advertising', monthly: 2710, sharePct: 100, confidence: 'measured', evidence: 'marketing_spend_facts: $2,709.53 Nov, $2,260.43 Oct.' },
