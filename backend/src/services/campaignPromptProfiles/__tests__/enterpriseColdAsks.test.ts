@@ -3,7 +3,7 @@
  * "schedule" / "a 10-minute call" asks, and no subject another person already got today. The sentences below are the ones that actually went out that morning.
  */
 import { buildUserPromptForTests } from '../../aiMessageService';
-import { screenEnterpriseColdDraft, MAIN_SITE } from '../enterpriseColdProfile';
+import { screenEnterpriseColdDraft, MAIN_SITE, enterpriseColdSystemPrompt } from '../enterpriseColdProfile';
 import { draftEnterpriseCold } from '../enterpriseColdDraft';
 
 const DEMO = 'https://enterprise.colaberry.ai/demo-pilot';
@@ -59,6 +59,30 @@ describe('subject another person already got today', () => {
   it('a subject repeated in their own series reports the series problem once, not both', () => {
     const p = screenEnterpriseColdDraft({ subject: 'one process', body: body('Should I send it?'), links, previousSubjects: ['one process'], othersSubjects: ['one process'] });
     expect(p.filter((x) => x.includes('subject "one process"'))).toHaveLength(1);
+  });
+});
+
+describe('subject that opens with "ai" (2026-12-10 batch 1: "ai interview for <topic>" collided twice)', () => {
+  it.each([
+    'ai interview for reporting',
+    'ai interview for resource planning',
+    'AI options for banking',
+    'AI: next steps',
+    'ai-ready intake',
+  ])('rewrites: %s', (subject) => {
+    expect(screen(subject, 'Should I send it?')).toContain('starts with "ai"');
+  });
+
+  it.each(['bid review at suffolk', 'quote turnaround', 'aim for fewer handoffs', 'air freight quotes', 'one process'])(
+    'passes: %s', (subject) => {
+      expect(screen(subject, 'Should I send it?')).toBe('');
+    },
+  );
+
+  it('the system rules tell the model before it writes', () => {
+    const sys = enterpriseColdSystemPrompt('', '', links);
+    expect(sys).toContain('Never start the subject with "ai"');
+    expect(sys).toContain('"ai interview"');
   });
 });
 

@@ -71,6 +71,7 @@ ENTERPRISE COLD RULES (these override any general style preference):
 - Open with "Hi {first name}," using the first name from THE PERSON below.
 - One idea and one question per email.
 - The subject is 1-4 words, lowercase, honest. Never "Re:" or "Fwd:", and never imply a conversation, meeting or relationship that did not happen.
+- Never start the subject with "ai", and never write "ai interview" or "ai options" in it. Make it about their own work or company, for example "bid review at suffolk" or "quote turnaround".
 - The ONLY links allowed are these, exactly as written, and only when the step instructions ask for a link: ${links.join(' , ')}
 - Use only the facts the step allows. Never invent facts about the person, their company, Colaberry's results or clients.
 - Never mention that they opened, clicked or read anything.
@@ -142,6 +143,8 @@ const SIGN_OFF = /<p[^>]*>\s*(best|best regards|warm regards|kind regards|regard
 const OUTCOME_CLAIM = /\b(significantly|dramatically|substantially|greatly|vastly|improv(?:e|ed|es|ing)|boost(?:ed|s|ing)?|(?:sav(?:e|ed|es|ing)|cut(?:ting)?|reduc(?:e|ed|es|ing))\s+(?:time|hours|costs?|errors|money))\b/i;
 const PRETEXT =/^\s*(re|fwd?)\s*:|continuing our|following up on our|as we discussed|great speaking|as promised|since we last spoke|picking up where/i;
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+/** Matched against the normalized subject: "ai interview for x", "AI: options", "ai-ready" all hit; "aim", "air" do not. */
+const AI_SUBJECT_OPENING = /^ai\b/;
 // First send 2026-12-07: 3 of 15 asked "Would you like to schedule ...?" and one pitched "a
 // 10-minute call". The first step is the short interview they can do now, never a booking.
 // Allowed on purpose: "the 30-minute meeting" (a later step explains it), "we can call you at a
@@ -266,6 +269,10 @@ export function screenEnterpriseColdDraft(input: {
   const subjectWords = input.subject.trim().split(/\s+/).filter(Boolean).length;
   if (subjectWords === 0 || subjectWords > SUBJECT_MAX_WORDS) problems.push(`subject is ${subjectWords} words (write 1-4)`);
   if (PRETEXT.test(input.subject)) problems.push('subject implies an earlier conversation');
+  // 2026-12-10, batch 1: almost every subject read "ai interview for <topic>", so two people got a
+  // subject someone else already had and were held (Ali: fix the pattern, not the topic). A subject
+  // that opens with "ai" is rewritten once with this named; only a rewrite that still does is held.
+  if (AI_SUBJECT_OPENING.test(subj)) problems.push(`subject "${input.subject.trim()}" starts with "ai" (write it about their own work or company, e.g. "bid review at suffolk")`);
   const allowed = new Set(input.links.map((l) => l.replace(/\/+$/, '')));
   const found = input.body.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
   for (const url of found) {
