@@ -11,6 +11,14 @@ jest.mock('../../emailService', () => ({ guardedSendMail: (m: unknown) => mockMa
 jest.mock('../../email/idempotentSend', () => ({
   sendOnce: async (_id: unknown, send: () => Promise<{ ok: boolean; errorClass?: string }>) => {
     const r = await send();
+// Stop guard: the scratch database has no system_settings row, so the real reader
+// would report 'unreadable' and hold every send. These suites test the database
+// writes, not the stop (the stop has its own unit tests), so the switch reads clear.
+jest.mock('../../automatedSendStop', () => ({
+  ...jest.requireActual('../../automatedSendStop'),
+  readAutomatedSendStop: jest.fn(async () => ({ stopped: false, cause: 'clear' })),
+}));
+
     return r.ok ? { outcome: 'sent', ledgerId: 'l', idempotencyKey: 'k' } : { outcome: 'failed', ledgerId: 'l', idempotencyKey: 'k', errorClass: r.errorClass ?? 'ProviderRejected', error: '' };
   },
 }));
