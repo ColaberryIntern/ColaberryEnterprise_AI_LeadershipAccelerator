@@ -3,7 +3,7 @@
  * "schedule" / "a 10-minute call" asks, and no subject another person already got today. The sentences below are the ones that actually went out that morning.
  */
 import { buildUserPromptForTests } from '../../aiMessageService';
-import { screenEnterpriseColdDraft, MAIN_SITE } from '../enterpriseColdProfile';
+import { screenEnterpriseColdDraft, MAIN_SITE, enterpriseColdSystemPrompt } from '../enterpriseColdProfile';
 import { draftEnterpriseCold } from '../enterpriseColdDraft';
 
 const DEMO = 'https://enterprise.colaberry.ai/demo-pilot';
@@ -20,6 +20,12 @@ describe('asks for a call or a booking', () => {
     'Would you like to schedule that call?',
     'Could we hop on a quick call this week?',
     'Can I book some time with you?',
+    'It takes ten minutes. Shall we set up a time this week?',
+    'We will send the plan. When would you like to schedule the interview?',
+    // 2026-12-10 sends (Factor, RingCentral): describes the meeting, but "schedule" is now banned anywhere.
+    'A day later, we will schedule a 30-minute meeting to discuss our findings.',
+    'Then, a day later, we’ll schedule a 30-minute meeting to discuss the findings.',
+    'We rank AI options by likely payback and schedule a 30-minute meeting a day later to discuss the findings. Would you like me to send you the details for the interview?',
   ])('holds: %s', (closing) => {
     expect(screen('one process', closing)).toContain('book a call or schedule');
   });
@@ -29,6 +35,9 @@ describe('asks for a call or a booking', () => {
     'It takes about 10 minutes, now or we can call you at a time you choose.',
     'The 30-minute meeting comes a day later, with the homework done.',
     'Should I send you the link?',
+    'We rank AI options by likely payback, and a 30-minute meeting follows a day later. Would you like me to send you the details for the interview?',
+    // "scheduling" is a process to ask about, not a booking.
+    'How does your team handle crew scheduling today?',
   ])('allows: %s', (closing) => {
     expect(screen('one process', closing)).toBe('');
   });
@@ -50,6 +59,30 @@ describe('subject another person already got today', () => {
   it('a subject repeated in their own series reports the series problem once, not both', () => {
     const p = screenEnterpriseColdDraft({ subject: 'one process', body: body('Should I send it?'), links, previousSubjects: ['one process'], othersSubjects: ['one process'] });
     expect(p.filter((x) => x.includes('subject "one process"'))).toHaveLength(1);
+  });
+});
+
+describe('subject that opens with "ai" (2026-12-10 batch 1: "ai interview for <topic>" collided twice)', () => {
+  it.each([
+    'ai interview for reporting',
+    'ai interview for resource planning',
+    'AI options for banking',
+    'AI: next steps',
+    'ai-ready intake',
+  ])('rewrites: %s', (subject) => {
+    expect(screen(subject, 'Should I send it?')).toContain('starts with "ai"');
+  });
+
+  it.each(['bid review at suffolk', 'quote turnaround', 'aim for fewer handoffs', 'air freight quotes', 'one process'])(
+    'passes: %s', (subject) => {
+      expect(screen(subject, 'Should I send it?')).toBe('');
+    },
+  );
+
+  it('the system rules tell the model before it writes', () => {
+    const sys = enterpriseColdSystemPrompt('', '', links);
+    expect(sys).toContain('Never start the subject with "ai"');
+    expect(sys).toContain('"ai interview"');
   });
 });
 

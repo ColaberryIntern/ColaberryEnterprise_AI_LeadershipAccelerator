@@ -8,6 +8,7 @@ import { useAgentSurface } from '../agent/agentSurface';
 import { OPS_BASE } from '../screens';
 import Student360Cards, { Student360Lead } from './Student360Cards';
 import Student360History from './Student360History';
+import InvoicePaymentPanel from './InvoicePaymentPanel';
 import { SOURCE_NAME } from './StudentsTable';
 import { ExceptionsPanel, IdentityPanel, KnownPanel, NotesPanel, OpenItemsPanel, type IdentityActions } from './Student360Side';
 
@@ -85,11 +86,11 @@ export default function Student360Screen(): React.ReactElement {
     );
   }
   if (!data) return <p className="ops-muted" role="status">Loading this student from each system.</p>;
-  return <Student360View data={data} profile={person.profile} profileError={person.error} identityActions={identityActions} />;
+  return <Student360View data={data} profile={person.profile} profileError={person.error} identityActions={identityActions} onPaymentApplied={() => { void refresh(); }} />;
 }
 
 /** The page body for one loaded student. Pure: what it shows comes only from its props. */
-export function Student360View({ data, profile, profileError, identityActions }: { data: Student360; profile: Profile | null; profileError: string | null; identityActions?: IdentityActions }): React.ReactElement {
+export function Student360View({ data, profile, profileError, identityActions, onPaymentApplied }: { data: Student360; profile: Profile | null; profileError: string | null; identityActions?: IdentityActions; onPaymentApplied?: () => void }): React.ReactElement {
   return (
     <div className="ops-360" data-testid="student360">
       <div className="d-flex align-items-baseline justify-content-between gap-2 mb-2">
@@ -109,6 +110,7 @@ export function Student360View({ data, profile, profileError, identityActions }:
         </div>
         <div className="d-grid gap-3">
           <IdentityPanel data={data} actions={identityActions} />
+          {!data.sample && onPaymentApplied && <InvoicePaymentPanel studentRef={data.identity.enterprise_ref} onApplied={onPaymentApplied} />}
           <OpenItemsPanel data={data} />
           <NotesPanel data={data} profile={profile} profileError={profileError} />
           <ExceptionsPanel />

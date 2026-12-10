@@ -45,11 +45,24 @@ export async function scoreProcess(processId: string): Promise<ProcessScores> {
   const autonomyBonus = { manual: 0, assisted: 15, supervised: 30, autonomous: 50 }[process.autonomy_level] || 0;
   const automation = Math.min(100, agents.length * 12 + autonomyBonus);
 
-  // 6. AI Maturity: based on having agents + LLM usage + learning
-  const ai_maturity = Math.min(100, agents.length * 15 + (process.autonomy_level !== 'manual' ? 20 : 0) + (process.success_rate ? process.success_rate * 30 : 0));
+  // 6. AI Maturity: based on having agents + LLM usage + learning.
+  // `?? 0` not `? :` so a genuine measured success_rate of 0 is respected
+  // rather than taking the same branch as "never assessed". A null still
+  // contributes no bonus, which is the conservative direction: it cannot
+  // inflate the score. The absence is NOT surfaced in the returned object on
+  // purpose - `ProcessScores` is all-numeric and both this file and
+  // BusinessProcessesTab.tsx compute the overall with
+  // `Object.values(scores).reduce(...)`, so adding a non-numeric field here
+  // would corrupt the average in two places at once.
+  const successBonus = (process.success_rate ?? 0) * 30;
+  const ai_maturity = Math.min(100, agents.length * 15 + (process.autonomy_level !== 'manual' ? 20 : 0) + successBonus);
 
-  // 7. Human Dependency: inverse of automation and approval rate
-  const approvalRate = process.approval_dependency_pct || 0.5;
+  // 7. Human Dependency: inverse of automation and approval rate.
+  // This used `|| 0.5`, which invented a mid-range 50% out of nothing AND
+  // overwrote a real measured 0. `??` keeps a measured 0, and the fabricated
+  // stand-in is now named rather than being a bare literal in an expression.
+  const APPROVAL_RATE_WITH_NO_EVIDENCE = 0.5;
+  const approvalRate = process.approval_dependency_pct ?? APPROVAL_RATE_WITH_NO_EVIDENCE;
   const human_dependency = Math.max(0, Math.min(100, 100 - (automation * 0.5 + (1 - approvalRate) * 50)));
 
   const scores: ProcessScores = {

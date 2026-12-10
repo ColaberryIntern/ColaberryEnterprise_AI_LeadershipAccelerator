@@ -6,6 +6,12 @@ jest.mock('../ghlAccountRouting', () => ({
   resolveGhlAccountForSource: (...a: unknown[]) => resolveGhlAccountForSource(...a),
   resolveGhlAccountForLead: (...a: unknown[]) => resolveGhlAccountForLead(...a),
 }));
+// Only the settings-backed lookup is replaced; the pure legacy-key decoder stays real.
+const resolveGhlLocation = jest.fn();
+jest.mock('../../ghl/ghlCredentials', () => ({
+  ...jest.requireActual('../../ghl/ghlCredentials'),
+  resolveGhlLocation: (...a: unknown[]) => resolveGhlLocation(...a),
+}));
 
 /**
  * A link to the WRONG sub-account is worse than no link.
@@ -95,27 +101,26 @@ describe('what it refuses to link to', () => {
     expect(await ghlContactUrl('free_signup', '')).toBeNull();
   });
 
-  it('a withheld or unconfigured account means no link', async () => {
-    // These are the states the routing layer uses to protect against misfiling. A link here
-    // would contradict the sync's own decision not to write the contact.
-    for (const status of ['unconfigured', 'no_credentials', 'routes_unreadable']) {
+  it('routing that cannot be read means no link: we do not know which account', async () => {
+    for (const status of ['routes_unreadable', 'brand_unreadable']) {
       resolveGhlAccountForSource.mockResolvedValue({ status });
       // eslint-disable-next-line no-await-in-loop
       expect(await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc')).toBeNull();
     }
+    // And it does not go looking for a location to guess with.
+    expect(resolveGhlLocation).not.toHaveBeenCalled();
   });
 
-  /**
-   * This used to be "a key with no readable location means no link", and it tested a decode
-   * that happened here. The decode moved to the credential layer at v2, which refuses to
-   * report a credential ready unless it has a format-checked location, so an unreadable
-   * location now arrives as one of the withheld statuses above rather than as a ready route
-   * carrying rubbish. The check did not disappear; it moved, and
-   * `ghl/__tests__/ghlCredentials.test.ts` is where it is now pinned.
-   */
-  it('cannot be handed a ready route without a location, by construction', async () => {
-    resolveGhlAccountForSource.mockResolvedValue({ status: 'unconfigured' });
-    expect(await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc')).toBeNull();
+  it('an account with no token AND no establishable location means no link', async () => {
+    resolveGhlLocation.mockResolvedValue(null);
+    for (const route of [
+      { status: 'unconfigured', accountKey: 'school_of_data_analytics', settingKey: 'ghl_v2_token_school_of_data_analytics' },
+      { status: 'no_credentials' },
+    ]) {
+      resolveGhlAccountForSource.mockResolvedValue(route);
+      // eslint-disable-next-line no-await-in-loop
+      expect(await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc')).toBeNull();
+    }
   });
 
   it('never interpolates a contact id that is not shaped like one', async () => {
@@ -128,6 +133,56 @@ describe('what it refuses to link to', () => {
     resolveGhlAccountForSource.mockResolvedValue(ready);
     const url = await ghlContactUrl('free_signup', '6NtBjNn8kjgKGMx5cIxc');
     expect(url).not.toContain('pit-token-never-in-a-url');
+  });
+});
+
+/**
+ * A link needs a location, not a write token (2026-12-10).
+ *
+ * Production had no v2 token on 2026-12-09, every route came back `unconfigured` or
+ * `no_credentials`, and the Explorer ranking feed lost every `ghl_url`. The contacts were still in
+ * GHL, in the sub-account the legacy key names, so the link is built from that location.
+ */
+describe('a link for an account that has no v2 token yet', () => {
+  it('links a routed account by its own location', async () => {
+    resolveGhlAccountForSource.mockResolvedValue({
+      status: 'unconfigured', accountKey: 'school_of_data_analytics', settingKey: 'ghl_v2_token_school_of_data_analytics',
+    });
+    resolveGhlLocation.mockResolvedValue(SCHOOL);
+
+    const url = await ghlContactUrl('open_house', '6NtBjNn8kjgKGMx5cIxc');
+
+    expect(resolveGhlLocation).toHaveBeenCalledWith('school_of_data_analytics');
+    expect(url).toBe(`https://app.gohighlevel.com/v2/location/${SCHOOL}/contacts/detail/6NtBjNn8kjgKGMx5cIxc`);
+  });
+
+  it('links the default account by the default location', async () => {
+    resolveGhlAccountForSource.mockResolvedValue({ status: 'no_credentials' });
+    resolveGhlLocation.mockResolvedValue(CORY);
+
+    const url = await ghlContactUrl('ai-flotation', '6NtBjNn8kjgKGMx5cIxc');
+
+    expect(resolveGhlLocation).toHaveBeenCalledWith('default');
+    expect(url).toContain(`/location/${CORY}/`);
+  });
+
+  it('a ready route still uses the credential location and looks nothing else up', async () => {
+    resolveGhlAccountForSource.mockResolvedValue(readyRoute('default', CORY));
+    await ghlContactUrl('ai-flotation', '6NtBjNn8kjgKGMx5cIxc');
+    expect(resolveGhlLocation).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a contact id that is not shaped like one', async () => {
+    resolveGhlAccountForSource.mockResolvedValue({ status: 'no_credentials' });
+    resolveGhlLocation.mockResolvedValue(CORY);
+    expect(await ghlContactUrl('ai-flotation', '../../../settings')).toBeNull();
+  });
+
+  it('is the same answer on a second call (pure read, nothing written)', async () => {
+    resolveGhlAccountForSource.mockResolvedValue({ status: 'no_credentials' });
+    resolveGhlLocation.mockResolvedValue(CORY);
+    const first = await ghlContactUrl('ai-flotation', '6NtBjNn8kjgKGMx5cIxc');
+    expect(await ghlContactUrl('ai-flotation', '6NtBjNn8kjgKGMx5cIxc')).toBe(first);
   });
 });
 
@@ -151,8 +206,17 @@ describe('the lead-aware contact URL', () => {
     expect(url).toBe(`https://app.gohighlevel.com/v2/location/${SCHOOL}/contacts/detail/6NtBjNn8kjgKGMx5cIxc`);
   });
 
-  it('withholds a link for every non-ready route, exactly as the source-only version does', async () => {
-    for (const status of ['unconfigured', 'no_credentials', 'routes_unreadable', 'brand_unreadable']) {
+  it('links a brand-routed account with no token by that account\'s location', async () => {
+    resolveGhlAccountForLead.mockResolvedValue({
+      status: 'unconfigured', accountKey: 'school_of_data_analytics', settingKey: 'ghl_v2_token_school_of_data_analytics',
+    });
+    resolveGhlLocation.mockResolvedValue(SCHOOL);
+    const url = await ghlContactUrlForLead({ id: 7, source: 'website', ghl_contact_id: '6NtBjNn8kjgKGMx5cIxc' });
+    expect(url).toContain(`/location/${SCHOOL}/`);
+  });
+
+  it('withholds a link when routing cannot be read, exactly as the source-only version does', async () => {
+    for (const status of ['routes_unreadable', 'brand_unreadable']) {
       resolveGhlAccountForLead.mockResolvedValue({ status });
       // eslint-disable-next-line no-await-in-loop
       expect(await ghlContactUrlForLead({

@@ -164,6 +164,7 @@ import agentFactoryRoutes from './admin/agentFactoryRoutes';
 import certPrepAdminRoutes from './admin/certPrepAdminRoutes';
 import certificationAdminRoutes from './admin/certificationAdminRoutes';
 import checklistRoutes from './admin/checklistRoutes';
+import discordOfficeBotRoutes from './admin/discordOfficeBotRoutes';
 import adminIntelligenceMounts from './adminIntelligenceMounts';
 
 const router = Router();
@@ -491,6 +492,7 @@ router.use(certPrepAdminRoutes);
 // own gate row). Every route carries requireAdmin.
 router.use(certificationAdminRoutes);
 router.use(checklistRoutes);
+router.use(discordOfficeBotRoutes); // WC2.0: owner-only Discord office bot form (requireCoryAuthorized; body field botSecret is audit-redacted)
 // Campus v20 (C134): the Colaberry TV playlist; requireSection('campaigns') per route, PATH_SECTION maps it to campaigns.
 
 export default router;

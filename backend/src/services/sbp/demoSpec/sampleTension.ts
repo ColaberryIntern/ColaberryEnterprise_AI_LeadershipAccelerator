@@ -76,11 +76,27 @@ export function sampleTensionFindings(candidate: unknown): SpecProblem[] {
       const { over, warned } = rowsPastLimit(entity, field);
       if (over > 0 || warned > 0) continue;
 
+      /*
+       * A PER-ROW CEILING NEEDS PER-ROW WORDS.
+       *
+       * `max_from` leaves `field.max` null, so the original wording would render as "states a
+       * ceiling of null" and ask the producer to put a row over nothing. There is also no one
+       * number to name, because there isn't one: the instruction is to make a row exceed its
+       * OWN target. The full-scale guard above is left untouched and correctly never fires on
+       * a per-row ceiling, which has no `max` of 100 to match.
+       */
+      const stated = field.maxFrom
+        ? `a ceiling per row, read from ${field.maxFrom}`
+        : `a ceiling of ${field.max}`;
+      const asked = field.maxFrom
+        ? `Put at least one row's ${field.key} over that row's own ${field.maxFrom}, and one close to it.`
+        : `Put at least one row over ${field.max} and one close to it.`;
+
       findings.push({
         path: `entities.${entity.key}.rows`,
-        message: `${field.key} states a ceiling of ${field.max} and no sample row reaches it, `
+        message: `${field.key} states ${stated} and no sample row reaches it, `
           + 'so the band drops its "how many are late" figure and the meter never reads over. '
-          + `Put at least one row over ${field.max} and one close to it. Do not change the `
+          + `${asked} Do not change the `
           + 'ceiling: it is what the business states, and the sample is what is simulated.',
       });
     }

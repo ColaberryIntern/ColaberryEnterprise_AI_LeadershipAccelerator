@@ -1,0 +1,148 @@
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { buildContentPlan, type ContentPlan, type TrendCandidate } from '../services/weeklyLive/content/contentPlan';
+import { clipOffsets, ClipOffsetError, type ClipMark } from '../services/weeklyLive/content/clipOffsets';
+import { loadPlan, savePlan } from '../services/weeklyLive/content/contentStore';
+import { listMoments } from '../services/weeklyLive/moments/moments';
+import { STORY_KINDS } from '../services/weeklyLive/shorts/shortMix';
+import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
+
+/**
+ * The content plan for a class (WL6.1), behind the Studio. Full administrators only (in the router).
+ *
+ * GET reads back what is stored. POST assembles this week's four Shorts and saves them.
+ *
+ * The clip timecodes are the part that is genuinely automatic: give it the recording's start and the
+ * moments tapped during class become offsets into the video (WL6.2). The stories and trends are passed
+ * in by the caller for now, because the jobs that produce them are each a click of their own; wiring
+ * those straight through is the next step, not this one.
+ *
+ * Idempotency: POST upserts on (session, slot), so pressing it twice rewrites the same four rows. A
+ * Short that has already moved past 'planned' is never reset; it comes back under skipped so the screen
+ * can say the plan on display is not the plan in flight.
+ *
+ * Failure modes handled: a body that does not match (400 with the field), a recording start that cannot
+ * be read (400, because guessing one misplaces every clip), and a database failure (500, nothing
+ * half-written, since the save is one transaction). Not handled: two administrators generating at once.
+ */
+
+const Proof = z.object({
+  id: z.string().max(64).optional(),
+  url: z.string().url().max(500),
+  title: z.string().max(300).optional(),
+  channel: z.string().max(200).optional(),
+  description: z.string().max(2000).optional(),
+  views: z.number().int().nonnegative().nullable().optional(),
+  publishedAt: z.string().max(40).optional(),
+  ageDays: z.number().int().optional(),
+}).strict();
+
+const Story = z.object({
+  label: z.string().min(1).max(200),
+  pass: z.boolean(),
+  fresh: z.boolean().optional(),
+  proof: Proof.nullable().optional(),
+}).strict();
+
+const BuzzPart = z.object({
+  pass: z.boolean(),
+  days: z.number().int().nonnegative(),
+  checked: z.number().int().nonnegative(),
+  meeting: z.number().int().nonnegative(),
+  proof: z.array(Proof).max(20),
+}).strict();
+
+const Buzz = z.object({
+  pass: z.boolean(),
+  topic: BuzzPart,
+  likeOurs: BuzzPart,
+  reason: z.string().max(500),
+  humanCheck: z.string().max(500),
+}).strict();
+
+const Body = z.object({
+  airDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD'),
+  classTopic: z.string().min(1).max(300),
+  recordingStart: z.string().min(1).max(40).optional(),
+  durationMinutes: z.number().positive().max(600).nullable().optional(),
+  stories: z.record(z.enum(STORY_KINDS), Story).optional(),
+  trends: z.array(z.object({ label: z.string().min(1).max(200), buzz: Buzz }).strict()).max(10).optional(),
+}).strict();
+
+const log = (event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string) =>
+  JSON.stringify({ level: outcome === 'success' ? 'info' : 'error', service: 'backend', event, outcome, ...(errorClass ? { error_class: errorClass } : {}), context });
+
+/** The plan's shape is the contract this route publishes; a drift is loud in development, logged in production. */
+const PlanShape = z.object({
+  sessionId: z.string(),
+  shorts: z.array(z.object({ slot: z.enum(['A', 'B', 'C', 'D']), role: z.string() }).passthrough()).length(4),
+  problems: z.array(z.string()),
+  toWrite: z.array(z.string()),
+  ready: z.boolean(),
+}).passthrough();
+
+function checked(plan: ContentPlan): ContentPlan {
+  const p = PlanShape.safeParse(plan);
+  if (!p.success) {
+    const where = p.error.issues[0].path.join('.');
+    if (process.env.NODE_ENV !== 'production') throw Object.assign(new Error(`content plan does not match its type at ${where}`), { name: 'ContractViolation' });
+    // eslint-disable-next-line no-console
+    console.error(log('weekly_live.content_plan_response', 'failure', { path: where }, 'ContractViolation'));
+  }
+  return plan;
+}
+
+export async function handleGetContentPlan(req: Request, res: Response) {
+  const sessionId = String(req.params.id || '');
+  try {
+    const pieces = await loadPlan(sessionId);
+    return res.json({ sessionId, hasPlan: pieces.length > 0, pieces });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(log('weekly_live.content_plan_get', 'failure', { sessionId }, e instanceof Error ? e.name : 'Unknown'));
+    return res.status(500).json({ error: 'The content plan could not be read. Try again.' });
+  }
+}
+
+export async function handleBuildContentPlan(req: Request, res: Response) {
+  const sessionId = String(req.params.id || '');
+  const body = Body.safeParse(req.body ?? {});
+  if (!body.success) {
+    return res.status(400).json({ error: 'Invalid request', issues: body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
+  }
+  const { airDate, classTopic, recordingStart, durationMinutes, stories, trends } = body.data;
+
+  try {
+    let clips: ClipMark[] = [];
+    let dropped = 0;
+    if (recordingStart) {
+      const moments = await listMoments(sessionId, 200);
+      const offsets = clipOffsets(recordingStart, moments, { durationMinutes: durationMinutes ?? null });
+      clips = offsets.clips;
+      dropped = offsets.dropped.length;
+    }
+
+    const plan = checked(buildContentPlan({
+      sessionId,
+      airDate,
+      classTopic,
+      clips,
+      stories: stories as Record<string, StoryProof> | undefined,
+      trends: trends as TrendCandidate[] | undefined,
+    }));
+
+    const result = await savePlan(plan);
+    // eslint-disable-next-line no-console
+    console.log(log('weekly_live.content_plan_build', 'success', {
+      sessionId, clips: clips.length, droppedMoments: dropped,
+      problems: plan.problems.length, toWrite: plan.toWrite.length,
+      saved: result.saved.length, skipped: result.skipped.length, ready: plan.ready,
+    }));
+    return res.json({ plan, saved: result.saved, skipped: result.skipped, droppedMoments: dropped });
+  } catch (e) {
+    if (e instanceof ClipOffsetError) return res.status(400).json({ error: e.message });
+    // eslint-disable-next-line no-console
+    console.error(log('weekly_live.content_plan_build', 'failure', { sessionId }, e instanceof Error ? e.name : 'Unknown'));
+    return res.status(500).json({ error: 'The content plan could not be built. Try again.' });
+  }
+}

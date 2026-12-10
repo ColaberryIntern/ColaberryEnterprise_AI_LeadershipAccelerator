@@ -203,6 +203,10 @@ jobs:
       # checked 28 tests; it now checks 8,229 across 588 suites.
       - name: Jest (backend suites)
         working-directory: backend
+        # The backend suite is at the default V8 heap ceiling: the MAIN jest process ran out of memory on 2026-12-09
+        # (main run 48353902924, and twice on the PR #4802 head, run 48376824056). 6144 MB matches the other heavy jobs.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npx jest -c jest.ci.config.ts --ci
 
   gov-assign-tests:
@@ -248,6 +252,22 @@ jobs:
         env:
           DEPLOY_REAL_DOCKER_TEST: throwaway-github-runner
         run: bash scripts/__tests__/deployProdRealDocker.test.sh
+
+  send-as-ali-tests:
+    name: Send-as-Ali guards
+    runs-on: ubuntu-latest
+    # sendAsAli.js is the only path that sends mail as Ali, and its guards are the reason a body
+    # written in HTML, a double sign-off, a click-tracker link or a wrong signature cannot reach a
+    # client or a staff member. The suite has existed since C122 but nothing ever ran it, so every
+    # guard was one careless edit away from silently doing nothing. Plain node:test, no deps, no
+    # network, no DB.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: node --test .claude/skills/inbox-zero/scripts/
+        run: node --test .claude/skills/inbox-zero/scripts/
 
   guards:
     # DO NOT RENAME. This job also runs the Explorer copy lint now, so the name

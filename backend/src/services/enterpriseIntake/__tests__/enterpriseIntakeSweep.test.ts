@@ -35,7 +35,7 @@ describe('runEnterpriseIntakeSweep', () => {
   });
 
   it('wires the nine intake steps in order', () => {
-    expect(STEPS.map((s) => s.name)).toEqual(['basecamp', 'files', 'research', 'client_accounts', 'client_demos', 'comms', 'reminders', 'meeting_posts', 'ali_briefs']);
+    expect(STEPS.map((s) => s.name)).toEqual(['basecamp', 'files', 'research', 'client_accounts', 'client_demos', 'ready_emails', 'comms', 'reminders', 'meeting_posts', 'ali_briefs']);
   });
 });
 

@@ -125,6 +125,9 @@ export interface EnterpriseIntakeAttributes {
   demo_failures?: number;
   demo_reason?: string | null;
   demo_error?: string | null;
+  /** W50.2: the one "your Command Center and demo are ready" email. Claimed by the sweep; attempts capped. */
+  demo_ready_email_sent_at?: Date | null;
+  demo_ready_email_attempts?: number;
   /** W38: the client's business account (organizations.id), linked once at the form. Null until linked. */
   org_id?: string | null;
   /** EV1.1: an admin's choice of engagement (build | guide | train), else null = the form's service answer. */
@@ -222,6 +225,8 @@ class EnterpriseIntake extends Model<EnterpriseIntakeAttributes> implements Ente
   declare demo_failures: number;
   declare demo_reason: string | null;
   declare demo_error: string | null;
+  declare demo_ready_email_sent_at: Date | null;
+  declare demo_ready_email_attempts: number;
   declare org_id: string | null;
   declare engagement_override: string | null;
   /** Train questionnaire (2026-12-05): the answers, or { skipped: true }. See enterpriseIntakeTraining.ts. */
@@ -307,6 +312,8 @@ EnterpriseIntake.init(
     demo_failures: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     demo_reason: { type: DataTypes.STRING(30), allowNull: true },
     demo_error: { type: DataTypes.STRING(500), allowNull: true },
+    demo_ready_email_sent_at: { type: DataTypes.DATE, allowNull: true },
+    demo_ready_email_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     org_id: { type: DataTypes.UUID, allowNull: true },
     engagement_override: { type: DataTypes.STRING(10), allowNull: true },
     train_answers: { type: DataTypes.JSONB, allowNull: true },

@@ -897,6 +897,14 @@
    "envVars": []
   },
   {
+   "path": "backend/src/services/discord/officeGateway.ts",
+   "role": "MENTION",
+   "callTypes": [],
+   "envVars": [
+    "VOICE_STATE_UPDATE"
+   ]
+  },
+  {
    "path": "backend/src/services/email/mayaEmailTransport.ts",
    "role": "MENTION",
    "callTypes": [],

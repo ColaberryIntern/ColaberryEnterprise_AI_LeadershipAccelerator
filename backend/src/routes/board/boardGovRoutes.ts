@@ -9,17 +9,19 @@ import { logFailure, sendValidated } from '../campusRoutes';
 import { fail, requireGovDecider, requireGovTeam } from './boardRouteKit';
 import { BidRubricIn, RubricOut, rubricProblems } from '../../services/board/bidRubric';
 import { DecisionOut } from './boardSchemas';
+import { viewedAs } from './boardGovProjectRoutes';
 
 /**
  * Gov Contracts on the Tab Board (TB1.3, CC-20261130-u0st). Behind the board sign-in.
  *
  *   GET  /api/board/gov/work                              my contracts: R0/R1 stories (one is my turn, each with a Claude
  *                                                         Code prompt) and how many needs are open for me
+ *   GET  /api/board/gov/:projectId/brief?view=package     GP5: the contract's Package Brief page (boardGovPagesRoutes)
  *   GET  /api/board/gov/:projectId/brief                  the contract's live proposal dashboard (boardGovBrief): stage,
  *                                                         waiting on, next steps, days left, open needs, readiness, stories
  *   POST /api/board/gov/:projectId/ticket                 gov team: the contract's own shared Basecamp list + to-do (govTicket),
  *                                                         opened on the first click, the stored one after that
- *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals)
+ *   GET  /api/board/gov/:projectId/needs                  the needs I may see (intern: no pricing, no approvals); ?as=<role> = that view
  *   POST /api/board/gov/:projectId/needs/:key/resolve     answer one (intern: only a key in my list; facts go PENDING)
  *   GET  /api/board/gov/:projectId/collection-form        Sharath's collection form (HTML draft) from MY visible needs
  *   POST /api/board/gov/:projectId/collection-form        the filled form's answers, each through resolveProjectNeed
@@ -56,7 +58,9 @@ router.get('/api/board/gov/work', async (req, res) => {
     const who = req.board!;
     // SW5.5: only contracts this person is ASSIGNED to (a working role), not every one they can see as a reviewer
     const assigned = new Set(await assignedGovProjects(who.email, who.govProjects));
-    const lines = (await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId));
+    const { withoutRetired, sqlRetiredIds } = await import('../../services/board/govRetired'); // GP5: a retired contract leaves Work
+    const lines = await withoutRetired((await govContractsFor(who)).contracts.filter((c) => c.deliveryProjectId && assigned.has(c.deliveryProjectId)),
+      (c) => c.deliveryProjectId, (ids) => sqlRetiredIds(ids), (event, err) => logFailure(event, err, 'warn'));
     const storyProject = await storyProjectsFor(lines.map((l) => l.deliveryProjectId!));
     const [stories, repos] = await Promise.all([loadStories([...storyProject.values()]), myRepos(who.email)]); // IC1.4
     const contracts = await Promise.all(lines.map(async (l) => {
@@ -84,6 +88,8 @@ const BriefOut = z.object({ projectId: z.string(), title: z.string(), agency: z.
   deciding: z.boolean().optional(), rubric: RubricOut.nullable().optional() }).strict();
 
 router.get('/api/board/gov/:projectId/brief', requireGovProject, async (req, res) => {
+  // GP5: ?view=package is the contract's Package Brief page (the card's one Brief, and what Post Brief posts).
+  if (req.query.view === 'package') { await (await import('./boardGovPagesRoutes')).sendPackageBrief(String(req.params.projectId), res); return; }
   try {
     // 2026-12-02: ?view=team is the Brief as the contract's Basecamp list may show it (the board posts it there; interns follow).
     const brief = req.query.view === 'team'
@@ -182,8 +188,9 @@ router.post('/api/board/gov/:projectId/ticket', requireGovTeam, async (req, res)
   } catch (err) { fail(res, err, 'board_gov_ticket_failed'); }
 });
 
+// GP2c: under View as (?as=<role>, anything but 'owner'), the needs are the viewed role's: no pricing, no approvals. It never widens.
 router.get('/api/board/gov/:projectId/needs', requireGovProject, async (req, res) => {
-  try { res.json(await needsFor(req.board!, String(req.params.projectId))); } catch (err) { fail(res, err, 'board_gov_needs_failed'); }
+  try { res.json(await needsFor(viewedAs(req), String(req.params.projectId))); } catch (err) { fail(res, err, 'board_gov_needs_failed'); }
 });
 
 router.post('/api/board/gov/:projectId/needs/:key/resolve', requireGovProject, async (req, res) => {

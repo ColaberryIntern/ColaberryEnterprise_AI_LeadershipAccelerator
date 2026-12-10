@@ -27,6 +27,9 @@ async function startBoardTables(): Promise<void> {
       return;
     }
     setBoardReady(true);
+    // WC3.1: the office's Discord gateway. Dormant (one info line) until a bot is saved; never blocks or fails the board.
+    void import('../services/discord/officeGateway').then((g) => g.startOfficeGateway()).catch((err) => console.warn(JSON.stringify({ timestamp: new Date().toISOString(),
+      level: 'warn', service: 'backend', event: 'discord_gateway_boot_failed', outcome: 'failure', error_class: err?.name || 'UnknownError' })));
   } catch (err: any) {
     console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event: 'board_boot_failed',
       outcome: 'failure', error_class: err?.name || 'UnknownError', context: { message: String(err?.message || '').slice(0, 200) } }));

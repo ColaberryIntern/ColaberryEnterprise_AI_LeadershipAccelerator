@@ -11,7 +11,11 @@ import { managerDomains, type RoleViewer } from './roleTabs';
  * The rule is a list of audience functions, any one of which admits a person, so another build (the gov process) adds its
  * own audience with registerAudience() instead of editing this file. Pure: identities in, yes or no out.
  */
-export interface OnlinePerson extends RoleViewer { isApprover: boolean; known: boolean }
+/**
+ * `staff` (WC2.1): a Colaberry employee, as BoardIdentity.staff (an @colaberry.com email with community_members.role='staff'
+ * and a mgmt_role; interns are never staff). boardOnline passes full BoardIdentity objects, so it is always populated there.
+ */
+export interface OnlinePerson extends RoleViewer { isApprover: boolean; known: boolean; staff?: boolean }
 
 /** True when `viewer` may see (and message) `person`. */
 export type Audience = (viewer: OnlinePerson, person: OnlinePerson) => boolean;

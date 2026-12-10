@@ -11,6 +11,21 @@ const PROMPT_TARGETS = [
   { key: 'monitoring_gap', label: 'Monitoring', icon: 'bi-graph-up' },
 ];
 
+/**
+ * Render a 0-1 rate as a percentage, or say plainly there is no figure.
+ *
+ * This line used to read `((process.success_rate || 0) * 100).toFixed(0)`,
+ * which showed a confident "0%" whenever the value was null. Every capability
+ * row in production is null, so this panel told every admin that every process
+ * had a 0% success rate and 0% confidence - a measurement that had never been
+ * taken, displayed as if it had.
+ *
+ * `== null` rather than falsy, so a genuine measured 0 still shows "0%".
+ */
+export function ratePct(rate: number | null | undefined): string {
+  return rate == null ? 'not assessed' : `${(rate * 100).toFixed(0)}%`;
+}
+
 interface Props { processId: string; onClose: () => void; onUpdate: () => void; }
 
 export default function BusinessProcessDetailPanel({ processId, onClose, onUpdate }: Props) {
@@ -85,7 +100,7 @@ export default function BusinessProcessDetailPanel({ processId, onClose, onUpdat
                 {AUTONOMY_LEVELS.map(l => <option key={l} value={l}>{l.charAt(0).toUpperCase() + l.slice(1)}</option>)}
               </select>
               <div className="mt-1 text-muted" style={{ fontSize: 10 }}>
-                Success: {((process.success_rate || 0) * 100).toFixed(0)}% · Failure: {((process.failure_rate || 0) * 100).toFixed(0)}% · Confidence: {((process.confidence_score || 0) * 100).toFixed(0)}%
+                Success: {ratePct(process.success_rate)} · Failure: {ratePct(process.failure_rate)} · Confidence: {ratePct(process.confidence_score)}
               </div>
             </div>
 

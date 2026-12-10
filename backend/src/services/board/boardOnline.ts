@@ -1,7 +1,7 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../config/database';
 import { resolveBoardIdentity, type BoardIdentity } from './boardIdentity';
-import { sqlPresenceStore, statusOf, type PresenceStore } from './boardPresence';
+import { kindOf, sqlPresenceStore, statusOf, type PersonKind, type PresenceStore } from './boardPresence';
 import { canSeePerson, centralTime, relationTo } from './onlineNow';
 import { roleLabel } from './roleService';
 
@@ -16,7 +16,8 @@ import { roleLabel } from './roleService';
  *
  * Failure: an identity that cannot be resolved is skipped (logged), so one bad row never empties the panel.
  */
-export interface OnlineEntry { peerKey: string | null; name: string; relation: string; status: 'active' | 'live' | 'offline'; lastSeen: string | null }
+/** `kind` (WC2.1): employee / intern / other, the same rule as the Work Connect presence list (boardPresence.kindOf), so the office groups people. */
+export interface OnlineEntry { peerKey: string | null; name: string; relation: string; kind: PersonKind; status: 'active' | 'live' | 'offline'; lastSeen: string | null }
 
 const cache = new Map<string, { at: number; who: BoardIdentity }>();
 const TTL = 5 * 60_000;
@@ -57,7 +58,7 @@ export async function onlineFor(viewer: BoardIdentity, deps: OnlineDeps = live, 
     const who = await identity(r.email.toLowerCase(), now, deps.resolve);
     if (!who || !canSeePerson(viewer, who)) continue;
     const status = statusOf(r, now);
-    people.push({ email: who.email, peerKey: null, name: who.name, relation: relationTo(viewer, who, roleLabel), status, lastSeen: status === 'offline' ? centralTime(r.seen) : null });
+    people.push({ email: who.email, peerKey: null, name: who.name, relation: relationTo(viewer, who, roleLabel), kind: kindOf(who), status, lastSeen: status === 'offline' ? centralTime(r.seen) : null });
   }
   const enr = await deps.enrollments(people.map((p) => p.email));
   const emailByPeer = new Map<string, string>();

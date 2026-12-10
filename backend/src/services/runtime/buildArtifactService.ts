@@ -24,25 +24,28 @@ import TimelineCard from '../../models/TimelineCard';
 import PortfolioArtifact from '../../models/PortfolioArtifact';
 import { isCardServable } from '../timeline/curriculumScope';
 import { decodeUploadFilename } from '../../utils/textEncoding';
+import {
+  isAcceptedBuildArtifact,
+  BUILD_ARTIFACT_ACCEPTED_LABEL,
+} from '../../config/buildArtifactAccepts';
 
 export const BUILD_ARTIFACT_KIND = 'build_artifact';
 
 /** Card types that render as the Build Artifact(s) Lab (render_band build_artifacts). */
 const BUILD_STATION_TYPES = new Set(['implementation_task', 'artifact_submission']);
 
-/** Accepted document extensions — mirrors config/upload strategyPrepUpload mimes. */
-const ACCEPT_EXT = ['.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls', '.rtf', '.txt', '.md', '.csv'];
-
 interface UploadFile { originalname?: string; filename?: string; path?: string; size?: number; mimetype?: string }
 
 export interface BuildArtifactStatus { uploaded: boolean; uploaded_at: string | null; filename: string | null; size_bytes: number | null; }
 
-/** Pure: does a filename carry an accepted build-artifact extension? Unit-testable. */
-export function isAcceptedBuildArtifact(filename: string | null | undefined): boolean {
-  if (!filename) return false;
-  return ACCEPT_EXT.includes(path.extname(filename).toLowerCase());
-}
-
+// THE ACCEPTED-TYPE LIST IS NOT DEFINED HERE, DELIBERATELY. It used to be: a
+// documents-only `ACCEPT_EXT` array plus a local `isAcceptedBuildArtifact`,
+// sharing that exact name with the one in config/upload.ts. Widening the other
+// copy in PR 4391 therefore looked like the whole fix, and this gate went on
+// refusing .zip, .jsonl and .py - the files the Week 4 and Week 7 labs tell a
+// student to produce - until it was retested on live 2026-12-09. Both gates now
+// call the one pure rule in config/buildArtifactAccepts. Do not re-add a list
+// here; add the type there and both gates move together.
 /** Read-only status of a student's uploaded build artifact for a card. */
 export async function getBuildArtifactStatus(enrollmentId: string, cardId: string): Promise<BuildArtifactStatus> {
   const row: any = await PortfolioArtifact.findOne({ where: { enrollment_id: enrollmentId, card_id: cardId } });
@@ -102,9 +105,9 @@ export async function uploadBuildArtifact(
   // multer hands back the browser's UTF-8 filename decoded as Latin-1 ("Build Day Lab â€” ..." on
   // prod, 10 Nov 2026); undo that before the name reaches the title, the row and the report.
   const filename = (decodeUploadFilename(file.originalname) || 'artifact').slice(0, 200);
-  if (!isAcceptedBuildArtifact(filename)) {
+  if (!isAcceptedBuildArtifact(file.mimetype, filename)) {
     await fs.unlink(file.path).catch(() => {});
-    throw Object.assign(new Error('Accepted file types: PDF, Word, PowerPoint, Excel, RTF, Text, Markdown, CSV.'), { status: 400 });
+    throw Object.assign(new Error(`Accepted file types: ${BUILD_ARTIFACT_ACCEPTED_LABEL}.`), { status: 400 });
   }
 
   const size_bytes = typeof file.size === 'number' ? file.size : 0;

@@ -43,6 +43,7 @@ import OpenHouseLiveBuildPage from './pages/openHouseLive/OpenHouseLiveBuildPage
 import ManagementPreviewPage from './pages/ManagementPreviewPage';
 import OpenHouseSignupPage from './pages/OpenHouseSignupPage';
 import OpenHouseLeadPage from './pages/OpenHouseLeadPage';
+import RedirectKeepingQuery from './components/publicV2/RedirectKeepingQuery';
 
 function App() {
   return (
@@ -189,7 +190,8 @@ function App() {
             <Route path="proof" element={<StoriesV2 />} />
             {/* Folded into /demo-pilot, which asks the same opening question
                 (which process, and what is it worth) in one screen instead of five. */}
-            <Route path="lab" element={<Navigate to="/demo-pilot" replace />} />
+            {/* W50: keep ?utm_*= and ?segment= through the redirect, so the intake knows the source. */}
+            <Route path="lab" element={<RedirectKeepingQuery to="/demo-pilot" />} />
             {/* NOT "try": /try is the real product workspace
                 (ManagementPreviewPage, declared above). Mounting the V2 explainer
                 there post-cutover would shadow the product itself. */}
@@ -212,7 +214,7 @@ function App() {
             */}
             {/* Folded into /demo-pilot. Redirect, not deletion: this is the
                 address every "Talk to an Architect" link has pointed at. */}
-            <Route path="contact" element={<Navigate to="/demo-pilot" replace />} />
+            <Route path="contact" element={<RedirectKeepingQuery to="/demo-pilot" />} />
             <Route path="privacy" element={<PrivacyV2 />} />
             {/*
                 /start renders SignupV2 no longer. Ali, 2026-08-21, asked three

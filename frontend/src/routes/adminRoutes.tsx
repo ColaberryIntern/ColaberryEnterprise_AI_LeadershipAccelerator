@@ -18,6 +18,7 @@ const CommsHubComposeTab = lazy(() => import('../components/admin/commsHub/Compo
 const CommsHubScheduleTab = lazy(() => import('../components/admin/commsHub/ScheduleTab'));
 const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage'));
 const AdminEnterpriseClientsPage = lazy(() => import('../pages/admin/AdminEnterpriseClientsPage'));
+const DiscordOfficeBotPage = lazy(() => import('../pages/admin/DiscordOfficeBotPage'));
 const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage'));
 const WarRoomPage = lazy(() => import('../pages/admin/WarRoomPage'));
 const AdminCohortDetailPage = lazy(() => import('../pages/admin/AdminCohortDetailPage'));
@@ -269,6 +270,8 @@ const adminRoutes = (
         {/* W32: Enterprise clients, from Book a demo pilot to signed. */}
         <Route path="/admin/enterprise-clients" element={<AdminEnterpriseClientsPage />} />
         <Route path="/admin/enterprise-clients/:id" element={<AdminEnterpriseClientsPage />} />
+        {/* WC2.0: owner-only Discord office bot form (the page itself shows nothing to anyone else; the API is requireCoryAuthorized). */}
+        <Route path="/admin/discord-office-bot" element={<DiscordOfficeBotPage />} />
         {/* Business accounts: the staff-side view of `organizations`. Detail is
             declared after the list so "/admin/business-accounts" is not eaten
             by the ":id" segment. */}

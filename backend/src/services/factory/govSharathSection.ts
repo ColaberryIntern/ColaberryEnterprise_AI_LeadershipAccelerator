@@ -46,6 +46,8 @@ export interface SectionResult {
 export interface GovSectionOut {
   generatedAt: string; generatedAtCt: string; week: { from: string; to: string };
   needs: SectionNeed[]; packages: SectionPackage[]; filings: SectionFiling[]; results: SectionResult[]; problems: string[];
+  /** GP5b: the titles of the contracts whose needs could not be read (also in `problems`, as a sentence). */
+  unreadable: string[];
 }
 
 export interface PackageDocRow { projectId: string; doc: GoldDocState; versionAt: string | null }
@@ -171,6 +173,7 @@ export async function buildGovSection(deps: SectionDeps): Promise<GovSectionOut 
   const week = centralWeek(now);
   const ids = contracts.map((c) => c.deliveryProjectId);
   const problems: string[] = [];
+  const unreadable: string[] = [];
   const [since, docRows, subs] = ids.length
     ? await Promise.all([deps.needSince(ids), deps.packageDocs(ids), deps.submissions(ids)])
     : [new Map<string, string>(), [] as PackageDocRow[], [] as SubmissionRow[]];
@@ -181,12 +184,13 @@ export async function buildGovSection(deps: SectionDeps): Promise<GovSectionOut 
     } catch (err) {
       logEvent('error', 'gov_section_needs_failed', { project: c.deliveryProjectId }, errorClass(err));
       problems.push(`The needs for "${c.title}" could not be read just now.`);
+      unreadable.push(c.title);
     }
   }
   return {
     generatedAt: new Date(now).toISOString(), generatedAtCt: ctTime(new Date(now).toISOString())!, week,
     needs: sortNeedsOldestFirst(needs), packages: packagesAtReview(contracts, docRows, week.from),
-    filings: filingsThisWeek(contracts, subs, week), results: resultsToRecord(contracts, subs), problems,
+    filings: filingsThisWeek(contracts, subs, week), results: resultsToRecord(contracts, subs), problems, unreadable,
   };
 }
 

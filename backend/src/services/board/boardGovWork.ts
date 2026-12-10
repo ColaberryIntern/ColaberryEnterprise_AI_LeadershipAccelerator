@@ -37,8 +37,18 @@ export const viewerOpts = (who: Pick<BoardIdentity, 'isApprover'>) =>
 export async function needsFor(who: Pick<BoardIdentity, 'isApprover'>, projectId: string) {
   const { collectProjectNeeds } = await import('../factory/proposal/collectProjectNeeds');
   const { groupNeeds, needsForViewer, withNeedScope } = await import('../factory/proposal/aggregateNeeds');
-  const needs = needsForViewer(withNeedScope(await collectProjectNeeds(projectId)), viewerOpts(who));
+  const visible = needsForViewer(withNeedScope(await collectProjectNeeds(projectId)), viewerOpts(who));
+  // GP2d: a non-approver's needs never carry money in their free text, even when the need itself is not a pricing need.
+  const needs = who.isApprover ? visible : await maskNeedsMoney(visible);
   return { needs, ...groupNeeds(needs) };
+}
+
+/** GP2d: ask, why, options, suggestions and the source quote with money masked (non-approvers). */
+async function maskNeedsMoney<T extends { ask: string; why: string; options?: string[]; suggestions?: string[]; source?: { quote: string } }>(needs: T[]): Promise<T[]> {
+  const { maskMoney } = await import('./govPricing');
+  return needs.map((n) => ({ ...n, ask: maskMoney(n.ask), why: maskMoney(n.why),
+    ...(n.options ? { options: n.options.map(maskMoney) } : {}), ...(n.suggestions ? { suggestions: n.suggestions.map(maskMoney) } : {}),
+    ...(n.source ? { source: { ...n.source, quote: maskMoney(n.source.quote) } } : {}) }));
 }
 
 export interface ResolveOut { status: number; body: Record<string, unknown> }

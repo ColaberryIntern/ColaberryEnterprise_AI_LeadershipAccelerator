@@ -9,13 +9,16 @@
  */
 import type { AgentTrack } from './boardTrack';
 import type { GovBrief } from './boardGovBrief';
+import type { BcFeed } from './govBcFeed';
 
 export type BriefSubject =
   | { type: 'request'; track: AgentTrack; requesterName: string | null }
-  | { type: 'gov'; brief: Omit<GovBrief, 'decision'> }
+  | { type: 'gov'; brief: Omit<GovBrief, 'decision'>; basecamp?: BcFeed | null }
   // MK2.2 (Marketplace Intake): a marketplace opportunity renders itself (services/marketplace/marketplaceBrief.ts), so this
   // file never imports the marketplace modules (they import esc/briefDocument from here; no cycle).
-  | { type: 'marketplace'; render(now: Date): BriefRender };
+  | { type: 'marketplace'; render(now: Date): BriefRender }
+  // GP5: a gov contract's Package Brief renders itself (govPackageBrief.ts), so Post Brief posts exactly the page Brief opens.
+  | { type: 'package'; render(now: Date): BriefRender };
 
 export interface BriefRender { title: string; html: string; headline: string }
 
@@ -63,6 +66,17 @@ function requestPage(s: Extract<BriefSubject, { type: 'request' }>, asOf: string
   return { title, html: briefDocument(title, body, asOf), headline: t.whereItStands };
 }
 
+/**
+ * GP2: "Latest from Basecamp", the last 5 items of the contract's feed (govBcFeed's cache), every field through esc.
+ * No section when the feed could not be read at all, or the contract has no ticket; a stale copy says so.
+ */
+export function basecampSection(f: BcFeed | null | undefined): string {
+  if (!f || f.noTicket || f.unavailable) return '';
+  const rows = f.items.slice(0, 5).map((i) => `<div class="msg"><div class="who">${esc(i.who)} · ${esc(centralStamp(new Date(i.at)))}${i.kind === 'completed' ? ' · completed a to-do' : ''}</div>${esc(i.text)}</div>`).join('');
+  const stale = f.stale ? `<p class="who">Basecamp could not be reached just now; this is the copy read ${esc(f.staleSince ? centralStamp(new Date(f.staleSince)) : 'earlier')} (Central).</p>` : '';
+  return `<h2>Latest from Basecamp</h2>${stale}${rows || '<p>Nothing on the Basecamp to-do in the last 14 days.</p>'}`;
+}
+
 function govPage(s: Extract<BriefSubject, { type: 'gov' }>, asOf: string): { title: string; html: string; headline: string } {
   const b = s.brief;
   const title = `Gov contract: ${b.title}`;
@@ -74,13 +88,13 @@ function govPage(s: Extract<BriefSubject, { type: 'gov' }>, asOf: string): { tit
 <div class="kpis">${kpi('Days left', b.daysLeft == null ? 'unknown' : String(b.daysLeft))}${kpi('Due', b.closeDate || 'unknown')}${r ? kpi('Readiness', r.pct + '%') : ''}${st ? kpi('Stories verified', `${st.verified} of ${st.total}`) : ''}${kpi('Open needs', b.needs ? String(b.needs.length) : 'unknown')}</div>
 ${ready}<h2>Next steps</h2>${list(b.nextSteps)}
 <h2>Open needs</h2>${b.needs == null ? '<p>Could not be read just now.</p>' : list(b.needs.map((n) => n.ask))}
-<h2>Scope</h2><p>This list is ONLY for this contract; anything else gets its own ticket.</p>`;
+${basecampSection(s.basecamp)}<h2>Scope</h2><p>This list is ONLY for this contract; anything else gets its own ticket.</p>`;
   return { title, html: briefDocument(title, body, asOf), headline: `${b.stageLabel}. Waiting on ${b.waitingOn}.` };
 }
 
 /** The page and its one-line headline. */
 export function briefPage(s: BriefSubject, now: Date): BriefRender {
-  if (s.type === 'marketplace') return s.render(now);
+  if (s.type === 'marketplace' || s.type === 'package') return s.render(now);
   const asOf = centralStamp(now);
   return s.type === 'request' ? requestPage(s, asOf) : govPage(s, asOf);
 }

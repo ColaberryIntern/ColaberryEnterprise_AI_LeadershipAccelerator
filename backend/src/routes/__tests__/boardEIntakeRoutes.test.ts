@@ -7,6 +7,12 @@ const mockFindByPk = jest.fn();
 const mockFile = jest.fn();
 const mockText = jest.fn();
 const mockDemo = jest.fn();
+const mockFeed = jest.fn();
+const mockFlags = jest.fn();
+jest.mock('../../services/enterpriseIntake/intakeProgressFlags', () => ({
+  NO_FLAGS: { noUpdateSince: null, updatesPaused: false }, intakeProgressFlags: (...a: any[]) => mockFlags(...a),
+}));
+jest.mock('../../services/enterpriseIntake/intakeBcFeed', () => ({ intakeBcFeed: () => ({ feed: (...a: any[]) => mockFeed(...a) }) }));
 jest.mock('../../models/EnterpriseIntake', () => ({ __esModule: true, default: { findAll: (...a: any[]) => mockFindAll(...a), findByPk: (...a: any[]) => mockFindByPk(...a) } }));
 jest.mock('../../services/enterpriseIntake/enterpriseIntakeSync', () => ({ stageOf: () => 'Interviewed' }));
 jest.mock('../../services/enterpriseIntake/enterpriseClientFile', () => ({
@@ -42,10 +48,10 @@ app.use(routes);
 const ROW = {
   id: ID, company: 'Middlesex Glass', full_name: 'Jamie Morse', role: 'Controller', createdAt: new Date('2026-12-04T15:10:00Z'),
   interviewed_at: new Date('2026-12-04T15:20:00Z'), understanding_id: 'u-1', demo_started_at: new Date('2026-12-04T15:26:00Z'), demo_reason: null,
-  bc_todolist_id: '9001', department: 'Finance', people_count: 4, hours_per_week: '6.5',
+  bc_todolist_id: '9001', department: 'Finance', people_count: 4, hours_per_week: '6.5', updatedAt: new Date('2026-12-08T16:00:00Z'),
 };
 const OLDER = { ...ROW, id: '22222222-2222-4333-8444-555555555555', company: 'Northwind Millwork Test', createdAt: new Date('2026-12-04T14:00:00Z'), interviewed_at: null, understanding_id: null, demo_started_at: null,
-  bc_todolist_id: null, department: '', people_count: null, hours_per_week: null };
+  bc_todolist_id: null, department: '', people_count: null, hours_per_week: null, updatedAt: null };
 const READY = { state: 'ready', message: 'ready', commandCenterUrl: 'https://enterprise.colaberry.ai/cc/x?token=SIGNED', demoUrl: 'https://enterprise.colaberry.ai/cc/x/demo?token=SIGNED', linkExpiresAt: '2026-12-05T03:00:00Z' };
 const get = (p: string, email?: string) => { const r = request(app).get(p); return email ? r.set('x-board-email', email) : r; };
 const post = (p: string, email?: string) => { const r = request(app).post(p); return email ? r.set('x-board-email', email) : r; };
@@ -62,6 +68,8 @@ beforeEach(() => {
   mockFile.mockResolvedValue({ base: { company: 'Middlesex Glass' }, urls: { enterprise: `https://enterprise.colaberry.ai/admin/enterprise-clients/${ID}` } });
   mockText.mockReturnValue('# Middlesex Glass: Enterprise customer file');
   mockDemo.mockResolvedValue(READY);
+  mockFeed.mockResolvedValue({ items: [{ kind: 'comment', id: '1', at: '2026-12-08T15:00:00.000Z', who: 'Ali', text: 'Call booked' }] });
+  mockFlags.mockResolvedValue(new Map());
 });
 
 describe('who may use E-Intake', () => {
@@ -111,10 +119,11 @@ describe('the list', () => {
     expect(res.body.intakes.map((x: any) => x.company)).toEqual(['Middlesex Glass', 'Northwind Millwork Test']);
     expect(res.body.intakes[0]).toEqual({ id: ID, company: 'Middlesex Glass', contact: 'Jamie Morse', role: 'Controller', stage: 'Interviewed',
       buildState: 'started', lastActivity: '2026-12-04T15:26:00.000Z', createdAt: '2026-12-04T15:10:00.000Z',
-      basecampUrl: 'https://3.basecamp.com/3945211/buckets/49670056/todolists/9001', department: 'Finance', peopleCount: 4, hoursPerYear: 338 });
+      basecampUrl: 'https://3.basecamp.com/3945211/buckets/49670056/todolists/9001', department: 'Finance', peopleCount: 4, hoursPerYear: 338, updatedAt: '2026-12-08T16:00:00.000Z',
+      noUpdateSince: null, updatesPaused: false });
     expect(res.body.intakes[1].buildState).toBe('not_interviewed');
     // Boundary: an intake without a BC list or numbers yet carries nulls, never an empty string or NaN.
-    expect(res.body.intakes[1]).toMatchObject({ basecampUrl: null, department: null, peopleCount: null, hoursPerYear: null });
+    expect(res.body.intakes[1]).toMatchObject({ basecampUrl: null, department: null, peopleCount: null, hoursPerYear: null, updatedAt: null });
     expect(mockFindAll).toHaveBeenCalledWith({ order: [['created_at', 'DESC']], limit: 500 });
     // The only link in the list is the Basecamp list; nothing signed.
     expect(JSON.stringify(res.body)).not.toMatch(/token=/);
@@ -151,6 +160,40 @@ describe('one customer', () => {
     expect(mockFile).toHaveBeenCalledWith(ROW, 'https://enterprise.colaberry.ai');
     expect(JSON.stringify(res.body)).not.toContain('token=');
     expect(mockDemo).not.toHaveBeenCalled();
+    // EI4a: Latest from Basecamp, read for the intake's own list in the Enterprise Intake project.
+    expect(res.body.basecamp).toEqual({ items: [{ kind: 'comment', id: '1', at: '2026-12-08T15:00:00.000Z', who: 'Ali', text: 'Call booked' }] });
+    expect(mockFeed).toHaveBeenCalledWith(ID, { bucket: '49670056', listId: '9001' });
+    expect(res.body.progress).toEqual({ noUpdateSince: null, updatesPaused: false }); // no flags read: none shown
+  });
+
+  it('EI4b: the list and the file carry each intake\'s progress flags, read ONCE for the whole list', async () => {
+    mockFlags.mockImplementation(async (rows: any[]) => new Map([[ID, { noUpdateSince: '2026-12-04T15:26:00.000Z', updatesPaused: true }]]));
+    let res = await get('/api/board/e-intake', 'ali@colaberry.com');
+    expect(mockFlags).toHaveBeenCalledTimes(1);
+    expect(mockFlags.mock.calls[0][0]).toEqual([ROW, OLDER]);
+    expect(res.body.intakes[0]).toMatchObject({ noUpdateSince: '2026-12-04T15:26:00.000Z', updatesPaused: true });
+    expect(res.body.intakes[1]).toMatchObject({ noUpdateSince: null, updatesPaused: false }); // absent from the map: no flags
+    res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(mockFlags.mock.calls[1][0]).toEqual([ROW]);
+    expect(res.body.progress).toEqual({ noUpdateSince: '2026-12-04T15:26:00.000Z', updatesPaused: true });
+  });
+
+  it('EI4a: no Basecamp list → the feed is asked with no list (noTicket); a stale or unavailable feed passes through', async () => {
+    mockFindByPk.mockResolvedValue({ ...ROW, bc_todolist_id: null });
+    mockFeed.mockResolvedValue({ items: [], noTicket: true });
+    let res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(mockFeed).toHaveBeenLastCalledWith(ID, null);
+    expect(res.body.basecamp).toEqual({ items: [], noTicket: true });
+    mockFeed.mockResolvedValue({ items: [], stale: true, staleSince: '2026-12-08T15:00:00.000Z' });
+    res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(res.body.basecamp).toEqual({ items: [], stale: true, staleSince: '2026-12-08T15:00:00.000Z' });
+  });
+
+  it('EI4a: the feed contract is strict: an extra key (say raw HTML) is a contract violation, never passed on', async () => {
+    mockFeed.mockResolvedValue({ items: [], html: '<b>x</b>' });
+    const res = await get(`/api/board/e-intake/${ID}`, 'ali@colaberry.com');
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('<b>x</b>');
   });
 
   it('a signed link stored anywhere in the file is cut from the JSON too, the rest kept', async () => {

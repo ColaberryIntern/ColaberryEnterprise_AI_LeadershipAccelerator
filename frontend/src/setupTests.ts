@@ -45,4 +45,38 @@ jest.mock('./utils/remarkPreserveGeneratedLineBreaks', () => ({
   remarkPreserveGeneratedLineBreaks: () => {},
 }));
 
+/*
+ * ── NO LIVE CAMPUS NETWORK READS UNDER TEST ─────────────────────────────────────
+ *
+ * About forty campus suites render the map, phone, board or arrival panel without mocking
+ * the reads behind them: Colaberry TV's on-air list (`useTvPeek` -> `getTv`) and the arrival
+ * facts (`campusFacts` -> `getNextSession`, `fetchPublicEvents`). Each one fired a REAL axios
+ * request that failed (no server) only after its suite had finished, so the failure's
+ * console.warn landed as "Cannot log after tests are done": 16 of them per CI run.
+ *
+ * That is not just noise. Jest's frozen console sets `process.exitCode = 1` when something
+ * logs after teardown, and on 2026-12-09 the Frontend unit tests job exited 1 three times
+ * with every suite passing (PR #4802 runs 48376824056 x2 and 48382142618).
+ *
+ * The stub never settles, which is exactly what those suites saw before: the request was
+ * still in flight while every assertion ran. Nothing reaches the network, and nothing settles
+ * after teardown. Plain functions, not jest.fn: CRA's `resetMocks` would strip a jest.fn's
+ * implementation before each test. A suite that cares about these reads keeps mocking them
+ * itself (colaberryNow, auditorium, cubicles, pathAhead, EventsPage.hubCard), and its own
+ * jest.mock replaces this one.
+ *
+ * A suite that needs these to resolve must jest.mock them itself; an unmocked await of these
+ * will hang, by design.
+ */
+jest.mock('./services/colaberryTvApi', () => ({
+  ...jest.requireActual('./services/colaberryTvApi'),
+  getTv: () => new Promise(() => {}),
+}));
+
+jest.mock('./services/onboardingApi', () => ({
+  ...jest.requireActual('./services/onboardingApi'),
+  getNextSession: () => new Promise(() => {}),
+  fetchPublicEvents: () => new Promise(() => {}),
+}));
+
 export {};

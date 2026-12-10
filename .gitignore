@@ -121,3 +121,9 @@ backend/geoip/*.mmdb
 # Services Upgrade: Gov AI verdicts are internal pursuit strategy and this repo is PUBLIC.
 # They live in Basecamp (Ali Personal > Services Upgrade), never here.
 docs/services/baseline/capability_fit_*
+
+# The cost panel roster: real people by name beside their pay, plus two termination
+# dates. This repo is PUBLIC, and it sat in `costInputsSeed.ts` readable by anyone from
+# 2026-11-29 to 2026-12-09. It is supplied at runtime now and must never be committed.
+# See backend/src/services/revenueRoom/costPeopleRoster.ts.
+backend/cost-panel-people.json

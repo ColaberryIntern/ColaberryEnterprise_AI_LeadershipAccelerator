@@ -1,5 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { logFailure } from '../campusRoutes';
+import { govDeciders } from '../../services/board/govTeam';
 
 /**
  * Shared pieces of the Tab Board routers (TB1.2, CC-20261130-u0st).
@@ -74,15 +75,8 @@ export function requireEIntakeViewer(req: Request, res: Response, next: NextFunc
   next();
 }
 
-/**
- * GV1.4 (Ali, 2026-12-08: "I don't want Kes to decide the bids. Leave Kes out of this right now"). Who may assign a gov bid
- * or record bid / pass: GOV_DECIDERS (comma separated, trimmed, lower-cased), ali@colaberry.com when unset or empty.
- * Deliberately NOT the approver list (which admits Kes). 403 for everyone else.
- */
-export function govDeciders(raw: string | undefined = process.env.GOV_DECIDERS): string[] {
-  const list = (raw || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  return list.length ? list : ['ali@colaberry.com'];
-}
+/** GV1.4: the gov deciders (services/board/govTeam.ts, moved there in GP1). requireGovDecider: 403 for everyone else. */
+export { govDeciders };
 
 export function requireGovDecider(req: Request, res: Response, next: NextFunction): void {
   const email = (req.board?.email || '').trim().toLowerCase();

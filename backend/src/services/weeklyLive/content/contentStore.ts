@@ -1,0 +1,103 @@
+import { QueryTypes } from 'sequelize';
+import { sequelize } from '../../../config/database';
+import type { PlannedShort, Slot } from '../shorts/shortMix';
+import type { ContentPlan } from './contentPlan';
+
+/**
+ * Where a content plan is kept: weekly_live_content_pieces, one row per Short, keyed (session_id,
+ * piece_key) by the unique index the table already carries. The table was created with the schema and
+ * had no reader or writer until this module; piece_key is the slot and kind is the slot's role.
+ *
+ * Idempotency: saving is an upsert on that key, so re-running the generator for the same class rewrites
+ * its own rows and never makes a fifth. Running it twice with the same input leaves the same four rows.
+ *
+ * The rule that matters: a piece only moves while it is still 'planned'. Once Piyush has been assigned a
+ * Short, uploaded it, or posted it, regenerating the plan must not quietly reset it to planned and throw
+ * away where it got to. Those rows are skipped and reported, so the caller can see that the plan on
+ * screen is not the plan in flight.
+ *
+ * Failure modes handled: a session that does not exist (the foreign key rejects it, surfaced as a
+ * DatabaseError), and a partial write (every piece saves inside one transaction, so a failure on the
+ * third leaves none of the four). Not handled: two generators running for one class at the same moment.
+ * The upsert makes that safe rather than correct, last write wins, and nothing here locks the session.
+ */
+
+export type PieceStatus = 'planned' | 'assigned' | 'uploaded' | 'approved' | 'scheduled' | 'posted' | 'rejected';
+
+export interface StoredPiece {
+  pieceKey: Slot;
+  kind: string;
+  status: PieceStatus;
+  plan: PlannedShort;
+  basecampTodoId: number | null;
+  updatedAt: string;
+}
+
+export interface SaveResult {
+  saved: Slot[];
+  /** Pieces left alone because they had already moved past 'planned'. */
+  skipped: { pieceKey: Slot; status: PieceStatus }[];
+}
+
+interface Row {
+  piece_key: Slot;
+  kind: string;
+  status: PieceStatus;
+  plan: PlannedShort;
+  basecamp_todo_id: string | number | null;
+  updated_at: Date | string;
+}
+
+const COLS = 'piece_key, kind, status, plan, basecamp_todo_id, updated_at';
+
+const toPiece = (r: Row): StoredPiece => ({
+  pieceKey: r.piece_key,
+  kind: r.kind,
+  status: r.status,
+  plan: r.plan,
+  basecampTodoId: r.basecamp_todo_id == null ? null : Number(r.basecamp_todo_id),
+  updatedAt: new Date(r.updated_at).toISOString(),
+});
+
+export async function savePlan(plan: ContentPlan): Promise<SaveResult> {
+  return sequelize.transaction(async (t) => {
+    const saved: Slot[] = [];
+    for (const short of plan.shorts) {
+      const rows = await sequelize.query<{ piece_key: Slot }>(
+        `INSERT INTO weekly_live_content_pieces (session_id, piece_key, kind, status, plan, updated_at)
+           VALUES (:sid, :key, :kind, 'planned', CAST(:plan AS jsonb), NOW())
+         ON CONFLICT (session_id, piece_key) DO UPDATE
+           SET kind = EXCLUDED.kind, plan = EXCLUDED.plan, updated_at = NOW()
+           WHERE weekly_live_content_pieces.status = 'planned'
+         RETURNING piece_key`,
+        {
+          replacements: { sid: plan.sessionId, key: short.slot, kind: short.role, plan: JSON.stringify(short) },
+          type: QueryTypes.SELECT,
+          transaction: t,
+        },
+      );
+      if (rows.length) saved.push(short.slot);
+    }
+
+    const skipped: SaveResult['skipped'] = [];
+    const wanted = plan.shorts.map((s) => s.slot);
+    const missed = wanted.filter((s) => !saved.includes(s));
+    if (missed.length) {
+      const rows = await sequelize.query<{ piece_key: Slot; status: PieceStatus }>(
+        `SELECT piece_key, status FROM weekly_live_content_pieces WHERE session_id = :sid AND piece_key IN (:keys)`,
+        { replacements: { sid: plan.sessionId, keys: missed }, type: QueryTypes.SELECT, transaction: t },
+      );
+      for (const r of rows) skipped.push({ pieceKey: r.piece_key, status: r.status });
+    }
+    return { saved, skipped };
+  });
+}
+
+/** The stored pieces for a class, A to D. Empty when no plan has been saved. */
+export async function loadPlan(sessionId: string): Promise<StoredPiece[]> {
+  const rows = await sequelize.query<Row>(
+    `SELECT ${COLS} FROM weekly_live_content_pieces WHERE session_id = :sid ORDER BY piece_key ASC`,
+    { replacements: { sid: sessionId }, type: QueryTypes.SELECT },
+  );
+  return rows.map(toPiece);
+}

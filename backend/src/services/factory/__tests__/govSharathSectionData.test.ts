@@ -6,13 +6,15 @@ const query = jest.fn();
 jest.mock('../../../config/database', () => ({ sequelize: { query: (...a: unknown[]) => query(...a) } }));
 const listGovContractsFor = jest.fn();
 jest.mock('../govContractsList', () => ({ listGovContractsFor: (...a: unknown[]) => listGovContractsFor(...a) }));
+const retired = jest.fn(); // GP5
+jest.mock('../../board/govRetired', () => ({ ...jest.requireActual('../../board/govRetired'), sqlRetiredIds: (...a: unknown[]) => retired(...a) }));
 
 import { answerDeps, liveContracts, sectionDeps } from '../govSharathSectionData';
 
 const P = '11111111-2222-4333-8444-555555555551';
 const sqlOf = () => query.mock.calls.map((c) => String(c[0]));
 
-beforeEach(() => { query.mockReset(); listGovContractsFor.mockReset(); });
+beforeEach(() => { query.mockReset(); listGovContractsFor.mockReset(); retired.mockReset(); retired.mockResolvedValue([]); });
 
 describe('liveContracts', () => {
   it('reads the broad list (adds program) and keeps live contracts with a delivery project', async () => {
@@ -25,6 +27,26 @@ describe('liveContracts', () => {
     const out = await liveContracts('s@x', ['dashboard', 'gov_contracts']);
     expect(listGovContractsFor).toHaveBeenCalledWith({ email: 's@x', sections: ['dashboard', 'gov_contracts', 'program'] });
     expect(out!.map((c) => c.title)).toEqual(['A', 'Built']);
+  });
+  it('GP5: a retired contract (own head no_bid) leaves the list that feeds the deadlines, results and needs; ONE read', async () => {
+    listGovContractsFor.mockResolvedValue({ scope: 'all', projects: [
+      { deliveryProjectId: P, title: 'Online Learning Management System', agency: null, stage: 'in_build', closeDate: '2026-12-10', updatedAt: null },
+      { deliveryProjectId: 'p2', title: 'Live', agency: null, stage: 'in_build', closeDate: null, updatedAt: null },
+      { deliveryProjectId: 'p3', title: 'Passed', agency: null, stage: 'passed', closeDate: null, updatedAt: null },
+    ] });
+    retired.mockResolvedValue([P]);
+    const out = await liveContracts('s@x', ['gov_contracts']);
+    expect(out!.map((c) => c.title)).toEqual(['Live']);
+    expect(retired).toHaveBeenCalledTimes(1);
+    expect(retired).toHaveBeenCalledWith([P, 'p2']);
+  });
+  it('GP5: the retired read failing hides nothing (a live contract never vanishes)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    listGovContractsFor.mockResolvedValue({ scope: 'all', projects: [{ deliveryProjectId: P, title: 'A', agency: null, stage: 'in_build', closeDate: null, updatedAt: null }] });
+    retired.mockRejectedValue(new Error('db'));
+    expect((await liveContracts('s@x', ['gov_contracts']))!.map((c) => c.title)).toEqual(['A']);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('gov_retired_read_failed'))).toBe(true);
+    warn.mockRestore();
   });
   it('null when the workspace is not configured', async () => {
     listGovContractsFor.mockResolvedValue(null);
