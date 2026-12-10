@@ -1,7 +1,7 @@
 {
   "why": "LB3.4 deviation, kept in LB4.5: the intern download (backend/public/board/tab-board-intern.vsix) carries no Library page, share, review, browse, add, update or pull module (Ali, 2026-12-02: interns do not get the Library page yet), so libraryEndToEnd.integration.test.ts cannot load them from it. These are byte-for-byte copies of the live Tab Board's Library controller (libwire.js) and every module it loads, plus the approver's review and decision modules. enterprise.js, libcheck.js and librules.json are also in the intern download, and the test checks they are identical to it. No .vsix and no personal id is committed here.",
   "board": "tab-board",
-  "boardVersion": "1.73.3",
+  "boardVersion": "1.73.4",
   "copiedFrom": "~/.claude/tab-board/extension (not in git)",
   "session": "CC-20261201-4x3a",
   "files": {
