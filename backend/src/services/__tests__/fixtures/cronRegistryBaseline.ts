@@ -282,6 +282,7 @@ export const EXPECTED_CRON_IMPORT_FILES: ReadonlyArray<string> = [
   'services/scheduling/marketplaceContentPurgeCrons.ts', // deletes marketplace job text 24 h after it arrived (MK1.4, 2026-12-06), seed row MarketplaceContentPurge
   'services/scheduling/govProgressCrons.ts', // posts gov contract progress notes on their Basecamp to-dos (GP4, 2026-12-08), seed row GovProgressPoster
   'services/scheduling/intakeProgressCrons.ts', // posts E-Intake work tab progress notes on the customer's Basecamp list (EI4b, 2026-12-09), seed row IntakeProgressPoster
+  'services/scheduling/weeklyLiveRecapNudgeCrons.ts', // chases Weekly Live classes whose guests never got a recap (WL1.4, 2026-12-10), seed row WeeklyLiveRecapNudge
 ];
 
 /** Files where the identifier is used as a VALUE rather than called — `const run =
