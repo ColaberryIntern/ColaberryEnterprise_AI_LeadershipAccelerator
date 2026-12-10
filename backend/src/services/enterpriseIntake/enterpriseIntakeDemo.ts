@@ -186,12 +186,13 @@ const REASON_WORDS: Record<Refusal, string> = {
 };
 
 /** What to show a person about this client's demo. Reads fresh links every time. Never throws. */
-export async function clientDemoView(i: EnterpriseIntake, now = new Date()): Promise<ClientDemoView> {
+/** links: false (EI2's GET .../links) answers the state and its message with no signed link minted. */
+export async function clientDemoView(i: EnterpriseIntake, now = new Date(), opts: { links?: boolean } = {}): Promise<ClientDemoView> {
   const view = (state: ClientDemoView['state'], message: string): ClientDemoView =>
     ({ state, message, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
   if (!i.understanding_id || !i.interviewed_at) return view('no_interview', 'It starts when the AI interview is finished.');
   try {
-    const s = await clientDemoStatus(i.understanding_id);
+    const s = await clientDemoStatus(i.understanding_id, opts);
     switch (s.state) {
       case 'planning': return view('planning', 'The project plan is being written.');
       case 'building': return view('building', 'The Command Center and demo are being built.');

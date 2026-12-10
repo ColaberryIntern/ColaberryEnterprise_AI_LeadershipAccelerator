@@ -5,7 +5,9 @@
  * is marked done (with the Basecamp id) only AFTER the write stands. A failed write releases (deletes) the row, so
  * firing the event again retries it; nothing partial is ever marked done.
  *
- *   claimed  this caller inserted the row (or took over a stale pending one) and must do the write
+ *   claimed    this caller inserted the row and must do the write (nothing with this key can have been posted yet)
+ *   reclaimed  this caller took over a STALE pending row and must do the write; the earlier holder's write may have
+ *              landed, so the runner looks for its marker first (GP4 attempt 4: only then)
  *   done     the write already landed: post nothing
  *   busy     another caller holds a fresh pending row and is mid-write: post nothing, it will finish
  *
@@ -16,7 +18,9 @@
 import { QueryTypes } from 'sequelize';
 
 export const STALE_MINUTES = 5;
-export type ClaimResult = 'claimed' | 'done' | 'busy';
+export type ClaimResult = 'claimed' | 'reclaimed' | 'done' | 'busy';
+/** Did this caller win the claim (fresh or taken over)? */
+export const won = (c: ClaimResult): boolean => c === 'claimed' || c === 'reclaimed';
 
 export interface GovBcEventStore {
   claim: (projectId: string, key: string) => Promise<ClaimResult>;
@@ -56,7 +60,7 @@ export function sqlGovBcEventStore(inject?: Query): GovBcEventStore {
       const taken = await run<{ id: string }>(`UPDATE gov_basecamp_events SET updated_at = NOW()
         WHERE project_id = :projectId AND event_key = :key AND status = 'pending'
           AND updated_at < NOW() - make_interval(mins => :stale) RETURNING id`, { projectId, key, stale: STALE_MINUTES });
-      if (taken.length) return 'claimed';
+      if (taken.length) return 'reclaimed';
       const row = await run<{ status: string }>(`SELECT status FROM gov_basecamp_events WHERE project_id = :projectId AND event_key = :key`,
         { projectId, key });
       // Released between our INSERT and SELECT: the caller may fire again; reporting busy posts nothing twice.

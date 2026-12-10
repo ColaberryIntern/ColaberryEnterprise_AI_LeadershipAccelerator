@@ -2,7 +2,7 @@ import { Op } from 'sequelize';
 import { adminAllowedSections } from '../../middlewares/authMiddleware';
 import { ALL_SECTIONS, isMgmtRole, normalizeExtraSections } from '../access/mgmtRoles';
 import { configuredApprovers } from '../agentDomain/approverConfiguration';
-import { isGovTeam } from './govTeam';
+import { govDeciders, govLeadEmail, isGovTeam } from './govTeam';
 import type { SchoolStudent } from './schoolAccess';
 
 /**
@@ -40,6 +40,10 @@ export interface BoardIdentity {
   agentDomains: string[];
   /** v1.40.0: on the gov team (govTeam.ts: approvers + Ram + the gov lead): every gov contract and vetted bid, and their Briefs. */
   govTeam?: boolean;
+  /** GP1: a gov DECIDER (GOV_DECIDERS, default Ali; not the approver list, so not Kes): the board draws "Not bidding" only for them. */
+  isGovDecider?: boolean;
+  /** GP5: the gov lead (BOARD_GOV_LEAD_EMAIL, default Sharath): the board draws "Needs summary" for them and approvers. */
+  isGovLead?: boolean;
   /**
    * CC-20261201-4x3a (Ali 2026-12-04: staff "should have the same tab as me"): a Colaberry EMPLOYEE, by the same rule as the
    * staff onboarding roster (community_members.role='staff' with a mgmt_role, on an @colaberry.com email). It unlocks the
@@ -120,7 +124,7 @@ export async function resolveBoardIdentity(rawEmail: string, deps: IdentityDeps 
   const known = isApprover || govTeam || !!staff || !!admin || govMember || agentDomains.length > 0;
   const name = (staff && staff.name) || (admin && admin.name) || (school && school.name) || (await deps.enrolledName(email)) || fallbackName;
   const isStaff = !!staff && COMPANY.test(email);
-  const out: BoardIdentity = { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, staff: isStaff, ...(staff ? { mgmtRole: staff.role } : {}) };
+  const out: BoardIdentity = { email, name: String(name).slice(0, 200), known, isApprover, sections: [...sections].sort(), govMember, govProjects, agentDomains, govTeam, isGovDecider: govDeciders().includes(email), isGovLead: govLeadEmail() === email, staff: isStaff, ...(staff ? { mgmtRole: staff.role } : {}) };
   if (school) out.student = { enrollmentId: school.enrollmentId, cohortId: school.cohortId, activeProjectId: school.activeProjectId };
   return out;
 }

@@ -54,9 +54,9 @@ export function sendValidated<T>(res: Response, schema: z.ZodType<T>, body: T, e
   res.json(body);
 }
 
-export function logFailure(event: string, err: unknown): void {
+export function logFailure(event: string, err: unknown, level: 'error' | 'warn' = 'error'): void {
   const e = err as { name?: string; error_class?: string; message?: string };
-  console.error(JSON.stringify({ timestamp: new Date().toISOString(), level: 'error', service: 'backend', event, outcome: 'failure',
+  console.error(JSON.stringify({ timestamp: new Date().toISOString(), level, service: 'backend', event, outcome: 'failure',
     error_class: e?.error_class ?? e?.name ?? 'UnknownError', context: { message: String(e?.message ?? '').slice(0, 200) } }));
 }
 

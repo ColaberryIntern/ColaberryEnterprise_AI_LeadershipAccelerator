@@ -49,6 +49,11 @@ afterEach(() => errSpy.mockRestore());
 
 const put = (app: express.Express, body: unknown, t = token()) => request(app).put(URL).set('Authorization', `Bearer ${t}`).send(body as object);
 
+// Busy CI runners push single tests in this suite past jest's 5 s default: buildApp() re-requires the whole
+// campusRoutes module tree through jest.isolateModules, which is expensive under a loaded runner. Timed out on
+// 2026-12-09 in CI run 48382142618, both attempts (PR #4802). Test-only; the assertions are unchanged.
+jest.setTimeout(15000);
+
 describe('GET /api/portal/campus/look', () => {
   it('returns the validated look for the token enrollment', async () => {
     const res = await request(buildApp()).get(URL).set('Authorization', `Bearer ${token()}`);

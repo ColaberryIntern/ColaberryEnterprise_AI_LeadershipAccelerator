@@ -203,6 +203,10 @@ jobs:
       # checked 28 tests; it now checks 8,229 across 588 suites.
       - name: Jest (backend suites)
         working-directory: backend
+        # The backend suite is at the default V8 heap ceiling: the MAIN jest process ran out of memory on 2026-12-09
+        # (main run 48353902924, and twice on the PR #4802 head, run 48376824056). 6144 MB matches the other heavy jobs.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npx jest -c jest.ci.config.ts --ci
 
   gov-assign-tests:

@@ -28,9 +28,11 @@ jest.mock('../../config/database', () => {
     ? [{ domainKey: 'marketing', builder: 'Sarbjit Kaur' }, { domainKey: 'sales', builder: 'Victoria' }] : [{ role: 'marketing', n: 2 }]));
   return { sequelize };
 });
+// OWN2b: extra matrix records for the catalog status test (the mock factory may read `mock`-prefixed variables).
+let mockExtraCaps: Array<Record<string, string>> = [];
 jest.mock('../../services/agentDomain/capabilityRecord', () => ({ loadDomainMatrix: (d: string) => {
   if (d !== 'marketing') throw new Error('none');
-  return { capabilities: [{ capability_id: 'marketing.funnel', name: 'Funnel analysis', business_outcome: 'Know which step leaks.' }] };
+  return { capabilities: [{ capability_id: 'marketing.funnel', name: 'Funnel analysis', business_outcome: 'Know which step leaks.' }, ...mockExtraCaps] };
 } }));
 const mockChat = jest.fn();
 jest.mock('../../services/agentDomain/capabilityScore', () => ({ ...jest.requireActual('../../services/agentDomain/capabilityScore'), openAiChat: (...a: unknown[]) => mockChat(...a) }));
@@ -91,6 +93,52 @@ describe('GET /api/board/role', () => {
     expect((await request(app).get('/api/board/role?as=ceo')).status).toBe(400);
     who = MGR;
     expect((await request(app).get('/api/board/role?as=revenue')).status).toBe(403);
+  });
+  it('OWN2b: the catalog carries each capability\'s implementation status (unknown when the record has none), schema-checked', async () => {
+    mockExtraCaps = [{ capability_id: 'marketing.seo', name: 'SEO audit', business_outcome: 'Finds broken pages.', implementation_state: 'implemented' },
+      { capability_id: 'marketing.ads', name: 'Ad spend watch', business_outcome: 'Flags waste.', implementation_state: 'partial' },
+      { capability_id: 'marketing.odd', name: 'Odd one', business_outcome: 'A record with a state the schema does not know.', implementation_state: 'shipped-ish' }];
+    try {
+      who = MGR;
+      const r = await request(app).get('/api/board/role/catalog?domain=marketing');
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ domainKey: 'marketing', capabilities: [
+        { capabilityKey: 'marketing.funnel', title: 'Funnel analysis', outcome: 'Know which step leaks.', status: 'unknown' },
+        { capabilityKey: 'marketing.seo', title: 'SEO audit', outcome: 'Finds broken pages.', status: 'implemented' },
+        { capabilityKey: 'marketing.ads', title: 'Ad spend watch', outcome: 'Flags waste.', status: 'partial' },
+        { capabilityKey: 'marketing.odd', title: 'Odd one', outcome: 'A record with a state the schema does not know.', status: 'unknown' }] });
+      expect((await request(app).get('/api/board/role/catalog?domain=Marketing!')).status).toBe(400);
+      who = SALES;
+      expect((await request(app).get('/api/board/role/catalog?domain=marketing')).status).toBe(403);
+    } finally { mockExtraCaps = []; }
+  });
+  it('OWN2b (A35): an already-built catalog pick is refused 409 AlreadyBuilt on proposals and requests; nothing stored, nothing scored', async () => {
+    mockExtraCaps = [{ capability_id: 'marketing.seo', name: 'SEO audit', business_outcome: 'Finds broken pages.', implementation_state: 'implemented' },
+      { capability_id: 'marketing.ads', name: 'Ad spend watch', business_outcome: 'Flags waste.', implementation_state: 'partial' }];
+    try {
+      who = INTERN;
+      const p = await request(app).post('/api/board/role/proposals').send({ domainKey: 'marketing', capabilityKey: 'marketing.seo' });
+      expect([p.status, p.body.error_class]).toEqual([409, 'AlreadyBuilt']);
+      who = MGR;
+      const r = await request(app).post('/api/board/role/requests').send({ domainKey: 'marketing', capabilityKey: 'marketing.seo' });
+      expect([r.status, r.body.error_class]).toEqual([409, 'AlreadyBuilt']);
+      await settle();
+      expect(rows.size).toBe(0);
+      expect(mockChat).not.toHaveBeenCalled();
+      expect((await request(app).post('/api/board/role/requests').send({ domainKey: 'marketing', capabilityKey: 'marketing.ads' })).status).toBe(201);
+      who = INTERN;
+      expect((await request(app).post('/api/board/role/proposals').send({ domainKey: 'marketing', capabilityKey: 'marketing.funnel' })).status).toBe(201);
+    } finally { mockExtraCaps = []; }
+  });
+  it('OWN1: the server keeps no view-as state: every ?as= read is the role, a plain read is the owner, and a non-owner never views as', async () => {
+    who = ALI;
+    for (let i = 0; i < 3; i++) expect((await request(app).get('/api/board/role?as=revenue')).body.tab).toMatchObject({ label: 'Revenue', viewingAs: true });
+    expect((await request(app).get('/api/board/role')).body.tab).toMatchObject({ viewingAs: false });
+    expect((await request(app).get('/api/board/role?as=revenue')).body.tab).toMatchObject({ viewingAs: true });
+    who = MGR;
+    expect((await request(app).get('/api/board/role?as=revenue')).status).toBe(403);
+    const plain = await request(app).get('/api/board/role');
+    expect(plain.status).toBe(200); expect(plain.body.tab ? plain.body.tab.viewingAs : false).toBe(false);
   });
 });
 
@@ -155,7 +203,7 @@ describe('the chain through the routes', () => {
 describe('Online now + messages', () => {
   it('lists people with names and peer keys, never emails', async () => {
     who = INTERN;
-    mockOnline.mockResolvedValue({ people: [{ peerKey: null, name: 'Sohail', relation: 'Your manager · Marketing', status: 'live', lastSeen: null }], emailByPeer: new Map() });
+    mockOnline.mockResolvedValue({ people: [{ peerKey: null, name: 'Sohail', relation: 'Your manager · Marketing', kind: 'employee', status: 'live', lastSeen: null }], emailByPeer: new Map() });
     const r = await request(app).get('/api/board/online');
     expect(r.status).toBe(200);
     expect(JSON.stringify(r.body)).not.toContain('@');

@@ -1,3 +1,7 @@
+// Busy CI runners push the first test past jest's 5 s default: it cold-requires the whole careerPrepRoutes
+// module tree. Timed out on 2026-12-09 in CI (PR #4802: run 48400831490, and earlier careerPrepRoutes in 48340234348).
+// Test-only; the assertions are unchanged.
+jest.setTimeout(15000);
 jest.mock('../../middlewares/authFailureLog', () => ({ logAuthFailure: jest.fn(), describeCaller: () => ({ forwarded_for: null, user_agent: null }) }));
 const mockEnabled = jest.fn();
 jest.mock('../../services/careerPrep/careerPrepFlag', () => ({ careerPrepEnabled: (...a: unknown[]) => mockEnabled(...a) }));

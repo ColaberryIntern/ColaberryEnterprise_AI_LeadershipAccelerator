@@ -10,7 +10,7 @@
  *   contract  where it is, who it waits on, the next step, time left (the contract Brief, boardGovBrief, plus whose turn)
  *
  * This file is PURE: data in, brief model out, no I/O and no clock (the caller passes `now`). The loader is govBriefsLoad.ts,
- * the server-side page is govBriefHtml.ts, the route is routes/board/boardGovBriefsRoutes.ts.
+ * the server-side page is govBriefHtml.ts, the board route was removed in GP5 (A12); govBasecampRunner's Brief PDF still uses these builders.
  *
  * Whose turn: the approval chain (GV2.3, gov_approvals) is the authority when its reader is present (`approval` below).
  * Without it the turn is DERIVED from the stage, the open needs and the three work tabs (GV2.1). Kes is left out (M0 6A):

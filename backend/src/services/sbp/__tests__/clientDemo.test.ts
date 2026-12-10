@@ -70,6 +70,15 @@ describe('clientDemoStatus', () => {
     expect(await clientDemoStatus('u-1')).toEqual({ state: 'ready', project_id: 'p-1', command_center_url: '/cc/', demo_url: '/cc/demo/', link_expires_at: 'T' });
   });
 
+  it('EI2: links:false is passed through, so the read-only links check mints nothing; the default still mints', async () => {
+    mockFind.mockResolvedValue({ build_handoff: { project_id: 'p-1' } });
+    mockView.mockResolvedValue({ state: 'ready', command_center_url: null, demo_url: null, link_expires_at: null });
+    await clientDemoStatus('u-1', { links: false });
+    expect(mockView).toHaveBeenLastCalledWith('p-1', { links: false });
+    await clientDemoStatus('u-1');
+    expect(mockView).toHaveBeenLastCalledWith('p-1', {});
+  });
+
   it.each([['generating', 'planning'], ['drafted', 'planning'], ['failed', 'failed'], ['gate_failed', 'failed'], ['awaiting_repo', 'failed']])(
     'with no run, intake %s reads as %s', async (status, state) => {
       mockFind.mockResolvedValue({ build_handoff: { project_id: 'p-1' } });
