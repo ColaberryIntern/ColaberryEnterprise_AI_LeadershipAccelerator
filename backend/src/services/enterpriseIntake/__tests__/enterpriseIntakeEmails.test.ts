@@ -11,7 +11,9 @@ jest.mock('../../emailService', () => ({
 }));
 
 import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
-import { EmailNotSent, REMINDER_SUBJECT, buildReminderHtml, sendAliBrief, sendInterviewReminder } from '../enterpriseIntakeEmails';
+import {
+  EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, demoReadySubject, sendAliBrief, sendDemoReady, sendInterviewReminder,
+} from '../enterpriseIntakeEmails';
 
 const DATA = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', link: 'https://enterprise.colaberry.ai/demo-pilot?intake=x', meetingWhen: 'Monday, November 23 at 9:00 AM Central' };
 
@@ -57,5 +59,32 @@ describe("Ali's brief", () => {
   it('goes to ali@colaberry.com and follows the normal test-mode redirect', async () => {
     await sendAliBrief('Meeting Monday: Acme', '<p>x</p>');
     expect(mockResolve).toHaveBeenCalledWith('ali@colaberry.com', 'Meeting Monday: Acme', { neverRedirect: false });
+  });
+});
+
+describe('Command Center and demo ready (W50.2)', () => {
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t&next=%2Fportal%2Fclient', hasDemo: true };
+
+  it('carries the sign-in link, escapes their text, and keeps the copy rules', () => {
+    const html = buildDemoReadyHtml(READY);
+    expect(html).toContain('Hi Pat,');
+    expect(html).toContain('href="https://enterprise.colaberry.ai/portal/verify?token=t&amp;next=%2Fportal%2Fclient"');
+    expect(html).toContain('Acme &lt;Co&gt;');
+    expect(html).toContain('verifies, validates or approves');
+    expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
+    expect(html).not.toMatch(/[–—]/);
+  });
+
+  it('promises a demo only when one built', () => {
+    expect(demoReadySubject(true)).toBe('Your Command Center and demo are ready');
+    expect(demoReadySubject(false)).toBe('Your Command Center is ready');
+    const ccOnly = buildDemoReadyHtml({ ...READY, hasDemo: false });
+    expect(ccOnly).not.toMatch(/\bdemo\b/i);
+    expect(ccOnly).toContain('Command Center for Acme &lt;Co&gt; is ready');
+  });
+
+  it('is never redirected (it carries a login)', async () => {
+    await sendDemoReady(READY);
+    expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your Command Center and demo are ready', { neverRedirect: true });
   });
 });
