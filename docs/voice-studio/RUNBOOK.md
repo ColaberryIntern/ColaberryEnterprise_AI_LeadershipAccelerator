@@ -235,8 +235,10 @@ These settings do not stop every inbound call. `VOICE_TEST_ENABLED=false` stops 
 
 **Before activating, know this (code review, 2026-11-30; not tested live):**
 - **It reaches beyond calls.** It also pauses active campaigns. Sends checked by `evaluateSend` are refused, Maya's capabilities resolve to off, and other code checks the flag too.
-- **It can permanently lose queued campaign messages.** A due message is cancelled, not delayed, if its campaign is paused or the flag blocks it. Turning the flag off does not restore those messages, campaigns or agents, or restart campaigns, and their previous state is not saved.
-- **It is not a full communications stop.** Some senders do not check the flag, and some that do still send if they cannot read it, including some phone calls through `triggerVoiceCall`.
+- **What happens to queued campaign messages depends on the version** (see "Which version is running?" below).
+  - **Older version:** it can permanently lose them. A due message is cancelled, not delayed, if its campaign is paused or the flag blocks it. Turning the flag off does not restore those messages, campaigns or agents, or restart campaigns, and their previous state is not saved.
+  - **Version with the stop guard** (the check below prints `checked`): due messages are HELD, not cancelled, and the campaigns it paused are recorded. Turning the flag off releases NOTHING on its own: a full admin previews and restores the held messages through `/api/admin/system/kill-switch/restore-preview` and `/restore` (API only, no page yet), paced at 30 an hour by default. Held messages expire 14 days after their original time. Agents are not re-enabled by the restore.
+- **It is not a full communications stop.** Some senders do not check the flag. On the older version, some that do still send if they cannot read it. On the version with the stop guard, automated senders treat an unreadable flag as ON and hold, but `triggerVoiceCall`'s own read is still lenient and the senders listed as "not handled" in the release notes still do not check it.
 - **It does not disable every agent that can contact people.** It disables only the categories in `OUTBOUND_AGENT_CATEGORIES`. On 2026-11-30 only one of the eight, `outbound` (8 enabled agents), matched any agents in production. Other categories, such as `openclaw`, `admissions` and `skool`, stay enabled, although the flag may still block some of what they do. Disable agents separately if they must stop. Whether to add categories is an open owner decision.
 
 **To activate it (full admin):**
