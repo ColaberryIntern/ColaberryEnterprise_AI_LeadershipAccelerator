@@ -20,8 +20,9 @@ jest.mock('../../email/idempotentSend', () => ({
   },
 }));
 jest.mock('../../emailService', () => ({ guardedSendMail: async () => ({ messageId: 'm' }), resolveEmailRecipient: async (to: string, subject: string) => ({ to, subject }) }));
-// Stop guard: the scratch database has no system_settings row, so the real reader
-// would report 'unreadable' and hold every send. These suites test the database
+// Stop guard: the scratch database has no system_settings TABLE, so the real reader's
+// query fails, it reports 'unreadable' and every send is held. (A missing ROW reads
+// as clear.) These suites test the database
 // writes, not the stop (the stop has its own unit tests), so the switch reads clear.
 jest.mock('../../automatedSendStop', () => ({
   ...jest.requireActual('../../automatedSendStop'),
