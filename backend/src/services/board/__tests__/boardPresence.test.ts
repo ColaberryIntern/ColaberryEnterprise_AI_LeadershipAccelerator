@@ -29,7 +29,7 @@ describe('checkIn', () => {
     const s = store(rows), order: string[] = [];
     s.beat.mockImplementation(async () => { order.push('beat'); }); s.recent.mockImplementation(async () => { order.push('recent'); return rows; });
     const out = await checkIn(me, true, s, async (e) => who(e) as any, NOW);
-    expect(order).toEqual(['beat', 'recent']); expect(s.beat).toHaveBeenCalledWith('s1', true);
+    expect(order).toEqual(['beat', 'recent']); expect(s.beat).toHaveBeenCalledWith('s1', true, null);
     expect(out.live).toBe(3);
     expect(out.people.map((p) => [p.name, p.status, p.me, p.lastSeenAt])).toEqual([['AMY', 'active', false, null], ['BEA', 'active', true, null], ['ZED', 'live', false, null]]);
     expect(JSON.stringify(out)).not.toContain('@');
@@ -65,9 +65,21 @@ describe('SQL', () => {
     (sequelize.query as jest.Mock).mockResolvedValue([[{ email: 'a@x.com', seen: '2026-12-01T15:00:00Z', active: null }]]);
     await sqlPresenceStore.beat('s1', false);
     const [sql, opts] = (sequelize.query as jest.Mock).mock.calls[0];
-    expect(sql).toMatch(/WHERE id = :id AND revoked_at IS NULL/); expect(opts.replacements).toEqual({ id: 's1', active: false });
+    expect(sql).toMatch(/WHERE id = :id AND revoked_at IS NULL/); expect(opts.replacements).toEqual({ id: 's1', active: false, version: null, edition: null });
     expect(await sqlPresenceStore.recent()).toEqual([{ email: 'a@x.com', seen: new Date(NOW), active: null }]);
     expect((sequelize.query as jest.Mock).mock.calls[1][0]).toMatch(/revoked_at IS NULL AND expires_at > NOW\(\)/);
+  });
+  it('1.73.2: a check-in that says its version stores it; one that does not keeps the old value (COALESCE)', async () => {
+    (sequelize.query as jest.Mock).mockReset().mockResolvedValue([[]]);
+    await sqlPresenceStore.beat('s1', true, { version: '1.73.2', edition: 'staff' });
+    const [sql, opts] = (sequelize.query as jest.Mock).mock.calls[0];
+    expect(sql).toMatch(/board_version = COALESCE\(:version, board_version\), board_edition = COALESCE\(:edition, board_edition\)/);
+    expect(opts.replacements).toEqual({ id: 's1', active: true, version: '1.73.2', edition: 'staff' });
+  });
+  it('1.73.2: checkIn passes the board\'s version through to its own session row only', async () => {
+    const s = store([]);
+    await checkIn(me, false, s, async (e) => who(e) as any, NOW, { version: '1.73.2', edition: 'full' });
+    expect(s.beat).toHaveBeenCalledWith('s1', false, { version: '1.73.2', edition: 'full' });
   });
 });
 

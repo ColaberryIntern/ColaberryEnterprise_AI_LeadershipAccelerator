@@ -18,9 +18,9 @@ const base = { name: 'x', known: true, sections: [], agentDomains: [] as string[
 const ALI = { ...base, email: 'ali@colaberry.com', isApprover: true };
 const SAI = { ...base, email: 'saitejesh@colaberry.com', isApprover: false, sections: ['dashboard', 'gov_contracts'] };
 const as = (who: { email: string }) => { mockVerifyBoard.mockResolvedValue({ email: who.email, sessionId: 's1' }); mockIdentity.mockResolvedValue(who); return { Authorization: 'Bearer b.t.x' }; };
-const OUT = { people: [{ name: 'Sohail Syed', email: 'sohail@colaberry.com', role: 'marketing', stage: 'not_signed_in', lastSeenAt: null },
-  { name: 'Kesetebirhan Delele', email: 'kes@colaberry.com', role: 'admin', stage: 'live_this_week', lastSeenAt: '2026-12-03T17:00:00.000Z' }],
-  counts: { not_signed_in: 1, signed_in: 0, live_this_week: 1 } };
+const OUT = { people: [{ name: 'Sohail Syed', email: 'sohail@colaberry.com', role: 'marketing', stage: 'not_signed_in', lastSeenAt: null, version: null, edition: null, upToDate: null },
+  { name: 'Kesetebirhan Delele', email: 'kes@colaberry.com', role: 'admin', stage: 'live_this_week', lastSeenAt: '2026-12-03T17:00:00.000Z', version: '1.70.4', edition: 'staff', upToDate: false }],
+  counts: { not_signed_in: 1, signed_in: 0, live_this_week: 1 }, latest: '1.73.2' };
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => { jest.clearAllMocks(); setBoardReady(true); errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -31,7 +31,8 @@ describe('GET /api/board/onboarding', () => {
     mockLoad.mockResolvedValue(OUT);
     const r = await request(app).get('/api/board/onboarding').set(as(ALI));
     expect(r.status).toBe(200); expect(r.body).toEqual(OUT);
-    expect(mockLoad).toHaveBeenCalledWith('ali@colaberry.com');
+    // 1.73.2: compared with the published staff build (the committed manifest), never a version the caller sent.
+    expect(mockLoad).toHaveBeenCalledWith('ali@colaberry.com', undefined, undefined, expect.stringMatching(/^\d+\.\d+\.\d+$/));
     // Read-only: asking twice gives the same answer.
     expect((await request(app).get('/api/board/onboarding').set(as(ALI))).body).toEqual(OUT);
   });
