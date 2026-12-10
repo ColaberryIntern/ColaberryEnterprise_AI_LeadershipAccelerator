@@ -16,9 +16,16 @@ import {
   normalizeAliEmailText,
   normalizeAliSubject,
 } from '../aliEmailStyle';
+import { ALI_CONTACT_LINE, ALI_IDENTITY } from '../../../config/aliSignature';
 
 const EMDASH = '—';
 const ENDASH = '–';
+
+/**
+ * Counts a literal rather than a regex, because the approved title contains a pipe and
+ * escaping it by hand is how a "appears exactly once" test quietly becomes "appears".
+ */
+const countOf = (haystack: string, needle: string) => haystack.split(needle).length - 1;
 
 describe('the three non-negotiables', () => {
   it('flags an em-dash and an en-dash, in the body and in the subject', () => {
@@ -85,7 +92,7 @@ describe('normalizeAliEmailText — makes a draft compliant without rewriting it
     expect(out).not.toMatch(/[—–]/);
     expect(out).toContain('Confirmed - the refund ships Friday.');
     expect(out).not.toMatch(/Best,\s*\nAli\b/);
-    expect((out.match(/Managing Director \/ Forward Deployed AI Engineer/g) || []).length).toBe(1);
+    expect(countOf(out, ALI_IDENTITY.title)).toBe(1);
     expect(lintAliEmail({ text: out })).toEqual({ ok: true, hardFails: [], softFails: [] });
   });
 
@@ -98,7 +105,7 @@ describe('normalizeAliEmailText — makes a draft compliant without rewriting it
     const once = normalizeAliEmailText('The refund ships Friday.');
     const twice = normalizeAliEmailText(once);
     expect(twice).toBe(once);
-    expect((twice.match(/200 Chisholm Place/g) || []).length).toBe(1);
+    expect(countOf(twice, ALI_CONTACT_LINE)).toBe(1);
   });
 
   it('removes a sign-off that sits above an already-present signature, keeping one signature', () => {
@@ -140,7 +147,7 @@ describe('the guard is wired into the /inbox-zero send path', () => {
     expect(mime).toContain('To: student@example.com');
     expect(mime).toContain('Subject: Re: Refund - question');
     expect(mime).toContain('Confirmed - the refund ships Friday.');
-    expect(mime).toContain('Managing Director / Forward Deployed AI Engineer');
+    expect(mime).toContain(ALI_IDENTITY.title);
     expect(mime).not.toMatch(/[—–]/);
   });
 });
