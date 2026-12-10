@@ -118,7 +118,7 @@ export function enterpriseColdUserPrompt(
   if (cold && (cold.othersSubjects || []).length > 0) {
     parts.push(`SUBJECTS OTHER PEOPLE GOT TODAY (never reuse one; make this subject specific to this person): ${(cold.othersSubjects || []).map((s) => `"${s}"`).join(', ')}`);
   }
-  if (cold) parts.push('NEVER ask them to schedule anything or book a call: the first step is the 10-minute AI interview they can do now (follow the step instructions for how to offer it).');
+  if (cold) parts.push('NEVER ask them to schedule anything or book a call: the first step is the 10-minute AI interview they can do now (follow the step instructions for how to offer it). Never use the word "schedule" at all, even to describe our own steps: write "a 30-minute meeting a day later", not "we schedule a 30-minute meeting".');
   if (ctx.previousMessages.length > 0) {
     parts.push('');
     parts.push('THE LAST EMAILS THEY GOT FROM US (never reuse their opening, facts or question)');
@@ -146,22 +146,22 @@ const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 // 10-minute call". The first step is the short interview they can do now, never a booking.
 // Allowed on purpose: "the 30-minute meeting" (a later step explains it), "we can call you at a
 // time you choose" (one step offers it) and a process such as "follow-up calls".
-// 2026-12-08 preview of email 2: "we ... schedule a 30-minute meeting a day later" DESCRIBES the
-// meeting and was held, which would have skipped the email. So booking words count only inside
-// a question (the ask); pitching "a 10-minute call" counts anywhere (the first step is not a call).
+// 2026-12-08 preview of email 2: "we ... schedule a 30-minute meeting a day later" only DESCRIBES the
+// meeting, so for two days booking words counted only inside a question.
+// 2026-12-10 (Ali, after the Dec 10 send check found two "we will schedule a 30-minute meeting"):
+// "schedule" is banned ANYWHERE, even describing our own process. The step instructions never say it
+// ("a 30-minute meeting a day later"); the model adds it. A draft that has it is rewritten with the
+// problem named, exactly like any other screen finding. "scheduling" stays allowed: it is a real
+// process to ask about ("how do you handle crew scheduling?"), not a booking.
 const CALL_PITCH = /\b(?:a|an|the|that|this|our|quick|short|brief|\d+[- ]?min(?:ute)?)\s+(?:(?:quick|short|brief|intro|discovery|free)\s+)?call\b/i;
-const BOOKING_WORDS = /\b(?:schedul\w*|book (?:a|some) time|(?:hop|jump) on|set up a (?:time|call|meeting))\b/i;
+const BOOKING_WORDS = /\b(?:schedul(?:e|ed|es)|book (?:a|some) time|(?:hop|jump) on|set up a (?:time|call|meeting))\b/i;
 
-/** The call pitch, or a booking word inside a question; null when the draft has neither. */
+/** The call pitch or a booking word, anywhere in the draft; null when it has neither. */
 export function callOrBookingAsk(text: string): string | null {
   const pitch = CALL_PITCH.exec(text);
   if (pitch) return pitch[0];
-  for (const sentence of text.split(/(?<=[.?!])\s+/)) {
-    if (!sentence.includes('?')) continue;
-    const hit = BOOKING_WORDS.exec(sentence);
-    if (hit) return hit[0];
-  }
-  return null;
+  const hit = BOOKING_WORDS.exec(text);
+  return hit ? hit[0] : null;
 }
 /** Lowercase, punctuation-free subject, for comparing one email's subject with the earlier ones. */
 export function normalizeSubject(s: string): string {
