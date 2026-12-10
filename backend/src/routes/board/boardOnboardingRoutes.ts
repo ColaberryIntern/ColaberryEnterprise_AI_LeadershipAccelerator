@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { loadStaffOnboarding } from '../../services/board/boardStaffOnboarding';
+import { publishedStaffVersion } from './boardDownloadRoutes';
 import { sendValidated } from '../campusRoutes';
 import { fail, requireApprover } from './boardRouteKit';
 
@@ -14,12 +15,15 @@ import { fail, requireApprover } from './boardRouteKit';
 const router = Router();
 const Stage = z.enum(['not_signed_in', 'signed_in', 'live_this_week']);
 const OnboardingOut = z.object({
-  people: z.array(z.object({ name: z.string(), email: z.string(), role: z.string(), stage: Stage, lastSeenAt: z.string().nullable() }).strict()),
+  people: z.array(z.object({ name: z.string(), email: z.string(), role: z.string(), stage: Stage, lastSeenAt: z.string().nullable(),
+    // SYNAPSE 1.73.2: the person's board version and edition (null = older than 1.73.2 or never signed in), and whether it is the published one.
+    version: z.string().nullable(), edition: z.string().nullable(), upToDate: z.boolean().nullable() }).strict()),
   counts: z.object({ not_signed_in: z.number().int(), signed_in: z.number().int(), live_this_week: z.number().int() }).strict(),
+  latest: z.string().nullable(),
 }).strict();
 
 router.get('/api/board/onboarding', requireApprover, async (req, res) => {
-  try { sendValidated(res, OnboardingOut, await loadStaffOnboarding(req.board!.email), 'board_onboarding'); }
+  try { sendValidated(res, OnboardingOut, await loadStaffOnboarding(req.board!.email, undefined, undefined, publishedStaffVersion()), 'board_onboarding'); }
   catch (err) { fail(res, err, 'board_onboarding_failed'); }
 });
 

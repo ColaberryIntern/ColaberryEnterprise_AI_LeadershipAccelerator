@@ -41,6 +41,10 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_board_sessions_email ON board_sessions (email)`,
   // SYNAPSE live status: when this board's person last used VS Code. Nullable, and only live status reads it.
   `ALTER TABLE board_sessions ADD COLUMN IF NOT EXISTS last_active_at TIMESTAMPTZ`,
+  // SYNAPSE 1.73.2 (Ali 2026-12-10: Team onboarding shows "which edition they are on"): what this board said it was at its
+  // last check-in. Nullable: boards before 1.73.2 never say, and a check-in that does not say leaves the old value.
+  `ALTER TABLE board_sessions ADD COLUMN IF NOT EXISTS board_version VARCHAR(20)`,
+  `ALTER TABLE board_sessions ADD COLUMN IF NOT EXISTS board_edition VARCHAR(12)`,
   // Ticket store (2026-12-02): which Basecamp to-do belongs to which intern request or gov contract, and which events
   // the sync job already posted to it. One ticket per subject (UNIQUE pair); one post per event key (UNIQUE pair), so a
   // rerun posts nothing twice. See services/board/ticketStore.ts.
