@@ -19,7 +19,7 @@
  * job runs at 08:00 Central, so the first chase lands about 13 hours after an evening class.
  */
 
-/** A class is only chased once it is at least this many calendar days old, so tonight's class is never on tomorrow morning's list twice. */
+/** A class is only chased once it is at least this many calendar days old, so a class never reaches the list on its own day. */
 export const NUDGE_AFTER_DAYS = 1;
 /** Chase a given class at most this many times, ever. */
 export const MAX_NUDGES = 3;
@@ -66,7 +66,7 @@ export function daysBetween(fromDate: string, toDate: string): number {
 }
 
 /**
- * Why this class is not being chased tonight, or null when it is due.
+ * Why this class is not being chased today, or null when it is due.
  * Returned as a reason rather than a boolean so the run log can say what it passed over and why.
  */
 export function skipReason(c: UnsentClass, today: string): SkipReason | null {

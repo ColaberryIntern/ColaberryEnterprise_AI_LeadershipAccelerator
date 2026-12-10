@@ -36,7 +36,7 @@ export interface RunSummary {
   date: string;
   /** Classes that had no recap delivered, before the chase rules were applied. */
   unsent: number;
-  /** Classes named in tonight's email. */
+  /** Classes named in this run's email. */
   chased: number;
   peopleWaiting: number;
   emailed: boolean;
@@ -106,7 +106,7 @@ export async function runRecapNudge(partial: Partial<Deps> = {}): Promise<RunSum
     return { ...empty, ran: true, unsent: unsent.length, skipped };
   }
 
-  // Claim first: whoever takes the row owns tonight's email. A rerun claims nothing and sends nothing.
+  // Claim first: whoever takes the row owns today's email. A rerun claims nothing and sends nothing.
   const claimed = await deps.claim(due.map((c) => c.sessionId), date);
   if (claimed.length === 0) {
     log('info', 'already_sent', { correlation_id, outcome: 'success', context: { date, unsent: unsent.length, due: due.length } });

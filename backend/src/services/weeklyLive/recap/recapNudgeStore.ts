@@ -44,14 +44,20 @@ export async function unsentClasses(today: string): Promise<UnsentClass[]> {
 }
 
 /**
- * Claim tonight's nudge for each class. Returns the ids actually claimed by this caller, which is
+ * Claim today's nudge for each class. Returns the ids actually claimed by this caller, which is
  * every id on a first run and none of them on a rerun the same day.
  */
 export async function claimNudges(sessionIds: string[], today: string): Promise<string[]> {
   if (sessionIds.length === 0) return [];
+  // NOT an array cast. Sequelize expands a replacement array into a comma separated list of
+  // literals, so casting it to a Postgres array produces a syntax error. That is what the
+  // Postgres tier caught on 2026-12-10 after every local test passed: the suite covering this
+  // skips without a database. `IN (:ids)` is the expansion Sequelize actually makes. Selecting
+  // from live_sessions also means an id that does not exist claims nothing, rather than failing
+  // the whole insert on the foreign key.
   const rows = await sequelize.query<{ session_id: string }>(
     `INSERT INTO weekly_live_recap_nudges (session_id, nudge_date)
-     SELECT CAST(id AS uuid), CAST(:today AS date) FROM UNNEST(CAST(:ids AS text[])) AS id
+     SELECT s.id, CAST(:today AS date) FROM live_sessions s WHERE s.id IN (:ids)
      ON CONFLICT (session_id, nudge_date) DO NOTHING
      RETURNING session_id`,
     { replacements: { ids: sessionIds, today }, type: QueryTypes.SELECT },
@@ -59,13 +65,13 @@ export async function claimNudges(sessionIds: string[], today: string): Promise<
   return rows.map((r) => r.session_id);
 }
 
-/** Give tonight's claims back so the next run tries the email again. Only ever deletes today's rows. */
+/** Give today's claims back so the next run tries the email again. Only ever deletes today's rows. */
 export async function releaseNudges(sessionIds: string[], today: string): Promise<void> {
   if (sessionIds.length === 0) return;
   await sequelize.query(
     `DELETE FROM weekly_live_recap_nudges
       WHERE nudge_date = CAST(:today AS date)
-        AND session_id = ANY (CAST(:ids AS uuid[]))`,
+        AND session_id IN (:ids)`,
     { replacements: { ids: sessionIds, today } },
   );
 }
