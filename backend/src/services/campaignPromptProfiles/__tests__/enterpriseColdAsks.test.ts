@@ -22,6 +22,10 @@ describe('asks for a call or a booking', () => {
     'Can I book some time with you?',
     'It takes ten minutes. Shall we set up a time this week?',
     'We will send the plan. When would you like to schedule the interview?',
+    // 2026-12-10 sends (Factor, RingCentral): describes the meeting, but "schedule" is now banned anywhere.
+    'A day later, we will schedule a 30-minute meeting to discuss our findings.',
+    'Then, a day later, we’ll schedule a 30-minute meeting to discuss the findings.',
+    'We rank AI options by likely payback and schedule a 30-minute meeting a day later to discuss the findings. Would you like me to send you the details for the interview?',
   ])('holds: %s', (closing) => {
     expect(screen('one process', closing)).toContain('book a call or schedule');
   });
@@ -31,8 +35,9 @@ describe('asks for a call or a booking', () => {
     'It takes about 10 minutes, now or we can call you at a time you choose.',
     'The 30-minute meeting comes a day later, with the homework done.',
     'Should I send you the link?',
-    // 2026-12-08 email 2 preview (Bank of Hawaii): describes the meeting, asks for nothing.
-    'We rank AI options by likely payback and schedule a 30-minute meeting a day later to discuss the findings. Would you like me to send you the details for the interview?',
+    'We rank AI options by likely payback, and a 30-minute meeting follows a day later. Would you like me to send you the details for the interview?',
+    // "scheduling" is a process to ask about, not a booking.
+    'How does your team handle crew scheduling today?',
   ])('allows: %s', (closing) => {
     expect(screen('one process', closing)).toBe('');
   });
