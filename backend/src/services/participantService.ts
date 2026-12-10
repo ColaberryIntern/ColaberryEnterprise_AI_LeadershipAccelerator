@@ -199,7 +199,12 @@ export async function requestMagicLink(
   return { success: true, message: 'If an active enrollment exists for this email, a link has been sent.' };
 }
 
+/** portal_token is a UUID column; any other string makes Postgres throw, which showed as a 500 (2026-12-10). */
+const PORTAL_TOKEN_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function verifyMagicLink(token: string): Promise<{ jwt: string; enrollment: any } | null> {
+  // A cut-off, mangled or made-up link is simply invalid: the caller answers 401, never a server error.
+  if (!PORTAL_TOKEN_SHAPE.test(String(token || ''))) return null;
   const enrollment = await Enrollment.findOne({
     where: {
       portal_token: token,

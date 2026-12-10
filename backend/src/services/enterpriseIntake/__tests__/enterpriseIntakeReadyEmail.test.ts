@@ -1,5 +1,5 @@
 /**
- * W50.2: the client is told once, by email, when their Command Center and demo are ready.
+ * W50.2: the client is told once, by email, when their demo is ready.
  * The email carries a sign-in link to their account, never the 12-hour Command Center or demo link.
  */
 const mockUpdate = jest.fn();
@@ -54,7 +54,8 @@ describe('notifyReadyOne', () => {
       { where: { id: ID, demo_ready_email_sent_at: null, demo_ready_email_attempts: 0 } },
     );
     const sent = mockSend.mock.calls[0][0];
-    expect(sent).toMatchObject({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', hasDemo: true });
+    expect(sent).toMatchObject({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme' });
+    expect(sent).not.toHaveProperty('hasDemo');
     expect(sent.signInLink).toMatch(/^https:\/\/enterprise\.colaberry\.ai\/portal\/verify\?token=[0-9a-f-]{36}&next=%2Fportal%2Fclient$/);
     expect(JSON.stringify(sent)).not.toContain('sig=1');
   });
@@ -84,10 +85,11 @@ describe('notifyReadyOne', () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it('only the Command Center built: the email does not promise a demo', async () => {
+  // The email is about the demo only (Ali, 2026-12-10): no demo yet means no email, and no claim.
+  it('built but no demo yet: waits, claims nothing, sends nothing', async () => {
     mockView.mockResolvedValueOnce({ ...READY, demoUrl: null });
-    await notifyReadyOne(intake(), NOW);
-    expect(mockSend.mock.calls[0][0].hasDemo).toBe(false);
+    expect(await notifyReadyOne(intake(), NOW)).toBe('not_ready');
+    expect(mockSend).not.toHaveBeenCalled();
   });
 
   it('a failed send releases the claim (the attempt stays counted) and dead-letters on the last attempt', async () => {
