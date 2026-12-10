@@ -45,6 +45,10 @@ export function loginHrefPreserving(pathname: string): string {
  */
 export function redirectsToLoginOn401(pathname: string): boolean {
   if (!pathname.startsWith('/portal')) return false;
+  // NOT on the sign-in link page (2026-12-10). A spent or broken link answers 401 there, and the
+  // redirect threw the person at a bare /portal/login: the page's own failure card (which email to
+  // open, a retry that keeps next=/portal/client, the Enterprise look for clients) never showed.
+  if (pathname === '/portal/verify' || pathname === '/portal/verify/') return false;
   // The class recap (WL1.2) is the same: opened from an email by people with no account.
   return !pathname.startsWith('/portal/class-checkin/') && !pathname.startsWith('/portal/class-recap/');
 }
