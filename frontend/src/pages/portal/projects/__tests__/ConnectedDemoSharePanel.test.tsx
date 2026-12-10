@@ -4,6 +4,7 @@ import { act } from 'react-dom/test-utils';
 import ConnectedDemoSharePanel from '../ConnectedDemoSharePanel';
 import * as shareApi from '../connectedDemoShareApi';
 import { ConnectedDemoShareRequestError, type ConnectedDemoShareState } from '../connectedDemoShareApi';
+import { pickFile, settles, slowTheFileReader } from './testEnv/filePickHarness';
 
 /**
  * The student's publish control.
@@ -74,6 +75,14 @@ const links = (): HTMLAnchorElement[] => Array.from(container.querySelectorAll('
 const buttonSaying = (text: string): HTMLButtonElement | undefined =>
   Array.from(container.querySelectorAll('button'))
     .find((b) => (b.textContent || '').toLowerCase().includes(text.toLowerCase())) as HTMLButtonElement | undefined;
+
+/*
+ * The file picker's waiting rules live in `testEnv/filePickHarness`, which explains why a fixed
+ * tick was never a safe wait (RND-29). `pick` binds the harness to this suite's container.
+ */
+const pick = (file: File): Promise<void> => pickFile(container, file);
+const publishButtonEnabled = (): boolean => buttonSaying('build and publish')?.disabled === false;
+const says = (text: string) => (): boolean => (container.textContent || '').includes(text);
 
 /*
  * By default the review is UNAVAILABLE in these tests, which keeps every assertion written before
@@ -238,13 +247,8 @@ describe('no demo yet', () => {
 
     const model = { app_name: 'Dispatch console', tables: [{ name: 'shift' }] };
     const file = new File([JSON.stringify(model)], 'data-model.json', { type: 'application/json' });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [file] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      // FileReader is asynchronous; let its onload microtask land before asserting.
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick(file);
+    await settles('enabled the publish button', publishButtonEnabled);
 
     const button = buttonSaying('build and publish')!;
     expect(button.disabled).toBe(false);
@@ -265,12 +269,13 @@ describe('no demo yet', () => {
     await render();
     const big = new File(['x'.repeat(10)], 'huge.json', { type: 'application/json' });
     Object.defineProperty(big, 'size', { value: 2_000_000 });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [big] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick(big);
+    /*
+     * Waits for the refusal rather than for the button, because "still disabled" is also true
+     * before the panel has done anything at all. The message is the only positive evidence that
+     * the guard is what disabled it.
+     */
+    await settles('refused the oversized file', says('too large to be a data model'));
     expect(container.textContent).toContain('too large to be a data model');
     expect(buttonSaying('build and publish')!.disabled).toBe(true);
     expect(api.setConnectedDemoShare).not.toHaveBeenCalled();
@@ -282,12 +287,9 @@ describe('no demo yet', () => {
     await render();
     const ok = new File([JSON.stringify({ app_name: 'x' })], 'data-model.json', { type: 'application/json' });
     Object.defineProperty(ok, 'size', { value: 999_999 });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [ok] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick(ok);
+    // This is the assertion that used to flake, and the wait is now the one it needs.
+    await settles('accepted the file just under the ceiling', publishButtonEnabled);
     expect(container.textContent).not.toContain('too large');
     expect(buttonSaying('build and publish')!.disabled).toBe(false);
   });
@@ -296,15 +298,33 @@ describe('no demo yet', () => {
     api.getConnectedDemoShare.mockResolvedValue(NOTHING);
     await render();
     const file = new File(['not json at all'], 'notes.txt', { type: 'text/plain' });
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', { value: [file] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick(file);
+    await settles('reported the file as unparseable', says('not valid JSON'));
     expect(container.textContent).toContain('not valid JSON');
     expect(buttonSaying('build and publish')!.disabled).toBe(true);
     expect(api.setConnectedDemoShare).not.toHaveBeenCalled();
+  });
+
+  it('accepts the file when the reader is SLOW, so the wait is on the result and not the clock', async () => {
+    /*
+     * RND-29, pinned. The four tests above wait for their condition rather than for one tick,
+     * and this is the test that holds them to it: the reader announces three macrotasks late, on
+     * purpose, which is what a loaded CI runner does to the real one. Revert any of those waits
+     * to a fixed tick and this fails every single run, in place of the one-in-ten red check that
+     * taxed two unrelated pull requests before the wait was fixed.
+     */
+    const restore = slowTheFileReader(3);
+    try {
+      api.getConnectedDemoShare.mockResolvedValue(NOTHING);
+      await render();
+      const ok = new File([JSON.stringify({ app_name: 'x' })], 'data-model.json', { type: 'application/json' });
+      Object.defineProperty(ok, 'size', { value: 999_999 });
+      await pick(ok);
+      await settles('accepted the file from a slow reader', publishButtonEnabled);
+      expect(buttonSaying('build and publish')!.disabled).toBe(false);
+    } finally {
+      restore();
+    }
   });
 });
 
