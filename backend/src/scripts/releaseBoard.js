@@ -11,7 +11,8 @@
  *   --src defaults to ~/.claude/tab-board. Use a snapshot folder when the live source holds another tab's unfinished work.
  *
  * Output: backend/public/board/{tab-board-intern.vsix, tab-board-school.vsix, manifest.json, manifest-school.json}, then the
- * exact `git add` line to commit them. It never commits, pushes or deploys.
+ * exact `git add` line to commit them. It never commits, pushes or deploys. It also rebuilds Ali's own full build locally (see
+ * buildFull), so his board offers the same Update everyone else gets.
  *
  * Failure modes: a build or check fails, or the source's version changes during the build (nothing is copied; exit 1); the
  * version is not above the published one (refused before building; exit 1); re-run after a finished release (no-op; exit 0);
@@ -48,6 +49,21 @@ function run(cmd, args, cwd) {
   if (r.error || r.status !== 0) fail(`${cmd} ${args.join(' ')} failed (${r.error ? r.error.message : 'exit ' + r.status}); nothing was copied`);
 }
 
+/**
+ * Ali's own (full) build, rebuilt on every release (1.73.4, Ali 2026-12-10: "As I make changes, I want to see the same update
+ * button everyone else will see"). package.py writes ~/.synapse/full-release.json, which his board reads every 2 minutes to
+ * offer Update. Never published, never committed. Older source trees without checkFullVsix.js are skipped. A failure here
+ * only warns: the staff and school release above is already complete and correct on its own.
+ */
+function buildFull(src) {
+  if (!fs.existsSync(path.join(src, 'checkFullVsix.js'))) { console.log('full build: this source has no checkFullVsix.js, skipped'); return; }
+  for (const [cmd, args] of [['python', ['package.py']], ['node', ['checkFullVsix.js']]]) {
+    console.log(`> ${cmd} ${args.join(' ')}`);
+    const r = spawnSync(cmd, args, { cwd: src, stdio: 'inherit', timeout: STEP_MS });
+    if (r.error || r.status !== 0) { console.warn(`WARNING: your own build did not finish (${cmd} ${args.join(' ')}), so your board will not offer this version yet. Staff and school are unaffected.`); return; }
+  }
+}
+
 function main() {
   const session = arg('--session');
   const src = path.resolve(arg('--src') || path.join(os.homedir(), '.claude', 'tab-board'));
@@ -63,9 +79,9 @@ function main() {
     console.log(`${c.name}: ${what === 'already' ? `${version} is already published` : `release ${version}`}`);
     if (what === 'release') todo.push(c);
   }
-  if (!todo.length) { console.log('Nothing to do.'); return; }
-  manifestFor(todo[0], version, Buffer.alloc(1), 'x', session); // the session is checked before anything is built
+  if (todo.length) manifestFor(todo[0], version, Buffer.alloc(1), 'x', session); // the session is checked before anything is built
   if (dry) { console.log('--dry-run: stopping before the build.'); return; }
+  if (!todo.length) { console.log('Nothing to publish; rebuilding your own copy only.'); buildFull(src); return; }
 
   for (const c of todo) { run('python', ['package.py', c.flag], src); run('node', [c.check], src); }
   if (versionOf(src) !== version) fail(`extension/package.json changed during the build (${version} -> ${versionOf(src)}); nothing was copied, run it again`);
@@ -81,6 +97,7 @@ function main() {
     if (next) { fs.writeFileSync(FIXTURE, JSON.stringify(next, null, 2) + '\n'); extra.push(path.relative(REPO, FIXTURE).split(path.sep).join('/')); }
     else console.warn(`WARNING: fixtures/board-library no longer matches this release (${differ.join(', ')}); re-copy them and their SHA-256 into SOURCE.json, or libraryEndToEnd fails.`);
   }
+  buildFull(src);
   const paths = built.flatMap(({ c }) => [c.file, c.manifest].map((f) => path.relative(REPO, path.join(OUT, f)).split(path.sep).join('/')));
   console.log(`\nReleased ${version}. Commit exactly these, open the PR, and deploy the backend after it merges:\n  git add ${paths.concat(extra).join(' ')}`);
 }
