@@ -40,13 +40,16 @@ describeIfDb('content plan store against Postgres', () => {
     const { default: LiveSession } = await import('../../../../models/LiveSession');
     const schema = await import('../../../../db/ensureWeeklyLiveSchema');
     await sequelize.query('CREATE TABLE IF NOT EXISTS cohorts (id UUID PRIMARY KEY, name VARCHAR(200))');
+    await sequelize.query(`INSERT INTO cohorts (id, name) VALUES ('${COHORT}', 'Cohort - December 2099') ON CONFLICT DO NOTHING`);
     await sequelize.query('CREATE TABLE IF NOT EXISTS curriculum_modules (id UUID PRIMARY KEY)');
     await LiveSession.sync();
     await schema.ensureWeeklyLiveSchema();
   });
 
   beforeEach(async () => {
+    // Pieces first: they reference live_sessions, so the sessions cannot go while rows point at them.
     await sequelize.query('TRUNCATE weekly_live_content_pieces');
+    await sequelize.query(`DELETE FROM live_sessions WHERE cohort_id = '${COHORT}'`);
     SID = await session();
   });
 
