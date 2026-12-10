@@ -10,8 +10,8 @@ import { runRecapNudge } from '../../weeklyLive/recap/recapNudgeJob';
 import { WEEKLY_LIVE_RECAP_NUDGE_ENTRIES } from '../../agentRegistry/weeklyLiveRecapNudgeAgents';
 import { registerWeeklyLiveRecapNudgeCrons, WEEKLY_LIVE_RECAP_NUDGE_AGENT, WEEKLY_LIVE_RECAP_NUDGE_SCHEDULE } from '../weeklyLiveRecapNudgeCrons';
 
-/** WL1.4: the nightly recap nudge fires at 8 PM Central, reports under its registry name, and is wired into the scheduler. */
-it('schedules 0 20 * * * in Central time and runs the nudge under its registry name', async () => {
+/** WL1.4: the daily recap nudge fires at 8 AM Central, reports under its registry name, and is wired into the scheduler. */
+it('schedules 0 8 * * * in Central time and runs the nudge under its registry name', async () => {
   registerWeeklyLiveRecapNudgeCrons();
   const [expr, fn, opts] = (cron.schedule as jest.Mock).mock.calls[0];
   expect(expr).toBe(WEEKLY_LIVE_RECAP_NUDGE_SCHEDULE);
@@ -22,10 +22,13 @@ it('schedules 0 20 * * * in Central time and runs the nudge under its registry n
   expect(runRecapNudge).toHaveBeenCalledTimes(1);
 });
 
-it('fires in the evening, which is what makes the first chase more than 24 hours after an evening class', () => {
+// Ali chose the morning over an evening slot on 2026-12-10, knowing it puts the first chase about
+// 13 hours after an evening class rather than a full 24: this is a backlog to clear at the start of
+// the day. Pinned so the hour cannot drift back without someone deciding to.
+it('fires at the start of the working day, not the evening', () => {
   const [minute, hour] = WEEKLY_LIVE_RECAP_NUDGE_SCHEDULE.split(' ');
   expect(minute).toBe('0');
-  expect(Number(hour)).toBeGreaterThanOrEqual(20);
+  expect(Number(hour)).toBe(8);
 });
 
 it('the registry row names the same agent and the byte-identical schedule', () => {

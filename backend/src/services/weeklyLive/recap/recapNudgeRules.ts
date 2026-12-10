@@ -15,10 +15,11 @@
  * WHY IT STOPS. A reminder that never stops gets filtered. Each class is chased at most
  * MAX_NUDGES times, never twice within MIN_DAYS_BETWEEN days, and never once it is older than
  * STOP_AFTER_DAYS, by which point sending a recap is its own decision rather than a backlog item.
- * With the defaults that is day 1, day 3 and day 5 after the class, then silence.
+ * With the defaults that is the morning after the class, then day 3 and day 5, then silence. The
+ * job runs at 08:00 Central, so the first chase lands about 13 hours after an evening class.
  */
 
-/** A class is only chased once it is this many whole days old. The job runs in the evening, so one day is past 24 hours for an evening class. */
+/** A class is only chased once it is at least this many calendar days old, so tonight's class is never on tomorrow morning's list twice. */
 export const NUDGE_AFTER_DAYS = 1;
 /** Chase a given class at most this many times, ever. */
 export const MAX_NUDGES = 3;

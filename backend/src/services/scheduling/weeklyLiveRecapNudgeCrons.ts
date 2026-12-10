@@ -9,10 +9,11 @@ import { instrumentCronJob } from '../cronInstrumentation';
  * records that it was said so it is not said again tomorrow. See
  * services/weeklyLive/recap/recapNudgeJob.ts.
  *
- * WHY 20:00 CENTRAL. A Weekly Live class runs 18:30 to 19:30 Central, so an evening slot the next
- * day puts the first reminder about 25 hours after the class ended, which is the "left unsent for
- * 24 hours" this was asked for. A morning slot would be more useful for clearing a backlog but
- * would fire about 13 hours after class and read as nagging on the same working day.
+ * WHY 08:00 CENTRAL (Ali, 2026-12-10). A Weekly Live class runs 18:30 to 19:30 Central, so the
+ * next morning is about 13 hours after it ended rather than a full 24. That is deliberate: this is
+ * a backlog to clear, and a list that lands at the start of the working day gets acted on, while an
+ * evening one waits until morning anyway. The cost is that a class is chased before a full day has
+ * passed; the chase caps in recapNudgeRules.ts are what keep that from becoming nagging.
  *
  * KILL SWITCHES. WEEKLY_LIVE_RECAP_NUDGE_ENABLED must be "true" (default off) or the run does
  * nothing, and Admin > Agents can pause WeeklyLiveRecapNudge with no deploy. The registry row in
@@ -20,10 +21,10 @@ import { instrumentCronJob } from '../cronInstrumentation';
  * below.
  */
 export const WEEKLY_LIVE_RECAP_NUDGE_AGENT = 'WeeklyLiveRecapNudge';
-export const WEEKLY_LIVE_RECAP_NUDGE_SCHEDULE = '0 20 * * *';
+export const WEEKLY_LIVE_RECAP_NUDGE_SCHEDULE = '0 8 * * *';
 
 export function registerWeeklyLiveRecapNudgeCrons(): void {
-  cron.schedule('0 20 * * *', () => {
+  cron.schedule('0 8 * * *', () => {
     instrumentCronJob('WeeklyLiveRecapNudge', async () => {
       const { runRecapNudge } = await import('../weeklyLive/recap/recapNudgeJob');
       await runRecapNudge();
