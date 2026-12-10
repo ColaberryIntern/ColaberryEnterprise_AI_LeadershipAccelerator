@@ -76,11 +76,11 @@ async function start(input: { understandingId: string }): Promise<ClientDemoStar
 }
 
 /** For the client's page, the admin client view and the meeting brief. */
-export async function clientDemoStatus(understandingId: string): Promise<ClientDemoStatus> {
+export async function clientDemoStatus(understandingId: string, opts: { links?: boolean } = {}): Promise<ClientDemoStatus> {
   const none: ClientDemoStatus = { state: 'none', project_id: null, command_center_url: null, demo_url: null, link_expires_at: null };
   const projectId = await projectOf(understandingId);
   if (!projectId) return none;
-  const view = await platformBuildForPortal(projectId);
+  const view = await platformBuildForPortal(projectId, opts);
   if (view) {
     return {
       state: view.state, project_id: projectId, command_center_url: view.command_center_url,

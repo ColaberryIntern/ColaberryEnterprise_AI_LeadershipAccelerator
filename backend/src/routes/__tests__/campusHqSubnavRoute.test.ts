@@ -58,6 +58,11 @@ let errSpy: jest.SpyInstance;
 beforeEach(() => { errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined); });
 afterEach(() => errSpy.mockRestore());
 
+// Busy CI runners push single tests in this suite past jest's 5 s default: buildApp() re-requires the whole
+// campusRoutes module tree through jest.isolateModules, which is expensive under a loaded runner. Timed out on
+// 2026-12-09 in CI run 48382142618, both attempts (PR #4802). Test-only; the assertions are unchanged.
+jest.setTimeout(15000);
+
 describe('GET /api/portal/campus/hq-subnav', () => {
   it('serves the lists for the signed-in person (their enrollment and email)', async () => {
     const res = await request(buildApp()).get(URL).set('Authorization', `Bearer ${token()}`);

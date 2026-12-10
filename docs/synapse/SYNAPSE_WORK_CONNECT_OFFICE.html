@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SYNAPSE Work Connect: the Colaberry Virtual Office (design v1)</title>
+<style>
+  :root { --bg:#f4f6f9; --ink:#1a2233; --mut:#5b6678; --line:#dde3ec; --brand:#1f5fae;
+          --vs:#181818; --vs2:#1f1f1f; --vsl:#2b2b2b; --vt:#cccccc; --vm:#8b8b8b; --green:#23a55a; --blue:#2c7cc0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#0f2a4d; color:#fff; padding:28px 40px; }
+  header h1 { margin:0 0 6px; font-size:26px; font-weight:600; }
+  header p { margin:0; opacity:.85; max-width:900px; }
+  main { max-width:1280px; margin:0 auto; padding:28px 40px 60px; }
+  .take { background:#fff; border-left:5px solid var(--brand); padding:16px 20px; border-radius:6px; margin-bottom:26px; }
+  .take b { color:var(--brand); }
+  .row { display:grid; grid-template-columns: 400px 1fr; gap:36px; align-items:start; margin-bottom:40px; }
+  h2 { font-size:19px; margin:0 0 10px; }
+  .note { background:#fff; border:1px solid var(--line); border-radius:8px; padding:18px 22px; }
+  .note li { margin:6px 0; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; background:#e7eef8; color:var(--brand); margin-left:6px; }
+  /* the VS Code sidebar */
+  .side { background:var(--vs2); color:var(--vt); border-radius:8px; overflow:hidden; font-size:13.5px; box-shadow:0 6px 24px rgba(0,0,0,.18); }
+  .tabs { display:flex; flex-wrap:wrap; gap:4px 14px; padding:10px 14px 8px; border-bottom:1px solid var(--vsl); font-size:13px; }
+  .tabs span { color:var(--vm); } .tabs .on { color:#fff; border-bottom:2px solid var(--blue); padding-bottom:3px; }
+  .pill { background:var(--blue); color:#fff; border-radius:9px; padding:0 6px; font-size:11px; margin-left:3px; }
+  .srv { display:flex; justify-content:space-between; padding:12px 14px 4px; }
+  .srv b { font-size:15px; color:#fff; } .srv small { display:block; color:var(--vm); }
+  .srv .on { color:var(--green); font-size:12.5px; }
+  .kpi { margin:8px 14px 10px; border:1px solid var(--vsl); border-left:3px solid var(--green); border-radius:6px; padding:8px 12px; }
+  .kpi b { font-size:24px; color:var(--green); margin-right:6px; } .kpi small { display:block; color:var(--vm); }
+  .cat { padding:8px 14px 2px; font-size:11.5px; letter-spacing:.06em; color:var(--vm); text-transform:uppercase; }
+  .ch { display:flex; align-items:center; gap:8px; padding:4px 14px; }
+  .ch:hover { background:#2a2d2e; }
+  .ch .ic { width:16px; text-align:center; color:var(--vm); }
+  .ch .nm { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ch .nm small { display:block; color:var(--vm); font-size:11.5px; }
+  .live .ic { color:var(--green); }
+  .tm { color:var(--green); font-family:Consolas,monospace; font-size:11.5px; }
+  .join { background:var(--blue); color:#fff; border:0; border-radius:4px; padding:3px 10px; font-size:12px; }
+  .ppl { padding:0 14px 4px 38px; }
+  .p { display:flex; align-items:center; gap:7px; padding:2px 0; color:#d8d8d8; font-size:12.5px; }
+  .av { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:9.5px; color:#fff; font-weight:600; }
+  .mic { margin-left:auto; color:#c0392b; font-size:11px; }
+  .unr { background:#d83c3e; color:#fff; border-radius:9px; padding:0 6px; font-size:11px; }
+  .mem { display:flex; align-items:center; gap:9px; padding:4px 14px; }
+  .mem .av { width:28px; height:28px; font-size:11px; position:relative; }
+  .mem .av i { position:absolute; right:-2px; bottom:-2px; width:9px; height:9px; border-radius:50%; background:var(--green); border:2px solid var(--vs2); }
+  .mem small { display:block; color:var(--vm); font-size:11.5px; }
+  .opts { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  .opt { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px 18px; }
+  .opt h3 { margin:0 0 6px; font-size:16px; } .opt.rec { border:2px solid var(--brand); }
+  .opt p { margin:4px 0; color:var(--mut); font-size:14px; }
+  .flow { font-family:Consolas,monospace; font-size:12.5px; background:#f7f9fc; border-radius:6px; padding:8px 10px; margin-top:8px; color:#334; }
+.msg { margin-left:auto; background:transparent; color:#9cc3ea; border:1px solid #3a5a7a; border-radius:4px; padding:1px 8px; font-size:11.5px; }
+  .ai .av { background:linear-gradient(135deg,#1f5fae,#23a55a); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SYNAPSE Work Connect: the Colaberry Virtual Office</h1>
+  <p>Design v1, 2026-12-08. The staff Connect tab gets the same shape as the School Connect tab (server header, online count, rooms with Join) and the room layout of our Discord server, so staff see who is in which room without leaving VS Code.</p>
+</header>
+<main>
+  <div class="take"><b>Takeaway:</b> one change to the Work &rarr; Connect tab. Rooms first, then AI agents you can chat with, then the people list, each with Message. The rooms and categories copy the Colaberry Virtual Office Discord; each live room shows who is in it, for how long, and a Join button. <b>One decision from you below:</b> what Join does.</div>
+
+  <div class="row">
+    <div class="side">
+      <div class="tabs"><span>Setup</span><span>Inbox<i class="pill">8</i></span><span>Basecamp<i class="pill">131</i></span><span>Work<i class="pill">17</i></span><span>Enterprise</span><span class="on">Connect<i class="pill">7</i></span><span>Library<i class="pill">32</i></span><span>Strategy</span></div>
+      <div class="srv"><div><b>Colaberry Virtual Office</b><small>Employees &middot; Interns</small></div><span class="on">&#9679; 7 online</span></div>
+      <div class="kpi"><b>7</b>people online now<small>5 employees &middot; 2 interns &middot; 4 in rooms</small></div>
+
+      <div class="cat">&#9662; Teams</div>
+      <div class="ch live"><span class="ic">&#128266;</span><span class="nm">Rainmakers (Business Development)</span><span class="tm">6:51:47</span><button class="join">Join</button></div>
+      <div class="ppl"><div class="p"><span class="av" style="background:#b5527a">NS</span>Neha Sharma<span class="mic">&#128263;</span></div></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">Guardians (HR, Finance, Ops)<small>Nobody here</small></span><button class="join">Join</button></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">Code Commandos (Innovation)<small>Nobody here</small></span><span class="unr">1</span><button class="join">Join</button></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">SalesTeamHuddle<small>Nobody here</small></span><button class="join">Join</button></div>
+      <div class="ch live"><span class="ic">&#128266;</span><span class="nm">AdmissionSupportHub</span><span class="unr">6</span><button class="join">Join</button></div>
+      <div class="ppl"><div class="p"><span class="av" style="background:#d9534f">RF</span>Rose Flores<span class="mic">&#128263;</span></div><div class="p"><span class="av" style="background:#2e8b57">TO</span>Taiwo Oludimimu</div></div>
+      <div class="ch live"><span class="ic">&#128266;</span><span class="nm">Student Success Team</span><span class="tm">11:33:33</span><button class="join">Join</button></div>
+      <div class="ppl"><div class="p"><span class="av" style="background:#8e44ad">JC</span>Jackie Chalk<span class="mic">&#128263;</span></div><div class="p"><span class="av" style="background:#5865f2">V</span>Vivek</div></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">Deccan Warriors &middot; GCC India &middot; ISO 27001 &middot; 2 more<small>collapsed when empty</small></span></div>
+
+      <div class="cat">&#9662; Conference rooms</div>
+      <div class="ch live"><span class="ic">&#128266;</span><span class="nm">Conference Room (Boston)</span><span class="tm">7:15:26</span><button class="join">Join</button></div>
+      <div class="ppl"><div class="p"><span class="av" style="background:#34495e">DL</span>David Lahme<span class="mic">&#128263;</span></div></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">Plano &middot; Michigan &middot; New York &middot; Vermont &middot; Georgia &middot; Cyber<small>6 empty rooms</small></span></div>
+
+      <div class="cat">&#9662; Offices</div>
+      <div class="ch live"><span class="ic">&#128266;</span><span class="nm">Ali's Office</span><span class="tm">7:46:36</span><button class="join">Join</button></div>
+      <div class="ppl"><div class="p"><span class="av" style="background:#2e8b57">A</span>Ali Muwwakkil</div></div>
+      <div class="ch"><span class="ic">&#128266;</span><span class="nm">War Room (all hands) &middot; Lounge<small>Nobody here</small></span><button class="join">Join</button></div>
+
+      <div class="cat">&#9662; Channels</div>
+      <div class="ch"><span class="ic">#</span><span class="nm">announcements</span></div>
+      <div class="ch"><span class="ic">#</span><span class="nm">rules</span></div>
+
+      <div class="cat">&#9662; AI agents &mdash; always on</div>
+      <div class="mem ai"><span class="av">CO<i></i></span><div>Cory<small>Briefings &middot; your day, your numbers</small></div><button class="msg">Chat</button></div>
+      <div class="mem ai"><span class="av">MA<i></i></span><div>Maya<small>Admissions &middot; leads and replies</small></div><button class="msg">Chat</button></div>
+      <div class="mem ai"><span class="av">IG<i></i></span><div>InboxGenius<small>Inbox &middot; what needs you</small></div><button class="msg">Chat</button></div>
+      <div class="mem ai"><span class="av">+</span><div>Your department's agents<small>each agent the interns ship shows up here</small></div></div>
+
+      <div class="cat">&#9662; Online, not in a room &mdash; 3</div>
+      <div class="mem"><span class="av" style="background:#7a8b2e">B<i></i></span><div>Balakrishna<small>Team &middot; Connected</small></div><button class="msg">Message</button></div>
+      <div class="mem"><span class="av" style="background:#8a6d2e">FB<i></i></span><div>Farhat Beig<small>Team &middot; Connected</small></div><button class="msg">Message</button></div>
+      <div class="mem"><span class="av" style="background:#a33b5c">RK<i></i></span><div>Ram Katamaraja<small>Team &middot; Connected</small></div><button class="msg">Message</button></div>
+      <div class="cat">&#9656; Interns &mdash; 13 &nbsp;&middot;&nbsp; &#9656; Offline &nbsp;&middot;&nbsp; &#9656; Direct messages</div>
+      <div style="height:10px"></div>
+    </div>
+
+    <div>
+      <h2>What changes, and what stays</h2>
+      <div class="note"><ul>
+        <li><b>Same shape as School Connect:</b> server header, the green "people online now" card, collapsible categories, a Join button on every room.</li>
+        <li><b>Rooms copy our Discord:</b> Teams (Rainmakers, Guardians, Code Commandos, SalesTeamHuddle, Rainmakers War Room, Deccan Warriors, GCC India, ISO 27001 / SOC 2, AdmissionSupportHub, Student Success Team), Conference rooms (Plano, Boston, Michigan, New York, Vermont, Georgia, Cyber), Offices (Ali's Office, War Room, Lounge), and the text channels.</li>
+        <li><b>Live rooms float up:</b> a room with people in it shows them underneath, muted mics, and the timer, like Discord. Empty rooms fold into one line per category so the tab stays short.</li>
+        <li><b>People list moves below the rooms:</b> "Online, not in a room" first, then Interns and Offline collapsed. Direct messages stay where they are.</li>
+        <li><b>Chat with anyone:</b> every AI agent sits in an "always on" group with a Chat button (Cory, Maya, InboxGenius, and each department agent the interns ship). Every person has Message, and the text channels open as a chat, all inside SYNAPSE like School's direct messages. Messaging someone in a room works too.</li>
+        <li><b>Staff only:</b> interns see the rooms their role is invited to; Ram's private channel and moderator-only never show.</li>
+      </ul></div>
+    </div>
+  </div>
+
+  <h2>The one decision: what does Join do?</h2>
+  <div class="opts">
+    <div class="opt rec"><h3>A. Opens the room in Discord <span class="tag">Recommended</span></h3>
+      <p>Join opens that exact Discord voice room (Discord app if installed, browser otherwise). Who is in each room and the timers come from Discord itself through a read-only Discord bot on our server.</p>
+      <p>Nobody changes how they meet. SYNAPSE becomes the window into the office you already use.</p>
+      <div class="flow">Join &rarr; discord://channels/&lt;server&gt;/&lt;room&gt;</div>
+      <p><b>Needs:</b> a Discord bot added to the Colaberry Virtual Office with read-only presence (free; you add it once as server admin).</p></div>
+    <div class="opt"><h3>B. SYNAPSE's own rooms, Discord look</h3>
+      <p>Same rooms and names, but Join opens a SYNAPSE video room, the way School Connect works today. Presence is SYNAPSE's own.</p>
+      <p>No bot, but people in Discord and people in SYNAPSE don't see each other, so the office splits in two.</p>
+      <div class="flow">Join &rarr; SYNAPSE video room (as School)</div></div>
+    <div class="opt"><h3>C. Discord link only, no live view</h3>
+      <p>Rooms and Join buttons that open Discord, but no "who is in it" and no timers.</p>
+      <p>Fastest to ship and needs nothing from you, but it loses the part that makes the screenshot useful.</p>
+      <div class="flow">Join &rarr; Discord room; no presence</div></div>
+  </div>
+</main>
+</body>
+</html>

@@ -142,6 +142,12 @@ describe('what a person is told', () => {
     });
   });
 
+  it('EI2: links:false reaches the build status (nothing minted) and still reads as ready', async () => {
+    S({ state: 'ready', command_center_url: null, demo_url: null, link_expires_at: null });
+    expect(await clientDemoView(row(), NOW, { links: false })).toMatchObject({ state: 'ready', commandCenterUrl: null, demoUrl: null });
+    expect(mockStatus).toHaveBeenLastCalledWith(expect.any(String), { links: false });
+  });
+
   it('ready without a demo page says so', async () => {
     S({ state: 'ready', command_center_url: '/cc/' });
     expect(await clientDemoView(row(), NOW)).toMatchObject({ state: 'ready', demoUrl: null, message: expect.stringContaining('demo page did not build') });

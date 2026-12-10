@@ -42,7 +42,11 @@ export async function liveContracts(email: string, sections: readonly string[]):
   if (!res) return null;
   const cards = res.projects as Array<{ deliveryProjectId: string | null; title: string | null; agency: string | null; stage: string;
     closeDate: string | null; updatedAt: string | null; build?: { studentProjectName?: string } | null }>;
-  return cards.filter((c) => c.stage !== 'passed' && c.deliveryProjectId)
+  // GP5: a retired contract (its own head no_bid) leaves the deadline, results and needs lists; a failed read filters nothing.
+  const { withoutRetired, sqlRetiredIds } = await import('../board/govRetired');
+  const live = await withoutRetired(cards.filter((c) => c.stage !== 'passed' && c.deliveryProjectId), (c) => c.deliveryProjectId,
+    (ids) => sqlRetiredIds(ids));
+  return live
     .map((c) => ({ deliveryProjectId: String(c.deliveryProjectId), title: c.title || c.build?.studentProjectName || 'Untitled pursuit',
       agency: c.agency ?? null, closeDate: c.closeDate ?? null, updatedAt: c.updatedAt ?? null }));
 }

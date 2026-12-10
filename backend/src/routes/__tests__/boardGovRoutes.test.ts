@@ -1,6 +1,8 @@
 jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
 const mockVerifyBoard = jest.fn(), mockIdentity = jest.fn(), mockGovLines = jest.fn(), mockNeeds = jest.fn(), mockResolve = jest.fn();
 const mockResume = jest.fn(), mockTracks = jest.fn(), mockStories = jest.fn(), accessCalls: unknown[] = [];
+const mockRetired = jest.fn(); // GP5
+jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: (...a: unknown[]) => mockRetired(...a) }));
 let accessAllows = true;
 jest.mock('../../services/board/boardSessionService', () => ({ verifyBoardToken: (...a: unknown[]) => mockVerifyBoard(...a), startSignIn: jest.fn(), verifySignIn: jest.fn(), sqlBoardSessionStore: {} }));
 jest.mock('../../services/board/boardCodeEmail', () => ({ sendBoardSignInCode: jest.fn() }));
@@ -59,7 +61,7 @@ const NEEDS = [need('fact:staff_count'), need('fact:pricing:hourly_rate'), need(
 
 let errSpy: jest.SpyInstance;
 beforeEach(() => {
-  jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true);
+  jest.clearAllMocks(); accessCalls.length = 0; accessAllows = true; setBoardReady(true); mockRetired.mockResolvedValue([]);
   errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
   mockNeeds.mockResolvedValue(NEEDS); mockResume.mockResolvedValue(undefined);
   mockDecided.mockResolvedValue(new Map()); mockLoadRubric.mockResolvedValue(null); mockSetDecision.mockResolvedValue(undefined);
@@ -90,6 +92,21 @@ describe('GET /api/board/gov/work: my contracts, their stories with one turn, my
     expect(r.status).toBe(200); expect(r.body.contracts).toEqual([]);
     expect(mockAssigned).toHaveBeenLastCalledWith('omolola@gmail.com', expect.arrayContaining([P1]));
   });
+  it('GP5: a retired contract (own head no_bid) leaves my Work list; a failed retired read hides nothing', async () => {
+    mockGovLines.mockResolvedValue({ scope: 'member', contracts: [
+      { key: 'a', title: 'Online Learning Management System', deliveryProjectId: P1, closeDate: null, daysLeft: null },
+      { key: 'b', title: 'Live', deliveryProjectId: P2, closeDate: null, daysLeft: null }] });
+    mockAssigned.mockImplementation(async (_e: string, ids: string[]) => ids);
+    mockTracks.mockResolvedValue([]); mockStories.mockResolvedValue(new Map());
+    mockRetired.mockResolvedValueOnce([P1]);
+    const BOTH = { ...INTERN, govProjects: [P1, P2] };
+    const r = await request(app).get('/api/board/gov/work').set(as(BOTH));
+    expect(r.body.contracts.map((c: { deliveryProjectId: string }) => c.deliveryProjectId)).toEqual([P2]);
+    mockRetired.mockRejectedValueOnce(new Error('db'));
+    const again = await request(app).get('/api/board/gov/work').set(as(BOTH));
+    expect(again.body.contracts).toHaveLength(2);
+    expect(errSpy.mock.calls.some((c) => String(c[0]).includes('gov_retired_read_failed'))).toBe(true);
+  });
   it('a failing need count is logged and shown as null, never hidden', async () => {
     mockGovLines.mockResolvedValue({ scope: 'member', contracts: [{ key: 'a', title: 'H', deliveryProjectId: P1, closeDate: null, daysLeft: null }] });
     mockTracks.mockResolvedValue([]); mockStories.mockResolvedValue(new Map()); mockNeeds.mockRejectedValue(new Error('x'));
@@ -117,6 +134,31 @@ describe('needs: members through the REAL access middleware, as themselves; appr
     const r = await request(app).get(`/api/board/gov/${P2}/needs`).set(as(ALI));
     expect(r.body.needs).toHaveLength(3);
     expect((await request(app).get('/api/board/gov/nope/needs').set(as(ALI))).status).toBe(404);
+  });
+  it('GP2c: View as: ?as=<role> narrows the approver to that view (no pricing, no approvals); ?as=owner keeps everything', async () => {
+    const keys = async (q: string) => (await request(app).get(`/api/board/gov/${P2}/needs${q}`).set(as(ALI))).body.needs.map((n: any) => n.key);
+    expect(await keys('?as=gov_lead')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=a&as=b')).toEqual(['fact:staff_count']);
+    expect(await keys('?as=owner')).toHaveLength(3);
+    expect(await keys('')).toHaveLength(3);
+  });
+  it('GP2d (4): a non-approver\'s needs carry no money in ask / why / options / suggestions / quote; an approver\'s are untouched', async () => {
+    const money = need('fact:delivery_window', { ask: 'Confirm the NTE: 500,000 window', why: 'The contract value is 1,200,000',
+      options: ['Total: 48,000', 'none'], suggestions: ['$90/hr'], source: { quote: 'ceiling of 2,000,000', file: 'rfp.pdf' } });
+    mockNeeds.mockResolvedValue([need('fact:staff_count'), money]);
+    const intern = (await request(app).get(`/api/board/gov/${P1}/needs`).set(as(INTERN))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(intern).toMatchObject({ ask: '[pricing hidden]', why: '[pricing hidden]', options: ['[pricing hidden]', 'none'], suggestions: ['[pricing hidden]'],
+      source: { quote: '[pricing hidden]', file: 'rfp.pdf' } });
+    const viewed = (await request(app).get(`/api/board/gov/${P2}/needs?as=gov_lead`).set(as(ALI))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(viewed.ask).toBe('[pricing hidden]');
+    const ali = (await request(app).get(`/api/board/gov/${P2}/needs`).set(as(ALI))).body.needs.find((n: any) => n.key === 'fact:delivery_window');
+    expect(ali.ask).toBe('Confirm the NTE: 500,000 window');
+    expect(ali.source.quote).toBe('ceiling of 2,000,000');
+  });
+  it('GP2c: ?as= never widens an intern (?as=owner still hides pricing and approvals)', async () => {
+    const r = await request(app).get(`/api/board/gov/${P1}/needs?as=owner`).set(as(INTERN));
+    expect(r.body.needs.map((n: any) => n.key)).toEqual(['fact:staff_count']);
   });
 });
 

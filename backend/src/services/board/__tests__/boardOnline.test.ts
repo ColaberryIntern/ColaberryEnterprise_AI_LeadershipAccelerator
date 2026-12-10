@@ -28,8 +28,8 @@ it('an intern sees their manager live and Ali offline with last seen in Central;
   const me = id('sarbjit@x.com', { agentDomains: ['marketing'] });
   const out = await onlineFor(me, deps(['sohail@colaberry.com', 'ali@colaberry.com']), NOW);
   expect(out.people).toEqual([
-    { peerKey: 'enr-sohail', name: 'Sohail', relation: 'Your manager · Marketing', status: 'live', lastSeen: null },
-    { peerKey: 'enr-ali', name: 'Ali', relation: 'Approver', status: 'offline', lastSeen: 'Dec 8, 7:00 AM CT' },
+    { peerKey: 'enr-sohail', name: 'Sohail', relation: 'Your manager · Marketing', kind: 'other', status: 'live', lastSeen: null },
+    { peerKey: 'enr-ali', name: 'Ali', relation: 'Approver', kind: 'employee', status: 'offline', lastSeen: 'Dec 8, 7:00 AM CT' },
   ]);
   expect(JSON.stringify(out.people)).not.toContain('@');
   expect(out.emailByPeer.get('enr-sohail')).toBe('sohail@colaberry.com');

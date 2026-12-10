@@ -22,6 +22,10 @@ const mockDecided = jest.fn(async () => new Map());
 jest.mock('../../services/board/boardGovDecision', () => ({ ...jest.requireActual('../../services/board/boardGovDecision'), decidedSet: (...a: unknown[]) => (mockDecided as any)(...a) }));
 const mockSaveRubric = jest.fn();
 jest.mock('../../services/board/bidRubric', () => ({ ...jest.requireActual('../../services/board/bidRubric'), saveRubric: (...a: unknown[]) => mockSaveRubric(...a) }));
+const mockAssigned = jest.fn(async () => [] as string[]);
+jest.mock('../../services/board/govAssigned', () => ({ ...jest.requireActual('../../services/board/govAssigned'), assignedGovProjects: (...a: unknown[]) => (mockAssigned as any)(...a) })); // GP1
+jest.mock('../../services/board/govNeedCounts', () => ({ ...jest.requireActual('../../services/board/govNeedCounts'), sqlNeedRows: async () => ({ gaps: [], versions: [], resolved: [] }) })); // GP1b
+jest.mock('../../services/board/govRetired', () => ({ ...jest.requireActual('../../services/board/govRetired'), sqlRetiredIds: async () => [] })); // GP5
 jest.mock('../../services/board/ticketStore', () => ({ ticketUrls: (...a: unknown[]) => mockTicketUrls(...a) }));
 jest.mock('../../services/board/boardAllRequests', () => ({ loadAllRequests: (...a: unknown[]) => mockAllReqs(...a) }));
 jest.mock('../../services/board/boardReplies', () => ({ loadRepliesWaiting: (...a: unknown[]) => mockReplies(...a), loadLastMessages: (...a: unknown[]) => mockLast(...a) }));
@@ -93,7 +97,7 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect(r.body.staleCount).toBe(1);
     // Each live contract is its own card, priority at 5 days or fewer, with its stored list link read in one batch.
     expect(r.body.gov).toEqual([{ projectId: P1, title: 'Herriman', agency: 'City', stage: 'in_build', closeDate: '2026-12-05', daysLeft: 3,
-      priority: true, interns: ['Om'], ticketUrl: null, deciding: true, bidId: '18c1b2dc-a26d-4011-9734-0ad39c075166' }]);
+      priority: true, interns: ['Om'], ticketUrl: null, deciding: true, bidId: '18c1b2dc-a26d-4011-9734-0ad39c075166', assignedToMe: false, openNeeds: 0, blockingNeeds: 0 }]);
     expect(mockTicketUrls).toHaveBeenCalledWith('gov', [P1]);
     // 2026-12-03: once Ali or Kes decides to bid it is no longer deciding; if the decision read fails, the platform stage shows (in_build = not deciding).
     mockDecided.mockResolvedValueOnce(new Map([[P1, { by: 'ali@colaberry.com', at: 'x' }]]) as any);
@@ -212,10 +216,13 @@ describe('GET /api/board/queue: approvers only, across the existing queues', () 
     expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({})).status).toBe(201);
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(RAM)).send({})).status).toBe(201);
     expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'manual', 'ram@colaberry.com', undefined);
-    // The board's own Brief page, and the first post right after the ticket opens.
+    // GP5: a gov contract posts the server's Package Brief; a page the client sends is still validated but never forwarded.
     const PAGE = '<!doctype html><html><body>brief</body></html>';
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'initial' })).status).toBe(201);
-    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'initial', 'ali@colaberry.com', PAGE);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('gov', P1, 'initial', 'ali@colaberry.com', undefined);
+    // An intern request still posts the board's own page.
+    expect((await request(app).post(`/api/board/queue/tool/${RID}/brief-post`).set(as(ALI)).send({ html: PAGE })).status).toBe(201);
+    expect(mockBriefPost).toHaveBeenLastCalledWith('request', RID, 'manual', 'ali@colaberry.com', PAGE);
     const n = mockBriefPost.mock.calls.length;
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: '<script>x</script>' })).status).toBe(400);
     expect((await request(app).post(`/api/board/gov/${P1}/brief-post`).set(as(ALI)).send({ html: PAGE, reason: 'later' })).status).toBe(400);

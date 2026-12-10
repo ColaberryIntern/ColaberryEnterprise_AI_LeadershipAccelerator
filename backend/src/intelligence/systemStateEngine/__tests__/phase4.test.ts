@@ -475,16 +475,33 @@ describe('refreshSystemState debouncer (Phase 4 stability)', () => {
   // doesn't blow up under rapid-fire calls. This test validates the import
   // works and the state map is bounded.
   it('handles rapid-fire calls without throwing', async () => {
-    const { refreshSystemState, _resetRefreshStateForTests } = await import('../refreshTriggers');
-    _resetRefreshStateForTests();
-    // Hammer the trigger; the actual buildAuthoritativeState will fail
-    // (no DB in unit tests), but the debouncer must absorb the calls
-    // without crashing. We catch the eventual unhandled rejections by
-    // forcing buildAuthoritativeState to be invoked async via setImmediate
-    // so failures land in the warning log, not the test runner.
-    expect(() => {
-      for (let i = 0; i < 10; i++) refreshSystemState('proj-test', 'manual');
-    }).not.toThrow();
-    _resetRefreshStateForTests();
+    // The rebuild is stubbed to fail at once (as it would with no DB). The real
+    // buildAuthoritativeState lazy-imports dozens of route modules and failed
+    // seconds AFTER this file was torn down; Jest's post-teardown import guard
+    // then set exit code 1 on the whole CI run with every test passing
+    // (2026-12-10, PR #4824). Stubbing lets each scheduled run settle in-test.
+    const build = jest.fn().mockRejectedValue(new Error('no db in unit tests'));
+    let triggers!: typeof import('../refreshTriggers');
+    jest.isolateModules(() => {
+      jest.doMock('../systemStateEngine', () => ({ buildAuthoritativeState: build }));
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      triggers = require('../refreshTriggers');
+    });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      triggers._resetRefreshStateForTests();
+      // Hammer the trigger: the debouncer must absorb the calls without throwing.
+      expect(() => {
+        for (let i = 0; i < 10; i++) triggers.refreshSystemState('proj-test', 'manual');
+      }).not.toThrow();
+      // Let the scheduled rebuilds (setImmediate) run and fail before the test ends.
+      await new Promise((r) => setImmediate(r));
+      await new Promise((r) => setImmediate(r));
+      expect(build).toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('refresh (manual) failed for proj-test'));
+    } finally {
+      triggers._resetRefreshStateForTests();
+      warn.mockRestore();
+    }
   });
 });
