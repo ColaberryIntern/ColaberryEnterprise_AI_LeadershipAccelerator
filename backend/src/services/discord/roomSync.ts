@@ -61,12 +61,14 @@ export function planSync(guild: GuildSnapshot, rooms: OfficeRoom[], internRoleId
     .map((c) => ({ c, category: c.parentId ? parents.get(c.parentId) ?? null : null }))
     .sort((a, b) => (a.category ? ORDER.indexOf(a.category) : 9) - (b.category ? ORDER.indexOf(b.category) : 9) || a.c.position - b.c.position || a.c.id.localeCompare(b.c.id));
 
-  for (const { c, category } of rooms_) {
-    if (!category) { plan.skipped++; continue; }
+  const loose: GuildChannel[] = []; // outside the four categories and not yet linked: matched to a seeded room below, never added
+  for (const { c, category: cat } of rooms_) {
+    const byId = rooms.find((r) => r.channelId === c.id);
+    if (!cat && !byId) { loose.push(c); continue; }
+    const category = (cat ?? byId!.category) as OfficeCategory;
     const kind = VOICE.has(c.type) ? 'voice' : 'text';
     const botBlind = guild.bot ? !canView(guild.guildId, guild.roles, c.overwrites, guild.bot) : false;
     const internSees = internRoleId ? canView(guild.guildId, guild.roles, c.overwrites, { userId: null, roleIds: [internRoleId] }) : null;
-    const byId = rooms.find((r) => r.channelId === c.id);
     const byName = byId ? undefined : rooms.find((r) => !claimed.has(r.id) && r.channelId === null && r.category === category && r.kind === kind && looseKey(r.name) === looseKey(c.name));
     const room = byId ?? byName;
     const hidden = deny.has(looseKey(c.name)) || botBlind || (room ? deny.has(looseKey(room.key)) : false);
@@ -80,13 +82,54 @@ export function planSync(guild: GuildSnapshot, rooms: OfficeRoom[], internRoleId
     claimed.add(room.id);
     if (byName) plan.link.push({ id: room.id, channelId: c.id });
     let name = room.name;
-    if (byId && looseKey(c.name) !== looseKey(room.name) && !taken.has(slot(room.category, c.name))) {
+    // A rename follows Discord only inside the four categories: a loosely linked room keeps the design's short name.
+    if (byId && cat && looseKey(c.name) !== looseKey(room.name) && !taken.has(slot(room.category, c.name))) {
       taken.delete(slot(room.category, room.name)); taken.add(slot(room.category, c.name));
       name = c.name.slice(0, 100);
     }
     if (name !== room.name || audience !== room.audience || hidden !== room.hidden) plan.update.push({ id: room.id, name, audience, hidden });
   }
+  linkLoose(loose, rooms, claimed, plan, { guild, deny, internRoleId });
   return plan;
+}
+
+/**
+ * A real server need not use the design's four categories (Colaberry's puts every room under one "EMPLOYEES" category,
+ * 2026-12-10), and its names carry extras: "Guardians (HR, Finance & Ops)", "Rainmakers: (Business Dev, ...)".
+ * A channel outside the four categories may still LINK to an unlinked seeded room of the same kind, never add one:
+ *   pass 1  the whole name, or the name before its first "(" or ":", equals the room name (loosely);
+ *   pass 2  the channel's loose name starts with the room's (at least 6 characters; the longest room name wins).
+ * Pass 1 runs for every channel before pass 2, so "Rainmakers War Room (...)" takes "Rainmakers War Room" before the
+ * prefix rule could hand it to "Rainmakers". Unmatched channels are skipped. Hidden follows the same rules as above.
+ */
+export const shortName = (name: string): string => String(name ?? '').split(/[(:]/)[0];
+function linkLoose(loose: GuildChannel[], rooms: OfficeRoom[], claimed: Set<number>, plan: SyncPlan,
+  ctx: { guild: GuildSnapshot; deny: Set<string>; internRoleId: string | null }): void {
+  const kindOf = (c: GuildChannel) => (VOICE.has(c.type) ? 'voice' : 'text');
+  const free = (c: GuildChannel) => rooms.filter((r) => !claimed.has(r.id) && r.channelId === null && r.kind === kindOf(c));
+  const done = new Set<string>();
+  const take = (c: GuildChannel, room: OfficeRoom) => {
+    claimed.add(room.id); done.add(c.id);
+    plan.link.push({ id: room.id, channelId: c.id });
+    const { guild, deny, internRoleId } = ctx;
+    const botBlind = guild.bot ? !canView(guild.guildId, guild.roles, c.overwrites, guild.bot) : false;
+    const hidden = deny.has(looseKey(c.name)) || botBlind || deny.has(looseKey(room.key)) || room.hidden;
+    const sees = internRoleId ? canView(guild.guildId, guild.roles, c.overwrites, { userId: null, roleIds: [internRoleId] }) : null;
+    const audience: OfficeAudience = sees === null ? room.audience : sees ? 'everyone' : 'staff';
+    if (audience !== room.audience || hidden !== room.hidden) plan.update.push({ id: room.id, name: room.name, audience, hidden });
+  };
+  for (const c of loose) {
+    const full = looseKey(c.name), short = looseKey(shortName(c.name));
+    const room = free(c).find((r) => looseKey(r.name) === full) ?? (short ? free(c).find((r) => looseKey(r.name) === short) : undefined);
+    if (room) take(c, room);
+  }
+  for (const c of loose) {
+    if (done.has(c.id)) continue;
+    const full = looseKey(c.name);
+    const room = free(c).filter((r) => looseKey(r.name).length >= 6 && full.startsWith(looseKey(r.name)))
+      .sort((a, b) => looseKey(b.name).length - looseKey(a.name).length)[0];
+    if (room) take(c, room); else plan.skipped++;
+  }
 }
 
 export interface RoomSyncStore {

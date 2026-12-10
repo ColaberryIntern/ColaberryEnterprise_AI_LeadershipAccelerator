@@ -263,3 +263,66 @@ describe('privacy is never lost to the rename guard (coordinator hardening on WC
     expect(store.all().find((r) => r.id === u.id)).toMatchObject({ name: 'Lounge', hidden: true, audience: 'staff' });
   });
 });
+
+describe('a real server with one EMPLOYEES category and descriptive names (2026-12-10)', () => {
+  // Names as they appear on the Colaberry server: every room under one category, most with a description in brackets.
+  const E = '400000000000000099';
+  const names: [string, number, string][] = [
+    ['600000000000000001', 2, 'Guardians (HR, Finance & Ops)'],
+    ['600000000000000002', 2, 'Rainmakers: (Business Dev, Recruiting)'],
+    ['600000000000000003', 2, 'Rainmakers War Room (Room to close deals)'],
+    ['600000000000000004', 2, 'Code Commandos (Innovation)'],
+    ['600000000000000005', 2, 'ISO 27001- SOC2 Certification (Audit)'],
+    ['600000000000000006', 2, 'Conference Room (Plano)'],
+    ['600000000000000007', 2, 'War Room (Only All Hands)'],
+    ['600000000000000008', 2, "Ali's Office"],
+    ['600000000000000009', 0, 'announcements'],
+    ['600000000000000010', 0, 'moderator-only'],
+    ['600000000000000011', 13, 'Live - Meetings'],
+    ['600000000000000012', 2, "Ram's -Private-Channel"],
+  ];
+  const guild = () => snapshot({ ...GUILD_CREATE, channels: [ch(E, 4, 'EMPLOYEES', null), ...names.map(([id, t, n], i) => ch(id, t, n, E, [], i))] });
+
+  it('links each channel to its seeded room by short name or prefix, adds nothing, keeps the design names', async () => {
+    const store = memoryRoomSyncStore(seeded());
+    const plan = await syncRooms(guild(), null, store);
+    const linked = (name: string) => byName(store.all(), name).channelId;
+    expect(linked('Guardians')).toBe('600000000000000001');
+    expect(linked('Rainmakers')).toBe('600000000000000002');
+    expect(linked('Rainmakers War Room')).toBe('600000000000000003'); // pass 1 wins before the prefix rule could give it to Rainmakers
+    expect(linked('Code Commandos')).toBe('600000000000000004');
+    expect(linked('ISO 27001 / SOC 2')).toBe('600000000000000005'); // pass 2: prefix
+    expect(linked('Conference Room (Plano)')).toBe('600000000000000006');
+    expect(linked('War Room')).toBe('600000000000000007');
+    expect(linked("Ali's Office")).toBe('600000000000000008');
+    expect(linked('announcements')).toBe('600000000000000009');
+    expect(plan.add).toEqual([]);
+    expect(byName(store.all(), 'Guardians').name).toBe('Guardians');
+    // Unmatched channels are skipped, never added: the stage channel and Ram's channel.
+    expect(plan.skipped).toBe(2);
+    expect(byName(store.all(), 'Ram private')).toMatchObject({ channelId: null, hidden: true });
+    expect(byName(store.all(), 'moderator-only')).toMatchObject({ channelId: '600000000000000010', hidden: true });
+  });
+
+  it('is idempotent: a second sync plans nothing', async () => {
+    const store = memoryRoomSyncStore(seeded());
+    await syncRooms(guild(), null, store);
+    const again = planSync(guild(), store.all(), null);
+    expect(again.link).toEqual([]);
+    expect(again.update).toEqual([]);
+    expect(again.add).toEqual([]);
+  });
+
+  it('a short or unrelated name never links by prefix', () => {
+    const plan = planSync(snapshot({ ...GUILD_CREATE, channels: [ch(E, 4, 'EMPLOYEES', null), ch('600000000000000020', 2, 'Lounge Music', E), ch('600000000000000021', 2, 'Random Talk', E)] }), seeded(), null);
+    expect(plan.link.map((l) => l.channelId)).toEqual(['600000000000000020']); // "Lounge" is 6 characters: links by prefix
+    expect(plan.skipped).toBe(1);
+  });
+
+  it('a room name under 6 characters links by its short name only ("rules (read first)" is #rules)', () => {
+    const plan = planSync(snapshot({ ...GUILD_CREATE, channels: [ch(E, 4, 'EMPLOYEES', null), ch('600000000000000030', 0, 'rules (read first)', E), ch('600000000000000031', 0, 'rulesbook', E)] }), seeded(), null);
+    const rules = seeded().find((r) => r.name === 'rules')!;
+    expect(plan.link).toEqual([{ id: rules.id, channelId: '600000000000000030' }]);
+    expect(plan.skipped).toBe(1);
+  });
+});
