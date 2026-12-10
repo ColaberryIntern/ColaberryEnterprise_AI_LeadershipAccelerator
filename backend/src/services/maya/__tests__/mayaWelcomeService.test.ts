@@ -1,5 +1,7 @@
 jest.mock('../../../config/database', () => ({ sequelize: { query: jest.fn() } }));
 jest.mock('../mayaPromotion', () => ({ resolveMayaMode: jest.fn() }));
+// The real reader pulls in the models; the harness injects `stop` anyway.
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { sequelize } from '../../../config/database';
 import {
@@ -38,6 +40,7 @@ function harness(mode: 'off' | 'shadow' | 'live', over: Partial<MayaWelcomeDeps>
     sendDm,
     markDelivered: async (id) => { const r = ledger.get(id); if (r) r.delivered = true; },
     markFailed: async () => undefined,
+    stop: async () => ({ stopped: false, cause: 'clear' }),
     now: () => NOW,
     ...over,
   };
@@ -103,6 +106,32 @@ describe('live (only after Ali promotes it and the M29 flags are on)', () => {
     expect(await maybeSendMayaWelcome('enr-1', h.deps)).toEqual({ outcome: 'send_failed', mode: 'live' });
     expect(markFailed).toHaveBeenCalledWith('enr-1', 'send_failed');
     expect(await maybeSendMayaWelcome('enr-1', h.deps)).toMatchObject({ outcome: 'already_recorded' });
+  });
+});
+
+describe('kill switch (stop guard R4, X5): stop B after the claim', () => {
+  it.each([
+    ['on', { stopped: true, cause: 'flag_on' } as const],
+    ['unreadable', { stopped: true, cause: 'unreadable' } as const],
+  ])('switch %s: no DM, the row is marked kill_switch, and it is never sent later', async (_l, verdict) => {
+    const markFailed = jest.fn(async () => undefined);
+    let stopped = true;
+    const h = harness('live', { markFailed, stop: async () => (stopped ? verdict : { stopped: false, cause: 'clear' }) });
+    expect(await maybeSendMayaWelcome('enr-1', h.deps)).toEqual({ outcome: 'held_kill_switch', mode: 'live' });
+    expect(h.sendDm).not.toHaveBeenCalled();
+    expect(markFailed).toHaveBeenCalledWith('enr-1', 'kill_switch');
+    expect(h.ledger.get('enr-1')).toMatchObject({ delivered: false });
+    // Flag off: the next run sends nothing that was blocked (terminal row).
+    stopped = false;
+    expect(await maybeSendMayaWelcome('enr-1', h.deps)).toMatchObject({ outcome: 'already_recorded' });
+    expect(h.sendDm).not.toHaveBeenCalled();
+  });
+
+  it('shadow mode never asks the stop (nothing is sent anyway)', async () => {
+    const stop = jest.fn(async () => ({ stopped: true, cause: 'flag_on' } as const));
+    const h = harness('shadow', { stop });
+    expect(await maybeSendMayaWelcome('enr-1', h.deps)).toEqual({ outcome: 'recorded_shadow', mode: 'shadow' });
+    expect(stop).not.toHaveBeenCalled();
   });
 });
 

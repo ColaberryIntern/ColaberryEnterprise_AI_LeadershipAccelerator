@@ -105,6 +105,9 @@ export type CancellationReason =
   | 'hot_lead_escalation'
   // Scheduler housekeeping
   | 'auto_expired_stale'
+  // Stop guard R2: a person chose not to restore a held message of a campaign that was
+  // changed by a person during the stop (restore route, cancel_held_for_changed).
+  | 'kill_switch_not_restored'
   // Agent and draft lifecycle
   | 'test_action_not_retried'
   | 'test_harness_cleanup'

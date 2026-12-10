@@ -2,6 +2,8 @@ import { ApprovalRequest } from '../../models';
 import { initiateDm } from '../reese/reeseInitiateDmService';
 import { classifyError } from '../../utils/errorClassifier';
 import { checkOutreachReplay, TripwireBlockReason } from '../reese/reeseOutreachTripwire';
+import { readAutomatedSendStop } from '../automatedSendStop';
+import { approvalStopOutcome, ApprovalStopOutcome } from './approvalKillSwitchHold';
 
 // Real-enforcement scoping, Phase 1 (2026-09-20) — the piece that was missing
 // entirely before this: nothing anywhere replayed a held action once approved.
@@ -58,13 +60,16 @@ export type ReplayOutcome =
   | 'already_replayed'
   | 'no_prepared_action'
   | 'unrecognized_action_type'
-  | 'blocked_by_tripwire';
+  | 'blocked_by_tripwire'
+  | 'blocked_by_kill_switch';
 
 export interface ReplayResult {
   replayed: boolean;
   reason: ReplayOutcome;
   /** Set when reason is 'blocked_by_tripwire': which rule stopped the send. */
   tripwire?: TripwireBlockReason;
+  /** Set when reason is 'blocked_by_kill_switch': flag on, or flag unreadable. */
+  stop?: ApprovalStopOutcome;
 }
 
 /**
@@ -183,11 +188,27 @@ export async function replayApprovedAction(row: InstanceType<typeof ApprovalRequ
     return { replayed: false, reason: 'blocked_by_tripwire', tripwire: verdict.reason };
   }
 
+  // ── 1c. The kill switch (stop-guard R1, 2026-12-08). Read immediately before the claim, after the tripwire, with
+  // the one shared strict reader: flag on OR unreadable = blocked. Nothing written, replayed_at stays NULL, and it
+  // is a block, not a failure (the caller does not log replay_not_performed for it). NOT HANDLED, by design: there
+  // is no check between the claim and initiateDm(). Blocking there would leave replayed_at set with no send (breaks
+  // the invariant above) and would need an undo; a flag set after the claim does not stop that one send.
+  const stop = approvalStopOutcome(await readAutomatedSendStop('approval_replay'));
+  if (stop) {
+    console.warn(JSON.stringify({
+      level: 'warn', service: 'approvalRequestReplayService', event: 'replay_blocked_by_kill_switch', outcome: 'partial',
+      approval_request_id: row.id, stop,
+    }));
+    return { replayed: false, reason: 'blocked_by_kill_switch', stop };
+  }
+
   // ── 2. The claim. Atomic compare-and-set, still the ONLY arbiter of who
-  // performs this row, and still the last thing before the send.
+  // performs this row, and still the last thing before the send. Also
+  // conditional on status (R1): a row expired by the kill switch (the sweep, or
+  // the partway compensation in approveApprovalRequest) can never be claimed.
   const [claimedCount] = await ApprovalRequest.update(
     { replayed_at: new Date() },
-    { where: { id: row.id, replayed_at: null } as any },
+    { where: { id: row.id, replayed_at: null, status: 'approved' } as any },
   );
   if (claimedCount === 0) {
     return { replayed: false, reason: 'already_replayed' };

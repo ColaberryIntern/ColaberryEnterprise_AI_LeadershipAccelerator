@@ -38,7 +38,6 @@ import { env } from '../../config/env';
 import { isDev } from '../../config/featureFlags';
 import { classifyError } from '../../utils/errorClassifier';
 import { redactForLogs } from '../../utils/piiRedaction';
-import { isKillSwitchActive } from '../launchSafety';
 import { decideDevEmailRouting } from '../devEmailGuard';
 import { getTestOverrides } from '../settingsService';
 import { startCheckout } from '../subscriptionService';
@@ -312,19 +311,21 @@ export function buildTransport(): nodemailer.Transporter {
 }
 
 /**
- * Send, honouring the two global safety nets every other outbound path in this
- * codebase honours: the launch kill switch, and the dev-environment guard that
- * stops a dev container mailing a real customer. Returns null when a guard
- * blocked the message, which the caller treats as "not sent" and releases.
+ * Send, honouring the dev-environment guard that stops a dev container mailing
+ * a real customer. Returns null when the guard blocked the message, which the
+ * caller treats as "not sent" and releases.
+ *
+ * NOT the kill switch (stop-guard plan D11, rule 2). Renewal reminders and the
+ * autopay notice (autopayNotice.ts uses this function too) are BILLING mail,
+ * which is exempt: a student must still be able to renew, and must still get
+ * the notice before a charge, while automated contact is stopped. This
+ * function used to block on the lenient kill-switch reader; that check was
+ * removed on purpose.
  */
 export async function guardedSend(
   transport: nodemailer.Transporter,
   options: nodemailer.SendMailOptions,
 ): Promise<{ messageId: string | null } | null> {
-  if (await isKillSwitchActive()) {
-    log('send_blocked', { reason: 'kill_switch', to: redactForLogs(String(options.to ?? '')) }, 'warn');
-    return null;
-  }
   if (isDev) {
     let sink = (process.env.DEV_EMAIL_SINK || '').trim();
     if (!sink) {

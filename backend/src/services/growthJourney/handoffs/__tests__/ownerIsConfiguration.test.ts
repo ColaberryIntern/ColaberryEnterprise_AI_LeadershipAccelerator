@@ -19,7 +19,7 @@ const flagEnabled = jest.fn();
 jest.mock('../../../../models', () => ({
   GrowthJourneyPolicy: { findOne: (...a: unknown[]) => policyFindOne(...a) },
 }));
-jest.mock('../../../launchSafety', () => ({ isKillSwitchActive: () => killSwitch() }));
+jest.mock('../../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => killSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 // The real capability helper rejects a bare flags object, so without this the
 // suite returned 'flag_off' and was exercising the FLAG gate rather than the
 // owner gate. A test below still proves the flag gate blocks, so this hides

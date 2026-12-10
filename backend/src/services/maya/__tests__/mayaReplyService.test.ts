@@ -24,7 +24,9 @@ jest.mock('../mayaPortalTools', () => {
   const actual = jest.requireActual('../mayaPortalTools');
   return { ...actual, executeMayaPortalTool: jest.fn() };
 });
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
+import { stopDouble, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
 import RoomMembership from '../../../models/RoomMembership';
 import RoomMessage from '../../../models/RoomMessage';
 import { getMayaEnrollmentId, getMayaAgentId } from '../../mayaIdentitySeed';
@@ -50,6 +52,7 @@ const toolCall = (name: string, args: Record<string, unknown>) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  stopDouble.reset();
   __resetMayaReplyClientForTests();
   mockEnv.enableChat = true;
   (getMayaEnrollmentId as jest.Mock).mockResolvedValue(MAYA);
@@ -184,6 +187,34 @@ describe('a reply', () => {
     create.mockResolvedValue(answer('   '));
     await maybeTriggerMayaReply(ROOM, LEARNER);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('kill switch (stop guard R4): resolveMayaMode is stop A, a fresh read is stop B', () => {
+  it.each([['on', ON], ['unreadable', UNREADABLE]])('switch %s at stop B: the model ran, nothing is posted, no fallback', async (_l, verdict) => {
+    stopDouble.always(verdict);
+    create.mockResolvedValue(answer('See you there.'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await maybeTriggerMayaReply(ROOM, LEARNER);
+    expect(create).toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(stopDouble.calls).toEqual(['maya_reply']);
+    warn.mockRestore();
+  });
+
+  it('a failure while stopped posts no fallback line', async () => {
+    stopDouble.always(ON);
+    findAll.mockRejectedValue(new Error('connection reset'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await maybeTriggerMayaReply(ROOM, LEARNER);
+    expect(send).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('switch off: the reply posts (control)', async () => {
+    create.mockResolvedValue(answer('See you there.'));
+    await maybeTriggerMayaReply(ROOM, LEARNER);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });
 

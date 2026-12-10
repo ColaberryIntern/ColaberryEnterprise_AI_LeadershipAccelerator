@@ -15,6 +15,9 @@ import { recordActionOutcome } from './interactionService';
 import { computeInsights } from './icpInsightService';
 import { cancelPrepNudge, enrollInNoShowRecovery } from './strategyPrepService';
 import { cancelScheduledMessage } from './scheduling/cancelScheduledMessage';
+import { openQueuePass, readStopForQueue, releaseBatchForStop, holdClaimedRow } from './scheduling/killSwitchQueueHold';
+import { assertAutomatedSendAllowed, isAutomatedSendBlocked } from './automatedSendStop';
+import { classifyError } from '../utils/errorClassifier';
 import { advancePipelineStage } from './pipelineService';
 import { detectSignalsForRecentSessions } from './behavioralSignalService';
 import { recomputeRecentIntentScores } from './intentScoringService';
@@ -22,7 +25,7 @@ import { evaluateBehavioralTriggers } from './behavioralTriggerService';
 import { recomputeActiveOpportunityScores } from './opportunityScoringService';
 import { getSetting } from './settingsService';
 import { redactForLogs } from '../utils/piiRedaction';
-import { partitionNotifiable, isNotificationSuppressed, isSessionStudentEmailOff } from './notifications/enrollmentNotificationSuppression';
+import { isNotificationSuppressed, isSessionStudentEmailOff } from './notifications/enrollmentNotificationSuppression';
 import { staleCutoff, resolveMaxAgeDays, CLAIM_CANDIDATES_SQL, isRetryableGateBlock } from './scheduledActionPolicy';
 import {
   renewClaim, recoverStaleActions as recoverStaleActionsLeased, recoveryLogLines,
@@ -50,7 +53,6 @@ import { sendSessionReminder, sendMissedSessionEmail, sendAbsenceAlert } from '.
 // wrong for it.
 import { classInstant } from './centralDate';
 import { hoursUntil, openHouseEventIdOf, reminderWindowFor } from './openHouseReminderPolicy';
-import { listRegistrationsAwaitingReminder, markRegistrationReminded } from './openHouseReminders';
 import LiveSession from '../models/LiveSession';
 import RoomBooking from '../models/RoomBooking';
 import CommunityRoom from '../models/CommunityRoom';
@@ -58,6 +60,10 @@ import { ingestRecordingForSession, ingestRecordingForBooking, ingestRecordingFo
 import { attachClassNotesForSession } from './sessionClassNotesService';
 import { extractZoomMeetingId, findRecordingInstancesByMeetingId } from './zoomService';
 import { instrumentCronJob } from './cronInstrumentation';
+import { heldBySendStop } from './scheduling/schedulerSendStop';
+import { readSessionReminderStopA, remindCohortSession } from './scheduling/cohortSessionReminders';
+import { remindOpenHouseRegistrations } from './scheduling/openHouseRegistrationReminders';
+import type { AutomatedSendStopVerdict } from './automatedSendStop';
 import { recomputeAllMilestonePromotions } from './progression/milestoneSweep';
 import { registerExplorerNightlySequence } from './scheduling/explorerNightlySequence';
 import { registerGrowthJourneyCrons } from './scheduling/growthJourneyCrons';
@@ -587,6 +593,25 @@ async function calculatePacedLimit(
 async function processScheduledActions(): Promise<void> {
   const processorId = `proc_${process.pid}_${Date.now()}`;
 
+  // Stop guard R2: the kill switch is read FIRST, strictly. On or unreadable, this pass touches
+  // nothing (no reconcile, expiry, claim, AI or send). Off, it first holds what a stop left
+  // behind (scheduling/killSwitchQueueHold.ts), so turning the flag off never releases anything.
+  const pass = await openQueuePass();
+  if (!pass) {
+    try {
+      const { setSetting } = require('./settingsService');
+      await setSetting('scheduler_heartbeat', new Date().toISOString());
+    } catch (err: unknown) {
+      // Non-blocking, but never silent (the readSchedulerPause pattern in launchSafety.ts).
+      console.error(JSON.stringify({
+        timestamp: new Date().toISOString(), level: 'error', service: 'backend',
+        event: 'scheduler_heartbeat_write_failed', outcome: 'failure', error_class: classifyError(err),
+        context: { stopped_pass: true },
+      }));
+    }
+    return;
+  }
+
   // Self-heal sends stranded in 'pending' after the email actually went out (e.g. a restart
   // between send and status-update). Runs each cycle; ~0 rows in steady state. This is what
   // unclogs the fetch when the queue fills with already-sent rows.
@@ -616,7 +641,8 @@ async function processScheduledActions(): Promise<void> {
                   || jsonb_build_object('expired_stale_at', NOW(),
                                         'expired_reason', :reason,
                                         'blocked_reason', 'auto_expired_stale')
-          WHERE status = 'pending' AND scheduled_for < :cutoff`,
+          WHERE status = 'pending'
+            AND COALESCE((metadata->>'original_scheduled_for')::timestamptz, scheduled_for) < :cutoff`,
         { replacements: { cutoff, reason: `auto-expired: >${maxAgeDays}d past scheduled_for` } }
       );
       const expiredCount = (expiredMeta as any)?.rowCount ?? 0;
@@ -736,6 +762,13 @@ async function processScheduledActions(): Promise<void> {
       continue;
     }
 
+    // Stop guard R2 (trace 2.4): the switch may have turned on partway through this batch.
+    const rowStop = await readStopForQueue();
+    if (rowStop !== 'off') {
+      await releaseBatchForStop(processorId, rowStop);
+      break;
+    }
+
     // Load campaign settings (cached)
     let campaignSettings: Record<string, any> = {};
     if (action.campaign_id && !campaignCache[campaignId]) {
@@ -751,6 +784,13 @@ async function processScheduledActions(): Promise<void> {
     // Guard: skip actions for non-active campaigns (archived, paused, completed, draft)
     const cachedCampaign = campaignCache[campaignId];
     if (cachedCampaign && cachedCampaign.status !== 'active') {
+      // Stop guard R2 (trace 2.5): a campaign the kill switch paused is HELD, not cancelled.
+      const heldBy = cachedCampaign.status === 'paused' ? pass.heldCampaigns.get(String(action.campaign_id)) : undefined;
+      if (heldBy) {
+        await holdClaimedRow(action.id, heldBy);
+        console.log(`[Scheduler] Held action ${action.id}: campaign ${campaignId} was paused by the kill switch`);
+        continue;
+      }
       await cancelScheduledMessage(action, `campaign_${cachedCampaign.status}`);
       console.log(`[Scheduler] Cancelled action ${action.id} — campaign ${campaignId} is ${cachedCampaign.status}`);
       continue;
@@ -985,6 +1025,10 @@ async function processScheduledActions(): Promise<void> {
         }
       }
 
+      // Stop guard R2 (trace 2.7): read the switch again just before the provider call. A block
+      // throws AutomatedSendBlockedError, which the catch below hands back without an attempt.
+      await assertAutomatedSendAllowed('campaign_queue');
+
             // Step 3: Send via appropriate channel
       switch (channel) {
         case 'email':
@@ -1084,6 +1128,12 @@ async function processScheduledActions(): Promise<void> {
         await new Promise((r) => setTimeout(r, voicePause));
       }
     } catch (error: any) {
+      // Stop guard R2: a kill-switch block is never a retry, a fallback or a failure. The row and
+      // the rest of the batch go back to pending untouched; the next pass holds them.
+      if (isAutomatedSendBlocked(error)) {
+        await releaseBatchForStop(processorId, error.cause_code);
+        break;
+      }
       console.error(`[Scheduler] Failed to process action ${action.id} (${channel}):`, error.message);
 
       const newAttempts = (action.attempts_made || 0) + 1;
@@ -1582,6 +1632,9 @@ async function processVoiceAction(action: InstanceType<typeof ScheduledEmail>): 
     step_goal: action.metadata?.step_goal as string || undefined,
   };
 
+  // Stop guard R2 (D25): checked BEFORE triggerVoiceCall, whose own lenient kill-switch skip
+  // returns success and would be recorded as 'sent' below.
+  await assertAutomatedSendAllowed('campaign_queue_voice');
   const result = await triggerVoiceCall({ name, phone, callType, prompt, context });
 
   if (result.success) {
@@ -1648,6 +1701,7 @@ async function processVoiceAction(action: InstanceType<typeof ScheduledEmail>): 
 
 /** Test seam (OH1m): the voice step handler, exercised with its dependencies mocked. */
 export { processVoiceAction as __processVoiceActionForTests };
+export { processScheduledActions as __processScheduledActionsForTests };
 
 async function processSmsAction(action: InstanceType<typeof ScheduledEmail>): Promise<void> {
   const phone = action.to_phone;
@@ -3128,7 +3182,7 @@ export function startScheduler(): void {
    *     already under way — sends to nobody and says so in the log. A missed
    *     reminder can be re-sent by hand; mail that went out cannot be recalled.
    */
-  async function runOpenHouseReminderSweep(session: any): Promise<void> {
+  async function runOpenHouseReminderSweep(session: any, stopA: AutomatedSendStopVerdict): Promise<void> {
     const eventId = openHouseEventIdOf(session);
     if (!eventId) return; // unreachable from the call site; kept so this is safe alone
 
@@ -3152,56 +3206,10 @@ export function startScheduler(): void {
     const window = reminderWindowFor(hoursUntil(startsAt, new Date()));
     if (!window) return; // too early, or already started
 
-    const pending = await listRegistrationsAwaitingReminder(eventId, window);
-    if (pending.length === 0) return;
-
-    // Suppression is checked where the account is known. A registration with no
-    // enrollment still gets its reminder: they asked for this specific event, and
-    // the note is transactional rather than marketing.
-    const withAccounts = pending.filter((r) => r.enrollment_id);
-    const enrollments = withAccounts.length
-      ? await Enrollment.findAll({ where: { id: withAccounts.map((r) => r.enrollment_id as string) } })
-      : [];
-    const suppressedIds = new Set(
-      enrollments.filter((e: any) => isNotificationSuppressed(e)).map((e: any) => String(e.id)),
-    );
-
-    let sent = 0;
-    let withheld = 0;
-    for (const r of pending) {
-      if (r.enrollment_id && suppressedIds.has(String(r.enrollment_id))) {
-        // Stamped anyway: the decision for this window has been made for this
-        // person, and leaving it null would re-evaluate them every thirty minutes.
-        await markRegistrationReminded(r.registration_id, window);
-        withheld += 1;
-        continue;
-      }
-      try {
-        await sendSessionReminder({
-          to: r.email,
-          fullName: r.name || '',
-          sessionTitle: session.title,
-          sessionNumber: session.session_number,
-          sessionDate: session.session_date,
-          startTime: session.start_time,
-          sessionId: String(session.id),
-          meetingLink: session.meeting_link || null,
-          materialsJson: session.materials_json || null,
-          isOneHour: window === '1h',
-          isOpenHouse: true,
-        });
-        // Stamped immediately after the send, per recipient, so an interrupted
-        // sweep re-sends at most the one in flight rather than the whole list.
-        await markRegistrationReminded(r.registration_id, window);
-        sent += 1;
-      } catch (err: any) {
-        // NOT stamped: a failed send is retried on the next tick while the window
-        // is still open. That is the one case where a duplicate is possible, and
-        // it is the right trade against silence.
-        console.error(`[Scheduler] Open House ${window} reminder failed for ${redactForLogs(r.email)}:`, err.message);
-      }
-    }
-    console.log(`[Scheduler] Open House ${eventId}: ${window} reminder sent to ${sent}, withheld from ${withheld} paused`);
+    // Recipient loop (moved to scheduling/openHouseRegistrationReminders.ts, X4): paused
+    // accounts withheld, stop B per send, per-registration stamps; a hold by the stop
+    // (A or B) stamps the held registrations so nothing is released later (X5).
+    await remindOpenHouseRegistrations(session, eventId, window, stopA);
   }
 
   // Session reminders: check every 30 minutes. Arming is persisted on the session
@@ -3210,6 +3218,11 @@ export function startScheduler(): void {
   // sweep re-mailed the whole cohort — see ensureSessionReminderSchema.ts.
   cron.schedule('*/30 * * * *', () => {
     instrumentCronJob('SessionReminders', async () => {
+      // Stop guard (R4 stop A): while stopped, no reminder is sent; a cohort session or
+      // Open House registration the stop holds is stamped anyway (terminal hold, X5; see
+      // cohortSessionReminders.ts / openHouseRegistrationReminders.ts).
+      // Meet links are still ensured (not contact).
+      const reminderStopA = await readSessionReminderStopA();
       // 24-hour reminders
       const upcoming24h = await getUpcomingSessions(24);
       for (const session of upcoming24h) {
@@ -3227,44 +3240,12 @@ export function startScheduler(): void {
         // registrants are Explorers, and that cohort held 957 accounts against 2
         // registrations on 2026-11-10.
         if (openHouseEventIdOf(session)) {
-          await runOpenHouseReminderSweep(session);
+          await runOpenHouseReminderSweep(session, reminderStopA);
           continue;
         }
-        if (session.reminder_24h_sent_at) continue; // Already sent, and it survives restarts
-        // Per-session opt-out (email_trigger_config.student_email === false): no mail.
-        if (isSessionStudentEmailOff(session)) {
-          console.log(`[Scheduler] Session ${session.session_number}: student email off for this session, 24h reminder not sent`);
-          continue;
-        }
-        const enrollments = await Enrollment.findAll({
-          where: { cohort_id: session.cohort_id, status: 'active' },
-        });
-        // Withhold from anyone whose notifications are paused. NOTE: arming
-        // below still keys off the FULL roster, not this filtered list — a
-        // cohort where everyone is paused must still arm, or this session is
-        // re-entered every tick forever.
-        const { notifiable, suppressed } = partitionNotifiable(enrollments);
-        if (suppressed.length > 0) {
-          console.log(`[Scheduler] Session ${session.session_number}: withheld 24h reminder from ${suppressed.length} paused enrollment(s)`);
-        }
-        for (const e of notifiable) {
-          await sendSessionReminder({
-            to: e.email,
-            fullName: e.full_name,
-            sessionTitle: session.title,
-            sessionNumber: session.session_number,
-            sessionDate: session.session_date,
-            startTime: session.start_time,
-            sessionId: String(session.id),
-            meetingLink: session.meeting_link || null,
-            materialsJson: session.materials_json || null,
-            isOneHour: false,
-          }).catch((err: any) => console.error(`[Scheduler] Session reminder failed for ${redactForLogs(e.email)}:`, err.message));
-        }
-        if (enrollments.length > 0) {
-          await session.update({ reminder_24h_sent_at: new Date() });
-          console.log(`[Scheduler] Sent 24h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
-        }
+        // Cohort reminder (moved to cohortSessionReminders.ts, X4): per-session
+        // opt-out, paused members withheld, stop B per send, armed once decided.
+        await remindCohortSession(session, '24h', reminderStopA);
       }
 
       // 1-hour reminders
@@ -3274,37 +3255,7 @@ export function startScheduler(): void {
         // query returns. Skipped rather than re-entered so an Open House cannot
         // be swept twice in one tick.
         if (openHouseEventIdOf(session)) continue;
-        if (session.reminder_1h_sent_at) continue; // Already sent, and it survives restarts
-        if (isSessionStudentEmailOff(session)) {
-          console.log(`[Scheduler] Session ${session.session_number}: student email off for this session, 1h reminder not sent`);
-          continue;
-        }
-        const enrollments = await Enrollment.findAll({
-          where: { cohort_id: session.cohort_id, status: 'active' },
-        });
-        // Same withholding as the 24h sweep; arming still keys off the full roster.
-        const { notifiable, suppressed } = partitionNotifiable(enrollments);
-        if (suppressed.length > 0) {
-          console.log(`[Scheduler] Session ${session.session_number}: withheld 1h reminder from ${suppressed.length} paused enrollment(s)`);
-        }
-        for (const e of notifiable) {
-          await sendSessionReminder({
-            to: e.email,
-            fullName: e.full_name,
-            sessionTitle: session.title,
-            sessionNumber: session.session_number,
-            sessionDate: session.session_date,
-            startTime: session.start_time,
-            sessionId: String(session.id),
-            meetingLink: session.meeting_link || null,
-            materialsJson: session.materials_json || null,
-            isOneHour: true,
-          }).catch((err: any) => console.error(`[Scheduler] Session 1h reminder failed for ${redactForLogs(e.email)}:`, err.message));
-        }
-        if (enrollments.length > 0) {
-          await session.update({ reminder_1h_sent_at: new Date() });
-          console.log(`[Scheduler] Sent 1h reminders for session ${session.session_number} to ${notifiable.length} participant(s)`);
-        }
+        await remindCohortSession(session, '1h', reminderStopA);
       }
     }).catch((err: any) => {
       console.error('[Scheduler] Session reminder error:', err.message);
@@ -3361,8 +3312,10 @@ export function startScheduler(): void {
             console.log(`[Scheduler] Withheld missed-session mail for a paused enrollment on session ${session.session_number}`);
             continue;
           }
-          // Send missed session recap
-          await sendMissedSessionEmail({
+          // Send missed session recap. Stop guard (R4 stop B): skipped while stopped (not
+          // sent later); the staff absence alert below is unaffected.
+          const missedStopped = await heldBySendStop('missed_session_email', 'B', { session_id: String(session.id) });
+          if (!missedStopped) await sendMissedSessionEmail({
             to: enrollment.email,
             fullName: enrollment.full_name,
             sessionTitle: session.title,
@@ -3625,6 +3578,8 @@ export function startScheduler(): void {
               console.log(`[HotLead] Marked ${redactForLogs(lead.name)} as hot; call withheld (hot_lead_voice_enabled is off)`);
               continue;
             }
+            // Stop guard (R4 stop A): the lead is still marked hot; no prompt is built, no call.
+            if (await heldBySendStop('hot_lead_call', 'A', { lead_id: lead.lead_id })) continue;
             const gate = await evaluateSend({ leadId: lead.lead_id, channel: 'voice' as SendChannel, toPhone: lead.phone, source: 'scheduler' });
             if (!gate.allowed) {
               console.log(`[HotLead] Marked ${redactForLogs(lead.name)} as hot; call blocked by send gate (${gate.blockedReason})`);
@@ -3728,6 +3683,8 @@ export function startScheduler(): void {
           else if (phone.length === 11 && phone.startsWith('1')) phone = '+' + phone;
           else if (!phone.startsWith('+')) phone = '+' + phone;
 
+          // Stop guard (R4 stop B): immediately before the dial; no call counted.
+          if (await heldBySendStop('hot_lead_call', 'B', { lead_id: lead.lead_id })) continue;
           const result = await triggerVoiceCall({
             name: lead.name,
             phone,

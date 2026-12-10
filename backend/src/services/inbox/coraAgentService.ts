@@ -20,6 +20,7 @@ import { logAuditEvent } from './inboxAuditService';
 import { emitAlert } from '../alertService';
 import CoraReplyLog from '../../models/CoraReplyLog';
 import InboxAuditLog from '../../models/InboxAuditLog';
+import { coraReplyHeldByStop, CORA_HELD_DISPOSITION } from './coraSendStop';
 
 const LOG_PREFIX = '[InboxCOS][Cora]';
 
@@ -358,6 +359,9 @@ export async function handleCoraInquiry(email: {
 }): Promise<CoraDispatchResult> {
   console.log(`${LOG_PREFIX} Handling inquiry: email=${email.id} from=${email.from_address}`);
 
+  // Stop guard (X2 stop A): before any audit row, reservation or model call. Held = thread reserved, human INBOX (coraSendStop.ts).
+  if (await coraReplyHeldByStop('A', email)) return { ...CORA_HELD_DISPOSITION };
+
   // Read fresh per call, not the module-level DRY_RUN constant: that constant is
   // frozen at import time, so a test (or a runtime env change) that flips
   // CORA_DRY_RUN after the module has loaded would otherwise have no effect.
@@ -489,6 +493,9 @@ export async function handleCoraInquiry(email: {
     });
     return decideCoraDisposition({ generated: true, dryRun: true, needsHuman: reply.needsHuman, sent: false });
   }
+
+  // Stop guard (X2 stop B): immediately before the Gmail send; the thread is already reserved, so this is terminal.
+  if (await coraReplyHeldByStop('B', email)) return { ...CORA_HELD_DISPOSITION };
 
   let sent = false;
   try {

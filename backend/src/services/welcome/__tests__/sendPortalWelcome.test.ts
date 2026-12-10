@@ -67,7 +67,7 @@ beforeEach(() => {
 describe('sendPortalWelcome - the send that was missing', () => {
   it('sends, and reports sent', async () => {
     const { enrollment } = enrollmentFake();
-    const r = await sendPortalWelcome({ enrollment, leadId: 42 });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment, leadId: 42 });
 
     expect(r).toEqual({ sent: true, skipped: false, reason: null, messageId: 'msg-1' });
     expect(sendTrainingWelcome).toHaveBeenCalledTimes(1);
@@ -79,7 +79,7 @@ describe('sendPortalWelcome - the send that was missing', () => {
 
   it('mints the token on the enrollment it was GIVEN, and links it from the portal URL', async () => {
     const { enrollment, update } = enrollmentFake();
-    await sendPortalWelcome({ enrollment });
+    await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(update).toHaveBeenCalledTimes(1);
     const written = update.mock.calls[0][0] as Record<string, unknown>;
@@ -102,7 +102,7 @@ describe('sendPortalWelcome - the send that was missing', () => {
 
   it('records the outcome against the lead, so it is visible on the person', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment, leadId: 42 });
+    await sendPortalWelcome({ purpose: 'login', enrollment, leadId: 42 });
 
     expect(logCommunication).toHaveBeenCalledTimes(1);
     expect(logCommunication.mock.calls[0][0]).toMatchObject({
@@ -116,7 +116,7 @@ describe('sendPortalWelcome - the send that was missing', () => {
 
   it('passes the recovery copy through when given', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({
+    await sendPortalWelcome({ purpose: 'login',
       enrollment,
       subjectOverride: 'Your Colaberry sign-in link',
       intro: 'You created an account on 21 October and we never sent your link.',
@@ -134,7 +134,7 @@ describe('sendPortalWelcome - idempotency, which the recovery run depends on', (
     findAll.mockResolvedValue([{ id: 7, metadata: { event: 'portal_welcome' } }]);
     const { enrollment, update } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r).toEqual({
       sent: false, skipped: true, reason: 'already_welcomed', messageId: null,
@@ -149,7 +149,7 @@ describe('sendPortalWelcome - idempotency, which the recovery run depends on', (
     findAll.mockResolvedValue([{ id: 8, metadata: { event: 'open_house_welcome' } }]);
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r.skipped).toBe(true);
     expect(sendTrainingWelcome).not.toHaveBeenCalled();
@@ -165,7 +165,7 @@ describe('sendPortalWelcome - idempotency, which the recovery run depends on', (
     findAll.mockResolvedValue([{ id: 9, metadata: { event: 'campaign_step' } }]);
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r.sent).toBe(true);
     expect(sendTrainingWelcome).toHaveBeenCalledTimes(1);
@@ -175,12 +175,12 @@ describe('sendPortalWelcome - idempotency, which the recovery run depends on', (
     findAll.mockResolvedValue([{ id: 10, metadata: null }, { id: 11 }]);
     const { enrollment } = enrollmentFake();
 
-    expect((await sendPortalWelcome({ enrollment })).sent).toBe(true);
+    expect((await sendPortalWelcome({ purpose: 'login', enrollment })).sent).toBe(true);
   });
 
   it('only counts SENT rows, and matches the address case-insensitively, in SQL', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment });
+    await sendPortalWelcome({ purpose: 'login', enrollment });
 
     // Read through the real `Op.and` symbol. This assertion used to be
     // `toMatchObject({ where: { to_address, status } })`; C10.18 made the address match
@@ -251,7 +251,7 @@ describe('sendPortalWelcome - idempotency, which the recovery run depends on', (
 describe('sendPortalWelcome - the per-caller event name', () => {
   it('defaults to portal_welcome', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment });
+    await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect((logCommunication.mock.calls[0][0] as { metadata: { event: string } }).metadata.event)
       .toBe('portal_welcome');
@@ -259,7 +259,7 @@ describe('sendPortalWelcome - the per-caller event name', () => {
 
   it('writes the caller\'s event when given, so a migrating door keeps its history', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment, event: 'open_house_welcome' });
+    await sendPortalWelcome({ purpose: 'login', enrollment, event: 'open_house_welcome' });
 
     expect((logCommunication.mock.calls[0][0] as { metadata: { event: string } }).metadata.event)
       .toBe('open_house_welcome');
@@ -272,7 +272,7 @@ describe('sendPortalWelcome - the per-caller event name', () => {
     findAll.mockResolvedValue([{ id: 20, metadata: { event: 'portal_welcome' } }]);
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment, event: 'open_house_welcome' });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment, event: 'open_house_welcome' });
 
     expect(r.skipped).toBe(true);
     expect(sendTrainingWelcome).not.toHaveBeenCalled();
@@ -282,7 +282,7 @@ describe('sendPortalWelcome - the per-caller event name', () => {
     findAll.mockResolvedValue([{ id: 21, metadata: { event: 'open_house_welcome' } }]);
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment, event: 'portal_welcome' });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment, event: 'portal_welcome' });
 
     expect(r.skipped).toBe(true);
     expect(sendTrainingWelcome).not.toHaveBeenCalled();
@@ -294,7 +294,7 @@ describe('sendPortalWelcome - failure paths', () => {
     findAll.mockRejectedValue(new Error('db gone'));
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r).toEqual({
       sent: false, skipped: true, reason: 'idempotency_check_failed', messageId: null,
@@ -306,7 +306,7 @@ describe('sendPortalWelcome - failure paths', () => {
     sendTrainingWelcome.mockResolvedValue({ sent: false });
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r.sent).toBe(false);
     expect(r.skipped).toBe(false);
@@ -320,7 +320,7 @@ describe('sendPortalWelcome - failure paths', () => {
     sendTrainingWelcome.mockRejectedValue(new Error('smtp exploded'));
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     expect(r.sent).toBe(false);
     expect(r.reason).toBe('smtp exploded');
@@ -331,7 +331,7 @@ describe('sendPortalWelcome - failure paths', () => {
     logCommunication.mockRejectedValue(new Error('log gone'));
     const { enrollment } = enrollmentFake();
 
-    const r = await sendPortalWelcome({ enrollment });
+    const r = await sendPortalWelcome({ purpose: 'login', enrollment });
 
     // The mail did go out, and that is what the caller is told.
     expect(r.sent).toBe(true);
@@ -358,7 +358,7 @@ const linkOf = (): string =>
 describe('sendPortalWelcome - where the link lands (OH-4)', () => {
   it('sends a new account to the first assignment by default', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment });
+    await sendPortalWelcome({ purpose: 'login', enrollment });
     expect(linkOf()).toContain(`&next=${encodeURIComponent(FIRST_ASSIGNMENT_PATH)}`);
   });
 
@@ -367,7 +367,7 @@ describe('sendPortalWelcome - where the link lands (OH-4)', () => {
     // with it instead of leaving a stale uuid in an email.
     expect(FIRST_ASSIGNMENT_PATH).toBe(`/portal/runtime/${PROGRAM_VIDEO_ID}`);
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment });
+    await sendPortalWelcome({ purpose: 'login', enrollment });
     expect(linkOf()).toContain(encodeURIComponent(PROGRAM_VIDEO_ID));
   });
 
@@ -381,7 +381,7 @@ describe('sendPortalWelcome - where the link lands (OH-4)', () => {
 
   it('honors an explicit destination over the default', async () => {
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment, next: '/portal/class-checkin/abc-123' });
+    await sendPortalWelcome({ purpose: 'login', enrollment, next: '/portal/class-checkin/abc-123' });
     expect(linkOf()).toContain(`&next=${encodeURIComponent('/portal/class-checkin/abc-123')}`);
     expect(linkOf()).not.toContain(PROGRAM_VIDEO_ID);
   });
@@ -390,7 +390,7 @@ describe('sendPortalWelcome - where the link lands (OH-4)', () => {
     // A recovery mail to someone who has used the product for weeks should not
     // reopen the welcome video. `null` is distinct from omitting the field.
     const { enrollment } = enrollmentFake();
-    await sendPortalWelcome({ enrollment, next: null });
+    await sendPortalWelcome({ purpose: 'login', enrollment, next: null });
     expect(linkOf()).not.toContain('&next=');
   });
 
@@ -404,7 +404,7 @@ describe('sendPortalWelcome - where the link lands (OH-4)', () => {
     ]) {
       sendTrainingWelcome.mockClear();
       const { enrollment } = enrollmentFake();
-      await sendPortalWelcome({ enrollment, next: hostile });
+      await sendPortalWelcome({ purpose: 'login', enrollment, next: hostile });
       const link = linkOf();
       expect(link).not.toContain('&next=');
       // Still a working sign-in link - a rejected destination is ignored, not fatal.

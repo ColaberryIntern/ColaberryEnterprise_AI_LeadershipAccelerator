@@ -4,6 +4,7 @@ import InterviewRubric, { RubricQuestion } from '../models/InterviewRubric';
 import Enrollment from '../models/Enrollment';
 import { env } from '../config/env';
 import { sendInterviewResult } from './emailService';
+import { readAutomatedSendStop } from './automatedSendStop';
 
 let _client: Anthropic | null = null;
 function getClient(): Anthropic {
@@ -135,6 +136,8 @@ export interface SubmitInterviewResult {
   total_score: number;
   feedback: string;
   emailed: boolean;
+  /** Stop guard R4: set when the result email was not sent because automated contact is stopped. */
+  email_reason?: 'paused';
 }
 
 export async function submitInterview(
@@ -181,8 +184,14 @@ export async function submitInterview(
   });
 
   let emailed = false;
+  // Stop guard R4 stop B: the score is already saved above; only the result email is held.
+  // Stateless (X5): emailed_at stays null and nothing re-sends it later.
+  const stop = await readAutomatedSendStop('interview_result_email');
+  if (stop.stopped) {
+    log('warn', 'interview_email_held', { session_id: sessionId, cause: stop.cause, reason: 'kill_switch', outcome: 'failure', error_class: 'AutomatedSendBlocked' });
+  }
   try {
-    const enrollment = await Enrollment.findByPk(enrollmentId);
+    const enrollment = stop.stopped ? null : await Enrollment.findByPk(enrollmentId);
     if (enrollment) {
       await sendInterviewResult({
         to: enrollment.email,
@@ -208,5 +217,5 @@ export async function submitInterview(
     outcome: 'success',
   });
 
-  return { total_score, feedback, emailed };
+  return stop.stopped ? { total_score, feedback, emailed, email_reason: 'paused' } : { total_score, feedback, emailed };
 }

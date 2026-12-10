@@ -52,7 +52,7 @@ jest.mock('../settingsService', () => ({
 }));
 
 const mockKillSwitch = jest.fn().mockResolvedValue(false);
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: unknown[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 // isDev false: applyDevEmailGuard passes options straight through, so what the transport
 // receives is exactly what production would send.
@@ -83,7 +83,7 @@ beforeEach(() => {
 
 describe('guardedSendMail supplies a sender when the caller forgot one', () => {
   it('defaults `from` so the message cannot leave with an empty envelope sender', async () => {
-    await guardedSendMail({ to: 'ali@colaberry.com', subject: 'no from here', text: 'body' });
+    await guardedSendMail({ to: 'ali@colaberry.com', subject: 'no from here', text: 'body' }, 'automated');
 
     expect(mockSendMail).toHaveBeenCalledTimes(1);
     expect(mockSendMail.mock.calls[0][0]).toMatchObject({ from: 'info@colaberry.com' });
@@ -97,7 +97,7 @@ describe('guardedSendMail supplies a sender when the caller forgot one', () => {
       to: 'ali@colaberry.com',
       subject: 's',
       text: 'b',
-    });
+    }, 'automated');
     expect(mockSendMail.mock.calls[0][0]).toMatchObject({ from: 'training@colaberry.com' });
   });
 
@@ -109,7 +109,7 @@ describe('guardedSendMail supplies a sender when the caller forgot one', () => {
       text: 't',
       html: '<p>h</p>',
       attachments,
-    });
+    }, 'automated');
     expect(mockSendMail.mock.calls[0][0]).toMatchObject({
       to: 'a@b.com',
       subject: 'keep me',
@@ -121,7 +121,7 @@ describe('guardedSendMail supplies a sender when the caller forgot one', () => {
 
   it('says so out loud, so a defaulted send is findable in the logs', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    await guardedSendMail({ to: 'a@b.com', subject: 'quiet failure', text: 'b' });
+    await guardedSendMail({ to: 'a@b.com', subject: 'quiet failure', text: 'b' }, 'automated');
     const logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
     expect(logged).toContain('email.from_missing');
     expect(logged).toContain('MissingFromAddress');
@@ -130,7 +130,7 @@ describe('guardedSendMail supplies a sender when the caller forgot one', () => {
   it('still blocks on the kill switch rather than sending a repaired message', async () => {
     // The repair must not become a way around the one switch that stops outbound mail.
     mockKillSwitch.mockResolvedValue(true);
-    const info = await guardedSendMail({ to: 'a@b.com', subject: 's', text: 'b' });
+    const info = await guardedSendMail({ to: 'a@b.com', subject: 's', text: 'b' }, 'automated');
     expect(mockSendMail).not.toHaveBeenCalled();
     expect(readSendOutcome(info).delivered).toBe(false);
   });

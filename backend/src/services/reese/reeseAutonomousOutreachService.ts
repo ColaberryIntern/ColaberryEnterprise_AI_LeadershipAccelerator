@@ -20,6 +20,7 @@ import { createOutreachChecklistInstance } from './outreachChecklist';
 import { emitReeseLedgerEvent } from './reeseWorkLedgerEvents';
 import { createWorkUnit, updateWorkUnitStatus } from '../workGraph/workGraphService';
 import { hasLiveHeldOutreachWithin, countLiveHeldOutreachToday } from './reeseOutreachHolds';
+import { readAutomatedSendStop } from '../automatedSendStop';
 
 // Reese Phase 2 (Autonomous Outreach) — the decision + orchestration sweep.
 // Named, non-negotiable constants (see execution-contract.md — logged there as
@@ -28,6 +29,8 @@ export const CADENCE_DAYS = 7;
 export const FOLLOW_UP_DAYS = 7;
 export const DAILY_SEND_CAP = 12; // combined ceiling — shared with reeseOutreachFollowUpService.ts
 export const RISK_TIER = 'R3';
+/** Decision reason when the kill switch (on or unreadable) stopped a send. */
+export const KILL_SWITCH_HOLD_REASON = 'held_by_kill_switch';
 
 const GOALS: Record<ReeseOutreachSignalType, string> = {
   inactivity: 'Confirm the student is unblocked and re-engaged with the curriculum within 7 days.',
@@ -91,6 +94,13 @@ async function sendNewOutreach(
 
   if (dryRun) {
     return { enrollmentId, signalType, action: 'sent', reason: 'dry_run_would_send' };
+  }
+
+  // Kill switch (stop-guard R1, X2): read before any AI call, ticket or row for
+  // this signal, so a switch turned on partway through a long sweep stops the
+  // rest of it. A block is a skip, never an error.
+  if ((await readAutomatedSendStop('reese_autonomous_outreach')).stopped) {
+    return { enrollmentId, signalType, action: 'skipped', reason: KILL_SWITCH_HOLD_REASON };
   }
 
   const reeseAdminUserId = await getReeseAdminUserId();
@@ -231,6 +241,24 @@ async function sendNewOutreach(
     return { enrollmentId, signalType, action: 'skipped', reason: 'held_for_approval' };
   }
 
+  // Kill switch (stop-guard R1, X2): read again immediately before the send, with
+  // the strict reader (on OR unreadable = stopped). In shadow mode `allowed` is
+  // always true, so without this Reese would DM a student while the switch is on.
+  // Like a hold it marks the work unit 'blocked' and writes no ReeseOutreach row;
+  // unlike a hold it writes no recordHeldAction row. It returns BEFORE the try
+  // below, so the block is never recorded as a failed send.
+  // The bridge above wrote an approval row only if it would have denied. The
+  // timeout sweep (approvalRequestTimeoutJob.ts) expires only rows with
+  // reason_code 'kill_switch_active' (flag seen on at authorization). A row with
+  // any other reason stays pending: during the stop the sweep only extends it,
+  // and after the stop a person or the timer can approve it, and the replay then
+  // sends this message. If the flag was unreadable at authorization (that check
+  // reads it leniently) or turned on after it, there may be no row at all.
+  if ((await readAutomatedSendStop('reese_autonomous_outreach')).stopped) {
+    if (workUnitId) await updateWorkUnitStatus(workUnitId, 'blocked');
+    return { enrollmentId, signalType, action: 'skipped', reason: KILL_SWITCH_HOLD_REASON };
+  }
+
   // Workspace mission, Phase 2 slice 2 — everything from here on is wrapped so
   // a thrown error can mark the work unit 'failed' before propagating exactly
   // as it always has. This function had no pre-existing outer catch (unlike
@@ -347,6 +375,17 @@ async function sendNewOutreach(
  */
 export async function runReeseAutonomousOutreachSweep(dryRun = false): Promise<SweepResult> {
   const decisions: SweepDecision[] = [];
+  // Kill switch (stop-guard R1): a real sweep does nothing while automated
+  // contact is stopped (flag on or unreadable). Returned, not thrown, so the
+  // cron wrapper does not count a block as an error. A dry run writes nothing
+  // and sends nothing, so it still runs.
+  if (!dryRun && (await readAutomatedSendStop('reese_autonomous_outreach')).stopped) {
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(), level: 'info', service: 'reeseAutonomousOutreachService',
+      event: 'outreach_sweep_skipped_kill_switch', outcome: 'partial',
+    }));
+    return { dryRun, evaluated: 0, sent: 0, skipped: 0, decisions };
+  }
   // Real count in BOTH modes (not just real sends) so a dry-run report is
   // honest about what the daily cap would actually do — otherwise every
   // eligible candidate beyond the real remaining slots would be reported as

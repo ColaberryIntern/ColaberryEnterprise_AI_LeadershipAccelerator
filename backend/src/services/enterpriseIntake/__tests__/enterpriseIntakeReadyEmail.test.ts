@@ -18,8 +18,11 @@ jest.mock('../../../models/Organization', () => ({ __esModule: true, default: { 
 jest.mock('../../../models/Enrollment', () => ({ __esModule: true, default: { findByPk: (id: string) => mockEnr(id) } }));
 jest.mock('../enterpriseIntakeDemo', () => ({ clientDemoView: (i: any) => mockView(i) }));
 jest.mock('../enterpriseIntakeEmails', () => ({ sendDemoReady: (d: any) => mockSend(d) }));
+jest.mock('../../automatedSendStop', () =>
+  require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { MAX_READY_ATTEMPTS, TOKEN_TTL_MS, notifyReadyOne, signInLinkFor, syncDemoReadyEmails } from '../enterpriseIntakeReadyEmail';
+import { AutomatedSendBlockedErrorDouble, ON, UNREADABLE, stopDouble } from '../../__tests__/helpers/automatedSendStopDouble';
 
 const NOW = new Date('2026-12-09T18:00:00Z');
 const ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -105,6 +108,30 @@ describe('notifyReadyOne', () => {
     mockOrg.mockResolvedValueOnce({ owner_enrollment_id: null });
     expect(await notifyReadyOne(intake(), NOW)).toBe('no_sign_in');
     expect(mockSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('stop guard (kill switch)', () => {
+  beforeEach(() => stopDouble.reset());
+  afterEach(() => stopDouble.reset());
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('stop A, %s: held before the claim, so no attempt is spent and nothing is sent', async (_l, v) => {
+    stopDouble.always(v);
+    expect(await notifyReadyOne(intake(), NOW)).toBe('held');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(stopDouble.calls).toEqual(['enterprise_demo_ready']);
+  });
+
+  it('stop B after the claim: releases the claim AND gives the attempt back (a stop is never a failure or a dead letter)', async () => {
+    mockSend.mockRejectedValueOnce(new AutomatedSendBlockedErrorDouble('enterprise_demo_ready', 'flag_on'));
+    expect(await notifyReadyOne(intake({ demo_ready_email_attempts: MAX_READY_ATTEMPTS - 1 }), NOW)).toBe('held');
+    expect(mockUpdate).toHaveBeenLastCalledWith(
+      { demo_ready_email_sent_at: null, demo_ready_email_attempts: MAX_READY_ATTEMPTS - 1 },
+      { where: { id: ID } },
+    );
+    const logged = (console.error as jest.Mock).mock.calls.map((c) => String(c[0]));
+    expect(logged.some((l) => l.includes('enterprise_intake_dead_letter'))).toBe(false);
   });
 });
 

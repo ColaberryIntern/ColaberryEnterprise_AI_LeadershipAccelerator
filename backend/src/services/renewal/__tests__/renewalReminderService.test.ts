@@ -70,7 +70,7 @@ jest.mock('../../../config/database', () => ({
 }));
 
 jest.mock('../../subscriptionService', () => ({ startCheckout: (...a: any[]) => startCheckout(...a) }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../settingsService', () => ({ getTestOverrides: jest.fn(async () => ({ enabled: false, email: '' })) }));
 jest.mock('../../devEmailGuard', () => ({ decideDevEmailRouting: jest.fn(() => ({ action: 'pass', originalRecipients: '' })) }));
 jest.mock('../../../config/featureFlags', () => ({ isDev: false }));
@@ -343,17 +343,24 @@ describe('one failure does not stop the run', () => {
 });
 
 describe('send guards', () => {
-  test('the kill switch stops delivery and does not leave a claim behind', async () => {
+  // Stop guard D11 (rule 2): renewal reminders are BILLING mail and keep going while
+  // automated contact is stopped. This used to assert the opposite.
+  test('the kill switch does NOT stop a renewal reminder (billing is exempt)', async () => {
     const { isKillSwitchActive } = require('../../launchSafety');
     (isKillSwitchActive as jest.Mock).mockResolvedValue(true);
     subscriptionRows = [row()];
 
     const s = await runRenewalReminders({ send: true, nowMs: NOW });
-    expect(s.sent).toBe(0);
-    expect(sendMail).not.toHaveBeenCalled();
-    expect(ledger).toHaveLength(0);
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    expect(s.sent).toBe(1);
 
     (isKillSwitchActive as jest.Mock).mockResolvedValue(false);
+  });
+
+  test('the service no longer reads the kill switch at all', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const src: string = require('fs').readFileSync(require('path').join(__dirname, '..', 'renewalReminderService.ts'), 'utf8');
+    expect(src).not.toMatch(/from '\.\.\/launchSafety'|from '\.\.\/automatedSendStop'|isKillSwitchActive\(\)|readAutomatedSendStop\(/);
   });
 });
 

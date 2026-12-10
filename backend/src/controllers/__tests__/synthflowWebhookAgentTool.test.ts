@@ -20,6 +20,8 @@ const m = {
 };
 
 jest.mock('../../config/env', () => ({ env: { synthflowWebhookToken: 't' } }));
+// Stop guard R4: the shared call tool now asks the automated-send stop; clear unless a test says otherwise.
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 jest.mock('../../services/voice/synthflowWebhookAuth', () => ({ ...jest.requireActual('../../services/voice/synthflowWebhookAuth'), webhookTokenOk: () => true }));
 jest.mock('../../models', () => ({
   CommunicationLog: { findOne: (...a: unknown[]) => m.findOne(...a), findByPk: jest.fn().mockResolvedValue(null) },

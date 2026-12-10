@@ -7,6 +7,7 @@ import { isNonRoutableAddress } from '../email/reservedDomains';
 import { computeIdempotencyKey } from '../email/idempotencyKey';
 import { appendMayaEmailFooter, mayaUnsubscribeUrl } from './mayaEmailFooter';
 import { isWithinSendWindow } from '../campaignSendWindow';
+import { heldByMayaEmailStop } from './mayaEmailStopB';
 
 /**
  * MR2 - `sendEmail`: the first Maya capability whose action leaves the platform.
@@ -100,6 +101,12 @@ export type MayaEmailOutcome =
    * It does not apply to `review` mode: composing at 1 AM is fine when a human sends it at 9.
    */
   | 'outside_send_window'
+  /**
+   * Stop guard R4 stop B: automated contact stopped between the ledger claim and the send. The
+   * row stays undelivered with detail `kill_switch`, which is this ledger's terminal not-sent
+   * state (there is no retry after a claim), so nothing is released when the stop clears.
+   */
+  | 'held'
   | 'sent'
   | 'send_failed'
   | 'error';
@@ -551,6 +558,11 @@ export async function sendMayaEmailForPurpose(
         ...base, lead_id: leadId, idempotency_key: idempotencyKey,
       });
       return { outcome: 'recorded_shadow', mode: 'shadow', idempotencyKey };
+    }
+
+    // Stop guard R4 stop B (mayaEmailStopB.ts): between the ledger claim and the provider.
+    if (await heldByMayaEmailStop(idempotencyKey, deps.markFailed, log, { ...base, lead_id: leadId })) {
+      return { outcome: 'held', mode: 'live', idempotencyKey };
     }
 
     const sent = await deps.send({

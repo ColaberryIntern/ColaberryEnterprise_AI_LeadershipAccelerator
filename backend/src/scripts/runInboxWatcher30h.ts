@@ -453,7 +453,8 @@ function buildPorts(stateDir: string, windowStart: Date): WatcherPorts {
       // here: a watcher that cannot reach a human must stop, not keep polling.
       const { sendRawEmail } = await import('../services/emailService');
       const { deliverEscalation } = await import('../services/inbox/watcher/escalationSender');
-      await deliverEscalation(sendRawEmail, {
+      // Release 5: an escalation to Ali is staff mail (exempt only while the recipient is internal).
+      await deliverEscalation((i) => sendRawEmail({ ...i, purpose: 'staff' }), {
         to: [ESCALATION_TO],
         subject: `[Watcher escalation] ${input.reason} from ${input.fromAddress}`,
         text: lines,

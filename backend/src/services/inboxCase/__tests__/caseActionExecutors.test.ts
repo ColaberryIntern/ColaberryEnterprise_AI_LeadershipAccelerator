@@ -25,6 +25,7 @@ const mockBcPost = jest.fn(async () => ({ id: 555, created_at: '2026-07-31T00:00
 const mockBcPut = jest.fn(async () => null);
 const mockCloseTicket = jest.fn();
 jest.mock('../../ops/basecampTickets', () => ({ closeTicket: (...args: any[]) => mockCloseTicket(...args) }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 jest.mock('../../ops/basecampClient', () => ({
   bcPost: (...args: any[]) => mockBcPost(...args),
@@ -73,6 +74,17 @@ beforeEach(() => {
 });
 
 describe('executeEmailSend', () => {
+  it('stop guard R4 (stop B): kill switch on -> AutomatedSendBlocked before Gmail is touched', async () => {
+    const { stopDouble, ON } = require('../../__tests__/helpers/automatedSendStopDouble');
+    stopDouble.always(ON);
+    try {
+      await expect(executeEmailSend(makeAction(), makeItem())).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+      expect(mockGmailSend).not.toHaveBeenCalled();
+    } finally {
+      stopDouble.reset();
+    }
+  });
+
   it('sends a threaded reply and returns a receipt with the new message/thread id', async () => {
     const receipt = await executeEmailSend(makeAction(), makeItem());
     expect(mockGmailSend).toHaveBeenCalledTimes(1);

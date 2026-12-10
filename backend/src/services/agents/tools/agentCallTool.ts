@@ -71,8 +71,15 @@ export interface CallDeps {
   /** VS4.6: `rollout` carries the lead and this call's once-a-day key, so a VOICE_ROLLOUT_PATHS path can allocate it. */
   dial: (p: { name: string; phone: string; prompt: string; context: { lead_name: string; lead_company?: string; lead_email?: string; step_goal?: string }; rollout?: { leadId: number; idempotencyKey: string } }) => Promise<{ success: boolean; data?: Record<string, unknown>; error?: string; status?: number }>;
   skipSummary: (reason: string) => string;
+  /** Stop guard R4: the shared kill-switch reader (strict, never throws). */
+  stop: () => Promise<{ stopped: boolean; cause: string }>;
   now: () => Date;
 }
+
+const STOPPED_RESULT: CallResult = {
+  outcome: 'refused', reason: 'paused',
+  summary: 'No call was placed: automated calls are paused right now. Offer the booking calendar or email instead.',
+};
 
 const digits = (p: string | null | undefined): string => String(p || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 
@@ -107,6 +114,8 @@ export async function placeAgentCall(raw: unknown, deps: CallDeps): Promise<Call
 
   const gate = await deps.gate(input.agentName);
   if (!gate.usable) return { outcome: 'refused', reason: gate.reason || 'tool_not_granted', summary: 'No call was placed: this agent is not allowed to place calls.' };
+  // Stop guard (R4 stop A): before the lead and consent lookups and the reservation.
+  if ((await deps.stop()).stopped) return STOPPED_RESULT;
 
   const lead = await deps.lead(input.leadId);
   if (!lead?.phone || digits(lead.phone).length < 7) return { outcome: 'refused', reason: 'no_phone', summary: 'No call was placed: there is no phone number on record. Capture their details first.' };
@@ -119,6 +128,8 @@ export async function placeAgentCall(raw: unknown, deps: CallDeps): Promise<Call
   const dialPhone = consent.redirectPhone || lead.phone;
 
   const row: CallRow = { leadId: lead.id, phone: dialPhone, agentName: input.agentName, purpose: input.purpose, key: callKey(input.agentName, lead.id, input.purpose, deps.now()), correlationId: input.correlationId ?? null };
+  // Stop guard (R4 stop B): the last check before the once-a-day key is claimed; nothing written.
+  if ((await deps.stop()).stopped) return STOPPED_RESULT;
   const reservation = await deps.reserve(row);
   if (!reservation) return { outcome: 'deduped', reason: 'already_called_today', summary: 'A call for this already went out today; no second call was placed.' };
 
@@ -217,6 +228,10 @@ export function defaultCallDeps(): CallDeps {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       const { voiceSkipSummary } = require('../../mayaTools/voiceSummaries');
       return voiceSkipSummary(reason);
+    },
+    stop: async () => {
+      const { readAutomatedSendStop } = await import('../../automatedSendStop');
+      return readAutomatedSendStop('agent_call_tool');
     },
     now: () => new Date(),
   };

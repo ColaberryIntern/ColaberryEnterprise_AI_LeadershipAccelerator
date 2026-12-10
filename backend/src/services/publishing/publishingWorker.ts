@@ -1,9 +1,11 @@
 import { ContentItem, ContentVariant, ContentItemMedia, MediaAsset, ExternalPublication, PlatformDeliveryEvent, PublishingJob, TrackedLink } from '../../models';
 import type { ContentItemStatus } from '../../models/ContentItem';
-import { isKillSwitchActive } from '../launchSafety';
+import { Op } from 'sequelize';
+import { socialPostingBlocked } from '../socialPostingGuard';
+import { holdPublishingJob, NOT_HELD_WHERE } from './publishingHold';
 import { transition } from '../content/contentWorkflow';
 import { isProviderKey, makeAdapterFactory, transportFromEnv, type AdapterFactory } from './adapterRegistry';
-import { dueJobsWhere, nextRetryDelayMs, shouldDeadLetter, type PublishingJobState } from './publishingQueueQuery';
+import { dueJobsWhere, nextRetryDelayMs, RUNNABLE_STATES, shouldDeadLetter, type PublishingJobState } from './publishingQueueQuery';
 import { ProviderPublishError, type PublishPayload, type PublishReceipt, type SocialProviderAdapter } from './socialProviderAdapter';
 import { pollFromMetadata } from '../content/pollSpec';
 
@@ -15,11 +17,14 @@ import { pollFromMetadata } from '../content/pollSpec';
  * before each external action. A batch that started under a green switch can outlive the
  * moment somebody flips it, and the second check is what makes "pause globally" mean now
  * rather than "after this batch". When it trips mid-batch the current job's claim is
- * released - back to the state it was found in, attempts untouched - so a pause is free.
- * It routes through `launchSafety.isKillSwitchActive()` because that is the one switch the
- * operations team already knows how to throw. Note that function fails OPEN (a settings read
- * error reads as "not active"); that is its contract for every agent in the repo and is not
- * changed here, but it is a stated limitation of this worker rather than a hidden one.
+ * held, attempts untouched. It routes through `socialPostingGuard.socialPostingBlocked()`, which
+ * asks the shared strict reader (stop-guard plan X1): a settings read error counts as STOPPED,
+ * and an injected `killSwitch` that throws is treated the same way (`haltNow`).
+ *
+ * NOTHING HELD RESUMES BY ITSELF (plan X5, design rule 4). Every due job the switch stops is
+ * held for a person (publishingHold.ts): its item goes back to `approved` with the jobs
+ * cancelled (release = Schedule / Publish now), or, where no legal transition exists, the job
+ * carries a `kill_switch_hold` marker this worker's read skips (release = Retry).
  *
  * FAILURES ARE CLASSIFIED BEFORE THEY ARE RETRIED. `ProviderPublishError.permanent` (or a
  * permanent validation result) goes straight to the dead-letter state with its reason - a
@@ -59,7 +64,7 @@ export interface WorkerRunResult {
 export function defaultWorkerDeps(overrides: Partial<WorkerDeps> = {}): WorkerDeps {
   return {
     now: () => new Date(),
-    killSwitch: isKillSwitchActive,
+    killSwitch: socialPostingBlocked,
     adapterFor: makeAdapterFactory(transportFromEnv()),
     workerId: `publishing-${process.pid}`,
     batchSize: 25,
@@ -214,10 +219,6 @@ export async function reconcileItemStatus(itemId: string, occurrence: string, no
   return target;
 }
 
-async function releaseClaim(job: PublishingJob, previous: PublishingJobState): Promise<void> {
-  await job.update({ state: previous, claimed_by: null, claimed_at: null });
-}
-
 async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, deps: WorkerDeps): Promise<'published' | 'failed' | 'retried' | 'deadLettered'> {
   const now = deps.now();
   const item = await ContentItem.findByPk(job.content_item_id);
@@ -305,19 +306,49 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
   return 'published';
 }
 
+/** The switch as a verdict: an injected reader that throws counts as stopped (fail closed). */
+async function haltNow(deps: WorkerDeps): Promise<boolean> {
+  try {
+    return await deps.killSwitch();
+  } catch (err) {
+    log('warn', 'kill_switch_read_failed', { treated_as: 'stopped', error_class: (err as Error)?.name ?? 'Error' });
+    return true;
+  }
+}
+
+/** Hold every due, unheld job so it does not publish by itself when the switch turns off (X5). */
+async function holdDueJobs(now: Date, deps: WorkerDeps): Promise<number> {
+  let held = 0;
+  const dueNow = await PublishingJob.findAll({ where: dueUnheldWhere(now), order: [['publish_at', 'ASC']], limit: deps.batchSize });
+  for (const job of dueNow) {
+    // Re-read: holding a sibling earlier in this loop may already have cancelled this one.
+    const fresh = await PublishingJob.findByPk(job.id);
+    if (!fresh || !RUNNABLE_STATES.includes(fresh.state as PublishingJobState)) continue;
+    await holdPublishingJob(fresh, fresh.state as PublishingJobState, 'kill_switch', now);
+    held += 1;
+  }
+  return held;
+}
+
+/** Due, and not already held for a person. */
+function dueUnheldWhere(now: Date): Record<string | symbol, unknown> {
+  return { [Op.and]: [dueJobsWhere(now), NOT_HELD_WHERE] };
+}
+
 export async function runDueJobs(overrides: Partial<WorkerDeps> = {}): Promise<WorkerRunResult> {
   const deps = defaultWorkerDeps(overrides);
   const result: WorkerRunResult = { halted: false, haltReason: null, claimed: 0, published: 0, failed: 0, retried: 0, deadLettered: 0, skipped: 0 };
 
-  if (await deps.killSwitch()) {
+  const now = deps.now();
+  if (await haltNow(deps)) {
     result.halted = true;
     result.haltReason = 'kill_switch_active';
-    log('warn', 'publishing_halted', { reason: result.haltReason, stage: 'before_claim' });
+    result.skipped += await holdDueJobs(now, deps);
+    log('warn', 'publishing_halted', { reason: result.haltReason, stage: 'before_claim', held: result.skipped });
     return result;
   }
 
-  const now = deps.now();
-  const due = await PublishingJob.findAll({ where: dueJobsWhere(now), order: [['publish_at', 'ASC']], limit: deps.batchSize });
+  const due = await PublishingJob.findAll({ where: dueUnheldWhere(now), order: [['publish_at', 'ASC']], limit: deps.batchSize });
 
   for (const job of due) {
     const previous = job.state as PublishingJobState;
@@ -330,13 +361,14 @@ export async function runDueJobs(overrides: Partial<WorkerDeps> = {}): Promise<W
     job.set({ state: 'claimed', claimed_by: deps.workerId, claimed_at: now });
 
     // Second check, right before the external action. A pause must mean now.
-    if (await deps.killSwitch()) {
-      await releaseClaim(job, previous);
+    if (await haltNow(deps)) {
+      // Held for a person (X5), attempts untouched, and so is the rest of what is due.
+      await holdPublishingJob(job, previous, 'kill_switch', now);
       result.claimed -= 1;
-      result.skipped += 1;
+      result.skipped += 1 + await holdDueJobs(now, deps);
       result.halted = true;
       result.haltReason = 'kill_switch_active';
-      log('warn', 'publishing_halted', { reason: result.haltReason, stage: 'before_publish', released_job: job.id }, job.id);
+      log('warn', 'publishing_halted', { reason: result.haltReason, stage: 'before_publish', held_job: job.id }, job.id);
       break;
     }
 

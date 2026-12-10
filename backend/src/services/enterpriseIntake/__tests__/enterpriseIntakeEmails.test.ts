@@ -4,16 +4,53 @@ const mockResolve = jest.fn();
 
 jest.mock('../../../config/env', () => ({ env: mockEnv }));
 jest.mock('../../emailService', () => ({
-  guardedSendMail: (o: any) => mockSendMail(o),
+  guardedSendMail: (...a: any[]) => mockSendMail(...a),
   resolveEmailRecipient: (...a: any[]) => mockResolve(...a),
   htmlToPlainText: (h: string) => h.replace(/<[^>]+>/g, ''),
   emailHeaders: (tag: string) => ({ 'X-Tag': tag }),
 }));
+jest.mock('../../automatedSendStop', () =>
+  require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
 import {
   EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, demoReadySubject, sendAliBrief, sendDemoReady, sendInterviewReminder,
 } from '../enterpriseIntakeEmails';
+import { stopDouble, ON, UNREADABLE } from '../../__tests__/helpers/automatedSendStopDouble';
+
+describe('stop guard R4', () => {
+  afterEach(() => stopDouble.reset());
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('%s: the client reminder throws AutomatedSendBlocked and nothing is sent', async (_l, v) => {
+    stopDouble.always(v);
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it("Ali's brief goes to staff and is exempt", async () => {
+    stopDouble.always(ON);
+    await sendAliBrief('Meeting Monday: Acme', '<p>x</p>');
+    expect(mockSendMail).toHaveBeenCalledTimes(1);
+    // Release 5: the transport purpose agrees with R4's classification.
+    expect(mockSendMail.mock.calls[0][1]).toBe('staff');
+  });
+
+  it('release 5: the client reminder goes out as automated', async () => {
+    await sendInterviewReminder(DATA);
+    expect(mockSendMail.mock.calls[0][1]).toBe('automated');
+  });
+
+  it.each([['flag on', ON], ['unreadable', UNREADABLE]])('%s: the demo-ready email (5-minute sweep) throws AutomatedSendBlocked and nothing is sent', async (_l, v) => {
+    stopDouble.always(v);
+    await expect(sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true })).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it('release 5: the demo-ready email goes out as automated', async () => {
+    await sendDemoReady({ to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true });
+    expect(mockSendMail.mock.calls[0][1]).toBe('automated');
+  });
+});
 
 const DATA = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', link: 'https://enterprise.colaberry.ai/demo-pilot?intake=x', meetingWhen: 'Monday, November 23 at 9:00 AM Central' };
 
@@ -48,7 +85,13 @@ describe('interview reminder', () => {
     mockEnv.mandrillApiKey = '';
     await expect(sendInterviewReminder(DATA)).rejects.toBeInstanceOf(EmailNotSent);
     mockEnv.mandrillApiKey = 'k';
+    // Release 5: a kill-switch stub at the transport is the same hold as stop B, so it throws the
+    // shared hold class (the caller restores claim and attempt), not EmailNotSent (a counted failure).
     mockSendMail.mockResolvedValue({ response: 'blocked_by_kill_switch' });
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked' });
+    mockSendMail.mockResolvedValue({ response: 'blocked_by_kill_switch_unreadable' });
+    await expect(sendInterviewReminder(DATA)).rejects.toMatchObject({ error_class: 'AutomatedSendBlocked', cause_code: 'unreadable' });
+    mockSendMail.mockResolvedValue({ response: 'blocked_by_dev_email_guard' });
     await expect(sendInterviewReminder(DATA)).rejects.toBeInstanceOf(EmailNotSent);
     mockSendMail.mockRejectedValue(new Error('ECONNRESET'));
     await expect(sendInterviewReminder(DATA)).rejects.toThrow('ECONNRESET');

@@ -210,6 +210,9 @@ async function main(): Promise<void> {
       intro: introFor(new Date(row.created_at)),
       hideHighlights: true,
       closing: CLOSING,
+      // Release 5: a bulk recovery sweep is automated contact, so an emergency stop holds it.
+      // Tagging it `login` would let a batch run during a stop.
+      purpose: 'automated',
     });
 
     if (result.sent) sent += 1;

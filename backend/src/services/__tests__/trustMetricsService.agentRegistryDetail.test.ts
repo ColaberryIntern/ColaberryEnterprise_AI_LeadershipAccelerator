@@ -14,7 +14,7 @@ jest.mock('../../models/ChatConversation', () => ({ __esModule: true, default: {
 jest.mock('../../models/AgentWriteAudit', () => ({ __esModule: true, default: { count: jest.fn(), findAll: jest.fn() } }));
 jest.mock('../../models/AiEvent', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock('../../models/AiAgent', () => ({ __esModule: true, default: { findAll: jest.fn(), findOne: jest.fn() } }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: jest.fn() }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../systemControlService', () => ({ isSafeModeActive: jest.fn() }));
 jest.mock('../agentPermissionService', () => ({ getAgentPermission: jest.fn() }));
 jest.mock('../trustRubric', () => ({

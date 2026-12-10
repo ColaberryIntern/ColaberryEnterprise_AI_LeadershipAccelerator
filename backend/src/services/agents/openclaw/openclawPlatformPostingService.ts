@@ -1,22 +1,10 @@
 import axios from 'axios';
 import crypto from 'crypto';
-import { isKillSwitchActive } from '../../launchSafety';
+import type { PostResult } from './openclawPostingShared';
+import { assertSocialPostingAllowed } from '../../socialPostingGuard';
 
-interface PostResult {
-  post_url: string;
-  platform_post_id: string;
-}
-
-/**
- * SECURITY (TBI audit P0-2): social posting must be stoppable by the global kill switch.
- * Throws when the switch is active so the calling orchestrator/quality-gate aborts the post
- * (these functions have no skip-return shape; an Error is the clear abort signal here).
- */
-async function assertPostingAllowed(platform: string): Promise<void> {
-  if (await isKillSwitchActive()) {
-    throw new Error(`Social posting to ${platform} blocked: global kill switch is active`);
-  }
-}
+// Article publishers moved to openclawArticlePublishingService.ts; re-exported so existing imports keep working.
+export { publishArticleToDevTo, publishArticleToHashnode } from './openclawArticlePublishingService';
 
 /**
  * Post a comment on a Dev.to article via their API.
@@ -27,7 +15,7 @@ export async function postToDevTo(
   bodyMarkdown: string,
   articleUrl?: string,
 ): Promise<PostResult> {
-  await assertPostingAllowed('Dev.to');
+  await assertSocialPostingAllowed('devto', 'before_submit');
 
   const apiKey = process.env.DEVTO_API_KEY;
   if (!apiKey) throw new Error('DEVTO_API_KEY not configured');
@@ -45,6 +33,8 @@ export async function postToDevTo(
     // Other errors (rate limit etc.) — proceed anyway
   }
 
+  // Second check: the GET above is a network round trip the flag can flip during.
+  await assertSocialPostingAllowed('devto', 'before_submit');
   const resp = await axios.post(
     'https://dev.to/api/v1/comments',
     {
@@ -93,7 +83,7 @@ export async function postToHashnode(
   contentMarkdown: string,
   articleUrl?: string,
 ): Promise<PostResult> {
-  await assertPostingAllowed('Hashnode');
+  await assertSocialPostingAllowed('hashnode', 'before_submit');
 
   const token = process.env.HASHNODE_ACCESS_TOKEN;
   if (!token) throw new Error('HASHNODE_ACCESS_TOKEN not configured');
@@ -211,6 +201,7 @@ export async function postToDiscourse(
   content: string,
   forumEnvPrefix?: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('discourse', 'before_submit');
   // Try forum-specific env vars, fall back to generic
   const prefix = forumEnvPrefix || 'DISCOURSE';
   const apiKey = process.env[`${prefix}_API_KEY`] || process.env.DISCOURSE_API_KEY;
@@ -251,6 +242,7 @@ export async function postToTwitter(
   tweetId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('twitter', 'before_submit');
   const apiKey = process.env.TWITTER_API_KEY;
   const apiSecret = process.env.TWITTER_API_SECRET;
   const accessToken = process.env.TWITTER_ACCESS_TOKEN;
@@ -310,6 +302,7 @@ export async function postToBluesky(
   content: string,
   parentCid?: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('bluesky', 'before_submit');
   const handle = process.env.BLUESKY_HANDLE;
   const appPassword = process.env.BLUESKY_APP_PASSWORD;
   if (!handle || !appPassword) throw new Error('BLUESKY_HANDLE and BLUESKY_APP_PASSWORD not configured');
@@ -335,6 +328,7 @@ export async function postToBluesky(
 
   // Create reply record
   const rkey = Date.now().toString(36) + crypto.randomBytes(4).toString('hex');
+  await assertSocialPostingAllowed('bluesky', 'before_submit'); // after the session/thread round trips
   const resp = await axios.post('https://bsky.social/xrpc/com.atproto.repo.createRecord', {
     repo: did,
     collection: 'app.bsky.feed.post',
@@ -370,6 +364,7 @@ export async function postToYouTube(
   videoId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('youtube', 'before_submit');
   const clientId = process.env.YOUTUBE_CLIENT_ID;
   const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
   const refreshToken = process.env.YOUTUBE_REFRESH_TOKEN;
@@ -388,6 +383,7 @@ export async function postToYouTube(
   if (!accessToken) throw new Error('YouTube token refresh failed');
 
   // Post comment
+  await assertSocialPostingAllowed('youtube', 'before_submit'); // after the token refresh round trip
   const resp = await axios.post(
     'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet',
     {
@@ -421,6 +417,7 @@ export async function postToProductHunt(
   postId: string,
   content: string,
 ): Promise<PostResult> {
+  await assertSocialPostingAllowed('producthunt', 'before_submit');
   const token = process.env.PRODUCTHUNT_ACCESS_TOKEN;
   if (!token) throw new Error('PRODUCTHUNT_ACCESS_TOKEN not configured');
 
@@ -453,123 +450,6 @@ export async function postToProductHunt(
   return {
     post_url: comment.url || `https://www.producthunt.com/posts/${postId}#comment-${comment.id}`,
     platform_post_id: String(comment.id),
-  };
-}
-
-// ─── Article Publishing (Tier 2: Original Articles) ─────────────────────────
-
-/**
- * Publish an article to Dev.to via their API.
- * Articles are created as drafts (published: false) for admin review.
- * Requires DEVTO_API_KEY environment variable.
- */
-export async function publishArticleToDevTo(
-  title: string,
-  bodyMarkdown: string,
-  tags: string[] = ['ai', 'machinelearning', 'programming'],
-  series?: string,
-): Promise<PostResult> {
-  await assertPostingAllowed('Dev.to article');
-
-  const apiKey = process.env.DEVTO_API_KEY;
-  if (!apiKey) throw new Error('DEVTO_API_KEY not configured');
-
-  const resp = await axios.post(
-    'https://dev.to/api/articles',
-    {
-      article: {
-        title,
-        body_markdown: bodyMarkdown,
-        tags: tags.slice(0, 4), // Dev.to max 4 tags
-        published: false, // Draft -admin reviews before publishing
-        ...(series ? { series } : {}),
-      },
-    },
-    {
-      headers: {
-        'api-key': apiKey,
-        'Content-Type': 'application/json',
-      },
-      timeout: 20000,
-    },
-  );
-
-  const article = resp.data;
-  if (!article?.id) throw new Error('Dev.to article creation returned no ID');
-
-  return {
-    post_url: article.url || `https://dev.to/dashboard/${article.id}`,
-    platform_post_id: String(article.id),
-  };
-}
-
-/**
- * Publish an article to Hashnode via their GraphQL API.
- * Articles are created as drafts.
- * Requires HASHNODE_ACCESS_TOKEN and HASHNODE_PUBLICATION_ID environment variables.
- */
-export async function publishArticleToHashnode(
-  title: string,
-  contentMarkdown: string,
-  tags: string[] = ['artificial-intelligence', 'machine-learning'],
-  publicationId?: string,
-): Promise<PostResult> {
-  const token = process.env.HASHNODE_ACCESS_TOKEN;
-  const pubId = publicationId || process.env.HASHNODE_PUBLICATION_ID;
-  if (!token) throw new Error('HASHNODE_ACCESS_TOKEN not configured');
-  if (!pubId) throw new Error('HASHNODE_PUBLICATION_ID not configured');
-
-  // Convert tag names to Hashnode tag format
-  const tagObjects = tags.slice(0, 5).map(t => ({
-    slug: t.toLowerCase().replace(/\s+/g, '-'),
-    name: t,
-  }));
-
-  const mutation = `mutation PublishPost($input: PublishPostInput!) {
-    publishPost(input: $input) {
-      post {
-        id
-        slug
-        url
-      }
-    }
-  }`;
-
-  const resp = await axios.post(
-    'https://gql.hashnode.com',
-    {
-      query: mutation,
-      variables: {
-        input: {
-          title,
-          contentMarkdown,
-          tags: tagObjects,
-          publicationId: pubId,
-          // Hashnode doesn't have a draft flag in publishPost -
-          // use createDraft mutation instead if available
-        },
-      },
-    },
-    {
-      headers: {
-        Authorization: token,
-        'Content-Type': 'application/json',
-      },
-      timeout: 20000,
-    },
-  );
-
-  const errors = resp.data?.errors;
-  if (errors && errors.length > 0) {
-    throw new Error(`Hashnode API error: ${errors[0].message}`);
-  }
-
-  const post = resp.data?.data?.publishPost?.post;
-  if (!post?.id) throw new Error('Hashnode article creation returned no ID');
-
-  return {
-    post_url: post.url || `https://hashnode.com/post/${post.slug || post.id}`,
-    platform_post_id: String(post.id),
   };
 }
 

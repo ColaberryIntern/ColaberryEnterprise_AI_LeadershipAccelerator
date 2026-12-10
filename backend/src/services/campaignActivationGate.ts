@@ -1,6 +1,8 @@
 import { Campaign, CampaignLead } from '../models';
 import { checkLeadSendable } from './communicationSafetyService';
 import { validateCampaignForPublish } from './campaignLinkService';
+import { readAutomatedSendStop } from './automatedSendStop';
+import type { AutomatedSendStopVerdict } from './automatedSendStop';
 
 /**
  * The activation readiness gate (C6.10).
@@ -263,7 +265,27 @@ export async function evaluateActivationReadiness(campaignId: string): Promise<G
  * the situation in which somebody would reach for the hatch.
  */
 export async function assertActivationAllowed(campaignId: string): Promise<GateReport> {
-  const report = await evaluateActivationReadiness(campaignId);
+  const evaluated = await evaluateActivationReadiness(campaignId);
+  const report = withKillSwitchCheck(evaluated, await readAutomatedSendStop('campaign_activation'));
   if (!report.allowed) throw new ActivationBlockedError(report);
   return report;
+}
+
+/**
+ * Stop guard R2 (trace 2.9, rules 5 and 7): no campaign is made active while automated contact
+ * is stopped, or while nobody can tell whether it is (strict read; unreadable = stopped).
+ * Added at the assert, not to GATE_CHECKS, so the read-only readiness report is unchanged.
+ */
+export function withKillSwitchCheck(report: GateReport, stop: AutomatedSendStopVerdict): GateReport {
+  if (!stop.stopped) return report;
+  const detail = stop.cause === 'flag_on'
+    ? 'the kill switch is on: automated contact is stopped'
+    : 'the kill switch could not be read, so automated contact is treated as stopped';
+  const result: GateResult = { id: 'kill_switch', label: 'Automated contact not stopped', owner: 'system', automated: true, passed: false, detail };
+  return {
+    ...report,
+    results: [...report.results, result],
+    blockers: [...report.blockers, `kill_switch (${detail})`],
+    allowed: false,
+  };
 }

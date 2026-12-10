@@ -56,6 +56,7 @@ jest.mock('../../services/maya/mayaReplyDraftService', () => ({ maybeDraftMayaRe
 // Agent comms (2026-11-22): no agent owns these addresses here, so the router steps aside deterministically
 // (rather than by its DB lookup failing). Agent routing itself: mandrillInboundAgentRouting.test.ts.
 jest.mock('../../services/agents/email/agentEmailIdentity', () => ({ agentForRecipient: async () => null, isAgentOwnAddress: () => false }));
+jest.mock('../../services/automatedSendStop', () => require('../../services/__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { Lead } from '../../models';
 import { handleMandrillInbound } from '../mandrillWebhookController';

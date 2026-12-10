@@ -224,6 +224,35 @@ jobs:
       - name: node --test scripts/gov/__tests__/
         run: node --test scripts/gov/__tests__/
 
+  deploy-script-tests:
+    name: Deploy script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # scripts/deploy-prod.sh decides what goes live and whether the emergency restart keeps
+    # working. The stub suites model Docker; the real Docker test runs the script against
+    # Docker 29.2.1 (containerd image store) INSIDE a throwaway privileged dind container on
+    # this GitHub-hosted runner, never on a real host. Owner approved this job with the
+    # deploy-tag plan (2026-12-01). Forks are skipped, and a skipped run is NOT a pass.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the real Docker test reads the PR 4593 script (f4366faa0) for its contrast case
+      - name: Syntax
+        run: for f in scripts/deploy-prod.sh scripts/__tests__/deployProd*.sh scripts/__tests__/lib/realdocker/*.sh; do bash -n "$f"; done
+      - name: Restart mode (stub)
+        run: bash scripts/__tests__/deployProdRestart.test.sh
+      - name: Registry mode (modelled Docker records)
+        run: bash scripts/__tests__/deployProdRegistry.test.sh
+      - name: Real Docker test guards (stub only)
+        run: bash scripts/__tests__/deployProdRealDockerGuards.test.sh
+      - name: Real Docker test (R1 to R10, mutations)
+        env:
+          DEPLOY_REAL_DOCKER_TEST: throwaway-github-runner
+        run: bash scripts/__tests__/deployProdRealDocker.test.sh
+
   send-as-ali-tests:
     name: Send-as-Ali guards
     runs-on: ubuntu-latest

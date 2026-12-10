@@ -5,7 +5,7 @@ jest.mock('../../models/ChatConversation', () => ({ __esModule: true, default: {
 jest.mock('../../models/AgentWriteAudit', () => ({ __esModule: true, default: { count: jest.fn() } }));
 jest.mock('../../models/AiEvent', () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock('../../models/AiAgent', () => ({ __esModule: true, default: { findAll: jest.fn(), findOne: jest.fn() } }));
-jest.mock('../launchSafety', () => ({ isKillSwitchActive: jest.fn() }));
+jest.mock('../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../systemControlService', () => ({ isSafeModeActive: jest.fn() }));
 // See trustMetricsService.agentRoster.test.ts for why this whole module is mocked rather than
 // its models: agentPermissionService pulls in the real models/index.ts association file, which

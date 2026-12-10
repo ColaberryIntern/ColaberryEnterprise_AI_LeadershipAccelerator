@@ -57,6 +57,7 @@ jest.mock('../../inbox/inboxSyncBackoff', () => ({ getBackoffStatus: () => ({ co
 jest.mock('../../ops/basecampToken', () => ({ getBcToken: () => 'tok' }));
 const bcPost = jest.fn(async () => ({ id: 1, created_at: 'x' }));
 jest.mock('../../ops/basecampClient', () => ({ bcGet: async () => ({ id: 1 }), bcPost: (...a: any[]) => bcPost(...a), bcPut: jest.fn() }));
+jest.mock('../../automatedSendStop', () => require('../../__tests__/helpers/automatedSendStopDouble').automatedSendStopModule());
 
 import { detectPromptInjectionSignals, itemInjectionSignals } from '../promptSafety';
 import { generatePlan } from '../caseActionPlanner';

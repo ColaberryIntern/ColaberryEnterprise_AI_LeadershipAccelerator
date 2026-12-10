@@ -6,7 +6,8 @@
  * Then the two properties the task exists to prove:
  *   - running the worker again publishes nothing twice (idempotent by construction);
  *   - an active kill switch prevents the queued external action - before any claim, and
- *     again if it trips between claiming a job and calling the adapter.
+ *     again if it trips between claiming a job and calling the adapter - and what it held
+ *     waits for a person (stop-guard X5): a later tick with the switch off publishes nothing.
  */
 
 jest.mock('../../../models', () => {
@@ -17,16 +18,18 @@ jest.mock('../../../models/BrandGovernanceRule', () => {
   const models = require('../../../models');
   return { __esModule: true, default: models.BrandGovernanceRule };
 });
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: jest.fn(async () => false) }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn(async () => false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import * as mockedModels from '../../../models';
 import { type FakeModelSet, resetAll } from './fakeModels';
 import { generateItemVariants, validateItem } from '../../content/composerService';
 import { generateItemLinks } from '../../content/composerLinkService';
-import { schedule, sendForApproval } from '../../content/composerActionService';
+import { publishNow, schedule, sendForApproval } from '../../content/composerActionService';
 import { decideApproval } from '../../content/contentApprovalService';
 import { DryRunAdapter } from '../dryRunAdapter';
 import { runDueJobs } from '../publishingWorker';
+import { retryJob } from '../publishingReceiptService';
+import * as launchSafety from '../../launchSafety';
 import type { ProviderKey } from '../providerCapabilities';
 
 const models = mockedModels as unknown as FakeModelSet;
@@ -177,20 +180,27 @@ describe('compose -> approval -> scheduled job -> receipt, dry-run adapter only'
 });
 
 describe('an active kill switch prevents the queued external action', () => {
-  it('before any claim: nothing is claimed, nothing is called, jobs stay pending', async () => {
+  // Stop-guard X5: a held job never resumes by itself. Before R3 these tests asserted the
+  // opposite (jobs left `pending`, and "a later tick with the switch off publishes them
+  // normally"); that auto-resume is exactly what plan X5 / design rule 4 removed.
+
+  it('before any claim: nothing is claimed or called; the item goes back to approved, its jobs cancelled', async () => {
     const itemId = await compose();
     await approveAndSchedule(itemId);
     const { factory, made } = adapters();
     const r = await runDueJobs({ now: () => AFTER, killSwitch: async () => true, adapterFor: factory, workerId: 'w-1' });
     expect(r).toMatchObject({ halted: true, haltReason: 'kill_switch_active', claimed: 0, published: 0 });
-    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['pending', 'pending']);
-    expect(models.PublishingJob.rows.every((j) => j.attempts === 0 && j.claimed_by === null)).toBe(true);
+    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['cancelled', 'cancelled']);
+    expect(models.PublishingJob.rows.every((j) => j.attempts === 0 && j.claimed_by === null && j.last_error == null && j.dead_lettered_at == null)).toBe(true);
     expect(made.size).toBe(0);
     expect(models.ExternalPublication.rows).toHaveLength(0);
-    expect((await models.ContentItem.findByPk(itemId))!.status).toBe('scheduled');
+    const item = (await models.ContentItem.findByPk(itemId))!;
+    expect(item.status).toBe('approved');
+    expect(item.human_approved).toBe(true);
+    expect(models.PlatformDeliveryEvent.rows.filter((e) => e.event_type === 'kill_switch_hold')).toHaveLength(2);
   });
 
-  it('tripped between the claim and the call: the claim is released and no adapter is invoked', async () => {
+  it('tripped between the claim and the call: no adapter is invoked, and a later tick with the switch OFF publishes nothing', async () => {
     const itemId = await compose();
     await approveAndSchedule(itemId);
     const { factory, made } = adapters();
@@ -199,11 +209,85 @@ describe('an active kill switch prevents the queued external action', () => {
     const r = await runDueJobs({ now: () => AFTER, killSwitch: flipsAfterFirstCheck, adapterFor: factory, workerId: 'w-1' });
     expect(r.halted).toBe(true);
     expect(r.published).toBe(0);
-    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['pending', 'pending']);
+    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['cancelled', 'cancelled']);
     expect(models.PublishingJob.rows.every((j) => j.claimed_by === null && j.attempts === 0)).toBe(true);
     expect(made.size).toBe(0);
-    // And a later tick with the switch off publishes them normally - a pause cost nothing.
+    // X5: switch off -> nothing held resumes by itself.
     const later = await runDueJobs({ now: () => AFTER, killSwitch: async () => false, adapterFor: factory, workerId: 'w-1' });
-    expect(later.published).toBe(2);
+    expect(later).toMatchObject({ claimed: 0, published: 0 });
+    expect(made.size).toBe(0);
+    // A person releases it: Publish now mints fresh jobs, and those publish.
+    await publishNow(itemId, AFTER);
+    const released = await runDueJobs({ now: () => AFTER, killSwitch: async () => false, adapterFor: factory, workerId: 'w-1' });
+    expect(released.published).toBe(2);
+  });
+
+  it('tripped mid-batch: the rest of the due batch (another item) is held too, not left for the next tick', async () => {
+    const first = await compose();
+    await approveAndSchedule(first);
+    // A second scheduled item with one due job, queued after the first item's two.
+    const firstItem = (await models.ContentItem.findByPk(first))!;
+    const secondItem = await models.ContentItem.create({ tenant_id: 't-1', brand_id: firstItem.brand_id, title: 'Second', canonical_body: 'b', content_type: 'text', status: 'scheduled', revision: 1, human_approved: true });
+    const second = secondItem.id;
+    const template = models.PublishingJob.rows[0];
+    await models.PublishingJob.create({
+      tenant_id: 't-1', brand_id: template.brand_id, content_item_id: second, content_variant_id: null, provider: template.provider,
+      publish_at: template.publish_at, scheduled_occurrence: template.scheduled_occurrence, content_revision: 1,
+      idempotency_key: `${second}:manual`, state: 'pending', attempts: 0, max_attempts: 3, policy_snapshot: {},
+    });
+    const { factory, made } = adapters();
+    let checks = 0;
+    const r = await runDueJobs({ now: () => AFTER, killSwitch: async () => { checks += 1; return checks > 1; }, adapterFor: factory, workerId: 'w-1' });
+    expect(r.published).toBe(0);
+    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['cancelled', 'cancelled', 'cancelled']);
+    expect((await models.ContentItem.findByPk(second))!.status).toBe('approved');
+    const later = await runDueJobs({ now: () => AFTER, killSwitch: async () => false, adapterFor: factory, workerId: 'w-1' });
+    expect(later.published).toBe(0);
+    expect(made.size).toBe(0);
+  });
+
+  it('an unreadable switch (the reader throws) halts and holds, the same as on', async () => {
+    const itemId = await compose();
+    await approveAndSchedule(itemId);
+    const { factory, made } = adapters();
+    const r = await runDueJobs({ now: () => AFTER, killSwitch: async () => { throw new Error('db down'); }, adapterFor: factory, workerId: 'w-1' });
+    expect(r).toMatchObject({ halted: true, claimed: 0, published: 0 });
+    expect(made.size).toBe(0);
+    expect(models.PublishingJob.rows.every((j) => j.attempts === 0)).toBe(true);
+    expect((await models.ContentItem.findByPk(itemId))!.status).toBe('approved');
+  });
+
+  it('default deps read the strict switch: a settings read error halts (fail closed)', async () => {
+    const itemId = await compose();
+    await approveAndSchedule(itemId);
+    const { factory, made } = adapters();
+    (launchSafety.isKillSwitchActive as jest.Mock).mockRejectedValueOnce(new Error('settings unreadable'));
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const r = await runDueJobs({ now: () => AFTER, adapterFor: factory, workerId: 'w-1' });
+    errSpy.mockRestore();
+    expect(r.halted).toBe(true);
+    expect(made.size).toBe(0);
+  });
+
+  it('no legal transition (item already publishing): jobs keep their state with a hold marker; only a person\'s Retry releases them', async () => {
+    const itemId = await compose();
+    await approveAndSchedule(itemId);
+    const item = (await models.ContentItem.findByPk(itemId))!;
+    await item.update({ status: 'publishing' });
+    const { factory, made } = adapters();
+    await runDueJobs({ now: () => AFTER, killSwitch: async () => true, adapterFor: factory, workerId: 'w-1' });
+    expect(models.PublishingJob.rows.map((j) => j.state)).toEqual(['pending', 'pending']);
+    expect(models.PublishingJob.rows.every((j) => j.policy_snapshot.kill_switch_hold === true && j.attempts === 0)).toBe(true);
+    expect((await models.ContentItem.findByPk(itemId))!.status).toBe('publishing');
+    // X5: switch off -> the marked jobs are skipped.
+    const later = await runDueJobs({ now: () => AFTER, killSwitch: async () => false, adapterFor: factory, workerId: 'w-1' });
+    expect(later).toMatchObject({ claimed: 0, published: 0 });
+    expect(made.size).toBe(0);
+    // A person retries one job: only that one publishes.
+    const first = models.PublishingJob.rows[0];
+    await retryJob(first.id, REVIEWER);
+    expect(first.policy_snapshot.kill_switch_hold).toBeUndefined();
+    const released = await runDueJobs({ now: () => AFTER, killSwitch: async () => false, adapterFor: factory, workerId: 'w-1' });
+    expect(released.published).toBe(1);
   });
 });

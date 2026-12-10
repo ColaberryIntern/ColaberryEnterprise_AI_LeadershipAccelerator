@@ -32,13 +32,14 @@ import Enrollment from '../../models/Enrollment';
 import { env } from '../../config/env';
 import { clientDemoView } from './enterpriseIntakeDemo';
 import { sendDemoReady } from './enterpriseIntakeEmails';
+import { isAutomatedSendBlocked, readAutomatedSendStop } from '../automatedSendStop';
 
 export const MAX_READY_ATTEMPTS = 3;
 export const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 export const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const READY_PER_SWEEP = 10;
 
-export type ReadyResult = 'sent' | 'not_ready' | 'not_due' | 'claimed_elsewhere' | 'no_sign_in' | 'failed';
+export type ReadyResult = 'sent' | 'not_ready' | 'not_due' | 'claimed_elsewhere' | 'no_sign_in' | 'held' | 'failed';
 
 const log = (event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, error_class?: string) =>
   (outcome === 'failure' ? console.error : console.log)(JSON.stringify({
@@ -79,6 +80,13 @@ export async function notifyReadyOne(intake: EnterpriseIntake, now = new Date())
   const view = await clientDemoView(intake, now);
   if (view.state !== 'ready') return 'not_ready';
 
+  // Stop guard stop A: before the claim, so a stop costs no attempt.
+  const stop = await readAutomatedSendStop('enterprise_demo_ready');
+  if (stop.stopped) {
+    log('enterprise_demo_ready_held', 'failure', { intake_id: intake.id, cause: stop.cause, reason: 'kill_switch' }, 'AutomatedSendBlocked');
+    return 'held';
+  }
+
   const attempts = intake.demo_ready_email_attempts || 0;
   const [n] = await EnterpriseIntake.update(
     { demo_ready_email_sent_at: now, demo_ready_email_attempts: attempts + 1 } as Partial<EnterpriseIntake>,
@@ -96,6 +104,15 @@ export async function notifyReadyOne(intake: EnterpriseIntake, now = new Date())
     log('enterprise_demo_ready_email_sent', 'success', { intake_id: intake.id, attempt: attempts + 1, has_demo: Boolean(view.demoUrl) });
     return 'sent';
   } catch (err) {
+    if (isAutomatedSendBlocked(err)) {
+      // Stop B fired after the claim: release it AND give the attempt back, so a stop is never a failure.
+      await EnterpriseIntake.update(
+        { demo_ready_email_sent_at: null, demo_ready_email_attempts: attempts } as Partial<EnterpriseIntake>,
+        { where: { id: intake.id } as Record<string, unknown> },
+      ).catch((e) => log('enterprise_demo_ready_release_failed', 'failure', { intake_id: intake.id, message: messageOf(e) }, 'UpstreamUnavailable'));
+      log('enterprise_demo_ready_held', 'failure', { intake_id: intake.id, reason: 'kill_switch' }, 'AutomatedSendBlocked');
+      return 'held';
+    }
     await EnterpriseIntake.update({ demo_ready_email_sent_at: null } as Partial<EnterpriseIntake>, { where: { id: intake.id } as Record<string, unknown> })
       .catch((e) => log('enterprise_demo_ready_release_failed', 'failure', { intake_id: intake.id, message: messageOf(e) }, 'UpstreamUnavailable'));
     const dead = attempts + 1 >= MAX_READY_ATTEMPTS;

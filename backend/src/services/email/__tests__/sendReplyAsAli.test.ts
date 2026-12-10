@@ -18,7 +18,7 @@ const mockBuildCampaignMessage = jest.fn((input: any) => ({ built: true, ...inpu
 let mockIsDev = false;
 
 jest.mock('../../../config/featureFlags', () => ({ get isDev() { return mockIsDev; } }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: () => mockKillSwitch() }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKillSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../idempotentSend', () => ({
   sendOnce: (...args: unknown[]) => mockSendOnce(...args),
 }));
@@ -73,6 +73,17 @@ describe('refusals that must happen BEFORE the ledger is claimed', () => {
       outcome: 'skipped', reason: 'kill_switch_active',
     });
     expect(mockSendOnce).not.toHaveBeenCalled();
+  });
+
+  it('stop guard R4: an UNREADABLE kill switch also skips without claiming (strict reader)', async () => {
+    mockKillSwitch.mockRejectedValue(new Error('database unavailable'));
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(sendReplyAsAli(BASE)).resolves.toEqual({
+      outcome: 'skipped', reason: 'kill_switch_active',
+    });
+    expect(mockSendOnce).not.toHaveBeenCalled();
+    err.mockRestore();
   });
 
   it('skips in a dev process without claiming', async () => {

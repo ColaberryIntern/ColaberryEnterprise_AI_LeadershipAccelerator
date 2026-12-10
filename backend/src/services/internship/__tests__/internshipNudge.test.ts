@@ -15,7 +15,7 @@ const mockKillSwitch = jest.fn();
 
 jest.mock('../../email/idempotentSend', () => ({ sendOnce: (...a: unknown[]) => mockSendOnce(...a) }));
 jest.mock('../../emailService', () => ({ guardedSendMail: (...a: unknown[]) => mockGuardedSend(...a) }));
-jest.mock('../../launchSafety', () => ({ isKillSwitchActive: () => mockKillSwitch() }));
+jest.mock('../../launchSafety', () => { const __m = ({ isKillSwitchActive: () => mockKillSwitch() }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import {
   sendNudge, renderNudge, nudgeBusinessEventId, isNudgeTemplate, NUDGE_TEMPLATES,
@@ -159,6 +159,15 @@ describe('it cannot send twice', () => {
 });
 
 describe('the stops', () => {
+  it('stop guard R4: an UNREADABLE switch is a stop, not a send', async () => {
+    mockKillSwitch.mockRejectedValue(new Error('settings table unreachable'));
+    const out: any = await sendNudge({ ...base, dryRun: false });
+    expect(out.outcome).toBe('skipped');
+    expect(out.reason).toBe('kill_switch_active');
+    expect(mockSendOnce).not.toHaveBeenCalled();
+    expect(mockGuardedSend).not.toHaveBeenCalled();
+  });
+
   it('refuses while the kill switch is active', async () => {
     mockKillSwitch.mockResolvedValue(true);
 

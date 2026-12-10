@@ -37,7 +37,7 @@ interface Deps {
 
 async function sendAlert(to: string, subject: string, html: string): Promise<void> {
   const r = await resolveEmailRecipient(to, subject);
-  await guardedSendMail({ from: RECAP_FROM, to: r.to, subject: r.subject, html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
+  await guardedSendMail({ from: RECAP_FROM, to: r.to, subject: r.subject, html, text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }, 'staff');
 }
 
 const isQuota = (e: unknown) => {

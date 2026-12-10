@@ -114,7 +114,7 @@ async function sendOne(to: string, mail: Email, eventId: string, ics?: string): 
       from, to: r.to, subject: r.subject, html: mail.html, text: mail.text,
       ...(ics ? { icalEvent: { method: 'PUBLISH', filename: 'interview.ics', content: ics } } : {}),
       headers: { 'X-MC-Tags': 'hire-interview', 'X-MC-Metadata': JSON.stringify({ business_event_id: eventId }) },
-    });
+    }, 'automated');
     return info.messageId
       ? { ok: true, messageId: String(info.messageId) }
       : { ok: false, errorClass: 'SendBlocked', error: 'blocked by kill switch or dev guard' };

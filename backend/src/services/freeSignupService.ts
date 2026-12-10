@@ -563,7 +563,8 @@ export async function createFreeAccount(input: FreeSignupInput): Promise<FreeSig
   // therefore passes neither the brand gate nor the marketing-consent gate.
   if (disposition === 'created' && !input.quiet) {
     const { sendPortalWelcome } = await import('./welcome/sendPortalWelcome');
-    await sendPortalWelcome({ enrollment, leadId });
+    // Release 5: the person just signed up and this carries their sign-in link.
+    await sendPortalWelcome({ enrollment, leadId, purpose: 'login' });
   }
 
   return {

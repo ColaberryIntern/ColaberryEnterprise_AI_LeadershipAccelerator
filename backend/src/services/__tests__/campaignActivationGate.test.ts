@@ -15,7 +15,13 @@ const m = {
   sendable: jest.fn(),
   validate: jest.fn(),
   update: jest.fn(),
+  strict: jest.fn(),
 };
+
+// The real X1 reader (automatedSendStop) runs on top of this strict flag read.
+jest.mock('../launchSafety', () => ({
+  isKillSwitchActiveStrict: (...a: unknown[]) => m.strict(...a),
+}));
 
 jest.mock('../../models', () => ({
   Campaign: { findByPk: (...a: unknown[]) => m.campaignFindByPk(...a) },
@@ -67,6 +73,7 @@ beforeEach(() => {
   m.campaignLeadFindAll.mockResolvedValue([{ lead_id: 7 }]);
   m.sendable.mockResolvedValue({ sendable: true });
   m.validate.mockResolvedValue({ valid: true, errors: [] });
+  m.strict.mockResolvedValue(false);
 });
 
 describe('every check has an owner and a method', () => {
@@ -200,5 +207,28 @@ describe('the gate BLOCKS rather than advises', () => {
     m.campaignFindByPk.mockResolvedValue(readyCampaign({ approval_status: 'draft' }));
     await expect(assertActivationAllowed('camp-1')).rejects.toThrow();
     expect(m.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('stop guard R2 (trace 2.9): no activation while automated contact is stopped', () => {
+  it('flag ON: an otherwise ready campaign is blocked with a kill_switch check', async () => {
+    m.strict.mockResolvedValue(true);
+    const err = await assertActivationAllowed('camp-1').catch((e: unknown) => e) as ActivationBlockedError;
+    expect(err).toBeInstanceOf(ActivationBlockedError);
+    expect(err.report.results.find((r) => r.id === 'kill_switch')).toMatchObject({ passed: false });
+    expect(err.report.blockers.join(' ')).toContain('kill switch is on');
+  });
+
+  it('flag UNREADABLE: blocked too (fails closed)', async () => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.strict.mockRejectedValue(new Error('db down'));
+    await expect(assertActivationAllowed('camp-1')).rejects.toThrow(/could not be read/);
+    log.mockRestore();
+  });
+
+  it('flag OFF: unchanged, the read-only readiness report never carries the check', async () => {
+    expect((await assertActivationAllowed('camp-1')).results.map((r) => r.id)).not.toContain('kill_switch');
+    m.strict.mockResolvedValue(true);
+    expect((await evaluateActivationReadiness('camp-1')).allowed).toBe(true);
   });
 });

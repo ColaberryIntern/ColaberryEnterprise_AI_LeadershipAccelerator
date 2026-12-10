@@ -27,11 +27,12 @@ jest.mock('../../services/settingsService', () => ({
 }));
 
 const mockKillSwitch = jest.fn().mockResolvedValue(false);
-jest.mock('../../services/launchSafety', () => ({ isKillSwitchActive: (...a: any[]) => mockKillSwitch(...a) }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: (...a: any[]) => mockKillSwitch(...a) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 
 import { sendRawEmail } from '../../services/emailService';
 
-const baseInput = { to: ['ali@colaberry.com'], subject: 'Test', html: '<p>hi</p>', text: 'hi' };
+// Release 5: every caller names a purpose. `automated` is the one the kill switch blocks.
+const baseInput = { to: ['ali@colaberry.com'], subject: 'Test', html: '<p>hi</p>', text: 'hi', purpose: 'automated' as const };
 
 describe('sendRawEmail', () => {
   beforeEach(() => {
@@ -99,8 +100,27 @@ describe('sendRawEmail', () => {
 
     const result = await sendRawEmail(baseInput);
 
-    expect(result).toEqual({ ok: false, error: 'blocked by kill switch' });
+    expect(result).toEqual({ ok: false, error: 'blocked by kill switch', errorClass: 'AutomatedSendBlocked' });
     expect(mockSendMail).not.toHaveBeenCalled(); // guardedSendMail short-circuits before the real transporter call
+  });
+
+  it('release 5 regression: an UNREADABLE switch blocks automated mail and is ok:false (prefix match, not exact)', async () => {
+    mockKillSwitch.mockRejectedValue(new Error('settings db down'));
+
+    const result = await sendRawEmail(baseInput);
+
+    expect(result).toEqual({ ok: false, error: 'blocked by kill switch unreadable', errorClass: 'AutomatedSendBlocked' });
+    expect(mockSendMail).not.toHaveBeenCalled();
+  });
+
+  it('release 5: a login purpose sends with the switch on and never reads it', async () => {
+    mockKillSwitch.mockResolvedValue(true);
+    mockSendMail.mockResolvedValue({ messageId: 'm5', accepted: [], rejected: [] });
+
+    const result = await sendRawEmail({ ...baseInput, purpose: 'login' });
+
+    expect(result).toEqual({ ok: true, messageId: 'm5' });
+    expect(mockKillSwitch).not.toHaveBeenCalled();
   });
 
   it('multiple recipients are joined into a single To header', async () => {

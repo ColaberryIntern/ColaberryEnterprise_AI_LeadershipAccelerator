@@ -353,6 +353,15 @@ export async function approveAndPublish(
   }
 
   let postId: string | null = null;
+  // Stop guard (R4, X2 A/B at one point: nothing changes state between here and the post). While automated
+  // contact is stopped the showcase stays published with no post (the same state as a failed announce);
+  // nothing posts it later on its own.
+  const { readAutomatedSendStop } = await import('../automatedSendStop');
+  const stop = await readAutomatedSendStop('showcase_announce');
+  if (stop.stopped) {
+    log('showcase_announce_held', { showcaseId, reason: 'kill_switch', cause: stop.cause }, 'failure');
+    return { ok: true, showcaseId, postId: null, alreadyPublished: published.alreadyPublished };
+  }
   try {
     const announced = await announceToCommunity({
       showcaseId,

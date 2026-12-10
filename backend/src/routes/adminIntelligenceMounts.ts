@@ -30,6 +30,7 @@ import workforceRoutes from './admin/workforceRoutes';
 import agentEffectiveAccessRoutes from './admin/agentEffectiveAccessRoutes';
 import enterpriseIntelligenceRoutes from './admin/enterpriseIntelligenceRoutes';
 import aiOpsRoutes from './admin/aiOpsRoutes';
+import killSwitchRestoreRoutes from './admin/killSwitchRestoreRoutes';
 import intelligenceRoutes from './admin/intelligenceRoutes';
 import campaignTestRoutes from './admin/campaignTestRoutes';
 import campaignSimulationRoutes from './admin/campaignSimulationRoutes';
@@ -97,6 +98,7 @@ router.use(workforceRoutes);
 router.use(agentEffectiveAccessRoutes);
 router.use(enterpriseIntelligenceRoutes);
 router.use(aiOpsRoutes);
+router.use(killSwitchRestoreRoutes); // stop-guard R2: person-driven restore of held campaign messages
 router.use(intelligenceRoutes);
 router.use(campaignTestRoutes);
 router.use(campaignSimulationRoutes);

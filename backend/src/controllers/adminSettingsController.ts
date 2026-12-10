@@ -4,6 +4,10 @@ import { listEvents, getEventTypes } from '../services/ledgerService';
 import { compileDigestData } from '../services/digestService';
 import { sendDigestEmail } from '../services/emailService';
 
+/** Same value as launchSafety's KILL_SWITCH_KEY; a test pins that they agree. Not imported, so a
+ *  partial launchSafety mock in any test can never turn this guard into a no-op. */
+export const KILL_SWITCH_SETTING_KEY = 'system_kill_switch';
+
 export async function handleGetSettings(
   _req: Request,
   res: Response,
@@ -28,6 +32,14 @@ export async function handleUpdateSettings(
 
     if (!updates || typeof updates !== 'object' || Object.keys(updates).length === 0) {
       res.status(400).json({ error: 'No settings provided' });
+      return;
+    }
+
+    // Stop guard rule 8 (plan D16): only the kill-switch route may change the switch.
+    // Writing it here would skip the full-admin check and the activation/deactivation
+    // record. Refused before any key is written, so a mixed request changes nothing.
+    if (Object.prototype.hasOwnProperty.call(updates, KILL_SWITCH_SETTING_KEY)) {
+      res.status(400).json({ error: `${KILL_SWITCH_SETTING_KEY} can only be changed at POST /api/admin/system/kill-switch` });
       return;
     }
 

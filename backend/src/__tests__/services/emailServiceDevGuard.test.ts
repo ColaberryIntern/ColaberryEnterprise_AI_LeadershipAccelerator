@@ -33,7 +33,7 @@ jest.mock('../../services/settingsService', () => ({
   getTestOverrides: (...a: any[]) => getTestOverridesMock(...a),
   getSetting: jest.fn().mockResolvedValue(null),
 }));
-jest.mock('../../services/launchSafety', () => ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }));
+jest.mock('../../services/launchSafety', () => { const __m = ({ isKillSwitchActive: jest.fn().mockResolvedValue(false) }); return { ...__m, isKillSwitchActiveStrict: () => __m.isKillSwitchActive() }; });
 jest.mock('../../utils/piiRedaction', () => ({ redactForLogs: (s: string) => s }));
 const logCommunicationMock = jest.fn().mockResolvedValue({});
 jest.mock('../../services/communicationLogService', () => ({

@@ -76,8 +76,12 @@ jest.mock('../agentReportStatsService', () => ({
   resolveRecipientDisplayName: (...a: any[]) => mockResolveRecipientDisplayName(...a),
 }));
 
+jest.mock('../automatedSendStop', () =>
+  require('./helpers/automatedSendStopDouble').automatedSendStopModule());
+
 import { UniqueConstraintError } from 'sequelize';
 import { computeLocalHour, computePeriodKey, renderReportContent, dispatchDueReportRuns, listReportRunsForAgent } from '../agentReportRunService';
+import { stopDouble, CLEAR, ON, UNREADABLE } from './helpers/automatedSendStopDouble';
 
 const CHICAGO_MONDAY = new Date('2026-08-31T18:30:00Z'); // Chicago: Mon 2026-08-31, hour 13
 const CHICAGO_WED_SAME_WEEK = new Date('2026-09-02T15:00:00Z'); // Chicago: Wed 2026-09-02, hour 10
@@ -259,6 +263,57 @@ describe('dispatchDueReportRuns', () => {
 
     expect(mockOrgMemberFindByPk).not.toHaveBeenCalled();
     expect(mockSendRawEmail).toHaveBeenCalledWith(expect.objectContaining({ to: ['creator@colaberry.com'] }));
+  });
+
+  describe('stop guard R4', () => {
+    afterEach(() => stopDouble.reset());
+
+    it.each([['flag on', ON], ['unreadable', UNREADABLE]])('stop A (%s): no run row is claimed and nothing is sent', async (_l, v) => {
+      stopDouble.always(v);
+      mockSubFindAll.mockResolvedValue([fakeSubscription()]);
+      const result = await dispatchDueReportRuns(CHICAGO_MONDAY);
+      expect(result).toEqual({ dispatched: 0, skipped: 1, failed: 0 });
+      expect(mockRunCreate).not.toHaveBeenCalled();
+      expect(mockSendRawEmail).not.toHaveBeenCalled();
+    });
+
+    it('stop B: the claimed run is undone (never marked sent or failed) and nothing is sent', async () => {
+      stopDouble.sequence(CLEAR, ON);
+      const update = jest.fn().mockResolvedValue(undefined);
+      const destroy = jest.fn().mockResolvedValue(undefined);
+      mockSubFindAll.mockResolvedValue([fakeSubscription()]);
+      mockRunCreate.mockResolvedValue({ update, destroy });
+      const result = await dispatchDueReportRuns(CHICAGO_MONDAY);
+      expect(result).toEqual({ dispatched: 0, skipped: 1, failed: 0 });
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+      expect(mockSendRawEmail).not.toHaveBeenCalled();
+    });
+
+    it('flag off releases nothing outside the delivery hour: a later tick does not send the held report', async () => {
+      stopDouble.always(ON);
+      mockSubFindAll.mockResolvedValue([fakeSubscription()]);
+      await dispatchDueReportRuns(CHICAGO_MONDAY);
+      stopDouble.always(CLEAR);
+      const later = new Date('2026-08-31T20:30:00Z'); // Chicago hour 15, past the 13:00 delivery hour
+      const result = await dispatchDueReportRuns(later);
+      expect(result).toEqual({ dispatched: 0, skipped: 1, failed: 0 });
+      expect(mockRunCreate).not.toHaveBeenCalled();
+      expect(mockSendRawEmail).not.toHaveBeenCalled();
+    });
+
+    it('release 5: a transport block after stop B is undone like stop B, not recorded as failed', async () => {
+      const update = jest.fn().mockResolvedValue(undefined);
+      const destroy = jest.fn().mockResolvedValue(undefined);
+      mockSubFindAll.mockResolvedValue([fakeSubscription()]);
+      mockRunCreate.mockResolvedValue({ update, destroy });
+      mockSendRawEmail.mockResolvedValue({ ok: false, error: 'blocked by kill switch', errorClass: 'AutomatedSendBlocked' });
+      const result = await dispatchDueReportRuns(CHICAGO_MONDAY);
+      expect(result).toEqual({ dispatched: 0, skipped: 1, failed: 0 });
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(update).not.toHaveBeenCalled();
+      expect(mockSendRawEmail).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'automated' }));
+    });
   });
 });
 
