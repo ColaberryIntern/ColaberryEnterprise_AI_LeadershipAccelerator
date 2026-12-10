@@ -1,6 +1,6 @@
 {
  "generatedFrom": "git ls-files",
- "total": 330,
+ "total": 331,
  "byRole": {
   "DISPATCH": 3,
   "INGEST": 3,
@@ -9,7 +9,7 @@
   "CONFIG": 20,
   "UI": 38,
   "CONSUMER": 94,
-  "MENTION": 154
+  "MENTION": 155
  },
  "rows": [
   {

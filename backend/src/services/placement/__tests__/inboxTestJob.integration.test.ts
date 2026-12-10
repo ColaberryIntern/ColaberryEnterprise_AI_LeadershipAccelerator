@@ -11,6 +11,9 @@ jest.mock('../../emailService', () => ({ guardedSendMail: (m: unknown) => mockMa
 jest.mock('../../email/idempotentSend', () => ({
   sendOnce: async (_id: unknown, send: () => Promise<{ ok: boolean; errorClass?: string }>) => {
     const r = await send();
+    return r.ok ? { outcome: 'sent', ledgerId: 'l', idempotencyKey: 'k' } : { outcome: 'failed', ledgerId: 'l', idempotencyKey: 'k', errorClass: r.errorClass ?? 'ProviderRejected', error: '' };
+  },
+}));
 // Stop guard: the scratch database has no system_settings TABLE, so the real reader's
 // query fails, it reports 'unreadable' and every send is held. (A missing ROW reads
 // as clear.) These suites test the database
@@ -18,10 +21,6 @@ jest.mock('../../email/idempotentSend', () => ({
 jest.mock('../../automatedSendStop', () => ({
   ...jest.requireActual('../../automatedSendStop'),
   readAutomatedSendStop: jest.fn(async () => ({ stopped: false, cause: 'clear' })),
-}));
-
-    return r.ok ? { outcome: 'sent', ledgerId: 'l', idempotencyKey: 'k' } : { outcome: 'failed', ledgerId: 'l', idempotencyKey: 'k', errorClass: r.errorClass ?? 'ProviderRejected', error: '' };
-  },
 }));
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
