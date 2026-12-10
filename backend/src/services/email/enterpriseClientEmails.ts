@@ -41,7 +41,7 @@ const E = ENTERPRISE;
 /** What the AI project site holds. One list, so the three emails never describe it differently. */
 const SITE_HOLDS = [
   'Where your demo pilot stands, step by step',
-  'Your Command Center and demo, once they are built',
+  'Your demo, once it is built',
   'Your meeting with Ali',
   'Your team: invite the colleagues who should follow it',
 ];
@@ -49,7 +49,7 @@ const SITE_HOLDS = [
 /** The pilot, in the order it happens (welcome only). */
 const NEXT_STEPS = [
   ['Interview', 'Your AI interview', 'Tell us how the work is done today, so we build around it.'],
-  ['Build', 'Your Command Center and demo', 'We build both from your interview. You see them by signing in to your AI project page.'],
+  ['Build', 'Your demo', 'We build it from your interview: a presentation of how your finished product will look and work. You see it by signing in to your AI project page.'],
   ['Meet', 'Your meeting with Ali', 'Walk through the demo together and decide what comes next.'],
 ] as const;
 
@@ -262,34 +262,37 @@ function noteRow(text: string, link: string): string {
     </td></tr>`;
 }
 
-export interface EnterpriseDemoReadyData { fullName: string; company: string; hasDemo: boolean }
+export interface EnterpriseDemoReadyData { fullName: string; company: string }
 
-/** "Your Command Center and demo are ready": the link is a SIGN-IN link to their account (W50.2). */
+export const ENTERPRISE_DEMO_READY_SUBJECT = 'Your demo is ready';
+
+/**
+ * "Your demo is ready": the link is a SIGN-IN link to their account (W50.2).
+ * Ali, 2026-12-10: client emails talk about the DEMO only, never the Command Center. The demo is a
+ * presentation (PDF/slides) shown only inside their signed-in account, opened in presentation view.
+ * Never call it a working app they can try.
+ */
 export function buildEnterpriseDemoReadyHtml(d: EnterpriseDemoReadyData, signInLink: string): string {
   const company = String(d.company || '').trim() || 'your company';
-  const what = d.hasDemo ? 'Command Center and demo' : 'Command Center';
   const steps: Array<[string, string, string]> = [
-    ['Command Center', 'The process you described', 'Split into the steps AI does and the points where a person verifies, validates or approves.'],
+    ['Demo', 'How it will look', 'A presentation of the finished product and how it will work, built around the process you described. Click it on your AI project page and it opens in presentation view.'],
+    ['Your team', 'Look at it together', 'From your AI project page you can invite colleagues to look at it with you.'],
   ];
-  // The demo is a presentation (PDF/slides) shown only inside their signed-in account, opened in
-  // presentation view (Ali, 2026-12-10). Never call it a working app they can try.
-  if (d.hasDemo) steps.push(['Demo', 'How it will look', 'A presentation of the finished product and how it will work. Click it on your AI project page and it opens in presentation view.']);
-  steps.push(['Your team', 'Look at it together', 'From your AI project page you can invite colleagues to look at it with you.']);
   const rows = [
     lockupRow(),
     rule,
     heroRows({
       eyebrow: 'Your AI project · Colaberry Enterprise AI',
-      lead: `${firstName(d.fullName)}, your ${what} ${d.hasDemo ? 'are' : 'is'}`,
+      lead: `${firstName(d.fullName)}, your demo is`,
       accent: 'ready.',
-      lede: `Your ${what} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview. Sign in to see ${d.hasDemo ? 'them' : 'it'}: ${d.hasDemo ? 'they are' : 'it is'} shown only inside your account.`,
+      lede: `Your demo for ${company} is ready, built from your AI interview. Sign in to see it: it is shown only inside your account.`,
       href: signInLink,
-      cta: `Open my ${what}`,
+      cta: 'Open my demo',
     }),
     stepsRows(steps),
     linkNoteRow(signInLink, 'This sign-in link works for at least 7 days. After that, request a new one at enterprise.colaberry.ai/portal/login.', ''),
   ].join('\n');
-  return shell(`Your ${what} ${d.hasDemo ? 'are' : 'is'} ready`, `Built from your AI interview about ${company}.`, rows);
+  return shell(ENTERPRISE_DEMO_READY_SUBJECT, `Built from your AI interview about ${company}.`, rows);
 }
 
 export interface EnterpriseReminderData { fullName: string; company: string; meetingWhen: string | null }

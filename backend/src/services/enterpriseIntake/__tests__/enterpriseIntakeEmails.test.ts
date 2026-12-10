@@ -12,7 +12,7 @@ jest.mock('../../emailService', () => ({
 
 import { FREE_WORD_RULE } from '../../content/bannedCopyRule';
 import {
-  EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, demoReadySubject, sendAliBrief, sendDemoReady, sendInterviewReminder,
+  EmailNotSent, REMINDER_SUBJECT, buildDemoReadyHtml, buildReminderHtml, DEMO_READY_SUBJECT, sendAliBrief, sendDemoReady, sendInterviewReminder,
 } from '../enterpriseIntakeEmails';
 
 const DATA = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', link: 'https://enterprise.colaberry.ai/demo-pilot?intake=x', meetingWhen: 'Monday, November 23 at 9:00 AM Central' };
@@ -63,15 +63,14 @@ describe("Ali's brief", () => {
   });
 });
 
-describe('Command Center and demo ready (W50.2)', () => {
-  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t&next=%2Fportal%2Fclient', hasDemo: true };
+describe('Demo ready (W50.2)', () => {
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme <Co>', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t&next=%2Fportal%2Fclient' };
 
   it('carries the sign-in link, escapes their text, and keeps the copy rules', () => {
     const html = buildDemoReadyHtml(READY);
-    expect(html).toContain('Pat, your Command Center and demo are');
+    expect(html).toContain('Pat, your demo is');
     expect(html).toContain('href="https://enterprise.colaberry.ai/portal/verify?token=t&amp;next=%2Fportal%2Fclient"');
     expect(html).toContain('Acme &lt;Co&gt;');
-    expect(html).toContain('verifies, validates or approves');
     // The demo is a presentation behind sign-in (Ali, 2026-12-10), never a working app to try.
     expect(html).toContain('opens in presentation view');
     expect(html).toContain('shown only inside your account');
@@ -80,27 +79,25 @@ describe('Command Center and demo ready (W50.2)', () => {
     expect(html).not.toMatch(/[–—]/);
   });
 
-  it('promises a demo only when one built', () => {
-    expect(demoReadySubject(true)).toBe('Your Command Center and demo are ready');
-    expect(demoReadySubject(false)).toBe('Your Command Center is ready');
-    const ccOnly = buildDemoReadyHtml({ ...READY, hasDemo: false });
-    expect(ccOnly).not.toMatch(/\bdemo\b/i);
-    expect(ccOnly).toContain('Command Center for Acme &lt;Co&gt; is ready');
+  // Ali, 2026-12-10: "No command center talk - just demo." Client emails never name it.
+  it('talks about the demo only, never the Command Center', () => {
+    expect(DEMO_READY_SUBJECT).toBe('Your demo is ready');
+    expect(buildDemoReadyHtml(READY)).not.toMatch(/command\s*center/i);
+    expect(buildReminderHtml(DATA)).not.toMatch(/command\s*center/i);
   });
 
   it('is never redirected (it carries a login)', async () => {
     await sendDemoReady(READY);
-    expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your Command Center and demo are ready', { neverRedirect: true });
+    expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your demo is ready', { neverRedirect: true });
   });
 });
 
 // Ali, 2026-12-10: the ready email went out as a plain note with a red button, off the Enterprise
 // brand the welcome, invite and sign-in emails use. Both client-facing intake emails must stay on it.
 describe('Enterprise brand on the client intake emails', () => {
-  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true };
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t' };
   const cases: Array<[string, string]> = [
     ['ready (demo)', buildDemoReadyHtml(READY)],
-    ['ready (Command Center only)', buildDemoReadyHtml({ ...READY, hasDemo: false })],
     ['reminder', buildReminderHtml(DATA)],
     ['reminder (no meeting)', buildReminderHtml({ ...DATA, meetingWhen: null })],
   ];

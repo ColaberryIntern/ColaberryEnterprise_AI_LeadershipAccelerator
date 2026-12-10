@@ -17,7 +17,7 @@
 import { env } from '../../config/env';
 import { emailHeaders, guardedSendMail, htmlToPlainText, resolveEmailRecipient } from '../emailService';
 import { redactForLogs } from '../../utils/piiRedaction';
-import { buildEnterpriseDemoReadyHtml, buildEnterpriseInterviewReminderHtml } from '../email/enterpriseClientEmails';
+import { ENTERPRISE_DEMO_READY_SUBJECT, buildEnterpriseDemoReadyHtml, buildEnterpriseInterviewReminderHtml } from '../email/enterpriseClientEmails';
 
 export const ALI_INBOX = 'ali@colaberry.com';
 
@@ -28,9 +28,6 @@ export class EmailNotSent extends Error {
     this.name = 'EmailNotSent';
   }
 }
-
-const escapeHtml = (v: unknown): string =>
-  String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 async function send(tag: string, options: { to: string; subject: string; html: string; neverRedirect: boolean }): Promise<void> {
   if (!env.mandrillApiKey) throw new EmailNotSent('SMTP not configured');
@@ -78,9 +75,10 @@ export async function sendAliBrief(subject: string, html: string): Promise<void>
   await send('enterprise-ali-brief', { to: ALI_INBOX, subject, html, neverRedirect: false });
 }
 
-// --- 3. "Your Command Center and demo are ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
+// --- 3. "Your demo is ready" (W50.2; sent by enterpriseIntakeReadyEmail) ---
 //
-// The button is a SIGN-IN link to their own account, never the Command Center or demo link: those
+// Client emails talk about the demo only (Ali, 2026-12-10), so this is sent only once a demo exists.
+// The button is a SIGN-IN link to their own account, never the demo link itself: those
 // expire after 12 hours and are never emailed. Their account page mints fresh ones on every visit.
 // NEVER REDIRECTED in test mode: it carries a login.
 
@@ -90,18 +88,15 @@ export interface DemoReadyData {
   company: string;
   /** /portal/verify?token=...&next=/portal/client, which lands on /ai-project. */
   signInLink: string;
-  /** False when only the Command Center built; the email then does not promise a demo. */
-  hasDemo: boolean;
 }
 
-export const demoReadySubject = (hasDemo: boolean): string =>
-  hasDemo ? 'Your Command Center and demo are ready' : 'Your Command Center is ready';
+export const DEMO_READY_SUBJECT = ENTERPRISE_DEMO_READY_SUBJECT;
 
 /** In the Colaberry Enterprise brand (enterpriseClientEmails): the blue button, never the training red. */
 export function buildDemoReadyHtml(d: DemoReadyData): string {
-  return buildEnterpriseDemoReadyHtml({ fullName: d.fullName, company: d.company, hasDemo: d.hasDemo }, d.signInLink);
+  return buildEnterpriseDemoReadyHtml({ fullName: d.fullName, company: d.company }, d.signInLink);
 }
 
 export async function sendDemoReady(d: DemoReadyData): Promise<void> {
-  await send('enterprise-demo-ready', { to: d.to, subject: demoReadySubject(d.hasDemo), html: buildDemoReadyHtml(d), neverRedirect: true });
+  await send('enterprise-demo-ready', { to: d.to, subject: DEMO_READY_SUBJECT, html: buildDemoReadyHtml(d), neverRedirect: true });
 }
