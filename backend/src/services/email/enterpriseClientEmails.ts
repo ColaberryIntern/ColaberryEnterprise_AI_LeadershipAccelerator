@@ -83,8 +83,8 @@ function heroRows(h: Hero): string {
 }
 
 /** "01 · INTERVIEW" sections, the site's numbered service rows, between hairlines. */
-function stepsRows(): string {
-  return NEXT_STEPS.map(([k, title, line], i) => `${rule}
+function stepsRows(steps: ReadonlyArray<readonly [string, string, string]> = NEXT_STEPS): string {
+  return steps.map(([k, title, line], i) => `${rule}
     <tr><td class="ce-pad" style="padding:20px 32px;">
       ${eyebrow(`0${i + 1} · ${k}`, E.accent)}
       <p style="margin:0 0 4px;font-family:${E.display};font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.4px;color:${E.ink};">${escapeHtml(title)}</p>
@@ -246,4 +246,71 @@ export function buildEnterpriseSignInHtml(d: EnterpriseSignInData, link: string)
     linkNoteRow(link, 'This link works for 24 hours.', 'Did not ask for it? You can safely ignore this email.'),
   ].join('\n');
   return shell(enterpriseSignInSubject(d), `Your sign-in link for ${project}.`, rows);
+}
+
+// ── The two intake emails (sent by enterpriseIntake/enterpriseIntakeEmails.ts) ─────────────────
+// Ali, 2026-12-10: the "ready" email still looked like a plain training-style note with a red
+// button. Same words as before, now in this brand. Subjects stay where they are.
+
+/** A plain note under a hairline, with the link printed for when the button does not work. */
+function noteRow(text: string, link: string): string {
+  const href = escapeHtml(link);
+  return `${rule}
+    <tr><td class="ce-pad" style="padding:20px 32px 26px;">
+      <p style="margin:0 0 8px;font-family:${E.sans};font-size:13px;line-height:20px;color:${E.muted};">${escapeHtml(text)}</p>
+      <p style="margin:0;font-family:${E.sans};font-size:13px;line-height:20px;color:${E.muted};">Button not working? Paste this link into your browser:<br><a href="${href}" target="_blank" style="color:${E.accent};text-decoration:underline;word-break:break-all;font-family:${E.mono};font-size:12px;">${href}</a></p>
+    </td></tr>`;
+}
+
+export interface EnterpriseDemoReadyData { fullName: string; company: string; hasDemo: boolean }
+
+/** "Your Command Center and demo are ready": the link is a SIGN-IN link to their account (W50.2). */
+export function buildEnterpriseDemoReadyHtml(d: EnterpriseDemoReadyData, signInLink: string): string {
+  const company = String(d.company || '').trim() || 'your company';
+  const what = d.hasDemo ? 'Command Center and demo' : 'Command Center';
+  const steps: Array<[string, string, string]> = [
+    ['Command Center', 'The process you described', 'Split into the steps AI does and the points where a person verifies, validates or approves.'],
+  ];
+  if (d.hasDemo) steps.push(['Demo', 'A working demo', 'It runs that process so you can try it.']);
+  steps.push(['Your team', 'Look at it together', 'From your AI project page you can invite colleagues to look at it with you.']);
+  const rows = [
+    lockupRow(),
+    rule,
+    heroRows({
+      eyebrow: 'Your AI project · Colaberry Enterprise AI',
+      lead: `${firstName(d.fullName)}, your ${what} ${d.hasDemo ? 'are' : 'is'}`,
+      accent: 'ready.',
+      lede: `Your ${d.hasDemo ? 'Command Center and working demo' : 'Command Center'} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview.`,
+      href: signInLink,
+      cta: `Open my ${what}`,
+    }),
+    stepsRows(steps),
+    linkNoteRow(signInLink, 'This sign-in link works for at least 7 days. After that, request a new one at enterprise.colaberry.ai/portal/login.', ''),
+  ].join('\n');
+  return shell(`Your ${what} ${d.hasDemo ? 'are' : 'is'} ready`, `Built from your AI interview about ${company}.`, rows);
+}
+
+export interface EnterpriseReminderData { fullName: string; company: string; meetingWhen: string | null }
+
+/** The interview reminder, at the time the client picked. The link is their intake link, not a sign-in. */
+export function buildEnterpriseInterviewReminderHtml(d: EnterpriseReminderData, link: string): string {
+  const company = String(d.company || '').trim() || 'your pilot';
+  const next: [string, string, string] = d.meetingWhen
+    ? ['Your meeting', d.meetingWhen, 'Your meeting with our Business Development team. We use your interview to research your company and draft your pilot options before then.']
+    : ['What happens next', 'We do the research', 'We use your interview to research your company and draft your pilot options before we meet.'];
+  const rows = [
+    lockupRow(),
+    rule,
+    heroRows({
+      eyebrow: 'AI interview · Colaberry Enterprise AI',
+      lead: `${firstName(d.fullName)}, it is time for your`,
+      accent: 'AI interview.',
+      lede: `This is the time you picked for your AI interview about ${company}. It takes about 10 minutes, and it replaces the discovery call: one person with the answers, instead of everyone in a meeting.`,
+      href: link,
+      cta: 'Start my interview',
+    }),
+    stepsRows([next]),
+    noteRow('You can also add research of your own on the same page.', link),
+  ].join('\n');
+  return shell('Your 10-minute AI interview with Colaberry', `About 10 minutes, about ${company}.`, rows);
 }

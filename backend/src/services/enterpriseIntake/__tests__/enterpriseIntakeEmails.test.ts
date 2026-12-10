@@ -28,9 +28,10 @@ beforeEach(() => {
 describe('interview reminder', () => {
   it('carries the link, the meeting, escapes their text, and keeps the copy rules', () => {
     const html = buildReminderHtml(DATA);
-    expect(html).toContain('Hi Pat,');
+    expect(html).toContain('Pat, it is time for your');
     expect(html).toContain('href="https://enterprise.colaberry.ai/demo-pilot?intake=x"');
-    expect(html).toContain('Your meeting with our Business Development team is on <strong>Monday, November 23 at 9:00 AM Central');
+    expect(html).toContain('Monday, November 23 at 9:00 AM Central');
+    expect(html).toContain('Your meeting with our Business Development team');
     expect(html).not.toContain('Ali Muwwakkil');
     expect(html).toContain('Acme &lt;Co&gt;');
     expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
@@ -67,7 +68,7 @@ describe('Command Center and demo ready (W50.2)', () => {
 
   it('carries the sign-in link, escapes their text, and keeps the copy rules', () => {
     const html = buildDemoReadyHtml(READY);
-    expect(html).toContain('Hi Pat,');
+    expect(html).toContain('Pat, your Command Center and demo are');
     expect(html).toContain('href="https://enterprise.colaberry.ai/portal/verify?token=t&amp;next=%2Fportal%2Fclient"');
     expect(html).toContain('Acme &lt;Co&gt;');
     expect(html).toContain('verifies, validates or approves');
@@ -86,5 +87,24 @@ describe('Command Center and demo ready (W50.2)', () => {
   it('is never redirected (it carries a login)', async () => {
     await sendDemoReady(READY);
     expect(mockResolve).toHaveBeenCalledWith('pat@acme.com', 'Your Command Center and demo are ready', { neverRedirect: true });
+  });
+});
+
+// Ali, 2026-12-10: the ready email went out as a plain note with a red button, off the Enterprise
+// brand the welcome, invite and sign-in emails use. Both client-facing intake emails must stay on it.
+describe('Enterprise brand on the client intake emails', () => {
+  const READY = { to: 'pat@acme.com', fullName: 'Pat Doe', company: 'Acme', signInLink: 'https://enterprise.colaberry.ai/portal/verify?token=t', hasDemo: true };
+  const cases: Array<[string, string]> = [
+    ['ready (demo)', buildDemoReadyHtml(READY)],
+    ['ready (Command Center only)', buildDemoReadyHtml({ ...READY, hasDemo: false })],
+    ['reminder', buildReminderHtml(DATA)],
+    ['reminder (no meeting)', buildReminderHtml({ ...DATA, meetingWhen: null })],
+  ];
+  it.each(cases)('%s: Enterprise lockup, berry-blue button, never the training red', (_name, html) => {
+    expect(html).toContain('colaberry-enterprise-lockup.png');
+    expect(html).toMatch(/bgcolor="#2E6A86"/i);
+    expect(html).not.toMatch(/#C20E1E|#FB2832/i);
+    expect(html).toContain('Colaberry Enterprise AI');
+    expect(html).not.toMatch(/[\u2013\u2014]/);
   });
 });
