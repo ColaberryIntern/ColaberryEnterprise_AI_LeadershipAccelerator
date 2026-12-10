@@ -72,6 +72,10 @@ describe('Command Center and demo ready (W50.2)', () => {
     expect(html).toContain('href="https://enterprise.colaberry.ai/portal/verify?token=t&amp;next=%2Fportal%2Fclient"');
     expect(html).toContain('Acme &lt;Co&gt;');
     expect(html).toContain('verifies, validates or approves');
+    // The demo is a presentation behind sign-in (Ali, 2026-12-10), never a working app to try.
+    expect(html).toContain('opens in presentation view');
+    expect(html).toContain('shown only inside your account');
+    expect(html).not.toMatch(/working demo|try it/i);
     expect(html).not.toMatch(new RegExp(`\\b${FREE_WORD_RULE.word}\\b`, 'i'));
     expect(html).not.toMatch(/[–—]/);
   });

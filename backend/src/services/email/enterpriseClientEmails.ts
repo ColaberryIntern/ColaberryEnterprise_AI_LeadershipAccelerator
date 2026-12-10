@@ -49,7 +49,7 @@ const SITE_HOLDS = [
 /** The pilot, in the order it happens (welcome only). */
 const NEXT_STEPS = [
   ['Interview', 'Your AI interview', 'Tell us how the work is done today, so we build around it.'],
-  ['Build', 'Your Command Center and demo', 'We build both from your interview and put them on your AI project page.'],
+  ['Build', 'Your Command Center and demo', 'We build both from your interview. You see them by signing in to your AI project page.'],
   ['Meet', 'Your meeting with Ali', 'Walk through the demo together and decide what comes next.'],
 ] as const;
 
@@ -271,7 +271,9 @@ export function buildEnterpriseDemoReadyHtml(d: EnterpriseDemoReadyData, signInL
   const steps: Array<[string, string, string]> = [
     ['Command Center', 'The process you described', 'Split into the steps AI does and the points where a person verifies, validates or approves.'],
   ];
-  if (d.hasDemo) steps.push(['Demo', 'A working demo', 'It runs that process so you can try it.']);
+  // The demo is a presentation (PDF/slides) shown only inside their signed-in account, opened in
+  // presentation view (Ali, 2026-12-10). Never call it a working app they can try.
+  if (d.hasDemo) steps.push(['Demo', 'How it will look', 'A presentation of the finished product and how it will work. Click it on your AI project page and it opens in presentation view.']);
   steps.push(['Your team', 'Look at it together', 'From your AI project page you can invite colleagues to look at it with you.']);
   const rows = [
     lockupRow(),
@@ -280,7 +282,7 @@ export function buildEnterpriseDemoReadyHtml(d: EnterpriseDemoReadyData, signInL
       eyebrow: 'Your AI project · Colaberry Enterprise AI',
       lead: `${firstName(d.fullName)}, your ${what} ${d.hasDemo ? 'are' : 'is'}`,
       accent: 'ready.',
-      lede: `Your ${d.hasDemo ? 'Command Center and working demo' : 'Command Center'} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview.`,
+      lede: `Your ${what} for ${company} ${d.hasDemo ? 'are' : 'is'} ready, built from your AI interview. Sign in to see ${d.hasDemo ? 'them' : 'it'}: ${d.hasDemo ? 'they are' : 'it is'} shown only inside your account.`,
       href: signInLink,
       cta: `Open my ${what}`,
     }),
