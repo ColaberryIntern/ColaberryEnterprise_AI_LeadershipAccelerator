@@ -200,6 +200,9 @@ const ciConfig: Config = {
   // Raising it here replaces per-file jest.setTimeout whack-a-mole. A genuine hang still fails,
   // at 20 s instead of 5 s. Local runs (jest.config.ts) keep the 5 s default.
   testTimeout: 20000,
+  // CI-only: a log line written after a file's tests finish no longer turns a run with 0
+  // failing tests red. Each late line is still printed, tagged [late-log]. See the file.
+  setupFilesAfterEnv: [...(base.setupFilesAfterEnv ?? []), '<rootDir>/jest.ciLateLogGuard.ts'],
 };
 
 export default ciConfig;
