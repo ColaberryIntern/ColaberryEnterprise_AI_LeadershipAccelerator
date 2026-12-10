@@ -320,6 +320,21 @@ export function buildDecomposeUserPrompt(inputs: DecomposeInputs): string {
       + `it), or whether it is background work no page shows (\`kind: "headless"\`, and name the `
       + `job or queue). Headless is a legitimate and common answer - say it when it is true `
       + `rather than inventing a page.`,
+    // WHAT IS BEING BUILT, which nothing asked for before 2026-12-10. Without this paragraph
+    // the model still has to emit `form_factor` (strict structured output requires every
+    // property), so the choice is between an instructed answer and an uninstructed guess. The
+    // explicit permission to say `undecided` is the load-bearing half: a guessed form factor is
+    // read by every downstream reader as a decision somebody made.
+    `Declare \`form_factor\`: what the client will actually OPEN. The rest of this plan `
+      + `describes the work; this one field describes the thing. Read it off the brief - who `
+      + `uses it and where they are standing when they do. Office staff at desks point at `
+      + `\`web_app\` or \`portal\`; people in the field point at \`mobile_app\`; work that `
+      + `happens inside a tool they already use points at \`browser_extension\` or `
+      + `\`chat_bot\`; a system with no screens at all is \`headless_service\`. Use \`also\` `
+      + `when the product genuinely has a second surface, and [] when it does not.`,
+    `If the brief does not say what the client will open, emit \`undecided\`. That is a correct `
+      + `and expected answer, not a failure. A guess here is worse than an admission, because `
+      + `every screen named in this plan is read against it.`,
     `EVERY RELEASE MUST CONTAIN AT LEAST ONE \`workspace\` STORY. A release in which every story `
       + `is headless demonstrates nothing a person can look at, which means nobody can tell `
       + `whether it works. If a release would be entirely headless, the release is wrong - `
