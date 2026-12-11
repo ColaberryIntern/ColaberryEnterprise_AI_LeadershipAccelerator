@@ -201,7 +201,12 @@ async function buildClasses(onlineByCohort: Map<string, number>): Promise<PanelC
 async function buildBusinesses(onlineEnrollmentIds: Set<string>): Promise<PanelBusiness[]> {
   try {
     const sponsors = await Sponsor.findAll({
-      attributes: ['id', 'company_name'],
+      // RND-27: `created_at` has to be SELECTED, not merely ordered by. `limit` next to a
+      // hasMany `include` makes Sequelize wrap the parent in a subquery, and that subquery's
+      // select list is exactly `attributes`. Order by a column it omits and Postgres rejects
+      // the whole statement with `column Sponsor.created_at does not exist`, so the guard
+      // below swallowed it and the panel silently dropped every business.
+      attributes: ['id', 'company_name', 'created_at'],
       order: [['created_at', 'DESC']],
       limit: SPONSORS_CAP,
       include: [{ model: SponsorSeat, as: 'seats', attributes: ['assigned_enrollment_id', 'status'], required: false }],
