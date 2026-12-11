@@ -34,3 +34,7 @@ sidebar width and a disabled button now looks disabled (`brandview.js`), and `li
 HOME so a test run can no longer repoint `~/.synapse/full-release.json` at a deleted temp .vsix. If a later source needs
 it re-applied and the dry run refuses a hunk, re-apply the wiring by hand (each hunk is a one-line addition beside the
 Marketplace's).
+
+## BE3.1: the Ideas view (Release 2)
+
+`BE3.1.patch` is made against SYNAPSE 1.76.7 and ships with the Release 2 SYNAPSE release, never before. It adds a third tab, Ideas, which lists the brand's new and planned ideas. **Add idea** opens a VS Code input box, because the board redraws on every change and would lose typing in an in-page box. **Dismiss** asks first; **Retry** re-runs a failed or paused voice transcription. Voice notes are recorded on the phone page only. The controller is `brandwire.js` (`cleanIdea`, `ideaNote`, `bqidea` / `bqidismiss` / `bqiretry`), the box is `brandsetup.js`, the page is `brandview.js`, the message routing is in `extension.js`, and the tests are `brandideastest.js` (9) plus `brandenginetest.js` (12).
