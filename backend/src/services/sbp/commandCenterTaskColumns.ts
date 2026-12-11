@@ -55,6 +55,12 @@ import {
   COMMAND_CENTER_TITLE,
   commandCenterPrompt,
 } from './commandCenterStory';
+import {
+  THREE_SURFACE_NARRATIVE,
+  THREE_SURFACE_TITLE,
+  threeSurfaceAcceptance,
+  threeSurfacePrompt,
+} from './threeSurfaceStory';
 
 /**
  * Everything about a STORY-000 task row that is derived from the plan and the
@@ -80,12 +86,35 @@ export interface CommandCenterTaskColumns {
  *
  * A fresh `acceptance` array each call, so no caller can reach through and
  * mutate `COMMAND_CENTER_ACCEPTANCE` itself.
+ *
+ * `opts.threeSurfaces` selects the one-row shape that builds all three
+ * surfaces. EVERY writer must pass the same value it would pass at publish —
+ * `backfillStory000Prompt` included. A writer that omits it computes the
+ * old-shape columns, `commandCenterColumnDrift` then reports drift against a
+ * three-surface row, and the backfill rewrites it BACKWARDS. That is the
+ * non-convergent drift in this module's header, reintroduced through the
+ * argument list instead of the column list, so the flag is threaded rather
+ * than read from env in here: a pure function that reaches for `process.env`
+ * cannot be tested against both shapes in one suite.
  */
 export function commandCenterTaskColumns(
   plan: BuildPlan,
   schedule?: Schedule | null,
-  opts: { projectId?: string } = {},
+  opts: { projectId?: string; threeSurfaces?: boolean } = {},
 ): CommandCenterTaskColumns {
+  // ONE row covering all three surfaces. Every column switches together, from
+  // one branch, for the reason this whole module exists: the prompt renders
+  // its Done-means list from `acceptance`, so a shape that changed the prompt
+  // and not the criteria is the #1490 defect with a new coat of paint.
+  if (opts.threeSurfaces === true) {
+    return {
+      story_id: COMMAND_CENTER_STORY_ID,
+      title: THREE_SURFACE_TITLE,
+      narrative: THREE_SURFACE_NARRATIVE,
+      build: threeSurfacePrompt(plan, schedule ?? null, opts),
+      acceptance: threeSurfaceAcceptance(),
+    };
+  }
   return {
     story_id: COMMAND_CENTER_STORY_ID,
     title: COMMAND_CENTER_TITLE,
