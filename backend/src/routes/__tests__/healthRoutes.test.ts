@@ -1,5 +1,8 @@
+jest.mock('../../config/env', () => require('../../__tests__/testSupport/configMocks').envModuleMock({ jwtSecret: 'test-secret' }));
+
 import express from 'express';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 
 const m = {
   query: jest.fn(),
@@ -89,28 +92,70 @@ describe('GET /health - the uptime ping', () => {
   });
 });
 
-describe('GET /health/full - the report a monitor reads', () => {
+const token = (role: string) => jwt.sign({ sub: 'u1', email: 'admin@example.com', role }, 'test-secret');
+const full = (role = 'admin') => request(app()).get('/health/full').set('Authorization', `Bearer ${token(role)}`);
+
+describe('GET /health/full - admin only (2026-12-11)', () => {
+  it('401 with no token, and the report is never built', async () => {
+    const res = await request(app()).get('/health/full');
+    expect(res.status).toBe(401);
+    expect(m.runFullSystemHealthCheck).not.toHaveBeenCalled();
+    expect(JSON.stringify(res.body)).not.toContain('growth_journey');
+  });
+
+  it('401 with a token signed by someone else', async () => {
+    const forged = jwt.sign({ sub: 'u1', role: 'admin' }, 'not-the-secret');
+    const res = await request(app()).get('/health/full').set('Authorization', `Bearer ${forged}`);
+    expect(res.status).toBe(401);
+    expect(m.runFullSystemHealthCheck).not.toHaveBeenCalled();
+  });
+
+  it('403 for a signed-in non-admin', async () => {
+    const res = await full('student');
+    expect(res.status).toBe(403);
+    expect(m.runFullSystemHealthCheck).not.toHaveBeenCalled();
+  });
+
+  it('super_admin is let through too', async () => {
+    expect((await full('super_admin')).status).toBe(200);
+  });
+
+  it('the public /health ping stays open with no token', async () => {
+    expect((await request(app()).get('/health')).status).toBe(200);
+  });
+});
+
+describe('GET /health/full - the report an admin reads', () => {
   it('200 for ok', async () => {
-    expect((await request(app()).get('/health/full')).status).toBe(200);
+    expect((await full()).status).toBe(200);
   });
 
   it('503 ONLY for critical', async () => {
     m.runFullSystemHealthCheck.mockResolvedValue(report({ overall_status: 'critical' }));
-    expect((await request(app()).get('/health/full')).status).toBe(503);
+    expect((await full()).status).toBe(503);
   });
 
   it('a warning is 200, not 503 - a slow query must not page anyone', async () => {
     m.runFullSystemHealthCheck.mockResolvedValue(report({ overall_status: 'warning' }));
-    expect((await request(app()).get('/health/full')).status).toBe(200);
+    expect((await full()).status).toBe(200);
   });
 
   it('includes growth_journey, so this phase reaches a monitor at all', async () => {
-    const res = await request(app()).get('/health/full');
+    const res = await full();
     expect(res.body.checks.map((c: { name: string }) => c.name)).toContain('growth_journey');
   });
 
   it('500, not 503, when the report itself blows up - a broken reporter is not a dead system', async () => {
     m.runFullSystemHealthCheck.mockRejectedValue(new Error('check exploded'));
-    expect((await request(app()).get('/health/full')).status).toBe(500);
+    expect((await full()).status).toBe(500);
+  });
+
+  it('the 500 body carries no error detail', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    m.runFullSystemHealthCheck.mockRejectedValue(new Error('password authentication failed for user "accelerator"'));
+    const res = await full();
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('password');
+    expect(res.body).toEqual({ error: 'health report failed' });
   });
 });
