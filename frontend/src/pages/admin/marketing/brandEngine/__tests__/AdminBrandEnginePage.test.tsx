@@ -142,7 +142,7 @@ describe('BE2.2 Brand engine page', () => {
     expect($('[data-testid="queue-post-a"] [data-action="approve"]')?.hasAttribute('disabled')).toBe(false);
   });
 
-  it('tells "no program", "switched off" and "could not load" apart, with Try again on the last', async () => {
+  it('tells "no program", "switched off", "not the approver" and "could not load" apart, with Try again on the last', async () => {
     q.getWeek.mockRejectedValueOnce(err(404, { error: 'This brand has no content program', error_class: 'NoProgram' }));
     await mount();
     expect($('[data-testid="brand-engine-empty"]')).not.toBeNull();
@@ -150,6 +150,11 @@ describe('BE2.2 Brand engine page', () => {
     q.getWeek.mockRejectedValueOnce(err(404, { error: 'Not found' }));
     await mount();
     expect($('[data-testid="brand-engine-off"]')).not.toBeNull();
+    act(() => root.unmount()); root = createRoot(host);
+    q.getWeek.mockRejectedValueOnce(err(403, { error: 'Only the approver of this brand can use its queue' }));
+    await mount();
+    expect($('[data-testid="brand-engine-not-approver"]')?.textContent).toContain("Only this brand's approver");
+    expect($('[data-testid="brand-engine-error"]')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);
     q.getWeek.mockRejectedValueOnce(err(500, {})).mockResolvedValueOnce(week([S('a')]));
     await mount();

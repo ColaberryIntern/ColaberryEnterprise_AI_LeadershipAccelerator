@@ -15,7 +15,7 @@ import './brandEngine.css';
  * server answers with replaces the one shown. Nothing here decides anything the server does not.
  */
 
-type Load = 'loading' | 'ready' | 'no_program' | 'off' | 'error';
+type Load = 'loading' | 'ready' | 'no_program' | 'off' | 'not_approver' | 'error';
 
 /** The answer's slot, keeping the media already shown (action answers do not repeat it). */
 function merge(old: QueueSlot, next: QueueSlot): QueueSlot {
@@ -49,6 +49,7 @@ export default function AdminBrandEnginePage() {
       // Our router answers a brand without a program with NoProgram; any other 404 means the routes
       // are not mounted, i.e. the engine is switched off on this server.
       if (statusOf(err) === 404) setLoad(errorClass(err) === 'NoProgram' ? 'no_program' : 'off');
+      else if (statusOf(err) === 403) setLoad('not_approver'); // only the brand's approver works its queue (BE2.6)
       else setLoad('error');
     }
   }, [brandId, weekParam]);
@@ -121,6 +122,7 @@ export default function AdminBrandEnginePage() {
       {load === 'loading' && <div className="text-secondary small" role="status">Loading the week…</div>}
       {load === 'no_program' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-empty">This brand has no content program, so it has no posts to approve.</div>}
       {load === 'off' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-off">The brand engine is not switched on yet on this site.</div>}
+      {load === 'not_approver' && <div className="alert alert-secondary small" role="status" data-testid="brand-engine-not-approver">Only this brand's approver can review its posts.</div>}
       {load === 'error' && (
         <div className="alert alert-danger small d-flex align-items-center gap-2" role="alert" data-testid="brand-engine-error">
           <span>Could not load the week.</span>
