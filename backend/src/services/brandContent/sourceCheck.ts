@@ -43,16 +43,31 @@ export function specificsOf(sentence: string): string[] {
   const out: string[] = [];
   for (const m of s.match(/\d[\d,.:]*\d|\d/g) ?? []) out.push(m.replace(/[,.]+$/, ''));
   for (const m of s.match(DATE_WORD) ?? []) out.push(m);
-  const words = s.split(/\s+/);
+  const words = s.split(/\s+/).filter(Boolean);
+  const clean = (w: string | undefined) => (w ?? '').replace(/^[^A-Za-z]+|[^A-Za-z0-9]+$/g, '');
+  const capital = (w: string) => /^[A-Z][a-zA-Z0-9]+/.test(w);
   words.forEach((w, i) => {
-    const word = w.replace(/^[^A-Za-z]+|[^A-Za-z0-9]+$/g, '');
-    if (i === 0 || !/^[A-Z][a-zA-Z0-9]+/.test(word)) return;
-    if (/[.!?:]$/.test(words[i - 1] ?? '')) return; // first word after a colon or a sentence end
-    if (NOT_A_NAME.has(word.toLowerCase()) || IS_DATE_WORD.test(word)) return;
+    const word = clean(w);
+    if (!capital(word) || NOT_A_NAME.has(word.toLowerCase()) || IS_DATE_WORD.test(word)) return;
+    // A capitalized word that opens the sentence (or follows a colon) is a name unless it is an ordinary
+    // opening word. Two capitalized words in a row ("Acme Corp") are a name wherever they stand. Fails
+    // closed: an unusual opener becomes a [check: ...] Ali clears in one edit, never an unsourced name.
+    const opens = i === 0 || /[.!?:]$/.test(words[i - 1] ?? '');
+    if (opens && SENTENCE_OPENERS.has(word.toLowerCase()) && !capital(clean(words[i + 1]))) return;
     out.push(word);
   });
   return [...new Set(out)];
 }
+
+/** Ordinary words a sentence starts with. Anything else capitalized at the start is treated as a name. */
+const SENTENCE_OPENERS = new Set(`a an the this that these those there here it its we our us you your they their them he she his her
+i my me one some most many much more less few all any each every both no not none nothing something everything everyone someone
+and but or so yet because if when while after before since until once then now today still also even just only instead
+what why how who where which whatever however therefore meanwhile next first second third last finally again often sometimes
+never always maybe perhaps yes ok imagine think picture consider look see try stop start build ask tell show give take make let
+here's that's it's we're we've i'm i've you're you'll don't doesn't didn't isn't wasn't can can't could would should will
+is are was were be been being do does did have has had get got go goes went keep need want know learn use find run write read
+same other another such per with without from for to in on at by of as about into over under between through across`.split(/\s+/));
 
 function appearsIn(token: string, text: string): boolean {
   const t = norm(token);

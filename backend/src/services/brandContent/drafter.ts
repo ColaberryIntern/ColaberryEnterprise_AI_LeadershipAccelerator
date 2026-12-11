@@ -131,8 +131,15 @@ export async function draftSlot(program: ProgramView, slot: DraftableSlot, d: Dr
     },
   });
   if (!res.saved) return { outcome: 'skipped', reason: res.reason };
-  const { ok } = await d.store.finish(res.item_id);
-  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid: ok };
+  // The draft is committed; the variant and validation are follow-ups. A failure here is logged, not thrown,
+  // so the brand's run goes on. The draft is still gated: sendForApproval runs validateItem again.
+  let valid = false;
+  try {
+    valid = (await d.store.finish(res.item_id)).ok;
+  } catch (err) {
+    log('error', 'brand_draft_finish_failed', { slot_id: slot.id, item_id: res.item_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, (err as Error)?.name || 'UnknownError');
+  }
+  return { outcome: 'drafted', item_id: res.item_id, placeholders: placeholders.length, unsupported: check.problems.length, valid };
 }
 
 export type Logger = (level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string) => void;

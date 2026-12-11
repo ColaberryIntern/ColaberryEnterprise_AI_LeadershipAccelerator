@@ -132,6 +132,17 @@ describe('drafting a planned slot', () => {
   });
 });
 
+describe('an invented name at the start of a sentence', () => {
+  it('is wrapped as a placeholder in the saved draft', async () => {
+    const body = 'Microsoft approved our method. The review used to take 5 days. Now the agent drafts and a person approves.';
+    const reply = JSON.stringify({ title: 't', body, hashtags: [], sources: [{ sentence: 'The review used to take 5 days.', source_line: 'The review used to take 5 days.' }] });
+    const w = world([slot('s1')], [reply]);
+    await runBrandDrafter(w.deps());
+    expect(w.saved[0].body.startsWith('[check: Microsoft] approved our method.')).toBe(true);
+    expect((w.saved[0].metadata.draft as { source_check: { ok: boolean } }).source_check.ok).toBe(false);
+  });
+});
+
 describe('failures leave the slot planned', () => {
   it('malformed output is repaired once; still malformed is logged with its error class and nothing is saved', async () => {
     const w = world([slot('s1')], ['not json at all', '{"title": "x"}']);
@@ -191,6 +202,16 @@ describe('idempotency and scope', () => {
     expect(w.calls).toHaveLength(2);
   });
 
+  it('a failure building the variant is logged with its class and the next slot is still drafted', async () => {
+    const w = world([slot('s1'), slot('s2')], [good()]);
+    const d = w.deps();
+    let first = true;
+    d.store = { ...d.store, finish: async () => { if (first) { first = false; throw Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' }); } return { ok: true }; } };
+    const res = await runBrandDrafter(d);
+    expect(res.reports[0]).toMatchObject({ drafted: 2, failed: [] });
+    expect(lines().find((l) => l.event === 'brand_draft_finish_failed')).toMatchObject({ error_class: 'SequelizeConnectionError', context: { item_id: 'item-s1' } });
+  });
+
   it('a save that loses its guard is skipped and never finished', async () => {
     const w = world([slot('s1')], [good()]);
     const d = w.deps();
@@ -223,7 +244,17 @@ describe('source-line check (pure)', () => {
     expect(r.ok).toBe(false);
     expect(r.body).toContain('[check: 40]%');
   });
-  it('names and date words need a source; sentence starts, the brand and existing placeholders do not', () => {
+  it('a name needs a source wherever it stands, including the start of a sentence', () => {
+    for (const body of ['Microsoft approved our method.', 'Dana told me the agent works.']) {
+      const r = checkSources(body, [], SRC);
+      expect(r.ok).toBe(false);
+      expect(r.problems[0]).toMatchObject({ why: 'no_source_line' });
+    }
+    expect(specificsOf('Acme Corp saw it on Tuesday.')).toEqual(expect.arrayContaining(['Acme', 'Corp', 'Tuesday']));
+    expect(checkSources('Acme cut its review to 4 days.', [{ sentence: 'Acme cut its review to 4 days.', source_line: 'Acme cut its review from 20 days to 4.' }], SRC).ok).toBe(true);
+    expect(specificsOf('Imagine the review took no time.')).toEqual([]);
+  });
+  it('names and date words need a source; ordinary openers, the brand and existing placeholders do not', () => {
     expect(specificsOf('We met Dana from Initech on Tuesday.')).toEqual(['Tuesday', 'Dana', 'Initech']);
     expect(specificsOf('Colaberry uses AI on LinkedIn.')).toEqual([]);
     expect(specificsOf('It took [number of] days.')).toEqual([]);
