@@ -26,6 +26,7 @@ import { BuildPlan, PlanRelease, PlanRequirement, PlanStory, isConstraint } from
 import { STUDENT_DATA_CONTRACT_PATH } from './studentDataContract';
 import { COMMAND_CENTER_STORY_ID } from './commandCenterStory';
 import { CONNECTED_DEMO_STORY_ID } from './connectedDemoStory';
+import { PRODUCT_DEMO_STORY_ID } from './productDemoStory';
 
 /**
  * The only part of the render context these renderers read.
@@ -180,7 +181,12 @@ export function renderStoryFile(plan: BuildPlan, story: PlanStory, release?: Pla
   ].join('\n');
 }
 
-export function renderStories(plan: BuildPlan, connectedDemo = false, setupRetired = false): string {
+export function renderStories(
+  plan: BuildPlan,
+  connectedDemo = false,
+  setupRetired = false,
+  productDemo = false,
+): string {
   const releases = byKey(plan.releases, (r) => r.key);
   const lines: string[] = [
     `# ${plan.project_name} — Stories`,
@@ -219,6 +225,19 @@ export function renderStories(plan: BuildPlan, connectedDemo = false, setupRetir
       'model rather than from screenshots. It needs your Command Center first: the sample data',
       'takes its shape from the data model that story produces. Everything in it is invented,',
       'and every screen says so.',
+      '',
+    );
+  }
+  // STORY-950, the third surface, last because it links to the other two. Same gate and same
+  // reason: a plan rendered without it reads exactly as it does today.
+  if (productDemo && !plan.stories.some((s) => s.id === PRODUCT_DEMO_STORY_ID)) {
+    lines.push(
+      `- **[${PRODUCT_DEMO_STORY_ID}](stories/${PRODUCT_DEMO_STORY_ID}.md)** — Build your product demo`,
+      '',
+      'The presentation you send the client: what you are building FOR them, what it looks like,',
+      'and how a person moves through it. The Command Center answers how it gets built and the',
+      'connected demo answers what it looks like running; this one answers what it IS. Build it',
+      'last, because it links to both of those rather than repeating them.',
       '',
     );
   }

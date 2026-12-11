@@ -35,6 +35,11 @@ import {
   connectedDemoStoryDoc,
   connectedDemoStorySeed,
 } from './connectedDemoStory';
+import {
+  PRODUCT_DEMO_STORY_ID,
+  productDemoStoryDoc,
+  productDemoStorySeed,
+} from './productDemoStory';
 import { demoKitFiles } from './demoKit';
 import type { RepoWriteAccess } from './repoConnect/connectionAccess';
 import {
@@ -163,6 +168,15 @@ export interface RenderContext {
    * its output because of an environment variable is one nobody can test in both states.
    */
   connectedDemo?: boolean;
+  /**
+   * Whether this render includes STORY-950, the product demo.
+   *
+   * OMITTED MEANS OFF, for the same reason `connectedDemo` above is optional: a renderer
+   * whose output depends on an environment variable it reads itself cannot be tested in
+   * both states. Every existing caller keeps rendering byte-for-byte what it renders today
+   * until it deliberately passes this.
+   */
+  productDemo?: boolean;
   /** L13.4: the platform built the Command Center and demo. OMITTED MEANS STORY-000 is rendered. */
   setupRetired?: boolean;
 }
@@ -236,11 +250,14 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
    */
   const planHasDemo = plan.stories.some((s) => s.id === CONNECTED_DEMO_STORY_ID);
   const rendersDemo = ctx.connectedDemo === true && !planHasDemo;
+  // The third surface, computed once for the same three readers and the same reason.
+  const planHasProductDemo = plan.stories.some((s) => s.id === PRODUCT_DEMO_STORY_ID);
+  const rendersProductDemo = ctx.productDemo === true && !planHasProductDemo;
 
   const releaseByKey = new Map(plan.releases.map((r) => [r.key, r]));
   const files: RenderedFile[] = [
     { path: 'docs/REQUIREMENTS.md', content: renderRequirements(plan) },
-    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true) },
+    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true, rendersProductDemo) },
     { path: 'docs/TRACEABILITY.md', content: renderTraceability(plan) },
     // The field-by-field spec of `.colaberry/plan.json` and `.colaberry/progress.json`.
     // Plan-independent by design (see studentDataContract), so it costs one
@@ -358,6 +375,21 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
     files.push(...demoKitFiles());
   }
 
+  /*
+   * STORY-950, the product demo. No kit ships with it: unlike the connected demo there is no
+   * engine to hand over, because the deliverable is one self-contained page rather than a
+   * renderer driven by a spec. The brief carries what must be true instead; see
+   * `productDemoStory.ts` for why each criterion is there.
+   */
+  if (rendersProductDemo) {
+    files.push({
+      path: `docs/stories/${PRODUCT_DEMO_STORY_ID}.md`,
+      // Ordered plan, for the reason the two docs above give: array order must not reach the
+      // bytes, or a sync commits a file whose only change is the order it was built in.
+      content: productDemoStoryDoc(orderedPlan),
+    });
+  }
+
   // Machine-readable bookkeeping, and the data half of the Command Center. The
   // manifest is what conflict detection and prompt-path assertion both read, so
   // it is built from the files above rather than restated — it cannot describe a
@@ -416,6 +448,9 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
     // criteria from memory, and the verifier then matches nothing it wrote. `rendersDemo` and
     // not `ctx.connectedDemo`, so a plan that carries its own STORY-900 is seeded from the plan.
     ...(rendersDemo ? [connectedDemoStorySeed()] : []),
+    // Same again for STORY-950, and `rendersProductDemo` rather than `ctx.productDemo`, so a
+    // plan that carries its own copy is seeded from the plan.
+    ...(rendersProductDemo ? [productDemoStorySeed()] : []),
   ];
   files.push({
     path: PROGRESS_FILE_PATH,
