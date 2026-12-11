@@ -1,7 +1,7 @@
 diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/brandenginetest.js tb-be23/brandenginetest.js
 --- tb-be23-base/brandenginetest.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/brandenginetest.js	2026-12-11 08:22:20.992158500 -0600
-@@ -0,0 +1,185 @@
++++ tb-be23/brandenginetest.js	2026-12-11 08:34:12.025358000 -0600
+@@ -0,0 +1,196 @@
 +'use strict';
 +// Brand engine tab controller (BE2.3, CC-20261210-86k5). Run: node --test brandenginetest.js. Enterprise is a fake here.
 +const test = require('node:test'), assert = require('assert');
@@ -24,7 +24,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +  let changes = 0, answer = { move: '2026-12-16 08:30', confirm: true };
 +  const ent = {
 +    signedIn: async () => signed, baseUrl: () => base,
-+    get: async (p) => { calls.push(['GET', p]); if (p.endsWith('/brands')) { if (brands instanceof Error) throw brands; return brands; } if (week instanceof Error) throw week; return typeof week === 'function' ? week() : week; },
++    get: async (p) => { calls.push(['GET', p]); if (p.endsWith('/brands')) { if (brands instanceof Error) throw brands; return typeof brands === 'function' ? brands() : brands; } if (week instanceof Error) throw week; return typeof week === 'function' ? week() : week; },
 +    post: async (p, body) => { calls.push(['POST', p, body]); const k = p.split('/')[6].split('?')[0]; const r = posts[k]; if (r instanceof Error) throw r; return typeof r === 'function' ? r(body) : r; },
 +  };
 +  const brand = createBrand({ ent, openExternal: (u) => opened.push(u), confirm: async (q, d) => { asked.push([q, d]); return answer.confirm; },
@@ -88,6 +88,16 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +  const r = rig({ brands: { brands: [] } });
 +  await r.brand.handle({ type: 'bqlist' });
 +  assert.deepEqual(r.brand.view(), { visible: false });
++  // Switched off (or approver changed) while the tab was showing: the next read takes the tab away.
++  for (const e of [new Err('ValidationError', 'Not found', 404), new Err('ForbiddenError', 'no', 403)]) {
++    let off = false;
++    const x = rig({ brands: () => { if (off) throw e; return { brands: [{ brand_id: BRAND, name: 'W' }] }; } });
++    await x.brand.handle({ type: 'bqlist' });
++    assert.equal(x.brand.view().visible, true);
++    off = true;
++    await x.brand.handle({ type: 'bqlist' });
++    assert.deepEqual(x.brand.view(), { visible: false }, `after ${e.status}`);
++  }
 +  const out = rig({ signed: false });
 +  await out.brand.poll();
 +  assert.equal(out.calls.length, 0);
@@ -107,13 +117,14 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +});
 +
 +test('approve sends the revision on screen, once, and shows the answer', async () => {
-+  let release;
-+  const r = rig({ posts: { approve: () => new Promise((ok) => { release = () => ok({ slot: slot({ state: 'scheduled' }) }); }) } });
++  const pending = []; // every request held open until both presses are in (a missing guard fails here, never hangs)
++  const r = rig({ posts: { approve: () => new Promise((ok) => { pending.push(() => ok({ slot: slot({ state: 'scheduled' }) })); }) } });
 +  await r.brand.handle({ type: 'bqlist' });
 +  const first = r.brand.handle({ type: 'bqapprove', id: S1 });
-+  await r.brand.handle({ type: 'bqapprove', id: S1 }); // double press while the first is out
++  const second = r.brand.handle({ type: 'bqapprove', id: S1 }); // double press while the first is out
++  await new Promise((ok) => setImmediate(ok));
 +  assert.equal(r.brand.view().week.find((s) => s.id === S1).busy, 'approve');
-+  release(); await first;
++  pending.forEach((go) => go()); await Promise.all([first, second]);
 +  const posts = r.calls.filter((c) => c[0] === 'POST');
 +  assert.equal(posts.length, 1);
 +  assert.deepEqual(posts[0], ['POST', `/api/board/brand-engine/queue/${S1}/approve?brandId=${BRAND}`, { revision: 2 }]);
@@ -473,7 +484,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +module.exports = { css, js };
 diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/brandwire.js tb-be23/extension/brandwire.js
 --- tb-be23-base/extension/brandwire.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/extension/brandwire.js	2026-12-11 08:18:55.935113800 -0600
++++ tb-be23/extension/brandwire.js	2026-12-11 08:34:17.103601200 -0600
 @@ -0,0 +1,229 @@
 +'use strict';
 +// Brand engine tab controller (full build only; Brand Content Engine BE2.3, CC-20261210-86k5). Reads and writes Enterprise's
@@ -750,7 +761,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
        // ENT_MESSAGES is the only door to the Enterprise handler. 1.31.0-1.32.0 added Brief (ebrief/rbrief) to the pages and the
 diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/view.js tb-be23/extension/view.js
 --- tb-be23-base/extension/view.js	2026-12-11 08:17:11.949231300 -0600
-+++ tb-be23/extension/view.js	2026-12-11 08:21:06.725372100 -0600
++++ tb-be23/extension/view.js	2026-12-11 08:34:20.298281400 -0600
 @@ -19,6 +19,7 @@
    const bv = opts.library === false ? null : require('./libview');
    const sg = opts.strategy ? require('./stratview') : null; // Strategy page: full build only (extension.js passes FULL)
