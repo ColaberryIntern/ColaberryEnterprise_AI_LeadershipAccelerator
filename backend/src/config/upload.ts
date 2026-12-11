@@ -5,6 +5,7 @@ import path from 'path';
 import {
   DOCUMENT_MIMES,
   DOCUMENT_ACCEPTED_LABEL,
+  isAcceptedDocument,
   BUILD_ARTIFACT_MIMES,
   BUILD_ARTIFACT_ACCEPTED_LABEL,
   isAcceptedBuildArtifact,
@@ -31,7 +32,11 @@ function fileFilter(
   file: Express.Multer.File,
   cb: multer.FileFilterCallback
 ): void {
-  if (ALLOWED_MIMES[file.mimetype]) {
+  // The extension decides, same as the build-artifact gate below. This filter
+  // used to read `ALLOWED_MIMES[file.mimetype]` alone, so a .png announced as
+  // application/octet-stream was refused here and accepted there - two halves of
+  // one file disagreeing about the same upload. isAcceptedDocument holds the rule.
+  if (isAcceptedDocument(file.mimetype, file.originalname)) {
     cb(null, true);
   } else {
     cb(new Error(`Accepted file types: ${DOCUMENT_ACCEPTED_LABEL}`));

@@ -10,7 +10,10 @@
  * without anything going red. That is the real reason this went unnoticed, so
  * the predicate is pure and exported and this file pins it.
  */
+import fs from 'fs';
+import path from 'path';
 import { isAcceptedBuildArtifact, BUILD_ARTIFACT_ACCEPTED_LABEL } from '../upload';
+import { isAcceptedDocument } from '../buildArtifactAccepts';
 
 describe('the files the labs ask students to produce', () => {
   it('takes the Week 4 lab\'s own output: eval.jsonl and a Python scorer', () => {
@@ -67,5 +70,69 @@ describe('the advertised list and the enforced list agree', () => {
   it.each(CLAIMS)('the label promises %s, and %s is accepted', (claim, filename) => {
     expect(BUILD_ARTIFACT_ACCEPTED_LABEL).toContain(claim);
     expect(isAcceptedBuildArtifact('application/octet-stream', filename)).toBe(true);
+  });
+});
+
+/**
+ * The document surfaces: strategy prep, the admin accelerator upload, and the
+ * NotebookLM upload.
+ *
+ * The build-artifact gate above moved to the extension on 2026-12-09. The
+ * document gate beside it, in the same file, stayed on the declared type alone -
+ * so one upload.ts gave two answers about the same file. A .png announced as
+ * application/octet-stream, which is what Windows sends often enough to matter,
+ * was taken as a build artifact and refused as a document.
+ *
+ * The important half of this is that trusting the extension does not widen the
+ * gate for anyone dishonest. It narrows it: .html, .svg and .js are not in the
+ * document list, so they are refused however they are announced, where before a
+ * .html claiming to be text/markdown was waved straight through.
+ */
+describe('the document gate decides the same way the build-artifact gate does', () => {
+  it('takes a correct file whose declared type is useless', () => {
+    // The symptom. Before the fix both of these were false.
+    expect(isAcceptedDocument('application/octet-stream', 'diagram.png')).toBe(true);
+    expect(isAcceptedDocument('', 'notes.md')).toBe(true);
+    expect(isAcceptedDocument(undefined, 'brief.pdf')).toBe(true);
+  });
+
+  it('takes an honestly announced document', () => {
+    expect(isAcceptedDocument('application/pdf', 'brief.pdf')).toBe(true);
+    expect(isAcceptedDocument('text/csv', 'rows.csv')).toBe(true);
+  });
+
+  it('refuses the extensions that become script when served inline, however announced', () => {
+    // This is the protection that trusting the extension is supposed to keep.
+    // Announced honestly AND dishonestly - the second is the case the old
+    // mime-only rule got wrong in the other direction.
+    expect(isAcceptedDocument('text/html', 'payload.html')).toBe(false);
+    expect(isAcceptedDocument('text/markdown', 'payload.html')).toBe(false);
+    expect(isAcceptedDocument('image/png', 'payload.svg')).toBe(false);
+    expect(isAcceptedDocument('text/plain', 'payload.js')).toBe(false);
+  });
+
+  it('refuses media, which the document surfaces never asked for', () => {
+    // Widening a shared list to serve one caller is how an allowlist stops
+    // meaning anything; the build-artifact gate exists precisely so this one
+    // does not have to grow.
+    expect(isAcceptedDocument('video/mp4', 'demo.mp4')).toBe(false);
+    expect(isAcceptedDocument('application/zip', 'bundle.zip')).toBe(false);
+    expect(isAcceptedDocument('text/x-python', 'score.py')).toBe(false);
+  });
+
+  it('falls back to the declared type only when there is no extension at all', () => {
+    expect(isAcceptedDocument('application/pdf', 'scan')).toBe(true);
+    expect(isAcceptedDocument('application/octet-stream', 'scan')).toBe(false);
+    expect(isAcceptedDocument(undefined, '')).toBe(false);
+  });
+
+  it('is the rule upload.ts actually gates on', () => {
+    // The predicate being right proves nothing if the filter still reads the mime
+    // map directly. A unit test cannot reach inside a multer instance, so the
+    // wiring is pinned by source: this is what would go red if someone reverted
+    // the filter while leaving this module intact.
+    const src = fs.readFileSync(path.join(__dirname, '..', 'upload.ts'), 'utf-8');
+    expect(src).toMatch(/if \(isAcceptedDocument\(file\.mimetype, file\.originalname\)\)/);
+    expect(src).not.toMatch(/if \(ALLOWED_MIMES\[file\.mimetype\]\)/);
   });
 });

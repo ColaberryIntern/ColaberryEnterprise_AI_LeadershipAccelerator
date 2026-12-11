@@ -57,6 +57,14 @@ export const DOCUMENT_ACCEPTED_LABEL =
   'PDF, Word, PowerPoint, Excel, RTF, Text, Markdown, CSV, PNG, JPG, GIF, WEBP';
 
 /**
+ * The accepted document extensions, derived from the mime map above so the two
+ * can never list different things.
+ */
+export const DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set(
+  Object.values(DOCUMENT_MIMES),
+);
+
+/**
  * Build Artifact(s) Lab — documents PLUS the recordings and the code the labs
  * now ask for.
  *
@@ -138,7 +146,46 @@ export function isAcceptedBuildArtifact(
   mimetype: string | undefined | null,
   originalname: string | null | undefined,
 ): boolean {
+  return decide(mimetype, originalname, BUILD_ARTIFACT_EXTENSIONS, BUILD_ARTIFACT_MIMES);
+}
+
+/**
+ * PURE — would the platform take this file on a DOCUMENT surface?
+ *
+ * Same rule, same reasoning, different list. The document gate was left on
+ * `ALLOWED_MIMES[file.mimetype]` alone when the build-artifact gate beside it
+ * moved to the extension, so the two halves of one upload.ts disagreed about the
+ * same file: a `.png` arriving as `application/octet-stream` — which is what
+ * Windows sends often enough to matter — was taken on the build-artifact surface
+ * and refused on strategy prep, the admin accelerator upload and the NotebookLM
+ * upload. That is the same class of bug as the duplicated rule this module was
+ * created to end, in the half nobody touched.
+ *
+ * The denylist survives the change, and that is the property worth asserting:
+ * `.html`, `.svg` and `.js` are absent from DOCUMENT_MIMES, so they are absent
+ * from the derived extension set, so `payload.html` is refused however it is
+ * announced. Trusting the extension NARROWS this gate for a dishonest uploader
+ * and widens it only for an honest one.
+ */
+export function isAcceptedDocument(
+  mimetype: string | undefined | null,
+  originalname: string | null | undefined,
+): boolean {
+  return decide(mimetype, originalname, DOCUMENT_EXTENSIONS, DOCUMENT_MIMES);
+}
+
+/**
+ * The one decision both gates make, so they cannot drift the way the two copies
+ * of `isAcceptedBuildArtifact` did. The extension decides whenever there is one;
+ * the declared type breaks the tie only for a name that has none.
+ */
+function decide(
+  mimetype: string | undefined | null,
+  originalname: string | null | undefined,
+  extensions: ReadonlySet<string>,
+  mimes: Record<string, string>,
+): boolean {
   const ext = path.extname(originalname || '').toLowerCase();
-  if (ext) return BUILD_ARTIFACT_EXTENSIONS.has(ext);
-  return Boolean(mimetype && BUILD_ARTIFACT_MIMES[mimetype]);
+  if (ext) return extensions.has(ext);
+  return Boolean(mimetype && mimes[mimetype]);
 }
