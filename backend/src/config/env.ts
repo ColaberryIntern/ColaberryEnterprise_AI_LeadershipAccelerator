@@ -280,6 +280,14 @@ export const env = {
   // because it links to the other two. Same 'off' (default) / 'all' / enrollment-id shape, and
   // the same "off means off for NEW builds only" rule - see services/sbp/productDemoFlag.ts.
   sbpProductDemo: (process.env.SBP_PRODUCT_DEMO ?? 'off').trim(),
+  // Who gets STORY-000 as ONE story that builds all three surfaces, instead of three separate
+  // board rows (STORY-000, STORY-900, STORY-950). Ali's instruction on 11 Dec 2026: Story 000
+  // builds the Command Center, the customer demo and the management demo.
+  // This is NOT a new feature behind a flag - it CHANGES a story 82 projects already carry and
+  // 37 have completed. STORY-000's prompt and criteria are drift-compared against each stored
+  // row, so flipping this unconditionally would rewrite those 37 students' prompts. 'off' is
+  // therefore today's three-row shape byte for byte - see services/sbp/threeSurfaceFlag.ts.
+  sbpThreeSurfaces: (process.env.SBP_THREE_SURFACES ?? 'off').trim(),
   // L13.7: the MASTER SWITCH for platform-built Command Centers and demos: 'on', or anything else
   // for off. It does not choose projects. Each build says for itself whether the platform makes these
   // pages (`setupMode: 'platform'`, client demos only) or the student does (the default), because each
