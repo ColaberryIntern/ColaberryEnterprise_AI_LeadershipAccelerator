@@ -140,6 +140,41 @@ describe('BE1.4 content program routes (flag on)', () => {
   });
 });
 
+describe('BE2.6 audit: who approves is not an ordinary edit', () => {
+  const editor = () => tokenFor(OTHER, 'someone@colaberry.com');
+  const boss = () => tokenFor('9d0e2a4f-6f1d-4e10-8b0a-4a511b1f0c3e', 'boss@colaberry.com', 'super_admin');
+  const everyone: PermissionCheck = async () => true; // a brand.write admin or a super_admin passes the brand rule
+
+  it('an editor or a super_admin cannot name themselves (or anyone) approver; nothing is written', async () => {
+    const { store, program, history } = fakeStore();
+    for (const t of [editor(), boss()]) {
+      const r = await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${t}`).send({ approver_admin_id: OTHER });
+      expect(r.status).toBe(403);
+      expect(r.body.error_class).toBe('NotApprover');
+    }
+    expect(program.fields.approver_admin_id).toBeNull();
+    expect(history).toHaveLength(0);
+  });
+
+  it('an editor may still change other fields, and may resend the approver unchanged', async () => {
+    const { store, program } = fakeStore();
+    const r = await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${editor()}`).send({ autonomy_level: 1, approver_admin_id: null });
+    expect(r.status).toBe(200);
+    expect(program.fields.autonomy_level).toBe(1);
+  });
+
+  it('Ali (any email case) names the approver, and that approver can hand it on; the old one then cannot take it back', async () => {
+    const { store, program } = fakeStore();
+    const aliUpper = tokenFor(ALI, 'Ali@Colaberry.com');
+    expect((await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${aliUpper}`).send({ approver_admin_id: OTHER })).status).toBe(200);
+    expect(program.fields.approver_admin_id).toBe(OTHER);
+    const NEXT = '4a511b1f-0c3e-4d0e-9a4f-6f1d9e102a4f';
+    expect((await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${editor()}`).send({ approver_admin_id: NEXT })).status).toBe(200);
+    expect(program.fields.approver_admin_id).toBe(NEXT);
+    expect((await request(appWith(store, everyone)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${editor()}`).send({ approver_admin_id: OTHER })).status).toBe(403);
+  });
+});
+
 describe('BE1.4 default permission (NF-3)', () => {
   const { contextFromAdminRequest } = jest.requireMock('../../../modules/tenancy/adminScopeBridge') as { contextFromAdminRequest: jest.Mock };
   const program = fakeStore().program;

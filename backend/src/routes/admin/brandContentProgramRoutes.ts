@@ -103,6 +103,21 @@ export function brandContentProgramRoutes(
       res.status(400).json({ error: 'Invalid content program edit', issues: body.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
       return;
     }
+    // Who approves the brand's posts is not an ordinary edit (BE2.6 pre-deploy audit). Anyone who may
+    // edit the program could otherwise name themselves approver and then pass the queue's approver
+    // rule. Only Ali or the current approver may change it; Ali is matched by email, not by role, so
+    // a super_admin is refused like any other editor.
+    if (body.data.approver_admin_id !== undefined && body.data.approver_admin_id !== (program.fields.approver_admin_id ?? null)) {
+      const admin = (req as Request & { admin?: AdminPayload }).admin ?? {};
+      const current = (program.fields.approver_admin_id as string | null | undefined) ?? null;
+      const isAli = isCoryAuthorizedIdentity({ email: admin.email?.toLowerCase() });
+      const isCurrent = !!current && !!admin.sub && admin.sub === current;
+      if (!isAli && !isCurrent) {
+        log('warn', 'brand_content_approver_change_refused', { brand_id: program.brand_id, admin_id: admin.sub ?? null }, 'NotApprover');
+        res.status(403).json({ error: 'Only Ali or the current approver can change who approves this brand\'s posts', error_class: 'NotApprover' });
+        return;
+      }
+    }
     const bind = body.data.channel_account_id;
     if (bind) {
       const ok = pickBrandLinkedInAccount(program.brand_id, await listAccounts(program.brand_id), bind)?.id === bind;
