@@ -61,6 +61,7 @@ jest.mock('../../../config/database', () => ({
 import { publishBuild } from '../sbpOrchestrator';
 import type { BuildPlan } from '../planContract';
 import { hashPlan } from '../planHash';
+import { env } from '../../../config/env';
 
 const PROJECT = '11111111-1111-1111-1111-111111111111';
 const ENROLLMENT = '22222222-2222-2222-2222-222222222222';
@@ -114,6 +115,17 @@ describe('publishBuild carries every surface answer to both writers', () => {
     const settings = mockSetupForPublish.mock.calls[0][2] as Record<string, unknown>;
     expect(settings).toHaveProperty('productDemo');
     expect(settings).toHaveProperty('threeSurfaces');
+  });
+
+  it('passes the SETTINGS THEMSELVES, not a placeholder that can never turn on', async () => {
+    // Having the keys is not the same as carrying their values. A mutation that passed
+    // null for both kept every other test in this file green, because the resolver is
+    // mocked here - so the values are pinned to the settings module explicitly.
+    await publishBuild(PROJECT, { enrollmentId: ENROLLMENT, expectedSha: hashPlan(plan), repo });
+    const settings = mockSetupForPublish.mock.calls[0][2] as Record<string, unknown>;
+    expect(settings.productDemo).toBe(env.sbpProductDemo);
+    expect(settings.threeSurfaces).toBe(env.sbpThreeSurfaces);
+    expect(settings.connectedDemo).toBe(env.sbpConnectedDemo);
   });
 
   it('asks ONCE, so the renderer and the row writer cannot disagree', async () => {
