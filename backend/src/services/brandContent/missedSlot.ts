@@ -123,9 +123,12 @@ export async function closeSlot(slot: CutoffSlot, d: MissedDeps, now: Date, cid:
   const jobsCancelled = item ? await d.cancelJobs(item.id) : 0; // safety first: nothing queued can go out
   const reason = item ? 'Not approved 30 minutes before its time.' : 'No post 30 minutes before its time.';
   if (!(await d.markMissed(slot.id, reason))) return { ...base, outcome: 'raced', jobs_cancelled: jobsCancelled };
-  d.log(line('info', 'brand_slot_missed', cid, { slot_id: slot.id, brand_id: slot.brand_id, had_post: !!item, item_status: item?.status ?? null, jobs_cancelled: jobsCancelled }));
+  // An approval racing the cutoff (started before it, finished after our first read) may have queued a job after the
+  // cancel above. Missed must mean nothing goes out, so look once more and cancel anything that appeared.
+  const lateJobs = item ? await d.cancelJobs(item.id) : 0;
+  d.log(line('info', 'brand_slot_missed', cid, { slot_id: slot.id, brand_id: slot.brand_id, had_post: !!item, item_status: item?.status ?? null, jobs_cancelled: jobsCancelled, late_jobs_cancelled: lateJobs }));
   const reminder = await remind(slot, !!item, d, cid);
-  return { ...base, outcome: 'missed', jobs_cancelled: jobsCancelled, reminder };
+  return { ...base, outcome: 'missed', jobs_cancelled: jobsCancelled + lateJobs, reminder };
 }
 
 export async function runMissedSlots(d: MissedDeps): Promise<MissedResult[]> {

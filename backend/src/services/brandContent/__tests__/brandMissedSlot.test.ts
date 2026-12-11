@@ -160,6 +160,19 @@ describe('safety first, then the email', () => {
     expect(logs.some((l) => JSON.parse(l).event === 'brand_missed_slot_reminder_failed' && JSON.parse(l).error_class === 'SmtpError')).toBe(true);
   });
 
+  it('an approval racing the cutoff queues a job after the first cancel: it is cancelled too, nothing goes out', async () => {
+    const { deps, slot, jobs } = setup(draft);
+    const mark = deps.markMissed;
+    deps.markMissed = jest.fn(async (id: string, reason: string) => {
+      jobs.push({ item: 'item-1', state: 'pending' }); // the approval finished between our read and the mark
+      return mark(id, reason);
+    });
+    const [r] = await runMissedSlots(deps);
+    expect(r).toMatchObject({ outcome: 'missed', jobs_cancelled: 3 });
+    expect(slot.state).toBe('missed');
+    expect(jobs.filter((j) => j.state === 'pending' || j.state === 'retrying')).toHaveLength(0);
+  });
+
   it('jobs are cancelled before the slot is marked, and the mail comes last', async () => {
     const { deps } = setup(draft);
     await runMissedSlots(deps);
