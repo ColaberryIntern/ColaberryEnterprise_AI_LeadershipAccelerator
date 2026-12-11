@@ -250,7 +250,7 @@ const BuildArtifactsRender: React.FC<Props> = ({ bodyHtml, title, summary, varia
             from the server. So it said "Built 0 of 5" to a learner who had just
             uploaded a file and completed the card, which is what the QA tester
             reported on 2026-12-10. The count is correct; the word "Built" and the
-            words "this section" were both false. Relabelled to say what it
+            words "this section" were both false. Relabeled to say what it
             measures, following PromptCatalogRender's "N of M prompts copied".
             Whether a SUBMITTED artifact should count toward a section's build
             total is a question about what completion means on graded content, so
