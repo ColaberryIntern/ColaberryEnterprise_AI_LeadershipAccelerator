@@ -170,6 +170,24 @@ describe('BE2.1 reschedule', () => {
     expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([to.toISOString()]);
   });
 
+  it('a refused move of a QUEUED post changes nothing: post, job and slot stay exactly as they were', async () => {
+    const p = await post();
+    const s = await slot(MON_AM, p);
+    await approveSlot(brandId, s, await rev(p), ALI, NOW);
+    await slot(new Date('2026-12-15T13:45:00Z'), null); // Tue am taken
+    const before = { ...(await item(p)) };
+    const slotOf = async () => (await readWeek(brandId, NOW, '2026-12-14')).week.find((x) => x.id === s);
+    const slotBefore = await slotOf();
+    await expect(rescheduleSlot(brandId, s, before.revision, new Date('2026-12-15T14:00:00Z'), ALI, NOW))
+      .rejects.toMatchObject({ status: 409, errorClass: 'SlotTaken' });
+    const after = await item(p);
+    expect(after).toMatchObject({ status: 'scheduled', human_approved: true, revision: before.revision });
+    expect(new Date(after.scheduled_for).toISOString()).toBe(MON_AM.toISOString());
+    expect((await live(p)).map((j) => new Date(j.publish_at).toISOString())).toEqual([MON_AM.toISOString()]);
+    expect((await jobs(p)).filter((j) => j.state === 'cancelled')).toHaveLength(0);
+    expect(await slotOf()).toEqual(slotBefore);
+  });
+
   it('moving to another day re-dates the slot; a day whose slot is taken is refused; the past is refused', async () => {
     const p = await post();
     const s = await slot(MON_AM, p);

@@ -131,19 +131,21 @@ export async function editSlot(brandId: string, slotId: string, seenRevision: nu
 export async function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
   if (Number.isNaN(to.getTime()) || to.getTime() <= now.getTime()) throw new WorkflowError('The new time must be in the future.', 400, 'ValidationError');
   const { slot, item } = await loadSlot(brandId, slotId);
+  // Every refusal runs BEFORE the first write, so a refused move leaves the post, its job and the
+  // slot exactly as they were (a 409 must never half-change an approved post).
+  if (item) assertRevision(item, seenRevision);
+  const localDate = centralDateKey(to.getTime());
+  if (localDate !== String(slot.local_date).slice(0, 10)) {
+    const taken = await ContentPlanSlot.findOne({ where: { brand_id: brandId, local_date: localDate, slot_key: slot.slot_key } });
+    if (taken) throw new WorkflowError(`The ${slot.slot_key} slot on ${localDate} is already taken. Nothing was changed.`, 409, 'SlotTaken');
+  }
   if (item) {
-    assertRevision(item, seenRevision);
     if (item.status === 'ready_for_review') await saveDraft(item.id); // withdraw the review of the old time
     // A queued post's jobs carry the OLD time. Unscheduling first is a schedule change recordEdit
     // always invalidates (losing a schedule), so its jobs are cancelled and it returns to draft
     // even when the move is inside the 15-minute tolerance. Approve then queues it at the new time.
     if (item.status === 'scheduled' || item.status === 'approved') await updateItemDraft(item.id, { scheduled_for: null }, actor);
     await updateItemDraft(item.id, { scheduled_for: to.toISOString() }, actor);
-  }
-  const localDate = centralDateKey(to.getTime());
-  if (localDate !== String(slot.local_date).slice(0, 10)) {
-    const taken = await ContentPlanSlot.findOne({ where: { brand_id: brandId, local_date: localDate, slot_key: slot.slot_key } });
-    if (taken) throw new WorkflowError(`The ${slot.slot_key} slot on ${localDate} is already taken.`, 409, 'SlotTaken');
   }
   await slot.update({ scheduled_for: to, local_date: localDate });
   return item ? syncSlot(slot, item.id) : view(slot, null);

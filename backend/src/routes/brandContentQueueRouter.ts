@@ -69,7 +69,7 @@ export function makeQueueRouter(
   function refuse(res: Response, err: unknown, name: string): void {
     if (err instanceof WorkflowError) { res.status(err.status).json({ error: err.message, error_class: err.errorClass }); return; }
     logFailure(event(`${name}_failed`), err);
-    if (!res.headersSent) res.status(500).json({ error: 'Could not update the queue. Nothing was changed by this request; try again.' });
+    if (!res.headersSent) res.status(500).json({ error: 'Could not update the queue. Reload to see where the post stands, then try again.' });
   }
 
   router.get(base, guard, async (req, res) => {
