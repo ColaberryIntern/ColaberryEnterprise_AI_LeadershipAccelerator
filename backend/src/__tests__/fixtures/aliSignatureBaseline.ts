@@ -8,7 +8,7 @@
  *
  * WHY THEY ARE STILL HERE. On 2026-12-10, 49 files named Ali beside a Managing Director
  * title. Most of these are one-off scripts whose email has already been sent, so rewriting
- * them changes nothing that anyone will ever read, and a 47-file sweep is a large diff with
+ * them changes nothing that anyone will ever read, and a 46-file sweep is a large diff with
  * no reader. The ones that matter are the ones that still send:
  *
  *   backend/src/scripts/lib/internDeliveryEmailSend.js
@@ -18,8 +18,22 @@
  *     never reach dist and cannot import a typed module at runtime. Unifying them needs a
  *     mechanism this change does not have, not a find and replace. See the PR.
  *
+ * REMOVED FROM THE LIST, which is the ratchet working:
+ *
  *   backend/src/services/renewal/renewalReminderEmail.ts
- *     A live service that DOES compile, so this one is a straightforward follow-up.
+ *     Rewired on 2026-12-10. It compiles, so it simply imports the words now. It also
+ *     exports SIG_TEXT and SIG_HTML to autopayNoticeEmail.ts, so two live senders moved
+ *     together: the renewal reminder and the auto-pay disclosure.
+ *
+ * STILL OUTSTANDING, and worth naming because they are live rather than historic:
+ *
+ *   backend/src/services/aliPersonalOutreachService.ts ALI_SIGNATURE
+ *     A FIFTH definition, found while doing the renewal rewire. It signs the
+ *     executive_outreach campaigns, and its title reads "Managing Director | Forward
+ *     Deployed Engineer" with no AI in it, against the 2026-11-17 decision. It is not in
+ *     this list because its block is assembled rather than written out in the shape the
+ *     detector matches. Campaign mail is commercial, so unlike the surfaces above it must
+ *     keep its postal address; that is a scope decision, not a detail.
  *
  *   backend/src/config/emailSignature.ts
  *     A fourth definition, with a different logo. No live consumer today, which is how it
@@ -71,7 +85,6 @@ export const EXPECTED_HARDCODED_SIGNATURE_FILES: readonly string[] = [
   'backend/src/scripts/sendSalesRepWelcomeEmails20260604.js',
   'backend/src/scripts/sendSalesRepWelcomeEmails20260809.js',
   'backend/src/scripts/sendWilliamMiddlesexPricingReply.js',
-  'backend/src/services/renewal/renewalReminderEmail.ts',
   'scripts/artifacts/tickets/c614Copy.js',
   'scripts/commission/send_commission_email.js',
   'scripts/sendStudentUnblockEmails.js',
