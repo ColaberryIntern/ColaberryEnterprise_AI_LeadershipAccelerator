@@ -11,6 +11,7 @@ import { handleCopyCheck } from '../controllers/weeklyLiveCopyController';
 import { handleGetHandoff } from '../controllers/weeklyLiveHandoffController';
 import { handleAddWatch, handleListWatches, handleRemoveWatch } from '../controllers/weeklyLiveBuzzWatchController';
 import { handleBuildContentPlan, handleGetContentPlan } from '../controllers/weeklyLiveContentController';
+import { handleChannelResults } from '../controllers/weeklyLiveChannelController';
 
 /** Weekly Live plans (WL3.4) their decks (WL4.2) Jackie's briefs (WL4.4) the class workspace (WL4.3) and its Live tab (WL5). Mounted above adminRoutes, so the section gate never runs: requireFullAdmin is the guard. */
 const router = Router();
@@ -42,6 +43,9 @@ router.post('/api/portal/sessions/:id/moments', kitTokenOrFullAdmin, handleMarkM
 router.get('/api/admin/live/buzz-watches', requireFullAdmin, handleListWatches);
 router.post('/api/admin/live/buzz-watches', requireFullAdmin, handleAddWatch);
 router.delete('/api/admin/live/buzz-watches/:id', requireFullAdmin, handleRemoveWatch);
+
+// What our own Shorts actually did. Read-only against YouTube; nothing is stored.
+router.get('/api/admin/live/channel-results', requireFullAdmin, handleChannelResults);
 
 // WL6.1: the week's four Shorts for Piyush and Sohail, kept in weekly_live_content_pieces.
 router.get('/api/admin/live/sessions/:id/content-plan', requireFullAdmin, handleGetContentPlan);

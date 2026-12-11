@@ -7,7 +7,8 @@ import api from '../utils/api';
 
 // ── Our Services catalog ─────────────────────────────────────────────────────
 /** How a service's price range is quoted (Marketplace Intake MK1.1). */
-export type ServicePriceUnit = 'project' | 'month' | 'hour';
+/** 'person' (C0.7) is for offers sold per head, such as the six-month cohort. */
+export type ServicePriceUnit = 'project' | 'month' | 'hour' | 'person';
 
 /** A Colaberry service offering — the catalog an opportunity is later matched against. Retired, never deleted. */
 export interface ServiceOffering {
@@ -28,6 +29,8 @@ export interface ServiceOffering {
   priceUnit?: ServicePriceUnit | null;
   typicalWeeks?: number | null;
   demoUrl?: string | null;
+  /** C0.7: one-off deposit taken alongside the recurring price, never instead of it. */
+  deposit?: number | null;
   createdBy?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -50,6 +53,7 @@ export interface ServiceOfferingInput {
   priceUnit?: ServicePriceUnit | null;
   typicalWeeks?: number | null;
   demoUrl?: string | null;
+  deposit?: number | null;
 }
 
 /** List the team's service offerings (active by default, or growth only, or every status). */

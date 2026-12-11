@@ -18,9 +18,12 @@ const money = (n: number | null): string | null => (n === null ? null : `$${n.to
 function servicesBlock(g: DraftGrounding): string {
   if (!g.services.length) return '(no matched services: every milestone price is ' + PRICE_PLACEHOLDER + ')';
   return g.services.map((s) => {
+    // The deposit is stated separately from the bounds, and explicitly as "on top of", because a model shown two
+    // numbers with no relation between them tends to present the smaller one as a discount on the larger.
+    const down = s.deposit != null ? `; deposit ${money(s.deposit)} taken once, on top of the recurring price` : '';
     const price = s.priceMin !== null || s.priceMax !== null
-      ? `catalog prices ${[money(s.priceMin), money(s.priceMax)].filter(Boolean).join(' and ')} per ${s.priceUnit ?? 'project'}`
-      : `not priced: write ${PRICE_PLACEHOLDER}`;
+      ? `catalog prices ${[money(s.priceMin), money(s.priceMax)].filter(Boolean).join(' and ')} per ${s.priceUnit ?? 'project'}${down}`
+      : (s.deposit != null ? `catalog deposit ${money(s.deposit)} taken once, no recurring price` : `not priced: write ${PRICE_PLACEHOLDER}`);
     return `- ${s.name}: ${s.description ?? ''} (${price}; typical weeks ${s.typicalWeeks ?? 'not set'}${s.demoUrl ? `; demo link ${s.demoUrl}` : ''})`;
   }).join('\n');
 }

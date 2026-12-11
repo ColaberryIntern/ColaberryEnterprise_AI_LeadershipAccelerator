@@ -12,7 +12,7 @@ import { logFail, actorIdentity } from './factoryKit/factoryRouteKit';
 /**
  * factoryServiceRoutes - CRUD for Colaberry's service catalog (/api/admin/factory/services*). Split out of
  * factoryRoutes.ts unchanged in Marketplace Intake MK1.1 (CC-20261206-ab28), then given the five nullable pricing
- * fields (priceMin, priceMax, priceUnit, typicalWeeks, demoUrl). factoryRoutes mounts this router with router.use, so
+ * fields (priceMin, priceMax, priceUnit, typicalWeeks, demoUrl), plus deposit in C0.7. factoryRoutes mounts this router with router.use, so
  * every URL, guard (requireSection('program')) and response is the same as before the split.
  * Pricing failures (min > max, bad unit, weeks out of range, non-http demo link) are 400, never 500.
  */
@@ -51,8 +51,11 @@ router.post('/api/admin/factory/services', requireSection('program'), async (req
       keywords: b.data.keywords, naicsCodes: b.data.naicsCodes, pscCodes: b.data.pscCodes,
       pastPerformance: b.data.pastPerformance ?? null, owner: b.data.owner ?? null,
       status: b.data.status,
+      // Listed one by one rather than spread, so a new field in the Zod body is not silently accepted here
+      // before the service layer knows about it. The cost is that a new field must be added HERE TOO: `deposit`
+      // was dropped on create and kept on patch (which spreads b.data) until C0.7 noticed the asymmetry.
       priceMin: b.data.priceMin, priceMax: b.data.priceMax, priceUnit: b.data.priceUnit,
-      typicalWeeks: b.data.typicalWeeks, demoUrl: b.data.demoUrl,
+      typicalWeeks: b.data.typicalWeeks, demoUrl: b.data.demoUrl, deposit: b.data.deposit,
     });
     res.status(201).json({ service });
   } catch (err: any) {
