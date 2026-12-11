@@ -17,6 +17,9 @@ const mockRecordEvidence = jest.fn();
 const mockGetBudgetPerUnitXp = jest.fn();
 const mockRecompute = jest.fn();
 const mockEvaluatePromotion = jest.fn();
+/* StudentTask.findAll. Empty by default (no gov proposal rows, nothing latched for A3); the
+ * proposal-story suite routes it on the requested columns. */
+const mockTaskFindAll = jest.fn();
 
 jest.mock('../../../../models/Project', () => ({
   __esModule: true,
@@ -30,7 +33,7 @@ jest.mock('../../../../models/StudentTask', () => ({
     /* A3 reads the already-latched story ids once, before the story loop, so the
      * completion gate can never revoke a completion. Empty here: these suites are
      * about the loop itself, and A3 is off unless its flag is set. */
-    findAll: async () => [],
+    findAll: (...a: any[]) => mockTaskFindAll(...a),
     /* The STORY-900 and STORY-950 board lookups. Zero, which is the production
      * state. Present rather than omitted so those resolvers answer rather than
      * throwing into their fail-soft path and filling the output with warnings
@@ -157,6 +160,7 @@ beforeEach(() => {
   mockGetPublishedPlan.mockResolvedValue(PLAN);
   mockTaskFindOne.mockImplementation(async ({ where }: any) => taskRow(where.story_id));
   mockTaskUpdate.mockResolvedValue([1]);
+  mockTaskFindAll.mockResolvedValue([]);
   mockMarkVerified.mockResolvedValue({ id: 'x', story_id: 'STORY-001', status: 'complete', verified_at: new Date() });
   mockRecordEvidence.mockResolvedValue({ builder_xp: 0, created: true });
   mockAwardPoints.mockResolvedValue({ awarded: true, points: 400 });
@@ -657,5 +661,92 @@ describe('verifyBuildFromRepo — the budget is split across UNITS, not rows', (
       sourceRef: `STORY-001@${SHA}`,
       builderXpOverride: 160,
     }));
+  });
+});
+
+/**
+ * The P1-P7 proposal ladder on a gov board.
+ *
+ * The materializer writes these rows and the verifier never had a spec for them, so a P story could
+ * be committed and ticked and still read `not_started` forever (TxDOT DebtBook, 11 Dec 2026). They
+ * are now judged, and they pay nothing: they sit outside the pay list the budget is divided by.
+ */
+describe('gov proposal stories are judged from the board, and paid nothing', () => {
+  const P1_CRIT = ['P1 criterion one', 'P1 criterion two'];
+  const P8_CRIT = ['Ali marked it submitted'];
+
+  /** A board carrying P1 and P8 rows, answered only for the proposal lookup (which asks for acceptance). */
+  function proposalBoard(opts: { throws?: boolean } = {}) {
+    mockTaskFindAll.mockImplementation(async (q: any) => {
+      if (!(q?.attributes ?? []).includes('acceptance')) return [];
+      if (opts.throws) throw new Error('db blip');
+      return [
+        { story_id: 'STORY-P8', acceptance: P8_CRIT },
+        { story_id: 'STORY-P1', acceptance: P1_CRIT },
+      ];
+    });
+  }
+
+  const proposalProgress = () => JSON.stringify({
+    schema_version: PROGRESS_SCHEMA_VERSION,
+    stories: [
+      { id: 'STORY-P1', criteria: P1_CRIT.map((text) => ({ text, passed: true })) },
+      { id: 'STORY-P8', criteria: P8_CRIT.map((text) => ({ text, passed: true })) },
+    ],
+  });
+  const proposalCommit = 'Proposal: orient and submit\n\nStory: STORY-P1\nStory: STORY-P8';
+
+  it('verifies a committed, fully ticked P1 and completes its task', async () => {
+    proposalBoard();
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: proposalProgress(), commitMessage: proposalCommit }),
+    });
+
+    expect(summary.stories.find((s) => s.story_id === 'STORY-P1')?.state).toBe('verified');
+    expect(mockMarkVerified).toHaveBeenCalledWith(PROJECT_ID, 'STORY-P1', expect.objectContaining({ ref: SHA }));
+  });
+
+  it('pays nothing for it, on either ledger', async () => {
+    proposalBoard();
+    await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: proposalProgress(), commitMessage: proposalCommit }),
+    });
+
+    const refs = mockRecordEvidence.mock.calls.map((c) => c[0].sourceRef);
+    expect(refs.some((r: string) => r.startsWith('STORY-P'))).toBe(false);
+    const awarded = mockAwardPoints.mock.calls.map((c) => c[1].metadata?.story_id);
+    expect(awarded.some((id: string) => String(id).startsWith('STORY-P'))).toBe(false);
+  });
+
+  it('leaves the build rate exactly where it was: the divisor is still the plan plus STORY-000', async () => {
+    proposalBoard();
+    await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: proposalProgress(), commitMessage: proposalCommit }),
+    });
+    expect(mockGetBudgetPerUnitXp).toHaveBeenCalledWith(STORY_XP_KEY, 3);
+  });
+
+  it('never judges P8 from the repo, even committed and fully ticked: marking submitted is Ali\'s', async () => {
+    proposalBoard();
+    const summary = await verifyBuildFromRepo(PROJECT_ID, {
+      fetchImpl: githubFetch({ progress: proposalProgress(), commitMessage: proposalCommit }),
+    });
+
+    expect(summary.stories.find((s) => s.story_id === 'STORY-P8')).toBeUndefined();
+    expect(mockMarkVerified).not.toHaveBeenCalledWith(PROJECT_ID, 'STORY-P8', expect.anything());
+  });
+
+  it('a failed proposal lookup judges no P story and still verifies the build stories', async () => {
+    proposalBoard({ throws: true });
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const summary = await verifyBuildFromRepo(PROJECT_ID, { fetchImpl: githubFetch() });
+      expect(summary.ok).toBe(true);
+      expect(summary.rollup.newly_verified).toEqual(['STORY-001']);
+      expect(summary.stories.some((s) => s.story_id.startsWith('STORY-P'))).toBe(false);
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('proposal_story_specs_lookup_failed'))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

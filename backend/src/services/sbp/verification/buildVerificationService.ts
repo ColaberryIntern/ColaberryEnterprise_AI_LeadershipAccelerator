@@ -56,6 +56,7 @@ import {
 import { connectedDemoMaterializedFor } from '../connectedDemoFlag';
 import { productDemoMaterializedFor } from '../productDemoFlag';
 import { threeSurfaceMaterializedFor } from '../threeSurfaceShape';
+import { proposalStorySpecsFor } from './proposalStorySpecs';
 import { award as awardPoints } from '../../pointsService';
 import { env } from '../../../config/env';
 import { parseProgressFile, ProgressParseErrorClass } from './progressContract';
@@ -308,6 +309,19 @@ export async function verifyBuildFromRepo(
     await threeSurfaceMaterializedFor(projectId, commandCenterSpec?.id ?? null),
   );
 
+  /*
+   * JUDGED, NOT PAID: the P1-P7 proposal stories a gov board carries.
+   *
+   * Kept OUT of `specs` on purpose. `specs` is the pay list: the budget rate below is divided by its
+   * units, and the show side (storyPoints) prices from the same list. Folding eight proposal rows in
+   * would lower every gov build's per-story rate, which is a pay decision and not this fix. So they
+   * are judged from `judgedSpecs` and skip the award. See proposalStorySpecs.ts, which also explains
+   * why P8 ("mark submitted", Ali's) is never judged from the repo.
+   */
+  const proposalSpecs = await proposalStorySpecsFor(projectId, specs.map((s) => s.id), opts.correlationId);
+  const unpaidStoryIds = new Set(proposalSpecs.map((s) => s.id));
+  const judgedSpecs: PlanStorySpec[] = [...specs, ...proposalSpecs];
+
   let inputs;
   try {
     /**
@@ -325,7 +339,7 @@ export async function verifyBuildFromRepo(
         repo: connection.repo_name,
         branch: storedConnect(connection).default_branch ?? null,
       },
-      { correlationId: opts.correlationId, fetchImpl: opts.fetchImpl, storyIds: specs.map((s) => s.id) },
+      { correlationId: opts.correlationId, fetchImpl: opts.fetchImpl, storyIds: judgedSpecs.map((s) => s.id) },
     );
   } catch (err: unknown) {
     if (err instanceof RepoReadError) {
@@ -354,7 +368,7 @@ export async function verifyBuildFromRepo(
       projectId, error_class: parsed.error_class, issues: parsed.issues ?? [],
     });
     await recordProgressReadError(
-      projectId, specs, { error_class: parsed.error_class, reason: parsed.reason }, opts,
+      projectId, judgedSpecs, { error_class: parsed.error_class, reason: parsed.reason }, opts,
     );
     return failure(projectId, parsed.error_class, parsed.reason);
   }
@@ -375,7 +389,7 @@ export async function verifyBuildFromRepo(
     ? { paths: inputs.treePaths, writeAccess: writeAccessOf(connection) }
     : null;
 
-  const decision = decideBuild(specs, parsed.ok ? parsed.file : null, inputs.commits, tree);
+  const decision = decideBuild(judgedSpecs, parsed.ok ? parsed.file : null, inputs.commits, tree);
   const checkedAt = new Date().toISOString();
   /**
    * Phases A2 and A3, BEFORE the story loop, because the loop needs A3's decision in order to
@@ -675,6 +689,9 @@ export async function verifyBuildFromRepo(
     }
 
     if (wasVerified || !enrollmentId) continue;
+
+    // A proposal story completes above and pays nothing: it is judged outside the pay list.
+    if (unpaidStoryIds.has(verdict.story_id)) continue;
 
     /*
      * WHAT THIS STORY PAYS — the per-unit rate times this story's units.
