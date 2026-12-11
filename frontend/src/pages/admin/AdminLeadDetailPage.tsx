@@ -42,13 +42,16 @@ interface LeadDetail {
   assigned_admin: string;
   assignedAdmin?: { id: string; email: string };
   ghl_contact_id?: string;
+  /**
+   * Resolved server-side. Which GHL sub-account holds a person depends on where their contact
+   * was actually written, so the UI must not build this URL itself. Null means we cannot say,
+   * and no link is shown rather than one that opens an empty record.
+   */
+  ghl_contact_url?: string | null;
   created_at: string;
   updated_at: string;
 }
 
-const GHL_LOCATION_ID = 'JFWwp8q7l6T12NWTIOKG';
-const ghlContactUrl = (contactId: string) =>
-  `https://app.gohighlevel.com/v2/location/${GHL_LOCATION_ID}/contacts/detail/${contactId}`;
 
 interface AutomationEntry {
   id: string;
@@ -301,9 +304,9 @@ function AdminLeadDetailPage() {
             <Link to="/admin/leads" className="btn btn-outline-secondary btn-sm">
               <i className="ri-arrow-left-line" aria-hidden="true" /> Back
             </Link>
-            {lead.ghl_contact_id && (
+            {lead.ghl_contact_url && (
               <a
-                href={ghlContactUrl(lead.ghl_contact_id)}
+                href={lead.ghl_contact_url}
                 target="_blank"
                 rel="noopener noreferrer"
                 title="View in GoHighLevel"

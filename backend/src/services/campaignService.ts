@@ -959,6 +959,18 @@ export async function getCampaignGhlStatus(campaignId: string) {
     (cl: any) => cl.lead?.ghl_contact_id
   ).length;
 
+  /**
+   * The CRM link is resolved here rather than in the UI, and in ONE batch for the whole campaign.
+   *
+   * This mapper flattens the lead down to six display fields, so by the time the row reaches a
+   * controller the `source` and recorded sub-account a link needs are gone. Resolving it at the
+   * point the Lead model is still in scope is what keeps that from costing a query per row.
+   */
+  const { ghlContactUrlsForLeads } = await import('../leads/ghlContactLinkBatch');
+  const contactUrls = await ghlContactUrlsForLeads(
+    campaignLeads.map((cl: any) => cl.lead).filter(Boolean)
+  );
+
   // Per-lead sync status
   const leads = campaignLeads.map((cl: any) => ({
     lead_id: cl.lead_id,
@@ -966,6 +978,7 @@ export async function getCampaignGhlStatus(campaignId: string) {
     email: cl.lead?.email || '',
     phone: cl.lead?.phone || '',
     ghl_contact_id: cl.lead?.ghl_contact_id || null,
+    ghl_contact_url: cl.lead ? contactUrls.get(cl.lead.id) ?? null : null,
     sync_status: cl.lead?.ghl_contact_id ? 'synced' : 'not_synced',
   }));
 

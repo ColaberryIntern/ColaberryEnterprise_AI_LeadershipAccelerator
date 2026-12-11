@@ -3,9 +3,6 @@ import TemperatureBadge from '../TemperatureBadge';
 import LeadDetailModal from './LeadDetailModal';
 import PersonLink from '../../components/admin/person/PersonLink';
 
-const GHL_LOCATION_ID = 'JFWwp8q7l6T12NWTIOKG';
-const ghlContactUrl = (contactId: string) =>
-  `https://app.gohighlevel.com/v2/location/${GHL_LOCATION_ID}/contacts/detail/${contactId}`;
 
 interface CampaignLead {
   id: string;
@@ -28,6 +25,12 @@ interface CampaignLead {
     lead_source_type: string;
     lead_temperature?: string;
     ghl_contact_id?: string;
+    /**
+     * Resolved server-side. Which GHL sub-account holds a person depends on where their contact
+     * was actually written, so the UI must not build this URL itself. Null means we cannot say,
+     * and no link is shown rather than one that opens an empty record.
+     */
+    ghl_contact_url?: string | null;
   };
 }
 
@@ -248,9 +251,9 @@ export default function LeadsOutreachTab({
                       >
                         <i className="ri-history-line" aria-hidden="true"></i>
                       </button>
-                      {cl.lead?.ghl_contact_id && (
+                      {cl.lead?.ghl_contact_url && (
                         <a
-                          href={ghlContactUrl(cl.lead.ghl_contact_id)}
+                          href={cl.lead.ghl_contact_url}
                           target="_blank"
                           rel="noopener noreferrer"
                           title="View in GoHighLevel"
