@@ -27,7 +27,7 @@
  *
  * The token is never logged and never returned to a caller that only needs the location.
  */
-import { getSetting } from '../settingsService';
+import { getSetting, getSettingsByKeys } from '../settingsService';
 
 export interface GhlCredential {
   /** The v2 Private Integration Token. Never logged, never serialized. */
@@ -103,13 +103,58 @@ function trimmedSetting(raw: unknown): string | null {
  * location, never the token.
  */
 export async function resolveGhlLocation(accountKey: string): Promise<string | null> {
-  const explicit = trimmedSetting(await getSetting(v2LocationSettingFor(accountKey)));
+  return locationFrom(
+    await getSetting(v2LocationSettingFor(accountKey)),
+    await getSetting(legacyKeySettingFor(accountKey)),
+  );
+}
+
+/**
+ * The precedence rule itself, over values already read.
+ *
+ * Extracted so the one-at-a-time and batched resolvers cannot drift apart. A divergence here
+ * would be silent: two code paths would answer different sub-accounts for the same account, and
+ * the only symptom would be a link opening an empty record.
+ */
+function locationFrom(explicitRaw: unknown, legacyRaw: unknown): string | null {
+  const explicit = trimmedSetting(explicitRaw);
   if (explicit && LOCATION_ID.test(explicit)) return explicit;
   // An explicit setting that is PRESENT but malformed is not silently replaced by the legacy
   // key: an operator who typed a location meant that account, and quietly using a different
   // one would write to a sub-account nobody chose.
   if (explicit) return null;
-  return locationIdFromApiKey(trimmedSetting(await getSetting(legacyKeySettingFor(accountKey))));
+  return locationIdFromApiKey(trimmedSetting(legacyRaw));
+}
+
+/**
+ * Locations for SEVERAL accounts in one settings query.
+ *
+ * WHY. `resolveGhlLocation` costs one or two queries per account, and the contact-link resolver
+ * needs a location per lead; a 500-lead list has at most a handful of distinct accounts but would
+ * otherwise pay per row. This reads every key those accounts could need at once and then applies
+ * the identical precedence through `locationFrom`.
+ *
+ * Returns an entry for EVERY account asked for, `null` where no location can be established, so
+ * a caller can tell "resolved to nothing" from "never asked".
+ *
+ * Only the location is read. No token is fetched, and none is needed: a contact URL is made of a
+ * location and a contact id. Gating a read-only link on a WRITE credential is what left every
+ * server-resolved CRM link dead between the v2 deploy and the tokens being created.
+ */
+export async function resolveGhlLocationsFor(
+  accountKeys: readonly string[],
+): Promise<Map<string, string | null>> {
+  const keys = [...new Set(accountKeys)];
+  const out = new Map<string, string | null>();
+  if (keys.length === 0) return out;
+
+  const settings = await getSettingsByKeys(
+    keys.flatMap((k) => [v2LocationSettingFor(k), legacyKeySettingFor(k)]),
+  );
+  for (const k of keys) {
+    out.set(k, locationFrom(settings[v2LocationSettingFor(k)], settings[legacyKeySettingFor(k)]));
+  }
+  return out;
 }
 
 /**

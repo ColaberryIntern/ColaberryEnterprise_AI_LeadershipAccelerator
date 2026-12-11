@@ -140,18 +140,30 @@ external boundary. The new adapter does not inherit that gap.
 
 §11 requires an "Open in GHL" action and says not to hardcode an unverified UI URL shape.
 
-Today the link is a module constant, not a resolution of the routed account:
+**DONE 2026-12-10.** Until then the link was a module constant, not a resolution of the routed
+account: each of **seven** frontend files built the URL from its own copy of the same hardcoded
+location, so a Colaberry Training lead and a B2B lead both opened Agent Cory AI. None read the
+settings key holding the same value, and none derived it from the account the lead was routed to.
 
-`frontend/src/pages/admin/AdminLeadDetailPage.tsx:51` → "  `https://app.gohighlevel.com/v2/location/${GHL_LOCATION_ID}/contacts/detail/${contactId}`;"
+The frontend now reads a URL the server resolved, and holds no location of its own:
 
-and that pattern is duplicated across **six** frontend files, each with its own copy of the
-same location constant. None reads the settings key that holds the same value, and none derives
-it from the account the lead was actually routed to.
+`frontend/src/pages/admin/AdminLeadDetailPage.tsx:309` → "                href={lead.ghl_contact_url}"
+
+The hardcoded location appears **zero** times anywhere in `frontend/`.
 
 **DECISION 5 — the link is a configurable template resolved server-side from the lead's routed
 account, with the shape verified against one real configured record before it ships.** §11 asks
-for exactly this, and it is not a refactor for tidiness: today the link is latently wrong and
-will become actually wrong the moment a second sub-account is configured.
+for exactly this, and it was not a refactor for tidiness: the link was latently wrong and became
+actually wrong the moment a second sub-account was configured.
+
+**Implemented one step beyond DECISION 5, and the reason matters.** Resolving from the lead's
+*routed* account is still wrong for anyone whose route changed after their contact was created.
+When the `alumni` source group was repointed to School of Data Analytics on 2026-12-08, the 5,481
+contacts already written stayed in Agent Cory AI; 90 rows of the Explorer feed would have linked
+to a sub-account the person is not in, and GoHighLevel answers that with an empty record rather
+than an error. So `leads.ghl_account_key` records the account a contact was written to as a fact
+at write time, and that beats the route. Where it is null the route is still the best guess
+available, which is what DECISION 5 asked for.
 
 **DECISION 6 — the five states §11 names are distinct in the UI**: *open in GHL*, *sync to
 GHL*, *GHL not configured*, *contact not yet linked*, *sync failed*. Collapsing them into one

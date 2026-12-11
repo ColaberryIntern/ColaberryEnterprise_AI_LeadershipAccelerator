@@ -506,7 +506,10 @@ function IntegrationsTab({ settings, onChange }: FieldProps) {
             <input
               type="text"
               className="form-control"
-              value={settings.ghl_location_id ?? 'JFWwp8q7l6T12NWTIOKG'}
+              /* Shows what is stored, not a fabricated default. The old fallback printed one
+                 sub-account's id into the field whether or not anything was set, which made an
+                 unconfigured install look configured. This setting is read by nothing today. */
+              value={settings.ghl_location_id ?? ''}
               onChange={(e) => onChange('ghl_location_id', e.target.value)}
               placeholder="Location ID"
               disabled={!settings.ghl_enabled}

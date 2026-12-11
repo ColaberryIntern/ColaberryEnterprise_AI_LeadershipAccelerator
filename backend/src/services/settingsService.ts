@@ -144,6 +144,38 @@ export async function getSetting(key: string): Promise<any> {
 }
 
 /**
+ * Several settings in ONE query, with exactly `getSetting`'s semantics for each key.
+ *
+ * WHY THIS EXISTS. `getSetting` is one `SELECT` per call and there is no cache anywhere in this
+ * module, so resolving anything per row costs a query per row. The GoHighLevel contact link needs
+ * a location per lead, and a 500-lead admin list was therefore 1,000 to 2,000 settings queries for
+ * an answer that only ever has a handful of distinct values. This turns that into one.
+ *
+ * It is NOT `getAllSettings`. That one reads every row and REDACTS the v2 tokens, because its only
+ * caller hands the result to an admin browser. This one is for server-side callers that know which
+ * keys they want, and it returns values unredacted, exactly as `getSetting` already does for the
+ * same keys one at a time. It therefore widens no exposure: anything reachable here was already
+ * reachable through `getSetting`.
+ *
+ * MUST NOT be wired to a route. A route needs `getAllSettings`, whose redaction is the thing that
+ * makes it safe to send outward.
+ *
+ * A key with no row falls back to `DEFAULTS`, and a key in neither is `null`, so the returned
+ * object always has an entry for every key asked for. Duplicate keys are answered once. An empty
+ * list makes no query at all.
+ */
+export async function getSettingsByKeys(keys: readonly string[]): Promise<Record<string, any>> {
+  const wanted = [...new Set(keys)];
+  const result: Record<string, any> = {};
+  for (const key of wanted) result[key] = DEFAULTS[key] !== undefined ? DEFAULTS[key] : null;
+  if (wanted.length === 0) return result;
+
+  const rows = await SystemSetting.findAll({ where: { key: wanted } });
+  for (const row of rows) result[row.key] = row.value;
+  return result;
+}
+
+/**
  * When a setting was last written, or null if it has never been written.
  *
  * Added for test mode's expiry (services/email/testModeWindow.ts): a flag that
