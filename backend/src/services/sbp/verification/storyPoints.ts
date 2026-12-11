@@ -23,7 +23,8 @@ import type { BuildPlan } from '../planContract';
 import { COMMAND_CENTER_STORY_ID, COMMAND_CENTER_ACCEPTANCE } from '../commandCenterStory';
 import { CONNECTED_DEMO_STORY_ID, CONNECTED_DEMO_ACCEPTANCE } from '../connectedDemoStory';
 import { PRODUCT_DEMO_STORY_ID, PRODUCT_DEMO_ACCEPTANCE } from '../productDemoStory';
-import { threeSurfaceAcceptance } from '../threeSurfaceStory';
+import { threeSurfaceAcceptance, SURFACE_BUILD_ORDER } from '../threeSurfaceStory';
+import { threeSurfaceMaterializedFor } from '../threeSurfaceShape';
 import {
   domainCommandCenterStoryId,
   COMMAND_CENTER_ACCEPTANCE as DOMAIN_COMMAND_CENTER_ACCEPTANCE,
@@ -31,12 +32,59 @@ import {
 import { domainKeyForProject } from '../../agentDomain/agentDomainCommandCenterForSync';
 import { getBudgetPerUnitXp } from '../../progression/pointsConfigService';
 import { connectedDemoMaterializedFor } from '../connectedDemoFlag';
+import { productDemoMaterializedFor } from '../productDemoFlag';
 import { setupStoriesRetiredFor } from '../setupStories';
 import { prepPointsMap } from './prepPoints';
 import type { PlanStorySpec } from './verifyDecision';
 
 /** The points_config key of the per-build budget. */
 export const STORY_XP_KEY = 'project_story_verified';
+
+/**
+ * What ONE three-surface STORY-000 is worth in budget units.
+ *
+ * DERIVED from the surface list rather than written as `3`, for the same reason
+ * `commandCenterTaskColumns` produces both of its columns from one call: a fourth surface added
+ * to `SURFACE_BUILD_ORDER` must re-price the story automatically, or the next person to extend
+ * the list reintroduces the pay cut this constant exists to close. A literal would be correct
+ * today and wrong silently.
+ */
+export const THREE_SURFACE_UNITS = SURFACE_BUILD_ORDER.length;
+
+/**
+ * How many budget units ONE spec is paid. Absent, zero, fractional and negative all mean one.
+ *
+ * Clamped rather than trusted: `units` crosses no schema boundary today, but it is on a type
+ * three modules construct, and a 0 would divide the budget by a smaller count and overpay every
+ * other story on the build while paying nothing for this one.
+ */
+export function specUnits(spec: Pick<PlanStorySpec, 'units'>): number {
+  const n = Math.round(Number(spec.units));
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * The denominator: total budget units across the stories the verifier judges.
+ *
+ * This is what `getBudgetPerUnitXp` must be divided by, NOT `specs.length`. The two were the same
+ * number for every build that ever ran, which is exactly why substituting one for the other was
+ * invisible until one story started carrying three surfaces.
+ */
+export function totalUnits(specs: ReadonlyArray<Pick<PlanStorySpec, 'units'>>): number {
+  return specs.reduce((sum, s) => sum + specUnits(s), 0);
+}
+
+/**
+ * What ONE story pays, given the per-unit rate. THE ONLY PLACE THE MULTIPLICATION HAPPENS.
+ *
+ * The show side (`storyPointsForProject`, read by the project tree and the Today tile) and the pay
+ * side (`buildVerificationService`) both call this. That is the whole design: this file's header
+ * states that a number advertised on a tile has to be the number the student is paid, and a
+ * multiplication written out twice is the second definition that rule forbids.
+ */
+export function storyPayout(perUnit: number, spec: Pick<PlanStorySpec, 'units'>): number {
+  return perUnit * specUnits(spec);
+}
 
 /**
  * The Command Center story id for ONE project — namespaced on an agent-domain
@@ -179,12 +227,23 @@ export function planStorySpecs(
     && spec.acceptance.every((line, i) => line === COMMAND_CENTER_ACCEPTANCE[i]);
 
   const surfaceSpec = commandCenter !== null && threeSurfaces && isDefaultSpec(commandCenter)
-    ? { id: commandCenter.id, acceptance: threeSurfaceAcceptance() }
+    ? { id: commandCenter.id, acceptance: threeSurfaceAcceptance(), units: THREE_SURFACE_UNITS }
     : commandCenter;
 
   const withCommandCenter = surfaceSpec === null || planSpecs.some((s) => s.id === surfaceSpec.id)
     ? planSpecs
-    : [...planSpecs, { id: surfaceSpec.id, acceptance: [...surfaceSpec.acceptance] }];
+    : [...planSpecs, {
+      id: surfaceSpec.id,
+      acceptance: [...surfaceSpec.acceptance],
+      /*
+       * The units travel with the criteria, out of the same branch, and that pairing is
+       * load-bearing. Composing the nineteen criteria without raising the units is the pay cut;
+       * raising the units without composing the criteria would pay three surfaces' credit for
+       * one surface's work. Either half alone is a worse defect than the one being fixed, so
+       * neither can be written without the other.
+       */
+      units: specUnits(surfaceSpec),
+    }];
 
   // The same defensive dedup in both steps: a plan carrying its own copy of either story is the
   // authority on it. Written as two guarded appends rather than an early return, so that turning
@@ -205,11 +264,29 @@ export function planStorySpecs(
 }
 
 export interface StoryPoints {
-  /** What ONE verified story on this build pays. 0 when the budget is unset. */
-  per_story: number;
-  /** The story ids that are paid at that rate — nothing outside this set earns. */
+  /**
+   * What ONE BUDGET UNIT pays. 0 when the budget is unset.
+   *
+   * Renamed from `per_story`, and the rename is the fix rather than tidying. While every story was
+   * worth one unit the two names described the same number, so a caller reading `per_story` and
+   * showing it as the price of a story was right by coincidence. Once STORY-000 carries three
+   * surfaces it is wrong, and a name that still said `per_story` would have kept it wrong while
+   * reading correctly. Nothing outside this file should multiply it — read `points_by_story`.
+   */
+  per_unit: number;
+  /**
+   * `story_id → what THAT story pays`. The only thing any consumer needs.
+   *
+   * Built here, from `storyPayout`, so a consumer cannot arrive at a different number by
+   * multiplying for itself. Empty when the budget is unset, which every consumer already treats
+   * as "no badge".
+   */
+  points_by_story: Map<string, number>;
+  /** The story ids that are paid — nothing outside this set earns. */
   story_ids: Set<string>;
   stories_in_plan: number;
+  /** The denominator the budget was divided by. Differs from `stories_in_plan` only under the three-surface shape. */
+  units_total: number;
 }
 
 /**
@@ -232,25 +309,71 @@ export interface StoryPoints {
  *
  * Dormant only while no board carries the row, which is exactly the argument for fixing it in the
  * change that turns the flag on rather than after somebody is short-changed.
+ *
+ * ── AND THEN THE SAME ARITHMETIC WAS MISSED AGAIN, ONE SHAPE LATER ──────────
+ *
+ * The paragraph above was in this file, unchanged, while STORY-000 was folded into one story
+ * covering three surfaces — and the change was made without applying it. `getBudgetPerUnitXp`
+ * was still handed `specs.length`, so on the measured production median (an 800-point budget and
+ * 14 plan stories) one row carrying three surfaces paid 53 where the three rows paid 141. Nobody
+ * was short-changed only because the rollout flag was never turned on.
+ *
+ * The denominator is now `totalUnits(specs)` and the payout is `storyPayout`, which is the
+ * narrower statement of the same rule: the budget is split across the WORK the verifier judges,
+ * not across the number of rows that work is filed under. Reading `specs.length` as the
+ * denominator was correct for every build that has ever run and became wrong the moment one row
+ * stopped meaning one unit, which is precisely the kind of substitution a comment cannot catch.
  */
 export async function storyPointsForProject(projectId: string): Promise<StoryPoints | null> {
   const stored = await getPublishedPlan(projectId);
   if (!stored) return null;
+  const commandCenter = await commandCenterSpecForProject(projectId);
   const specs = planStorySpecs(
     stored.plan,
-    await commandCenterSpecForProject(projectId),
+    commandCenter,
     await connectedDemoMaterializedFor(projectId),
+    /*
+     * STORY-950, resolved rather than assumed, for the reason the paragraph above gives for
+     * STORY-900 — and because reaching the fifth argument meant writing the fourth. The honest
+     * options were a resolver that already exists and is already tested, or a hardcoded `false`
+     * asserting something about a build this function has not asked about. A constant here would
+     * also leave this call and the verifier's disagreeing the moment either one changed, which is
+     * the whole failure mode. Zero STORY-950 rows exist today, so this changes no live price.
+     */
+    await productDemoMaterializedFor(projectId),
+    /*
+     * Resolved from the BOARD ROW, not from the env flag, and the id is the resolved one so a
+     * domain board is asked about the row it actually carries. See `threeSurfaceShape`: reading
+     * the flag here would stop pricing the composed shape the moment the rollout narrowed, while
+     * the row — and the student's checklist — still described all three surfaces.
+     */
+    await threeSurfaceMaterializedFor(projectId, commandCenter?.id ?? null),
   );
-  const award = await getBudgetPerUnitXp(STORY_XP_KEY, specs.length);
-  return { per_story: award.per_unit, story_ids: new Set(specs.map((s) => s.id)), stories_in_plan: specs.length };
+  const units = totalUnits(specs);
+  const award = await getBudgetPerUnitXp(STORY_XP_KEY, units);
+  return {
+    per_unit: award.per_unit,
+    points_by_story: new Map(
+      award.per_unit > 0 ? specs.map((s) => [s.id, storyPayout(award.per_unit, s)] as const) : [],
+    ),
+    story_ids: new Set(specs.map((s) => s.id)),
+    stories_in_plan: specs.length,
+    units_total: units,
+  };
 }
 
-/** `story_id → points` for the tree mapper: only paid stories, only when the rate is positive. */
+/**
+ * `story_id → points` for the tree mapper: only paid stories, only when the rate is positive.
+ *
+ * A pass-through now rather than a second computation. It used to stamp `per_story` onto every id
+ * in `story_ids`, which was the right answer only while every story was worth one unit — a
+ * three-surface STORY-000 would have been shown at a third of what it pays. The map is built once,
+ * in `storyPointsForProject`, from `storyPayout`. Kept as a function because two callers and
+ * several tests construct a `StoryPoints` by hand, and a null-safe accessor is the thing they want.
+ */
 export function pointsByStoryId(sp: StoryPoints | null): Map<string, number> {
-  const m = new Map<string, number>();
-  if (!sp || sp.per_story <= 0) return m;
-  for (const id of sp.story_ids) m.set(id, sp.per_story);
-  return m;
+  if (!sp || sp.per_unit <= 0) return new Map<string, number>();
+  return new Map(sp.points_by_story);
 }
 
 /**
