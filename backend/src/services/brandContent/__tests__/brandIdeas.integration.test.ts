@@ -94,6 +94,15 @@ describeIfDb('Brand ideas and AI usage stores (requires DATABASE_URL)', () => {
     expect(await ideas.findSameText(brandId, 'unique words 1', new Date(Date.now() + 60_000))).toBeNull();
   });
 
+  it('findBySourceRef finds a sourced idea in any state, dismissed included, and only in its brand (BE3.2)', async () => {
+    const ref = 'session-1:topic';
+    const row = await ideas.create({ tenant_id: tenantId, brand_id: brandId, title: 'src', body: 'src', actor_admin_id: null, meta: meta({ source: 'monday_session', source_ref: ref }) });
+    await ideas.update(brandId, row.id, { meta: meta({ source: 'monday_session', source_ref: ref, state: 'dismissed' }) });
+    expect((await ideas.findBySourceRef(brandId, ref)).id).toBe(row.id);
+    expect(await ideas.findBySourceRef(otherBrandId, ref)).toBeNull();
+    expect(await ideas.findBySourceRef(brandId, 'session-1:nothing')).toBeNull();
+  });
+
   it('update keeps the rest of metadata and changes only what it is given', async () => {
     const row = await ideas.create({ tenant_id: tenantId, brand_id: brandId, title: 'old', body: 'old', actor_admin_id: null, meta: meta() });
     await sequelize.query(`UPDATE content_items SET metadata = metadata || '{"other":1}'::jsonb WHERE id = :id`, { replacements: { id: row.id } });

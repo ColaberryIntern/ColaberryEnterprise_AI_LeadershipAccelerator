@@ -6,7 +6,7 @@ import * as ideasModule from '../../../../../services/brandIdeasApi';
 /** BE3.1: the Ideas tab. Save a typed idea, see it listed, dismiss it, retry a failed voice note. */
 
 jest.mock('../../../../../services/brandIdeasApi', () => ({
-  listIdeas: jest.fn(), captureText: jest.fn(), captureVoice: jest.fn(), dismiss: jest.fn(), retry: jest.fn(),
+  listIdeas: jest.fn(), captureText: jest.fn(), captureVoice: jest.fn(), dismiss: jest.fn(), retry: jest.fn(), markShipped: jest.fn(),
   newCaptureId: jest.fn(() => '11111111-2222-4333-8444-555555555555'),
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -15,7 +15,7 @@ const api = ideasModule as jest.Mocked<typeof ideasModule>;
 const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
 const idea = (id: string, over: Partial<ideasModule.Idea> = {}): ideasModule.Idea => ({
   id, title: `Idea ${id}`, body: `Idea ${id}`, source: 'typed', source_ref: null, pillar: null, state: 'new',
-  created_at: '2026-12-11T18:00:00.000Z', transcription: null, ...over,
+  created_at: '2026-12-11T18:00:00.000Z', transcription: null, note: false, ...over,
 });
 
 let host: HTMLDivElement;
@@ -24,8 +24,9 @@ const flush = async () => { await act(async () => { await new Promise((r) => set
 const all = (sel: string) => Array.from(host.querySelectorAll(sel)) as HTMLElement[];
 const button = (label: string, scope: ParentNode = host) => Array.from(scope.querySelectorAll('button')).find((b) => b.textContent === label) as HTMLButtonElement | undefined;
 const click = async (el: Element | undefined) => { if (!el) throw new Error('missing'); await act(async () => { (el as HTMLElement).click(); }); await flush(); };
-function typeInto(el: HTMLTextAreaElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+function typeInto(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
+  const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!;
   act(() => { setter.call(el, value); el.dispatchEvent(new Event('input', { bubbles: true })); });
 }
 async function mount() { await act(async () => { root.render(<IdeasPanel brandId={BRAND} />); }); await flush(); }
@@ -103,4 +104,26 @@ it('transcriptionNote words every state', () => {
   expect(transcriptionNote(t('paused_cap'))).toMatchObject({ retry: true });
   expect(transcriptionNote(t('failed', 'AudioMissing'))).toMatchObject({ retry: false });
   expect(transcriptionNote(t('failed', 'EmptyTranscript'))?.text).toContain('No speech');
+});
+
+it('marks shipped work with a link and one line, then closes the form (BE3.2)', async () => {
+  api.listIdeas.mockResolvedValue([]);
+  api.markShipped.mockResolvedValue({ idea: idea('s', { source: 'shipped_work', title: 'Cut intake to 4 steps' }), already: false });
+  await mount();
+  await click(Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Mark shipped work as shareable'));
+  const save = button('Save as idea');
+  expect(save?.disabled).toBe(true);
+  typeInto(host.querySelector('#be-ship-ref') as HTMLInputElement, ' https://github.com/o/r/pull/1 ');
+  typeInto(host.querySelector('#be-ship-line') as HTMLInputElement, 'Cut intake to 4 steps');
+  await click(button('Save as idea'));
+  expect(api.markShipped).toHaveBeenCalledWith(BRAND, 'https://github.com/o/r/pull/1', 'Cut intake to 4 steps');
+  expect(host.querySelector('[data-testid="ship-form"]')).toBeNull();
+  expect(host.textContent).toContain('Shipped work');
+});
+
+it('a Monday-session note is labeled Note', async () => {
+  api.listIdeas.mockResolvedValue([idea('n', { source: 'monday_session', note: true, title: 'Monday session 2026-12-14: recap missing' })]);
+  await mount();
+  expect(host.textContent).toContain('Monday session');
+  expect(host.querySelector('.badge')?.textContent).toBe('Note');
 });

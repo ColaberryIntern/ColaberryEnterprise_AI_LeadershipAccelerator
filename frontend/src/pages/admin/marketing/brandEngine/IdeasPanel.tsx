@@ -9,6 +9,8 @@ import { centralWhen, errorText } from './queueView';
  * has Retry. Dismiss removes an idea for good (it is never suggested again).
  */
 
+const SOURCE_LABEL: Record<string, string> = { typed: 'Typed', voice: 'Voice note', monday_session: 'Monday session', shipped_work: 'Shipped work' };
+
 /** Plain words for a voice note's state; null when there is nothing to say. */
 export function transcriptionNote(idea: Idea): { text: string; retry: boolean } | null {
   const t = idea.transcription;
@@ -26,6 +28,9 @@ export default function IdeasPanel({ brandId }: { brandId: string }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shipOpen, setShipOpen] = useState(false);
+  const [shipRef, setShipRef] = useState('');
+  const [shipLine, setShipLine] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -54,6 +59,14 @@ export default function IdeasPanel({ brandId }: { brandId: string }) {
     if (await run('add', async () => (await ideasApi.captureText(brandId, words, captureId)).idea)) setText('');
   };
 
+  const ship = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shipRef.trim() || !shipLine.trim()) return;
+    if (await run('ship', async () => (await ideasApi.markShipped(brandId, shipRef.trim(), shipLine.trim())).idea)) {
+      setShipRef(''); setShipLine(''); setShipOpen(false);
+    }
+  };
+
   const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -79,6 +92,22 @@ export default function IdeasPanel({ brandId }: { brandId: string }) {
         </div>
       </form>
 
+      {!shipOpen && (
+        <button type="button" className="btn btn-link btn-sm px-0 mb-2" onClick={() => setShipOpen(true)}>Mark shipped work as shareable</button>
+      )}
+      {shipOpen && (
+        <form onSubmit={ship} className="card be-post mb-3" data-testid="ship-form">
+          <label htmlFor="be-ship-ref" className="form-label small fw-semibold mb-1">Link or id of the work</label>
+          <input id="be-ship-ref" className="form-control mb-2" maxLength={500} value={shipRef} onChange={(e) => setShipRef(e.target.value)} placeholder="https://… or a ticket id" />
+          <label htmlFor="be-ship-line" className="form-label small fw-semibold mb-1">One line: what shipped</label>
+          <input id="be-ship-line" className="form-control mb-2" maxLength={200} value={shipLine} onChange={(e) => setShipLine(e.target.value)} />
+          <div className="d-flex be-acts">
+            <button type="submit" className="btn btn-primary" disabled={!shipRef.trim() || !shipLine.trim() || busy !== null}>{busy === 'ship' ? 'Saving…' : 'Save as idea'}</button>
+            <button type="button" className="btn btn-outline-secondary" onClick={() => setShipOpen(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+
       {error && <div className="alert alert-danger small py-2" role="alert">{error}</div>}
       {loadError && (
         <div className="alert alert-danger small d-flex align-items-center gap-2" role="alert">
@@ -95,7 +124,8 @@ export default function IdeasPanel({ brandId }: { brandId: string }) {
           return (
             <article key={idea.id} className="card be-post" data-testid="idea-card">
               <div className="d-flex justify-content-between gap-2 small text-secondary mb-1">
-                <span>{centralWhen(idea.created_at)} · {idea.source === 'voice' ? 'Voice note' : 'Typed'}</span>
+                <span>{centralWhen(idea.created_at)} · {SOURCE_LABEL[idea.source] ?? 'Idea'}</span>
+                {idea.note && <span className="badge bg-warning text-dark">Note</span>}
                 {idea.state === 'planned' && <span className="badge bg-info text-dark">Planned</span>}
               </div>
               <div className="fw-semibold be-body">{idea.title}</div>

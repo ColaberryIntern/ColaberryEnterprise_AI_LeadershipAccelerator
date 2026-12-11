@@ -23,4 +23,18 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'email per account per Central day, enforced by the email send ledger. Runs only while the Brand Content Engine '
       + 'is switched on.',
   },
+  {
+    agent_name: 'BrandIdeaSources',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/ideaSourcesJob.ts',
+    trigger_type: 'cron',
+    schedule: '0 5 * * 2',
+    category: 'maintenance',
+    description:
+      'Tuesday at 5:00 AM Central, for each brand whose content program is enabled: turns the last Monday Weekly Live '
+      + 'class (chosen topic, recap ideas and quote, marked moments) into ideas in the brand\'s inbox. Each idea is keyed '
+      + 'on brand, class and kind, so a re-run makes nothing new and a dismissed idea never comes back. Missing inputs are '
+      + 'named in one inbox note, never guessed. Runs only while the Brand Content Engine is switched on.',
+  },
 ];

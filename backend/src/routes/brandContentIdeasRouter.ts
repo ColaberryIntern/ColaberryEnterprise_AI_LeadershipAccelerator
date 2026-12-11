@@ -6,6 +6,7 @@ import type { Actor } from '../services/content/contentWorkflowService';
 import {
   IdeaError, captureText, captureVoice, defaultInboxDeps, dismissIdea, listIdeas, retryTranscription, type InboxDeps,
 } from '../services/brandContent/ideasInbox';
+import { markShipped } from '../services/brandContent/ideaSources/shippedWork';
 import type { QueueAccess } from './brandContentQueueRouter';
 import { logFailure, sendValidated } from './campusRoutes';
 
@@ -17,6 +18,7 @@ import { logFailure, sendValidated } from './campusRoutes';
  *   GET  <base>?brandId=                                   -> { ideas: IdeaView[] }
  *   POST <base>?brandId=        { text, pillar?, capture_id? }          -> 201 { idea, already }   (200 when already)
  *   POST <base>/voice?brandId=  multipart: audio (<= 25 MB), capture_id?, pillar?  -> 201 { idea, already }
+ *   POST <base>/shipped?brandId= { ref, description, pillar? } -> 201 { idea, already }   (BE3.2: mark shipped work as shareable)
  *   POST <base>/:ideaId/dismiss?brandId=  {}               -> { idea, already }
  *   POST <base>/:ideaId/retry?brandId=    {}               -> { idea }
  *
@@ -40,13 +42,14 @@ const Pillar = z.string().trim().min(1).max(60).nullish();
 const TextIn = z.object({ text: z.string().trim().min(1).max(3000), pillar: Pillar, capture_id: CaptureId }).strict();
 const VoiceFields = z.object({ pillar: Pillar, capture_id: CaptureId }).strict();
 const Empty = z.object({}).strict();
+const ShippedIn = z.object({ ref: z.string().trim().min(1).max(500), description: z.string().trim().min(1).max(200), pillar: Pillar }).strict();
 
 const TranscriptionOut = z.object({
   status: z.enum(['pending', 'done', 'failed', 'paused_cap']), error_class: z.string().nullable(), attempts: z.number(), updated_at: z.string(),
 }).strict();
 const IdeaOut = z.object({
   id: z.string(), title: z.string(), body: z.string(), source: z.string(), source_ref: z.string().nullable(), pillar: z.string().nullable(),
-  state: z.enum(['new', 'planned', 'used', 'dismissed']), created_at: z.string(), transcription: TranscriptionOut.nullable(),
+  state: z.enum(['new', 'planned', 'used', 'dismissed']), created_at: z.string(), transcription: TranscriptionOut.nullable(), note: z.boolean(),
 }).strict();
 const ListOut = z.object({ ideas: z.array(IdeaOut) }).strict();
 const CaptureOut = z.object({ idea: IdeaOut, already: z.boolean() }).strict();
@@ -122,6 +125,18 @@ export function makeIdeasRouter(
       res.status(out.already ? 200 : 201);
       sendValidated(res, CaptureOut, out, event('voice'));
     } catch (err) { refuse(res, err, 'voice'); }
+  });
+
+  router.post(`${base}/shipped`, guard, async (req, res) => {
+    try {
+      const body = ShippedIn.safeParse(req.body ?? {});
+      if (!body.success) { res.status(400).json({ error: 'Give a link or id (up to 500 characters) and one line on what shipped (up to 200)' }); return; }
+      const ctx = await front(req, res);
+      if (!ctx) return;
+      const out = await markShipped(ctx.program, ctx.actor, body.data, deps());
+      res.status(out.already ? 200 : 201);
+      sendValidated(res, CaptureOut, out, event('shipped'));
+    } catch (err) { refuse(res, err, 'shipped'); }
   });
 
   function action(name: 'dismiss' | 'retry', run: (ctx: Ctx, ideaId: string) => Promise<unknown>, out: z.ZodTypeAny): void {

@@ -49,13 +49,13 @@ export class IdeaError extends Error {
 
 export interface IdeaView {
   id: string; title: string; body: string; source: string; source_ref: string | null; pillar: string | null; state: IdeaState;
-  created_at: string; transcription: Transcription | null;
+  created_at: string; transcription: Transcription | null; note: boolean;
 }
 export interface CaptureResult { idea: IdeaView; already: boolean }
 
 export const view = (r: IdeaRow): IdeaView => ({
   id: r.id, title: r.title, body: r.body, source: r.meta.source, source_ref: r.meta.source_ref, pillar: r.meta.pillar, state: r.meta.state,
-  created_at: r.created_at.toISOString(), transcription: r.meta.transcription,
+  created_at: r.created_at.toISOString(), transcription: r.meta.transcription, note: r.meta.note,
 });
 
 /** First line, trimmed to 120 characters: the idea's title. */
@@ -76,7 +76,7 @@ function serialized<T>(brandId: string, fn: () => Promise<T>): Promise<T> {
 }
 
 const baseMeta = (source: IdeaMeta['source'], pillar: string | null, captureId: string | null): IdeaMeta => ({
-  source, source_ref: null, pillar, state: 'new', capture_id: captureId, audio_key: null, transcription: null,
+  source, source_ref: null, pillar, state: 'new', capture_id: captureId, audio_key: null, transcription: null, note: false,
 });
 
 async function existingCapture(d: InboxDeps, brandId: string, captureId: string | null, body: string | null): Promise<IdeaRow | null> {
@@ -152,9 +152,29 @@ export async function listIdeas(brandId: string, d: InboxDeps = defaultInboxDeps
   return (await d.ideas.list(brandId, INBOX_STATES, LIST_LIMIT)).map(view);
 }
 
-/** What the planner (BE3.3) may use: only 'new' ideas with text. A dismissed idea is never here. */
+/** What the planner (BE3.3) may use: only 'new' ideas with text, never a note. A dismissed idea is never here. */
 export async function suggestableIdeas(brandId: string, d: InboxDeps = defaultInboxDeps()): Promise<IdeaView[]> {
-  return (await d.ideas.list(brandId, ['new'], LIST_LIMIT)).filter((r) => r.body.trim().length > 0).map(view);
+  return (await d.ideas.list(brandId, ['new'], LIST_LIMIT)).filter((r) => !r.meta.note && r.body.trim().length > 0).map(view);
+}
+
+export interface SourcedIdea { source: 'monday_session' | 'shipped_work'; source_ref: string; title: string; body: string; pillar?: string | null; note?: boolean }
+
+/**
+ * An idea made from a source (BE3.2), keyed on (brand, source_ref). Idempotent in every state: if the key
+ * exists - even dismissed - nothing is written and already=true, so a re-run never duplicates and a
+ * dismissed idea never comes back. Serialized per brand with the captures.
+ */
+export function createSourcedIdea(program: ProgramView, actor: Actor, input: SourcedIdea, d: InboxDeps = defaultInboxDeps()): Promise<CaptureResult> {
+  return serialized(program.brand_id, async () => {
+    const hit = await d.ideas.findBySourceRef(program.brand_id, input.source_ref);
+    if (hit) return { idea: view(hit), already: true };
+    const row = await d.ideas.create({
+      tenant_id: program.tenant_id, brand_id: program.brand_id, title: titleOf(input.title) || 'Idea', body: input.body.trim(), actor_admin_id: actor.adminId ?? null,
+      meta: { ...baseMeta(input.source, input.pillar ?? null, null), source_ref: input.source_ref, note: input.note === true },
+    });
+    log('info', 'brand_idea_sourced', { brand_id: program.brand_id, idea_id: row.id, source: input.source, source_ref: input.source_ref, note: input.note === true });
+    return { idea: view(row), already: false };
+  });
 }
 
 async function mustGet(brandId: string, id: string, d: InboxDeps): Promise<IdeaRow> {

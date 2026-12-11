@@ -12,6 +12,8 @@ export interface Transcription { status: 'pending' | 'done' | 'failed' | 'paused
 export interface Idea {
   id: string; title: string; body: string; source: string; source_ref: string | null; pillar: string | null;
   state: 'new' | 'planned' | 'used' | 'dismissed'; created_at: string; transcription: Transcription | null;
+  /** A note to Ali (e.g. which Monday-session inputs were missing), not an idea (BE3.2). */
+  note: boolean;
 }
 export interface CaptureResult { idea: Idea; already: boolean }
 
@@ -38,6 +40,12 @@ export async function captureVoice(brandId: string, file: Blob, filename: string
   form.append('capture_id', captureId);
   form.append('audio', file, filename);
   const res = await api.post(`${BASE}/voice`, form, { params: { brandId }, timeout: 180_000 });
+  return res.data;
+}
+
+/** Mark shipped work as shareable (BE3.2): a link or id, and one line on what shipped. */
+export async function markShipped(brandId: string, ref: string, description: string): Promise<CaptureResult> {
+  const res = await api.post(`${BASE}/shipped`, { ref, description }, { params: { brandId } });
   return res.data;
 }
 

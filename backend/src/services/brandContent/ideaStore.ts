@@ -29,6 +29,8 @@ export interface IdeaMeta {
   capture_id: string | null;
   audio_key: string | null;
   transcription: Transcription | null;
+  /** A note to Ali (e.g. which Monday-session inputs were missing), not an idea: listed, never planned (BE3.2). */
+  note: boolean;
 }
 
 export interface IdeaRow { id: string; brand_id: string; title: string; body: string; meta: IdeaMeta; created_at: Date }
@@ -40,6 +42,8 @@ export interface IdeaStore {
   get(brandId: string, id: string): Promise<IdeaRow | null>;
   list(brandId: string, states: readonly IdeaState[], limit: number): Promise<IdeaRow[]>;
   findByCapture(brandId: string, captureId: string): Promise<IdeaRow | null>;
+  /** Any state, dismissed included: a sourced idea Ali dismissed must never be made again (BE3.2). */
+  findBySourceRef(brandId: string, sourceRef: string): Promise<IdeaRow | null>;
   findSameText(brandId: string, body: string, since: Date): Promise<IdeaRow | null>;
   update(brandId: string, id: string, patch: { title?: string; body?: string; meta: IdeaMeta }): Promise<IdeaRow>;
 }
@@ -62,7 +66,7 @@ function toIdea(r: Row): IdeaRow {
     meta: {
       source: (m.source ?? 'typed') as IdeaSource, source_ref: m.source_ref ?? null, pillar: m.pillar ?? null,
       state: (IDEA_STATES as readonly string[]).includes(String(m.state)) ? (m.state as IdeaState) : 'new',
-      capture_id: m.capture_id ?? null, audio_key: m.audio_key ?? null, transcription: m.transcription ?? null,
+      capture_id: m.capture_id ?? null, audio_key: m.audio_key ?? null, transcription: m.transcription ?? null, note: m.note === true,
     },
   };
 }
@@ -90,6 +94,10 @@ export const sequelizeIdeaStore: IdeaStore = {
   },
   async findByCapture(brandId, captureId) {
     const row = await ContentItem.findOne({ where: { ...ideaWhere(brandId), 'metadata.idea.capture_id': captureId } as never });
+    return row ? toIdea(row.get({ plain: true }) as Row) : null;
+  },
+  async findBySourceRef(brandId, sourceRef) {
+    const row = await ContentItem.findOne({ where: { ...ideaWhere(brandId), 'metadata.idea.source_ref': sourceRef } as never });
     return row ? toIdea(row.get({ plain: true }) as Row) : null;
   },
   async findSameText(brandId, body, since) {

@@ -28,6 +28,7 @@ export function memoryIdeas(clock: () => Date): IdeaStore & { rows: IdeaRow[] } 
         .sort((a, b) => b.created_at.getTime() - a.created_at.getTime()).slice(0, limit).map(clone);
     },
     async findByCapture(brandId, captureId) { const r = rows.find((x) => x.brand_id === brandId && x.meta.capture_id === captureId); return r ? clone(r) : null; },
+    async findBySourceRef(brandId, sourceRef) { const r = rows.find((x) => x.brand_id === brandId && x.meta.source_ref === sourceRef); return r ? clone(r) : null; },
     async findSameText(brandId, body, since) {
       const r = rows.find((x) => x.brand_id === brandId && x.body === body && x.created_at >= since);
       return r ? clone(r) : null;

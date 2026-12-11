@@ -122,6 +122,23 @@ describe('makeIdeasRouter', () => {
   });
 });
 
+describe('POST /shipped (BE3.2)', () => {
+  it('marks shipped work: 201, then 200 already for the same work; 403 for anyone else; 400 for a bad body', async () => {
+    const h = harness();
+    const a = app(h);
+    const body = { ref: 'https://github.com/org/repo/pull/12', description: 'Cut intake from 11 steps to 4' };
+    const first = await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'ali').send(body);
+    const again = await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'ali').send(body);
+    expect([first.status, again.status, again.body.already]).toEqual([201, 200, true]);
+    expect(first.body.idea).toMatchObject({ source: 'shipped_work', note: false });
+    expect((await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'someone').send(body)).status).toBe(403);
+    expect((await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'ali').send({ ref: 'x' })).status).toBe(400);
+    expect((await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'ali').send({ ...body, description: 'x'.repeat(201) })).status).toBe(400);
+    expect((await request(a).post(`${BASE}/shipped?brandId=${BRAND}`).set('x-who', 'ali').send({ ...body, ref: 'http://insecure.example' })).status).toBe(400);
+    expect(h.ideas.rows).toHaveLength(1);
+  });
+});
+
 describe('the real mounts', () => {
   it('admin: /api/admin/marketing/brand-content/ideas needs an admin sign-in (401)', async () => {
     const a = express();
