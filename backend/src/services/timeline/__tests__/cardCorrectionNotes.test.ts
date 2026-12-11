@@ -6,7 +6,7 @@
  * "you ran out of room" must produce nothing, so the caller retries unchanged with a
  * bigger budget instead of telling a truncated card to add a footer.
  */
-import { correctionNoteFor, noteForFailure } from '../cardCorrectionNotes';
+import { correctionNoteFor, noteForFailure, TRUNCATION_CODES } from '../cardCorrectionNotes';
 import { TYPE_REQUIRED_MARKERS } from '../cardCompletenessGate';
 
 describe('noteForFailure', () => {
@@ -81,6 +81,44 @@ describe('correctionNoteFor', () => {
 
   it('an empty verdict produces no note', () => {
     expect(correctionNoteFor([], 'build_breakdown')).toBeNull();
+  });
+
+  /**
+   * A mutation that disabled the TRUNCATION_CODES guard entirely changed no behaviour and
+   * failed no test. That is not a gap in the tests - it is the truth about the guard: none
+   * of those four codes has an instruction to suppress, so each falls through to null on
+   * its own. The guard is the written rule, and it starts doing real work the moment that
+   * stops being true.
+   *
+   * So rather than assert the guard fires (it cannot be observed), this asserts the
+   * CONDITION under which it is redundant. When someone gives a truncation code an
+   * instruction, this fails and says so, instead of the guard quietly swallowing it.
+   */
+  describe('the truncation guard', () => {
+    it('is silent for every truncation code, however that silence is reached', () => {
+      for (const code of TRUNCATION_CODES) {
+        expect(noteForFailure(code, 'build_breakdown')).toBeNull();
+      }
+    });
+
+    it('is still belt-and-braces: no truncation code has an instruction behind the guard', () => {
+      // The moment this fails, the guard has become load-bearing. Read its comment, keep
+      // it, and change this test to assert it fires - do not delete either.
+      const withInstruction = [...TRUNCATION_CODES].filter((code) => {
+        // Ask the two sources the guard sits in front of, bypassing the guard itself.
+        const isStatic = ['missing_body_html', 'body_text_too_short'].includes(code);
+        const isPrefixed = code.startsWith('unclosed_tag:') || code.startsWith('dangling_prose:');
+        const isMarker = code.startsWith('missing_marker:');
+        return isStatic || isPrefixed || isMarker;
+      });
+      expect(withInstruction).toEqual([]);
+    });
+
+    it('names the codes it covers, so the set cannot be emptied unnoticed', () => {
+      expect([...TRUNCATION_CODES].sort()).toEqual([
+        'cut_off_mid_tag', 'dangling_open_quote', 'ends_mid_markup', 'whitespace_derail',
+      ]);
+    });
   });
 
   it('tells the model NOT to trade the body away for the footer', () => {

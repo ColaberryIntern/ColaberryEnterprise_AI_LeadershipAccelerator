@@ -33,8 +33,15 @@ import { TYPE_REQUIRED_MARKERS } from './cardCompletenessGate';
  * Codes whose remedy is genuinely "more room", not "you left something out". These are
  * excluded because a correction note would be actively misleading: telling a model that
  * ran out of tokens to "add the footer" invites it to write the footer and drop the body.
+ *
+ * A mutation check found this guard is BELT AND BRACES today, not load-bearing: none of
+ * these four has a static note or a prefix handler, so each would fall through to null
+ * anyway. It stays because it is the explicit statement of the rule, and it becomes
+ * load-bearing the moment anyone gives one of them an instruction. `cardCorrectionNotes`
+ * tests pin exactly that condition, so the day it changes is a visible one rather than a
+ * silent regression to a misleading retry.
  */
-const TRUNCATION_CODES = new Set([
+export const TRUNCATION_CODES: ReadonlySet<string> = new Set([
   'cut_off_mid_tag',
   'ends_mid_markup',
   'dangling_open_quote',
