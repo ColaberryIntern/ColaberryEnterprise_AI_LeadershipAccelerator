@@ -136,4 +136,17 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(server.indexOf('await ensureContentOsSchema();')).toBeLessThan(at);
     expect(server.indexOf('await ensureBrandGovernanceSchema();')).toBeLessThan(at);
   });
+  it('the brand undo clears every table that points at brands, directly or through a slot cascade (BE4.2)', () => {
+    const seed = fs.readFileSync(path.join(__dirname, '..', '..', 'seeds', 'seedBrandContentEngine.ts'), 'utf8');
+    const brandsAt = seed.indexOf('DELETE FROM brands WHERE');
+    expect(brandsAt).toBeGreaterThan(0);
+    const referencing = BRAND_CONTENT_SCHEMA_STATEMENTS
+      .filter((sql) => /REFERENCES brands\(id\)/.test(sql))
+      .map((sql) => ({ table: (/CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql) as RegExpExecArray)[1], viaSlot: /REFERENCES content_plan_slots\(id\) ON DELETE CASCADE/.test(sql) }));
+    expect(referencing.map((r) => r.table)).toEqual(expect.arrayContaining(['content_plan_slots', 'brand_content_action_tokens', 'content_approval_digests']));
+    for (const { table, viaSlot } of referencing) {
+      const at = seed.indexOf(`DELETE FROM ${viaSlot ? 'content_plan_slots' : table} WHERE`);
+      expect({ table, cleared: at > 0 && at < brandsAt }).toEqual({ table, cleared: true });
+    }
+  });
 });

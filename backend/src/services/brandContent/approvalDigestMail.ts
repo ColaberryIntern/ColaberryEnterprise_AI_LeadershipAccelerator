@@ -89,7 +89,7 @@ export function renderDigest(input: DigestInput): DigestMail {
   return { subject, allApproved, text: lines.join('\n') };
 }
 
-const EMOJI = /[\uD83C-\uD83E][\uDC00-\uDFFF]|[☀-➿⭐⭕]/;
+const EMOJI = /[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B50\u2B55]/;
 
 /** Tone rules for the words this module writes. `quoted` are the post bodies, left out of the check. Empty: may send. */
 export function toneProblems(mail: Pick<DigestMail, 'subject' | 'text'>, quoted: readonly string[] = []): string[] {
@@ -97,7 +97,7 @@ export function toneProblems(mail: Pick<DigestMail, 'subject' | 'text'>, quoted:
   for (const q of quoted) if (q.trim()) all = all.split(q.trim()).join('');
   all = all.replace(/https?:\/\/\S+/g, ''); // a random token in a link is not copy
   const out: string[] = [];
-  if (/[—–]/.test(all)) out.push('em or en dash');
+  if (/[\u2014\u2013]/.test(all)) out.push('em or en dash');
   if (EMOJI.test(all)) out.push('emoji');
   if (/\bfree\b/i.test(all)) out.push('the word "free"');
   return out;

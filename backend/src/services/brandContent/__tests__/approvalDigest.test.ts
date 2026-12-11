@@ -225,14 +225,14 @@ describe('tone rules', () => {
   });
 
   it('a post body is quoted exactly as it will publish, even one that breaks a rule, and the mail still goes', async () => {
-    const { deps, mails } = setup([slot('am', 'drafted', 'Draft with an em dash — still shown.'), slot('pm', 'ready_for_review')]);
+    const { deps, mails } = setup([slot('am', 'drafted', 'Draft with an em dash \u2014 still shown.'), slot('pm', 'ready_for_review')]);
     const [r] = await runApprovalDigest(deps);
     expect(r.outcome).toBe('sent');
-    expect(mails[0].text).toContain('Draft with an em dash — still shown.');
+    expect(mails[0].text).toContain('Draft with an em dash \u2014 still shown.');
   });
 
   it('our own copy breaking a rule is refused as a ContractViolation and nothing is sent', async () => {
-    const { deps, mails, rows, logs } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review')], { brandName: async () => 'Free — Stuff' });
+    const { deps, mails, rows, logs } = setup([slot('am', 'ready_for_review'), slot('pm', 'ready_for_review')], { brandName: async () => 'Free \u2014 Stuff' });
     const [r] = await runApprovalDigest(deps);
     expect(r).toMatchObject({ outcome: 'tone_refused', error_class: 'ContractViolation' });
     expect(mails).toHaveLength(0);
