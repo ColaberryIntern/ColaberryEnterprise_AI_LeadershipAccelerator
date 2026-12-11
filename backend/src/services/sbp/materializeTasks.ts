@@ -27,6 +27,7 @@ import { Schedule } from './buildSchedule';
 import { COMMAND_CENTER_STORY_ID } from './commandCenterStory';
 import { commandCenterTaskColumns } from './commandCenterTaskColumns';
 import { CONNECTED_DEMO_STORY_ID, connectedDemoTaskColumns } from './connectedDemoStory';
+import { PRODUCT_DEMO_STORY_ID, productDemoTaskColumns } from './productDemoStory';
 import { proposalReadinessTaskColumns, proposalChainHeadBlockedBy } from './proposalReadinessStories';
 
 /**
@@ -153,6 +154,8 @@ export async function materializePlanAsTasks(
      * OMITTED MEANS OFF, so every existing caller creates exactly the rows it creates today.
      */
     connectedDemo?: boolean;
+    /** Whether STORY-950, the product demo, goes on the board. Omitted means no. */
+    productDemo?: boolean;
     /**
      * Materialize the P1-P8 proposal ladder into the R1 (Proposal) release. Gov-only.
      *
@@ -279,6 +282,57 @@ export async function materializePlanAsTasks(
           if (keepComplete) result.preservedComplete += 1;
           await demoRow.update(
             { ...demoAttrs, status: keepComplete ? 'complete' : demoRow.status } as any,
+            { transaction: t },
+          );
+        }
+        result.tasks += 1;
+      }
+
+      /*
+       * STORY-950, the product demo, third of the three surfaces and last of them on the board.
+       *
+       * `blocked_by` names BOTH of the others, because this presentation links to them: a
+       * student who writes it first has nothing to link to and ends up pasting the Command
+       * Center's content into it, which is the duplication the three-surface split exists to
+       * prevent. When the connected demo is off for this build, the Command Center alone is the
+       * dependency; when setup is retired the platform made both, so nothing blocks.
+       *
+       * `build` and `acceptance` come from ONE call, the rule the two rows above follow.
+       */
+      if (rel.key === ordered[0].key && ctx.productDemo === true) {
+        const pd = productDemoTaskColumns(plan);
+        const pdBlockedBy = ctx.setupRetired === true
+          ? null
+          : (ctx.connectedDemo === true
+            ? [COMMAND_CENTER_STORY_ID, CONNECTED_DEMO_STORY_ID]
+            : [COMMAND_CENTER_STORY_ID]);
+        const pdAttrs = {
+          project_id: projectId, task_list_id: list.id, story_id: pd.story_id,
+          title: pd.title, description: pd.title,
+          narrative: pd.narrative,
+          status: 'not_started', position: taskPos, release_key: rel.key,
+          acceptance: pd.acceptance, fulfills: [],
+          build: pd.build,
+          blocked_by: pdBlockedBy,
+          // Two working days after the Command Center: one for the connected demo, one for this.
+          // Null without a schedule, exactly as every other row behaves.
+          due_on: ctx.schedule?.buildStart
+            ? nextWorkingDay(nextWorkingDay(ctx.schedule.buildStart))
+            : null,
+        };
+        taskPos += 1;
+        const [pdRow, pdCreated] = await StudentTask.findOrCreate({
+          where: { project_id: projectId, story_id: PRODUCT_DEMO_STORY_ID },
+          defaults: { ...pdAttrs, due_baseline_on: pdAttrs.due_on } as any,
+          transaction: t,
+        });
+        if (!pdCreated) {
+          // The same keep-complete rule. A re-materialize must never un-finish work somebody has
+          // already done and been credited for.
+          const keepComplete = pdRow.status === 'complete';
+          if (keepComplete) result.preservedComplete += 1;
+          await pdRow.update(
+            { ...pdAttrs, status: keepComplete ? 'complete' : pdRow.status } as any,
             { transaction: t },
           );
         }
