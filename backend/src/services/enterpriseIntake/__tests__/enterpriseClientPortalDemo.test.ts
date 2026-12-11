@@ -43,12 +43,22 @@ describe('clientDemoForOrg', () => {
     expect(await clientDemoForOrg('org-A')).toEqual({ state: 'none', message: '', commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
   });
 
-  it('ready: the two links and when they stop working', async () => {
+  it('ready: the demo link only (the Command Center stays admin-only) and when it stops working', async () => {
     mockFindOne.mockResolvedValue({ id: 'i-1' });
     mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: '2026-11-30T08:00:00Z' }));
     expect(await clientDemoForOrg('org-A')).toEqual({
-      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: 'https://x/cc/', demoUrl: 'https://x/cc/demo/', linkExpiresAt: '2026-11-30T08:00:00Z',
+      state: 'ready', message: PORTAL_WORDS.ready, commandCenterUrl: null, demoUrl: 'https://x/cc/demo/', linkExpiresAt: '2026-11-30T08:00:00Z',
     });
+  });
+
+  it('a build with a Command Center but no demo is still "building" to the client, with no links', async () => {
+    mockFindOne.mockResolvedValue({ id: 'i-1' });
+    mockView.mockResolvedValue(view('ready', { commandCenterUrl: 'https://x/cc/', demoUrl: null, linkExpiresAt: 'T' }));
+    expect(await clientDemoForOrg('org-A')).toEqual({ state: 'building', message: PORTAL_WORDS.building, commandCenterUrl: null, demoUrl: null, linkExpiresAt: null });
+  });
+
+  it('client words never mention the Command Center', () => {
+    for (const w of Object.values(PORTAL_WORDS)) expect(w).not.toMatch(/command center/i);
   });
 
   it.each([

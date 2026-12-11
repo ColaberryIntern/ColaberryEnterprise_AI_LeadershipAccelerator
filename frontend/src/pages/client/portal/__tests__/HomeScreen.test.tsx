@@ -59,7 +59,7 @@ describe('EP1.2 HomeScreen', () => {
     expect(q('needed-item')!.textContent).toContain('Due Fri, Dec 4 · owner: Dana');
     expect(q('card-meeting')!.querySelector('a')!.getAttribute('href')).toBe('https://zoom.example/j/1');
     const demoLinks = Array.from(q('card-demo')!.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('rel')]);
-    expect(demoLinks).toEqual([['Open Command Center', 'https://cc.example', 'noopener noreferrer'], ['Open demo', 'https://demo.example', 'noopener noreferrer']]);
+    expect(demoLinks).toEqual([['Open my demo', 'https://demo.example', 'noopener noreferrer']]);
     expect(q('card-team')!.textContent).toContain('William');
     expect(q('card-team')!.textContent).toContain('Account lead');
     expect(q('card-activity')!.textContent).toContain('job list (Nov)');
