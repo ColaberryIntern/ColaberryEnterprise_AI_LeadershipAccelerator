@@ -1,0 +1,137 @@
+/**
+ * OPT-IN INTEGRATION TEST: the Brand Content Engine schema and seed against a real Postgres.
+ *
+ * Why it exists (BE2.6 pre-deploy audit): the unit suites prove the DDL text and the seed's logic
+ * with fakes, but nothing had run the CREATE statements, the seed's SQL or --undo against Postgres.
+ * Without this suite the first real run of all three would be production.
+ *
+ * It proves, in the order the ship step runs them:
+ *  1. ensureBrandContentSchema creates every table and index, and running it again changes nothing.
+ *  2. --dry writes nothing.
+ *  3. The seed applied twice leaves one brand, one program, one rule-set version.
+ *  4. --undo removes exactly that brand's rows, leaves other brands alone, and a second --undo is a no-op.
+ *  5. --undo is refused while the brand has any content item, and nothing is removed.
+ *
+ * Runs under scripts/ci/runIntegrationSuites.js (one disposable database per suite). With no
+ * DATABASE_URL it SKIPS loudly, never passes vacuously. Never point it at production: it creates
+ * and deletes brands.
+ */
+
+// A module, not a global script: without this, HAS_DB would collide with the same name in
+// ensurePublishingSchema.integration.test.ts (TS2451) because neither file imports anything at the top.
+export {};
+
+const HAS_DB = Boolean(process.env.DATABASE_URL);
+const describeIfDb = HAS_DB ? describe : describe.skip;
+
+if (!HAS_DB) {
+  // eslint-disable-next-line no-console
+  console.warn('[ensureBrandContentSchema.integration] SKIPPED: no DATABASE_URL. The schema and seed need a real Postgres to be evidence.');
+}
+
+describeIfDb('Brand Content Engine schema and seed (requires DATABASE_URL)', () => {
+  /* eslint-disable @typescript-eslint/no-explicit-any -- modules are imported after the DATABASE_URL check, so their types load lazily */
+  let sequelize: any;
+  let ensureBrandContentSchema: any;
+  let runBrandContentSeed: any;
+  let SeedRefusedError: any;
+  let repo: any;
+  let ENGINE_BRAND: any;
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+  let tenantId: string;
+
+  const count = async (sql: string, replacements: Record<string, unknown> = {}): Promise<number> => {
+    const [rows] = await sequelize.query(sql, { replacements });
+    return Number((rows as Array<{ n: number | string }>)[0].n);
+  };
+
+  beforeAll(async () => {
+    ({ sequelize } = await import('../../config/database'));
+    const { ensureMultiTenantSchema } = await import('../ensureMultiTenantSchema');
+    const { ensureContentOsSchema } = await import('../ensureContentOsSchema');
+    const { ensureBrandGovernanceSchema } = await import('../ensureBrandGovernanceSchema');
+    ({ ensureBrandContentSchema } = await import('../ensureBrandContentSchema'));
+    ({ runBrandContentSeed, SeedRefusedError } = await import('../../services/brandContent/brandContentSeed'));
+    ({ ENGINE_BRAND } = await import('../../services/brandContent/brandContentSeedPlan'));
+    ({ sequelizeSeedRepo: repo } = await import('../../seeds/seedBrandContentEngine'));
+
+    // The boot order in server.ts: tenants and brands, content, governance, then this engine.
+    await ensureMultiTenantSchema();
+    await ensureContentOsSchema();
+    await ensureBrandGovernanceSchema();
+
+    await sequelize.query(
+      `INSERT INTO tenants (slug, name) VALUES (:slug, 'Colaberry') ON CONFLICT (slug) DO NOTHING`,
+      { replacements: { slug: ENGINE_BRAND.tenantSlug } },
+    );
+    const [rows] = await sequelize.query('SELECT id FROM tenants WHERE slug = :slug', { replacements: { slug: ENGINE_BRAND.tenantSlug } });
+    tenantId = (rows as Array<{ id: string }>)[0].id;
+    // Another brand that the seed must never touch.
+    await sequelize.query(
+      `INSERT INTO brands (id, tenant_id, slug, name, status, timezone, created_at, updated_at)
+       VALUES (gen_random_uuid(), :tenantId, 'bystander-brand', 'Bystander', 'active', 'America/Chicago', NOW(), NOW())
+       ON CONFLICT (tenant_id, slug) DO NOTHING`,
+      { replacements: { tenantId } },
+    );
+  }, 180_000);
+
+  afterAll(async () => {
+    await sequelize?.close();
+  });
+
+  it('creates every table and index, and a second run is a no-op', async () => {
+    const first = await ensureBrandContentSchema();
+    expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    const second = await ensureBrandContentSchema();
+    expect(second).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    for (const t of ['brand_content_programs', 'brand_content_program_edits', 'content_plan_slots', 'brand_ai_usage']) {
+      expect(await count(`SELECT count(*) AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :t`, { t })).toBe(1);
+    }
+  });
+
+  it('--dry writes nothing', async () => {
+    const report = await runBrandContentSeed(repo, 'dry');
+    expect(report.brand.action).toBe('would_create');
+    expect(await count('SELECT count(*) AS n FROM brands WHERE slug = :slug', { slug: ENGINE_BRAND.slug })).toBe(0);
+  });
+
+  it('applied twice: one brand, one program, one rule-set version, and the other brand untouched', async () => {
+    const first = await runBrandContentSeed(repo, 'apply');
+    expect(first.brand.action).toBe('created');
+    expect(first.program.action).toBe('created');
+    expect(first.otherBrands.unchanged).toBe(true);
+
+    const second = await runBrandContentSeed(repo, 'apply');
+    expect(second.brand).toEqual({ slug: ENGINE_BRAND.slug, id: first.brand.id, action: 'exists' });
+    expect(second.program.action).toBe('exists');
+    expect(second.rules.action).toBe('unchanged');
+    expect(second.rules.version).toBe(first.rules.version);
+
+    const [brand] = (await sequelize.query('SELECT name FROM brands WHERE slug = :slug', { replacements: { slug: ENGINE_BRAND.slug } }))[0];
+    expect(brand.name).toBe(ENGINE_BRAND.name);
+    expect(await count('SELECT count(*) AS n FROM brand_content_programs WHERE brand_id = :id', { id: first.brand.id })).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM brands WHERE slug = :slug', { slug: 'bystander-brand' })).toBe(1);
+  });
+
+  it('--undo is refused while the brand has a content item, and removes nothing', async () => {
+    const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
+    await sequelize.query(`INSERT INTO content_items (tenant_id, brand_id, title) VALUES (:tenantId, :brandId, 'integration item')`, { replacements: { tenantId, brandId } });
+    await expect(runBrandContentSeed(repo, 'undo')).rejects.toBeInstanceOf(SeedRefusedError);
+    expect(await count('SELECT count(*) AS n FROM brand_content_programs WHERE brand_id = :brandId', { brandId })).toBe(1);
+    await sequelize.query('DELETE FROM content_items WHERE brand_id = :brandId', { replacements: { brandId } });
+  });
+
+  it('--undo removes only this brand\'s rows; a second --undo finds nothing to do', async () => {
+    const brandId = (await runBrandContentSeed(repo, 'dry')).brand.id;
+    const report = await runBrandContentSeed(repo, 'undo');
+    expect(report.brand.action).toBe('removed');
+    expect(report.otherBrands.unchanged).toBe(true);
+    expect(report.removed).toMatchObject({ brands: 1, brand_content_programs: 1 });
+    expect(await count('SELECT count(*) AS n FROM brands WHERE id = :brandId', { brandId })).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM brand_governance_rules WHERE brand_id = :brandId', { brandId })).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM brands WHERE slug = :slug', { slug: 'bystander-brand' })).toBe(1);
+
+    const again = await runBrandContentSeed(repo, 'undo');
+    expect(again.brand.action).toBe('absent');
+  });
+});
