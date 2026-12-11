@@ -7,7 +7,9 @@
 import {
   renderRenewalReminderEmail, renewalSubject, urgencyWord, firstName, formatMoney, formatPeriodEnd,
 } from '../renewalReminderEmail';
-import { validateRenewalEmailStyle, findStyleViolations } from '../renewalReminderStyle';
+import {
+  validateRenewalEmailStyle, findStyleViolations, hasBrandedSignature,
+} from '../renewalReminderStyle';
 import { ALI_IDENTITY, ALI_TAGLINE_LINES, aliSignatureText } from '../../../config/aliSignature';
 
 const LINK = 'https://sandbox.paysimple.com/checkout/abc123XYZ';
@@ -79,6 +81,16 @@ describe('outbound style rules', () => {
     const m = r();
     expect(m.text).not.toMatch(/Chisholm/i);
     expect(m.html).not.toMatch(/Chisholm/i);
+  });
+
+  test('escapes the ampersand in the tagline, so the HTML stays valid', () => {
+    // The third tagline line contains an "&". Unescaped in HTML it is an invalid
+    // entity, and Outlook renders the rest of the line unpredictably. The plain-text
+    // body must keep the bare character.
+    const m = r();
+    expect(m.html).toContain('business process redesign &amp; custom AI software');
+    expect(m.html).not.toContain('redesign & custom');
+    expect(m.text).toContain('business process redesign & custom AI software');
   });
 
   test('does not sign off with a bare "Ali" on top of the signature', () => {
@@ -336,6 +348,18 @@ describe('renewalSubject', () => {
 describe('the style gate itself', () => {
   test('catches an em-dash', () => {
     expect(findStyleViolations('Managing Director — hello', 'Managing Director — hello').length).toBeGreaterThan(0);
+  });
+
+  test('a bare mention of the title is not a signature', () => {
+    // The markers used to lead with /Managing Director/, so a body that merely said
+    // the words counted as signed and this gate waved an unsigned email through. These
+    // two are what pin the tightening: reverting the marker makes both pass.
+    expect(hasBrandedSignature('Ali is the Managing Director here.')).toBe(false);
+    expect(hasBrandedSignature('He is a Director, managing the program.')).toBe(false);
+    // The whole title counts, read from the canonical constant rather than typed out.
+    // Which separators and which retired wording ALI_TITLE_PATTERN accepts is pinned in
+    // config/__tests__/aliSignature.test.ts, where the literals are allowed to live.
+    expect(hasBrandedSignature(ALI_IDENTITY.title)).toBe(true);
   });
 
   test('catches a missing signature', () => {
