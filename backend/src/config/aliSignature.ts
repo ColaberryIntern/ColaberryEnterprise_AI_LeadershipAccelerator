@@ -104,11 +104,16 @@ export function aliSignatureText(variant: AliSignatureVariant = 'full'): string 
 /**
  * Markers that mean a body already carries a branded signature.
  *
- * Both separators and both titles are accepted on READ. A body drafted before the rename,
- * or by a surface this file has not reached yet, is still a signed body; refusing to
- * recognise it would make the style linter demand a second signature and produce exactly
- * the double sign-off it exists to prevent. Accepting the retired title here is therefore
- * not permission to write it.
+ * Both separators and all THREE titles are accepted on READ: the approved one, the
+ * pre-rename "AI Systems Architect", and "Forward Deployed Engineer" with no AI in it. A
+ * body drafted before the rename, or by a surface this file has not reached yet, is still a
+ * signed body; refusing to recognise it would make the style linter demand a second
+ * signature and produce exactly the double sign-off it exists to prevent. Accepting a
+ * retired title here is therefore not permission to write it.
+ *
+ * The AI-less form was added on 2026-12-11. Leaving it out is how the campaign signature in
+ * aliPersonalOutreachService.ts kept the wrong title through two passes over this code: a
+ * matcher that cannot see a stale title cannot report one.
  */
 export const ALI_TITLE_PATTERN =
-  /Managing Director\s*[|/-]\s*(?:Forward Deployed AI Engineer|AI Systems Architect)/i;
+  /Managing Director\s*[|/-]\s*(?:Forward Deployed(?: AI)? Engineer|AI Systems Architect)/i;

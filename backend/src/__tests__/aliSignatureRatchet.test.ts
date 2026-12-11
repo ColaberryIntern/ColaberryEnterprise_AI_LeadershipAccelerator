@@ -27,11 +27,13 @@ import { EXPECTED_HARDCODED_SIGNATURE_FILES } from './fixtures/aliSignatureBasel
  * places and means nothing; the title alone appears in program copy and rename matchers.
  * A file carrying both is writing a signature.
  *
- * Both separators and both titles are matched, so moving a file from the retired title to
- * the approved one does not sneak it off the list.
+ * Both separators and all three titles are matched, so moving a file between them does not
+ * sneak it off the list. The AI-less "Forward Deployed Engineer" was added on 2026-12-11:
+ * without it this scan could not see the campaign signature in aliPersonalOutreachService.ts,
+ * which is exactly the file that kept the wrong title longest.
  */
 const TITLE =
-  /Managing Director\s*[|/-]\s*(?:Forward Deployed AI Engineer|AI Systems Architect)/;
+  /Managing Director\s*[|/-]\s*(?:Forward Deployed(?: AI)? Engineer|AI Systems Architect)/;
 const NAME = /Ali Muwwakkil/;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.git', 'coverage']);
@@ -130,6 +132,17 @@ describe('Ali signature ratchet', () => {
     }).toEqual({ message: 'none', gone: [] });
   });
 
+  it('keeps the exemption list to the three files that define or verify the signature', () => {
+    // CANONICAL is the cheapest way to defeat this ratchet: add a sending file to it and
+    // the scan passes while that file's signature drifts. Pinning the list means widening
+    // it is a visible decision in a diff rather than a quiet one.
+    expect(CANONICAL).toEqual([
+      'backend/src/config/aliSignature.ts',
+      'backend/src/config/__tests__/aliSignature.test.ts',
+      'backend/src/__tests__/aliSignatureRatchet.test.ts',
+    ]);
+  });
+
   it('does not count the canonical module itself', () => {
     // If this ever fails, the scan is excluding by a path that moved, and the ratchet is
     // measuring the wrong thing.
@@ -145,6 +158,14 @@ describe('Ali signature ratchet', () => {
     expect(NAME.test('Ali Muwwakkil')).toBe(true);
     expect(TITLE.test('Managing Director | Forward Deployed AI Engineer')).toBe(true);
     expect(TITLE.test('Managing Director / AI Systems Architect')).toBe(true);
+    expect(TITLE.test('Managing Director | Forward Deployed Engineer')).toBe(true);
+  });
+
+  it('does not count the role name on its own, which is correct copy', () => {
+    // Dozens of files say "Forward Deployed Engineer" about the job rather than about Ali.
+    // Counting those would make the ratchet unusable and tempt the next person to widen
+    // CANONICAL, which is the one thing that must stay small.
+    expect(TITLE.test('Turn your people into Forward Deployed Engineers.')).toBe(false);
   });
 
   it('does not count a bare mention of his name as a signature', () => {

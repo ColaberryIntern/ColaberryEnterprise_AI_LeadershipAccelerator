@@ -156,8 +156,23 @@ describe('ALI_TITLE_PATTERN, which reads rather than writes', () => {
     expect(ALI_TITLE_PATTERN.test('Managing Director / AI Systems Architect')).toBe(true);
   });
 
+  it('recognises the AI-less title, which is how a stale one stayed invisible', () => {
+    // The campaign signature carried this wording until 2026-12-11. A read matcher blind to
+    // it reports a stale title as no title at all, which is worse than reporting it.
+    expect(ALI_TITLE_PATTERN.test('Managing Director | Forward Deployed Engineer')).toBe(true);
+    expect(ALI_TITLE_PATTERN.test('Managing Director / Forward Deployed Engineer')).toBe(true);
+  });
+
   it('does not fire on his name alone, which is a mention and not a signature', () => {
     expect(ALI_TITLE_PATTERN.test('Ali Muwwakkil asked for this on Thursday.')).toBe(false);
+  });
+
+  it('does not fire on the role itself, which is correct copy in dozens of places', () => {
+    // "Forward Deployed Engineer" is the industry name for the job, and it appears across
+    // program copy, pricing pages and decks where it is RIGHT. Only his own title needs AI,
+    // so the matcher must need the "Managing Director" prefix and not the role alone.
+    expect(ALI_TITLE_PATTERN.test('Your people become Forward Deployed Engineers.')).toBe(false);
+    expect(ALI_TITLE_PATTERN.test('the Forward Deployed Engineer path')).toBe(false);
   });
 
   it('is not a global regex, whose lastIndex would make a second test fail', () => {
