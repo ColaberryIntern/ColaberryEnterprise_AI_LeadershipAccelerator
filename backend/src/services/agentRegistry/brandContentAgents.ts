@@ -37,4 +37,32 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'on brand, class and kind, so a re-run makes nothing new and a dismissed idea never comes back. Missing inputs are '
       + 'named in one inbox note, never guessed. Runs only while the Brand Content Engine is switched on.',
   },
+  {
+    agent_name: 'BrandPlannerWeekly',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/plannerJob.ts',
+    trigger_type: 'cron',
+    schedule: '0 15 * * 5',
+    category: 'maintenance',
+    description:
+      'Friday at 3:00 PM Central, for each brand whose content program is enabled: lays out next Monday to Sunday\'s 14 '
+      + 'slots and matches waiting ideas to them by pillar, format and source. A slot with no fitting idea stays open with a '
+      + 'reason; nothing is generated to fill it. A video slot without media posts in its fallback format, marked needs '
+      + 'media. Attaches the mix report and flags a week over its caps. Re-running changes nothing. Runs only while the '
+      + 'Brand Content Engine is switched on.',
+  },
+  {
+    agent_name: 'BrandPlannerDaily',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/plannerJob.ts',
+    trigger_type: 'cron',
+    schedule: '30 5 * * *',
+    category: 'maintenance',
+    description:
+      'Daily at 5:30 AM Central, for each brand whose content program is enabled: fills this week\'s open slots that are '
+      + 'still ahead, and next week\'s once the Friday plan exists, from new ideas. Never touches a slot that is planned, '
+      + 'drafted, approved or skipped. Runs only while the Brand Content Engine is switched on.',
+  },
 ];
