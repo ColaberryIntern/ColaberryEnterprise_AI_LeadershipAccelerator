@@ -3,15 +3,20 @@ import {
   editErrorText, getProgram, getProgramHistory, saveProgram,
   type HistoryRow, type Program, type ProgramEdit, type ProgramFields,
 } from '../../../services/brandContentApi';
+import ProgramVoice from './ProgramVoice';
 
 /**
  * The Content program tab (BE1.4, BCE-02, BCE-23): view and edit the brand's content program, and see
  * who changed what and when. Settings, posting times, pillar caps and calls to action are editable
  * here; the slot assignments and the voice are shown read-only (edited through the API for now).
- * Every save goes through the server's validation; nothing is checked only in the browser.
+ * Every save goes through the server's validation. The one browser-side check is that no number box
+ * is left empty: an empty box is never sent as 0.
  */
 
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+/** An emptied number box holds NaN until it is filled again, so it can be refused rather than sent as 0. */
+const num = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw));
+const shown = (n: number) => (Number.isFinite(n) ? n : '');
 const fmt = (v: unknown) => (v === null || v === undefined ? 'none' : typeof v === 'object' ? JSON.stringify(v).slice(0, 80) : String(v));
 
 export default function ContentProgramPanel({ brandId }: { brandId: string }) {
@@ -20,6 +25,7 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [status, setStatus] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   const load = useCallback(async () => {
     const p = await getProgram(brandId);
@@ -28,8 +34,22 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
     setHistory(p ? await getProgramHistory(brandId) : []);
   }, [brandId]);
 
-  useEffect(() => { load().catch(() => setStatus({ tone: 'err', text: 'Could not load the content program.' })); }, [load]);
+  const reload = useCallback(() => {
+    setLoadState('loading');
+    load().then(() => setLoadState('ready')).catch(() => setLoadState('error'));
+  }, [load]);
 
+  useEffect(() => { reload(); }, [reload]);
+
+  if (loadState === 'loading' && !program) return <p className="text-muted small mb-0" role="status">Loading the content program...</p>;
+  if (loadState === 'error') {
+    return (
+      <div className="alert alert-danger small d-flex align-items-center gap-2 mb-0" role="alert" data-testid="program-load-error">
+        Could not load the content program. Nothing was changed.
+        <button type="button" className="btn btn-outline-danger btn-sm ms-auto" onClick={reload}>Try again</button>
+      </div>
+    );
+  }
   if (!program || !draft) return <p className="text-muted small mb-0" data-testid="program-empty">This brand has no content program.</p>;
 
   const set = <K extends keyof ProgramFields>(k: K, v: ProgramFields[K]) => setDraft({ ...draft, [k]: v });
@@ -39,6 +59,11 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
     for (const k of ['autonomy_level', 'link_placement', 'digest_time_local', 'daily_ai_cap_usd', 'approver_admin_id', 'pillars', 'ctas', 'slot_grid'] as const) {
       if (JSON.stringify(draft[k]) !== JSON.stringify(program.fields[k])) (edit as Record<string, unknown>)[k] = draft[k];
     }
+    const blank = [
+      ...(Number.isFinite(draft.daily_ai_cap_usd) ? [] : ['Daily AI cap']),
+      ...draft.pillars.filter((p) => !Number.isFinite(p.min_per_week) || !Number.isFinite(p.max_per_week)).map((p) => p.label),
+    ];
+    if (blank.length) { setStatus({ tone: 'err', text: `Fill in every number before saving: ${blank.join(', ')}.` }); return; }
     if (Object.keys(edit).length === 0) { setStatus({ tone: 'ok', text: 'Nothing changed.' }); return; }
     setBusy(true);
     try {
@@ -90,8 +115,8 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
             <option value="first_comment">First comment (test mode)</option>
           </select>
           <label className="form-label mb-1" htmlFor="cp-cap">Daily AI cap (USD)</label>
-          <input id="cp-cap" type="number" min={0} step="0.5" className="form-control form-control-sm mb-2" value={draft.daily_ai_cap_usd}
-            onChange={(e) => set('daily_ai_cap_usd', Number(e.target.value))} />
+          <input id="cp-cap" type="number" min={0} step="0.5" className="form-control form-control-sm mb-2" value={shown(draft.daily_ai_cap_usd)}
+            onChange={(e) => set('daily_ai_cap_usd', num(e.target.value))} />
           <label className="form-label mb-1" htmlFor="cp-approver">Approver (admin id)</label>
           <input id="cp-approver" className="form-control form-control-sm mb-2" placeholder="none set" value={draft.approver_admin_id ?? ''}
             onChange={(e) => set('approver_admin_id', e.target.value.trim() || null)} />
@@ -106,7 +131,7 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
                   <td>{p.label}</td>
                   {(['min_per_week', 'max_per_week'] as const).map((f) => (
                     <td key={f}><input aria-label={`${p.label} ${f}`} type="number" min={0} max={14} className="form-control form-control-sm"
-                      value={p[f]} onChange={(e) => set('pillars', draft.pillars.map((q, j) => (j === i ? { ...q, [f]: Number(e.target.value) } : q)))} /></td>
+                      value={shown(p[f])} onChange={(e) => set('pillars', draft.pillars.map((q, j) => (j === i ? { ...q, [f]: num(e.target.value) } : q)))} /></td>
                   ))}
                 </tr>
               ))}
@@ -123,6 +148,8 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
           ))}
         </div>
       </div>
+
+      <ProgramVoice voice={program.fields.voice} />
 
       <h6 className="mt-3 mb-2 small">The week ({draft.slot_grid.slots.length} slots, read-only here)</h6>
       <div className="table-responsive">

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { isCoryAuthorizedIdentity, requireAdmin } from '../../middlewares/authMiddleware';
 import { contextFromAdminRequest } from '../../modules/tenancy/adminScopeBridge';
 import { hasPermission, requireBrandAccess, TenantAccessError } from '../../modules/tenancy/tenantAuthorization';
-import { diffProgram, ProgramEditSchema } from '../../services/brandContent/programEdit';
+import { ProgramEditSchema } from '../../services/brandContent/programEdit';
 import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../../services/brandContent/programStore';
 
 /**
@@ -16,8 +16,8 @@ import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../.
  * Mounted only while BRAND_CONTENT_ENGINE_ENABLED is on (brandContentMount.ts).
  *
  * WHO (NF-3): Ali or a super_admin, or an admin whose tenancy grants brand.write on this brand.
- * tenant_memberships is empty today, so in practice that is Ali and super_admins; the second path
- * starts working the day memberships are granted, with no change here.
+ * tenant_memberships holds real rows (54 measured on production 2026-11-23), so an admin who is a
+ * brand admin of this brand's tenant is let in by the second path; everyone else gets 403.
  *
  * Order of answers: 401 no session, 403 not an admin (requireAdmin), 400 bad brandId or body,
  * 404 no program for the brand, 403 not permitted on this brand. An edit that changes nothing
@@ -93,12 +93,9 @@ export function brandContentProgramRoutes(store: ProgramStore = sequelizeProgram
       res.status(400).json({ error: 'Invalid content program edit', issues: body.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
       return;
     }
-    const diff = diffProgram(program.fields, body.data);
-    const changed = Object.keys(diff);
-    if (changed.length === 0) { res.json({ program, changed }); return; }
     const actor = (req as Request & { admin?: AdminPayload }).admin?.sub ?? null;
-    const updated = await store.applyEdit(program.id, body.data, actor, diff);
-    log('info', 'brand_content_program_edited', { brand_id: program.brand_id, program_id: program.id, admin_id: actor, changed });
+    const { program: updated, changed } = await store.applyEdit(program.id, body.data, actor);
+    if (changed.length > 0) log('info', 'brand_content_program_edited', { brand_id: program.brand_id, program_id: program.id, admin_id: actor, changed });
     res.json({ program: updated, changed });
   }));
 

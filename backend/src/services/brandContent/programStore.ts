@@ -1,6 +1,6 @@
 import { sequelize } from '../../config/database';
 import { BrandContentProgram, BrandContentProgramEdit } from '../../models/brandContentModels';
-import type { ProgramEdit } from './programEdit';
+import { diffProgram, type ProgramEdit } from './programEdit';
 
 /**
  * Reads and writes for the content program (BE1.4). An edit and its history row are written in ONE
@@ -29,7 +29,11 @@ export interface HistoryRow {
 
 export interface ProgramStore {
   getByBrand(brandId: string): Promise<ProgramView | null>;
-  applyEdit(programId: string, edit: ProgramEdit, actorAdminId: string | null, diff: HistoryRow['diff']): Promise<ProgramView>;
+  /**
+   * Applies the edit against the row as it stands under a row lock, so the recorded before-values are
+   * the ones actually replaced even when two edits race. An edit that changes nothing writes nothing.
+   */
+  applyEdit(programId: string, edit: ProgramEdit, actorAdminId: string | null): Promise<{ program: ProgramView; changed: string[] }>;
   history(programId: string, limit: number): Promise<HistoryRow[]>;
 }
 
@@ -48,13 +52,16 @@ export const sequelizeProgramStore: ProgramStore = {
     const row = await BrandContentProgram.findOne({ where: { brand_id: brandId } });
     return row ? view(row) : null;
   },
-  async applyEdit(programId, edit, actorAdminId, diff) {
+  async applyEdit(programId, edit, actorAdminId) {
     return sequelize.transaction(async (transaction) => {
       const row = await BrandContentProgram.findByPk(programId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!row) throw Object.assign(new Error('Program not found'), { name: 'NotFoundError' });
+      const diff = diffProgram(view(row).fields, edit);
+      const changed = Object.keys(diff);
+      if (changed.length === 0) return { program: view(row), changed };
       await row.update({ ...edit, updated_at: new Date() }, { transaction });
       await BrandContentProgramEdit.create({ program_id: programId, actor_admin_id: actorAdminId, diff }, { transaction });
-      return view(row);
+      return { program: view(row), changed };
     });
   },
   async history(programId, limit) {

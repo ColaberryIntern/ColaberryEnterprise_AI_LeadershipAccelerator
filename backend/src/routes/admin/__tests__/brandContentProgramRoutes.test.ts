@@ -1,11 +1,11 @@
 /**
  * BE1.4: the content program routes. Real JWTs through the real requireAdmin (only env is mocked),
- * a fake store, and the flag-off fall-through checked through a stack built in the same order as
- * adminRoutes.ts (whose source order is pinned below).
+ * and a fake store. The flag-off fall-through is proved on the real adminRoutes module in
+ * brandContentRealAdminRoutes.test.ts; this file pins the mount order in adminRoutes.ts source.
  */
 import fs from 'fs';
 import path from 'path';
-import express, { Router } from 'express';
+import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 
@@ -13,11 +13,10 @@ const SECRET = ['test', 'secret', 'bce'].join('-');
 jest.mock('../../../config/env', () => ({ env: { jwtSecret: ['test', 'secret', 'bce'].join('-'), nodeEnv: 'test', databaseUrl: 'postgres://u:p@127.0.0.1:1/none' } }));
 jest.mock('../../../modules/tenancy/adminScopeBridge', () => ({ contextFromAdminRequest: jest.fn() }));
 
-import { requireAdmin } from '../../../middlewares/authMiddleware';
 import { pathToSection } from '../../../middlewares/mgmtSectionGate';
 import { brandContentProgramRoutes, type PermissionCheck } from '../brandContentProgramRoutes';
-import { mountBrandContent } from '../brandContentMount';
 import type { HistoryRow, ProgramStore, ProgramView } from '../../../services/brandContent/programStore';
+import { diffProgram } from '../../../services/brandContent/programEdit';
 
 const ALI = '7865c726-ea85-4ed3-bbd7-8413e334ecad';
 const OTHER = '1b1f3c0e-5b0a-4a51-9d0e-2a4f6f1d9e10';
@@ -37,10 +36,14 @@ function fakeStore() {
   const history: HistoryRow[] = [];
   const store: ProgramStore = {
     getByBrand: async (b) => (b === BRAND ? { ...program, fields: { ...program.fields } } : null),
-    applyEdit: async (_id, edit, actor, diff) => {
-      Object.assign(program.fields, edit);
-      history.unshift({ id: `e${history.length + 1}`, actor_admin_id: actor, diff, created_at: new Date().toISOString() });
-      return { ...program, fields: { ...program.fields } };
+    applyEdit: async (_id, edit, actor) => {
+      const diff = diffProgram(program.fields, edit);
+      const changed = Object.keys(diff);
+      if (changed.length > 0) {
+        Object.assign(program.fields, edit);
+        history.unshift({ id: `e${history.length + 1}`, actor_admin_id: actor, diff, created_at: new Date().toISOString() });
+      }
+      return { program: { ...program, fields: { ...program.fields } }, changed };
     },
     history: async () => history,
   };
@@ -161,41 +164,7 @@ describe('BE1.4 default permission (NF-3)', () => {
   });
 });
 
-describe('BE1.4 flag off: nothing is mounted and the admin stack answers', () => {
-  /** The same order as adminRoutes.ts: the brand-content mount, then a router with a bare requireAdmin (alertRoutes and friends). */
-  function stack(env: NodeJS.ProcessEnv, logs: string[]) {
-    const router = Router();
-    const spy = jest.spyOn(console, 'log').mockImplementation((l: string) => { logs.push(l); });
-    mountBrandContent(router, env);
-    spy.mockRestore();
-    const bare = Router();
-    bare.use(requireAdmin);
-    bare.get('/api/admin/alerts', (_q, r) => { r.json({}); });
-    router.use(bare);
-    const a = express();
-    a.use(express.json());
-    a.use(router);
-    return a;
-  }
-
-  it('an authenticated admin gets 404, no session gets 401, and boot logs one disabled line', async () => {
-    const logs: string[] = [];
-    const app = stack({}, logs);
-    expect((await request(app).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`)).status).toBe(404);
-    expect((await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ autonomy_level: 1 })).status).toBe(404);
-    expect((await request(app).get(`${BASE}?brandId=${BRAND}`)).status).toBe(401);
-    expect(logs).toHaveLength(1);
-    expect(JSON.parse(logs[0])).toMatchObject({ event: 'brand_content_engine', outcome: 'disabled', context: { surface: 'routes' } });
-  });
-
-  it('with the flag on, the same stack serves the route (it reaches the handler, which needs a real store)', async () => {
-    const logs: string[] = [];
-    const app = stack({ BRAND_CONTENT_ENGINE_ENABLED: 'true' }, logs);
-    const r = await request(app).get(`${BASE}?brandId=not-a-uuid`).set('Authorization', `Bearer ${ali()}`);
-    expect(r.status).toBe(400);
-    expect(logs).toHaveLength(0);
-  });
-
+describe('BE1.4 mount order (the flag-off behavior itself is proved on the real module in brandContentRealAdminRoutes.test.ts)', () => {
   it('adminRoutes.ts calls mountBrandContent above every router that carries a bare requireAdmin', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'adminRoutes.ts'), 'utf8');
     const at = src.indexOf('\nmountBrandContent(router);');
