@@ -30,17 +30,45 @@ on 2026-12-10: `ghl_url` empty on all 104 then 107 rows of the Explorer ranking 
 2026-12-09, Cora unable to match anyone, all **47** people removed from Rose's Explorer call list (41 restored by
 hand on `enrollment_id`, 6 lost), and 61 new people blocked. That feed fills `ghl_url` from this same function.
 
-## The two defects
+## The two defects, and who fixed which
 
-**1. A link does not need a write token.** A GHL contact URL is a location plus a contact id. `ghlContactLink.ts`
-resolved a full credential and returned null whenever the account had no v2 token, so a read-only link was gated on
-a write credential. One deploy without the tokens took every server-resolved CRM link in the product offline.
+**1. A link does not need a write token. FIXED BY ANOTHER SESSION, NOT THIS ONE.** A GHL contact URL is a location
+plus a contact id. `ghlContactLink.ts` resolved a full credential and returned null whenever the account had no v2
+token, so a read-only link was gated on a write credential.
 
-**2. Where someone IS beats where they would go.** Routing policy moves; a contact does not. When the `alumni`
+Session **CC-20261210-lkpa** diagnosed this independently and shipped it as commit **`35d05410a`** at 11:39 AM CT
+on 2026-12-10, merged and deployed before this branch was pushed. Verified live in the running container the same
+evening, by behaviour rather than by status:
+
+| probe, after their fix | answer |
+|---|---|
+| `ghlContactUrl('free_signup', <id>)` | `.../location/ttBtJmxoLwjf18lIvvVD/contacts/detail/...` |
+| `ghlContactUrl('open_house', <id>)` | the same school location |
+| `ghlContactUrl('ccpp_winback', <id>)` | the same school location — **and that is the remaining bug, below** |
+| control: malformed contact id | NULL (correctly refused) |
+
+Kes's feed was already working again by then. **This branch does not re-fix it.** Ali's call on how to reconcile,
+2026-12-10: *"Rebase and unify on one decision table (Recommended)"*. So the branch was rebased onto their commit,
+their incident docblock is carried forward in `ghlContactLink.ts` with their commit and session id named, and all
+five cases from their `a link for an account that has no v2 token yet` block survive in the test file,
+re-expressed against the real settings seam.
+
+**2. Where someone IS beats where they would go. This is what this branch adds.** Routing policy moves; a contact
+does not. When the `alumni`
 source group was repointed to School of Data Analytics on 2026-12-08, the 5,481 alumni contacts already written
 stayed in Agent Cory AI. A route-derived link opens School, and GoHighLevel answers a contact id that is not in the
 requested location with an **empty record rather than an error** — so the link reads as "never synced", which is
 the one question it exists to answer.
+
+Sized read-only on production, with controls (an impossible source filter returned 0; the join loses no rows,
+1,498 = 1,354 + 144):
+
+| Explorer feed rows | total | with a contact id |
+|---|---|---|
+| alumni-source (routes to School since 12-08, contacts in Agent Cory AI) | 144 | **90** |
+| every other source | 1,354 | 1,006 |
+
+So the restored link is pointing **90 feed rows** at the wrong sub-account. That is the gap this branch closes.
 
 Separately, seven frontend files each hardcoded `const GHL_LOCATION_ID = 'JFWwp8q7l6T12NWTIOKG'` and built the URL
 locally, so a training lead and a B2B lead both opened Agent Cory AI.
@@ -79,8 +107,9 @@ synthetic id, which `brandsForLeads` discards, so one row can never answer for a
 
 - `leads/__tests__/ghlContactLinkBatch.test.ts`: **24 passed** (new), including the ticket's own success metric —
   the same number of settings reads for 500 leads as for 1.
-- `leads/__tests__/ghlContactLink.test.ts`: **17 passed**, rewritten off the removed routing seam onto the real
-  read seams, with every incident the old file pinned carried forward and dated.
+- `leads/__tests__/ghlContactLink.test.ts`: **21 passed** after the rebase, rewritten off the removed routing seam
+  onto the real read seams, carrying forward every incident the old file pinned **and** all five cases from commit
+  `35d05410a`'s no-v2-token block, each re-expressed against the settings seam.
 - `explorerGrowth/__tests__/explorerPersonLinks.test.ts`: **11 passed** (6 pre-existing, 5 new).
 - Every suite touching the changed modules (`explorerGrowth`, `leads`, `ghl`, `controllers`):
   **168 suites passed, 2 skipped; 2,676 tests passed, 35 skipped.**
@@ -110,6 +139,17 @@ synthetic id, which `brandsForLeads` discards, so one row can never answer for a
    control then **fired at the planted line and was the only error in any of the seven changed files**. Control
    removed, re-run showed 18 errors, **none in my files**, all pre-existing root-`node_modules` leakage. Directory
    restored and confirmed.
+
+### The cross-tab collision, and what it cost
+
+Two sessions diagnosed the same production incident from opposite ends on the same day and both wrote a fix. The
+duplicated work was the write-token half; it was caught before anything was pushed, by diffing the branch's touched
+files against what had landed on `main` since the base commit (`main` was 163 commits ahead by then) rather than
+assuming the base was still current.
+
+The check that found it is worth keeping as a habit: before pushing a long-lived branch, list the overlap between
+the files the branch changed and the files `main` changed since the merge base. Two of this branch's files were in
+that overlap, and both were the central ones.
 
 ## Deviation logged
 
@@ -144,5 +184,10 @@ rewrite, which is ESCALATE-tier.
 - **A queued outbound message whose own named date has passed is still sendable.** `sweepExpiredMayaOutbound` has
   zero callers anywhere in backend or frontend, and nothing reads a message body for freshness. Separate defect,
   separate decision; raised with Ali, not ticketed without his go.
+- **`ghlContactUrl('website', <id>)` returned NULL in production** on the probe run after commit `35d05410a`, while
+  the three training sources resolved. Not chased, because this branch replaces that resolution path wholesale and
+  its own tests cover the default-account case. Worth re-probing after this deploys; if `website` is still null then
+  the default account's location genuinely cannot be established in production, which is a settings gap rather than
+  a code one.
 - **The two GHL Private Integration Tokens do not exist yet** (BC 10584007787, due 2026-12-09). This change makes
   links work without them. Contact *writes* still wait on the tokens, and Claude may not mint a production secret.
