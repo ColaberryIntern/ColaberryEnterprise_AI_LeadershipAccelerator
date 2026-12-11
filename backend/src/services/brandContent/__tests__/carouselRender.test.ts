@@ -132,6 +132,16 @@ describe('carousel PDF', () => {
     expect(attacher.attach).not.toHaveBeenCalled();
   });
 
+  it('the production renderer always asks for the overflow guard, at the slide size', async () => {
+    const calls: unknown[][] = [];
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('../../ops/ticketPdf', () => ({ ...jest.requireActual('../../ops/ticketPdf'), renderTicketPdf: jest.fn(async (...args: unknown[]) => { calls.push(args); return Buffer.from('%PDF-1.4'); }) }));
+      const mod = await import('../carouselRender');
+      await mod.defaultRenderer('<html>');
+    });
+    expect(calls[0][1]).toEqual({ size: { width: '1080px', height: '1350px' }, refuseOverflow: '.slide, .slide .tasks' });
+  });
+
   it('every slide and task list carries a label the overflow guard reports', () => {
     const html = carouselHtml(parseCarouselSpec(spec()));
     expect(html).toContain('data-fit="Slide 1 (workflow)"');
