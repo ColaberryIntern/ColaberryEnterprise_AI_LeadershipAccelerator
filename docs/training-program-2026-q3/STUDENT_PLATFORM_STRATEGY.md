@@ -1,3 +1,8 @@
+> **HISTORICAL RECORD: written before Anthropic retired Skilljar. Noted 2026-12-10.**
+> Skilljar course names and links below are kept exactly as written, because this file
+> records what was decided at the time rather than where the courses live now.
+> The current course home is Claude Academy: https://academy.claude.com
+
 # Student Platform Strategy - Forward Deployed AI Engineer Accelerator
 
 **Date:** 2026-06-10 · **Session:** CC-20260610-q4d7 · **Author:** Claude Code (for Ali)
