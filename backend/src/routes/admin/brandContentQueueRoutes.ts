@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import { isCoryAuthorizedIdentity, requireAdmin } from '../../middlewares/authMiddleware';
 import type { ProgramView } from '../../services/brandContent/programStore';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
+import { makeIdeasRouter } from '../brandContentIdeasRouter';
 import { defaultPermission, type PermissionCheck } from './brandContentProgramRoutes';
 
 /**
@@ -36,5 +37,7 @@ export function adminQueueAccess(permitted: PermissionCheck = defaultPermission)
 }
 
 export function brandContentQueueRoutes(access: QueueAccess = adminQueueAccess()) {
-  return makeQueueRouter('/api/admin/marketing/brand-content/queue', requireAdmin, access, 'admin');
+  const router = makeQueueRouter('/api/admin/marketing/brand-content/queue', requireAdmin, access, 'admin');
+  router.use(makeIdeasRouter('/api/admin/marketing/brand-content/ideas', requireAdmin, access, 'admin')); // BE3.1, same approver rule
+  return router;
 }
