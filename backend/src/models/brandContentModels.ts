@@ -180,3 +180,27 @@ BrandContentActionToken.init(
   },
   { sequelize, tableName: 'brand_content_action_tokens', timestamps: true, createdAt: 'created_at', updatedAt: false },
 );
+
+/** One evening approval email (BE4.2). Written only after the mail was handed over; unique (brand_id, digest_date). */
+export class BrandContentApprovalDigest extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare digest_date: string;
+  declare sent_at: Date;
+  declare message_ref: string | null;
+  declare item_ids: string[];
+  declare created_at: Date;
+}
+
+BrandContentApprovalDigest.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    digest_date: { type: DataTypes.DATEONLY, allowNull: false },
+    sent_at: { type: DataTypes.DATE, allowNull: false },
+    message_ref: { type: DataTypes.STRING(255), allowNull: true },
+    item_ids: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'content_approval_digests', timestamps: true, createdAt: 'created_at', updatedAt: false },
+);

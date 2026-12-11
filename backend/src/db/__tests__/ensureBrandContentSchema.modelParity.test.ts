@@ -9,6 +9,7 @@ import {
 import {
   BrandAiUsage,
   BrandContentActionToken,
+  BrandContentApprovalDigest,
   BrandContentProgram,
   BrandContentProgramEdit,
   ContentPlanSlot,
@@ -38,6 +39,7 @@ const SLOTS = ['id', 'tenant_id', 'brand_id', 'local_date', 'slot_key', 'schedul
 const USAGE = ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd', 'calls', 'updated_at'];
 const TOKENS = ['id', 'brand_id', 'slot_id', 'content_item_id', 'revision', 'action', 'token_hash', 'actor_admin_id', 'actor_email',
   'expires_at', 'used_at', 'outcome', 'created_at'];
+const DIGESTS = ['id', 'brand_id', 'digest_date', 'sent_at', 'message_ref', 'item_ids', 'created_at'];
 
 const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
   ['brand_content_programs', PROGRAMS, BrandContentProgram],
@@ -45,6 +47,7 @@ const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown>
   ['content_plan_slots', SLOTS, ContentPlanSlot],
   ['brand_ai_usage', USAGE, BrandAiUsage],
   ['brand_content_action_tokens', TOKENS, BrandContentActionToken],
+  ['content_approval_digests', DIGESTS, BrandContentApprovalDigest],
 ];
 
 /** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
@@ -74,9 +77,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
   });
 
-  it('is additive: five CREATE TABLE IF NOT EXISTS (the fifth, action tokens, BE4.1), every index IF NOT EXISTS, no ALTER or DROP', () => {
+  it('is additive: six CREATE TABLE IF NOT EXISTS (action tokens BE4.1, approval digests BE4.2), every index IF NOT EXISTS, no ALTER or DROP', () => {
     expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
-    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(5);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(6);
     for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
   });
 
@@ -87,7 +90,9 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     // BE4.1: a token hash names exactly one token, so a lookup can never act on two rows.
     expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_action_tokens_hash ON brand_content_action_tokens (token_hash)');
     expect(DDL).toContain("CHECK (action IN ('approve', 'skip', 'edit'))");
-    expect(REQUIRED_INDEXES).toHaveLength(4);
+    // BE4.2: one evening email per brand per day.
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_approval_digests_brand_date ON content_approval_digests (brand_id, digest_date)');
+    expect(REQUIRED_INDEXES).toHaveLength(5);
   });
 
   it('limits slot states and autonomy levels in the database', () => {
@@ -104,7 +109,7 @@ describe('BE1.1 ensureBrandContentSchema', () => {
     expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
     expect(second).toEqual(first);
     expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
-    expect(db.tables.size).toBe(5);
+    expect(db.tables.size).toBe(6);
   });
 
   it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {

@@ -107,6 +107,18 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_action_tokens_hash ON brand_content_action_tokens (token_hash)`,
+  // BE4.2 (BCE-20, NF-1): one row per evening email, written only after the mail was handed over. The unique key is
+  // the job's idempotency key; the email_send_ledger independently refuses a second send of the same day's mail.
+  `CREATE TABLE IF NOT EXISTS content_approval_digests (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     digest_date DATE NOT NULL,
+     sent_at TIMESTAMPTZ NOT NULL,
+     message_ref VARCHAR(255),
+     item_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_content_approval_digests_brand_date ON content_approval_digests (brand_id, digest_date)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -115,6 +127,7 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   content_plan_slots: ['id', 'brand_id', 'local_date', 'slot_key', 'scheduled_for', 'state'],
   brand_ai_usage: ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd'],
   brand_content_action_tokens: ['id', 'slot_id', 'revision', 'action', 'token_hash', 'expires_at', 'used_at'],
+  content_approval_digests: ['id', 'brand_id', 'digest_date', 'sent_at', 'item_ids'],
 };
 
 export const REQUIRED_INDEXES = [
@@ -122,6 +135,7 @@ export const REQUIRED_INDEXES = [
   'uq_content_plan_slots_brand_date_slot',
   'uq_brand_ai_usage_brand_date_kind',
   'uq_brand_content_action_tokens_hash',
+  'uq_content_approval_digests_brand_date',
 ];
 
 export interface BrandContentSchemaResult {

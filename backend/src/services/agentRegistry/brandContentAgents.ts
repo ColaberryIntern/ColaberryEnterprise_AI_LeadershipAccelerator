@@ -67,4 +67,17 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'still ahead, and next week\'s once the Friday plan exists, from new ideas. Never touches a slot that is planned, '
       + 'drafted, approved or skipped. Runs only while the Brand Content Engine is switched on.',
   },
+  {
+    agent_name: 'BrandApprovalDigest',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/approvalDigest.ts',
+    trigger_type: 'cron',
+    schedule: '*/15 * * * *',
+    category: 'maintenance',
+    description:
+      'Checks every 15 minutes; at each enabled brand\'s digest time (default 6:00 PM Central) emails the approver '
+      + 'tomorrow\'s posts with full text, media, times and Approve, Edit and Skip links that only act from their '
+      + 'confirm page. One email per brand per day however often it runs. Runs only while the Brand Content Engine is switched on.',
+  },
 ];
