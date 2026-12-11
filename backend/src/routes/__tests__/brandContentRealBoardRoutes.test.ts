@@ -48,6 +48,8 @@ it('flag off: a signed-in board user gets the board\'s 404, no token gets 401, a
   expect((await request(app).get(`${QUEUE}?brandId=${BRAND}`).set(signedIn())).status).toBe(404);
   expect((await request(app).post(`${QUEUE}/5b0a4a51-1b1f-4c0e-9d0e-2a4f6f1d9e10/approve?brandId=${BRAND}`).set(signedIn()).send({ revision: 1 })).status).toBe(404);
   expect((await request(app).get(`${QUEUE}?brandId=${BRAND}`)).status).toBe(401);
+  // BE2.3: SYNAPSE hides its Brand tab on this 404 (brandwire.js), so engine off = no tab for anyone.
+  expect((await request(app).get('/api/board/brand-engine/brands').set(signedIn())).status).toBe(404);
   expect(boardDisabled(logs)).toHaveLength(1);
 });
 
@@ -56,6 +58,7 @@ it('flag on: the route is mounted behind board sign-in (a bad brandId reaches it
   const r = await request(app).get(`${QUEUE}?brandId=not-a-uuid`).set(signedIn());
   expect(r.status).toBe(400);
   expect((await request(app).get(`${QUEUE}?brandId=${BRAND}`)).status).toBe(401);
+  expect((await request(app).get('/api/board/brand-engine/brands')).status).toBe(401);
   expect(boardDisabled(logs)).toHaveLength(0);
 });
 

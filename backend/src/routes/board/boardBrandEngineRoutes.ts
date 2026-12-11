@@ -1,9 +1,11 @@
 import type { NextFunction, Request, Response } from 'express';
 import { QueryTypes } from 'sequelize';
+import { z } from 'zod';
 import { sequelize } from '../../config/database';
 import { isCoryAuthorizedIdentity } from '../../middlewares/authMiddleware';
 import { makeQueueRouter, type QueueAccess } from '../brandContentQueueRouter';
-import type { ProgramView } from '../../services/brandContent/programStore';
+import { logFailure, sendValidated } from '../campusRoutes';
+import { listPrograms, type ProgramView } from '../../services/brandContent/programStore';
 
 /**
  * The approval queue for SYNAPSE (BE2.1): /api/board/brand-engine/queue, behind the board's own
@@ -41,7 +43,7 @@ export function boardQueueAccess(admins: AdminLookup = sqlAdminLookup): QueueAcc
       if (!email) return null;
       const approverId = (program.fields.approver_admin_id as string | null) ?? null;
       const approverEmail = approverId ? await admins.emailOf(approverId) : null;
-      const allowed = approverEmail ? approverEmail.toLowerCase() === email.toLowerCase() : isCoryAuthorizedIdentity({ email });
+      const allowed = approverEmail ? approverEmail.toLowerCase() === email.toLowerCase() : isCoryAuthorizedIdentity({ email: email.toLowerCase() }); // email case never decides access (the helper compares exactly)
       if (!allowed) return null;
       return { adminId: (await admins.idOf(email)) ?? null, email };
     },
@@ -54,6 +56,37 @@ function signedIn(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
-export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess()) {
-  return makeQueueRouter('/api/board/brand-engine/queue', signedIn, access, 'board');
+/** The brands with a content program, and their names (BE2.3). */
+export type BrandProgramLister = () => Promise<Array<{ program: ProgramView; name: string }>>;
+
+export const sqlBrandProgramLister: BrandProgramLister = async () => {
+  const programs = await listPrograms();
+  if (programs.length === 0) return [];
+  const rows = await sequelize.query<{ id: string; name: string }>('SELECT id, name FROM brands WHERE id IN (:ids)', { replacements: { ids: programs.map((p) => p.brand_id) }, type: QueryTypes.SELECT });
+  const names = new Map(rows.map((r) => [r.id, r.name]));
+  return programs.map((program) => ({ program, name: names.get(program.brand_id) ?? 'Unnamed brand' }));
+};
+
+const BrandsOut = z.object({ brands: z.array(z.object({ brand_id: z.string(), name: z.string() }).strict()) }).strict();
+
+export function boardBrandEngineRoutes(access: QueueAccess = boardQueueAccess(), list: BrandProgramLister = sqlBrandProgramLister) {
+  const router = makeQueueRouter('/api/board/brand-engine/queue', signedIn, access, 'board');
+  /**
+   * GET /api/board/brand-engine/brands -> { brands: [{ brand_id, name }] }: only the brands whose queue
+   * this person may act on (the same rule as the queue itself). SYNAPSE shows its Brand engine tab only
+   * when the list is not empty, so nobody else ever sees it. Off (flag), the path is the board's 404.
+   */
+  router.get('/api/board/brand-engine/brands', signedIn, async (req, res) => {
+    try {
+      const mine: Array<{ brand_id: string; name: string }> = [];
+      for (const { program, name } of await list()) {
+        if (await access.actorFor(req, program)) mine.push({ brand_id: program.brand_id, name });
+      }
+      sendValidated(res, BrandsOut, { brands: mine }, 'brand_queue_board_brands');
+    } catch (err) {
+      logFailure('brand_queue_board_brands_failed', err);
+      if (!res.headersSent) res.status(500).json({ error: 'Could not list your brands. Try again.' });
+    }
+  });
+  return router;
 }

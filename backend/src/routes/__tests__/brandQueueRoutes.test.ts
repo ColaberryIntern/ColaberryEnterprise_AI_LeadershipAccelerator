@@ -171,6 +171,47 @@ describe('BE2.1 board queue routes (SYNAPSE)', () => {
     expect((await request(boardApp()).get(`${BOARD}?brandId=${BRAND}`).set('x-board', 'kes@colaberry.com')).status).toBe(403);
   });
 
+  describe('BE2.3 GET /api/board/brand-engine/brands (which brands this person approves)', () => {
+    const OTHER = '6c1f2f0a-58f5-4a49-9a7c-0d1f7b8e2c33';
+    const NOBODY_APPROVER = '9d8e7c6b-5a49-4c3b-8a2d-1e0f9a8b7c6d';
+    const lister = jest.fn(async () => [
+      { program: PROGRAM as never, name: 'The Workflow Architect' },
+      { program: { ...PROGRAM, id: 'p2', brand_id: OTHER, fields: { approver_admin_id: 'someone-else' } } as never, name: 'Other brand' },
+      { program: { ...PROGRAM, id: 'p3', brand_id: NOBODY_APPROVER, fields: { approver_admin_id: null } } as never, name: 'No approver set' },
+    ]);
+    const others: AdminLookup = { ...lookup, emailOf: async (id) => (id === ALI_ID ? 'ali@colaberry.com' : id === 'someone-else' ? 'kes@colaberry.com' : null) };
+    const app = (list = lister) => {
+      const a = express();
+      a.use((req: Request, _res: Response, next: NextFunction) => {
+        const email = req.header('x-board');
+        if (email) req.board = { email, name: email, known: true, isApprover: false, sections: [], govMember: false, govProjects: [], agentDomains: [], sessionId: 's1' } as typeof req.board;
+        next();
+      });
+      a.use(boardBrandEngineRoutes(boardQueueAccess(others), list));
+      return a;
+    };
+    const BRANDS = '/api/board/brand-engine/brands';
+
+    it('Ali sees his brand and the one with no approver set; never a brand someone else approves', async () => {
+      const r = await request(app()).get(BRANDS).set('x-board', 'Ali@Colaberry.com');
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ brands: [{ brand_id: BRAND, name: 'The Workflow Architect' }, { brand_id: NOBODY_APPROVER, name: 'No approver set' }] });
+    });
+
+    it('the other brand\'s approver sees only that brand; anyone else gets an empty list (the tab stays hidden)', async () => {
+      expect((await request(app()).get(BRANDS).set('x-board', 'kes@colaberry.com')).body).toEqual({ brands: [{ brand_id: OTHER, name: 'Other brand' }] });
+      expect((await request(app()).get(BRANDS).set('x-board', 'saitejesh@colaberry.com')).body).toEqual({ brands: [] });
+    });
+
+    it('no board identity is 401; a failed read is a logged 500 that leaks nothing', async () => {
+      expect((await request(app()).get(BRANDS)).status).toBe(401);
+      const r = await request(app(jest.fn(async () => { throw Object.assign(new Error('db secret detail'), { name: 'ConnectionError' }); }))).get(BRANDS).set('x-board', 'ali@colaberry.com');
+      expect(r.status).toBe(500);
+      expect(JSON.stringify(r.body)).not.toContain('secret');
+      expect(errSpy.mock.calls.flat().join(' ')).toContain('brand_queue_board_brands_failed');
+    });
+  });
+
   it('an approver whose admin row is gone acts with a null id, never someone else\'s', async () => {
     const access = boardQueueAccess({ emailOf: async () => 'ali@colaberry.com', idOf: async () => null });
     const actor = await access.actorFor({ board: { email: 'ali@colaberry.com' } } as unknown as Request, PROGRAM as never);

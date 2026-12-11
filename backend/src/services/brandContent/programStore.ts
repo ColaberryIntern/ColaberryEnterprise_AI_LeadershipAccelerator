@@ -75,3 +75,9 @@ export const sequelizeProgramStore: ProgramStore = {
     });
   },
 };
+
+/** Every content program (BE2.3: SYNAPSE asks which brands its signed-in person approves). A handful of rows. */
+export async function listPrograms(): Promise<ProgramView[]> {
+  const rows = await BrandContentProgram.findAll({ order: [['created_at', 'ASC']] });
+  return rows.map(view);
+}
