@@ -10,6 +10,7 @@ export interface FormState {
   name: string; category: string; description: string; keywords: string; naicsCodes: string; pscCodes: string; pastPerformance: string; owner: string;
   /** Marketplace Intake MK1.1 pricing + delivery, held as typed text; '' = not priced yet (sent as null). */
   priceMin: string; priceMax: string; priceUnit: '' | ServicePriceUnit; typicalWeeks: string; demoUrl: string;
+  deposit: string;
 }
 
 const parseList = (s: string): string[] => s.split(',').map((x) => x.trim()).filter(Boolean);
@@ -20,8 +21,9 @@ const toNum = (s: string): number | null => (s.trim() === '' ? null : Number(s.t
 
 /** The client-side twin of the server's pricing check, so a bad range is caught before Save. null = fine. */
 export function priceError(f: FormState): string | null {
-  const min = toNum(f.priceMin); const max = toNum(f.priceMax); const weeks = toNum(f.typicalWeeks);
+  const min = toNum(f.priceMin); const max = toNum(f.priceMax); const weeks = toNum(f.typicalWeeks); const dep = toNum(f.deposit);
   if ((min !== null && (!Number.isFinite(min) || min < 0)) || (max !== null && (!Number.isFinite(max) || max < 0))) return 'Prices must be numbers of 0 or more.';
+  if (dep !== null && (!Number.isFinite(dep) || dep < 0)) return 'Deposit must be a number of 0 or more.';
   if (min !== null && max !== null && min > max) return 'Minimum price cannot be more than the maximum price.';
   if (weeks !== null && (!Number.isInteger(weeks) || weeks < 1 || weeks > 260)) return 'Typical weeks must be a whole number from 1 to 260.';
   if (f.demoUrl.trim() !== '' && !/^https?:\/\//i.test(f.demoUrl.trim())) return 'Demo link must start with https:// or http://.';
@@ -30,16 +32,16 @@ export function priceError(f: FormState): string | null {
 
 export const emptyForm: FormState = {
   name: '', category: '', description: '', keywords: '', naicsCodes: '', pscCodes: '', pastPerformance: '', owner: '',
-  priceMin: '', priceMax: '', priceUnit: '', typicalWeeks: '', demoUrl: '',
+  priceMin: '', priceMax: '', priceUnit: '', typicalWeeks: '', demoUrl: '', deposit: '',
 };
 export const formFrom = (s: ServiceOffering): FormState => ({
   name: s.name ?? '', category: s.category ?? '', description: s.description ?? '',
   keywords: joinList(s.keywords), naicsCodes: joinList(s.naicsCodes), pscCodes: joinList(s.pscCodes),
   pastPerformance: s.pastPerformance ?? '', owner: s.owner ?? '',
   priceMin: numText(s.priceMin), priceMax: numText(s.priceMax), priceUnit: s.priceUnit ?? '',
-  typicalWeeks: numText(s.typicalWeeks), demoUrl: s.demoUrl ?? '',
+  typicalWeeks: numText(s.typicalWeeks), demoUrl: s.demoUrl ?? '', deposit: numText(s.deposit),
 });
-const PRICING_KEYS = ['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl'] as const;
+const PRICING_KEYS = ['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl', 'deposit'] as const;
 
 /**
  * The form -> API body. When `initial` is given (an edit), a pricing field the person did not change is OMITTED, so
@@ -52,7 +54,7 @@ export const inputFrom = (f: FormState, initial?: FormState): ServiceOfferingInp
     keywords: parseList(f.keywords), naicsCodes: parseList(f.naicsCodes), pscCodes: parseList(f.pscCodes),
     pastPerformance: f.pastPerformance.trim() || undefined, owner: f.owner.trim() || undefined,
     priceMin: toNum(f.priceMin), priceMax: toNum(f.priceMax), priceUnit: f.priceUnit || null,
-    typicalWeeks: toNum(f.typicalWeeks), demoUrl: f.demoUrl.trim() || null,
+    typicalWeeks: toNum(f.typicalWeeks), demoUrl: f.demoUrl.trim() || null, deposit: toNum(f.deposit),
   };
   if (initial) for (const k of PRICING_KEYS) if (f[k].trim() === initial[k].trim()) delete out[k];
   return out;
@@ -131,7 +133,13 @@ export default function ServiceFormModal({ initial, title, onCancel, onSave, sav
                     <option value="project">Project</option>
                     <option value="month">Month</option>
                     <option value="hour">Hour</option>
+                    <option value="person">Person</option>
                   </select>
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="form-label" htmlFor="svc-deposit">Deposit, once</label>
+                  <input id="svc-deposit" className="form-control" type="number" min={0} step="0.01" inputMode="decimal" value={f.deposit} onChange={set('deposit')} aria-describedby="svc-deposit-help" />
+                  <div id="svc-deposit-help" className="form-text">Charged once at the start, on top of the price above. Leave empty if there is none.</div>
                 </div>
                 <div className="col-6 col-md-3">
                   <label className="form-label" htmlFor="svc-weeks">Typical weeks</label>

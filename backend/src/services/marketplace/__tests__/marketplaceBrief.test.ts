@@ -86,6 +86,19 @@ describe('the parts', () => {
     expect(priceRange(svc({ priceMax: null }))).toBe('from $5,000 per project');
     expect(priceRange(svc({ priceMin: null, priceUnit: null }))).toBe('up to $12,000');
     expect(priceRange(svc({ priceMin: null, priceMax: null }))).toBe('not priced yet');
+  });
+
+  /**
+   * C0.7. The deposit rides on the SAME string as the recurring price because every caller renders only this one
+   * value: a separate field would have to be remembered in each of them, and the caller that forgot would quote a
+   * monthly fee with a five-figure charge missing. That is the failure this field was added to prevent.
+   */
+  it('prices: a deposit is stated alongside the recurring price, and a cohort reads per person', () => {
+    expect(priceRange(svc({ deposit: 7777 }))).toBe('$5,000 to $12,000 per project after $7,777 down');
+    expect(priceRange(svc({ priceMin: 888, priceMax: 888, priceUnit: 'month', deposit: 7777 }))).toBe('$888 per month after $7,777 down');
+    expect(priceRange(svc({ priceMin: 1111, priceMax: 1111, priceUnit: 'person' }))).toBe('$1,111 per person');
+    expect(priceRange(svc({ priceMin: null, priceMax: null, deposit: 7777 }))).toBe('$7,777 down, nothing recurring');
+    expect(priceRange(svc({ priceMin: null, priceMax: null, deposit: null }))).toBe('not priced yet');
     expect(marketplaceBriefPage(data({ services: [svc({ priceMin: null, priceMax: null, typicalWeeks: null })] }), NOW).html).toContain('RAG Assistant Build</b>: not priced yet');
   });
   it('budget text for fixed, hourly, range and unstated', () => {
