@@ -25,15 +25,24 @@
  *     exports SIG_TEXT and SIG_HTML to autopayNoticeEmail.ts, so two live senders moved
  *     together: the renewal reminder and the auto-pay disclosure.
  *
+ *   backend/src/services/aliPersonalOutreachService.ts ALI_SIGNATURE
+ *     The FIFTH definition, which signs the executive_outreach campaigns (Red Carpet, Ali
+ *     Personal Outreach). Fixed 2026-12-11: it now reads name, title, company, email and
+ *     site from the canonical module, and keeps only its own one-line tagline and its postal
+ *     address, which commercial mail needs under CAN-SPAM and the canonical variants do not
+ *     carry. It never appeared in this list and could not have: its title read "Managing
+ *     Director | Forward Deployed Engineer", with no AI in it, and the detector below only
+ *     knew the two titles that contain "AI". The matcher was widened in the same change, so
+ *     a stale title is now reported rather than unseen.
+ *
  * STILL OUTSTANDING, and worth naming because they are live rather than historic:
  *
- *   backend/src/services/aliPersonalOutreachService.ts ALI_SIGNATURE
- *     A FIFTH definition, found while doing the renewal rewire. It signs the
- *     executive_outreach campaigns, and its title reads "Managing Director | Forward
- *     Deployed Engineer" with no AI in it, against the 2026-11-17 decision. It is not in
- *     this list because its block is assembled rather than written out in the shape the
- *     detector matches. Campaign mail is commercial, so unlike the surfaces above it must
- *     keep its postal address; that is a scope decision, not a detail.
+ *   backend/src/scripts/lib/mandrillPreflight.js
+ *     Its SIGNATURE_BLOCK_MARKERS and SIGNATURE_ANCHORS have the same blind spot this change
+ *     fixed in the TypeScript matchers: both list only the two AI-bearing titles. Nothing
+ *     produces the AI-less title any more, so there is no live defect, but the gap is real
+ *     and the file is plain .js outside the typed tree. Left out to keep this change one
+ *     thing rather than two.
  *
  *   backend/src/config/emailSignature.ts
  *     A fourth definition, with a different logo. No live consumer today, which is how it
