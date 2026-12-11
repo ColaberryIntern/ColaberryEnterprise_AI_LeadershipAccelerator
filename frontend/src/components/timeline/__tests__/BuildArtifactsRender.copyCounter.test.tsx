@@ -79,7 +79,17 @@ function mount(): void {
   });
 }
 
-const track = (): string => container.querySelector('.ba-track')?.textContent || '';
+/**
+ * Asserts the element exists before reading it. Without this, the negative test
+ * below ("does not claim a build happened") passes vacuously against '' if the
+ * element ever stops rendering - a regression assertion that cannot fail on a
+ * missing element is not one.
+ */
+function track(): string {
+  const el = container.querySelector('.ba-track');
+  expect(el).not.toBeNull();
+  return el?.textContent || '';
+}
 
 /**
  * The component marks the prompt copied inside `copyText(...).then(done, done)`,
@@ -103,21 +113,23 @@ async function clickCopy(): Promise<void> {
 describe('the build-prompt counter', () => {
   it('starts at zero and names what it is counting', () => {
     mount();
-    expect(track()).toContain('0 of 2 build prompts copied');
+    expect(track()).toContain('0 of 2 build prompts copied this visit');
   });
 
-  it('does not claim a build happened', () => {
+  it('does not claim a build happened, and does not imply a lasting tally', () => {
     // The reported symptom, as a standing assertion. A learner who has submitted
-    // a file and completed the card must not be told she has built nothing.
+    // a file and completed the card must not be told she has built nothing - and
+    // the count must not read as something that persists, because it does not.
     mount();
     expect(track()).not.toMatch(/Built/);
     expect(track()).not.toMatch(/this section/);
+    expect(track()).toMatch(/this visit/);
   });
 
   it('counts a copied prompt', async () => {
     mount();
     await clickCopy();
-    expect(track()).toContain('1 of 2 build prompts copied');
+    expect(track()).toContain('1 of 2 build prompts copied this visit');
   });
 
   it('counts each artifact once, however many times its prompt is copied', async () => {
@@ -128,7 +140,7 @@ describe('the build-prompt counter', () => {
     await clickCopy();
     await clickCopy();
     await clickCopy();
-    expect(track()).toContain('1 of 2 build prompts copied');
+    expect(track()).toContain('1 of 2 build prompts copied this visit');
   });
 
   it('still tells the learner the builds are optional and repeatable', () => {
