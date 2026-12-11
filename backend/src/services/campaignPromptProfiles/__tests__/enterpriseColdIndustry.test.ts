@@ -159,12 +159,12 @@ describe('greeting, story link, featured pool', () => {
   });
   it('the draft requires the link on a case-study step and not on others', async () => {
     const story = ctx('higher education').campaign.enterpriseCold.caseStudies[0].url;
-    const gen = jest.fn().mockResolvedValue({ subject: 'a real example', body: body(`<a href="${story}">story</a>`), tokens_used: 1 });
+    const gen = jest.fn().mockResolvedValue({ subject: 'a ridgeview example', body: body(`<a href="${story}">story</a>`), tokens_used: 1 });
     const params = { ...p('higher education'), ai_instructions: 'Tell one story from CASE STUDIES.' };
     const out = await draftEnterpriseCold(params, { subject: 'a real example', body: body(), tokens_used: 1 } as any, gen);
     expect(gen.mock.calls[0][0].ai_instructions).toMatch(/case study link/);
     expect(out.ok).toBe(true);
-    const plain = await draftEnterpriseCold(p('higher education'), { subject: 'fresh', body: body(), tokens_used: 1 } as any, gen);
+    const plain = await draftEnterpriseCold(p('higher education'), { subject: 'fresh at ridgeview', body: body(), tokens_used: 1 } as any, gen);
     expect(plain).toMatchObject({ ok: true, rewrites: 0 });
   });
 });
@@ -180,7 +180,7 @@ describe('draft uses the new rules for the rewrite', () => {
   });
   it('a drifted figure is rewritten and passes when the rewrite keeps the date', async () => {
     const first = { subject: 'on the ground', body: body('demand rose 800% last year'), tokens_used: 10 } as any;
-    const gen = jest.fn().mockResolvedValue({ subject: 'on the ground', body: body('demand rose 800% in the first nine months of 2025'), tokens_used: 5 });
+    const gen = jest.fn().mockResolvedValue({ subject: 'ridgeview on the ground', body: body('demand rose 800% in the first nine months of 2025'), tokens_used: 5 });
     const out = await draftEnterpriseCold(p('higher education'), first, gen);
     expect(out).toMatchObject({ ok: true, rewrites: 1 });
   });
