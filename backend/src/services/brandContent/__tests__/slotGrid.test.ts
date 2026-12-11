@@ -52,6 +52,13 @@ describe('BE1.3 slotGrid', () => {
     expect(() => slotGrid({ slot_grid: { slot_times_local: { am: '07:45' }, slots: [{ day: 'funday', slot_key: 'am', pillar: 'x', format: 'text' }] } }, '2026-12-14')).toThrow(/unknown day/);
   });
 
+  it('returns day and time order even when the program lists the slots out of order', () => {
+    const shuffled: SlotGridProgram = { slot_grid: { ...program.slot_grid, slots: [...program.slot_grid.slots].reverse() } };
+    expect(slotGrid(shuffled, '2026-12-14').map((s) => `${s.day}/${s.slot_key}`)).toEqual(
+      slotGrid(program, '2026-12-14').map((s) => `${s.day}/${s.slot_key}`),
+    );
+  });
+
   it('is deterministic: the same input twice gives the same week', () => {
     expect(slotGrid(program, '2026-12-14')).toEqual(slotGrid(program, '2026-12-14'));
   });
