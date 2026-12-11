@@ -112,6 +112,34 @@ describe('BE2.1 admin queue routes', () => {
     expect(mockQueue.approveSlot).not.toHaveBeenCalled();
   });
 
+  describe('BE2.6 audit: only the brand\'s approver works the queue, not everyone permitted on the brand', () => {
+    const everyone: PermissionCheck = async () => true; // a super_admin or brand.write admin passes the brand rule
+    const openApp = () => { const a = express(); a.use(express.json()); a.use(brandContentQueueRoutes(adminQueueAccess(everyone))); return a; };
+    const superAdmin = () => `Bearer ${jwt.sign({ sub: '9d0e2a4f-6f1d-4e10-8b0a-4a511b1f0c3e', email: 'boss@colaberry.com', role: 'super_admin' }, SECRET)}`;
+
+    it('a permitted admin who is not the approver gets 403 on read and on every decision, and the service is never called', async () => {
+      for (const auth of [other(), superAdmin()]) {
+        expect((await request(openApp()).get(`${ADMIN}?brandId=${BRAND}`).set('Authorization', auth)).status).toBe(403);
+        expect((await request(openApp()).post(`${ADMIN}/${SLOT}/approve?brandId=${BRAND}`).set('Authorization', auth).send({ revision: 2 })).status).toBe(403);
+        expect((await request(openApp()).post(`${ADMIN}/${SLOT}/skip?brandId=${BRAND}`).set('Authorization', auth).send({})).status).toBe(403);
+      }
+      expect(mockQueue.readWeek).not.toHaveBeenCalled();
+      expect(mockQueue.approveSlot).not.toHaveBeenCalled();
+      expect(mockQueue.skipSlot).not.toHaveBeenCalled();
+    });
+
+    it('the approver is matched on the admin id: Ali is the approver here and acts', async () => {
+      expect((await request(openApp()).get(`${ADMIN}?brandId=${BRAND}`).set('Authorization', ali())).status).toBe(200);
+    });
+
+    it('with no approver set, only Ali (any email case) may act; a super_admin may not', async () => {
+      mockGetByBrand.mockResolvedValue({ ...PROGRAM, fields: { approver_admin_id: null } });
+      const aliUpper = `Bearer ${jwt.sign({ sub: ALI_ID, email: 'Ali@Colaberry.com', role: 'admin' }, SECRET)}`;
+      expect((await request(openApp()).get(`${ADMIN}?brandId=${BRAND}`).set('Authorization', aliUpper)).status).toBe(200);
+      expect((await request(openApp()).get(`${ADMIN}?brandId=${BRAND}`).set('Authorization', superAdmin())).status).toBe(403);
+    });
+  });
+
   it.each([
     ['a bad brandId', `${ADMIN}/${SLOT}/approve?brandId=nope`, { revision: 2 }],
     ['a bad slot id', `${ADMIN}/not-a-uuid/approve?brandId=${BRAND}`, { revision: 2 }],
