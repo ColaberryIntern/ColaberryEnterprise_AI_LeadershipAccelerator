@@ -24,9 +24,9 @@ let onGo: jest.Mock;
 type Counts = { channels: number; approvals: number; domains: number | null; campaigns: number };
 const COUNTS: Counts = { channels: 0, approvals: 0, domains: null, campaigns: 0 };
 
-async function mount(counts: Partial<Counts> = {}, active: BrandTabKey = 'channels') {
+async function mount(counts: Partial<Counts> = {}, active: BrandTabKey = 'channels', hidden: BrandTabKey[] = []) {
   await act(async () => {
-    root.render(<BrandSetupTabs active={active} counts={{ ...COUNTS, ...counts }} onGo={onGo} />);
+    root.render(<BrandSetupTabs active={active} counts={{ ...COUNTS, ...counts }} onGo={onGo} hidden={hidden} />);
   });
 }
 
@@ -45,10 +45,16 @@ afterEach(async () => {
 });
 
 describe('every tab is reachable', () => {
-  it('renders all five, in the order the work happens', async () => {
+  it('renders every tab, in the order the work happens', async () => {
     await mount();
     const labels = Array.from(container.querySelectorAll('[data-testid^="brand-tab-"]')).map((el) => el.textContent?.trim());
     expect(labels).toEqual(BRAND_TABS.map((t) => t.label));
+  });
+
+  it('does not draw a hidden tab (Content program for a brand without one, BE1.4)', async () => {
+    await mount({}, 'channels', ['program']);
+    expect(tab('program')).toBeNull();
+    expect(tab('details')).not.toBeNull();
   });
 
   it('reports which tab was asked for', async () => {

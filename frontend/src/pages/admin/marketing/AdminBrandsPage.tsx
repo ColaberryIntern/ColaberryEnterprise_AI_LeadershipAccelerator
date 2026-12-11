@@ -29,8 +29,9 @@ import { ALL_BRANDS } from './brandScope';
 import { BRAND_TABS, domainNotice, isBrandTab, setupSummary, type BrandSetupFacts, type BrandTabKey } from './brandSetup';
 import BrandSetupTabs from './BrandSetupTabs';
 import { listItems, type ContentItem } from '../../../services/contentComposerApi';
-import { BrandPixelField } from './BrandPixelField';
-import { BrandSnackbarField } from './BrandSnackbarField';
+import BrandDetailsPanel from './BrandDetailsPanel';
+import ContentProgramPanel from './ContentProgramPanel';
+import { getProgram } from '../../../services/brandContentApi';
 import api from '../../../utils/api';
 import { forBrand, missingSlug, toMarketingCampaigns, type MarketingCampaign } from './marketingCampaigns';
 
@@ -52,6 +53,12 @@ function AdminBrandsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedBrandId, setSelectedBrandIdLocal] = useState<string | null>(null);
+  // BE1.4: the Content program tab appears only for a brand that has a program (404 = none, or the engine is off).
+  const [hasProgram, setHasProgram] = useState(false);
+  useEffect(() => {
+    setHasProgram(false);
+    if (selectedBrandId) getProgram(selectedBrandId).then((p) => setHasProgram(Boolean(p))).catch(() => setHasProgram(false));
+  }, [selectedBrandId]);
 
   /**
    * This page needs ONE brand - an account connects to a brand, not to "all of them" - while the
@@ -326,7 +333,7 @@ function AdminBrandsPage() {
         {summary.text}
       </div>
 
-      <BrandSetupTabs active={tab} counts={{ channels: live.length, approvals: facts.pendingApprovals, domains: facts.domainCount, campaigns: brandCampaigns.length }} onGo={goToTab} />
+      <BrandSetupTabs active={tab} counts={{ channels: live.length, approvals: facts.pendingApprovals, domains: facts.domainCount, campaigns: brandCampaigns.length }} onGo={goToTab} hidden={hasProgram ? [] : ['program']} />
 
       <div className="px-3 py-3">
         {tab === 'channels' && (
@@ -457,40 +464,18 @@ function AdminBrandsPage() {
 
         {tab === 'details' && (
           <SectionCard title="Details" subtitle={BRAND_TABS[4].hint} icon="information-line">
-            {(() => {
-              const brand = brands.find((b) => b.id === selectedBrandId);
-              if (!brand) return <p className="text-muted small mb-0">Choose a brand in the bar above.</p>;
-              return (
-                <>
-                  <dl className="row mb-3 small">
-                    <dt className="col-sm-3 text-muted">Name</dt><dd className="col-sm-9">{brand.name}</dd>
-                    <dt className="col-sm-3 text-muted">Slug</dt><dd className="col-sm-9"><code>{brand.slug}</code></dd>
-                    <dt className="col-sm-3 text-muted">Status</dt><dd className="col-sm-9">{brand.status}</dd>
-                    <dt className="col-sm-3 text-muted">Public address</dt>
-                    <dd className="col-sm-9">{brand.default_public_url ?? <span className="text-muted">not set</span>}</dd>
-                    <dt className="col-sm-3 text-muted">Support email</dt>
-                    <dd className="col-sm-9">{brand.support_email ?? <span className="text-muted">not set</span>}</dd>
-                  </dl>
-                  {/* The pixel and the snack bar ARE editable; the fields above are not, and
-                      saying which is which beats one sentence that used to claim nothing here
-                      could be edited. */}
-                  <p className="small text-muted mb-0">
-                    The fields above are read-only here. Posting times are set per post in the
-                    composer, not as recurring slots.
-                  </p>
-                  <BrandPixelField
-                    brand={brand}
-                    onSaved={(updated) => setBrands((prev) =>
-                      prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
-                  />
-                  <BrandSnackbarField
-                    brand={brand}
-                    onSaved={(updated) => setBrands((prev) =>
-                      prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
-                  />
-                </>
-              );
-            })()}
+            <BrandDetailsPanel
+              brand={brands.find((b) => b.id === selectedBrandId)}
+              onSaved={(updated) => setBrands((prev) => prev.map((b) => (b.id === updated.id ? { ...b, ...updated } : b)))}
+            />
+          </SectionCard>
+        )}
+
+        {tab === 'program' && (
+          <SectionCard title="Content program" subtitle={BRAND_TABS[5].hint} icon="calendar-schedule-line">
+            {selectedBrandId && hasProgram
+              ? <ContentProgramPanel brandId={selectedBrandId} />
+              : <p className="text-muted small mb-0">This brand has no content program.</p>}
           </SectionCard>
         )}
       </div>

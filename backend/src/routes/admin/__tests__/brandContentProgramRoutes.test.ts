@@ -1,0 +1,208 @@
+/**
+ * BE1.4: the content program routes. Real JWTs through the real requireAdmin (only env is mocked),
+ * a fake store, and the flag-off fall-through checked through a stack built in the same order as
+ * adminRoutes.ts (whose source order is pinned below).
+ */
+import fs from 'fs';
+import path from 'path';
+import express, { Router } from 'express';
+import request from 'supertest';
+import jwt from 'jsonwebtoken';
+
+const SECRET = ['test', 'secret', 'bce'].join('-');
+jest.mock('../../../config/env', () => ({ env: { jwtSecret: ['test', 'secret', 'bce'].join('-'), nodeEnv: 'test', databaseUrl: 'postgres://u:p@127.0.0.1:1/none' } }));
+jest.mock('../../../modules/tenancy/adminScopeBridge', () => ({ contextFromAdminRequest: jest.fn() }));
+
+import { requireAdmin } from '../../../middlewares/authMiddleware';
+import { pathToSection } from '../../../middlewares/mgmtSectionGate';
+import { brandContentProgramRoutes, type PermissionCheck } from '../brandContentProgramRoutes';
+import { mountBrandContent } from '../brandContentMount';
+import type { HistoryRow, ProgramStore, ProgramView } from '../../../services/brandContent/programStore';
+
+const ALI = '7865c726-ea85-4ed3-bbd7-8413e334ecad';
+const OTHER = '1b1f3c0e-5b0a-4a51-9d0e-2a4f6f1d9e10';
+const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
+const NO_PROGRAM_BRAND = '3f0d1c39-77f2-4b8e-9f43-0c6b8e7f2a11';
+const BASE = '/api/admin/marketing/brand-content/program';
+
+const tokenFor = (sub: string, email: string, role = 'admin') => jwt.sign({ sub, email, role }, SECRET);
+const ali = () => tokenFor(ALI, 'ali@colaberry.com');
+const other = () => tokenFor(OTHER, 'someone@colaberry.com');
+
+function fakeStore() {
+  const program: ProgramView = {
+    id: 'p1', tenant_id: 't1', brand_id: BRAND, updated_at: '2026-12-11T00:00:00.000Z',
+    fields: { autonomy_level: 2, digest_time_local: '18:00', daily_ai_cap_usd: 5, link_placement: 'end_of_post', approver_admin_id: null },
+  };
+  const history: HistoryRow[] = [];
+  const store: ProgramStore = {
+    getByBrand: async (b) => (b === BRAND ? { ...program, fields: { ...program.fields } } : null),
+    applyEdit: async (_id, edit, actor, diff) => {
+      Object.assign(program.fields, edit);
+      history.unshift({ id: `e${history.length + 1}`, actor_admin_id: actor, diff, created_at: new Date().toISOString() });
+      return { ...program, fields: { ...program.fields } };
+    },
+    history: async () => history,
+  };
+  return { store, program, history };
+}
+
+/** Ali (by identity) is permitted; anyone else is not. The real tenancy check is unit-tested separately below. */
+const aliOnly: PermissionCheck = async (admin) => admin.email === 'ali@colaberry.com';
+
+function appWith(store: ProgramStore, permitted: PermissionCheck = aliOnly) {
+  const a = express();
+  a.use(express.json());
+  a.use(brandContentProgramRoutes(store, permitted));
+  return a;
+}
+
+describe('BE1.4 content program routes (flag on)', () => {
+  it('GET returns the program to Ali', async () => {
+    const { store } = fakeStore();
+    const r = await request(appWith(store)).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`);
+    expect(r.status).toBe(200);
+    expect(r.body.program.fields.autonomy_level).toBe(2);
+  });
+
+  it('no session is 401; an admin who is not permitted on the brand is 403 and sees nothing', async () => {
+    const { store } = fakeStore();
+    expect((await request(appWith(store)).get(`${BASE}?brandId=${BRAND}`)).status).toBe(401);
+    const r = await request(appWith(store)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${other()}`).send({ autonomy_level: 1 });
+    expect(r.status).toBe(403);
+    expect(r.body.program).toBeUndefined();
+    expect((await request(appWith(store)).get(`${BASE}/history?brandId=${BRAND}`).set('Authorization', `Bearer ${other()}`)).status).toBe(403);
+  });
+
+  it.each([
+    ['autonomy level 3 (reserved)', { autonomy_level: 3 }],
+    ['autonomy level 0', { autonomy_level: 0 }],
+    ['an invalid time', { digest_time_local: '25:00' }],
+    ['a 12-hour time', { digest_time_local: '6:00 PM' }],
+    ['a slot time that is not HH:MM', { slot_grid: { slot_times_local: { am: '7.45' }, slots: [] } }],
+    ['a slot whose key has no time', { slot_grid: { slot_times_local: { am: '07:45' }, slots: [{ day: 'mon', slot_key: 'pm', pillar: 'build', format: 'text' }] } }],
+    ['a pillar whose minimum exceeds its maximum', { pillars: [{ key: 'pov', label: 'Point of view', min_per_week: 3, max_per_week: 2 }] }],
+    ['a negative daily AI cap', { daily_ai_cap_usd: -1 }],
+    ['an unknown field', { enabled: true }],
+    ['an empty edit', {}],
+    ['an approver that is not a UUID', { approver_admin_id: 'ali' }],
+  ])('400 for %s', async (_name, body) => {
+    const { store, history } = fakeStore();
+    const r = await request(appWith(store)).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send(body);
+    expect(r.status).toBe(400);
+    expect(history).toHaveLength(0);
+  });
+
+  it('400 for a brandId that is not a UUID; 404 for a brand with no program', async () => {
+    const { store } = fakeStore();
+    expect((await request(appWith(store)).get(`${BASE}?brandId=nope`).set('Authorization', `Bearer ${ali()}`)).status).toBe(400);
+    expect((await request(appWith(store)).get(`${BASE}?brandId=${NO_PROGRAM_BRAND}`).set('Authorization', `Bearer ${ali()}`)).status).toBe(404);
+  });
+
+  it('an edit appears in history with the actor, the time, and before and after', async () => {
+    const { store } = fakeStore();
+    const app = appWith(store);
+    const put = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ autonomy_level: 1, digest_time_local: '17:30' });
+    expect(put.status).toBe(200);
+    expect(put.body.changed.sort()).toEqual(['autonomy_level', 'digest_time_local']);
+    const h = await request(app).get(`${BASE}/history?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`);
+    expect(h.body.history).toHaveLength(1);
+    expect(h.body.history[0]).toMatchObject({ actor_admin_id: ALI, diff: { autonomy_level: { before: 2, after: 1 }, digest_time_local: { before: '18:00', after: '17:30' } } });
+    expect(Number.isNaN(Date.parse(h.body.history[0].created_at))).toBe(false);
+  });
+
+  it('is idempotent: the same edit twice writes one history row', async () => {
+    const { store, history } = fakeStore();
+    const app = appWith(store);
+    await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ autonomy_level: 1 });
+    const again = await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ autonomy_level: 1 });
+    expect(again.status).toBe(200);
+    expect(again.body.changed).toEqual([]);
+    expect(history).toHaveLength(1);
+  });
+
+  it('a store failure is a 500 with no detail leaked', async () => {
+    const { store } = fakeStore();
+    const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken: ProgramStore = { ...store, getByBrand: async () => { throw new Error('connection refused at 10.0.0.5'); } };
+    const r = await request(appWith(broken)).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`);
+    err.mockRestore();
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(r.body)).not.toContain('10.0.0.5');
+  });
+
+  it('maps to the brands section, above the broad marketing row', () => {
+    expect(pathToSection(BASE)).toBe('brands');
+    expect(pathToSection('/api/admin/marketing/campaign-x')).toBe('campaigns');
+  });
+});
+
+describe('BE1.4 default permission (NF-3)', () => {
+  const { contextFromAdminRequest } = jest.requireMock('../../../modules/tenancy/adminScopeBridge') as { contextFromAdminRequest: jest.Mock };
+  const program = fakeStore().program;
+  it('Ali and super_admins are permitted without a tenancy lookup', async () => {
+    const { defaultPermission } = await import('../brandContentProgramRoutes');
+    contextFromAdminRequest.mockReset();
+    expect(await defaultPermission({ sub: ALI, email: 'ali@colaberry.com', role: 'admin' }, program)).toBe(true);
+    expect(await defaultPermission({ sub: OTHER, email: 'x@colaberry.com', role: 'super_admin' }, program)).toBe(true);
+    expect(contextFromAdminRequest).not.toHaveBeenCalled();
+  });
+  it('another admin needs brand access AND brand.write; with no membership they are refused', async () => {
+    const { defaultPermission } = await import('../brandContentProgramRoutes');
+    const base = { isPlatformSuperAdmin: false, tenantId: 't1', authorizedTenantIds: ['t1'], brandId: BRAND, authorizedBrandIds: [BRAND] };
+    contextFromAdminRequest.mockResolvedValueOnce({ ...base, roles: ['brand_admin'] });
+    expect(await defaultPermission({ sub: OTHER, email: 'x@colaberry.com', role: 'admin' }, program)).toBe(true);
+    contextFromAdminRequest.mockResolvedValueOnce({ ...base, roles: ['viewer'] });
+    expect(await defaultPermission({ sub: OTHER, email: 'x@colaberry.com', role: 'admin' }, program)).toBe(false);
+    contextFromAdminRequest.mockResolvedValueOnce({ ...base, roles: ['brand_admin'], brandId: null, authorizedBrandIds: ['another-brand'] });
+    expect(await defaultPermission({ sub: OTHER, email: 'x@colaberry.com', role: 'admin' }, program)).toBe(false);
+    contextFromAdminRequest.mockResolvedValueOnce({ isPlatformSuperAdmin: false, tenantId: null, authorizedTenantIds: [], brandId: null, authorizedBrandIds: null, roles: [] });
+    expect(await defaultPermission({ sub: OTHER, email: 'x@colaberry.com', role: 'admin' }, program)).toBe(false);
+  });
+});
+
+describe('BE1.4 flag off: nothing is mounted and the admin stack answers', () => {
+  /** The same order as adminRoutes.ts: the brand-content mount, then a router with a bare requireAdmin (alertRoutes and friends). */
+  function stack(env: NodeJS.ProcessEnv, logs: string[]) {
+    const router = Router();
+    const spy = jest.spyOn(console, 'log').mockImplementation((l: string) => { logs.push(l); });
+    mountBrandContent(router, env);
+    spy.mockRestore();
+    const bare = Router();
+    bare.use(requireAdmin);
+    bare.get('/api/admin/alerts', (_q, r) => { r.json({}); });
+    router.use(bare);
+    const a = express();
+    a.use(express.json());
+    a.use(router);
+    return a;
+  }
+
+  it('an authenticated admin gets 404, no session gets 401, and boot logs one disabled line', async () => {
+    const logs: string[] = [];
+    const app = stack({}, logs);
+    expect((await request(app).get(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`)).status).toBe(404);
+    expect((await request(app).put(`${BASE}?brandId=${BRAND}`).set('Authorization', `Bearer ${ali()}`).send({ autonomy_level: 1 })).status).toBe(404);
+    expect((await request(app).get(`${BASE}?brandId=${BRAND}`)).status).toBe(401);
+    expect(logs).toHaveLength(1);
+    expect(JSON.parse(logs[0])).toMatchObject({ event: 'brand_content_engine', outcome: 'disabled', context: { surface: 'routes' } });
+  });
+
+  it('with the flag on, the same stack serves the route (it reaches the handler, which needs a real store)', async () => {
+    const logs: string[] = [];
+    const app = stack({ BRAND_CONTENT_ENGINE_ENABLED: 'true' }, logs);
+    const r = await request(app).get(`${BASE}?brandId=not-a-uuid`).set('Authorization', `Bearer ${ali()}`);
+    expect(r.status).toBe(400);
+    expect(logs).toHaveLength(0);
+  });
+
+  it('adminRoutes.ts calls mountBrandContent above every router that carries a bare requireAdmin', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'adminRoutes.ts'), 'utf8');
+    const at = src.indexOf('\nmountBrandContent(router);');
+    expect(at).toBeGreaterThan(0);
+    for (const later of ['router.use(adminIntelligenceMounts);', 'router.use(ticketRoutes);', 'router.use(previewRoutes);', 'router.use(alertRoutes);']) {
+      expect(src.indexOf(later)).toBeGreaterThan(at);
+    }
+    expect(src.indexOf('router.use(mgmtSectionGate);')).toBeLessThan(at);
+  });
+});

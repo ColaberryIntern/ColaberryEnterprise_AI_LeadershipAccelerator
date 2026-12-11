@@ -21,6 +21,7 @@ import contentMediaRoutes from './admin/contentMediaRoutes';
 import contentLibraryRoutes from './admin/contentLibraryRoutes';
 import linkedInConnectRoutes from './admin/linkedInConnectRoutes';
 import marketingConnectRoutes from './admin/marketingConnectRoutes';
+import { mountBrandContent } from './admin/brandContentMount';
 import caseStudyAdminRoutes from './admin/caseStudyAdminRoutes';
 import caseStudyStudioRoutes from './admin/caseStudyStudioRoutes';
 import caseStudyMetricRoutes from './admin/caseStudyMetricRoutes';
@@ -195,6 +196,10 @@ router.use(contentMediaRoutes);
 router.use(contentLibraryRoutes);
 router.use(linkedInConnectRoutes);
 router.use(marketingConnectRoutes);
+// Brand Content Engine (BE1.4): mounted only while BRAND_CONTENT_ENGINE_ENABLED is on. Must stay ABOVE the
+// routers with a bare router.use(requireAdmin) (adminIntelligenceMounts, ticket, preview, alert routes), so an
+// unmounted path answers 404 with a session and 401 without. Pinned by brandContentProgramRoutes.test.ts.
+mountBrandContent(router);
 // Case Study OS admin surface. Every path is fully qualified
 // (/api/admin/case-studies/...) and carries requireAdmin per route, so its
 // position among the sibling sub-routers is not load-bearing — but it MUST stay
