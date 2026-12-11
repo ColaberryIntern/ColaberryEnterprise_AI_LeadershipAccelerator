@@ -163,7 +163,9 @@ describe('POST decides once', () => {
     const { deps, state, approve, rows, mint } = setup();
     const raw = await mint('approve', 3);
     state.revision = 4;
+    const claim = jest.spyOn(deps.store, 'claim');
     const res = await request(app(deps)).post(`/api/content-action/${raw}`);
+    expect(claim).not.toHaveBeenCalled(); // refused before the claim, not claimed then released
     expect(res.status).toBe(409);
     expect(res.text).toContain('revision 3');
     expect(res.text).toContain('revision 4');
@@ -175,7 +177,9 @@ describe('POST decides once', () => {
     const { deps, state, approve, mint } = setup();
     const raw = await mint();
     state.itemId = 'other';
+    const claim = jest.spyOn(deps.store, 'claim');
     expect((await decideActionToken(raw, deps, NOW)).status).toBe('stale');
+    expect(claim).not.toHaveBeenCalled();
     expect(approve).not.toHaveBeenCalled();
   });
 
@@ -237,7 +241,7 @@ describe('POST decides once', () => {
   });
 
   it('an unexpected error shows a generic line, never its internal text, and releases the token', async () => {
-    const approve = jest.fn().mockRejectedValueOnce(new Error('relation content_items: connection refused at 10.0.0.7'));
+    const approve = jest.fn().mockRejectedValueOnce(Object.assign(new Error('relation content_items: connection refused at 10.0.0.7'), { errorClass: 'UpstreamUnavailable' }));
     const { deps, rows, mint } = setup({ approve });
     const raw = await mint();
     const res = await request(app(deps)).post(`/api/content-action/${raw}`);
