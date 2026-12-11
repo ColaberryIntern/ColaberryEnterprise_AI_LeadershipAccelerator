@@ -1,0 +1,103 @@
+import type { ProhibitedClaim } from '../content/brandGovernance';
+import {
+  BASE_RULE_SET,
+  EM_DASH_RULE,
+  FREE_CLAIM_RULE,
+  type RuleSetDraft,
+} from '../content/brandGovernanceSeed';
+
+/**
+ * Brand Content Engine governance rules (BE1.2, BCE-03, BCE-25).
+ *
+ * These are DATA for the existing engine (`brandGovernance.checkContent`), published as a new
+ * version for the engine's own brand only. They are enforced where every other brand rule is:
+ * `composerService.validateItem`, whose blocking result makes send_for_approval, schedule and
+ * publish_now refuse the item. Nothing here changes the rules of any other brand.
+ *
+ * Each rule is one regex over the post body, applied case-insensitively and WITHOUT the `u` flag
+ * (that is how `checkContent` compiles them), so the emoji rule is written with surrogate ranges
+ * rather than `\p{...}`. Every rule has a stable id, which is what a failed check names.
+ *
+ * Known limits, stated so nobody reads these as more than they are:
+ * - The placement-rate and partnership rules catch the phrasings below, not every possible one.
+ *   The drafting prompt (BE4.1) carries the same bans; these are the backstop.
+ * - The link rule applies to `links` found in the canonical body, which is the text LinkedIn posts.
+ */
+
+/** Emoji: pictographs (U+1F000 to U+1FAFF, as surrogate pairs), misc symbols and dingbats, stars. */
+export const EMOJI_RULE: ProhibitedClaim = {
+  id: 'bce-no-emoji',
+  pattern: '[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\u2B50\\u2B55]',
+  reason: 'Emoji found. This brand uses no emojis (voice rules).',
+};
+
+export const PLACEMENT_RATE_RULE: ProhibitedClaim = {
+  id: 'bce-no-placement-rate',
+  pattern:
+    '\\b(placement|employment|hiring|hire|job)\\s+(success\\s+)?rates?\\b'
+    + '|\\b\\d{1,3}(\\.\\d+)?\\s?(%|percent)\\s+(of\\s+)?(our\\s+)?(graduates|grads|students|learners|alumni|participants)?\\s*(were\\s+|are\\s+|got\\s+|get\\s+)?(placed|hired|employed)\\b'
+    + '|\\b(graduates|grads|students|learners|alumni)\\s+(were\\s+|are\\s+|got\\s+|get\\s+)(placed|hired)\\s+(in|into|at|within)\\b',
+  reason: 'Placement or employment rate claim. Never state or imply one.',
+};
+
+export const PARTNERSHIP_RULE: ProhibitedClaim = {
+  id: 'bce-no-implied-partnership',
+  pattern:
+    '\\b(in\\s+partnership\\s+with|partnered\\s+with|partnering\\s+with|official\\s+partner|(certified|endorsed|approved|backed|sponsored|recognized)\\s+by|in\\s+collaboration\\s+with|our\\s+partners?\\s+at)\\b',
+  reason: 'Implied partnership or endorsement. Name another company only as a tool you used.',
+};
+
+/** Four or more hashtags anywhere in the body. A '#' inside a URL does not count. */
+export const HASHTAG_CAP_RULE: ProhibitedClaim = {
+  id: 'bce-max-three-hashtags',
+  pattern: '(^|\\s)#[a-z][\\w-]*([\\s\\S]*?(^|\\s)#[a-z][\\w-]*){3}',
+  reason: 'More than three hashtags. Use at most three, at the end.',
+};
+
+/** Training is the consumer program. It is never talent, staff or hires for businesses (05_CONTENT_SYSTEM.md). */
+export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
+  id: 'bce-training-not-talent',
+  pattern:
+    '\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(talent|staff|staffing|hires?|hiring|candidates?|recruit\\w*|workforce|supply|supplies)\\b'
+    + '|\\b(talent|staff|staffing|hires?|hiring|candidates?|recruit\\w*)\\b[^.!?\\n]*\\b(from|through|via)\\s+Colaberry\\s+Training\\b',
+  reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
+};
+
+export const YOUTUBE_LINK_RULE: ProhibitedClaim = {
+  id: 'bce-no-youtube-link-in-linkedin',
+  pattern: '\\b(youtube\\.com|youtu\\.be)\\/',
+  reason: 'YouTube link in a LinkedIn post body. Never link YouTube from LinkedIn; upload the clip natively.',
+};
+
+export const BRAND_CONTENT_PROHIBITED: readonly ProhibitedClaim[] = [
+  EM_DASH_RULE,
+  FREE_CLAIM_RULE,
+  EMOJI_RULE,
+  PLACEMENT_RATE_RULE,
+  PARTNERSHIP_RULE,
+  HASHTAG_CAP_RULE,
+  TRAINING_AS_TALENT_RULE,
+  YOUTUBE_LINK_RULE,
+];
+
+/**
+ * The engine brand's rule set: the shared base (em-dash, "free", Colaberry spelling), plus the
+ * rules above, the kit's two CTAs as the approved offer copy, and links only on offer posts.
+ * Disclosures, link domains and approvers stay empty, for the reason the base gives: each one
+ * blocks on absence, and the tracked-link domain does not exist until BE7.1.
+ */
+export function brandContentRuleSet(ctas: { learner: string; business: string }): RuleSetDraft {
+  return {
+    ...BASE_RULE_SET,
+    voice: {
+      tone: 'A builder showing his work. First person, short sentences, plain words, specific numbers, real screens. No hype.',
+      guidance: 'One idea per post. Open with the most concrete line. End with nothing, a real question, or one call to action. Never a fact that is not in the source material.',
+    },
+    approvedOffers: [
+      { id: 'bce-cta-learner', label: 'Monday session (learners)', cta: ctas.learner },
+      { id: 'bce-cta-business', label: '15 minute Split (businesses)', cta: ctas.business },
+    ],
+    prohibitedClaims: [...BRAND_CONTENT_PROHIBITED],
+    linkPolicy: { bodyLinks: 'offer_only' },
+  };
+}
