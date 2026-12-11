@@ -4,7 +4,7 @@ Answer these before or during R0. Each has a recommended default so the build is
 
 | # | Decision | Recommended default | Why it matters |
 |---|---|---|---|
-| 1 | Brand name and slug | "The Workflow Architect", slug `workflow-architect` | It is the record everything hangs on. Renaming later is possible but touches links. |
+| 1 | Brand name and slug | **Decided 2026-12-11: "Split the Work", slug `split-the-work`** (named after the Human / Agent Split method; replaces the placeholder "The Workflow Architect") | It is the record everything hangs on. Renaming later is possible but touches links. |
 | 2 | Landing page domain | A path under an existing Colaberry domain now. A personal domain later if wanted. | A new domain needs DNS and certificate work. Tracking works either way. |
 | 3 | Posting times | 7:45 AM and 12:15 PM Central | These are starting settings. Adjust after four weeks. |
 | 4 | Evening email time | 6:00 PM Central | When Ali is most likely to approve from his phone. |

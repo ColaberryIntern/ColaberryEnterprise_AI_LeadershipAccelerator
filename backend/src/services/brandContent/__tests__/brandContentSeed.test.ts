@@ -107,7 +107,7 @@ describe('BE1.2 seed plan', () => {
   });
 
   it('names the brand in one place (M0 Q1, default option A) in Central Time', () => {
-    expect(plan.brand).toEqual({ slug: 'workflow-architect', name: 'The Workflow Architect', timezone: 'America/Chicago', tenantSlug: 'colaberry' });
+    expect(plan.brand).toEqual({ slug: 'split-the-work', name: 'Split the Work', timezone: 'America/Chicago', tenantSlug: 'colaberry' });
     expect(plan.brand).toBe(ENGINE_BRAND);
   });
 
@@ -179,7 +179,7 @@ describe('BE1.2 seed run', () => {
     const second = await runBrandContentSeed(db.repo, 'apply');
     expect(first).toMatchObject({ brand: { action: 'created' }, rules: { action: 'published', version: 1 }, program: { action: 'created' } });
     expect(second).toMatchObject({ brand: { action: 'exists' }, rules: { action: 'unchanged', version: 1 }, program: { action: 'exists' } });
-    expect([...db.brands.values()].filter((b) => b.slug === 'workflow-architect')).toHaveLength(1);
+    expect([...db.brands.values()].filter((b) => b.slug === 'split-the-work')).toHaveLength(1);
     expect(db.rules.filter((r) => r.brand_id === 'b-new-1')).toHaveLength(1);
     expect(db.programs.size).toBe(1);
     expect(db.fingerprint('b-new-1')).toEqual(othersBefore);

@@ -1,14 +1,11 @@
 {
   "_note": "Starting values. Items marked DECIDE are open decisions in docs/07_OPEN_DECISIONS.md. Confirm with Ali before seeding.",
   "brand": {
-    "slug": "workflow-architect",
-    "name": "The Workflow Architect",
+    "slug": "split-the-work",
+    "name": "Split the Work",
     "owner": "Ali",
     "timezone": "America/Chicago",
-    "decide": [
-      "slug",
-      "name"
-    ]
+    "decide": []
   },
   "positioning": {
     "one_line": "I redesign how work gets done so AI agents do most of it and people stay in control.",
