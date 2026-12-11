@@ -23,6 +23,9 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  * BrandApprovalDigest, every 15 minutes (BE4.2): sends each enabled brand's evening email with tomorrow's posts on
  * the first tick at or after its digest_time_local (default 6:00 PM Central). Idempotent: one row per brand per
  * day, plus the email_send_ledger (services/brandContent/approvalDigest.ts).
+ *
+ * BrandMissedSlot, every 5 minutes (BE4.3, BCE-22): a slot not approved 30 minutes before its time has its queued
+ * jobs cancelled and is marked missed, then one reminder goes (services/brandContent/missedSlot.ts).
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
@@ -34,6 +37,8 @@ export const BRAND_PLANNER_DAILY_AGENT = 'BrandPlannerDaily';
 export const BRAND_PLANNER_DAILY_SCHEDULE = '30 5 * * *';
 export const BRAND_APPROVAL_DIGEST_AGENT = 'BrandApprovalDigest';
 export const BRAND_APPROVAL_DIGEST_SCHEDULE = '*/15 * * * *';
+export const BRAND_MISSED_SLOT_AGENT = 'BrandMissedSlot';
+export const BRAND_MISSED_SLOT_SCHEDULE = '*/5 * * * *';
 
 export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env): boolean {
   return whenBrandContentEnabled('crons', () => {
@@ -79,6 +84,14 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
         await runApprovalDigest(defaultApprovalDigestDeps());
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_approval_digest_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
+      });
+    }, { timezone: 'America/Chicago' });
+    cron.schedule('*/5 * * * *', () => { // literal for the timer scan; pinned to BRAND_MISSED_SLOT_SCHEDULE by the test
+      instrumentCronJob('BrandMissedSlot', async () => {
+        const { runMissedSlots, defaultMissedDeps } = await import('../brandContent/missedSlot');
+        await runMissedSlots(defaultMissedDeps());
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_missed_slot_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
     }, { timezone: 'America/Chicago' });
   }, env);

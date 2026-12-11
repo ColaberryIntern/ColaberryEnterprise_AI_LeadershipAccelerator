@@ -158,6 +158,36 @@ describe('BE2.1 approve', () => {
     expect(models.ContentApprovalRequest.rows).toHaveLength(0);
   });
 
+  it('BE4.3: at 30 minutes before the post approval is closed; at 31 it still works', async () => {
+    const at = new Date(NOW.getTime() + 30 * 60_000);
+    const p = await post();
+    const s = await slot(at, p);
+    await expect(approveSlot(brandId, s, await rev(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'ApprovalCutoff' });
+    expect(models.ContentApprovalRequest.rows).toHaveLength(0);
+    expect(await live(p)).toHaveLength(0);
+    const q = await post();
+    const t = await slot(new Date(NOW.getTime() + 31 * 60_000), q, 'pm');
+    expect((await approveSlot(brandId, t, await rev(q), ALI, NOW)).slot.state).toBe('scheduled');
+  });
+
+  it('BE4.3: a missed slot cannot be approved back into the queue; moving it reopens it', async () => {
+    const p = await post();
+    const s = await slot(MON_AM, p);
+    await (await models.ContentPlanSlot.findByPk(s))!.update({ state: 'missed', reason: 'Not approved 30 minutes before its time.' });
+    await expect(approveSlot(brandId, s, await rev(p), ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'SlotMissed' });
+    expect(await live(p)).toHaveLength(0);
+    const moved = await rescheduleSlot(brandId, s, await rev(p), new Date('2026-12-15T13:45:00Z'), ALI, NOW);
+    expect(moved.state).toBe('drafted');
+    expect((await approveSlot(brandId, s, await rev(p), ALI, NOW)).slot.state).toBe('scheduled');
+  });
+
+  it('BE4.3: a missed slot with no post reopens as open when moved', async () => {
+    const s = await slot(MON_AM, null);
+    await (await models.ContentPlanSlot.findByPk(s))!.update({ state: 'missed', reason: 'No post 30 minutes before its time.' });
+    const moved = await rescheduleSlot(brandId, s, 0, new Date('2026-12-15T13:45:00Z'), ALI, NOW);
+    expect(moved.state).toBe('open');
+  });
+
   it('an empty slot, another brand\'s slot, and an unknown slot are refused', async () => {
     const empty = await slot(MON_AM, null);
     await expect(approveSlot(brandId, empty, 1, ALI, NOW)).rejects.toMatchObject({ status: 409, errorClass: 'NoPost' });

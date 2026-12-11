@@ -80,4 +80,17 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       + 'tomorrow\'s posts with full text, media, times and Approve, Edit and Skip links that only act from their '
       + 'confirm page. One email per brand per day however often it runs. Runs only while the Brand Content Engine is switched on.',
   },
+  {
+    agent_name: 'BrandMissedSlot',
+    agent_type: 'scheduled_processor',
+    module: 'marketing',
+    source_file: 'backend/src/services/brandContent/missedSlot.ts',
+    trigger_type: 'cron',
+    schedule: '*/5 * * * *',
+    category: 'maintenance',
+    description:
+      'Every 5 minutes: a post not approved by a person 30 minutes before its time will not go out. Its queued '
+      + 'publishing is cancelled, the slot is marked missed and the approver gets one email. Never approves anything. '
+      + 'Runs only while the Brand Content Engine is switched on.',
+  },
 ];
