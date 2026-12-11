@@ -186,6 +186,17 @@ export function renderStories(
   connectedDemo = false,
   setupRetired = false,
   productDemo = false,
+  /**
+   * STORY-000 covers all three surfaces, so the index must say so and must NOT
+   * link STORY-900 and STORY-950 as separate stories: on this shape they have no
+   * board row, so a link here points at a brief the student cannot be graded on.
+   *
+   * A fifth positional default rather than an options object, because the four
+   * before it are already positional defaults and six call sites pass them that
+   * way. Changing the shape of this signature is a bigger change than the one
+   * being made.
+   */
+  threeSurfaces = false,
 ): string {
   const releases = byKey(plan.releases, (r) => r.key);
   const lines: string[] = [
@@ -205,19 +216,33 @@ export function renderStories(
     lines.push(
       '## Before the releases — start here',
       '',
-      `- **[${COMMAND_CENTER_STORY_ID}](stories/${COMMAND_CENTER_STORY_ID}.md)** — Build your Command Center`,
+      threeSurfaces
+        ? `- **[${COMMAND_CENTER_STORY_ID}](stories/${COMMAND_CENTER_STORY_ID}.md)** — Build your Command Center and both demos`
+        : `- **[${COMMAND_CENTER_STORY_ID}](stories/${COMMAND_CENTER_STORY_ID}.md)** — Build your Command Center`,
       '',
-      'The first thing you build, on day one, before any part of the system itself. It is',
-      'the page you keep open for the rest of the programme and demo from. It belongs to no',
-      'release and fulfils none of your requirements, because it is the window onto your',
-      'system rather than a part of it.',
+      ...(threeSurfaces
+        ? [
+          'The first thing you build, on day one, before any part of the system itself. It is',
+          'three pages, not one: the presentation that shows a client what you are building for',
+          'them, the Command Center you keep open for the rest of the programme, and the',
+          'operating demo that shows how the finished system is run. One story, three artifacts,',
+          'and finishing one of them is not finishing it. They belong to no release and fulfil',
+          'none of your requirements, because they are the windows onto your system rather than',
+          'parts of it.',
+        ]
+        : [
+          'The first thing you build, on day one, before any part of the system itself. It is',
+          'the page you keep open for the rest of the programme and demo from. It belongs to no',
+          'release and fulfils none of your requirements, because it is the window onto your',
+          'system rather than a part of it.',
+        ]),
       '',
     );
   }
   // STORY-900, beside it, for the same reason: an agent scanning STORIES.md to find the work
   // would otherwise never learn the story exists. Gated, so a plan rendered without the demo
   // reads exactly as it does today.
-  if (connectedDemo && !plan.stories.some((s) => s.id === CONNECTED_DEMO_STORY_ID)) {
+  if (connectedDemo && !threeSurfaces && !plan.stories.some((s) => s.id === CONNECTED_DEMO_STORY_ID)) {
     lines.push(
       `- **[${CONNECTED_DEMO_STORY_ID}](stories/${CONNECTED_DEMO_STORY_ID}.md)** — Build your connected demo`,
       '',
@@ -230,7 +255,7 @@ export function renderStories(
   }
   // STORY-950, the third surface, last because it links to the other two. Same gate and same
   // reason: a plan rendered without it reads exactly as it does today.
-  if (productDemo && !plan.stories.some((s) => s.id === PRODUCT_DEMO_STORY_ID)) {
+  if (productDemo && !threeSurfaces && !plan.stories.some((s) => s.id === PRODUCT_DEMO_STORY_ID)) {
     lines.push(
       `- **[${PRODUCT_DEMO_STORY_ID}](stories/${PRODUCT_DEMO_STORY_ID}.md)** — Build your product demo`,
       '',

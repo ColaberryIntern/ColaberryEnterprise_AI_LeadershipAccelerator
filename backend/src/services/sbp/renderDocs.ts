@@ -25,11 +25,7 @@ import { STUDENT_DATA_CONTRACT_PATH, renderStudentDataContract } from './student
 import type { Schedule } from './buildSchedule';
 import type { UnderstandingItem } from '../delivery/projectUnderstanding';
 import { NOJEKYLL_PATH } from './commandCenterLocation';
-import {
-  COMMAND_CENTER_STORY_ID,
-  commandCenterStoryDoc,
-  commandCenterStorySeed,
-} from './commandCenterStory';
+import { surfaceRenderPlan } from './surfaceRenderPlan';
 import {
   CONNECTED_DEMO_STORY_ID,
   connectedDemoStoryDoc,
@@ -248,23 +244,17 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
     stories: byKey(plan.stories, (s) => s.id),
   };
 
-  /*
-   * Whether this render includes STORY-900. Computed ONCE, up here, and read by three places:
-   * the STORIES.md index, the story doc and kit below, and the progress seed.
-   *
-   * One expression rather than three, because three copies of `ctx.connectedDemo && !planHasDemo`
-   * is exactly how a plan ends up indexed in STORIES.md with no doc behind the link.
-   */
-  const planHasDemo = plan.stories.some((s) => s.id === CONNECTED_DEMO_STORY_ID);
-  const rendersDemo = ctx.connectedDemo === true && !planHasDemo;
-  // The third surface, computed once for the same three readers and the same reason.
-  const planHasProductDemo = plan.stories.some((s) => s.id === PRODUCT_DEMO_STORY_ID);
-  const rendersProductDemo = ctx.productDemo === true && !planHasProductDemo;
+  // WHICH surface files this render produces, decided in one place rather than
+  // as six booleans read from three places each. See `surfaceRenderPlan.ts`:
+  // the gate that was never written is why the three-surface board row and the
+  // three-surface repo document described different work.
+  const surfaces = surfaceRenderPlan(plan, ctx);
+  const { rendersDemo, rendersProductDemo } = surfaces;
 
   const releaseByKey = new Map(plan.releases.map((r) => [r.key, r]));
   const files: RenderedFile[] = [
     { path: 'docs/REQUIREMENTS.md', content: renderRequirements(plan) },
-    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true, rendersProductDemo) },
+    { path: 'docs/STORIES.md', content: renderStories(plan, rendersDemo, ctx.setupRetired === true, rendersProductDemo, surfaces.threeSurfaces) },
     { path: 'docs/TRACEABILITY.md', content: renderTraceability(plan) },
     // The field-by-field spec of `.colaberry/plan.json` and `.colaberry/progress.json`.
     // Plan-independent by design (see studentDataContract), so it costs one
@@ -325,9 +315,7 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
   // The override carries the id, so the lookup, the doc path and the seed key move together and
   // cannot disagree.
   const override = ctx.commandCenterOverride ?? null;
-  const commandCenterStoryId = override?.storyId ?? COMMAND_CENTER_STORY_ID;
-  const addsCommandCenter = ctx.setupRetired !== true
-    && !plan.stories.some((s) => s.id === commandCenterStoryId);
+  const { commandCenterStoryId, addsCommandCenter, storyDoc } = surfaces;
   if (addsCommandCenter) {
     files.push({
       path: `docs/stories/${commandCenterStoryId}.md`,
@@ -346,9 +334,16 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
       // target that the repo copy and plan.json did not, and the enrichment
       // step sent every agent to read a truth section that was never rendered.
       // Same inputs as plan.json below, so the three cannot disagree.
+      //
+      // `storyDoc` is the SHAPE, and it is RND-37: `ctx.threeSurfaces` used to
+      // reach `progressSeeds` and nothing else, so the board row carried all
+      // three surfaces while this file came out byte-identical to the
+      // one-surface version. See `story000Document.ts` for the full account.
+      // An override still wins: a domain project's Command Center is its own
+      // story, so composing over it would describe work it does not have.
       content: override
         ? override.doc
-        : commandCenterStoryDoc(orderedPlan, ctx.schedule ?? null, {
+        : storyDoc(orderedPlan, ctx.schedule ?? null, {
           writeAccess: ctx.repoWriteAccess ?? null,
           truth: ctx.truth ?? undefined,
         }),
@@ -372,13 +367,18 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
    * `demo/`, which is deliberately NOT on the allowlist: that directory belongs to their agent,
    * exactly as `index.html` does for STORY-000.
    */
-  if (rendersDemo) {
+  if (surfaces.rendersDemoDoc) {
     files.push({
       path: `docs/stories/${CONNECTED_DEMO_STORY_ID}.md`,
       // Ordered plan, for the reason the Command Center doc above gives: array order must not
       // reach the bytes, or a sync commits a file whose only change is the order it was built in.
       content: connectedDemoStoryDoc(orderedPlan),
     });
+  }
+  // The demo ENGINE, not a story doc. Surface 2 of the three-surface shape IS
+  // the operating demo, so the kit ships there too: a student briefed to build
+  // a demo and handed no engine cannot build it.
+  if (surfaces.rendersDemoKit) {
     files.push(...demoKitFiles());
   }
 
@@ -388,7 +388,7 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
    * renderer driven by a spec. The brief carries what must be true instead; see
    * `productDemoStory.ts` for why each criterion is there.
    */
-  if (rendersProductDemo) {
+  if (surfaces.rendersProductDemoDoc) {
     files.push({
       path: `docs/stories/${PRODUCT_DEMO_STORY_ID}.md`,
       // Ordered plan, for the reason the two docs above give: array order must not reach the
@@ -439,7 +439,7 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
     override,
     rendersDemo,
     rendersProductDemo,
-    threeSurfaces: ctx.threeSurfaces === true,
+    threeSurfaces: surfaces.threeSurfaces,
   });
   files.push({
     path: PROGRESS_FILE_PATH,
