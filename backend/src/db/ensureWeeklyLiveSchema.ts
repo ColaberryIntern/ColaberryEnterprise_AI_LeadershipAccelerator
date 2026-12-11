@@ -12,6 +12,8 @@ import { sequelize } from '../config/database';
  *  - weekly_live_topics: the five scored topics a plan offered.
  *  - weekly_live_content_pieces: one row per piece of the content plan (long video, Shorts, cards,
  *    posts). UNIQUE(session_id, piece_key) is the idempotency key for the Basecamp to-do button.
+ *    video_id / posted_at record which video a planned Short went out as, so results can be read back
+ *    by role instead of guessed from a title.
  *  - weekly_live_moments: "mark a moment" timestamps during the live, for clips.
  *  - weekly_live_session_weeks: which curriculum week a live session taught (the curriculum map's
  *    coverage). import_batch lets the one-time history import be deleted by id.
@@ -165,6 +167,11 @@ export const WEEKLY_LIVE_DDL: readonly string[] = [
      error VARCHAR(300),
      heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
+  // Which video a planned Short was actually posted as, and when. Without this the channel read cannot
+  // tell our viral_parody Shorts from our news Shorts, and has to guess from the title - which it is
+  // deliberately not allowed to do. Nullable: every row written before this existed has no id to give.
+  `ALTER TABLE weekly_live_content_pieces ADD COLUMN IF NOT EXISTS video_id VARCHAR(32)`,
+  `ALTER TABLE weekly_live_content_pieces ADD COLUMN IF NOT EXISTS posted_at TIMESTAMPTZ`,
   // WL4.1: how the plan's session came to be. 'created' = Studio made the row and may retitle it on a
   // re-choose; 'adopted' = a class already sat on that date and Studio only links it, never edits it.
   `ALTER TABLE weekly_live_plans ADD COLUMN IF NOT EXISTS session_origin VARCHAR(16) CHECK (session_origin IN ('created', 'adopted'))`,

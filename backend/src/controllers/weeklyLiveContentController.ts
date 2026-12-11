@@ -5,7 +5,8 @@ import { clipOffsets, ClipOffsetError, type ClipMark } from '../services/weeklyL
 import { loadPlan, savePlan } from '../services/weeklyLive/content/contentStore';
 import { deliverContentPlan } from '../services/weeklyLive/content/contentDeliver';
 import { listMoments } from '../services/weeklyLive/moments/moments';
-import { STORY_KINDS } from '../services/weeklyLive/shorts/shortMix';
+import { isVideoId, recordPosted, SHORT_SLOTS } from '../services/weeklyLive/content/piecePosting';
+import { STORY_KINDS, type Slot } from '../services/weeklyLive/shorts/shortMix';
 import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
 
 /**
@@ -181,5 +182,70 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
     // eslint-disable-next-line no-console
     console.error(log('weekly_live.content_plan_build', 'failure', { sessionId }, e instanceof Error ? e.name : 'Unknown'));
     return res.status(500).json({ error: 'The content plan could not be built. Try again.' });
+  }
+}
+
+/**
+ * Record which video a planned Short went out as (WL6.3).
+ *
+ * This is the one fact the channel read cannot work out for itself. It will not guess a Short's format
+ * from its title - a title-matching version left 14 of 26 Shorts unplaced and inverted the answer - so
+ * until somebody records the video id, a result cannot be grouped by role. Piyush or Sohail posts the
+ * Short, pastes the id, and from then on the week's numbers can be read by format.
+ *
+ * Idempotency: recording the same id twice changes nothing and reports 'unchanged'. A different id over
+ * one already stored is accepted, reported as 'replaced' with the id it replaced, and logged. A
+ * correction has to be possible; a silent overwrite must not be.
+ *
+ * Failure modes handled: a slot with no planned piece (404, never an insert - a result with no plan is
+ * exactly what this must not invent), a video id that is not a YouTube id (400, because a wrong id
+ * matches nothing and reads as a Short that simply did no numbers), and a database failure (500, the
+ * write being one transaction). Not handled: whether the id is really ours; nothing here calls YouTube.
+ */
+const PostedBody = z.object({
+  // Long enough to hold a pasted link, so the answer can say where the id is in it rather than a
+  // generic "invalid request". The id itself is checked next, and only the id is stored.
+  videoId: z.string().min(1).max(200),
+  postedAt: z.string().min(1).max(40).optional(),
+}).strict();
+
+export async function handleRecordPosted(req: Request, res: Response) {
+  const sessionId = String(req.params.id || '');
+  const slot = String(req.params.slot || '');
+  if (!SHORT_SLOTS.includes(slot as Slot)) {
+    return res.status(400).json({ error: `Not a Short slot. Use one of ${SHORT_SLOTS.join(', ')}.` });
+  }
+  const body = PostedBody.safeParse(req.body ?? {});
+  if (!body.success) {
+    return res.status(400).json({ error: 'Invalid request', issues: body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
+  }
+  if (!isVideoId(body.data.videoId)) {
+    return res.status(400).json({ error: 'Not a YouTube video id. It is the 11 characters after /shorts/ or ?v= in the link.' });
+  }
+  let postedAt: Date | undefined;
+  if (body.data.postedAt !== undefined) {
+    postedAt = new Date(body.data.postedAt);
+    if (Number.isNaN(postedAt.getTime())) return res.status(400).json({ error: 'postedAt could not be read as a date.' });
+  }
+
+  try {
+    const outcome = await recordPosted({ sessionId, pieceKey: slot as Slot, videoId: body.data.videoId, postedAt });
+    if (!outcome.recorded) {
+      // eslint-disable-next-line no-console
+      console.error(log('weekly_live.short_posted', 'failure', { sessionId, slot, reason: outcome.reason }, 'NotFound'));
+      return res.status(404).json({ error: outcome.detail });
+    }
+    // eslint-disable-next-line no-console
+    console.log(log('weekly_live.short_posted', 'success', {
+      sessionId, slot, videoId: body.data.videoId, change: outcome.change,
+      ...(outcome.change === 'replaced' ? { replaced: outcome.previousVideoId } : {}),
+      wasStatus: outcome.previousStatus,
+    }));
+    return res.json({ sessionId, slot, videoId: body.data.videoId, change: outcome.change, replaced: outcome.previousVideoId, wasStatus: outcome.previousStatus });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'ValidationError') return res.status(400).json({ error: 'Not a YouTube video id.' });
+    // eslint-disable-next-line no-console
+    console.error(log('weekly_live.short_posted', 'failure', { sessionId, slot }, e instanceof Error ? e.name : 'Unknown'));
+    return res.status(500).json({ error: 'The posted video could not be recorded. Try again.' });
   }
 }
