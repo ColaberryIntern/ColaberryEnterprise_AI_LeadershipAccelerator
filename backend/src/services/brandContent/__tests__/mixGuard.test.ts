@@ -36,6 +36,16 @@ describe('BE1.3 mixGuard', () => {
     expect(r.notes.some((n) => n.startsWith('Build: 0 posts'))).toBe(true);
   });
 
+  it('pillar cap at the boundary: at the max passes, max + 1 fails', () => {
+    const plan = weekWith(0);
+    const i = plan.findIndex((p) => p.pillar === 'build');
+    expect(mixGuard(plan, program).pillarCounts.pov).toBe(2);
+    plan[i] = { ...plan[i], pillar: 'pov' };
+    const r = mixGuard(plan, program);
+    expect(r.pillarCounts.pov).toBe(3);
+    expect(r.problems).toEqual([{ rule: 'pillar_cap', message: 'Point of view: 3 posts; the cap is 2.' }]);
+  });
+
   it('two calls to action in one post are flagged by slot; an unknown pillar is flagged by slot', () => {
     const plan = weekWith(0);
     plan[2] = { ...plan[2], ctas: ['learner', 'business'] };
