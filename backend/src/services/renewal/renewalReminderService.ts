@@ -347,6 +347,8 @@ export async function runRenewalReminders(opts: RenewalRunOptions = {}): Promise
   const startedAt = Date.now();
 
   const rows = await loadActiveSubscriptions();
+  // Fail closed: if the offers read throws, the whole run stops and nobody is
+  // mailed, rather than carrying on without it and asking offered members for $199.
   const annualOffers = openAnnualOfferEnrollments(await loadPendingAnnualOffers(), nowMs);
   const selection = selectRenewalReminders(rows, nowMs, { onlyEmail: opts.onlyEmail ?? null, annualOffers });
 

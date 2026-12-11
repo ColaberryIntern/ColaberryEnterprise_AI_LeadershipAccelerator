@@ -13,6 +13,7 @@ let pendingRefs: string[] = [];
  *  the credit join can be asserted. */
 let annualOfferRows: any[] = [];
 let annualOfferSql = '';
+let annualOfferFails = false;
 const executed: string[] = [];
 /** Makes ledger SELECTs return nothing while INSERTs still hit the unique
  *  index, which is the read-then-insert race between two containers. */
@@ -30,7 +31,11 @@ jest.mock('../../../config/database', () => ({
       if (/^\s*CREATE /i.test(sql)) return [];
       if (sql.includes('to_regclass')) return [{ t: 'subscription_renewal_reminders' }];
 
-      if (sql.includes('FROM subscriptions AS offer')) { annualOfferSql = sql; return annualOfferRows; }
+      if (sql.includes('FROM subscriptions AS offer')) {
+        annualOfferSql = sql;
+        if (annualOfferFails) throw new Error('relation "account_credits" does not exist');
+        return annualOfferRows;
+      }
       if (sql.includes('FROM subscriptions s')) return subscriptionRows;
 
       if (sql.includes('SELECT 1 FROM subscriptions WHERE payment_ref')) {
@@ -114,6 +119,7 @@ beforeEach(() => {
   pendingRefs = [];
   annualOfferRows = [];
   annualOfferSql = '';
+  annualOfferFails = false;
   hideLedgerReads = false;
   seq = 0;
   jest.clearAllMocks();
@@ -456,6 +462,14 @@ describe('an open annual offer', () => {
     const s = await runRenewalReminders({ send: true, nowMs: NOW });
     expect(s.sent).toBe(1);
     expect(startCheckout).toHaveBeenCalledTimes(1);
+  });
+
+  test('if the offers read fails, the run stops and nobody is mailed (fail closed)', async () => {
+    subscriptionRows = [row(), row()];
+    annualOfferFails = true;
+    await expect(runRenewalReminders({ send: true, nowMs: NOW })).rejects.toThrow(/account_credits/);
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(startCheckout).not.toHaveBeenCalled();
   });
 
   test('only offers backed by an available switch credit are loaded', async () => {
