@@ -5,15 +5,19 @@
  * is it on for this enrollment, does this project already carry the row, and should a publish
  * render it.
  *
- * ## Why this is a parallel module and not an extraction
+ * ## The parse is now lifted, as this header's earlier version promised
  *
- * There are now two rollout flags of this shape, and the house rule is that three is the
- * threshold for lifting shared logic — two is sometimes a coincidence. Generalising today would
- * mean editing `connectedDemoFlag.ts`, which carries reasoning paid for by a production incident
- * (see its header on latching versus fail-soft), in the same change that introduces a new story.
- * The cheap, reversible move is a second module that follows the first exactly. When a third
- * arrives, all three collapse into one parameterised helper and this comment is the note that
- * says so.
+ * This file used to say: there are two rollout flags of this shape, three is the house threshold
+ * for lifting shared logic, and "when a third arrives, all three collapse into one parameterised
+ * helper and this comment is the note that says so."
+ *
+ * The third arrived — `threeSurfaceFlag` — so the parse now lives once, in `rolloutFlag.ts`,
+ * and this module delegates to it. `connectedDemoFlag` deliberately still holds its own copy: it
+ * gates 10 live student rows, and rewiring a shipped gate to tidy a duplication is a worse trade
+ * than one remaining copy with a note on it. Fold it in when something else needs that file.
+ *
+ * What did NOT move is everything below the parse. The soft/strict pair and the write-path rule
+ * are about what a wrong answer costs *this* story, and they are not shared logic.
  *
  * ## The two behaviours that are copied deliberately, not by habit
  *
@@ -33,6 +37,7 @@
  * that mock `config/database` as `{ sequelize: { query } }` stop being able to run at all.
  */
 import { PRODUCT_DEMO_STORY_ID } from './productDemoStory';
+import { rolloutEnabledFor } from './rolloutFlag';
 
 /**
  * Is the Product Demo on for this enrollment?
@@ -46,11 +51,7 @@ export function productDemoEnabledFor(
   enrollmentId: string | null | undefined,
   setting: string | null | undefined,
 ): boolean {
-  const v = (setting || 'off').trim();
-  if (v === 'off' || v === '') return false;
-  if (v === 'all') return true;
-  if (!enrollmentId) return false;
-  return v.split(',').map((s) => s.trim()).filter(Boolean).includes(enrollmentId);
+  return rolloutEnabledFor(enrollmentId, setting);
 }
 
 function warn(event: string, context: Record<string, unknown>, err?: unknown): void {
