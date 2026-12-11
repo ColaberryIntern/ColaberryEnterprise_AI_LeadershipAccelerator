@@ -2274,3 +2274,6 @@ export * from './voiceStudioModels';
 
 // Enterprise Client Portal models (EP1.1), generated from db/clientPortalTableSpecs.ts.
 export * from './clientPortalModels';
+
+// Brand Content Engine models (BE1.1), matching db/ensureBrandContentSchema.ts.
+export * from './brandContentModels';

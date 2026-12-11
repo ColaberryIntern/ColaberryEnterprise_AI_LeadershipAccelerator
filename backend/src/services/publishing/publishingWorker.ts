@@ -225,15 +225,21 @@ async function publishOne(job: PublishingJob, adapter: SocialProviderAdapter, de
     await permanentFailure(job, 'Content item no longer exists.', 'MissingContent', now);
     return 'failed';
   }
-  // Two guards before anything leaves. recordEdit cancels queued jobs when approved copy is
-  // edited, so these should never fire - which is exactly why they exist: the worker is the
-  // last line before an external action, and it does not trust the path that led here.
+  // Three guards before anything leaves. recordEdit cancels queued jobs when approved copy is
+  // edited, and only schedule/publishNow create jobs (both refuse an unapproved item), so these
+  // should never fire - which is exactly why they exist: the worker is the last line before an
+  // external action, and it does not trust the path that led here.
   if (job.content_revision !== (item.revision ?? 1)) {
     await permanentFailure(job, `Content changed since this job was queued (revision ${job.content_revision} -> ${item.revision}). Re-schedule the current revision.`, 'StaleRevision', now);
     return 'failed';
   }
   if (!PUBLISHABLE_STATUSES.includes(item.status)) {
     await permanentFailure(job, `Item is ${item.status}, not publishable.`, 'ItemNotPublishable', now);
+    return 'failed';
+  }
+  // BE2.4: a person's approval of this item, or nothing goes out (brandDryRunPublish.test.ts).
+  if (!item.human_approved) {
+    await permanentFailure(job, 'No reviewer has approved this item. Send it for approval, then schedule it again.', 'NotApproved', now);
     return 'failed';
   }
 

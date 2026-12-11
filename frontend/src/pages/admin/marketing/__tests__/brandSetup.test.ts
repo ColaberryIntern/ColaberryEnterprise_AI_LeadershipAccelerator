@@ -78,7 +78,7 @@ describe('what the Domains tab admits', () => {
 
 describe('the tabs', () => {
   it('are in the order the work happens', () => {
-    expect(BRAND_TABS.map((t) => t.key)).toEqual(['channels', 'domains', 'approvals', 'campaigns', 'details']);
+    expect(BRAND_TABS.map((t) => t.key)).toEqual(['channels', 'domains', 'approvals', 'campaigns', 'details', 'program']);
   });
 
   it('every tab says what it is for, so the row is not five bare nouns', () => {

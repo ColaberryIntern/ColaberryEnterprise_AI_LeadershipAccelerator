@@ -45,6 +45,7 @@ import schoolLibraryRoutes from './board/boardSchoolLibraryRoutes'; // SE1.6: SY
 import schoolSetupRoutes from './board/boardSchoolSetupRoutes'; // SE1.7: SYNAPSE School setup status + staff batch grid
 import libraryRoutes, { libraryRateLimit } from './board/boardLibraryRoutes';
 import libraryDecisionRoutes from './board/boardLibraryDecisionRoutes';
+import { mountBrandContentBoard } from './admin/brandContentMount'; // BE2.1: the brand engine queue (flag-gated)
 import libraryInstallRoutes from './board/boardLibraryInstallRoutes';
 
 /**
@@ -200,6 +201,7 @@ router.use(eIntakeRoutes);
 router.use(gmailRoutes);
 router.use(basecampMineRoutes);
 router.use(marketplaceRoutes);
+mountBrandContentBoard(router); // BE2.1: Brand Content Engine approval queue, only while BRAND_CONTENT_ENGINE_ENABLED is on
 // The Shared Library (LB2.4): after sign-in, before the error and 404 handlers. Its own readiness gives 503 for Library paths only.
 // Decisions (LB2.5) come first, because the Library router ends with the Library's own 404.
 router.use(libraryDecisionRoutes);

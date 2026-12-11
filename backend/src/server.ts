@@ -228,6 +228,7 @@ import { ensureMediaLibrarySchema } from './db/ensureMediaLibrarySchema';
 import { ensurePublishingSchema } from './db/ensurePublishingSchema';
 import { ensureMarketingAttributionSchema } from './db/ensureMarketingAttributionSchema';
 import { ensureBrandGovernanceSchema } from './db/ensureBrandGovernanceSchema';
+import { ensureBrandContentSchema } from './db/ensureBrandContentSchema';
 import { ensureChannelAccountSchema } from './db/ensureChannelAccountSchema';
 import { ensureCommsHubSchema } from './db/ensureCommsHubSchema';
 import { startAdmissionsOps } from './boot/admissionsOpsBoot';
@@ -2906,6 +2907,9 @@ async function start(): Promise<void> {
   // Versioned per-brand governance rules (T022). Rows, not a column, so an approval given
   // under version N can still be read against what N said after N+1 is published.
   await ensureBrandGovernanceSchema();
+  // Brand Content Engine (BE1.1): 4 additive tables, created whether or not
+  // BRAND_CONTENT_ENGINE_ENABLED is on (empty and harmless when off).
+  await ensureBrandContentSchema();
   // Right after brand governance, because it only touches the brands table: one nullable
   // column carrying the brand's Meta Pixel ID, so tracking is configured per brand rather
   // than pasted per page.

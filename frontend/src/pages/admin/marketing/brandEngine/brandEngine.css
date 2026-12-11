@@ -1,0 +1,24 @@
+/* Brand engine approval page (BE2.2). Phone first: everything wraps inside 360 px, nothing scrolls sideways. */
+.be-page { max-width: 760px; min-width: 0; }
+.be-page * { min-width: 0; }
+.be-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.5; }
+.be-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.be-media img, .be-media video { width: 100%; height: auto; max-height: 320px; object-fit: cover; display: block; }
+.be-file { display: block; padding: 10px; overflow-wrap: anywhere; }
+.be-acts { flex-wrap: wrap; }
+.be-acts { gap: 6px !important; }
+.be-acts .btn { flex: 1 1 60px; min-height: 44px; white-space: nowrap; padding-left: 4px; padding-right: 4px; font-size: 0.875rem; }
+.be-pill { white-space: normal; text-align: right; flex: 0 0 auto; max-width: 45%; }
+.be-post { padding: 12px; }
+@media (min-width: 576px) { .be-post { padding: 16px; } }
+.be-week { display: flex; flex-direction: column; gap: 6px; }
+.be-day { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: start; }
+.be-d { font-weight: 700; color: #1a365d; padding-top: 8px; font-size: 0.85rem; }
+.be-today .be-d { color: #b45309; }
+.be-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.be-cell { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; background: #fff; font-size: 0.85rem; min-height: 44px; overflow: hidden; }
+.be-cell.be-sel { border-color: #1a365d; box-shadow: 0 0 0 2px rgba(26, 54, 93, 0.25); }
+.be-cell.be-open { border-style: dashed; }
+.be-none { border-style: dashed; }
+.be-tabs .nav-link { min-height: 44px; }
+.be-tap { min-height: 44px; }

@@ -105,6 +105,7 @@ const MarketingShell = lazy(() => import('../pages/admin/marketing/MarketingShel
 const AdminMarketingOverviewPage = lazy(() => import('../pages/admin/marketing/AdminMarketingOverviewPage'));
 const AdminMarketingPerformancePage = lazy(() => import('../pages/admin/marketing/AdminMarketingPerformancePage'));
 const AdminBrandsPage = lazy(() => import('../pages/admin/marketing/AdminBrandsPage'));
+const AdminBrandEnginePage = lazy(() => import('../pages/admin/marketing/brandEngine/AdminBrandEnginePage'));
 const AdminMediaLibraryPage = lazy(() => import('../pages/admin/marketing/library/AdminMediaLibraryPage'));
 const AdminMarketingCalendarPage = lazy(() => import('../pages/admin/marketing/AdminMarketingCalendarPage'));
 const AdminContentComposerPage = lazy(() => import('../pages/admin/marketing/composer/AdminContentComposerPage'));
@@ -397,6 +398,8 @@ const adminRoutes = (
               bookmarks, it is where the LinkedIn OAuth callback returns the browser, and the
               redirect preserves that callback's query string. */}
           <Route path="/admin/marketing/brands" element={<AdminBrandsPage />} />
+          {/* Brand engine approval page (BE2.2): phone first, ?brand=<id>. Its API answers 404 until the engine is switched on. */}
+          <Route path="/admin/marketing/brand-engine" element={<AdminBrandEnginePage />} />
           {/* Campaign 360 (spec section 4). Deliberately the SAME component as /admin/campaigns/:id -
               the detail page already carries the tabs the spec describes, and a second page would
               be the duplicate destination the spec forbids. The marketing path exists so the IA

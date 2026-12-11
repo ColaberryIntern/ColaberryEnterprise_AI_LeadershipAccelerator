@@ -1,0 +1,127 @@
+import fs from 'fs';
+import path from 'path';
+import {
+  BRAND_CONTENT_SCHEMA_STATEMENTS,
+  REQUIRED_INDEXES,
+  SLOT_STATES,
+  ensureBrandContentSchema,
+} from '../ensureBrandContentSchema';
+import {
+  BrandAiUsage,
+  BrandContentProgram,
+  BrandContentProgramEdit,
+  ContentPlanSlot,
+} from '../../models/brandContentModels';
+
+/**
+ * BE1.1 model and DDL parity for the four Brand Content Engine tables, plus idempotency of the ensure.
+ * Column lists are written out literally (never derived from the model, which would only prove the code
+ * equals itself) and compared as sets against both the DDL and the Sequelize model.
+ */
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'ensureBrandContentSchema.ts'), 'utf8');
+const DDL = BRAND_CONTENT_SCHEMA_STATEMENTS.join('\n');
+
+function ddlColumns(table: string): string[] {
+  const start = DDL.indexOf(`CREATE TABLE IF NOT EXISTS ${table} (`);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const body = DDL.slice(start, DDL.indexOf('\n   )', start));
+  return [...body.matchAll(/^\s+([a-z_]+)\s+[A-Z]/gm)].map((m) => m[1]);
+}
+
+const PROGRAMS = ['id', 'tenant_id', 'brand_id', 'voice', 'pillars', 'slot_grid', 'series', 'ctas', 'approver_admin_id',
+  'channel_account_id', 'landing_page_id', 'link_placement', 'autonomy_level', 'digest_time_local', 'daily_ai_cap_usd',
+  'clip_cutter_enabled', 'enabled', 'created_at', 'updated_at'];
+const EDITS = ['id', 'program_id', 'actor_admin_id', 'diff', 'created_at'];
+const SLOTS = ['id', 'tenant_id', 'brand_id', 'local_date', 'slot_key', 'scheduled_for', 'pillar', 'format', 'fallback_format',
+  'cta_audience', 'idea_item_id', 'content_item_id', 'state', 'reason', 'mix_report', 'created_at', 'updated_at'];
+const USAGE = ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd', 'calls', 'updated_at'];
+
+const CASES: Array<[string, string[], { getAttributes(): Record<string, unknown> }]> = [
+  ['brand_content_programs', PROGRAMS, BrandContentProgram],
+  ['brand_content_program_edits', EDITS, BrandContentProgramEdit],
+  ['content_plan_slots', SLOTS, ContentPlanSlot],
+  ['brand_ai_usage', USAGE, BrandAiUsage],
+];
+
+/** A tiny in-memory stand-in for Postgres: CREATE ... IF NOT EXISTS is a no-op the second time. */
+function fakeDb() {
+  const tables = new Map<string, string[]>();
+  const indexes = new Set<string>();
+  const calls: string[] = [];
+  const query = async (sql: string, opts?: { replacements?: Record<string, unknown> }) => {
+    calls.push(sql);
+    const t = sql.match(/^CREATE TABLE IF NOT EXISTS ([a-z_]+)/);
+    if (t) { if (!tables.has(t[1])) tables.set(t[1], ddlColumns(t[1])); return [[], null]; }
+    const i = sql.match(/^CREATE (?:UNIQUE )?INDEX IF NOT EXISTS ([a-z_]+)/);
+    if (i) { indexes.add(i[1]); return [[], null]; }
+    if (sql.includes('information_schema.columns')) {
+      const cols = tables.get(String(opts?.replacements?.table)) || [];
+      return [cols.map((column_name) => ({ column_name })), null];
+    }
+    if (sql.includes('pg_indexes')) return [[...indexes].map((indexname) => ({ indexname })), null];
+    throw new Error(`unexpected SQL: ${sql.slice(0, 40)}`);
+  };
+  return { query, tables, indexes, calls };
+}
+
+describe('BE1.1 ensureBrandContentSchema', () => {
+  it.each(CASES)('%s: DDL, model and the literal list agree', (table, literal, model) => {
+    expect(ddlColumns(table).sort()).toEqual([...literal].sort());
+    expect(Object.keys(model.getAttributes()).sort()).toEqual([...literal].sort());
+  });
+
+  it('is additive: four CREATE TABLE IF NOT EXISTS, every index IF NOT EXISTS, no ALTER or DROP', () => {
+    expect(SRC).not.toMatch(/ALTER TABLE|DROP TABLE|DROP INDEX/);
+    expect(DDL.match(/CREATE TABLE IF NOT EXISTS/g)).toHaveLength(4);
+    for (const sql of BRAND_CONTENT_SCHEMA_STATEMENTS) expect(sql).toMatch(/^CREATE (TABLE|UNIQUE INDEX|INDEX) IF NOT EXISTS /);
+  });
+
+  it('pins the planner idempotency key UNIQUE (brand_id, local_date, slot_key) and the other unique keys', () => {
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_plan_slots_brand_date_slot ON content_plan_slots (brand_id, local_date, slot_key)');
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_programs_brand ON brand_content_programs (brand_id)');
+    expect(DDL).toContain('CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)');
+    expect(REQUIRED_INDEXES).toHaveLength(3);
+  });
+
+  it('limits slot states and autonomy levels in the database', () => {
+    expect(SLOT_STATES).toHaveLength(10);
+    for (const s of SLOT_STATES) expect(DDL).toContain(`'${s}'`);
+    expect(DDL).toContain('CHECK (autonomy_level IN (1, 2))');
+  });
+
+  it('running it twice leaves the same schema and reports ok both times', async () => {
+    const db = fakeDb();
+    const first = await ensureBrandContentSchema(db.query);
+    const snapshot = JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',');
+    const second = await ensureBrandContentSchema(db.query);
+    expect(first).toEqual({ ok: true, missing: [], missingIndexes: [] });
+    expect(second).toEqual(first);
+    expect(JSON.stringify([...db.tables.entries()]) + [...db.indexes].sort().join(',')).toBe(snapshot);
+    expect(db.tables.size).toBe(4);
+  });
+
+  it('failure path: a failed statement is skipped and the postcondition reports what is missing', async () => {
+    const db = fakeDb();
+    const errors: string[] = [];
+    const errSpy = jest.spyOn(console, 'error').mockImplementation((l: string) => { errors.push(l); });
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failing = async (sql: string, opts?: { replacements?: Record<string, unknown> }) => {
+      if (sql.startsWith('CREATE UNIQUE INDEX IF NOT EXISTS uq_content_plan_slots')) throw new Error('lock timeout');
+      return db.query(sql, opts);
+    };
+    const res = await ensureBrandContentSchema(failing);
+    errSpy.mockRestore();
+    warnSpy.mockRestore();
+    expect(res.ok).toBe(false);
+    expect(res.missingIndexes).toEqual(['uq_content_plan_slots_brand_date_slot']);
+    expect(errors.some((l) => JSON.parse(l).error_class === 'SchemaInvariantViolation')).toBe(true);
+  });
+
+  it('is awaited at boot, after the brands and content_items schemas it references', () => {
+    const server = fs.readFileSync(path.join(__dirname, '..', '..', 'server.ts'), 'utf8');
+    const at = server.indexOf('await ensureBrandContentSchema();');
+    expect(at).toBeGreaterThan(0);
+    expect(server.indexOf('await ensureContentOsSchema();')).toBeLessThan(at);
+    expect(server.indexOf('await ensureBrandGovernanceSchema();')).toBeLessThan(at);
+  });
+});

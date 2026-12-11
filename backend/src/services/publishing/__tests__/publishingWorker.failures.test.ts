@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 async function seedScheduled(providers: ProviderKey[]): Promise<string> {
-  const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b-1', title: 'Post', canonical_body: 'Hello world', content_type: 'text', status: 'scheduled', revision: 1, scheduled_for: new Date(OCC) });
+  const item = await models.ContentItem.create({ tenant_id: 't-1', brand_id: 'b-1', title: 'Post', canonical_body: 'Hello world', content_type: 'text', status: 'scheduled', human_approved: true, revision: 1, scheduled_for: new Date(OCC) });
   for (const p of providers) {
     const v = await models.ContentVariant.create({ content_item_id: item.id, provider: p, body: `Hello from ${p}` });
     await models.PublishingJob.create({

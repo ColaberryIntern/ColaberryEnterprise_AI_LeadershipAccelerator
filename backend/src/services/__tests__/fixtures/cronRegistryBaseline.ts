@@ -283,6 +283,7 @@ export const EXPECTED_CRON_IMPORT_FILES: ReadonlyArray<string> = [
   'services/scheduling/govProgressCrons.ts', // posts gov contract progress notes on their Basecamp to-dos (GP4, 2026-12-08), seed row GovProgressPoster
   'services/scheduling/intakeProgressCrons.ts', // posts E-Intake work tab progress notes on the customer's Basecamp list (EI4b, 2026-12-09), seed row IntakeProgressPoster
   'services/scheduling/weeklyLiveRecapNudgeCrons.ts', // chases Weekly Live classes whose guests never got a recap (WL1.4, 2026-12-10), seed row WeeklyLiveRecapNudge
+  'services/scheduling/brandContentCrons.ts', // daily LinkedIn reconnect check for the Brand Content Engine (BE1.5, 2026-12-11), seed row BrandLinkedInHealth; scheduled only while BRAND_CONTENT_ENGINE_ENABLED is on
 ];
 
 /** Files where the identifier is used as a VALUE rather than called — `const run =
