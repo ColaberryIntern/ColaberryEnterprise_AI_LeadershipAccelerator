@@ -108,7 +108,7 @@ export function brandContentProgramRoutes(
     // rule. Only Ali or the current approver may change it; Ali is matched by email, not by role, so
     // a super_admin is refused like any other editor.
     if (body.data.approver_admin_id !== undefined && body.data.approver_admin_id !== (program.fields.approver_admin_id ?? null)) {
-      const admin = (req as Request & { admin?: AdminPayload }).admin ?? {};
+      const admin: AdminPayload = (req as Request & { admin?: AdminPayload }).admin ?? {};
       const current = (program.fields.approver_admin_id as string | null | undefined) ?? null;
       const isAli = isCoryAuthorizedIdentity({ email: admin.email?.toLowerCase() });
       const isCurrent = !!current && !!admin.sub && admin.sub === current;
