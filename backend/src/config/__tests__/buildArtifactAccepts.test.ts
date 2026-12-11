@@ -200,20 +200,87 @@ describe('the alias extensions a derived list drops', () => {
   });
 
   /**
-   * Closes the CLASS, not the instance.
+   * Closes the CLASS, not the instance - by READING the pickers.
    *
-   * These are the extensions the product's own file pickers advertise for
-   * screenshot evidence (ImplementationTask.tsx) and build artifacts
-   * (BuildArtifactsRender.tsx). A gate that refuses something its own file
-   * dialog offered is a trap of our making - and on that submission path the
-   * refusal is not even reported to the learner, so she sees a check mark and
-   * nothing lands. If a picker gains an extension, this test is what says so.
+   * A hand-copied list would not do it. The first version of this block held
+   * `['.png', '.jpg', '.jpeg']` as a literal under a comment claiming "if a
+   * picker gains an extension, this test is what says so", which was not true:
+   * nothing went red when a picker changed, only when a gate lost something
+   * already in the list. That is the same genre of overstated reach as the two
+   * comment claims this file's sibling commit had to retract, so the list is
+   * parsed out of the components instead.
+   *
+   * A gate that refuses what its own file dialog offered is a trap of our
+   * making, and on the submission path the refusal is not reported to the
+   * learner at all - she sees a check mark and nothing lands. That is what
+   * turned the dropped `.jpeg` from annoying into undetectable.
    */
-  const ADVERTISED_TO_LEARNERS = ['.png', '.jpg', '.jpeg'];
+  const FRONTEND = path.resolve(__dirname, '../../../../frontend/src');
 
-  it.each(ADVERTISED_TO_LEARNERS)('the screenshot picker offers %s, and both gates take it', (ext) => {
-    expect(DOCUMENT_EXTENSIONS.has(ext)).toBe(true);
-    expect(BUILD_ARTIFACT_EXTENSIONS.has(ext)).toBe(true);
+  /** Extensions the screenshot-evidence picker offers; posts to the DOCUMENT gate. */
+  function screenshotPickerExtensions(): string[] {
+    const src = fs.readFileSync(
+      path.join(FRONTEND, 'components/portal/lesson/ImplementationTask.tsx'),
+      'utf-8'
+    );
+    const m = src.match(/format === 'screenshot' \? \[([^\]]+)\]/);
+    if (!m) throw new Error('screenshot file_types literal not found - update this parser');
+    return m[1].split(',').map((t) => t.trim().replace(/^'|'$/g, ''));
+  }
+
+  /** Extensions the build-artifact picker offers; posts to the BUILD ARTIFACT gate. */
+  function buildPickerExtensions(): string[] {
+    const src = fs.readFileSync(
+      path.join(FRONTEND, 'components/timeline/BuildArtifactsRender.tsx'),
+      'utf-8'
+    );
+    const m = src.match(/const ACCEPT = '([^']+)'/);
+    if (!m) throw new Error('ACCEPT literal not found - update this parser');
+    return m[1].split(',').map((t) => t.trim());
+  }
+
+  it('offers nothing in the screenshot picker that the document gate refuses', () => {
+    const offered = screenshotPickerExtensions();
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered).toContain('.jpeg'); // the one that was dropped
+    expect(offered.filter((e) => !DOCUMENT_EXTENSIONS.has(e))).toEqual([]);
+  });
+
+  it('offers nothing in the build-artifact picker that the build gate refuses', () => {
+    const offered = buildPickerExtensions();
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.filter((e) => !BUILD_ARTIFACT_EXTENSIONS.has(e))).toEqual([]);
+  });
+
+  /**
+   * A SECOND instance of the same drift, pinned as a known gap rather than
+   * fixed here.
+   *
+   * ImplementationTask.tsx's `format === 'code'` branch offers
+   * ['.py', '.js', '.ts', '.txt'] and posts to the DOCUMENT gate, which takes
+   * only `.txt` of those. `.py` belongs to the build-artifact gate; `.ts`
+   * arrives with no usable type; `.js` is deliberately never accepted anywhere.
+   * This predates the change that found it and is not a regression - the old
+   * mime-only rule refused all three too - but it has the same silent-failure
+   * signature, so it is recorded here instead of discovered again later.
+   *
+   * This test asserts the gap AS IT IS. Closing it - by routing code evidence to
+   * buildArtifactUpload, or by not offering extensions the endpoint refuses -
+   * makes this test fail, which is the point: whoever fixes it is told to delete
+   * this pin rather than leaving a stale comment behind.
+   */
+  it('records the code-evidence picker gap, which is older than this change', () => {
+    const src = fs.readFileSync(
+      path.join(FRONTEND, 'components/portal/lesson/ImplementationTask.tsx'),
+      'utf-8'
+    );
+    const m = src.match(/format === 'code' \? \[([^\]]+)\]/);
+    if (!m) throw new Error('code file_types literal not found - update this parser');
+    const offered = m[1].split(',').map((t) => t.trim().replace(/^'|'$/g, ''));
+    const refused = offered.filter((e) => !DOCUMENT_EXTENSIONS.has(e));
+    expect(refused).toEqual(['.py', '.js', '.ts']);
+    // .py is accepted on the OTHER gate, which is where code evidence belongs.
+    expect(BUILD_ARTIFACT_EXTENSIONS.has('.py')).toBe(true);
   });
 
   it('keeps every canonical extension from the mime maps as well', () => {
