@@ -127,6 +127,21 @@ describe('BE2.2 Brand engine page', () => {
     expect($('[data-testid="queue-post-a"] [data-testid="post-body"]')?.textContent).toBe('Changed elsewhere');
   });
 
+  it('BE2.5 BREAK: a session that expired mid-use leaves the post exactly as it was, says so, and is not retried', async () => {
+    // The shared api interceptor clears the token and goes to /admin/login on any 401; this is
+    // what the page shows in the moment before that, and it must never look approved.
+    q.getWeek.mockResolvedValue(week([S('a')]));
+    q.approve.mockRejectedValue(err(401, { error: 'Session expired' }));
+    await mount();
+    const before = $('[data-testid="queue-post-a"] [data-testid="post-status"]')?.textContent;
+    await click($('[data-testid="queue-post-a"] [data-action="approve"]'));
+    expect($('[data-testid="queue-post-a"] [data-testid="post-status"]')?.textContent).toBe(before);
+    expect($('[data-testid="queue-post-a"] [data-testid="post-error"]')?.textContent).toBe('Session expired');
+    expect(q.approve).toHaveBeenCalledTimes(1);
+    expect(q.getWeek).toHaveBeenCalledTimes(1);
+    expect($('[data-testid="queue-post-a"] [data-action="approve"]')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('tells "no program", "switched off" and "could not load" apart, with Try again on the last', async () => {
     q.getWeek.mockRejectedValueOnce(err(404, { error: 'This brand has no content program', error_class: 'NoProgram' }));
     await mount();

@@ -62,6 +62,30 @@ describe('BE2.1 reading the week', () => {
     expect((await readWeek(brandId, NOW, '2026-12-14')).week.map((s) => s.local_date)).toEqual(['2026-12-14']);
   });
 
+  it('BE2.5 BREAK: the Central week holds across the year end and on both clock-change Sundays', async () => {
+    // Thu 2026-12-31 11:30 PM Central is 05:30 UTC on Jan 1: still 2026, still the week of Dec 28.
+    const nye = new Date('2027-01-01T05:30:00Z');
+    expect(weekStartFor(nye)).toBe('2026-12-28');
+    expect(weekStartFor(new Date('2027-01-04T05:59:00Z'))).toBe('2026-12-28'); // Sun Jan 3, 11:59 PM CST
+    expect(weekStartFor(new Date('2027-01-04T06:00:00Z'))).toBe('2027-01-04'); // Mon Jan 4, midnight CST
+    const p = await post();
+    await slot(new Date('2027-01-03T18:15:00Z'), p, 'pm'); // Sun Jan 3, 12:15 PM CST
+    await slot(new Date('2026-12-28T13:45:00Z'), null, 'am'); // Mon Dec 28, 7:45 AM CST
+    await slot(new Date('2027-01-04T13:45:00Z'), null, 'am'); // next week
+    const w = await readWeek(brandId, nye);
+    expect(w.week_start).toBe('2026-12-28');
+    expect(w.today).toBe('2026-12-31');
+    expect(w.week.map((s) => s.local_date)).toEqual(['2026-12-28', '2027-01-03']);
+    expect(w.today_slots).toEqual([]);
+    // Fall back (Sun 2026-11-01): Sunday belongs to the week of Oct 26 from its first minute to its last.
+    expect(weekStartFor(new Date('2026-11-01T05:30:00Z'))).toBe('2026-10-26'); // 12:30 AM CDT
+    expect(weekStartFor(new Date('2026-11-02T05:30:00Z'))).toBe('2026-10-26'); // 11:30 PM CST
+    expect(weekStartFor(new Date('2026-11-02T06:00:00Z'))).toBe('2026-11-02'); // Mon, midnight CST
+    // Spring forward (Sun 2027-03-14).
+    expect(weekStartFor(new Date('2027-03-15T04:59:00Z'))).toBe('2027-03-08'); // Sun 11:59 PM CDT
+    expect(weekStartFor(new Date('2027-03-15T05:00:00Z'))).toBe('2027-03-15'); // Mon, midnight CDT
+  });
+
   it('another brand\'s slots never appear', async () => {
     await models.ContentPlanSlot.create({ tenant_id: 't-1', brand_id: 'other', local_date: '2026-12-11', slot_key: 'am', scheduled_for: MON_AM, pillar: 'x', format: 'text' });
     expect((await readWeek(brandId, NOW)).week).toHaveLength(0);

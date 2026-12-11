@@ -220,8 +220,12 @@ describe('guard: no path from draft to published skips a person\'s approval', ()
     const rel = (f: string) => path.relative(SRC, f).split(path.sep).join('/');
     const read = (f: string) => fs.readFileSync(f, 'utf8');
 
-    const creators = files.filter((f) => /PublishingJob\.(create|findOrCreate|bulkCreate|upsert|findCreateFind)\(/.test(read(f))).map(rel);
+    // A model call (also through a cast, `(PublishingJob as any).create`) or raw SQL into the table.
+    const MAKES_JOB = /PublishingJob(\s+as\s+[\w<>[\]]+\))?\.(create|findOrCreate|bulkCreate|upsert|findCreateFind)\(|INSERT\s+INTO\s+["`]?publishing_jobs|COPY\s+["`]?publishing_jobs/i;
+    const creators = files.filter((f) => MAKES_JOB.test(read(f))).map(rel);
     expect(creators).toEqual(['services/content/composerActionService.ts']);
+    // Raw SQL that changes a content item's status at all: none (every status goes through a model).
+    expect(files.filter((f) => /UPDATE\s+["`]?content_items["`]?\s+SET[\s\S]{0,200}\bstatus\b/i.test(read(f))).map(rel)).toEqual([]);
 
     const composer = read(path.join(SRC, 'services/content/composerActionService.ts'));
     const fns = composer.split(/\nexport async function |\nasync function /).slice(1);
@@ -235,6 +239,11 @@ describe('guard: no path from draft to published skips a person\'s approval', ()
     // Writes of a content item's status to scheduled or publishing, outside the two owners.
     const writers = files.filter((f) => /\bContentItem\b/.test(read(f)) && /status:\s*'(scheduled|publishing)'/.test(read(f))).map(rel).sort();
     expect(writers).toEqual(['services/content/composerActionService.ts', 'services/publishing/publishingWorker.ts']);
+    // A status from a variable could be anything, so each such write is reviewed and listed here:
+    // transitionContentItem (STATUS_OWNERS refuses scheduled/publishing), the approval decision
+    // (approved / changes_requested only) and the worker's own settle step.
+    const computed = files.filter((f) => /\bContentItem\b/.test(read(f)) && /\.update\(\s*(\{[^}]*\bstatus:\s*(?!['"`])[A-Za-z_$]|[^)]*\?\s*\{\s*status:\s*(?!['"`])[A-Za-z_$])/.test(read(f))).map(rel).sort();
+    expect(computed).toEqual(['services/content/contentApprovalService.ts', 'services/content/contentWorkflowService.ts', 'services/publishing/publishingWorker.ts']);
   });
 
   it('4. the worker: a job whose item has no approval fails as NotApproved and nothing is sent', async () => {
