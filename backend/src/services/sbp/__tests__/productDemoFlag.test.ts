@@ -39,7 +39,7 @@ describe('productDemoEnabledFor: the env parse', () => {
    * function that returned true for everything, which is precisely the failure mode of a
    * rollout gate nobody can turn off.
    */
-  const cases: Array<[string | null | undefined, string | null, boolean, string]> = [
+  const cases: Array<[string | null | undefined, string | null | undefined, boolean, string]> = [
     [undefined, ENR, false, 'unset means off'],
     [null, ENR, false, 'null means off'],
     ['', ENR, false, 'empty means off'],
@@ -60,7 +60,7 @@ describe('productDemoEnabledFor: the env parse', () => {
   ];
 
   it.each(cases)('%s with %s -> %s (%s)', (setting, enr, expected) => {
-    expect(productDemoEnabledFor(enr, setting as string | null)).toBe(expected);
+    expect(productDemoEnabledFor(enr, setting)).toBe(expected);
   });
 });
 
