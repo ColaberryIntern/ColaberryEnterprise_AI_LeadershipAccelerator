@@ -52,6 +52,21 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds('Colaberry Training staff walked the class through it.')).toEqual([]);
   });
 
+  it.each([
+    ['certified by AWS', 'bce-no-implied-partnership'],
+    ['Recognized by Microsoft as a leader.', 'bce-no-implied-partnership'],
+    ['Talent from Colaberry Training is ready for your team.', 'bce-training-not-talent'],
+    ['Candidates from Colaberry Training are ready.', 'bce-training-not-talent'],
+    ['Colaberry Training builds your workforce.', 'bce-training-not-talent'],
+    ['Staff from Colaberry Training can start Monday.', 'bce-training-not-talent'],
+  ])('a real claim stays blocked after the narrowing (BE2.6 re-grade): %s', (text, ruleId) => {
+    expect(blockingIds(text)).toEqual([ruleId]);
+  });
+
+  it('a student story with "graduates from Colaberry Training" is not a talent pitch', () => {
+    expect(blockingIds('Maria graduates from Colaberry Training next month and is building her own agent.')).toEqual([]);
+  });
+
   it('a direct pitch of graduates as hires is blocked (false negative found in grading)', () => {
     expect(blockingIds('Hire our graduates for your AI team.')).toEqual(['bce-training-not-talent']);
   });

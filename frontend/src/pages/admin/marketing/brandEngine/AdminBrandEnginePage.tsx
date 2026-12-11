@@ -126,7 +126,7 @@ export default function AdminBrandEnginePage() {
       {load === 'error' && (
         <div className="alert alert-danger small d-flex align-items-center gap-2" role="alert" data-testid="brand-engine-error">
           <span>Could not load the week.</span>
-          <button type="button" className="btn btn-sm btn-outline-dark ms-auto" onClick={() => { setLoad('loading'); refresh(); }}>Try again</button>
+          <button type="button" className="btn btn-sm btn-outline-dark ms-auto be-tap" onClick={() => { setLoad('loading'); refresh(); }}>Try again</button>
         </div>
       )}
 

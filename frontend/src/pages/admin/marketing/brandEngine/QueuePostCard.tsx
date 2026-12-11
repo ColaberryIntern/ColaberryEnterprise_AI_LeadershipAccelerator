@@ -91,9 +91,9 @@ export default function QueuePostCard({ slot, sentBack, busy, error, onAction }:
       {mode === 'move' && (
         <div className="row g-2 mt-2">
           <div className="col-7"><label className="form-label small mb-0" htmlFor={`be-date-${slot.id}`}>Date</label>
-            <input id={`be-date-${slot.id}`} type="date" className="form-control form-control-sm" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} disabled={busy} /></div>
+            <input id={`be-date-${slot.id}`} type="date" className="form-control form-control-sm be-tap" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} disabled={busy} /></div>
           <div className="col-5"><label className="form-label small mb-0" htmlFor={`be-time-${slot.id}`}>Time (CT)</label>
-            <input id={`be-time-${slot.id}`} type="time" className="form-control form-control-sm" value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} disabled={busy} /></div>
+            <input id={`be-time-${slot.id}`} type="time" className="form-control form-control-sm be-tap" value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} disabled={busy} /></div>
           {item && (slot.state === 'scheduled' || slot.state === 'approved') && <div className="form-text">Moving it takes it out of the queue until you approve it again.</div>}
         </div>
       )}

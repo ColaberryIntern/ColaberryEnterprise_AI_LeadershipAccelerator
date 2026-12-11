@@ -25,7 +25,7 @@ const account = (over: Partial<AccountFacts> = {}): AccountFacts => ({
 /** An expiry `days` Central calendar days after NOW, at noon Central. */
 const expiresIn = (days: number) => new Date(Date.UTC(2026, 11, 11 + days, 18, 0, 0)).toISOString();
 
-const program: ProgramRow = { program_id: 'p1', brand_id: BRAND, brand_name: 'The Workflow Architect', channel_account_id: null, approver_admin_id: null };
+const program: ProgramRow = { program_id: 'p1', brand_id: BRAND, brand_name: 'The Workflow Architect', channel_account_id: null, approver_admin_id: 'a1b2c3d4-0000-4000-8000-00000000a11c' };
 
 function harness(accounts: AccountFacts[], opts: { failMail?: number; killSwitch?: boolean } = {}) {
   const ledger = new Map<string, 'sent' | 'failed'>();
@@ -37,7 +37,8 @@ function harness(accounts: AccountFacts[], opts: { failMail?: number; killSwitch
     now: () => clock,
     listPrograms: async () => [program],
     listAccounts: async () => accounts,
-    recipientFor: async () => 'approver@example.test',
+    // Only the program's own approver id gets the approver's address, so the job must pass it in (BE2.6 re-grade).
+    recipientFor: async (adminId) => (adminId === program.approver_admin_id ? 'approver@example.test' : 'wrong-recipient@example.test'),
     killSwitch: async () => opts.killSwitch ?? false,
     sendOnce: async (id, send): Promise<SendOnceResult> => {
       const key = `${id.recipient}|${id.subject}|${id.businessEventId}`;
