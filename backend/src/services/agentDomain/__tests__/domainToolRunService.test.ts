@@ -17,6 +17,11 @@ jest.mock('../scaffold/read_curriculum_health_snapshots/read_curriculum_health_s
   readCurriculumHealthSnapshots: (...a: unknown[]) => mockTool(...a),
 }));
 
+const mockTimerTool = jest.fn();
+jest.mock('../scaffold/read_timer_registry_entry/read_timer_registry_entry.handler', () => ({
+  readTimerRegistryEntry: (...a: unknown[]) => mockTimerTool(...a),
+}));
+
 import {
   DOMAIN_TOOL_EXECUTORS, domainToolsFor, isRunApprover, listDomainToolRuns, machineRunner, reviewDomainToolRun, runDomainTool, runnerLabel,
 } from '../domainToolRunService';
@@ -98,6 +103,22 @@ describe('domainToolsFor', () => {
     expect(t.why_not).toMatch(/Not granted yet/);
     mockFindByPk.mockResolvedValue(agent());
     expect((await domainToolsFor(AGENT))[0]).toEqual(expect.objectContaining({ runnable: true, why_not: null }));
+  });
+
+  it('lists what each tool needs typed in before it runs (CC-20261210-b9e0)', async () => {
+    const tools = await domainToolsFor(AGENT);
+    expect(tools.map((t) => [t.tool_name, t.required_inputs])).toEqual([
+      ['read_curriculum_health_snapshots', []],
+      ['read_timer_registry_entry', ['timer']],
+    ]);
+  });
+
+  it('passes the typed timer to read_timer_registry_entry and records the run', async () => {
+    mockFindByPk.mockResolvedValue(agent({ tools_granted: ['read_timer_registry_entry'] }));
+    mockTimerTool.mockResolvedValue(JSON.stringify({ status: 'ok', timer_name: 'WeeklyStrategicBriefing' }));
+    const run = await runDomainTool({ agentId: AGENT, toolName: 'read_timer_registry_entry', args: { timer: 'WeeklyStrategicBriefing' }, runBy: quincy, surface: 'agent_page_run_button' });
+    expect(mockTimerTool).toHaveBeenCalledWith({ timer: 'WeeklyStrategicBriefing' });
+    expect(run).toEqual(expect.objectContaining({ ok: true, tool_name: 'read_timer_registry_entry', result: { status: 'ok', timer_name: 'WeeklyStrategicBriefing' } }));
   });
 
   it('tells the caller whether THEY can sign off, and who can', async () => {
