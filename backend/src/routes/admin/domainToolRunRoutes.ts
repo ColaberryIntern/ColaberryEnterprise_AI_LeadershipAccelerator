@@ -41,7 +41,14 @@ const params = z.object({ id: z.string().uuid() });
 const toolParams = params.extend({ tool: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/) });
 const runParams = params.extend({ runId: z.string().uuid() });
 // strict: an unexpected key (e.g. someone trying `run_by`) is a 400, not silently dropped.
-const runBody = z.object({ args: z.object({ limit: z.number().int().min(1).max(100).optional() }).strict().optional() }).strict();
+// `timer` is read_timer_registry_entry's one input (CC-20261210-b9e0); the same shape the tool's own
+// resolveTimer accepts, so a bad name is a 400 here rather than a recorded failed run.
+const runBody = z.object({
+  args: z.object({
+    limit: z.number().int().min(1).max(100).optional(),
+    timer: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_.-]+$/).optional(),
+  }).strict().optional(),
+}).strict();
 const reviewBody = z.object({ verdict: z.enum(['matches', 'does_not_match']), note: z.string().max(2000).optional() }).strict();
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional() });
 

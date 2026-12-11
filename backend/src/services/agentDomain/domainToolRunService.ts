@@ -42,11 +42,13 @@ import { DOMAIN_AGENT_TOOLS, domainAgentToolNames } from './domainAgentTools';
 import { configuredApprovers } from './approverConfiguration';
 import { readCurriculumHealthSnapshots } from './scaffold/read_curriculum_health_snapshots/read_curriculum_health_snapshots.handler';
 import { admissionsVisitorSignalsReader } from './scaffold/admissions_visitor_signals_reader/admissions_visitor_signals_reader.handler';
+import { readTimerRegistryEntry } from './scaffold/read_timer_registry_entry/read_timer_registry_entry.handler';
 
 /** The compiled executors, by tool name. Every name on DOMAIN_AGENT_TOOLS must have one (tested). */
 export const DOMAIN_TOOL_EXECUTORS: Readonly<Record<string, (args: Record<string, unknown>) => Promise<string>>> = Object.freeze({
   read_curriculum_health_snapshots: (args: Record<string, unknown>) => readCurriculumHealthSnapshots(args),
   admissions_visitor_signals_reader: (args: Record<string, unknown>) => admissionsVisitorSignalsReader(args),
+  read_timer_registry_entry: (args: Record<string, unknown>) => readTimerRegistryEntry(args),
 });
 
 export interface ToolRunner { kind: ToolRunByKind; identity: string }
@@ -88,6 +90,8 @@ export interface DomainToolStatus {
   can_sign_off: boolean;
   /** Who may sign off a run (the approver list), so everyone else can see who they are waiting for. */
   sign_off_by: string[];
+  /** The arguments the tool cannot run without (its schema's `required`), so the page can ask for them. */
+  required_inputs: string[];
 }
 
 /** Pure. May this person sign off a run? Only an approver (configuredApprovers), case-insensitive. */
@@ -146,6 +150,7 @@ export async function domainToolsFor(agentId: string, caller?: string): Promise<
   const tools = Object.prototype.hasOwnProperty.call(DOMAIN_AGENT_TOOLS, agent.agent_name) ? DOMAIN_AGENT_TOOLS[agent.agent_name] : [];
   return tools.filter((t) => t.type === 'function').map((t) => {
     const name = (t as { function: { name: string; description?: string } }).function.name;
+    const required = (t as { function: { parameters?: { required?: unknown } } }).function.parameters?.required;
     const refusal = refusalFor(agent, name);
     return {
       tool_name: name,
@@ -156,6 +161,7 @@ export async function domainToolsFor(agentId: string, caller?: string): Promise<
       why_not: refusal ? refusal.message : null,
       can_sign_off: canSignOff,
       sign_off_by: signOffBy,
+      required_inputs: Array.isArray(required) ? required.filter((r): r is string => typeof r === 'string') : [],
     };
   });
 }
