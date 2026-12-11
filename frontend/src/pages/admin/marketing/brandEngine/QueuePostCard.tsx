@@ -94,7 +94,7 @@ export default function QueuePostCard({ slot, sentBack, busy, error, onAction }:
             <input id={`be-date-${slot.id}`} type="date" className="form-control form-control-sm" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} disabled={busy} /></div>
           <div className="col-5"><label className="form-label small mb-0" htmlFor={`be-time-${slot.id}`}>Time (CT)</label>
             <input id={`be-time-${slot.id}`} type="time" className="form-control form-control-sm" value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} disabled={busy} /></div>
-          {item && slot.state === 'scheduled' && <div className="form-text">Moving it takes it out of the queue until you approve it again.</div>}
+          {item && (slot.state === 'scheduled' || slot.state === 'approved') && <div className="form-text">Moving it takes it out of the queue until you approve it again.</div>}
         </div>
       )}
 
@@ -122,7 +122,7 @@ export default function QueuePostCard({ slot, sentBack, busy, error, onAction }:
           <button type="button" className="btn btn-outline-secondary" data-action="cancel" disabled={busy} onClick={() => setMode('idle')}>Keep it</button>
         </>}
       </div>
-      {item && <a className="small d-inline-block mt-2" href={`/admin/marketing/composer/${item.id}`}>Open in the full editor</a>}
+      {item && <a className="small d-inline-flex align-items-center be-tap mt-1" href={`/admin/marketing/composer/${item.id}`}>Open in the full editor</a>}
     </article>
   );
 }

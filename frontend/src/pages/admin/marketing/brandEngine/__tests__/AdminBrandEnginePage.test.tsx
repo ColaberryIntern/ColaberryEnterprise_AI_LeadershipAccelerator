@@ -101,6 +101,22 @@ describe('BE2.2 Brand engine page', () => {
     expect($('[data-testid="queue-post-a"] [data-testid="post-empty"]')?.textContent).toContain('Skipped');
   });
 
+  it('a post moved to another day leaves Today at once and shows on its new day in This week', async () => {
+    q.getWeek.mockResolvedValue(week([S('a'), S('b', { slot_key: 'pm' })]));
+    q.reschedule.mockResolvedValue({ slot: S('a', { local_date: '2026-12-12', scheduled_for: '2026-12-12T14:45:00.000Z' }) });
+    await mount();
+    await click($('[data-testid="queue-post-a"] [data-action="move"]'));
+    const date = $('[data-testid="queue-post-a"] input[type="date"]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => { setter.call(date, '2026-12-12'); date.dispatchEvent(new Event('input', { bubbles: true })); });
+    await click($('[data-testid="queue-post-a"] [data-action="save-move"]'));
+    expect($('[data-testid="today-panel"] [data-testid="queue-post-a"]')).toBeNull();
+    expect($('[data-testid="today-panel"] [data-testid="queue-post-b"]')).not.toBeNull();
+    expect($('[data-tab="today"]')?.textContent).toBe('Today (1)');
+    await click($('[data-tab="week"]'));
+    expect($('[data-testid="week-day-2026-12-12"] [data-testid="week-slot-a"]')).not.toBeNull();
+  });
+
   it('a stale revision shows the server text and reloads the week so the next tap is on the current post', async () => {
     q.getWeek.mockResolvedValueOnce(week([S('a')])).mockResolvedValueOnce(week([S('a', { item: { ...S('a').item!, revision: 3, body: 'Changed elsewhere' } })]));
     q.approve.mockRejectedValue(err(409, { error: 'You approved revision 2; the post is now revision 3. Reload and look again.', error_class: 'StaleRevision' }));

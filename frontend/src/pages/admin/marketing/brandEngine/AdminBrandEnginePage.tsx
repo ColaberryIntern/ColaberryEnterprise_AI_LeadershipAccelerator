@@ -55,11 +55,13 @@ export default function AdminBrandEnginePage() {
 
   useEffect(() => { setLoad('loading'); setData(null); setSelected(null); refresh(); }, [refresh]);
 
-  const replace = (next: QueueSlot) => setData((d) => d && ({
-    ...d,
-    week: d.week.map((s) => (s.id === next.id ? merge(s, next) : s)),
-    today_slots: d.today_slots.map((s) => (s.id === next.id ? merge(s, next) : s)),
-  }));
+  // Today is derived from the week by date, the server's own rule (today_slots = the week's slots dated
+  // today), so a post moved to another day leaves Today at once instead of on the next reload.
+  const replace = (next: QueueSlot) => setData((d) => {
+    if (!d) return d;
+    const week = d.week.map((s) => (s.id === next.id ? merge(s, next) : s));
+    return { ...d, week, today_slots: week.filter((s) => s.local_date === d.today) };
+  });
 
   const onAction = async (slot: QueueSlot, action: QueueAction): Promise<boolean> => {
     if (!brandId) return false;
@@ -148,9 +150,9 @@ export default function AdminBrandEnginePage() {
           {tab === 'week' && (
             <section role="tabpanel" data-testid="week-panel">
               <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
-                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, -1) })}>‹ Previous</button>
+                <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, -1) })}>‹ Previous</button>
                 <span className="small fw-semibold">Week of {data.week_start}</span>
-                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, 1) })}>Next ›</button>
+                <button type="button" className="btn btn-outline-secondary be-tap" onClick={() => setParams({ brand: brandId, week: shiftWeek(data.week_start, 1) })}>Next ›</button>
               </div>
               <WeekGrid weekStart={data.week_start} today={data.today} slots={data.week} sentBack={sentBack} selected={selected} onSelect={setSelected} />
               {selectedSlot && <div className="mt-3">{card(selectedSlot)}</div>}
