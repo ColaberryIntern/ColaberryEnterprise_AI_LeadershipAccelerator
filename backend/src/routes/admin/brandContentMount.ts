@@ -1,6 +1,8 @@
 import type { Router } from 'express';
 import { whenBrandContentEnabled } from '../../services/brandContent/flag';
 import { brandContentProgramRoutes } from './brandContentProgramRoutes';
+import { brandContentQueueRoutes } from './brandContentQueueRoutes';
+import { boardBrandEngineRoutes } from '../board/boardBrandEngineRoutes';
 
 /**
  * Mount the Brand Content Engine's admin routes, only while BRAND_CONTENT_ENGINE_ENABLED is on.
@@ -12,5 +14,17 @@ import { brandContentProgramRoutes } from './brandContentProgramRoutes';
 export function mountBrandContent(router: Router, env: NodeJS.ProcessEnv = process.env): boolean {
   return whenBrandContentEnabled('routes', () => {
     router.use(brandContentProgramRoutes());
+    router.use(brandContentQueueRoutes()); // BE2.1
+  }, env);
+}
+
+/**
+ * The board side (BE2.1): the approval queue for SYNAPSE, only while the flag is on. Called from boardRoutes.ts
+ * after requireBoard and before the Library routers (which end with their own 404). Off, /api/board/brand-engine/*
+ * reaches the board's own 404 for a signed-in user, and 401 without a board token.
+ */
+export function mountBrandContentBoard(router: Router, env: NodeJS.ProcessEnv = process.env): boolean {
+  return whenBrandContentEnabled('board_routes', () => {
+    router.use(boardBrandEngineRoutes());
   }, env);
 }

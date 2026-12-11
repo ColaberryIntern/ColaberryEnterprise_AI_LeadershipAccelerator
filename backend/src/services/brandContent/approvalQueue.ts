@@ -1,0 +1,164 @@
+import { ContentItem, ContentPlanSlot } from '../../models';
+import { schedule, sendForApproval, saveDraft } from '../content/composerActionService';
+import { decideApproval } from '../content/contentApprovalService';
+import { updateItemDraft } from '../content/composerEdits';
+import { WorkflowError, type Actor } from '../content/contentWorkflowService';
+import { centralDateKey } from '../centralDate';
+import { addDays, isoWeekday } from './zonedTime';
+
+/**
+ * The approval queue (BE2.1, BCE-19, BCE-22): the brand's week of slots and the four things the
+ * approver does to a slot's post. ONE service, exposed twice: admin routes for the web page and
+ * board routes for SYNAPSE (routes/admin/brandContentQueueRoutes.ts, routes/board/boardBrandEngineRoutes.ts).
+ *
+ * Every write goes through the existing content workflow, never around it:
+ *   approve     -> (send for approval if the post is a draft) -> decideApproval -> schedule at the slot time
+ *   edit        -> updateItemDraft (recordEdit: an approved or scheduled post goes back to draft, jobs cancelled)
+ *   reschedule  -> updateItemDraft({ scheduled_for }) and the slot's time; an approved or queued post is
+ *                  unscheduled first (jobs cancelled, back to draft), so it is approved again at the new time
+ *   skip        -> unschedule through updateItemDraft (or withdraw a pending review), then free the slot
+ *
+ * STALE REVISION. approve, edit and reschedule carry the revision the approver was looking at; a
+ * different current revision is a 409 StaleRevision and nothing is written.
+ *
+ * IDEMPOTENT. Approving a post already scheduled at the slot time is a no-op (`already: true`);
+ * a run that approved but failed to schedule (no connected account, say) completes on retry.
+ * Skipping a skipped slot is a no-op.
+ *
+ * FAILURE. Workflow refusals surface as WorkflowError (status + errorClass) for the routes to map.
+ * The steps are not one transaction (the composer services each write on their own); every
+ * step is safe to re-run, which is the recovery path.
+ */
+
+export type SlotState = 'open' | 'planned' | 'drafted' | 'needs_media' | 'ready_for_review' | 'approved' | 'scheduled' | 'published' | 'skipped' | 'missed';
+
+export interface QueueItem { id: string; status: string; revision: number; title: string | null; body: string | null; scheduled_for: string | null }
+export interface QueueSlot {
+  id: string; local_date: string; slot_key: string; scheduled_for: string; pillar: string; format: string;
+  state: SlotState; item: QueueItem | null;
+}
+export interface QueueWeek { brand_id: string; week_start: string; today: string; today_slots: QueueSlot[]; week: QueueSlot[] }
+
+const SLOT_STATE_FOR_ITEM: Record<string, SlotState> = {
+  draft: 'drafted', changes_requested: 'drafted', validation_failed: 'drafted',
+  ready_for_review: 'ready_for_review', approved: 'approved', scheduled: 'scheduled',
+  publishing: 'scheduled', published: 'published', partially_published: 'published',
+};
+export const slotStateFor = (itemStatus: string): SlotState => SLOT_STATE_FOR_ITEM[itemStatus] ?? 'drafted';
+
+/** The Monday (Central) of the week holding `now`. */
+export function weekStartFor(now: Date): string {
+  const today = centralDateKey(now.getTime());
+  return addDays(today, -isoWeekday(today)); // isoWeekday: 0 = Monday
+}
+
+type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- model rows read by field
+const iso = (d: unknown): string | null => (d ? new Date(d as string).toISOString() : null);
+
+function view(slot: Row, item: Row | null): QueueSlot {
+  return {
+    id: slot.id, local_date: String(slot.local_date).slice(0, 10), slot_key: slot.slot_key,
+    scheduled_for: iso(slot.scheduled_for) as string, pillar: slot.pillar, format: slot.format, state: slot.state,
+    item: item ? {
+      id: item.id, status: item.status, revision: item.revision ?? 1, title: item.title ?? null,
+      body: item.canonical_body ?? null, scheduled_for: iso(item.scheduled_for),
+    } : null,
+  };
+}
+
+export async function readWeek(brandId: string, now: Date, weekStart: string = weekStartFor(now)): Promise<QueueWeek> {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const slots = (await ContentPlanSlot.findAll({ where: { brand_id: brandId, local_date: dates }, order: [['scheduled_for', 'ASC']] })) as unknown as Row[];
+  const week: QueueSlot[] = [];
+  for (const s of slots) week.push(view(s, s.content_item_id ? ((await ContentItem.findByPk(s.content_item_id)) as unknown as Row | null) : null));
+  const today = centralDateKey(now.getTime());
+  return { brand_id: brandId, week_start: weekStart, today, today_slots: week.filter((s) => s.local_date === today), week };
+}
+
+async function loadSlot(brandId: string, slotId: string): Promise<{ slot: Row; item: Row | null }> {
+  const slot = (await ContentPlanSlot.findByPk(slotId)) as unknown as Row | null;
+  if (!slot || slot.brand_id !== brandId) throw new WorkflowError('No such slot on this brand.', 404, 'NotFound');
+  const item = slot.content_item_id ? ((await ContentItem.findByPk(slot.content_item_id)) as unknown as Row | null) : null;
+  return { slot, item };
+}
+
+function requireItem(item: Row | null): Row {
+  if (!item) throw new WorkflowError('This slot has no post yet.', 409, 'NoPost');
+  return item;
+}
+
+function assertRevision(item: Row, seen: number): void {
+  const current = item.revision ?? 1;
+  if (current !== seen) {
+    throw new WorkflowError(`You approved revision ${seen}; the post is now revision ${current}. Reload and look again.`, 409, 'StaleRevision');
+  }
+}
+
+async function syncSlot(slot: Row, itemId: string): Promise<QueueSlot> {
+  const item = (await ContentItem.findByPk(itemId)) as unknown as Row;
+  const state = slotStateFor(item.status);
+  if (slot.state !== state) await slot.update({ state });
+  return view(slot, item);
+}
+
+export interface ApproveResult { slot: QueueSlot; already: boolean }
+
+export async function approveSlot(brandId: string, slotId: string, seenRevision: number, actor: Actor, now: Date): Promise<ApproveResult> {
+  const { slot, item: found } = await loadSlot(brandId, slotId);
+  const item = requireItem(found);
+  const when = new Date(slot.scheduled_for);
+  if (item.status === 'scheduled' && iso(item.scheduled_for) === when.toISOString()) {
+    return { slot: await syncSlot(slot, item.id), already: true };
+  }
+  assertRevision(item, seenRevision);
+  if (when.getTime() <= now.getTime()) throw new WorkflowError('This slot\'s time has passed. Reschedule it first.', 409, 'SlotPassed');
+
+  if (item.status === 'draft' || item.status === 'changes_requested') await sendForApproval(item.id, actor);
+  const current = (await ContentItem.findByPk(item.id)) as unknown as Row;
+  if (current.status === 'ready_for_review') await decideApproval(item.id, 'approved', actor, 'Approved from the brand engine queue');
+  await schedule(item.id, when, now);
+  return { slot: await syncSlot(slot, item.id), already: false };
+}
+
+export async function editSlot(brandId: string, slotId: string, seenRevision: number, body: string, actor: Actor): Promise<{ slot: QueueSlot; invalidated: boolean; composer_url: string }> {
+  const { slot, item: found } = await loadSlot(brandId, slotId);
+  const item = requireItem(found);
+  assertRevision(item, seenRevision);
+  const { invalidation } = await updateItemDraft(item.id, { canonical_body: body }, actor);
+  return { slot: await syncSlot(slot, item.id), invalidated: invalidation.invalidated, composer_url: `/admin/marketing/composer/${item.id}` };
+}
+
+export async function rescheduleSlot(brandId: string, slotId: string, seenRevision: number, to: Date, actor: Actor, now: Date): Promise<QueueSlot> {
+  if (Number.isNaN(to.getTime()) || to.getTime() <= now.getTime()) throw new WorkflowError('The new time must be in the future.', 400, 'ValidationError');
+  const { slot, item } = await loadSlot(brandId, slotId);
+  if (item) {
+    assertRevision(item, seenRevision);
+    if (item.status === 'ready_for_review') await saveDraft(item.id); // withdraw the review of the old time
+    // A queued post's jobs carry the OLD time. Unscheduling first is a schedule change recordEdit
+    // always invalidates (losing a schedule), so its jobs are cancelled and it returns to draft
+    // even when the move is inside the 15-minute tolerance. Approve then queues it at the new time.
+    if (item.status === 'scheduled' || item.status === 'approved') await updateItemDraft(item.id, { scheduled_for: null }, actor);
+    await updateItemDraft(item.id, { scheduled_for: to.toISOString() }, actor);
+  }
+  const localDate = centralDateKey(to.getTime());
+  if (localDate !== String(slot.local_date).slice(0, 10)) {
+    const taken = await ContentPlanSlot.findOne({ where: { brand_id: brandId, local_date: localDate, slot_key: slot.slot_key } });
+    if (taken) throw new WorkflowError(`The ${slot.slot_key} slot on ${localDate} is already taken.`, 409, 'SlotTaken');
+  }
+  await slot.update({ scheduled_for: to, local_date: localDate });
+  return item ? syncSlot(slot, item.id) : view(slot, null);
+}
+
+export async function skipSlot(brandId: string, slotId: string, actor: Actor): Promise<{ slot: QueueSlot; already: boolean }> {
+  const { slot, item } = await loadSlot(brandId, slotId);
+  if (slot.state === 'skipped') return { slot: view(slot, null), already: true };
+  if (item) {
+    if (item.status === 'published' || item.status === 'publishing') {
+      throw new WorkflowError('This post is already going out; it cannot be skipped.', 409, 'AlreadyPublishing');
+    }
+    if (item.status === 'ready_for_review') await saveDraft(item.id);
+    else if (item.scheduled_for) await updateItemDraft(item.id, { scheduled_for: null }, actor);
+  }
+  await slot.update({ state: 'skipped', content_item_id: null, reason: `Skipped by ${actor.email ?? 'the approver'}` });
+  return { slot: view(slot, null), already: false };
+}

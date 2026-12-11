@@ -56,6 +56,11 @@ describe('BE1.4 flag off, real adminRoutes', () => {
     expect((await request(app).put(`${BASE}${q}`).set('Authorization', session()).send({ autonomy_level: 1 })).status).toBe(404);
     expect((await request(app).get(`${BASE}/history${q}`).set('Authorization', session())).status).toBe(404);
     expect((await request(app).get(`${BASE}${q}`)).status).toBe(401);
+    // BE2.1: the approval queue is behind the same switch.
+    const QUEUE = '/api/admin/marketing/brand-content/queue';
+    expect((await request(app).get(`${QUEUE}${q}`).set('Authorization', session())).status).toBe(404);
+    expect((await request(app).post(`${QUEUE}/5b0a4a51-1b1f-4c0e-9d0e-2a4f6f1d9e10/approve${q}`).set('Authorization', session()).send({ revision: 1 })).status).toBe(404);
+    expect((await request(app).get(`${QUEUE}${q}`)).status).toBe(401);
     expect(disabledLines(logs)).toHaveLength(1);
   });
 });
@@ -66,6 +71,8 @@ describe('BE1.4 flag on, real adminRoutes', () => {
     const r = await request(app).get(`${BASE}?brandId=not-a-uuid`).set('Authorization', session());
     expect(r.status).toBe(400);
     expect(r.body).toEqual({ error: 'brandId must be a UUID' });
+    const queue = await request(app).get('/api/admin/marketing/brand-content/queue?brandId=not-a-uuid').set('Authorization', session());
+    expect(queue.status).toBe(400); // BE2.1: mounted with the switch on
     expect(disabledLines(logs)).toHaveLength(0);
   });
 });
