@@ -89,6 +89,24 @@ export const BRAND_CONTENT_SCHEMA_STATEMENTS: readonly string[] = [
      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
    )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_ai_usage_brand_date_kind ON brand_ai_usage (brand_id, usage_date, kind)`,
+  // BE4.1 (BCE-21): one-click email decisions. Only the sha256 of a token is stored; the token itself is in the email.
+  // Bound to one slot, one post revision and one action, for one approver, until expires_at; used_at makes it single-use.
+  `CREATE TABLE IF NOT EXISTS brand_content_action_tokens (
+     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+     brand_id UUID NOT NULL REFERENCES brands(id),
+     slot_id UUID NOT NULL REFERENCES content_plan_slots(id) ON DELETE CASCADE,
+     content_item_id UUID NOT NULL,
+     revision INTEGER NOT NULL,
+     action VARCHAR(16) NOT NULL CHECK (action IN ('approve', 'skip', 'edit')),
+     token_hash CHAR(64) NOT NULL,
+     actor_admin_id UUID,
+     actor_email VARCHAR(255),
+     expires_at TIMESTAMPTZ NOT NULL,
+     used_at TIMESTAMPTZ,
+     outcome VARCHAR(32),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uq_brand_content_action_tokens_hash ON brand_content_action_tokens (token_hash)`,
 ];
 
 const REQUIRED_COLUMNS: Record<string, string[]> = {
@@ -96,12 +114,14 @@ const REQUIRED_COLUMNS: Record<string, string[]> = {
   brand_content_program_edits: ['id', 'program_id', 'diff', 'created_at'],
   content_plan_slots: ['id', 'brand_id', 'local_date', 'slot_key', 'scheduled_for', 'state'],
   brand_ai_usage: ['id', 'brand_id', 'usage_date', 'kind', 'cost_usd'],
+  brand_content_action_tokens: ['id', 'slot_id', 'revision', 'action', 'token_hash', 'expires_at', 'used_at'],
 };
 
 export const REQUIRED_INDEXES = [
   'uq_brand_content_programs_brand',
   'uq_content_plan_slots_brand_date_slot',
   'uq_brand_ai_usage_brand_date_kind',
+  'uq_brand_content_action_tokens_hash',
 ];
 
 export interface BrandContentSchemaResult {

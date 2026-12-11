@@ -142,7 +142,7 @@ import { ensureBroadcastClipDecisionSchema } from './db/ensureBroadcastClipDecis
 import { ensureStudioSetupSchema } from './db/ensureStudioSetupSchema';
 import { ensureWeeklyLiveRecapSchema } from './db/ensureWeeklyLiveRecapSchema';
 import { ensureWeeklyLiveSchema } from './db/ensureWeeklyLiveSchema';
-import weeklyLiveRecapRoutes from './routes/weeklyLiveRecapRoutes';
+import weeklyLiveRecapRoutes from './routes/weeklyLiveRecapRoutes'; import { mountBrandContentPublic } from './routes/admin/brandContentMount'; // BE4.1, same line: timerScan pins server.ts line numbers
 import weeklyLivePlanRoutes from './routes/weeklyLivePlanRoutes';
 import weeklyLiveSurveyRoutes from './routes/weeklyLiveSurveyRoutes';
 import { failInterruptedRuns } from './services/weeklyLive/plans/planStore';
@@ -425,7 +425,7 @@ app.use(publicServiceRoutes);
 app.use(publicRoomJoinRoutes);
 
 // Weekly Live recap (Basecamp WL1): admin recap panel + the public recap page data and opt-out.
-app.use(weeklyLiveRecapRoutes);
+app.use(weeklyLiveRecapRoutes); mountBrandContentPublic(app); // BE4.1 email action links: public, token-checked, flag-gated, above adminRoutes. Same line: timerScan pins server.ts line numbers
 app.use(weeklyLivePlanRoutes);
 // Weekly Live class survey (WL5.6): the public guest answer (guest pass) and the deck's word chart (kit token).
 app.use(weeklyLiveSurveyRoutes);

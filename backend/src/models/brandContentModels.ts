@@ -143,3 +143,40 @@ BrandAiUsage.init(
     indexes: [{ unique: true, fields: ['brand_id', 'usage_date', 'kind'] }],
   },
 );
+
+/** BE4.1 (BCE-21): one-click email decision tokens. Only the sha256 is stored. */
+export type BrandContentAction = 'approve' | 'skip' | 'edit';
+export class BrandContentActionToken extends Model {
+  declare id: string;
+  declare brand_id: string;
+  declare slot_id: string;
+  declare content_item_id: string;
+  declare revision: number;
+  declare action: BrandContentAction;
+  declare token_hash: string;
+  declare actor_admin_id: string | null;
+  declare actor_email: string | null;
+  declare expires_at: Date;
+  declare used_at: Date | null;
+  declare outcome: string | null;
+  declare created_at: Date;
+}
+
+BrandContentActionToken.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    brand_id: { type: DataTypes.UUID, allowNull: false },
+    slot_id: { type: DataTypes.UUID, allowNull: false },
+    content_item_id: { type: DataTypes.UUID, allowNull: false },
+    revision: { type: DataTypes.INTEGER, allowNull: false },
+    action: { type: DataTypes.STRING(16), allowNull: false },
+    token_hash: { type: DataTypes.CHAR(64), allowNull: false, unique: true },
+    actor_admin_id: { type: DataTypes.UUID, allowNull: true },
+    actor_email: { type: DataTypes.STRING(255), allowNull: true },
+    expires_at: { type: DataTypes.DATE, allowNull: false },
+    used_at: { type: DataTypes.DATE, allowNull: true },
+    outcome: { type: DataTypes.STRING(32), allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, tableName: 'brand_content_action_tokens', timestamps: true, createdAt: 'created_at', updatedAt: false },
+);
