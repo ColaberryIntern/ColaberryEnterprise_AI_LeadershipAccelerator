@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { buildContentPlan, type ContentPlan, type TrendCandidate } from '../services/weeklyLive/content/contentPlan';
 import { clipOffsets, ClipOffsetError, type ClipMark } from '../services/weeklyLive/content/clipOffsets';
 import { loadPlan, savePlan } from '../services/weeklyLive/content/contentStore';
+import { deliverContentPlan } from '../services/weeklyLive/content/contentDeliver';
 import { listMoments } from '../services/weeklyLive/moments/moments';
 import { STORY_KINDS } from '../services/weeklyLive/shorts/shortMix';
 import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
@@ -10,7 +11,10 @@ import type { StoryProof } from '../services/weeklyLive/shorts/buzzRules';
 /**
  * The content plan for a class (WL6.1), behind the Studio. Full administrators only (in the router).
  *
- * GET reads back what is stored. POST assembles this week's four Shorts and saves them.
+ * GET reads back what is stored. POST assembles this week's four Shorts and saves them, and with
+ * `deliver: true` also renders the plan, makes its PDF and posts both on the week's content to-do
+ * (WL6.2). Delivery is off by default: building a plan and putting it in front of Piyush are different
+ * decisions, and conflating them would mean every regenerate posts a comment.
  *
  * The clip timecodes are the part that is genuinely automatic: give it the recording's start and the
  * moments tapped during class become offsets into the video (WL6.2). The stories and trends are passed
@@ -67,6 +71,11 @@ const Body = z.object({
   durationMinutes: z.number().positive().max(600).nullable().optional(),
   stories: z.record(z.enum(STORY_KINDS), Story).optional(),
   trends: z.array(z.object({ label: z.string().min(1).max(200), buzz: Buzz }).strict()).max(10).optional(),
+  /** Render the plan and put it on the week's content to-do. Off unless asked for: building is not posting. */
+  deliver: z.boolean().optional(),
+  classTitle: z.string().min(1).max(300).optional(),
+  episodeLabel: z.string().min(1).max(40).optional(),
+  forWhom: z.string().min(1).max(120).optional(),
 }).strict();
 
 const log = (event: string, outcome: 'success' | 'failure', context: Record<string, unknown>, errorClass?: string) =>
@@ -92,6 +101,33 @@ function checked(plan: ContentPlan): ContentPlan {
   return plan;
 }
 
+/**
+ * Deliver the plan, and report a delivery failure instead of throwing it over the build.
+ *
+ * The plan is already saved by the time this runs, and that save is worth keeping: a Basecamp outage is
+ * not a reason to lose the week's assembled plan. So a failure here comes back in the response with its
+ * reason, logged with its error class. Nothing is swallowed. The caller must read `delivery.posted`
+ * before telling anyone the plan went out, which is why the field is never absent when deliver was asked
+ * for.
+ */
+async function deliverSafely(plan: ContentPlan, words: { classTitle?: string; episodeLabel?: string; forWhom?: string }) {
+  try {
+    const { outcome } = await deliverContentPlan({ plan, ...words });
+    // eslint-disable-next-line no-console
+    console.log(log('weekly_live.content_plan_deliver', outcome.posted ? 'success' : 'failure', {
+      sessionId: plan.sessionId,
+      posted: outcome.posted,
+      ...(outcome.posted ? { todoId: outcome.todoId, commentId: outcome.commentId, revision: outcome.revision } : { reason: outcome.reason, detail: outcome.detail }),
+    }, outcome.posted ? undefined : outcome.reason));
+    return outcome;
+  } catch (e) {
+    const errorClass = e instanceof Error ? e.name : 'Unknown';
+    // eslint-disable-next-line no-console
+    console.error(log('weekly_live.content_plan_deliver', 'failure', { sessionId: plan.sessionId, message: e instanceof Error ? e.message : String(e) }, errorClass));
+    return { posted: false as const, reason: 'failed' as const, detail: errorClass };
+  }
+}
+
 export async function handleGetContentPlan(req: Request, res: Response) {
   const sessionId = String(req.params.id || '');
   try {
@@ -110,7 +146,7 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
   if (!body.success) {
     return res.status(400).json({ error: 'Invalid request', issues: body.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
   }
-  const { airDate, classTopic, recordingStart, durationMinutes, stories, trends } = body.data;
+  const { airDate, classTopic, recordingStart, durationMinutes, stories, trends, deliver, classTitle, episodeLabel, forWhom } = body.data;
 
   try {
     let clips: ClipMark[] = [];
@@ -138,7 +174,8 @@ export async function handleBuildContentPlan(req: Request, res: Response) {
       problems: plan.problems.length, toWrite: plan.toWrite.length,
       saved: result.saved.length, skipped: result.skipped.length, ready: plan.ready,
     }));
-    return res.json({ plan, saved: result.saved, skipped: result.skipped, droppedMoments: dropped });
+    const delivery = deliver ? await deliverSafely(plan, { classTitle, episodeLabel, forWhom }) : null;
+    return res.json({ plan, saved: result.saved, skipped: result.skipped, droppedMoments: dropped, delivery });
   } catch (e) {
     if (e instanceof ClipOffsetError) return res.status(400).json({ error: e.message });
     // eslint-disable-next-line no-console
