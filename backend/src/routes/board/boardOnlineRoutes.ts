@@ -20,7 +20,7 @@ const router = Router();
 const ctxOf = (me: { id: string; cohortId: string | null }): RoomAccessContext => ({ enrollmentId: me.id, cohortId: me.cohortId, isAdmin: false });
 const Room = z.string().uuid();
 const OnlineOut = z.object({ people: z.array(z.object({ peerKey: z.string().nullable(), name: z.string(), relation: z.string(),
-  status: z.enum(['active', 'live', 'offline']), lastSeen: z.string().nullable() }).strict()) }).strict();
+  kind: z.enum(['employee', 'intern', 'other']), status: z.enum(['active', 'live', 'offline']), lastSeen: z.string().nullable() }).strict()) }).strict();
 const ConversationsOut = z.object({ conversations: z.array(z.object({ roomId: z.string(), peerKey: z.string().nullable(), peerName: z.string(),
   lastMessage: z.string(), lastAt: z.string(), unread: z.boolean() }).strict()), unread: z.number().int().min(0) }).strict();
 const ThreadOut = z.object({ messages: z.array(z.object({ content: z.string(), at: z.string().nullable(), mine: z.boolean() }).strict()) }).strict();

@@ -497,6 +497,14 @@ export function visualFieldProblems(candidate: unknown): SpecProblem[] {
   for (const [key, raw] of Object.entries(candidate.entities)) {
     if (!isRec(raw) || !Array.isArray(raw.fields)) continue;
 
+    /** Every field key this entity declares. Both `window` and `max_from` name one. */
+    const keys = raw.fields.filter(isRec).map((f) => f.key);
+    /** The keys that hold a number a ceiling can be read from. Mirrors `siblingLimit`. */
+    const numericKeys = raw.fields
+      .filter(isRec)
+      .filter((f) => f.type === 'number' || f.type === 'money' || f.type === 'meter')
+      .map((f) => f.key);
+
     /*
      * The declared waiting period, checked where it is PRESENT.
      *
@@ -510,7 +518,6 @@ export function visualFieldProblems(candidate: unknown): SpecProblem[] {
       if (!isRec(w)) {
         problems.push({ path: at, message: 'window must be an object naming two time fields' });
       } else {
-        const keys = raw.fields.filter(isRec).map((f) => f.key);
         for (const end of ['from', 'to'] as const) {
           if (typeof w[end] !== 'string' || !w[end]) {
             problems.push({ path: at, message: `window.${end} must name a field on this entity` });
@@ -539,13 +546,50 @@ export function visualFieldProblems(candidate: unknown): SpecProblem[] {
       if (f.unit !== undefined && typeof f.unit !== 'string') {
         say('unit must be a string');
       }
+
+      /*
+       * A PER-ROW CEILING, which names a sibling column instead of stating a number.
+       *
+       * Checked exactly like `window.from`: it has to be a string, and it has to name a field
+       * this entity actually declares, because `rowsPastLimit` resolves a dangling reference
+       * to no ceiling at all and draws nothing. Same silent lost picture, same door.
+       *
+       * It must also name a NUMERIC field. A ceiling read from a column of words is not a
+       * cautious ceiling, it is no ceiling, and the engine deliberately refuses to guess that
+       * a text column holding digits was meant as a limit.
+       */
+      for (const n of ['max_from', 'warn_from'] as const) {
+        if (f[n] === undefined) continue;
+        if (typeof f[n] !== 'string' || !f[n]) {
+          say(`${n} must name a numeric field on this entity`);
+        } else if (!keys.includes(f[n])) {
+          say(`${n} is "${String(f[n])}", which this entity does not declare, so no ceiling can be read and no meter is drawn`);
+        } else if (!numericKeys.includes(f[n])) {
+          say(`${n} names "${String(f[n])}", which is not a number, money or meter field, so there is no ceiling to read from it`);
+        } else if (f[n] === f.key) {
+          say(`${n} names this field itself, so every row would be measured against its own value`);
+        }
+      }
       // A ceiling is what `warn` is a fraction of. On its own it measures nothing.
-      if (f.warn !== undefined && f.max === undefined && f.target === undefined) {
+      if (f.warn !== undefined && f.max === undefined && f.target === undefined && f.max_from === undefined) {
         say('warn has no max or target to warn against');
       }
+      /*
+       * An absolute `warn` against a PER-ROW ceiling is dead, and silence would let the author
+       * believe they had an amber band. One amber number cannot serve rows whose ceilings are
+       * seven and seven hundred, so `rowsPastLimit` ignores it and amber comes from
+       * `warn_from`. Said out loud here rather than discovered as a band that never appeared.
+       */
+      if (f.warn !== undefined && f.max_from !== undefined) {
+        say('warn is ignored when max_from sets a ceiling per row, because one amber number cannot serve rows with different ceilings; use warn_from');
+      }
+      // Amber with nothing to be amber against measures nothing, same as a lone `warn`.
+      if (f.warn_from !== undefined && f.max_from === undefined) {
+        say('warn_from has no max_from to warn against');
+      }
       // A meter IS a bar against a limit. Without one there is nothing to draw.
-      if (f.type === 'meter' && !isNum(f.max) && !isNum(f.target)) {
-        say('a meter needs a numeric max or target');
+      if (f.type === 'meter' && !isNum(f.max) && !isNum(f.target) && f.max_from === undefined) {
+        say('a meter needs a numeric max or target, or a max_from naming the column that holds each row\'s own');
       }
       for (const m of ['tones', 'labels'] as const) {
         if (f[m] !== undefined && !isRec(f[m])) say(`${m} must be an object of value to ${m === 'tones' ? 'tone' : 'words'}`);

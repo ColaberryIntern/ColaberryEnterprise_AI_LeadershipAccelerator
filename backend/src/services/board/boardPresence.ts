@@ -24,17 +24,23 @@ export interface PresenceRow { email: string; seen: Date; active: Date | null }
 /** SW5.3: employee = a Colaberry employee (BoardIdentity.staff) or a lead; intern = gov or agent builder; other = neither. */
 export type PersonKind = 'employee' | 'intern' | 'other';
 export interface Person { name: string; role: string; kind: PersonKind; status: 'active' | 'live' | 'offline'; me: boolean; lastSeenAt: string | null }
+/** SYNAPSE 1.73.2: what the board says it is (both validated at the route). Absent on boards before 1.73.2. */
+export type BoardEdition = 'full' | 'staff' | 'school';
+export interface BoardClient { version: string; edition: BoardEdition }
 export interface PresenceStore {
-  beat(sessionId: string, active: boolean): Promise<void>;
+  beat(sessionId: string, active: boolean, client?: BoardClient | null): Promise<void>;
   /** One row per person, newest first: boards seen in the last 14 days that are still signed in. */
   recent(): Promise<PresenceRow[]>;
 }
 
 export const sqlPresenceStore: PresenceStore = {
-  async beat(sessionId, active) {
+  async beat(sessionId, active, client) {
+    // A check-in without a client (a board before 1.73.2) keeps whatever version the row already had: COALESCE.
     await sequelize.query(
-      `UPDATE board_sessions SET last_seen_at = NOW(), last_active_at = CASE WHEN :active THEN NOW() ELSE last_active_at END
-        WHERE id = :id AND revoked_at IS NULL`, { replacements: { id: sessionId, active } });
+      `UPDATE board_sessions SET last_seen_at = NOW(), last_active_at = CASE WHEN :active THEN NOW() ELSE last_active_at END,
+         board_version = COALESCE(:version, board_version), board_edition = COALESCE(:edition, board_edition)
+        WHERE id = :id AND revoked_at IS NULL`,
+      { replacements: { id: sessionId, active, version: client?.version ?? null, edition: client?.edition ?? null } });
   },
   async recent() {
     const [rows] = await sequelize.query(
@@ -83,8 +89,9 @@ async function nameFor(email: string, now: number, resolve: (e: string) => Promi
 
 /** Checks this board in, then returns who is live. Offline people are included only for an approver. */
 export async function checkIn(me: { email: string; sessionId: string; isApprover: boolean }, active: boolean,
-  store: PresenceStore = sqlPresenceStore, resolve: (e: string) => Promise<BoardIdentity> = resolveBoardIdentity, now = Date.now()): Promise<{ people: Person[]; live: number }> {
-  await store.beat(me.sessionId, active);
+  store: PresenceStore = sqlPresenceStore, resolve: (e: string) => Promise<BoardIdentity> = resolveBoardIdentity, now = Date.now(),
+  client: BoardClient | null = null): Promise<{ people: Person[]; live: number }> {
+  await store.beat(me.sessionId, active, client);
   const rows = (await store.recent()).map((r) => ({ ...r, status: statusOf(r, now) }));
   const people: Person[] = [];
   for (const r of rows.filter((x) => me.isApprover || x.status !== 'offline')) {

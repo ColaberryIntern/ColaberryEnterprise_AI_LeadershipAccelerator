@@ -55,7 +55,14 @@ const MODEL_EMITTED = {
     // the student side, which is the only side `release_review` was built for.
     'workspace',
   ] as const,
-  plan: ['project_name', 'descriptor', 'requirements', 'releases', 'stories'] as const,
+  plan: [
+    'project_name', 'descriptor', 'requirements', 'releases', 'stories',
+    // ADDED 2026-12-10. Model-emitted for the same reason `workspace` is: it classifies the
+    // plan's OWN content (what the brief describes building) rather than naming a row that
+    // exists, so answering it fabricates nothing. `undecided` is the honest escape hatch that
+    // strict structured output requires, since every property must appear in `required`.
+    'form_factor',
+  ] as const,
 };
 
 /**

@@ -27,12 +27,13 @@ export interface PlatformBuildView {
 
 const BUILDING: ReadonlySet<RunStatus> = new Set<RunStatus>(['queued', 'dispatched', 'building']);
 
-export async function platformBuildForPortal(projectId: string): Promise<PlatformBuildView | null> {
+/** links: false (EI2's read-only GET) computes the same state but mints no view token, so no signed URL exists. */
+export async function platformBuildForPortal(projectId: string, opts: { links?: boolean } = {}): Promise<PlatformBuildView | null> {
   try {
     const [summary, run] = await Promise.all([activeArtifactSummary(projectId), latestRunForProject(projectId)]);
     if (!run && !summary.command_center) return null;
     const now = Math.floor(Date.now() / 1000);
-    const base = summary.command_center ? `/api/platform-view/${mintViewToken(projectId, env.jwtSecret, now)}/` : null;
+    const base = summary.command_center && opts.links !== false ? `/api/platform-view/${mintViewToken(projectId, env.jwtSecret, now)}/` : null;
     const state: PlatformBuildView['state'] = summary.command_center
       ? 'ready'
       : run && BUILDING.has(run.status) ? 'building' : 'failed';

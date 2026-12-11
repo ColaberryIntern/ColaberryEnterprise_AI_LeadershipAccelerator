@@ -26,10 +26,13 @@
  * ## Failure-first
  *   Each Basecamp call: 30 s timeout (govBasecampClient), at most MAX_ATTEMPTS attempts, backoff 1 s then 2 s, a 429 waits
  *   its Retry-After (capped 30 s); 5xx, timeouts and network errors retry; any other 4xx (401, 403, 404, 422) and an
- *   identity mismatch fail at once. Each attempt re-checks Basecamp for the event's marker first, so a POST that timed out
- *   after Basecamp created it is adopted, not duplicated.
- *   Idempotency: gov_basecamp_events (govBasecampStore) is claimed BEFORE the write and marked done only after it stands;
- *   a failure releases the claim. On `submitted` the close happens only after the comment with its PDFs stands, and a
+ *   identity mismatch fail at once. Basecamp is searched for the event's marker only when an earlier write of THIS key may
+ *   have landed (GP4): a stale takeover ('reclaimed'), or a retry after this call's own post failed. A fresh claim posts
+ *   without a lookup, so a to-do with hundreds of comments never blocks it.
+ *   Idempotency: gov_basecamp_events (govBasecampStore) is claimed BEFORE the write and marked done only after it stands.
+ *   A failure releases the claim ONLY when nothing can have landed. A post that timed out, or a comment that stands
+ *   (posted or found by its marker) when markDone then fails, keeps the row pending: after STALE_MINUTES the next fire
+ *   takes it over as 'reclaimed', finds the marker and adopts the comment ('already'), so it is never posted twice. On `submitted` the close happens only after the comment with its PDFs stands, and a
  *   failed close leaves the event `failed` (re-fire: the comment is `already`, the close is retried).
  *   Handled: duplicate and concurrent fires, 429, 5xx, timeouts, a POST that landed but timed out, a missing ticket,
  *   a Brief render failure, a missing or non-PDF file. Not handled (known): there is no automatic re-drive of a `failed`
@@ -41,7 +44,7 @@ import { promises as fs } from 'fs';
 import { govEventSchema, planGovEvent, planNeedsOps, type CommentPlan, type GovEvent, type GovPhase, type NeedsPlan, type PdfSource,
   type TodoState } from './govBasecamp';
 import { GovBcError, httpGovBcClient, type GovBcClient } from './govBasecampClient';
-import { sqlGovBcEventStore, type GovBcEventStore } from './govBasecampStore';
+import { sqlGovBcEventStore, won, type GovBcEventStore } from './govBasecampStore';
 import type { ResultSummaryInput } from './govResultSummaryPdf';
 import { govLeadEmail } from '../board/govTeam';
 
@@ -123,22 +126,39 @@ async function runComment(plan: CommentPlan, ev: GovEvent, t: GovTicketRef, deps
   const claim = await deps.store.claim(ev.projectId, plan.key);
   if (claim === 'busy') return { outcome: 'in_flight', writes };
   let outcome: GovEventOutcome = claim === 'done' ? 'already' : 'posted';
-  if (claim === 'claimed') {
+  if (won(claim)) {
+    // GP4 attempt 4: look for the marker only when an earlier write of THIS key may have landed: a stale takeover, or a
+    // retry after this call's own post failed. A fresh claim skips the lookup (nothing with this key exists yet), so a
+    // to-do with hundreds of comments never blocks a post. A post that TIMED OUT keeps its pending row (not released):
+    // the next fire after STALE_MINUTES takes it over as 'reclaimed' and looks first, so it is never posted twice.
+    // GP4 attempt 5: so does a comment that STANDS (posted, or found by its marker) when markDone then fails: releasing it
+    // would let the next fire claim fresh, skip the lookup and post the comment and its PDFs a second time.
+    let mayHaveLanded = claim === 'reclaimed', timedOut = false, posted = false;
     try {
       // PDFs only for a claimed write (a duplicate renders nothing); a render or file failure releases the claim.
       const pdfs = await Promise.all(plan.attachments.map(async (a) => ({ name: a.name, bytes: await loadPdf(a.source, deps) })));
       const id = await withRetry(async () => {
-        const existing = await client.findCommentWithMarker(t.todoId, plan.marker);
-        if (existing) { outcome = 'already'; return existing; }
+        if (mayHaveLanded) {
+          const existing = await client.findCommentWithMarker(t.todoId, plan.marker);
+          if (existing) { outcome = 'already'; posted = true; return existing; }
+        }
         const sgids: string[] = [];
         for (const p of pdfs) { sgids.push(await client.uploadPdf(p.name, p.bytes)); writes++; }
-        const made = await client.postComment(t.todoId, plan.render(sgids));
+        let made: string;
+        try { made = await client.postComment(t.todoId, plan.render(sgids)); } catch (e) {
+          mayHaveLanded = true; // a retry looks first
+          if (e instanceof GovBcError && e.errorClass === 'TimeoutError') timedOut = true; // once, for the whole call
+          throw e;
+        }
+        posted = true; // it stands on Basecamp: from here a failure keeps the row pending, never released
         writes++;
         return made;
       }, deps.sleep);
       await deps.store.markDone(ev.projectId, plan.key, id);
     } catch (err) {
-      await deps.store.release(ev.projectId, plan.key);
+      // Released only when nothing can have landed. A timed-out post, or one that stands with markDone failing, stays
+      // pending: the stale takeover ('reclaimed') looks for the marker and adopts it.
+      if (!timedOut && !posted) await deps.store.release(ev.projectId, plan.key);
       throw err;
     }
   }
@@ -165,7 +185,7 @@ async function runNeeds(plan: NeedsPlan, ev: GovEvent, t: GovTicketRef, deps: Go
     if (found) {
       todoId = found.id; state = found;
       // A to-do created by a run whose ledger write failed: adopt it into the ledger.
-      if ((await deps.store.claim(ev.projectId, plan.key)) === 'claimed') await deps.store.markDone(ev.projectId, plan.key, found.id);
+      if (won(await deps.store.claim(ev.projectId, plan.key))) await deps.store.markDone(ev.projectId, plan.key, found.id);
     }
   }
   const ops = planNeedsOps(plan.count, plan.title, state);
@@ -174,7 +194,7 @@ async function runNeeds(plan: NeedsPlan, ev: GovEvent, t: GovTicketRef, deps: Go
   for (const op of ops) {
     if (op === 'create') {
       const claim = await deps.store.claim(ev.projectId, plan.key);
-      if (claim !== 'claimed') return { outcome: claim === 'busy' ? 'in_flight' : 'already', writes };
+      if (!won(claim)) return { outcome: claim === 'busy' ? 'in_flight' : 'already', writes };
       try {
         const due = plan.dueOn ?? new Date(deps.now().getTime() + NEEDS_DUE_DAYS * 86400_000).toISOString().slice(0, 10);
         const id = await withRetry(async () => {

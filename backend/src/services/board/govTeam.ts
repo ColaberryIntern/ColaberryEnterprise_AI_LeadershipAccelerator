@@ -22,6 +22,17 @@ export function govTeamEmails(env: NodeJS.ProcessEnv = process.env): string[] {
   return [...new Set([...(raw.length ? raw : DEFAULT_GOV_TEAM), govLeadEmail()])];
 }
 
+/**
+ * GV1.4 (Ali, 2026-12-08: "I don't want Kes to decide the bids. Leave Kes out of this right now"). Who may assign a gov bid
+ * or record bid / pass: GOV_DECIDERS (comma separated, trimmed, lower-cased), ali@colaberry.com when unset or empty.
+ * Deliberately NOT the approver list (which admits Kes). Moved here from boardRouteKit in GP1 so the board identity can
+ * carry isGovDecider; boardRouteKit re-exports it and requireGovDecider uses it unchanged.
+ */
+export function govDeciders(raw: string | undefined = process.env.GOV_DECIDERS): string[] {
+  const list = (raw || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return list.length ? list : ['ali@colaberry.com'];
+}
+
 /** Pure given the list. An approver is always on the gov team. */
 export function isGovTeam(email: string, isApprover: boolean, team: readonly string[] = govTeamEmails()): boolean {
   return isApprover || team.includes(norm(email));

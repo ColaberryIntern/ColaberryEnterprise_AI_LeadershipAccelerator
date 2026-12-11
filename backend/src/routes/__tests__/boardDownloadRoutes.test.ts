@@ -316,8 +316,19 @@ describe('live status and repos need a sign-in that Enterprise knows', () => {
   it('checks in as the signed-in person, whatever the body says, and refuses a bad body', async () => {
     auth();
     expect((await beat()).status).toBe(200);
-    expect((checkIn as jest.Mock).mock.calls[0]).toEqual([expect.objectContaining({ email: 'bea@x.com', sessionId: 's1', isApprover: false }), true]);
+    expect((checkIn as jest.Mock).mock.calls[0]).toEqual([expect.objectContaining({ email: 'bea@x.com', sessionId: 's1', isApprover: false }), true, undefined, undefined, undefined, null]);
     for (const bad of [{}, { active: 'yes' }, { active: true, email: 'ali@x.com' }]) expect((await beat(bad)).status).toBe(400);
+    expect(checkIn).toHaveBeenCalledTimes(1);
+  });
+  it('1.73.2: a board may say its version and edition; both together, well formed, or a 400 and nothing is checked in', async () => {
+    auth();
+    expect((await beat({ active: false, version: '1.73.2', edition: 'staff' })).status).toBe(200);
+    expect((checkIn as jest.Mock).mock.calls[0][5]).toEqual({ version: '1.73.2', edition: 'staff' });
+    expect((checkIn as jest.Mock).mock.calls[0][1]).toBe(false);
+    for (const bad of [{ active: true, version: '1.73.2' }, { active: true, edition: 'staff' }, { active: true, version: '1.73', edition: 'staff' },
+      { active: true, version: '1.73.2; drop', edition: 'staff' }, { active: true, version: '1.73.2', edition: 'admin' }, { active: true, version: '1234.1.1', edition: 'full' }]) {
+      expect((await beat(bad)).status).toBe(400);
+    }
     expect(checkIn).toHaveBeenCalledTimes(1);
   });
   it('lists only the signed-in person\'s repos, and an error is a safe 500', async () => {

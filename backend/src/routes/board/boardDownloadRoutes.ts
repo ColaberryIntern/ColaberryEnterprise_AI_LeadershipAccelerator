@@ -45,6 +45,11 @@ function readManifest(file: BuildFile = 'tab-board-intern.vsix', dir = DOWNLOAD_
   }
 }
 
+/** SYNAPSE 1.73.2: the published staff build's version (Team onboarding compares each person's board with it), or null. */
+export function publishedStaffVersion(dir = DOWNLOAD_DIR): string | null {
+  return readManifest('tab-board-intern.vsix', dir)?.version ?? null;
+}
+
 const missing = (res: Response) => res.status(503).json({ error: 'The download is not available right now. Ask Ali or Kes.', error_class: 'DownloadMissing' });
 
 /** The page's own files, in public/board/site. Only these names are served. */

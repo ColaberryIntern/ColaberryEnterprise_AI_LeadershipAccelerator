@@ -51,8 +51,8 @@ describe('every tab says what good looks like', () => {
   const tabs = commandCenterTabSections(plan, schedule).join('\n');
   const sections = tabs.split(/\n### /).slice(1);
 
-  it('has nine tab sections, each with a "What good looks like" paragraph', () => {
-    expect(sections).toHaveLength(9);
+  it('has ten tab sections, each with a "What good looks like" paragraph', () => {
+    expect(sections).toHaveLength(10);
     for (const s of sections) expect(s).toContain('**What good looks like:**');
   });
 
@@ -60,6 +60,7 @@ describe('every tab says what good looks like', () => {
     for (const shape of [
       'release track', 'enforcement matrix', 'data-flow diagram', 'Gantt',
       'workflow diagram', 'traceability matrix', 'entity-relationship diagram',
+      'savings waterfall',
     ]) {
       expect(tabs).toContain(shape);
     }

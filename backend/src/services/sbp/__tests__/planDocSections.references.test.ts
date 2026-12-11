@@ -125,7 +125,7 @@ describe('P6-T3 — references render, and change nothing else', () => {
     // matters is the NEGATIVE half below — that no OTHER story, and none of the shared documents,
     // is touched.
     const before = fileMap(LEGACY);
-    const after = fileMap(withRefsOnFirstStory(REFS));
+    const after = fileMap(withRefsOnFirstStory(REFS, null));
     const changed = Object.keys(after).filter((p) => after[p] !== before[p]).sort();
 
     expect(changed).toEqual([
@@ -138,6 +138,29 @@ describe('P6-T3 — references render, and change nothing else', () => {
     for (const other of LEGACY.stories.slice(1)) {
       expect(changed).not.toContain(`docs/stories/${other.id}.md`);
     }
+    for (const shared of ['docs/REQUIREMENTS.md', 'docs/STORIES.md', 'docs/TRACEABILITY.md', 'CLAUDE.md']) {
+      expect(changed).not.toContain(shared);
+    }
+  });
+
+  it('adding a WORKSPACE does change STORY-000, because tab 10 counts headless work', () => {
+    // The sibling test above deliberately passes `null` for the workspace so it measures what its
+    // name says: a server-side REFERENCES backfill must not churn an unrelated document into
+    // every student's repo. This one records the other half, which is a real coupling rather than
+    // an accident. Tab 10 of the Command Center prompt states how many stories are headless and
+    // how many put a person in front of a screen, so a plan whose workspace answers change has a
+    // genuinely different Command Center brief and STORY-000.md must move with it.
+    //
+    // The cost is worth naming: a future migration that backfilled `workspace` onto the 1,313
+    // published stories that still carry none (measured 2026-12-09) would rewrite STORY-000.md for
+    // every one of those students. That is correct, and it should be done deliberately rather
+    // than discovered.
+    const before = fileMap(LEGACY);
+    const after = fileMap(withRefsOnFirstStory(null, WS));
+    const changed = Object.keys(after).filter((p) => after[p] !== before[p]).sort();
+
+    expect(changed).toContain('docs/stories/STORY-000.md');
+    // Still nothing else shared: the blast radius is STORY-000 and the story's own documents.
     for (const shared of ['docs/REQUIREMENTS.md', 'docs/STORIES.md', 'docs/TRACEABILITY.md', 'CLAUDE.md']) {
       expect(changed).not.toContain(shared);
     }

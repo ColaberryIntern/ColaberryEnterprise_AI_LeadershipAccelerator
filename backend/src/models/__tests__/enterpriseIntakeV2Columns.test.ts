@@ -30,6 +30,8 @@ const V2: Array<[string, boolean, unknown]> = [
   ['demo_failures', false, 0],
   ['demo_reason', true, undefined],
   ['demo_error', true, undefined],
+  ['demo_ready_email_sent_at', true, undefined],
+  ['demo_ready_email_attempts', false, 0],
 ];
 
 describe('EnterpriseIntake v2 columns', () => {

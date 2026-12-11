@@ -34,3 +34,19 @@ export async function assignedGovProjects(email: string, projectIds: readonly st
   });
   return assignedOf(projectIds, rows.map((r) => ({ delivery_project_id: String(r.delivery_project_id), delivery_role: String(r.delivery_role) })));
 }
+
+/**
+ * GP1 (CC-20261205-sch1): mark each gov card `assignedToMe` for the viewer, with ONE assignment read for the whole list.
+ * Assigned contracts stay on Work (the Claude-tab row) and "My gov contracts"; the rest move to the Enterprise tab's
+ * "Active projects". An empty list makes no read.
+ * Failure: a read error marks EVERY card assigned (fail visible: each contract stays on Work, where it was before GP1, and
+ * none vanishes from both places) and calls `warn('gov_assigned_read_failed', err)` once.
+ */
+export async function markAssigned<T extends { projectId: string }>(cards: readonly T[], email: string,
+  read: (email: string, ids: readonly string[]) => Promise<string[]> = assignedGovProjects,
+  warn: (event: string, err: unknown) => void = () => undefined): Promise<Array<T & { assignedToMe: boolean }>> {
+  if (!cards.length) return [];
+  let mine: Set<string> | null;
+  try { mine = new Set(await read(email, cards.map((c) => c.projectId))); } catch (err) { warn('gov_assigned_read_failed', err); mine = null; }
+  return cards.map((c) => ({ ...c, assignedToMe: mine === null || mine.has(c.projectId) }));
+}

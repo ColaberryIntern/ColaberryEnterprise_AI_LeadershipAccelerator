@@ -12,16 +12,23 @@ import govWorkRoutes from './board/boardGovRoutes';
 import govAssignRoutes from './board/boardGovAssignRoutes';
 import govWorkTabRoutes from './board/boardGovWorkTabRoutes'; // GV2.1: a contract's three gated work tabs
 import govSectionRoutes from './board/boardGovSectionRoutes'; // GV2.2: the gov proposals lead's section
+import govProjectRoutes from './board/boardGovProjectRoutes'; // GP2: one contract's full proposal record + From Basecamp
 import govOnlineRoutes from './board/boardGovOnlineRoutes'; // GV3.2: gov Online now + messages
 import { registerAudience } from '../services/board/onlineNow';
+import { officeAudience } from '../services/board/officeAudience';
 import { govAudience } from '../services/board/govOnlineAudience';
 import govApprovalRoutes from './board/boardGovApprovalRoutes'; // GV2.3: the approval chain for one contract
-import govBriefsRoutes from './board/boardGovBriefsRoutes'; // GV3.1: the Brief buttons
+import govAskRoutes from './board/boardGovAskRoutes'; // GP3: Ask, a question to the interns on the contract's Basecamp to-do
+import govPagesRoutes from './board/boardGovPagesRoutes'; // GP5: the Needs summary (the Package Brief is /gov/:projectId/brief?view=package)
 import govAwardRoutes from './board/boardGovAwardRoutes'; // GV3.4: result, Ali's award approval, delivery build
 import queueRoutes from './board/boardQueueRoutes';
 import presenceRoutes from './board/boardPresenceRoutes';
 import roleRoutes from './board/boardRoleRoutes'; // AB1.1-AB1.5: role tabs + capability approvals
 import onlineRoutes from './board/boardOnlineRoutes'; // AB2.1: Online now + messages
+import officeRoutes from './board/boardOfficeRoutes'; // WC1.1: the Work Connect office
+import officeAgentRoutes from './board/boardOfficeAgentRoutes'; // WC1.3: the office AI agents (Cory, Maya)
+import officeChannelRoutes from './board/boardOfficeChannelRoutes'; // WC2.2: office text channels as chat
+import officeMemberRoutes from './board/boardOfficeMemberRoutes'; // WC3.2: owner maps a Discord member to a staff member
 import buildRoutes from './board/boardBuildRoutes'; // AB3.2, AB4.1, AB4.3: pause, the manager's tool step, the hand-over
 import onboardingRoutes from './board/boardOnboardingRoutes'; // 2026-12-03: staff onboarding card (approvers)
 import trackRoutes from './board/boardTrackRoutes';
@@ -96,7 +103,7 @@ const StateStr = z.string().regex(/^[0-9a-f]{32,96}$/);
 const Start = z.object({ email: Email, state: StateStr }).strict();
 const Verify = z.object({ email: Email, code: z.string().regex(/^\d{6}$/), state: StateStr }).strict();
 const MeOut = z.object({ email: z.string(), name: z.string(), known: z.boolean(), isApprover: z.boolean(), sections: z.array(z.string()),
-  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), staff: z.boolean().optional(),
+  govMember: z.boolean(), govProjects: z.array(z.string()), agentDomains: z.array(z.string()), govTeam: z.boolean().optional(), isGovDecider: z.boolean().optional(), isGovLead: z.boolean().optional(), staff: z.boolean().optional(),
   mgmtRole: z.string().nullable().optional(), // AB1.1: the role tab
   student: z.object({ enrollmentId: z.string(), cohortId: z.string().nullable(), activeProjectId: z.string().nullable() }).strict().optional() }).strict();
 const GovOut = z.object({ scope: z.enum(['all', 'member', 'none']), contracts: z.array(z.object({
@@ -166,18 +173,26 @@ router.use(builderRoutes);
 router.use(govOnlineRoutes);
 // GV3.2 merge point: the shared Online now panel (AB2.1) also shows the gov team to each other (interns <-> Sharath, Ali).
 registerAudience(govAudience);
-router.use(govBriefsRoutes); // GV3.1: before govWorkRoutes so /api/board/gov/brief is never read as /:projectId
+// WC2.1: the Work Connect office: every employee sees every employee (staff with staff only; interns unchanged).
+registerAudience(officeAudience);
+router.use(govPagesRoutes); // GP5: before govWorkRoutes so /api/board/gov/needs-summary is never read as /:projectId (GV3.1's /gov/brief?kind= is removed: 404)
 router.use(govAssignRoutes); // GV1.4: before govWorkRoutes so /api/board/gov/assign is never read as /:projectId
 router.use(govWorkTabRoutes);
 router.use(govApprovalRoutes);
 router.use(govAwardRoutes); // GV3.4: before govWorkRoutes (its /api/board/gov/:projectId routes)
 router.use(govSectionRoutes);
+router.use(govProjectRoutes);
+router.use(govAskRoutes);
 router.use(govWorkRoutes);
 router.use(queueRoutes);
 router.use(trackRoutes);
 router.use(presenceRoutes);
 router.use(roleRoutes);
 router.use(onlineRoutes);
+router.use(officeRoutes);
+router.use(officeAgentRoutes);
+router.use(officeChannelRoutes);
+router.use(officeMemberRoutes);
 router.use(buildRoutes);
 router.use(onboardingRoutes);
 router.use(briefRoutes);

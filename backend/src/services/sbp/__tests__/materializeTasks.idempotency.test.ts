@@ -525,3 +525,79 @@ describe('a platform-built project', () => {
     expect(taskTable.find((r) => r.story_id === CONNECTED_DEMO_STORY_ID)!.blocked_by).toBeNull();
   });
 });
+
+// ── execution_mode: the AI-or-human call, on the row rather than only in plan_json ──────────
+describe('execution_mode lands on the task row', () => {
+  /*
+   * The deriver's own branches are covered in taskExecutionMode.test.ts. What is proven here is
+   * the thing a unit test on a pure function cannot see: that the value survives the attrs
+   * builder, the findOrCreate and the update, and ends up on the row. `owner_agent` was always
+   * carried; its other half was being dropped on the floor.
+   */
+  const rosteredPlan = (autonomy: 'suggests' | 'acts_with_approval' | 'acts_autonomously'): BuildPlan => ({
+    ...plan,
+    agents: [{
+      id: 'AGENT-001',
+      name: 'Roster',
+      purpose: 'Keeps the roster right',
+      trigger_type: 'event',
+      trigger: 'A seat changes',
+      inputs: ['seat'],
+      outputs: ['roster'],
+      autonomy_level: autonomy,
+      approval_gates: [],
+      hard_rules: [],
+      escalation_rules: [],
+      skills: [],
+      owns: ['STORY-001', 'STORY-002'],
+    }],
+  } as BuildPlan);
+
+  const publishPlan = (p: BuildPlan) =>
+    materializePlanAsTasks(PROJECT, ENROLLMENT, p, { schedule, now: NOW });
+
+  const modeOf = (storyId: string) => taskTable.find((r) => r.story_id === storyId)!.execution_mode;
+
+  it('is null on a plan that was never agent-scoped, rather than defaulting to human', async () => {
+    // The base fixture declares no `agents`, which is the shape of every plan predating scoping.
+    await publish();
+    expect(modeOf('STORY-001')).toBeNull();
+  });
+
+  it("carries the owning agent's autonomy onto every story it owns", async () => {
+    await publishPlan(rosteredPlan('acts_autonomously'));
+    expect(modeOf('STORY-001')).toBe('ai_autonomous');
+    expect(modeOf('STORY-002')).toBe('ai_autonomous');
+  });
+
+  it('writes ai_with_approval when the agent waits for a person', async () => {
+    await publishPlan(rosteredPlan('acts_with_approval'));
+    expect(modeOf('STORY-001')).toBe('ai_with_approval');
+  });
+
+  it('writes human when the agent only suggests', async () => {
+    await publishPlan(rosteredPlan('suggests'));
+    expect(modeOf('STORY-001')).toBe('human');
+  });
+
+  it('republishing the same plan writes the same value and creates nothing', async () => {
+    const p = rosteredPlan('acts_with_approval');
+    await publishPlan(p);
+    const creates = taskTable.creates;
+    await publishPlan(p);
+    expect(modeOf('STORY-001')).toBe('ai_with_approval');
+    expect(taskTable.creates).toBe(creates);
+  });
+
+  it('a republish with a CHANGED roster updates the row, because the plan is the authority', async () => {
+    /*
+     * The other side of idempotency. Re-running must not accumulate, but it must also not pin a
+     * stale answer: if scoping demotes an agent between publishes, the row has to follow the
+     * plan rather than keep the call it was first given.
+     */
+    await publishPlan(rosteredPlan('acts_autonomously'));
+    expect(modeOf('STORY-001')).toBe('ai_autonomous');
+    await publishPlan(rosteredPlan('acts_with_approval'));
+    expect(modeOf('STORY-001')).toBe('ai_with_approval');
+  });
+});

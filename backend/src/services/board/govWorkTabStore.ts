@@ -10,16 +10,14 @@
 import { Op, QueryTypes } from 'sequelize';
 import { PROPOSAL_STORY_IDS } from '../sbp/proposalReadinessStories';
 import type { OpenedTab, StepStatus, WorkTabKey } from './govWorkTabs';
+import { WORK_TABS_DDL } from './govWorkTabsDdl';
 
 let ready: Promise<void> | null = null;
 async function db() {
   const { sequelize } = await import('../../config/database');
   if (!ready) {
     ready = (async () => {
-      await sequelize.query(`CREATE TABLE IF NOT EXISTS gov_work_tabs (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), delivery_project_id uuid NOT NULL, tab text NOT NULL,
-        opened_by text NOT NULL, instructions text NOT NULL, opened_at timestamptz NOT NULL DEFAULT NOW())`);
-      await sequelize.query(`CREATE UNIQUE INDEX IF NOT EXISTS gov_work_tabs_one_per_tab ON gov_work_tabs (delivery_project_id, tab)`);
+      for (const sql of WORK_TABS_DDL) await sequelize.query(sql);
     })().catch((err) => { ready = null; throw err; });
   }
   await ready;

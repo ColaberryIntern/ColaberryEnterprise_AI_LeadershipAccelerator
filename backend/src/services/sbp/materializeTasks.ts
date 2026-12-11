@@ -22,6 +22,7 @@ import StudentTaskList from '../../models/StudentTaskList';
 import StudentTask from '../../models/StudentTask';
 import { BuildPlan, PlanStory } from './planContract';
 import { buildStoryPrompt } from './buildStoryPrompt';
+import { executionModeFor } from './taskExecutionMode';
 import { Schedule } from './buildSchedule';
 import { COMMAND_CENTER_STORY_ID } from './commandCenterStory';
 import { commandCenterTaskColumns } from './commandCenterTaskColumns';
@@ -447,6 +448,9 @@ function taskAttrs(
     status: 'not_started',
     position,
     owner_agent: story.owner_agent ?? null,
+    // The agent's NAME is only half the answer; this is the other half, and the row had no way
+    // to say it before. Null when the plan was never agent-scoped (see taskExecutionMode.ts).
+    execution_mode: executionModeFor(plan, story),
     release_key: story.release,
     acceptance: story.acceptance ?? [],
     fulfills: story.fulfills ?? [],

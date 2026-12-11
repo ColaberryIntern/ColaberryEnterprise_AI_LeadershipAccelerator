@@ -134,11 +134,21 @@ describe('WEEK_BLUEPRINTS course lengths match what Claude Academy publishes', (
     expect(wrong).toEqual([]);
   });
 
-  it('leaves week 7 an explicit estimate, because Academy publishes no duration for it', () => {
-    // The one of the seven with nothing to measure against. Pinned so that a
-    // future pass does not quietly "correct" an honest estimate into a guess
-    // dressed up as a measurement.
-    expect(weekBlueprint(7)?.anthropic_course_minutes).toBe(35);
+  it('keeps week 7 at the figure the live card carries, since Academy publishes none', () => {
+    // The one of the seven with nothing to measure against, so this number can
+    // only come from somewhere else - and the only thing worse than an estimate
+    // is an estimate that disagrees with what students are actually shown.
+    //
+    // 45 is what the live Week 7 course card says (set on the backend by Swati;
+    // confirmed on prod 2026-12-09). While the code said 35, a forced re-publish
+    // of Week 7 or a seedSkilljarCards run would have walked the live card back
+    // to 35 - the regression this test now guards.
+    //
+    // Still pinned, for the reason it was pinned before: so a future pass cannot
+    // quietly "correct" a figure of known provenance into a guess dressed up as
+    // a measurement. If Academy publishes a duration, change this to it and say
+    // so on the line in weekBlueprints.ts.
+    expect(weekBlueprint(7)?.anthropic_course_minutes).toBe(45);
   });
 
   it('keeps the week 3 and 4 split summing to the whole course', () => {
