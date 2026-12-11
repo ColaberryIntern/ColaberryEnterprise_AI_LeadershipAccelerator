@@ -27,6 +27,7 @@ Every question went with option A:
 |---|---|---|
 | Brand rules exist | The seed has no runner. Emoji, placement rate and hashtag cap are not enforced | BE1.2 is a runnable, idempotent seed. It adds 6 rules to the brand's rule set |
 | `ChannelAccount.scopes` / `health` | `granted_scopes`, `missing_scopes`, `last_health_*` | Read those fields. No schema change |
+| A LinkedIn reconnect warning reaches Ali | Warns at 14 days, in the UI only (overviewHealth.ts EXPIRY_WARNING_DAYS). No email. Tokens cannot be refreshed (linkedInAdapter refreshCredential throws), so Ali reconnects about every 60 days | BE1.5 adds a daily check that emails Ali at 7 days and shows the warning in the tab, keyed (account, date) |
 | `MediaAsset.duration` / `rights` | `duration_ms`, `rights_holder`, `rights_expires_at` | Same |
 | A Synapse tab that also works on a phone | SYNAPSE is a VS Code extension | One service, two route sets: `/api/admin/marketing/brand-content/*` (the phone page) and `/api/board/brand-engine/*` (SYNAPSE) |
 | A landing page form | No form (PH1) | Doors go to `/ai-pilot` and the Monday sign-up, with `?tl=<short code>` carried through |
