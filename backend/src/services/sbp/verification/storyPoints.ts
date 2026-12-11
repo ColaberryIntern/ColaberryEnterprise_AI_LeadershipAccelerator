@@ -22,6 +22,7 @@ import { getPublishedPlan } from '../planStore';
 import type { BuildPlan } from '../planContract';
 import { COMMAND_CENTER_STORY_ID, COMMAND_CENTER_ACCEPTANCE } from '../commandCenterStory';
 import { CONNECTED_DEMO_STORY_ID, CONNECTED_DEMO_ACCEPTANCE } from '../connectedDemoStory';
+import { PRODUCT_DEMO_STORY_ID, PRODUCT_DEMO_ACCEPTANCE } from '../productDemoStory';
 import {
   domainCommandCenterStoryId,
   COMMAND_CENTER_ACCEPTANCE as DOMAIN_COMMAND_CENTER_ACCEPTANCE,
@@ -138,6 +139,13 @@ export function planStorySpecs(
    * change that creates the opportunity for it rather than after somebody loses a week's credit.
    */
   connectedDemo = false,
+  /**
+   * Whether STORY-950 is on this build. Added for the same reason `connectedDemo` was: a task
+   * that can be materialized, built and pushed but never graded is a week of a student's credit
+   * that nothing pays. Defaults false, so every existing caller grades exactly what it grades
+   * today.
+   */
+  productDemo = false,
 ): PlanStorySpec[] {
   const planSpecs: PlanStorySpec[] = (plan.stories ?? []).map((s) => ({
     id: s.id,
@@ -147,13 +155,21 @@ export function planStorySpecs(
     ? planSpecs
     : [...planSpecs, { id: commandCenter.id, acceptance: [...commandCenter.acceptance] }];
 
-  if (!connectedDemo) return withCommandCenter;
-  // The same defensive dedup: a plan carrying its own STORY-900 is the authority on it.
-  return withCommandCenter.some((s) => s.id === CONNECTED_DEMO_STORY_ID)
+  // The same defensive dedup in both steps: a plan carrying its own copy of either story is the
+  // authority on it. Written as two guarded appends rather than an early return, so that turning
+  // the connected demo off does not silently take the product demo with it.
+  const withConnectedDemo = !connectedDemo || withCommandCenter.some((s) => s.id === CONNECTED_DEMO_STORY_ID)
     ? withCommandCenter
     : [...withCommandCenter, {
       id: CONNECTED_DEMO_STORY_ID,
       acceptance: [...CONNECTED_DEMO_ACCEPTANCE],
+    }];
+
+  return !productDemo || withConnectedDemo.some((s) => s.id === PRODUCT_DEMO_STORY_ID)
+    ? withConnectedDemo
+    : [...withConnectedDemo, {
+      id: PRODUCT_DEMO_STORY_ID,
+      acceptance: [...PRODUCT_DEMO_ACCEPTANCE],
     }];
 }
 

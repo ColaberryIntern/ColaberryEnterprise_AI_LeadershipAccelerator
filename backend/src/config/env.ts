@@ -274,6 +274,12 @@ export const env = {
   // services/sbp/connectedDemoFlag.ts for why a read path that consulted this variable instead
   // of the board would orphan a story the student had already been asked to build.
   sbpConnectedDemo: (process.env.SBP_CONNECTED_DEMO ?? 'off').trim(),
+  // Who gets the Product Demo story (STORY-950) on their build: the presentation that shows the
+  // client what is being built FOR them, as opposed to how it gets built (the Command Center) or
+  // what it looks like running (the connected demo). Third of the three surfaces, and the last,
+  // because it links to the other two. Same 'off' (default) / 'all' / enrollment-id shape, and
+  // the same "off means off for NEW builds only" rule - see services/sbp/productDemoFlag.ts.
+  sbpProductDemo: (process.env.SBP_PRODUCT_DEMO ?? 'off').trim(),
   // L13.7: the MASTER SWITCH for platform-built Command Centers and demos: 'on', or anything else
   // for off. It does not choose projects. Each build says for itself whether the platform makes these
   // pages (`setupMode: 'platform'`, client demos only) or the student does (the default), because each
