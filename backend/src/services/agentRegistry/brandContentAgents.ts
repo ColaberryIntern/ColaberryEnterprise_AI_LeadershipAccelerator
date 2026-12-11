@@ -49,7 +49,9 @@ export const BRAND_CONTENT_ENTRIES: AgentSeedEntry[] = [
       'Friday at 3:00 PM Central, for each brand whose content program is enabled: lays out next Monday to Sunday\'s 14 '
       + 'slots and matches waiting ideas to them by pillar, format and source. A slot with no fitting idea stays open with a '
       + 'reason; nothing is generated to fill it. A video slot without media posts in its fallback format, marked needs '
-      + 'media. Attaches the mix report and flags a week over its caps. Re-running changes nothing. Runs only while the '
+      + 'media. Attaches the mix report and flags a week over its caps, then drafts each planned slot from its idea alone '
+      + '(unsourced facts become placeholders that block approval; stops at the brand\'s daily AI limit with one email). '
+      + 'Re-running changes nothing. Runs only while the '
       + 'Brand Content Engine is switched on.',
   },
   {

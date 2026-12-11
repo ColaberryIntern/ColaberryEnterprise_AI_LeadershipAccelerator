@@ -72,6 +72,18 @@ export const YOUTUBE_LINK_RULE: ProhibitedClaim = {
   reason: 'YouTube link in a LinkedIn post body. Never link YouTube from LinkedIn; upload the clip natively.',
 };
 
+/**
+ * Placeholders block approval (BE3.4, BCE-16). The drafter writes `[number of steps]` for a fact the source
+ * does not have, and `[check: 40%]` for one it could not trace to the source. Every approval path runs
+ * validateItem first (sendForApproval and schedule both gate on it), so a draft with one cannot be approved
+ * until Ali fills it in or removes it. Same shape as the composer's findPlaceholders.
+ */
+export const PLACEHOLDER_RULE: ProhibitedClaim = {
+  id: 'bce-no-placeholder',
+  pattern: '\\[[^\\]\\n]{2,60}\\]',
+  reason: 'Unresolved [placeholder]. Fill it in or remove it before this post can be approved.',
+};
+
 export const BRAND_CONTENT_PROHIBITED: readonly ProhibitedClaim[] = [
   EM_DASH_RULE,
   FREE_CLAIM_RULE,
@@ -81,6 +93,7 @@ export const BRAND_CONTENT_PROHIBITED: readonly ProhibitedClaim[] = [
   HASHTAG_CAP_RULE,
   TRAINING_AS_TALENT_RULE,
   YOUTUBE_LINK_RULE,
+  PLACEHOLDER_RULE,
 ];
 
 /**

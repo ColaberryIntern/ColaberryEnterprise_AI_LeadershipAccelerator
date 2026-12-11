@@ -12,6 +12,10 @@ jest.mock('../../brandContent/plannerJob', () => ({
   runBrandPlanner: jest.fn().mockResolvedValue({}),
   defaultPlannerDeps: jest.fn(() => ({ marker: 'planner' })),
 }));
+jest.mock('../../brandContent/drafter', () => ({
+  runBrandDrafter: jest.fn().mockResolvedValue({}),
+  defaultDrafterDeps: jest.fn(() => ({ marker: 'drafter' })),
+}));
 
 import fs from 'fs';
 import path from 'path';
@@ -21,6 +25,7 @@ import { runBrandLinkedInHealth } from '../../brandContent/linkedInHealthJob';
 import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
 import { runBrandIdeaSources } from '../../brandContent/ideaSourcesJob';
 import { runBrandPlanner } from '../../brandContent/plannerJob';
+import { runBrandDrafter } from '../../brandContent/drafter';
 import {
   registerBrandContentCrons, BRAND_LINKEDIN_HEALTH_AGENT, BRAND_LINKEDIN_HEALTH_SCHEDULE,
   BRAND_IDEA_SOURCES_AGENT, BRAND_IDEA_SOURCES_SCHEDULE,
@@ -37,6 +42,7 @@ beforeEach(() => {
   (runBrandLinkedInHealth as jest.Mock).mockClear();
   (runBrandIdeaSources as jest.Mock).mockClear();
   (runBrandPlanner as jest.Mock).mockClear();
+  (runBrandDrafter as jest.Mock).mockClear();
   (instrumentCronJob as jest.Mock).mockClear();
 });
 
@@ -111,6 +117,8 @@ it.each([
   await settle();
   expect(instrumentCronJob).toHaveBeenCalledWith((agent as () => string)(), expect.any(Function));
   expect(runBrandPlanner).toHaveBeenCalledWith(mode, { marker: 'planner' });
+  expect(runBrandDrafter).toHaveBeenCalledWith({ marker: 'drafter' }); // BE3.4: drafts follow the plan in the same run
+  expect((runBrandPlanner as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((runBrandDrafter as jest.Mock).mock.invocationCallOrder[0]);
   expect(runBrandIdeaSources).not.toHaveBeenCalled();
 
   (instrumentCronJob as jest.Mock).mockImplementationOnce(() => Promise.reject(Object.assign(new Error('db down'), { name: 'SequelizeConnectionError' })));

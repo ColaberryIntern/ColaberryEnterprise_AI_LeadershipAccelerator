@@ -17,7 +17,8 @@ import { whenBrandContentEnabled } from '../brandContent/flag';
  *
  * BrandPlannerWeekly, Friday 3:00 PM Central, and BrandPlannerDaily, 5:30 AM Central (BE3.3): plan next
  * week's 14 slots, then fill newly opened ones (services/brandContent/plannerJob.ts). Idempotent: every
- * slot and idea write is guarded.
+ * slot and idea write is guarded. Each run then drafts the planned slots (BE3.4, services/brandContent/drafter.ts),
+ * stopping at the brand's daily AI cap.
  */
 export const BRAND_LINKEDIN_HEALTH_AGENT = 'BrandLinkedInHealth';
 export const BRAND_LINKEDIN_HEALTH_SCHEDULE = '5 8 * * *';
@@ -50,6 +51,8 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
       instrumentCronJob('BrandPlannerWeekly', async () => {
         const { runBrandPlanner, defaultPlannerDeps } = await import('../brandContent/plannerJob');
         await runBrandPlanner('weekly', defaultPlannerDeps());
+        const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
+        await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_weekly_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });
@@ -58,6 +61,8 @@ export function registerBrandContentCrons(env: NodeJS.ProcessEnv = process.env):
       instrumentCronJob('BrandPlannerDaily', async () => {
         const { runBrandPlanner, defaultPlannerDeps } = await import('../brandContent/plannerJob');
         await runBrandPlanner('daily', defaultPlannerDeps());
+        const { runBrandDrafter, defaultDrafterDeps } = await import('../brandContent/drafter');
+        await runBrandDrafter(defaultDrafterDeps()); // BE3.4: draft what was just planned
       }).catch((err) => {
         console.error(JSON.stringify({ level: 'error', service: 'backend', event: 'brand_planner_daily_cron_failed', outcome: 'failure', error_class: err instanceof Error ? err.name : 'Unknown' }));
       });

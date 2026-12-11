@@ -28,6 +28,7 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     ['bce-no-placement-rate', 'Our placement rate is the best in Texas.', 'I placed the agent at the start of the workflow.'],
     ['bce-no-placement-rate', '92% of our graduates were hired within six months.', 'We cut 92% of the manual steps.'],
     ['bce-no-implied-partnership', 'Built in partnership with Microsoft.', 'Built with Microsoft Copilot as one of the tools.'],
+    ['bce-no-placeholder', 'We cut the review from [number of days] days to one.', 'We cut the review to one day, see note [1].'],
     ['bce-no-implied-partnership', 'This method is endorsed by industry leaders.', 'An industry leader asked how we split the work.'],
     ['bce-max-three-hashtags', 'One idea.\n\n#AI #Agents #Workflow #Automation', 'One idea.\n\n#AI #Agents #Workflow'],
     ['bce-training-not-talent', 'Need staff? Colaberry Training supplies talent for your team.', 'Colaberry Training is where people learn to build with AI.'],
