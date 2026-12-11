@@ -3,7 +3,7 @@
 **Intensive:** 2 — Create Your AI Team  
 **Theme:** Prompt Engineering + Enterprise Prompt Library  
 **Type:** Colaberry-original (no dedicated Anthropic Claude Academy course)  
-**Background course:** Claude 101 (pre-program, already completed by all students)  
+**Background course:** Claude Code 101 (pre-program, already completed by all students)  
 **Architecture Day:** Monday 2026-08-18  
 **Build Day:** Thursday 2026-08-21  
 **BC ticket:** https://app.basecamp.com/3945211/buckets/47502609/todos/9984355775  

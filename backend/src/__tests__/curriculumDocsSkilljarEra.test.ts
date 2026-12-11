@@ -122,4 +122,17 @@ describe('curriculum documents name Claude Academy, or say they are historical',
       'claude-with-the-anthropic-api'
     );
   });
+
+  it('drops the retired course names, not just the retired host', () => {
+    // Two of these courses were renamed, not merely moved. A document that still
+    // says "Claude 101" or "Claude with the Anthropic API" sends a student looking
+    // for a course Academy does not list - and it reads as fixed, because the
+    // Skilljar host is already gone from the line.
+    const retired = ['Claude 101', 'claude-101', 'Claude with the Anthropic API'];
+    const stale = REWRITTEN.flatMap((rel) => {
+      const src = read(rel);
+      return retired.filter((name) => src.includes(name)).map((name) => `${rel}: ${name}`);
+    });
+    expect(stale).toEqual([]);
+  });
 });
