@@ -140,8 +140,17 @@ export function numbersIn(text: string): NumToken[] {
 
 const valuesOf = (texts: string[]): Set<number> => new Set(texts.flatMap((t) => numbersIn(t).map((n) => n.value)));
 
+/**
+ * Every amount a proposal is allowed to state. The deposit belongs here (C0.7): it is as much a catalog price as
+ * the bounds are, and leaving it out meant a draft that correctly quoted "$7,777 down" had that figure stripped
+ * and replaced with the placeholder - punishing the only correct way to describe the offer.
+ *
+ * NOTE this set is global across the services on one brief, not scoped to the service a milestone belongs to. It
+ * is a permission list, not a per-line price: once a figure is on any matched service it may appear on any line.
+ */
 export function catalogPrices(services: readonly BriefService[]): Set<number> {
-  return new Set(services.flatMap((s) => [s.priceMin, s.priceMax]).filter((n): n is number => typeof n === 'number'));
+  return new Set(services.flatMap((s) => [s.priceMin, s.priceMax, s.deposit ?? null])
+    .filter((n): n is number => typeof n === 'number'));
 }
 
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;

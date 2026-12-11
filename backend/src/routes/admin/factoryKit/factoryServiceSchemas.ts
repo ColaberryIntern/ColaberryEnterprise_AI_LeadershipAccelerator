@@ -32,6 +32,9 @@ const serviceBase = z.object({
   priceUnit: z.enum(PRICE_UNITS).nullable().optional(),
   typicalWeeks: z.number().int().min(1).max(MAX_WEEKS).nullable().optional(),
   demoUrl: z.string().url().max(500).nullable().optional(),
+  // C0.7: a one-off deposit alongside the recurring price. Same `money` shape as the bounds, so the same
+  // negative/absurd-amount rejection applies without a second rule to keep in step.
+  deposit: money,
 });
 
 type PriceBounds = { priceMin?: number | null; priceMax?: number | null };

@@ -25,6 +25,8 @@ export interface ServiceOfferingAttributes {
   price_unit?: string | null;
   typical_weeks?: number | null;
   demo_url?: string | null;
+  /** C0.7: one-off deposit taken alongside the recurring price. NUMERIC, so pg returns a string. */
+  deposit_usd?: string | number | null;
   created_by?: string | null;
   created_at?: Date;
   updated_at?: Date;
@@ -48,6 +50,7 @@ class ServiceOffering extends Model<ServiceOfferingAttributes> implements Servic
   declare price_unit: string | null;
   declare typical_weeks: number | null;
   declare demo_url: string | null;
+  declare deposit_usd: string | number | null;
   declare created_by: string | null;
   declare created_at: Date;
   declare updated_at: Date;
@@ -72,6 +75,7 @@ ServiceOffering.init(
     price_unit: { type: DataTypes.TEXT, allowNull: true },
     typical_weeks: { type: DataTypes.INTEGER, allowNull: true },
     demo_url: { type: DataTypes.TEXT, allowNull: true },
+    deposit_usd: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
     created_by: { type: DataTypes.TEXT, allowNull: true },
   },
   { sequelize, tableName: 'service_offerings', timestamps: true, underscored: true },

@@ -56,6 +56,36 @@ describe('prices only from the catalog', () => {
     expect(checks.priceViolations).toEqual(['$8,000']);
     expect(needsRegen).toBe(true);
   });
+  /**
+   * C0.7. Before the deposit joined the allow-set, a draft that CORRECTLY stated "$7,777 down" had that figure
+   * stripped and replaced with the placeholder, and the letter's own sentence flagged as an invented price. The
+   * only accurate way to describe the offer was the one the guardrail punished.
+   */
+  it('a deposit is a catalog price: it survives in a milestone and in the letter', () => {
+    const g = grounding();
+    g.services[0].deposit = 7777;
+    const { draft, checks, needsRegen } = check(
+      raw({ milestones: [{ name: 'Start', weeks: 1, price: 7777 }], coverLetter: 'We start on a $7,777 deposit.' }), g,
+    );
+    expect(draft.milestones[0].price).toBe('$7,777');
+    expect(checks.priceViolations).toEqual([]);
+    expect(checks.milestonePricesReset).toBe(0);
+    expect(needsRegen).toBe(false);
+  });
+
+  it('the prompt tells the model the deposit is on top of the price, not a discount on it', () => {
+    const g = grounding();
+    g.services[0].deposit = 7777;
+    expect(draftPrompt(g).user).toContain('deposit $7,777 taken once, on top of the recurring price');
+  });
+
+  it('a deposit on one service does not make an unrelated amount quotable', () => {
+    const g = grounding();
+    g.services[0].deposit = 7777;
+    const { checks } = check(raw({ milestones: [], coverLetter: 'A $9,999 deposit gets us started.' }), g);
+    expect(checks.priceViolations).toEqual(['$9,999']);
+  });
+
   it('an unpriced service yields [PRICE: Ali to set] and the prompt says so', () => {
     const g = grounding({ services: [{ ...grounding().services[0], priceMin: null, priceMax: null }] });
     const { draft } = check(raw({ milestones: [{ name: 'Build', weeks: 6, price: 6000 }], coverLetter: 'We would build it in 6 weeks.' }), g);

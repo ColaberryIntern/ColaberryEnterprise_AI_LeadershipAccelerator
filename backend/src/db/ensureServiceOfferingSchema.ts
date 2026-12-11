@@ -10,7 +10,7 @@
  *   service_offerings — one row per offering: name/description/category, keywords + NAICS + PSC codes (JSONB string
  *                       arrays used by the deterministic matcher), free-text past_performance, an internal owner,
  *                       and status (active|growth|retired), plus nullable price_min/price_max/price_unit/
- *                       typical_weeks/demo_url (MK1.1, additive ADD COLUMN IF NOT EXISTS).
+ *                       typical_weeks/demo_url (MK1.1) and deposit_usd (C0.7), all additive ADD COLUMN IF NOT EXISTS.
  */
 import { sequelize } from '../config/database';
 
@@ -48,6 +48,13 @@ export const SERVICE_OFFERING_STATEMENTS: ReadonlyArray<string> = [
   `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_unit TEXT`,
   `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS typical_weeks INTEGER`,
   `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS demo_url TEXT`,
+  // C0.7: a deposit taken once at the start, on top of the recurring price. Added because three of the six offers
+  // approved on 2026-12-11 could not be stored at all - a build priced "$888 a month after $7,777 down" had
+  // nowhere to put the $7,777, so a proposal drafted from the catalog quoted the monthly and silently omitted a
+  // five-figure charge. Nullable with no default: empty means "no deposit", which is what every existing row means.
+  // price_unit stays plain TEXT with no CHECK constraint, exactly as the five MK1.1 columns left it, so widening
+  // the allowed units to include 'person' is an application-level change and needs no DDL at all.
+  `ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS deposit_usd NUMERIC(12,2)`,
 ];
 
 export async function ensureServiceOfferingSchema(): Promise<void> {

@@ -29,7 +29,7 @@ const STATUS_LABEL: Readonly<Record<string, string>> = { new: 'Stored', scored: 
 
 export interface BriefService {
   id: string; name: string; description: string | null; priceMin: number | null; priceMax: number | null;
-  priceUnit: string | null; typicalWeeks: number | null; demoUrl: string | null;
+  priceUnit: string | null; typicalWeeks: number | null; demoUrl: string | null; deposit?: number | null;
 }
 export interface BriefCaseStudy { id: string; title: string; url: string }
 export interface BriefEvent { fromStatus: string | null; toStatus: string; actor: string; at: Date; note: string | null }
@@ -41,15 +41,22 @@ export function safeHref(u: string | null | undefined): string | null {
 }
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-const PER: Readonly<Record<string, string>> = { project: 'per project', month: 'per month', hour: 'per hour' };
+const PER: Readonly<Record<string, string>> = { project: 'per project', month: 'per month', hour: 'per hour', person: 'per person' };
 
-/** "$5,000 to $12,000 per project", "from $5,000", or "not priced yet". */
-export function priceRange(s: Pick<BriefService, 'priceMin' | 'priceMax' | 'priceUnit'>): string {
+/**
+ * "$5,000 to $12,000 per project", "from $5,000", "$888 per month after $7,777 down", or "not priced yet".
+ *
+ * The deposit is appended rather than given its own sentence because every caller renders this one string, so a
+ * separate field would have to be remembered in each of them - and the one that forgot would quote a recurring
+ * price with a five-figure charge missing. A deposit with no recurring price still reads correctly on its own.
+ */
+export function priceRange(s: Pick<BriefService, 'priceMin' | 'priceMax' | 'priceUnit' | 'deposit'>): string {
   const per = s.priceUnit ? ` ${PER[s.priceUnit] ?? `per ${s.priceUnit}`}` : '';
-  if (s.priceMin != null && s.priceMax != null) return s.priceMin === s.priceMax ? `${usd(s.priceMin)}${per}` : `${usd(s.priceMin)} to ${usd(s.priceMax)}${per}`;
-  if (s.priceMin != null) return `from ${usd(s.priceMin)}${per}`;
-  if (s.priceMax != null) return `up to ${usd(s.priceMax)}${per}`;
-  return 'not priced yet';
+  const down = s.deposit != null ? ` after ${usd(s.deposit)} down` : '';
+  if (s.priceMin != null && s.priceMax != null) return (s.priceMin === s.priceMax ? `${usd(s.priceMin)}${per}` : `${usd(s.priceMin)} to ${usd(s.priceMax)}${per}`) + down;
+  if (s.priceMin != null) return `from ${usd(s.priceMin)}${per}${down}`;
+  if (s.priceMax != null) return `up to ${usd(s.priceMax)}${per}${down}`;
+  return s.deposit != null ? `${usd(s.deposit)} down, nothing recurring` : 'not priced yet';
 }
 
 export function budgetText(o: Pick<Opportunity, 'budgetType' | 'budgetMin' | 'budgetMax'>): string {
