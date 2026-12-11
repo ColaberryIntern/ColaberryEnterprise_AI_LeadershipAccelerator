@@ -109,11 +109,18 @@ describe('curriculum documents name Claude Academy, or say they are historical',
   });
 
   it('sends the two still-assigned background courses to live Academy pages', () => {
-    // Pinned by slug, not by host. Week 3's course was renamed: the old slug
-    // claude-with-the-anthropic-api 404s on Academy, so swapping only the host
-    // would leave a dead link that reads as fixed.
+    // Pinned by slug, not by host. Week 3's course was RENAMED: the old slug
+    // claude-with-the-anthropic-api 404s on Academy (see the sibling guard
+    // academyCourseLinks.contract.test.ts), so swapping only the host would leave
+    // a dead link that reads as fixed.
+    //
+    // Week 4's background course was NOT renamed. Claude 101 is still its own
+    // course on Academy - 13 lessons, its own completion badge - and it is a
+    // different course from Claude Code 101, which is week 1's. The repo's own
+    // reference appendix lists them separately. So this one keeps its slug and
+    // changes only its host.
     expect(read('curriculum/week-04-prompt-engineering.md')).toContain(
-      'https://academy.claude.com/courses/claude-code-101'
+      'https://academy.claude.com/courses/claude-101'
     );
     expect(read('curriculum/week-09-reliability-engineering.md')).toContain(
       'https://academy.claude.com/courses/building-with-the-claude-api'
@@ -123,12 +130,20 @@ describe('curriculum documents name Claude Academy, or say they are historical',
     );
   });
 
-  it('drops the retired course names, not just the retired host', () => {
-    // Two of these courses were renamed, not merely moved. A document that still
-    // says "Claude 101" or "Claude with the Anthropic API" sends a student looking
-    // for a course Academy does not list - and it reads as fixed, because the
-    // Skilljar host is already gone from the line.
-    const retired = ['Claude 101', 'claude-101', 'Claude with the Anthropic API'];
+  it('drops the retired course name, not just the retired host', () => {
+    // One of these courses was renamed rather than merely moved. A document that
+    // still says "Claude with the Anthropic API" sends a student looking for a
+    // course Academy does not list - and it reads as fixed, because the Skilljar
+    // host is already gone from the line.
+    //
+    // "Claude 101" is deliberately NOT in this list. It was here for one commit,
+    // on the assumption that it had become "Claude Code 101". That was wrong:
+    // academy.claude.com/courses/claude-101 is a live course of its own, and this
+    // repo's own reference appendix (TRAINING_INTEGRATION_PLAN.md, Appendix B)
+    // lists Claude 101 and Claude Code 101 as two separate courses. A guard that
+    // pins a wrong rename is worse than no guard, because it makes the error
+    // mandatory.
+    const retired = ['Claude with the Anthropic API', 'claude-with-the-anthropic-api'];
     const stale = REWRITTEN.flatMap((rel) => {
       const src = read(rel);
       return retired.filter((name) => src.includes(name)).map((name) => `${rel}: ${name}`);
