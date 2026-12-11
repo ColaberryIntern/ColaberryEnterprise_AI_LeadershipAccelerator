@@ -91,6 +91,13 @@ describe('BE1.5 days are Central calendar days', () => {
     expect(centralDaysUntil(at, new Date('2026-12-12T06:00:00Z'))).toBe(6); // midnight CST Dec 12
   });
 
+  it('counts across the year boundary: Dec 28 to Jan 4 is 7 days, to Jan 5 is 8', () => {
+    const now = new Date('2026-12-28T14:05:00Z');
+    expect(centralDaysUntil('2027-01-04T18:00:00Z', now)).toBe(7);
+    expect(reconnectVerdict(account({ access_token_expires_at: '2027-01-05T18:00:00Z' }), now)).toEqual({ kind: 'ok', daysLeft: 8 });
+    expect(businessEventId(ACC, new Date('2027-01-01T05:30:00Z'))).toBe(`brand-linkedin-reconnect:${ACC}:2026-12-31`); // 11:30 PM CST Dec 31
+  });
+
   it('holds across the March DST change', () => {
     expect(centralDaysUntil('2027-03-16T12:00:00Z', new Date('2027-03-09T12:00:00Z'))).toBe(7);
   });

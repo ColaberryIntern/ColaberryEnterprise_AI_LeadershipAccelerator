@@ -2,6 +2,7 @@ import brandProfile from './seedData/brand_profile.json';
 import weeklySlots from './seedData/weekly_slots.json';
 import { brandContentRuleSet } from './brandContentRules';
 import type { RuleSetDraft } from '../content/brandGovernanceSeed';
+import type { GridSlotSpec } from './slotGrid';
 
 /**
  * What the Brand Content Engine seed writes (BE1.2). Pure: no database, so the whole plan is
@@ -33,7 +34,7 @@ export const DEFAULT_DAILY_AI_CAP_USD = 5;
 export interface ProgramSeed {
   voice: Record<string, unknown>;
   pillars: Array<{ key: string; label: string; min_per_week: number; max_per_week: number }>;
-  slot_grid: { slot_times_local: Record<string, string>; slots: unknown[] };
+  slot_grid: { slot_times_local: Record<string, string>; slots: GridSlotSpec[] };
   series: unknown[];
   ctas: Record<string, { text: string; destination: string | null; open_decision: boolean }>;
   link_placement: 'end_of_post' | 'first_comment';
