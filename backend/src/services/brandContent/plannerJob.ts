@@ -12,6 +12,7 @@
  * still runs. Every write is guarded (plannerStore.ts), so the next run, or a manual re-run, finishes the
  * work with no duplicate. A fill that loses a race to the approval queue is skipped and counted, not retried.
  */
+import { randomUUID } from 'crypto';
 import { centralDateKey } from '../centralDate';
 import { listPrograms, type ProgramView } from './programStore';
 import { suggestableIdeas } from './ideasInbox';
@@ -27,6 +28,8 @@ export interface PlannerDeps {
   ideas: (brandId: string) => Promise<PlanIdea[]>;
   store: PlanStore;
   now: () => Date;
+  /** One id per run, on every log line of that run (CLAUDE.md Observability). */
+  correlationId?: () => string;
 }
 
 const loadIdeas = async (brandId: string): Promise<PlanIdea[]> => (await suggestableIdeas(brandId)).map((i) => ({
@@ -46,7 +49,7 @@ export interface PlannerResult { mode: 'weekly' | 'daily'; today: string; weeks:
 export const nextMonday = (today: string): string => addDays(today, 7 - isoWeekday(today));
 export const thisMonday = (today: string): string => addDays(today, -isoWeekday(today));
 
-export async function planBrandWeek(program: ProgramView, weekStart: string, create: boolean, d: PlannerDeps): Promise<WeekReport> {
+export async function planBrandWeek(program: ProgramView, weekStart: string, create: boolean, d: PlannerDeps, cid: string = randomUUID()): Promise<WeekReport> {
   const fields = program.fields as unknown as SlotGridProgram & { pillars: PillarCap[] };
   const grid = slotGrid(fields, weekStart);
   const sources = new Map(grid.map((g) => {
@@ -85,12 +88,13 @@ export async function planBrandWeek(program: ProgramView, weekStart: string, cre
   if (existing.length || report.created) await d.store.attachMix(program.brand_id, dates, plan.mix);
   report.mix_ok = plan.mix.ok;
   report.mix_lines = plan.mix.lines;
-  if (!plan.mix.ok) log('warn', 'brand_planner_mix_flagged', { brand_id: program.brand_id, week_start: weekStart, problems: plan.mix.problems });
+  if (!plan.mix.ok) log('warn', 'brand_planner_mix_flagged', cid, { brand_id: program.brand_id, week_start: weekStart, problems: plan.mix.problems });
   return report;
 }
 
 export async function runBrandPlanner(mode: 'weekly' | 'daily', d: PlannerDeps = defaultPlannerDeps()): Promise<PlannerResult> {
   const started = Date.now();
+  const cid = (d.correlationId ?? randomUUID)();
   const today = centralDateKey(d.now().getTime());
   const result: PlannerResult = { mode, today, weeks: [], failed: [] };
   const weeks: Array<[string, boolean]> = mode === 'weekly' ? [[nextMonday(today), true]] : [[thisMonday(today), true], [nextMonday(today), false]];
@@ -98,25 +102,25 @@ export async function runBrandPlanner(mode: 'weekly' | 'daily', d: PlannerDeps =
     if (program.fields.enabled !== true) continue;
     try {
       for (const [weekStart, create] of weeks) {
-        const report = await planBrandWeek(program, weekStart, create, d);
+        const report = await planBrandWeek(program, weekStart, create, d, cid);
         result.weeks.push(report);
-        log('info', 'brand_planner_week', { mode, ...report, open: report.open.length });
+        log('info', 'brand_planner_week', cid, { mode, ...report, open: report.open.length });
       }
     } catch (err) {
       const errorClass = (err as { error_class?: string; name?: string })?.error_class ?? (err as Error)?.name ?? 'UnknownError';
       result.failed.push({ brand_id: program.brand_id, error_class: errorClass });
-      log('error', 'brand_planner_brand_failed', { mode, brand_id: program.brand_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, errorClass);
+      log('error', 'brand_planner_brand_failed', cid, { mode, brand_id: program.brand_id, message: String((err as Error)?.message ?? '').slice(0, 200) }, errorClass);
     }
   }
-  log(result.failed.length ? 'error' : 'info', 'brand_planner_run', {
+  log(result.failed.length ? 'error' : 'info', 'brand_planner_run', cid, {
     mode, today, weeks: result.weeks.length, failed: result.failed.length, planned: result.weeks.reduce((n, w) => n + w.planned + w.needs_media, 0), duration_ms: Date.now() - started,
   }, result.failed.length ? 'PartialFailure' : undefined);
   return result;
 }
 
-function log(level: 'info' | 'warn' | 'error', event: string, context: Record<string, unknown>, errorClass?: string): void {
+function log(level: 'info' | 'warn' | 'error', event: string, correlationId: string, context: Record<string, unknown>, errorClass?: string): void {
   const line = JSON.stringify({
-    timestamp: new Date().toISOString(), level, service: 'brand_content', event,
+    timestamp: new Date().toISOString(), level, service: 'brand_content', event, correlation_id: correlationId,
     outcome: errorClass ? (errorClass === 'PartialFailure' ? 'partial' : 'failure') : (level === 'warn' ? 'partial' : 'success'),
     ...(errorClass ? { error_class: errorClass } : {}), context,
   });

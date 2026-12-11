@@ -218,6 +218,15 @@ describe('daily run', () => {
 });
 
 describe('job isolation and the switch', () => {
+  it('every log line of one run carries the same correlation id', async () => {
+    const w = world();
+    w.add('pov', { pillar: 'pov' });
+    await runBrandPlanner('daily', { ...w.deps(), correlationId: () => 'run-123' });
+    const lines = [...logSpy.mock.calls, ...errSpy.mock.calls].map((c) => JSON.parse(c[0]));
+    expect(lines.length).toBeGreaterThanOrEqual(3);
+    expect(lines.every((l) => l.correlation_id === 'run-123')).toBe(true);
+  });
+
   it('a disabled program is skipped; one brand failing is logged and the next brand still plans', async () => {
     const w = world();
     w.add('pov', { pillar: 'pov' });

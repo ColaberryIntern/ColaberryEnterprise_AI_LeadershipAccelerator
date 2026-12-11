@@ -59,6 +59,9 @@ export const sequelizePlanStore: PlanStore = {
       );
       // Only the nested idea state changes (jsonb_set), guarded on it still being 'new'. Through the model, so
       // no raw SQL ever updates content_items (brandDryRunPublish.test.ts guards that no status bypasses approval).
+      // The two 'as never' casts: Sequelize's update() types accept neither a Fn as an attribute value nor a
+      // nested JSON path key ('metadata.idea.state') in where, though both work at runtime (ideaStore.ts
+      // queries the same path). brandPlanner.integration.test.ts proves the write and both guards on Postgres.
       const [ideaRows] = await ContentItem.update(
         { metadata: sequelize.fn('jsonb_set', sequelize.col('metadata'), '{idea,state}', '"planned"') } as never,
         { where: { id: ideaId, brand_id: brandId, status: 'idea', 'metadata.idea.state': 'new' } as never, transaction },
