@@ -99,7 +99,40 @@ describe('POST /api/portal/career-prep/interviews', () => {
     mockPractice.mockResolvedValue({ id: 'p9', practiceUntil: '2026-11-19' });
     const res = await request(app()).post(url).set('Authorization', token()).send({ mode: 'practice', role: 'AI Engineer', type: 'behavioral' });
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ id: 'p9', source: 'practice', practiceUntil: '2026-11-19' });
+    expect(res.body).toEqual({ id: 'p9', source: 'practice', practiceUntil: '2026-11-19', questions: null });
+  });
+
+  describe('Practice now with a pasted job posting', () => {
+    const practice = { mode: 'practice', role: 'BI Developer', type: 'technical', company: 'Acme Gear', jdText: 'Own 60 Power BI semantic models and move logic into governed T-SQL tables.' };
+
+    it('passes the company and posting through for the signed-in student and returns the questions', async () => {
+      mockPractice.mockResolvedValue({ id: 'p10', practiceUntil: '2026-12-14', duplicate: false, questions: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5'] });
+      const res = await request(app()).post(url).set('Authorization', token()).send(practice);
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ id: 'p10', source: 'practice', practiceUntil: '2026-12-14', questions: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5'] });
+      expect(mockPractice).toHaveBeenCalledWith('enr-ali', { role: 'BI Developer', type: 'technical', company: 'Acme Gear', jdText: practice.jdText });
+    });
+
+    it('answers 200 for a repeat within the dedupe window', async () => {
+      mockPractice.mockResolvedValue({ id: 'p10', practiceUntil: '2026-12-14', duplicate: true, questions: null });
+      expect((await request(app()).post(url).set('Authorization', token()).send(practice)).status).toBe(200);
+    });
+
+    it.each([
+      ['a company over 120 characters', { ...practice, company: 'x'.repeat(121) }],
+      ['a blank company', { ...practice, company: '   ' }],
+      ['a posting over 20,000 characters', { ...practice, jdText: 'x'.repeat(20_001) }],
+      ['a date (practice has none)', { ...practice, startsAt: '2026-12-15T15:00:00Z' }],
+      ['an extra field (another student id)', { ...practice, enrollmentId: 'enr-2' }],
+    ])('400s %s without calling the service', async (_n, body) => {
+      expect((await request(app()).post(url).set('Authorization', token()).send(body)).status).toBe(400);
+      expect(mockPractice).not.toHaveBeenCalled();
+    });
+
+    it('401s without a token', async () => {
+      expect((await request(app()).post(url).send(practice)).status).toBe(401);
+      expect(mockPractice).not.toHaveBeenCalled();
+    });
   });
 
   it('500s plainly when the save fails', async () => {

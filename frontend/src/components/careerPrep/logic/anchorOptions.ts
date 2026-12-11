@@ -5,7 +5,7 @@ import { interviewWhen } from './careerPrepCopy';
 /**
  * Career Prep v27 (CP3.3): the anchor cards (kit P4.3) and the "what your data says" block.
  * Pure. Real interviews come first, soonest first, each with its readiness bar when one exists;
- * then "Add an interview" and "Create one for me". Every insight line is built from a metric that
+ * then "Add an interview" and "Practice now". Every insight line is built from a metric that
  * exists; with no data there is no insight block at all.
  */
 export const ADD_ID = 'add';
@@ -39,7 +39,7 @@ export function anchorCards(interviews: PrepInterview[]): OptionCard[] {
     ...real,
     ...undated,
     { id: ADD_ID, icon: 'add-circle-line', title: 'Add an interview', line: 'Paste the job description or the invite. I will build your prep from it.' },
-    { id: CREATE_ID, icon: 'magic-line', title: 'Create one for me', line: 'No interview yet? I will set up a realistic practice one for the job you want.' },
+    { id: CREATE_ID, icon: 'magic-line', title: 'Practice now', line: 'No interview booked? Paste a job posting and practice for it. No date needed.' },
   ];
 }
 
