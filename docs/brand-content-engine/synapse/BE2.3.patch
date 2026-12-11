@@ -484,7 +484,7 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
 +module.exports = { css, js };
 diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/extension/brandwire.js tb-be23/extension/brandwire.js
 --- tb-be23-base/extension/brandwire.js	1969-12-31 18:00:00.000000000 -0600
-+++ tb-be23/extension/brandwire.js	2026-12-11 08:34:17.103601200 -0600
++++ tb-be23/extension/brandwire.js	2026-12-11 08:36:53.896929000 -0600
 @@ -0,0 +1,229 @@
 +'use strict';
 +// Brand engine tab controller (full build only; Brand Content Engine BE2.3, CC-20261210-86k5). Reads and writes Enterprise's
@@ -822,6 +822,21 @@ diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exc
  show(page);
  addEventListener('message',e=>{if(e.data&&e.data.groups&&e.data.groups.needs)draw(e.data)});
  api.postMessage({type:'ready'});
+diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/libnoautotest.js tb-be23/libnoautotest.js
+--- tb-be23-base/libnoautotest.js	2026-12-11 08:17:11.976689700 -0600
++++ tb-be23/libnoautotest.js	2026-12-11 09:25:36.016949100 -0600
+@@ -216,7 +216,10 @@
+     // onclick. The "m" posts are the E-Intake links drawer (eintakelinks.js xlinks), whose ONLY send is its own buttons'
+     // onclick with { type: 'xl', act, id }; eintakebriefpage's btn() is a button onclick too. None is an install message.
+     'eintakebriefpage.js (page) m', 'eintakebriefpage.js (page) m', 'eintakeview.js (page) m', 'eintakeview.js (page) {type,id}', 'entview.js (page) m',
+-    'marketview.js (page) {type,id:r.id,...(extra||{})}', 'marketview.js (page) {type}'];
++    'marketview.js (page) {type,id:r.id,...(extra||{})}', 'marketview.js (page) {type}',
++    // BE2.3 (CC-20261210-86k5): the Brand engine page (full build only) posts bqapprove/bqedit/bqmove/bqskip only from
++    // bqbtn()'s onclick; none is an install message.
++    'brandview.js (page) {type,id:s.id}'];
+   assert.deepStrictEqual(posts.sort(), [...OWN_PANEL_HELPERS].sort());
+   // The dispatch in extension.js and libwire.js routes them only from the message handler.
+   for (const re of [/lgadd/, /lmremove/, /lup/, /lgpull/]) assert.ok(HOST.some((h) => h.file === 'libwire.js' && re.test(h.sf.text)), String(re));
 diff -ruN '--exclude=*.vsix' '--exclude=vsix-manifest*' '--exclude=shots' '--exclude=state.json' '--exclude=*.log' '--exclude=*.json' tb-be23-base/package.py tb-be23/package.py
 --- tb-be23-base/package.py	2026-12-11 08:17:12.086139400 -0600
 +++ tb-be23/package.py	2026-12-11 08:21:24.595488500 -0600
