@@ -1,17 +1,27 @@
 /**
  * serviceOfferingPricing - the pricing/delivery fields of a service offering (Marketplace Intake MK1.1,
- * CC-20261206-ab28): price_min, price_max, price_unit, typical_weeks, demo_url. Pure: no ORM, no I/O.
+ * CC-20261206-ab28): price_min, price_max, price_unit, typical_weeks, demo_url, and deposit_usd (C0.7).
+ * Pure: no ORM, no I/O.
  *
  * Every field is optional and nullable. Empty means "not priced yet": the marketplace proposal drafter then writes the
  * literal "[PRICE: Ali to set]" rather than inventing a number. Real prices are entered by a person in the admin page
  * and live only in the database; this repo is public, so no real price may appear in code, seeds or tests.
  *
  * Failure modes handled: price_min > price_max (also across a PATCH that sends only one bound, because the check runs
- * on the MERGED values), an unknown unit, a non-integer or < 1 duration, a negative or absurd price, a non-http(s)
- * demo link. Each raises ServicePricingError, which routes map to 400. Not handled here: currency (USD assumed).
+ * on the MERGED values), an unknown unit, a non-integer or < 1 duration, a negative or absurd price, a negative or
+ * absurd deposit, a non-http(s) demo link. Each raises ServicePricingError, which routes map to 400. Not handled
+ * here: currency (USD assumed), and whether a deposit without a recurring price makes commercial sense - a one-off
+ * project legitimately has a deposit and no retainer, so that pairing is a business judgment, not a data error.
  */
 
-export const PRICE_UNITS = ['project', 'month', 'hour'] as const;
+/**
+ * What a price is charged against. 'person' was added in C0.7: the six-month cohort is sold per head, and with
+ * only project/month/hour it had to be stored as a project price - which under-quotes a twenty-person cohort by
+ * twenty times. A unit that cannot express the offer is worse than no price, because the proposal drafter trusts
+ * the catalog absolutely. price_unit is plain TEXT with no CHECK constraint, so widening this list is the whole
+ * change; the stored rows are untouched.
+ */
+export const PRICE_UNITS = ['project', 'month', 'hour', 'person'] as const;
 export type PriceUnit = (typeof PRICE_UNITS)[number];
 
 /** An amount above this is a typo, not a quote (one billion USD). Not a price: named so the price-agreement check (scripts/checkPriceAgreement.js) does not read it as a private price constant. */
@@ -30,6 +40,8 @@ export interface ServicePricing {
   priceUnit?: PriceUnit | null;
   typicalWeeks?: number | null;
   demoUrl?: string | null;
+  /** C0.7: taken once at the start, ON TOP of the recurring price. Not a substitute for it. */
+  deposit?: number | null;
 }
 
 /** The snake_case columns, exactly as stored. */
@@ -39,6 +51,7 @@ export interface ServicePricingColumns {
   price_unit: PriceUnit | null;
   typical_weeks: number | null;
   demo_url: string | null;
+  deposit_usd: number | null;
 }
 
 /** The stored row as it arrives from pg: NUMERIC columns come back as strings, so any column may be a string. */
@@ -59,6 +72,7 @@ export function pricingFromRow(r: Record<string, unknown>): Required<ServicePric
     priceUnit: (PRICE_UNITS as readonly string[]).includes(String(r.price_unit)) ? (r.price_unit as PriceUnit) : null,
     typicalWeeks: typeof r.typical_weeks === 'number' ? r.typical_weeks : toMoney(r.typical_weeks),
     demoUrl: typeof r.demo_url === 'string' && r.demo_url !== '' ? r.demo_url : null,
+    deposit: toMoney(r.deposit_usd),
   };
 }
 
@@ -88,9 +102,11 @@ export function mergePricing(stored: StoredPricing, patch: ServicePricing): Serv
     price_unit: pick('priceUnit'),
     typical_weeks: pick('typicalWeeks'),
     demo_url: typeof pick('demoUrl') === 'string' ? (pick('demoUrl') as string).trim() || null : null,
+    deposit_usd: pick('deposit'),
   };
   checkPrice('Minimum price', out.price_min);
   checkPrice('Maximum price', out.price_max);
+  checkPrice('Deposit', out.deposit_usd);
   if (out.price_min !== null && out.price_max !== null && out.price_min > out.price_max) {
     throw new ServicePricingError('Minimum price cannot be more than the maximum price.');
   }
@@ -106,5 +122,5 @@ export function mergePricing(stored: StoredPricing, patch: ServicePricing): Serv
 
 /** True when the patch carries any pricing key (so an unrelated edit never re-validates stored pricing). */
 export function touchesPricing(patch: ServicePricing): boolean {
-  return (['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl'] as const).some((k) => patch[k] !== undefined);
+  return (['priceMin', 'priceMax', 'priceUnit', 'typicalWeeks', 'demoUrl', 'deposit'] as const).some((k) => patch[k] !== undefined);
 }
