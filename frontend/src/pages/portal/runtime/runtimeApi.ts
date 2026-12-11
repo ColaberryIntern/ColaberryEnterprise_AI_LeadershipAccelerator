@@ -1,4 +1,5 @@
 import portalApi, { keepaliveConfig } from '../../../utils/portalApi';
+import { markWatchProgressSaved } from '../../../components/timeline/watchProgressRefresh';
 import type { AttachmentRef } from '../../../services/agentAttachmentApi';
 
 /**
@@ -201,8 +202,16 @@ export const runtimeApi = {
   promptLab: (cardId: string, prompt: string, output?: string) => portalApi.post(`/api/portal/runtime/cards/${cardId}/prompt-lab`, { prompt, output }).then((r) => r.data as PromptEval),
   complete: (cardId: string, work?: string, reflection?: string) => portalApi.post(`/api/portal/runtime/cards/${cardId}/complete`, { work, reflection }).then((r) => r.data as { outcome: any; artifact: any; readiness: Readiness }),
   // `exiting` (C119): the learner is leaving the page, so send it as keepalive to survive unload.
+  // Marks progress dirty on SUCCESS so a feed showing this card can refetch when the
+  // drawer closes (watchProgressRefresh.ts). Marked here rather than in the drawer
+  // because every watch surface - drawer, inline tile, ambient media - comes through
+  // these two calls, so none of them has to remember. A REJECTED beat marks nothing:
+  // it changed no server state, and VideoEmbed re-credits the seconds and retries.
   watch: (cardId: string, beat: { delta_s: number; position_s?: number | null; duration_s?: number | null; provider?: string | null }, exiting?: boolean) =>
-    portalApi.post(`/api/portal/runtime/cards/${cardId}/watch`, beat, keepaliveConfig(exiting)).then((r) => r.data as { watched_pct: number; required_pct: number | null; met: boolean }),
+    portalApi.post(`/api/portal/runtime/cards/${cardId}/watch`, beat, keepaliveConfig(exiting)).then((r) => {
+      markWatchProgressSaved();
+      return r.data as { watched_pct: number; required_pct: number | null; met: boolean };
+    }),
   // Current watch verdict, no write: hydrates Mark complete on open so it starts dimmed until the bar is met,
   // and carries the stored playhead so the player can resume where the student left off.
   watchVerdict: (cardId: string) =>
@@ -217,7 +226,10 @@ export const runtimeApi = {
   // playback beat → verdict → collect. 75% bar, 35 / 10 points, server-authoritative.
   mediaWatch: (kind: 'podcast' | 'testimonial', id: string, beat: { delta_s: number; position_s?: number | null; duration_s?: number | null; provider?: string | null }, exiting?: boolean) =>
     portalApi.post(`/api/portal/runtime/today/media/${kind}/${encodeURIComponent(id)}/watch`, beat, keepaliveConfig(exiting))
-      .then((r) => r.data as { watched_pct: number; required_pct: number; met: boolean }),
+      .then((r) => {
+        markWatchProgressSaved();
+        return r.data as { watched_pct: number; required_pct: number; met: boolean };
+      }),
   mediaVerdict: (kind: 'podcast' | 'testimonial', id: string) =>
     portalApi.get(`/api/portal/runtime/today/media/${kind}/${encodeURIComponent(id)}/watch`)
       .then((r) => r.data as { watched_pct: number; required_pct: number; met: boolean }),

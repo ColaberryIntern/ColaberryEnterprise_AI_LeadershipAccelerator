@@ -156,11 +156,23 @@ describe('WEEK_BLUEPRINTS course lengths match what Claude Academy publishes', (
     // weeks, so if someone updates the total and not the parts, the two cards
     // together promise less time than the course actually takes - and nothing
     // before this test would have said so. 227 + 259 summed to the old 486;
-    // 252 + 288 sums to the measured 540.
+    // 250 + 290 sums to the published 540, and those are the two numbers the live
+    // cards carry, so the sum is the invariant and the parts are the live values.
     const total = weekBlueprint(3)?.anthropic_course_minutes;
     const part1 = weekBlueprint(3)?.anthropic_course_card?.minutes;
     const part2 = weekBlueprint(4)?.anthropic_course_card?.minutes;
     expect(total).toBe(540);
     expect((part1 ?? 0) + (part2 ?? 0)).toBe(total);
+  });
+
+  it('keeps the week 3 and 4 parts on the minutes the live cards carry', () => {
+    // The sum test above passes for any pair adding to 540, including the old
+    // 252/288, which matched no card. These two numbers are what students see on
+    // the live Part 1 and Part 2 cards (checked on production 2026-12-10), and a
+    // forced re-publish or a seedSkilljarCards run writes the blueprint's numbers
+    // onto the cards - so a quiet edit here silently changes what students are
+    // promised. 250 = 31 of 67 lessons, 290 = 36 of 67, both of the published 540.
+    expect(weekBlueprint(3)?.anthropic_course_card?.minutes).toBe(250);
+    expect(weekBlueprint(4)?.anthropic_course_card?.minutes).toBe(290);
   });
 });

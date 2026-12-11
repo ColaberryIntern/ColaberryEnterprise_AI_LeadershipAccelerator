@@ -35,7 +35,7 @@ Intensive is a stand-alone, stackable seminar with its own shippable deliverable
 
 ## 2. The 12 weeks × 4 intensives, mapped to Anthropic Academy
 
-Every Anthropic URL is `https://anthropic.skilljar.com/<slug>`. `status` records fit confidence so the
+Every Anthropic URL is `https://academy.claude.com/courses/<slug>`. `status` records fit confidence so the
 Composer can flag weeks that are Colaberry-authored vs. a confirmed Academy course.
 
 ### Intensive 1 — Build Your AI Foundation  (Weeks 1–3)
@@ -45,7 +45,7 @@ Composer can flag weeks that are Colaberry-authored vs. a confirmed Academy cour
 |----|------------|------------------|------|--------|
 | 1 | Claude Code Foundations + Workspace | Claude Code 101 | `claude-code-101` | confirmed |
 | 2 | Agent Skills (build 3 skills) | Introduction to agent skills | `introduction-to-agent-skills` | confirmed |
-| 3 | Claude API + Workflow Assistant | Building with the Claude API | `claude-with-the-anthropic-api` | confirmed |
+| 3 | Claude API + Workflow Assistant | Building with the Claude API | `building-with-the-claude-api` | confirmed |
 
 ### Intensive 2 — Create Your AI Team  (Weeks 4–6)
 *Stand-alone value: Enterprise Prompt Library + Multi-agent system + Coordination patterns · Build due Thu 2026-08-20*
