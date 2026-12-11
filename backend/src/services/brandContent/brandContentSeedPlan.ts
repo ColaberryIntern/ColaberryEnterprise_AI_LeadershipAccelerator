@@ -32,7 +32,7 @@ export const DEFAULT_DAILY_AI_CAP_USD = 5;
 
 export interface ProgramSeed {
   voice: Record<string, unknown>;
-  pillars: unknown[];
+  pillars: Array<{ key: string; label: string; min_per_week: number; max_per_week: number }>;
   slot_grid: { slot_times_local: Record<string, string>; slots: unknown[] };
   series: unknown[];
   ctas: Record<string, { text: string; destination: string | null; open_decision: boolean }>;
