@@ -40,6 +40,7 @@ import {
   productDemoStoryDoc,
   productDemoStorySeed,
 } from './productDemoStory';
+import { buildProgressSeeds } from './progressSeeds';
 import { demoKitFiles } from './demoKit';
 import type { RepoWriteAccess } from './repoConnect/connectionAccess';
 import {
@@ -177,6 +178,12 @@ export interface RenderContext {
    * until it deliberately passes this.
    */
   productDemo?: boolean;
+  /**
+   * STORY-000 is ONE story covering all three surfaces, so `.colaberry/progress.json`
+   * gets ONE entry rather than three. Three entries against one board row would have the
+   * portal grading three stories a student holds one task for.
+   */
+  threeSurfaces?: boolean;
   /** L13.4: the platform built the Command Center and demo. OMITTED MEANS STORY-000 is rendered. */
   setupRetired?: boolean;
 }
@@ -424,34 +431,16 @@ export function renderDocs(plan: BuildPlan, ctx: RenderContext = {}): RenderedFi
   // rejected. repoWriter merges this over whatever is already in the repo so a
   // republish does not wipe the student's ticks.
   //
-  // STORY-000 is seeded here too, for the same reason its doc is rendered above:
-  // without an entry, the agent had to AUTHOR the story block and every one of its
-  // criterion sentences from scratch, which is precisely the retyping this file
-  // exists to remove. Seeded, it flips booleans like every other story.
-  // `renderProgressFile` sorts by id, so STORY-000 lands first and the output
-  // stays byte-identical across renders — repoWriter's content-hash idempotency
-  // depends on that. repoWriter then MERGES this over the file already in the
-  // repo, so adding the skeleton cannot reset a flag the student has set.
-  //
-  // The override's criteria are the SIX the portal grades, so seeding them here is what finally
-  // makes the two sides agree. `mergeProgressFile` maps over the RENDERED stories, so the stale
-  // bare `STORY-000` entry already sitting in a domain builder's repo is dropped on the next sync
-  // rather than left beside the real one — the file self-heals, which the markdown cannot.
-  const progressSeeds: PlanStorySeed[] = [
-    ...byKey(plan.stories, (s) => s.id),
-    ...(addsCommandCenter
-      ? [override
-        ? { id: override.storyId, release: override.release, acceptance: [...override.acceptance] }
-        : commandCenterStorySeed()]
-      : []),
-    // Seeded for the same reason STORY-000 is: without an entry the agent retypes the acceptance
-    // criteria from memory, and the verifier then matches nothing it wrote. `rendersDemo` and
-    // not `ctx.connectedDemo`, so a plan that carries its own STORY-900 is seeded from the plan.
-    ...(rendersDemo ? [connectedDemoStorySeed()] : []),
-    // Same again for STORY-950, and `rendersProductDemo` rather than `ctx.productDemo`, so a
-    // plan that carries its own copy is seeded from the plan.
-    ...(rendersProductDemo ? [productDemoStorySeed()] : []),
-  ];
+  // The seed list, and the reasoning behind every branch in it, lives in progressSeeds.ts:
+  // this file was 511 lines against a 500-line ceiling and that block was most of the weight.
+  const progressSeeds: PlanStorySeed[] = buildProgressSeeds({
+    planSeeds: byKey(plan.stories, (s) => s.id),
+    addsCommandCenter,
+    override,
+    rendersDemo,
+    rendersProductDemo,
+    threeSurfaces: ctx.threeSurfaces === true,
+  });
   files.push({
     path: PROGRESS_FILE_PATH,
     content: serialiseProgressFile(
