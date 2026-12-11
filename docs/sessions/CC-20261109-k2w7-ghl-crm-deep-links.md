@@ -191,3 +191,72 @@ rewrite, which is ESCALATE-tier.
   a code one.
 - **The two GHL Private Integration Tokens do not exist yet** (BC 10584007787, due 2026-12-09). This change makes
   links work without them. Contact *writes* still wait on the tokens, and Claude may not mint a production secret.
+
+---
+
+## Deployed and production-verified, 2026-12-11
+
+Merged as `2c8548fa2`. Deployed in registry mode at `866d4c51b3c9ae935738bd59caaa336df6a274ca`.
+
+**The image build for my own merge was cancelled**, 103 seconds after it started, because PR #4851 merged behind
+it. That is the documented "successive merges cancel the image build" behaviour, and registry mode no-ops without a
+published image, so the deploy would have refused. Rather than racing a second build, `866d4c51b3` was confirmed to
+contain `2c8548fa2` (`git merge-base --is-ancestor`, with the reverse checked as a control) and its image was
+deployed. The honest consequence: this deploy also shipped PR #4851's already-merged work.
+
+### Sequence as actually run
+
+| step | evidence |
+|---|---|
+| Pre-deploy job check | no started-without-finished markers in 30 min of container logs, 0 error-level lines; the 4 AM report window had passed |
+| Migration, before | column absent (0); `control_must_be_one` = 1, `control_must_be_zero` = 0 |
+| Migration | `BEGIN / ALTER TABLE / COMMENT / CREATE INDEX / COMMIT` |
+| Migration, after | column present, index `idx_leads_ghl_account_key` present, controls unchanged |
+| Migration, re-run | both objects "already exists, skipping" — idempotent |
+| Deploy dry run | guards passed at `866d4c51`, stopped before Docker |
+| Deploy | digests verified against the published images *before* pulling; both containers on the verified image; backend answered in 25s |
+| Deploy marker | `ghlContactUrlsForLeads` confirmed inside `backend:/app/dist/services/leads/ghlContactLinkBatch.js` |
+| Backfill dry run | 8,623 candidates: 5,525 `default`, 2,088 `cora`, 1,010 `school_of_data_analytics` |
+| Backfill applied | wrote 8,623; "still unrecorded" = 0 |
+| Written rows | confirmed by querying `leads` directly, not from the script's own output |
+| Backfill re-run | 0 candidates, 0 written — idempotent in production |
+
+### What the write actually changed, measured before applying
+
+Every account key was resolved through the deployed resolver *first*, per source, so the direction of the change was
+known rather than assumed:
+
+| sources | leads | link before | link after | |
+|---|---|---|---|---|
+| `ccpp_winback`, `ccpp_alumni`, `alumni` | 5,481 | `ttBtJmxo…` (School) | `JFWwp8q7…` (Agent Cory AI) | **moved** |
+| `free_signup`, `open_house`, `popup`, thank-you, `contact`, `catalog_request`, `strategy_call` | 1,054 | unchanged | unchanged | same |
+| `apollo`, `ai-pilot-cold`, `website`, `advisory` | 2,088 | no link | no link | same |
+
+5,481 + 1,054 + 2,088 = 8,623, matching the baseline exactly.
+
+**The 5,481 figure was reached four independent ways and agreed each time:** counting alumni contacts in Agent Cory
+AI (2026-12-10), predicting from the frozen source-group map, measuring through the live resolver, and counting the
+Explorer feed rows whose account changed. That agreement — not the code — is the reason to trust the direction.
+
+### Live verification after the apply
+
+Real production leads resolved through the deployed code: `ccpp_winback` and `ccpp_alumni` → Agent Cory AI;
+`open_house` and `free_signup` → School; `apollo` → no link. Control (malformed contact id) → no link.
+
+Explorer ranking feed, the surface Kes reported: **1,095 of 1,507 rows carry a `ghl_url`**, 1,005 to School and
+**90 to Agent Cory AI** — precisely the 90 misdirected alumni rows measured on 2026-12-10. Controls: a well-formed
+but absent enrollment UUID returns no row, and empty input returns no row.
+
+One control had to be re-run honestly. The first attempt passed a non-UUID string to `personLinksFor`, which threw a
+Postgres cast error instead of returning nothing — a type-level guarantee, but not the control that was designed, so
+it was repeated with a well-formed absent UUID before being treated as a pass.
+
+### The open question from the section above is now answered
+
+`ghlContactUrl('website', …)` returning NULL was predicted here to be "a settings gap rather than a code one", and
+that is what it is: the `cora` account key has no location configured in production, so all 2,088 leads routed to it
+resolve to no link. Pre-existing, unaffected by this change in either direction, and now its own ticket:
+https://app.basecamp.com/3945211/buckets/7463955/todos/10598417100 (due 2026-12-18).
+
+Deep-links ticket left **OPEN** for review, with the verification recorded on it:
+https://app.basecamp.com/3945211/buckets/7463955/todos/10585845295#__recording_10598417054
