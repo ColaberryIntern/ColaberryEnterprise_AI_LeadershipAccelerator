@@ -11,12 +11,14 @@
  *
  * Failure modes it handles: an invalid spec (CarouselSpecError, before any browser starts); a render that
  * times out or fails (renderTicketPdf's own error, rethrown with the class kept); a PDF that is not one LinkedIn
- * takes (CarouselPdfError with the reasons). It never attaches a PDF that failed its checks. Not handled here:
- * where the steps come from (the drafter does not emit structured steps yet; a caller passes a spec).
+ * takes, or a slide whose text does not fit even at the smallest type (CarouselPdfError with the reasons, naming the
+ * slide; measured in the browser before printing, because the slides hide overflow rather than spill it). It never
+ * attaches a PDF that failed its checks. Not handled here: where the steps come from (the drafter does not emit
+ * structured steps yet; a caller passes a spec).
  */
 import { createHash } from 'crypto';
 import { z } from 'zod';
-import { renderTicketPdf, countPdfPages } from '../ops/ticketPdf';
+import { renderTicketPdf, countPdfPages, TicketPdfError } from '../ops/ticketPdf';
 import { looksLikePdf, probePdf } from '../media/pdfProbe';
 import { carouselHtml, MAX_STEP_CHARS, SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX, type CarouselSpec } from './carouselTemplate';
 
@@ -78,14 +80,25 @@ export function carouselPdfProblems(pdf: Buffer, expectedSlides: number): string
 export interface RenderedCarousel { pdf: Buffer; slides: number; sha256: string; title: string; filename: string }
 export type PdfRenderer = (html: string) => Promise<Buffer>;
 
+/** Every slide and task list is measured before printing (refuseOverflow): text hidden by a full slide is a refusal, never a silent cut. */
+export const OVERFLOW_SELECTOR = '.slide, .slide .tasks';
 export const defaultRenderer: PdfRenderer = (html) =>
-  renderTicketPdf(html, { size: { width: `${SLIDE_WIDTH_PX}px`, height: `${SLIDE_HEIGHT_PX}px` } });
+  renderTicketPdf(html, { size: { width: `${SLIDE_WIDTH_PX}px`, height: `${SLIDE_HEIGHT_PX}px` }, refuseOverflow: OVERFLOW_SELECTOR });
 
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'carousel';
 
 export async function renderCarousel(input: unknown, render: PdfRenderer = defaultRenderer): Promise<RenderedCarousel> {
   const spec = parseCarouselSpec(input);
-  const pdf = fixPdfDates(await render(carouselHtml(spec)));
+  let raw: Buffer;
+  try {
+    raw = await render(carouselHtml(spec));
+  } catch (e) {
+    if (e instanceof TicketPdfError && e.error_class === 'Overflow') {
+      throw new CarouselPdfError(e.overflowing.map((where) => `${where} holds more text than fits on the slide; shorten it or split the step.`));
+    }
+    throw e;
+  }
+  const pdf = fixPdfDates(raw);
   const slides = slideCount(spec);
   const reasons = carouselPdfProblems(pdf, slides);
   if (reasons.length) throw new CarouselPdfError(reasons);

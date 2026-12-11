@@ -5,10 +5,12 @@
 const route = jest.fn();
 const pdf = jest.fn();
 const close = jest.fn().mockResolvedValue(undefined);
+const emulateMedia = jest.fn();
+const evalAll = jest.fn();
 jest.mock('playwright', () => ({
   chromium: {
     launch: jest.fn(async () => ({
-      newPage: async () => ({ route: (p: string, fn: (r: { abort: () => void }) => void) => route(p, fn), setContent: jest.fn(), pdf }),
+      newPage: async () => ({ route: (p: string, fn: (r: { abort: () => void }) => void) => route(p, fn), setContent: jest.fn(), pdf, emulateMedia, $$eval: evalAll }),
       close,
     })),
   },
@@ -60,4 +62,23 @@ it('size (BE3.5) renders a fixed page with no margin and no Letter format', asyn
   const opts = pdf.mock.calls[0][0];
   expect(opts).toMatchObject({ width: '1080px', height: '1350px', margin: { top: '0', bottom: '0', left: '0', right: '0' }, printBackground: true });
   expect(opts).not.toHaveProperty('format');
+});
+
+it('refuseOverflow: measures in print layout first and refuses, naming each overflowing element, with no PDF made', async () => {
+  evalAll.mockResolvedValue(['Step 2 (Split) tasks']);
+  await expect(renderTicketPdf('<p>x</p>', { refuseOverflow: '.slide' })).rejects.toMatchObject({ error_class: 'Overflow', overflowing: ['Step 2 (Split) tasks'] });
+  expect(emulateMedia).toHaveBeenCalledWith({ media: 'print' });
+  expect(evalAll).toHaveBeenCalledWith('.slide', expect.any(Function));
+  expect(pdf).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalled();
+});
+
+it('refuseOverflow: nothing overflowing prints as usual; without the option nothing is measured', async () => {
+  evalAll.mockResolvedValue([]);
+  pdf.mockResolvedValue(pages(2));
+  expect(countPdfPages(await renderTicketPdf('<p>x</p>', { refuseOverflow: '.slide' }))).toBe(2);
+  evalAll.mockClear(); emulateMedia.mockClear();
+  await renderTicketPdf('<p>x</p>');
+  expect(evalAll).not.toHaveBeenCalled();
+  expect(emulateMedia).not.toHaveBeenCalled();
 });

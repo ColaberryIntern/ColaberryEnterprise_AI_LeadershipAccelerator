@@ -7,9 +7,12 @@
  *   slides 2..n+1    one per step (Map, Split, Rebuild, Redeploy), each task amber for a person, blue for an agent
  *   last slide       one next step
  *
- * No external fonts, images or scripts: the renderer refuses every network request, and the output must be
- * byte-stable across renders (the asset is keyed on its checksum). Long task names wrap; a crowded step
- * shrinks its type so a slide never spills onto a second page.
+ * No external fonts or images: the renderer refuses every network request, and the output must be byte-stable
+ * across renders (the asset is keyed on its checksum). Long task names wrap. Type starts at a size picked from the
+ * text length; then FIT_SCRIPT (inline, no network) shrinks any headline or task list that still holds more than its
+ * box, 1px at a time down to a floor, because widths depend on the letters (all-caps or "W" runs are far wider than
+ * mixed case). Whatever still does not fit at the floor is left overflowing on purpose: the renderer measures every
+ * slide (refuseOverflow) and refuses the render rather than print a slide with tasks cut off.
  */
 
 export interface CarouselTask { text: string; owner: 'person' | 'agent' }
@@ -54,19 +57,23 @@ function stepSlide(step: CarouselStep, index: number, total: number, brand: stri
   const px = taskFontPx(step.tasks);
   const people = step.tasks.filter((t) => t.owner === 'person').length;
   const tasks = step.tasks.map((t) => `<li class="task ${t.owner}"><span class="who">${t.owner === 'person' ? 'Person' : 'Agent'}</span><span class="txt">${esc(t.text)}</span></li>`).join('');
-  return `<section class="slide"><div class="top"><span class="tag">Step ${index} of ${total}</span><span class="brand">${esc(brand)}</span></div>
+  return `<section class="slide" data-fit="${esc('Step ' + index + ' (' + step.name + ')')}"><div class="top"><span class="tag">Step ${index} of ${total}</span><span class="brand">${esc(brand)}</span></div>
 <h2 style="font-size:${headPx(step.name, 96, 16)}px">${esc(step.name)}</h2>${step.caption ? `<p class="cap">${esc(step.caption)}</p>` : ''}
-<ul class="tasks" style="font-size:${px}px">${tasks}</ul>
+<ul class="tasks" data-fit="${esc('Step ' + index + ' (' + step.name + ') tasks')}" style="font-size:${px}px">${tasks}</ul>
 <div class="foot"><span class="key"><i class="sw person"></i>Person ${people}</span><span class="key"><i class="sw agent"></i>Agent ${step.tasks.length - people}</span></div></section>`;
 }
 
+/** Shrinks overflowing task lists, then overflowing headlines, to a floor. Same input, same layout engine: same result. */
+export const FIT_SCRIPT = "(function(){function fit(el,box,floor){var px=parseFloat(getComputedStyle(el).fontSize);while(box.scrollHeight>box.clientHeight+1&&px>floor){px-=1;el.style.fontSize=px+'px';}}"
+  + "document.querySelectorAll('.slide').forEach(function(s){var t=s.querySelector('.tasks');if(t)fit(t,t,14);var h=s.querySelector('h1,h2');if(h)fit(h,s,32);if(t)fit(t,t,12);});})();";
+
 export function carouselHtml(spec: CarouselSpec): string {
   const n = taskCount(spec);
-  const cover = `<section class="slide cover"><div class="top"><span class="tag">The Human / Agent Split</span><span class="brand">${esc(spec.brand)}</span></div>
+  const cover = `<section class="slide cover" data-fit="Slide 1 (workflow)"><div class="top"><span class="tag">The Human / Agent Split</span><span class="brand">${esc(spec.brand)}</span></div>
 <h1 style="font-size:${headPx(spec.workflow, 88, 50)}px">${esc(spec.workflow)}</h1><p class="big"><b>${n}</b> task${n === 1 ? '' : 's'}. Which ones need a person?</p>
 <div class="foot"><span class="key"><i class="sw person"></i>Person</span><span class="key"><i class="sw agent"></i>Agent</span><span class="swipe">Swipe &rarr;</span></div></section>`;
   const steps = spec.steps.map((s, i) => stepSlide(s, i + 1, spec.steps.length, spec.brand)).join('');
-  const last = `<section class="slide cover"><div class="top"><span class="tag">One next step</span><span class="brand">${esc(spec.brand)}</span></div>
+  const last = `<section class="slide cover" data-fit="Last slide (next step)"><div class="top"><span class="tag">One next step</span><span class="brand">${esc(spec.brand)}</span></div>
 <h1 class="next" style="font-size:${headPx(spec.nextStep, 76, 80)}px">${esc(spec.nextStep)}</h1><div class="foot"></div></section>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(spec.workflow)}</title><style>
 @page{size:${SLIDE_WIDTH_PX}px ${SLIDE_HEIGHT_PX}px;margin:0}
@@ -90,5 +97,5 @@ h2{font-size:96px;line-height:1.05;margin:56px 0 12px;overflow-wrap:anywhere}
 .foot{margin-top:auto;display:flex;gap:36px;font-size:28px;color:#94a9c2;align-items:center}
 .sw{display:inline-block;width:26px;height:26px;border-radius:6px;margin-right:10px;vertical-align:-4px}.sw.person{background:${PERSON}}.sw.agent{background:${AGENT}}
 .swipe{margin-left:auto;color:${PAPER}}
-</style></head><body>${cover}${steps}${last}</body></html>`;
+</style></head><body>${cover}${steps}${last}<script>${FIT_SCRIPT}</script></body></html>`;
 }

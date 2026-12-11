@@ -12,6 +12,7 @@ import {
 } from '../carouselRender';
 import { carouselHtml, headPx, MAX_STEP_CHARS, taskCount, taskFontPx } from '../carouselTemplate';
 import { LinkedInAdapter } from '../../publishing/linkedInAdapter';
+import { TicketPdfError, renderTicketPdf } from '../../ops/ticketPdf';
 import type { PublishPayload } from '../../publishing/socialProviderAdapter';
 
 const spec = () => ({
@@ -100,7 +101,7 @@ describe('carousel template', () => {
   it('escapes the text it is given', () => {
     const s = spec(); s.workflow = '<script>alert(1)</script> & "co"';
     const html = carouselHtml(parseCarouselSpec(s));
-    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<script>alert');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;co&quot;');
   });
 });
@@ -120,6 +121,23 @@ describe('carousel PDF', () => {
     const spill: PdfRenderer = async (html) => fakeRender(html + '<section class="slide">');
     await expect(renderCarousel(spec(), spill)).rejects.toBeInstanceOf(CarouselPdfError);
     expect(carouselPdfProblems(Buffer.from('not a pdf'), 6)).toEqual(['The render is not a PDF.']);
+  });
+
+  it('a slide whose text does not fit is refused, naming the slide, and nothing is attached', async () => {
+    const overflow: PdfRenderer = async () => { throw new TicketPdfError('Overflow', 'x', ['Step 2 (Split) tasks']); };
+    const attacher: CarouselAttacher = { attach: jest.fn() };
+    const err = await attachCarousel('item-1', spec(), { attacher, render: overflow }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(CarouselPdfError);
+    expect((err as CarouselPdfError).reasons).toEqual(['Step 2 (Split) tasks holds more text than fits on the slide; shorten it or split the step.']);
+    expect(attacher.attach).not.toHaveBeenCalled();
+  });
+
+  it('every slide and task list carries a label the overflow guard reports', () => {
+    const html = carouselHtml(parseCarouselSpec(spec()));
+    expect(html).toContain('data-fit="Slide 1 (workflow)"');
+    expect(html).toContain('data-fit="Step 2 (Split) tasks"');
+    expect(html).toContain('data-fit="Last slide (next step)"');
+    expect(html).toContain('<script>(function(){function fit(');
   });
 
   it('passes LinkedIn document validation as the only attachment, with its title', async () => {
@@ -162,5 +180,18 @@ realBrowser('real Chromium render (local only: set ARTIFACT_CHROMIUM)', () => {
     expect(a.slides).toBe(6);
     expect(a.sha256).toBe(b.sha256);
     expect(a.pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 810 101[23](\.\d+)?\]/); // 1080 x 1350 px, 4:5 (Chromium rounds the height to 1013.04 pt)
+  }, 120_000);
+
+  it('the grade-1 worst case fits (40-char name, 160-char caption, 12 all-caps tasks of 83): rendered, nothing hidden', async () => {
+    const caps = (n: number) => 'RECONCILE THE REMITTANCE AGAINST THE LEDGER '.repeat(5).slice(0, n);
+    const s = spec();
+    s.steps[1] = { name: caps(40), caption: caps(160), tasks: Array.from({ length: 12 }, (_, i) => ({ text: caps(80) + ' ' + String(i).padStart(2, '0'), owner: 'agent' })) } as never;
+    const r = await renderCarousel(s); // the default renderer measures every slide and would refuse hidden text
+    expect(r.slides).toBe(6);
+  }, 120_000);
+
+  it('the guard refuses a page that hides text, in a real browser', async () => {
+    const html = '<div class="slide" data-fit="Tight box" style="height:40px;overflow:hidden">' + 'line<br>'.repeat(20) + '</div>';
+    await expect(renderTicketPdf(html, { refuseOverflow: '.slide' })).rejects.toMatchObject({ error_class: 'Overflow', overflowing: ['Tight box'] });
   }, 120_000);
 });
