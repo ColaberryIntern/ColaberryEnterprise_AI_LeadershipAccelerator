@@ -39,10 +39,10 @@ it('the registry row names the same agent and the byte-identical schedule', () =
   expect(MARKETPLACE_CONTENT_PURGE_ENTRIES[0]).toMatchObject({ agent_name: MARKETPLACE_CONTENT_PURGE_AGENT, trigger_type: 'cron', schedule: MARKETPLACE_CONTENT_PURGE_SCHEDULE });
 });
 
-it('the scheduler registers it with one void import as the LAST line of start, and the seed spreads the row', () => {
+it('the scheduler registers it with one void import right after the PaySimple line (it was the last line until BE1.5 appended after it), and the seed spreads the row', () => {
   const src = (f: string) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8').replace(/\r\n/g, '\n');
   const sched = src('schedulerService.ts');
   expect(sched).toContain("  void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());\n"
-    + "  void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());\n}");
+    + "  void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());\n");
   expect(src('agentRegistrySeed.ts')).toContain('...MARKETPLACE_CONTENT_PURGE_ENTRIES,');
 });

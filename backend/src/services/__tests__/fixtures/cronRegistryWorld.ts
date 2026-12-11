@@ -16,6 +16,7 @@ import { WEEKLY_LIVE_BUZZ_WATCH_ENTRIES } from '../../agentRegistry/weeklyLiveBu
 import { MARKETPLACE_CONTENT_PURGE_ENTRIES } from '../../agentRegistry/marketplaceContentPurgeAgents';
 import { GOV_PROGRESS_ENTRIES } from '../../agentRegistry/govProgressAgents';
 import { INTAKE_PROGRESS_ENTRIES } from '../../agentRegistry/intakeProgressAgents';
+import { BRAND_CONTENT_ENTRIES } from '../../agentRegistry/brandContentAgents';
 import {
   CronSites,
   RegistryRow,
@@ -159,7 +160,13 @@ export function readCronRegistryWorld(): CronRegistryWorld {
     triggerType: e.trigger_type,
     schedule: e.schedule,
   }));
-  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows];
+  // The Brand Content Engine's LinkedIn health check (BE1.5, 2026-12-11) reaches AGENT_REGISTRY through a spread too.
+  const importedBrandContentRows: SeedRow[] = BRAND_CONTENT_ENTRIES.map((e) => ({
+    agentName: e.agent_name,
+    triggerType: e.trigger_type,
+    schedule: e.schedule,
+  }));
+  const seedRows = [...parsedSeedRows, ...importedGrowthRows, ...importedPlanSyncRows, ...importedBoardSyncRows, ...importedBuzzWatchRows, ...importedMarketplacePurgeRows, ...importedGovProgressRows, ...importedIntakeProgressRows, ...importedBrandContentRows];
 
   const sourceFiles = listSourceFiles(SRC_ROOT);
   const sources = sourceFiles.map((file) => ({ file, text: read(file) }));

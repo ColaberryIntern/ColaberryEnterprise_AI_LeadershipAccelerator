@@ -131,7 +131,8 @@ function AdminBrandsPage() {
       return;
     }
     const outcome = params.get('linkedin');
-    if (!outcome) return;
+    // A plain deep link (the BE1.5 reconnect email: ?brand=<id>&tab=channels) selects the brand and keeps the tab.
+    if (!outcome) { const b = params.get('brand'); if (b) setSelectedBrandId(b); return; }
     if (outcome === 'connected') {
       setConnectNotice({ tone: 'success', text: 'LinkedIn account connected. Posts for this brand can now publish directly.' });
       const brand = params.get('brand');

@@ -8,7 +8,7 @@ import * as apiModule from '../../../../services/brandContentApi';
 
 jest.mock('../../../../services/brandContentApi', () => {
   const actual = jest.requireActual('../../../../services/brandContentApi');
-  return { ...actual, getProgram: jest.fn(), getProgramHistory: jest.fn(), saveProgram: jest.fn() };
+  return { ...actual, getProgram: jest.fn(), getProgramHistory: jest.fn(), saveProgram: jest.fn(), getLinkedInStatus: jest.fn() };
 });
 
 const api = apiModule as jest.Mocked<typeof apiModule>;
@@ -17,7 +17,7 @@ const BRAND = '280162e1-3e36-434a-a23c-342545777e1b';
 const program = (): apiModule.Program => ({
   id: 'p1', brand_id: BRAND, updated_at: '2026-12-11T00:00:00.000Z',
   fields: {
-    voice: { summary: 'A builder showing his work.', do: ['One idea per post'], do_not: ['No hype words'] },
+    voice: { summary: 'A builder showing his work.', positioning: { one_line: 'I redesign how work gets done.', method_name: 'Human / Agent Split' }, do: ['One idea per post'], do_not: ['No hype words'] },
     pillars: [{ key: 'build', label: 'Build in public', min_per_week: 2, max_per_week: 5 }],
     slot_grid: { slot_times_local: { am: '07:30', pm: '12:15' }, slots: [] },
     ctas: {},
@@ -51,6 +51,7 @@ async function mount() {
 beforeEach(() => {
   jest.resetAllMocks();
   api.getProgramHistory.mockResolvedValue([]);
+  api.getLinkedInStatus.mockResolvedValue({ account: null, bound: false, choices: [], verdict: { kind: 'no_account' }, line: 'No LinkedIn account is connected to this brand.' });
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -69,6 +70,7 @@ describe('ContentProgramPanel (BE1.4)', () => {
     expect(voice.textContent).toContain('A builder showing his work.');
     expect(voice.textContent).toContain('One idea per post');
     expect(voice.textContent).toContain('No hype words');
+    expect(voice.textContent).toContain('I redesign how work gets done.');
     expect(voice.querySelector('input, textarea, select')).toBeNull();
   });
 
@@ -97,7 +99,7 @@ describe('ContentProgramPanel (BE1.4)', () => {
     typeInto(cap, '');
     expect(cap.value).toBe('');
     await act(async () => { byTestId('program-save')!.click(); });
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Fill in every number before saving: Daily AI cap.');
+    expect(host.querySelector('[data-testid="program-status"]')?.textContent).toBe('Fill in every number before saving: Daily AI cap.');
     expect(api.saveProgram).not.toHaveBeenCalled();
   });
 
@@ -106,7 +108,7 @@ describe('ContentProgramPanel (BE1.4)', () => {
     await mount();
     typeInto(host.querySelector('[aria-label="Build in public max_per_week"]') as HTMLInputElement, '');
     await act(async () => { byTestId('program-save')!.click(); });
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Fill in every number before saving: Build in public.');
+    expect(host.querySelector('[data-testid="program-status"]')?.textContent).toBe('Fill in every number before saving: Build in public.');
     expect(api.saveProgram).not.toHaveBeenCalled();
   });
 

@@ -4,6 +4,7 @@ import {
   type HistoryRow, type Program, type ProgramEdit, type ProgramFields,
 } from '../../../services/brandContentApi';
 import ProgramVoice from './ProgramVoice';
+import ProgramLinkedIn from './ProgramLinkedIn';
 
 /**
  * The Content program tab (BE1.4, BCE-02, BCE-23): view and edit the brand's content program, and see
@@ -80,6 +81,7 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
   const times = draft.slot_grid.slot_times_local;
   return (
     <div data-testid="content-program">
+      <ProgramLinkedIn brandId={brandId} onBound={() => { load().catch(() => setLoadState('error')); }} />
       <div className="row g-3 small">
         <div className="col-md-6">
           <h6 className="mb-2">Settings</h6>
@@ -171,7 +173,7 @@ export default function ContentProgramPanel({ brandId }: { brandId: string }) {
 
       <div className="d-flex align-items-center gap-2">
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={save} data-testid="program-save">Save changes</button>
-        {status && <span className={`small ${status.tone === 'ok' ? 'text-success' : 'text-danger'}`} role="status">{status.text}</span>}
+        {status && <span className={`small ${status.tone === 'ok' ? 'text-success' : 'text-danger'}`} role="status" data-testid="program-status">{status.text}</span>}
       </div>
 
       <h6 className="mt-4 mb-2 small">History</h6>

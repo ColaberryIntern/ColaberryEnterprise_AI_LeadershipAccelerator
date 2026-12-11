@@ -12,6 +12,7 @@ export interface ProgramFields {
   slot_grid: { slot_times_local: Record<string, string>; slots: GridSlot[] };
   ctas: Record<string, Cta>;
   approver_admin_id: string | null;
+  channel_account_id?: string | null;
   autonomy_level: 1 | 2;
   link_placement: 'end_of_post' | 'first_comment';
   digest_time_local: string;
@@ -23,7 +24,7 @@ export interface Program { id: string; brand_id: string; updated_at: string; fie
 export interface HistoryRow { id: string; actor_admin_id: string | null; diff: Record<string, { before: unknown; after: unknown }>; created_at: string }
 
 export type ProgramEdit = Partial<Pick<ProgramFields,
-  'pillars' | 'slot_grid' | 'ctas' | 'approver_admin_id' | 'autonomy_level' | 'link_placement' | 'digest_time_local' | 'daily_ai_cap_usd'>>;
+  'pillars' | 'slot_grid' | 'ctas' | 'approver_admin_id' | 'channel_account_id' | 'autonomy_level' | 'link_placement' | 'digest_time_local' | 'daily_ai_cap_usd'>>;
 
 const BASE = '/api/admin/marketing/brand-content/program';
 
@@ -46,6 +47,26 @@ export async function saveProgram(brandId: string, edit: ProgramEdit): Promise<{
 export async function getProgramHistory(brandId: string): Promise<HistoryRow[]> {
   const res = await api.get(`${BASE}/history`, { params: { brandId } });
   return res.data.history as HistoryRow[];
+}
+
+/** BE1.5: the brand's LinkedIn member account and whether it needs reconnecting (Central calendar days). */
+export type LinkedInVerdict =
+  | { kind: 'ok'; daysLeft: number | null }
+  | { kind: 'expiring' | 'expired'; daysLeft: number }
+  | { kind: 'needs_reconnect'; daysLeft: number | null }
+  | { kind: 'no_account' };
+
+export interface LinkedInStatus {
+  account: { id: string; display_name: string | null; status: string; connected_by: string | null; access_token_expires_at: string | null } | null;
+  bound: boolean;
+  choices: Array<{ id: string; display_name: string | null }>;
+  verdict: LinkedInVerdict;
+  line: string;
+}
+
+export async function getLinkedInStatus(brandId: string): Promise<LinkedInStatus> {
+  const res = await api.get('/api/admin/marketing/brand-content/linkedin', { params: { brandId } });
+  return res.data as LinkedInStatus;
 }
 
 /** The server's 400 issues as one readable line. */

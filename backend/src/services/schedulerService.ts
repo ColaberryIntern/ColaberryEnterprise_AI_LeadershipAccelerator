@@ -4175,6 +4175,7 @@ export function startScheduler(): void {
   void import('./scheduling/intakeProgressCrons').then((m) => m.registerIntakeProgressCrons()); // EI4b: E-Intake progress notes on Basecamp
   void import('./scheduling/paysimpleChargeLedgerSchedule').then((m) => m.registerPaysimpleChargeLedgerSync());
   void import('./scheduling/marketplaceContentPurgeCrons').then((m) => m.registerMarketplaceContentPurgeCrons());
+  void import('./scheduling/brandContentCrons').then((m) => m.registerBrandContentCrons()); // BE1.5: Brand Content Engine (only while its flag is on)
 }
 
 // ---------------------------------------------------------------------------

@@ -7,11 +7,14 @@ import React from 'react';
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+/** The seed stores positioning as { one_line, method_name, ... }; older shapes are a plain string. */
+const positioningLine = (v: unknown): string | null =>
+  text(v) ?? (v && typeof v === 'object' ? text((v as Record<string, unknown>).one_line) : null);
 
 export default function ProgramVoice({ voice }: { voice: Record<string, unknown> | null | undefined }) {
   const v = voice ?? {};
   const summary = text(v.summary);
-  const positioning = text(v.positioning);
+  const positioning = positioningLine(v.positioning);
   const doList = list(v.do);
   const dont = list(v.do_not);
   const empty = !summary && !positioning && doList.length === 0 && dont.length === 0;

@@ -5,6 +5,8 @@ import { contextFromAdminRequest } from '../../modules/tenancy/adminScopeBridge'
 import { hasPermission, requireBrandAccess, TenantAccessError } from '../../modules/tenancy/tenantAuthorization';
 import { ProgramEditSchema } from '../../services/brandContent/programEdit';
 import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../../services/brandContent/programStore';
+import { pickBrandLinkedInAccount, reconnectVerdict, verdictLine, type AccountFacts } from '../../services/brandContent/linkedInHealth';
+import { listBrandAccounts } from '../../services/brandContent/linkedInHealthJob';
 
 /**
  * The brand's content program (BE1.4, BCE-02, BCE-23).
@@ -12,6 +14,7 @@ import { sequelizeProgramStore, type ProgramStore, type ProgramView } from '../.
  *   GET /api/admin/marketing/brand-content/program?brandId=<uuid>          -> { program }
  *   PUT /api/admin/marketing/brand-content/program?brandId=<uuid>          -> { program, changed: [field] }
  *   GET /api/admin/marketing/brand-content/program/history?brandId=<uuid>  -> { history: [...] }
+ *   GET /api/admin/marketing/brand-content/linkedin?brandId=<uuid>         -> { account, bound, choices, verdict, line } (BE1.5)
  *
  * Mounted only while BRAND_CONTENT_ENGINE_ENABLED is on (brandContentMount.ts).
  *
@@ -50,7 +53,14 @@ function log(level: 'info' | 'warn' | 'error', event: string, context: Record<st
   if (level === 'error') console.error(line); else console.log(line);
 }
 
-export function brandContentProgramRoutes(store: ProgramStore = sequelizeProgramStore, permitted: PermissionCheck = defaultPermission): Router {
+export type AccountLister = (brandId: string) => Promise<AccountFacts[]>;
+
+export function brandContentProgramRoutes(
+  store: ProgramStore = sequelizeProgramStore,
+  permitted: PermissionCheck = defaultPermission,
+  listAccounts: AccountLister = listBrandAccounts,
+  now: () => Date = () => new Date(),
+): Router {
   const router = Router();
 
   /** Shared front half: brandId, program, permission. Answers and returns null on any refusal. */
@@ -93,10 +103,35 @@ export function brandContentProgramRoutes(store: ProgramStore = sequelizeProgram
       res.status(400).json({ error: 'Invalid content program edit', issues: body.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
       return;
     }
+    const bind = body.data.channel_account_id;
+    if (bind) {
+      const ok = pickBrandLinkedInAccount(program.brand_id, await listAccounts(program.brand_id), bind)?.id === bind;
+      if (!ok) { res.status(400).json({ error: 'That account is not a live LinkedIn member account on this brand' }); return; }
+    }
     const actor = (req as Request & { admin?: AdminPayload }).admin?.sub ?? null;
     const { program: updated, changed } = await store.applyEdit(program.id, body.data, actor);
     if (changed.length > 0) log('info', 'brand_content_program_edited', { brand_id: program.brand_id, program_id: program.id, admin_id: actor, changed });
     res.json({ program: updated, changed });
+  }));
+
+  router.get('/api/admin/marketing/brand-content/linkedin', requireAdmin, handle(async (req, res) => {
+    const program = await load(req, res);
+    if (!program) return;
+    const all = await listAccounts(program.brand_id);
+    const account = pickBrandLinkedInAccount(program.brand_id, all, (program.fields.channel_account_id as string | null) ?? null);
+    const choices = all.filter((a) => pickBrandLinkedInAccount(program.brand_id, [a], a.id)?.id === a.id)
+      .map((a) => ({ id: a.id, display_name: a.display_name }));
+    const verdict = reconnectVerdict(account, now());
+    res.json({
+      account: account ? {
+        id: account.id, display_name: account.display_name, status: account.status,
+        connected_by: account.connected_by ?? null, access_token_expires_at: account.access_token_expires_at,
+      } : null,
+      bound: Boolean(account && account.id === program.fields.channel_account_id),
+      choices,
+      verdict,
+      line: verdictLine(verdict, account?.display_name ?? 'LinkedIn member'),
+    });
   }));
 
   return router;

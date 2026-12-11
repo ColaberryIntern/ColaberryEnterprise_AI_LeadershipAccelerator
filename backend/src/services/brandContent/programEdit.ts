@@ -48,6 +48,8 @@ export const ProgramEditSchema = z.object({
   ).optional(),
   ctas: z.record(z.string().min(1).max(16), cta).optional(),
   approver_admin_id: z.string().uuid().nullable().optional(),
+  // BE1.5: the LinkedIn member account the engine posts as. The route also checks it is a live account on this brand.
+  channel_account_id: z.string().uuid().nullable().optional(),
   autonomy_level: z.union([z.literal(1), z.literal(2)], { message: 'Autonomy level must be 1 or 2; level 3 is reserved' }).optional(),
   link_placement: z.enum(['end_of_post', 'first_comment']).optional(),
   digest_time_local: time.optional(),
