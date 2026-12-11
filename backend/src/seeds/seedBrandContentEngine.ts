@@ -10,7 +10,7 @@ import { parseMode, runBrandContentSeed, type SeedRepo } from '../services/brand
  *   npx ts-node src/seeds/seedBrandContentEngine.ts --dry    # print what it would write, write nothing
  *   npx ts-node src/seeds/seedBrandContentEngine.ts          # apply (safe to rerun)
  *   npx ts-node src/seeds/seedBrandContentEngine.ts --undo   # remove the brand and its engine rows,
- *                                                            # refused once anything is published
+ *                                                            # refused while the brand has any content
  * In production (compiled): docker exec accelerator-backend node dist/seeds/seedBrandContentEngine.js [--dry|--undo]
  *
  * The brand name and slug come from ENGINE_BRAND in services/brandContent/brandContentSeedPlan.ts (M0 Q1).
@@ -82,12 +82,13 @@ export const sequelizeSeedRepo: SeedRepo = {
     );
     return { count: row?.count ?? 0, hash: row?.hash ?? '' };
   },
-  async publishedItemCount(brandId) {
-    return (await one<{ n: number }>(`SELECT count(*)::int AS n FROM content_items WHERE brand_id = :brandId AND status = 'published'`, { brandId }))?.n ?? 0;
+  async contentItemCount(brandId) {
+    return (await one<{ n: number }>('SELECT count(*)::int AS n FROM content_items WHERE brand_id = :brandId', { brandId }))?.n ?? 0;
   },
   async removeBrand(brandId) {
-    // One transaction: if the brand still has other rows pointing at it (a channel account, a
-    // content item), the final DELETE fails on its foreign key and nothing is removed.
+    // One transaction. Tables with a real foreign key to brands (channel accounts, domains, landing
+    // pages) make the final DELETE fail, so nothing is removed. content_items has NO foreign key,
+    // which is why runBrandContentSeed refuses undo while any content item exists.
     return sequelize.transaction(async (transaction) => {
       const removed: Record<string, number> = {};
       const del = async (key: string, sql: string) => {

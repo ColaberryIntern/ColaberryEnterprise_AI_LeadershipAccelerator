@@ -17,7 +17,8 @@ import { buildSeedPlan, type ProgramSeed, type SeedPlan } from './brandContentSe
  * makes the run fail loudly. Nothing here writes to another brand, and the check proves it.
  *
  * FAILURE PATH. No retries: each write is one statement, and a failed run is finished by running
- * it again (the steps that completed are found, not repeated). `--undo` runs in one transaction.
+ * it again (the steps that completed are found, not repeated). `--undo` runs in one transaction and is
+ * refused while the brand has any content item.
  */
 
 export interface Fingerprint { count: number; hash: string }
@@ -31,7 +32,8 @@ export interface SeedRepo {
   createProgram(tenantId: string, brandId: string, program: ProgramSeed): Promise<string>;
   /** Rows belonging to every brand except `excludeBrandId` (null: all brands). */
   otherBrandsFingerprint(excludeBrandId: string | null): Promise<Fingerprint>;
-  publishedItemCount(brandId: string): Promise<number>;
+  /** Every content_items row for the brand, any status (content_items.brand_id has no foreign key). */
+  contentItemCount(brandId: string): Promise<number>;
   /** Removes the brand and everything this seed made for it, in one transaction. */
   removeBrand(brandId: string): Promise<Record<string, number>>;
 }
@@ -107,9 +109,12 @@ async function undo(repo: SeedRepo, report: SeedReport, brandId: string | null):
     report.program.action = 'absent';
     return report;
   }
-  const published = await repo.publishedItemCount(brandId);
-  if (published > 0) {
-    throw new SeedRefusedError(`Brand "${report.brand.slug}" has ${published} published item(s). Undo is refused once anything has gone out.`);
+  // Any content item at all, not only 'published': content_items.brand_id has no foreign key, so
+  // removing the brand under a draft would orphan it (and leave it ungoverned), and statuses such as
+  // publishing or partially_published have also gone out.
+  const items = await repo.contentItemCount(brandId);
+  if (items > 0) {
+    throw new SeedRefusedError(`Brand "${report.brand.slug}" has ${items} content item(s). Undo is refused once the brand has any content; remove or move the items first.`);
   }
   report.removed = await repo.removeBrand(brandId);
   report.brand.action = 'removed';

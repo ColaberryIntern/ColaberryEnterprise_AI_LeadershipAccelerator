@@ -43,7 +43,7 @@ export const PLACEMENT_RATE_RULE: ProhibitedClaim = {
 export const PARTNERSHIP_RULE: ProhibitedClaim = {
   id: 'bce-no-implied-partnership',
   pattern:
-    '\\b(in\\s+partnership\\s+with|partnered\\s+with|partnering\\s+with|official\\s+partner|(certified|endorsed|approved|backed|sponsored|recognized)\\s+by|in\\s+collaboration\\s+with|our\\s+partners?\\s+at)\\b',
+    '\\b(in\\s+partnership\\s+with|partnered\\s+with|partnering\\s+with|(official|certified|preferred)\\s+partner|(endorsed|sponsored|accredited)\\s+by|in\\s+collaboration\\s+with|our\\s+partners?\\s+at)\\b',
   reason: 'Implied partnership or endorsement. Name another company only as a tool you used.',
 };
 
@@ -58,8 +58,9 @@ export const HASHTAG_CAP_RULE: ProhibitedClaim = {
 export const TRAINING_AS_TALENT_RULE: ProhibitedClaim = {
   id: 'bce-training-not-talent',
   pattern:
-    '\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(talent|staff|staffing|hires?|hiring|candidates?|recruit\\w*|workforce|supply|supplies)\\b'
-    + '|\\b(talent|staff|staffing|hires?|hiring|candidates?|recruit\\w*)\\b[^.!?\\n]*\\b(from|through|via)\\s+Colaberry\\s+Training\\b',
+    '\\bColaberry\\s+Training\\b[^.!?\\n]*\\b(talent\\s+(for|to|pipeline)|staffing|candidates\\s+for|(supplies|supply|provides?|places?|sends?)\\s+(you\\s+)?(talent|staff|people|analysts|engineers|developers|hires|graduates))\\b'
+    + '|\\b(hire|hiring|recruit|recruiting)\\s+[^.!?\\n]*\\b(from|through|via|out\\s+of)\\s+Colaberry\\s+Training\\b'
+    + '|\\bhire\\s+(our|my)\\s+(graduates|grads|students|learners|alumni)\\b',
   reason: 'Colaberry Training presented as talent or staffing for businesses. Training is where individuals learn to build with AI.',
 };
 

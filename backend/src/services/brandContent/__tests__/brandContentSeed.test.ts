@@ -44,6 +44,18 @@ describe('BE1.2 brand rules: each one fires on a match, names itself, and lets t
     expect(blockingIds(nearMiss)).toEqual([]);
   });
 
+  it('the brand\'s own normal phrasing passes (false positives found in grading)', () => {
+    expect(blockingIds('Each draft is approved by a person before it posts.')).toEqual([]);
+    expect(blockingIds('The workflow is backed by a human review step.')).toEqual([]);
+    expect(blockingIds('Colaberry Training teaches you to build an AI recruiting workflow.')).toEqual([]);
+    expect(blockingIds('In Colaberry Training we built a supply chain agent.')).toEqual([]);
+    expect(blockingIds('Colaberry Training staff walked the class through it.')).toEqual([]);
+  });
+
+  it('a direct pitch of graduates as hires is blocked (false negative found in grading)', () => {
+    expect(blockingIds('Hire our graduates for your AI team.')).toEqual(['bce-training-not-talent']);
+  });
+
   it('a "#" inside a URL is not a hashtag', () => {
     expect(blockingIds('Read it: https://example.com/a#b#c#d #AI', { hasOffer: true })).toEqual([]);
   });
@@ -112,7 +124,7 @@ describe('BE1.2 seed plan', () => {
 });
 
 /** In-memory stand-in for the database, with two existing brands that must not change. */
-function memoryRepo(opts: { tenant?: boolean; published?: number } = {}) {
+function memoryRepo(opts: { tenant?: boolean; items?: number } = {}) {
   const brands = new Map<string, { tenant_id: string; slug: string; name: string }>([
     ['b-ent', { tenant_id: 't1', slug: 'colaberry-enterprise', name: 'Colaberry Enterprise' }],
     ['b-trn', { tenant_id: 't1', slug: 'colaberry-training', name: 'Colaberry Training' }],
@@ -148,7 +160,7 @@ function memoryRepo(opts: { tenant?: boolean; published?: number } = {}) {
     findProgramId: async (b) => (programs.has(b) ? `p-${b}` : null),
     createProgram: async (_t, b, p) => { programs.set(b, JSON.stringify(p)); writes.push('program'); return `p-${b}`; },
     otherBrandsFingerprint: async (x) => fingerprint(x),
-    publishedItemCount: async () => opts.published ?? 0,
+    contentItemCount: async () => opts.items ?? 0,
     removeBrand: async (b) => {
       const removed = { brand_governance_rules: rules.filter((r) => r.brand_id === b).length, brand_content_programs: programs.has(b) ? 1 : 0, brands: 1 };
       for (let i = rules.length - 1; i >= 0; i -= 1) if (rules[i].brand_id === b) rules.splice(i, 1);
@@ -201,8 +213,8 @@ describe('BE1.2 seed run', () => {
     expect((await runBrandContentSeed(db.repo, 'undo')).brand.action).toBe('absent');
   });
 
-  it('--undo is refused once anything is published', async () => {
-    const db = memoryRepo({ published: 1 });
+  it('--undo is refused while the brand has any content item, even a draft', async () => {
+    const db = memoryRepo({ items: 1 });
     await runBrandContentSeed(db.repo, 'apply');
     await expect(runBrandContentSeed(db.repo, 'undo')).rejects.toThrow(SeedRefusedError);
     expect(db.brands.has('b-new-1')).toBe(true);
