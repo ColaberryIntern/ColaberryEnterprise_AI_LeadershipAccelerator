@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { isAcceptedBuildArtifact, BUILD_ARTIFACT_ACCEPTED_LABEL, documentFileFilter } from '../upload';
-import { isAcceptedDocument } from '../buildArtifactAccepts';
+import { isAcceptedDocument, DOCUMENT_EXTENSIONS, BUILD_ARTIFACT_EXTENSIONS } from '../buildArtifactAccepts';
 
 describe('the files the labs ask students to produce', () => {
   it('takes the Week 4 lab\'s own output: eval.jsonl and a Python scorer', () => {
@@ -163,5 +163,89 @@ describe('the document gate decides the same way the build-artifact gate does', 
     // tests above and guard nothing in production.
     const src = fs.readFileSync(path.join(__dirname, '..', 'upload.ts'), 'utf-8');
     expect(src).toMatch(/fileFilter: documentFileFilter,/);
+  });
+});
+
+/**
+ * Alias extensions, and why a derived list needs them spelled out.
+ *
+ * The mime maps hold ONE canonical extension per type, so `image/jpeg` maps to
+ * `.jpg` and deriving the accepted set from `Object.values()` silently dropped
+ * `.jpeg`. That shipped for one commit on 2026-12-10 and was a live regression,
+ * not a theoretical one: ImplementationTask.tsx offers exactly
+ * ['.png', '.jpg', '.jpeg'] in the screenshot picker, and posts to
+ * POST /api/portal/submissions/:id/upload - which is this very gate. The product
+ * put .jpeg in the file dialog and the server refused it.
+ *
+ * Every sibling gate in config/upload.ts spells .jpeg out by hand. The derived
+ * set was the only one that lost it, which is the trap in deriving: it looks
+ * like it cannot drift and instead it drifts by omission.
+ */
+describe('the alias extensions a derived list drops', () => {
+  const jpegNames = ['photo.jpeg', 'PHOTO.JPEG', 'screenshot.jpeg', 'photo.jfif'];
+
+  it.each(jpegNames)('%s is accepted as a document, honestly announced', (name) => {
+    expect(isAcceptedDocument('image/jpeg', name)).toBe(true);
+  });
+
+  it.each(jpegNames)('%s is accepted as a document when the type is useless', (name) => {
+    // The Windows case. This is the whole reason the extension decides.
+    expect(isAcceptedDocument('application/octet-stream', name)).toBe(true);
+  });
+
+  it.each(jpegNames)('%s is accepted as a build artifact too', (name) => {
+    // The same derived set feeds both gates, so it lost .jpeg on both.
+    expect(isAcceptedBuildArtifact('image/jpeg', name)).toBe(true);
+    expect(isAcceptedBuildArtifact('application/octet-stream', name)).toBe(true);
+  });
+
+  /**
+   * Closes the CLASS, not the instance.
+   *
+   * These are the extensions the product's own file pickers advertise for
+   * screenshot evidence (ImplementationTask.tsx) and build artifacts
+   * (BuildArtifactsRender.tsx). A gate that refuses something its own file
+   * dialog offered is a trap of our making - and on that submission path the
+   * refusal is not even reported to the learner, so she sees a check mark and
+   * nothing lands. If a picker gains an extension, this test is what says so.
+   */
+  const ADVERTISED_TO_LEARNERS = ['.png', '.jpg', '.jpeg'];
+
+  it.each(ADVERTISED_TO_LEARNERS)('the screenshot picker offers %s, and both gates take it', (ext) => {
+    expect(DOCUMENT_EXTENSIONS.has(ext)).toBe(true);
+    expect(BUILD_ARTIFACT_EXTENSIONS.has(ext)).toBe(true);
+  });
+
+  it('keeps every canonical extension from the mime maps as well', () => {
+    // The aliases are additions. A refactor that replaced the derivation with a
+    // hand-written list would pass the alias tests above and quietly lose the
+    // canonical ones, so the derivation itself is asserted.
+    const docCanonical = ['.pdf', '.docx', '.pptx', '.xlsx', '.rtf', '.txt', '.md', '.csv', '.png', '.jpg', '.gif', '.webp'];
+    expect(docCanonical.filter((e) => !DOCUMENT_EXTENSIONS.has(e))).toEqual([]);
+    const buildOnly = ['.mp4', '.mov', '.webm', '.mp3', '.m4a', '.wav', '.zip', '.jsonl', '.py', '.json', '.yaml', '.yml'];
+    expect(buildOnly.filter((e) => !BUILD_ARTIFACT_EXTENSIONS.has(e))).toEqual([]);
+    expect(buildOnly.filter((e) => DOCUMENT_EXTENSIONS.has(e))).toEqual([]);
+  });
+
+  it('does not let an alias smuggle in something the denylist refuses', () => {
+    // Aliases widen the accepted set, so the protection is re-asserted after
+    // them rather than only before.
+    for (const ext of ['.html', '.htm', '.svg', '.js']) {
+      expect(DOCUMENT_EXTENSIONS.has(ext)).toBe(false);
+      expect(BUILD_ARTIFACT_EXTENSIONS.has(ext)).toBe(false);
+    }
+    expect(isAcceptedDocument('image/jpeg', 'payload.html')).toBe(false);
+    expect(isAcceptedBuildArtifact('image/jpeg', 'payload.svg')).toBe(false);
+  });
+
+  it('refuses a correct file whose extension we do not know, and that is deliberate', () => {
+    // The cost of letting the extension decide, pinned so nobody "fixes" it by
+    // falling back to the declared type: that fallback would accept
+    // malware.exe announced as application/pdf and write it as uuid.exe.
+    expect(isAcceptedDocument('application/pdf', 'Report 12.10.2026')).toBe(false);
+    expect(isAcceptedDocument('application/pdf', 'malware.exe')).toBe(false);
+    // With no extension at all, the declared type is all there is.
+    expect(isAcceptedDocument('application/pdf', 'scan')).toBe(true);
+    expect(isAcceptedDocument('application/octet-stream', 'scan')).toBe(false);
   });
 });
