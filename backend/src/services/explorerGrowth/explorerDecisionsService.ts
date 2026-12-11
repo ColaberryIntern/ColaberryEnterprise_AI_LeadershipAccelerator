@@ -210,7 +210,7 @@ const DECISION_COLUMNS = `d.id, d.enrollment_id, d.decision_date, d.mode, d.sele
        -- string, ever - it is a template literal, and one closed it.
        d.selected_content_assets,
        p.email_normalized, p.primary_state, p.e_score, p.i_score, p.f_score,
-       p.lead_id, l.ghl_contact_id, l.source AS lead_source,
+       p.lead_id, l.ghl_contact_id, l.source AS lead_source, l.ghl_account_key,
        d.scheduled_email_id::text AS scheduled_email_id,
        se.subject AS draft_subject, se.status AS draft_status`;
 

@@ -966,7 +966,7 @@ export async function getCampaignGhlStatus(campaignId: string) {
    * controller the `source` and recorded sub-account a link needs are gone. Resolving it at the
    * point the Lead model is still in scope is what keeps that from costing a query per row.
    */
-  const { ghlContactUrlsForLeads } = await import('../leads/ghlContactLinkBatch');
+  const { ghlContactUrlsForLeads } = await import('./leads/ghlContactLinkBatch');
   const contactUrls = await ghlContactUrlsForLeads(
     campaignLeads.map((cl: any) => cl.lead).filter(Boolean)
   );
