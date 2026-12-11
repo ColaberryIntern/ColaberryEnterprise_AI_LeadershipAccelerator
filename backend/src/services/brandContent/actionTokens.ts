@@ -132,6 +132,13 @@ export async function decideActionToken(raw: string, d: DecisionDeps, now: Date)
     log('brand_action_token_race_lost', { token_id: token.id });
     return { status: 'used', view: { ...view, status: 'used' } };
   }
+  // Re-check after the claim: the post may have been edited between look() and the claim. skipSlot takes no
+  // revision, so this is the only revision guard a skip has; for approve it adds the item check assertRevision lacks.
+  const after = await d.current(token.brand_id, token.slot_id).catch(() => null);
+  if (!after || after.itemId !== token.content_item_id || after.revision !== token.revision) {
+    await d.store.release(token.id);
+    return { status: 'stale', view: { ...view, status: 'stale', currentRevision: after?.revision ?? null } };
+  }
   try {
     const r = token.action === 'approve'
       ? await d.approve(token.brand_id, token.slot_id, token.revision, actorOf(token), now)
@@ -145,6 +152,9 @@ export async function decideActionToken(raw: string, d: DecisionDeps, now: Date)
     const err = e as Error & { errorClass?: string };
     const errorClass = err.errorClass ?? err.name ?? 'UpstreamUnavailable';
     log('brand_action_token_failed', { token_id: token.id, action: token.action, error_class: errorClass }, 'warn');
-    return { status: 'failed', message: err.message || 'The decision could not be completed.', errorClass };
+    // Only the approval service's own refusals (WorkflowError) are written as user copy. Anything else (a database
+    // error, say) may carry internal detail, and this page needs no login: it gets a generic line.
+    const userCopy = err.name === 'WorkflowError' && typeof err.errorClass === 'string' && err.message;
+    return { status: 'failed', message: userCopy || 'Something went wrong on our side.', errorClass };
   }
 }

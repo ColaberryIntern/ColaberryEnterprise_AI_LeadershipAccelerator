@@ -10,7 +10,7 @@ import { BrandContentActionToken, ContentPlanSlot } from '../../models/brandCont
 import { ContentItem } from '../../models';
 import { approveSlot, skipSlot } from './approvalQueue';
 import { sequelizeProgramStore } from './programStore';
-import { isProgramApprover } from '../../routes/admin/brandContentQueueRoutes';
+import { isProgramApprover } from './approverRule';
 import type { DecisionDeps, TokenRow, TokenStore } from './actionTokens';
 
 const rowOf = (r: BrandContentActionToken): TokenRow => ({

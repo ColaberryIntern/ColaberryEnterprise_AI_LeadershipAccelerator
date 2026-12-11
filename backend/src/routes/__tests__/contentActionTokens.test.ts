@@ -223,7 +223,7 @@ describe('POST decides once', () => {
 
   it('a failed decision releases the token, shows the reason, and a retry can succeed', async () => {
     const approve = jest.fn()
-      .mockRejectedValueOnce(Object.assign(new Error('No connected LinkedIn account.'), { errorClass: 'NoAccount' }))
+      .mockRejectedValueOnce(Object.assign(new Error('No connected LinkedIn account.'), { name: 'WorkflowError', errorClass: 'NoAccount' }))
       .mockResolvedValueOnce({ already: false });
     const { deps, rows, mint } = setup({ approve });
     const raw = await mint();
@@ -234,6 +234,30 @@ describe('POST decides once', () => {
     const second = await request(app(deps)).post(`/api/content-action/${raw}`);
     expect(second.status).toBe(200);
     expect(approve).toHaveBeenCalledTimes(2);
+  });
+
+  it('an unexpected error shows a generic line, never its internal text, and releases the token', async () => {
+    const approve = jest.fn().mockRejectedValueOnce(new Error('relation content_items: connection refused at 10.0.0.7'));
+    const { deps, rows, mint } = setup({ approve });
+    const raw = await mint();
+    const res = await request(app(deps)).post(`/api/content-action/${raw}`);
+    expect(res.text).toContain('Something went wrong on our side.');
+    expect(res.text).not.toContain('10.0.0.7');
+    expect(res.text).not.toContain('connection refused');
+    expect(rows[0].used_at).toBeNull();
+  });
+
+  it.each(['approve', 'skip'] as const)('a %s token is stale when the post is edited between the look and the claim', async (action) => {
+    const { deps, rows, state, approve, skip, mint } = setup();
+    const raw = await mint(action);
+    let calls = 0;
+    const current = deps.current;
+    deps.current = async (b, s) => { calls += 1; const v = await current(b, s); if (calls === 2) state.revision = 4; return calls >= 2 && v ? { ...v, revision: 4 } : v; };
+    const res = await request(app(deps)).post(`/api/content-action/${raw}`);
+    expect(res.status).toBe(409);
+    expect(approve).not.toHaveBeenCalled();
+    expect(skip).not.toHaveBeenCalled();
+    expect(rows[0].used_at).toBeNull();
   });
 
   it('an error inside the route is a classified 500 page, not a crash, and no token text is logged', async () => {
